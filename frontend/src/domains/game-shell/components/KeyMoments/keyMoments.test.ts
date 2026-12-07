@@ -127,6 +127,27 @@ describe("momentsForEntry (RULES.md 64)", () => {
     ]);
   });
 
+  it("Rin's swaps: one card per `tech` fact of the hero's player (T-0161)", () => {
+    const e = entry([
+      fact({ type: "leader", player_id: "p1", value: "jolnarhero", detail: "purged" }),
+      fact({ type: "tech_lost", player_id: "p1", value: "nm" }),
+      fact({ type: "tech_lost", player_id: "p1", value: "pa" }),
+      fact({ type: "tech_lost", player_id: "p1", value: "sdn" }),
+      fact({ type: "tech", player_id: "p1", value: "gd" }),
+      fact({ type: "tech", player_id: "p1", value: "dxa" }),
+      fact({ type: "tech", player_id: "p1", value: "aida" }),
+      fact({ type: "tech", player_id: "p2", value: "x89" }),
+    ]);
+    expect(momentsForEntry(e, isHero)).toEqual([
+      { kind: "hero", seq: 7, player: "p1", leaderId: "jolnarhero", heroTechs: 3 },
+    ]);
+    // Every technology kept: no count, the tank stays empty.
+    const kept = entry([fact({ type: "leader", player_id: "p1", value: "jolnarhero", detail: "purged" })]);
+    expect(momentsForEntry(kept, isHero)).toEqual([
+      { kind: "hero", seq: 7, player: "p1", leaderId: "jolnarhero" },
+    ]);
+  });
+
   it("odblokowanie bohatera nie jest użyciem", () => {
     const e = entry([fact({ type: "leader", player_id: "p1", value: "solhero", detail: "unlocked" })]);
     expect(momentsForEntry(e, isHero)).toEqual([]);

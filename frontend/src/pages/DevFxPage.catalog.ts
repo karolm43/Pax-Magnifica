@@ -50,7 +50,7 @@ export type FxEntry = {
   /** What the stage passes to `useHeroFx.play` besides the recipe and the owner. */
   run: Pick<
     HeroFxRun,
-    "heroId" | "areas" | "planets" | "replaced" | "heroUnits" | "heroShips" | "victim"
+    "heroId" | "areas" | "planets" | "replaced" | "heroUnits" | "heroShips" | "heroTechs" | "victim"
   > & {
     units?: SignatureUnits[];
     /** Units an in-battle signature destroyed or captured (Exotrireme II, Devour). */
@@ -106,6 +106,8 @@ type Placement = {
   heroUnits?: Record<string, number>;
   /** The ships a hero really moved (L1Z1X's Helmsman, RULES.md 64.4). */
   heroShips?: Record<string, number>;
+  /** How many technologies a hero swapped (Rin, RULES.md 64.4). */
+  heroTechs?: number;
   replaced?: HeroFxRun["replaced"];
   focus?: string[];
 };
@@ -199,6 +201,8 @@ const HERO_PLACE: Record<string, Placement> = {
     planets: ["arinam", "mr"],
     heroUnits: { arinam: 1, mr: 2 },
   },
+  // Genetic Memory: a typical mid-game swap of four technologies (one card each in the tank).
+  jolnarhero: { heroTechs: 4 },
   l1z1xhero: {
     areas: at("gain", SPOT.stage),
     heroShips: { flagship: 1, dreadnought: 2 },
@@ -295,6 +299,7 @@ function heroEntries(): FxEntry[] {
         victim: place.victim,
         heroUnits: place.heroUnits,
         heroShips: place.heroShips,
+        heroTechs: place.heroTechs,
         replaced: place.replaced,
       },
       focus: [],

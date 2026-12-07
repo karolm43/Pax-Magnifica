@@ -14,6 +14,9 @@ play only on the map (hidden by the battle window) get a battle-window version.
 
 ## Context
 
+- **2026-12-07 (user: units and heroes only for now; flagships and mechs excluded):** Lyra Keen and Ipswitch moved
+  to T-0162. J.N.S. Hylarim (flagship) is excluded; Munitions Reserves stays here, frozen.
+
 - Motifs (`docs/ANIMATIONS_PLAN.md`, `🔁 REDRAW (T-0043) — planned:`; `docs/ANIMATIONS_LORE.md`):
   - **Jol-Nar — J.N.S. Hylarim** (flagship, battle): the dish firing a three-pronged lance, the die burning on the hull.
   - **Letnev — Munitions Reserves** (battle): two spent trade goods turning into two shells (no generic casings).

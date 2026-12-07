@@ -13,6 +13,9 @@ Four live animations get the drawings decided in T-0043: two Xxcha, one Jol-Nar,
 
 ## Context
 
+- **2026-12-07 (user: units and heroes only for now):** Xxekir Grom and Rin moved to T-0161. Peace Accords and
+  Mageon Implants stay here, frozen until the user unfreezes non-unit animations.
+
 - Motifs (`docs/ANIMATIONS_PLAN.md`, `🔁 REDRAW (T-0043) — planned:`; `docs/ANIMATIONS_LORE.md`):
   - **Xxcha — Peace Accords**: garden fronds and a shell seal closing over the new planet (no olive branch).
   - **Xxcha — Xxekir Grom** (hero): the dome as a Xxcha shell with growth rings (no generic force dome).

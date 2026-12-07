@@ -878,6 +878,7 @@ export function KeyMomentStage() {
         planets: current.planets,
         heroUnits: current.heroUnits,
         heroShips: current.heroShips,
+        heroTechs: current.heroTechs,
         // A deferred hero (Arborec production) lands where its production happened.
         areas: [
           ...(current.areas ?? []),

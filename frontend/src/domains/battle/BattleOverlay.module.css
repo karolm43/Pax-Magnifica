@@ -369,18 +369,31 @@
 }
 
 /* The fleet arrives in WAVES (--rank 0 = front): fighters and escorts first, capital ships behind
-   them. Each wave flies in close order and spreads into formation. War sun: from its wormhole. */
-.formation:not([data-entered]) .ship:not([data-base="ws"]) {
-  animation: fleetFly 3.4s cubic-bezier(0.2, 0.62, 0.2, 1)
-    calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s) both;
+   them. T-0160: each ship flies ONE continuous heavy move from off-screen straight into its final
+   slot - no close order that spreads into another formation, no stop on the way.
+   ARRIVAL ANCHOR: `--fly-at` = start of the ship's wave, `--arrive-at` = the ship at rest in its slot
+   (`--wave-arrive-at` = the whole wave at rest). Every faction entrance below is timed from these,
+   and ends at most 0.4 s after `--arrive-at` (`FX_TAIL_MS`, `fleetEntry.ts`, which mirrors these
+   numbers and sets `data-entered` once the last wave is in). War sun: from its wormhole. */
+.ship {
+  --fly-at: calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s);
+  --arrive-at: calc(var(--fly-at) + 3.4s);
+  --wave-arrive-at: calc(var(--rank, 0) * 0.32s + 0.16s + 3.4s);
 }
 
-/* War sun nie wlatuje: wysuwa się DZIOBEM NAPRZÓD z wormhole otwartego tuż za nim. */
-.formation:not([data-entered]) .ship[data-side="left"][data-base="ws"] .emerge {
+/* Slow and heavy (docs/ANIMATIONS.md, Tone): a long brake on one curve, every control point inside
+   0..1 - no bounce, no overshoot. The hull is within ~10 px of its slot 0.7 s before the stop. */
+.formation:not([data-entered]) .ship:not([data-base="ws"]) {
+  animation: fleetFly 3.4s cubic-bezier(0.22, 0.6, 0.3, 1) var(--fly-at) both;
+}
+
+/* War sun nie wlatuje: wysuwa się DZIOBEM NAPRZÓD z wormhole otwartego tuż za nim. Own gate
+   (`data-emerged`, 10 s): the rest of the fleet comes alive without waiting for it. */
+.formation:not([data-emerged]) .ship[data-side="left"][data-base="ws"] .emerge {
   animation: emergeLeft 10s cubic-bezier(0.3, 0.1, 0.2, 1) both;
 }
 
-.formation:not([data-entered]) .ship[data-side="right"][data-base="ws"] .emerge {
+.formation:not([data-emerged]) .ship[data-side="right"][data-base="ws"] .emerge {
   animation: emergeRight 10s cubic-bezier(0.3, 0.1, 0.2, 1) both;
 }
 
@@ -643,7 +656,7 @@
   right: 4%;
 }
 
-.formation[data-entered] .portal {
+.formation[data-emerged] .portal {
   display: none;
 }
 
@@ -935,7 +948,9 @@
 .overlay[data-kind="space"]:not([data-flying]) .formation[data-entered] .rank {
   animation: rankCruise 16s ease-in-out infinite;
   /* Faza z numeru szeregu (RANK), nie z nth-child: zniknięcie szeregu myśliwców po AFB nie
-     przestawia faz pozostałych szeregów. */
+     przestawia faz pozostałych szeregów. Positive and one step per rank (`--cruise-delay` =
+     rank * 0.65 s, set in BattleFleet): six ranks reach 3.25 s of the 16 s cycle, so no two
+     ranks sway in step - and the sway still starts from rest, never mid-cycle. */
   animation-delay: var(--cruise-delay, 0s);
 }
 
@@ -954,7 +969,7 @@
   animation: shipDie 2.6s ease-in calc(1.1s + var(--die-delay, 0ms)) both;
 }
 
-.formation:not([data-entered]) .ship[data-dying][data-base="ws"][data-side] .emerge {
+.formation:not([data-emerged]) .ship[data-dying][data-base="ws"][data-side] .emerge {
   animation: none;
 }
 
@@ -2315,7 +2330,7 @@
   animation: coronaPulse 3.4s ease-in-out infinite;
 }
 
-.formation:not([data-entered]) .ship[data-proto] .corona {
+.formation:not([data-emerged]) .ship[data-proto] .corona {
   animation: coronaIn 10s ease-out both, coronaPulse 3.4s ease-in-out infinite;
 }
 
@@ -2576,9 +2591,10 @@
    `fleetFly` wave, its red optical array sweeps the hull bow to stern - the Mindnet waking the
    ship (sdn2 flavour text: "black iron and red optical arrays") - and the plasma drive ignites
    long, then settles into its flicker. II: a second, brighter sweep and the bow array flares.
-   0.8 s in all (2.2 s .. 3.0 s after its wave starts), timed to the ship's own wave (`--rank`, `--ph` as in `fleetFly`). */
+   0.8 s in all, from 0.7 s before the ship is at rest to 0.1 s after (`--arrive-at`, T-0160): the
+   sweep runs as the hull brakes into its slot. */
 .sdnArrive {
-  --sdn-at: calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.2s);
+  --sdn-at: calc(var(--arrive-at) - 0.7s);
   position: absolute;
   top: calc(50% + var(--ey, 0px) - var(--ship-size, 50px) * 0.42);
   left: calc(50% + var(--ex, 0px) - 5px);
@@ -2595,7 +2611,7 @@
 }
 
 .sdnArrive[data-sweep="2"] {
-  --sdn-at: calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.38s);
+  --sdn-at: calc(var(--arrive-at) - 0.52s);
   box-shadow:
     0 0 16px 8px rgba(255, 64, 48, 0.9),
     0 0 36px 14px rgba(227, 34, 44, 0.5);
@@ -2606,11 +2622,11 @@
 }
 
 .formation:not([data-entered]) .ship[data-sdn]:not([data-damaged]) .engine {
-  animation: sdnIgnite 0.65s ease-out calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.35s) both;
+  animation: sdnIgnite 0.65s ease-out calc(var(--arrive-at) - 0.55s) both;
 }
 
 .formation:not([data-entered]) .sdnArray {
-  animation: sdnArrayWake 0.8s ease-out calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.2s) both;
+  animation: sdnArrayWake 0.8s ease-out calc(var(--arrive-at) - 0.7s) both;
 }
 
 /* Bow (towards the enemy, -dir) to stern (+dir). */
@@ -3062,16 +3078,14 @@
   }
 }
 
+/* One positional segment only (T-0160): off-screen -> the slot. The 8 % stop fades the hull in. */
 @keyframes fleetFly {
   0% {
     opacity: 0;
-    transform: translate(calc(var(--dir, -1) * 62vw), var(--gather, 0px)) scale(0.8);
+    transform: translateX(calc(var(--dir, -1) * 62vw)) scale(0.8);
   }
   8% {
     opacity: 1;
-  }
-  62% {
-    transform: translate(calc(var(--dir, -1) * 46px), calc(var(--gather, 0px) * 0.8)) scale(0.97);
   }
   100% {
     opacity: 1;
@@ -5200,7 +5214,8 @@
 /* -- Entrance (::before) and II aura (::after) -- */
 
 .ddFx {
-  --dd-at: calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.2s);
+  /* T-0160: 0.7 s before the ship is at rest (`--arrive-at`); every entrance ends by +0.4 s. */
+  --dd-at: calc(var(--arrive-at) - 0.7s);
   position: absolute;
   top: calc(50% + var(--ey, 0px));
   left: calc(50% + var(--ex, 0px));
@@ -5283,7 +5298,8 @@
 }
 
 .formation:not([data-entered]) .ddFx[data-dd-fx="link:2"]::before {
-  animation: ddPingOut 0.9s ease-out var(--dd-at) 2 both;
+  /* Two pings: the first starts earlier, so the second is out by the arrival tail. */
+  animation: ddPingOut 0.9s ease-out calc(var(--dd-at) - 0.7s) 2 both;
 }
 
 @keyframes ddChevronIn {
@@ -5858,7 +5874,8 @@
 }
 
 .caFx {
-  --ca-at: calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.2s);
+  /* T-0160: 0.7 s before the ship is at rest (`--arrive-at`); every entrance ends by +0.4 s. */
+  --ca-at: calc(var(--arrive-at) - 0.7s);
 }
 
 /* The Hel-Titan cannot be transported: it is a defender that already stands (like infantry). */
@@ -6339,7 +6356,9 @@
 
 /* -- Exotrireme entrance and aura -- */
 .exoFx {
-  --exo-at: calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.2s);
+  /* T-0160: 0.7 s before the ship is at rest (`--arrive-at`): the bow shock flares while the hull
+     brakes and is gone as it stops. */
+  --exo-at: calc(var(--arrive-at) - 0.7s);
   position: absolute;
   top: calc(50% + var(--ey, 0px));
   left: calc(50% + var(--ex, 0px));
@@ -6378,7 +6397,7 @@
 }
 
 .formation:not([data-entered]) .ship[data-exo="2"]:not([data-damaged]) .engine {
-  animation: exoLock 1.2s cubic-bezier(0.2, 0.8, 0.3, 1) calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.1s) both;
+  animation: exoLock 1.2s cubic-bezier(0.2, 0.8, 0.3, 1) calc(var(--arrive-at) - 0.8s) both;
 }
 
 @keyframes exoShock {
@@ -6524,7 +6543,7 @@
   background: radial-gradient(circle, #fff 0 10%, rgba(255, 247, 214, 0.85) 22%, rgba(253, 186, 116, 0.4) 40%, transparent 62%);
 }
 
-.formation:not([data-entered]) .pwsFx[data-pws-fx="1"]::before {
+.formation:not([data-emerged]) .pwsFx[data-pws-fx="1"]::before {
   animation: pwsGlare 1.6s ease-out 3.5s both;
 }
 
@@ -6553,11 +6572,11 @@
   filter: drop-shadow(0 0 3px rgba(249, 115, 22, 1));
 }
 
-.formation:not([data-entered]) .pwsFx[data-pws-fx="2"]::before {
+.formation:not([data-emerged]) .pwsFx[data-pws-fx="2"]::before {
   animation: pwsGantry 1.3s ease-out 3.3s both;
 }
 
-.formation:not([data-entered]) .pwsFx[data-pws-fx="2"]::after {
+.formation:not([data-emerged]) .pwsFx[data-pws-fx="2"]::after {
   animation: pwsSlagFall 1.8s ease-in 3.5s both;
 }
 
@@ -6926,15 +6945,16 @@
 }
 
 /* Entrance: the hauler comes in under full burn - the four drives trail at more than twice their
-   length through the fly-in - and burns down slowly to cruise as it settles at the end of its wave
-   (`fleetFly`: rank * 0.32 s + ph * 0.16 s, settling from ~2.1 s). II: longer burn, slower burn-down. */
+   length through the fly-in - and burns down slowly to cruise as it brakes into its slot, out
+   0.4 s after it is at rest (`--arrive-at`, T-0160). II: longer burn, slower burn-down. */
 .formation:not([data-entered]) .ship[data-cv]:not([data-damaged]) .engine {
-  animation: cvBurnDown 2.2s cubic-bezier(0.3, 0, 0.35, 1) calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 1.6s) both;
+  animation: cvBurnDown 2.2s cubic-bezier(0.3, 0, 0.35, 1) calc(var(--arrive-at) - 1.8s) both;
 }
 
 .formation:not([data-entered]) .ship[data-cv="2"]:not([data-damaged]) .engine {
   animation-name: cvBurnDown2;
   animation-duration: 2.8s;
+  animation-delay: calc(var(--arrive-at) - 2.4s);
 }
 
 @keyframes cvBurnDown {
@@ -7185,7 +7205,8 @@
 
 /* Entrance and II aura: one soft crystal-green glow behind each hull (a gradient, no filter). */
 .hcfFx {
-  --hcf-at: calc(var(--rank, 0) * 0.32s + 2.4s);
+  /* T-0160: from the whole wave at rest (`--wave-arrive-at`), out 0.3 s after it. */
+  --hcf-at: calc(var(--wave-arrive-at) - 1.5s);
   position: absolute;
   top: calc(50% + var(--ey, 0px));
   left: calc(50% + var(--ex, 0px));
@@ -7407,9 +7428,9 @@
   .pwsFx::before,
   .pwsFx::after,
   .pwsContain,
-  .formation:not([data-entered]) .pwsFx[data-pws-fx="1"]::before,
-  .formation:not([data-entered]) .pwsFx[data-pws-fx="2"]::before,
-  .formation:not([data-entered]) .pwsFx[data-pws-fx="2"]::after,
+  .formation:not([data-emerged]) .pwsFx[data-pws-fx="1"]::before,
+  .formation:not([data-emerged]) .pwsFx[data-pws-fx="2"]::before,
+  .formation:not([data-emerged]) .pwsFx[data-pws-fx="2"]::after,
   .corona[data-pws-corona],
   .corona[data-pws-corona="1"],
   .corona[data-pws-corona="2"],
@@ -7454,6 +7475,16 @@
      the look stops above exclude damaged hulls, so the whole cascade needs one more stop here: the
      same selector, later in the file, wins on equal specificity (see `carrierFighterFx.test.tsx`). */
   .ship[data-damaged] .engine {
+    animation: none;
+  }
+
+  /* Fleet entrance (T-0160): the ships stand in their slots and the war sun stands out of its
+     wormhole - the fly-in and the emergence rules repeated verbatim (they outrank `.ship`, `.emerge`
+     and `.corona` of the first block). */
+  .formation:not([data-entered]) .ship:not([data-base="ws"]),
+  .formation:not([data-emerged]) .ship[data-side="left"][data-base="ws"] .emerge,
+  .formation:not([data-emerged]) .ship[data-side="right"][data-base="ws"] .emerge,
+  .formation:not([data-emerged]) .ship[data-proto] .corona {
     animation: none;
   }
 }

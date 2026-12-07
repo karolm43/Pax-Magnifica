@@ -220,13 +220,48 @@ g:nth-child(3n) > .vineArm {
   stroke-width: 2;
 }
 
-/* --- Xxcha: siatka tarczy ------------------------------------------------------------------ */
-.domeHex {
-  fill: none;
-  stroke: rgb(var(--tone) / 0.7);
-  stroke-width: 2;
+/* --- Xxcha (Xxekir Grom): the shell grows ring by ring --------------------------------------- */
+/* Beats (ms): a dark shade gathers from 200, the scutes settle from 300 (1100 ms, from 0.9 of
+   their size, no overshoot) and the rim closes from 600; then growth ring k appears inside every
+   scute at 1500 + k * 500 (900 ms each). Everything holds until the layer fades. One tone, a soft
+   rim only. */
+.carapaceShade {
+  fill: rgb(10 24 18 / 0.6);
   opacity: 0;
-  animation: flicker 2200ms ease calc(var(--d) + 1100ms) both;
+  animation: shellIn 900ms ease-out calc(var(--d) + 200ms) both;
+}
+.scute,
+.marginal {
+  stroke: rgb(16 36 28);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  opacity: 0;
+  animation: shellIn 1100ms cubic-bezier(0.3, 0, 0.2, 1) calc(var(--d) + 300ms) both;
+}
+.scute {
+  fill: rgb(var(--tone) / 0.2);
+}
+.marginal {
+  fill: rgb(var(--tone) / 0.1);
+}
+.growthRing {
+  opacity: 0;
+  animation: shellIn 900ms cubic-bezier(0.3, 0, 0.2, 1) calc(var(--d) + 1500ms + var(--k) * 500ms) both;
+}
+.growthLine {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.6);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.carapaceRim {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.8);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px rgb(var(--tone) / 0.35));
+  opacity: 0;
+  animation: shellIn 1000ms ease-out calc(var(--d) + 600ms) both;
 }
 
 /* --- Letnev: ranks of ship shadows ---------------------------------------------------------- */
@@ -242,38 +277,69 @@ g:nth-child(3n) > .vineArm {
     calc(var(--d) + 900ms + var(--rank) * 1100ms + var(--i) * 160ms) both;
 }
 
-/* --- Jol-Nar: obwody ----------------------------------------------------------------------- */
-.trace {
+/* --- Jol-Nar (Rin): the laboratory tank ------------------------------------------------------ */
+/* Beats (ms): the tank stands from 100, the water rises 400-1600, the old cards (outlines in the
+   water) are there from 600; from 1700 + i * 260 each old card sinks and darkens (1400 ms) while
+   its replacement settles down through the water into the same place (1600 ms, no overshoot).
+   Four bubbles rise slowly once. Everything holds until the layer fades. */
+.labTank {
+  opacity: 0;
+  animation: shellIn 700ms ease-out calc(var(--d) + 100ms) both;
+}
+.tankGlass {
+  fill: rgb(8 18 30 / 0.7);
+  stroke: rgb(140 160 180 / 0.7);
+  stroke-width: 2.5;
+}
+.tankCap {
+  fill: rgb(46 54 64);
+  stroke: rgb(110 124 140);
+  stroke-width: 1.5;
+}
+.tankWater {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  scale: 1 0;
+  animation: tankFill 1200ms cubic-bezier(0.3, 0, 0.2, 1) calc(var(--d) + 400ms) both;
+}
+.tankWaterBody {
+  fill: rgb(var(--tone) / 0.22);
+  stroke: rgb(var(--tone) / 0.5);
+  stroke-width: 1.5;
+}
+.tankBubble {
   fill: none;
-  stroke: rgb(var(--tone));
-  stroke-width: 4;
-  stroke-linejoin: round;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  filter: drop-shadow(0 0 6px rgb(var(--tone)));
-  animation: draw 900ms cubic-bezier(0.4, 0, 0.2, 1) calc(var(--d) + 500ms + var(--i) * 70ms) both;
-}
-.node {
-  fill: rgb(200 235 255);
-  filter: drop-shadow(0 0 8px rgb(var(--tone)));
+  stroke: rgb(var(--tone) / 0.6);
+  stroke-width: 1.2;
   opacity: 0;
-  animation: nodeBlink 420ms ease calc(var(--d) + 1300ms + var(--i) * 70ms) 3 alternate both;
+  animation: tankBubble 2600ms ease-in calc(var(--d) + 1500ms + var(--lag)) both;
 }
-.chip,
-.chipCore {
-  rotate: 45deg;
-  opacity: 0;
+.tankCardOld,
+.tankCard {
+  stroke-width: 2;
 }
-.chip {
-  fill: rgb(var(--tone) / 0.2);
+.tankCardOld {
+  fill: rgb(10 20 32 / 0.8);
+  stroke: rgb(var(--tone) / 0.45);
+}
+.tankCard {
+  fill: rgb(14 36 58);
   stroke: rgb(var(--tone));
+}
+.tankCardMark {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.7);
   stroke-width: 3;
-  filter: drop-shadow(0 0 10px rgb(var(--tone)));
-  animation: chipIn 700ms cubic-bezier(0.3, 1.5, 0.5, 1) calc(var(--d) + 250ms) both;
 }
-.chipCore {
-  fill: rgb(230 245 255);
-  animation: chipPulse 500ms ease calc(var(--d) + 900ms) 4 alternate both;
+.tankOld {
+  opacity: 0;
+  animation:
+    shellIn 600ms ease-out calc(var(--d) + 600ms) both,
+    cardSink 1400ms cubic-bezier(0.45, 0, 0.6, 1) calc(var(--d) + 1700ms + var(--i) * 260ms) forwards;
+}
+.tankNew {
+  opacity: 0;
+  animation: cardSettle 1600ms cubic-bezier(0.3, 0, 0.2, 1) calc(var(--d) + 1900ms + var(--i) * 260ms) both;
 }
 
 /* --- Mentak: haki abordażowe --------------------------------------------------------------- */
@@ -746,12 +812,26 @@ g:nth-child(3n) > .vineArm {
   0% { opacity: 0; translate: 0 50px; scale: 0.3; }
   100% { opacity: 1; translate: 0 -30px; scale: 1; }
 }
-@keyframes flicker {
-  0% { opacity: 0; }
-  10%, 30% { opacity: 1; }
-  20% { opacity: 0.2; }
-  80% { opacity: 0.8; }
-  100% { opacity: 0; }
+@keyframes shellIn {
+  0% { opacity: 0; scale: 0.9; }
+  100% { opacity: 1; scale: 1; }
+}
+@keyframes tankFill {
+  to { scale: 1 1; }
+}
+@keyframes tankBubble {
+  0% { opacity: 0; translate: 0 0; }
+  20% { opacity: 1; }
+  100% { opacity: 0; translate: 0 var(--rise); }
+}
+@keyframes cardSink {
+  0% { opacity: 1; translate: 0 0; }
+  100% { opacity: 0; translate: 0 22px; }
+}
+@keyframes cardSettle {
+  0% { opacity: 0; translate: 0 -30px; }
+  60% { opacity: 1; }
+  100% { opacity: 1; translate: 0 0; }
 }
 @keyframes sporeRise {
   0% { opacity: 0; translate: 0 0; }
@@ -781,14 +861,6 @@ g:nth-child(3n) > .vineArm {
   100% { opacity: 0; rotate: 40deg; }
 }
 @keyframes lockPop {
-  0% { opacity: 0; scale: 0; }
-  100% { opacity: 1; scale: 1; }
-}
-@keyframes nodeBlink {
-  from { opacity: 0.2; scale: 0.6; }
-  to { opacity: 1; scale: 1.3; }
-}
-@keyframes chipIn {
   0% { opacity: 0; scale: 0; }
   100% { opacity: 1; scale: 1; }
 }

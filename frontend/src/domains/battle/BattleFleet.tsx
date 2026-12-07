@@ -51,11 +51,7 @@ import {
   wingRank,
   type RankPlan,
 } from "./formationLayout";
-
-/** Czas wejścia formacji (zgodny z `fleetFly` w CSS, 5 s + zapas). */
-const ENTRY_MS = 5400;
-/** Wejście z war sunem trwa dłużej — wysuwanie z wormhole (`emerge*` w CSS, 10 s). */
-const ENTRY_WS_MS = 10400;
+import { arriveSoundMs, entryTimes, type EntryShip } from "./fleetEntry";
 
 /** Deterministyczne odchylenie (−max..max) z id okrętu — szyk nie stoi w idealnej linii. */
 function jitter(id: string, salt: number, max: number): number {
@@ -88,7 +84,7 @@ function phaseOf(id: string): number {
  * pozostały czas, zamiast zostawić formację na zawsze „w trakcie wlotu" — wtedy każda zmiana
  * animacji okrętu (trafienie, celowanie) odpalała `fleetFly` od nowa i flota wlatywała znowu.
  */
-const ENTRY_START = new Map<string, { at: number; ms: number }>();
+const ENTRY_START = new Map<string, { at: number; enter: number; emerge: number }>();
 
 /** Arrivals already seen in this browser tab: a reload finds the fleets in formation. */
 const SEEN_KEY = "battle:arrived";
@@ -99,15 +95,18 @@ function seenArrivals(): string[] {
     return [];
   }
 }
-for (const key of seenArrivals()) ENTRY_START.set(key, { at: -1e9, ms: 0 });
+for (const key of seenArrivals()) ENTRY_START.set(key, { at: -1e9, enter: 0, emerge: 0 });
 
 /** The arrival began this long ago = the window was closed and opened again (not StrictMode). */
 const REOPENED_MS = 300;
 
-/** The arrival is over, or the window was hidden during it: CSS would play it from the start. */
-function entryDone(key: string, now: number): boolean {
+/**
+ * The arrival (`enter`) or the war sun emergence (`emerge`) is over, or the window was hidden
+ * during it: CSS would play it from the start.
+ */
+function entryDone(key: string, now: number, phase: "enter" | "emerge" = "enter"): boolean {
   const entry = ENTRY_START.get(key);
-  return entry != null && now - entry.at >= Math.min(entry.ms, REOPENED_MS);
+  return entry != null && now - entry.at >= Math.min(entry[phase], REOPENED_MS);
 }
 
 /** Po zakończeniu walki kolejna bitwa w tym samym miejscu znów ma wlot floty. */
@@ -366,8 +365,6 @@ function ShipToken({
     "--jy": place
       ? `${place.y}px`
       : `${jitter(ship.id, 2, Math.max(3 * fit, plan.loose.y)) + stagger}px`,
-    // Arrival in close order: this far back towards the middle of the line (`fleetFly`).
-    "--gather": place ? "0px" : `${Math.round((middle - index) * (hullHeight + plan.rowGap) * 0.5)}px`,
     "--slot": `${size}px`,
     "--hull-h": `${hullHeight}px`,
     // Faza dryfu z id (nie z miejsca w szeregu) — po zniknięciu wraku nie skacze.
@@ -764,6 +761,8 @@ export function BattleFleet({
 }) {
   // Wejście armady gra tylko raz na bitwę — ponowne otwarcie okna (Hide) go nie powtarza.
   const [entered, setEntered] = useState(() => entryDone(entryKey, performance.now()));
+  // The war sun emergence (10 s) has its own gate: the rest of the fleet does not wait for it.
+  const [emerged, setEmerged] = useState(() => entryDone(entryKey, performance.now(), "emerge"));
   const { formationRef, box } = useFormationBox();
   const gameData = useGameData();
   const player = gameData?.playerData?.find((p) => p.faction === side.faction);
@@ -798,18 +797,26 @@ export function BattleFleet({
   useEffect(() => {
     const now = performance.now();
     const withWarSun = views.some((v) => v.ship.asyncId === "ws");
+    // The landing of the last wave, derived from the plan (T-0160), not a fixed constant.
+    const ships: EntryShip[] = ranks(views).flatMap(({ list }, rank) =>
+      list.map((v, index) => ({ asyncId: v.ship.asyncId, rank, index, phase: phaseOf(v.ship.id) })),
+    );
+    const times = entryTimes(ships, kind, align === "left");
     const first = !ENTRY_START.has(entryKey);
     if (first) {
-      ENTRY_START.set(entryKey, { at: now, ms: withWarSun ? ENTRY_WS_MS : ENTRY_MS });
+      ENTRY_START.set(entryKey, { at: now, enter: times.enterMs, emerge: times.emergeMs });
       sessionStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...seenArrivals(), entryKey])]));
     }
     const entry = ENTRY_START.get(entryKey)!;
     const elapsed = now - entry.at;
-    if (!first && entryDone(entryKey, now)) {
+    if (!first && entryDone(entryKey, now, "emerge")) {
       setEntered(true);
+      setEmerged(true);
       return;
     }
-    const t = window.setTimeout(() => setEntered(true), entry.ms - elapsed);
+    if (!first && entryDone(entryKey, now)) setEntered(true);
+    const t = window.setTimeout(() => setEntered(true), entry.enter - elapsed);
+    const te = window.setTimeout(() => setEmerged(true), entry.emerge - elapsed);
     // Dźwięki w chwilach liczonych od STARTU wlotu: ponowny montaż w trakcie (StrictMode)
     // dogrywa tylko te, które jeszcze nie padły; natychmiastowe (0 ms) grają raz.
     const timers: number[] = [];
@@ -853,10 +860,16 @@ export function BattleFleet({
         at(1900, () => playBattleSound("explosionHeavy", { pan, heavy: true, gain: 0.45 }));
         at(3400, () => playBattleSound("sunfire", { pan, heavy: true, gain: 0.35 }));
       }
-      at(4500, () => playBattleSound(hasHeavy ? "arriveHeavy" : "arrive", { pan, gain: 0.4 }));
+      // The heavy "settled" sound follows the computed landing of the last wave.
+      const arrive = arriveSoundMs(times);
+      // An empty side has nothing to land: `arriveSoundMs` says null and nothing is scheduled.
+      if (arrive !== null) {
+        at(arrive, () => playBattleSound(hasHeavy ? "arriveHeavy" : "arrive", { pan, gain: 0.4 }));
+      }
     }
     return () => {
       window.clearTimeout(t);
+      window.clearTimeout(te);
       timers.forEach((d) => window.clearTimeout(d));
     };
     // Tylko przy montowaniu: wejście floty gra raz.
@@ -959,6 +972,7 @@ export function BattleFleet({
         style={{ "--fit": fit, "--rank-gap": `${plan.rankGap}px` } as CSSProperties}
         data-formation={align}
         data-entered={entered || skipEntry || undefined}
+        data-emerged={emerged || skipEntry || undefined}
       >
         {views.length === 0 && (
           <span className={styles.wiped}>
@@ -1009,7 +1023,9 @@ export function BattleFleet({
               : null;
           const rankStyle = {
             "--rank": rank,
-            "--cruise-delay": `${-no * 3.1}s`,
+            // Positive delay (T-0160): the sway starts from rest after the landing, no jump to a
+            // mid-cycle offset; every rank gets its own phase (six ranks: 0 .. 3.25 s).
+            "--cruise-delay": `${(no * 650) / 1000}s`,
             "--cols": rankPlan.cols,
             "--cell": `${rankPlan.cell}px`,
             "--row-gap": `${rankPlan.rowGap}px`,

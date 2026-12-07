@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Tile } from "@/entities/game/types";
-import { VoidEyeMark, VoidTetherMark, borderSeam } from "./EmpyreanFxMarks";
+import { VoidTetherMark, VoidWingMark, WING, borderSeam } from "./EmpyreanFxMarks";
 
 function tile(position: string, x: number, y: number): Tile {
   return { position, systemId: "47", planets: {}, unitsByFaction: {}, properties: { x, y } } as unknown as Tile;
@@ -17,11 +17,11 @@ describe("Empyrean board effects (RULES.md 62.20)", () => {
     expect(Math.abs(seam.angle) % 180).toBe(0); // horizontal seam between stacked hexes
   });
 
-  it("void eye: the frontier token drops in everywhere, the eye opens only where it explores", () => {
+  it("void wing (T-0161): the token settles everywhere, a wing folds only where it explores, no eye", () => {
     const { container } = render(
       <svg>
-        <VoidEyeMark tile={tile("201", 0, 0)} index={0} explore={false} />
-        <VoidEyeMark tile={tile("202", 400, 0)} index={1} explore />
+        <VoidWingMark tile={tile("201", 0, 0)} index={0} explore={false} />
+        <VoidWingMark tile={tile("202", 400, 0)} index={1} explore />
       </svg>,
     );
     const images = [...container.querySelectorAll("image")].map((i) => i.getAttribute("href") ?? "");
@@ -29,7 +29,16 @@ describe("Empyrean board effects (RULES.md 62.20)", () => {
     expect(images.every((href) => href.includes("token_frontier"))).toBe(true);
     const explored = container.querySelectorAll("[data-explore]");
     expect(explored).toHaveLength(1);
-    expect(explored[0].querySelectorAll("ellipse")).toHaveLength(1); // the pupil
+    expect(container.querySelectorAll("[data-wing]")).toHaveLength(1);
+    expect(explored[0].querySelector("[data-wing]")).not.toBeNull();
+    // Four finger bones from the wrist plus the arm; the membrane is one closed shape.
+    const bones = explored[0].querySelector('[class*="bone"]')?.getAttribute("d") ?? "";
+    expect(bones.match(/M /g)).toHaveLength(WING.tips.length + 1);
+    expect(explored[0].querySelector('[class*="membrane"]')?.getAttribute("d")).toMatch(/Z$/);
+    // No eye, iris, pupil, flare or rays; no twinkling stars in the disc.
+    expect(container.querySelectorAll("ellipse")).toHaveLength(0);
+    expect(container.querySelector('[class*="pupil"], [class*="iris"], [class*="flare"], [class*="ray"]')).toBeNull();
+    expect(container.querySelector('[class*="star"]')).toBeNull();
   });
 
   it("void tether: the token on the seam; the old border dissolves without it", () => {

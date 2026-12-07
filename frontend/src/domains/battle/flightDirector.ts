@@ -126,6 +126,16 @@ function layoutCenter(node: HTMLElement, root: HTMLElement): Vec {
   return { x, y };
 }
 
+/**
+ * A war sun still sliding out of its wormhole (T-0160): the rest of its fleet is already
+ * manoeuvring, it starts once its formation carries `data-emerged`.
+ */
+function emerging(u: { el: HTMLElement; craft: { asyncId: string } }): boolean {
+  if (u.craft.asyncId !== "ws") return false;
+  const formation = u.el.closest("[data-formation]");
+  return formation !== null && !formation.hasAttribute("data-emerged");
+}
+
 /** Lower end of a unit with its name plate and hit points, without transforms. */
 function layoutBottom(node: HTMLElement, root: HTMLElement): number {
   let y = node.offsetHeight;
@@ -457,7 +467,7 @@ export class FlightDirector {
       u.track = homeTrack(this.flying(u), now, PICK_HOME_MS);
       u.recalled = true;
     }
-    if (!u.track && u.since === null && !state.hold && !this.settling && this.ready[side]) {
+    if (!u.track && u.since === null && !state.hold && !this.settling && this.ready[side] && !emerging(u)) {
       // One after the other, so a fleet never starts like one body.
       const wait = isFighter(u.craft) ? 250 : 900;
       u.since = this.clockAt(side, now) + seeded(u.craft.squad?.key ?? u.craft.key, 61) * wait;

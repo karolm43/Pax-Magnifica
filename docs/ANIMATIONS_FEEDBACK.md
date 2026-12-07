@@ -21,4 +21,7 @@ Example:
 
 | Entry | Ticket | Status |
 |---|---|---|
-| (2026-12-07, said in chat) "jak statki wlatują to jest taka chwila pauzy, rozjeżdżają się i dopiero pojawia się animacja; ogólnie pomysł spoko, ale bez tej przerwy, że wlatują w szyku, a potem ustawiają się w inny - wygląda to dziwnie, pewnie dotyczy to wszystkich" | T-0160 | open |
+| (2026-12-07, said in chat) "jak statki wlatują to jest taka chwila pauzy, rozjeżdżają się i dopiero pojawia się animacja; ogólnie pomysł spoko, ale bez tej przerwy, że wlatują w szyku, a potem ustawiają się w inny - wygląda to dziwnie, pewnie dotyczy to wszystkich" | T-0160 | review |
+| (2026-12-07, chat) "war sun muaat jak wchodzi to widać kwadrat animacji jak się odcina i przy II odpala się animacja gdzie indziej; jest pewnie mnóstwo takich rzeczy, np. cruisery mają popsutą animację" | T-0163 (frame audit) -> fix tickets | open |
+| (2026-12-07, ANIMATIONS_PLAN.md note) The Blade's Orchestra: "REDRAW - IT'S THE MOST IMPORTANT ACCION FIRMAMENT PLAYER COULD DO WE NEED TO MAKE IT SIGNIFICATNT"; chat: "weźmy ją w tej [sesji]" | T-0164 | open |
+| (2026-12-07, chat) "przyjrzyj się animacji jak jednostki giną, bo nie jestem pewny, czy mi się podoba ... wolałbym rozbłysk i nie ma jednostki, a nie jakieś opadanie" | T-0165 | open |

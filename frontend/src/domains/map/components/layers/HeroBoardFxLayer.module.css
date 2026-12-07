@@ -184,30 +184,6 @@
   animation: sealStamp 900ms cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--d) + 450ms) both;
 }
 
-/* Planetary Defense Nexus - Aegis: trzy warstwy kopuły tarczy wznoszą się nad systemem. */
-.dome,
-.domeBase {
-  stroke: rgb(var(--tone));
-  transform-box: fill-box;
-  transform-origin: center bottom;
-  filter: drop-shadow(0 0 12px rgb(var(--tone)));
-  opacity: 0;
-}
-
-.dome {
-  fill: rgb(var(--tone) / 0.12);
-  stroke-width: 4;
-  scale: calc(1 - var(--i) * 0.22);
-  animation: domeRise 1100ms cubic-bezier(0.2, 1.2, 0.4, 1) calc(var(--d) + 300ms + var(--i) * 260ms) both;
-}
-
-.domeBase {
-  fill: none;
-  stroke-width: 3;
-  stroke-dasharray: 14 8;
-  animation: pop 600ms ease-out calc(var(--d) + 200ms) both;
-}
-
 /* Nova Seed — supernowa (chwile: puchnięcie 0–1,6 s, zapadanie do 2,85 s, błysk 2,85 s,
    odsłonięcie kafla 3 s, powłoka i ejekta do ~7 s, mgławica do 9 s). */
 /* Koła i ścieżki skalują się wokół własnego środka; grupy (<g>) zostają przy domyślnym
@@ -378,10 +354,6 @@
   100% { opacity: 0; }
 }
 @keyframes grow { to { stroke-dashoffset: 0; } }
-@keyframes pop {
-  from { opacity: 0; scale: 0; }
-  to { opacity: 1; scale: 1; }
-}
 @keyframes beamRise {
   0% { opacity: 0; scale: 1 0; }
   30% { opacity: 1; scale: 1 1; }
@@ -394,10 +366,6 @@
   100% { opacity: 0; translate: calc((var(--i) - 5.5) * 11px) 0; scale: 1.8; }
 }
 @keyframes slash { to { stroke-dashoffset: 0; } }
-@keyframes domeRise {
-  from { opacity: 0; transform: scaleY(0); }
-  to { opacity: 1; transform: scaleY(1); }
-}
 @keyframes sealStamp {
   from { opacity: 0; scale: 2.2; }
   to { opacity: 1; scale: 1; }

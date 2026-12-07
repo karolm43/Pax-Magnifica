@@ -63,9 +63,9 @@ describe("Empyrean board effects (RULES.md 62.20)", () => {
     ]);
   });
 
-  it("Multiverse Shift recipe: a void eye over every touched system, flash + sounds", () => {
+  it("Multiverse Shift recipe: a void wing over every touched system, no flash, sounds", () => {
     const recipe = HERO_BOARD_FX.empyreanhero;
-    expect(recipe.mark).toBe("voideye");
+    expect(recipe.mark).toBe("voidwing");
     const board = [tile("201"), tile("202"), tile("203"), tile("204", ["dd"])];
     const owner = {
       faction: "empyrean",
@@ -78,7 +78,9 @@ describe("Empyrean board effects (RULES.md 62.20)", () => {
     expect(fxTargets(recipe, board, owner, null)).toEqual(["201", "203"]);
     // No areas (nothing placed): the Empyrean ships' systems instead of an empty board.
     expect(fxTargets(recipe, board, { faction: "empyrean", color: "purple" }, null)).toEqual(["204"]);
-    expect(recipe.flashAt).toBeLessThan(recipe.ms);
+    // The wing lands with weight (a small quake), not with a board-wide flash (Tone rule).
+    expect(recipe.flashAt).toBeUndefined();
+    expect(recipe.quake?.[0].at).toBeLessThan(recipe.ms);
     expect(recipe.sounds?.length).toBeGreaterThan(3);
   });
 

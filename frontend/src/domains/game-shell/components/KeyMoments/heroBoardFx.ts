@@ -7,6 +7,7 @@
  */
 import { create } from "zustand";
 import type { Tile } from "@/entities/game/types";
+import { getPlanetsByTileId } from "@/entities/lookup/planets";
 import type { SoundName, SoundOpts } from "@/domains/battle/battleSound";
 import type { CrimsonFx, HeroArea, ObsidianFx, RalNelFx, ReplacedTile, SignatureUnits } from "./keyMoments";
 
@@ -18,6 +19,7 @@ export type FxTarget =
   | "units" // systemy z dowolnymi jednostkami bohatera
   | "active" // aktywny system (produkcja / walka / inwazja), inaczej „units”
   | "mecatol" // Mecatol Rex
+  | "home" // the owner's home system (one; without it on the board: the first system with its units)
   | "nova" // kafel supernowej Muaat (Nova Seed) — po wymianie kafla
   | "docks" // systemy z dokami bohatera (Dimensional Tear Cabal, przekaźnik Saar)
   | "planet" // system planety, do której bohater dołączył kartę (Geoform -> Elysium)
@@ -34,10 +36,10 @@ export type FxMark =
   | "slash" // Sardakk N'orr: szpony
   | "crown" // Winnu: korona imperium i promienie
   | "forge" // Naaz-Rokha: kuźnia reliktu
-  | "aegis" // Xxcha: kopuła tarczy
+  | "carapace" // Xxcha (Xxekir Grom): a shell grows over each planet, one growth ring per unit placed
   | "nova" // Muaat: supernowa
   | "legion" // Letnev (Darktalon Treilla): rank after rank of ship shadows fills the system
-  | "circuit" // Jol-Nar: ścieżki obwodu i węzły danych
+  | "labtank" // Jol-Nar (Rin): a laboratory tank, each swapped technology card sinks and its replacement settles
   | "grapple" // Mentak: haki abordażowe
   | "flock" // Argent Flight (Mirik Aun Sissiri): the moved ships swirl as one flock and settle on the command token
   | "drop" // Yin: amber gestation pods crack open, identical brothers step out
@@ -49,7 +51,7 @@ export type FxMark =
   | "converter" // Stellar Converter: okręty z BOMBARDMENT rozbijają planetę
   | "rift" // Creuss: two wormhole vortices joined by a tether, the tiles fly to trade places
   | "portal" // Creuss wormhole token: a vortex opens (and the old one collapses when moved)
-  | "voideye" // Empyrean: frontier sigils condense from the void, an eye opens where it explores
+  | "voidwing" // Empyrean (Procyon): frontier tokens settle in the void mist, a leathery wing folds over each one it explores
   | "tether" // Empyrean Void Tether: a dark seam seals the border, the two systems recoil
   | "timewarp" // Nomad: a chronometer rewinds over the flagship, chrono-locks open on its tokens
   | "keyhole" // Yssaril: shadows creep over rival homes, a keyhole is slashed open, a card is lifted
@@ -434,18 +436,21 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
     ms: 4400,
     sounds: [{ at: 600, name: "sunfire", gain: 0.35, rate: 0.8 }],
   },
-  // Brilliance of the Hylar: wymiana technologii — skan danych i obwody rozrastające się
-  // po systemach Jol-Nar.
+  // Genetic Memory (Rin, the Master's Legacy: replace each non-unit-upgrade technology with one of
+  // the same colour). The Hylar are aquatic and their Universities are laboratories under the sea
+  // (factions/base.json:203, ANIMATIONS_LORE.md, T-0043): over the Jol-Nar home system one
+  // laboratory tank fills with water; each swapped card (`heroTechs`, one per `tech` fact) sinks
+  // away and its replacement settles through the water. Sound: a low water swell, a muffled settle.
   jolnarhero: {
     dim: 0.35,
-    sweep: "scan",
-    target: "units",
-    mark: "circuit",
+    target: "home",
+    mark: "labtank",
     tone: "90 180 255",
-    ms: 4400,
+    ms: 5200,
     sounds: [
-      { at: 200, name: "laser", gain: 0.35, rate: 1.6 },
-      { at: 900, name: "plasma", gain: 0.3, rate: 1.4 },
+      { at: 0, name: "warSunEnter", gain: 0.3, rate: 0.55 },
+      { at: 1300, name: "retreat", gain: 0.25, rate: 0.65 },
+      { at: 3000, name: "podLand", gain: 0.3, rate: 0.5 },
     ],
   },
   // Sanction of the Quieron: darmowa produkcja — szlaki handlowe zbiegają się do systemu,
@@ -508,15 +513,21 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 1200, name: "sunfire", gain: 0.3, rate: 0.7 },
     ],
   },
-  // Planetary Defense Nexus - Aegis: PDS i mechy na planetach — kopuły tarcz wznoszą się nad nimi.
+  // Xxekir Grom (place up to 4 PDS or mechs on planets you control, te_leaders.json:208). The
+  // Xxcha are shelled reptiles (factions/base.json:938, ANIMATIONS_LORE.md, T-0043): over each
+  // planet that got pieces a shell grows out ring by ring, one growth ring of scutes per unit
+  // really placed there (`heroUnits`). Sound: a slow armoured settle.
   "xxchahero-te": {
     dim: 0.3,
     area: { self: true, kinds: ["gain"] },
     target: "defense",
-    mark: "aegis",
+    mark: "carapace",
     tone: "110 230 190",
-    ms: 4400,
-    sounds: [{ at: 300, name: "sustain", gain: 0.5, rate: 0.8 }],
+    ms: 4800,
+    sounds: [
+      { at: 300, name: "sustain", gain: 0.45, rate: 0.7 },
+      { at: 2600, name: "arriveHeavy", gain: 0.4, rate: 0.6 },
+    ],
   },
   // Helix Protocol (move any ships to systems with your command token): the Shikrai are birds and
   // fly in flocks (factions/pok.json:3, ANIMATIONS_LORE.md) - the ships that really arrived (fact
@@ -681,27 +692,26 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 5600, name: "warSunEnter", gain: 0.3, rate: 0.7 },
     ],
   },
-  // Multiverse Shift — Opening the Eye (Conservator Procyon, RULES.md 62.20): the board sinks into
-  // the void (heavy dim + drifting mist); in every planetless system a frontier sigil condenses
-  // out of the dark and the token drops in; where the Empyrean have ships an eye opens over it,
-  // flares (flash) and gazes into the token - the exploration - then closes. Sound: a deep void
-  // hum, a reversed rush as the eyes open, the flare, a fading low tone.
+  // Multiverse Shift (Conservator Procyon, RULES.md 62.20; leaders/pok.json:963): the board sinks
+  // into the void (heavy dim + drifting mist); in every planetless system the frontier token
+  // settles on a dark disc; where the Empyrean have ships a leathery wing folds slowly over the
+  // token and its edges dissolve as the token is read (explored). No eye: the Empyrean are
+  // faceless and the eye is the Obsidian's emblem (ANIMATIONS_LORE.md, T-0043). Sound: a deep
+  // void hum, the wing's slow rush, a muffled landing, a fading low tone.
   empyreanhero: {
     dim: 0.62,
     sweep: "mist",
     area: { self: true, kinds: ["frontier", "explore"] },
     target: "ships",
-    mark: "voideye",
+    mark: "voidwing",
     tone: "170 110 255",
     ms: 7000,
-    flashAt: 3700,
-    quake: [{ at: 3700, px: 3, ms: 700 }],
+    quake: [{ at: 3700, px: 2, ms: 600 }],
     sounds: [
       { at: 0, name: "warSunEnter", gain: 0.55, rate: 0.42 },
       { at: 600, name: "fleetEnter", gain: 0.35, rate: 0.45 },
-      { at: 2100, name: "explosionHeavy", gain: 0.55, rate: 0.5, reverse: true, endIn: 1600 },
-      { at: 3700, name: "sunfire", gain: 0.5, rate: 0.45 },
-      { at: 3760, name: "explosionHeavy", gain: 0.45, rate: 0.6 },
+      { at: 2100, name: "explosionHeavy", gain: 0.45, rate: 0.5, reverse: true, endIn: 1600 },
+      { at: 3700, name: "explosionHeavy", gain: 0.4, rate: 0.45 },
       { at: 5200, name: "warSunEnter", gain: 0.3, rate: 0.35 },
     ],
   },
@@ -1157,6 +1167,13 @@ export function fxTargets(
         return has(u.space, docks) || has(u.planets, docks);
       });
     }
+    case "home": {
+      // The owner's home system: a planet of the tile is the faction's homeworld (planet data).
+      const home = pick((t) =>
+        getPlanetsByTileId(t.systemId).some((p) => !!owner.faction && p.factionHomeworld === owner.faction),
+      ).slice(0, 1);
+      return home.length > 0 ? home : fxTargets({ ...recipe, target: "units" }, tiles, owner, null).slice(0, 1);
+    }
     case "active":
       if (activeSystem && tiles.some((t) => t.position === activeSystem)) return [activeSystem];
       return fxTargets({ ...recipe, target: "units" }, tiles, owner, null);
@@ -1211,6 +1228,9 @@ export type HeroFxRun = {
    *  those sprites instead of the owner's ships already standing in the system; absent = an old
    *  entry. */
   heroShips?: Record<string, number>;
+  /** How many technologies the hero swapped (Rin): the tank shows that many cards; absent = none
+   *  swapped (the `tech` facts are as old as the feed), the tank stays empty. */
+  heroTechs?: number;
   /** Units a board moment destroyed (Sundered, RULES.md 64.5): carried for the next redraw; the
    *  current map marks do not draw them yet. */
   lost?: Record<string, number> | null;

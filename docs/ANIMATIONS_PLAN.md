@@ -827,8 +827,8 @@ each side has its own hero.
 - [ ] **The Blade's Orchestra** · Ability (Obsidian)
   - Card: "Flip your home system, double-sided faction components, and all of your in-play plot cards. Then, ready Cronos Hollow and Tallin Hollow..."
   - Now: 🟢 KEEP (T-0043) (plays as the `orchestra` moment)
-  - Decision:
-  - How it should look:
+  - Decision:REDRAW 
+  - How it should look: IT'S THE MOST IMPORTANT ACCION FIRMAMENT PLAYER COULD DO WE NEED TO MAKE IT SIGNIFICATNT
 - [ ] **Marionettes** · Ability (Obsidian)
   - Card: "The player or players whose control tokens are on each plot card are the puppeted players for that plot."
   - Now: ⚪ NONE

@@ -232,18 +232,68 @@ function Forge() {
   );
 }
 
-/** Xxcha — Aegis: warstwy kopuły tarczy. */
-function Aegis() {
+/** Most growth rings one Xxcha shell draws (the card places up to 4 PDS or mechs). */
+export const CARAPACE_MAX = 4;
+type Pt = [number, number];
+/** A point at radius `r` and angle `deg` (0 = right, clockwise on screen). */
+const polar = (r: number, deg: number): Pt => [r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180)];
+const closed = (pts: Pt[]) => `M ${pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L ")} Z`;
+/** `pts` drawn toward their centroid by `f` (1 = the scute's own outline). */
+function inset(pts: Pt[], f: number): Pt[] {
+  const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+  const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  return pts.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f]);
+}
+
+/** Radii of the shell (px, before the oval squash): central scute, costal scutes, marginal rim. */
+const SHELL = { core: 20, costal: 48, margin: 60 };
+/** The scutes that carry growth rings: the central one and the six costal ones around it. */
+const SCUTES: Pt[][] = [
+  seq(6, (i) => polar(SHELL.core, i * 60 + 30)),
+  ...seq(6, (k) => [
+    polar(SHELL.core, k * 60 + 30),
+    polar(SHELL.costal, k * 60 + 30),
+    polar(SHELL.costal, k * 60 + 60),
+    polar(SHELL.costal, k * 60 + 90),
+    polar(SHELL.core, k * 60 + 90),
+  ]),
+];
+/** The twelve small marginal scutes along the rim. */
+const MARGINALS: Pt[][] = seq(12, (k) => [
+  polar(SHELL.costal, k * 30 + 30),
+  polar(SHELL.margin, k * 30 + 30),
+  polar(SHELL.margin, k * 30 + 60),
+  polar(SHELL.costal, k * 30 + 60),
+]);
+
+/**
+ * Xxcha - Xxekir Grom (place up to 4 PDS or mechs on planets you control): the defence is the
+ * Xxcha's own shell. The Xxcha are shelled reptiles (`factions/base.json:938`, T-0043): over each
+ * planet that got pieces a tortoise carapace, seen from above, settles (a central scute, six
+ * costal scutes, twelve marginals along the rim), and the growth rings appear inside every scute
+ * one by one: one ring for each unit the card really placed there (`heroUnits`, at most 4; an old
+ * entry draws one). Slow, one tone, no glow beyond a soft rim.
+ */
+function Carapace({ placed = 1 }: DrawProps) {
+  const rings = Math.max(1, Math.min(CARAPACE_MAX, placed));
   return (
-    <>
-      {seq(3, (i) => (
-        <g key={i} style={vars({ "--i": i })}>
-          <path className={base.dome} d="M -92 18 A 92 92 0 0 1 92 18 Z" />
-          <ellipse className={base.domeBase} cx={0} cy={18} rx={92} ry={22} />
+    <g className={fx.carapace} data-rings={rings} transform="scale(1 0.86)">
+      <ellipse className={fx.carapaceShade} rx={SHELL.margin + 6} ry={SHELL.margin + 6} />
+      {MARGINALS.map((m, i) => (
+        <path key={`m${i}`} className={fx.marginal} d={closed(m)} />
+      ))}
+      {SCUTES.map((s, i) => (
+        <path key={`s${i}`} className={fx.scute} d={closed(s)} />
+      ))}
+      {seq(rings, (k) => (
+        <g key={k} className={fx.growthRing} data-ring style={vars({ "--k": k })}>
+          {SCUTES.map((s, i) => (
+            <path key={i} className={fx.growthLine} d={closed(inset(s, 0.78 - k * 0.17))} />
+          ))}
         </g>
       ))}
-      <path className={fx.domeHex} d="M -60 -20 L -30 -38 L 0 -20 L 30 -38 L 60 -20 M -30 -38 L -30 -70 M 30 -38 L 30 -70" />
-    </>
+      <path className={fx.carapaceRim} d={closed(seq(12, (k) => polar(SHELL.margin, k * 30 + 30)))} />
+    </g>
   );
 }
 
@@ -291,25 +341,79 @@ function Legion({ owner, shadows = [] }: DrawProps) {
   );
 }
 
-/** Jol-Nar — Brilliance of the Hylar: obwody rozrastają się z rdzenia danych. */
-function Circuit() {
-  return (
+/** A technology card in Rin's tank (px) and the most columns the tank holds. */
+export const TANK_CARD = { w: 30, h: 42, gap: 8 };
+const TANK_COLS = 3;
+/** Tank walls around the cards: side, top (cap + water surface), bottom (base). */
+const TANK_PAD = { side: 14, top: 34, bottom: 24 };
+
+/** Where card `i` of `n` stands in the tank (its centre), and the tank's size. Pure - tested. */
+export function tankLayout(n: number): { w: number; h: number; cards: { x: number; y: number }[] } {
+  const count = Math.max(0, n);
+  // An empty tank (nothing swapped) keeps the size of a one-card tank.
+  const cols = Math.min(TANK_COLS, Math.max(1, count));
+  const rows = Math.max(1, Math.ceil(count / cols));
+  const step = { x: TANK_CARD.w + TANK_CARD.gap, y: TANK_CARD.h + TANK_CARD.gap };
+  const w = cols * step.x - TANK_CARD.gap + TANK_PAD.side * 2;
+  const h = rows * step.y - TANK_CARD.gap + TANK_PAD.top + TANK_PAD.bottom;
+  const cards = seq(count, (i) => {
+    const row = Math.floor(i / cols);
+    // The last row is centred when it is not full.
+    const inRow = Math.min(cols, count - row * cols);
+    const col = i % cols;
+    return {
+      x: (col - (inRow - 1) / 2) * step.x,
+      y: -h / 2 + TANK_PAD.top + TANK_CARD.h / 2 + row * step.y,
+    };
+  });
+  return { w, h, cards };
+}
+
+/** Bubbles rising through the tank (x share of the width, delay). */
+const TANK_BUBBLES = seq(4, (i) => ({ x: ((i * 37) % 80) / 100 - 0.4, lag: i * 520 }));
+
+/**
+ * Jol-Nar - Rin, the Master's Legacy (Genetic Memory: replace each non-unit-upgrade technology
+ * with one of the same colour). The Hylar are aquatic and their Universities are laboratories
+ * under the sea (`factions/base.json:203`, T-0043): over the Jol-Nar home system one steel-capped
+ * laboratory tank fills with water, and inside it each technology Rin swapped (`techs` = the
+ * `tech` facts of the entry; none = every card kept, the tank stays empty) sinks away, dark,
+ * while its replacement settles down through the water into the same place. A few slow bubbles;
+ * one tone, no glow.
+ */
+function LabTank({ techs = 0 }: DrawProps) {
+  const { w, h, cards } = tankLayout(techs);
+  const card = (cls: string) => (
     <>
-      <Ring n={8} offset={22.5}>
-        {(i) => (
-          <>
-            <path
-              className={fx.trace}
-              d={i % 2 ? "M 0 -34 L 0 -70 L 26 -96 L 26 -140" : "M 0 -34 L 0 -88 L -22 -110 L -22 -128"}
-              pathLength={100}
-            />
-            <circle className={fx.node} cx={i % 2 ? 26 : -22} cy={i % 2 ? -140 : -128} r={7} />
-          </>
-        )}
-      </Ring>
-      <rect className={fx.chip} x={-30} y={-30} width={60} height={60} rx={6} />
-      <rect className={fx.chipCore} x={-12} y={-12} width={24} height={24} />
+      <rect className={cls} x={-TANK_CARD.w / 2} y={-TANK_CARD.h / 2} width={TANK_CARD.w} height={TANK_CARD.h} rx={3} />
+      <path className={fx.tankCardMark} d={`M ${-TANK_CARD.w / 2 + 6} ${-TANK_CARD.h / 2 + 8} h ${TANK_CARD.w - 12}`} />
     </>
+  );
+  return (
+    <g className={fx.labTank}>
+      <rect className={fx.tankGlass} x={-w / 2} y={-h / 2} width={w} height={h} rx={10} />
+      <g className={fx.tankWater}>
+        <rect className={fx.tankWaterBody} x={-w / 2 + 3} y={-h / 2 + 18} width={w - 6} height={h - 30} rx={6} />
+      </g>
+      {TANK_BUBBLES.map((b, i) => (
+        <circle
+          key={i}
+          className={fx.tankBubble}
+          cx={b.x * w}
+          cy={h / 2 - 16}
+          r={2.5}
+          style={vars({ "--lag": `${b.lag}ms`, "--rise": `${-(h - 44)}px` })}
+        />
+      ))}
+      {cards.map((c, i) => (
+        <g key={i} transform={`translate(${c.x} ${c.y})`} data-tech style={vars({ "--i": i })}>
+          <g className={fx.tankOld}>{card(fx.tankCardOld)}</g>
+          <g className={fx.tankNew}>{card(fx.tankCard)}</g>
+        </g>
+      ))}
+      <rect className={fx.tankCap} x={-w / 2 - 6} y={-h / 2 - 6} width={w + 12} height={16} rx={3} />
+      <rect className={fx.tankCap} x={-w / 2 - 6} y={h / 2 - 10} width={w + 12} height={16} rx={3} />
+    </g>
   );
 }
 
@@ -825,6 +929,10 @@ type DrawProps = {
   rim?: RimPiece[];
   /** ...and where the tile centre is from the mark's spot. */
   rimShift?: { x: number; y: number };
+  /** Units the hero really placed on this planet (Xxcha's shell: one growth ring each). */
+  placed?: number;
+  /** Technologies the hero swapped (Rin's tank: one card each). */
+  techs?: number;
 };
 
 /** The units a signature note placed, as sprite keys in placing order (RULES.md 64.5). */
@@ -886,7 +994,7 @@ function victimOwner(victim: MarkOwner | null | undefined): SignatureOwner | und
 // Own components in the layer: Nova Seed, Stellar Converter, Creuss (`CreussFxMarks`), Empyrean
 // (`EmpyreanFxMarks`), Nomad (`NomadFxMarks`), Yssaril (`YssarilFxMarks`), Firmament (`FirmamentFxMarks`).
 const DRAW: Record<
-  Exclude<FxMark, "nova" | "maw" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "fragment" | "breach" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "eternity" | SignatureGlyphName>,
+  Exclude<FxMark, "nova" | "maw" | "converter" | "rift" | "portal" | "voidwing" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "fragment" | "breach" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "eternity" | SignatureGlyphName>,
   (props: DrawProps) => ReactNode
 > = {
   bloom: Bloom,
@@ -895,9 +1003,9 @@ const DRAW: Record<
   slash: Slash,
   crown: Crown,
   forge: Forge,
-  aegis: Aegis,
+  carapace: Carapace,
   legion: Legion,
-  circuit: Circuit,
+  labtank: LabTank,
   grapple: Grapple,
   flock: Flock,
   drop: Drop,
@@ -920,10 +1028,12 @@ export function Mark({
   victim,
   pods,
   heroShips,
+  placed,
+  heroTechs,
   marks = 1,
   outline = true,
 }: {
-  mark: Exclude<FxMark, "nova" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "fragment" | "breach" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "eternity">;
+  mark: Exclude<FxMark, "nova" | "converter" | "rift" | "portal" | "voidwing" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "fragment" | "breach" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "eternity">;
   tile: Tile;
   index: number;
   /** The planet the effect happens on (RULES.md 64.5); without it the mark keeps the system centre. */
@@ -943,6 +1053,10 @@ export function Mark({
   pods?: number[];
   /** Ships a hero really moved (L1Z1X); without it the owner's ships in the system are drawn. */
   heroShips?: Record<string, number>;
+  /** Units the hero really placed on this mark's planet (Xxcha's shell). */
+  placed?: number;
+  /** Technologies the hero swapped (Rin's tank). */
+  heroTechs?: number;
   /** How many marks this system gets, and whether this one draws the outline of the hex. */
   marks?: number;
   outline?: boolean;
@@ -996,6 +1110,8 @@ export function Mark({
             dock={mark === "relay" ? dockReach(tile, neighbors, owner) : undefined}
             rim={mark === "relay" ? glassRim(tile) : undefined}
             rimShift={mark === "relay" ? { x: center(tile).x - c.x, y: center(tile).y - c.y } : undefined}
+            placed={placed}
+            techs={heroTechs}
           />
         ) : (
           <Maw
@@ -1027,6 +1143,8 @@ export function TileMarks({
   victim,
   pods,
   heroShips,
+  heroUnits,
+  heroTechs,
 }: {
   mark: Parameters<typeof Mark>[0]["mark"];
   tile: Tile;
@@ -1042,6 +1160,10 @@ export function TileMarks({
   pods?: Record<string, number[]>;
   /** Flagship and dreadnoughts the hero really moved (L1Z1X); without it the board's own. */
   heroShips?: Record<string, number>;
+  /** Units the hero really placed, per planet (Xxcha's shell grows one ring per unit). */
+  heroUnits?: Record<string, number>;
+  /** Technologies the hero swapped (Rin's tank). */
+  heroTechs?: number;
 }) {
   const named = tilePlanets(pods ? Object.keys(pods) : planets, tile);
   const spots: (string | undefined)[] = named.length > 0 ? named : [undefined];
@@ -1061,6 +1183,8 @@ export function TileMarks({
           victim={victim}
           pods={planet ? pods?.[planet] : undefined}
           heroShips={heroShips}
+          placed={planet ? heroUnits?.[planet] : undefined}
+          heroTechs={heroTechs}
           marks={spots.length}
           outline={i === 0}
         />

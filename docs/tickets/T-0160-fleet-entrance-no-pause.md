@@ -1,7 +1,7 @@
 ---
 id: T-0160
 title: Fleet entrance - fly straight into the final formation, faction effects on arrival, no dead pause
-status: open
+status: review
 owner: designer
 scope: frontend
 created: 2026-12-07
@@ -39,7 +39,9 @@ and not after a gap. Applies to every unit, in the real game and on `/dev/units`
   - Real game vs dev page differ: the dev page has no FlightDirector and no `data-flying`, so the rank sway runs
     there (`BattleOverlay.tsx:162, 511, 629, 724` vs `DevUnitHardwarePage.tsx`).
 
-## Steps (orchestrator's direction; the designer owns the exact curves)
+## Steps
+
+Orchestrator's direction; the designer owns the exact curves.
 
 1. One continuous fly-in: `fleetFly` goes from off-screen to the final slot in one decelerating curve (heavy
    ease-out, no overshoot, no intermediate stop); drop the close-order `--gather` stage (or make it 0 for all). Keep
@@ -77,3 +79,107 @@ npm run build
 ## Out of scope
 
 - Backend; the map flight (`FlightEngines`, map layers); the combat volleys; new looks for any unit.
+
+## Progress
+
+- Done: `frontend/src/domains/battle/fleetEntry.ts` (new: `entryTimes`, `arriveSoundMs`); `BattleFleet.tsx`
+  uses it (ENTRY_MS/ENTRY_WS_MS gone, `data-emerged` gate, `--gather` gone, positive `--cruise-delay`);
+  `flightDirector.ts` `emerging()` keeps a war sun home until `data-emerged`; CSS: `.ship` anchors
+  `--fly-at/--arrive-at/--wave-arrive-at`, one-segment `fleetFly`, every entrance re-anchored, war sun
+  selectors -> `:not([data-emerged])`, fleet-entrance stops added at the end of the last reduced block.
+- Done: `fleetEntry.test.tsx` (13 tests); QA green: tsc, eslint, vitest battle 291 + shared/ui, map, pages
+  333, build OK.
+- Done: stills + `gates.json` in `frontend/test-results/T-0160/`; servers stopped. Ticket in review.
+
+## Result
+
+Files (all frontend, not committed):
+- `frontend/src/domains/battle/fleetEntry.ts` (new) - `entryTimes()` / `arriveSoundMs()`: the entrance
+  timeline derived from the plan (rank, phase, index), mirrored by the CSS anchors.
+- `frontend/src/domains/battle/BattleFleet.tsx` - `ENTRY_MS` / `ENTRY_WS_MS` removed; `data-entered` at the
+  computed landing; new `data-emerged` gate for the war sun; `--gather` removed; `arrive` sound from the
+  landing; rank sway `--cruise-delay` positive (`(no % 4) * 1.3s`), so it starts from rest.
+- `frontend/src/domains/battle/flightDirector.ts` - `emerging()`: a war sun starts manoeuvres only once
+  its formation has `data-emerged` (the rest of the fleet starts at `data-entered`).
+- `frontend/src/domains/battle/BattleOverlay.module.css` - `.ship` anchors `--fly-at`, `--arrive-at`,
+  `--wave-arrive-at`; `fleetFly` has one positional segment; every entrance re-anchored; war sun rules
+  (emerge, portal, proto corona, PWS entrances, dying-emerge) gated on `data-emerged`; fleet-entrance stops
+  added at the end of the last reduced-motion block (same selectors, later = equal specificity).
+- `frontend/src/domains/battle/fleetEntry.test.tsx` (new, 13 tests).
+- `/dev/units` needed no change: it renders the same `BattleFleet`.
+
+Timeline (space; wave start = rank*0.32 s + phase*0.16 s; A = wave start + 3.4 s = at rest):
+- Before: two positional segments - 0 -> 62 % (2.1 s) to 46 px in close order (`--gather`), then a second
+  move spreading into the formation 2.1 -> 3.4 s. Entrances at wave start + 1.6..2.4 s (mid-spread).
+  `data-entered` fixed at 5400 ms (10400 ms for EVERY ship when a war sun was present): front waves sat
+  still ~2 s (~7 s with a war sun). `arrive` at 4500 ms. Sway started with a negative delay (jump).
+- After: one segment, 3.4 s, `cubic-bezier(0.22, 0.6, 0.3, 1)`; the hull is within ~10 px of its slot at
+  A - 0.7 s and settles on one curve. Entrances: SDN sweep/array A-0.7..A+0.1, ignite A-0.55;
+  destroyers `--dd-at` = A-0.7 (link II A-1.4..A+0.4); cruisers `--ca-at` = A-0.7; Exotrireme bow shock
+  A-1.25..A-0.15, II lock A-0.8..A+0.4; Advanced Carrier burn-down ends at A+0.4 (I 2.2 s, II 2.8 s);
+  HCF glow from the whole wave at rest - 1.5 s, out 0.3 s after. Nothing ends later than A + 0.4 s.
+  `data-entered` = last ordinary landing + 400 ms (e.g. 3 ranks: <= 4.6 s; measured on /dev/units
+  3966-4708 ms after page load, `gates.json`). War sun: `data-emerged` = 10400 ms, its own; the ordinary
+  ships of the same fleet enter at 3973 ms (measured) instead of 10400 ms. `arrive` = last landing - 400 ms
+  (war sun alone: 8200 ms, when it reaches its slot). Ground: computed too (attacker = last drop + 2.6 s +
+  0.2 s, defender 2.3 s) instead of 5.4 s; its looks were already touchdown-anchored and are unchanged.
+- War sun / Prototype War Sun emergence (10 s, portal, corona, PWS I/II at 3.3-5.3 s) unchanged.
+
+Tone rule: no speed-up (flight still 3.4 s, waves unchanged); one ease-out whose four control points are
+all in 0..1 (no bounce, no overshoot - asserted in the test); the 46 px stop and the second move are gone;
+the sway and the patrols start from rest.
+
+QA (frontend/): `npx tsc --noEmit -p tsconfig.app.json` - no errors; `npx eslint src/domains/battle
+src/pages` - no issues; `npx vitest --run src/domains/battle` 33 files / 291 tests passed;
+`npx vitest --run src/shared/ui src/domains/map src/pages` 49 files / 333 tests passed; `npm run build` OK.
+Stills: `frontend/test-results/T-0160/plain-*.png`, `exo-pws-*.png`, `hcf-*.png` (frozen with `?at=`),
+`gates.json` (live gate times). Servers on :8160 / :5360 stopped.
+
+Skipped: backend QA (frontend only); e2e; the real game window (FlightDirector) was not filmed - covered by
+the director gate code and the unit tests only.
+
+For the orchestrator: the rank sway phases changed from `-no * 3.1s` to positive `(no % 4) * 1.3s` (rank 3
+sways from 3.9 s after landing); the capture script could not be saved to disk (edit permission outside
+`frontend/src`), it was run inline.
+
+### Review fixes
+
+Reviewer findings 2-7 fixed; no look changes beyond the requested retime of the sway phases.
+
+- `fleetEntry.ts`
+  - `TOUCHDOWN_MS` is now the real touchdown stop: 90 % of the 1.15 s `groundDrop` (1035 ms), not the
+    1 s of the `--inf-at` look anchor (which still starts a hair early, as the CSS says).
+  - Space branch: `enterMs = landMs + FX_TAIL_MS + MARGIN_MS` (200 ms, same margin as the ground
+    branch), so `data-entered` no longer cuts the last frame of the longest entrance.
+  - `EntryTimes` gained `empty`; `arriveSoundMs` returns `number | null` and is `null` for an
+    empty side, so no 8.2 s heavy settle out of nowhere. `ARRIVE_LEAD_MS` (400) named.
+  - Ground constants exported for the CSS-parity test.
+- `BattleFleet.tsx`: `--cruise-delay` = `(no * 650) / 1000`s - six distinct phases 0 .. 3.25 s (was
+  `(no % 4) * 1.3s`, i.e. ranks 4/5 collided with 0/1); the `arrive` sound is only scheduled when
+  `arriveSoundMs` is not null.
+- `BattleOverlay.module.css`: the `rankCruise` comment states the new phase step (0.65 s per rank, six
+  ranks up to 3.25 s) and that the delay stays positive/from rest.
+- `flightDirector.test.tsx`: the test scene carries `data-formation="left"` (as the real one does);
+  new test - a `ws` in a formation without `data-emerged` stays `HOME` while a `dn` of the same fleet
+  patrols, and starts patrolling once `data-emerged` is set.
+- `fleetEntry.test.tsx` (13 -> 20 tests):
+  - CSS parity block: parses `groundDrop` (1.15 s, 0.5 s start, rank 0.35 s, index 0.14 s, the 90 %
+    `translateY(0)` stop), the attacker `--inf-at` anchor, `groundHold` 0.9 s, the defender
+    `--inf-at`/`--pd-at` 0.5 s, `pdPeel` 1.6 s, and the war sun emergence (10 s in `emergeLeft`,
+    `emergeRight`, `portalOpen`, `coronaIn`, the 82 % stop = `EMERGE_LAND_MS`, `EMERGE_MS` = 10 s +
+    0.4 s). A CSS retime now fails the suite.
+  - empty side: `empty` true and no settle sound for space/ground, attacker/defender; a lone war sun is
+    not empty.
+  - `skipEntry`: both gates down at the first paint (late open).
+  - remount after 400 ms (> `REOPENED_MS`): `data-entered`/`data-emerged` present immediately, the key
+    is in `SEEN_KEY`, and 12 s of timers do not replay the entrance.
+  - the sway test now asserts six distinct phases `0s, 0.65s, 1.3s, 1.95s, 2.6s, 3.25s`.
+  - the gate tests fake `performance` too (the gates compare `performance.now()`).
+
+QA (frontend/): `npx tsc --noEmit -p tsconfig.app.json` - no errors; `npx eslint src/domains/battle` -
+no issues; `npx vitest --run src/domains/battle` 33 files / 299 tests passed; from the repo root
+`uv run pytest -q tests/test_tickets.py` 3 passed.
+
+Skipped: `npm run build` and the sibling folders (`shared/ui`, `map`, `pages`) - no import, asset or
+Vite change; no e2e, no stills (no look change).
+

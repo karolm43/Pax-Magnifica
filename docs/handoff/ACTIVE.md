@@ -3,6 +3,8 @@
 ## A. Faction animations (current; user: "animations first; PAX waits for DeepSeek")
 
 - Plan: `docs/ANIMATIONS_PLAN.md` § "Work queue". Last session summary: `docs/PROGRESS.md` last section.
+- Unit and hero work only since 2026-12-07 (all other animations frozen): status of every unit look and hero -
+  done / to redraw / to add - in `docs/ANIMATIONS_UNITS_HEROES.md`.
 - User's animation inbox: `docs/ANIMATIONS_FEEDBACK.md` (Polish; only the user writes `Nowe`). Read it before
   picking the next ticket: open entries become tickets first. Triage is a DeepSeek job (scribe/explore), the
   visual fix stays with an Opus designer.

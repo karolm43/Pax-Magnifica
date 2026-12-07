@@ -4,12 +4,12 @@ import { useSettingsStore } from "@/state/appStore";
 import { burnOf, depthOf, FlightDirector, useFlightDirector } from "./flightDirector";
 
 /** jsdom has no layout and no Web Animations: the director then writes the pose of the moment. */
-function scene() {
+function scene(bases = ["ff", "ca"]) {
   const { container } = render(
     <div data-testid="field">
       <div>
-        <div data-testid="formation">
-          {["ff", "ca"].map((base) => (
+        <div data-testid="formation" data-formation="left">
+          {bases.map((base) => (
             <div key={base} data-ship-id={`${base}-0`} data-base={base} data-ship-base={base}>
               <span />
             </div>
@@ -41,8 +41,8 @@ describe("FlightDirector", () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] }));
   afterEach(() => vi.useRealTimers());
 
-  const start = () => {
-    const { field, formation, ships } = scene();
+  const start = (bases?: string[]) => {
+    const { field, formation, ships } = scene(bases);
     const director = new FlightDirector();
     director.attach(field);
     director.sync("left", formation, true);
@@ -79,6 +79,21 @@ describe("FlightDirector", () => {
     director.setHover("left", false);
     vi.advanceTimersByTime(4000);
     expect(places(ships)).not.toEqual(stopped);
+    director.detach();
+  });
+
+  it("keeps a war sun in its wormhole until its own formation has emerged", () => {
+    // T-0160: the ordinary ships manoeuvre at `data-entered`; the war sun waits for `data-emerged`
+    // (its 10 s emergence), so the two gates are tested apart.
+    const { director, formation, ships } = start(["dn", "ws"]);
+    vi.advanceTimersByTime(6000);
+    const [dn, ws] = places(ships);
+    expect(dn).not.toBe(HOME);
+    expect(ws).toBe(HOME); // no `data-emerged`: still inside the wormhole, no patrol
+
+    formation.setAttribute("data-emerged", "");
+    vi.advanceTimersByTime(6000);
+    expect(places(ships)[1]).not.toBe(HOME);
     director.detach();
   });
 

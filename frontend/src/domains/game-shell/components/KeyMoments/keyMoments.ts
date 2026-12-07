@@ -16,6 +16,9 @@ export type SignatureUnits = { planet: string | null; units: Record<string, numb
 /** Al'raith Ix Ianovar, the Cabal breakthrough that opens The Fracture without a roll (T-0147). */
 export const ALRAITH = "cabalbt";
 
+/** Rin, the Master's Legacy: the hero whose moment counts the technologies it swapped. */
+export const JOLNAR_HERO = "jolnarhero";
+
 export type KeyMoment =
   /** Bohater frakcji użyty (purge po rozpatrzeniu — R_leaders). */
   | {
@@ -32,6 +35,9 @@ export type KeyMoment =
       /** The ships the hero really moved, base types with counts (L1Z1X's Helmsman, RULES.md
        *  64.4); absent = an old entry (the board's own ships in the system are drawn). */
       heroShips?: Record<string, number>;
+      /** How many technologies the hero swapped (Rin's Genetic Memory: one `tech` fact of the
+       *  hero's player per card swapped in, RULES.md 64.4); absent = none swapped. */
+      heroTechs?: number;
       /** Gdzie zadziałał (fakty `area`): system, czyje zmiany, rodzaj zmiany. */
       areas?: HeroArea[];
     }
@@ -360,6 +366,12 @@ function playerMoments(entry: ActivityEntry, { isHero }: MomentContext): KeyMome
     heroShips[f.value] = (heroShips[f.value] ?? 0) + (f.delta ?? 0);
   }
   if (hero?.kind === "hero" && Object.keys(heroShips).length > 0) hero.heroShips = heroShips;
+  // The technologies a hero swapped in (Rin: each swap returns one card and gains another, so
+  // the entry has one `tech` fact of the hero's player per swap - `src/core/activity.py`).
+  if (hero?.kind === "hero" && hero.leaderId === JOLNAR_HERO) {
+    const swapped = a.facts.filter((f) => f.type === "tech" && f.player_id === hero.player).length;
+    if (swapped > 0) hero.heroTechs = swapped;
+  }
   return out;
 }
 

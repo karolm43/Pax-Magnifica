@@ -1,0 +1,82 @@
+---
+id: T-0165
+title: Unit death in the battle window - a short heavy flash and the unit is gone, no falling or sinking
+status: open
+owner: designer
+scope: frontend
+created: 2026-12-07
+---
+
+## Goal
+
+When a unit is destroyed in the battle window, it goes in one short, heavy flash and is simply gone - ships,
+fighters, war suns, infantry and mechs alike. No sinking, tumbling, crumpling, kneeling or slow fade.
+
+## Context
+
+- User (2026-12-07, verbatim): "przyjrzyj się animacji jak jednostki giną, bo nie jestem pewny, czy mi się podoba
+  ... wolałbym rozbłysk i nie ma jednostki, a nie jakieś opadanie".
+- **Tone rule (binding):** `docs/ANIMATIONS.md` - weight, not a firework: one flash in warm white/amber, a brief
+  shock, a little smoke that thins out. No confetti debris storm, no board-wide light show for a fighter.
+- Today (explore, file:line, current HEAD + T-0160 tree):
+  - Lifecycle: `useDyingShips` `frontend/src/domains/battle/useBattleFx.ts:57-152` - `DYING_MS = 3800` (`:19`),
+    stagger `DIE_STAGGER_MS = 280`, max 6 (`:24-25`, `:112-114`), removal `:130`. Every death keyframe starts at
+    `calc(1.1s + var(--die-delay))` (the bolt's hit time).
+  - Ships: `.ship[data-dying]` -> `shipDie 2.6s` (`BattleOverlay.module.css:942-972`, keyframes `:3286-3313`:
+    jitter, red flash, scale 1.03 -> 0.8 fade = the slow "dying"); `.explosion` `explode 2.2s` + `coreFlash`
+    0.45 s + `shockwave` 1.4 s (`:1050-1154`, `:3315-3327`); heavy (`ws`, `fs`, `dn`, `BattleFleet.tsx:65`):
+    3x `.chain`, `.lightFlash` 900x900 px (`:1093-1181`), 14 debris (7 otherwise, `debrisFly 2.2s`,
+    `:1184-1210`; `BattleFleet.tsx:607-647`). Prototype War Sun corona collapse `:2371-2373`.
+  - Ground: `infantryFall 2.7s` (knocked back, crumples, `:1226-1247`), `mechDie 2.7s` (sinks on its knees,
+    `:1232-1263`); layers `GroundDeathFx.tsx` (+ `GroundCombat.module.css`, budget "fits 3.8 s DYING_MS").
+  - Sounds: ships `BattleFleet.tsx:336-357`; ground `scheduleGroundDeathSounds` `GroundDeathFx.tsx:59-94`.
+  - Reduced motion: `BattleOverlay.module.css:3434-3475`, `GroundCombat.module.css:227-231`; the unit is still
+    kept 3.8 s (not animated).
+  - Sustain damage (`justSustained`, `sustainFlash`) is NOT death - keep it as it is.
+
+## Steps
+
+Direction from the orchestrator; the designer owns the exact look and timing.
+
+1. One death recipe for every unit: at the hit (`1.1s + --die-delay`), a short core flash (~0.3-0.5 s) and a
+   brief shock ring; the sprite is gone at the flash peak (no scale-down, no jitter, no sink, no knock-back); a
+   thin smoke puff that fades within ~1 s. Size scales with the unit: fighter/infantry small, dreadnought/flagship/
+   war sun larger and a beat longer (the heavy chain may stay as ONE extra pop at most; the 900 px `lightFlash`
+   goes or becomes much smaller). Debris: few and short, or none.
+2. Ground: infantry and mech use the same flash-and-gone idea (a mech may have a slightly bigger, darker blast);
+   remove the fall/crumple/kneel keyframes and the layers only they used.
+3. Shorten `DYING_MS` (and the ground budget comment) to the new total so dead units do not linger; keep the
+   stagger. Sounds: keep the existing explosion / ground samples, retimed to the flash; no fall/body-fall sound.
+4. Reduced motion: the unit disappears at the hit time with no animation; it is not kept on screen longer than
+   the new total.
+5. Faction units keep their special cases only where they matter (Exile II cloak off while dying, Prototype War Sun
+   corona) - adapt them to the new timing.
+6. Tests: no dying keyframe moves the unit (transform translate/rotate/scaleY) after the flash; `DYING_MS` equals
+   the CSS total; reduced-motion stops (equal-or-higher specificity, last block); sounds at the flash.
+   Frames into `frontend/test-results/T-0165/` (`npm run fx:sheets` if T-0163 is in, otherwise by hand): one
+   space battle with a fighter, a cruiser and a dreadnought dying, one ground battle with infantry and a mech.
+7. `## Result`: R64 row text for unit death, how the tone rule is kept.
+
+## Done when
+
+- Every unit type dies as a flash and is gone; no falling/sinking anywhere in the battle window; QA green.
+
+## QA
+
+```bash
+cd frontend
+npx tsc --noEmit -p tsconfig.app.json
+npx eslint src/domains/battle src/pages
+npx vitest --run src/domains/battle src/shared/ui src/pages
+npm run build
+```
+
+8. Map too (user 2026-12-07: "też"): the board-side removal `mapUnitRemoved` (`UnitStack.module.css:289-296`,
+   `:339-350`, 780 ms tumble by `--map-tumble` 210deg and scale 0.58; `transition.ts:14-20`, `:79-81`) becomes a
+   small flash-and-gone in the same language, sized for the map; no tumble, no shrink. Residual removals
+   (`.mapTransitionResidualRemoved`) and retreats stay. Reduced motion already hides the map transition layer.
+   Test the new keyframes (no rotate/scale-down) and add a map still.
+
+## Out of scope
+
+- Sustain damage; retreat; the volleys; backend.

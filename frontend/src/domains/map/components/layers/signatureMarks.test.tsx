@@ -39,7 +39,7 @@ describe("faction signature marks", () => {
   it("a hero mark gets the same outline, never a filled hex", () => {
     const { container } = render(
       <svg>
-        <Mark mark="aegis" tile={tile("105")} index={0} />
+        <Mark mark="carapace" tile={tile("105")} index={0} />
       </svg>,
     );
     expect(container.querySelectorAll('[class*="hexRim"]')).toHaveLength(1);

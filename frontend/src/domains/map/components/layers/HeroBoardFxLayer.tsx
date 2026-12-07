@@ -20,7 +20,7 @@ import {
 import { MarkDefs, TileMarks, flashPoint, heroPods } from "./HeroFxMarks";
 import { StellarConverterDefs, StellarConverterMark } from "./StellarConverterMark";
 import { CreussFxDefs, SingularityRiftMark, WormholePortalMark } from "./CreussFxMarks";
-import { EmpyreanFxDefs, VoidEyeMark, VoidTetherMark } from "./EmpyreanFxMarks";
+import { EmpyreanFxDefs, VoidWingMark, VoidTetherMark } from "./EmpyreanFxMarks";
 import { NomadFxDefs, TimeWarpMark } from "./NomadFxMarks";
 import { KeyholeMark, YssarilFxDefs } from "./YssarilFxMarks";
 import { BenedictionMark, MahactFxDefs } from "./MahactFxMarks";
@@ -393,7 +393,7 @@ export function HeroBoardFxLayer({
           <StellarConverterDefs />
         ) : recipe.mark === "rift" || recipe.mark === "portal" ? (
           <CreussFxDefs />
-        ) : recipe.mark === "voideye" || recipe.mark === "tether" ? (
+        ) : recipe.mark === "voidwing" || recipe.mark === "tether" ? (
           <EmpyreanFxDefs />
         ) : recipe.mark === "timewarp" ? (
           <NomadFxDefs />
@@ -475,8 +475,8 @@ export function HeroBoardFxLayer({
             <WaveCollapseMark key={tile.position} tile={tile} index={index} />
           ) : recipe.mark === "tide" ? (
             <TideMark key={tile.position} tile={tile} />
-          ) : recipe.mark === "voideye" ? (
-            <VoidEyeMark key={tile.position} tile={tile} index={index} explore={explored.has(tile.position)} />
+          ) : recipe.mark === "voidwing" ? (
+            <VoidWingMark key={tile.position} tile={tile} index={index} explore={explored.has(tile.position)} />
           ) : recipe.mark === "keyhole" ? (
             <KeyholeMark key={tile.position} tile={tile} index={index} />
           ) : recipe.mark === "devour" ? (
@@ -521,6 +521,8 @@ export function HeroBoardFxLayer({
               victim={run.victim}
               pods={pods}
               heroShips={run.heroShips}
+              heroUnits={run.heroUnits}
+              heroTechs={run.heroTechs}
               neighbors={recipe.mark === "maw" || recipe.mark === "relay" ? neighborTiles(tiles, tile) : undefined}
               owner={run}
               players={players}

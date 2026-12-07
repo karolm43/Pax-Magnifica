@@ -1,10 +1,10 @@
 /**
  * The Empyrean on the board (RULES.md 62.20, 64.4):
- * - `VoidEyeMark` — Conservator Procyon's Multiverse Shift (`HERO_BOARD_FX.empyreanhero`, 7 s):
- *   in every planetless system a frontier sigil condenses out of a violet void mist and the
- *   frontier token drops into it; where the Empyrean have ships (`explore`) an eye of the void
- *   opens above the token, flares with the board flash (3.7 s), gazes into it and closes — the
- *   token is explored (it leaves the map under the eye).
+ * - `VoidWingMark` — Conservator Procyon's Multiverse Shift (`HERO_BOARD_FX.empyreanhero`, 7 s):
+ *   in every planetless system the frontier token settles on a dark disc in a violet void mist;
+ *   where the Empyrean have ships (`explore`) a leathery wing folds slowly over the token (lands
+ *   at 3.7 s) and its edges dissolve as the token is read - the token is explored and leaves
+ *   the map under the wing.
  * - `VoidTetherMark` — a Void Tether placed / moved onto a border (`TETHER_BOARD_FX`, 3.4 s): a
  *   seam of darkness is drawn along the edge the two systems share, void chains lock it and both
  *   sides recoil from it; `closing` = the border the tether left dissolves.
@@ -50,15 +50,6 @@ const MOTES = seq(18, (i) => ({
   dist: 120 + ((i * 59) % 110),
   lag: (i * 37) % 520,
 }));
-/** Stars inside the sigil (x, y, radius, delay). */
-const STARS = seq(9, (i) => ({
-  x: Math.round(Math.cos(i * 2.4) * (14 + ((i * 17) % 30))),
-  y: Math.round(Math.sin(i * 2.4) * (14 + ((i * 23) % 30))),
-  r: 1.6 + (i % 3) * 0.9,
-  lag: (i * 113) % 900,
-}));
-/** Rays of the eye's flare. */
-const RAYS = seq(14, (i) => ({ angle: i * (360 / 14) + ((i * 29) % 9) - 4, len: 150 + ((i * 47) % 120) }));
 /** Sparks crackling along the tether seam (offset along the seam, side, delay). */
 const SEAM_SPARKS = seq(14, (i) => ({
   at: ((i * 37) % 100) / 100 - 0.5,
@@ -84,20 +75,8 @@ export function EmpyreanFxDefs() {
       <radialGradient id="fxVoidSigil">
         <stop offset="0%" style={c("rgb(4 2 12)")} />
         <stop offset="70%" style={c("rgb(22 10 52)")} />
-        <stop offset="92%" style={tone(0.9)} />
+        <stop offset="92%" style={tone(0.5)} />
         <stop offset="100%" style={c("#fff", 0)} />
-      </radialGradient>
-      <radialGradient id="fxVoidIris">
-        <stop offset="0%" style={c("#fff")} />
-        <stop offset="18%" style={c("rgb(255 236 200)")} />
-        <stop offset="40%" style={tone(1)} />
-        <stop offset="78%" style={c("rgb(60 20 140)")} />
-        <stop offset="100%" style={c("rgb(10 4 30)")} />
-      </radialGradient>
-      <radialGradient id="fxVoidFlare">
-        <stop offset="0%" style={c("#fff", 0.95)} />
-        <stop offset="35%" style={tone(0.6)} />
-        <stop offset="100%" style={tone(0)} />
       </radialGradient>
       <linearGradient id="fxVoidSeam" gradientUnits="objectBoundingBox">
         <stop offset="0%" style={tone(0)} />
@@ -114,14 +93,53 @@ export function EmpyreanFxDefs() {
   );
 }
 
-/** Almond outline of the eye (upper / lower lid) - width `w`, opening height `h`. */
-function lid(w: number, h: number, upper: boolean): string {
-  const s = upper ? -1 : 1;
-  return `M ${-w} 0 Q 0 ${s * h * 2} ${w} 0 Q 0 ${s * h * 0.6} ${-w} 0 Z`;
+/**
+ * The leathery wing, drawn from its shoulder at (0, 0): the arm to the wrist, four finger bones
+ * and the membrane between them with a scalloped trailing edge. In this frame the frontier token
+ * lies at `WING_TOKEN`, well inside the membrane.
+ */
+export const WING = {
+  wrist: { x: 110, y: -24 },
+  tips: [
+    { x: 296, y: 6 },
+    { x: 268, y: 96 },
+    { x: 196, y: 150 },
+    { x: 92, y: 128 },
+  ],
+};
+const WING_TOKEN = { x: 150, y: 48 };
+/** The wing is drawn at this scale so that it stays inside its own system. */
+const WING_SCALE = 0.74;
+/** The membrane: shoulder, wrist, each finger tip joined to the next by an inward scallop. */
+const WING_MEMBRANE = (() => {
+  const [a, b, c, d] = WING.tips;
+  return (
+    `M 0 0 L ${WING.wrist.x} ${WING.wrist.y} L ${a.x} ${a.y} ` +
+    `Q 246 46 ${b.x} ${b.y} Q 214 104 ${c.x} ${c.y} Q 140 114 ${d.x} ${d.y} Q 34 86 0 44 Z`
+  );
+})();
+/** A finger bone from the wrist to a tip, bowed slightly outward like a long joint. */
+function fingerBone(t: { x: number; y: number }): string {
+  const { x: wx, y: wy } = WING.wrist;
+  const len = Math.hypot(t.x - wx, t.y - wy) || 1;
+  const bow = 10;
+  const cx = (wx + t.x) / 2 + ((t.y - wy) / len) * bow;
+  const cy = (wy + t.y) / 2 - ((t.x - wx) / len) * bow;
+  return `M ${wx} ${wy} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${t.x} ${t.y}`;
 }
+/** The trailing edge alone (tip to tip), which dissolves first as the token is read. */
+const WING_EDGE = (() => {
+  const [a, b, c, d] = WING.tips;
+  return `M ${a.x} ${a.y} Q 246 46 ${b.x} ${b.y} Q 214 104 ${c.x} ${c.y} Q 140 114 ${d.x} ${d.y} Q 34 86 0 44`;
+})();
 
-/** Multiverse Shift in one system: the frontier sigil, and the eye where it explores. */
-export function VoidEyeMark({ tile, index, explore }: { tile: Tile; index: number; explore: boolean }) {
+/**
+ * Multiverse Shift in one system (Conservator Procyon, `leaders/pok.json:963`): the frontier
+ * token settles on a dark disc in the void mist; where it explores, a leathery wing folds slowly
+ * over the token and its edges dissolve as the token is read. No eye: the Empyrean are faceless
+ * (ANIMATIONS_LORE.md, T-0043).
+ */
+export function VoidWingMark({ tile, index, explore }: { tile: Tile; index: number; explore: boolean }) {
   const at = shapeCentre(tile);
   return (
     <g
@@ -146,17 +164,6 @@ export function VoidEyeMark({ tile, index, explore }: { tile: Tile; index: numbe
       <g className={classes.sigil}>
         <circle r={64} fill="url(#fxVoidSigil)" />
         <circle className={classes.sigilRim} r={66} />
-        <circle className={classes.sigilRune} r={84} pathLength={100} />
-        {STARS.map((s, k) => (
-          <circle
-            key={k}
-            className={classes.star}
-            cx={s.x}
-            cy={s.y}
-            r={s.r}
-            style={vars({ "--lag": `${s.lag}ms` })}
-          />
-        ))}
         <image
           className={classes.token}
           href={assetUrl(FRONTIER_TOKEN_IMAGE)}
@@ -167,24 +174,14 @@ export function VoidEyeMark({ tile, index, explore }: { tile: Tile; index: numbe
         />
       </g>
       {explore && (
-        <g className={classes.gaze}>
-          <circle className={classes.flare} r={230} fill="url(#fxVoidFlare)" />
-          <g className={classes.rays}>
-            {RAYS.map((r, k) => (
-              <g key={k} transform={`rotate(${r.angle})`}>
-                <rect className={classes.ray} x={-2.5} y={-r.len} width={5} height={r.len - 60} />
-              </g>
-            ))}
-          </g>
-          <g className={classes.eyeBody}>
-            <path className={classes.lidGlow} d={lid(110, 44, true)} />
-            <path className={classes.lidGlow} d={lid(110, 44, false)} />
-            <g className={classes.iris}>
-              <circle r={40} fill="url(#fxVoidIris)" />
-              <ellipse className={classes.pupil} rx={7} ry={30} />
-            </g>
-            <path className={classes.lidUpper} d={lid(112, 46, true)} />
-            <path className={classes.lidLower} d={lid(112, 46, false)} />
+        <g transform={`scale(${WING_SCALE}) translate(${-WING_TOKEN.x} ${-WING_TOKEN.y})`}>
+          <g className={classes.wing} data-wing>
+            <path className={classes.membrane} d={WING_MEMBRANE} />
+            <path className={classes.membraneEdge} d={WING_EDGE} />
+            <path
+              className={classes.bone}
+              d={`M 0 0 Q 56 -22 ${WING.wrist.x} ${WING.wrist.y} ${WING.tips.map(fingerBone).join(" ")}`}
+            />
           </g>
         </g>
       )}
