@@ -38,10 +38,29 @@
  *   ?view=heavyflight&at=<ms>              map: plain dreadnought + Exotrireme I/II flight engines, and the
  *                                          war sun gates (plain, Prototype War Sun I, II)
  *   ?view=heavyrest                        map at rest: Exotrireme I/II, Prototype War Sun I/II stacks
+ *   ?view=cvhcf&unit=cv|hcf|all&version=1|2&at=<ms>[&entry=1]
+ *                                          U1 carrier and fighter (T-0146): Advanced Carriers / Hybrid
+ *                                          Crystal Fighters vs plain Letnev carriers + fighters
+ *   ?view=all146&version=1|2&at=<ms>[&entry=1]
+ *                                          Advanced Carriers vs Hybrid Crystal Fighters (both fire), and
+ *                                          below plain carriers + fighters firing, to compare
+ *   ?view=cfflight&at=<ms>                 map: plain carrier + Advanced Carrier I/II flight engines, and
+ *                                          fighter groups flying alone (plain, crystal I, crystal II)
+ *   ?view=cfrest                           map at rest: Advanced Carrier I/II, crystal fighter I/II badges
  *
- * `data-frozen` on the page root tells a screenshot script the frame is ready.
+ * `data-frozen` on the page root tells a screenshot script the frame is ready. The "Replay" chip
+ * remounts the preview with fresh arrival keys, so the entrance and the salvo play again.
  */
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useSearchParams } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { BattleSide, BattleUnit } from "@/api/boardQueries";
@@ -72,10 +91,27 @@ import { MapFlightEffectMark, MapLaser } from "@/domains/map/components/layers/M
 import { buildCannonVolley } from "@/entities/replay/cannonVolley";
 import { WarSunGates } from "@/domains/map/components/layers/WarSunGates";
 import type { GameData } from "@/entities/game/types";
-import { DevBackLink } from "./DevBackLink";
+import { DevBackLink, DevBarButton } from "./DevBackLink";
 
 const L1Z1X_COLOR = "red";
 const SOL_COLOR = "blue";
+
+/*
+ * T-0158: `BattleFleet` plays a fleet arrival once per `entryKey` for the whole browser tab
+ * (the `ENTRY_START` map plus `sessionStorage["battle:arrived"]`). Right for a game, wrong for a
+ * preview: with a fixed dev key the entrance is skipped from the second look on, also after a
+ * reload. So every mount of this page - and every Replay - gets its own nonce, and a reload gets
+ * a new boot id.
+ */
+const BOOT = Math.random().toString(36).slice(2);
+let mountCount = 0;
+/** A suffix no other mount of this page in this tab has used. */
+const nextMountKey = () => `${BOOT}-${(mountCount += 1)}`;
+
+/** The arrival-key nonce of the current mount of the page. */
+const EntryNonceContext = createContext("");
+/** The `entryKey` of a dev battle: the view's fixed key plus this mount's nonce. */
+const useEntryKey = (key: string) => `${useContext(EntryNonceContext)}-${key}`;
 
 const OWNED: Record<1 | 2, string[]> = {
   1: ["l1z1x_dreadnought", "cruiser", "destroyer", "fighter", "infantry", "carrier", "flagship"],
@@ -219,7 +255,30 @@ function fleet(faction: string, dnName: string, dnHits: number) {
       justSustained: false,
     })),
   );
-  return { side, views };
+  return { side, views, rows: units };
+}
+
+/**
+ * The salvo of one side: every ship on the field fires once (T-0158). `VolleyLayer` picks the
+ * shooter as `shipsOfType[shot % ships]`, so one bolt per ship of each row - with `shot` running
+ * over that row - is what makes every showcased ship fire. One bolt in four misses, 160 ms apart.
+ */
+function salvoBolts(key: string, from: "left" | "right", rows: BattleUnit[], offsetMs = 0): Bolt[] {
+  const bolts: Bolt[] = [];
+  for (const row of rows) {
+    for (let shot = 0; shot < row.count; shot += 1) {
+      const n = bolts.length;
+      bolts.push({
+        id: `${key}-${row.baseType}-${shot}`,
+        from,
+        hit: n % 4 !== 2,
+        baseType: row.baseType,
+        shot,
+        delayMs: offsetMs + n * 160,
+      });
+    }
+  }
+  return bolts;
 }
 
 const rgbOf = (color: string) => {
@@ -238,6 +297,8 @@ function BattleView({
   entry: boolean;
 }) {
   const { board } = useMemo(() => boardOf(version), [version]);
+  const leftKey = useEntryKey("dev-units-left");
+  const rightKey = useEntryKey("dev-units-right");
   const fieldRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -248,14 +309,7 @@ function BattleView({
   const sol = fleet("sol", "Dreadnought", 5);
   const left = l1z1xSide === "left" ? { ...l1z1x, color: L1Z1X_COLOR } : { ...sol, color: SOL_COLOR };
   const right = l1z1xSide === "left" ? { ...sol, color: SOL_COLOR } : { ...l1z1x, color: L1Z1X_COLOR };
-  const bolts: Bolt[] = [0, 1, 2, 3].map((n) => ({
-    id: `sdn-${n}`,
-    from: l1z1xSide,
-    hit: n !== 2,
-    baseType: "dreadnought",
-    shot: n,
-    delayMs: n * 160,
-  }));
+  const bolts = salvoBolts(`dev-units-${l1z1xSide}`, l1z1xSide, l1z1x.rows);
   const volley: Volley = { id: 1, phase: "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
   const fleetProps = {
     maxHp: 7,
@@ -279,13 +333,13 @@ function BattleView({
         <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
         <div className={battleStyles.stars} />
         <div className={battleStyles.field} ref={fieldRef}>
-          <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={left.side.faction} colorAlias={getColorAlias(left.color)} entryKey="dev-units-left" />
+          <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={left.side.faction} colorAlias={getColorAlias(left.color)} entryKey={leftKey} />
           <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
             Super Dreadnought {version === 1 ? "I" : "II"} {entry ? "entrance" : "salvo"}
             <br />
             L1Z1X on the {l1z1xSide}
           </div>
-          <BattleFleet {...fleetProps} side={right.side} views={right.views} align="right" name={right.side.faction} colorAlias={getColorAlias(right.color)} entryKey="dev-units-right" />
+          <BattleFleet {...fleetProps} side={right.side} views={right.views} align="right" name={right.side.faction} colorAlias={getColorAlias(right.color)} entryKey={rightKey} />
           {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
         </div>
       </div>
@@ -312,7 +366,7 @@ function infantryFleet(faction: string, name: string, count: number) {
     leaving: false,
     justSustained: false,
   }));
-  return { side, views };
+  return { side, views, rows: [unit] };
 }
 
 /** One ground battle: the faction infantry (attacker, left, drops in) vs plain Letnev infantry. */
@@ -336,14 +390,9 @@ function GroundBattle({ look, version, entry, height }: { look: InfantryKey; ver
   }, []);
   const left = infantryFleet(u.faction, `${u.name} ${version === 1 ? "I" : "II"}`, 3);
   const right = infantryFleet("letnev", "Infantry", 3);
-  const bolts: Bolt[] = [0, 1, 2, 3].map((n) => ({
-    id: `${look}-${n}`,
-    from: "left",
-    hit: n !== 2,
-    baseType: "infantry",
-    shot: n,
-    delayMs: n * 160,
-  }));
+  const leftKey = useEntryKey(`dev-${look}-left`);
+  const rightKey = useEntryKey(`dev-${look}-right`);
+  const bolts = salvoBolts(`dev-${look}`, "left", left.rows);
   const volley: Volley = { id: 1, phase: "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
   const fleetProps = {
     maxHp: 3,
@@ -368,11 +417,11 @@ function GroundBattle({ look, version, entry, height }: { look: InfantryKey; ver
         >
           <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.ground}")` }} />
           <div className={battleStyles.field} ref={fieldRef}>
-            <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={u.faction} colorAlias={getColorAlias(u.color)} entryKey={`dev-${look}-left`} />
+            <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={u.faction} colorAlias={getColorAlias(u.color)} entryKey={leftKey} />
             <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               {u.name} {version === 1 ? "I" : "II"} {entry ? "entrance" : "salvo"}
             </div>
-            <BattleFleet {...fleetProps} side={right.side} views={right.views} align="right" name="letnev" colorAlias={getColorAlias("purple")} entryKey={`dev-${look}-right`} />
+            <BattleFleet {...fleetProps} side={right.side} views={right.views} align="right" name="letnev" colorAlias={getColorAlias("purple")} entryKey={rightKey} />
             {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground flight={null} />}
           </div>
         </div>
@@ -423,18 +472,14 @@ function DestroyerBattle({ look, version, entry, afb, height }: { look: Destroye
       })),
     );
     const s: BattleSide = { faction, playerId: faction, role: "attacker", units, unitCount: views.length, totalDice: 3, expectedHits: 1, hp: views.length };
-    return { side: s, views };
+    return { side: s, views, rows: units };
   };
   const left = side(u.faction, `${u.name} ${version === 1 ? "I" : "II"}`, false);
   const right = side("letnev", "Destroyer", afb);
-  const bolts: Bolt[] = [0, 1, 2, 3].map((n) => ({
-    id: `${look}-${n}`,
-    from: "left",
-    hit: n !== 2,
-    baseType: "destroyer",
-    shot: n,
-    delayMs: n * 160,
-  }));
+  const leftKey = useEntryKey(`dev-dd-${look}-left`);
+  const rightKey = useEntryKey(`dev-dd-${look}-right`);
+  // The faction destroyers barrage the fighters; every destroyer fires (T-0158).
+  const bolts = salvoBolts(`dev-dd-${look}`, "left", left.rows);
   const volley: Volley = { id: 1, phase: afb ? "AFB" : "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
   const fleetProps = {
     maxHp: 3,
@@ -459,11 +504,11 @@ function DestroyerBattle({ look, version, entry, afb, height }: { look: Destroye
           <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
           <div className={battleStyles.stars} />
           <div className={battleStyles.field} ref={fieldRef}>
-            <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={u.faction} colorAlias={getColorAlias(u.color)} entryKey={`dev-dd-${look}-left`} />
+            <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={u.faction} colorAlias={getColorAlias(u.color)} entryKey={leftKey} />
             <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               {u.name} {version === 1 ? "I" : "II"} {entry ? "entrance" : afb ? "anti-fighter barrage" : "salvo"}
             </div>
-            <BattleFleet {...fleetProps} side={right.side} views={right.views} align="right" name="letnev" colorAlias={getColorAlias("purple")} entryKey={`dev-dd-${look}-right`} />
+            <BattleFleet {...fleetProps} side={right.side} views={right.views} align="right" name="letnev" colorAlias={getColorAlias("purple")} entryKey={rightKey} />
             {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
           </div>
         </div>
@@ -619,7 +664,7 @@ function devSide(faction: string, rows: BattleUnit[]) {
     })),
   );
   const side: BattleSide = { faction, playerId: faction, role: "attacker", units: rows, unitCount: views.length, totalDice: views.length, expectedHits: 1, hp: views.length };
-  return { side, views };
+  return { side, views, rows };
 }
 
 const devFleetProps = (entry: boolean, kind: "space" | "ground") => ({
@@ -656,7 +701,9 @@ function CruiserBattle({ look, version, entry, height }: { look: CruiserKey; ver
   }, []);
   const left = devSide(u.faction, [unitRow("cruiser", "ca", cruiserName(look, version), 3, 7)]);
   const right = devSide("letnev", [unitRow("cruiser", "ca", "Cruiser", 3, 7)]);
-  const bolts: Bolt[] = [0, 1, 2, 3].map((n) => ({ id: `${look}-${n}`, from: "left", hit: n !== 2, baseType: "cruiser", shot: n, delayMs: n * 160 }));
+  const leftKey = useEntryKey(`dev-ca-${look}-left`);
+  const rightKey = useEntryKey(`dev-ca-${look}-right`);
+  const bolts = salvoBolts(`dev-ca-${look}`, "left", left.rows);
   const volley: Volley = { id: 1, phase: "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
   const props = devFleetProps(entry, "space");
   return (
@@ -666,11 +713,11 @@ function CruiserBattle({ look, version, entry, height }: { look: CruiserKey; ver
           <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
           <div className={battleStyles.stars} />
           <div className={battleStyles.field} ref={fieldRef}>
-            <BattleFleet {...props} side={left.side} views={left.views} align="left" name={u.faction} colorAlias={getColorAlias(u.color)} entryKey={`dev-ca-${look}-left`} />
+            <BattleFleet {...props} side={left.side} views={left.views} align="left" name={u.faction} colorAlias={getColorAlias(u.color)} entryKey={leftKey} />
             <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               {cruiserName(look, version)} {entry ? "entrance" : "salvo"}
             </div>
-            <BattleFleet {...props} side={right.side} views={right.views} align="right" name="letnev" colorAlias={getColorAlias("purple")} entryKey={`dev-ca-${look}-right`} />
+            <BattleFleet {...props} side={right.side} views={right.views} align="right" name="letnev" colorAlias={getColorAlias("purple")} entryKey={rightKey} />
             {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
           </div>
         </div>
@@ -702,7 +749,9 @@ function TitanBattle({ version, entry, height }: { version: 1 | 2; entry: boolea
   }, []);
   const left = devSide("letnev", [unitRow("infantry", "gf", "Infantry", 3, 8)]);
   const right = devSide("titans", [unitRow("pds", "pd", `Hel-Titan ${version === 1 ? "I" : "II"}`, 2, version === 1 ? 7 : 6)]);
-  const bolts: Bolt[] = [0, 1, 2, 3].map((n) => ({ id: `ht-${n}`, from: "right", hit: n !== 2, baseType: "pds", shot: n, delayMs: n * 160 }));
+  const leftKey = useEntryKey("dev-ht-left");
+  const rightKey = useEntryKey("dev-ht-right");
+  const bolts = salvoBolts("dev-ht", "right", right.rows);
   const volley: Volley = { id: 1, phase: "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
   const props = devFleetProps(entry, "ground");
   return (
@@ -711,11 +760,11 @@ function TitanBattle({ version, entry, height }: { version: 1 | 2; entry: boolea
         <div className={battleStyles.overlay} data-kind="ground" style={{ "--left-rgb": rgbOf("purple"), "--right-rgb": rgbOf("blue"), animation: "none" } as CSSProperties}>
           <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.ground}")` }} />
           <div className={battleStyles.field} ref={fieldRef}>
-            <BattleFleet {...props} side={left.side} views={left.views} align="left" name="letnev" colorAlias={getColorAlias("purple")} entryKey="dev-ht-left" />
+            <BattleFleet {...props} side={left.side} views={left.views} align="left" name="letnev" colorAlias={getColorAlias("purple")} entryKey={leftKey} />
             <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               Hel-Titan {version === 1 ? "I" : "II"} {entry ? "entrance" : "salvo"}
             </div>
-            <BattleFleet {...props} side={right.side} views={right.views} align="right" name="titans" colorAlias={getColorAlias("blue")} entryKey="dev-ht-right" />
+            <BattleFleet {...props} side={right.side} views={right.views} align="right" name="titans" colorAlias={getColorAlias("blue")} entryKey={rightKey} />
             {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground flight={null} />}
           </div>
         </div>
@@ -820,13 +869,9 @@ type HeavyKey = keyof typeof HEAVY_SHIPS;
 
 const heavyName = (look: HeavyKey, version: 1 | 2) => `${HEAVY_SHIPS[look].name} ${version === 1 ? "I" : "II"}`;
 
-/** Bolts of one side: four dice fired 160 ms apart, the third a miss. */
-const devBolts = (key: string, from: "left" | "right", baseType: string, offsetMs = 0): Bolt[] =>
-  [0, 1, 2, 3].map((n) => ({ id: `${key}-${n}`, from, hit: n !== 2, baseType, shot: n, delayMs: offsetMs + n * 160 }));
-
 /**
  * One space battle of U1 heavy ships (T-0145). `left`/`right` = a heavy look or a plain fleet
- * (Letnev dreadnoughts + war sun, purple). Every side with `fires` shoots one volley.
+ * (Letnev dreadnoughts + war sun, purple). A side that fires shoots one bolt per ship (T-0158).
  */
 function HeavyBattle({
   left,
@@ -850,7 +895,6 @@ function HeavyBattle({
         color: "purple",
         owned: ["dreadnought", "warsun"],
         rows: [unitRow("dreadnought", "dn", "Dreadnought", 2, 5), unitRow("warsun", "ws", "War Sun", 1, 3)],
-        fires: "dreadnought",
       };
     }
     if (look === "sdn") {
@@ -859,7 +903,6 @@ function HeavyBattle({
         color: "blue",
         owned: [version === 1 ? "l1z1x_dreadnought" : "l1z1x_dreadnought2"],
         rows: [unitRow("dreadnought", "dn", `Super Dreadnought ${version === 1 ? "I" : "II"}`, 2, 5)],
-        fires: "dreadnought",
       };
     }
     const u = HEAVY_SHIPS[look];
@@ -868,7 +911,6 @@ function HeavyBattle({
       color: u.color,
       owned: [u.ids[version - 1]],
       rows: [unitRow(u.base, u.asyncId, heavyName(look, version), u.count, u.hitsOn)],
-      fires: u.base,
     };
   };
   const l = sideOf(left);
@@ -887,10 +929,12 @@ function HeavyBattle({
   }, []);
   const ls = devSide(l.faction, l.rows);
   const rs = devSide(r.faction, r.rows);
+  const leftKey = useEntryKey(`dev-heavy-${left}-${right}-left`);
+  const rightKey = useEntryKey(`dev-heavy-${left}-${right}-right`);
   // The heavy ships fire; a plain side only fires back when both sides are heavy (all145).
   const bolts = [
-    ...(left !== "plain" ? devBolts(`l-${left}`, "left", l.fires) : []),
-    ...(right !== "plain" ? devBolts(`r-${right}`, "right", r.fires, 80) : []),
+    ...(left !== "plain" ? salvoBolts(`l-${left}`, "left", ls.rows) : []),
+    ...(right !== "plain" ? salvoBolts(`r-${right}`, "right", rs.rows, 80) : []),
   ];
   const volley: Volley = { id: 1, phase: "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
   const props = devFleetProps(entry, "space");
@@ -901,11 +945,11 @@ function HeavyBattle({
           <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
           <div className={battleStyles.stars} />
           <div className={battleStyles.field} ref={fieldRef}>
-            <BattleFleet {...props} side={ls.side} views={ls.views} align="left" name={l.faction} colorAlias={getColorAlias(l.color)} entryKey={`dev-heavy-${left}-${right}-left`} />
+            <BattleFleet {...props} side={ls.side} views={ls.views} align="left" name={l.faction} colorAlias={getColorAlias(l.color)} entryKey={leftKey} />
             <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               {title} {entry ? "entrance" : "salvo"}
             </div>
-            <BattleFleet {...props} side={rs.side} views={rs.views} align="right" name={r.faction} colorAlias={getColorAlias(r.color)} entryKey={`dev-heavy-${left}-${right}-right`} />
+            <BattleFleet {...props} side={rs.side} views={rs.views} align="right" name={r.faction} colorAlias={getColorAlias(r.color)} entryKey={rightKey} />
             {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
           </div>
         </div>
@@ -974,6 +1018,179 @@ function HeavyRest() {
           <GameDataContext.Provider key={s.label} value={value}>
             <span style={{ ...caption, position: "absolute", left: x - 120, top: 60, width: 240, textAlign: "center" }}>{s.label}</span>
             <UnitStack stack={{ entityId: s.unit, entityType: "unit", count: 1, faction: s.faction, x, y: 190 } as EntityStack} stackKey={`rest-${i}`} colorAlias={getColorAlias(s.color)} />
+          </GameDataContext.Provider>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * U1 carrier and fighter (T-0146): faction, unit ids, player colour, card name, base type, the
+ * number on the field and the hit value (`assets/data/units/pok.json`: Advanced Carrier @9, Hybrid
+ * Crystal Fighter I @8 / II @7).
+ */
+const CARRIER_FIGHTER = {
+  cv: { faction: "sol", ids: ["sol_carrier", "sol_carrier2"], color: "blue", name: "Advanced Carrier", base: "carrier", asyncId: "cv", count: 2, hitsOn: [9, 9] },
+  hcf: { faction: "naalu", ids: ["naalu_fighter", "naalu_fighter2"], color: "lightgray", name: "Hybrid Crystal Fighter", base: "fighter", asyncId: "ff", count: 8, hitsOn: [8, 7] },
+} as const;
+
+type CarrierFighterKey = keyof typeof CARRIER_FIGHTER;
+
+const cfName = (look: CarrierFighterKey, version: 1 | 2) => `${CARRIER_FIGHTER[look].name} ${version === 1 ? "I" : "II"}`;
+
+/**
+ * One space battle of the T-0146 units. `left`/`right` = a look or a plain Letnev fleet (purple,
+ * 2 carriers + 6 fighters). A look side always fires; a plain side fires only on the plain-vs-plain
+ * comparison row (`plainFires`), with its carriers and its fighters.
+ */
+function CarrierFighterBattle({
+  left,
+  right,
+  version,
+  entry,
+  height,
+  title,
+  plainFires = false,
+}: {
+  left: CarrierFighterKey | "plain";
+  right: CarrierFighterKey | "plain";
+  version: 1 | 2;
+  entry: boolean;
+  height: string;
+  title: string;
+  plainFires?: boolean;
+}) {
+  const sideOf = (look: CarrierFighterKey | "plain") => {
+    if (look === "plain") {
+      const rows = [unitRow("carrier", "cv", "Carrier", 2, 9), unitRow("fighter", "ff", "Fighter", 6, 9)];
+      return {
+        faction: "letnev",
+        color: "purple",
+        owned: ["carrier", "fighter"],
+        rows,
+        fires: plainFires ? rows : [],
+      };
+    }
+    const u = CARRIER_FIGHTER[look];
+    const rows = [unitRow(u.base, u.asyncId, cfName(look, version), u.count, u.hitsOn[version - 1])];
+    return {
+      faction: u.faction,
+      color: u.color,
+      owned: [u.ids[version - 1]],
+      rows,
+      fires: rows,
+    };
+  };
+  const l = sideOf(left);
+  const r = sideOf(right);
+  const data = {
+    playerData: [
+      { faction: l.faction, color: l.color, unitsOwned: l.owned },
+      { faction: r.faction, color: r.color, unitsOwned: r.owned },
+    ],
+  } as unknown as GameDataValue;
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setBattleMuted(true);
+    setReady(true);
+  }, []);
+  const ls = devSide(l.faction, l.rows);
+  const rs = devSide(r.faction, r.rows);
+  const leftKey = useEntryKey(`dev-cf-${left}-${right}-left`);
+  const rightKey = useEntryKey(`dev-cf-${left}-${right}-right`);
+  const bolts = [...salvoBolts(`l-${left}`, "left", l.fires), ...salvoBolts(`r-${right}`, "right", r.fires, 80)];
+  const volley: Volley = { id: 1, phase: "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
+  const props = devFleetProps(entry, "space");
+  return (
+    <GameDataContext.Provider value={data}>
+      <div style={{ position: "relative", height, overflow: "hidden", transform: "translateZ(0)" }}>
+        <div className={battleStyles.overlay} data-kind="space" style={{ "--left-rgb": rgbOf(l.color), "--right-rgb": rgbOf(r.color), animation: "none" } as CSSProperties}>
+          <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
+          <div className={battleStyles.stars} />
+          <div className={battleStyles.field} ref={fieldRef}>
+            <BattleFleet {...props} side={ls.side} views={ls.views} align="left" name={l.faction} colorAlias={getColorAlias(l.color)} entryKey={leftKey} />
+            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+              {title} {entry ? "entrance" : "salvo"}
+            </div>
+            <BattleFleet {...props} side={rs.side} views={rs.views} align="right" name={r.faction} colorAlias={getColorAlias(r.color)} entryKey={rightKey} />
+            {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
+          </div>
+        </div>
+      </div>
+    </GameDataContext.Provider>
+  );
+}
+
+/**
+ * Map flight of the T-0146 units: a plain carrier and Advanced Carrier I / II with their production
+ * engines (history burn); below, fighter groups flying on their own through the production
+ * `UnitStack` (a `moved` transition): plain fighters, Hybrid Crystal Fighter I and II.
+ */
+function CarrierFighterFlight() {
+  const ships = [
+    { label: "Carrier (plain, Letnev)", faction: "letnev", color: "purple", owned: "carrier" },
+    { label: "Advanced Carrier I", faction: "sol", color: "blue", owned: "sol_carrier" },
+    { label: "Advanced Carrier II", faction: "sol", color: "blue", owned: "sol_carrier2" },
+  ];
+  const fighters = [
+    { label: "Fighters (plain, Letnev)", faction: "letnev", color: "purple", owned: "fighter" },
+    { label: "Hybrid Crystal Fighter I", faction: "naalu", color: "lightgray", owned: "naalu_fighter" },
+    { label: "Hybrid Crystal Fighter II", faction: "naalu", color: "lightgray", owned: "naalu_fighter2" },
+  ];
+  return (
+    <div style={{ position: "relative", width: 1100, height: 760, background: "#05070c", "--map-flight-duration": "1500ms" } as CSSProperties}>
+      {ships.map((r, i) => {
+        const colorAlias = getColorAlias(r.color);
+        return (
+          <div key={r.label} style={{ position: "absolute", left: 200 + i * 340, top: 200 }}>
+            <span style={{ ...caption, position: "absolute", left: -110, top: -130, width: 260 }}>{r.label}</span>
+            <FlightEngines unitType="cv" colorAlias={colorAlias} x={0} y={0} zIndex={1} factionUnit={resolveFactionUnit("cv", r.faction, { unitsOwned: [r.owned] })} />
+            <Unit unitType="cv" colorAlias={colorAlias} faction={r.faction} x={0} y={0} zIndex={2} />
+          </div>
+        );
+      })}
+      {fighters.map((f, i) => {
+        const x = 260 + i * 340;
+        const stack = { entityId: "ff", entityType: "unit", count: 3, faction: f.faction, x, y: 560 } as EntityStack;
+        const transition: MapUnitTransition = {
+          kind: "moved",
+          stack,
+          toX: x - 40,
+          toY: 520,
+          locationKey: ["000", "space", f.faction, "unit", "ff"].join("\u0000"),
+          delayMs: 0,
+        };
+        const value = { playerData: [{ faction: f.faction, color: f.color, unitsOwned: [f.owned] }] } as unknown as GameDataValue;
+        return (
+          <GameDataContext.Provider key={f.label} value={value}>
+            <span style={{ ...caption, position: "absolute", left: x - 130, top: 660, width: 260, textAlign: "center" }}>{f.label}</span>
+            <UnitStack stack={stack} stackKey={`cf-fly-${i}`} colorAlias={getColorAlias(f.color)} mapTransition={transition} />
+          </GameDataContext.Provider>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Map at rest (T-0146): plain sprites through `UnitStack`; only the II stacks get a faint halo. */
+function CarrierFighterRest() {
+  const stacks = [
+    { label: "Advanced Carrier I", faction: "sol", color: "blue", owned: "sol_carrier", unit: "cv", count: 1 },
+    { label: "Advanced Carrier II", faction: "sol", color: "blue", owned: "sol_carrier2", unit: "cv", count: 1 },
+    { label: "Hybrid Crystal Fighter I", faction: "naalu", color: "lightgray", owned: "naalu_fighter", unit: "ff", count: 3 },
+    { label: "Hybrid Crystal Fighter II", faction: "naalu", color: "lightgray", owned: "naalu_fighter2", unit: "ff", count: 3 },
+  ];
+  return (
+    <div style={{ position: "relative", width: 1100, height: 320, background: "#05070c" }}>
+      {stacks.map((s, i) => {
+        const x = 150 + i * 260;
+        const value = { playerData: [{ faction: s.faction, color: s.color, unitsOwned: [s.owned] }] } as unknown as GameDataValue;
+        return (
+          <GameDataContext.Provider key={s.label} value={value}>
+            <span style={{ ...caption, position: "absolute", left: x - 120, top: 60, width: 240, textAlign: "center" }}>{s.label}</span>
+            <UnitStack stack={{ entityId: s.unit, entityType: "unit", count: s.count, faction: s.faction, x, y: 190 } as EntityStack} stackKey={`cf-rest-${i}`} colorAlias={getColorAlias(s.color)} />
           </GameDataContext.Provider>
         );
       })}
@@ -1057,6 +1274,17 @@ export const UNIT_VIEWS: UnitView[] = [
   }),
   unitView("heavyflight", "Map flight: Exotrireme and war sun gates"),
   unitView("heavyrest", "Map at rest: heavy ships"),
+  unitView("cvhcf", "Space battle: Advanced Carrier, Hybrid Crystal Fighter", {
+    version: true,
+    entry: true,
+    units: looksOf(CARRIER_FIGHTER),
+  }),
+  unitView("all146", "Stack: Advanced Carrier vs Hybrid Crystal Fighter, plain below", {
+    version: true,
+    entry: true,
+  }),
+  unitView("cfflight", "Map flight: Advanced Carrier and crystal fighters"),
+  unitView("cfrest", "Map at rest: carrier and fighter"),
 ];
 
 export function DevUnitHardwarePage() {
@@ -1075,8 +1303,14 @@ export function DevUnitHardwarePage() {
   const dockUnit: DockKey | "all" = unitParam in DOCKS ? (unitParam as DockKey) : "all";
   const caUnit: CruiserKey | "all" = unitParam in CRUISERS ? (unitParam as CruiserKey) : "all";
   const heavyUnit: HeavyKey | "all" = unitParam in HEAVY_SHIPS ? (unitParam as HeavyKey) : "all";
+  const cfUnit: CarrierFighterKey | "all" =
+    unitParam in CARRIER_FIGHTER ? (unitParam as CarrierFighterKey) : "all";
   const rootRef = useRef<HTMLDivElement>(null);
   const [frozen, setFrozen] = useState(false);
+  // One nonce per mount (and per Replay): the keyed wrapper below remounts the preview, so the
+  // entrance effect of `BattleFleet` runs again with an arrival key the tab has never seen.
+  const [nonce, setNonce] = useState(nextMountKey);
+  const replay = () => setNonce(nextMountKey());
 
   // Freeze every animation at `at` ms once the volley is on screen (two frames after mount).
   useEffect(() => {
@@ -1099,7 +1333,7 @@ export function DevUnitHardwarePage() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [at, view, version, side, zoom, entry, unit, afb]);
+  }, [at, view, version, side, zoom, entry, unit, afb, nonce]);
 
   return (
     <div
@@ -1108,67 +1342,88 @@ export function DevUnitHardwarePage() {
       data-frozen={frozen || undefined}
       style={{ minHeight: "100vh", background: "#0b0f17" }}
     >
-      <DevBackLink />
-      {(view === "map" || view === "flight") && (
-        <div style={{ display: "flex", gap: 16, padding: 16 }}>
-          <MapPanel version={1} zoom={zoom} flight={view === "flight"} />
-          <MapPanel version={2} zoom={zoom} flight={view === "flight"} />
-        </div>
-      )}
-      {view === "battle" && <BattleView version={version} l1z1xSide={side} entry={entry} />}
-      {view === "ground" &&
-        (unit === "all" ? (
-          (Object.keys(INFANTRY) as InfantryKey[]).map((look) => (
-            <GroundBattle key={look} look={look} version={version} entry={entry} height="33.3vh" />
-          ))
-        ) : (
-          <GroundBattle look={unit} version={version} entry={entry} height="100vh" />
-        ))}
-      {view === "destroyer" &&
-        (ddUnit === "all" ? (
-          (Object.keys(DESTROYERS) as DestroyerKey[]).map((look) => (
-            <DestroyerBattle key={look} look={look} version={version} entry={entry} afb={afb} height="33.3vh" />
-          ))
-        ) : (
-          <DestroyerBattle look={ddUnit} version={version} entry={entry} afb={afb} height="100vh" />
-        ))}
-      {view === "ddflight" && <DestroyerFlight />}
-      {view === "dock" && <DockView unit={dockUnit} version={version} />}
-      {view === "dockflight" && <DockFlight />}
-      {view === "cruiser" &&
-        (caUnit === "all" ? (
-          (Object.keys(CRUISERS) as CruiserKey[]).map((look) => (
-            <CruiserBattle key={look} look={look} version={version} entry={entry} height="50vh" />
-          ))
-        ) : (
-          <CruiserBattle look={caUnit} version={version} entry={entry} height="100vh" />
-        ))}
-      {view === "titan" && <TitanBattle version={version} entry={entry} height="100vh" />}
-      {view === "all144" && (
-        <>
-          <CruiserBattle look="se" version={version} entry={entry} height="33.3vh" />
-          <CruiserBattle look="corsair" version={version} entry={entry} height="33.3vh" />
-          <TitanBattle version={version} entry={entry} height="33.3vh" />
-        </>
-      )}
-      {view === "caflight" && <CruiserFlight />}
-      {view === "cannon" && <CannonView />}
-      {view === "heavy" &&
-        (heavyUnit === "all" ? (
-          (Object.keys(HEAVY_SHIPS) as HeavyKey[]).map((look) => (
-            <HeavyBattle key={look} left={look} right="plain" version={version} entry={entry} height="50vh" title={heavyName(look, version)} />
-          ))
-        ) : (
-          <HeavyBattle left={heavyUnit} right="plain" version={version} entry={entry} height="100vh" title={heavyName(heavyUnit, version)} />
-        ))}
-      {view === "all145" && (
-        <>
-          <HeavyBattle left="exo" right="pws" version={version} entry={entry} height="50vh" title={`${heavyName("exo", version)} vs ${heavyName("pws", version)}`} />
-          <HeavyBattle left="sdn" right="plain" version={version} entry={entry} height="50vh" title={`Super Dreadnought ${version === 1 ? "I" : "II"} vs plain dreadnoughts + war sun`} />
-        </>
-      )}
-      {view === "heavyflight" && <HeavyFlight />}
-      {view === "heavyrest" && <HeavyRest />}
+      <DevBackLink action={<DevBarButton onClick={replay}>⟲ Replay</DevBarButton>} />
+      <EntryNonceContext.Provider value={nonce}>
+        {/* A new key remounts the whole preview: the arrival effect and the salvo run again. */}
+        <Fragment key={nonce}>
+          {(view === "map" || view === "flight") && (
+            <div style={{ display: "flex", gap: 16, padding: 16 }}>
+              <MapPanel version={1} zoom={zoom} flight={view === "flight"} />
+              <MapPanel version={2} zoom={zoom} flight={view === "flight"} />
+            </div>
+          )}
+          {view === "battle" && <BattleView version={version} l1z1xSide={side} entry={entry} />}
+          {view === "ground" &&
+            (unit === "all" ? (
+              (Object.keys(INFANTRY) as InfantryKey[]).map((look) => (
+                <GroundBattle key={look} look={look} version={version} entry={entry} height="33.3vh" />
+              ))
+            ) : (
+              <GroundBattle look={unit} version={version} entry={entry} height="100vh" />
+            ))}
+          {view === "destroyer" &&
+            (ddUnit === "all" ? (
+              (Object.keys(DESTROYERS) as DestroyerKey[]).map((look) => (
+                <DestroyerBattle key={look} look={look} version={version} entry={entry} afb={afb} height="33.3vh" />
+              ))
+            ) : (
+              <DestroyerBattle look={ddUnit} version={version} entry={entry} afb={afb} height="100vh" />
+            ))}
+          {view === "ddflight" && <DestroyerFlight />}
+          {view === "dock" && <DockView unit={dockUnit} version={version} />}
+          {view === "dockflight" && <DockFlight />}
+          {view === "cruiser" &&
+            (caUnit === "all" ? (
+              (Object.keys(CRUISERS) as CruiserKey[]).map((look) => (
+                <CruiserBattle key={look} look={look} version={version} entry={entry} height="50vh" />
+              ))
+            ) : (
+              <CruiserBattle look={caUnit} version={version} entry={entry} height="100vh" />
+            ))}
+          {view === "titan" && <TitanBattle version={version} entry={entry} height="100vh" />}
+          {view === "all144" && (
+            <>
+              <CruiserBattle look="se" version={version} entry={entry} height="33.3vh" />
+              <CruiserBattle look="corsair" version={version} entry={entry} height="33.3vh" />
+              <TitanBattle version={version} entry={entry} height="33.3vh" />
+            </>
+          )}
+          {view === "caflight" && <CruiserFlight />}
+          {view === "cannon" && <CannonView />}
+          {view === "heavy" &&
+            (heavyUnit === "all" ? (
+              (Object.keys(HEAVY_SHIPS) as HeavyKey[]).map((look) => (
+                <HeavyBattle key={look} left={look} right="plain" version={version} entry={entry} height="50vh" title={heavyName(look, version)} />
+              ))
+            ) : (
+              <HeavyBattle left={heavyUnit} right="plain" version={version} entry={entry} height="100vh" title={heavyName(heavyUnit, version)} />
+            ))}
+          {view === "all145" && (
+            <>
+              <HeavyBattle left="exo" right="pws" version={version} entry={entry} height="50vh" title={`${heavyName("exo", version)} vs ${heavyName("pws", version)}`} />
+              <HeavyBattle left="sdn" right="plain" version={version} entry={entry} height="50vh" title={`Super Dreadnought ${version === 1 ? "I" : "II"} vs plain dreadnoughts + war sun`} />
+            </>
+          )}
+          {view === "heavyflight" && <HeavyFlight />}
+          {view === "heavyrest" && <HeavyRest />}
+          {view === "cvhcf" &&
+            (cfUnit === "all" ? (
+              (Object.keys(CARRIER_FIGHTER) as CarrierFighterKey[]).map((look) => (
+                <CarrierFighterBattle key={look} left={look} right="plain" version={version} entry={entry} height="50vh" title={cfName(look, version)} />
+              ))
+            ) : (
+              <CarrierFighterBattle left={cfUnit} right="plain" version={version} entry={entry} height="100vh" title={cfName(cfUnit, version)} />
+            ))}
+          {view === "all146" && (
+            <>
+              <CarrierFighterBattle left="cv" right="hcf" version={version} entry={entry} height="50vh" title={`${cfName("cv", version)} vs ${cfName("hcf", version)}`} />
+              <CarrierFighterBattle left="plain" right="plain" plainFires version={version} entry={entry} height="50vh" title="Plain carriers and fighters" />
+            </>
+          )}
+          {view === "cfflight" && <CarrierFighterFlight />}
+          {view === "cfrest" && <CarrierFighterRest />}
+        </Fragment>
+      </EntryNonceContext.Provider>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { ENGINES, engineLengthFactor } from "@/shared/ui/Unit/engines";
 import {
+  advancedCarrierLevel,
   cruiserLookOf,
   destroyerLookOf,
   exotriremeLevel,
@@ -73,11 +74,14 @@ export function FlightEngines({
   const ca = cruiserLookOf(factionUnit);
   // U1 Exotrireme (T-0145): heavy ember drive (I) / thrusters locked to full burn (II).
   const exo = exotriremeLevel(factionUnit);
+  // U1 Advanced Carrier (T-0146): four steady sun-yellow hauler drives, II longer.
+  const cv = advancedCarrierLevel(factionUnit);
   const sdnAttr = {
     ...(sdn && { "data-sdn": sdn }),
     ...(dd && { "data-dd": dd }),
     ...(ca && { "data-ca": ca }),
     ...(exo && { "data-exo": exo }),
+    ...(cv && { "data-cv": cv }),
   };
   const field = (diameter: number) =>
     ({ left: x, top: y, width: diameter, height: diameter, zIndex }) as CSSProperties;
@@ -118,7 +122,7 @@ export function FlightEngines({
           height: wakeHeight,
         }}
       />
-      {(sdn || dd || ca || exo) && (
+      {(sdn || dd || ca || exo || cv) && (
         // Launch accent at the stern, once: Super Dreadnought red ignition; destroyers per look.
         <span
           data-sdn-ignite=""

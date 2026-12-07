@@ -10,7 +10,9 @@ import { useGameData } from "@/state/useGameContext";
 import { BattleUnitHover } from "./BattleUnitHover";
 import { lookupUnit } from "@/entities/lookup/units";
 import {
+  advancedCarrierLevel,
   cruiserLookOf,
+  crystalFighterLevel,
   destroyerLookOf,
   exotriremeLevel,
   infantryLookOf,
@@ -299,6 +301,9 @@ function ShipToken({
   // (Muaat; from the resolver, so a battle without player data shows version I, not II).
   const exo = exotriremeLevel(factionUnit);
   const proto = ship.asyncId === "ws" ? protoWarSunLevel(factionUnit) : null;
+  // U1 carrier and fighter (T-0146): Advanced Carrier I/II (Sol) and Hybrid Crystal Fighter I/II (Naalu).
+  const cv = advancedCarrierLevel(factionUnit);
+  const hcf = crystalFighterLevel(factionUnit);
   // Oś kadłuba MIERZONA z wyrenderowanego sprite'a (grafiki mają różne marginesy): środek
   // obrazka względem kadłuba (--ex/--ey) i odległość rufy od środka (--rear).
   const hullRef = useRef<HTMLSpanElement>(null);
@@ -371,7 +376,7 @@ function ShipToken({
     "--sq": place?.sq ?? 0,
     "--die-delay": `${dieDelay}ms`,
     "--ship-size": `${Math.round(size * SPRITE_RATIO)}px`,
-    ...((sdn || inf || dd || ca || pd || exo || proto) && { "--sdn-scale": hullScale }),
+    ...((sdn || inf || dd || ca || pd || exo || proto || cv || hcf) && { "--sdn-scale": hullScale }),
   } as CSSProperties;
   const common = {
     className: styles.ship,
@@ -387,6 +392,8 @@ function ShipToken({
     "data-heavy": heavy || undefined,
     "data-proto": proto || undefined,
     "data-exo": exo || undefined,
+    "data-cv": cv || undefined,
+    "data-hcf": hcf || undefined,
     "data-sdn": sdn || undefined,
     "data-inf": inf ?? undefined,
     "data-dd": dd ?? undefined,
@@ -433,6 +440,14 @@ function ShipToken({
         {exo && (
           // U1 Exotrireme (T-0145): bow-shock entrance (::before) and the II collision vector (::after).
           <span className={styles.exoFx} data-exo-fx={exo} aria-hidden="true" />
+        )}
+        {cv === 2 && (
+          // U1 Advanced Carrier II (T-0146): the lit drop-bay below the hull (the entrance is the drive).
+          <span className={styles.cvFx} data-cv-fx={cv} aria-hidden="true" />
+        )}
+        {hcf && (
+          // U1 Hybrid Crystal Fighter (T-0146): the wing's unison glow (::before entrance, ::after II aura).
+          <span className={styles.hcfFx} data-hcf-fx={hcf} aria-hidden="true" />
         )}
         {sdn === 2 && (
           // Super Dreadnought II: the Mindnet's faint red field under the hull.

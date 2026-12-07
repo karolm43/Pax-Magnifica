@@ -10,9 +10,7 @@ import type { FlightDirector } from "./flightDirector";
 import type { PlannedShot } from "./manoeuvres";
 import { measureField } from "./volleyField";
 
-import {
-  playBattleSound,
-  } from "./battleSound";
+import { playBattleSound, type SoundName } from "./battleSound";
 import styles from "./BattleOverlay.module.css";
 
 /* Okręty z ciężkim uzbrojeniem (war sun, flagowiec, dreadnought): grubsze wiązki i dźwięk. */
@@ -386,13 +384,88 @@ const RAM_LEAD_MS = RAM_MS * 0.42;
 /** When each hull's current lunge ends (`performance.now()` ms). */
 const RAM_UNTIL = new WeakMap<Element, number>();
 
+/** U1 Advanced Carrier level of a shooter (`data-cv` from `BattleFleet`, T-0146): "1" / "2". */
+export function cvOf(el: Element | null | undefined): string | undefined {
+  return el?.getAttribute("data-cv") ?? undefined;
+}
+
+/** U1 Hybrid Crystal Fighter level of a shooter (`data-hcf` from `BattleFleet`, T-0146): "1" / "2". */
+export function hcfOf(el: Element | null | undefined): string | undefined {
+  return el?.getAttribute("data-hcf") ?? undefined;
+}
+
+/**
+ * U1 Advanced Carrier II drop pod (T-0146; ac2 flavour text, `entities/lore/cardLore.ts`: "patting
+ * the reinforced drop-bay hatch ... she'll punch them straight through planetary flak"). Every second
+ * shot of a II is a drop pod released from the drop-bay: it leaves from BELOW the hull (straight down
+ * on screen, a little ahead), not from the hull's edge. Version I and every other ship fire from the hull.
+ */
+export function carrierOrigin(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  size: number,
+  shot: number,
+  cv: string | undefined,
+): { x: number; y: number; relay: boolean } {
+  if (cv !== "2" || shot % 2 === 0) return { ...from, relay: false };
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  return { x: from.x + (dx / len) * size * 0.3, y: from.y + size * 0.85, relay: true };
+}
+
+/**
+ * U1 Hybrid Crystal Fighter II hard turn (T-0146; hcf2 flavour text: crystal hulls "allowing turns
+ * that would shear a metal airframe in two"). Every second shot of a II leaves from BESIDE THE
+ * TARGET, across its beam (alternating flanks, a little in front of it): the fighter has turned in
+ * on it where a metal airframe could not. Version I and every other ship fire from the hull.
+ *
+ * `targetSize` is the TARGET's hull size, not the shooter's: the origin is placed around the target,
+ * so it has to clear the target's own sprite (a war sun is several fighters wide).
+ */
+export function fighterOrigin(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  targetSize: number,
+  shot: number,
+  hcf: string | undefined,
+): { x: number; y: number; relay: boolean } {
+  if (hcf !== "2" || shot % 2 === 0) return { ...from, relay: false };
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const flank = shot % 4 === 1 ? 1 : -1;
+  // Never further out than the shooter was: a short range keeps the turn short too.
+  const back = Math.min(targetSize * 0.9, len * 0.3);
+  const side = Math.min(targetSize * 2.2, len * 0.6);
+  return {
+    x: to.x - ux * back - uy * side * flank,
+    y: to.y - uy * back + ux * side * flank,
+    relay: true,
+  };
+}
+
 /** Off-hull origin of a shot for every U1 look (version I and plain units: the hull). */
 function originOf(
   from: { x: number; y: number },
   to: { x: number; y: number },
   size: number,
   shot: number,
-  el: { sdn?: string; inf?: string; dd?: string; ca?: string; pd?: string; exo?: string; proto?: string },
+  el: {
+    sdn?: string;
+    inf?: string;
+    dd?: string;
+    ca?: string;
+    pd?: string;
+    exo?: string;
+    proto?: string;
+    cv?: string;
+    hcf?: string;
+  },
+  /** The target's hull size (only the fighter II turn is placed around the target). */
+  targetSize: number = size,
 ): { x: number; y: number; relay: boolean } {
   if (el.inf) return infantryOrigin(from, to, size, shot, el.inf);
   if (el.dd) return destroyerOrigin(from, to, size, shot, el.dd);
@@ -400,6 +473,8 @@ function originOf(
   if (el.pd) return titanOrigin(from, size, shot, el.pd);
   if (el.exo) return exoOrigin(from, to, size, shot, el.exo);
   if (el.proto) return protoOrigin(from, to, size, shot, el.proto);
+  if (el.cv) return carrierOrigin(from, to, size, shot, el.cv);
+  if (el.hcf) return fighterOrigin(from, to, targetSize, shot, el.hcf);
   return relayOrigin(from, to, size, shot, el.sdn);
 }
 
@@ -432,6 +507,23 @@ export function legionMuffle(inf: string | undefined): { gain: number; rate: num
   return null;
 }
 
+/**
+ * U1 shot sounds (T-0159). The Hybrid Crystal Fighter (I and II) fires a crystal sliver, so it gets
+ * a light, glassy `laser` - quieter than a capital ship on purpose (tone rule, docs/ANIMATIONS.md).
+ * The Advanced Carrier II drop pod is a pod falling, not the generic plasma bolt; it uses the same
+ * `dropPod` sample at the same gain as `BattleFleet` (0.4). Everything else keeps the kind -> sound
+ * mapping. The pan is set by the caller.
+ */
+export function unitShotSound(s: {
+  cv?: string;
+  hcf?: string;
+  relay?: boolean;
+}): { name: SoundName; gain: number; rate?: number } | null {
+  if (s.hcf) return { name: "laser", gain: 0.45, rate: 1.3 };
+  if (s.cv === "2" && s.relay) return { name: "dropPod", gain: 0.4 };
+  return null;
+}
+
 /** Rodzaj broni pocisku: AFB = flak; rakiety z krążowników; reszta laser (co 3.) i plazma. */
 export function shotKind(
   s: {
@@ -445,6 +537,8 @@ export function shotKind(
     dd?: string;
     ca?: string;
     exo?: string;
+    cv?: string;
+    hcf?: string;
   },
   n: number,
 ): ShotKind {
@@ -463,6 +557,9 @@ export function shotKind(
   if (s.ca) return s.ca.startsWith("se") ? "laser" : "plasma";
   // Exotrireme (T-0145): every die is a carapace slug from the ventral bay (look under `data-exo`).
   if (s.exo) return "plasma";
+  // Advanced Carrier (T-0146): every die is an assault boat (II: a drop pod), never the carrier
+  // missile; Hybrid Crystal Fighter: a crystal sliver (looks under `data-cv` / `data-hcf`).
+  if (s.cv || s.hcf) return "plasma";
   return n % 3 === 0 ? "laser" : "plasma";
 }
 
@@ -513,6 +610,10 @@ type Shot = {
   pd?: string;
   /** U1 Exotrireme level of the shooter ("1", "2"; T-0145). */
   exo?: string;
+  /** U1 Advanced Carrier level of the shooter ("1", "2"; T-0146). */
+  cv?: string;
+  /** U1 Hybrid Crystal Fighter level of the shooter ("1", "2"; T-0146). */
+  hcf?: string;
   /** Walka naziemna: kula smugowa albo pocisk artylerii (łukiem). */
   ground?: "tracer" | "shell";
   /** Znak łuku pocisku artylerii (−1, gdy tor biegnie w lewo). */
@@ -589,7 +690,7 @@ export function VolleyLayer({
     // when the shot arrives.
     const planned = flight?.launch(volley, (shooter, bolt) => {
       const el = flight.element(shooter.key);
-      return travelOf(armsOf(shooter.asyncId, bolt, sdnOf(el) ?? caOf(el) ?? exoOf(el)));
+      return travelOf(armsOf(shooter.asyncId, bolt, sdnOf(el) ?? caOf(el) ?? exoOf(el) ?? cvOf(el)));
     });
     const shotOf = new Map<string, PlannedShot>((planned ?? []).map((p) => [p.bolt.id, p]));
     const center = (el: Element) => {
@@ -618,13 +719,17 @@ export function VolleyLayer({
         const pd = pdOf(shooterEl);
         const exo = exoOf(shooterEl);
         const proto = protoOf(shooterEl);
-        const arms = armsOf(base, bolt, sdn ?? ca ?? exo);
+        const cv = cvOf(shooterEl);
+        const hcf = hcfOf(shooterEl);
+        const arms = armsOf(base, bolt, sdn ?? ca ?? exo ?? cv);
         if (arms.ground && !inf?.startsWith("legion") && !pd) {
           recoil(shooterEl, arms.ground, bolt.from === "left" ? -1 : 1, plan.delayMs);
         }
         const sp = m.placed.get(shooterEl);
         const shipSize = Math.min(sp?.w ?? 60, sp?.h ?? 60);
-        const from = originOf(plan.from, plan.to, shipSize, bolt.shot, { sdn, inf, dd, ca, pd, exo, proto });
+        const tp = m.placed.get(targetEl);
+        const targetSize = Math.min(tp?.w ?? 60, tp?.h ?? 60);
+        const from = originOf(plan.from, plan.to, shipSize, bolt.shot, { sdn, inf, dd, ca, pd, exo, proto, cv, hcf }, targetSize);
         const dx = plan.to.x - from.x;
         const dy = plan.to.y - from.y;
         const len = Math.hypot(dx, dy) || 1;
@@ -658,6 +763,8 @@ export function VolleyLayer({
             ca,
             pd,
             exo,
+            cv,
+            hcf,
             cx: (from.x + plan.to.x) / 2 + (-dy / len) * bow,
             cy: (from.y + plan.to.y) / 2 + (dx / len) * bow,
           },
@@ -734,10 +841,21 @@ export function VolleyLayer({
         y: center0.y + ((ty - center0.y) / d0) * reach,
       };
       const shipSize = Math.min(sr?.w ?? 60, sr?.h ?? 60);
+      const vr = m.placed.get(victim);
+      const targetSize = Math.min(vr?.w ?? 60, vr?.h ?? 60);
       const dd = ddOf(shooter);
       const exo = exoOf(shooter);
       const proto = protoOf(shooter);
-      const from = originOf(edge, { x: tx, y: ty }, shipSize, bolt.shot, { sdn, inf, dd, ca, pd, exo, proto });
+      const cv = cvOf(shooter);
+      const hcf = hcfOf(shooter);
+      const from = originOf(
+        edge,
+        { x: tx, y: ty },
+        shipSize,
+        bolt.shot,
+        { sdn, inf, dd, ca, pd, exo, proto, cv, hcf },
+        targetSize,
+      );
       const dx = tx - from.x;
       const dy = ty - from.y;
       const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
@@ -751,6 +869,7 @@ export function VolleyLayer({
         !sdn &&
         !ca &&
         !exo &&
+        !cv &&
         (MISSILE_BASES.has(base) || (base === "dn" && bolt.shot % 2 === 1));
       // Łuk rakiety: punkt kontrolny odsunięty w bok od połowy toru (na przemian góra/dół).
       const len0 = Math.hypot(dx, dy) || 1;
@@ -784,6 +903,8 @@ export function VolleyLayer({
           ca,
           pd,
           exo,
+          cv,
+          hcf,
           missile,
           cx: (from.x + tx) / 2 + (-dy / len0) * bow,
           cy: (from.y + ty) / 2 + (dx / len0) * bow,
@@ -842,30 +963,49 @@ export function VolleyLayer({
       if (heard < 12 || s.heavy) {
         heard += 1;
         const kind = shotKind(s, n);
+        const own = unitShotSound(s);
         timers.push(
-          window.setTimeout(
-            () =>
-              playBattleSound(
-                // Rodzaj broni = nazwa dźwięku; war sun ma własny „sunfire", piechota serię
-                // z karabinu, mech wystrzał z działa.
-                kind === "sun"
-                  ? "sunfire"
-                  : kind === "tracer"
-                    ? "rifle"
-                    : kind === "shell"
-                      ? "mechCannon"
-                      : kind,
-                {
-                  pan,
-                  ...(legionMuffle(s.inf) ?? {
-                    heavy: s.heavy && !s.ground,
-                    gain: kind === "tracer" ? 0.45 : s.heavy ? 1 : 0.55,
-                  }),
-                },
-              ),
-            s.delayMs,
-          ),
+          window.setTimeout(() => {
+            if (own) {
+              playBattleSound(own.name, {
+                pan,
+                gain: own.gain,
+                rate: own.rate,
+              });
+              return;
+            }
+            playBattleSound(
+              // Rodzaj broni = nazwa dźwięku; war sun ma własny „sunfire", piechota serię
+              // z karabinu, mech wystrzał z działa.
+              kind === "sun"
+                ? "sunfire"
+                : kind === "tracer"
+                  ? "rifle"
+                  : kind === "shell"
+                    ? "mechCannon"
+                    : kind,
+              {
+                pan,
+                ...(legionMuffle(s.inf) ?? {
+                  heavy: s.heavy && !s.ground,
+                  gain: kind === "tracer" ? 0.45 : s.heavy ? 1 : 0.55,
+                }),
+              },
+            );
+          }, s.delayMs),
         );
+        // Advanced Carrier II drop pod (T-0159): a short flak burst at each of the two gun bursts
+        // the T-0146 look blooms on the pod's way (delay + 0.36 s and + 0.56 s).
+        if (s.cv === "2" && s.relay) {
+          for (const at of [360, 560]) {
+            timers.push(
+              window.setTimeout(
+                () => playBattleSound("flak", { pan, gain: 0.25 }),
+                s.delayMs + at,
+              ),
+            );
+          }
+        }
       }
       if (s.sun && s.hit) {
         timers.push(
@@ -944,6 +1084,8 @@ export function VolleyLayer({
           data-ca={s.ca}
           data-pd={s.pd}
           data-exo={s.exo}
+          data-cv={s.cv}
+          data-hcf={s.hcf}
           data-off-hull={s.relay || undefined}
           data-orbital={s.orbital || undefined}
           data-heavy={s.heavy || undefined}
@@ -1010,6 +1152,8 @@ export function VolleyLayer({
           data-ca={s.ca}
           data-pd={s.pd}
           data-exo={s.exo}
+          data-cv={s.cv}
+          data-hcf={s.hcf}
           data-afb={s.afb || undefined}
           data-ground={s.ground}
           style={
@@ -1071,8 +1215,11 @@ export function VolleyLayer({
             data-ca={s.ca}
             data-pd={s.pd}
             data-exo={s.exo}
-            // Hit of an off-hull shot of a T-0145 unit (Exotrireme II ram, Prototype War Sun II slag).
-            data-relay-hit={s.relay && (s.exo || s.proto) ? "" : undefined}
+            data-cv={s.cv}
+            data-hcf={s.hcf}
+            // Hit of an off-hull shot of a T-0145 / T-0146 unit (Exotrireme II ram, Prototype War Sun
+            // II slag, Advanced Carrier II drop pod, Hybrid Crystal Fighter II hard turn).
+            data-relay-hit={s.relay && (s.exo || s.proto || s.cv || s.hcf) ? "" : undefined}
             data-missile={s.missile || undefined}
             data-strafe={s.strafe || undefined}
             data-ground={s.ground || undefined}

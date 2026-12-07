@@ -176,6 +176,29 @@ export function protoWarSunLevel(unit: FactionUnit | null | undefined): 1 | 2 | 
   return unit.unitId.endsWith(PROTOTYPE_WAR_SUN) || unit.unitId === "tf-pws" ? unit.level : null;
 }
 
+/** The Federation of Sol Advanced Carrier (`assets/data/units/pok.json`; II = `sol_carrier2`, tech `ac2`). */
+export const ADVANCED_CARRIER = "sol_carrier";
+
+/** The Naalu Collective Hybrid Crystal Fighter (`pok.json`; II = `naalu_fighter2`, tech `hcf2`). */
+export const HYBRID_CRYSTAL_FIGHTER = "naalu_fighter";
+
+/**
+ * Advanced Carrier version of a faction unit (T-0146), or null. Mod copies with the same core id
+ * (`miltymod_sol_carrier`) count too; Black Spectrum / Absol II copies upgrade from `sol_carrier`
+ * itself, so they resolve to it already.
+ */
+export function advancedCarrierLevel(unit: FactionUnit | null | undefined): 1 | 2 | null {
+  return unit?.unitId.endsWith(ADVANCED_CARRIER) ? unit.level : null;
+}
+
+/**
+ * Hybrid Crystal Fighter version of a faction unit (T-0146), or null (`miltymod_naalu_fighter`
+ * counts too).
+ */
+export function crystalFighterLevel(unit: FactionUnit | null | undefined): 1 | 2 | null {
+  return unit?.unitId.endsWith(HYBRID_CRYSTAL_FIGHTER) ? unit.level : null;
+}
+
 /** Super Dreadnought version of a faction unit, or null. */
 export function superDreadnoughtLevel(unit: FactionUnit | null | undefined): 1 | 2 | null {
   return unit?.unitId === SUPER_DREADNOUGHT ? unit.level : null;

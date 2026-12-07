@@ -1,9 +1,16 @@
-/* The fixed "Back to /dev" chip (T-0157): small, above the preview, never part of the animation. */
-.link {
+/* The fixed row of dev-page chips (T-0157): small, above the preview, never part of the animation. */
+.bar {
   position: fixed;
   top: 10px;
   right: 10px;
   z-index: var(--z-toast, 3100);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* One chip of the row: the back link, or a button such as T-0158's "Replay". */
+.link {
   padding: 4px 10px;
   border: 1px solid var(--ds-h22);
   border-radius: var(--ds-radius-sm);
@@ -14,6 +21,7 @@
   line-height: 1.4;
   text-decoration: none;
   opacity: 0.75;
+  cursor: pointer;
 }
 
 .link:hover,

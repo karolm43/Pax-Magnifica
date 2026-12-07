@@ -63,6 +63,12 @@ export const FACTION_MOTION: Record<
   // Prototype War Sun (Muaat): no engines (a war sun travels through its star forge); II larger.
   muaat_warsun: { engine: { 1: 1, 2: 1 }, battleScale: { 1: 1.04, 2: 1.12 } },
   "tf-pws": { engine: { 1: 1, 2: 1 }, battleScale: { 1: 1.04, 2: 1.12 } },
+  // Carrier and fighter (T-0146); looks under `data-cv` / `data-hcf`.
+  // Advanced Carrier (Sol, move 1 / 2): four steady sun-yellow hauler drives, II longer ("haul entire
+  // regiments"; ac2 "ugly as a brick and twice as stubborn" - the larger hull).
+  sol_carrier: { engine: { 1: 1.15, 2: 1.45 }, battleScale: { 1: 1.05, 2: 1.12 } },
+  // Hybrid Crystal Fighter (Naalu): no engines (fighters have none); a small size step, many on screen.
+  naalu_fighter: { engine: { 1: 1, 2: 1 }, battleScale: { 1: 1.03, 2: 1.08 } },
 };
 
 /** Flame length factor of a faction unit at its version (1 = the base type's engines). */

@@ -19,7 +19,7 @@ import { GalvanizeBadge } from "./UnitStack/GalvanizeBadge";
 import { LooseCargo } from "./UnitStack/LooseCargo";
 import { FlightEngines } from "./UnitStack/FlightEngines";
 import { useFactionUnit } from "@/shared/ui/Unit/useFactionUnit";
-import { dockLookOf, superDreadnoughtLevel } from "@/shared/ui/Unit/factionUnit";
+import { crystalFighterLevel, dockLookOf, superDreadnoughtLevel } from "@/shared/ui/Unit/factionUnit";
 import { DockThrusters } from "./UnitStack/DockThrusters";
 import type { DockLookKey } from "@/entities/replay/dockForges";
 import {
@@ -211,6 +211,12 @@ export function UnitStack({
   };
 
   if (isBadge) {
+    // Hybrid Crystal Fighter II (Naalu, T-0146): only the II may fly on its own (hcf2 "This unit may
+    // move without being transported" - `assets/data/units/pok.json`, `naalu_fighter2`), so only the II
+    // draws a thin crystal-green trail along its course. Fighters are a badge on the map, so the trail
+    // hangs on the badge.
+    const hcf = crystalFighterLevel(factionUnit);
+    const crystalTrail = hcf === 2 && isVisibleFlight(mapTransition) && mapTransition;
     const badgeFootprint = getRenderedStackFootprint({
       entityId: unitType,
       entityType,
@@ -230,10 +236,24 @@ export function UnitStack({
         {...handlers}
         {...dragProps}
         {...shipTag}
+        data-faction-unit={factionUnit ? `${factionUnit.unitId}:${factionUnit.level}` : undefined}
         data-dock-forge={(mapTransition?.kind === "added" && dockForge) || undefined}
       >
         <UnitDragGhost ghost={unitDrag.ghost} faction={faction} colorAlias={colorAlias} />
         {selectedBadge}
+        {crystalTrail && (
+          <span
+            className={classes.crystalTrail}
+            data-hcf-trail={hcf}
+            aria-hidden="true"
+            style={
+              {
+                // Behind the group: opposite to its course.
+                "--trail": `${(Math.atan2(crystalTrail.toY - y, crystalTrail.toX - x) * 180) / Math.PI + 180}deg`,
+              } as React.CSSProperties
+            }
+          />
+        )}
         <div
           className={classes.badgeInnerWrapper}
           style={{

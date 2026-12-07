@@ -1,12 +1,16 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { useEffect, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BattleSide, BattleUnit } from "@/api/boardQueries";
+import type { EntityStack } from "@/entities/positioning";
 import type { GameData } from "@/entities/game/types";
 import { infantryLookOf, resolveFactionUnit } from "@/shared/ui/Unit/factionUnit";
 import { battleScaleOf } from "@/shared/ui/Unit/engines";
+import { UnitStack } from "@/domains/map/components/UnitStack";
+import unitStackCss from "@/domains/map/components/UnitStack.module.css";
 import { GameDataContext } from "@/state/GameContextProvider";
 import { BattleFleet } from "./BattleFleet";
 import { VolleyLayer, infantryOrigin, legionMuffle } from "./BattleVolley";
@@ -251,7 +255,56 @@ describe("faction infantry CSS", () => {
       expect(battleCss).toContain(`.infFx[data-inf-fx="${look}:2"]::after`);
       expect(battleCss).toContain(`[data-inf^="${look}"]`);
     }
-    expect(mapCss).toContain('[data-faction-unit="sol_infantry:2"]');
+  });
+
+  it("puts the II halo on the infantry badge, static (T-0159)", () => {
+    // Infantry render as a count badge, so the halo hangs on `.badgeContainer` (the Naalu fighter
+    // II halo pattern) - the old `.stackWrapper` rules never matched.
+    for (const unitId of ["arborec_infantry", "mahact_infantry", "sol_infantry"]) {
+      const selector = `.badgeContainer[data-faction-unit="${unitId}:2"]`;
+      expect(mapCss).toContain(selector);
+      const body = mapCss.slice(
+        mapCss.indexOf(selector),
+        mapCss.indexOf("}", mapCss.indexOf(selector)),
+      );
+      expect(body).toContain("filter: drop-shadow(");
+      expect(body).not.toContain("animation");
+    }
+    expect(mapCss).not.toContain('.stackWrapper[data-faction-unit="arborec_infantry:2"]');
+    expect(mapCss).not.toContain('.stackWrapper[data-faction-unit="mahact_infantry:2"]');
+    expect(mapCss).not.toContain('.stackWrapper[data-faction-unit="sol_infantry:2"]');
+  });
+
+  it("renders each infantry II at rest with the halo attribute on its badge", () => {
+    for (const [faction, owned] of [
+      ["arborec", "arborec_infantry2"],
+      ["mahact", "mahact_infantry2"],
+      ["sol", "sol_infantry2"],
+    ] as const) {
+      const stack = {
+        entityId: "gf",
+        entityType: "unit",
+        count: 2,
+        faction,
+        x: 100,
+        y: 100,
+      } as EntityStack;
+      const data = {
+        playerData: [{ faction, color: "green", unitsOwned: [owned] }],
+      } as unknown as GameData;
+      const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+      const c = render(
+        <QueryClientProvider client={client}>
+          <GameDataContext.Provider value={data}>
+            <UnitStack stack={stack} stackKey={`gf-${faction}`} colorAlias="green" />
+          </GameDataContext.Provider>
+        </QueryClientProvider>,
+      ).container;
+      const badge = c.querySelector<HTMLElement>(`[data-faction-unit="${faction}_infantry:2"]`);
+      expect(badge).not.toBeNull();
+      // The halo selector hangs on exactly this element's class.
+      expect(badge?.classList.contains(unitStackCss.badgeContainer)).toBe(true);
+    }
   });
 
   it("stops the new motion under reduced motion", () => {

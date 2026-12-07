@@ -367,6 +367,47 @@
   }
 }
 
+/* Advanced Carrier (Sol, T-0146, rule U1: motion only; lore in `entities/lore/cardLore.ts`).
+   Four steady hauler drives in a dull sun-yellow (the sun disc of `assets/factions/sol.png`), with a
+   slow, low swell instead of a flicker ("to haul entire regiments across the frontier"); II longer
+   (`FACTION_MOTION`) and a little brighter. Launch accent: the four drives light TOGETHER - one broad,
+   dim yellow wash across the stern that grows and fades over 1.3 s (no burst). */
+.engines[data-cv] .flame {
+  background:
+    radial-gradient(ellipse 22% 50% at 6% 50%, #fefce8, rgba(254, 240, 170, 0.85) 60%, transparent),
+    linear-gradient(to right, rgba(254, 249, 195, 0.9), rgba(214, 178, 64, 0.8) 26%, rgba(120, 90, 20, 0.4) 60%, transparent);
+  box-shadow: 0 0 8px 2px rgba(214, 178, 64, 0.32);
+  animation: cvFlameHaul 2.4s ease-in-out infinite;
+}
+
+.engines[data-cv="2"] .flame {
+  box-shadow: 0 0 10px 2px rgba(214, 178, 64, 0.42);
+}
+
+.engines[data-cv] .wake {
+  background: linear-gradient(to right, rgba(254, 240, 170, 0.34), rgba(214, 178, 64, 0.16) 35%, rgba(120, 90, 20, 0.06) 70%, transparent);
+}
+
+.engines[data-cv] .ignite {
+  border-radius: 50%;
+  background: radial-gradient(ellipse 34% 50% at 36% 50%, rgba(254, 240, 170, 0.6), rgba(214, 178, 64, 0.3) 50%, transparent 74%);
+  box-shadow: none;
+  animation-duration: 1.3s;
+  animation-timing-function: ease-in-out;
+}
+
+@keyframes cvFlameHaul {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: scaleX(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1.04);
+  }
+}
+
 /* Floating Factory (Saar, T-0143, rule U1: motion only; `DockThrusters.tsx`). A dock is not a
    ship: the art stays upright and the burners sit on the rim that trails the course (`--trail`).
    I: two mismatched salvaged thrusters, sooty orange, one sputtering ("propelled by salvaged

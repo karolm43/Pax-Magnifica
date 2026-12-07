@@ -21,3 +21,4 @@ Example:
 
 | Entry | Ticket | Status |
 |---|---|---|
+| (2026-12-07, said in chat) "jak statki wlatują to jest taka chwila pauzy, rozjeżdżają się i dopiero pojawia się animacja; ogólnie pomysł spoko, ale bez tej przerwy, że wlatują w szyku, a potem ustawiają się w inny - wygląda to dziwnie, pewnie dotyczy to wszystkich" | T-0160 | open |

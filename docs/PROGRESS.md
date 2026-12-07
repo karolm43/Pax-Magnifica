@@ -673,7 +673,7 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   per ticket; backend untouched except docs (`tests/test_tickets.py`, `tests/test_signature_fx_guard.py`).
 - Next: user verdict on T-0145, then T-0155, T-0146, T-0148..T-0152, T-0134..T-0136.
 
-## 2026-12-07: four animation tickets accepted - U1 heavy, Galvanize standard, Proxima roll facts, /dev menu
+## 2026-12-07: animation tickets - U1 heavy, U1 carrier and fighter, Galvanize, Proxima, /dev menu and replay, U1 sounds
 
 - T-0145 (user verdict 2026-12-07): U1 Exotrireme I/II and Prototype War Sun I/II, motion only, no hull parts.
   Review fixes closed: every animated selector of both looks is repeated in the last reduced-motion block with
@@ -690,10 +690,31 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   one card per faction-unit view (I / II, entrance, unit looks) and one per battle scene - with a "Back to /dev"
   link on each page. `UNIT_VIEWS` / `SCENE_VIEWS` are the single source of truth and a guard test fails when a
   `view` / `show` branch is missing. Dev-only: the shipped build has no `/dev*` routes.
+- T-0146 (designer/Opus): U1 Advanced Carrier I/II (Sol) and Hybrid Crystal Fighter I/II (Naalu), motion only. The
+  carrier has four slow sun-yellow hauler drives, an assault boat instead of the missile with a breach hit, a
+  full-burn entrance that burns down to cruise, and II: a drop pod through two dark flak bursts (at 40 % and 62 % of
+  its path) plus a drop-bay light. The fighter has a silent green wake, a crystal sliver with a facet hit, a unison
+  entrance glow, and II: a hard-turn sliver and a resonance aura; only a II crystal group flying on its own trails on
+  the map, and the II halo sits on its badge. The tone rule holds: the slowest loops in battle, single faction-palette
+  light dimmer than the sprite, no sparkle, one span per fighter with no per-fighter `filter` (test-pinned). 30 stills
+  in `frontend/test-results/T-0146/`.
+- T-0158 (builder): `/dev/units` plays the whole preview every time - a per-mount nonce on every `entryKey` (the fixed
+  dev keys made `BattleFleet` skip the entrance for the rest of the tab, reloads included), one bolt per showcased
+  ship in every dev salvo (the hand-built 4-bolt arrays left ships silent), and a Replay chip that remounts the
+  preview.
+- T-0159 (builder): the T-0141 infantry II map halos now sit on the badge container (infantry render as a badge, so
+  the `.stackWrapper` rules never matched) and are visible at rest; the Hybrid Crystal Fighter shot plays a lighter,
+  quieter glassy laser (`laser`, gain 0.45, rate 1.3) and the Advanced Carrier II drop pod plays the drop-pod sound
+  with two soft flak beats. Every other shot sound is unchanged.
 - New `docs/ANIMATIONS_FEEDBACK.md`: the user's animation inbox (Polish). The orchestrator reads it first and
   turns each open entry into a ticket before the next planned one.
 - Docs: the Exotrireme and Prototype War Sun rows are in `docs/rules/R64.md` §64.6 and `docs/ANIMATIONS_LORE.md`,
-  the 64.5 bullet and the lore row for Galvanize carry the emblem, and the work queue marks all four done.
+  the 64.5 bullet and the lore row for Galvanize carry the emblem, and the work queue marks those four done; the
+  T-0146 rows (Advanced Carrier, Hybrid Crystal Fighter) and the T-0159 badge-halo and sound notes are in both
+  files.
 - Block QA: this block was documentation only (no code, no tests re-run). The signature guard
   (`tests/test_signature_fx_guard.py`) and the ticket guard (`tests/test_tickets.py`) pass.
-- Next: T-0146 (designer, Opus) - U1 carrier and fighter: Advanced Carrier, Hybrid Crystal Fighter.
+- Docs pass after those tickets: statuses done, R64 64.6 / `ANIMATIONS_LORE.md` rows for T-0146 with the review
+  corrections, the badge-halo and sound notes, the plan and the handoff updated. No code, no tests run.
+- Next: T-0148..T-0152 (signature tickets), then the user's open entries in `docs/ANIMATIONS_FEEDBACK.md`, then
+  T-0134..T-0136 (redraws).

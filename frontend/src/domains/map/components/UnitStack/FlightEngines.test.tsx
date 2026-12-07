@@ -41,11 +41,13 @@ describe("FlightEngines for the Super Dreadnought", () => {
   });
 
   it("keeps the stock engines for another faction unit", () => {
+    // A carrier from a mod source with no U1 look (`assets/data/units/theodisi_units.json`): the look
+    // is keyed by the faction unit, not by the ship type (Sol's Advanced Carrier got its drives in T-0146).
     const plain = flight("cv", null);
-    const sol = flight("cv", { unitId: "sol_carrier", level: 2 });
-    expect(sol.tag).toBeNull();
-    expect(sol.ignite).toBe(false);
-    expect(sol.flame).toBe(plain.flame);
+    const other = flight("cv", { unitId: "morpha_carrier", level: 2 });
+    expect(other.tag).toBeNull();
+    expect(other.ignite).toBe(false);
+    expect(other.flame).toBe(plain.flame);
   });
 
   it("gives II only a faint STATIC red halo on the map at rest", () => {

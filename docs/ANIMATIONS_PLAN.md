@@ -123,7 +123,7 @@ runs on an Opus designer.
 | T-0143 | designer | U1 space docks: Floating Factory, Dimensional Tear, 4X41C "Helios" |
 | T-0144 | designer | U1 Titans + Mentak: Saturn Engine, Hel-Titan, Corsair (The Table's Grace) |
 | T-0145 | designer | U1 heavy: Exotrireme, Prototype War Sun — done 2026-12-07 |
-| T-0146 | designer | U1 carrier + fighter: Advanced Carrier, Hybrid Crystal Fighter |
+| T-0146 | designer | U1 carrier + fighter: Advanced Carrier, Hybrid Crystal Fighter — done 2026-12-07 |
 | T-0147 | designer | Galvanize, Proxima Targeting VI, Vortex, Al'raith Ix Ianovar |
 | T-0148 | designer | Dark Pact, Blood Pact, I.I.H.Q. Modernization, Gravleash Maneuvers |
 | T-0149 | designer | Starlancer, Il Na Viroset, Stellar Genesis, Absolute Synergy |
@@ -146,6 +146,17 @@ runs on an Opus designer.
   a guard test that fails when a new `view` / `show` branch is missing from the lists.
 - **Every animation can be previewed at `http://localhost:5173/dev`** (dev server only): one card per faction-unit
   view (I / II, entrance, unit looks) and one per battle scene. No query parameters to remember.
+- T-0146 U1 carrier + fighter: Advanced Carrier I/II, Hybrid Crystal Fighter I/II. Rows pasted into `docs/rules/R64.md`
+  §64.6 and `docs/ANIMATIONS_LORE.md`; the crystal-fighter and drop-pod sounds came in T-0159.
+- T-0158 `/dev/units` replay: a per-mount nonce on every `entryKey` (a fixed key made `BattleFleet` skip the
+  entrance for the rest of the tab), one bolt per showcased ship in every dev salvo, and a Replay chip.
+- T-0159: the T-0141 infantry II halos now show on the map badge (static), and the Hybrid Crystal Fighter and the
+  Advanced Carrier II drop pod have their own sounds; no other shot sound changed.
+
+### Open follow-ups
+
+- `frontend/src/pages/DevSceneFxPage.tsx` has the same fixed arrival key (`entryKey={`dev-${align}`}`) but also
+  hardcodes `skipEntry`, so its fleet entrance never plays. Found in T-0158 `## Result`; not ticketed.
 
 ### Next block — `new` (39)
 

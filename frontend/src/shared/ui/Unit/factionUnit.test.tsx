@@ -67,7 +67,9 @@ describe("Super Dreadnought keys", () => {
       engineLengthFactor({ unitId: "l1z1x_dreadnought", level: 1 }),
     );
     expect(engineLengthFactor({ unitId: "l1z1x_dreadnought", level: 1 })).toBeGreaterThan(1);
-    expect(engineLengthFactor({ unitId: "sol_carrier", level: 2 })).toBe(1);
+    // A faction unit with no engine look at all: the Dimensional Tear (Cabal dock) never moves, so it
+    // has no `FACTION_MOTION` row and falls back to the base type's engines (`engines.ts`).
+    expect(engineLengthFactor({ unitId: "cabal_spacedock", level: 2 })).toBe(1);
     expect(engineLengthFactor(null)).toBe(1);
   });
 });

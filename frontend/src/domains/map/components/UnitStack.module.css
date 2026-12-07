@@ -67,17 +67,20 @@
   filter: drop-shadow(0 0 2px rgba(255, 64, 48, 0.9)) drop-shadow(0 0 5px rgba(227, 34, 44, 0.55));
 }
 
-/* U1 infantry II at rest on the map (T-0141): one faint static halo in the unit's motif colour
-   (Letani sap green, Crimson Legionnaire crimson, Spec Ops visor cyan). No motion on the map. */
-.stackWrapper[data-faction-unit="arborec_infantry:2"] :global(.unit-sprite) {
+/* U1 infantry II at rest on the map (T-0141; badge selector fixed in T-0159): one faint static halo
+   in the unit's motif colour (Letani sap green, Crimson Legionnaire crimson, Spec Ops visor cyan).
+   Infantry render as a count badge (`isBadgeUnit`), so the rule hangs on `.badgeContainer` like the
+   Naalu fighter II halo - the old `.stackWrapper` selectors never matched an infantry stack. No
+   motion on the map. */
+.badgeContainer[data-faction-unit="arborec_infantry:2"] :global(.unit-sprite) {
   filter: drop-shadow(0 0 2px rgba(163, 230, 53, 0.9)) drop-shadow(0 0 5px rgba(77, 124, 15, 0.55));
 }
 
-.stackWrapper[data-faction-unit="mahact_infantry:2"] :global(.unit-sprite) {
+.badgeContainer[data-faction-unit="mahact_infantry:2"] :global(.unit-sprite) {
   filter: drop-shadow(0 0 2px rgba(220, 38, 38, 0.9)) drop-shadow(0 0 5px rgba(180, 120, 40, 0.5));
 }
 
-.stackWrapper[data-faction-unit="sol_infantry:2"] :global(.unit-sprite) {
+.badgeContainer[data-faction-unit="sol_infantry:2"] :global(.unit-sprite) {
   filter: drop-shadow(0 0 2px rgba(103, 232, 249, 0.9)) drop-shadow(0 0 5px rgba(14, 116, 144, 0.55));
 }
 
@@ -133,6 +136,62 @@
 
 .stackWrapper[data-faction-unit="muaat_warsun:2"] :global(.unit-sprite) {
   filter: drop-shadow(0 0 2px rgba(255, 251, 235, 0.95)) drop-shadow(0 0 6px rgba(253, 224, 71, 0.55));
+}
+
+/* U1 carrier and fighter II at rest on the map (T-0146): one faint static halo each (Advanced Carrier
+   II the dull sun-yellow of the Sol emblem's sun disc; Hybrid Crystal Fighter II crystal green, on
+   the fighter badge - fighters are a badge on the map). No motion on the map. */
+.stackWrapper[data-faction-unit="sol_carrier:2"] :global(.unit-sprite) {
+  filter: drop-shadow(0 0 2px rgba(254, 240, 170, 0.85)) drop-shadow(0 0 5px rgba(161, 128, 32, 0.55));
+}
+
+.badgeContainer[data-faction-unit="naalu_fighter:2"] :global(.unit-sprite) {
+  filter: drop-shadow(0 0 1.5px rgba(187, 247, 208, 0.85)) drop-shadow(0 0 4px rgba(21, 128, 61, 0.55));
+}
+
+/* Hybrid Crystal Fighter flying on its own (T-0146, `UnitStack` badge): a thin crystal-green trail
+   behind the group for the flight - no flame, the hulls are silent. II longer, with the gold rim of
+   the Naalu emblem. Lit with the flight (`--map-flight-duration`), dark once parked. */
+.crystalTrail {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 64px;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 2px;
+  transform-origin: 0 50%;
+  transform: rotate(var(--trail, 0deg));
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(to right, rgba(187, 247, 208, 0.6), rgba(52, 168, 83, 0.28) 40%, transparent);
+  animation: crystalTrail var(--map-flight-duration, 1500ms) linear var(--map-transition-delay, 0ms) forwards;
+}
+
+.crystalTrail[data-hcf-trail="2"] {
+  width: 104px;
+  height: 4px;
+  margin-top: -2px;
+  background: linear-gradient(to right, rgba(187, 247, 208, 0.7), rgba(52, 168, 83, 0.32) 35%, rgba(212, 175, 55, 0.14) 70%, transparent);
+}
+
+@keyframes crystalTrail {
+  0% {
+    opacity: 0;
+  }
+  18%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crystalTrail {
+    display: none;
+  }
 }
 
 /* U1 space docks (T-0143): units produced at a faction dock appear in that dock's way, with the
