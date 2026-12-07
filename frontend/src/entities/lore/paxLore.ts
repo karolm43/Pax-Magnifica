@@ -13,16 +13,16 @@ const leader: LoreMap = {};
 
 /** Agendas (official deck + new Absol cards). */
 const agenda: LoreMap = {
-  "absol_affirmation": "", // Affimation of Divine Right [ABS]
-  "absol_spending": "", // Discretionary Spending [ABS]
-  "absol_emergency1": "", // Emergency Session [ABS]
-  "absol_emergency2": "", // Emergency Session [ABS]
-  "absol_emergency3": "", // Emergency Session [ABS]
-  "absol_emergency4": "", // Emergency Session [ABS]
-  "absol_hyperlane": "", // Hyperlane Development Program [ABS]
-  "absol_pax": "", // Pax Magnifica, Bellum Gloriosum [ABS]
-  "absol_sites": "", // Preservation of Historical Sites [ABS]
-  "absol_limits": "", // Term Limits [ABS]
+  "absol_affirmation": "The clerk read the clause twice before inking it into the Roll of Sovereign Rights: whoever held the throne would collect one sealed writ from every delegation each cycle. Muad Di Faruuq stacked the envelopes without opening a single one.", // Affimation of Divine Right [ABS]
+  "absol_spending": "The appropriations window opened at the third bell, and the delegations queued along the vault corridor with their tax rolls in hand. \"Draw what your worlds are worth,\" the clerk said, \"and not a chit more.\"", // Discretionary Spending [ABS]
+  "absol_emergency1": "An archive page ran the length of the lower corridor with a wax-sealed docket held against his chest, and the Speaker's staff opened the rotunda side door an hour after the lamps went out. \"The floor is not closed,\" he said, out of breath.", // Emergency Session [ABS]
+  "absol_emergency2": "Only a handful of delegations remained in the rotunda as the Speaker's gavel came down again. The ushers had already begun stacking the unused voting slates when a clerk set one more sealed docket on the lectern.", // Emergency Session [ABS]
+  "absol_emergency3": "A courier came in through the side gate with the new docket under a leather cover and would not set it down until the Speaker lifted her seal ring from the box. \"One more,\" she said, and broke the wax.", // Emergency Session [ABS]
+  "absol_emergency4": "The gallery lamps were relit before dawn, and the pages carried fresh slates down every aisle. The Speaker turned the last sealed docket face up and waited for the chamber to wake.", // Emergency Session [ABS]
+  "absol_hyperlane": "The navigators inked the new lane across three empty systems on the Core chart, and the first freighters cut their drives to drift through on momentum alone. A Letnev picket captain watched the convoy pass his bow and did not call the guns.", // Hyperlane Development Program [ABS]
+  "absol_pax": "The ceasefire writs moved bench to bench before the Speaker finished the reading, each delegation passing its own to a rival across the aisle. Viscount Unlenn signed his without reading it and handed it to the Sol envoy.", // Pax Magnifica, Bellum Gloriosum [ABS]
+  "absol_sites": "The foreman held up the new permit and read the fees aloud: one sealed writ of tribute for an industrial site, two for anything the survey charts marked cultural. Behind him the drills on the Emelpar dig had gone quiet.", // Preservation of Historical Sites [ABS]
+  "absol_limits": "The clerk pinned the rotation list beside the Speaker's chair and struck through every name that had already held the gavel. When the next name was read, the former Speakers rose and left the floor to their replacements.", // Term Limits [ABS]
 };
 
 /** Promissory notes. */
@@ -36,7 +36,7 @@ const secretObjective: LoreMap = {};
 
 /** Technologies. */
 const technology: LoreMap = {
-  "absol_techquantumcore": "", // Quantumcore [ABS]
+  "absol_techquantumcore": "The engineers on Wun-Escha folded the orbital dock out of the ring yard and reassembled it above the colony in a single night, bolts and all. When the enemy drop-pods entered the upper atmosphere, the core flared white and flung them back into the dark.", // Quantumcore [ABS]
 };
 
 /** Breakthroughs (Thunder's Edge). */
@@ -53,8 +53,8 @@ const feature: LoreMap = {};
 
 /** Faction units (flagships, mechs, unique ships/ground forces). */
 const unit: LoreMap = {
-  "plenaryorbital": "", // Plenary Orbital [ABS]
-  "tyrantslament": "", // Tyrant's Lament [ABS]
+  "plenaryorbital": "Fighters came off the Plenary's launch rails in continuous streams, and two borrowed cruisers sat in its cradle bays without once touching the fleet ledger. On the market deck, a Hacan broker sold the ring's spare berths by the hour.", // Plenary Orbital [ABS]
+  "tyrantslament": "The *Tyrant's Lament* crossed the Cormund shear without a scratch, running lights dark and guns cold. The picket captain hailed it three times, then ordered his own ships to change course.", // Tyrant's Lament [ABS]
 };
 
 /** Action cards. */
@@ -65,10 +65,10 @@ const actionCard: LoreMap = {
 /** Relics. */
 const relic: LoreMap = {
   "lightrailordnance": "A single sparkle was the only warning the Yin fleet had before a massive hole had been punched through the hull of the Van Hague.\nThen, searing light.", // Lightrail Ordnance [BSP]
-  "absol_luxarchtreatise": "", // Luxarch Treatise [ABS]
-  "absol_plenaryorbital": "", // Plenary Orbital [ABS]
-  "absol_syncretone": "", // The Syncretone [ABS]
-  "absol_tyrantslament": "", // Tyrant's Lament [ABS]
+  "absol_luxarchtreatise": "The brass-bound Treatise lay open on the admiral's plotting table, its margins crowded with the fleet orders of a war ten thousand years old. She ran a finger down a Lazax supply route, then gave the order to throw the entire reserve fleet down it.", // Luxarch Treatise [ABS]
+  "absol_plenaryorbital": "The berthing charter ran to forty pages, and the planetary governor signed every one before the ring's shadow had cleared her capital. By dusk the orbital hung overhead, and the yard crews were already sliding a fresh hull out of its cradle.", // Plenary Orbital [ABS]
+  "absol_syncretone": "The Syncretone sat on the clerk's tray like a dropped button, and the tally board above the chamber swung sharply the moment it was entered. Two days later, a Hacan convoy slipped through a Letnev blockade without a shot fired.", // The Syncretone [ABS]
+  "absol_tyrantslament": "The orbital battery over Resculon fired three times and hit nothing. The black dreadnought came on through the debris, its guns already warm.", // Tyrant's Lament [ABS]
 };
 
 /** Exploration cards. */

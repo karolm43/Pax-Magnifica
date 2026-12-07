@@ -77,11 +77,12 @@ def test_written_text_is_never_overwritten() -> None:
     assert gen.render_pax_lore(maps, {}) == gen.render_pax_lore(maps, {})
 
 
-def test_every_new_pax_card_has_an_empty_slot() -> None:
+def test_every_new_pax_card_has_a_slot() -> None:
+    """New PAX cards own a `paxLore` key; the text inside is the writer's business."""
     maps = _pax_lore()
     for kind, ids in NEW_PAX_SLOTS.items():
         for card_id in ids:
-            assert maps[kind][card_id] == '""', f"{kind}:{card_id} needs an empty paxLore slot"
+            assert card_id in maps[kind], f"{kind}:{card_id} needs a paxLore slot"
 
 
 def test_black_spectrum_flavour_is_prefilled_when_it_differs() -> None:

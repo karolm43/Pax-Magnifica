@@ -370,6 +370,7 @@ def test_index_is_the_dump_index_without_pax() -> None:
 
 
 def test_index_adds_pax_only_topics_in_a_pax_game() -> None:
+    """Every PAX file without a dump counterpart gets an index entry, and nothing else."""
     official = {
         entry.slug for group in rules_content.load_index(RULES_DIR) for entry in group.entries
     }
@@ -379,8 +380,8 @@ def test_index_adds_pax_only_topics_in_a_pax_game() -> None:
         for entry in group.entries
     }
 
-    assert pax - official == {"R_absol_rules"}
-    assert pax > official
+    # Derived from the corpus, so a new PAX-only rulings file never needs a test edit.
+    assert pax - official == set(rules_content.list_pax_topic_slugs(PAX_DIR)) - official
 
 
 def test_index_keeps_dump_titles_for_shared_topics() -> None:

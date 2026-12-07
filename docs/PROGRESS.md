@@ -1048,3 +1048,12 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: generator tests 6 passed; tsc, eslint clean; vitest full run 2168 passed.
 - Follow-up: `cardLore.ts` carries 50 stale Absol agenda aliases (T-0075 drift); the default generator mode would
   drop them - needs its own ticket.
+## 2026-12-07, twentieth block: PAX lore texts (T-0083)
+
+- 17 PAX-only lore texts written into `frontend/src/entities/lore/paxLore.ts` (Emergency Session x4, Discretionary
+  Spending, Hyperlane Development Program, Pax Magnifica, Historical Sites, Term Limits, Affirmation, Quantumcore,
+  Plenary Orbital, Tyrant's Lament, Luxarch Treatise, The Syncretone...), each checked with the humanizer skill
+  (Lore Mode); `docs/PAX_LORE_AUDIT.md` regenerated (no PAX card without lore).
+- Three tests that encoded the empty-slot state now test the rule (lore fallback, slot presence, PAX-only rules
+  topics derived from the corpus).
+- QA: vitest lore 24 passed, tsc clean; pytest generator + rules content/API + tickets 50 passed; ruff, mypy clean.

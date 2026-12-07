@@ -43,11 +43,11 @@ describe("paxLore", () => {
     }
   });
 
-  it("an empty PAX slot falls back to the cardLore text", () => {
-    expect(PAX_LORE.agenda["absol_pax"]).toBe("");
+  it("a card with no PAX slot falls back to the cardLore text", () => {
+    expect(PAX_LORE.agenda).not.toHaveProperty("revolution");
     paxGame();
-    expect(lookupCardLore("agenda", "absol_pax")).toBe(
-      typeset(CARD_LORE.agenda["absol_pax"].trim()),
+    expect(lookupCardLore("agenda", "revolution")).toBe(
+      typeset(CARD_LORE.agenda["revolution"].trim()),
     );
   });
 
