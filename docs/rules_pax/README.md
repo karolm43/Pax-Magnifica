@@ -33,6 +33,10 @@ One `##` heading per card (the card's PAX name), optional `###` for a sub-topic.
   - `rules R<NN>.md §<n>` — our summary section.
   - `ticket T-<nnnn>` — a decision recorded in a ticket.
   - `user <date>` — the user's decision.
+  - `absol-faq <heading>` — a heading of `docs/rules_pax/SOURCE_absol_faq.md` (transcript of the Absol mod's own
+    rule changes and FAQ). For Absol components it is an official source and ranks above `[B]`/`[C]`/`[U]`: an
+    Absol FAQ answer is `[A]`; a user decision that contradicts it goes back to the user. Read it before drafting
+    any Absol area.
 - A point without a `src` that resolves is not a ruling. Never state a TI4 rule from memory.
 
 ## Open questions

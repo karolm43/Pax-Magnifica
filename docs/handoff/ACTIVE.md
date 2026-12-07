@@ -1,4 +1,4 @@
-# Two blocks open (updated 2026-12-07, evening)
+# Two blocks open (updated 2026-12-07, evening 2)
 
 Two orchestrator sessions run at the same time on this tree. **Session A (animations) owns `frontend/`**;
 **session B (PAX) owns `src/`, `tests/`, `assets/` and PAX tickets.** Neither touches the other's files; each
@@ -39,15 +39,25 @@ Decisions (user, 2026-12-07):
 - Heavy deaths: dreadnought, war sun, flagship, Tyrant - each different, ~2.45 s (`DYING_MS` unchanged); small
   ships keep the flash. Map removal unchanged.
 - Tools: `/dev/units/wall` (`?view=death`, `?view=relic`, `?entry=1`), `npm run fx:geometry`, `npm run fx:sheets`.
-## B. PAX - card batches (session B closed 2026-12-07 evening; next PAX session starts here)
+## B. PAX - card batches (session B closed 2026-12-07 evening 2; next PAX session starts here)
 
-**State: five tickets coded, reviewed by DeepSeek `reviewer`, fixed, all `review`, NOTHING COMMITTED.**
-T-0116 (8 PAX mechs + 3 breakthroughs, fix round), T-0119 (15 PAX promissory notes, 3 fix rounds), T-0126 (13
-heavy Absol agendas incl. Emergency Session M6 and Pax Magnifica, 3 rounds), T-0130 (Incentive Program choice, fix
-round), T-0176 (Tyrant's Lament / Plenary Orbital per-unit immunity, fix round). Each ticket has its review
-findings and `## Result (fix round)`. Last QA: ruff and mypy `src tests` clean; full non-engine suite 8730 passed, 112 skipped, 1 failed (only the T-0172 `mentakhero` literal-guard entry, session A). Flaky Thalnos/Malevolency kit cases fixed at the root (seed, bound grid).
+**State: two commits landed.** `4a11a592` (T-0181..T-0183: public `GET /api/public/variant-data/{content_set}`;
+Components library PAX 1.0 chip; setup/lobby faction picker reads PAX data, PAX mark on changed faction chips,
+re-aligned 22-26 px) and `9191b4e5` (T-0185: `docs/rules_pax/README.md` format with classes `[A]/[B]/[C]/[U]/[C?]`
++ mandatory `src` line; `docs/rules_pax/C_relics.md`, 124 points, 12 user decisions; T-0186, T-0187, T-0188 open).
+Full non-engine suite run by the orchestrator: **8737 passed, 112 skipped, 0 failed**.
 
-### Step 1 - Sonnet review (user runs it in a new session), then commit
+**Still uncommitted: T-0116, T-0119, T-0126, T-0130, T-0176** - coded, DeepSeek `reviewer`, fixed, all `review`.
+`docs/rules/R59.md` mixes T-0185 fixes (line 47 Prophet's Tears, line 60 Plenary fighter allowance) with T-0176
+hunks - commit it with the PAX batch.
+**T-0184 (`--content pax` fuzzer) builder may still be running or finished - read its `## Result` first**; its
+`tests/engine/*` edits are uncommitted. Mid-run findings (mixed, 60 games: 53 OK, 7 ERR): 3x stall "resolving
+Anti-Fighter Barrage" (seeds 9, 16, 42 - check whether official games stall on those seeds too), 2x agenda
+tiebreak stall on Covert Legislation (seeds 33, 35 - inert card, belongs to the "nothing manual" block), 2x
+"p1.commodities 4 > value 3" (seeds 11, 39 - ⚠️ ASSUMPTION: Dynamis Core purge not returning excess commodities;
+`[A]` ruling in `C_relics.md`). Reports in `fuzz_reports/pax/` (uncommitted).
+
+### Step 1 - Opus review of shared-core files, then commit (user runs it)
 
 Scope = shared core changes that official games also run through (card-only PAX code stays with the DeepSeek
 reviews already done). Check official behaviour is unchanged and each central point stays single:
@@ -64,55 +74,70 @@ reviews already done). Check official behaviour is unchanged and each central po
   `unit_abilities.py`, `api/routers/battle.py`, `engine/legal_tactical.py`, card hooks `action_cards_*`,
   `card_targets_economy.py`, `reactions_combat.py`.
 
-Commit after the review, one commit per ticket where files allow. **Shared files with session A's uncommitted
-T-0172 hunks:** `hooks/factions/mentak.py`, `tests/factions/test_mentak.py`, `tests/test_activity.py` - stage only
-PAX hunks (`git add -p`). `tests/test_pax_literal_guard.py` is red only on T-0172's `mentak.py:_place_sleepers
-'mentakhero'` (session A must classify it). Regenerate `docs/PAX_COVERAGE.md` before the commit.
+Commit after the review, one commit per ticket where files allow. Shared uncommitted hunks in
+`hooks/factions/mentak.py` and `tests/test_activity.py` (session A, T-0172) - stage only PAX hunks. Regenerate
+`docs/PAX_COVERAGE.md` before the commit.
 
-### Step 2 - next PAX block: nothing in a PAX game may be manual (user, 2026-12-07)
+### Step 2 - order for the next PAX session
 
-"Covert Legislation stays inert (user decision)" in T-0121/T-0122/T-0126 misread the 2026-12-05 interim rule (R67
-§67.8 "Interim state": inert is temporary, no manual mode); R67 corrected. Tickets to write (rulings report first):
-1. Covert Legislation (Absol: a hidden Emergency Session is played as normal, the speaker draws the next).
-2. Unconventional Measures, Wormhole Reconstruction, Wormhole Research (text-only Absol agendas).
-3. The 14 partial cards, one ticket per missing mechanic (QUEUE.md "Follow-ups found during the night"): GLS,
-   Prototype War Sun II, Integrated Economy, X-89, Claire Gibson, Assail, Enervate, Confusing Legal Text,
-   Lightrail Ordnance, Maw of Worlds, Minister of Antiquities, Minister of Policy, Search Warrant, Shared Research.
-4. Audit R67 and tickets for any other "stays manual/inert".
+1. Step 1 above (Opus review + commits, incl. `R59.md`).
+2. T-0184 `## Result` → fix tickets for the fuzzer failures (AFB stall, commodities excess); Covert Legislation
+   goes into the "nothing manual" block instead.
+3. T-0186, then T-0187 (builder, shared files, serial), then T-0188 (rules browser), then T-0189 (Absol rules
+   for strategy cards exhausted by agendas, all-abstain speaker, missing-voter fallback).
+4. The Absol rulebook/FAQ is transcribed in `docs/rules_pax/SOURCE_absol_faq.md` (PDF deleted; cite
+   `absol-faq <heading>`); `C_relics.md` was re-checked against it and `R_absol_rules.md` holds the Absol LRR
+   changes (see T-0185 "### Absol FAQ pass" for engine gaps - they need fix tickets). It must be read before every
+   Absol area. Next rulings area: **Absol agendas** (the FAQ has 11 agenda answers), then faction changes (Obsidian/Firmament), leaders,
+   techs/mechs/breakthroughs, notes, action cards, objectives/exploration. Per area: `rulings` draft → Opus
+   review of `[B]`/`[C?]` → user answers the open questions → `[U]` → fix tickets.
+5. Then the "nothing manual" block (Covert Legislation, 3 text-only agendas, 14 partial cards: QUEUE.md
+   "Follow-ups found during the night" + GLS, Prototype War Sun II, Integrated Economy, X-89, Claire Gibson,
+   Assail, Enervate, Confusing Legal Text, Lightrail Ordnance, Maw of Worlds, Minister of Antiquities, Minister of
+   Policy, Search Warrant, Shared Research) - each ticket cites the PAX rulings.
 
 Follow-ups: T-0130 item 7 (read-only `objectives.can_score`); T-0116 item 9 (Valkyrie end-to-end); T-0176
 Antimass-style target tech on a mixed fleet keeps one -1 (needs per-target dice); `movement_paths._RIFT_SEARCH_CAP`
-limits Hyperlane long routes; QUEUE.md T-0128/T-0129 follow-ups.
+limits Hyperlane long routes; QUEUE.md T-0128/T-0129.
 
-### Step 3 - frontend windows for session A (backend ready, no UI)
+### Step 3 - frontend windows for backend-ready PAX (later block, no UI yet)
 
 Hyperlane Development Program foreign-ship passage consent offer; Trade Convoys in the production window;
 Military Support in the strategy window; Imperial window `mecatolVPBlocked`; Support for the Throne tokens
 (`promissoryTokens` in web-data); Emergency Session row in `AgendaHistory.tsx` (`{"emergency": true}`, renders
 blank); `ObjectiveSpendForm` `planet_traits` (Diversify Research); Crown of Thalnos roll sprite.
-
-**Tyrant's Lament / Plenary Orbital on the map and in battle - DONE in `f29cf79b`** (T-0177..T-0180: owner
-band, obsidian hull, relic-gold aura, Tyrant entrance/shot/heavy death). Nothing left here.
+Tyrant's Lament / Plenary Orbital map+battle visuals are done (`f29cf79b`).
 
 ### Decisions (user, 2026-12-07)
 
+- **PAX must be finished (all coded) and audited; the base-game audit is a separate later project.**
+- PAX rulings are our own corpus: `rulings` (DeepSeek) drafts per area with classes + sources, Opus reviews
+  `[B]`/`[C?]` (pilot: 7 of 78 `[C?]` needed correction - review is mandatory), user answers open questions.
+  Rulings show in the Rules browser only in PAX, same style (T-0188).
+- Plots (Firmament/Obsidian) count as faction abilities for relic units: Assail cannot pick Tyrant's Lament,
+  Siphon cannot take Tyrant/Plenary. Plenary Orbital is immune to opponents' action cards AND their faction
+  abilities (plots included); the owner's own apply. Purging a relic-unit card removes the unit.
+- Thalnos space combat only; Quantumcore may move the Plenary (DEPLOY conditions); Luxarch is placed in the
+  out-of-play area. Obsidian loss: discard 1 unscored over limit, never scored, no VP lost. Siphon take =
+  lose/gain (Shard VP, Quantumcore tech follow).
 - Tyrant's Lament / Plenary Orbital: "not affected by action cards" = not a target and no card-made hits; Plenary
   vs cards on its planet: the card resolves, the dock is untouched; "opponent" outside combat = any other player;
   Tyrant ignores every anomaly (incl. entropic scars, unit-made anomalies) and its owner's faction abilities and
-  technologies (not leaders/breakthroughs - literal text, orchestrator reading, user may revisit).
+  technologies (not leaders/breakthroughs - literal text, may be revisited).
 - Moll Terminus (PAX): a Letani Behemoth destroyed in the ground combat on that planet counts as a destroyed
   structure.
-- Official game audit: base+PoK+Codex+TE have nothing manual (18 "without hook" rows in `docs/POKRYCIE_HOOKOW.md`
-  are coded under other keys or not in play; optional infra ticket: `declare_*` so the report shows them).
-  **Galactic events (TE optional mode): skipped, we do not play that mode.**
-- Long tests last: builders run targeted QA, the orchestrator runs the full suite once at the end.
+- Galactic events (TE optional mode): skipped, we do not play that mode. Long tests last: builders run targeted
+  QA, the orchestrator runs the full suite once at the end.
 
 Rules for PAX sessions: DeepSeek workers (`builder`, `reviewer`, `rulings`, `scribe`); DeepSeek builders cut
 corners (status "coded" with dead clauses, tests calling hooks directly) - every batch needs an independent
-`reviewer` and a re-verify. Every card ticket gets a `rulings` report first. No frontend edits (session A).
+`reviewer` and a re-verify. Every card ticket gets a `rulings` report first. No frontend edits.
 
 ## Tree
 
+- PAX batch untracked files (expected, commit with the batch): `src/core/unit_immunity.py`,
+  `src/core/hooks/agendas_pax_4.py`, `src/core/hooks/promissory_pax.py`, `docs/tickets/T-0176-*.md`,
+  `tests/test_pax_*.py`, `tests/factions/test_flows_*pax|absol*.py`.
 - Root debris (untracked): `own.patch`, `paxdump.txt`, `paxdump2.txt`, `tmp_pax_debug.py` - builder debris,
   delete after a glance; `tmp_cmd_scan.py`, `tmp_cmd_scan2.py` belong to another session - leave them.
-- `frontend/test-results/` stills and sheets are not committed.
+- `frontend/test-results/` stills and sheets are not committed; `fuzz_reports/pax/` is not committed.

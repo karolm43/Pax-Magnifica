@@ -9,10 +9,19 @@ or adds a clause that does not touch the point); **[B]** an analogy to an offici
 works the same way; **[C?]** a proposed ruling for a new interaction, **not in force** until reviewed - it
 becomes `[C]` (orchestrator) or `[U]` (user). Every point cites a resolvable `src`.
 
+## Relics (general)
+
+- [A] An exhausted relic can still use any ability that does not require exhausting it; only an ability that needs the card to be exhausted is blocked (LRR Exhausted 34.4a).
+  src: absol-faq Relics (general)
+- [A] Relic units are in addition to a player's normal units of that type and do not replace them; the player takes the unit from an unused colour (73.4).
+  src: absol-faq 73 Relics
+
 ## Dominus Orb
 
 - [A] The purge clause does not increase the distance a ship may move; every moving ship must still be able to reach the active system.
   src: card relics/absol_dominusorb; tirules C_relics.md#Dominus Orb
+- [A] The +1 move is still gained when the purge ability is used, because the card is purged last and its other abilities are in effect while the ability resolves.
+  src: card relics/absol_dominusorb; absol-faq Dominus Orb
 - [C] The added "+1 to the move value of 1 of your ships" has no "may", and abilities on a component in play are mandatory, so it cannot be declined once a ship is chosen for it. Reasoning: the ship is chosen during movement.
   src: card relics/absol_dominusorb; tirules R_abilities.md#Rules Reference; ticket T-0185
 - [C] The +1 is a relic effect, not one of the owner's faction abilities or technologies, so it applies to Tyrant's Lament. Reasoning: T-0176 keeps only faction abilities and technologies out.
@@ -62,8 +71,8 @@ becomes `[C]` (orchestrator) or `[U]` (user). Every point cites a resolvable `sr
 
 - [B] Activating a system that already contains the player's own command token is otherwise forbidden; the Warfare primary is the official exception and this clause is the same kind of exception. Why the same: a card clause that allows an activation the rules forbid.
   src: card relics/absol_luxarchtreatise; tirules R_active_system.md#Rules Reference
-- [C] Activating always places a token from the tactics pool in the system, so the system then holds two of the player's tokens.
-  src: card relics/absol_luxarchtreatise; tirules R_active_system.md#Rules Reference; ticket T-0185
+- [A] The activation still spends a token from the tactics pool, and that token is returned to the player's reinforcements instead of being placed in the system (5.2a).
+  src: card relics/absol_luxarchtreatise; absol-faq Luxarch Treatise; absol-faq 5 Active System 5.2a
 - [C] Ignoring the fleet pool limit lasts only for that action; when the card is purged the excess-ship removal of the fleet pool applies again. Reasoning: the fleet pool limit is checked at any time.
   src: card relics/absol_luxarchtreatise; tirules R_fleet_pool.md#Notes; ticket T-0185
 - [C] The +2 combat-roll bonus applies to Tyrant's Lament. Reasoning: a relic is neither the owner's faction ability nor a technology.
@@ -77,6 +86,8 @@ becomes `[C]` (orchestrator) or `[U]` (user). Every point cites a resolvable `sr
   src: card relics/absol_mawofworlds; tirules C_relics.md#Maw of Worlds
 - [A] The planets exhausted for the purge are readied at the end of the agenda phase.
   src: card relics/absol_mawofworlds; tirules C_relics.md#Maw of Worlds
+- [A] It cannot stand in for a technology or legendary planet card ability that is already exhausted: the other card must be readied and able to be exhausted, and Maw of Worlds is exhausted instead of that card.
+  src: card relics/absol_mawofworlds; absol-faq Maw of Worlds
 - [C] The number of planets exhausted must equal the number of prerequisites of the technology gained; the prerequisites are a price, not a check. Reasoning: the PAX text ties the count to the planets, and C_relics waived only the prerequisite check.
   src: card relics/absol_mawofworlds; rules R59.md §59.10; ticket T-0185
 - [C] The Triad is not a planet and is not exhausted by this relic; the official Triad ruling applies unchanged.
@@ -104,6 +115,8 @@ becomes `[C]` (orchestrator) or `[U]` (user). Every point cites a resolvable `sr
 
 - [A] As a space dock it is a structure and a unit, it is placed on a planet, and each planet may have only one space dock.
   src: card units/plenaryorbital; tirules R_space_dock.md#Rules Reference
+- [A] It is a separate, additional space dock unit with its own stats; the player's existing space docks do not interact with it (use a dock from an unused colour).
+  src: card units/plenaryorbital; absol-faq Plenary Orbital
 - [B] "Up to 8 fighters in this system do not count against your ships' capacity" is the space dock's fighter allowance, which is not a capacity value. Why the same: a space dock exempts fighters instead of having capacity.
   src: card units/plenaryorbital; tirules C_units.md#Space Dock
 - [C] "Up to 2 non-fighter ships in the system do not count against your fleet pool" covers only ships present in its system and comes from the unit data (fleetSupplyBonus 2). Reasoning: the exemption applies to ships actually present, capped at 2.
@@ -141,6 +154,8 @@ Official rulings dropped: the `C_relics.md#The Quantumcore` heading is empty, so
 
 - [C] Siphon moves the card, so the taker gains the relic and with it this technology.
   src: card technologies/absol_techquantumcore; card relics/absol_quantumcore; rules R59.md §59.10; ticket T-0185
+- [A] It is not a faction technology, so the Nekro player cannot copy it with Valefar Assimilator or gain it from their deck, and it counts as one technology that is both red and yellow (one prerequisite of each, one technology when a count matters).
+  src: card technologies/absol_techquantumcore; absol-faq Quantumcore
 - [U] It may move the Plenary Orbital to another planet the player controls in the active system; the card re-attaches there, and the destination must satisfy the DEPLOY conditions (non-home, not Mecatol Rex, no space dock).
   src: card units/plenaryorbital; tirules R_structures.md#Rules Reference; user 2026-12-07
 - [C] Ground forces returned to the space area cannot be committed to another planet in the same invasion. Reasoning: units returned to space are no longer committed, so they cannot land during this invasion.
@@ -160,8 +175,8 @@ Official rulings dropped: the `C_relics.md#The Quantumcore` heading is empty, so
   src: card relics/absol_emelpar; tirules C_relics.md#Scepter of Emelpar
 - [C] The ACTION spends a token from the strategy pool, so Magmus does trigger for it. Reasoning: it is the mirror of the carried ruling.
   src: card relics/absol_emelpar; rules R59.md §59.10; ticket T-0185
-- [C] The ACTION's cost may be paid with a reinforcement token through the card's own passive, since the passive applies to any spend from the strategy pool; the card is then exhausted and purged in the same action. Reasoning: no sentence forbids using both.
-  src: card relics/absol_emelpar; tirules C_relics.md#Scepter of Emelpar; ticket T-0185
+- [A] The ACTION's strategy-pool token may be paid with a reinforcement token through the card's own exhaust ability, because the token cost is paid before the card is purged.
+  src: card relics/absol_emelpar; absol-faq Scepter of Emelpar
 
 ## Shard of the Throne
 
@@ -171,8 +186,8 @@ Official rulings dropped: the `C_relics.md#The Quantumcore` heading is empty, so
   src: card relics/absol_shardofthethrone1; tirules C_relics.md#Shard of the Throne
 - [A] Neuraloop purging it costs the player 1 victory point.
   src: card relics/absol_shardofthethrone1; tirules C_relics.md#Neuraloop
-- [C] With several copies only one copy moves and the loser loses 1 victory point once, keeping the other copies. Reasoning: the card says "one Shard".
-  src: card relics/absol_shardofthethrone2; rules R67.md §67.4; ticket T-0185
+- [A] With several copies only 1 Shard moves to the player who gained the planet; the loser keeps the other copies.
+  src: card relics/absol_shardofthethrone2; absol-faq Shard of the Throne
 - [C] Siphon moves the card: the taker gains 1 victory point and the previous holder loses 1.
   src: card genericcards/bsp_siphon; card relics/absol_shardofthethrone1; ticket T-0185
 - [A] A planet with Nano-Forge attached counts as legendary for the transfer.
@@ -247,8 +262,8 @@ Official rulings dropped: none - the PAX entry is an identical reprint of the of
   src: card relics/absol_prophetstears; tirules C_relics.md#The Prophet’s Tears
 - [A] The Nekro player may use it to draw an action card when a faction ability replaces research.
   src: card relics/absol_prophetstears; tirules C_relics.md#The Prophet’s Tears
-- [C] The ACTION is normal research, so the prerequisites apply; the card is still in the play area until "then purge", so its own first clause may ignore 1 prerequisite (or draw 1 action card) for each of the two researches.
-  src: card relics/absol_prophetstears; rules R59.md §59.10; ticket T-0185
+- [A] The ACTION purges the card before the research, so its passive no longer applies: the two technologies are normal research (prerequisites apply, no prerequisite ignored and no action card drawn).
+  src: card relics/absol_prophetstears; absol-faq The Prophet's Tears
 - [C] "Faction abilities cannot prevent you from researching these technologies" overrides Nekro Propagation for the ACTION only, not for normal research.
   src: card relics/absol_prophetstears; tirules F_nekro.md#Propagation; ticket T-0185
 
@@ -275,10 +290,10 @@ Official rulings dropped: none - the PAX entry is an identical reprint of the of
   src: card units/tyrantslament; card technologies/bsp_pws2; ticket T-0176; ticket T-0185
 - [C] The owner's faction abilities and technologies do not apply to it (unit upgrades, Gravity Drive, Duranium Armor, Assault Cannon), while other players' do, except plots (below). Reasoning: T-0176 names faction abilities and technologies only.
   src: card units/tyrantslament; card technologies/bsp_gd; ticket T-0176; ticket T-0185
-- [C] It is not a flagship, so flagship-only effects do not apply; its data has no flagship flag and the card says so. Reasoning: flagship effects need a flagship unit.
-  src: card units/tyrantslament; card leaders/bsp_ghostcommander; ticket T-0185
-- [U] Assail cannot choose it: plots count as faction abilities and the Tyrant is not affected by them, so its ship type is not offered.
-  src: card genericcards/bsp_assail; card units/tyrantslament; ticket T-0185; user 2026-12-07
+- [A] It is not a flagship but an untyped ship (represented by a flagship or dreadnought from an unused colour), so flagship objectives (Unveil Flagship, Engineer a Marvel, Achieve Supremacy, Destroy Their Greatest Ship) and flagship abilities do not apply to it.
+  src: card units/tyrantslament; absol-faq Tyrant's Lament
+- [U] Assail cannot choose it: plots count as faction abilities, the Tyrant is not affected by them, and as an untyped ship it has no ship type to choose, so its type is not offered.
+  src: card genericcards/bsp_assail; card units/tyrantslament; ticket T-0185; user 2026-12-07; absol-faq Tyrant's Lament
 - [U] Siphon cannot take this relic card: plots count as faction abilities and the Tyrant is not affected by them.
   src: card genericcards/bsp_siphon; card units/tyrantslament; user 2026-12-07
 - [C] An opponent's Assault Cannon forces the owner to destroy 1 non-fighter ship, and the Tyrant is a legal choice. Reasoning: Assault Cannon is the opponent's technology, not the owner's.

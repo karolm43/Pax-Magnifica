@@ -24,14 +24,16 @@ Treatise leaves the play area, and losing The Obsidian trims an over-limit unsco
   Quantumcore `relics_pax_b.py:796-809`, `:851-873` (any planet; conditions only in `_orbital_planets`
   `:969-1009` — reuse it); Luxarch `relics_pax_b.py:650-666`, Neuraloop offer `relics_events.py:186-189`;
   Obsidian no trim in `relics_events.py:219-240`, `firmament_pax.py:458`, `relics.py:246-259`.
-- Research must go through the central technology point (`core/technology.py`), with the card's own clause
-  (ignore 1 prerequisite or draw 1 action card) offered for each of the two researches.
+- Research must go through the central technology point (`core/technology.py`).
 - **Precondition:** the five pending PAX tickets are committed and T-0186 is `review` or `done` (shared files).
 
 ## Steps
 
-1. Prophet's Tears ACTION → two researches through the central point, prerequisites checked, the card's clause
-   offered per research; then purge.
+1. Prophet's Tears ACTION → two normal researches through the central point, prerequisites checked. Per the
+   Absol FAQ (`docs/rules_pax/SOURCE_absol_faq.md` "The Prophet's Tears") the card is purged **before** the
+   research, so its own ignore-prerequisite/draw clause does **not** apply to these two.
+1a. Luxarch Treatise activation of a system with own token: the tactic-pool token goes to reinforcements, not
+   into the system (Absol FAQ "Luxarch Treatise", rule 5.2a) - check and fix if the code places it.
 2. Thalnos → dice limit from ships only.
 3. Quantumcore → Plenary destination filtered by the DEPLOY conditions; the card re-attaches.
 4. Luxarch → placing it moves it out of `player.relics` (not offered to Neuraloop or relic effects) until purged.

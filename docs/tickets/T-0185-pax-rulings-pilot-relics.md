@@ -242,3 +242,66 @@ Answered 2026-12-07 and applied to `docs/rules_pax/C_relics.md` (no `[C?]` point
 - Contradictions with the current code become fix tickets: Assail/Siphon targeting, card-purge vs unit, Obsidian
   over-limit discard, Quantumcore destination conditions, Plenary faction-ability filter, Luxarch card still in the
   play area (reported in the `rulings` agent's reply).
+
+### Absol FAQ pass
+
+New source: `docs/rules_pax/SOURCE_absol_faq.md` (Absol LRR changes + FAQ, cited as `absol-faq <heading>`; an
+Absol FAQ answer is `[A]` and outranks `[B]`/`[C]`/`[U]`). The transcript now has a scope note (PAX takes from
+Absol only the agendas, relics + relic units, Political Secret and the Quantumcore technology) and the Absol
+technology / Discordant Stars sections are deleted, per user decision 2026-12-07.
+
+`C_relics.md` changes (130 points: **51 `[A]`**, 5 `[B]`, 62 `[C]`, 12 `[U]`):
+
+- New `## Relics (general)`: `[A]` an exhausted relic still uses non-exhaust abilities; `[A]` 73.4 relic units are
+  in addition to normal units.
+- Dominus Orb `[A]`: the +1 move still applies when the purge ability is used (card purged last).
+- Luxarch Treatise: the `[C]` "two tokens in the system" is replaced by `[A]` - the token is spent and goes to
+  reinforcements (absol-faq Luxarch Treatise; 5.2a).
+- Maw of Worlds `[A]`: cannot stand in for an already exhausted technology or legendary planet ability.
+- Plenary Orbital `[A]`: a separate, additional space dock; existing docks do not interact with it.
+- Quantumcore `[A]`: not a faction technology (no Valefar copy, not in the Nekro deck); one technology that is
+  red and yellow.
+- Scepter of Emelpar `[C]` -> `[A]`: its own exhaust ability pays the ACTION's token cost.
+- Shard of the Throne `[C]` -> `[A]`: only 1 Shard moves.
+- The Prophet's Tears `[C]` -> `[A]`: the card is purged before the research, so the passive does not apply and
+  the two researches are normal research.
+- Tyrant's Lament `[C]` -> `[A]`: not a flagship but an untyped ship; the four flagship objectives and flagship
+  abilities do not apply. The Assail `[U]` now also cites the untyped-ship fact.
+
+New `docs/rules_pax/R_absol_rules.md` (20 points: 19 `[A]`, 1 `[C?]`): LRR 3.4/3.4a, 5.2a, 7.1a, 8.3a,
+8.14a-c, 8.16a-b, 8.18a-b, 8.23, 73.4, 81.6a, 84.1d, 84.2b and the four general Agenda Phase FAQ answers, each
+section naming the Absol component it serves.
+
+`docs/rules/R59.md:47` rewritten: the ACTION purges before research; normal research, prerequisites apply, the
+passive ignores no prerequisite and draws no card.
+
+**Conflicts with earlier decisions (FAQ wins; the T-0185 decisions are void):**
+
+- `T-0185` review item 2 on The Prophet's Tears (the passive may ignore a prerequisite / draw a card for each of
+  the two researches) is contradicted by `absol-faq The Prophet's Tears`.
+- `T-0185` review item 2 on Luxarch Treatise ("activating always places a token in the system") is contradicted by
+  `absol-faq Luxarch Treatise` and `absol-faq 5 Active System` 5.2a.
+
+**Engine gaps for `R_absol_rules.md` (missing or contradicted):**
+
+- 7.1a - not applicable: no Absol agenda entry has the Resolution type (`assets/data/agendas/absol.json`, all 60
+  Law/Directive); open question in the new file.
+- 8.23 - missing: `src/core/exhaust.py:79-103` exhausts a strategy card but never returns its trade goods to the
+  supply; `strategy_card_tg` is only written in `src/core/strategy_phase.py:354-355,450-468`.
+- 81.6a - missing for the common play area: exhaustion is per player (`src/core/exhaust.py:79-116`) and the status
+  phase readies only the player's own cards (`src/core/status_phase.py:457-463`).
+- 84.1d - not representable: a pool card has no exhausted state (`src/core/exhaust.py:94-103`); the strategic
+  action check reads only the player's list (`src/core/strategic_action.py:397`).
+- 84.2b - contradicted: `src/core/strategy_phase.py:446-452` places a trade good on every unchosen card with no
+  exhaustion check.
+- 8.14c - partial: with no votes the speaker decides (`src/core/agenda_phase.py:801-803`, `:1084-1097`), but the
+  speaker is not recorded as the outcome's top voter; `deemed_top_voter` is set only by one Absol card
+  (`src/core/agenda_phase.py:1577-1596`).
+- 8.18b - missing: when nobody voted for the other outcome the hooks skip instead of letting the speaker act
+  (`src/core/hooks/agendas_pax.py:184-186`, `:200-202`).
+
+R67 records only the Emergency Session extra agendas and the tie-to-speaker rule (docs/rules/R67.md:611-620); the other Absol LRR changes had no R67 entry before this pass.
+
+Implemented, no ticket: 3.4/3.4a (`src/core/turn_flow.py:501-509`), 5.2a (`src/core/tactical.py:123-139`), 8.3a
+(`src/core/agenda_phase.py:176-179,1217-1229,1379-1388`), 8.14a/b and 8.16a/b (`src/core/agenda_phase.py:473,957-980,1273`),
+8.18a (`src/core/agenda_tally.py:216-288`), 73.4 (`src/core/unit_catalog.py:105-106`).
