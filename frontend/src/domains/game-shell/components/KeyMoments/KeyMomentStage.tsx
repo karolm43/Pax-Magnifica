@@ -828,10 +828,12 @@ export function KeyMomentStage() {
         const boardOnly =
           current.kind === "obsidian"
             ? false
-            : [
-                "converter", "wormhole", "tether", "tide", "dive", "icon", "crimson", "ralnel",
-                "signature",
-              ].includes(current.kind);
+            : current.kind === "hero" && current.battleOnly
+              ? true
+              : [
+                  "converter", "wormhole", "tether", "tide", "dive", "icon", "crimson", "ralnel",
+                  "signature",
+                ].includes(current.kind);
         setShown(boardOnly ? "board" : "on");
       }
     };
@@ -847,10 +849,13 @@ export function KeyMomentStage() {
   const battleOpen = gameState?.activeCombat != null || gameState?.activeInvasion != null;
   // Przepis efektu na planszy (bohaterowie z wpisem w HERO_BOARD_FX, relikty z RELIC_BOARD_FX).
   // A hero that resolves inside a combat (Lyra Keen, Ipswitch - T-0162) draws over the battle
-  // field while the window is open, on the map otherwise.
+  // field while the window is open, on the map otherwise. A `battleOnly` hero moment (Sleeper
+  // Cell's ships taken, T-0172) is a continuation: only the battle layer, never the map.
   const baseRecipe =
     current?.kind === "hero"
-      ? (heroBattleRecipe(current.leaderId, battleOpen) ?? HERO_BOARD_FX[current.leaderId])
+      ? current.battleOnly
+        ? heroBattleRecipe(current.leaderId, battleOpen)
+        : (heroBattleRecipe(current.leaderId, battleOpen) ?? HERO_BOARD_FX[current.leaderId])
       : current?.kind === "converter"
         ? RELIC_BOARD_FX[STELLAR_CONVERTER]
         : current?.kind === "wormhole"
@@ -874,8 +879,12 @@ export function KeyMomentStage() {
   const micro =
     signature !== undefined && (signature.tier === "B" || reduced || factionFx === "short");
   const recipe = baseRecipe && micro ? microRecipe(baseRecipe) : baseRecipe;
-  /** A tier-A signature dims the board like any effect; a tier-B mark must not interrupt play. */
-  const blocks = current?.kind !== "signature" || signature?.tier !== "B";
+  /** A tier-A signature dims the board like any effect; a tier-B mark must not interrupt play.
+   *  A `battleOnly` hero moment (the Sleeper Cell weld, T-0172) never blocks: the battle window
+   *  is open and the weld must not hold a decision behind it. */
+  const blocks =
+    (current?.kind !== "signature" || signature?.tier !== "B") &&
+    !(current?.kind === "hero" && current.battleOnly);
   const owner = current?.player ? feed?.players[current.player] : undefined;
 
   // New decision windows wait while a blocking moment plays (``diceGate``): the player who used
@@ -1103,6 +1112,8 @@ export function KeyMomentStage() {
   let scene: ReactNode;
   switch (current.kind) {
     case "hero":
+      // A continuation (Sleeper Cell's ships taken) has no portrait scene at all.
+      if (current.battleOnly) return null;
       scene = <HeroScene moment={current} player={player} />;
       break;
     case "fracture":

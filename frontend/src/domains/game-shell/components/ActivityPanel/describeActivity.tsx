@@ -692,7 +692,10 @@ function describeFact(
           </>
         ),
       };
-    case "ability_used":
+    case "ability_used": {
+      // The units the ability really placed (RULES.md 64.5), in engine order - e.g. the ships
+      // Sleeper Cell takes off the wrecks (T-0172). No `units` field = an old note, no list.
+      const placed = Object.entries(fact.units ?? {}).filter(([, count]) => count > 0);
       return {
         key,
         tone: "info",
@@ -700,9 +703,13 @@ function describeFact(
           <>
             {prefix}used <b>{resolveEffectName(fact.value ?? "")}</b>
             {fact.detail && <>: {fact.detail}</>}
+            {placed.length > 0 && (
+              <> ({placed.map(([base, count]) => `${count} ${resolveUnitName(base)}`).join(", ")})</>
+            )}
           </>
         ),
       };
+    }
     case "tech_lost":
       return {
         key,

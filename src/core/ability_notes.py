@@ -27,7 +27,18 @@ keeps the guess. Only public board facts belong here.
 e.g. ``{"cruiser": 1}`` for Exotrireme II or Devour; the owner of those units is ``victim``. A
 signature draws those real sprites in the victim's colour instead of its plain silhouette. An
 empty mapping means nothing was lost; an absent field (an old save) keeps the silhouette. Only
-public board facts belong here.
+public board facts belong here. ONE exception (R64.5): Ipswitch's Sleeper Cell puts the ships it
+SALVAGED off the wrecks (copies the hero placed, not ships it destroyed) into ``lost`` too, because
+the shared ``salvage`` glyph draws one plate set per ship taken; no other effect may use the field
+that way.
+
+``marker``: an opaque routing tag for a note that continues a hero's own scene instead of opening
+a new one (RULES.md 64.5), e.g. ``sleeper_taken`` for the batch of ships Sleeper Cell hauls out of
+the wrecks in a later entry (T-0172). It never gates behaviour. The frontend reads the one known
+value (``SLEEPER_TAKEN``, mirrored by a guard test) as "this note replays only the battle layer of
+the hero whose card is already purged" - no portrait scene and no ``diceGate``. An absent field (an
+old save or any ordinary note) means the ordinary route; a note never opens a hero scene by its
+component id alone.
 """
 
 from __future__ import annotations
@@ -50,6 +61,7 @@ def note(
     units: dict[str, int] | None = None,
     victim: str | None = None,
     lost: dict[str, int] | None = None,
+    marker: str | None = None,
 ) -> None:
     """Dopisuje notatkę „gracz użył komponentu ``component``” (MUTUJE klon)."""
     state.ability_note_seq += 1
@@ -67,6 +79,8 @@ def note(
         entry["victim"] = victim
     if lost is not None:  # a public fact: the base types destroyed or captured
         entry["lost"] = dict(lost)
+    if marker:  # routing tag: the note continues its component's own scene (T-0172)
+        entry["marker"] = marker
     state.ability_notes = [*state.ability_notes[-(_KEEP - 1):], entry]
 
 

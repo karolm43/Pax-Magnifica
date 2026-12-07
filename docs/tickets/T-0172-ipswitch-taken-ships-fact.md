@@ -1,7 +1,7 @@
 ---
 id: T-0172
 title: Ipswitch Sleeper Cell reports the ships it takes, so the battle drawing welds one plate set per ship
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-07
@@ -161,3 +161,180 @@ npx vitest --run src/domains/game-shell
 Uncommitted files of this ticket in the tree: `src/core/hooks/factions/mentak.py`, `tests/factions/test_mentak.py`,
 `tests/test_activity.py`, `KeyMoments/{keyMoments.ts, heroBattleFx.ts, heroBattleFx.test.ts,
 signatureMoments.test.ts}`, `ActivityPanel/describeActivity.tsx`, `describeActivity.mentak.test.tsx`.
+
+## Result (rework)
+
+### Fix for finding 1 (HIGH)
+
+The hero moment no longer comes from ANY `leaders:<hero>` note. The note carries a dedicated
+routing marker; only the marker asks for the hero scene.
+
+- `src/core/ability_notes.py` — `note(..., marker: str | None = None)`; the marker is stored in
+  the note entry and documented as an opaque routing tag (never a behaviour read).
+- `src/core/activity.py` — `ActivityFact.marker: str | None`; the `ability_used` loop forwards
+  `entry["marker"]` to the feed fact.
+- `src/core/hooks/factions/mentak.py` — `SLEEPER_TAKEN = "sleeper_taken"`; `_place_sleepers`
+  writes the placement note with `marker=SLEEPER_TAKEN`.
+- `frontend/src/api/boardQueries.ts` — `ActivityFact.marker?: string | null`.
+- `frontend/.../KeyMoments/keyMoments.ts` — `SLEEPER_TAKEN` exported; `playerMoments` opens a
+  hero moment from an `ability_used` note only when `f.marker === SLEEPER_TAKEN`. The purge
+  (`leader`/`purged`) and the continuous `effect` `leaders:<hero>` routes are unchanged.
+- `frontend/.../KeyMoments/heroBattleFx.test.ts` — the placement note now carries the marker;
+  new guard test: the later notes of Kyver, Homesick Phantom, Dimensional Anchor, Operation
+  Archon, PAX Letnev, Direct Hit (Mentak, unmarked), PAX Sardakk and Deepwrought produce NO hero
+  moment, while a marked note does.
+- `frontend/.../KeyMoments/signatureMoments.test.ts` — the broad expectation is gone: a plain
+  `leaders:letnevhero` note yields `[]` again; a marked hero note yields the hero moment with
+  `victim`/`lost`.
+- `tests/factions/test_mentak.py`, `tests/test_activity.py` — the T-0172 note tests also assert
+  the marker (backend note and feed fact).
+
+Consequence for finding 2 (MEDIUM): the generic `triggers._run_silent` note is written without a
+marker, so the "empty pool, nothing placed" batch can no longer replay the hero scene — the
+routing fix covers that path. No separate test was added (outside this rework's dispatch).
+
+### Pax literal guard
+
+- `tests/test_pax_literal_guard.py` — classified `src/core/hooks/factions/mentak.py:
+  _place_sleepers "mentakhero" x1` as `display` (the literal only labels the public
+  `ability_used` fact; the scope reads no component state, the registered Sleeper Cell hooks are
+  its callers). The guard itself is unchanged.
+
+### QA (run in this session)
+
+```bash
+uv run pytest -q tests/factions/test_mentak.py tests/test_activity.py tests/test_pax_literal_guard.py
+# 122 passed in 6.31s
+uv run pytest -q tests/factions/test_flows_mentak.py tests/factions/test_rulings_mentak.py   # neighbours
+# 59 passed in 17.37s
+uv run ruff check src/core/hooks/factions/mentak.py tests/factions/test_mentak.py \
+  tests/test_activity.py src/core/ability_notes.py src/core/activity.py tests/test_pax_literal_guard.py
+# All checks passed!
+uv run mypy src/core/hooks/factions/mentak.py src/core/ability_notes.py src/core/activity.py
+# Success: no issues found in 3 source files
+cd frontend
+npx tsc --noEmit -p tsconfig.app.json      # exit 0, no output
+npx eslint src/domains/game-shell/components/KeyMoments \
+  src/domains/game-shell/components/ActivityPanel src/api/boardQueries.ts
+# exit 0, no output
+npx vitest --run src/domains/game-shell/components/KeyMoments \
+  src/domains/game-shell/components/ActivityPanel
+# 41 files / 296 tests passed
+```
+
+### Skipped
+
+- Nothing skipped. `describeActivity.tsx` was not touched by the rework (the feed line already
+  renders detail + units; the earlier T-0172 change stands and its tests pass).
+- PAX hunks in `mentak.py`, `test_mentak.py`, `test_activity.py` were left exactly as they were;
+  no file outside this ticket's list was modified.
+
+### Open questions (findings not in this rework's dispatch)
+
+- Finding 3 (MEDIUM): Direct Hit placements (`sleeper_on_direct_hit`) still reach no note, so
+  those ships get no weld. Fix: write a marker note there too (or add their types to the batch
+  note). Not changed.
+- Finding 4 (MEDIUM): `lost` still carries ships the hero did not destroy. Either a dedicated
+  salvaged-ships field (plus a `KeyMomentStage.tsx` change, T-0162's `lost` hand-off) or an
+  audited exception in `ability_notes.py` docstring / R64. Not changed.
+- Finding 5 (LOW): the feed lists units of every `ability_used` note with `units`, and with no
+  plural ("2 Destroyer"). Not changed.
+
+## Review findings (round 2)
+
+Reviewer verdict: the HIGH (any hero note replaying its hero scene) is fixed. New findings; the
+orchestrator's decisions are the scope of `Result (rework 2)`.
+
+1. MEDIUM - a `SLEEPER_TAKEN`-marked note opened the full 5.6 s blocking hero portrait scene and
+   held decision windows (`diceGate`), although the portrait belongs to the purge only.
+   Decision: a marked note plays ONLY the `salvage` battle layer (the weld); no scene, no gate.
+2. MEDIUM - `lost` carries ships the hero did not destroy (`ability_notes.py` contract).
+   Decision: do not change the field now; document Ipswitch as the explicit exception in R64 and
+   in the `ability_notes` docstring, and verify nothing in the UI reports these as destroyed.
+3. MEDIUM (follow-up) - Direct Hit placements (`sleeper_on_direct_hit`) still reach no note, so
+   those ships get no weld (round-1 finding 3).
+4. LOW - the `marker` field was missing from the R64 ability-note field list.
+   Decision: document what it is, the single value `SLEEPER_TAKEN`, and that a marked note
+   replays only the battle layer.
+5. LOW - the marker value lived as a literal in both `mentak.py` and `keyMoments.ts` with nothing
+   keeping them equal. Decision: parity guard test + tests use the constants.
+6. Follow-up - the auto path with an empty pool and no board source (round-1 finding 2) still has
+   no test of its own. No code.
+7. Follow-up - the feed lists the units of every `ability_used` note and does not pluralise
+   (round-1 finding 5). No code.
+
+Round-2 items 6 and 7 were not spelled out in the rework dispatch; they are recorded here from
+round 1 (findings 2 and 5) and stay follow-ups. Confirm the wording with the reviewer.
+
+## Result (rework 2)
+
+### Changed files
+
+- `frontend/.../KeyMoments/keyMoments.ts` - the hero `KeyMoment` gains `battleOnly?: boolean`;
+  `playerMoments` sets it when the moment comes from the `SLEEPER_TAKEN` note. The exported
+  `SLEEPER_TAKEN` constant is the single routing value.
+- `frontend/.../KeyMoments/KeyMomentStage.tsx` - a `battleOnly` hero moment goes straight to the
+  board state: no portrait scene (`HeroScene` unreachable, defensive `null` in the switch), no
+  `diceGate` (`blocks === false`), and the recipe is the battle one only - the map recipe is NOT
+  a fallback, so a closed battle window plays nothing instead of a map scene.
+- `frontend/.../KeyMoments/KeyMomentStage.weld.test.tsx` (new) - mounts the stage: the marked note
+  plays `leaders:mentakhero` + `salvage` with `lost` one plate set per ship, renders no
+  `[data-kind="hero"]` scene and leaves `useDiceGate.scene === false`; the purge still opens the
+  scene and gates; an unmarked hero note (Kyver) plays nothing.
+- `frontend/.../KeyMoments/heroBattleFx.test.ts`, `signatureMoments.test.ts`,
+  `KeyMomentStage.weld.test.tsx` - use the exported `SLEEPER_TAKEN` instead of the literal;
+  `heroBattleFx.test.ts` also asserts `battleOnly: true` on the marked moment.
+- `tests/test_sleeper_taken_guard.py` (new) - parity guard: reads `SLEEPER_TAKEN` from
+  `keyMoments.ts`, compares it with `mentak.SLEEPER_TAKEN`, asserts `_place_sleepers` passes that
+  constant as `marker=` to exactly one `ability_notes.note` call, and that the TS constant is used
+  in the routing (not only defined).
+- `tests/test_activity.py` - builds and asserts the marker through `mentak.SLEEPER_TAKEN`.
+- `docs/rules/R64.md` (§64.5) - new "`marker`: a note that continues a hero's scene" paragraph and
+  "The one exception to `lost`: ships SALVAGED, not destroyed" paragraph (Ipswitch only).
+- `src/core/ability_notes.py` - docstring: the `lost` exception for Sleeper Cell and the marker
+  semantics (single known value, battle layer only, no gate).
+
+### Verification of round-2 item 2 (nothing reports salvaged ships as destroyed)
+
+- `signatureMoments` skips every hero note (`leaders:<hero>` for a hero id) before it reads
+  `lost`, so no signature moment is built from the Sleeper Cell placement note.
+- `ActivityPanel/describeActivity.tsx` renders an `ability_used` line from `detail` + `units`
+  only; it never reads `lost`, so no feed line says "destroyed".
+- The only `lost` consumers for this note are the glyphs (`salvage` battle layer, map mark), which
+  draw the salvaged pieces on purpose - documented as the exception in R64.5.
+
+### QA (run in this session)
+
+```bash
+uv run pytest -q tests/factions/test_mentak.py tests/test_activity.py tests/test_pax_literal_guard.py tests/test_sleeper_taken_guard.py
+# 125 passed in 6.14s
+uv run pytest -q tests/test_sleeper_taken_guard.py tests/test_hero_board_fx_guard.py
+# 6 passed in 2.66s
+uv run pytest -q tests/factions/test_flows_mentak.py tests/factions/test_rulings_mentak.py   # neighbours
+# 59 passed in 11.52s
+uv run ruff check src/core/hooks/factions/mentak.py tests/factions/test_mentak.py tests/test_activity.py \
+  src/core/ability_notes.py src/core/activity.py tests/test_pax_literal_guard.py tests/test_sleeper_taken_guard.py
+# All checks passed!
+uv run mypy src/core/hooks/factions/mentak.py src/core/ability_notes.py src/core/activity.py \
+  tests/test_sleeper_taken_guard.py
+# Success: no issues found in 4 source files
+cd frontend
+npx tsc --noEmit -p tsconfig.app.json     # exit 0, no output
+npx eslint src/domains/game-shell/components/KeyMoments \
+  src/domains/game-shell/components/ActivityPanel src/api/boardQueries.ts
+# exit 0, no output
+npx vitest --run src/domains/game-shell
+# 70 files / 392 tests passed
+```
+
+### Skipped / notes
+
+- Nothing skipped. `domains/battle/**`, `DevUnitHardwarePage*`, `shared/ui/Unit*` and the PAX
+  hunks were not touched.
+
+### Open questions
+
+- Round-2 items 6 and 7 have no text in this dispatch; the entries above are the round-1
+  leftovers they most likely refer to. Confirm before closing.
+- Follow-up 3 (Direct Hit) remains: `sleeper_on_direct_hit` places a ship with no note, so that
+  placement has no weld. A marker note there would use the same routing without a new drawing.

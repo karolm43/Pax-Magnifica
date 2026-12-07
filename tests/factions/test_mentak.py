@@ -271,6 +271,59 @@ def test_sleeper_cell_stawia_statki_tylko_za_straty_przeciwnika(
     assert not mentak._sleeper_pending(state, "p1", {})
 
 
+def test_sleeper_cell_notuje_statki_ktore_postawil(registry: StaticDataRegistry) -> None:
+    """T-0172: each placement batch reports the ships it took (RULES.md 64.5) - the animation
+    welds one plate set per ship, the feed lists them in the rival's wrecks."""
+    state = _state()
+    state.active_combat = ActiveCombat(kind="space", position="000", attacker="p1", defender="p2")
+    state.active_combat.destroyed_all = [
+        {"player": "p2", "base_type": "destroyer"},
+        {"player": "p2", "base_type": "cruiser"},
+    ]
+    active_effects.add_effect(state, mentak.SLEEPER, Duration.COMBAT, owner="p1", data={"seen": 0})
+    mentak._place_sleepers(state, "p1")
+    note = state.ability_notes[-1]
+    assert note["component"] == "leaders:mentakhero"
+    assert note["position"] == "000"
+    assert note["victim"] == "p2"
+    assert note["units"] == {"destroyer": 1, "cruiser": 1}
+    assert note["lost"] == {"destroyer": 1, "cruiser": 1}  # what the `salvage` glyph hauls
+    # The marker is what lets the frontend continue the hero scene in a later entry (T-0172).
+    assert note["marker"] == mentak.SLEEPER_TAKEN
+
+
+def test_sleeper_cell_bez_postawionego_statku_bez_notatki(registry: StaticDataRegistry) -> None:
+    """T-0172: "Do not place it" places nothing - the batch reports nothing (no empty weld)."""
+    state = _state()
+    state.systems["301"].space_units = {"p1": {"cruiser": 7}}  # 000 keeps its 1: no cruiser left
+    state.active_combat = ActiveCombat(kind="space", position="000", attacker="p1", defender="p2")
+    state.active_combat.destroyed_all = [{"player": "p2", "base_type": "cruiser"}]
+    active_effects.add_effect(state, mentak.SLEEPER, Duration.COMBAT, owner="p1", data={"seen": 0})
+    notes = len(state.ability_notes)
+    mentak._place_sleepers(state, "p1", {"params": {"source:0": mentak._NO_SOURCE}})
+    assert len(state.ability_notes) == notes
+    assert state.systems["000"].space_units["p1"] == {"cruiser": 1}
+
+
+def test_sleeper_cell_notuje_tylko_statki_ktore_stanely(registry: StaticDataRegistry) -> None:
+    """T-0172: one batch may skip a type (empty reinforcements, no source chosen) - it is not
+    counted in the note, so the plate sets match the ships really on the board."""
+    state = _state()
+    state.systems["301"].space_units = {"p1": {"cruiser": 7}}  # no cruiser in reinforcements
+    state.active_combat = ActiveCombat(kind="space", position="000", attacker="p1", defender="p2")
+    state.active_combat.destroyed_all = [
+        {"player": "p2", "base_type": "destroyer"},
+        {"player": "p2", "base_type": "cruiser"},
+    ]
+    active_effects.add_effect(state, mentak.SLEEPER, Duration.COMBAT, owner="p1", data={"seen": 0})
+    mentak._place_sleepers(state, "p1", {"params": {"source:1": mentak._NO_SOURCE}})
+    note = state.ability_notes[-1]
+    assert note["units"] == {"destroyer": 1}
+    assert note["lost"] == {"destroyer": 1}
+    assert note["marker"] == mentak.SLEEPER_TAKEN
+    assert state.systems["000"].space_units["p1"] == {"cruiser": 1, "destroyer": 1}
+
+
 def test_sleeper_cell_notuje_system_i_ofiare(registry: StaticDataRegistry) -> None:
     """RULES.md 64.4: the hero entry names the combat system and the rival whose wrecks return."""
     state = _state()

@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { act, render } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
 import type { ActivityEntry, ActivityFact } from "@/api/useBoardEditor";
-import { BATTLE_MARKS } from "@/domains/battle/battleSignatureStore";
+import { BattleSignatureFx } from "@/domains/battle/BattleSignatureFx";
+import { BATTLE_MARKS, useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
 import { SIGNATURE_GLYPHS } from "@/shared/ui/SignatureMarks/SignatureMarks";
 import { HERO_BOARD_FX } from "./heroBoardFx";
 import { HERO_BATTLE_FX, heroBattleRecipe, heroMapUnits } from "./heroBattleFx";
-import { momentsForEntry } from "./keyMoments";
+import { momentsForEntry, SLEEPER_TAKEN } from "./keyMoments";
 
 const fact = (f: Partial<ActivityFact> & { type: string }): ActivityFact => ({
   player_id: null,
@@ -33,6 +36,8 @@ const entry = (facts: ActivityFact[]): ActivityEntry =>
   }) as ActivityEntry;
 
 const isHero = (id: string) => id.endsWith("hero");
+
+afterEach(() => act(() => useBattleSignatureFx.getState().stop()));
 
 describe("heroes inside the battle window (T-0162)", () => {
   it("Lyra Keen and Ipswitch each have a battle recipe drawing the same glyph as on the map", () => {
@@ -97,5 +102,92 @@ describe("heroes inside the battle window (T-0162)", () => {
     expect(heroMapUnits("bastionhero", { destroyer: 2 })).toEqual([{ planet: null, units: { destroyer: 2 } }]);
     expect(heroMapUnits("mentakhero", undefined)).toBeUndefined();
     expect(heroMapUnits("saarhero", { infantry: 2 })).toBeUndefined();
+  });
+
+  it("a placement batch plays the weld with one plate set per ship it took", () => {
+    // The engine reports each batch of ships Sleeper Cell places in a later entry of its own
+    // (`_place_sleepers`, T-0172) - the hero moment comes from that note, not from the purge.
+    const [hero] = momentsForEntry(
+      entry([
+        fact({
+          type: "ability_used",
+          player_id: "p1",
+          value: "leaders:mentakhero",
+          detail: "Sleeper Cell: ships taken",
+          position: "102",
+          victim: "p2",
+          units: { destroyer: 2, cruiser: 1 },
+          lost: { destroyer: 2, cruiser: 1 },
+          marker: SLEEPER_TAKEN,
+        }),
+      ]),
+      isHero,
+    );
+    expect(hero).toMatchObject({
+      kind: "hero",
+      leaderId: "mentakhero",
+      victim: "p2",
+      lost: { destroyer: 2, cruiser: 1 },
+      battleOnly: true,
+    });
+    const recipe = heroBattleRecipe("mentakhero", true)!;
+    expect(recipe.mark).toBe("salvage");
+    // What `KeyMomentStage` hands the battle layer for a hero (T-0162): the owner's colour and the
+    // note's wrecks, which the glyph hauls in one plate set per ship.
+    act(() =>
+      useBattleSignatureFx.getState().play({
+        component: "leaders:mentakhero",
+        recipe,
+        faction: "mentak",
+        color: "red",
+        units: null,
+        lost: hero.kind === "hero" ? hero.lost ?? null : null,
+        victim: { faction: "sol", color: "blue" },
+      }),
+    );
+    const { container } = render(
+      createElement(BattleSignatureFx, { attackerFaction: "mentak", defenderFaction: "sol" }),
+    );
+    expect(container.querySelectorAll('[data-sig="salvage"] [data-part="plates"]')).toHaveLength(3);
+    expect(container.querySelectorAll('[data-sig="salvage"] [data-part="berth"]')).toHaveLength(0);
+  });
+
+  it("another hero's later note never replays its purge scene", () => {
+    // Guard for the T-0172 review: at least seven heroes write their own `ability_used` note in a
+    // later entry (Kyver, Homesick Phantom, Dimensional Anchor, Operation Archon, PAX Letnev,
+    // Direct Hit, PAX Sardakk, Deepwrought). Only the `sleeper_taken` marker asks for the hero
+    // scene; every other note stays the ordinary feed line.
+    const isAnyHero = (id: string) => id.includes("hero");
+    const laterNotes = [
+      "yssarilhero",
+      "crimsonhero",
+      "cabalhero",
+      "keleresheroodlynn",
+      "letnevhero",
+      "mentakhero", // Direct Hit placements carry no marker yet
+      "sardakkhero",
+      "deepwroughthero",
+    ];
+    for (const hero of laterNotes) {
+      const moments = momentsForEntry(
+        entry([fact({ type: "ability_used", player_id: "p1", value: `leaders:${hero}`, position: "102" })]),
+        isAnyHero,
+      );
+      expect(moments.some((m) => m.kind === "hero"), hero).toBe(false);
+    }
+    // The marker is what asks for the continuation.
+    const [marked] = momentsForEntry(
+      entry([
+        fact({
+          type: "ability_used",
+          player_id: "p1",
+          value: "leaders:mentakhero",
+          position: "102",
+          marker: SLEEPER_TAKEN,
+        }),
+      ]),
+      isAnyHero,
+    );
+    expect(marked).toMatchObject({ kind: "hero", leaderId: "mentakhero" });
   });
 });

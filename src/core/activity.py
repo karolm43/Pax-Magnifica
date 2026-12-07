@@ -181,6 +181,11 @@ class ActivityFact(BaseModel):
     # (RULES.md 64.5) - Exotrireme II's targets, the ship Devour swallows. A signature draws those
     # real sprites in the victim's colour where its plain silhouette stood; absent = an old save.
     lost: dict[str, int] | None = None
+    # Only "ability_used": an opaque routing tag of a note that continues its component's own
+    # scene instead of opening a new one (RULES.md 64.5) - "sleeper_taken": the batch of ships
+    # Sleeper Cell hauls out of the wrecks in a later entry, played as its hero scene (T-0172).
+    # It never gates behaviour; absent = an ordinary note (an old save too).
+    marker: str | None = None
 
 
 class Activity(BaseModel):
@@ -1436,6 +1441,7 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                     units=entry.get("units"),
                     victim=entry.get("victim") or None,
                     lost=entry.get("lost"),
+                    marker=entry.get("marker") or None,
                 )
             )
     if after.speaker_id != before.speaker_id and after.speaker_id:

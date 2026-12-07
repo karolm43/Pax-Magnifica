@@ -1421,6 +1421,12 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_hero_ready": {
             "mentakhero": ("registration", 1),
         },
+        # T-0172: the literal only labels the public `ability_used` fact Sleeper Cell writes
+        # ("leaders:mentakhero"); `_place_sleepers` reads no component state, so there is nothing
+        # to gate - it is called by the already registered Sleeper Cell hooks.
+        "_place_sleepers": {
+            "mentakhero": ("display", 1),
+        },
         "moll_terminus": {
             "mentak_mech": ("registration", 2),
         },

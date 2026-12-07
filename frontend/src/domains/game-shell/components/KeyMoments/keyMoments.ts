@@ -19,6 +19,13 @@ export const ALRAITH = "cabalbt";
 /** Rin, the Master's Legacy: the hero whose moment counts the technologies it swapped. */
 export const JOLNAR_HERO = "jolnarhero";
 
+/**
+ * Marker of the note that CONTINUES Ipswitch's hero scene: the ships Sleeper Cell hauls out of
+ * the wrecks in a later entry (`_place_sleepers`, T-0172). Only this note opens a hero moment on
+ * its own - any other hero's later note stays the ordinary feed line, never a purge replay.
+ */
+export const SLEEPER_TAKEN = "sleeper_taken";
+
 export type KeyMoment =
   /** Bohater frakcji użyty (purge po rozpatrzeniu — R_leaders). */
   | {
@@ -38,8 +45,14 @@ export type KeyMoment =
       /** How many technologies the hero swapped (Rin's Genetic Memory: one `tech` fact of the
        *  hero's player per card swapped in, RULES.md 64.4); absent = none swapped. */
       heroTechs?: number;
+      /** This moment CONTINUES the hero's scene instead of opening it: only the battle layer
+       *  plays (Sleeper Cell's ships taken, T-0172). No portrait scene, no `diceGate`, no map
+       *  fallback - the weld over the battle field is the whole moment. */
+      battleOnly?: boolean;
       /** From the hero's own `ability_used` note in the entry (RULES.md 64.4): the player it took
-       *  pieces from and the pieces it destroyed (Lyra Keen's Apollo, T-0162); absent = none. */
+       *  pieces from and the pieces it destroyed (Lyra Keen's Apollo, T-0162); absent = none. The
+       *  same fields carry the ships Sleeper Cell took off the wrecks - that note has the
+       *  `sleeper_taken` marker, so it is a hero moment even without the purge in its entry. */
       victim?: string | null;
       lost?: Record<string, number> | null;
       /** Gdzie zadziałał (fakty `area`): system, czyje zmiany, rodzaj zmiany. */
@@ -310,16 +323,31 @@ function playerMoments(entry: ActivityEntry, { isHero }: MomentContext): KeyMome
 
   for (const f of a.facts) {
     // Bohater: purge po użyciu (R_leaders) albo efekt trwający `leaders:<bohater>` (np. Letnev
-    // „place this card near the game board”) — jeden moment na bohatera we wpisie.
+    // „place this card near the game board”) — jeden moment na bohatera we wpisie. A hero's note
+    // in a LATER entry opens its scene only when the note asks for it (Sleeper Cell's taken
+    // ships, T-0172): seven other heroes write plain hero notes in later entries and must not
+    // replay their purge scene. Still one moment per hero per entry.
     const heroId =
       f.type === "leader" && f.detail === "purged"
         ? f.value
         : f.type === "effect" && f.value?.startsWith("leaders:")
           ? f.value.slice("leaders:".length)
-          : null;
+          : f.type === "ability_used" &&
+              f.marker === SLEEPER_TAKEN &&
+              f.value?.startsWith("leaders:")
+            ? f.value.slice("leaders:".length)
+            : null;
+    // A marked note continues the scene that already played: the weld is the whole moment.
+    const battleOnly = f.type === "ability_used" && f.marker === SLEEPER_TAKEN;
     if (heroId && f.player_id && isHero(heroId)) {
       if (!out.some((m) => m.kind === "hero" && m.leaderId === heroId)) {
-        out.push({ kind: "hero", seq, player: f.player_id, leaderId: heroId });
+        out.push({
+          kind: "hero",
+          seq,
+          player: f.player_id,
+          leaderId: heroId,
+          ...(battleOnly ? { battleOnly: true } : {}),
+        });
       }
     } else if (f.type === "attached" && f.value && isHero(f.value) && a.actor_id) {
       // Bohater dołączony do planety zamiast purge (Geoform: karta zostaje przy Elysium).

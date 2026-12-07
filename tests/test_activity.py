@@ -291,6 +291,28 @@ def test_ability_note_carries_public_victim() -> None:
     assert victims == {"abilities:indoctrination": "p2", "abilities:mitosis": None}
 
 
+def test_sleeper_cell_placement_note_carries_the_ships_it_took() -> None:
+    """T-0172: a hero's LATER note (not its purge) reports the ships it placed and the wrecks it
+    took from the rival - every field reaches the feed fact, so the feed and the battle drawing
+    agree on the batch."""
+    from src.core import ability_notes
+    from src.core.hooks.factions import mentak
+
+    before = _state()
+    after = _state()
+    ability_notes.note(after, "p1", "leaders:mentakhero", "Sleeper Cell: ships taken",
+                       position="105", units={"destroyer": 2}, victim="p2",
+                       lost={"destroyer": 2}, marker=mentak.SLEEPER_TAKEN)
+    entry = derive_activity("offer.accept", before, after)
+    assert entry is not None
+    (fact,) = [f for f in entry.facts if f.type == "ability_used"]
+    assert (fact.value, fact.detail) == ("leaders:mentakhero", "Sleeper Cell: ships taken")
+    assert (fact.position, fact.victim) == ("105", "p2")
+    assert (fact.units, fact.lost) == ({"destroyer": 2}, {"destroyer": 2})
+    # The marker routes this LATER note to the hero scene; other hero notes carry none (T-0172).
+    assert fact.marker == mentak.SLEEPER_TAKEN
+
+
 def test_hero_planet_facts_carry_the_infantry_count() -> None:
     """RULES.md 64.4: the Yin hero's entry names the planets AND how many infantry landed there."""
     from src.core import active_effects

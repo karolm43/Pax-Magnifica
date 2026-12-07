@@ -709,6 +709,11 @@ export type ActivityFact = {
    *  (RULES.md 64.5, Exotrireme II / Devour); `victim` is their owner. The glyph draws those real
    *  sprites instead of its silhouette; absent = an old entry. */
   lost?: Record<string, number> | null;
+  /** Only `ability_used`: an opaque routing tag of a note that continues its component's own
+   *  scene instead of opening a new one (RULES.md 64.5) - `sleeper_taken` = the ships Sleeper Cell
+   *  hauls out of the wrecks in a later entry, played as Ipswitch's hero scene (T-0172). Absent =
+   *  an ordinary note, never a hero replay. */
+  marker?: string | null;
 };
 
 export type ActivityKind =

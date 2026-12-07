@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActivityEntry, ActivityFact } from "@/api/boardQueries";
-import { momentsForEntry } from "./keyMoments";
+import { momentsForEntry, SLEEPER_TAKEN } from "./keyMoments";
 
 /**
  * The registry is empty until the faction blocks land (F1-F5), so the moment logic is tested
@@ -53,7 +53,9 @@ const note = (
   units: Record<string, number> | null = null,
   victim: string | null = null,
   lost: Record<string, number> | null = null,
-) => fact({ type: "ability_used", value, player_id: player, position, planet, units, victim, lost });
+  marker: string | null = null,
+) =>
+  fact({ type: "ability_used", value, player_id: player, position, planet, units, victim, lost, marker });
 
 const isHero = (id: string) => id === "letnevhero";
 
@@ -125,10 +127,27 @@ describe("signature moments (RULES.md 64.5)", () => {
   });
 
   it("hero notes are left to the hero scene, other leaders may animate", () => {
+    // A hero's own note opens the hero scene only when it carries a marker that asks for it
+    // (Sleeper Cell's taken ships, T-0172); a plain hero note is not a purge replay.
     const hero = momentsForEntry(entry([note("leaders:letnevhero")]), isHero);
     expect(hero).toEqual([]);
     const agent = momentsForEntry(entry([note("leaders:someagent")]), isHero);
     expect(agent).toHaveLength(1);
+    expect(agent[0].kind).toBe("signature");
+  });
+
+  it("a marked hero note continues its own scene instead of the signature glyph", () => {
+    const moments = momentsForEntry(
+      entry([note("leaders:letnevhero", "p1", "105", null, null, "p2", { cruiser: 1 }, SLEEPER_TAKEN)]),
+      isHero,
+    );
+    expect(moments).toHaveLength(1);
+    expect(moments[0]).toMatchObject({
+      kind: "hero",
+      leaderId: "letnevhero",
+      victim: "p2",
+      lost: { cruiser: 1 },
+    });
   });
 
   it("components without a recipe, notes without a player and God-Mode edits do not animate", () => {

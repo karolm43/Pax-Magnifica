@@ -78,6 +78,9 @@ SMENTARION_PAX = "smentarion_pax"  # PAX: note AND 1 action card from the victim
 SLEEPER = f"leaders:{HERO}:sleeper"  # efekt Sleeper Cell na czas walki (data: seen)
 SLEEPER_PAX = f"leaders:{HERO}:pax_sleeper"  # PAX Sleeper Cell combat effect (data: seen)
 SLEEPER_PAX_LOCK = f"leaders:{HERO}:pax_lock"  # PAX: the opponent cannot move ships
+# Marker of a placement note (``ability_notes.note``): the ships Sleeper Cell took are a later
+# hero scene of Ipswitch, not the beginning of a new one (T-0172).
+SLEEPER_TAKEN = "sleeper_taken"
 _AMBUSH_SHIPS = ("cruiser", "destroyer")  # „up to 2 of your cruisers or destroyers”
 _AMBUSH_MAX = 2
 _PILLAGE_MIN_TG = 3  # „If they have 3 or more trade goods”
@@ -845,15 +848,32 @@ def _place_sleepers(
     effect.data = {**effect.data, "seen": len(combat.destroyed_all)}
     system = state.systems[combat.position]
     params = (ctx or {}).get("params") or {}
+    placed: dict[str, int] = {}
     for index, base_type in enumerate(fresh):
         if not board_reinforcements.needs_board_source(state, player_id, base_type):
             place_units(state, system, _SPACE, player_id, base_type, 1, UnitCause.PLACED)
-            continue
-        source = str(params.get(f"source:{index}") or _NO_SOURCE)
-        if source != _NO_SOURCE:
+        else:
+            source = str(params.get(f"source:{index}") or _NO_SOURCE)
+            if source == _NO_SOURCE:
+                continue  # "Do not place it" - nothing arrives, nothing is reported
             board_reinforcements.place_unit(
                 state, system, _SPACE, player_id, base_type, source=source
             )
+        placed[base_type] = placed.get(base_type, 0) + 1
+    if not placed:
+        return
+    # Public facts of this batch (RULES.md 64.5): the combat system, the rival whose wrecks were
+    # salvaged and the ships that really arrived. `units` = what the engine placed (the feed lists
+    # them); `lost` = the same ships taken off those wrecks, which is what the shared `salvage`
+    # glyph hauls in as one plate set per ship (``heroBattleFx.ts``, T-0172). The `marker` tells
+    # the frontend this note CONTINUES Ipswitch's hero scene - every other hero note in a later
+    # entry stays the ordinary feed line, not a replay of the 5.6 s purge scene. Nothing placed =
+    # no note, so the purge note stays the empty berth of the combat start.
+    ability_notes.note(
+        state, player_id, f"leaders:{HERO}", "Sleeper Cell: ships taken",
+        position=combat.position, units=placed, victim=_opponent(combat, player_id),
+        lost=dict(placed), marker=SLEEPER_TAKEN,
+    )
 
 
 @on_event(

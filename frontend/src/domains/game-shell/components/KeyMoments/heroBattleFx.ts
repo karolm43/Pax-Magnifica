@@ -33,7 +33,9 @@ export const HERO_BATTLE_FX: Record<string, BattleFxRecipe> = {
   // Ipswitch, Loose Cannon - Sleeper Cell (at the start of a space combat): over the Mentak
   // panel chains pay out towards the enemy and clamp on; each ship really taken (the note's
   // `lost`) is hauled back as plates and welded into a Mentak ship of that type. At combat start
-  // none is taken yet: the empty berth between the chains is the claim.
+  // none is taken yet: the empty berth between the chains is the claim. Every placement batch
+  // writes its own note afterwards (`_place_sleepers`, T-0172), so the weld plays with one plate
+  // set per ship the engine put in the system.
   mentakhero: {
     battle: { anchor: "self" },
     dim: 0.3,
