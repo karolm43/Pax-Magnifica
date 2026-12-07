@@ -128,7 +128,7 @@ function buildComponents(
       return (
         <h2>
           {children}
-          {mark ? <PaxHeadingMark mark={mark} /> : null}
+          {mark ? <PaxHeadingMark /> : null}
         </h2>
       );
     },

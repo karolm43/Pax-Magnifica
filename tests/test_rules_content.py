@@ -332,7 +332,7 @@ def test_pax_only_topic_is_readable_only_in_a_pax_game() -> None:
 
     topic = rules_content.load_topic(RULES_DIR, "R_absol_rules", pax_dir=PAX_DIR)
 
-    assert topic.title == "PAX 1.0 Absol rule changes and agenda-phase rulings"
+    assert topic.title == "Absol rule changes and agenda-phase rulings"
     assert topic.group == "rules"
     assert (
         "A player cannot pass unless every one of their strategy cards is exhausted"
@@ -349,6 +349,15 @@ def test_pax_only_topic_is_readable_only_in_a_pax_game() -> None:
         "84 Strategy Phase",
         "Agenda Phase (FAQ)",
     }
+
+
+def test_pax_only_component_topic_is_readable_and_grouped() -> None:
+    """`C_leaders` has no dump counterpart: its title drops the internal `PAX 1.0` marker."""
+    topic = rules_content.load_topic(RULES_DIR, "C_leaders", pax_dir=PAX_DIR)
+
+    assert topic.title == "Leaders"
+    assert topic.group == "components"
+    assert topic.markdown.startswith("# Leaders\n")
 
 
 def test_pax_only_topic_drops_the_internal_preamble() -> None:
@@ -382,6 +391,42 @@ def test_index_adds_pax_only_topics_in_a_pax_game() -> None:
 
     # Derived from the corpus, so a new PAX-only rulings file never needs a test edit.
     assert pax - official == set(rules_content.list_pax_topic_slugs(PAX_DIR)) - official
+
+
+def test_pax_only_topics_land_in_the_group_of_their_prefix() -> None:
+    """No separate PAX group: every PAX topic sits with the official topics of its kind."""
+    groups = rules_content.load_index(RULES_DIR, pax_dir=PAX_DIR)
+    by_slug = {
+        entry.slug: group.group for group in groups for entry in group.entries
+    }
+
+    for slug in rules_content.list_pax_topic_slugs(PAX_DIR):
+        assert by_slug[slug] == rules_content.group_of(slug), slug
+
+    # The two topics without an official counterpart: a component and a rules topic.
+    assert by_slug["C_leaders"] == "components"
+    assert by_slug["R_absol_rules"] == "rules"
+
+
+def test_index_has_no_separate_pax_group() -> None:
+    groups = rules_content.load_index(RULES_DIR, pax_dir=PAX_DIR)
+
+    assert [group.group for group in groups] == ["rules", "factions", "components"]
+    assert all("pax" not in group.group.lower() for group in groups)
+    assert all("pax" not in group.label.lower() for group in groups)
+
+
+def test_pax_only_index_entries_are_readable_and_marked() -> None:
+    groups = rules_content.load_index(RULES_DIR, pax_dir=PAX_DIR)
+    by_slug = {entry.slug: entry for group in groups for entry in group.entries}
+
+    assert by_slug["C_leaders"].title == "Leaders"
+    assert by_slug["C_leaders"].pax_only is True
+    assert by_slug["R_absol_rules"].title == "Absol rule changes and agenda-phase rulings"
+    assert by_slug["R_absol_rules"].pax_only is True
+    # A topic PAX only overlays stays one unmarked dump entry.
+    assert by_slug["C_relics"].title == "Relics"
+    assert by_slug["C_relics"].pax_only is False
 
 
 def test_index_keeps_dump_titles_for_shared_topics() -> None:

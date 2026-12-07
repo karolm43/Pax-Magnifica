@@ -16,11 +16,15 @@ export type TopicGroupKey = "rules" | "factions" | "components";
  * - `slug`: Topic_Slug — nazwa pliku bez `.md` (np. `R_movement`).
  * - `title`: tytuł z pierwszego nagłówka `# ` albo slug jako fallback.
  * - `group`: klucz grupy wynikający z prefiksu slug.
+ * - `paxOnly`: temat istnieje tylko w korpusie PAX (np. `C_leaders`); w grze PAX
+ *   stoi w swojej grupie z pieczęcią PAX, bez osobnej zakładki PAX. Mapowane z DTO
+ *   `pax_only`.
  */
 export type TopicIndexEntry = {
   slug: string;
   title: string;
   group: TopicGroupKey;
+  paxOnly: boolean;
 };
 
 /**

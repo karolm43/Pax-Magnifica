@@ -223,18 +223,28 @@ class GodModePatch(BaseModel):
 
 
 class TopicIndexEntryDTO(BaseModel):
-    """DTO pojedynczej pozycji indeksu tematów (lustro ``TopicIndexEntry``)."""
+    """DTO pojedynczej pozycji indeksu tematów (lustro ``TopicIndexEntry``).
+
+    ``pax_only`` marks a topic that exists only in the PAX corpus, so the client can
+    show it inside its normal group with the PAX seal instead of a separate PAX tab.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     slug: str
     title: str
     group: str
+    pax_only: bool = False
 
     @classmethod
     def from_core(cls, entry: TopicIndexEntry) -> TopicIndexEntryDTO:
         """Buduje DTO z core'owej pozycji indeksu ``TopicIndexEntry``."""
-        return cls(slug=entry.slug, title=entry.title, group=entry.group)
+        return cls(
+            slug=entry.slug,
+            title=entry.title,
+            group=entry.group,
+            pax_only=entry.pax_only,
+        )
 
 
 class TopicGroupDTO(BaseModel):

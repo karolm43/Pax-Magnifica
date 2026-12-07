@@ -25,13 +25,15 @@ type Props = {
 const PAX_MARK_LABEL = "Changed by PAX";
 const PAX_MARK_TEXT_ONLY_LABEL = "Changed by PAX, not automated yet";
 
-export function PaxCardMark({ category, id, corner, className }: Props) {
-  const entry = variantEntry(category, id);
-  if (!entry) return null;
-  // A missing `pax_status` means "effect not classified": the plain mark, no note.
-  // `partial` is treated like `text-only`: the card still has a clause nobody automated yet.
-  const textOnly = entry.pax_status === "text-only" || entry.pax_status === "partial";
-  const label = textOnly ? PAX_MARK_TEXT_ONLY_LABEL : PAX_MARK_LABEL;
+type MarkSpanProps = {
+  label: string;
+  textOnly?: boolean;
+  corner?: boolean;
+  className?: string;
+};
+
+/** The gold disc itself — shared by the card mark and the variant-independent seal. */
+function MarkSpan({ label, textOnly, corner, className }: MarkSpanProps) {
   const classes = [styles.mark, corner && styles.corner, className].filter(Boolean).join(" ");
   return (
     <span
@@ -45,4 +47,29 @@ export function PaxCardMark({ category, id, corner, className }: Props) {
       <PaxIcon size={18} />
     </span>
   );
+}
+
+export function PaxCardMark({ category, id, corner, className }: Props) {
+  const entry = variantEntry(category, id);
+  if (!entry) return null;
+  // A missing `pax_status` means "effect not classified": the plain mark, no note.
+  // `partial` is treated like `text-only`: the card still has a clause nobody automated yet.
+  const textOnly = entry.pax_status === "text-only" || entry.pax_status === "partial";
+  const label = textOnly ? PAX_MARK_TEXT_ONLY_LABEL : PAX_MARK_LABEL;
+  return <MarkSpan label={label} textOnly={textOnly} corner={corner} className={className} />;
+}
+
+export type PaxSealProps = {
+  /** Accessible name of the seal (the caller knows what it marks). */
+  label: string;
+  className?: string;
+};
+
+/**
+ * The plain gold seal (T-0195): the same mark as `PaxCardMark`, without a variant-data
+ * lookup. Surfaces that already know the thing is PAX — a PAX rulings heading, a PAX-only
+ * topic in the Rules index — use it, so the mark never degrades to a bare icon.
+ */
+export function PaxSeal({ label, className }: PaxSealProps) {
+  return <MarkSpan label={label} className={className} />;
 }

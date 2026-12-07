@@ -122,6 +122,9 @@ _PAX_DROPPED_SECTIONS: frozenset[str] = frozenset(
     {"open questions", "implementation gaps"}
 )
 
+#: Prefix of the PAX title line (``# PAX 1.0 Leaders``). It is metadata, not part of the
+#: readable title: the index shows ``Leaders`` among the component topics, with the PAX seal.
+_PAX_TITLE_PREFIX_RE: re.Pattern[str] = re.compile(r"^PAX[ \t]+1\.0[ \t]+")
 
 
 # --- Modele danych (frozen dataclassy, bez zależności HTTP) -------------
@@ -136,11 +139,14 @@ class TopicIndexEntry:
         title: Tytuł z pierwszego nagłówka ``# `` albo slug jako fallback
             (Req 2.4/2.5).
         group: Klucz grupy: ``"rules"`` | ``"factions"`` | ``"components"``.
+        pax_only: ``True`` for a topic that exists only in the PAX corpus (a PAX game
+            shows it in its normal group, marked with the PAX seal).
     """
 
     slug: str
     title: str
     group: str
+    pax_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -763,11 +769,32 @@ def _merge_with_pax(
     return _render_topic(preamble, merged), tuple(marks)
 
 
+def _readable_title_line(line: str) -> str:
+    """Drops the internal ``PAX 1.0`` prefix from a PAX topic title line.
+
+    ``# PAX 1.0 Leaders`` becomes ``# Leaders``: the seal already says the topic is PAX,
+    and the index lists it among the official topics of its group. A title without the
+    prefix (or a title that would become empty) stays untouched.
+
+    Args:
+        line: The ``# `` heading line of a PAX-only topic.
+
+    Returns:
+        The heading line with a leading ``PAX 1.0`` removed.
+    """
+    match = _H1_RE.match(line)
+    if match is None:
+        return line
+    title = _PAX_TITLE_PREFIX_RE.sub("", match.group(1).strip())
+    return f"# {title}" if title else line
+
+
 def _pax_only_topic(markdown: str) -> tuple[str, tuple[PaxHeadingMark, ...]]:
-    """Player-facing text of a PAX topic the dump does not have (``R_absol_rules``).
+    """Player-facing text of a PAX topic the dump does not have (``C_leaders``).
 
     The PAX preamble (authority order, source notes, class legend) is internal and is
-    dropped; the ``# `` title and the ruling sections stay.
+    dropped; the ``# `` title (without its internal ``PAX 1.0`` prefix) and the ruling
+    sections stay.
 
     Args:
         markdown: Raw PAX topic file text.
@@ -777,7 +804,7 @@ def _pax_only_topic(markdown: str) -> tuple[str, tuple[PaxHeadingMark, ...]]:
     """
     preamble, _sections = _split_sections(markdown)
     title_line = next((line for line in preamble if _H1_RE.match(line) is not None), None)
-    head = [title_line] if title_line is not None else []
+    head = [] if title_line is None else [_readable_title_line(title_line)]
     pax_sections = [section for section in _pax_sections(markdown) if not section.carry_over_only]
     merged = [(f"## {section.heading}", section.body) for section in pax_sections]
     marks = tuple(
@@ -824,7 +851,11 @@ def load_index(rules_dir: Path, pax_dir: Path | None = None) -> list[TopicGroup]
     bez sztucznych, pustych nagłówków grup.
 
     Z ``pax_dir`` (gra PAX 1.0) indeks dostaje dodatkowo tematy, które istnieją tylko
-    w korpusie PAX (np. ``R_absol_rules``); tytuły tematów wspólnych zostają zrzutowe.
+    w korpusie PAX (np. ``R_absol_rules``, ``C_leaders``). Nie ma osobnej grupy PAX:
+    taki temat trafia do grupy swojego prefiksu (``group_of``), z czytelnym tytułem
+    bez wewnętrznego prefiksu ``PAX 1.0`` i flagą ``pax_only`` do znacznika w indeksie.
+    Tytuły tematów wspólnych zostają zrzutowe, a temat nadpisany przez PAX to jedna
+    pozycja.
 
     Funkcja jest czysta: jedyny efekt uboczny to odczyt katalogu i plików tematów z
     przekazanych katalogów; nie czyta stanu globalnego ani nie importuje HTTP.
@@ -854,9 +885,13 @@ def load_index(rules_dir: Path, pax_dir: Path | None = None) -> list[TopicGroup]
         if pax_path is None:  # pragma: no cover - list_pax_topic_slugs just found it
             continue
         group = group_of(slug)
-        markdown, _marks = _pax_only_topic(pax_path.read_text(encoding="utf-8"))
+        markdown, _marks = _pax_only_topic(
+            pax_path.read_text(encoding="utf-8-sig")
+        )
         title = parse_title(markdown, slug)
-        by_group[group].append(TopicIndexEntry(slug=slug, title=title, group=group))
+        by_group[group].append(
+            TopicIndexEntry(slug=slug, title=title, group=group, pax_only=True)
+        )
 
     # Budujemy grupy w stałej kolejności Reguły → Frakcje → Komponenty; pomijamy puste.
     return [
@@ -889,8 +924,10 @@ def load_topic(
     Z ``pax_dir`` (gra PAX 1.0) treść tematu jest scalona z rulingami PAX: najpierw
     oficjalne rulingi karty, potem punkty PAX, które coś dodają (bez tagów klas, linii
     ``src:``, uzasadnień i not wewnętrznych); nowe sekcje PAX są dopisane, a karta,
-    której PAX nie zmienił, zostaje oficjalna i bez znacznika. Bez ``pax_dir`` zwracana
-    jest nietknięta treść zrzutu. Nagłówki z punktami PAX trafiają do ``pax_headings``.
+    której PAX nie zmienił, zostaje oficjalna i bez znacznika. Temat istniejący tylko
+    w korpusie PAX dostaje czytelny tytuł bez wewnętrznego prefiksu ``PAX 1.0``. Bez
+    ``pax_dir`` zwracana jest nietknięta treść zrzutu. Nagłówki z punktami PAX trafiają
+    do ``pax_headings``.
 
     Funkcja jest czysta: jedyny efekt uboczny to odczyt listy plików i treści z
     przekazanych katalogów; nie importuje FastAPI/HTTP.
@@ -915,14 +952,14 @@ def load_topic(
         if pax_path is None:
             raise FileNotFoundError(f"No topic with slug: {slug!r}")
         markdown, pax_headings = _pax_only_topic(
-            pax_path.read_text(encoding="utf-8")
+            pax_path.read_text(encoding="utf-8-sig")
         )
     else:
         markdown = _topic_path(rules_dir, slug).read_text(encoding="utf-8")
         pax_headings = ()
         if pax_path is not None:
             markdown, pax_headings = _merge_with_pax(
-                markdown, pax_path.read_text(encoding="utf-8")
+                markdown, pax_path.read_text(encoding="utf-8-sig")
             )
 
     title = parse_title(markdown, slug)

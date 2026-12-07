@@ -1065,3 +1065,11 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - PAX-changed technologies and unit upgrades carry the PAX mark in the Technologies section (`GeneralTechCatalog`).
 - QA: tsc, eslint clean; vitest 743 passed; `npm run build` built; screenshots in
   `frontend/test-results/components-header/`.
+## 2026-12-07, twenty-second block: Rules browser PAX grouping and one seal (T-0195)
+
+- PAX-only topics take the group of their prefix with a readable title (no separate PAX tab); the menu PAX chip is
+  gone (the browser follows `paxDefault` outside a game, the game's content set inside one); every PAX heading and
+  index entry shows the gold seal (`PaxSeal` in `shared/ui/PaxCardMark.tsx`) whether or not variant data is loaded.
+- `C_leaders.md` BOM handled (`utf-8-sig`).
+- QA: pytest rules 50 passed; ruff, mypy, tsc, eslint clean; vitest rules 24 + PaxCardMark 6 passed; screenshots in
+  `frontend/test-results/T-0195/`.

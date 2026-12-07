@@ -9,8 +9,9 @@
  *
  * Zbiór treści (T-0188): w grze PAX 1.0 strony pokazują rulingi PAX (`docs/rules_pax/`)
  * scalone ze zrzutem, zamiast samego zrzutu. W grze decyduje dokument gry (`isPaxGame`)
- * otwartej przez `?from=game`; w menu głównym — chip PAX 1.0 (start = `paxDefault`),
- * tak jak w bibliotece komponentów. Gra oficjalna czyta zrzut bez zmian.
+ * otwartej przez `?from=game`; w menu głównym — lokalne ustawienie `paxDefault`.
+ * Nie ma osobnej zakładki PAX (T-0195): tematy istniejące tylko w korpusie PAX stoją
+ * w grupach swojego rodzaju i noszą pieczęć PAX. Gra oficjalna czyta zrzut bez zmian.
  *
  * Dane: indeks pobiera `useRulesIndex`, treść — `useTopicContent(slug)`, gdzie `slug`
  * pochodzi z `useParams()` trasy `/rules/:slug`. Ta sama trasa i ten sam komponent
@@ -28,19 +29,9 @@
  * Wszystkie elementy wizualne pochodzą wyłącznie z design systemu (`@/ds`).
  */
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import {
-  Box,
-  Group,
-  Loader,
-  Paper,
-  PaxIcon,
-  Text,
-  Title,
-  ToggleChip,
-  useMediaQuery,
-} from "@/ds";
+import { Box, Group, Loader, Paper, Text, Title, useMediaQuery } from "@/ds";
 import { useGameDocument } from "@/api/usePlayerData";
 import { useContentSetVariantData } from "@/api/useContentSetVariantData";
 import { DEFAULT_GAME_ID } from "@/config";
@@ -71,17 +62,16 @@ function isNotFoundError(error: unknown): boolean {
 /**
  * Ekran Zasad dla wybranego zbioru treści.
  *
- * `pax` wybiera rulingi PAX 1.0 zamiast samego zrzutu; `onTogglePax` pojawia się
- * tylko w menu (chip PAX) — w grze zbiór treści jest własnością gry.
+ * `pax` wybiera rulingi PAX 1.0 zamiast samego zrzutu — z dokumentu gry albo
+ * z lokalnego ustawienia w menu. Nie ma tu przełącznika: tematy PAX stoją w grupach
+ * razem z oficjalnymi i różni je pieczęć, nie osobna zakładka (T-0195).
  */
 type RulesScreenProps = {
   /** `true` = gra PAX 1.0 (strony scalone z `docs/rules_pax/`). */
   pax: boolean;
-  /** Przełączenie PAX chipem; brak = brak chipa (w grze decyduje dokument gry). */
-  onTogglePax?: (pax: boolean) => void;
 };
 
-function RulesScreen({ pax, onTogglePax }: RulesScreenProps) {
+function RulesScreen({ pax }: RulesScreenProps) {
   const { slug } = useParams<{ slug: string }>();
   const activeSlug = slug ?? null;
   const isNarrow = useMediaQuery(NARROW_QUERY);
@@ -127,7 +117,7 @@ function RulesScreen({ pax, onTogglePax }: RulesScreenProps) {
 
   return (
     <Box style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
-      {/* Nagłówek: kontrolka powrotu + tytuł ekranu (+ chip PAX w menu). */}
+      {/* Nagłówek: kontrolka powrotu + tytuł ekranu (bez osobnej zakładki PAX). */}
       <Group
         justify="space-between"
         style={{
@@ -137,32 +127,18 @@ function RulesScreen({ pax, onTogglePax }: RulesScreenProps) {
         }}
       >
         <ReturnControl />
-        <Group gap="sm" align="center" wrap="nowrap">
-          <Title
-            order={1}
-            size="h3"
-            style={{
-              fontFamily: "var(--ti-font-title)",
-              letterSpacing: "0.08em",
-              textTransform: "uppercase",
-              color: "color-mix(in oklab, var(--ti-gold-hi) 18%, var(--ds-ink-hi))",
-            }}
-          >
-            Rules
-          </Title>
-          {onTogglePax ? (
-            // Ten sam chip co w bibliotece komponentów: cała przeglądarka czyta PAX 1.0.
-            <ToggleChip
-              checked={pax}
-              onChange={(event) => onTogglePax(event.currentTarget.checked)}
-              label={
-                <>
-                  <PaxIcon size={14} /> PAX 1.0
-                </>
-              }
-            />
-          ) : null}
-        </Group>
+        <Title
+          order={1}
+          size="h3"
+          style={{
+            fontFamily: "var(--ti-font-title)",
+            letterSpacing: "0.08em",
+            textTransform: "uppercase",
+            color: "color-mix(in oklab, var(--ti-gold-hi) 18%, var(--ds-ink-hi))",
+          }}
+        >
+          Rules
+        </Title>
       </Group>
 
       {/* Obszar główny: dwa panele (kolumny na szerokich, stack na wąskich ≤768px). */}
@@ -213,18 +189,18 @@ function RulesScreen({ pax, onTogglePax }: RulesScreenProps) {
 }
 
 /**
- * Menu główne: chip PAX 1.0 (start = `paxDefault`, jak w bibliotece komponentów).
+ * Menu główne: zbiór treści z lokalnego ustawienia `paxDefault` (DLC w menu).
  *
- * Dane wariantów zestawu treści są potrzebne znacznikom kart przy nagłówkach PAX i
- * wyskakującym kartom w treści; hook wołany bezwarunkowo (jak `ComponentsLibrary`)
- * czyści je po wyłączeniu PAX, więc oficjalny widok nie pokazuje kart PAX.
+ * Nie ma tu przełącznika PAX (T-0195): tematy PAX stoją w grupach z pieczęcią, więc
+ * osobna zakładka była zbędna. Dane wariantów zestawu treści są potrzebne znacznikom
+ * kart przy nagłówkach PAX i wyskakującym kartom w treści; hook wołany bezwarunkowo
+ * (jak `ComponentsLibrary`) czyści je po wyłączeniu PAX, więc oficjalny widok nie
+ * pokazuje kart PAX.
  */
 function MenuRulesScreen() {
-  const [pax, setPax] = useState(
-    () => useSettingsStore.getState().settings.paxDefault,
-  );
+  const pax = useSettingsStore((state) => state.settings.paxDefault);
   useContentSetVariantData(pax);
-  return <RulesScreen pax={pax} onTogglePax={setPax} />;
+  return <RulesScreen pax={pax} />;
 }
 
 /**

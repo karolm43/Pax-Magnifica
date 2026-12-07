@@ -1,12 +1,11 @@
 /**
- * Rules browser with PAX 1.0 rulings (T-0188): the content set comes from the running game
- * on `?from=game&game=…` and from the PAX chip in the main menu, and in-page navigation keeps
- * the game so the page never reverts to the official rulings mid-browse.
+ * Rules browser with PAX 1.0 rulings (T-0188, T-0195): the content set comes from the running
+ * game on `?from=game&game=…` and from the local PAX default in the main menu. There is no
+ * separate PAX tab: a PAX-only topic sits in its normal group with the gold seal.
  */
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
@@ -20,24 +19,39 @@ import { RulesBrowserPage } from "./RulesBrowserPage";
 
 const GAME_ID = "abc";
 
-const INDEX = {
-  groups: [
-    {
-      group: "rules",
-      label: "Rules",
-      entries: [{ slug: "R_movement", title: "Movement", group: "rules" }],
-    },
-    {
-      group: "factions",
-      label: "Factions",
-      entries: [{ slug: "F_nekro", title: "Nekro Virus", group: "factions" }],
-    },
-    {
-      group: "components",
-      label: "Components",
-      entries: [{ slug: "C_relics", title: "Relics", group: "components" }],
-    },
-  ],
+const BASE_GROUPS = [
+  {
+    group: "rules",
+    label: "Rules",
+    entries: [{ slug: "R_movement", title: "Movement", group: "rules" }],
+  },
+  {
+    group: "factions",
+    label: "Factions",
+    entries: [{ slug: "F_nekro", title: "Nekro Virus", group: "factions" }],
+  },
+  {
+    group: "components",
+    label: "Components",
+    entries: [{ slug: "C_relics", title: "Relics", group: "components" }],
+  },
+];
+
+const INDEX = { groups: BASE_GROUPS };
+
+// PAX-only component topic: same group as the other component topics, marked with the seal.
+const PAX_INDEX = {
+  groups: BASE_GROUPS.map((group) =>
+    group.group === "components"
+      ? {
+          ...group,
+          entries: [
+            { slug: "C_leaders", title: "Leaders", group: "components", pax_only: true },
+            ...group.entries,
+          ],
+        }
+      : group,
+  ),
 };
 
 const OFFICIAL_TOPIC = {
@@ -95,7 +109,9 @@ function mockFetch() {
     if (url.includes("/bot/rules/C_relics")) {
       return json(url.includes(`content_set=${PAX_CONTENT_SET}`) ? PAX_TOPIC : OFFICIAL_TOPIC);
     }
-    if (url.includes("/bot/rules")) return json(INDEX);
+    if (url.includes("/bot/rules")) {
+      return json(url.includes("content_set=") ? PAX_INDEX : INDEX);
+    }
     return json({});
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -120,8 +136,8 @@ function renderRules(entry: string) {
   );
 }
 
-const paxChip = () => screen.getByRole("button", { name: "PAX 1.0" });
-const cardMark = () => screen.queryByRole("img", { name: "Changed by PAX" });
+const headingMark = () => screen.queryByRole("img", { name: "PAX 1.0 ruling" });
+const paxTab = () => screen.queryByRole("button", { name: "PAX 1.0" });
 
 beforeEach(() => {
   useSettingsStore.getState().updateSettings({ paxDefault: false });
@@ -147,7 +163,7 @@ describe("RulesBrowserPage content set", () => {
 
     // The game document resolves after the first paint, so the content swaps to PAX.
     await waitFor(() => expect(screen.getByText(/PAX point/)).toBeVisible());
-    expect(cardMark()).toBeVisible();
+    expect(headingMark()).toBeVisible();
     // Cold load: the screen fetched the game's variant data itself.
     await waitFor(() => expect(variantEntry("relics", "absol_dominusorb")).toBeDefined());
     expect(requested(fetchMock).some((url) => url.includes("/web-data"))).toBe(true);
@@ -167,31 +183,29 @@ describe("RulesBrowserPage content set", () => {
     );
   });
 
-  it("starts official in the menu and follows the PAX chip both ways", async () => {
+  it("has no PAX tab and marks a PAX-only topic inside its group", async () => {
+    useSettingsStore.getState().updateSettings({ paxDefault: true });
     mockFetch();
+    renderRules("/rules");
+
+    const leaders = await screen.findByRole("link", { name: /Leaders/ });
+    expect(leaders).toBeVisible();
+    expect(
+      leaders.querySelector("[role='img'][aria-label='PAX 1.0 rulings']"),
+    ).not.toBeNull();
+    expect(paxTab()).toBeNull();
+  });
+
+  it("starts official in the menu when the local PAX default is off", async () => {
+    const fetchMock = mockFetch();
     renderRules("/rules/C_relics");
 
-    // Official start: the dump text, no mark, no variant payload.
     expect(await screen.findByText(/Official point/)).toBeVisible();
-    expect(paxChip()).toHaveAttribute("aria-pressed", "false");
-    expect(cardMark()).toBeNull();
+    expect(headingMark()).toBeNull();
+    expect(screen.queryByRole("link", { name: /Leaders/ })).toBeNull();
+    expect(paxTab()).toBeNull();
+    expect(requested(fetchMock).some((url) => url.includes("content_set="))).toBe(false);
     expect(variantEntry("relics", "absol_dominusorb")).toBeUndefined();
-
-    const user = userEvent.setup();
-    await user.click(paxChip());
-
-    // PAX on: the merged topic, the mark and the variant payload for the popovers.
-    expect(await screen.findByText(/PAX point/)).toBeVisible();
-    expect(paxChip()).toHaveAttribute("aria-pressed", "true");
-    expect(cardMark()).toBeVisible();
-    await waitFor(() => expect(variantEntry("relics", "absol_dominusorb")).toBeDefined());
-
-    await user.click(paxChip());
-
-    // PAX off: back to the dump and the payload is cleared.
-    expect(await screen.findByText(/Official point/)).toBeVisible();
-    expect(cardMark()).toBeNull();
-    await waitFor(() => expect(variantEntry("relics", "absol_dominusorb")).toBeUndefined());
   });
 
   it("keeps the game in the index links", async () => {
@@ -210,7 +224,8 @@ describe("RulesBrowserPage content set", () => {
     renderRules(`/rules/C_relics?from=game&game=${GAME_ID}`);
 
     await waitFor(() =>
-      expect(screen.getByRole("link", { name: /Nekro/ })).toHaveAttribute(
+      // The index link is "Nekro Virus"; the in-topic link is exactly "Nekro".
+      expect(screen.getByRole("link", { name: "Nekro" })).toHaveAttribute(
         "href",
         `/rules/F_nekro?from=game&game=${GAME_ID}`,
       ),

@@ -9,6 +9,8 @@
  *   (etykiety pochodzą z danych indeksu — `group.label`, Req 2.3);
  * - pozycje jako odnośniki nawigacyjne `react-router` (`NavLink`) do `/rules/<slug>`,
  *   z zachowaniem kontekstu powrotu `?from=...`, jeśli obecny w adresie (Req 4.4);
+ * - pieczęć PAX przy temacie, który istnieje tylko w korpusie PAX (`paxOnly`) — temat
+ *   zostaje w swojej grupie, bez osobnej zakładki (T-0195);
  * - oznaczenie dokładnie jednej aktywnej pozycji wg otwartego slug (Req 9.4);
  * - komunikat o braku pasujących wyników (Req 5.5).
  *
@@ -29,6 +31,10 @@ import {
 } from "@/domains/rules/hooks/useRulesSearch";
 import { topicHref } from "@/domains/rules/topicHref";
 import type { TopicGroup } from "@/domains/rules/types";
+import { PaxSeal } from "@/shared/ui/PaxCardMark";
+
+/** Label of the seal on a topic that exists only in the PAX corpus. */
+const PAX_TOPIC_LABEL = "PAX 1.0 rulings";
 
 export type TopicIndexPanelProps = {
   /** Grupy indeksu (Reguły → Frakcje → Komponenty) z `useRulesIndex`. */
@@ -97,6 +103,8 @@ export function TopicIndexPanel({ groups, activeSlug }: TopicIndexPanelProps) {
                           aria-current={active ? "page" : undefined}
                         >
                           {entry.title}
+                          {/* A PAX-only topic keeps its normal group; the seal says its rulings are PAX. */}
+                          {entry.paxOnly ? <PaxSeal label={PAX_TOPIC_LABEL} /> : null}
                         </RouterNavLink>
                       </li>
                     );

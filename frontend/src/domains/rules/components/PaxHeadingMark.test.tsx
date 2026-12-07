@@ -1,6 +1,6 @@
 /**
- * PAX mark on a rules heading (T-0188): a section taken from `docs/rules_pax/` is marked
- * next to its heading, an official topic has no mark at all.
+ * PAX mark on a rules heading (T-0188, T-0195): every heading taken from `docs/rules_pax/`
+ * carries the same gold seal, with or without the variant payload; an official topic has none.
  */
 
 import { render, screen } from "@testing-library/react";
@@ -9,51 +9,36 @@ import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { MarkdownView } from "@/domains/rules/components/MarkdownView";
 import { PaxHeadingMark } from "@/domains/rules/components/PaxHeadingMark";
-import type { PaxHeading } from "@/domains/rules/types";
 
 afterEach(() => setVariantData(null));
 
-const withPaxCard = (category: string, id: string) =>
-  setVariantData({
-    variants: [PAX_CONTENT_SET],
-    badges: {},
-    entries: { [category]: { [id]: { alias: id } } },
-    decks: {},
-  });
-
 const NO_SLUGS = new Set<string>();
 
-const CARD_HEADING: PaxHeading = {
-  heading: "Dominus Orb",
-  category: "relics",
-  id: "absol_dominusorb",
-};
-
 describe("PaxHeadingMark", () => {
-  it("uses the card mark when the heading names a PAX card", () => {
-    withPaxCard("relics", "absol_dominusorb");
-    render(<PaxHeadingMark mark={CARD_HEADING} />);
+  it("renders the gold seal even without variant data", () => {
+    setVariantData(null);
+    render(<PaxHeadingMark />);
 
-    const mark = screen.getByRole("img", { name: "Changed by PAX" });
+    const mark = screen.getByRole("img", { name: "PAX 1.0 ruling" });
+    expect(mark).toBeVisible();
     expect(mark.querySelector("svg [data-part='hex']")).not.toBeNull();
+    // The plain seal: no dashed "text-only" hint — a heading is always ours.
+    expect(mark).not.toHaveAttribute("data-text-only");
   });
 
-  it("marks a section with no card (general ruling) with the PAX icon", () => {
-    render(
-      <PaxHeadingMark
-        mark={{ heading: "Relics (general)", category: null, id: null }}
-      />,
-    );
+  it("keeps the same seal when a variant payload is loaded", () => {
+    setVariantData({
+      variants: [PAX_CONTENT_SET],
+      badges: {},
+      entries: { relics: { absol_dominusorb: { alias: "absol_dominusorb", pax_status: "text-only" } } },
+      decks: {},
+    });
+    render(<PaxHeadingMark />);
 
-    expect(screen.getByRole("img", { name: "PAX 1.0 ruling" })).toBeVisible();
+    expect(
+      screen.getByRole("img", { name: "PAX 1.0 ruling" }),
+    ).not.toHaveAttribute("data-text-only");
     expect(screen.queryByRole("img", { name: /Changed by PAX/ })).toBeNull();
-  });
-
-  it("falls back to the icon when the named card has no PAX variant entry", () => {
-    setVariantData({ variants: [], badges: {}, entries: {}, decks: {} });
-    render(<PaxHeadingMark mark={CARD_HEADING} />);
-
-    expect(screen.getByRole("img", { name: "PAX 1.0 ruling" })).toBeVisible();
   });
 });
 
@@ -61,19 +46,20 @@ describe("MarkdownView PAX headings", () => {
   const MARKDOWN = "## Dominus Orb\n\n- A PAX ruling.\n\n## Neuraloop\n\n- An official ruling.\n";
 
   it("marks only the headings listed as PAX", () => {
-    withPaxCard("relics", "absol_dominusorb");
     render(
       <MarkdownView
         markdown={MARKDOWN}
         knownSlugs={NO_SLUGS}
-        paxHeadings={[CARD_HEADING]}
+        paxHeadings={[
+          { heading: "Dominus Orb", category: "relics", id: "absol_dominusorb" },
+        ]}
       />,
     );
 
     const headings = screen.getAllByRole("heading", { level: 2 });
     expect(headings[0]).toHaveTextContent("Dominus Orb");
     expect(headings[0]).toContainElement(
-      screen.getByRole("img", { name: "Changed by PAX" }),
+      screen.getByRole("img", { name: "PAX 1.0 ruling" }),
     );
     expect(headings[1]).toHaveTextContent("Neuraloop");
     expect(headings[1].querySelector("img, [role='img']")).toBeNull();
@@ -83,6 +69,5 @@ describe("MarkdownView PAX headings", () => {
     render(<MarkdownView markdown={MARKDOWN} knownSlugs={NO_SLUGS} />);
 
     expect(screen.queryByRole("img", { name: "PAX 1.0 ruling" })).toBeNull();
-    expect(screen.queryByRole("img", { name: /Changed by PAX/ })).toBeNull();
   });
 });
