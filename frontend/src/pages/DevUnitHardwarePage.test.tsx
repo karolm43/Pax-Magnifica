@@ -180,17 +180,18 @@ describe("/dev/units death preview (T-0166)", () => {
       // has both sides: dreadnought + war sun slot on the left, Super Dreadnought + flagship slot right.
       expect(rows().map(shipsIn)).toEqual([
         "fighter cruiser dreadnought",
-        "dreadnought warsun",
-        "dreadnought flagship",
+        "dreadnought warsun tyrantslament",
+        "dreadnought flagship tyrantslament",
         "infantry mech",
       ]);
       expect(rows().map(dyingIn)).toEqual([0, 0, 0, 0]);
 
       const [space, heavyLeft, heavyRight, ground] = playDeath();
-      expect([space, heavyLeft, heavyRight, ground].map(dyingIn)).toEqual([3, 2, 2, 2]);
+      // T-0179: a Tyrant's Lament on each heavy side replays the fourth heavy death (T-0180).
+      expect([space, heavyLeft, heavyRight, ground].map(dyingIn)).toEqual([3, 3, 3, 2]);
       // Staggered one unit after another, exactly as `useDyingShips` lays out a lost squadron.
       expect(delaysIn(space)).toEqual([0, DIE_STAGGER_MS, 2 * DIE_STAGGER_MS]);
-      expect(delaysIn(heavyRight)).toEqual([0, DIE_STAGGER_MS]);
+      expect(delaysIn(heavyRight)).toEqual([0, DIE_STAGGER_MS, 2 * DIE_STAGGER_MS]);
       expect(delaysIn(ground)).toEqual([0, DIE_STAGGER_MS]);
       // All dying: the look itself comes from `BattleFleet` + the battle CSS (T-0165, T-0173).
       expect([space, heavyLeft, heavyRight, ground].map((r) => r.getAttribute("data-align"))).toEqual([
@@ -208,11 +209,11 @@ describe("/dev/units death preview (T-0166)", () => {
     vi.useFakeTimers();
     try {
       renderPage("?view=death");
-      expect(playDeath().map(dyingIn)).toEqual([3, 2, 2, 2]);
+      expect(playDeath().map(dyingIn)).toEqual([3, 3, 3, 2]);
 
       fireEvent.click(screen.getByRole("button", { name: /Replay/ }));
       expect(rows().map(dyingIn)).toEqual([0, 0, 0, 0]);
-      expect(playDeath().map(dyingIn)).toEqual([3, 2, 2, 2]);
+      expect(playDeath().map(dyingIn)).toEqual([3, 3, 3, 2]);
     } finally {
       vi.useRealTimers();
     }
@@ -229,5 +230,49 @@ describe("/dev/units death preview (T-0166)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("/dev/units relic plumbing (T-0177)", () => {
+  it("?view=relic: the Tyrant fights on both sides and both relics sit on the map", () => {
+    renderPage("?view=relic");
+    // The battle row: one Tyrant's Lament per side (the BattleFleet probe reports its ships).
+    const fleets = [...document.querySelectorAll("[data-fleet]")];
+    expect(fleets.map((fleet) => fleet.getAttribute("data-ships"))).toEqual([
+      "tyrantslament",
+      "tyrantslament",
+    ]);
+    expect(fleets.map((fleet) => fleet.getAttribute("data-align"))).toEqual(["left", "right"]);
+
+    // The map at rest: the real map layers draw both relics with the owner's colour and ring.
+    const tyrant = document.querySelector<HTMLElement>('[data-relic="tyrantslament"]');
+    const orbital = document.querySelector<HTMLElement>('[data-relic="plenaryorbital"]');
+    expect(tyrant, "Tyrant's Lament on the map").not.toBeNull();
+    expect(orbital, "Plenary Orbital on the map").not.toBeNull();
+    // The owner is `blk` (black, rgb 50 50 50), so the ring does not read as a player's hull.
+    for (const relic of [tyrant!, orbital!]) {
+      expect(relic.style.getPropertyValue("--owner-rgb")).toBe("50 50 50");
+      expect(relic.querySelector("[data-relic-ring]")).not.toBeNull();
+    }
+  });
+
+  it("?view=relic (T-0178): a dark-colour line-up and the crowded maps show the relic look", () => {
+    renderPage("?view=relic");
+    // Line-up: seven ordinary dreadnoughts of dark player colours, then four relics.
+    const lineup = document.querySelector<HTMLElement>("[data-relic-lineup]")!;
+    expect(lineup).not.toBeNull();
+    expect(lineup.querySelectorAll('[role="img"]')).toHaveLength(11);
+    expect(lineup.querySelectorAll("[data-relic-aura]")).toHaveLength(4);
+    // The plain dreadnoughts carry none of the relic look.
+    const plain = [...lineup.querySelectorAll<HTMLElement>('[role="img"]')].slice(0, 7);
+    for (const img of plain) expect(img.closest("[data-relic]")).toBeNull();
+    // Three map panels: at rest, crowded 100 % and crowded 55 % - every map relic has its aura.
+    const figures = screen.getAllByRole("figure");
+    expect(figures.filter((f) => /Crowded/.test(f.textContent ?? ""))).toHaveLength(2);
+    const mapTyrants = figures
+      .filter((f) => !f.hasAttribute("data-relic-lineup"))
+      .flatMap((f) => [...f.querySelectorAll('[data-relic="tyrantslament"]')]);
+    expect(mapTyrants).toHaveLength(3);
+    for (const t of mapTyrants) expect(t.querySelector("[data-relic-aura]")).not.toBeNull();
   });
 });

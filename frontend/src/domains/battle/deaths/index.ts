@@ -2,18 +2,20 @@ import { playBattleSound } from "../battleSound";
 import { dreadnoughtDeath } from "./DreadnoughtDeath";
 import { flagshipDeath } from "./FlagshipDeath";
 import { heavyDeathClassOf, type HeavyDeathClass, type HeavyDeathRecipe } from "./heavyDeath";
+import { tyrantDeath } from "./TyrantDeath";
 import { warSunDeath } from "./WarSunDeath";
 
 export { heavyDeathClassOf, type HeavyDeathClass, type HeavyDeathRecipe } from "./heavyDeath";
 
 /**
  * Heavy-death registry (T-0173): one entry per class, each from its own file. `null` = not built
- * yet, the class keeps the shared death (T-0174 war sun, T-0175 flagship).
+ * yet, the class keeps the shared death (T-0180 the PAX relic Tyrant's Lament).
  */
 export const HEAVY_DEATHS: Readonly<Record<HeavyDeathClass, HeavyDeathRecipe | null>> = {
   dreadnought: dreadnoughtDeath,
   warsun: warSunDeath,
   flagship: flagshipDeath,
+  tyrant: tyrantDeath,
 };
 
 /** The heavy-death recipe this unit dies with, or `null` for the shared flash-and-gone. */

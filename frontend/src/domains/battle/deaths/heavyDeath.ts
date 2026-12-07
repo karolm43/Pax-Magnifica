@@ -19,13 +19,20 @@ import type { SoundName } from "../battleSound";
  * Tone (docs/ANIMATIONS.md): physical fire and light - no sparkle, no bounce, no rainbow.
  */
 
-export type HeavyDeathClass = "dreadnought" | "warsun" | "flagship";
+export type HeavyDeathClass =
+  | "dreadnought"
+  | "warsun"
+  | "flagship"
+  /** PAX relic Tyrant's Lament (T-0177): the fourth heavy death (T-0180 draws it). */
+  | "tyrant";
 
 /** The heavy-death class of a unit (any look of it: the Super Dreadnought is a dreadnought). */
 export function heavyDeathClassOf(asyncId: string): HeavyDeathClass | null {
   if (asyncId === "dn") return "dreadnought";
   if (asyncId === "ws") return "warsun";
   if (asyncId === "fs") return "flagship";
+  // The Tyrant's Lament (PAX relic) is a heavy hull with its own death, never a flagship (card text).
+  if (asyncId === "tyrantslament") return "tyrant";
   return null;
 }
 

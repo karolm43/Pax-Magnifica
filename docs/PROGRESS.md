@@ -853,3 +853,27 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: `tsc` and `eslint` each show one error, `tyrantFx` unused in `BattleVolley.tsx` - another worker's file,
   untouched here; `vitest` over game-shell, shared/ui, map, battle, pages, styles 1124 of 1124 tests green; stills
   in `frontend/test-results/T-0135/`, 0 console errors. `npm run build` skipped. Next: T-0136.
+
+## 2026-12-07, ninth block: Tyrant's Lament and Plenary Orbital stand out (T-0177..T-0180, accepted)
+
+- Look: both relics (`RELIC_UNITS`) wear no player's paint. The shared sprite goes obsidian with a hairline and a
+  3 px relic-light rim, a gold aura breathes behind the hull, and the owner is a band of the owner colour between
+  a relic-light and an obsidian hairline - so `blk` reads as a lit edge, not as a player. Crimson was the first
+  plan and lost: it sits next to `bld`, `nm`, `mgm` and `rby`. The hull filter is 0,2,0, so the battle's hit,
+  sustain and death filters (0,4,0) still win.
+- Tyrant's Lament: size 134 (dn 108, war sun 136), rank 5, hull 0.6. It does not fly in - a slit of cold light
+  opens astern, the hull pours out bow first, the slit closes, the obsidian look and the aura come on last. Its
+  three dice leave as one rippled broadside of heavy black slugs, each out of a hairline warp slit on the hull, and
+  a hit closes in on itself instead of flashing out. Fourth heavy death and the only one that moves: ring and aura
+  cut, a slit opens ahead of the bow, the hull folds into it, the space is empty. No fire anywhere.
+- Files: `unitSprites.ts`, `Unit.tsx`, `overlays/RelicLook.module.css`, `overlays/RelicOwnerRing.*`,
+  `domains/battle/TyrantLament.module.css`, `BattleFleet.tsx`, `BattleVolley.tsx`, `formationLayout.ts`,
+  `deaths/TyrantDeath.*`, `BattleOverlay.module.css` (pips), `pages/DevUnitHardwarePage.tsx` (`?view=relic`, a
+  Tyrant pair in `HeavyDeathRow`). Tests: new `relicUnits`, `relicLook`, `tyrantArrival` (16), `tyrantDeath`,
+  `tyrantRelic`; the dev page test extended.
+- QA as each ticket ran it: `tsc` and `eslint` clean; `vitest` 623 over battle/pages/shared/ui/styles (T-0179) and
+  458 over battle/pages (T-0180); frames in `frontend/test-results/T-0177..T-0180/`. `npm run build` skipped (no
+  asset or Vite change); backend untouched.
+- Open: on a bright planet the Orbital's halo is faint (lever: the aura alpha in `RelicLook.module.css`); rank 5
+  shares the back line, so in a real fleet the arrival lands around 5 s; the broadside regroups the Tyrant's bolt
+  times by a few hundred ms and its flinch and sounds move with them; `flinch` brightens the gold aura ring.

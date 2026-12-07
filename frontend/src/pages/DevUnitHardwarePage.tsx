@@ -52,6 +52,10 @@
  *                                          and a ground row (infantry, mech) stand alive for ~1 s, then die
  *                                          in the battle window's flash; Replay plays it again
  *   ?view=death&unit=pws                   war sun death (T-0174): Prototype War Sun I left, II right
+ *   ?view=relic[&entry=1]                  PAX relic plumbing (T-0177): the Tyrant's Lament on both sides
+ *                                          of a battle (salvo or entrance) and the map at rest with the
+ *                                          Tyrant in space and the Plenary Orbital on a planet; the owner
+ *                                          is black (`blk`), to prove the relics do not read as a player
  *
  * `data-frozen` on the page root tells a screenshot script the frame is ready. The "Replay" chip
  * remounts the preview with fresh arrival keys, so the entrance and the salvo play again.
@@ -159,13 +163,110 @@ function hardwareDocument(version: 1 | 2): PlayerDataResponse {
   } as PlayerDataResponse;
 }
 
-function boardOf(version: 1 | 2) {
-  const document = hardwareDocument(version);
+/** PAX relic preview (T-0177): one owner in `blk` (black), the other in orange. */
+const RELIC_OWNER_COLOR = "black";
+const RELIC_RIVAL_COLOR = "orange";
+
+/**
+ * The `/dev/fx` excerpt of `?view=relic` (T-0177): the Tyrant's Lament stands in the middle system's
+ * space and the Plenary Orbital sits on its first planet, both of the black player. The relic sprites
+ * are shared (no owner in the art), so the owner ring is the only thing that says whose they are.
+ */
+function relicDocument(crowd = false): PlayerDataResponse {
+  const doc = hardwareDocument(1);
+  const stage = doc.tileUnitData[SPOT.stage];
+  const [planet] = Object.keys(stage.planets);
+  const unit = (entityId: string, count = 1) => ({ entityId, entityType: "unit", count });
+  // T-0178 crowd: the black owner's ordinary ships share the space with the Tyrant, and a
+  // bloodred rival sits next to them - the relic must still be picked out and its owner named.
+  const space = crowd
+    ? {
+        l1z1x: [unit("tyrantslament"), unit("dn", 2), unit("cv"), unit("ff", 3)],
+        sol: [unit("dn", 2), unit("ca")],
+      }
+    : { l1z1x: [unit("tyrantslament")] };
+  const onPlanet = crowd ? [unit("plenaryorbital"), unit("gf", 2), unit("pd")] : [unit("plenaryorbital")];
+  return {
+    ...doc,
+    playerData: doc.playerData.map((p) =>
+      p.faction === "l1z1x"
+        ? {
+            ...p,
+            color: RELIC_OWNER_COLOR,
+            unitsOwned: ["tyrantslament", "plenaryorbital", "dreadnought", "carrier", "fighter", "infantry", "pds"],
+          }
+        : { ...p, color: crowd ? RELIC_CROWD_RIVAL_COLOR : RELIC_RIVAL_COLOR },
+    ),
+    tileUnitData: {
+      ...doc.tileUnitData,
+      [SPOT.stage]: {
+        ...stage,
+        space,
+        planets: planet
+          ? {
+              ...stage.planets,
+              [planet]: {
+                ...stage.planets[planet],
+                controlledBy: "l1z1x",
+                entities: { l1z1x: onPlanet },
+              },
+            }
+          : stage.planets,
+      },
+    },
+  } as PlayerDataResponse;
+}
+
+/** T-0178: the crowded map's rival is dark red, the closest player colour to the relic's ember. */
+const RELIC_CROWD_RIVAL_COLOR = "bloodred";
+
+/**
+ * T-0178 line-up: ordinary dreadnoughts of the dark player colours (`entities/data/colors.ts`) next
+ * to both relics - owner black, and a Tyrant of a bloodred and a white owner. The relics must not
+ * read as any of them; the band of the ring names the owner.
+ */
+const RELIC_LINEUP: { unitType: string; color: string; label: string }[] = [
+  { unitType: "dn", color: "blk", label: "black" },
+  { unitType: "dn", color: "nm", label: "nightmare" },
+  { unitType: "dn", color: "ero", label: "riftset" },
+  { unitType: "dn", color: "bld", label: "bloodred" },
+  { unitType: "dn", color: "chk", label: "chocolate" },
+  { unitType: "dn", color: "nvy", label: "navy" },
+  { unitType: "dn", color: "gld", label: "gold" },
+  { unitType: "tyrantslament", color: "blk", label: "Tyrant, black" },
+  { unitType: "plenaryorbital", color: "blk", label: "Orbital, black" },
+  { unitType: "tyrantslament", color: "bld", label: "Tyrant, bloodred" },
+  { unitType: "tyrantslament", color: "lgy", label: "Tyrant, white" },
+];
+
+function RelicLineup() {
+  return (
+    <figure style={{ margin: 0, padding: "0 16px" }} data-relic-lineup="">
+      <figcaption style={caption}>
+        Line-up on map space: dark player dreadnoughts, then the relics (owner in the caption)
+      </figcaption>
+      <div style={{ display: "flex", gap: 18, alignItems: "flex-end", padding: 16, background: "#0a1430" }}>
+        {RELIC_LINEUP.map(({ unitType, color, label }) => (
+          <div key={`${unitType}-${color}`} style={{ display: "grid", justifyItems: "center", gap: 8 }}>
+            <Unit unitType={unitType} colorAlias={color} />
+            <span style={{ ...caption, fontSize: 11 }}>{label}</span>
+          </div>
+        ))}
+      </div>
+    </figure>
+  );
+}
+
+function boardFromDocument(document: PlayerDataResponse) {
   const client = new QueryClient({
     defaultOptions: { queries: { enabled: false, staleTime: Infinity, gcTime: Infinity } },
   });
   client.setQueryData(["playerData", DEFAULT_GAME_ID], document);
   return { board: fxBoard(document), client };
+}
+
+function boardOf(version: 1 | 2) {
+  return boardFromDocument(hardwareDocument(version));
 }
 
 const PANEL = { width: 780, height: 900 };
@@ -182,8 +283,25 @@ function FlyingDreadnought({ faction, color, x, y }: { faction: string; color: s
   );
 }
 
-function MapPanel({ version, zoom, flight = false }: { version: 1 | 2; zoom: number; flight?: boolean }) {
-  const { board, client } = useMemo(() => boardOf(version), [version]);
+function MapPanel({
+  version,
+  zoom,
+  flight = false,
+  document,
+  captionText,
+}: {
+  version: 1 | 2;
+  zoom: number;
+  flight?: boolean;
+  /** Board document to draw instead of the unit preview's `hardwareDocument` (T-0177). */
+  document?: PlayerDataResponse;
+  /** The figure's caption; the unit preview's own text when absent. */
+  captionText?: string;
+}) {
+  const { board, client } = useMemo(
+    () => boardFromDocument(document ?? hardwareDocument(version)),
+    [version, document],
+  );
   const tiles = Object.values(board.tiles);
   const stage = tiles.find((t) => t.position === SPOT.stage)!;
   // Centre the middle system; zoom is the map scale (1 = 100 %).
@@ -195,8 +313,12 @@ function MapPanel({ version, zoom, flight = false }: { version: 1 | 2; zoom: num
       <GameDataContext.Provider value={board}>
         <figure style={{ margin: 0 }}>
           <figcaption style={caption}>
-            Super Dreadnought {version === 1 ? "I" : "II"} (L1Z1X, red) next to a Sol dreadnought (blue) -
-            map {Math.round(zoom * 100)} %{flight ? ", flight replay" : ""}
+            {captionText ?? (
+              <>
+                Super Dreadnought {version === 1 ? "I" : "II"} (L1Z1X, red) next to a Sol dreadnought
+                (blue) - map {Math.round(zoom * 100)} %{flight ? ", flight replay" : ""}
+              </>
+            )}
           </figcaption>
           <div style={{ ...PANEL, position: "relative", overflow: "hidden", background: "#05070c" }}>
             <div style={{ position: "absolute", left: 0, top: 0, width: 2000, height: 2000, transformOrigin: "0 0", transform }}>
@@ -1317,16 +1439,19 @@ function DeathRow({
 /**
  * Heavy deaths (T-0173), both sides: a plain Dreadnought I and a war sun on the left (Letnev), a
  * Super Dreadnought II and a flagship on the right (L1Z1X). The dreadnoughts die in hull blasts and
- * the reactor; the war sun (T-0174) and the flagship (T-0175) die with their own heavy deaths.
+ * the reactor; the war sun (T-0174) and the flagship (T-0175) die with their own heavy deaths. A
+ * Tyrant's Lament on each side (T-0179) replays the fourth heavy death, the fold into warp (T-0180).
  */
 function HeavyDeathRow({ height }: { height: string }) {
   const left = devSide("letnev", [
     unitRow("dreadnought", "dn", "Dreadnought I", 1, 5),
     unitRow("warsun", "ws", "War Sun", 1, 3),
+    unitRow("tyrantslament", "tyrantslament", "Tyrant's Lament", 1, 5),
   ]);
   const right = devSide("l1z1x", [
     unitRow("dreadnought", "dn", "Super Dreadnought II", 1, 4),
     unitRow("flagship", "fs", "Flagship", 1, 5),
+    unitRow("tyrantslament", "tyrantslament", "Tyrant's Lament", 1, 5),
   ]);
   const leftViews = useDeathPreview(left.views);
   const rightViews = useDeathPreview(right.views);
@@ -1335,8 +1460,8 @@ function HeavyDeathRow({ height }: { height: string }) {
   useEffect(() => setBattleMuted(true), []);
   const data = {
     playerData: [
-      { faction: "letnev", color: "purple", unitsOwned: ["dreadnought", "warsun"] },
-      { faction: "l1z1x", color: "blue", unitsOwned: ["l1z1x_dreadnought2"] },
+      { faction: "letnev", color: "purple", unitsOwned: ["dreadnought", "warsun", "tyrantslament"] },
+      { faction: "l1z1x", color: "blue", unitsOwned: ["l1z1x_dreadnought2", "tyrantslament"] },
     ],
   } as unknown as GameDataValue;
   return (
@@ -1361,7 +1486,7 @@ function HeavyDeathRow({ height }: { height: string }) {
               entryKey={leftKey}
             />
             <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
-              Dreadnought I + war sun | Super Dreadnought II + flagship
+              Dreadnought I + war sun + Tyrant | Super Dreadnought II + flagship + Tyrant
             </div>
             <BattleFleet
               {...devFleetProps(false, "space")}
@@ -1437,6 +1562,93 @@ function WarSunDeathRow({ height }: { height: string }) {
         </div>
       </div>
     </GameDataContext.Provider>
+  );
+}
+
+/**
+ * PAX relic (T-0177, T-0179): the Tyrant's Lament fights on BOTH sides of the battle window (left
+ * black `blk`, right orange). `entry` plays its drop out of warp; otherwise each fires its three
+ * combat dice (Combat 5 x3), which the volley turns into one rippled broadside.
+ */
+function RelicBattle({ entry, height }: { entry: boolean; height: string }) {
+  const rows = [unitRow("tyrantslament", "tyrantslament", "Tyrant's Lament", 1, 5)];
+  const left = devSide("l1z1x", rows);
+  const right = devSide("sol", rows);
+  const leftKey = useEntryKey("dev-relic-left");
+  const rightKey = useEntryKey("dev-relic-right");
+  const dice = (key: string, from: "left" | "right", offsetMs: number): Bolt[] =>
+    [0, 1, 2].map((shot) => ({
+      id: `${key}-${shot}`,
+      from,
+      hit: shot !== 1,
+      baseType: "tyrantslament",
+      shot,
+      delayMs: offsetMs + shot * 160,
+    }));
+  const bolts = [...dice("dev-relic-l", "left", 0), ...dice("dev-relic-r", "right", 900)];
+  const volley: Volley = { id: 1, phase: "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setBattleMuted(true);
+    setReady(true);
+  }, []);
+  const data = {
+    playerData: [
+      { faction: "l1z1x", color: RELIC_OWNER_COLOR, unitsOwned: ["tyrantslament"] },
+      { faction: "sol", color: RELIC_RIVAL_COLOR, unitsOwned: ["tyrantslament"] },
+    ],
+  } as unknown as GameDataValue;
+  const props = devFleetProps(entry, "space");
+  return (
+    <GameDataContext.Provider value={data}>
+      <div style={{ position: "relative", height, overflow: "hidden", transform: "translateZ(0)" }}>
+        <div className={battleStyles.overlay} data-kind="space" style={{ "--left-rgb": rgbOf(RELIC_OWNER_COLOR), "--right-rgb": rgbOf(RELIC_RIVAL_COLOR), animation: "none" } as CSSProperties}>
+          <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
+          <div className={battleStyles.stars} />
+          <div className={battleStyles.field} ref={fieldRef}>
+            <BattleFleet {...props} side={left.side} views={left.views} align="left" name="l1z1x" colorAlias={getColorAlias(RELIC_OWNER_COLOR)} entryKey={leftKey} />
+            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+              Tyrant's Lament (owner black) {entry ? "entrance" : "salvo"}
+            </div>
+            <BattleFleet {...props} side={right.side} views={right.views} align="right" name="sol" colorAlias={getColorAlias(RELIC_RIVAL_COLOR)} entryKey={rightKey} />
+            {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
+          </div>
+        </div>
+      </div>
+    </GameDataContext.Provider>
+  );
+}
+
+/** PAX relic plumbing (T-0177): the battle row above, the map at rest below (ring in `blk`). */
+function RelicView({ entry, height }: { entry: boolean; height: string }) {
+  const document = useMemo(() => relicDocument(), []);
+  const crowd = useMemo(() => relicDocument(true), []);
+  return (
+    <>
+      <RelicBattle entry={entry} height={height} />
+      <RelicLineup />
+      <div style={{ display: "flex", gap: 16, padding: 16, flexWrap: "wrap" }}>
+        <MapPanel
+          version={1}
+          zoom={1}
+          document={document}
+          captionText="Map at rest: the Tyrant's Lament in space and the Plenary Orbital on a planet - owner black (blk), so the ring is the owner's colour"
+        />
+        <MapPanel
+          version={1}
+          zoom={1}
+          document={crowd}
+          captionText="Crowded (T-0178): the Tyrant among the black owner's own ships and a bloodred rival; the Orbital with infantry and a PDS - map 100 %"
+        />
+        <MapPanel
+          version={1}
+          zoom={0.55}
+          document={crowd}
+          captionText="Crowded, map 55 %"
+        />
+      </div>
+    </>
   );
 }
 
@@ -1556,6 +1768,7 @@ export const UNIT_VIEWS: UnitView[] = [
   }),
   unitView("cfflight", "Map flight: Advanced Carrier and crystal fighters"),
   unitView("cfrest", "Map at rest: carrier and fighter"),
+  unitView("relic", "PAX relics: Tyrant's Lament, Plenary Orbital", { entry: true }),
   unitView("death", "Unit death: flash and gone"),
 ];
 
@@ -1686,6 +1899,7 @@ export function UnitPreview({
       )}
       {view === "cfflight" && <CarrierFighterFlight />}
       {view === "cfrest" && <CarrierFighterRest />}
+      {view === "relic" && <RelicView entry={entry} height={height} />}
       {view === "death" && (unitParam === "pws" ? <WarSunDeathRow height={stackHeight ?? height} /> : <DeathView height={stackHeight} />)}
     </>
   );

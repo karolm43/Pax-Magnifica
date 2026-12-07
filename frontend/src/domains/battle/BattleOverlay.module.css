@@ -2107,6 +2107,9 @@
   box-shadow: 0 0 10px 2px rgb(var(--rgb) / 0.6);
 }
 
+/* PAX relic Tyrant's Lament: the `tyrant` round draws its own elements (T-0179,
+   `TyrantLament.module.css`), never `.beamCore` / `.beamLaser`. */
+
 /* AFB (Anti-Fighter Barrage): seria drobnych, szybkich pocisków przeciwlotniczych w barwie
    ostrzegawczej (bursztyn) — wyraźnie inne niż laser/plazma głównej walki. */
 .beam[data-kind="flak"] .beamLaser {
@@ -3610,6 +3613,18 @@
 .ship[data-dying] .unitTag,
 .ship[data-dying] .markBadge {
   animation: unitFlashOut 0.2s ease-out calc(var(--death-hull-at, 1.1s) + var(--die-delay, 0ms)) both;
+}
+
+/* Tyrant's Lament (T-0179, follow-up of T-0180): its hit points go dark at the hit (1.1 s), with no
+   warm flare - its death is cold light only, and the hull leaves later (2.2 s). */
+.ship[data-dying][data-relic="tyrantslament"] .pips {
+  animation: tyrantPipsOut 0.3s ease-in calc(1.1s + var(--die-delay, 0ms)) both;
+}
+
+@keyframes tyrantPipsOut {
+  to {
+    opacity: 0;
+  }
 }
 
 /* Atmosfera: dryfujący dym/pył i błyski odległej artylerii na horyzoncie. */
@@ -7622,7 +7637,8 @@
   .overlay[data-kind] .formation .ship[data-dying][data-side][data-base] .hull,
   .ship[data-dying] .pips,
   .ship[data-dying] .unitTag,
-  .ship[data-dying] .markBadge {
+  .ship[data-dying] .markBadge,
+  .ship[data-dying][data-relic="tyrantslament"] .pips {
     animation: none;
     visibility: hidden;
   }

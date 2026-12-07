@@ -1,4 +1,6 @@
 import { LawInPlay } from "@/entities/data/types";
+import type { CSSProperties } from "react";
+import { resolvePrimaryRgb } from "@/entities/lookup/colors";
 import {
   isFighterOrInfantry,
   computeDefaultAlt,
@@ -13,8 +15,10 @@ import { LawOverlay } from "./Unit/overlays/LawOverlay";
 import { DamageMarker } from "./Unit/overlays/DamageMarker";
 import { DimensionalTearToken } from "./Unit/overlays/DimensionalTearToken";
 import { SpecialUnitsOverlay } from "./Unit/overlays/SpecialUnitsOverlay";
+import { RelicAura, RelicOwnerRing } from "./Unit/overlays/RelicOwnerRing";
+import relicLook from "./Unit/overlays/RelicLook.module.css";
 import { assetUrl } from "@/shared/assets/resolveAsset";
-import { getUnitSprite } from "./Unit/unitSprites";
+import { getUnitSprite, isRelicUnit } from "./Unit/unitSprites";
 
 type UnitProps = {
   unitType: string;
@@ -74,8 +78,23 @@ export function Unit({
 
   const isPositioned = x !== undefined && y !== undefined;
 
+  // PAX relic units (T-0177): one neutral sprite, but they belong to a player. The root carries the
+  // unit id and the owner colour; T-0178 adds the relic look: obsidian hull (`relicLook.relic`),
+  // the relic aura behind it and the owner ring the hull sits on.
+  const relic = isRelicUnit(unitType);
+  const ownerRgb = relic ? resolvePrimaryRgb(colorAlias) : undefined;
+  const ownerStyle = relic
+    ? ({
+        "--owner-rgb": ownerRgb
+          ? `${ownerRgb.red} ${ownerRgb.green} ${ownerRgb.blue}`
+          : "200 200 200",
+      } as CSSProperties)
+    : undefined;
+
   return (
     <div
+      data-relic={relic ? unitType : undefined}
+      className={relic ? relicLook.relic : undefined}
       style={{
         ...(isPositioned
           ? {
@@ -88,10 +107,13 @@ export function Unit({
           : {
               position: "relative",
             }),
+        ...ownerStyle,
       }}
     >
       {showDimensionalTear && <DimensionalTearToken />}
       <DecalImage path={bgDecalPath} />
+      {relic && <RelicAura />}
+      {relic && <RelicOwnerRing />}
       {sprite ? (
         <SpriteUnitImage
           sprite={sprite}

@@ -68,7 +68,7 @@ describe("heavy-death scaffold (T-0173)", () => {
     expect(heavyDeathClassOf("ws")).toBe("warsun");
     expect(heavyDeathClassOf("fs")).toBe("flagship");
     for (const small of ["ff", "dd", "ca", "cv", "gf", "mf"]) expect(heavyDeathClassOf(small)).toBeNull();
-    expect(Object.keys(HEAVY_DEATHS).sort()).toEqual(["dreadnought", "flagship", "warsun"]);
+    expect(Object.keys(HEAVY_DEATHS).sort()).toEqual(["dreadnought", "flagship", "tyrant", "warsun"]);
     expect(heavyDeathOf("dn")).toEqual({ kind: "dreadnought", recipe: dreadnoughtDeath });
     // The war sun has its own recipe since T-0174 (`WarSunDeath.test.tsx`).
     expect(heavyDeathOf("ws")?.kind).toBe("warsun");

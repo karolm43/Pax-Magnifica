@@ -12,9 +12,14 @@ import { measureField } from "./volleyField";
 
 import { playBattleSound, type SoundName } from "./battleSound";
 import styles from "./BattleOverlay.module.css";
+import tyrantFx from "./TyrantLament.module.css";
 
-/* Okręty z ciężkim uzbrojeniem (war sun, flagowiec, dreadnought): grubsze wiązki i dźwięk. */
-const HEAVY_BASES = new Set(["ws", "fs", "dn"]);
+/* Okręty z ciężkim uzbrojeniem (war sun, flagowiec, dreadnought): grubsze wiązki i dźwięk.
+   PAX relic Tyrant's Lament (T-0179): its hits land as heavy ones (flinch, impact sound). */
+const HEAVY_BASES = new Set(["ws", "fs", "dn", "tyrantslament"]);
+
+/** The PAX relic whose every die is the `tyrant` round (T-0177/T-0179). */
+const TYRANT = "tyrantslament";
 
 type ShotKind =
   | "laser"
@@ -23,7 +28,9 @@ type ShotKind =
   | "sun"
   | "tracer"
   | "shell"
-  | "missile";
+  | "missile"
+  /** PAX relic Tyrant's Lament (T-0179): a dark slug in a rippled broadside (`TyrantLament.module.css`). */
+  | "tyrant";
 
 /** Lot rakiety (ms) — wolniejsza od wiązek, łukiem, ze smugą dymu (`missileFly` w CSS). */
 const MISSILE_MS = 1300;
@@ -126,6 +133,14 @@ function flinch(el: Element, away: number, delayMs: number, heavy: boolean) {
  */
 export function sdnOf(el: Element | null | undefined): string | undefined {
   return el?.getAttribute("data-sdn") ?? undefined;
+}
+
+/**
+ * Relic unit id of a shooter (`data-relic` from `BattleFleet`, T-0177), or undefined for every
+ * other ship. Its only user today is the Tyrant's Lament shot kind.
+ */
+export function relicOf(el: Element | null | undefined): string | undefined {
+  return el?.getAttribute("data-relic") ?? undefined;
 }
 
 /**
@@ -525,6 +540,79 @@ export function originOf(
   return { ...onHull(hull, raw, hull.w, hull.h), relay: true };
 }
 
+/** Gap between the rounds of one Tyrant's Lament broadside (ms). */
+export const TYRANT_RIPPLE_MS = 120;
+/** How far apart its gun points sit across the line of fire (share of the shooter's box height). */
+export const TYRANT_GUN_SPREAD = 0.24;
+
+/** How long the Tyrant's muzzle slit opens before its round leaves (ms). */
+export const TYRANT_SLIT_LEAD_MS = 120;
+
+/** A space round of the Tyrant's Lament (`shotKind` "tyrant"): drawn by `TyrantLament.module.css`. */
+function isTyrantShot(s: { relic?: string; ground?: string; orbital?: boolean }): boolean {
+  return s.relic === TYRANT && !s.ground && !s.orbital;
+}
+
+/** The fields of a shot that `tyrantBroadside` reads and rewrites. */
+type BroadsideShot = {
+  relic?: string;
+  ground?: string;
+  target: "left" | "right";
+  delayMs: number;
+  x1: number;
+  y1: number;
+  tx: number;
+  ty: number;
+  len: number;
+  angle: number;
+  /** The shooter's centre and box when it fires (for `onHull`). */
+  gun?: { x: number; y: number; w: number; h: number };
+};
+
+/**
+ * Tyrant's Lament broadside (T-0179; user 2026-12-07: "shots a bit more epic"; card: Combat 5 (x3),
+ * flavour "Wherever it appears, death rains"). Its dice leave in threes as ONE rippled broadside:
+ * the rounds of each group of three (in firing order, per firing side) leave together,
+ * `TYRANT_RIPPLE_MS` apart, from three gun points spread across the line of fire and kept on its
+ * hull (`onHull`, T-0169). Every other shot is returned unchanged; so is the list without a Tyrant.
+ */
+export function tyrantBroadside<T extends BroadsideShot>(list: T[]): T[] {
+  const bySide = new Map<string, T[]>();
+  for (const s of list) {
+    if (s.relic !== TYRANT || s.ground) continue;
+    bySide.set(s.target, [...(bySide.get(s.target) ?? []), s]);
+  }
+  if (bySide.size === 0) return list;
+  const moved = new Map<T, T>();
+  for (const shots of bySide.values()) {
+    const ordered = [...shots].sort((a, b) => a.delayMs - b.delayMs);
+    for (let i = 0; i < ordered.length; i += 3) {
+      const group = ordered.slice(i, i + 3);
+      const start = group[0].delayMs;
+      group.forEach((s, k) => {
+        const off = k - (group.length - 1) / 2;
+        const dx = s.tx - s.x1;
+        const dy = s.ty - s.y1;
+        const d = Math.hypot(dx, dy) || 1;
+        const spread = (s.gun?.h ?? 0) * TYRANT_GUN_SPREAD * off;
+        const raw = { x: s.x1 + (-dy / d) * spread, y: s.y1 + (dx / d) * spread };
+        const p = s.gun ? onHull(s.gun, raw, s.gun.w, s.gun.h) : raw;
+        const ndx = s.tx - p.x;
+        const ndy = s.ty - p.y;
+        moved.set(s, {
+          ...s,
+          x1: p.x,
+          y1: p.y,
+          len: Math.hypot(ndx, ndy),
+          angle: (Math.atan2(ndy, ndx) * 180) / Math.PI,
+          delayMs: start + k * TYRANT_RIPPLE_MS,
+        });
+      });
+    }
+  }
+  return list.map((s) => moved.get(s) ?? s);
+}
+
 /** The look's own origin, before `onHull`. */
 function lookOrigin(
   from: { x: number; y: number },
@@ -584,7 +672,12 @@ export function unitShotSound(s: {
   cv?: string;
   hcf?: string;
   relay?: boolean;
+  /** PAX relic id of the shooter (`data-relic`). */
+  relic?: string;
 }): { name: SoundName; gain: number; rate?: number } | null {
+  // Tyrant's Lament (T-0179): a slowed, deep plasma report - three of them in a ripple read as one
+  // heavy broadside; no fanfare of its own (the relic "has never responded to a hail").
+  if (s.relic === TYRANT) return { name: "plasma", gain: 0.85, rate: 0.7 };
   if (s.hcf) return { name: "laser", gain: 0.45, rate: 1.3 };
   if (s.cv === "2" && s.relay) return { name: "dropPod", gain: 0.4 };
   return null;
@@ -605,11 +698,15 @@ export function shotKind(
     exo?: string;
     cv?: string;
     hcf?: string;
+    /** PAX relic unit id of the shooter (`data-relic`); `tyrantslament` gets its own shot. */
+    relic?: string;
   },
   n: number,
 ): ShotKind {
   if (s.orbital) return "plasma"; // bombardowanie z orbity: zawsze lanca plazmy
   if (s.ground) return s.ground;
+  // PAX relic Tyrant's Lament (T-0177/T-0179): every die it rolls - combat and AFB - is its own round.
+  if (s.relic === TYRANT) return "tyrant";
   if (s.afb) return "flak";
   if (s.sun) return "sun"; // war sun: słoneczny ogień
   if (s.missile) return "missile";
@@ -680,6 +777,10 @@ type Shot = {
   cv?: string;
   /** U1 Hybrid Crystal Fighter level of the shooter ("1", "2"; T-0146). */
   hcf?: string;
+  /** PAX relic unit id of the shooter (`data-relic`; T-0177): the Tyrant's Lament shot. */
+  relic?: string;
+  /** Tyrant's Lament only (T-0179): its centre and box when it fires, for the broadside guns. */
+  gun?: { x: number; y: number; w: number; h: number };
   /** Walka naziemna: kula smugowa albo pocisk artylerii (łukiem). */
   ground?: "tracer" | "shell";
   /** Znak łuku pocisku artylerii (−1, gdy tor biegnie w lewo). */
@@ -765,7 +866,9 @@ export function VolleyLayer({
     };
     const ships = (side: string) => m.bySide.get(side) ?? [];
     const shipsOf = (side: string, base: string) => m.byBase.get(`${side}|${base}`) ?? [];
-    const list = volley.bolts.flatMap((bolt): Shot[] => {
+    // Tyrant's Lament rounds regroup into broadsides of three (T-0179) before sounds and flinches
+    // are timed, so everything below follows the regrouped times.
+    const list = tyrantBroadside(volley.bolts.flatMap((bolt): Shot[] => {
       const enemy = bolt.from === "left" ? "right" : "left";
       const own = shipsOf(bolt.from, bolt.baseType);
       const pool = own.length ? own : ships(bolt.from);
@@ -787,6 +890,7 @@ export function VolleyLayer({
         const proto = protoOf(shooterEl);
         const cv = cvOf(shooterEl);
         const hcf = hcfOf(shooterEl);
+        const relic = relicOf(shooterEl);
         const arms = armsOf(base, bolt, sdn ?? ca ?? exo ?? cv);
         if (arms.ground && !inf?.startsWith("legion") && !pd) {
           recoil(shooterEl, arms.ground, bolt.from === "left" ? -1 : 1, plan.delayMs);
@@ -833,6 +937,8 @@ export function VolleyLayer({
             exo,
             cv,
             hcf,
+            relic,
+            gun: relic === TYRANT ? hull : undefined,
             cx: (from.x + plan.to.x) / 2 + (-dy / len) * bow,
             cy: (from.y + plan.to.y) / 2 + (dx / len) * bow,
           },
@@ -914,6 +1020,7 @@ export function VolleyLayer({
       const proto = protoOf(shooter);
       const cv = cvOf(shooter);
       const hcf = hcfOf(shooter);
+      const relic = relicOf(shooter);
       const from = originOf(
         edge,
         { x: tx, y: ty },
@@ -971,17 +1078,20 @@ export function VolleyLayer({
           exo,
           cv,
           hcf,
+          relic,
+          gun: relic === TYRANT && sr ? { ...center0, w: sr.w, h: sr.h } : undefined,
           missile,
           cx: (from.x + tx) / 2 + (-dy / len0) * bow,
           cy: (from.y + ty) / 2 + (dx / len0) * bow,
         },
       ];
-    });
+    }));
     // Rozbłysk w środku formacji każdej strony, która została trafiona (siła ~ liczba trafień).
     const blasts = (["left", "right"] as const).flatMap((side): Blast[] => {
       // Planned shots burst on the ship they hit; a fireball between the ships would hide them.
       if (volley.phase === "AFB" || planned) return [];
-      const hits = list.filter((s) => s.hit && s.target === side);
+      // The Tyrant's Lament silences, it does not burn (T-0179): its hits add no fireball.
+      const hits = list.filter((s) => s.hit && s.target === side && !isTyrantShot(s));
       const zone = m.zones.get(side);
       if (hits.length === 0 || !zone) return [];
       const c = center(zone);
@@ -1042,14 +1152,16 @@ export function VolleyLayer({
             }
             playBattleSound(
               // Rodzaj broni = nazwa dźwięku; war sun ma własny „sunfire", piechota serię
-              // z karabinu, mech wystrzał z działa.
+              // z karabinu, mech wystrzał z działa. (The Tyrant's Lament has its own, above.)
               kind === "sun"
                 ? "sunfire"
                 : kind === "tracer"
                   ? "rifle"
                   : kind === "shell"
                     ? "mechCannon"
-                    : kind,
+                    : kind === "tyrant"
+                      ? "plasma"
+                      : kind,
               {
                 pan,
                 ...(legionMuffle(s.inf) ?? {
@@ -1137,7 +1249,29 @@ export function VolleyLayer({
             />,
           ];
         })}
-      {shots.list.map((s, n) => (
+      {shots.list.map((s, n) => isTyrantShot(s) ? (
+        // Tyrant's Lament (T-0179): its own round on the shared beam geometry - no side colour.
+        <span
+          key={s.id}
+          className={`${styles.beam} ${tyrantFx.shot}`}
+          data-kind="tyrant"
+          data-hit={s.hit || undefined}
+          data-afb={s.afb || undefined}
+          style={
+            {
+              left: s.x1,
+              top: s.y1,
+              width: s.len,
+              transform: `rotate(${s.angle}deg)`,
+              "--len": `${s.len}px`,
+              "--delay": `${s.delayMs}ms`,
+            } as CSSProperties
+          }
+        >
+          <span className={tyrantFx.trace} />
+          <span className={tyrantFx.needle} />
+        </span>
+      ) : (
         <span
           key={s.id}
           className={styles.beam}
@@ -1205,7 +1339,23 @@ export function VolleyLayer({
           </span>,
         ];
       })}
-      {shots.list.map((s) => (
+      {shots.list.map((s) => isTyrantShot(s) ? (
+        // Tyrant's Lament (T-0179): a hairline warp slit opens on the hull across the line of fire.
+        <span
+          key={`${s.id}-muzzle`}
+          className={tyrantFx.muzzle}
+          data-ty-muzzle=""
+          data-afb={s.afb || undefined}
+          style={
+            {
+              left: s.x1,
+              top: s.y1,
+              "--angle": `${s.angle}deg`,
+              "--delay": `${s.delayMs - TYRANT_SLIT_LEAD_MS}ms`,
+            } as CSSProperties
+          }
+        />
+      ) : (
         <span
           key={`${s.id}-muzzle`}
           className={styles.muzzle}
@@ -1267,7 +1417,16 @@ export function VolleyLayer({
         ))}
       {shots.list
         .filter((s) => s.hit || s.ground === "shell" || s.orbital)
-        .map((s) => (
+        .map((s) => isTyrantShot(s) ? (
+          // Tyrant's Lament (T-0179): a cold flash and a ring that close in on the hit - no fire.
+          <span
+            key={`${s.id}-impact`}
+            className={tyrantFx.impact}
+            data-ty-impact=""
+            data-afb={s.afb || undefined}
+            style={{ left: s.tx, top: s.ty, "--delay": `${s.delayMs + travelOf(s)}ms` } as CSSProperties}
+          />
+        ) : (
           <span
             key={`${s.id}-impact`}
             className={styles.impact}

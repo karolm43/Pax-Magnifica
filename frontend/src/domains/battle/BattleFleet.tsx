@@ -28,10 +28,11 @@ import {
   groundKindOf,
   scheduleGroundDeathSounds,
 } from "./GroundDeathFx";
-import { heavyDeathOf, scheduleHeavyDeathSounds } from "./deaths";
+import { heavyDeathClassOf, heavyDeathOf, scheduleHeavyDeathSounds } from "./deaths";
 import { HeavyDeath } from "./deaths/HeavyDeathLayers";
 import { IconShieldHalfFilled, IconSkull } from "@tabler/icons-react";
 import { Unit } from "@/shared/ui/Unit";
+import { isRelicUnit } from "@/shared/ui/Unit/unitSprites";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import type { BattleSide } from "@/api/useBoardEditor";
 import type { Mark, ShipEntity } from "./battleAssign";
@@ -39,6 +40,7 @@ import type { ShipView } from "./useBattleFx";
 import type { FlightDirector } from "./flightDirector";
 import styles from "./BattleOverlay.module.css";
 import galvanizeFx from "./galvanizeFx.module.css";
+import tyrantFx from "./TyrantLament.module.css";
 import { galvanizeEmblem } from "./galvanizeFx";
 import { ENGINES, battleScaleOf, engineLengthFactor } from "@/shared/ui/Unit/engines";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
@@ -281,7 +283,9 @@ function ShipToken({
   const hullHeight = place ? size : Math.round(size * hullRatio(ship.asyncId));
   const badge = Math.round(Math.min(22, Math.max(12, size * 0.13)));
   const heavy = HEAVY.has(ship.asyncId);
-  // Heavy-death recipe by class (T-0173, `deaths/`): null = the shared flash-and-gone.
+  // Heavy-death recipe by class (T-0173, `deaths/`): null = the shared flash-and-gone. The
+  // class itself is always carried (`data-death`), also while its slot is still null (T-0177).
+  const deathClass = heavyDeathClassOf(ship.asyncId);
   const heavyDeath = heavyDeathOf(ship.asyncId);
   const deathRecipe = heavyDeath?.recipe ?? null;
   const groundKind = groundKindOf(ship.asyncId);
@@ -307,6 +311,8 @@ function ShipToken({
   // U1 carrier and fighter (T-0146): Advanced Carrier I/II (Sol) and Hybrid Crystal Fighter I/II (Naalu).
   const cv = advancedCarrierLevel(factionUnit);
   const hcf = crystalFighterLevel(factionUnit);
+  // PAX relic Tyrant's Lament (T-0179): drops out of warp instead of flying in.
+  const tyrant = ship.asyncId === "tyrantslament";
   // Oś kadłuba MIERZONA z wyrenderowanego sprite'a (grafiki mają różne marginesy): środek
   // obrazka względem kadłuba (--ex/--ey) i odległość rufy od środka (--rear).
   const hullRef = useRef<HTMLSpanElement>(null);
@@ -393,6 +399,9 @@ function ShipToken({
     style,
     "data-side": side,
     "data-base": ship.asyncId,
+    // PAX relic unit (T-0177): its own look reads this id (the shot kind, the death slot); the
+    // hull class never names it.
+    "data-relic": isRelicUnit(ship.asyncId) ? ship.asyncId : undefined,
     "data-ship-id": ship.id,
     // Jednostki naziemne giną inaczej niż okręty: piechota pada, mech wybucha i zostaje wrak.
     "data-ground": groundKind ?? undefined,
@@ -504,8 +513,9 @@ function ShipToken({
             }
           />
         ))}
-        {/* .emerge: nieobracana warstwa wyłaniania (war sun z wormhole, bokiem do przodu). */}
-        <span className={styles.emerge}>
+        {/* .emerge: nieobracana warstwa wyłaniania (war sun z wormhole, bokiem do przodu). The
+            Tyrant's Lament drops out of warp on this layer too (T-0179, `data-ty-hull`). */}
+        <span className={styles.emerge} data-ty-hull={tyrant ? "" : undefined}>
           <span className={styles.shipSprite}>
             <Unit
               unitType={ship.asyncId}
@@ -633,6 +643,14 @@ function ShipToken({
           ))}
         </span>
       )}
+      {tyrant && !dying && (
+        // Tyrant's Lament entrance (T-0179): the warp slit astern and its course line; drawn only
+        // while the fleet comes in (`TyrantLament.module.css`), at rest they are never seen.
+        <>
+          <span className={tyrantFx.course} data-ty-arrive="course" aria-hidden="true" />
+          <span className={tyrantFx.slit} data-ty-arrive="slit" aria-hidden="true" />
+        </>
+      )}
       {/* Unit death (T-0165): one flash and the unit is gone - fireball, core flash, shock ring,
           a thin smoke puff; heavy hulls add ONE secondary pop. Ground units use the same recipe. */}
       {/* Heavy death by class (T-0173, `deaths/`): blasts, the reactor, nothing - replaces the
@@ -667,9 +685,11 @@ function ShipToken({
   return (
     <div
       {...common}
-      className={dying && deathRecipe ? `${styles.ship} ${deathRecipe.shipClass}` : styles.ship}
+      className={[styles.ship, tyrant && tyrantFx.tyrant, dying && deathRecipe?.shipClass]
+        .filter(Boolean)
+        .join(" ")}
       data-dying={dying || undefined}
-      data-death={(dying && heavyDeath?.kind) || undefined}
+      data-death={(dying && deathClass) || undefined}
       data-leaving={leaving || undefined}
       data-selectable={interactive || undefined}
       data-pick={(picking && !picked) || undefined}

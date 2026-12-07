@@ -1,0 +1,44 @@
+/*
+ * The relic owner ring (T-0177 plumbing, T-0178 look): the seal the relic hull sits on. A band in
+ * the owner's colour (`--owner-rgb`) framed by two hairlines - relic light outside, obsidian inside -
+ * so a black (`blk`, nightmare, riftset) band reads against dark space and a white band against the
+ * light aura. Drawn in SVG user units: it scales with the unit, from the 28 px roster icon to the
+ * battle hull. Sits behind the hull (z-index inside the `.relic` stacking context). Static.
+ */
+.ring {
+  position: absolute;
+  inset: 2%;
+  z-index: -1;
+  width: 96%;
+  height: 96%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/*
+ * The Plenary Orbital is itself a ring of drydocks with an open centre: a seal inside it would be
+ * hidden by the docks, so its band circles the docks from outside.
+ */
+:global([data-relic="plenaryorbital"]) > .ring {
+  inset: -16%;
+  width: 132%;
+  height: 132%;
+}
+
+.band {
+  fill: none;
+  stroke: rgb(var(--owner-rgb, 200 200 200));
+  stroke-width: 7;
+}
+
+.outer {
+  fill: none;
+  stroke: rgb(var(--relic-glow, 212 167 44) / 0.9);
+  stroke-width: 1.6;
+}
+
+.inner {
+  fill: none;
+  stroke: rgb(8 8 10 / 0.85);
+  stroke-width: 1.6;
+}

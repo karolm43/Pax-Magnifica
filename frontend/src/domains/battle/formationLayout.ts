@@ -16,6 +16,9 @@ const SHIP_SIZE: Record<string, number> = {
   ff: 38,
   mf: 66,
   gf: 42,
+  // PAX relic Tyrant's Lament (T-0179, user 2026-12-07 "a bit bigger in battle"): the biggest hull
+  // after the war sun - above the flagship, below the war sun.
+  tyrantslament: 134,
 };
 
 /**
@@ -29,6 +32,8 @@ const HULL_RATIO: Record<string, number> = {
   cv: 0.5,
   ca: 0.48,
   dd: 0.74,
+  // PAX relic Tyrant's Lament (T-0179): a long dreadnought hull, a touch flatter than the flagship.
+  tyrantslament: 0.6,
 };
 
 /* Battle line (0 = front, nearest to the enemy): fighters and destroyers in front, capital ships
@@ -43,6 +48,9 @@ const RANK: Record<string, number> = {
   dn: 4,
   fs: 5,
   ws: 5,
+  // PAX relic Tyrant's Lament (T-0179): the back line with the flagship and the war sun - the
+  // heaviest hulls stand furthest from the enemy.
+  tyrantslament: 5,
 };
 
 /** Sprite height as a fraction of the slot (the rest is room for the drift and the glow). */

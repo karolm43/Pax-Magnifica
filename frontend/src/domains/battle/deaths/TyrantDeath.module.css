@@ -1,0 +1,181 @@
+/* TYRANT'S LAMENT DEATH (T-0180; slot T-0177). "And then it is gone." The relic does not burn: it takes
+   the hits in silence, goes dark, its aura is cut, and it folds back into warp through a slit that
+   opens ahead of its bow and closes behind it. After it: nothing (the card is purged).
+   Differs on purpose from the three other heavy deaths: the dreadnought (round hull blasts + reactor
+   fireball + ring), the war sun (seams of light + implosion + shell) and the flagship (vents along
+   the keel + long blast + flattened ring) all explode in place with warm fire. Here there is no
+   fire, no blast and no shock ring; the light is one cold pale tone, dimmer than the hull it
+   leaves, and the hull itself moves - it streaks out along its course.
+   Tone rule (docs/ANIMATIONS.md): weight over speed (the stretch accelerates, no bounce, no
+   overshoot), one idea, no sparkle, no rainbow, no loop, nothing left behind.
+   Layers sit in the ship slot like the shared `.explosion` (centre = hull centre, `--hull-h` /
+   `--slot` from the ship, `--dir` -1 = left fleet facing right) and start at
+   `<s> + var(--die-delay, 0ms)`. The last layer (`.rift`) ends at 2.45 s = `DYING_MS` (asserted in
+   `tyrantDeath.test.ts`). */
+
+/* On the dying ship element: the hull (pips, tag) is gone the moment the stretch is inside the
+   slit. The shared flash-out still runs at 2.2 s, but the sprite is already at opacity 0 by then. */
+.dying {
+  --death-hull-at: 2.2s;
+}
+
+/* The hull: the Unit root of the relic (`[data-relic]` from `Unit`, T-0177; the ship element itself
+   carries the same attribute but is not a descendant of `.dying`). It sits inside the rotated
+   `.shipSprite`, so it works in the ART frame - and every ship art faces north-west
+   (`entities/replay/flightPath.ts` `headingVector`). `rotate(-135deg) scale(sx, sy) rotate(135deg)`
+   therefore works along its own keel, and `translate(-d, -d)` moves it towards its bow, whatever
+   side it fights on. `transform-origin` is the bow (top-left of the art): the bow holds at the slit
+   while the hull smears astern as the drive takes it, then folds forward into the bow point. */
+.dying [data-relic] {
+  transform-origin: 20% 20%;
+  animation: tyFold 1.1s linear calc(1.1s + var(--die-delay, 0ms)) both;
+}
+
+/* The owner aura is cut - no banner any more: the T-0177 ring and the T-0178 halo (both by their
+   data attribute, the stable hook; the selector outranks their own `.ring` / `.aura` rules). Only
+   the end state is set, so whatever look T-0178 gives them is where the cut starts from. */
+.dying[data-dying] [data-relic] [data-relic-ring],
+.dying[data-dying] [data-relic] [data-relic-aura] {
+  animation: tyAuraCut 0.12s ease-in calc(1.52s + var(--die-delay, 0ms)) both;
+}
+
+/* The slit: a thin vertical line of cold light ahead of the bow, where the hull goes. */
+.rift {
+  position: absolute;
+  --h: calc(var(--hull-h, var(--slot)) * 1.05);
+  --w: max(2px, calc(min(var(--slot), 190px) * 0.022));
+  left: calc(50% - var(--dir, -1) * var(--slot) * 0.6);
+  top: calc(var(--hull-h, var(--slot)) / 2);
+  z-index: 4;
+  width: var(--w);
+  height: var(--h);
+  margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2);
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(to bottom, transparent 0%, rgba(203, 213, 225, 0.55) 22%, rgba(241, 245, 249, 0.95) 50%, rgba(203, 213, 225, 0.55) 78%, transparent 100%);
+  filter: drop-shadow(0 0 4px rgba(148, 163, 184, 0.75));
+  animation: tyRift 0.95s cubic-bezier(0.4, 0, 0.6, 1) calc(1.5s + var(--die-delay, 0ms)) both;
+}
+
+/* The course line: the hull's last track, from where it was into the slit. It shows as the hull
+   streaks and is then drawn into the slit (`transform-origin` = the slit end). */
+.course {
+  position: absolute;
+  --w: calc(var(--slot) * 0.6);
+  --t: max(1.5px, calc(min(var(--slot), 190px) * 0.014));
+  /* dir -1 (left fleet, bow right): from the centre to the right; dir 1: from the left to the centre. */
+  left: calc(50% - var(--w) / 2 - var(--dir, -1) * var(--w) / 2);
+  top: calc(var(--hull-h, var(--slot)) / 2);
+  z-index: 3;
+  width: var(--w);
+  height: var(--t);
+  margin-top: calc(var(--t) / -2);
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: calc(50% - var(--dir, -1) * 50%) 50%;
+  background: linear-gradient(90deg, rgba(203, 213, 225, 0.25), rgba(241, 245, 249, 0.9) 50%, rgba(203, 213, 225, 0.25));
+  filter: blur(0.4px) drop-shadow(0 0 3px rgba(148, 163, 184, 0.7));
+  animation: tyCourse 0.5s ease-in calc(1.9s + var(--die-delay, 0ms)) both;
+}
+
+/* 0-40 %: the hits land, the hull goes dark (silhouette + thin cold rim) and settles a hair astern.
+   40-68 %: it holds, dark, while the slit opens. 68-82 %: the drive takes it - the bow holds, the
+   hull smears thin astern. 82-100 %: it folds forward into the bow point at the slit, accelerating,
+   and is gone. One function list in every frame so all of it interpolates. */
+@keyframes tyFold {
+  0% {
+    transform: translate(0px, 0px) rotate(-135deg) scale(1, 1) rotate(135deg);
+    filter: brightness(1) saturate(1) drop-shadow(0 0 0 rgba(226, 232, 240, 0));
+    opacity: 1;
+    animation-timing-function: ease-out;
+  }
+  40% {
+    transform: translate(1.5px, 1.5px) rotate(-135deg) scale(1, 1) rotate(135deg);
+    filter: brightness(0.4) saturate(0.35) drop-shadow(0 0 1.5px rgba(226, 232, 240, 0.7));
+    opacity: 1;
+    animation-timing-function: linear;
+  }
+  68% {
+    transform: translate(2px, 2px) rotate(-135deg) scale(0.97, 1) rotate(135deg);
+    filter: brightness(0.38) saturate(0.3) drop-shadow(0 0 1.5px rgba(226, 232, 240, 0.75));
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6);
+  }
+  82% {
+    transform: translate(calc(var(--slot, 100px) * -0.02), calc(var(--slot, 100px) * -0.02)) rotate(-135deg) scale(1.45, 0.42) rotate(135deg);
+    filter: brightness(0.85) saturate(0.2) drop-shadow(0 0 3px rgba(226, 232, 240, 0.85));
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.95, 0.5);
+  }
+  100% {
+    transform: translate(calc(var(--slot, 100px) * -0.06), calc(var(--slot, 100px) * -0.06)) rotate(-135deg) scale(0.03, 0.12) rotate(135deg);
+    filter: brightness(1.3) saturate(0.2) drop-shadow(0 0 3px rgba(226, 232, 240, 0.9));
+    opacity: 0;
+  }
+}
+
+@keyframes tyAuraCut {
+  100% {
+    opacity: 0;
+    scale: 0.86;
+  }
+}
+
+/* Opens (1.5-1.79 s), holds and widens a little as the hull goes in (to 2.2 s), closes on itself. */
+@keyframes tyRift {
+  0% {
+    opacity: 0;
+    transform: scale(1, 0);
+  }
+  30% {
+    opacity: 0.85;
+    transform: scale(1, 1);
+  }
+  60% {
+    opacity: 0.9;
+    transform: scale(1.4, 1.04);
+  }
+  74% {
+    opacity: 1;
+    transform: scale(1.8, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.6, 0);
+  }
+}
+
+@keyframes tyCourse {
+  0% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+  25% {
+    opacity: 0.8;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+/* Reduced motion: the relic is simply gone (the shared rule hides the hull); nothing is drawn. */
+@media (prefers-reduced-motion: reduce) {
+  .dying [data-relic],
+  .dying[data-dying] [data-relic] [data-relic-ring],
+  .dying[data-dying] [data-relic] [data-relic-aura],
+  .rift,
+  .course {
+    animation: none;
+  }
+
+  .rift,
+  .course {
+    display: none;
+  }
+}

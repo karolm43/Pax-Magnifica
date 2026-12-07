@@ -130,7 +130,17 @@ export const SPECIAL_FACTION_SPRITES = {
   ],
 } as const;
 
-const SHARED_SPRITE_UNITS = new Set(["plenaryorbital", "tyrantslament"]);
+/**
+ * PAX relic units (T-0177): one shared, faction-neutral sprite for every owner (`plenaryorbital`,
+ * `tyrantslament` in `entities/data/renderedSpriteDimensions.ts` `shared`). It is the ONE list of
+ * them: the battle window, the map look and the dev previews read it instead of repeating ids.
+ * The sprite stays neutral, but the unit belongs to a player - its owner's `colorAlias` is kept.
+ */
+export const RELIC_UNITS: ReadonlySet<string> = new Set(["plenaryorbital", "tyrantslament"]);
+
+export function isRelicUnit(unitType: string): boolean {
+  return RELIC_UNITS.has(unitType);
+}
 
 export type UnitSprite = SpriteFrame & {
   color: string;
@@ -143,8 +153,11 @@ export function getUnitSprite(
   colorAlias: string,
   unitType: string,
 ): UnitSprite | undefined {
-  if (SHARED_SPRITE_UNITS.has(unitType)) {
-    return createUnitSprite("shared", unitType);
+  if (isRelicUnit(unitType)) {
+    const sprite = createUnitSprite("shared", unitType);
+    // The hull is shared (no owner in the art), but the alias is the owner's colour: the map and
+    // the battle window read it for the owner ring and the side tint (T-0177).
+    return sprite && { ...sprite, color: colorAlias };
   }
 
   const special =
