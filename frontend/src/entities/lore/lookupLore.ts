@@ -1,9 +1,33 @@
+import { isPaxGame } from "@/entities/data/officialSources";
 import { getExploration } from "@/entities/lookup/explorations";
+import { variantData } from "@/entities/lookup/variantData";
 import { CARD_LORE, LORE_ALIASES, type LoreKind } from "./cardLore";
+import { PAX_LORE } from "./paxLore";
 import { typeset } from "./typography";
 
 /** Jednostka, która jest tą samą rzeczą co notka (The Cavalry zastępuje statek) — jedno lore. */
 const UNIT_NOTES: Readonly<Record<string, string>> = { cavalry1: "cavalry", cavalry2: "cavalry" };
+
+/**
+ * Is this a PAX 1.0 game? The front receives the game's content set as `variantData().variants`
+ * (`["pax-1.0"]` or `[]`; `src/api/web_objectives.py`, docs/WARIANTY.md) - the same signal
+ * `isPaxGame` reads on the card pool. An official game never reads `paxLore.ts`.
+ */
+function paxGame(): boolean {
+  return isPaxGame(variantData());
+}
+
+/** A `paxLore.ts` text for the card, or `null` when there is none - PAX games only. */
+function paxLoreFor(kind: LoreKind, id: string): string | null {
+  if (!paxGame()) return null;
+  const text = PAX_LORE[kind][id];
+  return text && text.trim() ? typeset(text.trim()) : null;
+}
+
+/** Does the card own a `paxLore.ts` slot (empty ones included) in a PAX game? */
+function hasPaxLore(kind: LoreKind, id: string): boolean {
+  return paxGame() && id in PAX_LORE[kind];
+}
 
 /**
  * Tekst fabularny karty wpisany ręcznie w `cardLore.ts` (flavour). Zwraca `null`, gdy pole puste
@@ -12,6 +36,11 @@ const UNIT_NOTES: Readonly<Record<string, string>> = { cavalry1: "cavalry", cava
  * „Attach” z pustym polem czyta lore swojego attachmentu (to ta sama karta). Karty akcji, relikty,
  * eksploracja, systemy i planety mają tekst startowy skopiowany z assetów; czytają go przez
  * `lookupLoreOr` (poniżej), z fallbackiem do danych gry dla kart spoza `cardLore.ts`.
+ *
+ * In a PAX 1.0 game the order is different: `paxLore` (PAX-only texts) first, `cardLore` second.
+ * The key is the component id the game shows (the official id of an in-place errata, or the id of
+ * a card that exists only in PAX), then the alias target - the card browser also passes the PAX
+ * entry id (`bsp_*`).
  */
 export function lookupCardLore(kind: LoreKind, id: string | null | undefined): string | null {
   if (!id) return null;
@@ -19,6 +48,8 @@ export function lookupCardLore(kind: LoreKind, id: string | null | undefined): s
   // Warianty „...stat” attachmentów (bonus do cech) czytają pole karty bazowej.
   const base = kind === "attachment" ? id.replace(/stat$/, "") : id;
   const key = LORE_ALIASES[kind]?.[base] ?? base;
+  const pax = paxLoreFor(kind, base) ?? paxLoreFor(kind, key);
+  if (pax) return pax;
   const text = CARD_LORE[kind][key];
   if (text && text.trim()) return typeset(text.trim());
   const attachmentId = kind === "exploration" ? getExploration(id)?.attachmentId : undefined;
@@ -27,23 +58,30 @@ export function lookupCardLore(kind: LoreKind, id: string | null | undefined): s
 
 /**
  * Id, pod którym jednostka ma lore: własne pole albo alias (Corsair, Eidolon Maximum), a bez nich —
- * jednostki bazowej (ulepszona wersja dzieli jedno pole z podstawową).
+ * jednostki bazowej (ulepszona wersja dzieli jedno pole z podstawową). A PAX game adds the
+ * `paxLore` slots to the "own" check.
  */
 export function unitLoreId(unitId: string, upgradesFromUnitId?: string): string {
-  const own = unitId in CARD_LORE.unit || LORE_ALIASES.unit?.[unitId] !== undefined;
+  const own =
+    unitId in CARD_LORE.unit ||
+    LORE_ALIASES.unit?.[unitId] !== undefined ||
+    hasPaxLore("unit", unitId);
   return own ? unitId : (upgradesFromUnitId ?? unitId);
 }
 
 /**
  * Flavour karty, której tekst startowy pochodzi z danych gry (karty akcji, relikty, eksploracja,
  * systemy, planety): wpis w `cardLore.ts` wygrywa (pusty = świadomie brak lore); gdy karty tam
- * nie ma (np. fanowska), czytamy `fallback` z danych — bez kursywy `*...*`.
+ * nie ma (np. fanowska), czytamy `fallback` z danych — bez kursywy `*...*`. In a PAX game a
+ * `paxLore` text wins over both.
  */
 export function lookupLoreOr(
   kind: LoreKind,
   id: string | null | undefined,
   fallback?: string | null,
 ): string | undefined {
+  const pax = id ? paxLoreFor(kind, id) : null;
+  if (pax) return pax;
   if (id && id in CARD_LORE[kind]) return lookupCardLore(kind, id) ?? undefined;
   const text = (fallback ?? "").replace(/^\*+|\*+$/g, "").trim();
   return text ? typeset(text) : undefined;

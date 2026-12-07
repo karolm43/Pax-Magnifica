@@ -1,7 +1,7 @@
 ---
 id: T-0082
 title: Audit lore for every PAX card and add a PAX-only lore map
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-05
@@ -59,3 +59,64 @@ npx vitest --run src/entities
 
 - Writing the lore texts themselves (T-0083).
 - Changing existing `cardLore.ts` texts, backend game logic, `docs/rules/*`.
+
+## Result
+
+**Status: review.** PAX games read a new `paxLore` map before `cardLore`; an official game is untouched. The
+generator now has a `--pax` mode that writes `paxLore.ts` and the audit, and keeps every written text.
+
+Changed files:
+- `+frontend/src/entities/lore/paxLore.ts` (generated): `LoreMap` per lore kind, 17 empty slots for the new
+  PAX cards (4 Absol relics, 10 Absol agenda ids = 7 names + 4 Emergency Session copies, `absol_techquantumcore`,
+  `plenaryorbital`, `tyrantslament`) plus 9 Black Spectrum flavours prefilled where the data text says something
+  else than the lore shown today (`bribery`, `lightrailordnance`, the 7 exploration copies `aw1-4`, `frln1-3`).
+  Keys are the ids the game shows (official id for an in-place errata, own id for PAX-only cards).
+- `frontend/src/entities/lore/lookupLore.ts`: `paxLore` is read first in a PAX game (`isPaxGame(variantData())`,
+  the content set the front already receives as `cardPool.variants`) and skipped in an official one; the id is
+  tried first, then its `LORE_ALIASES` target (the card browser passes `bsp_*`). `unitLoreId` counts a `paxLore`
+  slot as "own" so a unit text there is not hidden behind the base unit.
+- `+frontend/src/entities/lore/paxLore.test.ts`: PAX reads `paxLore` over `cardLore` for every filled entry, an
+  official game ignores it, an empty slot falls back to `cardLore`, every PAX-only card has a slot,
+  `lookupLoreOr` prefers `paxLore` over the data fallback.
+- `+docs/PAX_LORE_AUDIT.md` (generated): one row per PAX entry of the manifest (261): id, name, source, change
+  class (reuses `src/audit/pax_coverage.py`), game id, lore-shown-today y/n, PAX lore y/n, and the lore shown
+  today next to the PAX card text. Header: **1 PAX card with no lore at all** (`absol_techquantumcore`),
+  252 of 261 without a PAX text (the T-0083 work list).
+- `scripts/gen_lore_template.py`: `--pax` / `--write`; `parse_lore` / `parse_aliases` split out of the old
+  `_existing`; shared `_lore_lines`. The official path is the same code as before (it was NOT re-run here, see
+  the drift note below).
+- `+tests/test_gen_lore_template.py`: the committed `paxLore.ts` and audit equal what the script renders; the
+  render is idempotent; a written text (also for an id the script does not compute, i.e. a T-0083 PAX text for
+  an in-place errata) is never overwritten; every new PAX card has an empty slot; every BSP prefill differs from
+  the official text; the audit lists every PAX card and carries the no-lore header.
+
+QA (all run in this session):
+- `uv run python scripts/gen_lore_template.py --pax --write` — `PAX cards: 261, prefilled PAX texts: 9`.
+- `uv run pytest -q tests/test_gen_lore_template.py` — **6 passed**.
+- `uv run mypy tests/test_gen_lore_template.py` — clean.
+- `uv run ruff check scripts/gen_lore_template.py tests/test_gen_lore_template.py` — clean.
+- `uv run pytest -q tests/test_tickets.py` — **6 passed**.
+- `cd frontend && npx tsc --noEmit -p tsconfig.app.json` — clean.
+- `cd frontend && npx eslint src/entities/lore` — clean.
+- `cd frontend && npx vitest --run src/entities` — **146 passed** (18 files).
+- `cd frontend && npx vitest --run` (whole app, because the lookup now reads a global content set) — **2168 passed**.
+
+Not green / skipped:
+- `uv run ruff check scripts tests` — 4 × E501, none in this ticket's files: `scripts/gen_tile_brightness.py:60`
+  (pre-existing) and `tests/test_flows_agenda.py:347`, `tests/test_pax_agendas_4.py:336`,
+  `tests/test_pax_gate_notes_relics_agendas.py:263` (files another session is editing right now — they are
+  modified/untracked in the working tree). Left untouched on purpose.
+- No browser run: the change is data + a pure lookup, covered by the vitest above.
+
+Open questions / notes:
+- `cardLore.ts` is **not** touched. Note that the current `cardLore.ts` still carries 50 Absol-agenda alias lines
+  that the script no longer emits (drift from T-0075's review: namesake agendas are errata in place, so
+  `_absol_agendas` returns no aliases). Running the *default* (non-PAX) mode today would delete those 50 lines;
+  `--pax --write` does not touch `cardLore.ts`. Out of scope here — worth its own ticket.
+- The audit counts one row per manifest entry, so copies (Direct Hit, Emergency Session, Shard of the Throne)
+  have their own row; the 3 Shard entries share the in-game id `shard` and therefore one `paxLore` slot.
+- Cards a PAX deck keeps from the official set are not listed (official lore, no PAX text needed).
+- The BSP "differs from the official flavour" test compares words, so encoding/punctuation artefacts (e.g. the
+  `ľ` in the BSP Overrule text, a stray quote on `aw1`) do not create a PAX override that would replace a clean
+  official text with broken data.
+
