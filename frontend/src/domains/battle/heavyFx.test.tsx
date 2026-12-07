@@ -33,6 +33,140 @@ const gateCss = readFileSync(
   "utf8",
 );
 
+type CssRule = { selectors: string[]; body: string };
+
+const normalizeSelector = (selector: string) => selector.replace(/\s+/g, " ").trim();
+
+/** Selectors of the battle-window parts these two looks animate (the volley layer is hidden whole). */
+const LOOK_SELECTOR = /\.(?:exoFx|pwsFx|pwsContain)\b|\.corona\[data-pws-corona|\.ship\[data-exo\b/;
+
+/** Every style rule, at-rules flattened (media/supports recursed, keyframes skipped). */
+function cssRules(css: string): CssRule[] {
+  const rules: CssRule[] = [];
+  const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  let i = 0;
+  while (i < source.length) {
+    const open = source.indexOf("{", i);
+    if (open === -1) break;
+    const prelude = source.slice(i, open).trim();
+    let depth = 1;
+    let j = open + 1;
+    while (j < source.length && depth > 0) {
+      if (source[j] === "{") depth += 1;
+      else if (source[j] === "}") depth -= 1;
+      j += 1;
+    }
+    const body = source.slice(open + 1, j - 1);
+    if (prelude.startsWith("@")) {
+      if (/^@(media|supports)\b/.test(prelude)) rules.push(...cssRules(body));
+    } else if (prelude.length > 0) {
+      const selectors = prelude.split(",").map(normalizeSelector).filter(Boolean);
+      if (selectors.length > 0) rules.push({ selectors, body });
+    }
+    i = j;
+  }
+  return rules;
+}
+
+/** The body of every `@media <atRule>` block, in source order. */
+function mediaBlocks(css: string, atRule: string): string[] {
+  const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const blocks: string[] = [];
+  let i = 0;
+  while ((i = source.indexOf(atRule, i)) !== -1) {
+    const open = source.indexOf("{", i);
+    let depth = 1;
+    let j = open + 1;
+    while (j < source.length && depth > 0) {
+      if (source[j] === "{") depth += 1;
+      else if (source[j] === "}") depth -= 1;
+      j += 1;
+    }
+    blocks.push(source.slice(open + 1, j - 1));
+    i = j;
+  }
+  return blocks;
+}
+
+function declarations(body: string): Array<[string, string]> {
+  return body
+    .split(";")
+    .map((decl) => decl.trim())
+    .filter(Boolean)
+    .map((decl) => {
+      const at = decl.indexOf(":");
+      return [decl.slice(0, at).trim(), decl.slice(at + 1).trim()] as [string, string];
+    });
+}
+
+/** True when the rule starts any animation; `animation: none` / `animation-name: none` do not count. */
+function animates(body: string): boolean {
+  return declarations(body).some(
+    ([property, value]) => /^animation(-[\w-]+)?$/.test(property) && value !== "none",
+  );
+}
+
+function stopsMotion(body: string): boolean {
+  return declarations(body).some(
+    ([property, value]) => (property === "animation" || property === "animation-name") && value === "none",
+  );
+}
+
+/** CSS specificity (a, b, c); `:not()` counts its argument, its own pseudo-class does not. */
+function specificity(selector: string): [number, number, number] {
+  let ids = 0;
+  let classes = 0;
+  let elements = 0;
+  const expanded = selector.replace(/:not\(([^)]*)\)/g, (_match, inner: string) => {
+    const [i, c, e] = specificity(inner);
+    ids += i;
+    classes += c;
+    elements += e;
+    return " ";
+  });
+  ids += (expanded.match(/#[\w-]+/g) ?? []).length;
+  elements += (expanded.match(/::[\w-]+/g) ?? []).length;
+  const noPseudoElements = expanded.replace(/::[\w-]+/g, "");
+  classes += (noPseudoElements.match(/\.[\w-]+/g) ?? []).length;
+  classes += (noPseudoElements.match(/\[[^\]]*\]/g) ?? []).length;
+  classes += (noPseudoElements.match(/:(?!:)[\w-]+/g) ?? []).length;
+  const bare = noPseudoElements
+    .replace(/#[\w-]+/g, " ")
+    .replace(/\.[\w-]+/g, " ")
+    .replace(/\[[^\]]*\]/g, " ")
+    .replace(/:(?!:)[\w-]+/g, " ");
+  elements += (bare.match(/[a-zA-Z][\w-]*/g) ?? []).length;
+  return [ids, classes, elements];
+}
+
+function atLeast(a: [number, number, number], b: [number, number, number]): boolean {
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] > b[i];
+  }
+  return true;
+}
+
+const lastReducedMotionBlock = () => {
+  const blocks = mediaBlocks(battleCss, "@media (prefers-reduced-motion: reduce)");
+  return blocks[blocks.length - 1] ?? "";
+};
+
+const motionStoppers = () =>
+  cssRules(lastReducedMotionBlock())
+    .filter((rule) => stopsMotion(rule.body))
+    .flatMap((rule) => rule.selectors);
+
+/** Every selector of the two heavy-ship looks that sets an animation in the battle window. */
+const animatedLookSelectors = () =>
+  [
+    ...new Set(
+      cssRules(battleCss)
+        .filter((rule) => animates(rule.body))
+        .flatMap((rule) => rule.selectors)
+        .filter((selector) => LOOK_SELECTOR.test(selector)),
+    ),
+  ];
+
 /**
  * T-0145 (rule U1, motion only): Exotrireme I/II (Sardakk N'orr dreadnought) and Prototype War Sun
  * I/II (Embers of Muaat war sun, the existing proto look reworked into the U1 grammar).
@@ -359,16 +493,46 @@ describe("T-0145 CSS", () => {
     expect(mapCss).not.toContain('[data-faction-unit="sardakk_dreadnought:1"]');
   });
 
-  it("stops the new motion under reduced motion", () => {
-    const blocks = battleCss.split("@media (prefers-reduced-motion: reduce)").slice(1);
-    const last = blocks[blocks.length - 1];
-    expect(last).toMatch(
-      /\.exoFx::before,\s*\.exoFx::after,\s*\.pwsFx::before,\s*\.pwsFx::after,\s*\.pwsContain,\s*\.corona\[data-pws-corona\],\s*\.ship\[data-exo\]:not\(\[data-damaged\]\) \.engine\s*\{\s*animation: none;/,
+  it("stops every animated look selector under reduced motion (the effective cascade)", () => {
+    const stoppers = motionStoppers();
+    const animated = animatedLookSelectors();
+    // Guards the guard: the scan sees the entrances, the aura, both drives, the corona and the ring.
+    expect(animated.length).toBeGreaterThanOrEqual(12);
+
+    for (const look of animated) {
+      // A shorthand (`.exoFx::after`, `.ship[data-exo] .engine`) is outranked by the II collision
+      // vector and the II engine lock, so the reduced block repeats the look selector itself.
+      expect(stoppers, `${look} keeps playing under reduced motion`).toContain(look);
+    }
+
+    // The entrances are hidden, not merely stopped.
+    const last = lastReducedMotionBlock();
+    const hidden = cssRules(last)
+      .filter((rule) => /display:\s*none/.test(rule.body))
+      .flatMap((rule) => rule.selectors);
+    expect(hidden).toEqual(
+      expect.arrayContaining([".exoFx::before", ".pwsFx::before", ".pwsFx::after"]),
     );
-    expect(last).toMatch(/\.exoFx::before,\s*\.pwsFx::before,\s*\.pwsFx::after\s*\{\s*display: none;/);
     // The prominence lives in the volley layer, the gates and flight engines are hidden as a whole.
     expect(battleCss).toMatch(/\.volleyLayer\s*\{\s*display: none;/);
     expect(gateCss).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.gate\s*\{\s*display: none;/);
     expect(flightCss).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.engines,/);
+  });
+
+  it("repeats the two II look selectors that outrank the shorthand stop (review, medium)", () => {
+    const stoppers = motionStoppers();
+    for (const [look, shorthand] of [
+      // The II collision vector (its old stop was the weaker `.exoFx::after`).
+      ['.exoFx[data-exo-fx="2"]::after', ".exoFx::after"],
+      // The II engine lock.
+      [
+        '.formation:not([data-entered]) .ship[data-exo="2"]:not([data-damaged]) .engine',
+        ".ship[data-exo]:not([data-damaged]) .engine",
+      ],
+    ] as const) {
+      expect(specificity(look)).not.toEqual(specificity(shorthand));
+      expect(atLeast(specificity(look), specificity(shorthand))).toBe(true);
+      expect(stoppers).toContain(look);
+    }
   });
 });

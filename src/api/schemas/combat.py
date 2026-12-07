@@ -269,6 +269,12 @@ class BattleLogView(BaseModel):
     phase: str
     # Nazwa zdolności wpisu spoza rund (np. „Harrow” przy BOMBARDMENT w walce naziemnej).
     label: str = ""
+    # Proxima Targeting VI (T-0156): which side the roll aimed at ("own"/"enemy"; empty for
+    # any other BOMBARDMENT entry) and the hits the target's galvanized units cancelled after
+    # modifiers. `cancelled` is None when the engine recorded no cancel (an old save has no
+    # field at all), so the battle window can keep its dice-based fallback.
+    target: str = ""
+    cancelled: int | None = None
     rolls: dict[str, list[BattleRollView]]
     # Strony, które rzuciły wcześniej osobno (klucz frakcji) — UI nie animuje ich salwy drugi raz.
     early: list[str] = Field(default_factory=list)

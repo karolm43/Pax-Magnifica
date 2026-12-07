@@ -36,6 +36,7 @@ import type { ShipView } from "./useBattleFx";
 import type { FlightDirector } from "./flightDirector";
 import styles from "./BattleOverlay.module.css";
 import galvanizeFx from "./galvanizeFx.module.css";
+import { galvanizeEmblem } from "./galvanizeFx";
 import { ENGINES, battleScaleOf, engineLengthFactor } from "@/shared/ui/Unit/engines";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import {
@@ -513,7 +514,13 @@ function ShipToken({
       {ship.galvanized && !dying && (
         <>
           {/* Galvanize (T-0147): the white iron standard behind the unit (galvanizeFx.module.css). */}
-          <span className={galvanizeFx.standard} data-galv-standard="" aria-hidden="true" />
+          <span className={galvanizeFx.standard} data-galv-standard="" aria-hidden="true">
+            <span
+              className={galvanizeFx.emblem}
+              data-galv-emblem=""
+              style={{ "--galv-emblem": galvanizeEmblem() } as CSSProperties}
+            />
+          </span>
           <GalvanizedIcon size={16} className={styles.galvanizedMark} />
         </>
       )}

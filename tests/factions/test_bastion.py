@@ -392,13 +392,34 @@ def test_proxima_rolls_against_both_sides_at_round_start(registry: StaticDataReg
     combat = state.active_combat
     assert combat is not None
     first, second = combat.log[-2], combat.log[-1]
-    assert first["label"] == "Proxima Targeting VI" and first["target"] == "p2"
-    assert second["target"] == "p1"
+    assert first["label"] == "Proxima Targeting VI" and first["target"] == "enemy"
+    assert second["target"] == "own"
     assert len(first["rolls"]["p1"][0]["dice"]) == 3 == len(second["rolls"]["p1"][0]["dice"])
     own_produced = sum(1 for d in second["rolls"]["p1"][0]["dice"] if d >= 8)
     assert second["hits"]["p1"] == max(0, own_produced - 1)  # 1 participating galvanized unit
+    # The battle window reads the target and the cancelled hits from the log (T-0156).
+    assert first.get("cancelled", 0) == 0
+    assert second.get("cancelled", 0) == min(own_produced, 1)
     assert combat.start_hits.get("p2", 0) == first["hits"]["p1"]
     assert combat.start_hits.get("p1", 0) == second["hits"]["p1"]
+
+
+@ruling("technologies:proxima#1", "C_technology/x89-bacterial-weapon-omega-omega/2")
+def test_proxima_reports_cancelled_hits_after_a_hit_doubler(
+    registry: StaticDataRegistry,
+) -> None:
+    """X-89 doubles the hits, so the dice alone would say 0 cancelled; the log says 1 (T-0156)."""
+    state = _ground_combat(_state(), mine=3, theirs=3)
+    state.rng_seed = 4  # the own roll shows 8, 3, 1: one hit, doubled to 2
+    state.players["p1"].technologies = ["proxima", "x89c4"]  # X-89 Bacterial Weapon ΩΩ
+    _galv(state, ARENA, WELLON, "p1", "infantry", 1)
+    bastion.proxima_targeting(state, "p1", {"kind": "ground"})
+    combat = state.active_combat
+    assert combat is not None
+    enemy, own = combat.log[-2], combat.log[-1]
+    assert enemy["target"] == "enemy" and own["target"] == "own"
+    assert own["cancelled"] == 1  # 2 doubled hits, 1 galvanized unit cancels 1
+    assert own["hits"]["p1"] == 1
 
 
 def test_proxima_hits_are_assigned_before_the_roll(registry: StaticDataRegistry) -> None:

@@ -198,7 +198,9 @@ def fixed_roll(
     Bombardment modifiers of the planet's controller (Bunker), hit multipliers of the roller
     (X-89) and cancels of the target (``bombardment.cancel_hits``) apply as to any BOMBARDMENT
     roll; ``against`` may be the roller itself. Logged like Harrow (physical dice in the battle
-    window). Returns the hits that ``against`` must assign.
+    window), with ``target`` ("own"/"enemy") and ``cancelled`` (hits the target stopped, after
+    modifiers) so the window draws the right side without guessing (T-0156). Returns the hits
+    that ``against`` must assign.
     """
     combat = ground_combat(state)
     if combat is None or not combat.planet:
@@ -218,8 +220,11 @@ def fixed_roll(
         "baseType": "", "name": label, "hitsOn": hits_on, "modifier": modifier, "dice": dice,
         "hits": hits,
     }
+    # ``target`` says which side the roll aimed at, not the player: the battle window draws the
+    # second Proxima roll onto the roller's own forces (T-0156).
+    target = "own" if against == player_id else "enemy"
     combat.log = [*combat.log, {
-        "round": combat.round, "phase": LOG_PHASE, "label": label, "target": against,
+        "round": combat.round, "phase": LOG_PHASE, "label": label, "target": target,
         "rolls": {player_id: [entry], other: []},
         "hits": {player_id: hits, other: 0},
         "losses": {}, "sustained": {},

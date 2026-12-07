@@ -2329,14 +2329,6 @@
   animation: protoSpin 26s linear infinite;
 }
 
-.coronaRing[data-outer] {
-  inset: -10%;
-  opacity: 0.6;
-  filter: blur(3px);
-  animation-duration: 40s;
-  animation-direction: reverse;
-}
-
 .cinder {
   position: absolute;
   left: calc(30% + var(--k) * 10%);
@@ -6918,14 +6910,28 @@
 
   /* U1 heavy ships (T-0145): same rule; the Exotrireme drives stop heaving / shimmering, the II
      collision vector stands still, and the Prototype War Sun containment ring and flicker stop
-     (the corona, cinders and portal are already in the first reduced-motion block). */
+     (the corona, cinders and portal are already in the first reduced-motion block). The look rules
+     are repeated with their own selectors: the shorthand `.exoFx::after` / `.ship[data-exo] .engine`
+     loses the cascade to `.exoFx[data-exo-fx="2"]::after` and to the `:not([data-entered])` II engine
+     lock, so those two animations kept playing under reduced motion. Each animated selector of the
+     two looks must appear here verbatim (see `heavyFx.test.tsx`). */
   .exoFx::before,
   .exoFx::after,
+  .exoFx[data-exo-fx="2"]::after,
+  .formation:not([data-entered]) .exoFx::before,
   .pwsFx::before,
   .pwsFx::after,
   .pwsContain,
+  .formation:not([data-entered]) .pwsFx[data-pws-fx="1"]::before,
+  .formation:not([data-entered]) .pwsFx[data-pws-fx="2"]::before,
+  .formation:not([data-entered]) .pwsFx[data-pws-fx="2"]::after,
   .corona[data-pws-corona],
-  .ship[data-exo]:not([data-damaged]) .engine {
+  .corona[data-pws-corona="1"],
+  .corona[data-pws-corona="2"],
+  .corona[data-pws-corona="2"] .coronaRing,
+  .ship[data-exo]:not([data-damaged]) .engine,
+  .ship[data-exo="2"]:not([data-damaged]) .engine,
+  .formation:not([data-entered]) .ship[data-exo="2"]:not([data-damaged]) .engine {
     animation: none;
   }
 

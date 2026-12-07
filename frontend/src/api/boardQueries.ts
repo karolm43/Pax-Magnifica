@@ -91,6 +91,14 @@ export type BattleLogEntry = {
   phase: "AFB" | "AMBUSH" | "BOMBARDMENT" | "COMBAT" | "RETREAT" | "REWOUND";
   /** Zdolność wpisu spoza rund (np. „Harrow” przy BOMBARDMENT w walce naziemnej). */
   label?: string;
+  /**
+   * Proxima Targeting VI (T-0156): which side the roll aimed at ("own"/"enemy"; empty for any
+   * other BOMBARDMENT entry). An old save may still hold the target player id, so only the two
+   * engine values count as a fact. `cancelled` = hits the target's galvanized units cancelled
+   * after modifiers (null on an old save).
+   */
+  target?: string;
+  cancelled?: number | null;
   rolls: Record<string, BattleRoll[]>;
   /** Strony, które rzuciły wcześniej osobno (ich salwa już się odegrała). */
   early?: string[];

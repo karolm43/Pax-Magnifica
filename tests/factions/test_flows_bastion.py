@@ -149,6 +149,12 @@ def test_proxima_at_the_start_of_a_ground_combat_round(registry: StaticDataRegis
     combat = flow.state()["active_combat"]
     labels = [e.get("label") for e in combat["log"]]
     assert "Proxima Targeting VI" in labels and "Proxima Targeting VI (own forces)" in labels
+    # The battle view carries the roll's target and cancelled hits (T-0156).
+    log = [e for e in flow.battle()["log"]
+           if str(e.get("label", "")).startswith("Proxima Targeting VI")]
+    assert [e["target"] for e in log] == ["enemy", "own"]
+    assert all("cancelled" in e for e in log)
+    assert log[1]["cancelled"] is None  # no galvanized unit on the planet cancels
 
 
 @covers("promissory_notes:raisethestandard")

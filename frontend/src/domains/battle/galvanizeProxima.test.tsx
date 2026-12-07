@@ -7,7 +7,7 @@ import type { BattleLogEntry, BattleSide, BattleUnit, BattleView } from "@/api/b
 import type { GameData } from "@/entities/game/types";
 import { GameDataContext } from "@/state/GameContextProvider";
 import { BattleFleet } from "./BattleFleet";
-import { flareStandard, rallyOf } from "./galvanizeFx";
+import { flareStandard, GALVANIZE_FACTION, galvanizeEmblem, rallyOf } from "./galvanizeFx";
 import { LANCE_MS, LOCK_MS, ProximaVolley } from "./ProximaVolley";
 import { PROXIMA_LABEL, proximaOf, useVolley, type Bolt, type ShipView, type Volley } from "./useBattleFx";
 
@@ -47,6 +47,36 @@ describe("proximaOf - which log entry is a Proxima roll", () => {
     expect(proximaOf(harrow)).toBeNull();
     expect(proximaOf({ ...proximaEntry(PROXIMA_LABEL, [9], 1), phase: "COMBAT" })).toBeNull();
     expect(proximaOf({ ...proximaEntry(PROXIMA_LABEL, [9], 1), label: undefined })).toBeNull();
+  });
+
+  it("reads the engine's target and cancelled hits, so a hit doubler does not hide the cancel", () => {
+    // T-0156: one die hits, X-89 doubles it to 2, one galvanized unit cancels 1. The dice math
+    // (rolled - kept) would say 0; the engine's fact says 1.
+    const doubled = {
+      ...proximaEntry(`${PROXIMA_LABEL} (own forces)`, [8, 3, 1], 1),
+      target: "own" as const,
+      cancelled: 1,
+    };
+    expect(proximaOf(doubled)).toEqual({ own: true, cancelled: 1 });
+    // The engine's target wins over the label guess (the own roll's label may be absent).
+    const unlabelled = {
+      ...proximaEntry(PROXIMA_LABEL, [9], 1),
+      target: "own" as const,
+      cancelled: 0,
+    };
+    expect(proximaOf(unlabelled)).toEqual({ own: true, cancelled: 0 });
+  });
+
+  it("an old save's target player id is not an engine fact - the label still decides", () => {
+    // Old saves held the target player id, which is truthy but says nothing about own/enemy.
+    const own = {
+      ...proximaEntry(`${PROXIMA_LABEL} (own forces)`, [8, 10, 3], 1),
+      target: "p1",
+      cancelled: null,
+    };
+    expect(proximaOf(own)).toEqual({ own: true, cancelled: 1 });
+    const enemy = { ...proximaEntry(PROXIMA_LABEL, [9, 2, 8], 2), target: "p2" };
+    expect(proximaOf(enemy)).toEqual({ own: false, cancelled: 0 });
   });
 });
 
@@ -227,8 +257,23 @@ describe("Galvanize in the battle window", () => {
     // Height ~ one slot (clamped), pennant half a slot wide; anchored above the pips row.
     expect(galvanizeCss).toMatch(/--gs: clamp\(52px, var\(--slot, 60px\), 130px\)/);
     expect(galvanizeCss).toMatch(/height: calc\(var\(--gs\) \* 0\.95\)/);
-    expect(galvanizeCss).toMatch(/width: calc\(var\(--gs\) \* 0\.5\)/);
+    expect(galvanizeCss).toMatch(/width: calc\(var\(--gs\) \* 0\.58\)/);
     expect(galvanizeCss).toMatch(/bottom: 30%/);
+  });
+
+  it("T-0155 follow-up: the pennant carries the Last Bastion emblem, swaying with the cloth, never mirrored", () => {
+    // The owner of the ability: te_abilities.json "galvanize" -> faction "bastion".
+    expect(GALVANIZE_FACTION).toBe("bastion");
+    expect(galvanizeEmblem()).toMatch(/^url\(".*\/factions\/bastion\.png"\)$/);
+    const fleet = drawFleet(true);
+    const emblem = fleet.querySelector<HTMLElement>("[data-galv-standard] [data-galv-emblem]");
+    expect(emblem).not.toBeNull();
+    expect(emblem!.style.getPropertyValue("--galv-emblem")).toBe(galvanizeEmblem());
+    expect(drawFleet(false).querySelector("[data-galv-emblem]")).toBeNull();
+    // Shares the pennant's box and sway; the image is counter-scaled by --dir and sits before the notch.
+    expect(galvanizeCss).toMatch(/\.standard::after,\s*\.emblem\s*\{[^}]*animation: galvSway 5\.6s/);
+    expect(galvanizeCss).toMatch(/\.emblem::after\s*\{[^}]*background: var\(--galv-emblem\)[^}]*transform: scaleX\(var\(--dir, 1\)\)/);
+    expect(galvanizeCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*\.emblem\s*\{\s*animation: none/);
   });
 
   it("T-0155: the flare is skipped under reduced motion", () => {

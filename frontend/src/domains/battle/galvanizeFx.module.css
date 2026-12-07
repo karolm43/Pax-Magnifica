@@ -36,14 +36,42 @@
     0 -3px 8px rgb(255 196 84 / 0.85);
 }
 
-/* The pennant: white iron cloth with the emblem's gold edge, a swallowtail flying to the rear. */
-.standard::after {
-  content: "";
+/* The pennant: white iron cloth with the emblem's gold edge, a swallowtail flying to the rear.
+   T-0155 follow-up (user 2026-12-07): it carries the Last Bastion emblem (`.emblem`), so the cloth is a
+   little larger than the first T-0155 cut (0.5 x 0.32 slot) for the emblem to read. */
+.standard::after,
+.emblem {
   position: absolute;
   left: 0;
   top: calc(var(--gs) * 0.04);
-  width: calc(var(--gs) * 0.5);
-  height: calc(var(--gs) * 0.32);
+  width: calc(var(--gs) * 0.58);
+  height: calc(var(--gs) * 0.4);
+  transform-origin: 0 50%;
+  transform: scaleX(var(--dir, 1));
+  animation: galvSway 5.6s ease-in-out infinite;
+}
+
+/* The emblem layer shares the pennant's box and sway, so it moves with the cloth; z above the cloth. */
+.emblem {
+  z-index: 1;
+}
+
+/* The Last Bastion emblem (faction image, `galvanizeEmblem()`), on the solid part of the cloth before the
+   swallowtail notch (at 70 %). Counter-scaled by `--dir`, so it never reads mirrored on the right fleet. */
+.emblem::after {
+  content: "";
+  position: absolute;
+  left: 6%;
+  top: 12%;
+  width: 58%;
+  height: 74%;
+  background: var(--galv-emblem) center / contain no-repeat;
+  transform: scaleX(var(--dir, 1));
+  filter: drop-shadow(0 0 1px rgb(8 10 18 / 0.8));
+}
+
+.standard::after {
+  content: "";
   background: linear-gradient(
     180deg,
     rgb(255 196 84) 0 9%,
@@ -53,9 +81,6 @@
   );
   clip-path: polygon(0 0, 100% 0, 70% 50%, 100% 100%, 0 100%);
   filter: drop-shadow(0 0 1px rgb(8 10 18)) drop-shadow(0 0 5px rgb(255 196 84 / 0.6));
-  transform-origin: 0 50%;
-  transform: scaleX(var(--dir, 1));
-  animation: galvSway 5.6s ease-in-out infinite;
 }
 
 @keyframes galvSway {
@@ -65,6 +90,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .standard::after {
+    animation: none;
+  }
+
+  .emblem {
     animation: none;
   }
 }

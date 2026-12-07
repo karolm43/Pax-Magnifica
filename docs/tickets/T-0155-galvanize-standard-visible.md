@@ -1,7 +1,7 @@
 ---
 id: T-0155
 title: Galvanize standard - clearly visible, on ground forces and ships
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-06
@@ -74,5 +74,15 @@ npx vitest --run src/domains/battle src/styles
   `vitest --run src/domains/battle src/styles`: 32 files, 253 tests passed. Skipped: `npm run build` (no
   import/asset/Vite change) and backend QA (frontend only).
 - **R64 / LORE row update text (Galvanize)**: "A galvanized unit carries a white iron standard (gold finial, gold-edged
-  swallowtail pennant, about one slot tall) at its rear, on ground forces and on ships. It sways slowly and flares as
-  the unit's side rolls. Reduced motion: still, no flare."
+  swallowtail pennant bearing the Last Bastion emblem, about one slot tall) at its rear, on ground forces and on
+  ships. It sways slowly and flares as the unit's side rolls. Reduced motion: still, no flare."
+
+### Follow-up 2026-12-07 (orchestrator, user decision: "the Last Bastion faction symbol on it")
+
+- The pennant carries the Last Bastion emblem (`getFactionImage("bastion")`; `GALVANIZE_FACTION` in
+  `galvanizeFx.ts`, sourced from `te_abilities.json` "galvanize" -> `faction: "bastion"`). The emblem is a child
+  `.emblem` of the standard sharing the pennant's box and sway; its image is counter-scaled by `--dir` (never
+  mirrored) and sits before the swallowtail notch. The cloth grew from 0.5 x 0.32 to 0.58 x 0.4 slot.
+- Files: `galvanizeFx.ts`, `galvanizeFx.module.css`, `BattleFleet.tsx`, `galvanizeProxima.test.tsx` (+1 test).
+- QA: `npx vitest --run src/domains/battle/galvanizeProxima.test.tsx` 14 passed; eslint clean.
+- Stills: `frontend/test-results/T-0155/galvanize-emblem-*.png`.

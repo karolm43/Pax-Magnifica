@@ -1,7 +1,7 @@
 ---
 id: T-0145
 title: U1 heavy ships - Exotrireme, Prototype War Sun
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-06
@@ -202,6 +202,28 @@ edits, so the stills show the combined tree.
   twice, which already doubles `flinch`/`recoil`; the ram guard (`RAM_UNTIL`) skips the duplicate.
 - Parallel session: vite showed T-0147 edits to `BattleFleet.tsx`, `BattleSmoke.tsx` and `BattleUnitHover.tsx` during
   my block. `data-galvanized` in `BattleFleet.tsx` is kept.
+
+### Review fixes
+
+Medium (reduced-motion leak) — `domains/battle/BattleOverlay.module.css`, last
+`@media (prefers-reduced-motion: reduce)` block: every animated selector of the Exotrireme and Prototype
+War Sun looks is now repeated verbatim with `animation: none`, so the II collision vector
+(`.exoFx[data-exo-fx="2"]::after`, 0,2,1) and the II engine lock
+(`.formation:not([data-entered]) .ship[data-exo="2"]:not([data-damaged]) .engine`, 0,6,0) no longer
+outrank the stop. The entrance selectors keep `display: none`. No visible style changed.
+
+`domains/battle/heavyFx.test.tsx`: the old text regex is replaced by a small CSS parser (`cssRules`,
+`mediaBlocks`, `declarations`, `specificity`). The test collects every selector of the two looks that
+sets an animation and asserts the last reduced-motion block stops each one with an equal-or-stronger
+selector; a second test pins the two findings (the look selector is more specific than the old shorthand
+and is repeated in the block). Mutation-checked: deleting either repeated selector fails both tests.
+
+Low (dead rule): deleted `.coronaRing[data-outer]`. Grep confirms nothing renders `data-outer` (one
+`coronaRing` left in `BattleFleet.tsx`); the II containment look is `.pwsContain`.
+
+QA (frontend/): `npx tsc --noEmit -p tsconfig.app.json` no errors; `npx eslint src/domains/battle` clean;
+`npx vitest --run src/domains/battle` 30 files, 253 tests passed. Skipped: full suite and `npm run build`,
+e2e, backend QA and stills (not touched).
 
 ## Out of scope
 

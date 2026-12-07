@@ -7,7 +7,19 @@
  * iron standard (`BattleFleet`, `galvanizeFx.module.css`), and the standard flares as its side rolls -
  * the extra die it brings. Not the removed electricity pun (T-0065).
  */
+import { getFactionImage } from "@/entities/lookup/factions";
 import type { Volley } from "./useBattleFx";
+
+/**
+ * The faction whose emblem the pennant carries (user decision 2026-12-07): the owner of the ability,
+ * `te_abilities.json` "galvanize" -> `"faction": "bastion"` (The Last Bastion).
+ */
+export const GALVANIZE_FACTION = "bastion";
+
+/** CSS `url()` of the Last Bastion emblem on the pennant (the local faction image, R2.4 offline). */
+export function galvanizeEmblem(): string {
+  return `url("${getFactionImage(GALVANIZE_FACTION)}")`;
+}
 
 /** How long one flare of the standard lasts (ms). */
 export const FLARE_MS = 700;

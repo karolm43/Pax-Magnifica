@@ -199,6 +199,8 @@ def _build(ctx: AppContext, state: GameState) -> BattleResponse:
             round=int(e.get("round", 0)),
             phase=str(e.get("phase", "")),
             label=str(e.get("label", "")),
+            target=str(e.get("target", "")),
+            cancelled=int(e["cancelled"]) if "cancelled" in e else None,
             rolls=by_key(dict(e.get("rolls", {}))),
             early=[key(str(pid)) for pid in e.get("early", [])],
             hits={key(pid): int(n) for pid, n in dict(e.get("hits", {})).items()},

@@ -199,13 +199,19 @@ export const PROXIMA_LABEL = "Proxima Targeting VI";
 const PROXIMA_OWN = "(own forces)";
 
 /**
- * The Proxima roll a log entry records, or null for any other entry. The battle view carries neither
- * the roll's target nor its cancelled hits (builder follow-up of T-0147), so the second roll is told
- * by its label and the cancelled hits are the dice that hit minus the hits the roll kept.
+ * The Proxima roll a log entry records, or null for any other entry. The engine sends the roll's
+ * target ("own"/"enemy") and the hits galvanized units cancelled after modifiers (T-0156); an old
+ * save carries neither, so the target is read from the label and the cancelled hits are the dice
+ * that hit minus the hits the roll kept.
  */
 export function proximaOf(entry: BattleLogEntry): ProximaRoll | null {
   if (entry.phase !== "BOMBARDMENT" || !entry.label?.startsWith(PROXIMA_LABEL)) return null;
-  const own = entry.label.includes(PROXIMA_OWN);
+  // Only the two engine values are a fact: an old save still holds the target player id.
+  const target = entry.target === "own" || entry.target === "enemy" ? entry.target : null;
+  const own = target ? target === "own" : entry.label.includes(PROXIMA_OWN);
+  if (typeof entry.cancelled === "number") {
+    return { own, cancelled: Math.max(0, entry.cancelled) };
+  }
   let rolled = 0;
   let kept = 0;
   for (const [side, rolls] of Object.entries(entry.rolls)) {
