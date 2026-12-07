@@ -74,6 +74,13 @@ a source.
   tsconfig.app.json`, `npx eslint <changed>`, `npx vitest --run <folder>`.
 - If a command cannot run (missing dependency, server needed), say exactly why
   and list it as skipped. Do not silently drop it.
+- **Anti-vacuity check (user decision 2026-12-07, mandatory).** For every fix or new
+  behaviour, prove the new test actually tests it: temporarily revert or disable
+  the production change, run the new test(s) and capture the failure, then restore
+  the change and run them green again. Record both runs in `## Result` under
+  `### Anti-vacuity` (test name, the failing assertion line, then the green run).
+  A test that stays green without the change is not a test - rewrite it. Pure
+  refactors with unchanged behaviour say so instead.
 
 # Close the ticket
 

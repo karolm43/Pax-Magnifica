@@ -49,6 +49,10 @@ game).
 
 ## Rules for tonight
 
+- **Anti-vacuity check, mandatory (user decision 2026-12-07):** every ticket's `## Result` has `### Anti-vacuity`:
+  the builder reverted the production change, showed the new test failing, restored it green
+  (`.opencode/agents/builder.md`). No such section ⇒ the ticket goes back to the builder before review.
+
 - DeepSeek rate limit: max 4 DeepSeek agents at once; overflow (reviews, rulings checks) on
   `opencode/subq-savant-1.4-free#high` via the `model` parameter. If a DeepSeek agent hits "Rate limit exceeded" it
   retries by itself - do not start more.

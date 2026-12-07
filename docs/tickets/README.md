@@ -55,7 +55,9 @@ prerequisite ticket (T-0083 reads a file T-0082 creates).
 `## Question` exists only while `status: blocked`: the exact decision needed, with the options. `review` must not
 carry one — a ticket waiting for an answer is `blocked`, not `review`.
 
-A finished ticket appends `## Result` (changed files, QA outcome, skipped checks, open questions) and gets
+A finished ticket appends `## Result` (changed files, QA outcome, skipped checks, open questions, and
+`### Anti-vacuity`: the new test failing with the production change reverted, then green - user decision
+2026-12-07) and gets
 `status: done`. There is exactly one `## Result` per ticket; a rework round goes under it as
 `### Attempt 2 — <reason>`.
 
