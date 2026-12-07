@@ -81,8 +81,10 @@ Commit after the review, one commit per ticket where files allow. Shared uncommi
 ### Step 2 - order for the next PAX session
 
 1. Step 1 above (Opus review + commits, incl. `R59.md`).
-2. T-0184 `## Result` → fix tickets for the fuzzer failures (AFB stall, commodities excess); Covert Legislation
-   goes into the "nothing manual" block instead.
+2. T-0184 is done (PAX fuzzer: 150 games, 13 failures, 4 causes). Fixes in **T-0190** (Economic Equality
+   commodity cap, AFB deadlock in the bot generator, Checks and Balances VP source). Covert Legislation stalls
+   (7 of 150 games: `absol_covert` lacks `inherit_official`, so the core Covert rule switches off) open the
+   "nothing manual" block - do it first there.
 3. T-0186, then T-0187 (builder, shared files, serial), then T-0188 (rules browser), then T-0189 (Absol rules
    for strategy cards exhausted by agendas, all-abstain speaker, missing-voter fallback).
 4. The Absol rulebook/FAQ is transcribed in `docs/rules_pax/SOURCE_absol_faq.md` (PDF deleted; cite

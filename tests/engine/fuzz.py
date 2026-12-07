@@ -27,6 +27,11 @@ Manual runs (large sample)::
     uv run python -m tests.engine.fuzz --games 40 --coverage-gate   # every ACTION_KINDS or a reason
     uv run python -m tests.engine.fuzz --replay 1234 --scenario combat   # one game from a seed
     uv run python -m tests.engine.fuzz --corpus      # every seed from fuzz_seeds.json
+    uv run python -m tests.engine.fuzz --content pax --games 60 --rounds 4 --jobs 6  # PAX 1.0
+
+``--content pax`` builds the PAX 1.0 registry (``arena.arena_registry``) and creates every game
+with the PAX content set, so PAX decks, errata, relics, agendas, mechs and notes go through the
+same invariants as the official set. Without it the official run is exactly the old one.
 
 Small set in pytest: ``tests/engine/test_fuzz_games.py``.
 """
@@ -46,6 +51,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.arena.match import arena_registry
 from src.core import (
     actor,
     capture,
@@ -57,6 +63,7 @@ from src.core import (
     production,
     rules_hooks,
     timing,
+    variants,
     visibility,
 )
 from src.core.actor import ActorError
@@ -80,6 +87,25 @@ from tests.engine.driver import BotTable, Report
 _HISTORY = 30
 _TOKEN_UNITS = frozenset({"fighter", "infantry"})  # replacement tokens: no plastic limit
 SEED_CORPUS = Path(__file__).with_name("fuzz_seeds.json")
+
+# ``--content`` label -> content-set id (``core/variants.py``). The CLI says ``pax``; the state
+# and the registry use the manifest id (``pax-1.0``).
+CONTENT_LABELS: dict[str, str] = {"official": variants.OFFICIAL, "pax": variants.PAX}
+
+
+def content_set_of(value: str | None, default: str = variants.OFFICIAL) -> str:
+    """Content-set id of a ``--content`` label (``pax``), a stored id, or ``None`` (default)."""
+    if not value:
+        return default
+    if value in CONTENT_LABELS:
+        return CONTENT_LABELS[value]
+    return variants.validate_content_set(value)
+
+
+def content_label(content_set: str) -> str:
+    """``--content``/corpus label of a content-set id (``pax-1.0`` -> ``pax``)."""
+    return "pax" if content_set == variants.PAX else "official"
+
 
 FUZZ_NOT_YET_COVERED: dict[str, str] = {
     # Covered by targeted tests in ``test_actions_parity`` (God-Mode states, hand limit).
@@ -365,6 +391,7 @@ class GameResult:
     seed: int
     factions: list[str]
     scenario: str = "mixed"
+    content_set: str = variants.OFFICIAL
     map_string: str | None = None
     steps: int = 0
     rounds: int = 0
@@ -929,6 +956,7 @@ def run_game(
     factions: list[str] | None = None,
     all_factions: bool = False,
     scenario: str = "mixed",
+    content_set: str = variants.OFFICIAL,
     until_vp: int | None = None,
     web_data_every: int = 1,
     illegal: float = 0.0,
@@ -938,7 +966,8 @@ def run_game(
     """One random game; every exception/mismatch/stall is stored as ``failure``.
 
     ``faction`` forces one seat (faction fuzzing), ``components`` counts which registered effects
-    and hooks fired (``--components``)."""
+    and hooks fired (``--components``). ``content_set`` selects the registry the game is created
+    on: the caller's ``registry`` must be the one for that content set (``arena_registry``)."""
     preset = SCENARIOS[scenario]
     # The arguments as passed: replaying with them (same seed) draws the same random stream.
     params: dict[str, Any] = {
@@ -995,8 +1024,8 @@ def run_game(
     used_before = set(_USAGE)
     map_str = random_map_string(registry, rng)
     result = GameResult(
-        seed=seed, factions=factions, scenario=scenario, map_string=map_str,
-        params=params or {},
+        seed=seed, factions=factions, scenario=scenario, content_set=content_set,
+        map_string=map_str, params=params or {},
     )
     started = time.perf_counter()
     table_ref: list[BotTable] = []
@@ -1034,6 +1063,7 @@ def run_game(
             map_string=map_str,
             controls=controls,
             reactions=preset.reactions,
+            pax=content_set == variants.PAX,
         )
         table_ref.append(table)
         probe.start(table.state)
@@ -1096,6 +1126,7 @@ def _dump_failure(
     doc = {
         "seed": result.seed,
         "scenario": result.scenario,
+        "content_set": result.content_set,
         "factions": result.factions,
         "map": result.map_string,
         "steps": result.steps,
@@ -1152,21 +1183,29 @@ def load_corpus(path: Path = SEED_CORPUS) -> list[dict[str, Any]]:
 def record_failures(
     results: list[GameResult], rounds: int | None = None, path: Path = SEED_CORPUS
 ) -> int:
-    """Appends the seeds of new failures to the corpus (no duplicate seed+scenario).
+    """Appends the seeds of new failures to the corpus (no duplicate seed+scenario+content).
 
     The entry keeps the RESOLVED round count (a game run without ``--rounds`` used to be stored
-    as 0, so every corpus replay ended instantly as "OK") and the replay arguments."""
+    as 0, so every corpus replay ended instantly as "OK") and the replay arguments. A PAX game
+    carries ``"content": "pax"`` so ``--corpus`` replays it on the same content set.
+    """
     entries = load_corpus(path)
-    known = {(e["seed"], e.get("scenario", "mixed")) for e in entries}
+    known = {
+        (e["seed"], e.get("scenario", "mixed"), content_set_of(e.get("content")))
+        for e in entries
+    }
     added = 0
     for res in results:
-        if res.failure is None or (res.seed, res.scenario) in known:
+        key = (res.seed, res.scenario, res.content_set)
+        if res.failure is None or key in known:
             continue
         entry: dict[str, Any] = {
             "seed": res.seed, "scenario": res.scenario,
             "rounds": res.resolved.get("rounds") or rounds or SCENARIOS[res.scenario].rounds,
             "note": _signature(res.failure),
         }
+        if res.content_set != variants.OFFICIAL:
+            entry["content"] = content_label(res.content_set)
         replay = {
             k: v for k, v in res.params.items()
             if k in _REPLAY_KEYS and v not in (None, False, 0, 0.0)
@@ -1174,7 +1213,7 @@ def record_failures(
         if replay:
             entry["params"] = replay
         entries.append(entry)
-        known.add((res.seed, res.scenario))
+        known.add(key)
         added += 1
     if added:
         doc = {"_comment": "Fuzzer seeds to replay: python -m tests.engine.fuzz --corpus",
@@ -1191,22 +1230,39 @@ _WORKER_REGISTRY: StaticDataRegistry | None = None
 _REPLAY_KEYS = ("until_vp", "all_factions", "faction", "illegal", "max_steps")
 
 
-def _worker_init() -> None:
+def _worker_init(content_set: str) -> None:
     global _WORKER_REGISTRY
-    _WORKER_REGISTRY = StaticDataRegistry()
+    _WORKER_REGISTRY = arena_registry(content_set)
+
+
+def _registry_for(
+    content_set: str, fallback: StaticDataRegistry | None = None
+) -> StaticDataRegistry:
+    """The registry of ``content_set``; ``fallback`` when it already is that content set.
+
+    A corpus or replay bundle can name its own content set, so the registry a worker (or the
+    sequential run) was initialised with is only reused when it matches.
+    """
+    if fallback is not None and fallback.content_set == content_set:
+        return fallback
+    return arena_registry(content_set)
 
 
 def _worker_run(job: tuple[int, dict[str, Any]]) -> GameResult:
     seed, kwargs = job
     assert _WORKER_REGISTRY is not None
-    return run_game(_WORKER_REGISTRY, seed, **kwargs)
+    registry = _registry_for(str(kwargs.get("content_set", _WORKER_REGISTRY.content_set)),
+                             _WORKER_REGISTRY)
+    return run_game(registry, seed, **kwargs)
 
 
 def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
+    content_set = content_set_of(args.content)
     common: dict[str, Any] = {
         "out_dir": args.out, "all_factions": args.all_factions,
         "web_data_every": args.web_data_every, "illegal": args.illegal,
         "until_vp": args.until_vp, "components": args.components,
+        "content_set": content_set,
     }
     if args.replay_file is not None:
         doc = json.loads(args.replay_file.read_text(encoding="utf-8"))
@@ -1214,14 +1270,19 @@ def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
         # The bundle stores the arguments as passed; the resolved round count makes a bundle
         # written without --rounds replay for as long as the original game ran.
         rounds = (doc.get("resolved") or {}).get("rounds") or params.get("rounds")
-        return [(int(doc["seed"]), {**common, **params, "rounds": rounds,
+        return [(int(doc["seed"]), {**common, **params,
+                                    "content_set": content_set_of(
+                                        doc.get("content_set"), content_set
+                                    ),
+                                    "rounds": rounds,
                                     "scenario": doc.get("scenario", "mixed")})]
     if args.corpus:
         # A corpus entry without a usable round count (old entries stored 0) falls back to the
-        # scenario default instead of ending the game at once.
+        # scenario default instead of ending the game at once. ``content`` in the entry wins.
         return [
             (int(e["seed"]), {**common, "scenario": e.get("scenario", "mixed"),
                               "rounds": e.get("rounds") or args.rounds, "faction": None,
+                              "content_set": content_set_of(e.get("content"), content_set),
                               **(e.get("params") or {})})
             for e in load_corpus()
         ]
@@ -1229,7 +1290,7 @@ def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
     scenarios = list(SCENARIOS) if args.scenario == "all" else [args.scenario]
     implemented: list[str] = []
     if args.faction == "all":
-        registry = StaticDataRegistry()
+        registry = arena_registry(content_set)
         implemented = sorted(
             fid
             for fid in faction_support.implemented_factions()
@@ -1251,13 +1312,18 @@ def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
 def _run_all(
     args: argparse.Namespace, jobs: list[tuple[int, dict[str, Any]]]
 ) -> Iterable[GameResult]:
+    content_set = content_set_of(args.content)
     if args.jobs > 1 and len(jobs) > 1:
-        with ProcessPoolExecutor(max_workers=args.jobs, initializer=_worker_init) as pool:
+        with ProcessPoolExecutor(
+            max_workers=args.jobs, initializer=_worker_init, initargs=(content_set,)
+        ) as pool:
             yield from pool.map(_worker_run, jobs)
         return
-    registry = StaticDataRegistry()
+    registry = arena_registry(content_set)
     for seed, kwargs in jobs:
-        yield run_game(registry, seed, **kwargs)
+        yield run_game(
+            _registry_for(str(kwargs.get("content_set", content_set)), registry), seed, **kwargs
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1272,6 +1338,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--scenario", choices=[*SCENARIOS, "all"], default="mixed",
         help="game preset; 'all' = consecutive seeds rotate through the scenarios",
+    )
+    parser.add_argument(
+        "--content", choices=sorted(CONTENT_LABELS), default="official",
+        help="content set: 'official' (default) or 'pax' (PAX 1.0 cards, decks and errata)",
     )
     parser.add_argument("--replay", type=int, default=None, help="only the game with this seed")
     parser.add_argument(
@@ -1318,7 +1388,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.faction and args.faction != "all":
         if args.faction not in faction_support.implemented_factions():
             parser.error(f"unknown or unimplemented faction: {args.faction}")
-        registry = StaticDataRegistry()
+        registry = arena_registry(content_set_of(args.content))
         known = registry.factions.get(args.faction)
         if known is None or not known.is_playable:
             parser.error(f"faction is not playable: {args.faction}")

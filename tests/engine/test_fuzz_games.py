@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from src.core import variants
 from src.core.registry import StaticDataRegistry
 from tests.engine.driver import BotTable
 from tests.engine.fuzz import (
@@ -95,6 +96,54 @@ def test_fuzz_pool_is_the_setup_pool(registry: StaticDataRegistry) -> None:
 
     assert "sol" in pool
     assert "neutral" not in pool
+
+
+@pytest.mark.parametrize("seed", [1, 2])
+def test_pax_bots_game_survives(pax_registry: StaticDataRegistry, seed: int) -> None:
+    """PAX 1.0 cards, decks and errata go through the same fuzz invariants (T-0184)."""
+    result = run_game(
+        pax_registry, seed, rounds=2, scenario="mixed", content_set=variants.PAX
+    )
+
+    assert result.failure is None, result.failure
+    assert result.rounds == 2
+    assert result.content_set == variants.PAX
+    assert dict(result.first_rejected) == {}, result.first_rejected_examples
+
+
+def test_pax_fuzz_game_runs_on_the_pax_content_set(pax_registry: StaticDataRegistry) -> None:
+    """The driver really opens a ``pax-1.0`` game: state and deck carry PAX components."""
+    table = BotTable(pax_registry, ["sol", "hacan", "xxcha"], seed=3, pax=True)
+
+    state = table.state
+    assert state.decks.content_set == variants.PAX
+    assert state.decks.pax_shard_copies is not None
+    # At least one relic the PAX manifest replaced/added is in the PAX relic deck (the deck ids
+    # are official where the erratum overwrites a component in place).
+    pax_relics = {
+        key.partition(":")[2]
+        for key in pax_registry.variant_replaced
+        if key.startswith("relics:")
+    }
+    assert pax_relics, "the PAX registry replaced no relic"
+    assert pax_relics & set(state.decks.relic_deck)
+
+
+def test_record_failures_keeps_the_pax_content_set() -> None:
+    """A PAX failure seed replays on PAX: the corpus entry names its content set (T-0184)."""
+    results = [
+        GameResult(
+            seed=5, factions=[], scenario="mixed", content_set=variants.PAX,
+            failure="boom", resolved={"rounds": 2}, params={},
+        )
+    ]
+    path = Path(tempfile.mkdtemp()) / "seeds.json"
+
+    assert record_failures(results, None, path) == 1
+
+    entry = load_corpus(path)[0]
+    assert entry["content"] == "pax"
+    assert entry["rounds"] == 2
 
 
 def test_invariants_catch_negative_trade_goods(registry: StaticDataRegistry) -> None:

@@ -132,6 +132,7 @@ class BotTable:
         agenda_top: tuple[str, ...] = (),
         controls: list[str] | None = None,
         reactions: bool = False,
+        pax: bool = False,
     ) -> None:
         self.registry = registry
         # Reaction cards in the generator (``legal_actions(reactions=True)``) - the fuzzer.
@@ -163,8 +164,19 @@ class BotTable:
         body: dict[str, Any] = {"players": players, "seed": seed}
         if map_string is not None:
             body["map_string"] = map_string
+        if pax:
+            # PAX 1.0 content set; the Shard of the Throne copies stay at the manifest default
+            # (``assets/config/pax.json`` is the single source, so the request omits the field).
+            body["pax"] = True
         resp = self.client.post("/game/new", json=body)
         assert resp.status_code == 200, resp.text
+        created = self.state
+        # The game must run on the registry the caller passed: an official registry with a PAX
+        # request (or the reverse) would make every rule check compare two different card sets.
+        assert created.decks.content_set == registry.content_set, (
+            f"/game/new created a {created.decks.content_set} game for a "
+            f"{registry.content_set} registry"
+        )
         # Sytuacja startowa z God-Mode (np. zdjęty żeton Custodians => faza agendy).
         resp = self.client.post("/god-mode/patch", json={"rng_seed": seed, **(patch or {})})
         assert resp.status_code == 200, resp.text
