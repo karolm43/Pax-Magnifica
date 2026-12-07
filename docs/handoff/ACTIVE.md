@@ -1,53 +1,66 @@
-# Two blocks open — read both (updated 2026-12-06 night)
+# Two blocks open, two sessions in parallel (updated 2026-12-07, midday)
 
-## A. Faction animations (current; user: "animations first; PAX waits for DeepSeek")
+Two orchestrator sessions run at the same time on this tree. **Session A (animations) owns `frontend/`**;
+**session B (PAX) owns `src/`, `tests/`, `assets/` and PAX tickets.** Neither touches the other's files; each
+stages only its own files by explicit path (never `git add .`), and runs `git status` before every commit.
+Shared files: `docs/PROGRESS.md` (append only, re-read right before writing) and this file (edit only your own
+section).
 
-- Plan: `docs/ANIMATIONS_PLAN.md` § "Work queue". Last session summary: `docs/PROGRESS.md` last section.
-- Unit and hero work only since 2026-12-07 (all other animations frozen): status of every unit look and hero -
-  done / to redraw / to add - in `docs/ANIMATIONS_UNITS_HEROES.md`.
-- User's animation inbox: `docs/ANIMATIONS_FEEDBACK.md` (Polish; only the user writes `Nowe`). Read it before
-  picking the next ticket: open entries become tickets first. Triage is a DeepSeek job (scribe/explore), the
-  visual fix stays with an Opus designer.
-- 2026-12-07: T-0145, T-0155 (+ Last Bastion emblem on the pennant), T-0156, T-0157 (`/dev` preview menu),
-  T-0146 (U1 Advanced Carrier + Hybrid Crystal Fighter), T-0158 (`/dev/units` replay), T-0159 (infantry II badge
-  halo, own U1 sounds) done.
-  User decision: bombardment keeps the generic orbital lance (no per-unit look).
-- Next: T-0148..T-0152 (22 signature items), then the user's open entries in `docs/ANIMATIONS_FEEDBACK.md`, then
-  T-0134..T-0136 (11 redraws). New preview views must be added to `UNIT_VIEWS` / `SCENE_VIEWS` (guard test).
-- Note from T-0156 review: with X-89 the Proxima window draws one ward per hitting die, so hits > dice cannot be
-  shown (visual follow-up, not ticketed).
-- Done this session: T-0132, T-0133, T-0142, T-0143, T-0144, T-0147, T-0153, T-0154.
-- **User decision 2026-12-06: never Sonnet for anything graphic** (also in `.opencode/agents/orchestrator.md`).
-  Visual work = Opus `designer` only. Two Opus designers in parallel worked well when their file sets did not
-  overlap (U1 files vs signature files vs hero files). Ask the Claude usage % before every designer start; the
-  session ended at ~60 %+.
-- Free models: Savant (`opencode-go/subq-savant-1.4-free`) = good reviewer, explorer and doc paster (pass
-  `model` explicitly; DeepSeek quota was out until 2026-12-07).
-- T-0147 leftovers for the designer of the next signature ticket: `glyphMark` cast in `signatureFx.ts` and
-  `signatureMapUnits` in `keyMoments.ts` were stop-gaps while T-0133 held `heroBoardFx.ts`; T-0133 is done, so
-  the Vortex glyph name can move into the `heroBoardFx.ts` type list.
-- Each designer ticket ends with R64 / `ANIMATIONS_LORE.md` row texts in `## Result`; scribe pastes them.
-  New unit tickets add to the shared LAST reduced-motion block in `BattleOverlay.module.css`.
+## A. Faction animations - units and heroes only (session A closed; next animation session starts here)
 
-## B. PAX — waiting for DeepSeek (back 2026-12-07)
+**Start a NEW session from this section.** Fresh Claude limit: the user allows several designers at once.
 
-**Night 2026-12-07 automated:** at 00:52 a fresh orchestrator session runs `docs/handoff/NIGHT_PAX.md`
-(DeepSeek workers on PAX only). In the morning read what it wrote into this block and the tickets.
+Committed 2026-12-07: `0288b20e` (T-0163, T-0165-T-0168), `b76154f2` (T-0169 shots on hull), `358e4d03`
+(T-0164 Orchestra, T-0162 Lyra Keen + Ipswitch), `f2cae4c6` (R64/LORE rows), `7f75dd88` (T-0160/T-0161 accepted,
+scope rule), `d0c5e3b1` (T-0170 Saturn Engine entrance, T-0171 `/dev/units/wall`, T-0173 dreadnought death +
+heavy-death scaffold). All accepted by the user.
 
-Read `docs/tickets/QUEUE.md` first. To do, in order:
-1. T-0116 independent review: re-run `reviewer` on `98c3eee^..b399f469` (T-0116 files), fix findings, close.
+To do, in order:
+1. **T-0174 war sun death** and **T-0175 flagship death** - two `designer`s in parallel. Each edits only its own
+   `frontend/src/domains/battle/deaths/{WarSunDeath,FlagshipDeath}.*`; the scaffold contract is in T-0173
+   `## Result`. Preview `/dev/units?view=death` (heavy row has the slots). Show frames to the user, commit.
+2. **T-0172 Ipswitch "ships taken" fact - rework** (`builder`): the uncommitted diff is in the tree (mentak.py,
+   Mentak/activity tests, KeyMoments keyMoments/heroBattleFx/signatureMoments, describeActivity + new
+   `describeActivity.mentak.test.tsx`). Reviewer found a HIGH bug: any hero's later note now replays its hero
+   scene (7+ heroes). Findings and the fix direction are in the ticket "Review findings". Send the builder the
+   ticket, re-run `reviewer`, then commit. These backend files sit next to session B's work: stage by path only.
+
+Decisions (user, 2026-12-07):
+- Units and heroes only; tone rule `docs/ANIMATIONS.md`. Mechs and flagships never get special animations;
+  only the flagship death (scope rule in `docs/ANIMATIONS.md`). Cronos/Tallin Hollow readying is not drawn.
+- Heavy deaths: dreadnought, war sun, flagship - each a different animation, ~2.45 s (`DYING_MS` unchanged);
+  small ships keep the flash. Map removal unchanged. Dreadnought blast phase ~0.76 s accepted.
+- Far-relay shot looks (Exotrireme II ram, Exile II breach, Corsair blind spot, Prototype War Sun II slag rain)
+  stay off the shooter by design.
+- Tools: `/dev/units/wall` (all previews on one page), `npm run fx:geometry`, `npm run fx:sheets`.
+## B. PAX - card batches (session B, running)
+
+**2026-12-07 afternoon:** builders T-0126 and T-0119 run in parallel (split file ownership: agendas vs
+promissory/production/tech/faction hooks; both append to R67). Builders run targeted tests only; the full suite,
+ruff and mypy run once at the end (user decision: long tests last). Read-only in parallel: `reviewer` on T-0116 and
+T-0130, `rulings` report for the Tyrant's Lament / Plenary Orbital immunity ticket (not written yet).
+
+**The 00:52 night run produced nothing:** T-0116 and T-0130 are still `review`, T-0119 and T-0126 still `open`,
+no new PAX commits. Start from `docs/tickets/QUEUE.md`, then in order:
+
+1. T-0116 independent review: run `reviewer` on `98c3eee^..b399f469` (T-0116 files), fix findings via
+   `builder`, close.
 2. T-0130 independent review (`cbf34d96`, small), close.
-3. T-0126 (13 heavy Absol agendas) and T-0119 (15 promissory notes): big batches, DeepSeek, one at a time,
-   review by Savant.
+3. T-0126 (13 heavy Absol agendas) and T-0119 (15 promissory notes): big batches, DeepSeek `builder`, one at a
+   time, `reviewer` after each.
 4. New ticket: per-unit immunity for Tyrant's Lament (all anomaly effects; action cards; own faction abilities
-   and technologies) and Plenary Orbital (opponent's action cards).
+   and technologies) and Plenary Orbital (opponent's action cards). Rulings check first.
 5. Small follow-ups in QUEUE.md "Follow-ups".
-Decisions and open questions from 2026-12-06 day: see the previous version of this file in git
-(`git show HEAD~1:docs/handoff/ACTIVE.md`), sections "Decyzje" and "Otwarte pytania" (T-0125 decision 13
-Nexus Sovereignty / Mallice; T-0116 and T-0125 "Decisions for review").
+
+Earlier decisions and open questions (T-0125 decision 13 Nexus Sovereignty / Mallice; T-0116 and T-0125
+"Decisions for review"): `git show c15e7f18:docs/handoff/ACTIVE.md` sections "Decyzje" and "Otwarte pytania".
+
+Rules for session B: DeepSeek workers only (`builder`, `reviewer`, `rulings`, `scribe`), no `designer`. Every
+card ticket gets a `rulings` report first. Backend QA per AGENTS.md; skip `tests/engine` unless touched. A UI pop-up
+a card needs is a separate ticket for later, not a frontend edit now (session A owns `frontend/`).
 
 ## Tree
 
-- Root debris: `own.patch`, `paxdump*.txt`, `tmp_pax_debug.py` (builder debris, delete after a glance);
-  `tmp_cmd_scan*.py` belong to another session — leave them.
-- `frontend/test-results/` stills are not committed.
+- Root debris (untracked): `own.patch`, `paxdump.txt`, `paxdump2.txt`, `tmp_pax_debug.py` - builder debris,
+  delete after a glance; `tmp_cmd_scan.py`, `tmp_cmd_scan2.py` belong to another session - leave them.
+- `frontend/test-results/` stills and sheets are not committed.
