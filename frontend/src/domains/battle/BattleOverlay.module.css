@@ -2460,7 +2460,8 @@
 }
 
 /* Super Dreadnought II relay (T-0138, `relayOrigin` in BattleVolley.tsx): a red optical array
-   opens in empty space beside the hull - a dark pupil in a red iris with a bright rim - stares
+   opens on the hull's flank (T-0169: `onHull` keeps it on the hull, never in empty space beside
+   it) - a dark pupil in a red iris with a bright rim - stares
    for a beat, fires, and closes. 0.75 s, starting 0.25 s before its bolt. */
 .muzzle[data-relay] {
   width: 44px;
@@ -7337,8 +7338,8 @@
 }
 
 /* II off-hull: the HARD TURN - a thin crystal-green arc traces the turn the fighter has just made
-   beside the target, ending tangent to the shot, then fades (no flash). Its bottom point is the
-   shot's origin; it opens 0.25 s before the sliver leaves. */
+   (on its own flank since T-0169, `fighterOrigin`), ending tangent to the shot, then fades (no
+   flash). Its bottom point is the shot's origin; it opens 0.25 s before the sliver leaves. */
 .muzzle[data-relay][data-hcf="2"] {
   width: 46px;
   height: 46px;

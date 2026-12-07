@@ -416,17 +416,18 @@ export function carrierOrigin(
 
 /**
  * U1 Hybrid Crystal Fighter II hard turn (T-0146; hcf2 flavour text: crystal hulls "allowing turns
- * that would shear a metal airframe in two"). Every second shot of a II leaves from BESIDE THE
- * TARGET, across its beam (alternating flanks, a little in front of it): the fighter has turned in
- * on it where a metal airframe could not. Version I and every other ship fire from the hull.
+ * that would shear a metal airframe in two"). Every second shot of a II leaves from the fighter's
+ * FLANK, across the line to the target (alternating flanks): the fighter has snapped into a turn a
+ * metal airframe could not make, and the crystal arc of the muzzle traces that turn on the fighter.
+ * Version I and every other ship fire from the hull.
  *
- * `targetSize` is the TARGET's hull size, not the shooter's: the origin is placed around the target,
- * so it has to clear the target's own sprite (a war sun is several fighters wide).
+ * T-0169: the origin used to sit beside the TARGET, so the sliver left from the far half of the
+ * window, nowhere near the fighter. It is anchored on the shooter now; `onHull` keeps it on the hull.
  */
 export function fighterOrigin(
   from: { x: number; y: number },
   to: { x: number; y: number },
-  targetSize: number,
+  size: number,
   shot: number,
   hcf: string | undefined,
 ): { x: number; y: number; relay: boolean } {
@@ -434,38 +435,103 @@ export function fighterOrigin(
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const len = Math.hypot(dx, dy) || 1;
-  const ux = dx / len;
-  const uy = dy / len;
   const flank = shot % 4 === 1 ? 1 : -1;
-  // Never further out than the shooter was: a short range keeps the turn short too.
-  const back = Math.min(targetSize * 0.9, len * 0.3);
-  const side = Math.min(targetSize * 2.2, len * 0.6);
+  const side = size * 0.5;
   return {
-    x: to.x - ux * back - uy * side * flank,
-    y: to.y - uy * back + ux * side * flank,
+    x: from.x + (-dy / len) * side * flank,
+    y: from.y + (dx / len) * side * flank,
     relay: true,
   };
 }
 
-/** Off-hull origin of a shot for every U1 look (version I and plain units: the hull). */
-function originOf(
+/**
+ * Share of the shooter's box that an off-hull origin may reach from its centre (T-0169). The box of
+ * a `[data-ship-side]` element is the square slot of the sprite; the hull drawn in it is about as
+ * wide but much flatter (a cruiser slot is 75 x 73 px, its hull 75 x 36 px), so the reach is an
+ * ellipse: 0.45 of the width across, 0.3 of the height up and down.
+ */
+export const HULL_REACH = { x: 0.45, y: 0.3 } as const;
+
+/**
+ * Pulls a shot origin back onto the shooter's own hull (T-0169, geometry audit T-0167): a point
+ * outside the hull ellipse around `centre` (`HULL_REACH` of the `w` x `h` box) moves along its own
+ * direction to the ellipse's rim, a point inside is kept. The relay looks keep their direction
+ * (flank, stern, belly, bow); they no longer open in empty space beside the ship. Unknown size
+ * (`w` or `h` is 0, e.g. no layout) keeps the point.
+ */
+export function onHull(
+  centre: { x: number; y: number },
+  point: { x: number; y: number },
+  w: number,
+  h: number,
+): { x: number; y: number } {
+  if (!(w > 0) || !(h > 0)) return point;
+  const dx = point.x - centre.x;
+  const dy = point.y - centre.y;
+  const k = Math.hypot(dx / (w * HULL_REACH.x), dy / (h * HULL_REACH.y));
+  if (k <= 1) return point;
+  return { x: centre.x + dx / k, y: centre.y + dy / k };
+}
+
+/** `from` moved `reach` px away from `to` (the shooter's centre behind its muzzle). */
+function backFrom(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  reach: number,
+): { x: number; y: number } {
+  const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+  return { x: from.x - ((to.x - from.x) / len) * reach, y: from.y - ((to.y - from.y) / len) * reach };
+}
+
+/**
+ * Looks whose off-hull point is deliberately NOT on the shooter, so `onHull` leaves it alone: the
+ * Exotrireme II ram (the hull itself lunges to the point), the Exile II breach, the Corsair's blind
+ * spot behind the target and the Prototype War Sun II slag rain above the target.
+ */
+function farRelay(el: { dd?: string; ca?: string; exo?: string; proto?: string }): boolean {
+  return Boolean(el.exo || el.proto || el.ca === "corsair" || el.dd?.startsWith("exile"));
+}
+
+/** The look attributes of a shooter that pick its shot origin. */
+export type OriginLook = {
+  sdn?: string;
+  inf?: string;
+  dd?: string;
+  ca?: string;
+  pd?: string;
+  exo?: string;
+  proto?: string;
+  cv?: string;
+  hcf?: string;
+};
+
+/**
+ * Origin of a shot for every U1 look (version I and plain units: the hull edge `from`). An off-hull
+ * (relay) point of a look that fires from its own ship is pulled onto the shooter's hull with
+ * `onHull` (T-0169) - every shot starts on the unit that fires it; only the `farRelay` looks keep a
+ * point away from the shooter on purpose.
+ */
+export function originOf(
   from: { x: number; y: number },
   to: { x: number; y: number },
   size: number,
   shot: number,
-  el: {
-    sdn?: string;
-    inf?: string;
-    dd?: string;
-    ca?: string;
-    pd?: string;
-    exo?: string;
-    proto?: string;
-    cv?: string;
-    hcf?: string;
-  },
-  /** The target's hull size (only the fighter II turn is placed around the target). */
-  targetSize: number = size,
+  el: OriginLook,
+  /** The shooter's centre and box (`Placed`), for `onHull`. */
+  hull?: { x: number; y: number; w: number; h: number },
+): { x: number; y: number; relay: boolean } {
+  const raw = lookOrigin(from, to, size, shot, el);
+  if (!raw.relay || !hull || farRelay(el)) return raw;
+  return { ...onHull(hull, raw, hull.w, hull.h), relay: true };
+}
+
+/** The look's own origin, before `onHull`. */
+function lookOrigin(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  size: number,
+  shot: number,
+  el: OriginLook,
 ): { x: number; y: number; relay: boolean } {
   if (el.inf) return infantryOrigin(from, to, size, shot, el.inf);
   if (el.dd) return destroyerOrigin(from, to, size, shot, el.dd);
@@ -474,7 +540,7 @@ function originOf(
   if (el.exo) return exoOrigin(from, to, size, shot, el.exo);
   if (el.proto) return protoOrigin(from, to, size, shot, el.proto);
   if (el.cv) return carrierOrigin(from, to, size, shot, el.cv);
-  if (el.hcf) return fighterOrigin(from, to, targetSize, shot, el.hcf);
+  if (el.hcf) return fighterOrigin(from, to, size, shot, el.hcf);
   return relayOrigin(from, to, size, shot, el.sdn);
 }
 
@@ -727,9 +793,11 @@ export function VolleyLayer({
         }
         const sp = m.placed.get(shooterEl);
         const shipSize = Math.min(sp?.w ?? 60, sp?.h ?? 60);
-        const tp = m.placed.get(targetEl);
-        const targetSize = Math.min(tp?.w ?? 60, tp?.h ?? 60);
-        const from = originOf(plan.from, plan.to, shipSize, bolt.shot, { sdn, inf, dd, ca, pd, exo, proto, cv, hcf }, targetSize);
+        // The shooter's centre when it fires: the planner's own, or back from the muzzle by the
+        // planner's muzzle reach (0.4 of the width, `manoeuvres.ts`).
+        const gun = plan.gun ?? backFrom(plan.from, plan.to, (sp?.w ?? 0) * 0.4);
+        const hull = sp ? { ...gun, w: sp.w, h: sp.h } : undefined;
+        const from = originOf(plan.from, plan.to, shipSize, bolt.shot, { sdn, inf, dd, ca, pd, exo, proto, cv, hcf }, hull);
         const dx = plan.to.x - from.x;
         const dy = plan.to.y - from.y;
         const len = Math.hypot(dx, dy) || 1;
@@ -841,8 +909,6 @@ export function VolleyLayer({
         y: center0.y + ((ty - center0.y) / d0) * reach,
       };
       const shipSize = Math.min(sr?.w ?? 60, sr?.h ?? 60);
-      const vr = m.placed.get(victim);
-      const targetSize = Math.min(vr?.w ?? 60, vr?.h ?? 60);
       const dd = ddOf(shooter);
       const exo = exoOf(shooter);
       const proto = protoOf(shooter);
@@ -854,7 +920,7 @@ export function VolleyLayer({
         shipSize,
         bolt.shot,
         { sdn, inf, dd, ca, pd, exo, proto, cv, hcf },
-        targetSize,
+        sr ? { ...center0, w: sr.w, h: sr.h } : undefined,
       );
       const dx = tx - from.x;
       const dy = ty - from.y;

@@ -270,7 +270,7 @@ describe("Advanced Carrier and Hybrid Crystal Fighter salvo", () => {
     expect(carrierOrigin({ x: 0, y: 200 }, { x: 400, y: 200 }, 60, 1, "1").relay).toBe(false);
   });
 
-  it("the Hybrid Crystal Fighter fires a crystal sliver; II turns in beside the target on every second shot", () => {
+  it("the Hybrid Crystal Fighter fires a crystal sliver; II fires out of a hard turn on every second shot", () => {
     const one = drawVolley({ hcf: "1" }, FF);
     expect(one.querySelectorAll('[data-hcf="1"]:not([data-ship-side])')).toHaveLength(12);
     expect(one.querySelector("[data-relay]")).toBeNull();
@@ -279,32 +279,24 @@ describe("Advanced Carrier and Hybrid Crystal Fighter salvo", () => {
     expect(two.querySelectorAll('[data-relay-hit][data-hcf="2"]')).toHaveLength(2);
     const plain = drawVolley({}, FF);
     expect(plain.querySelector("[data-hcf]:not([data-ship-side])")).toBeNull();
-    // The hard turn: beside the target (across its beam), much nearer to it than to the shooter,
-    // on alternating flanks.
+    // The hard turn: on the fighter's own flank, across the line to the target, on alternating
+    // flanks (T-0169: never beside the target any more).
     const from = { x: 0, y: 300 };
     const to = { x: 400, y: 300 };
-    const a = fighterOrigin(from, to, 60, 1, "2");
-    const b = fighterOrigin(from, to, 60, 3, "2");
+    const a = fighterOrigin(from, to, 30, 1, "2");
+    const b = fighterOrigin(from, to, 30, 3, "2");
     expect(a.relay).toBe(true);
-    expect(Math.hypot(a.x - to.x, a.y - to.y)).toBeLessThan(Math.hypot(a.x - from.x, a.y - from.y));
-    expect(Math.abs(a.y - to.y)).toBeGreaterThan(30);
-    expect(Math.sign(a.y - to.y)).toBe(-Math.sign(b.y - to.y));
-    expect(fighterOrigin(from, to, 60, 1, "1").relay).toBe(false);
+    expect(Math.hypot(a.x - from.x, a.y - from.y)).toBeLessThanOrEqual(15);
+    expect(Math.abs(a.y - from.y)).toBeGreaterThan(0);
+    expect(Math.sign(a.y - from.y)).toBe(-Math.sign(b.y - from.y));
+    expect(fighterOrigin(from, to, 30, 1, "1").relay).toBe(false);
   });
 
-  it("places the II turn beside the TARGET by the target's size, not the shooter's", () => {
-    // The origin is measured from the target, so a small fighter's own size never decides it: beside
-    // a war sun the turn starts far enough out to stay clear of the sprite.
+  it("starts the II turn by the SHOOTER's size, however big the target is", () => {
     const from = { x: 0, y: 300 };
-    const to = { x: 400, y: 300 };
-    const destroyer = fighterOrigin(from, to, 30, 1, "2");
-    const warSun = fighterOrigin(from, to, 200, 1, "2");
-    expect(Math.abs(warSun.y - to.y)).toBeGreaterThan(Math.abs(destroyer.y - to.y));
-    expect(Math.hypot(warSun.x - to.x, warSun.y - to.y)).toBeGreaterThan(200);
-    // Still a turn, not a teleport: nearer to the target than to the shooter.
-    expect(Math.hypot(warSun.x - to.x, warSun.y - to.y)).toBeLessThan(
-      Math.hypot(warSun.x - from.x, warSun.y - from.y),
-    );
+    const near = fighterOrigin(from, { x: 400, y: 300 }, 30, 1, "2");
+    const far = fighterOrigin(from, { x: 1200, y: 300 }, 30, 1, "2");
+    expect(near).toEqual(far);
   });
 });
 

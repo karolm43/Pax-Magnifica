@@ -745,3 +745,17 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: per ticket, frontend `tsc`, `eslint`, targeted `vitest` and `npm run build` green; backend untouched
   (`tests/test_tickets.py`, `tests/test_signature_fx_guard.py` pass).
 - Next: T-0169 (off-hull shots from the geometry report), then T-0164 and T-0162 (running).
+
+## 2026-12-07, third block: battle shots start on their unit (T-0169)
+
+- Every relay shot origin (Saturn Engine II, Advanced Carrier II, Super Dreadnought II, Hel-Titan II, Strike Wing
+  Alpha, Letani) was scaled from the square sprite slot while the drawn hull is flat, so it opened in empty space.
+  One clamp, `onHull` in `BattleVolley.tsx`, pulls it back onto the shooter's hull ellipse; each look keeps its
+  direction and drawing. `manoeuvres.ts` passes the shooter's centre (`gun`) so it holds during manoeuvres.
+- Hybrid Crystal Fighter II fired from beside its target (the far half of the window); it now fires from its own
+  flank.
+- Kept on purpose (user, 2026-12-07): Exotrireme II ram, Exile II breach, Corsair blind spot, Prototype War Sun II
+  slag rain still open away from the shooter. Letani II pollen and the Hel-Titan II stamp stay off-centre by design.
+- QA: `tsc`, `eslint src/domains/battle`, `vitest src/domains/battle` (new `shotOrigin.test.tsx`) and
+  `npm run build` green; `fx:geometry` on 8 salvo views clean; frames in `frontend/test-results/T-0169/`.
+- Next: T-0164 and T-0162 (running).

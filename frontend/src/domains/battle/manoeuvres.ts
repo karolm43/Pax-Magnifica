@@ -168,6 +168,11 @@ export type PlannedShot = {
   /** Field px: the muzzle when it fires, the point it reaches. */
   from: Vec;
   to: Vec;
+  /**
+   * Field px: the shooter's centre when it fires. An off-hull (relay) origin is pulled back onto the
+   * hull around this point (`onHull` in `BattleVolley.tsx`, T-0169). Optional for hand-made plans.
+   */
+  gun?: Vec;
   /** After the start of the volley. */
   delayMs: number;
 };
@@ -448,6 +453,7 @@ export function planVolley({
       target: target.key,
       from: { x: gun.x + ((to.x - gun.x) / way) * muzzle, y: gun.y + ((to.y - gun.y) / way) * muzzle },
       to,
+      gun,
       delayMs: at - start,
     };
   });
