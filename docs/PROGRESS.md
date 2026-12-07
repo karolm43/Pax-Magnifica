@@ -1073,3 +1073,14 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - `C_leaders.md` BOM handled (`utf-8-sig`).
 - QA: pytest rules 50 passed; ruff, mypy, tsc, eslint clean; vitest rules 24 + PaxCardMark 6 passed; screenshots in
   `frontend/test-results/T-0195/`.
+## 2026-12-07, twenty-third block: PAX Covert Legislation (T-0191)
+
+- `assets/config/pax.json` `inherit_official.agendas = ["absol_covert"]`: the PAX card keeps the official hidden
+  draw; the Emergency Session clause is the delta (`hooks/agendas_pax_4.py`): a hidden Emergency Session is placed
+  (discarded under Executive Order) and the speaker draws again, hidden, in a loop; every hidden draw keeps the side
+  the Covert card came from (official Keleres bottom-draw fix, `pok.json` note; replacements per our [C] point).
+- Emergency Sessions skipped by Pax Magnifica "Against" stay in the common play area for the next agenda phase
+  (absol-faq); `active_effects.amend` changes an effect's scope; `totalAgendas` is 1 under Executive Order.
+- QA: non-engine suite 8836 passed / 112 skipped; fuzz games 14 passed; PAX replays mixed 11/33/35 and combat 14 OK
+  (11 and 14 added to the corpus); DeepSeek review, LOW findings fixed. Follow-up: `card_draw._forget_drawn_agenda`
+  clears `agenda_peek` on a bottom draw.

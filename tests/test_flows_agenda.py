@@ -341,6 +341,57 @@ def test_pax_magnifica_production_window_through_api(pax_registry: StaticDataReg
     assert flow.state()["agenda"]["step"] == "COMPLETE"
 
 
+def test_pax_covert_legislation_votes_on_the_hidden_agenda_through_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0191: the speaker draws a hidden agenda, the table votes on ITS outcomes, it resolves."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["covert", "conscription", "mutiny"], "lead")
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        agenda = _agenda(flow)
+        assert agenda["card"]["id"] == "covert"  # the revealed card is Covert Legislation
+        assert agenda["covert"] is True
+        assert agenda["kind"] == "for_against"  # the hidden card's outcomes are read aloud
+        assert agenda["outcomes"] == ["for", "against"]
+        assert "conscription" not in str(agenda)  # the hidden card stays unrevealed
+        _vote_for_me(flow)
+        if flow.state()["agenda"]["step"] == "COUNTED":
+            flow.post("/agenda/confirm", {"player_id": speaker})
+        state = flow.state()
+        assert state["agenda"]["resolved_outcome"] == "for"
+        assert state["decks"]["agenda_laws"]["conscription"] == "for"  # the HIDDEN card resolved
+        assert "covert" in state["decks"]["agenda_discard"]
+        flow.post("/agenda/continue", {"player_id": speaker})
+        assert flow.state()["agenda"]["step"] == "REVEAL"  # no stall: the phase moves on
+    finally:
+        flow.close()
+
+
+def test_pax_covert_hidden_emergency_session_through_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0191: the hidden Emergency Session is played as normal and the next card is hidden too."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(
+            flow, ["covert", "absol_emergency1", "conscription", "mutiny"], "lead"
+        )
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        agenda = _agenda(flow)
+        assert agenda["card"]["id"] == "covert"
+        assert agenda["covert"] is True
+        assert agenda["totalAgendas"] == 3  # the session grants one additional agenda
+        placed = [
+            effect for effect in flow.state()["active_effects"]
+            if effect["key"] == "agenda:emergency_session"
+        ]
+        assert [effect["data"]["card"] for effect in placed] == ["absol_emergency1"]
+        assert "conscription" not in str(agenda)  # the replacement card is hidden as well
+    finally:
+        flow.close()
+
+
 def test_pax_homeland_defense_extra_pds_through_api(
     pax_registry: StaticDataRegistry,
 ) -> None:

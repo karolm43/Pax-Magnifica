@@ -97,7 +97,9 @@ def test_gate_answers_for_every_replaced_category(
     assert categories >= EXPECTED_CATEGORIES
     assert len(pax.variant_replaced) > 100
     for key, source in sorted(pax.variant_replaced.items()):
-        assert variants.official_active(pax, key) is False, key
+        # ``inherit_official`` keeps the official version in play next to the PAX delta (T-0191).
+        inherited = key in pax.variant_plan.inherit_official
+        assert variants.official_active(pax, key) is inherited, key
         assert variants.entry_active(pax, key, source) is True, key
         # An official game never sees the PAX version, and keeps its own.
         assert variants.official_active(official, key) is True, key

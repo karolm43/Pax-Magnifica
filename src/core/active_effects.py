@@ -11,6 +11,7 @@ wywołał, zniknął z gry — dlatego efekt jest osobnym wpisem, a nie flagą n
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from src.core.game_events import Duration
@@ -85,6 +86,31 @@ def rearm(state: GameState, key: str, *, owner: str, flag: str, scope: Duration)
     for effect in state.active_effects:
         if effect.key == key and effect.owner == owner and effect.data.pop(flag, None):
             effect.scope = scope.value
+
+
+def amend(
+    state: GameState,
+    effect_id: str,
+    *,
+    scope: Duration | None = None,
+    data: Mapping[str, Any] | None = None,
+) -> bool:
+    """Changes one effect in place: its scope and/or its ``data`` flags (MUTATES).
+
+    Bookkeeping helper for callers outside this module (``core/agenda_phase`` marks an Emergency
+    Session spent through ``data["granted"]`` and lets a copy whose agenda Pax Magnifica skipped
+    outlive the phase, T-0191). ``scope=None`` keeps the scope; ``data=None`` keeps the flags and
+    an empty mapping is a data change that writes nothing. Returns ``False`` for an unknown id.
+    """
+    for effect in state.active_effects:
+        if effect.id != effect_id:
+            continue
+        if scope is not None:
+            effect.scope = scope.value
+        if data is not None:
+            effect.data.update(data)
+        return True
+    return False
 
 
 def expire(state: GameState, scope: Duration, *, owner: str | None = None) -> list[ActiveEffect]:

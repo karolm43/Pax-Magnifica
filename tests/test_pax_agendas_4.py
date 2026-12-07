@@ -26,8 +26,15 @@ from src.core import (
     unit_ops,
     variants,
 )
-from src.core.game_events import GameEvent, Moment
-from src.core.game_state import AgendaStep, GameState, Phase, PlayerState, SystemState
+from src.core.game_events import Duration, GameEvent, Moment
+from src.core.game_state import (
+    ActiveEffect,
+    AgendaStep,
+    GameState,
+    Phase,
+    PlayerState,
+    SystemState,
+)
 from src.core.hooks import agendas_pax_4
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxRun, bound_registry, run_pax_case
@@ -221,6 +228,197 @@ def test_emergency_session_components_are_coded(pax_registry: StaticDataRegistry
             assert variants.pax_component_status(
                 pax_registry, f"agendas:{card}"
             ) == variants.PAX_STATUS_CODED
+
+
+# =========================================================================================
+# M6b: Covert Legislation (T-0191) - the official hidden draw plus the Emergency Session clause
+# =========================================================================================
+
+
+def _covert_state(
+    registry: StaticDataRegistry,
+    deck: list[str],
+    *,
+    owners: dict[str, str] | None = None,
+) -> GameState:
+    """Three players, speaker p2, the given agenda deck on top, Covert Legislation about to open."""
+    state = _agenda_state(
+        registry,
+        card=agenda_phase.COVERT_LEGISLATION,
+        owners=owners if owners is not None else _by_planet(_three_planets(registry)),
+    )
+    state.decks.agenda_deck = list(deck)
+    return state
+
+
+def _session_cards(state: GameState) -> list[str]:
+    return [
+        str(effect.data.get("card") or "")
+        for effect in state.active_effects
+        if effect.key == agenda_phase.EMERGENCY_SESSION_KEY
+    ]
+
+
+def test_covert_hides_an_emergency_session_and_draws_the_next_card(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The PAX clause: a hidden Emergency Session is played as normal, then the draw goes on."""
+    state = _covert_state(
+        pax_registry, ["covert", "absol_emergency1", "revolution", "mutiny"]
+    )
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+    assert state.agenda is not None
+    assert state.agenda.agenda_id == "covert"
+    assert state.agenda.covert_card == "revolution"  # the next card, still hidden
+    assert state.agenda.kind == "for_against"  # the hidden card's outcomes
+    assert state.agenda.outcomes == ["for", "against"]
+    assert _session_cards(state) == ["absol_emergency1"]
+    assert agenda_phase.agendas_this_phase(state) == 3  # the session grants one more agenda
+    assert {
+        "number": 1, "agenda": "absol_emergency1", "emergency": True,
+    } in state.agenda.history
+
+
+def test_covert_hidden_chain_stacks_two_emergency_sessions(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _covert_state(
+        pax_registry,
+        ["covert", "absol_emergency1", "absol_emergency2", "revolution", "mutiny"],
+    )
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+    assert state.agenda is not None
+    assert state.agenda.covert_card == "revolution"
+    assert _session_cards(state) == ["absol_emergency1", "absol_emergency2"]
+    assert agenda_phase.agendas_this_phase(state) == 4
+
+
+def test_covert_votes_on_the_hidden_card_and_the_phase_finishes(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """No stall: the hidden outcomes are voted on, the hidden card resolves, the phase ends."""
+    state = _covert_state(
+        pax_registry,
+        ["covert", "absol_emergency1", "conscription", "regulations", "shared_research"],
+    )
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        state = _play_agendas(state, pax_registry, 3)
+    assert state.agenda is not None
+    assert state.agenda.step is AgendaStep.COMPLETE
+    assert state.decks.agenda_laws.get("conscription") == "for"  # the HIDDEN card resolved
+    assert "absol_emergency1" in state.decks.agenda_discard
+    assert "covert" in state.decks.agenda_discard
+    assert not _session_cards(state)
+
+
+def test_executive_order_hidden_draw_discards_the_emergency_session(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _covert_state(pax_registry, ["covert", "absol_emergency1", "revolution"])
+    state.agenda = None
+    state.phase = Phase.ACTION
+    work = state.clone()
+    with bound_registry(pax_registry):
+        work = agenda_phase.open_executive_agenda(work, pax_registry, "p2")
+    assert work.agenda is not None
+    assert work.agenda.agenda_id == "covert"
+    assert work.agenda.covert_card == "revolution"  # the speaker drew again, still hidden
+    assert "absol_emergency1" in work.decks.agenda_discard
+    assert _session_cards(work) == []
+
+
+def test_executive_order_bottom_draw_hides_the_bottom_card(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """pok.json notes: a bottom-drawn Covert hides the bottom card too (replacements as well)."""
+    state = _covert_state(
+        pax_registry, ["mutiny", "absol_emergency1", "covert"]
+    )
+    state.agenda = None
+    state.phase = Phase.ACTION
+    work = state.clone()
+    with bound_registry(pax_registry):
+        work = agenda_phase.open_executive_agenda(work, pax_registry, "p2", bottom=True)
+    assert work.agenda is not None
+    assert work.agenda.agenda_id == "covert"  # drawn from the bottom
+    # The bottom card was an Emergency Session: discarded (Executive Order grants nothing) and
+    # the next hidden draw is again the bottom of the deck.
+    assert "absol_emergency1" in work.decks.agenda_discard
+    assert work.agenda.covert_card == "mutiny"
+    assert _session_cards(work) == []
+
+
+def test_veto_keeps_the_hidden_emergency_session(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Decision 5: the session was already played, so a Veto of the hidden pair leaves it alone."""
+    state = _covert_state(
+        pax_registry, ["covert", "absol_emergency1", "revolution", "mutiny"]
+    )
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        state = agenda_phase.veto_agenda(state, pax_registry)
+    assert state.agenda is not None
+    assert state.agenda.agenda_id == "mutiny"  # the vetoed pair is gone, the next card opened
+    assert {"covert", "revolution"} <= set(state.decks.agenda_discard)
+    assert _session_cards(state) == ["absol_emergency1"]
+
+
+def test_pax_magnifica_against_keeps_the_emergency_session_for_the_next_phase(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Absol FAQ 8: the skipped Timing window leaves the session in the common play area."""
+    state = _covert_state(
+        pax_registry,
+        ["absol_emergency1", PAX, "revolution"],
+        owners=_against_owners(pax_registry),
+    )
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        # Pax Magnifica, Bellum Gloriosum Against: the phase jumps to Ready Planets.
+        for pid, outcome, planets in _against_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = _answer_all_single(
+            agenda_phase.confirm_outcome(state, pax_registry, "p2"), pax_registry
+        )
+        state = _answer_all_single(
+            agenda_phase.continue_agenda(state, pax_registry, "p2"), pax_registry
+        )
+    assert state.agenda is not None
+    assert state.agenda.step is AgendaStep.COMPLETE  # the extra agenda is skipped
+    assert _session_cards(state) == ["absol_emergency1"]
+    assert "absol_emergency1" not in state.decks.agenda_discard
+    # ... and it survives the end of the phase (the effect outlives ``Duration.PHASE``).
+    with bound_registry(pax_registry):
+        state = agenda_phase.finish_agenda(state, pax_registry)
+    assert state.phase is Phase.STRATEGY and state.round_number == 4
+    assert _session_cards(state) == ["absol_emergency1"]
+
+
+def test_a_kept_emergency_session_grants_its_agenda_next_phase(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    kept = ActiveEffect(
+        id="fx1",
+        key=agenda_phase.EMERGENCY_SESSION_KEY,
+        scope=Duration.WHILE_IN_PLAY.value,
+        data={"card": "absol_emergency1", "granted": False},
+    )
+    state = _covert_state(
+        pax_registry, ["regulations", "conscription", "shared_research"]
+    )
+    state.active_effects = [kept]
+    assert agenda_phase.agendas_this_phase(state) == 3
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        state = _play_agendas(state, pax_registry, 3)
+    assert state.agenda is not None
+    assert state.agenda.step is AgendaStep.COMPLETE
+    assert _session_cards(state) == []  # discarded after its agenda resolved
+    assert "absol_emergency1" in state.decks.agenda_discard
 
 
 # =========================================================================================
@@ -1040,6 +1238,38 @@ def test_web_data_counts_the_emergency_session_agendas(
         payload = web_agenda.build_agenda_payload(state, pax_registry)
     assert payload is not None
     assert payload["totalAgendas"] == 3
+
+
+def test_executive_order_total_agendas_is_one(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A carried-over Emergency Session is not part of an Executive Order action (T-0191)."""
+    from src.api import web_agenda
+
+    state = _agenda_state(
+        pax_registry, card="absol_emergency1", owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.agenda = None
+    state.phase = Phase.ACTION
+    # A copy kept from a skipped agenda phase: it grants nothing in this action phase.
+    state.active_effects = [
+        ActiveEffect(
+            id="fx1",
+            key=agenda_phase.EMERGENCY_SESSION_KEY,
+            scope=Duration.WHILE_IN_PLAY.value,
+            data={"card": "absol_emergency1", "granted": False},
+        )
+    ]
+    state.decks.agenda_deck = ["economic_equality"]
+    work = state.clone()
+    with bound_registry(pax_registry):
+        work = agenda_phase.open_executive_agenda(work, pax_registry, "p2")
+        payload = web_agenda.build_agenda_payload(work, pax_registry)
+        assert agenda_phase.agendas_this_phase(work) == 1
+    assert payload is not None
+    assert payload["totalAgendas"] == 1
+    assert payload["agendaNumber"] == 1
+    assert payload["executive"] == "p2"
 
 
 def test_executive_order_discards_an_emergency_session(

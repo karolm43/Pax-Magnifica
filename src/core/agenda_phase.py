@@ -65,8 +65,10 @@ from src.core.registry import StaticDataRegistry
 # Liczba agend rozstrzyganych w jednej fazie agendy (R_agenda_phase, kroki 1-2).
 AGENDAS_PER_PHASE = 2
 # PAX Emergency Session (R67 §67.8, T-0126): the card is not an agenda. It waits in the common
-# play area (one phase-long effect per copy) and grants one additional agenda after the phase's
-# own agendas; several copies stack, one agenda each. It is discarded with its last agenda.
+# play area (one effect per copy) and grants one additional agenda after the phase's own
+# agendas; several copies stack, one agenda each. It is discarded with its last agenda
+# (``data["granted"]``), and a copy whose agenda the Pax Magnifica "Against" skipped stays in
+# the common play area for the NEXT agenda phase (Absol FAQ 8, R51 §51.11).
 EMERGENCY_SESSION_KEY = "agenda:emergency_session"
 EMERGENCY_SESSION_TYPE = "agenda phase"
 # PAX Pax Magnifica, Bellum Gloriosum "Against": after its outcome the phase jumps to the Ready
@@ -174,7 +176,14 @@ def emergency_session(registry: StaticDataRegistry, agenda_id: str | None) -> bo
 
 
 def agendas_this_phase(state: GameState) -> int:
-    """How many agendas this phase resolves: the two base ones plus one per Emergency Session."""
+    """How many agendas this phase resolves: the two base ones plus one per Emergency Session.
+
+    A copy kept from the previous phase (its agenda was skipped there) counts too. An Executive
+    Order agenda is one card outside the agenda phase, so there the answer is 1: copies waiting in
+    the common play area say nothing about that action.
+    """
+    if is_executive(state):
+        return 1
     extra = sum(1 for e in state.active_effects if e.key == EMERGENCY_SESSION_KEY)
     return AGENDAS_PER_PHASE + extra
 
@@ -193,9 +202,12 @@ def _skips_to_ready(state: GameState) -> bool:
 
 
 def _place_emergency_session(work: GameState, card: str) -> None:
-    """The revealed Emergency Session goes to the common play area (phase-long marker, MUTATES)."""
+    """The revealed Emergency Session goes to the common play area (phase-long marker, MUTATES).
+
+    ``data["granted"]`` turns True once the additional agenda it grants has resolved.
+    """
     active_effects.add_effect(
-        work, EMERGENCY_SESSION_KEY, Duration.PHASE, data={"card": card}
+        work, EMERGENCY_SESSION_KEY, Duration.PHASE, data={"card": card, "granted": False}
     )
     assert work.agenda is not None
     work.agenda.history.append(
@@ -209,23 +221,61 @@ def _place_emergency_session(work: GameState, card: str) -> None:
     )
 
 
-def _discard_emergency_sessions(work: GameState) -> None:
-    """Discards every Emergency Session in the common play area (end of the agenda phase)."""
-    cards = [
-        str(effect.data.get("card") or "")
-        for effect in work.active_effects
-        if effect.key == EMERGENCY_SESSION_KEY
-    ]
-    active_effects.remove_by_key(work, EMERGENCY_SESSION_KEY)
+def _grant_emergency_session(work: GameState) -> None:
+    """One copy's additional agenda just ended: mark the copy spent (MUTATES).
+
+    One copy grants exactly one agenda, so the oldest copy without ``granted`` is the one spent.
+    """
+    for effect in work.active_effects:
+        if effect.key == EMERGENCY_SESSION_KEY and not effect.data.get("granted"):
+            active_effects.amend(work, effect.id, data={"granted": True})
+            return
+
+
+def _end_emergency_sessions(work: GameState, *, keep_skipped: bool) -> None:
+    """Ends the Emergency Sessions of the phase: "Then discard this card" (MUTATES).
+
+    A copy that granted its agenda is discarded with it. ``keep_skipped`` (the Pax Magnifica
+    "Against" jumped straight to Ready Planets) leaves the copies whose agenda never resolved in
+    the common play area: they grant their agenda in the NEXT agenda phase (Absol FAQ 8), so they
+    outlive the phase as a ``while in play`` effect and that phase discards them once it ran it.
+    """
+    held = [e for e in work.active_effects if e.key == EMERGENCY_SESSION_KEY]
+    gone: list[ActiveEffect] = []
+    for effect in held:
+        if effect.data.get("granted") or not keep_skipped:
+            gone.append(effect)
+        else:
+            active_effects.amend(work, effect.id, scope=Duration.WHILE_IN_PLAY)
+    for effect in gone:
+        active_effects.remove_effect(work, effect.id)
     if work.agenda is None:
         return
-    for card in cards:
+    for effect in gone:
+        card = str(effect.data.get("card") or "")
         if not card:
             continue
         card_draw.discard_agenda(work, card)
         work.agenda.history.append(
             {"number": work.agenda.agenda_number, "agenda": card, "discarded": True}
         )
+
+
+def _emergency_session_drawn(work: GameState, card: str) -> None:
+    """An Emergency Session was drawn (MUTATES): it is not an agenda, nobody votes on it.
+
+    In the agenda phase it goes to the common play area and the speaker reveals the next card
+    for the same slot; an Executive Order draw grants nothing there and discards it on the spot
+    (R51 §51.11, T-0126).
+    """
+    if is_executive(work):
+        card_draw.discard_agenda(work, card)
+        assert work.agenda is not None
+        work.agenda.history.append(
+            {"number": work.agenda.agenda_number, "agenda": card, "discarded": True}
+        )
+        return
+    _place_emergency_session(work, card)
 
 
 def _card_text(definition: AgendaDef) -> str:
@@ -1194,6 +1244,30 @@ def reveal_agenda(state: GameState, registry: StaticDataRegistry, player_id: str
     return _open_top_agenda(state.clone(), registry, player_id)
 
 
+def _draw_hidden_agenda(
+    work: GameState, registry: StaticDataRegistry, *, bottom: bool
+) -> str:
+    """The hidden agenda of Covert Legislation, drawn on the clone ``work`` (MUTATES).
+
+    An Emergency Session drawn here is not an agenda: it is played as normal (placed in the
+    common play area, or discarded under an Executive Order where it grants nothing) and the
+    speaker draws the next card, still hidden - the PAX clause repeats as often as one shows up.
+    ``bottom`` is the side the Covert card itself came from and stays for every hidden draw: the
+    official note on the card has the bottom draw hide the bottom card, and our ruling keeps the
+    side for each replacement draw (``docs/rules_pax/C_agendas.md``, Covert Legislation).
+
+    Raises:
+        ValueError: The agenda deck is empty.
+    """
+    while True:
+        hidden = card_draw.draw_agenda(work, registry, bottom=bottom)
+        if hidden is None:
+            raise ValueError("The agenda deck is empty.")
+        if not emergency_session(registry, hidden):
+            return hidden
+        _emergency_session_drawn(work, hidden)
+
+
 def _open_top_agenda(
     work: GameState, registry: StaticDataRegistry, player_id: str, *, bottom: bool = False
 ) -> GameState:
@@ -1210,6 +1284,7 @@ def _open_top_agenda(
     objective_events.on_laws_changed(work)  # 3 prawa już w grze na starcie agendy: dp
     assert work.agenda is not None
     while True:
+        from_bottom = bottom  # the side this card came from (the hidden draw follows it)
         card = card_draw.draw_agenda(work, registry, bottom=bottom)
         bottom = False  # a replacement is revealed from the top (Executive Order: bottom first)
         if card is None:
@@ -1217,21 +1292,11 @@ def _open_top_agenda(
         if emergency_session(registry, card):
             # PAX Emergency Session: not an agenda - it waits in the common play area and the
             # speaker reveals the next card for the same agenda slot (T-0126).
-            if is_executive(work):
-                # Executive Order draws outside the agenda phase: the card grants nothing there.
-                card_draw.discard_agenda(work, card)
-                assert work.agenda is not None
-                work.agenda.history.append(
-                    {"number": work.agenda.agenda_number, "agenda": card, "discarded": True}
-                )
-            else:
-                _place_emergency_session(work, card)
+            _emergency_session_drawn(work, card)
             continue
         hidden: str | None = None
         if card == COVERT_LEGISLATION and covert_legislation_active(registry):
-            hidden = card_draw.draw_agenda(work, registry)
-            if hidden is None:
-                raise ValueError("The agenda deck is empty.")
+            hidden = _draw_hidden_agenda(work, registry, bottom=from_bottom)
         if discarded_on_reveal(work, registry, agenda_def(registry, hidden or card)):
             # „...discard this card and reveal another agenda" (przy Covert - obie karty).
             for discarded in (card, hidden):
@@ -1366,6 +1431,10 @@ def continue_agenda(state: GameState, registry: StaticDataRegistry, player_id: s
         return _open_card(work, registry, player_id, revote)
     if is_executive(work):
         return _end_executive(work)
+    if agenda.agenda_number > AGENDAS_PER_PHASE:
+        # The additional agenda of an Emergency Session just resolved (R51 §51.11): its copy is
+        # spent and is discarded with it at the end of the phase.
+        _grant_emergency_session(work)
     if agenda.agenda_number < agendas_this_phase(work) and not _skips_to_ready(work):
         work.agenda.agenda_number += 1
         _clear_round_of_voting(work)
@@ -1380,7 +1449,9 @@ def _complete_agenda_phase(work: GameState) -> None:
     """Ready Planets + the end of the phase (also the PAX "skip to Ready Planets" landing)."""
     assert work.agenda is not None
     work.agenda.resolving = None  # efekt ostatniej agendy skończony (karta zostaje na podglądzie)
-    _discard_emergency_sessions(work)  # PAX: "Then discard this card" (T-0126)
+    # PAX: "Then discard this card" (T-0126). A copy whose agenda the Pax Magnifica "Against"
+    # skipped stays in the common play area and grants its agenda next phase (Absol FAQ 8).
+    _end_emergency_sessions(work, keep_skipped=_skips_to_ready(work))
     active_effects.remove_by_key(work, SKIP_TO_READY_KEY)
     _ready_all_planets(work)
     work.agenda.step = AgendaStep.COMPLETE
@@ -1438,7 +1509,7 @@ def skip_agenda(state: GameState, registry: StaticDataRegistry) -> GameState:
     """Tryb testowy (God-Mode ``/phase/skip``): pomija głosowania, odświeża planety, nowa runda."""
     del registry
     work = state.clone()
-    _discard_emergency_sessions(work)
+    _end_emergency_sessions(work, keep_skipped=False)
     _ready_all_planets(work)
     return turn_flow.next_round(work)
 

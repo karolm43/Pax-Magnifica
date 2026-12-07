@@ -3128,6 +3128,7 @@ _T0116: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
 _T0126: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     "src/core/hooks/agendas_pax_4.py": {
         "<module>": {
+            "covert": ("registration", 1),  # T-0191: the PAX Covert Legislation delta
             "defense_act": ("registration", 4),
             "rearmament": ("registration", 5),
             "revolution": ("registration", 2),

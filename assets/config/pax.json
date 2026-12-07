@@ -390,7 +390,11 @@
       "absol_whresearch": "wormhole_research"
     }
   },
-  "inherit_official": {},
+  "inherit_official": {
+    "agendas": [
+      "absol_covert"
+    ]
+  },
   "decks": {
     "agenda": [
       "abolishment",

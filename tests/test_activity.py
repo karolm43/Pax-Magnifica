@@ -1461,6 +1461,34 @@ def test_a_traded_promissory_note_is_public_but_not_by_name() -> None:
     fact = next(f for f in entry.facts if f.type == "promissory_traded")
     assert (fact.player_id, fact.detail, fact.value) == ("p1", "p2", None)
 
+
+def test_pax_hidden_emergency_session_reaches_the_feed(pax_registry: StaticDataRegistry) -> None:
+    """T-0191: the Emergency Session a hidden Covert draw places is announced in the feed."""
+    from src.core import agenda_phase
+
+    state = GameState(
+        phase=Phase.AGENDA,
+        round_number=3,
+        seating_order=["p1", "p2", "p3"],
+        speaker_id="p2",
+        active_player_id="p2",
+        players={p: PlayerState(player_id=p, color=p) for p in ("p1", "p2", "p3")},
+        agenda=AgendaPhaseState(),
+    )
+    state.decks.agenda_deck = [
+        agenda_phase.COVERT_LEGISLATION, "absol_emergency1", "conscription",
+    ]
+    state.decks.agenda_deck_seeded = True
+    state.decks.content_set = variants.PAX
+    with bound_registry(pax_registry):
+        before = state.clone()
+        after = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+    entry = derive_activity("agenda:reveal", before, after)
+    assert entry is not None
+    fact = next(f for f in entry.facts if f.type == "ability_used")
+    assert (fact.player_id, fact.value) == ("p2", "agendas:absol_emergency1")
+
+
 # --- PAX agenda decisions (T-0122) -------------------------------------------------------------
 
 

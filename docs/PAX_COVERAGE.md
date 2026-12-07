@@ -31,9 +31,9 @@ Unique cards: **241** (copies of one card share a row; `Copies` column).
 | Status | Cards |
 |---|---:|
 | `partial` | 14 |
-| `coded` | 216 |
+| `coded` | 217 |
 | `inherits-official` | 0 |
-| `text-only` | 4 |
+| `text-only` | 3 |
 | `official` | 7 |
 
 | Change class | Cards |
@@ -338,7 +338,7 @@ is in this class - a unit's card text is not identical after masking.
 | `absol_formation` | Committee Formation | absol | `committee` | official text + addition | `coded` | 1 |
 | `absol_disarmament` | Compensated Disarmament | absol | `disarmament` | partly changed | `coded` | 1 |
 | `absol_conventionswar` | Conventions of War | absol | `conventions` | mostly new | `coded` | 1 |
-| `absol_covert` | Covert Legislation | absol | `covert` | official text + addition | `text-only` | 1 |
+| `absol_covert` | Covert Legislation | absol | `covert` | official text + addition | `coded` | 1 |
 | `absol_spending` | Discretionary Spending | absol | — | no official counterpart | `coded` | 1 |
 | `absol_equality` | Economic Equality | absol | `economic_equality` | partly changed | `coded` | 1 |
 | `absol_emergency1`, `absol_emergency2`, `absol_emergency3`, `absol_emergency4` | Emergency Session | absol | — | no official counterpart | `coded` | 4 |

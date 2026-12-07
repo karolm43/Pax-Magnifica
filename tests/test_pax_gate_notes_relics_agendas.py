@@ -7,10 +7,10 @@ game answers exactly as before; in PAX a replaced card is inert - its official r
 not reachable.
 
 R67 §67.8 "Interim state until a card's stage ticket lands" (user decision 2026-12-05) writes
-that rule down explicitly, including the two surprising cases tested below: Absol Covert
-Legislation does not hide the next agenda and the Absol Shard of the Throne does not cost 1 VP
-when lost until their own stage tickets bring the shared part back as ``inherit_official`` or a
-full PAX registration.
+that rule down explicitly, including the surprising case tested below: the Absol Shard of the
+Throne does not cost 1 VP when lost until its own stage ticket brings the shared part back as
+``inherit_official`` or a full PAX registration. Covert Legislation got that ticket (T-0191), so
+its official hidden draw now runs in a PAX game too.
 """
 
 from __future__ import annotations
@@ -257,11 +257,11 @@ def test_relic_planet_value_is_gated(
 # --- A1: Covert Legislation and the agenda rider registry --------------------------------------
 
 
-def test_covert_legislation_branch_runs_only_for_the_official_card(
+def test_covert_legislation_branch_runs_in_both_content_sets(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    """R67 §67.8 "Interim state": the Absol Covert Legislation still hides the next agenda text,
-    but its branch stays inert until P6 ("even where the PAX text repeats part of the text")."""
+    """T-0191: the Absol Covert Legislation inherits the official hidden draw
+    (``inherit_official``), so a PAX game hides the next agenda like the official card."""
     deck = [agenda_phase.COVERT_LEGISLATION, LAW]
     out = agenda_phase.reveal_agenda(_agenda_state(deck), official, "p2")
     assert out.agenda is not None
@@ -272,8 +272,8 @@ def test_covert_legislation_branch_runs_only_for_the_official_card(
     pax_out = agenda_phase.reveal_agenda(_agenda_state(deck), pax, "p2")
     assert pax_out.agenda is not None
     assert pax_out.agenda.agenda_id == agenda_phase.COVERT_LEGISLATION
-    assert pax_out.agenda.covert_card is None  # official branch off, no hidden draw
-    assert pax_out.decks.agenda_deck == [LAW]
+    assert pax_out.agenda.covert_card == LAW  # the official branch stays on under PAX
+    assert pax_out.decks.agenda_deck == []
 
 
 def test_construction_rider_registry_is_gated(

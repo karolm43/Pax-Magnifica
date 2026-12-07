@@ -359,7 +359,12 @@ def test_inherit_official_defaults_to_off() -> None:
     manifest = variants.parse_pax(_raw())
     assert manifest.inherit_official == {}
     real = variants.pax_manifest()
-    assert real is not None and real.inherit_official == {}
+    # The only inherit_official card today: Covert Legislation keeps the official hidden draw
+    # and adds the PAX Emergency Session clause (T-0191).
+    assert real is not None
+    assert real.inherit_official == {
+        ComponentCategory.AGENDA: frozenset({"absol_covert"})
+    }
     assert StaticDataRegistry().variant_plan.inherit_official == frozenset()
 
 

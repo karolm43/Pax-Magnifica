@@ -68,6 +68,20 @@
    "rounds": 4,
    "content": "pax",
    "note": "AFB step deadlocked when both seats had an extra-dice source and had picked (fixed)"
+  },
+  {
+   "seed": 11,
+   "scenario": "mixed",
+   "rounds": 4,
+   "content": "pax",
+   "note": "Covert Legislation opened the ballot with no outcomes and stalled the agenda tiebreak (fixed)"
+  },
+  {
+   "seed": 14,
+   "scenario": "combat",
+   "rounds": 4,
+   "content": "pax",
+   "note": "Covert Legislation opened the ballot with no outcomes and stalled the agenda tiebreak (fixed)"
   }
  ]
 }

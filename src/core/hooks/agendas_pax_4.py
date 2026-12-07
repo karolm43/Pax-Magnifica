@@ -275,6 +275,13 @@ def _prerequisites(registry: StaticDataRegistry, tech_id: str) -> int:
 
 rules_hooks.declare_core_rule(*(f"agendas:{card}" for card in _EMERGENCIES), variant=PAX)
 
+# Covert Legislation keeps the official hidden draw (``inherit_official``) and adds one sentence:
+# "If it is Emergency Session, it is played as normal and the speaker draws the next card." That
+# delta is the rule in ``core.agenda_phase`` (a hidden Emergency Session is placed, or discarded
+# under an Executive Order, and the speaker draws again, still hidden), so the card registers it
+# as a core rule of the PAX version (R51 §51.11, T-0191).
+rules_hooks.declare_core_rule(covers("covert"), variant=PAX)
+
 
 # =========================================================================================
 # Anti-Intellectual Revolution - return a technology, double prerequisites; Against: destroy

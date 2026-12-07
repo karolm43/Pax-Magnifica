@@ -372,6 +372,18 @@ def test_executive_order_karta_bez_praw_odkrywa_kolejna(registry: StaticDataRegi
     assert "abolishment" in state.decks.agenda_discard
 
 
+def test_executive_order_bottom_draw_hides_the_bottom_agenda(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0191 (official fix): pok.json notes - a bottom-drawn Covert Legislation hides the bottom
+    card of the deck too. The official game has no Emergency Session, so nothing else changes."""
+    state = _executive(registry, ["mutiny", "covert"], side="bottom")
+    assert state.agenda is not None
+    assert state.agenda.agenda_id == "covert"  # the bottom card of the deck
+    assert state.agenda.covert_card == "mutiny"  # the hidden agenda follows it to the bottom
+    assert state.decks.agenda_deck == []
+
+
 @ruling("F_keleres/executive-order/3")
 def test_executive_order_miscount_glosowanie_w_tej_samej_akcji(
     registry: StaticDataRegistry,
