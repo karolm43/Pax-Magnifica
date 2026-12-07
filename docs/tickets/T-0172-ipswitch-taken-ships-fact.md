@@ -162,7 +162,7 @@ Uncommitted files of this ticket in the tree: `src/core/hooks/factions/mentak.py
 `tests/test_activity.py`, `KeyMoments/{keyMoments.ts, heroBattleFx.ts, heroBattleFx.test.ts,
 signatureMoments.test.ts}`, `ActivityPanel/describeActivity.tsx`, `describeActivity.mentak.test.tsx`.
 
-## Result (rework)
+### Attempt 2 — rework
 
 ### Fix for finding 1 (HIGH)
 
@@ -266,7 +266,7 @@ orchestrator's decisions are the scope of `Result (rework 2)`.
 Round-2 items 6 and 7 were not spelled out in the rework dispatch; they are recorded here from
 round 1 (findings 2 and 5) and stay follow-ups. Confirm the wording with the reviewer.
 
-## Result (rework 2)
+### Attempt 3 — rework 2
 
 ### Changed files
 

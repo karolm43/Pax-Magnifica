@@ -101,7 +101,7 @@ Fix round, to run **after T-0126** (same files: `agendas_pax.py`, `R51.md`, `tes
 7. Follow-up, not in this round: `_can_score_objective` dry-runs the mutating scoring on a clone; a read-only
    `objectives.can_score(...)` would fit the central-point rule. `grid: Any` → `HexGrid`.
 
-## Result (fix round, 2026-12-07)
+### Attempt 2 — fix round, 2026-12-07
 
 Status: `review`. Items 1–6 done; item 7 stays a follow-up.
 

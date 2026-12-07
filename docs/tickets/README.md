@@ -47,8 +47,17 @@ Required sections, in this order:
 5. `## QA` — exact commands. "Run the tests" is not a command.
 6. `## Out of scope` — what the worker must not touch, so scope cannot drift.
 
-A finished ticket appends `## Result` (changed files, QA outcome, skipped checks,
-open questions) and gets `status: done`.
+A ticket that the builder still has to execute (`open`, `in-progress`, `blocked`) marks every file it creates
+with `+` in `## Steps`, for example `` `+tests/test_new.py` ``. A `## QA` command may then name that file; every
+other path in `## QA` must exist. `## Steps` paths are not checked yet: a step may name a file owned by an open
+prerequisite ticket (T-0083 reads a file T-0082 creates).
+
+`## Question` exists only while `status: blocked`: the exact decision needed, with the options. `review` must not
+carry one — a ticket waiting for an answer is `blocked`, not `review`.
+
+A finished ticket appends `## Result` (changed files, QA outcome, skipped checks, open questions) and gets
+`status: done`. There is exactly one `## Result` per ticket; a rework round goes under it as
+`### Attempt 2 — <reason>`.
 
 ## Lifecycle
 
@@ -56,8 +65,8 @@ open questions) and gets `status: done`.
 2. Builder sets `in-progress`, implements, runs QA, sets `review`, writes
    `## Result`.
 3. Orchestrator reads the diff and re-runs the QA. Clean → `done`; not clean →
-   back to the same builder with the exact failure. Ambiguity → `blocked` with
-   the question in the ticket.
+   back to the same builder with the exact failure. Ambiguity → `blocked` with a
+   `## Question`, never `review` with the question in prose.
 4. `scribe` writes the `docs/PROGRESS.md` entry and the English commit message.
 5. The orchestrator commits the explicit files. Never `git add .`, never
    `git push` without the user's consent.
@@ -69,5 +78,8 @@ open questions) and gets `status: done`.
 - At most one Claude worker (`designer`) at a time: they share the user's usage limit.
 - A ticket names its tests. A player-usable component names its flow scenario
   in `tests/factions/test_flows_<faction>.py`.
+- A ticket that can still be picked up names only files that exist, except the
+  `+`-marked files it creates. Run `uv run pytest -q tests/test_tickets.py` after
+  writing or editing one.
 - A mechanic without a `docs/rules/R<NN>.md` source is `⚠️ ASSUMPTION`; the ticket
   goes `blocked` until the user decides.

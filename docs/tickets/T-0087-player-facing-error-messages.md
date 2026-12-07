@@ -33,7 +33,7 @@ message ends the same way.
 1. A small helper in `src/core/` (e.g. `core/messages.py`) that turns a player id, card id or system position into a
    display name from state/registry; reuse an existing name helper if one exists (check `core/activity.py`).
 2. Rewrite the listed messages and the `Unknown player` family; one style: full sentence, final period.
-3. `tests/test_messages.py` (new): the helper; a handful of rewritten messages contain no `p1`-style id; a guard that
+3. `+tests/test_messages.py` (new): the helper; a handful of rewritten messages contain no `p1`-style id; a guard that
    greps `src/core` for `f"...{player_id}..."`-style ids in `ValueError` messages is optional — report if too noisy.
 
 ## Done when

@@ -52,7 +52,7 @@ also removes the unit from the board.
 ## QA
 
 ```bash
-uv run pytest -q tests/test_pax_relics_b.py tests/factions/test_flows_firmament.py tests/test_activity.py tests/test_ruling_coverage.py tests/test_flow_coverage.py
+uv run pytest -q tests/test_pax_relics_b.py tests/factions/test_flows_firmament.py tests/test_activity.py tests/test_ruling_coverage.py tests/factions/test_flow_coverage.py
 uv run ruff check src/core/unit_immunity.py src/core/relics.py src/core/hooks/firmament_pax.py src/core/hooks/relics_pax_b.py src/core/hooks/relics_events.py
 uv run mypy src/core/unit_immunity.py src/core/relics.py src/core/hooks/firmament_pax.py src/core/hooks/relics_pax_b.py src/core/hooks/relics_events.py
 ```

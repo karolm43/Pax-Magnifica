@@ -167,12 +167,12 @@ are drawn on, not the dice; both painters pay it.
 - A real 25 v 25 battle inside `BattleOverlay`: the same `DiceTray` + `DicePainter` + `planDice` were driven
   on a real game page through the shared dice stage (`useDiceStage.throwDice`), which is the battle's own
   component and paint loop. Reason: no battle fixture survived T-0041, and a fixed phase is what makes old
-  and new comparable. **Measured for real later, see `## Result - real 25 v 25 battle` below.**
+  and new comparable. **Measured for real later, see `### Attempt 2 — real 25 v 25 battle` below.**
 - dpr 1.25 (the user's Windows scaling may not be 1 or 2), other viewports, sound.
 - The kept textures cost memory: at most 120 x 0.29 MB (the largest die, 84 px, at dpr 3) = ~34 MB
   while the app runs; ~15 MB at dpr 2, ~4 MB at dpr 1 (checked, see `### Change`).
 
-## Result - real 25 v 25 battle
+### Attempt 2 — real 25 v 25 battle
 
 Set-up: own backend :8151 (`scripts/e2e_server.py`, temp saves) and own Vite :5324 with **HMR off**
 (`test-results/T-0051/vite.measure.config.ts`). A solo table is created through the UI (`battle.mjs`, the same
@@ -233,7 +233,7 @@ between throws, and neither can be done without changing what the player sees. T
 None: no code was added for point 2 (nothing to test), and the painter's own tests are unchanged and green
 (`dicePainter.test.ts`, 11 tests).
 
-## Result - review fixes (2026-12-04)
+### Attempt 3 — review fixes (2026-12-04)
 
 The four points of `## Review` only; no measurement, no change to what `paintTexture` and `finish` draw.
 

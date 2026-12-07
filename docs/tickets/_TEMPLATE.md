@@ -26,6 +26,8 @@ One paragraph in terms of what the player sees or does. No implementation talk.
 2. `<file>` — what changes and why.
 3. `<test file>` — the case that proves it.
 
+A file this ticket creates is written `+<path>` (for example `+tests/test_new.py`); `## QA` may then name it.
+
 ## Done when
 
 - Observable behaviour: <what the player sees>.
@@ -52,3 +54,6 @@ npx vitest --run <folder>
 ## Out of scope
 
 - <Files or features the worker must not touch.>
+
+<!-- Blocked only: add `## Question` with the exact decision needed; do not leave it in `## Result`. -->
+<!-- One `## Result` per ticket; later rounds go under it as `### Attempt 2 — <reason>`. -->

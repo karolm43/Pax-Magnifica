@@ -225,7 +225,7 @@ Fix round:
 8. Nit: R67 §67.12 decision 2 — justify by the explicit PAX text, not by `F_yin.md:10`.
 9. Follow-up, not in this round: end-to-end ground-combat test for the Valkyrie "destroyed ⇒ hit" clause.
 
-## Result (fix round)
+### Attempt 2 — fix round
 
 Status: `review`. Items 1–8 done; item 9 stays a follow-up. Not committed.
 

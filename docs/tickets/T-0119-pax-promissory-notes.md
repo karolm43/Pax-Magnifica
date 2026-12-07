@@ -170,7 +170,7 @@ Night lanes as in T-0117 (shared faction files: leave files with foreign hunks u
 - Open: Military Support secondary timing; Strike Wing Ambuscade target-controller filter; the UI
   surfacing of Trade Convoys/Military Support in their windows.
 
-## Result (fix round)
+### Attempt 2 — fix round
 
 - Blockers fixed:
   - **Support for the Throne elimination** now goes through the real path:
@@ -235,7 +235,7 @@ Night lanes as in T-0117 (shared faction files: leave files with foreign hunks u
   faction; the same give clause is unit-tested and in the official Flow); full suite/full
   mypy/full ruff and the engine tests are the orchestrator's; no frontend.
 
-## Result (fix round 2)
+### Attempt 3 — fix round 2
 
 - **Trade Convoys consumed, not refunded.** The reduction now has `Duration.TACTICAL_ACTION` and is
   removed at the end of the production step: a split order in the same PRODUCTION step keeps the
