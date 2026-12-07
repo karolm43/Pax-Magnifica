@@ -388,6 +388,8 @@ class ObjectivesState(BaseModel):
     ``custom_points`` = ``{klucz: VP}`` dla punktów spoza kart (custodians, imperial...).
     ``point_sources`` = rejestr VP spoza kart celów: ``{źródło: {player_id: VP netto}}``
     (``objectives.award_points(source=...)``; np. ``relics:shard``, ``planets:styx``).
+    ``objectives.record_point_source`` pisze sam wiersz (punkt, który zostaje, gdy znika zapis
+    karty - Checks and Balances „Against" -> ``agendas:checks`` - bez zmiany VP).
     Klucz źródła zostaje po utracie punktu - panel „Other points" dalej go pokazuje.
     """
 
@@ -821,6 +823,9 @@ class PlayerState(BaseModel):
     # Relikty gracza (karty z talii reliktów) leżące odkryte w jego strefie. JAWNE.
     # Efekty: ``core/relic_cards.py`` + ``core/hooks/relics_*.py`` (RULES.md 59).
     relics: list[str] = Field(default_factory=list)
+    # Relikty POZA strefą gry: karty położone obok planszy (Luxarch Treatise, C_relics), dopóki
+    # nie zostaną purge'owane. Nie są oferowane efektom reliktów ani Neuraloopowi.
+    placed_relics: list[str] = Field(default_factory=list)
     # Przechwycone jednostki na arkuszu frakcji (RULES.md 61.5, zmiana tylko ``core/capture.py``).
     # JAWNE. ``captured_units`` = {pierwotny właściciel: {typ bazowy: sztuki}} (statki inne niż
     # myśliwce i mechy, także własne); ``captured_tokens`` = żetony myśliwców/piechoty z puli.

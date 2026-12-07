@@ -19,7 +19,7 @@ from src.core.combat import resolve_unit_variant
 from src.core.game_state import CombatStep, GameState, WindowType
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
-from src.core.unit_catalog import is_space_dock
+from src.core.unit_catalog import is_space_dock, is_space_unit
 from src.core.unit_ops import UnitCause
 
 # Ładunek zajmujący pojemność (R_capacity: „fighters and ground forces"). Kolejność = wyświetlanie.
@@ -132,6 +132,57 @@ def unit_capacity_bonus(
     )
 
 
+def _ship_capacity_total(
+    state: GameState,
+    registry: StaticDataRegistry,
+    position: str,
+    player_id: str,
+    *,
+    ships_only: bool = False,
+) -> int:
+    """Total capacityValue the player's units in ``position``'s space area give.
+
+    ONE reader for the general part of :func:`capacity_report` and for "the capacity of your
+    ships" (The Crown of Thalnos); both apply the same skips - a ground force in the fleet pool
+    (Eidolon Maximum) and a unit whose zone was lost (Miniaturization). ``ships_only`` leaves
+    out space docks and other structures: a dock (the Plenary Orbital included) is not a ship.
+    """
+    system = state.systems.get(position)
+    player = state.players.get(player_id)
+    if system is None or player is None:
+        return 0
+    total = 0
+    for base_type, count in system.space_units.get(player_id, {}).items():
+        if count <= 0 or base_type in CARGO_TYPES:
+            continue
+        if floating_structures.ground_ship_in_fleet_pool(state, player_id, base_type):
+            continue
+        if unit_abilities.zone_lost(state, player_id, base_type, "space"):
+            continue
+        if ships_only and not is_space_unit(base_type):
+            continue
+        capacity, _used, _cost, _name = _variant_value(
+            registry, player.faction, player.technologies, base_type
+        )
+        total += (
+            capacity + unit_capacity_bonus(state, player_id, base_type, position)
+        ) * count
+    return total
+
+
+def ship_capacity(
+    state: GameState, registry: StaticDataRegistry, position: str, player_id: str
+) -> int:
+    """Total capacityValue of the player's SHIPS in the space area of ``position``.
+
+    The Crown of Thalnos (PAX) places "a number of dice up to the capacity of your ships in the
+    active system" (C_relics "The Crown of Thalnos"): a space dock - the Plenary Orbital
+    included - is a structure, not a ship, so it adds no dice. Shares the reader and the two
+    skips with :func:`capacity_report` (``_ship_capacity_total``).
+    """
+    return _ship_capacity_total(state, registry, position, player_id, ships_only=True)
+
+
 def capacity_report(
     state: GameState, registry: StaticDataRegistry, position: str, player_id: str
 ) -> CapacityReport:
@@ -144,11 +195,12 @@ def capacity_report(
     faction = player.faction if player is not None else None
     techs = player.technologies if player is not None else []
     report.fighters_overflow_to_fleet = fighters_overflow_to_fleet(state, player_id)
+    report.general = _ship_capacity_total(state, registry, position, player_id)
 
     for base_type, count in system.space_units.get(player_id, {}).items():
         if count <= 0:
             continue
-        capacity, used, cost, name = _variant_value(registry, faction, techs, base_type)
+        _capacity, used, cost, name = _variant_value(registry, faction, techs, base_type)
         if floating_structures.ground_ship_in_fleet_pool(state, player_id, base_type):
             continue  # Eidolon Maximum w puli floty (wybór gracza, RULES.md 62.15)
         if unit_abilities.zone_lost(state, player_id, base_type, "space"):
@@ -165,10 +217,6 @@ def capacity_report(
             report.cost[base_type] = used
             report.unit_cost[base_type] = cost
             report.names[base_type] = name
-        else:
-            report.general += (capacity + unit_capacity_bonus(
-                state, player_id, base_type, position
-            )) * count
     if report.general <= 0:
         # Siła naziemna o zerowym capacityUsed (Aerie Sentinel) nie liczy się do pojemności tylko
         # przy statku gracza z pojemnością w tej przestrzeni (F_argent) - bez niego jak zwykle 1.

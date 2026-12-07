@@ -1753,3 +1753,25 @@ def test_purging_a_relic_unit_card_takes_the_unit_off_the_board(
     assert ("relic", "p1", "absol_tyrantslament") in facts
     lost = next(f for f in entry.facts if f.type == "units")
     assert lost.delta == -1
+
+
+def test_placing_a_relic_next_to_the_board_is_not_a_loss() -> None:
+    """T-0187 review: Luxarch Treatise leaves the play area (``placed_relics``), it is not lost."""
+    before = _state()
+    before.players["p1"].relics = ["absol_luxarchtreatise"]
+    after = _state()
+    after.players["p1"].placed_relics = ["absol_luxarchtreatise"]
+    entry = derive_activity("tactical:activate:000", before, after)
+    assert entry is not None
+    relic_facts = [(f.value, f.detail) for f in entry.facts if f.type == "relic"]
+    assert relic_facts == [("absol_luxarchtreatise", "placed")]
+
+def test_purging_a_placed_relic_is_visible() -> None:
+    """T-0187 review: the end-of-action purge of a card next to the board reaches the feed."""
+    before = _state()
+    before.players["p1"].placed_relics = ["absol_luxarchtreatise"]
+    after = _state()
+    entry = derive_activity("tactical:end", before, after)
+    assert entry is not None
+    relic_facts = [(f.value, f.detail) for f in entry.facts if f.type == "relic"]
+    assert relic_facts == [("absol_luxarchtreatise", "purged")]

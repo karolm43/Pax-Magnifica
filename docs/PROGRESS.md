@@ -993,3 +993,16 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA (`frontend/`): tsc clean, eslint clean, vitest 500 passed (52 files). Stills before/after in
   `frontend/test-results/T-0193/` (not committed). Accepted by the user 2026-12-07.
 - Next: T-0194 (builder) plans the broadside bolt flight for the regrouped fire time.
+## 2026-12-07, fifteenth block: PAX relic ruling fixes (T-0187)
+
+- Prophet's Tears ACTION = two normal researches (card purged first, central `technology.skip_choices` and
+  `plan_research`; the form offers only legal pairs, either order); a forced research by a player whose research
+  is normally replaced fires no "after research" (`F_nekro.md:40`).
+- Crown of Thalnos dice count ships only (`capacity.ship_capacity` shares `_ship_capacity_total` with
+  `capacity_report`); The Quantumcore moves and destroys structures incl. its own Plenary Orbital (DEPLOY list);
+  Luxarch is placed out of play (`PlayerState.placed_relics`, `placedRelics` in web-data, feed "placed" /
+  "purged"); losing a relic that lowers the secret limit opens a mandatory discard of one unscored secret
+  (generic `SECRET_LIMIT_TRIM`, never on an unrelated relic). R59 59.2/59.5/59.9/59.10.
+- QA: non-engine suite 8818 passed / 112 skipped; ruff + mypy `src tests` clean; frontend tsc, eslint,
+  ActivityPanel vitest 64 passed. Independent DeepSeek review: 8 findings + 4 leftovers fixed, re-verified.
+- Follow-up (phase 5): a board marker for a placed relic.

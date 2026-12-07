@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     economy,
     exhaust,
     expeditions,
@@ -249,6 +250,70 @@ def obsidian_limit_pax(_state: GameState, _player_id: str, _ctx: Mapping[str, An
 def obsidian_gained_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """The Obsidian (PAX): when gained, draw 1 secret objective."""
     obsidian_gained(state, player_id, ctx)
+
+
+# The card's loss is a general rule it leaves behind: the hook must still be owned AFTER the card
+# is gone from ``player.relics``, so it uses a declared rule source. The central relic-loss path
+# (``relics._remove``) fires the internal ability whenever a relic loss lowers the secret limit.
+_SECRET_LIMIT_TRIM_SOURCE = rules_hooks.declare_rule_source(relics.SECRET_LIMIT_TRIM)
+
+
+def _secret_trim_condition(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Only the player who lost the card and is now over their limit answers."""
+    return (
+        ctx.get("player") == player_id
+        and secret_objectives.excess(state, player_id) > 0
+    )
+
+
+def secret_trim_inputs(
+    state: GameState, registry: Any, decider: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """One unscored secret objective to discard - shown even when there is only one card."""
+    options = []
+    for objective_id in state.players[decider].private.secret_objectives:
+        definition = (
+            objectives.objective_def(registry, objective_id)
+            if registry is not None else None
+        )
+        name = definition.name if definition is not None else objective_id
+        options.append(oi.option(objective_id, f"Discard {name}"))
+    return [
+        oi.choice(
+            "objective", "Discard 1 unscored secret objective", options, always=True
+        )
+    ]
+
+
+def secret_trim(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The Obsidian (PAX ruling): over the limit, discard 1 unscored secret objective.
+
+    Scored objectives are never discarded and no victory point is lost; with every objective
+    scored there is nothing to discard (the offer has no options). The card goes back to the
+    secret-objective deck (shuffled), the same path as every other discard.
+    """
+    objective_id = str(ctx.get("params", {}).get("objective", ""))
+    if objective_id not in state.players[player_id].private.secret_objectives:
+        raise ValueError("Choose an unscored secret objective from your hand ('objective').")
+    secret_objectives.discard_unscored(state, player_id, objective_id)
+    ability_notes.note(state, player_id, "relics:obsidian", detail="discarded 1 secret objective")
+
+
+for _variant in (None, _OBSIDIAN):
+    on_event(
+        GameEvent.FACTION_ABILITY_USED,
+        Moment.AFTER,
+        _SECRET_LIMIT_TRIM_SOURCE,
+        where={"ability": relics.SECRET_LIMIT_TRIM},
+        condition=_secret_trim_condition,
+        decide=True,
+        inputs=secret_trim_inputs,
+        covers="relics:obsidian",
+        label="The Obsidian: discard 1 unscored secret objective",
+        variant=_variant,
+    )(secret_trim)
 
 
 # --- Dynamis Core (część pasywna; ACTION w relics_actions) -----------------------------------

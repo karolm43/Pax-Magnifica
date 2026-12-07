@@ -828,37 +828,161 @@ def jr_xs455_o_pax(
 # --- The Prophet's Tears (PAX: ACTION: research 2 technologies, then purge) -------------------
 
 
+def _tears_skip_values(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[str]:
+    """The central skip list for these researches (``technology.skip_choices``).
+
+    Ready planet specialties, AI Development Algorithm and a returned infantry (Brother Omar).
+    No relic skip: the card is purged before the research, so its own "ignore 1 prerequisite"
+    is gone (C_relics "The Prophet's Tears", Absol FAQ).
+    """
+    return [value for value, _label in technology.skip_choices(state, registry, player_id)]
+
+
 def _tears_techs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[Any]:
+    """Technologies the ACTION can research now - a normal research, prerequisites checked.
+
+    ``technology.plan_with_skips`` is the central reader: it accepts a technology only when the
+    player meets its prerequisites (optionally with a ready specialty planet, AIDA or a returned
+    infantry).
+    """
     owned = set(state.players[player_id].technologies)
+    skips = _tears_skip_values(state, registry, player_id)
     return [
         tech
         for tech in technology.tech_pool(state, registry, player_id).values()
         if tech.id not in owned
+        and technology.plan_with_skips(state, registry, player_id, tech.id, skips) is not None
     ]
+
+
+def _tears_plans(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    chosen: list[str],
+) -> list[technology.ResearchPlan]:
+    """Validate both researches together on a clone, purging first (the Absol FAQ order).
+
+    Two researches in one ability may compete for the same ready planet; planning them one after
+    another on a clone proves the pair is legal before the real state is touched.
+    """
+    sim = state.clone()
+    relics.purge_relic(sim, player_id, "prophetstears")
+    plans: list[technology.ResearchPlan] = []
+    for tech_id in chosen:
+        plan = technology.plan_with_skips(
+            sim, registry, player_id, tech_id,
+            _tears_skip_values(sim, registry, player_id),
+        )
+        if plan is None:
+            tech = registry.technologies.get(tech_id)
+            name = tech.name if tech is not None else tech_id
+            raise ValueError(f"Prerequisites not met for {name}.")
+        technology.apply_research(sim, player_id, plan, force=True)
+        plans.append(plan)
+    return plans
+
+
+def _tears_after_first(
+    state: GameState, registry: StaticDataRegistry, player_id: str, tech_id: str
+) -> GameState | None:
+    """The state after researching ``tech_id`` first (card purged, evolving clone); None if it
+    cannot be researched at all."""
+    sim = state.clone()
+    relics.purge_relic(sim, player_id, "prophetstears")
+    plan = technology.plan_with_skips(
+        sim, registry, player_id, tech_id, _tears_skip_values(sim, registry, player_id)
+    )
+    if plan is None:
+        return None
+    technology.apply_research(sim, player_id, plan, force=True)
+    return sim
+
+
+_TEARS_PAIR_SEP = "+"  # option value: the pair in the order applied, e.g. "td+pi"
+
+
+def _tears_pairs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[tuple[str, str]]:
+    """Every unordered PAIR of technologies the ACTION can research, offered in a legal order.
+
+    The form offers whole pairs, never single technologies: two researches may compete for the
+    same ready planet, and ORDER matters - the first technology may itself satisfy the second
+    one's prerequisite (Transit Diodes, a yellow technology, pays for Predictive Intelligence).
+    Both orders of each unordered pair are tried and the pair is offered in the order that
+    resolves, so no pick can 422.
+    """
+    candidates = [tech.id for tech in _tears_techs(state, registry, player_id)]
+    after: dict[str, GameState | None] = {}
+
+    def sim(tech_id: str) -> GameState | None:
+        if tech_id not in after:
+            after[tech_id] = _tears_after_first(state, registry, player_id, tech_id)
+        return after[tech_id]
+
+    def resolves_after(first: str, second: str) -> bool:
+        state_after = sim(first)
+        if state_after is None:
+            return False
+        skips = _tears_skip_values(state_after, registry, player_id)
+        return technology.plan_with_skips(
+            state_after, registry, player_id, second, skips
+        ) is not None
+
+    pairs: list[tuple[str, str]] = []
+    for index, first in enumerate(candidates):
+        for second in candidates[index + 1:]:
+            if resolves_after(first, second):
+                pairs.append((first, second))
+            elif resolves_after(second, first):
+                pairs.append((second, first))
+    return pairs
+
+
+def _tears_pair_label(
+    registry: StaticDataRegistry, first: str, second: str
+) -> str:
+    names = []
+    for tech_id in (first, second):
+        tech = registry.technologies.get(tech_id)
+        names.append(tech.name if tech is not None else tech_id)
+    return " + ".join(names)
 
 
 @register_effect_inputs("relics:prophetstears", variant=_TEARS_SOURCE)
 def prophetstears_pax_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
-    """Two technologies to research (free, no prerequisites - like a "gain" effect)."""
-    options = [
-        oi.option(
-            tech.id,
-            card_labels.describe_technology(tech),
-        )
-        for tech in _tears_techs(state, registry, player_id)
-    ]
-    if len(options) < _TEARS_MAX:
+    """Whole PAIRS of technologies to research (normal research: prerequisites apply)."""
+    pairs = _tears_pairs(state, registry, player_id)
+    if not pairs:
         return []  # "Research 2 technologies": no legal answer, so no offer
     return [
-        oi.multi(
-            "technologies", "Technologies to research", options, _TEARS_MAX, _TEARS_MAX,
-            "Research 2 technologies; faction abilities cannot prevent it.",
+        oi.choice(
+            "technologies", "Technologies to research",
+            [
+                oi.option(
+                    f"{first}{_TEARS_PAIR_SEP}{second}",
+                    _tears_pair_label(registry, first, second),
+                )
+                for first, second in pairs
+            ],
+            hint="Research both technologies; faction abilities cannot prevent it.",
         )
     ]
+
+
+def _tears_chosen(params: Mapping[str, Any]) -> list[str]:
+    """The pair as the API may send it: a ``"td+pi"`` string or a two-item list."""
+    raw = params.get("technologies", [])
+    if isinstance(raw, str):
+        return [tech_id for tech_id in raw.split(_TEARS_PAIR_SEP) if tech_id]
+    return list(raw)
 
 
 @register_effect("relics:prophetstears", variant=_TEARS_SOURCE)
@@ -867,18 +991,23 @@ def prophetstears_pax(
 ) -> None:
     """The Prophet's Tears (PAX): ACTION: research 2 technologies, then purge this card.
 
-    "Research" as a card effect is free and does not check prerequisites (the closest official
-    ruling: Maw of Worlds / Book of Latvinia grant technologies without prerequisites); the
-    engine grants directly, so no faction ability (Nekro Propagation) can replace it.
+    The Absol FAQ purges the card BEFORE the research, so its "ignore 1 prerequisite or draw 1
+    action card" clause does not apply to these two: both are normal researches through the
+    central technology point (prerequisites checked, ``TECHNOLOGY_RESEARCH`` triggers fire).
+    The card also overrides a faction ability that would replace research (Propagation,
+    C_relics "The Prophet's Tears" [C]), hence ``force=True``. ``technologies`` accepts the
+    form's ``"td+pi"`` string and a two-item list (tests, bots).
     """
-    chosen = list(params.get("technologies", []))
+    chosen = _tears_chosen(params)
     if len(chosen) != _TEARS_MAX:
         raise ValueError(f"Research exactly {_TEARS_MAX} technologies.")
     if len(set(chosen)) != len(chosen):
         raise ValueError("Choose 2 different technologies.")
     allowed = {tech.id for tech in _tears_techs(state, registry, player_id)}
     if any(tech_id not in allowed for tech_id in chosen):
-        raise ValueError("Choose technologies you do not own ('technologies').")
-    for tech_id in chosen:
-        technology.grant_technology(state, player_id, tech_id)
+        raise ValueError("Choose technologies you do not own and can research ('technologies').")
+    plans = _tears_plans(state, registry, player_id, chosen)
     relics.purge_relic(state, player_id, "prophetstears")
+    for plan in plans:
+        technology.apply_research(state, player_id, plan, force=True)
+

@@ -23,6 +23,13 @@ from src.core.registry import StaticDataRegistry
 
 _RELIC_DECK = "relic"
 
+# A relic that RAISES the secret-objective limit (The Obsidian) lowers it again when it leaves play.
+# The central loss path compares the limit before and after the removal and, when it dropped and the
+# player is now over it, discards 1 unscored secret objective. A real choice between several cards
+# is a mandatory offer, opened as this internal ability; the card is already gone, so its hook uses
+# a general-rule source. No card id is named here - any future limit-raising card gets the rule.
+SECRET_LIMIT_TRIM = "relics:lost:secret_trim"
+
 # Efekt „gdy tracisz tę kartę” (Shard of the Throne: -1 VP): (stan, gracz tracący) -> None.
 LostFn = Callable[[GameState, str], None]
 _ON_LOST: dict[str, LostFn] = {}
@@ -281,11 +288,15 @@ def _remove(
 
     Duplicate cards (Shard of the Throne copies) stay distinct entries in ``PlayerState.relics``:
     losing the card takes exactly ONE copy, the player keeps the rest (R67 §67.4). The loss
-    effect fires once per copy taken.
+    effect fires once per copy taken. When the card RAISED the secret-objective limit, losing it
+    trims an over-limit unscored secret objective (``_trim_secret_objectives``).
     """
     player = state.players[player_id]
     if relic_id not in player.relics:
         raise ValueError(f"{player_id} does not have the relic {relic_label(relic_id)}.")
+    from src.core import secret_objectives  # locally: keeps the import graph acyclic
+
+    limit_before = secret_objectives.secret_limit(state, player_id)
     index = player.relics.index(relic_id)
     player.relics = [*player.relics[:index], *player.relics[index + 1:]]
     if relic_id in player.exhausted_relics:
@@ -295,6 +306,52 @@ def _remove(
         ]
     for lost in lost_effects_for(registry, relic_id):
         lost(state, player_id)
+    if secret_objectives.secret_limit(state, player_id) < limit_before:
+        _trim_secret_objectives(state, player_id)
+
+
+def _trim_secret_objectives(state: GameState, player_id: str) -> None:
+    """One trim in the central relic-loss path (C_relics "The Obsidian", Neuraloop).
+
+    Only a loss that LOWERED the secret-objective limit calls it (the caller compares the limit
+    around the removal): a player now over the limit discards 1 UNSCORED secret objective.
+    Scored objectives are never discarded and no victory point is lost. A single unscored card
+    still opens a one-option mandatory offer (the player sees which card leaves); with none to
+    discard there is no offer. MUTATES ``state``.
+    """
+    from src.core import secret_objectives  # locally: keeps the import graph acyclic
+
+    if secret_objectives.excess(state, player_id) <= 0:
+        return
+    triggers.fire(
+        state,
+        GameEvent.FACTION_ABILITY_USED,
+        Moment.AFTER,
+        subject=player_id,
+        ctx={"player": player_id, "ability": SECRET_LIMIT_TRIM},
+    )
+
+
+def place_out_of_play(
+    state: GameState,
+    player_id: str,
+    relic_id: str,
+    *,
+    registry: StaticDataRegistry | None = None,
+) -> None:
+    """Puts the card OUT of the play area (Luxarch Treatise: placed next to the game board).
+
+    The card leaves ``player.relics`` (so no offer - Neuraloop, Siphon - and no relic effect can
+    reach it any more) but is not purged: it waits in ``player.placed_relics`` until
+    :func:`purge_relic` takes it out of the game. Loss effects fire as on every other way out of
+    the play area (C_relics: "when it leaves play by Siphon or any other effect"). MUTATES.
+
+    Raises:
+        ValueError: The player does not have the relic.
+    """
+    _remove(state, player_id, relic_id, registry)
+    player = state.players[player_id]
+    player.placed_relics = [*player.placed_relics, relic_id]
 
 
 def transfer(
@@ -341,11 +398,22 @@ def purge_relic(
 
     A relic UNIT card takes its unit off the board with it (``link_unit``; user decision
     2026-12-07), so every purge path - Neuraloop, Lightrail, The Silver Flame - gets the removal.
+    A card already OUT of the play area (``place_out_of_play``: Luxarch Treatise) is purged from
+    ``player.placed_relics``; its loss effect already fired when it left.
 
     Mutuje ``state``. ``registry`` as in :func:`transfer`. Raises:
         ValueError: Gracz nie ma tego reliktu.
     """
-    _remove(state, player_id, relic_id, registry)
+    player = state.players.get(player_id)
+    if player is None:
+        raise ValueError(f"Unknown player: {player_id}")
+    if relic_id in player.placed_relics:
+        index = player.placed_relics.index(relic_id)
+        player.placed_relics = [
+            *player.placed_relics[:index], *player.placed_relics[index + 1:]
+        ]
+    else:
+        _remove(state, player_id, relic_id, registry)
     _remove_linked_unit(state, player_id, relic_id, registry)
     state.decks.purged = [*state.decks.purged, relic_id]
 

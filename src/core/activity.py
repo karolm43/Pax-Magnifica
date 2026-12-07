@@ -795,7 +795,23 @@ def _resource_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                 )
         for relic in old.relics:
             if relic not in new.relics:
-                facts.append(ActivityFact(type="relic", player_id=pid, value=relic, detail="lost"))
+                # A card placed next to the board (Luxarch Treatise) left the play area but is
+                # not lost (C_relics "Luxarch Treatise"); the feed says so.
+                placed = relic in new.placed_relics and relic not in old.placed_relics
+                facts.append(
+                    ActivityFact(
+                        type="relic", player_id=pid, value=relic,
+                        detail="placed" if placed else "lost",
+                    )
+                )
+        for relic in old.placed_relics:
+            if relic not in new.placed_relics:
+                # A card that was next to the board is purged at the end of the action: visible.
+                facts.append(
+                    ActivityFact(
+                        type="relic", player_id=pid, value=relic, detail="purged"
+                    )
+                )
         for relic in new.exhausted_relics:
             if relic not in old.exhausted_relics and relic in new.relics:
                 facts.append(

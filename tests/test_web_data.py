@@ -1067,3 +1067,14 @@ def test_mentak_starts_without_corsair(client: TestClient) -> None:
     mentak = next(p for p in data["playerData"] if p["faction"] == "mentak")
     assert "mentak_cruiser3" not in mentak["unitsOwned"]
     assert "cruiser" in mentak["unitsOwned"]
+
+
+def test_web_data_serialises_relics_placed_next_to_the_board(client: TestClient) -> None:
+    """T-0187 review: a placed card (Luxarch Treatise) is public and reaches the viewer."""
+    client.post("/game/new", json={"players": [{"faction_id": "sol"}]})
+    state = client.get("/state").json()["state"]
+    state["players"]["p1"]["placed_relics"] = ["absol_luxarchtreatise"]
+    resp = client.put("/state", json=state)
+    assert resp.status_code == 200, resp.text
+    sol = next(p for p in _web_data(client)["playerData"] if p["faction"] == "sol")
+    assert sol["placedRelics"] == ["absol_luxarchtreatise"]

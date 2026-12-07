@@ -2057,6 +2057,12 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_titan_blocker_pax": {
             "titanprototype": ("registration", 1),
         },
+        "_tears_plans": {
+            "prophetstears": ("registration", 1),
+        },
+        "_tears_after_first": {
+            "prophetstears": ("registration", 1),
+        },
         "codex": {
             "codex": ("registration", 1),
         },

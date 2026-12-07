@@ -1041,16 +1041,29 @@ function describeFact(
     case "relic":
       {
         const lost = fact.detail === "lost";
+        const placed = fact.detail === "placed";
+        const purged = fact.detail === "purged";
         const exhausted = fact.detail === "exhausted";
         const ready = fact.detail === "ready";
         return {
           key,
-          tone: lost ? "bad" : "card",
+          tone: lost || purged ? "bad" : "card",
           text: (
             <>
               {prefix}
-              {lost ? "lost relic " : exhausted ? "exhausted relic " : ready ? "readied relic " : "gained relic "}
+              {placed
+                ? "placed relic "
+                : purged
+                  ? "purged relic "
+                  : lost
+                    ? "lost relic "
+                    : exhausted
+                      ? "exhausted relic "
+                      : ready
+                        ? "readied relic "
+                        : "gained relic "}
               <b>{resolveCardName("CARD_PLAY_RELIC", fact.value ?? "")}</b>
+              {placed ? " next to the board" : null}
             </>
           ),
         };

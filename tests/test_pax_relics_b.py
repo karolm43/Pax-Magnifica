@@ -40,6 +40,7 @@ from src.core import (
     unit_ops,
     variants,
 )
+from src.core.components import ComponentCategory
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     AgendaPhaseState,
@@ -55,7 +56,13 @@ from src.core.game_state import (
     TacticalStep,
 )
 from src.core.hex_grid import HexGrid
-from src.core.hooks import reactions_combat, reactions_invasion, relics_events, technologies_combat
+from src.core.hooks import (
+    reactions_combat,
+    reactions_invasion,
+    relics_events,
+    relics_pax_b,
+    technologies_combat,
+)
 from src.core.registry import StaticDataRegistry
 from src.core.unit_ops import UnitCause
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
@@ -1293,6 +1300,203 @@ def test_an_official_game_has_no_relic_unit_link(registry: StaticDataRegistry) -
     with bound_registry(registry):
         relics.purge_relic(state, "p1", "absol_plenaryorbital", registry=registry)
     assert state.systems["000"].planet_units[planet]["p1"]["plenaryorbital"] == 1
+
+
+# --- T-0187: the ruling fixes ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("dock", ["spacedock", "plenaryorbital"])
+def test_thalnos_capacity_counts_ships_only(
+    pax_registry: StaticDataRegistry, dock: str
+) -> None:
+    """C_relics "The Crown of Thalnos": a space dock (the Plenary included) adds no dice."""
+    state = _base_state(pax_registry)
+    state.active_system = "000"
+    state.players["p1"].relics = ["thalnos"]
+    state.systems["000"].space_units["p1"] = {"carrier": 1, "cruiser": 1}
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {dock: 1}}
+    with bound_registry(pax_registry):
+        report = capacity.capacity_report(state, pax_registry, "000", "p1")
+        inputs = relics_pax_b.thalnos_inputs(state, pax_registry, "p1", {})
+    assert report.fighter_only > 0, "the dock still grants its fighter allowance"
+    assert inputs and inputs[0]["max"] == report.general
+
+
+def _quantumcore_plenary_state(
+    registry: StaticDataRegistry, target_tile: str
+) -> tuple[GameState, list[str]]:
+    """The Plenary in space, the Quantumcore technology, a second system to activate."""
+    state = _base_state(registry)
+    state.players["p1"].technologies = [_QC_TECH]
+    state.players["p1"].relics = ["absol_plenaryorbital"]
+    state.systems["002"] = SystemState(position="002", system_id="10")
+    state.systems["002"].space_units["p1"] = {"plenaryorbital": 1}
+    planets = list(registry.systems[target_tile].planets)
+    state.systems["003"] = SystemState(position="003", system_id=target_tile)
+    for planet in planets:
+        state.systems["003"].planet_owners[planet] = "p1"
+    state.active_system = "003"
+    return state, planets
+
+
+def test_quantumcore_moves_the_plenary_only_to_a_deploy_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_relics "The Quantumcore" [U]: the destination satisfies the DEPLOY conditions."""
+    state, planets = _quantumcore_plenary_state(pax_registry, "10")
+    first, second = planets
+    state.systems["003"].planet_units[first] = {"p1": {"spacedock": 1}}
+    with bound_registry(pax_registry):
+        _fire(state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, "p1")
+        accepted = _accept(
+            state, "p1", f"technologies:{_QC_TECH}",
+            {"source": "002|space|plenaryorbital", "target": f"{second}|plenaryorbital"},
+        )
+    assert accepted.systems["002"].space_units.get("p1", {}).get("plenaryorbital", 0) == 0
+    assert accepted.systems["003"].planet_units[second]["p1"]["plenaryorbital"] == 1
+    assert "absol_plenaryorbital" in accepted.players["p1"].relics  # the card stays with it
+    # The planet holding a space dock is not a legal Plenary destination.
+    state2, planets2 = _quantumcore_plenary_state(pax_registry, "10")
+    state2.systems["003"].planet_units[planets2[0]] = {"p1": {"spacedock": 1}}
+    with bound_registry(pax_registry):
+        _fire(state2, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, "p1")
+        with pytest.raises(ValueError):
+            _accept(
+                state2, "p1", f"technologies:{_QC_TECH}",
+                {"source": "002|space|plenaryorbital",
+                 "target": f"{planets2[0]}|plenaryorbital"},
+            )
+
+
+def test_quantumcore_plenary_needs_a_non_home_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Only home planets in the active system -> no Plenary destination at all (DEPLOY)."""
+    state, _planets_ = _quantumcore_plenary_state(pax_registry, "01")  # Jord: a home planet
+    with bound_registry(pax_registry):
+        inputs = relics_pax_b.quantumcore_inputs(state, pax_registry, "p1", {})
+        targets = [option["value"] for option in inputs[1]["options"]]
+    assert not any(value.endswith("|plenaryorbital") for value in targets)
+
+
+def test_luxarch_placement_takes_the_card_out_of_play(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_relics "Luxarch Treatise" [U]: placed = out of the play area until purged."""
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["absol_luxarchtreatise"]
+    state.active_system = "000"
+    with bound_registry(pax_registry):
+        _fire(state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, "p1")
+        state = _accept(state, "p1", "relics:absol_luxarchtreatise", {})
+        assert "absol_luxarchtreatise" not in state.players["p1"].relics
+        assert state.players["p1"].placed_relics == ["absol_luxarchtreatise"]
+        offered = {
+            option["value"]
+            for option in relics_events.neuraloop_inputs(
+                state, pax_registry, "p1", {}
+            )[0]["options"]
+        }
+        assert "relic:absol_luxarchtreatise" not in offered
+        with pytest.raises(ValueError):
+            relics.transfer(state, "p1", "p2", "absol_luxarchtreatise")
+        _fire(state, GameEvent.TACTICAL_ACTION, Moment.END, "p1")
+    assert "absol_luxarchtreatise" in state.decks.purged
+    assert not state.players["p1"].placed_relics
+
+
+def test_luxarch_activation_returns_the_tactic_token_to_reinforcements(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_relics "Luxarch Treatise" [A]: the tactics token goes to reinforcements (5.2a)."""
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["absol_luxarchtreatise"]
+    state.systems["000"].command_tokens = ["p1"]
+    state.players["p1"].tactical_cc = 3
+    state.players["p1"].cc_reinf = 2
+    with bound_registry(pax_registry):
+        new_state = tactical.activate_system(state, HexGrid(), "000")
+    assert new_state.players["p1"].tactical_cc == 2
+    assert new_state.players["p1"].cc_reinf == 3
+    assert new_state.systems["000"].command_tokens == ["p1"]
+
+
+def _secret_objective_ids(registry: StaticDataRegistry, count: int) -> list[str]:
+    return [
+        card.id
+        for card in registry.catalog.all(ComponentCategory.SECRET_OBJECTIVE).values()
+    ][:count]
+
+
+def test_obsidian_loss_discards_one_unscored_secret(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_relics "The Obsidian" [A]/[U]: over the limit, discard 1 unscored, no VP lost."""
+    state = _base_state(pax_registry)
+    ids = _secret_objective_ids(pax_registry, 4)
+    state.players["p1"].relics = ["obsidian"]
+    state.players["p1"].private.secret_objectives = ids[:3]
+    state.players["p1"].scored_secrets = [ids[3]]
+    points = state.players["p1"].victory_points
+    with bound_registry(pax_registry):
+        relics.purge_relic(state, "p1", "obsidian", registry=pax_registry)
+        offers = [offer for offer in state.pending_offers if offer.player_id == "p1"]
+        assert offers and offers[0].mandatory
+        state = triggers.accept_offer(state, "p1", offers[0].id, {"objective": ids[0]})
+    assert state.players["p1"].private.secret_objectives == ids[1:3]
+    assert state.players["p1"].scored_secrets == [ids[3]]
+    assert state.players["p1"].victory_points == points
+    assert ids[0] in state.decks.secret_objective_deck
+
+
+def test_obsidian_all_scored_discards_nothing(pax_registry: StaticDataRegistry) -> None:
+    """C_relics "The Obsidian" [U]: all objectives scored -> nothing happens."""
+    state = _base_state(pax_registry)
+    ids = _secret_objective_ids(pax_registry, 4)
+    state.players["p1"].relics = ["obsidian"]
+    state.players["p1"].scored_secrets = ids
+    with bound_registry(pax_registry):
+        relics.purge_relic(state, "p1", "obsidian", registry=pax_registry)
+    assert not state.pending_offers
+    assert state.players["p1"].scored_secrets == ids
+
+
+def test_obsidian_one_unscored_opens_a_one_option_offer(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Review T-0187: a single unscored card still opens a mandatory one-option offer."""
+    state = _base_state(pax_registry)
+    ids = _secret_objective_ids(pax_registry, 4)
+    state.players["p1"].relics = ["obsidian"]
+    state.players["p1"].private.secret_objectives = [ids[0]]
+    state.players["p1"].scored_secrets = ids[1:]
+    with bound_registry(pax_registry):
+        relics.purge_relic(state, "p1", "obsidian", registry=pax_registry)
+        offers = [offer for offer in state.pending_offers if offer.player_id == "p1"]
+        assert offers and offers[0].mandatory
+        hook = rules_hooks.hook_by_seq(offers[0].hook_seq)
+        assert hook is not None and hook.inputs is not None
+        inputs = hook.inputs(state, pax_registry, "p1", offers[0].ctx)
+        assert len(inputs[0]["options"]) == 1
+        state = triggers.accept_offer(state, "p1", offers[0].id, {"objective": ids[0]})
+    assert state.players["p1"].private.secret_objectives == []
+
+
+def test_losing_an_unrelated_relic_does_not_trim_secrets(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Review T-0187: only a loss that LOWERS the secret limit trims; another relic never does."""
+    state = _base_state(pax_registry)
+    ids = _secret_objective_ids(pax_registry, 4)
+    state.players["p1"].relics = ["obsidian", "codex"]
+    state.players["p1"].private.secret_objectives = ids[:3]
+    state.players["p1"].scored_secrets = [ids[3]]
+    with bound_registry(pax_registry):
+        relics.purge_relic(state, "p1", "codex", registry=pax_registry)
+    assert not state.pending_offers
+    assert state.players["p1"].private.secret_objectives == ids[:3]
+    assert state.players["p1"].scored_secrets == [ids[3]]
 
 
 # --- the kit ----------------------------------------------------------------------------------

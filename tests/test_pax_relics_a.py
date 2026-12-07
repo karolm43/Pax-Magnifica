@@ -35,6 +35,7 @@ from src.core.game_state import (
     TacticalStep,
 )
 from src.core.hex_grid import HexGrid
+from src.core.hooks import relics_actions
 from src.core.objectives import deck_card_ids
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, run_pax_case
@@ -642,11 +643,8 @@ def _tears_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
 def _tears_act(game: PaxGame) -> GameState:
     if not relic_actions.is_action_relic(game.registry, "prophetstears"):
         return game.state  # official text has no ACTION
-    techs = [
-        tech.id
-        for tech in technology.tech_pool(game.state, game.registry, "p1").values()
-        if tech.id not in game.state.players["p1"].technologies
-    ][:2]
+    info = relic_actions.form(game.state, game.registry, "p1", "prophetstears")
+    techs = info["inputs"][0]["options"][0]["value"]
     new_state, _implemented = relic_cards.play_relic(
         game.state, game.registry, "p1", "prophetstears", {"technologies": techs}
     )
@@ -748,6 +746,127 @@ def _tears_faction_case() -> PaxCardCase:
         ),
         outcome=lambda run: "prophetstears" in run.after.players["p1"].exhausted_relics,
     )
+
+
+# --- The Prophet's Tears: the ACTION is real research (T-0187) --------------------------------
+
+
+def _tears_locked_tech(state: GameState, registry: StaticDataRegistry) -> str:
+    """A technology of the player's deck that its prerequisites do not allow yet."""
+    owned = set(state.players["p1"].technologies)
+    allowed = {t.id for t in technology.researchable_techs(state, registry, "p1")}
+    for tech in technology.tech_pool(state, registry, "p1").values():
+        if tech.id not in owned and tech.id not in allowed:
+            return tech.id
+    raise AssertionError("no technology with unmet prerequisites in the deck")
+
+
+def test_prophets_tears_action_is_two_normal_researches(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Prerequisites apply, the card is purged first (its own clause is gone), no card is drawn."""
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = _base_state(pax_registry)
+        state.players["p1"].relics = ["prophetstears"]
+        state.players["p1"].technologies = list(
+            pax_registry.factions["sol"].starting_tech
+        )
+        state.decks.action_card_deck = list(deck_card_ids(pax_registry, "action_card"))
+        hand = len(state.players["p1"].private.action_cards)
+        info = relic_actions.form(state, pax_registry, "p1", "prophetstears")
+        pairs = [option["value"] for option in info["inputs"][0]["options"]]
+        locked = _tears_locked_tech(state, pax_registry)
+        assert all(locked not in pair.split("+") for pair in pairs), (
+            "a technology whose prerequisites are unmet is not offered"
+        )
+        techs = pairs[0].split("+")
+        new_state, implemented = relic_cards.play_relic(
+            state, pax_registry, "p1", "prophetstears", {"technologies": pairs[0]}
+        )
+        assert implemented
+        assert all(tech in new_state.players["p1"].technologies for tech in techs)
+        assert "prophetstears" not in new_state.players["p1"].relics
+        assert [row["technology"] for row in new_state.last_research] == techs
+        assert len(new_state.players["p1"].private.action_cards) == hand
+        # A technology with unmet prerequisites is rejected even if the client sends it.
+        with pytest.raises(ValueError):
+            relic_cards.play_relic(
+                state, pax_registry, "p1", "prophetstears",
+                {"technologies": [techs[0], locked]},
+            )
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+def test_prophets_tears_offers_only_pairs_that_resolve(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Every offered PAIR is legal together (one Tiamat CYBERNETIC specialty cannot cover two).
+
+    Review T-0187: the form may not offer a choice the effect rejects.
+    """
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = _base_state(pax_registry)  # p1 controls tiamat (CYBERNETIC x2), ready
+        state.players["p1"].relics = ["prophetstears"]
+        info = relic_actions.form(state, pax_registry, "p1", "prophetstears")
+        pairs = [option["value"] for option in info["inputs"][0]["options"]]
+        assert pairs
+        # Order matters: Transit Diodes (a yellow technology) satisfies the second tech's
+        # prerequisite, so the reverse order of the same pair is not legal (review T-0187).
+        assert "td+pi" in pairs, pairs
+        assert "td+gls" in pairs, pairs
+        for pair in pairs:
+            techs = pair.split("+")
+            new_state, implemented = relic_cards.play_relic(
+                state, pax_registry, "p1", "prophetstears",
+                {"technologies": pair},
+            )
+            assert implemented, pair
+            assert all(tech in new_state.players["p1"].technologies for tech in techs), pair
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+def test_prophets_tears_effect_accepts_both_pair_shapes(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The effect takes the form's "td+pi" string and a two-item list (review T-0187)."""
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = _base_state(pax_registry)
+        state.players["p1"].relics = ["prophetstears"]
+        pair = ["td", "pi"]
+        for shape in ("td+pi", pair):
+            work = state.clone()
+            relics_actions.prophetstears_pax(
+                work, pax_registry, "p1", {"technologies": shape}
+            )
+            assert all(tech in work.players["p1"].technologies for tech in pair)
+            assert "prophetstears" in work.decks.purged
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+def test_prophets_tears_action_ignores_propagation(pax_registry: StaticDataRegistry) -> None:
+    """C_relics [C]: a faction ability cannot replace these two researches (Nekro), and per
+    F_nekro.md 40 the forced research never fires an "after a player researches" ability."""
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = _base_state(pax_registry)
+        state.players["p1"].faction = "nekro"
+        state.players["p1"].relics = ["prophetstears"]
+        assert technology.research_replaced(state, "p1")
+        info = relic_actions.form(state, pax_registry, "p1", "prophetstears")
+        techs = info["inputs"][0]["options"][0]["value"].split("+")
+        new_state, _implemented = relic_cards.play_relic(
+            state, pax_registry, "p1", "prophetstears", {"technologies": "+".join(techs)}
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert all(tech in new_state.players["p1"].technologies for tech in techs)
+    assert new_state.last_research == []  # no "after a player researches" trace for Nekro
 
 
 # --- helpers ----------------------------------------------------------------------------------

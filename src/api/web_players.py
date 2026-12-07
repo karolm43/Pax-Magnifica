@@ -518,6 +518,9 @@ def _build_player_data(
                 ],
                 "exhaustedPlanetAbilities": [],
                 "relics": list(player.relics),
+                # Relics placed next to the board (Luxarch Treatise): out of the play area but
+                # public - the viewer may show a marker (a later phase-5 ticket).
+                "placedRelics": list(player.placed_relics),
                 "frontierCards": list(player.frontier_cards),
                 # Przechwycone jednostki na arkuszu frakcji (RULES.md 61.5) - komponent Nombox.
                 "nombox": capture.nombox(state, player.player_id),

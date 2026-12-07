@@ -78,7 +78,7 @@ from src.core.rules_hooks import (
 from src.core.state_grid import grid_from_state
 from src.core.strategy_cards import common as structures
 from src.core.system_planets import board_planets
-from src.core.unit_catalog import is_space_dock
+from src.core.unit_catalog import is_space_dock, space_dock_base_types
 from src.core.unit_ops import UnitCause
 
 # Manifest sources - never a literal (R67.8; T-0120 review fix).
@@ -541,12 +541,15 @@ def converter_supernova_bonus(
 def _thalnos_capacity(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> int:
-    """Capacity of the player's ships in the active system ("a number of dice up to ...")."""
+    """Capacity of the player's SHIPS in the active system ("a number of dice up to ...").
+
+    Only ships count (C_relics "The Crown of Thalnos"): a space dock - the Plenary Orbital
+    included - is a structure and adds no dice, so the report's dock allowance is NOT used.
+    """
     position = state.active_system
     if position is None or position not in state.systems:
         return 0
-    report = capacity.capacity_report(state, registry, position, player_id)
-    return report.general + report.fighter_only
+    return capacity.ship_capacity(state, registry, position, player_id)
 
 
 def _thalnos_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
@@ -658,8 +661,9 @@ def luxarch_placed(state: GameState, player_id: str, _ctx: Mapping[str, Any]) ->
     board. If you do, you may ignore your fleet pool limit and add +2 to the results of your ships'
     combat rolls in the active system. At the end of that action, purge this card.
 
-    The card stays in the play area until the end of the action (state-wise the same thing: its
-    two effects are scoped to the tactical action).
+    Placed next to the board the card is OUT of the play area (C_relics "Luxarch Treatise",
+    user 2026-12-07): it leaves ``player.relics``, so Neuraloop is not offered it and no relic
+    effect reaches it; ``luxarch_purge`` takes it out of the game at the end of the action.
     """
     if state.active_system is None:
         raise ValueError("There is no active system to apply the Luxarch Treatise to.")
@@ -669,6 +673,7 @@ def luxarch_placed(state: GameState, player_id: str, _ctx: Mapping[str, Any]) ->
     active_effects.add_effect(
         state, _LUXARCH_FLEET, Duration.TACTICAL_ACTION, owner=player_id
     )
+    relics.place_out_of_play(state, player_id, "absol_luxarchtreatise")
 
 
 @register(POINT_FLEET_POOL_UNLIMITED, HookSource(SOURCE_EFFECT, _LUXARCH_FLEET), HookKind.PERMIT)
@@ -697,7 +702,11 @@ def luxarch_combat(state: GameState, _player_id: str, ctx: Mapping[str, Any]) ->
 )
 def luxarch_purge(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """Luxarch Treatise (PAX): At the end of that action, purge this card."""
-    if "absol_luxarchtreatise" in state.players[player_id].relics:
+    player = state.players[player_id]
+    if (
+        "absol_luxarchtreatise" in player.relics
+        or "absol_luxarchtreatise" in player.placed_relics
+    ):
         relics.purge_relic(state, player_id, "absol_luxarchtreatise")
 
 
@@ -780,39 +789,61 @@ def _tech_src() -> HookSource:
     return HookSource(SOURCE_TECHNOLOGY, _QUANTUMCORE_TECH)
 
 
+def _movable_structures() -> list[str]:
+    """Structure base types the Quantumcore may move: the printed ones plus every space dock
+    (the Plenary Orbital counts as one; C_relics "The Quantumcore": any structure)."""
+    found = set(structures.STRUCTURE_LIMIT_PER_PLANET)
+    registry = rules_hooks.bound_registry()
+    if registry is not None:
+        found.update(space_dock_base_types(registry))
+    return sorted(found)
+
+
 def _structure_sources(
     state: GameState, player_id: str
 ) -> list[tuple[str, str, str]]:
     """``(position, zone, base type)`` of the player's structures in systems WITHOUT their
     command token (the Quantumcore's move source)."""
+    movable = set(_movable_structures())
     result: list[tuple[str, str, str]] = []
     for position, system in sorted(state.systems.items()):
         if player_id in system.command_tokens:
             continue
         for base_type, count in sorted(system.space_units.get(player_id, {}).items()):
-            if count > 0 and base_type in structures.STRUCTURE_LIMIT_PER_PLANET:
+            if count > 0 and base_type in movable:
                 result.append((position, "space", base_type))
         for planet, by_player in sorted(system.planet_units.items()):
             for base_type, count in sorted(by_player.get(player_id, {}).items()):
-                if count > 0 and base_type in structures.STRUCTURE_LIMIT_PER_PLANET:
+                if count > 0 and base_type in movable:
                     result.append((position, planet, base_type))
     return result
 
 
 def _structure_targets(state: GameState, player_id: str) -> list[tuple[str, str]]:
-    """``(planet, base type)`` you control in the active system where that structure fits."""
+    """``(planet, base type)`` you control in the active system where that structure fits.
+
+    The Plenary Orbital only moves to a planet that satisfies its DEPLOY conditions
+    (C_relics "The Quantumcore": non-home, not Mecatol Rex, no space dock - the same list the
+    DEPLOY offer uses), so the two routes never disagree.
+    """
     system = state.systems.get(state.active_system or "")
     if system is None:
         return []
-    return [
-        (planet, base_type)
-        for planet, owner in sorted(system.planet_owners.items())
-        if owner == player_id
-        for base_type in structures.STRUCTURE_LIMIT_PER_PLANET
-        if structures.structure_problem(
-            state, player_id, planet, base_type, from_board=True
-        ) is None
-    ]
+    orbital_planets = set(_orbital_planets(state, player_id))
+    result: list[tuple[str, str]] = []
+    for planet, owner in sorted(system.planet_owners.items()):
+        if owner != player_id:
+            continue
+        for base_type in _movable_structures():
+            if base_type == _ORBITAL:
+                if planet not in orbital_planets:
+                    continue
+            elif structures.structure_problem(
+                state, player_id, planet, base_type, from_board=True
+            ) is not None:
+                continue
+            result.append((planet, base_type))
+    return result
 
 
 def _quantumcore_moves(state: GameState, player_id: str) -> bool:
@@ -891,11 +922,12 @@ def _return_choices(state: GameState, player_id: str) -> list[tuple[str, str]]:
     system = state.systems.get(inv.position)
     if system is None:
         return []
+    structures_here = set(_movable_structures())
     return [
         (planet, base_type)
         for planet in sorted(inv.last_commit)
         for base_type, count in sorted(_units_on(system, planet, player_id).items())
-        if count > 0 and base_type in structures.STRUCTURE_LIMIT_PER_PLANET
+        if count > 0 and base_type in structures_here
     ]
 
 

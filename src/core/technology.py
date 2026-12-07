@@ -1181,8 +1181,19 @@ def _captured_skip_view(
     return out
 
 
-def apply_research(state: GameState, player_id: str, plan: ResearchPlan) -> None:
-    """Dodaje technologię i wyczerpuje planety/AIDA z planu (mutuje KLON stanu)."""
+def apply_research(
+    state: GameState, player_id: str, plan: ResearchPlan, *, force: bool = False
+) -> None:
+    """Dodaje technologię i wyczerpuje planety/AIDA z planu (mutuje KLON stanu).
+
+    ``force=True``: this research HAPPENS even if a faction ability would replace it. Only a
+    card that says so (The Prophet's Tears ACTION: "Faction abilities cannot prevent you from
+    researching these technologies", C_relics [C]) passes it; every other research keeps the
+    Propagation replacement. A forced research of a player whose research is normally replaced
+    never triggers an "after a player researches" ability (``F_nekro.md`` 40): no
+    ``TECHNOLOGY_RESEARCH``/AFTER and no ``last_research`` trace; the "when" ability
+    (``F_nekro.md`` 38) still fires.
+    """
     research_ctx: dict[str, Any] = {
         "player": player_id,
         "technology": plan.tech_id,
@@ -1202,7 +1213,8 @@ def apply_research(state: GameState, player_id: str, plan: ResearchPlan) -> None
         subject=player_id,
         ctx=research_ctx,
     )
-    if research_replaced(state, player_id):
+    replaced = research_replaced(state, player_id)
+    if replaced and not force:
         # Propagation (RULES.md 62.24): "Gain 3 command tokens instead" - no technology, nothing
         # spent on prerequisites, no "after research" triggers (F_nekro propagation 3).
         triggers.fire(
@@ -1255,15 +1267,20 @@ def apply_research(state: GameState, player_id: str, plan: ResearchPlan) -> None
         ability_notes.note(state, player_id, f"technologies:{card}",
                            "ignored all prerequisites")
     # Ślad dla okien „after <gracz> researches a technology" (Research Agreement, RULES.md 62.3);
-    # zeruje go ``action_budget.clear_reaction_traces`` przy następnej akcji.
-    state.last_research = [*state.last_research, {"player": player_id, "technology": plan.tech_id}]
-    triggers.fire(
-        state,
-        GameEvent.TECHNOLOGY_RESEARCH,
-        Moment.AFTER,
-        subject=player_id,
-        ctx=research_ctx,
-    )
+    # zeruje go ``action_budget.clear_reaction_traces`` przy następnej akcji. A forced research of
+    # a player whose research is normally replaced skips it: F_nekro.md 40 - "after a player
+    # researches" never triggers for the Nekro player.
+    if not replaced:
+        state.last_research = [
+            *state.last_research, {"player": player_id, "technology": plan.tech_id}
+        ]
+        triggers.fire(
+            state,
+            GameEvent.TECHNOLOGY_RESEARCH,
+            Moment.AFTER,
+            subject=player_id,
+            ctx=research_ctx,
+        )
 
 
 # ``FACTION_ABILITY_USED`` ability of a research replaced by another effect (Propagation).

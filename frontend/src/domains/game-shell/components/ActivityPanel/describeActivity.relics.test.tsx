@@ -50,6 +50,34 @@ describe("describeActivity — relic facts (T-0120)", () => {
     expect(screen.getByText(/readied relic/)).toBeInTheDocument();
   });
 
+  it("describes a card placed next to the board, not a loss (T-0187)", () => {
+    renderFacts([
+      {
+        type: "relic",
+        player_id: "p1",
+        value: "absol_luxarchtreatise",
+        detail: "placed",
+        delta: null,
+      },
+    ]);
+    expect(screen.getByText(/placed relic/)).toBeInTheDocument();
+    expect(screen.getByText(/next to the board/)).toBeInTheDocument();
+    expect(screen.queryByText(/lost relic/)).toBeNull();
+  });
+
+  it("names a placed card purged at the end of the action (T-0187)", () => {
+    renderFacts([
+      {
+        type: "relic",
+        player_id: "p1",
+        value: "absol_luxarchtreatise",
+        detail: "purged",
+        delta: null,
+      },
+    ]);
+    expect(screen.getByText(/purged relic/)).toBeInTheDocument();
+  });
+
   it("names the PAX Dominus Orb when it supplied the one-ship +1", () => {
     renderFacts([
       {
