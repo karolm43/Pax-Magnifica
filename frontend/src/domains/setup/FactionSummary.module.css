@@ -355,6 +355,24 @@
   pointer-events: auto;
 }
 
+/* The open component left with the other content set: the detail panel stays, with this note
+   in place of the card (user report 2026-12-07). */
+.missingDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px dashed var(--ds-h22);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+}
+
+.missingDetailName {
+  font-family: var(--ds-font-display);
+  font-weight: 700;
+  color: var(--ds-ink-hi);
+}
+
 /* ── Liderzy ──────────────────────────────────────────────────────────── */
 
 .leaderGrid {

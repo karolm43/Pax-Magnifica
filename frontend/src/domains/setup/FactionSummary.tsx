@@ -34,6 +34,7 @@ import { Unit } from "@/shared/ui/Unit";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { getLeaderById } from "@/entities/lookup/leaders";
 import { getUnitData } from "@/entities/lookup/units";
+import { getAbility } from "@/entities/lookup/abilities";
 import { getColorAlias } from "@/entities/lookup/colors";
 import { getTechData } from "@/entities/lookup/tech";
 import { getPlanetData } from "@/entities/lookup/planets";
@@ -117,6 +118,9 @@ function Section({
  * content set changed that component (T-0183). The shared chips stay untouched, so the mark
  * shows only in the faction preview, where "what does PAX change for this faction" is the
  * question. Without a variant entry `PaxCardMark` renders nothing and the wrapper is inert.
+ *
+ * `data-detail` marks the chips whose detail the Components library keeps open across a
+ * content-set change; the category and id are the component's identity in both sets.
  */
 function PaxTagged({
   category,
@@ -128,16 +132,52 @@ function PaxTagged({
   children: React.ReactNode;
 }) {
   return (
-    <span className={styles.paxTagged}>
+    <span
+      className={styles.paxTagged}
+      {...(isDetailCategory(category) ? { "data-detail": `${category}:${id}` } : {})}
+    >
       {children}
       <PaxCardMark category={category} id={id} className={styles.paxTag} />
     </span>
   );
 }
 
+/** Chip categories whose open detail the library can keep across a content-set change. */
+type DetailCategory = "units" | "leaders" | "technologies" | "abilities";
+
+const DETAIL_LOOKUPS: Record<
+  DetailCategory,
+  (id: string) => { name: string } | undefined
+> = {
+  units: (id) => getUnitData(id),
+  leaders: (id) => getLeaderById(id),
+  technologies: (id) => getTechData(id),
+  abilities: (id) => getAbility(id),
+};
+
+function isDetailCategory(value: string): value is DetailCategory {
+  return value in DETAIL_LOOKUPS;
+}
+
+/** A component detail open in the preview, kept by identity (category + id). */
+type OpenDetail = { category: DetailCategory; id: string; name: string };
+
+/** Props that let the library own a chip's popover, so it survives the PAX toggle. */
+type DetailControl = {
+  opened?: boolean;
+  onOpenChange?: (opened: boolean) => void;
+  keepOpen?: boolean;
+};
+
 /** Pojedyncza jednostka frakcyjna: sprite (neutralny kolor) + podgląd `UnitDetailsCard`. */
-function FactionUnit({ unitId }: { unitId: string }) {
-  const { opened, setOpened, toggle } = useDisclosure(false);
+function FactionUnit({
+  unitId,
+  ...detail
+}: { unitId: string } & DetailControl) {
+  const disclosure = useDisclosure(false);
+  const opened = detail.opened ?? disclosure.opened;
+  const setOpened = detail.onOpenChange ?? disclosure.setOpened;
+  const toggle = () => setOpened(!opened);
   const unitData = getUnitData(unitId);
   if (!unitData) return null;
 
@@ -145,7 +185,11 @@ function FactionUnit({ unitId }: { unitId: string }) {
 
   return (
     <PaxTagged category="units" id={unitId}>
-    <SmoothPopover opened={opened} onChange={setOpened}>
+    <SmoothPopover
+      opened={opened}
+      onChange={setOpened}
+      closeOnClickOutside={!detail.keepOpen}
+    >
       <SmoothPopover.Target>
         <button
           type="button"
@@ -391,6 +435,11 @@ export interface FactionSummaryProps {
   onActiveFactionChange?: (faction: FactionInfo | null) => void;
   /** PAX game being created: shows the Black Spectrum plots (choice O keeps official cards). */
   pax?: boolean;
+  /**
+   * Components library: keep a component's open detail across a content-set change (the
+   * parent owns the popover; outside clicks do not dismiss it). Off in the setup wizard.
+   */
+  keepDetailsOpen?: boolean;
 }
 
 /**
@@ -405,6 +454,7 @@ export function FactionSummary({
   variantSwitch,
   onActiveFactionChange,
   pax = false,
+  keepDetailsOpen = false,
 }: FactionSummaryProps) {
   // Id frakcji pochodnej aktualnie oglądanej (np. "obsidian") albo null.
   const [derivedId, setDerivedId] = useState<string | null>(null);
@@ -468,7 +518,13 @@ export function FactionSummary({
         {derived.isError && (
           <Text c="red">Failed to load faction data.</Text>
         )}
-        {shownDerived && <SummaryBody faction={shownDerived} pax={pax} />}
+        {shownDerived && (
+          <SummaryBody
+            faction={shownDerived}
+            pax={pax}
+            keepDetailsOpen={keepDetailsOpen}
+          />
+        )}
       </div>
     );
   }
@@ -484,6 +540,7 @@ export function FactionSummary({
         derivedFactionId={derivedFactionId}
         onViewDerived={() => setDerivedId(derivedFactionId)}
         pax={pax}
+        keepDetailsOpen={keepDetailsOpen}
       />
       {footer && <div className={styles.footer}>{footer}</div>}
     </div>
@@ -498,6 +555,7 @@ function SummaryBody({
   derivedFactionId,
   onViewDerived,
   pax = false,
+  keepDetailsOpen = false,
 }: {
   faction: FactionInfo;
   startingTech?: FactionSummaryProps["startingTech"];
@@ -505,7 +563,48 @@ function SummaryBody({
   derivedFactionId?: string | null;
   onViewDerived?: () => void;
   pax?: boolean;
+  keepDetailsOpen?: boolean;
 }) {
+  // The component detail the library keeps open across a content-set change, keyed by the
+  // component's identity (the official id both versions share). Only the library controls it;
+  // otherwise every chip runs its own popover exactly as in the setup wizard.
+  const [openDetail, setOpenDetail] = useState<OpenDetail | null>(null);
+  useEffect(() => {
+    setOpenDetail(null);
+  }, [faction.id]);
+
+  const detailControl = (
+    category: DetailCategory,
+    id: string,
+  ): DetailControl => {
+    if (!keepDetailsOpen) return {};
+    return {
+      opened:
+        openDetail?.category === category && openDetail.id === id,
+      onOpenChange: (open) =>
+        setOpenDetail((current) => {
+          if (!open) {
+            return current?.category === category && current.id === id
+              ? null
+              : current;
+          }
+          return {
+            category,
+            id,
+            name: DETAIL_LOOKUPS[category](id)?.name ?? id,
+          };
+        }),
+      // Clicking the PAX chip is an outside click; it must not close the detail.
+      keepOpen: true,
+    };
+  };
+
+  // The open component disappeared with the other content set: the panel stays, with a note.
+  const missingDetail =
+    openDetail && !DETAIL_LOOKUPS[openDetail.category](openDetail.id)
+      ? openDetail
+      : null;
+
   // Liderzy w kanonicznej kolejności (agent → commander → hero), reszta na końcu.
   const leadersByType = (type: string) =>
     faction.leaders.filter((id) => getLeaderById(id)?.type === type);
@@ -620,12 +719,20 @@ function SummaryBody({
 
       {/* `key` odtwarza kaskadowe pojawianie się sekcji przy każdej zmianie frakcji. */}
       <Stack gap="md" className={styles.sections} key={`sections-${faction.id}`}>
+        {missingDetail && (
+          <div className={styles.missingDetail} role="status">
+            <Text className={styles.missingDetailName}>
+              {missingDetail.name}
+            </Text>
+            <Text c="dimmed">Not in this content set.</Text>
+          </div>
+        )}
         {faction.abilities.length > 0 && (
           <Section title="Faction abilities">
             <div className={styles.chipRow}>
               {faction.abilities.map((id) => (
                 <PaxTagged key={id} category="abilities" id={id}>
-                  <Ability id={id} />
+                  <Ability id={id} {...detailControl("abilities", id)} />
                 </PaxTagged>
               ))}
             </div>
@@ -664,7 +771,7 @@ function SummaryBody({
             <div className={styles.chipRow}>
               {faction.faction_tech.map((id) => (
                 <PaxTagged key={id} category="technologies" id={id}>
-                  <Tech techId={id} unresearched />
+                  <Tech techId={id} unresearched {...detailControl("technologies", id)} />
                 </PaxTagged>
               ))}
             </div>
@@ -675,7 +782,11 @@ function SummaryBody({
           <Section title="Faction units">
             <div className={styles.unitRow}>
               {factionUnits.map((id) => (
-                <FactionUnit key={id} unitId={id} />
+                <FactionUnit
+                  key={id}
+                  unitId={id}
+                  {...detailControl("units", id)}
+                />
               ))}
             </div>
           </Section>
@@ -716,6 +827,7 @@ function SummaryBody({
                     // odblokowuje się warunkami) — tutaj ma być widoczna pełna karta.
                     locked={false}
                     active={false}
+                    {...detailControl("leaders", id)}
                   />
                   </PaxTagged>
                 );

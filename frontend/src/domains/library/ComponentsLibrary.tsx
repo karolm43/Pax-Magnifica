@@ -219,7 +219,7 @@ function FactionsSection({ pax }: { pax: boolean }) {
         </div>
       </div>
       <div className={styles.factionDetail} key={selected?.id ?? "none"}>
-        <FactionSummary faction={selected} variantSwitch={variantSwitch} pax={pax} />
+        <FactionSummary faction={selected} variantSwitch={variantSwitch} pax={pax} keepDetailsOpen />
       </div>
     </div>
   );
@@ -390,11 +390,14 @@ function LibraryWindow({ onClose }: { onClose: () => void }) {
           ))}
         </nav>
         <div className={styles.content}>
-          {loading ? (
-            <p className={styles.empty}>Loading PAX components…</p>
-          ) : (
-            <SectionBody id={section} label={label} pax={pax} />
+          {loading && (
+            // Keep the section mounted while the payload lands: the selected faction and an
+            // open component detail survive the toggle (user report 2026-12-07).
+            <p className={styles.empty} role="status">
+              Loading PAX components…
+            </p>
           )}
+          <SectionBody id={section} label={label} pax={pax} />
         </div>
       </div>
     </AppModal>

@@ -22,6 +22,10 @@ type Props = {
   alliance?: boolean;
   /** Właściciel — przyjmowany dla zgodności; menu prawego klawisza usunięte (stan obsługuje gra). */
   playerId?: string;
+  /** Components library: the parent owns the popover so its detail survives a content-set change. */
+  opened?: boolean;
+  onOpenChange?: (opened: boolean) => void;
+  keepOpen?: boolean;
 };
 
 function getLeaderState(exhausted: boolean, locked: boolean, purged = false) {
@@ -45,8 +49,14 @@ export function LeaderChip({
   active,
   purged = false,
   alliance = false,
+  opened: controlledOpened,
+  onOpenChange,
+  keepOpen = false,
 }: Props) {
-  const { opened, setOpened, toggle } = useDisclosure(false);
+  const disclosure = useDisclosure(false);
+  const opened = controlledOpened ?? disclosure.opened;
+  const setOpened = onOpenChange ?? disclosure.setOpened;
+  const toggle = () => setOpened(!opened);
   const leaderData = getLeaderById(id);
   if (!leaderData) return null;
 
@@ -59,7 +69,11 @@ export function LeaderChip({
   };
 
   return (
-    <SmoothPopover opened={opened} onChange={setOpened}>
+    <SmoothPopover
+      opened={opened}
+      onChange={setOpened}
+      closeOnClickOutside={!keepOpen}
+    >
       <SmoothPopover.Target>
         <div
           role="button"

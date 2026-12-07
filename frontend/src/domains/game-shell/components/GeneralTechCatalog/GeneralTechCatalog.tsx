@@ -11,6 +11,7 @@ import { getColorAlias } from "@/entities/lookup/colors";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import type { PlayerData, Tech } from "@/entities/data/types";
 import { FactionIcon } from "@/shared/ui/FactionIcon";
+import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { RailLabel } from "@/domains/objectives/components/RailLabel";
 import { getSeatOrder } from "@/domains/objectives/hooks/useOrderedFactions";
 import { searchKey, searchTarget } from "@/domains/search/searchKeys";
@@ -209,6 +210,7 @@ function TechItem({
       <Box className={styles.head}>
         {unitImageSrc && <Image src={unitImageSrc} alt="" className={styles.unit} />}
         <span className={styles.name}>{tech.name}</span>
+        <PaxCardMark category="technologies" id={tech.alias} />
         <PrereqIcons requirements={tech.requirements} />
       </Box>
       <Owners tech={tech} seats={seats} />

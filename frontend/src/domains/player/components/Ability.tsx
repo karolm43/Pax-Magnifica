@@ -16,21 +16,37 @@ type Props = {
   id: string;
   /** Accepted for API parity; the inscription has one weight. */
   strong?: boolean;
+  /** Components library: the parent owns the popover so its detail survives a content-set change. */
+  opened?: boolean;
+  onOpenChange?: (opened: boolean) => void;
+  keepOpen?: boolean;
 };
 
 /**
  * Faction ability as an inscription: a rule printed on the faction sheet, so
  * it carries no plate — only its kind mark, its name and an engraved rule.
  */
-export function Ability({ id }: Props) {
-  const { opened, setOpened, toggle } = useDisclosure(false);
+export function Ability({
+  id,
+  opened: controlledOpened,
+  onOpenChange,
+  keepOpen = false,
+}: Props) {
+  const disclosure = useDisclosure(false);
+  const opened = controlledOpened ?? disclosure.opened;
+  const setOpened = onOpenChange ?? disclosure.setOpened;
+  const toggle = () => setOpened(!opened);
   const abilityData = getAbility(id);
   if (!abilityData) return null;
 
   const kind = getAbilityKind(abilityData);
 
   return (
-    <SmoothPopover opened={opened} onChange={setOpened}>
+    <SmoothPopover
+      opened={opened}
+      onChange={setOpened}
+      closeOnClickOutside={!keepOpen}
+    >
       <SmoothPopover.Target>
         <ObjectShell
           className={classes.abl}

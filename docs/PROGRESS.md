@@ -1057,3 +1057,11 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Three tests that encoded the empty-slot state now test the rule (lore fallback, slot presence, PAX-only rules
   topics derived from the corpus).
 - QA: vitest lore 24 passed, tsc clean; pytest generator + rules content/API + tickets 50 passed; ruff, mypy clean.
+## 2026-12-07, twenty-first block: Components library comparison and PAX marks (no ticket, user requests)
+
+- The open component detail (agent, mech, tech, ability) stays open across the PAX 1.0 toggle and re-renders with the
+  other content set; a component missing in that set shows "Not in this content set." (`ComponentsLibrary.tsx`,
+  `FactionSummary.tsx`, optional controlled props on `Ability`/`Tech`/`LeaderChip`; game behaviour unchanged).
+- PAX-changed technologies and unit upgrades carry the PAX mark in the Technologies section (`GeneralTechCatalog`).
+- QA: tsc, eslint clean; vitest 743 passed; `npm run build` built; screenshots in
+  `frontend/test-results/components-header/`.

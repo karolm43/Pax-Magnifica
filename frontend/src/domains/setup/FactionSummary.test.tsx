@@ -57,6 +57,38 @@ function renderSummary(pax: boolean) {
   );
 }
 
+/** The library mounts the preview this way: it owns the open component detail. */
+function summaryUi(
+  client: QueryClient,
+  options: { pax: boolean; keepDetailsOpen: boolean },
+) {
+  return (
+    <QueryClientProvider client={client}>
+      <FactionSummary faction={SOL} {...options} />
+    </QueryClientProvider>
+  );
+}
+
+/** A PAX-only agent listed by the PAX version of the Sol faction record. */
+const PAX_ONLY_PAYLOAD: VariantPayload = {
+  variants: [PAX_CONTENT_SET],
+  badges: {},
+  entries: {
+    factions: { sol: { leaders: ["solagent", "paxagent"] } },
+    leaders: {
+      paxagent: {
+        id: "paxagent",
+        faction: "sol",
+        type: "agent",
+        name: "PAX Only Agent",
+        abilityWindow: "At the start of your turn:",
+        abilityText: "PAX only ability.",
+      },
+    },
+  },
+  decks: {},
+};
+
 afterEach(() => setVariantData(null));
 
 describe("FactionSummary in a PAX setup", () => {
@@ -83,5 +115,47 @@ describe("FactionSummary in a PAX setup", () => {
     ).toBeVisible();
     expect(screen.queryByText("PAX agent ability.")).toBeNull();
     expect(screen.queryByRole("img", { name: "Changed by PAX" })).toBeNull();
+  });
+
+  it("keeps an open component detail across a content-set change and re-renders it", async () => {
+    setVariantData(PAX_PAYLOAD);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { rerender } = render(
+      summaryUi(client, { pax: true, keepDetailsOpen: true }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /PAX Agent/ }));
+    expect(await screen.findByText("PAX agent ability.")).toBeVisible();
+
+    // The PAX switch: the same component, the other content set.
+    setVariantData(null);
+    rerender(summaryUi(client, { pax: false, keepDetailsOpen: true }));
+
+    // The detail stayed open and now reads the official text of the same leader.
+    expect(await screen.findByText(/You may exhaust this card/)).toBeVisible();
+    expect(screen.queryByText("PAX agent ability.")).toBeNull();
+  });
+
+  it("keeps the panel open with a note when the component is not in the other set", async () => {
+    setVariantData(PAX_ONLY_PAYLOAD);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { rerender } = render(
+      summaryUi(client, { pax: true, keepDetailsOpen: true }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /PAX Only Agent/ }));
+    expect(await screen.findByText("PAX only ability.")).toBeVisible();
+
+    setVariantData(null);
+    rerender(summaryUi(client, { pax: false, keepDetailsOpen: true }));
+
+    // The chip is gone; the panel stays with the identity it was opened on.
+    expect(screen.getByText("PAX Only Agent")).toBeVisible();
+    expect(screen.getByText("Not in this content set.")).toBeVisible();
+    expect(screen.queryByText("PAX only ability.")).toBeNull();
   });
 });

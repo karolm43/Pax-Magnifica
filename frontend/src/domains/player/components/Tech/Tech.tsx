@@ -31,6 +31,10 @@ type Props = {
   card?: boolean;
   /** Właściciel — przyjmowany dla zgodności; menu prawego klawisza usunięte (stan obsługuje gra). */
   playerId?: string;
+  /** Components library: the parent owns the popover so its detail survives a content-set change. */
+  opened?: boolean;
+  onOpenChange?: (opened: boolean) => void;
+  keepOpen?: boolean;
 };
 
 const getTechColor = (techType: string): string =>
@@ -89,8 +93,14 @@ export function Tech({
   breakthroughUnlocked = false,
   unresearched = false,
   card = false,
+  opened: controlledOpened,
+  onOpenChange,
+  keepOpen = false,
 }: Props) {
-  const { opened, setOpened, toggle } = useDisclosure(false);
+  const disclosure = useDisclosure(false);
+  const opened = controlledOpened ?? disclosure.opened;
+  const setOpened = onOpenChange ?? disclosure.setOpened;
+  const toggle = () => setOpened(!opened);
   const techData = getTechData(techId);
 
   if (!techData) return null;
@@ -110,7 +120,11 @@ export function Tech({
   } as CSSProperties;
 
   return (
-    <SmoothPopover opened={opened} onChange={setOpened}>
+    <SmoothPopover
+      opened={opened}
+      onChange={setOpened}
+      closeOnClickOutside={!keepOpen}
+    >
       <SmoothPopover.Target>
         <ObjectShell
           className={cx(styles.tech, card && styles.card)}

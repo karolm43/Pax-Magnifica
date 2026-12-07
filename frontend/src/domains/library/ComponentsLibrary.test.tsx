@@ -63,11 +63,11 @@ function urlOf(input: RequestInfo | URL): string {
   return input.url;
 }
 
-function mockFetch() {
+function mockFetch(payload: VariantPayload = PAX_PAYLOAD) {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = urlOf(input);
     if (url.endsWith("/factions")) return json(FACTIONS);
-    if (url.includes("/public/variant-data/")) return json(PAX_PAYLOAD);
+    if (url.includes("/public/variant-data/")) return json(payload);
     return json({});
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -126,6 +126,38 @@ describe("ComponentsLibrary PAX switch", () => {
     await user.click(screen.getByRole("button", { name: /^Units/ }));
     expect(screen.getByText("PAX Fighter I")).toBeVisible();
     expect(screen.getAllByRole("img", { name: "Changed by PAX" }).length).toBeGreaterThan(0);
+  });
+
+  it("keeps the selected faction and an open component detail across the PAX toggle", async () => {
+    mockFetch({
+      ...PAX_PAYLOAD,
+      entries: {
+        ...PAX_PAYLOAD.entries,
+        leaders: {
+          ...PAX_PAYLOAD.entries.leaders,
+          solagent: {
+            id: "solagent",
+            name: "PAX Agent",
+            abilityText: "PAX agent ability.",
+          },
+        },
+      },
+    });
+    renderLibrary();
+    const user = userEvent.setup();
+
+    await user.click(
+      await screen.findByRole("option", { name: /Federation of Sol/ }),
+    );
+    await user.click(screen.getByRole("button", { name: /Evelyn DeLouis/ }));
+    expect(screen.getByText(/You may exhaust this card/)).toBeVisible();
+
+    await user.click(paxChip());
+
+    // Same component, other content set: the detail is still open and now shows PAX text.
+    expect(await screen.findByText("PAX agent ability.")).toBeVisible();
+    // The faction panel that holds it stayed open too (the old code unmounted it while loading).
+    expect(screen.getByText("Complexity: Low")).toBeVisible();
   });
 
   it("keeps the official cards without marks when PAX is off", async () => {
