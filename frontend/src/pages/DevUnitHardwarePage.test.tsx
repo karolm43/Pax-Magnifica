@@ -159,7 +159,7 @@ describe("/dev/units salvos (T-0158)", () => {
 });
 
 describe("/dev/units death preview (T-0166)", () => {
-  /** The two rows of `?view=death`, in DOM order: space, then ground. */
+  /** The fleets of `?view=death`, in DOM order: space, heavy left, heavy right (T-0173), ground. */
   const rows = () => [...document.querySelectorAll("[data-fleet]")];
   const shipsIn = (row: Element) => row.getAttribute("data-ships") ?? "";
   const dyingIn = (row: Element) => Number(row.getAttribute("data-dying") ?? "0");
@@ -176,18 +176,29 @@ describe("/dev/units death preview (T-0166)", () => {
     vi.useFakeTimers();
     try {
       renderPage("?view=death");
-      // Alive at mount: the preview shows what is about to die, not corpses.
-      expect(rows().map(shipsIn)).toEqual(["fighter cruiser dreadnought", "infantry mech"]);
-      expect(rows().map(dyingIn)).toEqual([0, 0]);
+      // Alive at mount: the preview shows what is about to die, not corpses. The heavy row (T-0173)
+      // has both sides: dreadnought + war sun slot on the left, Super Dreadnought + flagship slot right.
+      expect(rows().map(shipsIn)).toEqual([
+        "fighter cruiser dreadnought",
+        "dreadnought warsun",
+        "dreadnought flagship",
+        "infantry mech",
+      ]);
+      expect(rows().map(dyingIn)).toEqual([0, 0, 0, 0]);
 
-      const [space, ground] = playDeath();
-      expect([dyingIn(space), dyingIn(ground)]).toEqual([3, 2]);
+      const [space, heavyLeft, heavyRight, ground] = playDeath();
+      expect([space, heavyLeft, heavyRight, ground].map(dyingIn)).toEqual([3, 2, 2, 2]);
       // Staggered one unit after another, exactly as `useDyingShips` lays out a lost squadron.
       expect(delaysIn(space)).toEqual([0, DIE_STAGGER_MS, 2 * DIE_STAGGER_MS]);
+      expect(delaysIn(heavyRight)).toEqual([0, DIE_STAGGER_MS]);
       expect(delaysIn(ground)).toEqual([0, DIE_STAGGER_MS]);
-      // Both are dying: the look itself comes from `BattleFleet` + the battle CSS (T-0165).
-      expect(space.getAttribute("data-align")).toBe("left");
-      expect(ground.getAttribute("data-align")).toBe("left");
+      // All dying: the look itself comes from `BattleFleet` + the battle CSS (T-0165, T-0173).
+      expect([space, heavyLeft, heavyRight, ground].map((r) => r.getAttribute("data-align"))).toEqual([
+        "left",
+        "left",
+        "right",
+        "left",
+      ]);
     } finally {
       vi.useRealTimers();
     }
@@ -197,11 +208,11 @@ describe("/dev/units death preview (T-0166)", () => {
     vi.useFakeTimers();
     try {
       renderPage("?view=death");
-      expect(playDeath().map(dyingIn)).toEqual([3, 2]);
+      expect(playDeath().map(dyingIn)).toEqual([3, 2, 2, 2]);
 
       fireEvent.click(screen.getByRole("button", { name: /Replay/ }));
-      expect(rows().map(dyingIn)).toEqual([0, 0]);
-      expect(playDeath().map(dyingIn)).toEqual([3, 2]);
+      expect(rows().map(dyingIn)).toEqual([0, 0, 0, 0]);
+      expect(playDeath().map(dyingIn)).toEqual([3, 2, 2, 2]);
     } finally {
       vi.useRealTimers();
     }

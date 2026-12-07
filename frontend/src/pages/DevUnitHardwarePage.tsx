@@ -19,9 +19,10 @@
  *                                          U1 space docks (T-0143): the production moment (plain dock
  *                                          first with `all`); a cruiser and fighters appear at 600 ms
  *   ?view=dockflight&at=<ms>               Floating Factory I and II flying east and north-west
- *   ?view=cruiser&unit=se|corsair|all&version=1|2&at=<ms>[&entry=1]
+ *   ?view=cruiser&unit=se|corsair|all&version=1|2&at=<ms>[&entry=1][&side=right]
  *                                          U1 cruisers (T-0144) vs plain Letnev cruisers; the Corsair
- *                                          has one version (`version` is ignored for it)
+ *                                          has one version (`version` is ignored for it); `side=right`
+ *                                          puts a single unit's fleet on the right (T-0170)
  *   ?view=titan&version=1|2&at=<ms>[&entry=1]
  *                                          Hel-Titans (T-0144) defending a ground battle and firing
  *   ?view=all144&version=1|2&at=<ms>[&entry=1]
@@ -53,6 +54,9 @@
  *
  * `data-frozen` on the page root tells a screenshot script the frame is ready. The "Replay" chip
  * remounts the preview with fresh arrival keys, so the entrance and the salvo play again.
+ *
+ * Every preview at once, each playing on a loop while on screen, is `/dev/units/wall` (T-0171): it
+ * renders this page's `UnitPreview` per row, so a wall row is not a second copy of an animation.
  */
 import {
   createContext,
@@ -113,11 +117,14 @@ const SOL_COLOR = "blue";
  */
 const BOOT = Math.random().toString(36).slice(2);
 let mountCount = 0;
-/** A suffix no other mount of this page in this tab has used. */
-const nextMountKey = () => `${BOOT}-${(mountCount += 1)}`;
+/** A suffix no other mount of this page in this tab has used (also the wall's, T-0171). */
+export const nextMountKey = () => `${BOOT}-${(mountCount += 1)}`;
 
-/** The arrival-key nonce of the current mount of the page. */
-const EntryNonceContext = createContext("");
+/**
+ * The arrival-key nonce of the current mount of the page. Exported for `/dev/units/wall`
+ * (T-0171), which mounts the same preview repeatedly and needs a fresh nonce per replay.
+ */
+export const EntryNonceContext = createContext("");
 /** The `entryKey` of a dev battle: the view's fixed key plus this mount's nonce. */
 const useEntryKey = (key: string) => `${useContext(EntryNonceContext)}-${key}`;
 
@@ -298,11 +305,14 @@ function BattleView({
   version,
   l1z1xSide,
   entry,
+  height = "100vh",
 }: {
   version: 1 | 2;
   l1z1xSide: "left" | "right";
   /** Play the fleet arrival (and the Super Dreadnought entrance) instead of a salvo. */
   entry: boolean;
+  /** Frame of the battle. The overlay is `position: fixed`, so a transformed box must contain it. */
+  height?: string;
 }) {
   const { board } = useMemo(() => boardOf(version), [version]);
   const leftKey = useEntryKey("dev-units-left");
@@ -333,22 +343,26 @@ function BattleView({
   };
   return (
     <GameDataContext.Provider value={board}>
-      <div
-        className={battleStyles.overlay}
-        data-kind="space"
-        style={{ "--left-rgb": rgbOf(left.color), "--right-rgb": rgbOf(right.color), animation: "none" } as CSSProperties}
-      >
-        <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
-        <div className={battleStyles.stars} />
-        <div className={battleStyles.field} ref={fieldRef}>
-          <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={left.side.faction} colorAlias={getColorAlias(left.color)} entryKey={leftKey} />
-          <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
-            Super Dreadnought {version === 1 ? "I" : "II"} {entry ? "entrance" : "salvo"}
-            <br />
-            L1Z1X on the {l1z1xSide}
+      {/* Every other battle preview already wraps its fixed overlay this way; this one relied on
+          the viewport, which put a second full-screen battle over `/dev/units/wall` (T-0171). */}
+      <div style={{ position: "relative", height, overflow: "hidden", transform: "translateZ(0)" }}>
+        <div
+          className={battleStyles.overlay}
+          data-kind="space"
+          style={{ "--left-rgb": rgbOf(left.color), "--right-rgb": rgbOf(right.color), animation: "none" } as CSSProperties}
+        >
+          <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
+          <div className={battleStyles.stars} />
+          <div className={battleStyles.field} ref={fieldRef}>
+            <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={left.side.faction} colorAlias={getColorAlias(left.color)} entryKey={leftKey} />
+            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+              Super Dreadnought {version === 1 ? "I" : "II"} {entry ? "entrance" : "salvo"}
+              <br />
+              L1Z1X on the {l1z1xSide}
+            </div>
+            <BattleFleet {...fleetProps} side={right.side} views={right.views} align="right" name={right.side.faction} colorAlias={getColorAlias(right.color)} entryKey={rightKey} />
+            {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
           </div>
-          <BattleFleet {...fleetProps} side={right.side} views={right.views} align="right" name={right.side.faction} colorAlias={getColorAlias(right.color)} entryKey={rightKey} />
-          {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
         </div>
       </div>
     </GameDataContext.Provider>
@@ -688,8 +702,23 @@ const devFleetProps = (entry: boolean, kind: "space" | "ground") => ({
   hold: false,
 });
 
-/** One space battle: three faction cruisers (left) vs three plain Letnev cruisers (purple). */
-function CruiserBattle({ look, version, entry, height }: { look: CruiserKey; version: 1 | 2; entry: boolean; height: string }) {
+/**
+ * One space battle: three faction cruisers vs three plain Letnev cruisers (purple). The faction
+ * fleet is on the left unless `side` is "right" (T-0170: both mirrors of the entrance).
+ */
+function CruiserBattle({
+  look,
+  version,
+  entry,
+  height,
+  side = "left",
+}: {
+  look: CruiserKey;
+  version: 1 | 2;
+  entry: boolean;
+  height: string;
+  side?: "left" | "right";
+}) {
   const u = CRUISERS[look];
   const data = useMemo(
     () =>
@@ -707,25 +736,28 @@ function CruiserBattle({ look, version, entry, height }: { look: CruiserKey; ver
     setBattleMuted(true);
     setReady(true);
   }, []);
-  const left = devSide(u.faction, [unitRow("cruiser", "ca", cruiserName(look, version), 3, 7)]);
-  const right = devSide("letnev", [unitRow("cruiser", "ca", "Cruiser", 3, 7)]);
-  const leftKey = useEntryKey(`dev-ca-${look}-left`);
-  const rightKey = useEntryKey(`dev-ca-${look}-right`);
-  const bolts = salvoBolts(`dev-ca-${look}`, "left", left.rows);
+  const own = devSide(u.faction, [unitRow("cruiser", "ca", cruiserName(look, version), 3, 7)]);
+  const plain = devSide("letnev", [unitRow("cruiser", "ca", "Cruiser", 3, 7)]);
+  const ownFleet = { ...own, name: u.faction, color: u.color };
+  const plainFleet = { ...plain, name: "letnev", color: "purple" };
+  const [left, right] = side === "right" ? [plainFleet, ownFleet] : [ownFleet, plainFleet];
+  const leftKey = useEntryKey(`dev-ca-${look}-${side}-left`);
+  const rightKey = useEntryKey(`dev-ca-${look}-${side}-right`);
+  const bolts = salvoBolts(`dev-ca-${look}`, side, own.rows);
   const volley: Volley = { id: 1, phase: "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
   const props = devFleetProps(entry, "space");
   return (
     <GameDataContext.Provider value={data}>
       <div style={{ position: "relative", height, overflow: "hidden", transform: "translateZ(0)" }}>
-        <div className={battleStyles.overlay} data-kind="space" style={{ "--left-rgb": rgbOf(u.color), "--right-rgb": rgbOf("purple"), animation: "none" } as CSSProperties}>
+        <div className={battleStyles.overlay} data-kind="space" style={{ "--left-rgb": rgbOf(left.color), "--right-rgb": rgbOf(right.color), animation: "none" } as CSSProperties}>
           <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
           <div className={battleStyles.stars} />
           <div className={battleStyles.field} ref={fieldRef}>
-            <BattleFleet {...props} side={left.side} views={left.views} align="left" name={u.faction} colorAlias={getColorAlias(u.color)} entryKey={leftKey} />
+            <BattleFleet {...props} side={left.side} views={left.views} align="left" name={left.name} colorAlias={getColorAlias(left.color)} entryKey={leftKey} />
             <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               {cruiserName(look, version)} {entry ? "entrance" : "salvo"}
             </div>
-            <BattleFleet {...props} side={right.side} views={right.views} align="right" name="letnev" colorAlias={getColorAlias("purple")} entryKey={rightKey} />
+            <BattleFleet {...props} side={right.side} views={right.views} align="right" name={right.name} colorAlias={getColorAlias(right.color)} entryKey={rightKey} />
             {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
           </div>
         </div>
@@ -1281,8 +1313,74 @@ function DeathRow({
   );
 }
 
-/** Unit death (T-0166): a space row and a ground row, both dying ~1 s after the mount. */
-function DeathView() {
+/**
+ * Heavy deaths (T-0173), both sides: a plain Dreadnought I and a war sun on the left (Letnev), a
+ * Super Dreadnought II and a flagship on the right (L1Z1X). The dreadnoughts die in hull blasts and
+ * the reactor; the war sun (T-0174) and the flagship (T-0175) slots still show the shared death.
+ */
+function HeavyDeathRow({ height }: { height: string }) {
+  const left = devSide("letnev", [
+    unitRow("dreadnought", "dn", "Dreadnought I", 1, 5),
+    unitRow("warsun", "ws", "War Sun (slot T-0174)", 1, 3),
+  ]);
+  const right = devSide("l1z1x", [
+    unitRow("dreadnought", "dn", "Super Dreadnought II", 1, 4),
+    unitRow("flagship", "fs", "Flagship (slot T-0175)", 1, 5),
+  ]);
+  const leftViews = useDeathPreview(left.views);
+  const rightViews = useDeathPreview(right.views);
+  const leftKey = useEntryKey("dev-death-heavy-left");
+  const rightKey = useEntryKey("dev-death-heavy-right");
+  useEffect(() => setBattleMuted(true), []);
+  const data = {
+    playerData: [
+      { faction: "letnev", color: "purple", unitsOwned: ["dreadnought", "warsun"] },
+      { faction: "l1z1x", color: "blue", unitsOwned: ["l1z1x_dreadnought2"] },
+    ],
+  } as unknown as GameDataValue;
+  return (
+    <GameDataContext.Provider value={data}>
+      <div style={{ position: "relative", height, overflow: "hidden", transform: "translateZ(0)" }}>
+        <div
+          className={battleStyles.overlay}
+          data-kind="space"
+          style={{ "--left-rgb": rgbOf("purple"), "--right-rgb": rgbOf("blue"), animation: "none" } as CSSProperties}
+        >
+          <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
+          <div className={battleStyles.stars} />
+          <div className={battleStyles.field}>
+            <BattleFleet
+              {...devFleetProps(false, "space")}
+              maxHp={leftViews.length}
+              side={left.side}
+              views={leftViews}
+              align="left"
+              name="letnev"
+              colorAlias={getColorAlias("purple")}
+              entryKey={leftKey}
+            />
+            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+              Dreadnought I + war sun | Super Dreadnought II + flagship
+            </div>
+            <BattleFleet
+              {...devFleetProps(false, "space")}
+              maxHp={rightViews.length}
+              side={right.side}
+              views={rightViews}
+              align="right"
+              name="l1z1x"
+              colorAlias={getColorAlias("blue")}
+              entryKey={rightKey}
+            />
+          </div>
+        </div>
+      </div>
+    </GameDataContext.Provider>
+  );
+}
+
+/** Unit death (T-0166): a space row, the heavy row (T-0173) and a ground row, dying ~1 s after the mount. */
+function DeathView({ height = "50vh" }: { height?: string }) {
   return (
     <>
       <DeathRow
@@ -1295,15 +1393,16 @@ function DeathView() {
           unitRow("cruiser", "ca", "Cruiser", 1, 7),
           unitRow("dreadnought", "dn", "Dreadnought", 1, 5),
         ]}
-        height="50vh"
+        height={height}
       />
+      <HeavyDeathRow height={height} />
       <DeathRow
         kind="ground"
         faction="sol"
         color="blue"
         label="Infantry, mech"
         rows={[unitRow("infantry", "gf", "Infantry", 1, 8), unitRow("mech", "mf", "Mech", 1, 6)]}
-        height="50vh"
+        height={height}
       />
     </>
   );
@@ -1399,6 +1498,138 @@ export const UNIT_VIEWS: UnitView[] = [
   unitView("death", "Unit death: flash and gone"),
 ];
 
+/**
+ * Everything one `/dev/units` preview reads from the query string (T-0171 shares it with the wall).
+ * The typed look keys are derived here, exactly as the page always did, so `?unit=` stays one
+ * string for both callers.
+ */
+export type UnitPreviewParams = {
+  /** `?view=` */
+  viewId: string;
+  version: 1 | 2;
+  entry: boolean;
+  side: "left" | "right";
+  zoom: number;
+  /** Raw `?unit=`; a view without looks ignores it. */
+  unitParam: string;
+  afb: boolean;
+};
+
+/**
+ * One preview of `/dev/units`, picked by its `?view=` id. The wall (`/dev/units/wall`, T-0171)
+ * renders this very component per row, so a row is exactly the preview the single page shows and
+ * there is no second copy of any animation.
+ *
+ * `height` is the frame of one battle preview; `stackHeight` overrides the frame of each preview
+ * inside a comparison view (`?unit=all` stacks, `all144`-`all146`, the death rows). The page leaves
+ * `stackHeight` unset, so its layout is the one it always had.
+ */
+export function UnitPreview({
+  params,
+  height = "100vh",
+  stackHeight,
+}: {
+  params: UnitPreviewParams;
+  height?: string;
+  stackHeight?: string;
+}) {
+  const view = params.viewId;
+  const entry = params.entry;
+  const version = params.version;
+  const side = params.side;
+  const zoom = params.zoom;
+  const unitParam = params.unitParam;
+  const afb = params.afb;
+  const unit: InfantryKey | "all" = unitParam in INFANTRY ? (unitParam as InfantryKey) : "all";
+  const ddUnit: DestroyerKey | "all" = unitParam in DESTROYERS ? (unitParam as DestroyerKey) : "all";
+  const dockUnit: DockKey | "all" = unitParam in DOCKS ? (unitParam as DockKey) : "all";
+  const caUnit: CruiserKey | "all" = unitParam in CRUISERS ? (unitParam as CruiserKey) : "all";
+  const heavyUnit: HeavyKey | "all" = unitParam in HEAVY_SHIPS ? (unitParam as HeavyKey) : "all";
+  const cfUnit: CarrierFighterKey | "all" =
+    unitParam in CARRIER_FIGHTER ? (unitParam as CarrierFighterKey) : "all";
+  return (
+    <>
+      {(view === "map" || view === "flight") && (
+        <div style={{ display: "flex", gap: 16, padding: 16 }}>
+          <MapPanel version={1} zoom={zoom} flight={view === "flight"} />
+          <MapPanel version={2} zoom={zoom} flight={view === "flight"} />
+        </div>
+      )}
+      {view === "battle" && <BattleView version={version} l1z1xSide={side} entry={entry} height={height} />}
+      {view === "ground" &&
+        (unit === "all" ? (
+          (Object.keys(INFANTRY) as InfantryKey[]).map((look) => (
+            <GroundBattle key={look} look={look} version={version} entry={entry} height={stackHeight ?? "33.3vh"} />
+          ))
+        ) : (
+          <GroundBattle look={unit} version={version} entry={entry} height={height} />
+        ))}
+      {view === "destroyer" &&
+        (ddUnit === "all" ? (
+          (Object.keys(DESTROYERS) as DestroyerKey[]).map((look) => (
+            <DestroyerBattle key={look} look={look} version={version} entry={entry} afb={afb} height={stackHeight ?? "33.3vh"} />
+          ))
+        ) : (
+          <DestroyerBattle look={ddUnit} version={version} entry={entry} afb={afb} height={height} />
+        ))}
+      {view === "ddflight" && <DestroyerFlight />}
+      {view === "dock" && <DockView unit={dockUnit} version={version} />}
+      {view === "dockflight" && <DockFlight />}
+      {view === "cruiser" &&
+        (caUnit === "all" ? (
+          (Object.keys(CRUISERS) as CruiserKey[]).map((look) => (
+            <CruiserBattle key={look} look={look} version={version} entry={entry} height={stackHeight ?? "50vh"} />
+          ))
+        ) : (
+          <CruiserBattle look={caUnit} version={version} entry={entry} height={height} side={side} />
+        ))}
+      {view === "titan" && <TitanBattle version={version} entry={entry} height={height} />}
+      {view === "all144" && (
+        <>
+          <CruiserBattle look="se" version={version} entry={entry} height={stackHeight ?? "33.3vh"} />
+          <CruiserBattle look="corsair" version={version} entry={entry} height={stackHeight ?? "33.3vh"} />
+          <TitanBattle version={version} entry={entry} height={stackHeight ?? "33.3vh"} />
+        </>
+      )}
+      {view === "caflight" && <CruiserFlight />}
+      {view === "cannon" && <CannonView />}
+      {view === "heavy" &&
+        (heavyUnit === "all" ? (
+          (Object.keys(HEAVY_SHIPS) as HeavyKey[]).map((look) => (
+            <HeavyBattle key={look} left={look} right="plain" version={version} entry={entry} height={stackHeight ?? "50vh"} title={heavyName(look, version)} />
+          ))
+        ) : (
+          <HeavyBattle left={heavyUnit} right="plain" version={version} entry={entry} height={height} title={heavyName(heavyUnit, version)} />
+        ))}
+      {view === "all145" && (
+        <>
+          <HeavyBattle left="exo" right="pws" version={version} entry={entry} height={stackHeight ?? "50vh"} title={`${heavyName("exo", version)} vs ${heavyName("pws", version)}`} />
+          <HeavyBattle left="sdn" right="plain" version={version} entry={entry} height={stackHeight ?? "50vh"} title={`Super Dreadnought ${version === 1 ? "I" : "II"} vs plain dreadnoughts + war sun`} />
+        </>
+      )}
+      {view === "heavyflight" && <HeavyFlight />}
+      {view === "heavyrest" && <HeavyRest />}
+      {view === "cvhcf" &&
+        (cfUnit === "all" ? (
+          (Object.keys(CARRIER_FIGHTER) as CarrierFighterKey[]).map((look) => (
+            <CarrierFighterBattle key={look} left={look} right="plain" version={version} entry={entry} height={stackHeight ?? "50vh"} title={cfName(look, version)} />
+          ))
+        ) : (
+          <CarrierFighterBattle left={cfUnit} right="plain" version={version} entry={entry} height={height} title={cfName(cfUnit, version)} />
+        ))}
+      {view === "all146" && (
+        <>
+          <CarrierFighterBattle left="cv" right="hcf" version={version} entry={entry} height={stackHeight ?? "50vh"} title={`${cfName("cv", version)} vs ${cfName("hcf", version)}`} />
+          <CarrierFighterBattle left="plain" right="plain" plainFires version={version} entry={entry} height={stackHeight ?? "50vh"} title="Plain carriers and fighters" />
+        </>
+      )}
+      {view === "cfflight" && <CarrierFighterFlight />}
+      {view === "cfrest" && <CarrierFighterRest />}
+      {view === "death" && <DeathView height={stackHeight} />}
+    </>
+  );
+}
+
 export function DevUnitHardwarePage() {
   const themeClass = usePageThemeClass();
   const [params] = useSearchParams();
@@ -1409,14 +1640,7 @@ export function DevUnitHardwarePage() {
   const side = params.get("side") === "right" ? "right" : "left";
   const at = params.get("at");
   const unitParam = params.get("unit") ?? "all";
-  const unit: InfantryKey | "all" = unitParam in INFANTRY ? (unitParam as InfantryKey) : "all";
-  const ddUnit: DestroyerKey | "all" = unitParam in DESTROYERS ? (unitParam as DestroyerKey) : "all";
   const afb = params.get("afb") === "1";
-  const dockUnit: DockKey | "all" = unitParam in DOCKS ? (unitParam as DockKey) : "all";
-  const caUnit: CruiserKey | "all" = unitParam in CRUISERS ? (unitParam as CruiserKey) : "all";
-  const heavyUnit: HeavyKey | "all" = unitParam in HEAVY_SHIPS ? (unitParam as HeavyKey) : "all";
-  const cfUnit: CarrierFighterKey | "all" =
-    unitParam in CARRIER_FIGHTER ? (unitParam as CarrierFighterKey) : "all";
   const rootRef = useRef<HTMLDivElement>(null);
   const [frozen, setFrozen] = useState(false);
   // One nonce per mount (and per Replay): the keyed wrapper below remounts the preview, so the
@@ -1445,7 +1669,7 @@ export function DevUnitHardwarePage() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [at, view, version, side, zoom, entry, unit, afb, nonce]);
+  }, [at, view, version, side, zoom, entry, unitParam, afb, nonce]);
 
   return (
     <div
@@ -1458,83 +1682,7 @@ export function DevUnitHardwarePage() {
       <EntryNonceContext.Provider value={nonce}>
         {/* A new key remounts the whole preview: the arrival effect and the salvo run again. */}
         <Fragment key={nonce}>
-          {(view === "map" || view === "flight") && (
-            <div style={{ display: "flex", gap: 16, padding: 16 }}>
-              <MapPanel version={1} zoom={zoom} flight={view === "flight"} />
-              <MapPanel version={2} zoom={zoom} flight={view === "flight"} />
-            </div>
-          )}
-          {view === "battle" && <BattleView version={version} l1z1xSide={side} entry={entry} />}
-          {view === "ground" &&
-            (unit === "all" ? (
-              (Object.keys(INFANTRY) as InfantryKey[]).map((look) => (
-                <GroundBattle key={look} look={look} version={version} entry={entry} height="33.3vh" />
-              ))
-            ) : (
-              <GroundBattle look={unit} version={version} entry={entry} height="100vh" />
-            ))}
-          {view === "destroyer" &&
-            (ddUnit === "all" ? (
-              (Object.keys(DESTROYERS) as DestroyerKey[]).map((look) => (
-                <DestroyerBattle key={look} look={look} version={version} entry={entry} afb={afb} height="33.3vh" />
-              ))
-            ) : (
-              <DestroyerBattle look={ddUnit} version={version} entry={entry} afb={afb} height="100vh" />
-            ))}
-          {view === "ddflight" && <DestroyerFlight />}
-          {view === "dock" && <DockView unit={dockUnit} version={version} />}
-          {view === "dockflight" && <DockFlight />}
-          {view === "cruiser" &&
-            (caUnit === "all" ? (
-              (Object.keys(CRUISERS) as CruiserKey[]).map((look) => (
-                <CruiserBattle key={look} look={look} version={version} entry={entry} height="50vh" />
-              ))
-            ) : (
-              <CruiserBattle look={caUnit} version={version} entry={entry} height="100vh" />
-            ))}
-          {view === "titan" && <TitanBattle version={version} entry={entry} height="100vh" />}
-          {view === "all144" && (
-            <>
-              <CruiserBattle look="se" version={version} entry={entry} height="33.3vh" />
-              <CruiserBattle look="corsair" version={version} entry={entry} height="33.3vh" />
-              <TitanBattle version={version} entry={entry} height="33.3vh" />
-            </>
-          )}
-          {view === "caflight" && <CruiserFlight />}
-          {view === "cannon" && <CannonView />}
-          {view === "heavy" &&
-            (heavyUnit === "all" ? (
-              (Object.keys(HEAVY_SHIPS) as HeavyKey[]).map((look) => (
-                <HeavyBattle key={look} left={look} right="plain" version={version} entry={entry} height="50vh" title={heavyName(look, version)} />
-              ))
-            ) : (
-              <HeavyBattle left={heavyUnit} right="plain" version={version} entry={entry} height="100vh" title={heavyName(heavyUnit, version)} />
-            ))}
-          {view === "all145" && (
-            <>
-              <HeavyBattle left="exo" right="pws" version={version} entry={entry} height="50vh" title={`${heavyName("exo", version)} vs ${heavyName("pws", version)}`} />
-              <HeavyBattle left="sdn" right="plain" version={version} entry={entry} height="50vh" title={`Super Dreadnought ${version === 1 ? "I" : "II"} vs plain dreadnoughts + war sun`} />
-            </>
-          )}
-          {view === "heavyflight" && <HeavyFlight />}
-          {view === "heavyrest" && <HeavyRest />}
-          {view === "cvhcf" &&
-            (cfUnit === "all" ? (
-              (Object.keys(CARRIER_FIGHTER) as CarrierFighterKey[]).map((look) => (
-                <CarrierFighterBattle key={look} left={look} right="plain" version={version} entry={entry} height="50vh" title={cfName(look, version)} />
-              ))
-            ) : (
-              <CarrierFighterBattle left={cfUnit} right="plain" version={version} entry={entry} height="100vh" title={cfName(cfUnit, version)} />
-            ))}
-          {view === "all146" && (
-            <>
-              <CarrierFighterBattle left="cv" right="hcf" version={version} entry={entry} height="50vh" title={`${cfName("cv", version)} vs ${cfName("hcf", version)}`} />
-              <CarrierFighterBattle left="plain" right="plain" plainFires version={version} entry={entry} height="50vh" title="Plain carriers and fighters" />
-            </>
-          )}
-          {view === "cfflight" && <CarrierFighterFlight />}
-          {view === "cfrest" && <CarrierFighterRest />}
-          {view === "death" && <DeathView />}
+          <UnitPreview params={{ viewId: view, version, entry, side, zoom, unitParam, afb }} />
         </Fragment>
       </EntryNonceContext.Provider>
     </div>

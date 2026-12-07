@@ -262,6 +262,22 @@ describe("T-0144 units in the battle window and the map flight", () => {
     }
   });
 
+  it("T-0170: the Saturn Engine carries its own blurred ghost hulls - I one, II two, others none", () => {
+    for (const [owned, n] of [["titans_cruiser", 1], ["titans_cruiser2", 2]] as const) {
+      const c = drawFleet("titans", [owned], "cruiser", "ca", "space");
+      const ghosts = c.querySelectorAll("[data-ca-ghost]");
+      expect(ghosts).toHaveLength(n);
+      // The copy is the ship's own sprite, hidden from assistive tech, after the real one.
+      for (const g of ghosts) {
+        expect(g.getAttribute("aria-hidden")).toBe("true");
+        expect(g.querySelector(".unit-sprite, img")).not.toBeNull();
+      }
+      expect(c.querySelector("[data-ship-id]")?.querySelector(".unit-sprite, img")?.closest("[data-ca-ghost]")).toBeNull();
+    }
+    expect(drawFleet("mentak", ["mentak_cruiser3"], "cruiser", "ca", "space").querySelector("[data-ca-ghost]")).toBeNull();
+    expect(drawFleet("letnev", ["cruiser"], "cruiser", "ca", "space").querySelector("[data-ca-ghost]")).toBeNull();
+  });
+
   it("plain cruisers have none of it", () => {
     const c = drawFleet("letnev", ["cruiser"], "cruiser", "ca", "space");
     expect(c.querySelector("[data-ca]")).toBeNull();
@@ -364,6 +380,51 @@ describe("T-0144 CSS", () => {
     expect(replayCss).toContain('.cannonFlash[data-look$=":open"]');
   });
 
+  it("T-0170: the Saturn Engine entrance is a trail and a closing ghost, no striped box", () => {
+    const rule = (sel: string) => {
+      // A rule of its own: the selector right after a closing brace or a comment (not the tail of a
+      // selector list).
+      const m = new RegExp(`(?:\\}|\\*/)\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{`).exec(battleCss);
+      expect(m, sel).not.toBeNull();
+      const at = m!.index + m![0].length - sel.length - 2;
+      return battleCss.slice(at, battleCss.indexOf("}", at));
+    };
+    // The old horizontal bars and their stern-half mask are gone.
+    expect(battleCss).not.toContain("caStreak");
+    const se = rule('.caFx[data-ca-fx^="se"]::before');
+    const se2 = rule('.caFx[data-ca-fx="se:2"]::before');
+    for (const r of [se, se2]) {
+      expect(r).not.toContain("repeating-linear-gradient");
+      expect(r).not.toMatch(/mask/);
+    }
+    // A soft ellipse centred on the hull (symmetric inset), mirrored by side; only the stern half is
+    // painted (the bow half of the gradient is transparent).
+    expect(se).toContain("border-radius: 50%");
+    expect(se).toContain("blur(");
+    expect(se).toMatch(/inset: 39% -110%;/);
+    expect(se2).toMatch(/inset: 34% -120%;/);
+    expect(se).toContain("scale: calc(var(--dir, -1) * -1) 1");
+    for (const r of [se, se2]) expect(r).toMatch(/linear-gradient\(to left, transparent 46%,/);
+    // I and II on one clock from `--ca-at` (stronger, not longer); played once.
+    const trail = rule('.formation:not([data-entered]) .caFx[data-ca-fx^="se"]::before');
+    const ghost = rule(".formation:not([data-entered]) .caGhost");
+    expect(trail).toMatch(/animation: caTrail 1\.3s [^;]* calc\(var\(--ca-at\) - 0\.5s\) both;/);
+    expect(ghost).toMatch(/animation: caGhost 1\.3s [^;]* calc\(var\(--ca-at\) - 0\.5s\) both;/);
+    expect(battleCss).not.toMatch(/\.caFx\[data-ca-fx="se:2"\]::before \{\s*animation/);
+    // Ends at `--arrive-at` + 0.1 s (start --ca-at - 0.5 s + 1.3 s, --ca-at = --arrive-at - 0.7 s),
+    // inside the T-0160 budget of + 0.4 s.
+    // The ghost is a sibling of `.caFx`: without its own `--ca-at` the animation is dropped.
+    expect(battleCss).toMatch(/\.caFx,\s*\.caGhost \{[^}]*--ca-at: calc\(var\(--arrive-at\) - 0\.7s\);/);
+    // The ghost starts behind the stern on either side (`--dir`) and lands on the hull.
+    const kf = battleCss.slice(battleCss.indexOf("@keyframes caGhost"));
+    expect(kf).toMatch(/0% \{\s*opacity: 0;\s*translate: calc\(var\(--dir, -1\) \* var\(--gd, 0\.9\) \* var\(--ship-size, 50px\)\) 0;/);
+    expect(kf).toMatch(/100% \{\s*opacity: 0;\s*translate: 0 0;/);
+    // The ghost is invisible at rest and under the real sprite.
+    const base = rule(".caGhost");
+    expect(base).toContain("opacity: 0");
+    expect(base).toContain("z-index: -1");
+  });
+
   it("stops the new motion under reduced motion", () => {
     const blocks = battleCss.split("@media (prefers-reduced-motion: reduce)").slice(1);
     const last = blocks[blocks.length - 1];
@@ -371,6 +432,8 @@ describe("T-0144 CSS", () => {
       /\.caFx::before,\s*\.caFx::after,\s*\.pdFx::before,\s*\.pdFx::after,\s*\.ship\[data-ca\]:not\(\[data-damaged\]\) \.engine\s*\{\s*animation: none;/,
     );
     expect(last).toMatch(/\.caFx::before,\s*\.pdFx::before\s*\{\s*display: none;/);
+    // T-0170: the Saturn Engine ghost hull is not drawn either - the ship just stands.
+    expect(last).toMatch(/\.caGhost\s*\{\s*display: none;\s*animation: none;/);
     // The map cannon bolts and flashes and the flight engines are hidden as a whole.
     expect(replayCss).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.laserPath,\s*\.flightEffect\s*\{\s*display: none;/);
     expect(flightCss).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.engines,/);

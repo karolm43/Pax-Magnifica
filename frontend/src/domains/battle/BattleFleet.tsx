@@ -28,6 +28,8 @@ import {
   groundKindOf,
   scheduleGroundDeathSounds,
 } from "./GroundDeathFx";
+import { heavyDeathOf, scheduleHeavyDeathSounds } from "./deaths";
+import { HeavyDeath } from "./deaths/HeavyDeathLayers";
 import { IconShieldHalfFilled, IconSkull } from "@tabler/icons-react";
 import { Unit } from "@/shared/ui/Unit";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -279,6 +281,9 @@ function ShipToken({
   const hullHeight = place ? size : Math.round(size * hullRatio(ship.asyncId));
   const badge = Math.round(Math.min(22, Math.max(12, size * 0.13)));
   const heavy = HEAVY.has(ship.asyncId);
+  // Heavy-death recipe by class (T-0173, `deaths/`): null = the shared flash-and-gone.
+  const heavyDeath = heavyDeathOf(ship.asyncId);
+  const deathRecipe = heavyDeath?.recipe ?? null;
   const groundKind = groundKindOf(ship.asyncId);
   const engines = ENGINES[ship.asyncId];
   // Super Dreadnought I/II (L1Z1X, rule U1, T-0138): red engines (II hotter and longer), its own
@@ -347,6 +352,10 @@ function ShipToken({
         dieDelay,
       );
     }
+    // A heavy-death recipe brings its own sounds (small blasts, then the reactor).
+    if (deathRecipe) {
+      return scheduleHeavyDeathSounds(deathRecipe, side === "left" ? -0.5 : 0.5, dieDelay);
+    }
     // Wybuchy rozłożone w czasie (`dieDelay`); gdy ginie cała eskadra, najwyżej 2 zwykłe
     // wybuchy na pół sekundy (reszta tylko widać) — ciężkie okręty zawsze słychać.
     const t = window.setTimeout(() => {
@@ -358,7 +367,7 @@ function ShipToken({
       });
     }, 1100 + dieDelay);
     return () => window.clearTimeout(t);
-  }, [dying, side, heavy, groundKind, dieDelay]);
+  }, [dying, side, heavy, groundKind, dieDelay, deathRecipe]);
   const style = {
     "--rank": rank,
     "--i": index,
@@ -510,6 +519,22 @@ function ShipToken({
             )}
           </span>
         </span>
+        {/* Saturn Engine entrance (T-0170): blurred copies of the ship's own sprite trail behind the
+            stern and close onto the hull as it brakes (II two). After `.emerge`, so the hull
+            measurement above still finds the real sprite first; drawn under it (z-index -1). */}
+        {ca?.startsWith("se") &&
+          Array.from({ length: ca === "se:2" ? 2 : 1 }, (_, k) => (
+            <span
+              key={`ca-ghost-${k}`}
+              className={styles.caGhost}
+              data-ca-ghost={k + 1}
+              aria-hidden="true"
+            >
+              <span className={styles.caGhostSprite}>
+                <Unit unitType={ship.asyncId} colorAlias={colorAlias} faction={faction} scaleSprite />
+              </span>
+            </span>
+          ))}
         {/* Super Dreadnought entrance: the optical array sweeps the hull as it arrives (II twice). */}
         {sdn &&
           Array.from({ length: sdn }, (_, k) => (
@@ -610,9 +635,12 @@ function ShipToken({
       )}
       {/* Unit death (T-0165): one flash and the unit is gone - fireball, core flash, shock ring,
           a thin smoke puff; heavy hulls add ONE secondary pop. Ground units use the same recipe. */}
-      {dying && <span className={styles.explosion} aria-hidden="true" />}
-      {dying && <span className={styles.deathSmoke} aria-hidden="true" />}
-      {dying && heavy && (
+      {/* Heavy death by class (T-0173, `deaths/`): blasts, the reactor, nothing - replaces the
+          shared layers below for that class. */}
+      {dying && heavyDeath && <HeavyDeath kind={heavyDeath.kind} shipId={ship.id} />}
+      {dying && !heavyDeath && <span className={styles.explosion} aria-hidden="true" />}
+      {dying && !heavyDeath && <span className={styles.deathSmoke} aria-hidden="true" />}
+      {dying && heavy && !heavyDeath && (
         <span
           className={styles.chain}
           aria-hidden="true"
@@ -639,7 +667,9 @@ function ShipToken({
   return (
     <div
       {...common}
+      className={dying && deathRecipe ? `${styles.ship} ${deathRecipe.shipClass}` : styles.ship}
       data-dying={dying || undefined}
+      data-death={(dying && heavyDeath?.kind) || undefined}
       data-leaving={leaving || undefined}
       data-selectable={interactive || undefined}
       data-pick={(picking && !picked) || undefined}

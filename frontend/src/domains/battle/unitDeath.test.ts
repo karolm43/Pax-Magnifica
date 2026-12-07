@@ -77,8 +77,10 @@ describe("unit death in the battle window (T-0165)", () => {
 
   it("every unit kind flashes out at the hit (1.1 s + stagger) with one selector list", () => {
     const body = rule(battleCss, FLASH_OUT.join(",\n"));
-    expect(body).toMatch(/animation: unitFlashOut 0\.2s ease-out calc\(1\.1s \+ var\(--die-delay, 0ms\)\) both/);
-    expect(endOf(body)).toBeCloseTo(1.3, 5);
+    // T-0173: a heavy-death recipe may move the flash-out (`--death-hull-at`); the default is the hit.
+    expect(body).toMatch(
+      /animation: unitFlashOut 0\.2s ease-out calc\(var\(--death-hull-at, 1\.1s\) \+ var\(--die-delay, 0ms\)\) both/,
+    );
   });
 
   it("DYING_MS equals the end of the last death layer (the smoke puff)", () => {

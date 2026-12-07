@@ -1,0 +1,4 @@
+/* WAR SUN DEATH - reserved for T-0174 (see `WarSunDeath.tsx`). Until then the war sun uses the
+   shared death of `BattleOverlay.module.css`. Contract: `deaths/heavyDeath.ts`; example:
+   `DreadnoughtDeath.module.css` (a `.dying` class setting `--death-hull-at`, layers delayed by
+   `var(--die-delay, 0ms)`, all ending by 2.45 s, a reduced-motion block that hides them). */

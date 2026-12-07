@@ -142,6 +142,14 @@ describe("/dev index", () => {
       "/dev/ui",
     );
   });
+
+  it("links the wall of every unit preview (T-0171)", () => {
+    renderPage();
+    expect(screen.getByRole("link", { name: /Every unit preview on one page/ })).toHaveAttribute(
+      "href",
+      "/dev/units/wall",
+    );
+  });
 });
 
 describe("guard: a new preview cannot be forgotten", () => {

@@ -144,6 +144,10 @@ export function DevIndexPage() {
 
         <section className={styles.section} aria-label="Faction units">
           <h2 className={styles.sectionTitle}>Faction units</h2>
+          <Link to="/dev/units/wall" className={styles.head}>
+            <span className={styles.label}>Every unit preview on one page</span>
+            <code className={styles.id}>/dev/units/wall</code>
+          </Link>
           <p className={styles.note}>
             Battle, entrance, map flight and map rest for every faction unit look.
           </p>

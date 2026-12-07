@@ -774,3 +774,17 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Open: Ipswitch shows an empty berth in real games until the engine reports the ships taken (T-0172); the
   Orchestra does not draw Cronos/Tallin Hollow readying (no fact yet).
 - QA: `tsc` clean, `eslint` on the touched folders clean, `vitest` game-shell, map, shared/ui, DevFxPage green.
+
+## 2026-12-07, fifth block: Saturn Engine entrance, /dev/units wall, dreadnought death (T-0170, T-0171, T-0173)
+
+- Saturn Engine entrance (T-0170): the striped box is gone; the cruiser arrives with a short magenta engine trail
+  that shrinks into the stern and a blurred ghost of its own sprite closing onto the hull (II: thicker trail, two
+  ghosts), 1.3 s, no loop. `/dev/units?view=cruiser&unit=se&side=right` shows the right-hand side.
+- `/dev/units/wall` (T-0171): every `UNIT_VIEWS` preview on one page, version I and II side by side (scaled to fit),
+  rows mount only on screen and replay by themselves; Both/Salvo/Entrance and label filters, "open alone" links.
+- Dreadnought death (T-0173, every dreadnought look): four small hull blasts from the hit, the hull darkens and
+  jolts, the reactor goes white-hot and blows at 1.86 s, nothing left by 2.45 s (`DYING_MS` unchanged). New
+  per-class scaffold `frontend/src/domains/battle/deaths/` with empty war sun and flagship slots for T-0174/T-0175.
+- Scope rule (user): mechs and flagships get no special animations; only the flagship death.
+- QA: `tsc`, `eslint src/domains/battle src/pages`, `vitest src/domains/battle src/pages` (423) green; build OK.
+- Next (new session): T-0174 war sun death and T-0175 flagship death in parallel; T-0172 (Ipswitch fact) rework.

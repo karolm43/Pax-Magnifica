@@ -77,6 +77,12 @@ const devRoutes = import.meta.env.DEV
           import("./pages/DevFxPage").then((m) => ({ Component: m.DevFxPage })),
       },
       {
+        // Every unit preview on one page, each mounted only while on screen (T-0171).
+        path: "/dev/units/wall",
+        lazy: () =>
+          import("./pages/DevUnitWallPage").then((m) => ({ Component: m.DevUnitWallPage })),
+      },
+      {
         path: "/dev/units",
         lazy: () =>
           import("./pages/DevUnitHardwarePage").then((m) => ({
