@@ -20,114 +20,114 @@ Miejsce, gdzie korpus mówi coś innego niż źródło, na które sam się powo�
 Korpus: `docs/rules_pax/C_agendas.md:316` mówi, że 0 niszczy jednostki.
 Karta: 7-10 daje badania, 1-6 daje zniszczenie (`assets/data/agendas/absol.json`, `absol_artifact` text1), a `docs/rules_tirules/C_relics.md:47` mówi "The '0' side of the d10 represents a result of 10".
 a) 0 niszczy. b) 0 czyta się jako 10, więc badania.
-B
 
-**Decyzja:** 
+
+**Decyzja:** B
 
 **K2. Colonial Redistribution, podział usuniętych jednostek.**
 Korpus: `docs/rules_pax/C_agendas.md:145` stawia wszystkie usunięte jednostki na jednej planecie.
 Karta: "places the removed units on **1 or more planets** they control in their home system" (`absol_redistribution` text1).
 a) jedna planeta. b) podział na kilka planet, jak mówi karta.
 
-**Decyzja:** 
+**Decyzja:** B
 
 **K3. Tokeny kontroli, zapas czy brak limitu.**
 Korpus: `docs/rules_pax/C_agendas.md:40` bierze tokeny z rezerw, więc zapas może się skończyć.
 Źródło: `docs/rules_tirules/R_control.md:26` mówi "Control tokens are not component limited".
 a) zapas z rezerw może się skończyć. b) tokeny bez limitu, brak puli. To samo pytanie co L1.
 
-**Decyzja:** 
+**Decyzja:** B
 
 **K4. Remisy rozstrzygane kolejnością od speakera.**
 Korpus: `docs/rules_pax/C_agendas.md:188` i `:519` każą rozstrzygać remis w kolejności od speakera.
 FAQ: `docs/rules_pax/SOURCE_absol_faq.md:59-60` mówi, że speaker wybiera jednego z remisujących, i tak samo stoi w tym samym pliku w `C_agendas.md:30`.
 a) kolejność od speakera. b) speaker wybiera. Także H7 i H19.
 
-**Decyzja:** 
+**Decyzja:** B
 
 **K5. Zakres zakazu Ceasefire.**
 Korpus: `docs/rules_pax/C_agendas.md:687` rozciąga zakaz na każde przekazanie.
 Karta: "Players may not receive Ceasefire promissory notes matching their color **as part of transactions**" (`absol_pax` text1).
 a) każde przekazanie. b) tylko transakcje. Także H22.
 
-**Decyzja:** 
+**Decyzja:** B
 
 **K6. Cele "outside of your home system".**
 Korpus: `docs/rules_pax/C_objectives.md:24, 161, 166, 217, 356` (plus `:208`, `:284`, `:331`) wyklucza tylko dom zdobywającego.
 Tirules: `docs/rules_tirules/C_objectives.md:159` i `:369` przy tym samym brzmieniu mówią, że planeta nie może leżeć w domu żadnego gracza.
 a) tylko dom zdobywającego. b) dom każdego gracza. Korpus powołuje decyzję użytkownika z 2026-12-05 (`C_objectives.md:167, 357`), więc pytanie brzmi, czy nadpisujemy tirules dla wszystkich takich kart, nie tylko dla Expand Borders. Także H29.
 
-**Decyzja:** 
+**Decyzja:** A
 
 **K7. Construction Rider, warunek produkcji.**
 Korpus: `docs/rules_pax/C_action_cards.md:62` podaje klauzulę Production bezwarunkowo.
 Tirules: `docs/rules_tirules/C_action_cards.md:65` wiąże ją z "while they own the *Minister of Industry* law".
 a) bezwarunkowo. b) tylko przy prawie Minister of Industry.
 
-**Decyzja:** 
+**Decyzja:** b
 
 **K8. Bribery, głos przed zagraniem noty.**
 Korpus: `docs/rules_pax/C_action_cards.md:32` trzyma oficjalne "must have cast at least 1 vote" (`docs/rules_tirules/C_action_cards.md:28`).
 Karta: PAX (`bsp_bribery`) mówi tylko "add 2 additional votes to your total", a okno to "After the votes cast on an agenda are tallied"; intro pliku (`C_action_cards.md:27-28`) mówi, że oficjalne rulingi o głosowaniu speakera już nie obowiązują.
 a) warunek zostaje. b) warunek znika, notę można zagrać bez wcześniejszego głosu.
 
-**Decyzja:** 
+**Decyzja:** A
 
 **K9. Intro pliku agend kontra dane.**
 Korpus: `docs/rules_pax/C_agendas.md:18-19` twierdzi, że żadna agenda PAX nie powtarza oficjalnego tekstu.
 Dane: `absol_covert` w `assets/data/agendas/absol.json` to oficjalny tekst *Covert Legislation* z `pok.json` (`covert`) dosłownie, rozdzielony na `target` i `text1`, z jednym dodanym zdaniem o Emergency Session i bez "Instead,". Dlatego pięć oficjalnych rulingów Covert pasuje bez zmian.
 a) zdanie w intro jest błędne, rulingi zostają. b) kopia jest wariantem, intro zostaje, a rulingi Covert wymagają przeglądu.
 
-**Decyzja:** 
+**Decyzja:** a
 
 **K10. Magen Defense Grid, kto rozdaje trafienie.**
 Korpus: `docs/rules_pax/C_technology.md:84` każe rozdawać trafienie właścicielowi trafienia.
 To samo: `:88` (za `C_technology.md#Magen Defense Grid ΩΩ`) każe wybierać właścicielowi Magen, i tak mówi karta "produce 1 hit and assign it to 1 of your opponent's ground forces" (`assets/data/technologies/black_spectrum.json:166`).
 a) rozdaje właściciel trafienia. b) wybiera właściciel Magen. Także H36.
 
-**Decyzja:** 
+**Decyzja:**  B
 
 **K11. Prototype War Sun II, czas działania.**
 Korpus: `docs/rules_pax/C_technology.md:359` mówi "A component action lasts to the end of the turn".
 Korpus: `docs/rules_pax/C_units.md:112` mówi, że efekt kończy się z walką, którą zaczęła akcja komponentu.
 a) do końca tury. b) do końca walki. Także L91 i H42.
 
-**Decyzja:** 
+**Decyzja:** tutaj o action to chodzi o dowolną action jak karta strategi akcji albo aktywacja nie tylko walka i to całą taka akcja czyli do końa tury tak naprawdę
 
 **K12. Ragh's Call, moment czytania kontroli.**
 Korpus: `docs/rules/R67.md:559` czyta "that **was** not controlled by the Saar player".
 Karta: "that **is** not controlled" (`assets/data/promissory_notes/black_spectrum.json:85`). R67 to nasze streszczenie, więc źródłem jest karta.
 a) brzmienie z R67 (was). b) brzmienie karty (is). Także H33.
 
-**Decyzja:** 
+**Decyzja:** A
 
 **K13. Darktalon Treilla, moment purge.**
 Karta: "At the end of that game round, gain 2 command tokens and purge this card" (`assets/data/leaders/black_spectrum.json:76`).
 Korpus: `docs/rules_pax/C_leaders.md:161` czyści kartę po rozstrzygnięciu akcji, a `R_leaders.md` ("A hero is purged after its abilities are resolved") jest ogólne; PAX stawia tekst karty pierwszy (`docs/rules_pax/C_leaders.md:4-5`).
 a) purge po rozstrzygnięciu. b) purge na koniec rundy, jak mówi karta. Także L42.
 
-**Decyzja:** 
+**Decyzja:** b
 
 **K14. Marionettes kontra The Reaping.**
 Korpus: `docs/rules_pax/F_firmament.md:121` mówi, że zakryta karta nie ma pionkowanych graczy.
 Korpus: `docs/rules_pax/F_firmament.md:259` liczy tokeny na zakrytych kartach.
 a) tokeny na zakrytych kartach liczą się do The Reaping. b) nie liczą się, zgodnie z `:121`. Także H46 i L118.
 
-**Decyzja:** 
+**Decyzja:** a
 
 **K15. Noty bez legalnego celu.**
 Korpus: `military-support/5` i `promise-of-protection/6` odmawiają zagrania noty bez celu.
 Korpus: `political-favor/6` i `trade-convoys/6` pozwalają zagrać notę, która nic nie robi.
 a) zostaje obecny podział na karty. b) jedna doktryna dla wszystkich not. Także L62, L64, L66, L72.
 
-**Decyzja:** 
+**Decyzja:** b
 
 **K16. Valkyrie Particle Weave, tekst z innej karty.**
 Korpus: `docs/rules_pax/C_technology.md:477` wspomina "the rift roll".
 Karta: `assets/data/technologies/black_spectrum.json:367` nie ma tego zwrotu, należy on do G'hom Sek'kus.
 a) zwrot zostaje w rulingu. b) zwrot znika, zostaje sam warunek miejsca. Także H40.
 
-**Decyzja:** 
+**Decyzja:** NIE ROZUMIEM
 
 ## Częste w grze (H)
 
@@ -175,7 +175,7 @@ Teraz: wszystkie usunięte jednostki lądują na jednej planecie.
 Karta: "places the removed units on **1 or more planets** they control in their home system"
 a) zostaje jak jest. b) kontroler rozdziela jednostki na kilka planet. Także K2.
 
-**Decyzja:** 
+**Decyzja:** B
 
 **H7. Conventions of War** (`A/conventions-of-war/2`, linia 188)
 Teraz: remis o "most cultural planets" rozstrzyga kolejność od speakera.
@@ -196,7 +196,7 @@ Teraz: kto wziął darmowe secondary, nie może już zapłacić za primary.
 Karta: "may choose to spend a token from their strategy pool in order to resolve the primary ability, instead"
 a) zostaje jak jest. b) "instead" zastępuje tylko darmowe secondary w tym wyborze, więc obie opcje są możliwe.
 
-**Decyzja:** 
+**Decyzja:**  
 
 **H10. Imperial Arbiter** (`A/imperial-arbiter/3`, linia 288)
 Teraz: planeta płaci w całości, a limit inicjatywy bierze się z zadeklarowanej influencji.
@@ -224,7 +224,7 @@ Teraz: późniejszy kontroler Mecatol Rex dostaje punkt przypisany do karty.
 Karta: "The player who controls Mecatol Rex gains 1 victory point, and loses 1 victory point if they lose control of Mecatol Rex"
 a) zostaje jak jest. b) punkt dostaje tylko kontroler w chwili rozstrzygnięcia.
 
-**Decyzja:** 
+**Decyzja:** 1 vp dla tego co teraz kontroluje i jak ktoś zdobędzie to też 1 vp start traci
 
 **H14. Judicial Abolishment** (`A/judicial-abolishment/3`, linia 329)
 Teraz: ujawnione po drodze nie-prawa idą na spód potasowane, a pusta talia kończy szukanie notką.
@@ -308,7 +308,7 @@ Teraz: influencję płaci się automatycznie, a planeta bez pokrycia jest pomija
 Karta: "Players must spend 1 influence to explore industrial planets and 2 influence to explore cultural planets"
 a) zostaje jak jest. b) gracz decyduje za każdym razem, czy eksplorować; prawo zakazuje eksploracji bez zapłaty, ale jej nie wymusza.
 
-**Decyzja:** 
+**Decyzja:** B
 
 ### Karty akcji
 
