@@ -8,6 +8,7 @@ initiative) live in ``tests/test_agenda_tally.py``.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
@@ -829,18 +830,45 @@ def test_outcome_nobody_voted_for_is_the_speaker(
 # --- Research Grant Allocation -----------------------------------------------------------------
 
 
-def _tech_with_one_prereq(
-    state: GameState, registry: StaticDataRegistry, pid: str
+def _one_prereq_tech(
+    state: GameState, registry: StaticDataRegistry, pid: str, color: str
 ) -> str:
+    """A generic technology whose only prerequisite is one symbol of ``color``."""
     for tech in technology.tech_pool(state, registry, pid).values():
-        if tech.faction is None and sum(technology.prerequisites(tech).values()) == 1:
+        if tech.faction is not None:
+            continue
+        if technology.prerequisites(tech) == Counter({color: 1}):
             return tech.id
-    raise AssertionError("no generic technology with one prerequisite")
+    raise AssertionError(f"no generic technology with one {color} prerequisite")
+
+
+def _specialty_planet(registry: StaticDataRegistry, used: set[str]) -> str:
+    """A free planet with exactly ONE technology specialty (any colour)."""
+    for planet in sorted(registry.planets):
+        info = registry.planets[planet]
+        if planet not in used and len(info.tech_specialties or []) == 1:
+            return planet
+    raise AssertionError("no free planet with exactly one technology specialty")
+
+
+def _grant_skip_planet(state: GameState) -> str:
+    """The extra planet the granted research may exhaust (not one of the three voters' planets)."""
+    return next(
+        planet
+        for position, system in state.systems.items()
+        if position != "101"
+        for planet, owner in system.planet_owners.items()
+        if owner == "p1"
+    )
 
 
 def _setup_grant(state: GameState, registry: StaticDataRegistry) -> GameState:
-    out = _agenda_state(
-        registry, card="grant_reallocation", owners=_by_planet(_three_planets(registry))
+    owners = _by_planet(_three_planets(registry))
+    out = _agenda_state(registry, card="grant_reallocation", owners=owners)
+    # A technology specialty planet of p1: the research may skip its one prerequisite with it.
+    out.systems["103"] = SystemState(
+        position="103", system_id="22",
+        planet_owners={_specialty_planet(registry, set(owners)): "p1"},
     )
     out.players["p3"].trade_goods = 10
     return out
@@ -849,7 +877,7 @@ def _setup_grant(state: GameState, registry: StaticDataRegistry) -> GameState:
 def test_research_grant_allocation(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
-    """Absol: the elected gains a non-faction tech; the other top voter may buy it (2 TG/prereq)."""
+    """Absol: the elected researches (prerequisites + skips, no cost); the other buys it."""
 
     def techs(run: PaxRun) -> tuple[int, int]:
         return (
@@ -860,10 +888,17 @@ def test_research_grant_allocation(
     def expect_official(run: PaxRun) -> None:
         assert len(run.after.players["p1"].technologies) == 1
         assert run.after.players["p3"].technologies == []
+        # A "gain": the specialty planet is never exhausted for a prerequisite.
+        assert _grant_skip_planet(run.after) not in run.after.players["p1"].exhausted_planets
 
     def answers(state: GameState, reg: StaticDataRegistry) -> GameState:
-        tech_id = _tech_with_one_prereq(state, reg, "p1")
-        state = _answer(state, reg, {"research": {"tech": tech_id}})
+        planet = _grant_skip_planet(state)
+        specialties = reg.planets[planet].tech_specialties or []
+        color = str(specialties[0]).upper()
+        tech_id = _one_prereq_tech(state, reg, "p1", color)
+        state = _answer(
+            state, reg, {"research": {"tech": tech_id, "skips": [planet]}}
+        )
         if state.pending_offers:  # only the Absol card asks the other top voter
             state = _answer(state, reg, {"pay": "yes"})
         return state
@@ -873,6 +908,10 @@ def test_research_grant_allocation(
         assert len(owned) == 1
         assert run.after.players["p3"].technologies == owned
         assert run.after.players["p3"].trade_goods == 8  # 2 TG per prerequisite
+        # Normal research: the specialty planet is exhausted for the prerequisite, and no
+        # resources are paid (no trade goods spent).
+        assert _grant_skip_planet(run.after) in run.after.players["p1"].exhausted_planets
+        assert run.after.players["p1"].trade_goods == 0
 
     run_pax_case(
         _case(
@@ -886,6 +925,84 @@ def test_research_grant_allocation(
         official=registry,
         pax=pax_registry,
     )
+
+
+def test_research_grant_may_decline_the_free_research(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A research window always carries the "no technology" answer (the bot's minimal answer).
+
+    Declining only forfeits the free research: no technology is gained and nothing is paid,
+    but the offer is answerable instead of raising.
+    """
+    out = _setup_grant(GameState(), pax_registry)
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        for pid, outcome, planets in _elect_p1_votes(out):
+            out = agenda_phase.cast_vote(out, pax_registry, pid, outcome, planets)
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+        offers = [o for o in out.pending_offers if o.player_id == "p1"]
+        assert len(offers) == 1 and "Research Grant" in offers[0].label
+        out = triggers.accept_offer(
+            out, "p1", offers[0].id, {"research": {"tech": None}}
+        )
+    assert out.players["p1"].technologies == []
+    assert out.players["p1"].trade_goods == 0
+
+
+def test_research_grant_cannot_pay_for_a_prerequisite_skip(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The card's research pays no resources: the paid Inheritance Systems skip is not available.
+
+    Source: docs/rules_pax/C_agendas.md, Research Grant Reallocation ("the player pays no
+    resources"); a paid skip (``paid:is|...``) is itself a payment (R_technology notes).
+    """
+    import pytest
+
+    out = _setup_grant(GameState(), pax_registry)
+    out.players["p1"].technologies = ["is"]  # Inheritance Systems
+    out.players["p1"].trade_goods = 5
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        for pid, outcome, planets in _elect_p1_votes(out):
+            out = agenda_phase.cast_vote(out, pax_registry, pid, outcome, planets)
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+        offer = next(o for o in out.pending_offers if o.player_id == "p1")
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        assert hook is not None and hook.inputs is not None
+        view = hook.inputs(out, pax_registry, "p1", offer.ctx)[0]["research"]
+        assert view["paid_skips"] == []  # nothing in the form could charge
+        free = [value for value, _label in technology.skip_choices(out, pax_registry, "p1")]
+        # A technology only the paid skip could unlock is locked in the tree, not "skippable".
+        target = None
+        for tech in technology.tech_pool(out, pax_registry, "p1").values():
+            if tech.faction is not None or tech.id in out.players["p1"].technologies:
+                continue
+            if technology.plan_with_skips(
+                out, pax_registry, "p1", tech.id, free
+            ) is not None:
+                continue
+            try:
+                plan = technology.plan_research(
+                    out, pax_registry, "p1", tech.id, [f"paid:is||{2}"]
+                )
+            except ValueError:
+                continue
+            if plan.paid_ignore is not None:
+                target = tech.id
+                break
+        assert target is not None, "the scenario has a paid-only technology"
+        row = next(row for row in view["tree"] if row["id"] == target)
+        assert row["status"] == "locked"
+        with pytest.raises(ValueError, match="pays no resources"):
+            triggers.accept_offer(
+                out, "p1", offer.id,
+                {"research": {"tech": target, "skips": ["paid:is||2"]}},
+            )
+    assert out.players["p1"].technologies == ["is"]  # nothing researched
+    assert out.players["p1"].trade_goods == 5  # nothing paid
+    assert "is" not in out.players["p1"].exhausted_technologies
 
 
 # --- Seed of an Empire -------------------------------------------------------------------------
@@ -1359,4 +1476,62 @@ class BoundRegistry:
 
     def __exit__(self, *_exc: object) -> None:
         rules_hooks.bind_registry(self.previous)
+
+
+# --- Imperial primary under Affirmation of Divine Right "Against" ------------------------------
+
+
+def test_imperial_primary_draws_a_secret_when_the_mecatol_point_is_blocked(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """absol-faq Affirmation of Divine Right: the Mecatol Rex point is blocked, the draw stays."""
+    from src.core import strategic_action
+    from src.core.map_string import mecatol_system_id
+
+    system_id = mecatol_system_id(pax_registry)
+    mecatol = str(pax_registry.systems[system_id].planets[0])
+
+    def imperial() -> GameState:
+        return GameState(
+            phase=Phase.ACTION,
+            active_player_id="p1",
+            speaker_id="p2",
+            seating_order=["p1", "p2", "p3"],
+            custodians_removed=True,
+            systems={
+                "000": SystemState(
+                    position="000", system_id=system_id, planet_owners={mecatol: "p1"}
+                )
+            },
+            players={
+                "p1": PlayerState(player_id="p1", color="red", strategy_cards=[8]),
+                "p2": PlayerState(player_id="p2", color="green"),
+                "p3": PlayerState(player_id="p3", color="blue"),
+            },
+        )
+
+    def run(blocked: bool) -> tuple[GameState, dict[str, Any]]:
+        state = imperial()
+        state.decks.secret_objective_deck = ["s1", "s2"]
+        if blocked:
+            state.decks.agenda_laws["absol_affirmation"] = "against"
+        state = strategic_action.play_strategy_card(state, pax_registry, "p1", 8)
+        options = strategic_action.step_options(state, pax_registry, "p1")
+        assert options is not None
+        state = strategic_action.submit_primary_step(
+            state, pax_registry, "p1", {"objective": None}
+        )
+        return state, options["options"]
+
+    with BoundRegistry(pax_registry):
+        plain, plain_options = run(blocked=False)
+        blocked, blocked_options = run(blocked=True)
+
+    assert plain_options["will_draw"] is False and plain_options["mecatolVPBlocked"] is False
+    assert plain.players["p1"].victory_points == 1
+    assert plain.players["p1"].private.secret_objectives == []
+
+    assert blocked_options["will_draw"] is True and blocked_options["mecatolVPBlocked"] is True
+    assert blocked.players["p1"].victory_points == 0
+    assert blocked.players["p1"].private.secret_objectives == ["s1"]
 

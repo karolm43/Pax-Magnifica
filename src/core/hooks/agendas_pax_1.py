@@ -150,12 +150,19 @@ def _unit_upgrade_base_type(registry: StaticDataRegistry, tech_id: str) -> str |
 def _unit_upgrades(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[Any]:
-    """Unit upgrade technologies in the player's technology deck they do not own yet."""
+    """Unit upgrade technologies in the deck the player can RESEARCH now.
+
+    ``technology.plan_with_skips`` decides it with the player's available (free) skips, so every
+    technology the offer lists is a legal answer and picking one never fails.
+    """
     owned = set(state.players[player_id].technologies)
+    skips = [value for value, _label in technology.skip_choices(state, registry, player_id)]
     return [
         tech
         for tech in technology.tech_pool(state, registry, player_id).values()
-        if technology.UNIT_UPGRADE in tech.types and tech.id not in owned
+        if technology.UNIT_UPGRADE in tech.types
+        and tech.id not in owned
+        and technology.plan_with_skips(state, registry, player_id, tech.id, skips) is not None
     ]
 
 
@@ -166,7 +173,11 @@ def _research_offer(
     candidates: list[Any],
     label: str,
 ) -> list[Input]:
-    """Form "research 1 technology" over ``candidates`` (the researchable ones first)."""
+    """Form "research 1 technology" over ``candidates`` (the researchable ones first).
+
+    The technology is optional (the Absol "may research"): confirming with nothing selected
+    skips the research, so the caller's next step always follows.
+    """
     if not candidates:
         return []
     researchable = {
@@ -174,7 +185,12 @@ def _research_offer(
     }
     ordered = sorted(candidates, key=lambda t: (t.id not in researchable, str(t.id)))
     options = [_option(tech.id, str(tech.name or tech.id)) for tech in ordered]
-    inputs: list[Input] = [multi("techs", label, options, 1, 1)]
+    inputs: list[Input] = [
+        multi(
+            "techs", label, options, 0, 1,
+            hint="Pick a technology, or confirm with none selected to skip the research.",
+        )
+    ]
     skips = [
         _option(value, text)
         for value, text in technology.skip_choices(state, registry, player_id)
@@ -496,17 +512,17 @@ def _arms_can_research(
     _RULE,
     where={"ability": ARMS_RESEARCH},
     condition=_arms_can_research,
-    optional=True,
+    decide=True,
     inputs=_arms_research_inputs,
-    label="Arms Reduction: research 1 unit upgrade",
+    label="Arms Reduction: research a unit upgrade (or none)",
 )
 def arms_research(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
+    """Research a unit upgrade, then the placement follows; "none" skips only the research."""
     techs = [str(t) for t in _params(ctx).get("techs") or []]
-    if not techs:
-        return  # declined the whole "may"
-    official.research_chosen(  # noqa: SLF001 (same research path as the official card)
-        state, pid, techs, [str(x) for x in _params(ctx).get("skips") or []]
-    )
+    if techs:
+        official.research_chosen(  # noqa: SLF001 (same research path as the official card)
+            state, pid, techs, [str(x) for x in _params(ctx).get("skips") or []]
+        )
     fire_followup(state, ARMS_PLACE, pid, {"player": pid})
 
 
@@ -550,11 +566,14 @@ def arms_place(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     "arms_reduction", outcome="against", once=True, variant=PAX, label="Arms Reduction"
 )
 def arms_reduction_against(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> None:
-    """The top "Against" voter may research a unit upgrade, then place 1 DN / 2 cruisers."""
+    """The top "Against" voter researches an optional unit upgrade, then places ships."""
     top = agenda_tally.top_voter(state, "against")
     if top is None:
         return
-    fire_followup(state, ARMS_RESEARCH, top, {"player": top})
+    # The placement is its own step: it follows the (optional) research, and happens even when
+    # no research offer exists at all (no unit upgrade left in the voter's deck).
+    if not fire_followup(state, ARMS_RESEARCH, top, {"player": top}):
+        fire_followup(state, ARMS_PLACE, top, {"player": top})
 
 
 # =========================================================================================
@@ -976,7 +995,9 @@ def mutiny(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
         for player in strategy_phase.speaker_order(state):
             if player in voters_for:
                 objectives.award_points(state, player, 1, source="agendas:mutiny")
-        if voters_for and len(voters_for) == len(state.players):
+        if voters_for and len(voters_for) == len(
+            agenda_phase.counted_voters(state, _registry())
+        ):
             speaker = agenda_phase.agenda_speaker(state)
             if speaker in state.players:
                 objectives.award_points(state, speaker, 1, source="agendas:mutiny")

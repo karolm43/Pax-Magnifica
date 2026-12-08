@@ -365,3 +365,200 @@ def test_thalnos_dice_follow_the_ships_capacity(
         assert offer["inputs"][0]["max"] == report.general
     finally:
         flow.close()
+
+# ================================================== PAX agenda rulings (T-0197, lane A)
+#
+# Four Absol agendas whose rulings the engine had wrong: Affirmation of Divine Right "Against"
+# (Imperial still draws), Research Grant Reallocation (normal research), Mutiny (only players who
+# voted or abstained count) and Arms Reduction "Against" (the placement is its own step).
+
+
+def _to_pax_agenda(flow: Flow, deck: list[str]) -> str:
+    """Status -> agenda phase with a fixed PAX agenda deck; returns the speaker."""
+    flow.post("/god-mode/patch", {"custodians_removed": True})
+    flow.to_status()
+    flow.finish_status()
+    service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+    state = service.current_state().clone()
+    assert state.phase.value == "AGENDA"
+    state.decks.agenda_deck = list(deck)
+    state.decks.agenda_deck_seeded = True
+    service.replace_state(state, label="test")
+    return str(state.speaker_id)
+
+
+def _pending_voter(flow: Flow) -> str | None:
+    agenda = flow.state()["agenda"]
+    if agenda["step"] != "VOTE":
+        return None
+    for pid in agenda["vote_order"]:
+        if (
+            pid not in agenda["votes"]
+            and pid not in agenda["abstained"]
+            and pid not in agenda["blocked"]
+        ):
+            return str(pid)
+    return None
+
+
+def _vote_planets(flow: Flow, pid: str) -> list[str]:
+    home = str(flow.state()["players"][pid]["home_position"])
+    return [p for p in flow.planets(home) if (flow.registry.planets[p].influence or 0) > 0]
+
+
+def _close_vote(flow: Flow, speaker: str, votes: dict[str, str]) -> None:
+    """Every voter casts the outcome in ``votes`` or abstains; the speaker then confirms."""
+    while (voter := _pending_voter(flow)) is not None:
+        outcome = votes.get(voter)
+        if outcome is None:
+            flow.post("/agenda/abstain", {"player_id": voter})
+        else:
+            flow.post("/agenda/vote", {
+                "player_id": voter, "outcome": outcome,
+                "planets": _vote_planets(flow, voter),
+            })
+    if flow.state()["agenda"]["step"] == "COUNTED":
+        flow.post("/agenda/confirm", {"player_id": speaker})
+
+
+def test_imperial_primary_draws_a_secret_with_affirmation_against(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """absol-faq: the blocked Mecatol Rex point does not stop the Imperial secret draw."""
+    from src.core import map_string
+
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        mecatol = str(pax_registry.systems[
+            map_string.mecatol_system_id(pax_registry)
+        ].planets[0])
+        homes = {str(p["home_position"]) for p in flow.state()["players"].values()}
+        position = next(p for p in sorted(flow.state()["systems"]) if p not in homes)
+
+        def imperial(s: dict[str, object]) -> None:
+            system = s["systems"][position]  # type: ignore[index]
+            system["system_id"] = map_string.mecatol_system_id(pax_registry)
+            system["planet_owners"] = {mecatol: flow.me}
+
+        flow.edit(imperial)
+        service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+        state = service.current_state().clone()
+        state.players[flow.me].strategy_cards = [8]  # Imperial
+        state.decks.agenda_laws["absol_affirmation"] = "against"
+        state.decks.secret_objective_deck = ["s1", "s2"]
+        service.replace_state(state, label="test")
+        before = len(flow.state()["players"][flow.me]["private"]["secret_objectives"])
+        flow.post("/strategy/play", {"player_id": flow.me, "initiative": 8})
+        options = flow.client.get(
+            "/strategy/options", params={"player_id": flow.me}
+        ).json()["options"]
+        assert options["mecatol"] is True and options["mecatolVPBlocked"] is True
+        assert options["will_draw"] is True
+        flow.post("/strategy/primary-step", {
+            "player_id": flow.me, "payload": {"objective": None},
+        })
+        after = flow.state()["players"][flow.me]
+        assert after["victory_points"] == 0  # the Mecatol Rex point stays blocked
+        assert len(after["private"]["secret_objectives"]) == before + 1
+    finally:
+        flow.close()
+
+
+def test_research_grant_researches_normally(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Absol: the elected player researches (prerequisites apply), paying no resources."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["grant_reallocation", "mutiny"])
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _close_vote(flow, speaker, {flow.other: flow.me})  # the rival votes for me, I abstain
+        offer = flow.offer("Research Grant Allocation", flow.me)
+        field = offer["inputs"][0]
+        assert field["kind"] == "research"  # the full research window, not a "gain" list
+        tree = {row["id"]: row for row in field["research"]["tree"]}
+        locked = next(row for row in tree.values() if row["status"] == "locked"
+                      and row["prerequisites"])
+        bad = flow.post("/offers/accept", {
+            "actor_id": flow.me, "offer_id": offer["id"],
+            "params": {"research": {"tech": locked["id"]}},
+        }, ok=False)
+        assert bad.status_code == 422  # prerequisites still apply
+
+        available = next(row for row in tree.values()
+                         if row["status"] == "available" and not row["faction"])
+        before = flow.state()["players"][flow.me]
+        flow.accept(
+            "Research Grant Allocation", {"research": {"tech": available["id"]}},
+            pid=flow.me,
+        )
+        after = flow.state()["players"][flow.me]
+        assert available["id"] in after["technologies"]
+        assert after["trade_goods"] == before["trade_goods"]  # research is free
+        assert after["exhausted_planets"] == before["exhausted_planets"]
+
+        # The other top voter may buy the researched technology: 2 TG per prerequisite.
+        flow.accept("gain that technology", {"pay": "yes"}, pid=flow.other)
+        assert available["id"] in flow.state()["players"][flow.other]["technologies"]
+    finally:
+        flow.close()
+
+
+def test_mutiny_unanimity_counts_only_players_who_voted_or_abstained(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """absol-faq: a player with no votes does not break "all players voted For"."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["mutiny", "mutiny"])
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        # Exhaust every home planet of the rival: nothing to vote with, so it must abstain.
+        rival_home = str(flow.state()["players"][flow.other]["home_position"])
+        exhausted = flow.planets(rival_home)
+        flow.player(
+            lambda p: p.__setitem__("exhausted_planets", list(exhausted)), pid=flow.other
+        )
+        before = flow.state()["players"][flow.me]["victory_points"]
+        _close_vote(flow, speaker, {flow.me: "for"})
+        state = flow.state()
+        # 1 VP for voting "For" + 1 for the speaker: the unanimous clause held.
+        assert state["players"][flow.me]["victory_points"] == before + 2
+        assert state["speaker_id"] == flow.me
+    finally:
+        flow.close()
+
+
+def test_arms_reduction_against_places_ships_without_research(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The Against placement is its own step: skipping the research still places the ships."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["arms_reduction", "mutiny"])
+        home = flow.home
+        flow.space(home, flow.me, {"cruiser": 1})  # a system holding only my units
+        # Two blue technologies: Carrier II is the only unit upgrade I can research, so it is the
+        # only thing the form offers (T-0197 review).
+        flow.player(lambda p: p.__setitem__("technologies", ["amd", "gd"]), pid=flow.me)
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _close_vote(flow, speaker, {flow.me: "against"})  # I am the top "Against" voter
+        research = flow.offer("research a unit upgrade", flow.me)
+        offered = [option["value"] for option in research["inputs"][0]["options"]]
+        assert offered == ["cv2"]
+        flow.accept("research a unit upgrade", {"techs": []}, pid=flow.me)  # optional research
+        place = flow.offer("place the ships", flow.me)
+        units = next(item for item in place["inputs"] if item["key"] == "units")
+        choices = [option["value"] for option in units["options"]]
+        assert "dreadnought" in choices and "cruiser" in choices
+        flow.accept(
+            "place the ships", {"position": home, "units": "dreadnought"}, pid=flow.me
+        )
+        space = flow.state()["systems"][home]["space_units"][flow.me]
+        assert space.get("dreadnought") == 1
+    finally:
+        flow.close()
+
+# =============================================== PAX action cards through the API (T-0204)
+
+
+# --- T-0199: Maw of Worlds and Lightrail Ordnance through the real API ------------------------

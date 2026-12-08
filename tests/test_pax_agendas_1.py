@@ -230,10 +230,10 @@ def _resolve_against_pax(state: GameState, registry: StaticDataRegistry) -> Game
     return agenda_phase.confirm_outcome(state, registry, "p2")
 
 
-def test_arms_reduction_against_skips_offers_without_a_legal_answer(
+def test_arms_reduction_places_ships_without_a_unit_upgrade_to_research(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """No unit upgrade to research: no empty "may" offer is created (and nothing is placed)."""
+    """No unit upgrade left to research: the placement is still offered (user 2026-12-07)."""
     out = _setup_arms_against(GameState(rng_seed=2026), pax_registry)
     with BoundRegistry(pax_registry):
         upgrades = [
@@ -243,8 +243,76 @@ def test_arms_reduction_against_skips_offers_without_a_legal_answer(
         ]
         out.players["p2"].technologies = [*out.players["p2"].technologies, *upgrades]
         state = _resolve_against_pax(out, pax_registry)
-    assert [o for o in state.pending_offers if o.player_id == "p2"] == []
-    assert state.systems["102"].space_units.get("p2", {}).get("dreadnought", 0) == 0
+        offers = [o for o in state.pending_offers if o.player_id == "p2"]
+        assert len(offers) == 1 and "place" in offers[0].label.lower()
+        state = triggers.accept_offer(
+            state, "p2", offers[0].id, {"position": "102", "units": "dreadnought"}
+        )
+    assert state.systems["102"].space_units.get("p2", {}).get("dreadnought", 0) == 1
+
+
+def test_arms_reduction_research_offers_only_legal_upgrades(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The research form lists only unit upgrades the voter can research with its free skips.
+
+    Every offered technology is a legal answer (so picking one never fails), and an upgrade that
+    needs a prerequisite the voter cannot meet is not offered at all.
+    """
+    out = _setup_arms_against(GameState(rng_seed=2026), pax_registry)
+    with BoundRegistry(pax_registry):
+        state = _resolve_against_pax(out, pax_registry)
+        offer = next(o for o in state.pending_offers if o.player_id == "p2")
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        assert hook is not None and hook.inputs is not None
+        inputs = hook.inputs(state, pax_registry, "p2", offer.ctx)
+        offered = [option["value"] for option in inputs[0]["options"]]
+        assert "cv2" in offered  # p2 owns the 2 blue prerequisites
+        owned = state.players["p2"].technologies
+        pool = [
+            tech.id
+            for tech in technology.tech_pool(state, pax_registry, "p2").values()
+            if technology.UNIT_UPGRADE in tech.types and tech.id not in owned
+        ]
+        skips = [value for value, _label in technology.skip_choices(
+            state, pax_registry, "p2"
+        )]
+        illegal = [
+            tech for tech in pool
+            if technology.plan_with_skips(state, pax_registry, "p2", tech, skips) is None
+        ]
+        assert illegal, "the scenario has an unresearchable upgrade"
+        assert not set(offered) & set(illegal)
+        for tech in offered:  # every offered technology is answerable
+            plan = technology.plan_with_skips(state, pax_registry, "p2", tech, skips)
+            assert plan is not None
+            used = [
+                *plan.exhaust_planets,
+                *([technology.AIDA_SKIP] if plan.exhaust_aida else []),
+            ]
+            answered = triggers.accept_offer(
+                state, "p2", offer.id, {"techs": [tech], "skips": used}
+            )
+            assert tech in answered.players["p2"].technologies
+
+
+def test_arms_reduction_places_ships_when_the_research_is_skipped(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The placement is its own step after the optional research: skipping it still places."""
+    out = _setup_arms_against(GameState(rng_seed=2026), pax_registry)
+    with BoundRegistry(pax_registry):
+        state = _resolve_against_pax(out, pax_registry)
+        research = [o for o in state.pending_offers if o.player_id == "p2"]
+        assert len(research) == 1 and "research" in research[0].label
+        state = triggers.accept_offer(state, "p2", research[0].id, {"techs": []})
+        offers = [o for o in state.pending_offers if o.player_id == "p2"]
+        assert len(offers) == 1 and "place" in offers[0].label.lower()
+        state = triggers.accept_offer(
+            state, "p2", offers[0].id, {"position": "102", "units": "dreadnought"}
+        )
+    assert "cv2" not in state.players["p2"].technologies  # the research was skipped
+    assert state.systems["102"].space_units.get("p2", {}).get("dreadnought") == 1
 
 
 def test_arms_reduction_place_offer_needs_a_system_of_their_units(
@@ -278,13 +346,20 @@ def test_arms_reduction_against(
         assert "cv2" in run.after.players["p2"].technologies  # 2 blue prereqs owned
         assert _ship_units(run, "p2", "dreadnought", "102") == 1
 
+    def answers(state: GameState, reg: StaticDataRegistry) -> GameState:
+        # The research is optional (the form's empty answer skips it): take the upgrade here.
+        research = [o for o in state.pending_offers if "research" in o.label]
+        if research:
+            state = triggers.accept_offer(
+                state, research[0].player_id, research[0].id, {"techs": ["cv2"]}
+            )
+        return _answer_all_single(state, reg)
+
     _run(
         _case(
             "agendas:arms_reduction",
             setup=_setup_arms_against,
-            act=_resolve(
-                lambda state: _votes(state, "against"), _answer_all_single
-            ),
+            act=_resolve(lambda state: _votes(state, "against"), answers),
             expect_official=expect_official,
             expect_pax=expect_pax,
             outcome=techs,
@@ -877,6 +952,63 @@ def test_mutiny_against_all_against(pax_registry: StaticDataRegistry) -> None:
         out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
     assert out.players["p1"].victory_points == 1  # top "Against" (3 votes)
     assert out.players["p2"].victory_points == 1  # the speaker
+
+
+def test_mutiny_for_unanimity_ignores_a_player_who_could_not_vote(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """absol-faq Mutiny: only players who voted or abstained count for "all players voted For".
+
+    p3 owns no planet, so it has no votes and abstains; that must not block the speaker's extra
+    point when p1 and p2 both voted "For".
+    """
+    by_player = _three_planets(pax_registry)
+    del by_player["p3"]
+    out = _agenda_state(
+        pax_registry, card="mutiny", owners=_by_planet(by_player)
+    )
+    out.players["p2"].strategy_cards = [3]  # Politics, exhausted by the "For"
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        assert agenda_phase.current_voter(out) == "p3"  # it is p3's turn, with nothing to vote
+        out = agenda_phase.abstain(out, pax_registry, "p3")
+        out = agenda_phase.cast_vote(out, pax_registry, "p1", "for", [_planet_of(out, "p1")])
+        out = agenda_phase.cast_vote(out, pax_registry, "p2", "for", [_planet_of(out, "p2")])
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+    assert out.agenda is not None and out.agenda.resolved_outcome == "for"
+    # p1 (the top "For" voter) took the speaker token: 1 VP for voting "For" + 1 unanimous.
+    assert out.speaker_id == "p1"
+    assert out.players["p1"].victory_points == 2
+    assert out.players["p2"].victory_points == 1
+    assert out.players["p3"].victory_points == 0
+    assert out.players["p2"].exhausted_strategy_cards == [3]
+
+
+def test_mutiny_for_unanimity_counts_an_abstainer_who_could_vote_trade_goods(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """An Executive Order player with no ready planet votes with trade goods (RULES.md 62.25).
+
+    p3 owns nothing but, as the Executive Order player, had 2 trade-good votes: its abstention is
+    voluntary, so it counts for "all players voted For" and the speaker gains no extra point.
+    """
+    by_player = _three_planets(pax_registry)
+    del by_player["p3"]
+    out = _agenda_state(pax_registry, card="mutiny", owners=_by_planet(by_player))
+    assert out.agenda is not None
+    out.agenda.executive = "p3"  # Executive Order: its player spends trade goods as votes
+    out.players["p3"].trade_goods = 2
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p3")
+        # The shared base-vote model (used by cast_vote) sees the trade-good votes.
+        assert agenda_phase.max_votes(out, pax_registry, "p3") == 2
+        out = agenda_phase.cast_vote(out, pax_registry, "p1", "for", [_planet_of(out, "p1")])
+        out = agenda_phase.cast_vote(out, pax_registry, "p2", "for", [_planet_of(out, "p2")])
+        out = agenda_phase.abstain(out, pax_registry, "p3")
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p3")
+    assert out.players["p1"].victory_points == 1  # 1 for voting "For", no unanimous point
+    assert out.players["p2"].victory_points == 1
+    assert out.players["p3"].victory_points == 0
 
 
 # =========================================================================================

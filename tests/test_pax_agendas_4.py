@@ -1037,7 +1037,8 @@ def test_affirmation_blocks_the_imperial_mecatol_victory_point(
             blocked, pax_registry, "p1", {"objective": None}
         )
     assert blocked.players["p1"].victory_points == 0
-    assert blocked.players["p1"].private.secret_objectives == []
+    # The point is blocked, but the primary still draws the secret objective (absol-faq).
+    assert blocked.players["p1"].private.secret_objectives == ["s1"]
 
 
 def test_homeland_defense_places_an_extra_pds(pax_registry: StaticDataRegistry) -> None:

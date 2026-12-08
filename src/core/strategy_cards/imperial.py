@@ -8,6 +8,10 @@ dobierasz 1 tajny cel. Secondary (1 żeton ze strategy pool): dobierz 1 tajny ce
 Limit: po dobraniu tajnego celu gracz ma najwyżej 3 (ręka + zdobyte); nadmiar → zwraca
 jeden NIEzdobyty tajny cel do talii i tasuje ją. Zwracany może być także świeżo dobrany
 (``"drawn"``) - gracz decyduje, nie widząc go wcześniej, więc to osobna opcja.
+
+PAX Affirmation of Divine Right "Against": the Mecatol Rex victory point is forbidden (hook
+FORBID ``imperial.mecatol_vp``), so the primary draws the secret objective exactly as it does
+without Mecatol Rex; only the point is blocked (absol-faq, R51 §51.11).
 """
 
 from __future__ import annotations
@@ -41,6 +45,11 @@ def _give_back(payload: dict[str, Any]) -> str | None:
     return value
 
 
+def _mecatol_point_blocked(state: GameState, player_id: str) -> bool:
+    """Does a law block the Mecatol Rex victory point (PAX Affirmation of Divine Right)?"""
+    return bool(rules_hooks.forbidden(rules_hooks.POINT_IMPERIAL_MECATOL_VP, state, player_id))
+
+
 def _on_step(
     state: GameState,
     ctx: CardContext,
@@ -53,6 +62,7 @@ def _on_step(
 
     Efekty stosujemy od razu na klonie stanu (kroku nie da się przerwać w połowie: błąd
     odrzuca cały klon). Zachowuje kolejność z karty: najpierw cel publiczny, potem VP/tajny.
+    A blocked Mecatol Rex point still draws the secret objective (``give_back`` then counts).
     """
     if step != "score_and_draw":
         raise ValueError(f"Unknown Imperial step: {step}")
@@ -60,7 +70,9 @@ def _on_step(
     give_back = _give_back(payload)
     if objective is not None and not isinstance(objective, str):
         raise ValueError("'objective' must be an objective id or null.")
-    if controls_mecatol(state, owner_id) and give_back is not None:
+    mec = controls_mecatol(state, owner_id)
+    blocked = mec and _mecatol_point_blocked(state, owner_id)
+    if mec and not blocked and give_back is not None:
         raise ValueError("You control Mecatol Rex - you gain a victory point, nothing to return.")
 
     if objective is not None:
@@ -73,10 +85,7 @@ def _on_step(
         )
         _adopt(state, scored)
         draft["scored"] = objective
-    if controls_mecatol(state, owner_id):
-        blocked = bool(
-            rules_hooks.forbidden(rules_hooks.POINT_IMPERIAL_MECATOL_VP, state, owner_id)
-        )
+    if mec:
         if not blocked:
             objectives.award_points(state, owner_id, 1, source=objectives.SOURCE_IMPERIAL)
             draft["gained"] = "victory_point"
@@ -85,8 +94,9 @@ def _on_step(
                 ctx={"player": owner_id},
             )
         else:
-            # PAX Affirmation of Divine Right "Against": the Imperial point for Mecatol Rex is
-            # blocked; the card grants nothing in its place (R51 §51.11).
+            # PAX Affirmation of Divine Right "Against": the Mecatol Rex point is blocked, but the
+            # primary still draws the secret objective (absol-faq; R51 §51.11).
+            draw_secret(state, owner_id, give_back)
             draft["gained"] = "blocked"
     else:
         draw_secret(state, owner_id, give_back)
@@ -115,18 +125,20 @@ def _options(
     _draft: Draft,
 ) -> dict[str, Any]:
     player = state.players[player_id]
+    mec = step is not None and controls_mecatol(state, player_id)
+    blocked = mec and _mecatol_point_blocked(state, player_id)
     result: dict[str, Any] = {
-        "will_draw": not (step is not None and controls_mecatol(state, player_id)),
+        # The primary draws a secret objective whenever the Mecatol Rex point is not gained -
+        # also when a law blocks that point (PAX Affirmation of Divine Right "Against").
+        "will_draw": not mec or blocked,
         "over_limit": over_limit_after_draw(state, player_id),
         "unscored": list(player.private.secret_objectives),
         "secret_deck": len(state.decks.secret_objective_deck),
         "needs_input": over_limit_after_draw(state, player_id),
     }
     if step is not None:
-        result["mecatol"] = controls_mecatol(state, player_id)
-        result["mecatolVPBlocked"] = result["mecatol"] and bool(
-            rules_hooks.forbidden(rules_hooks.POINT_IMPERIAL_MECATOL_VP, state, player_id)
-        )
+        result["mecatol"] = mec
+        result["mecatolVPBlocked"] = blocked
         result["home_controlled"] = objectives.controls_home_planets(
             state, ctx.registry, player_id
         )

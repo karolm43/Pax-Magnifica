@@ -534,6 +534,10 @@ Official rulings dropped: the official fleet-pool rulings belong to a clause the
 
 - [A] The elected player researches a non-faction technology normally: its prerequisites apply, a technology specialty planet or AI Development Algorithm may skip them, and the player pays no resources.
   src: card agendas/absol_grant; tirules R_technology.md#Notes; ticket T-0122
+- [C] A prerequisite skip that costs resources or trade goods (Inheritance Systems) is not available, and a technology only such a skip could unlock is locked in the form: that skip is its own payment, and this research pays no resources.
+  src: card agendas/absol_grant; tirules R_technology.md#Notes; tirules F_lizix.md#Inheritance Systems; ticket T-0197
+- [C] ⚠️ ASSUMPTION (the card text has no "may"): the elected player may still choose to research nothing, forfeiting only their own free research. Open question for the user (T-0197).
+  src: card agendas/absol_grant; ticket T-0197
 - [C] The other top voter pays 2 trade goods per prerequisite of that technology to gain it, and the offer is skipped when they already own it or cannot pay.
   src: card agendas/absol_grant; ticket T-0122
 
@@ -710,11 +714,7 @@ None.
 Not rulings: where the engine disagrees with a point above (fix tickets to follow).
 
 - Unconventional Measures, Wormhole Reconstruction and Wormhole Research have no PAX registration, so in a PAX game they resolve with no effect (`docs/PAX_COVERAGE.md:382-384`, status `text-only`; the only hooks are the official ones at `src/core/hooks/agendas_directives.py:826-827`, `src/core/hooks/agendas_laws.py:341-344`, `src/core/hooks/agendas_directives.py:1078-1079` and `src/core/hooks/agendas_directives.py:861-879`).
-- Affirmation of Divine Right against the Imperial primary: `src/core/strategy_cards/imperial.py:76-90` blocks the Mecatol Rex victory point and grants nothing, while the Absol FAQ has the player draw a secret objective; the T-0126 decision that nothing is granted in its place is superseded by the FAQ (an official source).
-- Research Grant Reallocation researches without prerequisites: `src/core/hooks/agendas_pax.py:524-551` offers any technology and grants it at `:535`, while the ruling has the elected player research normally, so the T-0122 free-gain reading is superseded.
-- Mutiny's "all players voted For" check counts players who could not vote: `src/core/hooks/agendas_pax_1.py:979` compares the For voters with every player instead of the players who voted or abstained.
 - Minister of Antiquities cannot draw a relic instead of scoring: `src/core/hooks/agendas_pax_2.py:177-182` declares the clause partial.
 - Minister of Policy has no status-phase action-card deal: `src/core/hooks/agendas_pax_2.py:433-438` declares the clause partial.
 - Search Warrant cannot hand a discarded secret objective to a token holder: `src/core/hooks/agendas_pax_3.py:840-845` declares the clause partial.
 - Shared Research explores one frontier token at a time and ignores the frontier-token exception on movement: `src/core/hooks/agendas_pax_3.py:969-974` declares the clause partial.
-- Arms Reduction: the placement is chained to the research, so a voter who declines or has no unit upgrade to research is never offered the ships (`src/core/hooks/agendas_pax_1.py:481-490`, `:503-510`, `:552-557`).

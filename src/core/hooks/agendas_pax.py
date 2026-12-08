@@ -522,17 +522,33 @@ def _non_faction_tree(input_: Input) -> None:
             ],
             label="Research Grant Allocation")
 def grant_reallocation(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
-    """The elected player gains any 1 non-faction technology (free, like "gain" effects)."""
+    """The elected player researches 1 non-faction technology normally, at no resource cost.
+
+    The ordinary research path runs (``research_offer.resolve`` → ``technology.plan_research`` /
+    ``apply_research``): the printed prerequisites apply, a technology specialty planet or AI
+    Development Algorithm may skip them, and no resources are paid (R_technology notes;
+    docs/rules_pax/C_agendas.md, Research Grant Reallocation).
+    """
     registry = _registry()
-    tech_id = research_offer.chosen_tech(_params(ctx))
-    definition = technology.tech_pool(state, registry, pid).get(tech_id or "")
-    if tech_id is None or definition is None:
-        raise ValueError("Choose a non-faction technology to research.")
+    params = _params(ctx)
+    tech_id = research_offer.chosen_tech(params)
+    if tech_id is None:
+        # A research window always carries a "no technology" answer (the form's minimal answer
+        # in ``engine.legal._minimal_params``): declining only forfeits this free research.
+        return
+    definition = technology.tech_pool(state, registry, pid).get(tech_id)
+    if definition is None:
+        raise ValueError(f"Unknown technology: {tech_id}")
     if definition.faction:
         raise ValueError("Only a non-faction technology can be researched.")
-    if tech_id in state.players[pid].technologies:
-        raise ValueError("You already own that technology.")
-    technology.grant_technology(state, pid, tech_id)
+    if _pays_for_a_skip(params):
+        # "Pays no resources": a skip that itself costs resources/trade goods (Inheritance
+        # Systems) is a payment, so it is not available here (the form does not offer it).
+        raise ValueError(
+            "This research pays no resources - a prerequisite skip that costs resources "
+            "cannot be used."
+        )
+    research_offer.resolve(state, registry, pid, {"params": params})
     other = agenda_tally.other_top_voter_for(state, pid)
     if other is not None:
         _fire(
@@ -544,11 +560,50 @@ def grant_reallocation(state: GameState, pid: str, ctx: Mapping[str, Any]) -> No
 
 
 def _grant_tree(state: GameState, registry: StaticDataRegistry, pid: str) -> Input:
-    input_ = research_offer.gain_input(
-        state, registry, pid, label="Gain any 1 non-faction technology"
+    """The research window: the card's research is free (cost 0) but keeps its prerequisites."""
+    input_ = research_offer.research_input(
+        state, registry, pid, 0, label="Research any 1 non-faction technology"
     )
     _non_faction_tree(input_)
+    view = input_.get("research")
+    if isinstance(view, dict):
+        # The card pays no resources, so a skip with its own price (Inheritance Systems) is not
+        # offered: that payment would be a resource cost inside this research. A technology that
+        # only such a skip could make researchable is locked, so the form offers no dead tile.
+        view["paid_skips"] = []
+        for row in view.get("tree") or []:
+            if row.get("status") != "skippable":
+                continue
+            if technology.plan_with_skips(
+                state, registry, pid, str(row["id"]), _free_skip_values(view, row)
+            ) is None:
+                row["status"] = "locked"
     return input_
+
+
+def _free_skip_values(view: Mapping[str, Any], row: Mapping[str, Any]) -> list[str]:
+    """Every FREE prerequisite skip the research window offers (no resources, no trade goods)."""
+    found = [str(planet) for planet in view.get("specialty_options") or {}]
+    if view.get("aida"):
+        found.append(technology.AIDA_SKIP)
+    found += [f"{technology.RELIC_SKIP_PREFIX}{relic}" for relic in view.get("relic_skips") or []]
+    for field in ("infantry_skips", "grant_skips"):
+        found += [str(skip["value"]) for skip in view.get(field) or [] if "value" in skip]
+    found += [str(skip["value"]) for skip in row.get("capturedSkips") or [] if "value" in skip]
+    return found
+
+
+def _pays_for_a_skip(params: Mapping[str, Any]) -> bool:
+    """Does the research answer use a paid prerequisite skip (``paid:``)?"""
+    payload = params.get(research_offer.RESEARCH_KEY)
+    if not isinstance(payload, Mapping):
+        return False
+    skips = payload.get("skips")
+    if not isinstance(skips, list):
+        return False
+    return any(
+        isinstance(skip, str) and skip.startswith(technology.PAID_SKIP_PREFIX) for skip in skips
+    )
 
 
 def _grant_cost(state: GameState, registry: StaticDataRegistry, pid: str, tech_id: str) -> int:

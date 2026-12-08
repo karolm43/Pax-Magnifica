@@ -22,6 +22,7 @@ dają głosów. Zero głosów = wstrzymanie się.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from src.core import (
@@ -41,6 +42,7 @@ from src.core import (
     planet_stats,
     relic_planets,
     rules_hooks,
+    spend_scope,
     strategy_phase,
     timing,
     triggers,
@@ -803,6 +805,75 @@ def totals(agenda: AgendaPhaseState) -> dict[str, int]:
     return result
 
 
+@dataclass(frozen=True)
+class VoteSources:
+    """Every source of one player's ballot, computed once (``vote_sources``).
+
+    ``cast_vote`` validates a ballot against it and ``votes_cast`` turns that ballot into votes;
+    a reader that only asks "does this player have a vote at all" (``counted_voters``) uses the
+    same pair, so there is ONE model of the base vote.
+    """
+
+    planets: dict[str, int]  # usable planet -> votes (own, or a Political Secret giver's)
+    foreign: dict[str, str]  # planet -> the giver whose planet it is (Absol's Political Secret)
+    trade_goods: int  # trade goods the player may spend as votes now
+    commodities: int  # commodities a rule lets join those votes (opt-in, RULES.md 62.25)
+    lone_vote: bool  # Representative Government: exactly 1 vote, no planets
+    planet_count: bool  # Representative Government: votes = exhausted planets (+1 Mecatol)
+
+
+def vote_sources(state: GameState, registry: StaticDataRegistry, player_id: str) -> VoteSources:
+    """The ONE base-vote model: what ``player_id`` could vote with, before a ballot is chosen."""
+    rows = [row for row in voting_planets(state, registry, player_id) if not row["exhausted"]]
+    # ``trade_goods_as_votes`` already counts commodities inside an opt-in payment scope (the
+    # route) or a "could they pay" query; only the remaining opt-in is extra here.
+    opt_in_counted = spend_scope.opted_in(player_id) or spend_scope.is_potential()
+    return VoteSources(
+        planets={row["planet"]: int(row["influence"]) for row in rows},
+        foreign={row["planet"]: str(row["owner"]) for row in rows if row.get("owner")},
+        trade_goods=trade_goods_as_votes(state, player_id),
+        commodities=(
+            0 if opt_in_counted else commodities_as_votes(state, player_id)
+        ),
+        lone_vote=single_vote(state, player_id),
+        planet_count=votes_by_planet_count(state, player_id),
+    )
+
+
+def votes_cast(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    sources: VoteSources,
+    planets: list[str],
+    trade_goods: int = 0,
+    *,
+    use_predictive: bool = False,
+) -> int:
+    """Votes of one ballot over ``sources`` (0 = the ballot casts nothing).
+
+    ``planets`` are names from ``sources.planets`` and ``trade_goods`` no more than
+    ``sources.trade_goods``: ``cast_vote`` validates both before calling this.
+    """
+    votes = sum(sources.planets[planet] for planet in planets) + trade_goods
+    if use_predictive:
+        votes += predictive_votes(state, registry, player_id)
+    if sources.lone_vote:
+        return 1
+    if not sources.planet_count:
+        votes += extra_votes(state, registry, player_id, base_votes=votes)
+    return votes
+
+
+def max_votes(state: GameState, registry: StaticDataRegistry, player_id: str) -> int:
+    """The most votes ``player_id`` could cast now (0 = nothing to vote with)."""
+    sources = vote_sources(state, registry, player_id)
+    return votes_cast(
+        state, registry, player_id, sources, list(sources.planets),
+        sources.trade_goods + sources.commodities,
+    )
+
+
 def _normalise_outcome(agenda: AgendaPhaseState, outcome: str) -> str:
     """Zwraca wynik w postaci kanonicznej albo ``ValueError`` (ręczne wyniki są rozszerzalne)."""
     text = outcome.strip()
@@ -906,8 +977,9 @@ def cast_vote(
     timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
     agenda = _require_agenda(state, AgendaStep.VOTE)
     _require_votable(state, player_id)
-    lone_vote = single_vote(state, player_id)
-    planet_count = votes_by_planet_count(state, player_id)
+    sources = vote_sources(state, registry, player_id)
+    lone_vote = sources.lone_vote
+    planet_count = sources.planet_count
     if lone_vote and (planets or use_predictive):
         raise ValueError(
             "Representative Government: you cannot exhaust planets or cast additional votes - "
@@ -921,20 +993,17 @@ def cast_vote(
         raise ValueError("Predictive Intelligence is not ready (not owned or exhausted).")
     if trade_goods < 0:
         raise ValueError("Trade goods spent as votes cannot be negative.")
-    if trade_goods > trade_goods_as_votes(state, player_id):
+    if trade_goods > sources.trade_goods:
         raise ValueError(
             "Only the Executive Order player can spend trade goods as votes "
-            f"(at most {trade_goods_as_votes(state, player_id)})."
+            f"(at most {sources.trade_goods})."
         )
     if len(set(planets)) != len(planets):
         raise ValueError("The same planet was selected twice.")
-    usable_rows = [
-        row for row in voting_planets(state, registry, player_id) if not row["exhausted"]
-    ]
-    usable = {row["planet"]: int(row["influence"]) for row in usable_rows}
+    usable = sources.planets
     # Absol's Political Secret: the giver's planets on this ballot are exhausted as the giver's
     # (the holder casts their influence as their own votes), at most 3 of them (R51 §51.9).
-    foreign = {row["planet"]: str(row["owner"]) for row in usable_rows if row.get("owner")}
+    foreign = sources.foreign
     for planet in planets:
         if planet not in usable:
             raise ValueError(
@@ -952,13 +1021,10 @@ def cast_vote(
                 "Absol's Political Secret: exhaust at most "
                 f"{cap} planets of each other player ({giver})."
             )
-    votes = sum(usable[p] for p in planets) + trade_goods
-    if use_predictive:
-        votes += predictive_votes(state, registry, player_id)
-    if lone_vote:
-        votes = 1
-    elif not planet_count:
-        votes += extra_votes(state, registry, player_id, base_votes=votes)
+    votes = votes_cast(
+        state, registry, player_id, sources, planets, trade_goods,
+        use_predictive=use_predictive,
+    )
     if votes <= 0:
         raise ValueError("Casting zero votes is the same as abstaining - abstain instead.")
     chosen = _normalise_outcome(agenda, outcome)
@@ -1142,6 +1208,25 @@ def voters_for(state: GameState, outcome: str) -> list[str]:
         pid for pid in agenda.vote_order
         if (vote := agenda.votes.get(pid)) is not None and vote.outcome == outcome
     ]
+
+
+def counted_voters(state: GameState, registry: StaticDataRegistry) -> list[str]:
+    """Players counted for an "all players voted X" clause (absol-faq Mutiny).
+
+    Only the players who cast votes or abstained are counted: a player who could not vote
+    (``agenda.blocked``) or had no vote available (``max_votes`` = 0) is not
+    (docs/rules_pax/C_agendas.md, Mutiny). An abstainer whose vote the state still shows - a ready
+    planet, or trade goods the Executive Order grants as votes - counts, so their abstention still
+    breaks a unanimous clause. A source spent by the abstention itself (Absol's Political Secret)
+    leaves nothing to vote with, so the holder is treated as unable (C_agendas, Agendas (general),
+    "an effect that lets a player vote while they are unable counts only if they use it").
+    """
+    agenda = state.agenda
+    if agenda is None:
+        return []
+    counted = set(agenda.votes)
+    counted.update(pid for pid in agenda.abstained if max_votes(state, registry, pid) > 0)
+    return [pid for pid in agenda.vote_order if pid in counted]
 
 
 def decide_tie(

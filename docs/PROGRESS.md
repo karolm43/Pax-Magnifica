@@ -1159,3 +1159,16 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   Support for the Throne control tokens on that player's notes (whose token, how many) with the usual note chip.
   Nothing renders in an official game. No map marker: the engine ties a placed relic to no system (decision).
 - QA: vitest player 49 passed; eslint clean; anti-vacuity recorded.
+
+## 2026-12-08, night block 8: PAX agenda ruling fixes (T-0197)
+
+- Imperial: when a law (Affirmation of Divine Right "Against") blocks the Mecatol Rex point, the primary still draws
+  a secret objective (Absol FAQ).
+- Research Grant Allocation is a normal research at no cost: prerequisites and skips apply, paid skips are not
+  offered, faction technologies excluded. Declining it stays possible (assumption, question for the user).
+- Mutiny counts only players who voted or could have voted; one shared base-vote model (ote_sources,
+  otes_cast, max_votes) now serves cast_vote and Mutiny.
+- Arms Reduction "Against": the research is a real "may" offering only legal unit upgrades; the ship placement
+  follows even without research ([U]).
+- QA: agenda/strategy/Absol flows 328 passed (one failure belongs to the in-flight relic ticket); ruff, mypy clean;
+  independent review, 5 findings fixed; anti-vacuity recorded.
