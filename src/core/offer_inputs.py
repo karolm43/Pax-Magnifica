@@ -306,6 +306,44 @@ def number(
     return _scoped(item, None, when)
 
 
+def hit_number(
+    key: str,
+    label: str,
+    maximum: int,
+    *,
+    unit: str,
+    part: str,
+    count: int,
+    damaged: int,
+    total: int,
+    weight: int = 1,
+    priority: int = 0,
+    minimum: int = 0,
+) -> Input:
+    """A ``number`` input of an "assign exactly N hits" form (T-0227).
+
+    ``unit`` = the unit bank the field belongs to - one ``battle.plan_losses`` call per bank
+    (a planet+type for Sh'val, a type for Impulse Core); ``part`` = which part of the loss
+    assignment it counts (``sustain`` / ``destroy`` / ``destroy_damaged``); ``count`` and
+    ``damaged`` describe that bank, ``weight`` (Sustain Damage) how many hits one sustain use
+    cancels, ``priority`` orders banks for the bot (a rule that says "these units first").
+    The bot reads ``hits`` to build ONE legal distribution of ``total`` hits: the fields
+    cannot be filled independently (a unit that used Sustain Damage can no longer be
+    destroyed as undamaged), so the coupling travels with the form.
+    """
+    item = number(key, label, minimum, maximum)
+    item["hits"] = {
+        "total": int(total),
+        "unit": str(unit),
+        "part": part,
+        "count": int(count),
+        "damaged": int(damaged),
+        "weight": int(weight),
+        "priority": int(priority),
+    }
+    return item
+
+
 def route_meta(source: str, destination: str, base_type: str = "infantry") -> dict[str, Any]:
     """Wejście liczbowe = przeniesienie ``base_type`` z planety ``source`` na ``destination``."""
     return {"from": source, "to": destination, "unit": base_type}

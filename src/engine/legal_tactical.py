@@ -376,6 +376,21 @@ def param_variants(
         if variant not in variants:
             variants.append(variant)
 
+    # "Assign exactly N hits" number forms: ONE legal distribution over their unit banks
+    # (T-0227). The fields are not independent - a unit that used Sustain Damage cannot then
+    # be destroyed as undamaged - so neither the all-minimum answer nor a single field at its
+    # maximum can cover the total in general.
+    allocation = _hit_allocation(inputs)
+    if allocation:
+        add(allocation)
+    # Capped multi-selects (Tactical Bombardment): the first options may all belong to one
+    # owner whose share of the hits is already used up (T-0227).
+    for spec in inputs:
+        if spec.get("kind") != "multi" or spec.get("key") not in base:
+            continue
+        for answer in _capped_selections(spec):
+            add({str(spec["key"]): answer})
+
     choices = [
         s for s in inputs
         if s.get("kind") == "choice" and s.get("options") and s.get("key") in base
@@ -493,6 +508,135 @@ def _spread(values: list[Any], limit: int) -> list[Any]:
     last = len(values) - 1
     indices = sorted({round(i * last / (limit - 1)) for i in range(limit)})
     return [values[i] for i in indices]
+
+
+def _hit_allocation(inputs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """One legal "assign exactly N hits" answer from the form's ``hits`` metadata (T-0227).
+
+    Number fields of such a form are ONE decision, not independent maxima: a unit that used
+    Sustain Damage can no longer be destroyed as undamaged, and one sustain use cancels
+    ``weight`` hits. Each field names its unit bank (``offer_inputs.hit_number``), so walk the
+    banks and pick, per bank, one ``(sustain, destroy, destroy_damaged)`` split whose weighted
+    total adds up to the exact hit total. Banks with a higher ``priority`` are served first
+    (Impulse Core: non-fighter ships while they can take the hits). ``None`` = not a loss form
+    or no exact answer is possible.
+    """
+    specs = [spec for spec in inputs if isinstance(spec.get("hits"), dict)]
+    if not specs:
+        return None
+    total = int(specs[0]["hits"].get("total") or 0)
+    if total <= 0:
+        return None
+    banks: dict[str, dict[str, Any]] = {}
+    for spec in specs:
+        info = spec["hits"]
+        bank = banks.setdefault(
+            str(info.get("unit") or spec.get("key")),
+            {
+                "count": int(info.get("count") or 0),
+                "damaged": int(info.get("damaged") or 0),
+                "weight": int(info.get("weight") or 1),
+                "priority": int(info.get("priority") or 0),
+                "fields": {},
+            },
+        )
+        bank["fields"][str(info.get("part"))] = (
+            str(spec["key"]), int(spec.get("max") or 0),
+        )
+    ordered = sorted(banks.values(), key=lambda bank: -int(bank["priority"]))
+    choices = [_hit_bank_options(bank) for bank in ordered]
+    suffix = [0] * (len(choices) + 1)
+    for index in range(len(choices) - 1, -1, -1):
+        suffix[index] = suffix[index + 1] + choices[index][0][0]
+    answer: dict[str, Any] = {}
+
+    def walk(index: int, left: int) -> bool:
+        if left < 0 or left > suffix[index]:
+            return False
+        if index == len(ordered):
+            return left == 0
+        fields = ordered[index]["fields"]
+        for hits, sustain, destroy, destroyed_damaged in choices[index]:
+            if hits > left:
+                continue
+            for part, value in (
+                ("sustain", sustain),
+                ("destroy", destroy),
+                ("destroy_damaged", destroyed_damaged),
+            ):
+                field = fields.get(part)
+                if field is not None:
+                    answer[field[0]] = value
+            if walk(index + 1, left - hits):
+                return True
+        return False
+
+    return answer if walk(0, total) else None
+
+
+def _hit_bank_options(bank: dict[str, Any]) -> list[tuple[int, int, int, int]]:
+    """``(hits, sustain, destroy, destroy_damaged)`` splits of one unit bank, best first.
+
+    The coupling is ``battle.plan_losses``': at most ``count - damaged - sustain`` undamaged
+    units may be destroyed, and a destroyed-damaged unit may come from the already damaged ones
+    plus the ones just sustained. One sustain use cancels ``weight`` hits. Sustain-heavy splits
+    come first (fewer units lost for the same number of hits).
+    """
+    fields = bank["fields"]
+    max_sustain = int((fields.get("sustain") or ("", 0))[1])
+    max_destroy = int((fields.get("destroy") or ("", 0))[1])
+    max_damaged = int((fields.get("destroy_damaged") or ("", 0))[1])
+    count = int(bank["count"])
+    damaged = int(bank["damaged"])
+    weight = max(1, int(bank["weight"]))
+    options: set[tuple[int, int, int, int]] = set()
+    for sustain in range(max_sustain + 1):
+        room = max(0, count - damaged - sustain)
+        for destroy in range(min(max_destroy, room) + 1):
+            for destroyed_damaged in range(min(max_damaged, damaged + sustain) + 1):
+                options.add((
+                    sustain * weight + destroy + destroyed_damaged,
+                    sustain, destroy, destroyed_damaged,
+                ))
+    return sorted(options, key=lambda row: (-row[0], -row[1], row[2] + row[3]))
+
+
+def _capped_selections(spec: dict[str, Any]) -> list[list[Any]]:
+    """Legal pick sets of a ``multi`` whose options carry a per-group cap (T-0227).
+
+    ``capGroups`` maps an option value to its group (Tactical Bombardment: its owner),
+    ``capLimits`` the group's maximum. The first ``min`` options may all belong to one group
+    whose cap is smaller, so a plain "first N" answer is rejected (the owners' shares of the
+    hits are fixed).
+    """
+    groups = spec.get("capGroups") or {}
+    if not groups:
+        return []
+    options = [option["value"] for option in spec.get("options") or []]
+    limits = {str(key): int(value) for key, value in (spec.get("capLimits") or {}).items()}
+    minimum = int(spec.get("min", 0) or 0)
+    maximum = int(spec.get("max", len(options)) or 0)
+
+    def take(order: Sequence[Any]) -> list[Any]:
+        picked: list[Any] = []
+        used: dict[str, int] = {}
+        for value in order:
+            if len(picked) >= maximum:
+                break
+            group = str(groups.get(value, ""))
+            if group and used.get(group, 0) >= limits.get(group, 0):
+                continue
+            picked.append(value)
+            if group:
+                used[group] = used.get(group, 0) + 1
+        return picked
+
+    answers: list[list[Any]] = []
+    for order in (options, list(reversed(options))):
+        picked = take(order)
+        if len(picked) >= minimum and picked not in answers:
+            answers.append(picked)
+    return answers
 
 
 def _merged_params(

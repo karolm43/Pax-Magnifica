@@ -704,11 +704,19 @@ def _ic_victim_units(
 def _ic_hits_inputs(
     state: GameState, registry: StaticDataRegistry, decider: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
+    """The victim's loss assignment for the stored Impulse Core hits.
+
+    Every number field carries its ``hits`` bookkeeping (``offer_inputs.hit_number``): the exact
+    total the answer must cover and the unit bank it belongs to, so the bot can build one legal
+    distribution (T-0227). Non-fighter banks come first for the bot: the effect requires these
+    hits on non-fighters while they can take them.
+    """
     effect = _ic_hits_effect(state, decider)
     if effect is None or decider not in state.players:
         return []
     units = _ic_victim_units(state, registry, decider, str(effect.data.get("position")))
     hits = min(int(effect.data.get("hits") or 0), sum(u.count for u in units.values()))
+    cancels = battle.sustain_cancels(state, decider)
     non_fighter = any(bt != "fighter" for bt in units)
     inputs: list[dict[str, Any]] = []
     for base_type, unit in sorted(units.items()):
@@ -716,18 +724,25 @@ def _ic_hits_inputs(
             u.count for bt, u in units.items() if bt != "fighter"
         ):
             continue  # "must assign these hits to non-fighter ships, if able"
+        priority = 0 if base_type == "fighter" else 1
         if unit.sustainable > 0:
-            inputs.append(oi.number(
-                f"sustain:{base_type}", f"SUSTAIN DAMAGE on {unit.name}", 0, unit.sustainable
+            inputs.append(oi.hit_number(
+                f"sustain:{base_type}", f"SUSTAIN DAMAGE on {unit.name}", unit.sustainable,
+                unit=base_type, part="sustain", count=unit.count, damaged=unit.damaged,
+                total=hits, weight=cancels, priority=priority,
             ))
         undamaged = unit.count - unit.damaged
         if undamaged > 0:
-            inputs.append(oi.number(
-                f"destroy:{base_type}", f"Destroy {unit.name}", 0, undamaged
+            inputs.append(oi.hit_number(
+                f"destroy:{base_type}", f"Destroy {unit.name}", undamaged,
+                unit=base_type, part="destroy", count=unit.count, damaged=unit.damaged,
+                total=hits, priority=priority,
             ))
         if unit.damaged > 0:
-            inputs.append(oi.number(
-                f"destroy_damaged:{base_type}", f"Destroy damaged {unit.name}", 0, unit.damaged
+            inputs.append(oi.hit_number(
+                f"destroy_damaged:{base_type}", f"Destroy damaged {unit.name}", unit.damaged,
+                unit=base_type, part="destroy_damaged", count=unit.count,
+                damaged=unit.damaged, total=hits, priority=priority,
             ))
     return inputs
 

@@ -427,7 +427,12 @@ def tactical_assign_inputs(
     state: GameState, registry: StaticDataRegistry, decider: str,
     ctx: Mapping[str, Any],
 ) -> list[Any]:
-    """Form of the card's player: exactly the planets that will become exhausted."""
+    """Form of the card's player: exactly the planets that will become exhausted.
+
+    Each option carries its owner in the form's per-owner cap (``capGroups`` /
+    ``capLimits``): one hit reaches a player's planets only up to the hits rolled against them,
+    so the bot cannot just take the first ``count`` planets (T-0227).
+    """
     owner = str(ctx.get("player") or "")
     effect = _tactical_effect(state, owner)
     if effect is None:
@@ -443,14 +448,22 @@ def tactical_assign_inputs(
         for planet in planets_of
     ]
     count = sum(capacity.values())
-    return [oi.multi(
+    spec = oi.multi(
         "planets",
         f"Tactical Bombardment: assign {count} hit(s) to planets",
         [oi.option(p, labels.get(p, p)) for p in planets],
         count,
         count,
         "These planets become exhausted (the assignment is final).",
-    )]
+    )
+    spec["capGroups"] = {
+        planet: str(pid)
+        for pid, planets_of in ready.items()
+        if capacity.get(str(pid), 0) > 0
+        for planet in planets_of
+    }
+    spec["capLimits"] = capacity
+    return [spec]
 
 
 @on_event(

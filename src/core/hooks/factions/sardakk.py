@@ -890,7 +890,12 @@ def pax_hits_inputs(
     state: GameState, registry: StaticDataRegistry, decider: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     """The defender's loss assignment for the produced hits, over every planet of theirs in the
-    system (a hit may go to any of those ground forces - Sustain Damage included)."""
+    system (a hit may go to any of those ground forces - Sustain Damage included).
+
+    Every number field carries its ``hits`` bookkeeping (``offer_inputs.hit_number``): the
+    exact total the answer must cover and the unit bank it belongs to, so the bot can build one
+    legal distribution instead of only an all-minimum or single-field-maximum guess (T-0227).
+    """
     effect = _pax_hits_effect(state, decider)
     if effect is None:
         return []
@@ -899,24 +904,38 @@ def pax_hits_inputs(
     by_planet = _pax_ground_units(state, registry, decider, position)
     if not by_planet:
         return []  # no mandatory offer with an empty option list
+    cancels = battle.sustain_cancels(state, decider)
+    required = min(
+        int(effect.data.get("hits") or 0),
+        sum(
+            battle.absorbable_hits(list(units.values()), cancels)
+            for units in by_planet.values()
+        ),
+    )
     for planet, units in sorted(by_planet.items()):
         label = card_labels.describe_planet(state, registry, planet)
         for base_type, unit in sorted(units.items()):
+            bank = f"{planet}:{base_type}"
             if unit.sustainable > 0:
-                inputs.append(oi.number(
+                inputs.append(oi.hit_number(
                     f"sustain:{planet}:{base_type}",
-                    f"SUSTAIN DAMAGE on {unit.name} ({label})", 0, unit.sustainable,
+                    f"SUSTAIN DAMAGE on {unit.name} ({label})", unit.sustainable,
+                    unit=bank, part="sustain", count=unit.count, damaged=unit.damaged,
+                    total=required, weight=cancels,
                 ))
             undamaged = unit.count - unit.damaged
             if undamaged > 0:
-                inputs.append(oi.number(
+                inputs.append(oi.hit_number(
                     f"destroy:{planet}:{base_type}", f"Destroy {unit.name} ({label})",
-                    0, undamaged,
+                    undamaged, unit=bank, part="destroy", count=unit.count,
+                    damaged=unit.damaged, total=required,
                 ))
             if unit.damaged > 0:
-                inputs.append(oi.number(
+                inputs.append(oi.hit_number(
                     f"destroy_damaged:{planet}:{base_type}",
-                    f"Destroy damaged {unit.name} ({label})", 0, unit.damaged,
+                    f"Destroy damaged {unit.name} ({label})", unit.damaged,
+                    unit=bank, part="destroy_damaged", count=unit.count,
+                    damaged=unit.damaged, total=required,
                 ))
     return inputs
 

@@ -1336,3 +1336,10 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   stay out of PAX (checked: never admitted by `pax.json`).
 - QA: production/tech/flow/ruling tests 242 passed; ruff, mypy clean; anti-vacuity recorded. Follow-up: the
   production window keeps listing adjacent destinations after the allowance is used (the engine refuses them).
+## 2026-12-08, morning block 25: bots answer the exact-hits forms (T-0227)
+
+- All-bot games no longer stall on Sh'val, Harbinger, PAX Impulse Core and Tactical Bombardment hit assignment.
+  The forms carry their constraint as metadata (`offer_inputs.hit_number`: total, unit bank, sustain weight;
+  `capGroups`/`capLimits` for a per-owner cap), and the bot's `param_variants` builds one legal answer from
+  it. No rules change; human windows unchanged.
+- QA: legal windows + flows 109 passed; ruff, `mypy src tests` clean; anti-vacuity recorded.

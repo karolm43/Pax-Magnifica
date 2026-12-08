@@ -755,3 +755,179 @@ def test_wormhole_research_windows_have_legal_bot_answers() -> None:
         assert not against.systems["101"].space_units.get("p1")  # the For voter lost a ship
         assert agenda_phase.continue_agenda(against, pax, "p2").phase is Phase.AGENDA
 
+
+# --- T-0227: "assign exactly N hits" offers get an accepted bot answer ------------------------
+
+
+def _first_accepted_offer(
+    state: GameState, ctx: act.EngineContext, pid: str
+) -> tuple[act.OfferAccept, GameState]:
+    """The bot's own offer answers, applied in order like the runner: first accepted one wins."""
+    accepts = [
+        action
+        for action in legal_actions(observe(state, ctx, pid), ctx)
+        if isinstance(action, act.OfferAccept)
+    ]
+    assert accepts, f"{pid} has no offer answer"
+    for action in accepts:
+        try:
+            return action, act.apply_action(state, ctx, action)
+        except ValueError:
+            continue
+    raise AssertionError(
+        f"none of the bot's answers was accepted: {[a.params for a in accepts]}"
+    )
+
+
+def test_shval_hits_are_spread_over_the_defenders_planets(pax_registry: StaticDataRegistry) -> None:
+    """Sh'val (PAX) needs exactly 3 hits over two planets; a single field at its maximum is not
+    enough (2 + 1), so the all-minimum or one-field-max answers used to stall an all-bot game."""
+    from src.core import board_graph, rules_hooks
+    from src.core.game_state import SystemState, TacticalStep
+    from src.core.hooks.factions import sardakk
+    from tests.pax_kit import bound_registry
+
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        active_system="102",
+        tactical_step=TacticalStep.MOVEMENT,
+        tactical_moved=True,
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(player_id="p1", color="red", faction="sardakk"),
+            "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+        },
+        systems={
+            "102": SystemState(
+                position="102", system_id="27",  # Starpoint/New Albion
+                space_units={"p1": {"cruiser": 3}},  # 3 ships returned = 3 hits
+                planet_units={
+                    "newalbion": {"p2": {"infantry": 2}},
+                    "starpoint": {"p2": {"infantry": 1}},
+                },
+                planet_owners={"newalbion": "p2", "starpoint": "p2"},
+            ),
+        },
+    )
+    previous = board_graph._PROVIDER
+    board_graph.bind_grid_provider(None)
+    try:
+        with bound_registry(pax_registry):
+            rules_hooks.ensure_loaded()
+            sardakk.tekklar_conditioning_pax(state, pax_registry, "p1", {"defender": "p2"})
+            assert [offer.player_id for offer in state.pending_offers] == ["p2"]
+            ctx = act.EngineContext(registry=pax_registry, grid=HexGrid())
+
+            action, after = _first_accepted_offer(state, ctx, "p2")
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+    assert action.params == {"destroy:newalbion:infantry": 2, "destroy:starpoint:infantry": 1}
+    assert not after.pending_offers
+    units = after.systems["102"].planet_units
+    assert units["newalbion"].get("p2", {}).get("infantry", 0) == 0
+    assert units["starpoint"].get("p2", {}).get("infantry", 0) == 0
+
+
+def test_impulse_core_hits_reach_every_non_fighter_ship(pax_registry: StaticDataRegistry) -> None:
+    """Impulse Core (PAX) produces 2 hits into a cruiser + destroyer; each field's maximum is 1,
+    so only the pair of them covers the hits and the old generator had no accepted answer."""
+    from src.core import active_effects, board_graph, faction_components, rules_hooks
+    from src.core.game_events import Duration
+    from src.core.game_state import SystemState
+    from src.core.hooks.factions import yin
+    from tests.pax_kit import bound_registry
+
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", faction="yin", technologies=["ic"],
+            ),
+            "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+        },
+        systems={
+            "102": SystemState(
+                position="102", system_id="27",
+                space_units={"p2": {"cruiser": 1, "destroyer": 1}},
+            ),
+        },
+    )
+    previous = board_graph._PROVIDER
+    board_graph.bind_grid_provider(None)
+    try:
+        with bound_registry(pax_registry):
+            rules_hooks.ensure_loaded()
+            active_effects.add_effect(
+                state, yin._IC_HITS, Duration.TURN, owner="p1",
+                data={"position": "102", "victim": "p2", "actor": "p1", "hits": 2,
+                      "infantry": 0, "planet": "", "home": ""},
+            )
+            faction_components.ability_used(state, "p1", yin._IC_HITS_ABILITY, "p2")
+            assert [offer.player_id for offer in state.pending_offers] == ["p2"]
+            ctx = act.EngineContext(registry=pax_registry, grid=HexGrid())
+
+            action, after = _first_accepted_offer(state, ctx, "p2")
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+    assert action.params == {"destroy:cruiser": 1, "destroy:destroyer": 1}
+    assert not after.pending_offers
+    assert not after.systems["102"].space_units.get("p2")
+    assert not active_effects.has_effect(after, "p2", yin._IC_HITS)
+
+
+def test_tactical_bombardment_respects_the_per_owner_cap(pax_registry: StaticDataRegistry) -> None:
+    """Tactical Bombardment assigns 2 hits but each owner takes only 1: the first two planets
+    both belong to the same player, so the "first N options" answer was always refused."""
+    from src.core import active_effects, board_graph, rules_hooks, triggers
+    from src.core.game_events import Duration, GameEvent, Moment
+    from src.core.game_state import SystemState
+    from tests.pax_kit import bound_registry
+
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2", "p3"],
+        players={
+            "p1": PlayerState(player_id="p1", color="red", faction="sol"),
+            "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+            "p3": PlayerState(player_id="p3", color="green", faction="hacan"),
+        },
+        systems={
+            "102": SystemState(
+                position="102", system_id="76",  # Rigel I/II/III
+                planet_owners={"rigeliii": "p2", "rigelii": "p2", "rigeli": "p3"},
+            ),
+        },
+    )
+    previous = board_graph._PROVIDER
+    board_graph.bind_grid_provider(None)
+    try:
+        with bound_registry(pax_registry):
+            rules_hooks.ensure_loaded()
+            active_effects.add_effect(
+                state, "action_cards:tactical_pick", Duration.TURN, owner="p1",
+                data={"position": "102", "capacity": {"p2": 1, "p3": 1}},
+            )
+            triggers.fire(
+                state, GameEvent.ACTION_CARD_PLAYED, Moment.AFTER, subject="p1",
+                ctx={"player": "p1", "card": "tactical_assign", "target": "p1"},
+            )
+            assert [offer.player_id for offer in state.pending_offers] == ["p1"]
+            ctx = act.EngineContext(registry=pax_registry, grid=HexGrid())
+
+            action, after = _first_accepted_offer(state, ctx, "p1")
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+    assert action.params == {"planets": ["rigeliii", "rigeli"]}
+    assert not after.pending_offers
+    assert after.players["p2"].exhausted_planets == ["rigeliii"]
+    assert after.players["p3"].exhausted_planets == ["rigeli"]
+    assert not active_effects.has_effect(after, "p1", "action_cards:tactical_pick")
+
+
