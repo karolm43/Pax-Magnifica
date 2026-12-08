@@ -1,35 +1,103 @@
-/* Plain PAX holdings: placed relics and Support for the Throne tokens, beside the rack. */
+/* PAX holdings (T-0217): placed relics and Support for the Throne tokens, under the rack.
+   Same label type, chip column width (170 px, as ObjectivesRack) and 4-6 px rhythm as the
+   rest of the "Cards in play" / "Holdings" pieces; one hairline sets the block apart.
+   Static by design - nothing here moves or glows (docs/ANIMATIONS.md tone rule). */
 .wrap {
   display: flex;
   flex-direction: column;
   gap: 6px;
   width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgb(var(--ds-hair-rgb) / 0.14);
 }
 
-.group {
+.head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
-.label {
-  display: block;
+.head .seal {
+  --pax-mark-size: 16px;
+  margin: 0;
+  box-shadow: none;
+}
+
+.title {
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--ds-ink);
+  color: rgb(var(--ds-sig-relic) / 0.9);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ds-ink-lo);
 }
 
 .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 10px;
+  min-width: 0;
 }
 
-.text {
+/* The chip takes the rack's half column (ObjectivesRack flow: two equal tracks, 4 px gap), so
+   it lines up under the relics and notes above it; the detail fills the other half. */
+.chip {
+  flex: 0 0 calc(50% - 5px);
+  min-width: min(180px, 100%);
+}
+
+.chip > * {
+  width: 100%;
+}
+
+.detail {
   font-size: 12px;
-  line-height: 1.4;
-  color: var(--ds-ink);
+  line-height: 1.35;
+  font-style: italic;
+  color: var(--ds-ink-lo);
+}
+
+.holders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.holder {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.count {
+  font-family: var(--ds-font-data);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-ink-hi);
 }

@@ -125,7 +125,9 @@ describe("PlayerTab - PAX tokens and placed relics", () => {
 
     const pax = screen.getByRole("group", { name: "PAX holdings" });
     expect(within(pax).getByRole("button", { name: /Support for the Throne/ })).toBeTruthy();
-    expect(within(pax).getByText("The Federation of Sol: 2 control tokens")).toBeTruthy();
+    expect(
+      within(pax).getByRole("listitem", { name: "The Federation of Sol: 2 control tokens" }),
+    ).toBeTruthy();
     expect(within(pax).getByRole("button", { name: /Luxarch Treatise/ })).toBeTruthy();
     expect(within(pax).getByText("placed next to the board")).toBeTruthy();
   });

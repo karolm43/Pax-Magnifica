@@ -1081,6 +1081,24 @@
   color: var(--ds-ink-hi);
 }
 
+/* T-0217: rows that changed nothing on the table - vetoed, discarded, or a PAX Emergency
+   Session (an extra agenda, no outcome) - read as one quieter row type: muted name, italic
+   note. The Emergency Session row adds the small PAX seal in front of its name. */
+.historyRow[data-quiet] b {
+  color: var(--ds-ink);
+}
+
+.historyRow[data-quiet] > span:not(.riderResult) {
+  font-style: italic;
+  color: var(--ds-ink-lo);
+}
+
+.historyRow .historySeal {
+  --pax-mark-size: 14px;
+  margin: 0;
+  box-shadow: none;
+}
+
 .riderResult {
   flex-basis: 100%;
   font-size: 12px;

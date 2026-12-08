@@ -3,6 +3,7 @@ import { getAgenda } from "@/entities/lookup/agendas";
 import { prettifyId } from "@/domains/game-shell/components/GameEventPanel/eventFormatting";
 import { Named } from "@/domains/game-shell/components/ActivityPanel/Named";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
+import { PaxSeal } from "@/shared/ui/PaxCardMark";
 import type { AgendaPhaseData } from "@/entities/data/types";
 import { outcomeLabel } from "./outcomeLabel";
 import type { LookOf } from "./usePlayers";
@@ -50,8 +51,19 @@ export function AgendaHistory({
         <div className={styles.history}>
           <h4>Resolved this phase</h4>
           {agenda.history.map((h, i) => (
-            <div key={`${h.agenda}-${i}`} className={styles.historyRow}>
-              <b>{getAgenda(h.agenda)?.name ?? prettifyId(h.agenda)}</b>
+            <div
+              key={`${h.agenda}-${i}`}
+              className={styles.historyRow}
+              data-quiet={
+                h.emergency || h.vetoed || h.voided || h.discarded ? "" : undefined
+              }
+            >
+              <b>
+                {h.emergency ? (
+                  <PaxSeal label="PAX component" className={styles.historySeal} />
+                ) : null}
+                {getAgenda(h.agenda)?.name ?? prettifyId(h.agenda)}
+              </b>
               {h.emergency ? (
                 <span>Grants one extra agenda this phase.</span>
               ) : (

@@ -134,6 +134,51 @@
   color: var(--ds-ink-lo);
 }
 
+/* T-0217: Military Support row - player tag, the note's own ticket chip and the words read as one
+   line; the chip keeps its natural width instead of the rack's column width. */
+.noteRow {
+  align-items: center;
+}
+
+.noteLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.noteChip {
+  display: inline-flex;
+  max-width: 200px;
+  min-width: 0;
+}
+
+/* T-0217: Imperial - the Mecatol Rex point blocked by a law. A calm notice in the law tone:
+   a thin left rule and a faint tint, the hint's own type size; nothing moves or glows. */
+.lawNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 10px;
+  border-left: 2px solid rgb(var(--ds-sig-law) / 0.7);
+  border-radius: 0 6px 6px 0;
+  background: rgb(var(--ds-sig-law) / 0.08);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ds-ink);
+}
+
+.lawNotice b {
+  color: var(--ds-ink-hi);
+}
+
+.lawNoticeIcon {
+  flex: none;
+  margin-top: 2px;
+  color: rgb(var(--ds-sig-law));
+}
+
 .stepper {
   display: inline-flex;
   align-items: center;

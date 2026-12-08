@@ -44,6 +44,9 @@ describe("Imperial primary - blocked Mecatol Rex point (PAX)", () => {
     expect(screen.queryByText(/gain 1 victory point/)).toBeNull();
     expect(screen.getByText(/a law in play blocks/)).toBeTruthy();
     expect(screen.getByText(/draw 1 secret objective/)).toBeTruthy();
+    // T-0217: the blocked point is its own calm notice, not part of the hint sentence.
+    const notice = screen.getByRole("note", { name: "Mecatol Rex point blocked" });
+    expect(notice.textContent).toMatch(/a law in play blocks/);
   });
 
   it("keeps the official text when Mecatol Rex is controlled and no law blocks it", () => {

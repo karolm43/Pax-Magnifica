@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { IconAlertTriangle, IconArrowLeft, IconCheck } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowLeft, IconCheck, IconGavel } from "@tabler/icons-react";
 import { Button } from "@/ds";
 import { publicObjectives } from "@/entities/data/publicObjectives";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
@@ -108,28 +108,41 @@ export function ImperialPrimary({ prompt, shell, busy, submit }: PrimaryViewProp
         </ConfirmButton>
       }
     >
-      <Hint>
-        You may immediately score <b>1 public objective</b> whose requirements you meet. Then{" "}
-        {mecatol && !vpBlocked ? (
-          <>
-            you control Mecatol Rex, so you <b>gain 1 victory point</b>.
-          </>
-        ) : mecatol ? (
-          <>
-            you control Mecatol Rex, but a law in play blocks the <b>Mecatol Rex victory point</b>.
-            {drawsSecret ? (
-              <>
-                {" "}
-                Instead, you <b>draw 1 secret objective</b>.
-              </>
-            ) : null}
-          </>
-        ) : (
-          <>
-            you do not control Mecatol Rex, so you <b>draw 1 secret objective</b>.
-          </>
-        )}
-      </Hint>
+      {vpBlocked ? (
+        <>
+          <Hint>
+            You may immediately score <b>1 public objective</b> whose requirements you meet.
+          </Hint>
+          {/* T-0217: a calm notice in the law tone, not an alarm - the prompt carries no law
+              name, so the wording stays generic. The draw keeps the normal line's emphasis. */}
+          <p className={styles.lawNotice} role="note" aria-label="Mecatol Rex point blocked">
+            <IconGavel size={16} aria-hidden="true" className={styles.lawNoticeIcon} />
+            <span>
+              You control Mecatol Rex, but a law in play blocks the{" "}
+              <b>Mecatol Rex victory point</b>.
+              {drawsSecret ? (
+                <>
+                  {" "}
+                  Instead, you <b>draw 1 secret objective</b>.
+                </>
+              ) : null}
+            </span>
+          </p>
+        </>
+      ) : (
+        <Hint>
+          You may immediately score <b>1 public objective</b> whose requirements you meet. Then{" "}
+          {mecatol ? (
+            <>
+              you control Mecatol Rex, so you <b>gain 1 victory point</b>.
+            </>
+          ) : (
+            <>
+              you do not control Mecatol Rex, so you <b>draw 1 secret objective</b>.
+            </>
+          )}
+        </Hint>
+      )}
       {overLimit ? (
         <ReturnPicker
           unscored={strList(o.unscored)}

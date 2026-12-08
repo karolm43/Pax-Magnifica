@@ -1,7 +1,7 @@
 ---
 id: T-0217
 title: Look of the new PAX rows - placed relics and throne tokens, Emergency Session, blocked Mecatol point, Military Support
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-08
@@ -59,3 +59,47 @@ npx vitest --run src/domains/player src/domains/agenda src/domains/strategy
 ## Out of scope
 
 - Any `src/**` backend file; the production window (T-0215 in flight); `domains/offers/**`; map and KeyMoments.
+
+## Progress
+
+- Done: PaxHoldings restyle (seal head, chip column, holder list with PlayerTag + count), AgendaHistory
+  quiet rows (`data-quiet`, PAX seal on Emergency Session), Imperial law notice (`role="note"`),
+  Military Support row (ticket chip + footer-size button); tests extended + `PaxHoldings.look.test.tsx`.
+- Done: QA green, stills taken, temporary harness removed, `## Result` written.
+
+## Result
+
+Changed files (all `frontend/src/`):
+
+- `domains/player/components/PlayerCardShared/PaxHoldings.tsx` + `.module.css`: a hairline-topped block headed
+  by the PAX seal (`PaxSeal`, "PAX component") and a gold "PAX holdings" title. Sub-labels in the panel's muted
+  label type; chips sit in the rack's half column so they line up under the relics/notes above; the relic note
+  is a muted italic detail. Token holders are a list (`Token holders`), each item a `PlayerTag` (faction icon,
+  player colour) plus a tabular `×N`; the item's aria-label keeps "<name>: N control token(s)".
+- `domains/agenda/AgendaHistory.tsx`, `AgendaOverlay.module.css`: vetoed, discarded and Emergency Session rows
+  share one quieter row type (`data-quiet`: name in normal ink, italic muted note); Emergency Session adds a
+  14 px PAX seal before its name.
+- `domains/strategy/cards/Imperial.tsx`, `StrategyPrompt.module.css`: blocked point = the score hint plus a calm
+  `role="note"` notice ("Mecatol Rex point blocked") in the law tone (gavel icon, thin left rule, faint tint);
+  generic wording (the prompt has no law name); "draw 1 secret objective" bold like the normal line.
+- `domains/strategy/cards/MilitarySupport.tsx`: the note shows as the `PromissoryNote` ticket chip (fallback
+  bold name if data is missing); the button uses the footer's default size; the dangling "here" was dropped.
+- Tests: new `PaxHoldings.look.test.tsx`; `TablePanels.paxTokens.test.tsx` now queries the holder listitem by
+  name (markup moved); one extra role assertion each in `AgendaHistory.emergency`, `Imperial.blocked`,
+  `MilitarySupport.prompt` tests.
+
+Tone (docs/ANIMATIONS.md:22-35): no motion added at all; one muted tone per notice (law purple, relic gold);
+no glow (seal shadow removed at these sizes), no pulse.
+
+Stills (`frontend/test-results/T-0217/`, rendered by a temporary Vite harness on :5391 with the proxy aimed at a
+dead port, harness deleted, server stopped): `01-player-panel-pax-holdings.png` (Cards in play beside Planets and
+Hand), `02-agenda-history-emergency.png` (with a resolved, vetoed and discarded row),
+`03-imperial-blocked-mecatol.png`, `04-military-support-row.png` (in the Imperial secondary window).
+
+QA: `npx tsc --noEmit -p tsconfig.app.json` exit 0; `npx eslint src/domains/player src/domains/agenda
+src/domains/strategy` exit 0; `npx vitest --run src/domains/player src/domains/agenda src/domains/strategy`
+23 files / 133 tests passed. Skipped: `npm run build` (no imports/assets/Vite config moved), backend QA (no
+backend change).
+
+For the orchestrator: in the narrow sidebar ("Holdings" block) and in the panel the token holders wrap under the
+note chip when the row is too narrow - intended. `PlayerCardSidebar` placement was not captured in a still.

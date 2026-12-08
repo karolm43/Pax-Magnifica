@@ -27,6 +27,8 @@ describe("AgendaHistory - PAX Emergency Session", () => {
 
     expect(record().getByText("Emergency Session")).toBeTruthy();
     expect(record().getByText("Grants one extra agenda this phase.")).toBeTruthy();
+    // T-0217: the quieter row type carries the PAX seal in front of the name.
+    expect(record().getByRole("img", { name: "PAX component" })).toBeTruthy();
   });
 
   it("keeps a resolved agenda row showing its outcome", () => {

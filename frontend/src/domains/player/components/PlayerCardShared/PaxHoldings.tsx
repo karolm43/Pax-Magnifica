@@ -2,12 +2,18 @@ import type { PlayerData } from "@/entities/data/types";
 import { getTableName } from "@/entities/game/playerUtils";
 import { PromissoryNote } from "@/domains/player/components/PromissoryNote";
 import { Relic } from "@/domains/player/components/Relic";
+import { PaxSeal } from "@/shared/ui/PaxCardMark";
+import { PlayerTag } from "@/shared/ui/PlayerTag";
 import styles from "./PaxHoldings.module.css";
 
 /*
  * PAX holdings the ordinary rack cannot place: a relic lying next to the board (Luxarch Treatise)
  * and Support for the Throne control tokens. Both are public, both belong to the player whose
  * panel this is; render nothing in an official game.
+ *
+ * Look (T-0217): one hairline-topped block under the rack, headed by the PAX seal (the only PAX
+ * marker). Each kind is a row: the same chip the rack uses on the left, a quiet detail on the
+ * right - for tokens, every holder as a `PlayerTag` with a tabular "x N" count.
  */
 
 function tokenHolders(tokens: string[]): { id: string; count: number }[] {
@@ -37,13 +43,19 @@ export function PaxHoldings({
 
   return (
     <div className={styles.wrap} role="group" aria-label="PAX holdings">
+      <div className={styles.head}>
+        <PaxSeal label="PAX component" className={styles.seal} />
+        <span className={styles.title}>PAX holdings</span>
+      </div>
       {placed.length > 0 && (
         <div className={styles.group} role="group" aria-label="Placed relics">
           <span className={styles.label}>Placed relics</span>
           {placed.map((relicId, index) => (
             <div key={`${relicId}-${index}`} className={styles.row}>
-              <Relic relicId={relicId} />
-              <span className={styles.text}>placed next to the board</span>
+              <span className={styles.chip}>
+                <Relic relicId={relicId} />
+              </span>
+              <span className={styles.detail}>placed next to the board</span>
             </div>
           ))}
         </div>
@@ -57,12 +69,31 @@ export function PaxHoldings({
           <span className={styles.label}>Control tokens</span>
           {tokens.map(([noteId, holders]) => (
             <div key={noteId} className={styles.row}>
-              <PromissoryNote promissoryNoteId={noteId} />
-              <span className={styles.text}>
-                {tokenHolders(holders)
-                  .map(({ id, count }) => `${nameOf(id)}: ${count} control token${count === 1 ? "" : "s"}`)
-                  .join(" · ")}
+              <span className={styles.chip}>
+                <PromissoryNote promissoryNoteId={noteId} />
               </span>
+              <ul className={styles.holders} aria-label="Token holders">
+                {tokenHolders(holders).map(({ id, count }) => {
+                  const seat = byId.get(id);
+                  const name = nameOf(id);
+                  return (
+                    <li
+                      key={id}
+                      className={styles.holder}
+                      aria-label={`${name}: ${count} control token${count === 1 ? "" : "s"}`}
+                    >
+                      <PlayerTag
+                        playerId={id}
+                        size={14}
+                        known={{ name, faction: seat?.faction, color: seat?.color }}
+                      />
+                      <span className={styles.count} aria-hidden="true">
+                        ×{count}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           ))}
         </div>

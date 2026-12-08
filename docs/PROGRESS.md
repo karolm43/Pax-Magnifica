@@ -1197,3 +1197,12 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   copies as x3 (same path as action-card copies). The decks built for a game are unchanged; official games send
   no decks.
 - QA: variants + content set + web-data green; vitest cards/entities green; anti-vacuity recorded.
+
+## 2026-12-08, night block 12: PAX rows get the game's finish (T-0217)
+
+- Player panel: a "PAX holdings" block under the cards in play, with the PAX seal, placed relics as relic chips and
+  Support for the Throne tokens as the note chip plus each holder's tag and count.
+- Agenda history: vetoed, discarded and Emergency Session rows share one quieter style; Emergency Session carries the
+  PAX seal. Imperial: the blocked Mecatol point is a calm notice with a gavel, the secret-objective draw emphasised.
+  Military Support row: note chip and a footer-sized button. No animation.
+- QA: tsc, eslint clean; vitest player/agenda/strategy 133 passed; stills in rontend/test-results/T-0217/.

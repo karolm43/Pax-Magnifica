@@ -4,7 +4,7 @@
  * the collapsed hand dock. The row must not appear when the note is not playable, and the
  * primary windows must stay untouched.
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PromissoryPlayability } from "@/api/useFactionComponents";
 import type { StrategyPrompt } from "../strategyPrompt";
@@ -94,6 +94,9 @@ describe("Military Support in the strategy window (PAX)", () => {
 
     const button = screen.getByRole("button", { name: "Play Military Support" });
     expect(screen.getByText(/can play/)).toBeTruthy();
+    // T-0217: the note shows as its ticket chip (button named after the note), not bare text.
+    const row = screen.getByRole("group", { name: "Military Support can be played" });
+    expect(within(row).getByRole("button", { name: /^Military Support/ })).toBeTruthy();
 
     fireEvent.click(button);
 

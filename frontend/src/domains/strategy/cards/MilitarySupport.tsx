@@ -9,6 +9,7 @@ import { ActionCardPlayModal } from "@/domains/game-shell/components/TurnControl
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { useFactionColors } from "@/hooks/useFactionColors";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
+import { PromissoryNote } from "@/domains/player/components/PromissoryNote";
 import styles from "../StrategyPrompt.module.css";
 
 /*
@@ -56,16 +57,28 @@ function MilitarySupportRow({ playerId }: { playerId: string }) {
     (note) => note.template === MILITARY_SUPPORT && note.playable,
   );
   if (!row) return null;
-  const name = getPromissoryNoteData(row.note_id, colors)?.displayName ?? row.note_id;
+  const noteData = getPromissoryNoteData(row.note_id, colors);
+  const name = noteData?.displayName ?? row.note_id;
+  // T-0217: the note is the same ticket chip as in the hand and the player panel; the button has
+  // the footer's size so the row's action reads like the window's own actions.
   return (
-    <div className={styles.row} role="group" aria-label={`${name} can be played`}>
+    <div
+      className={`${styles.row} ${styles.noteRow}`}
+      role="group"
+      aria-label={`${name} can be played`}
+    >
       <span className={styles.rowLabel}>
-        <PlayerTag playerId={playerId} size={14} /> can play <b>{name}</b> here
+        <span className={styles.noteLine}>
+          <PlayerTag playerId={playerId} size={14} />
+          <span>can play</span>
+          <span className={styles.noteChip}>
+            {noteData ? <PromissoryNote promissoryNoteId={row.note_id} /> : <b>{name}</b>}
+          </span>
+        </span>
         <small>Place the infantry on a planet you control - pick the planet on the map.</small>
       </span>
       <Button
-        size="xs"
-        leftSection={<IconCards size={14} aria-hidden="true" />}
+        leftSection={<IconCards size={16} aria-hidden="true" />}
         onClick={() => setPlaying({ playerId, noteId: row.note_id, name })}
       >
         Play {name}
