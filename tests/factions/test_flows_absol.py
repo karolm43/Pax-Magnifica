@@ -1347,3 +1347,40 @@ def test_wormhole_research_through_the_api(pax_registry: StaticDataRegistry) -> 
     finally:
         flow.close()
 
+
+# =============================================================================
+# T-0221: Research Grant Reallocation - the elected player may use Inheritance Systems
+# =============================================================================
+
+
+def test_research_grant_uses_inheritance_systems_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The elected L1Z1X player skips prerequisites, paying the card's own price (T-0221)."""
+    flow = Flow(pax_registry, "l1z1x", other="arborec", pax=True)
+    try:
+        _give_technology(flow, "is")
+        flow.player(lambda p: p.__setitem__("trade_goods", 2))
+        speaker = _to_pax_agenda(flow, ["grant_reallocation", "mutiny"])
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _close_vote(flow, speaker, {flow.other: flow.me})  # the rival votes for me, I abstain
+        offer = flow.offer("Research Grant Allocation", flow.me)
+        research = offer["inputs"][0]["research"]
+        # The card stays in the form: the skip is the player's own, separately paid.
+        assert [skip["card"] for skip in research["paid_skips"]] == ["is"]
+        target = next(
+            row for row in research["tree"]
+            if row["status"] == "skippable" and row["prerequisites"] and not row["faction"]
+        )
+        before = flow.state()["players"][flow.me]
+        flow.accept("Research Grant Allocation", {
+            "research": {"tech": target["id"], "skips": ["paid:is||2"]},
+        }, pid=flow.me)
+        after = flow.state()["players"][flow.me]
+        assert target["id"] in after["technologies"]
+        assert "is" in after["exhausted_technologies"]  # the card is exhausted
+        assert after["trade_goods"] == before["trade_goods"] - 2  # the skip's own 2 resources
+        assert after["exhausted_planets"] == before["exhausted_planets"]  # research is free
+    finally:
+        flow.close()
+

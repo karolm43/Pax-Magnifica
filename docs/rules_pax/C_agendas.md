@@ -534,10 +534,10 @@ Official rulings dropped: the C_agendas.md#Representative Government heading hol
 
 Official rulings dropped: the official fleet-pool rulings belong to a clause the PAX card does not have.
 
-- [A] The elected player researches a non-faction technology normally: its prerequisites apply, a technology specialty planet or AI Development Algorithm may skip them, and the player pays no resources.
+- [A] The elected player researches a non-faction technology normally: its prerequisites apply, a technology specialty planet or AI Development Algorithm may skip them, and the research itself costs no resources.
   src: card agendas/absol_grant; tirules R_technology.md#Notes; ticket T-0122
-- [C] A prerequisite skip that costs resources or trade goods (Inheritance Systems) is not available, and a technology only such a skip could unlock is locked in the form: that skip is its own payment, and this research pays no resources.
-  src: card agendas/absol_grant; tirules R_technology.md#Notes; tirules F_lizix.md#Inheritance Systems; ticket T-0197
+- [U] A prerequisite skip with its own price (Inheritance Systems) may be used: the research costs nothing, and the skip's own price is paid separately (exhaust the card + 2 resources); a technology no affordable skip can reach stays locked.
+  src: card agendas/absol_grant; tirules F_lizix.md#Inheritance Systems; user 2026-12-08; ticket T-0221
 - [C] ⚠️ ASSUMPTION (the card text has no "may"): the elected player may still choose to research nothing, forfeiting only their own free research. Open question for the user (T-0197).
   src: card agendas/absol_grant; ticket T-0197
 - [C] The other top voter pays 2 trade goods per prerequisite of that technology to gain it, and the offer is skipped when they already own it or cannot pay.

@@ -29,6 +29,7 @@ from src.core.game_state import AgendaPhaseState, GameState, Phase, PlayerState,
 from src.core.registry import StaticDataRegistry
 from src.core.unit_ops import UnitCause
 from tests.pax_kit import PaxCardCase, PaxRun, run_pax_case
+from tests.test_pax_ruling_coverage import pax_ruling
 
 LAW = "revolution"
 
@@ -950,20 +951,37 @@ def test_research_grant_may_decline_the_free_research(
     assert out.players["p1"].trade_goods == 0
 
 
-def test_research_grant_cannot_pay_for_a_prerequisite_skip(
+@pax_ruling("C_agendas/research-grant-reallocation/2")
+def test_research_grant_uses_a_paid_prerequisite_skip(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """The card's research pays no resources: the paid Inheritance Systems skip is not available.
+    """Inheritance Systems may skip the prerequisites; its own price is paid (user 2026-12-08).
 
-    Source: docs/rules_pax/C_agendas.md, Research Grant Reallocation ("the player pays no
-    resources"); a paid skip (``paid:is|...``) is itself a payment (R_technology notes).
+    Source: docs/rules_pax/C_agendas.md, Research Grant Reallocation; the price is paid
+    separately from the research (docs/rules_tirules/F_lizix.md, Inheritance Systems).
     """
-    import pytest
-
     out = _setup_grant(GameState(), pax_registry)
     out.players["p1"].technologies = ["is"]  # Inheritance Systems
     out.players["p1"].trade_goods = 5
     with BoundRegistry(pax_registry):
+        free = [value for value, _label in technology.skip_choices(out, pax_registry, "p1")]
+        # A technology the free skips cannot reach: only Inheritance Systems could unlock it.
+        target = None
+        for tech in technology.tech_pool(out, pax_registry, "p1").values():
+            if tech.faction is not None or tech.id in out.players["p1"].technologies:
+                continue
+            if technology.plan_with_skips(out, pax_registry, "p1", tech.id, free) is not None:
+                continue
+            try:
+                plan = technology.plan_research(
+                    out, pax_registry, "p1", tech.id, ["paid:is||2"]
+                )
+            except ValueError:
+                continue
+            if plan.paid_ignore is not None:
+                target = tech.id
+                break
+        assert target is not None, "the scenario has a paid-only technology"
         out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
         for pid, outcome, planets in _elect_p1_votes(out):
             out = agenda_phase.cast_vote(out, pax_registry, pid, outcome, planets)
@@ -972,20 +990,42 @@ def test_research_grant_cannot_pay_for_a_prerequisite_skip(
         hook = rules_hooks.hook_by_seq(offer.hook_seq)
         assert hook is not None and hook.inputs is not None
         view = hook.inputs(out, pax_registry, "p1", offer.ctx)[0]["research"]
-        assert view["paid_skips"] == []  # nothing in the form could charge
+        # The card stays in the form: the skip is the player's own payment.
+        assert [skip["card"] for skip in view["paid_skips"]] == ["is"]
+        row = next(row for row in view["tree"] if row["id"] == target)
+        assert row["status"] == "skippable"
+        exhausted_before = set(out.players["p1"].exhausted_planets)
+        out = triggers.accept_offer(
+            out, "p1", offer.id, {"research": {"tech": target, "skips": ["paid:is||2"]}}
+        )
+    assert target in out.players["p1"].technologies
+    assert "is" in out.players["p1"].exhausted_technologies  # the card is exhausted
+    assert out.players["p1"].trade_goods == 3  # the skip's own 2 resources
+    # The research itself paid nothing: only the vote's planets are exhausted.
+    assert set(out.players["p1"].exhausted_planets) == exhausted_before
+
+
+@pax_ruling("C_agendas/research-grant-reallocation/2")
+def test_research_grant_locks_a_paid_skip_it_cannot_afford(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Without the 2 resources the paid skip unlocks nothing: the technology stays locked."""
+    import pytest
+
+    out = _setup_grant(GameState(), pax_registry)
+    out.players["p1"].technologies = ["is"]
+    out.players["p1"].trade_goods = 2  # just enough to identify a paid-only technology
+    with BoundRegistry(pax_registry):
         free = [value for value, _label in technology.skip_choices(out, pax_registry, "p1")]
-        # A technology only the paid skip could unlock is locked in the tree, not "skippable".
         target = None
         for tech in technology.tech_pool(out, pax_registry, "p1").values():
             if tech.faction is not None or tech.id in out.players["p1"].technologies:
                 continue
-            if technology.plan_with_skips(
-                out, pax_registry, "p1", tech.id, free
-            ) is not None:
+            if technology.plan_with_skips(out, pax_registry, "p1", tech.id, free) is not None:
                 continue
             try:
                 plan = technology.plan_research(
-                    out, pax_registry, "p1", tech.id, [f"paid:is||{2}"]
+                    out, pax_registry, "p1", tech.id, ["paid:is||2"]
                 )
             except ValueError:
                 continue
@@ -993,15 +1033,30 @@ def test_research_grant_cannot_pay_for_a_prerequisite_skip(
                 target = tech.id
                 break
         assert target is not None, "the scenario has a paid-only technology"
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        for pid, outcome, planets in _elect_p1_votes(out):
+            out = agenda_phase.cast_vote(out, pax_registry, pid, outcome, planets)
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+        offer = next(o for o in out.pending_offers if o.player_id == "p1")
+        # Nothing left to pay with: no trade goods and every planet of p1 exhausted.
+        out.players["p1"].trade_goods = 0
+        out.players["p1"].exhausted_planets = sorted(
+            planet
+            for system in out.systems.values()
+            for planet, owner in system.planet_owners.items()
+            if owner == "p1"
+        )
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        assert hook is not None and hook.inputs is not None
+        view = hook.inputs(out, pax_registry, "p1", offer.ctx)[0]["research"]
         row = next(row for row in view["tree"] if row["id"] == target)
         assert row["status"] == "locked"
-        with pytest.raises(ValueError, match="pays no resources"):
+        with pytest.raises(ValueError, match="Not enough trade goods"):
             triggers.accept_offer(
-                out, "p1", offer.id,
-                {"research": {"tech": target, "skips": ["paid:is||2"]}},
+                out, "p1", offer.id, {"research": {"tech": target, "skips": ["paid:is||2"]}}
             )
-    assert out.players["p1"].technologies == ["is"]  # nothing researched
-    assert out.players["p1"].trade_goods == 5  # nothing paid
+    assert target not in out.players["p1"].technologies
+    assert out.players["p1"].trade_goods == 0
     assert "is" not in out.players["p1"].exhausted_technologies
 
 

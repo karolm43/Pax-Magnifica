@@ -885,8 +885,9 @@
     "reason": "no test yet"
   },
   "C_agendas/research-grant-reallocation/2": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "unit: the elected player may pay Inheritance Systems' own price (user 2026-12-08); without the resources the technology stays locked",
+    "test": "tests.test_pax_agendas_0::test_research_grant_uses_a_paid_prerequisite_skip"
   },
   "C_agendas/research-grant-reallocation/3": {
     "status": "todo",

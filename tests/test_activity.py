@@ -2175,7 +2175,7 @@ def test_pax_recon_placed_token_names_its_system_and_owner(
             open_window=False,
         )
         offer = next(o for o in state.pending_offers if o.player_id == "p2")
-        inputs = rules_hooks.hook_by_seq(offer.hook_seq).inputs(  # type: ignore[union-attr]
+        inputs = rules_hooks.hook_by_seq(offer.hook_seq).inputs(  # type: ignore[union-attr, misc]
             state, pax_registry, "p2", offer.ctx
         )
         state = triggers.accept_offer(

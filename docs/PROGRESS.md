@@ -1318,3 +1318,10 @@ One commit for four tickets that share files (activity, literal guard, coverage 
 - QA: ticket suites + legal windows + ruling guards 345 passed; ruff, mypy clean; two independent reviews, fixes
   in one round; anti-vacuity recorded. Follow-ups: the map's WormholeBlockedLayer still shows the ban lifted,
   `movement_paths.py:226` asks the blocked point without a context.
+
+## 2026-12-08, morning block 23: Research Grant Reallocation with Inheritance Systems (T-0221)
+
+- User decision 2026-12-08: the player elected by the PAX Research Grant Reallocation may skip prerequisites with
+  Inheritance Systems, paying its own price (exhaust + 2 resources); the research itself stays free. A technology
+  no affordable skip reaches stays locked. `[U]` point in C_agendas, R51 §51.7 rewritten.
+- QA: agenda/flow/activity/guard tests 178 passed; ruff, mypy clean; anti-vacuity recorded.
