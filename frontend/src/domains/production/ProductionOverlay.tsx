@@ -30,6 +30,7 @@ import { useCanActAs } from "@/domains/network/useNetworkMe";
 import { Unit } from "@/shared/ui/Unit";
 import { TechSkipIcon, type TechType } from "@/shared/ui/TechSkipIcon";
 import { getTechData } from "@/entities/lookup/tech";
+import { getPlanetData } from "@/entities/lookup/planets";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { usePlayerLook } from "@/domains/invasion/invasionUi";
 import { PlanetCard } from "@/domains/player/components/PlanetCard";
@@ -60,6 +61,9 @@ import {
   type ProductionProducer,
   type ProductionUnit,
 } from "./useProduction";
+import { IntegratedEconomySection } from "./IntegratedEconomy";
+import { TradeConvoysPrompt } from "./TradeConvoysPrompt";
+import { adjacentItems, trimMarks, type AdjacentMark } from "./integratedEconomyMath";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./ProductionOverlay.module.css";
 
@@ -86,16 +90,19 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
   const [manual, setManual] = useState<Payment | null>(null);
   // Amalgamation (RULES.md 62.17): sztuki produkowane za przechwycone jednostki zamiast zasobów.
   const [picks, setPicks] = useState<CapturedPick>({});
+  // PAX Integrated Economy: which cart lines go to an adjacent system (and where).
+  const [adjacentMarks, setAdjacentMarks] = useState<AdjacentMark[]>([]);
 
   const player = view.faction ? look(view.faction) : null;
-  const tile = gameData?.tiles?.[view.position];
-  const systemName = tile
-    ? (getTileById(tile.systemId)?.name ?? view.position)
-    : view.position;
+  const systemNameOf = (position: string) => {
+    const t = gameData?.tiles?.[position];
+    return t ? (getTileById(t.systemId)?.name ?? position) : position;
+  };
+  const systemName = systemNameOf(view.position);
   const nameOf = (id: string) =>
     id === SPACE
       ? "Space"
-      : (view.planets.find((p) => p.planet === id)?.name ?? id);
+      : (view.planets.find((p) => p.planet === id)?.name ?? getPlanetData(id)?.name ?? id);
 
   const activeZone =
     zone && view.groundZones.includes(zone) ? zone : (view.groundZones[0] ?? null);
@@ -121,6 +128,8 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
   const lendable = view.commodities ?? 0;
   const tradeGoods = view.tradeGoods + commanderTg + (useCommodities ? lendable : 0);
   const amalgam = trimPicks(picks, cart);
+  // PAX Integrated Economy: marks kept only for units still in the order and within the allowance.
+  const adjacent = trimMarks(adjacentMarks, cart, view.integratedEconomy?.allowance ?? 0);
   const rawCost = cartCost(view.units, paidCart(cart, amalgam));
   // Units produced without spending resources (Navarch Feng): their cost leaves the total.
   const freeDiscounts = (view.freeTypes ?? [])
@@ -222,6 +231,8 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
         amalgam,
         commanderTg > 0,
         sarweenOn,
+        // PAX Integrated Economy: the produced units that go to adjacent systems.
+        adjacentItems(adjacent),
       );
       setCart([]);
       setPicks({});
@@ -229,6 +240,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
       setManual(null);
       setUseAida(false);
       setUseCommodities(false);
+      setAdjacentMarks([]);
     });
 
   const sorted = [...view.planets].sort(
@@ -436,6 +448,8 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
 
       {/* Technologie działające w produkcji (Sarween Tools, AI Development Algorithm...). */}
       <ActiveTechs context="production" faction={view.faction} className={styles.techRow} />
+      {/* Trade Convoys (PAX): the note is playable before the first unit of this production. */}
+      <TradeConvoysPrompt playerId={view.playerId} disabled={busy} />
       {discounts.length > 0 && (
         <div className={styles.discountRow} role="status" aria-label="Cost discounts">
           {discounts.map((d) => (
@@ -567,6 +581,17 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
               </div>
             </>
           )}
+
+          {/* PAX Integrated Economy: production in the home system may send units next door. */}
+          <IntegratedEconomySection
+            view={view}
+            cart={cart}
+            marks={adjacent}
+            onChange={setAdjacentMarks}
+            systemName={systemNameOf}
+            planetName={nameOf}
+            disabled={busy}
+          />
         </section>
 
         {/* --- Jednostki --- */}
@@ -763,6 +788,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
             onClick={() => {
               setCart([]);
               setPicks({});
+              setAdjacentMarks([]);
               setManual(null);
             }}
           >

@@ -960,3 +960,98 @@
   background: rgb(var(--att-rgb) / 0.45);
   border-color: rgb(var(--att-rgb));
 }
+
+/* --- PAX Integrated Economy: units sent to an adjacent system (plain UI, look comes later) --- */
+.ie {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+.ieLead {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--ds-ink-lo);
+}
+.ieRows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ieLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ieSend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  color: inherit;
+  border: 1px dashed rgb(var(--att-rgb) / 0.7);
+  border-radius: 999px;
+  background: rgb(var(--att-rgb) / 0.12);
+  cursor: pointer;
+}
+.ieSend:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ieChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  font-size: 13px;
+  color: var(--ds-ink-hi);
+  border: 1px solid rgb(var(--att-rgb) / 0.7);
+  border-radius: 999px;
+  background: rgb(var(--att-rgb) / 0.22);
+}
+.ieChip small {
+  font-size: 11px;
+  color: var(--ds-ink-lo);
+}
+.ieChip button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: inherit;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+.ieChip button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* --- A promissory note playable in this window (Trade Convoys) --- */
+.noteRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  padding: 4px 8px;
+  border: 1px solid rgba(214, 178, 94, 0.4);
+  border-radius: 10px;
+  background: rgba(120, 53, 15, 0.28);
+}
+.noteLabel {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+}
+.noteLabel small {
+  width: 100%;
+  font-size: 11px;
+  color: var(--ds-ink-lo);
+}

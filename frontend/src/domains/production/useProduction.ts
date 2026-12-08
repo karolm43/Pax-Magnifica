@@ -51,6 +51,23 @@ export type ProductionPlanet = {
   inActiveSystem: boolean;
 };
 
+/** A system a produced unit may be placed in (PAX Integrated Economy), next to the producing one. */
+export type ProductionDestination = {
+  position: string;
+  /** Planets the player controls in that system - where a produced ground force may land. */
+  planets: string[];
+};
+
+/**
+ * PAX Integrated Economy (R67 §67.8): how many of the units produced in the home system may be
+ * placed in adjacent systems, and where. Backend: `production.integrated_economy_allowance` /
+ * `integrated_economy_destinations`; `allowance` is 0 outside the home system and in an official game.
+ */
+export type ProductionIntegratedEconomy = {
+  allowance: number;
+  destinations: ProductionDestination[];
+};
+
 export type ProductionProducer = {
   /** "space" albo id planety, na której stoi producent (dok). */
   zone: string;
@@ -124,6 +141,8 @@ export type ProductionBody = {
   commodities?: number;
   /** Wartość 1 TG w płatności (Mirror Computing: 2); brak = 1. */
   tradeGoodValue?: number;
+  /** PAX Integrated Economy: units produced here may go to adjacent systems (0 / empty otherwise). */
+  integratedEconomy?: ProductionIntegratedEconomy;
   units: ProductionUnit[];
 };
 

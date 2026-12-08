@@ -1226,3 +1226,12 @@ One commit for four tickets that share files (activity, literal guard, coverage 
 - QA: non-engine suite 9013 passed / 112 skipped; ruff clean; mypy one pre-existing test typing error
   (	ests/test_activity.py:1482, fix queued). Independent reviews for T-0199/T-0204/T-0206 with all findings fixed;
   anti-vacuity in every ticket.
+
+## 2026-12-08, night block 14: PAX production window - Integrated Economy and Trade Convoys (T-0215)
+
+- Producing in the home system with Integrated Economy, the production window shows how many units may go to
+  adjacent systems; the player marks a produced unit, picks the destination system on the map (and the planet for a
+  ground force) and the order is sent with the production. A Trade Convoys holder gets a row in the production
+  window that opens the usual note form. Plain UI; the look comes later. Follow-up ticket T-0216 (Hyperlane consent
+  context) written.
+- QA: tsc clean; vitest production 30 passed; anti-vacuity recorded.
