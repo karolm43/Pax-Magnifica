@@ -329,7 +329,13 @@ export function planVolley({
   for (const side of ["left", "right"] as const) {
     const own = units.filter((u) => u.side === side);
     const enemies = units.filter((u) => u.side !== side && (!afb || isFighter(u)));
-    const mine = bolts.filter((b) => b.from === side);
+    // A roll entry of a type no unit of this side has is not a ship's roll: relic dice such as
+    // The Crown of Thalnos join the owner's rolls, but no hull on the field fires them. They stay
+    // on the dice table and in the roll table (labelled by the entry's own name) - no bolt, so no
+    // random ship ever shoots for them.
+    const mine = bolts.filter(
+      (b) => b.from === side && own.some((u) => u.baseType === b.baseType),
+    );
     if (own.length === 0 || enemies.length === 0 || mine.length === 0) continue;
     // Fighters go in first, wing by wing; the big guns speak last.
     const weight = (b: Bolt) => {
@@ -342,8 +348,7 @@ export function planVolley({
     const wave = Math.min(WAVE_MS, WAVES_MS / Math.max(1, wings.size - 1));
     queue.forEach((bolt, i) => {
       const type = own.filter((u) => u.baseType === bolt.baseType);
-      const pool = type.length > 0 ? type : own;
-      const shooter = pool[bolt.shot % pool.length];
+      const shooter = type[bolt.shot % type.length];
       // A wing stays on one part of the enemy line: the nearest ships to a chosen spot.
       const spot = seeded(shooter.squad?.key ?? `${shooter.key}:${bolt.shot}`, seed % 9973);
       const ranked = [...enemies].sort((a, b) => a.home.y - b.home.y);
@@ -351,7 +356,7 @@ export function planVolley({
       const spread = Math.floor(roll(i * 2 + (side === "left" ? 0 : 1)) * 3) - 1;
       const target = ranked[clamp(middle + spread, 0, ranked.length - 1)];
       const { squad } = shooter;
-      const again = Math.floor(bolt.shot / pool.length);
+      const again = Math.floor(bolt.shot / type.length);
       const at =
         squad && !afb
           ? delays[0] + [...wings].sort((a, b) => a - b).indexOf(squad.no) * wave + (squad.index + again) * WINGMAN_MS

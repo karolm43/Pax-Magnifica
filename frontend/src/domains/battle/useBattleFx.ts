@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type {
   BattleLogEntry,
   BattleRoll,
+  BattleSide,
   BattleView,
 } from "@/api/useBoardEditor";
 import type { ShipEntity } from "./battleAssign";
@@ -237,14 +238,24 @@ function boltsFor(
   startMs: number,
   /** Odpowiedź obrońcy po atakującym — tylko, gdy obie strony strzelają w jednej salwie. */
   replyMs: number,
+  /**
+   * Types of the units that side has on the field, or null for a phase whose lances do not leave a
+   * hull (BOMBARDMENT). A roll entry of no such type is not a ship's roll - The Crown of Thalnos
+   * joins the owner's dice with `baseType` "crownDice", and a bolt from it would otherwise be fired
+   * by an arbitrary ship. Its dice stay in `rolls` (the dice table and the roll label), but it
+   * makes no bolt.
+   */
+  unitTypes: ReadonlySet<string> | null,
 ): Bolt[] {
-  const dice = rollsOf.flatMap((roll) =>
-    roll.dice.map((value, shot) => ({
-      baseType: roll.baseType,
-      shot,
-      hit: value + roll.modifier >= roll.hitsOn,
-    })),
-  );
+  const dice = rollsOf
+    .filter((roll) => !unitTypes || unitTypes.has(roll.baseType))
+    .flatMap((roll) =>
+      roll.dice.map((value, shot) => ({
+        baseType: roll.baseType,
+        shot,
+        hit: value + roll.modifier >= roll.hitsOn,
+      })),
+    );
   // Trafienia najpierw, żeby przy limicie pocisków zawsze były widoczne.
   const ordered = [
     ...dice.filter((d) => d.hit),
@@ -304,10 +315,20 @@ export function useVolley(view: BattleView | undefined): Volley[] {
     const diceMs = diceLandMs(countDice(left), countDice(right));
     const startMs = volleyStartMs(countDice(left), countDice(right));
     busyUntil.current = Math.max(busyUntil.current, now + wait + startMs + ROUND_TAIL_MS);
+    // The ships a side has when it rolls: relic dice (The Crown of Thalnos) are not a ship's roll.
+    // A BOMBARDMENT is different on purpose: its lances fall from orbit (and Proxima draws one
+    // strike per die), so every die there keeps its bolt whatever the entry's type.
+    const types = (side: BattleSide | null) =>
+      new Set((side?.units ?? []).map((unit) => unit.baseType));
+    const [leftTypes, rightTypes] =
+      phase === "BOMBARDMENT" ? [null, null] : [types(view.attacker), types(view.defender)];
     if (wait > 0) {
-      window.setTimeout(() => play(id, phase, left, right, diceMs, startMs, proxima), wait);
+      window.setTimeout(
+        () => play(id, phase, left, right, diceMs, startMs, proxima, leftTypes, rightTypes),
+        wait,
+      );
     } else {
-      play(id, phase, left, right, diceMs, startMs, proxima);
+      play(id, phase, left, right, diceMs, startMs, proxima, leftTypes, rightTypes);
     }
   };
 
@@ -319,6 +340,8 @@ export function useVolley(view: BattleView | undefined): Volley[] {
     diceMs: number,
     startMs: number,
     proxima: ProximaRoll | null,
+    leftTypes: ReadonlySet<string> | null,
+    rightTypes: ReadonlySet<string> | null,
   ) => {
     const both = left.length > 0 && right.length > 0;
     setVolleys((list) => [
@@ -330,8 +353,8 @@ export function useVolley(view: BattleView | undefined): Volley[] {
         diceMs,
         ...(proxima ? { proxima } : {}),
         bolts: [
-          ...boltsFor(left, "left", id, startMs, 0),
-          ...boltsFor(right, "right", id, startMs, both ? REPLY_MS : 0),
+          ...boltsFor(left, "left", id, startMs, 0, leftTypes),
+          ...boltsFor(right, "right", id, startMs, both ? REPLY_MS : 0, rightTypes),
         ],
       },
     ]);

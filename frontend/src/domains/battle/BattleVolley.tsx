@@ -972,7 +972,6 @@ export function VolleyLayer({
     const fired = volley.bolts.flatMap((bolt): Shot[] => {
       const enemy = bolt.from === "left" ? "right" : "left";
       const own = shipsOf(bolt.from, bolt.baseType);
-      const pool = own.length ? own : ships(bolt.from);
       const fighters =
         volley.phase === "AFB" ? shipsOf(enemy, "fighter") : [];
       // AFB celuje WYŁĄCZNIE w myśliwce (brak myśliwców = brak strzałów).
@@ -1082,8 +1081,10 @@ export function VolleyLayer({
           },
         ];
       }
-      if (pool.length === 0 || targets.length === 0) return [];
-      const shooter = pool[bolt.shot % pool.length];
+      // A roll entry of no unit on this side is not a ship's roll (relic dice such as The Crown
+      // of Thalnos): it stays on the dice table and in the roll table, and no hull fires it.
+      if (own.length === 0 || targets.length === 0) return [];
+      const shooter = own[bolt.shot % own.length];
       const center0 = center(shooter);
       const victim = targets[Math.floor(Math.random() * targets.length)];
       const to = center(victim);

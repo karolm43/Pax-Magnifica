@@ -1350,3 +1350,9 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   dock is destroyed and the puppet still keeps control (R_pds, R_space_dock, R_coexistence). No code change; two
   tests pin it.
 - QA: capture + ruling guard 49 passed; ruff, mypy clean; anti-vacuity recorded.
+## 2026-12-08, morning block 27: the Crown of Thalnos roll no longer fires from a random ship (T-0229)
+
+- A roll entry with no unit behind it (the PAX relic The Crown of Thalnos) keeps its dice and its label in the
+  roll table but plans no bolt, so no ship of that side fires for the relic. Generic rule in the battle planner,
+  bombardment exempt. The relic's own look follows in T-0230 (designer).
+- QA: battle vitest 416 passed; tsc, eslint clean; anti-vacuity recorded.
