@@ -58,7 +58,7 @@
         "name": "Confusing Legal Text",
         "phase": "Agenda",
         "window": "When an agenda outcome would be resolved",
-        "text": "You may choose to be treated as either the dissenter or the proponent, if able. The previous dissenter or proponent is treated as having the most votes after you. If you are the elected player, you may also choose 1 player to become the elected player instead.",
+        "text": "You may choose to be treated as the player who cast the most votes for that outcome, if able. The player who previously had the most votes is treated as having the most votes after you. If you are the elected player, you may also choose 1 player to become the elected player instead.",
         "flavorText": "Somehow, even after the Council had adjourned, none of them were any closer to understanding the strange and confusing events of the day.",
         "source": "black_spectrum"
     },

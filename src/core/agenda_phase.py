@@ -1146,15 +1146,17 @@ def _resolve(
     # outcome, the speaker is considered to have cast the most votes for it. The record is
     # central (``deemed_top_voter``), so every "most votes" clause and every note giver reads the
     # speaker without a per-card special case. A card that already named its own deemed top voter
-    # (Committee Formation) keeps that record; an official game records nothing.
+    # (Committee Formation) keeps that record; PAX Confusing Legal Text's declared player wins
+    # instead (its rank read puts the previous speaker right after them). An official game
+    # records nothing.
     if (
         exhaust.pax_rules_active(state)
         and outcome not in agenda.deemed_top_voter
         and not any(vote.outcome == outcome for vote in agenda.votes.values())
     ):
-        speaker = agenda_speaker(state)
-        if speaker in state.players:
-            agenda.deemed_top_voter = {**agenda.deemed_top_voter, outcome: speaker}
+        holder = agenda_tally.declared_role(state, outcome) or agenda_speaker(state)
+        if holder in state.players:
+            agenda.deemed_top_voter = {**agenda.deemed_top_voter, outcome: holder}
     # Predictive Intelligence: the official card's +3 (``techs``) exhausts when its outcome is not
     # resolved; the PAX card was exhausted up front and is READIED when its outcome is resolved.
     pax_predictive = not variants.official_active(registry, PREDICTIVE_INTELLIGENCE_KEY)

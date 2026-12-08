@@ -6,7 +6,7 @@ registered, the status is ``coded`` / ``partial`` and the result differs). Direc
 (all four copies share the effect); the four plot cards of this ticket are cases too.
 
 Clauses the kit cannot compare are declared ``partial`` (``rules_hooks.declare_partial``) and
-listed in the ticket's ``## Result``. The Confusing Legal Text role clause now has a consumer
+listed in the ticket's ``## Result``. The Confusing Legal Text rank clause has a consumer
 (``agenda_tally.voters_ranked``), so the card is ``coded``.
 """
 
@@ -47,6 +47,7 @@ from src.core.planet_stats import influence_of
 from src.core.registry import StaticDataRegistry
 from src.core.strategy_cards.common import placeable_structures
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, run_pax_case
+from tests.test_pax_ruling_coverage import pax_ruling
 
 PAX = variants.BLACK_SPECTRUM
 LAW = "revolution"  # For/Against law (real card, no player election)
@@ -1218,7 +1219,7 @@ def test_tactical_bombardment_dice_get_the_roll_modifier(
 
 
 def test_confusing_legal_text_role_outranks_the_votes(pax_registry: StaticDataRegistry) -> None:
-    """[C] the role changes the rank for the rest of the agenda, no votes move."""
+    """[C] the declared top voter changes the rank for the rest of the agenda, no votes move."""
     state = _counted_agenda(
         LAW, "for_against", ["for", "against"],
         {"p1": ("for", 1), "p2": ("for", 5), "p3": ("against", 2)}, "for",
@@ -1230,43 +1231,117 @@ def test_confusing_legal_text_role_outranks_the_votes(pax_registry: StaticDataRe
         rows = action_cards.playability(state, pax_registry, "p1")
         assert next(r for r in rows if r["card_id"] == "confusing")["playable"]
         new, implemented = action_cards.play_action_card(
-            state, pax_registry, "p1", "confusing", {"role": "proponent"}
+            state, pax_registry, "p1", "confusing", {}
         )
     finally:
         rules_hooks.bind_registry(None)
     assert implemented
     assert agenda_tally.top_voter(new, "for") == "p1"
-    # "The previous proponent is treated as having the most votes after you."
+    # "The player who previously had the most votes is treated as having the most votes after you."
     assert agenda_tally.voters_ranked(new, "for") == ["p1", "p2"]
     assert new.agenda is not None and new.agenda.votes["p2"].votes == 5  # no votes moved
 
 
-def test_confusing_legal_text_dissenter_outranks_his_outcome(
+@pax_ruling("C_action_cards/confusing-legal-text/3", "C_action_cards/confusing-legal-text/4")
+def test_confusing_legal_text_rank_swap_takes_a_player_who_voted_otherwise(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """The dissenter is the MOST votes for another outcome; the declared one ranks first."""
+    """The card's player did not vote for the resolved outcome: the rank still moves to them."""
     state = _counted_agenda(
         LAW, "for_against", ["for", "against"],
         {"p1": ("against", 4), "p2": ("for", 5), "p3": ("against", 3)}, "for",
     )
     state.players["p1"].private.action_cards = ["confusing"]
-    assert agenda_tally.top_voter(state, "against") == "p1"
+    assert agenda_tally.top_voter(state, "for") == "p2"
     rules_hooks.bind_registry(pax_registry)
     try:
-        new, _implemented = action_cards.play_action_card(
-            state, pax_registry, "p1", "confusing", {"role": "dissenter"}
+        new, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "confusing", {}
         )
-        # A player who is not the top other-outcome voter cannot take the dissenter role.
-        span = _counted_agenda(
-            LAW, "for_against", ["for", "against"],
-            {"p1": ("against", 1), "p2": ("for", 5), "p3": ("against", 3)}, "for",
-        )
-        assert agenda_tally.DISSENTER not in agenda_tally.roles(span, "p1")
-        assert agenda_tally.DISSENTER in agenda_tally.roles(span, "p3")
     finally:
         rules_hooks.bind_registry(None)
-    assert agenda_tally.top_voter(new, "against") == "p1"
-    assert agenda_tally.voters_ranked(new, "against") == ["p1", "p3"]
+    assert implemented
+    assert agenda_tally.voters_ranked(new, "for") == ["p1", "p2"]
+    assert agenda_tally.top_voter(new, "against") == "p1"  # the actual vote did not move
+    assert new.agenda is not None and new.agenda.votes["p1"].outcome == "against"
+
+
+def test_confusing_legal_text_rank_swap_takes_a_player_who_did_not_vote(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A player who abstained may still be treated as the top voter for the resolved outcome."""
+    state = _counted_agenda(
+        LAW, "for_against", ["for", "against"],
+        {"p1": ("for", 5), "p2": ("against", 2)}, "for",
+    )
+    state.players["p3"].private.action_cards = ["confusing"]
+    assert agenda_tally.top_voter(state, "for") == "p1"
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        new, implemented = action_cards.play_action_card(
+            state, pax_registry, "p3", "confusing", {}
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert implemented
+    assert agenda_tally.voters_ranked(new, "for") == ["p3", "p1"]
+
+
+@pax_ruling("C_action_cards/confusing-legal-text/3", "C_action_cards/confusing-legal-text/4")
+def test_confusing_legal_text_wins_a_zero_vote_outcome(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """All abstain: the declared player is the top voter before and after the agenda resolves."""
+    state = _counted_agenda(
+        "economic_equality", "for_against", ["for", "against"], {}, "against",
+    )
+    state.decks.content_set = variants.PAX
+    state.players["p1"].private.action_cards = ["confusing"]
+    state.players["p1"].trade_goods = 4
+    state.players["p2"].trade_goods = 4
+    # Nobody voted: the speaker is the outcome's top voter (8.14c).
+    assert agenda_tally.top_voter(state, "against") == "p2"
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        new, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "confusing", {}
+        )
+        assert implemented
+        assert agenda_tally.top_voter(new, "against") == "p1"
+        assert agenda_tally.voters_ranked(new, "against") == ["p1", "p2"]
+        resolved = agenda_phase.confirm_outcome(new, pax_registry, "p2")
+    finally:
+        rules_hooks.bind_registry(None)
+    assert resolved.agenda is not None and resolved.agenda.resolved_outcome == "against"
+    # The card's record names the declared player instead of the speaker, and the treatment
+    # lasts the rest of the agenda: the previous top voter (the speaker) stays second.
+    assert resolved.agenda.deemed_top_voter == {"against": "p1"}
+    assert agenda_tally.top_voter(resolved, "against") == "p1"
+    assert agenda_tally.voters_ranked(resolved, "against") == ["p1", "p2"]
+    # Downstream "most votes" read: Economic Equality doubles the top Against voter's TG.
+    assert resolved.players["p1"].trade_goods == 8
+    assert resolved.players["p2"].trade_goods == 3
+
+
+def test_confusing_legal_text_is_not_offered_to_the_top_voter(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Nothing to change: the player already is the top voter and is not the elected player."""
+    state = _counted_agenda(
+        LAW, "for_against", ["for", "against"],
+        {"p1": ("for", 5), "p2": ("for", 3), "p3": ("against", 2)}, "for",
+    )
+    state.players["p1"].private.action_cards = ["confusing"]
+    assert agenda_tally.top_voter(state, "for") == "p1"
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        row = next(
+            r for r in action_cards.playability(state, pax_registry, "p1")
+            if r["card_id"] == "confusing"
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert row["playable"] is False
 
 
 def test_hack_election_may_follow_another_outcome_change(
@@ -1571,3 +1646,5 @@ def test_confusing_legal_text_declining_the_swap_changes_nothing(
     assert new.agenda is not None and new.agenda.pending_outcome == "p1"
     keys = {effect.key for effect in new.active_effects}
     assert reactions_agenda.OUTCOME_CHANGED not in keys
+    # p1 already is the top voter: no role_declared fact for a treatment that changes nothing.
+    assert agenda_tally.ROLE_EFFECT not in keys

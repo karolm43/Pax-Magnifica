@@ -1373,3 +1373,14 @@ One commit for four tickets that share files (activity, literal guard, coverage 
 - The relic's roll line in the battle window carries the gold seal and gold dice rims (relic colour of T-0193);
   no new animation, the 3D dice stay untinted. Stills in `frontend/test-results/T-0230/`.
 - QA: battle vitest 417 passed; tsc, eslint clean.
+## 2026-12-08, morning block 30: PAX Confusing Legal Text gets its new text (T-0222)
+
+- User decision 2026-12-08, new card text: "You may choose to be treated as the player who cast the most votes for
+  that outcome, if able. The player who previously had the most votes is treated as having the most votes after
+  you. If you are the elected player, you may also choose 1 player to become the elected player instead."
+- One role instead of proponent/dissenter: the card's player becomes the top voter of the resolved outcome for the
+  rest of that agenda (riders and later reads included), the previous top voter is second; ties keep the
+  speaker's choice; with no votes for the outcome the declared player beats the speaker fallback (PAX only). The
+  card is offered only when it changes something. Official agendas unchanged.
+- QA: agenda, rulings, PAX agenda, flow and guard tests 1936 passed; ruff, mypy clean; independent review, one
+  blocker (zero-vote outcome) fixed in one round; anti-vacuity recorded.

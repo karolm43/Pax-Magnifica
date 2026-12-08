@@ -2074,7 +2074,7 @@ def test_pax_tactical_bombardment_exhausts_a_planet_in_the_feed() -> None:
 
 
 def test_pax_confusing_legal_text_role_is_in_the_feed() -> None:
-    """T-0204: the declared proponent/dissenter is a feed fact with the outcome it ranks first."""
+    """T-0204: the declared top voter is a feed fact with the outcome it ranks first."""
     from src.core import action_cards as cards
 
     registry = StaticDataRegistry(content_set=variants.PAX)
@@ -2106,8 +2106,51 @@ def test_pax_confusing_legal_text_role_is_in_the_feed() -> None:
     before.players["p1"].private.action_cards = ["confusing"]
     with bound_registry(registry):
         after, _implemented = cards.play_action_card(
-            before, registry, "p1", "confusing", {"role": "proponent"}
+            before, registry, "p1", "confusing", {}
         )
+    entry = derive_activity("action-card:confusing", before, after)
+    assert entry is not None
+    roles = [f for f in entry.facts if f.type == "role_declared"]
+    assert [(f.player_id, f.value, f.detail) for f in roles] == [("p1", "proponent", "for")]
+
+
+def test_pax_confusing_legal_text_ranks_a_player_who_voted_otherwise_in_the_feed() -> None:
+    """T-0222: the new text treats a player who voted for another outcome as the top voter."""
+    from src.core import action_cards as cards
+    from src.core import agenda_tally
+
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    before = GameState(
+        phase=Phase.AGENDA,
+        round_number=3,
+        seating_order=["p1", "p2", "p3"],
+        speaker_id="p2",
+        active_player_id="p2",
+        players={
+            pid: PlayerState(player_id=pid, color=pid) for pid in ("p1", "p2", "p3")
+        },
+        agenda=AgendaPhaseState(
+            step=AgendaStep.COUNTED,
+            agenda_number=1,
+            agenda_id="revolution",
+            kind="for_against",
+            outcomes=["for", "against"],
+            vote_order=["p3", "p1", "p2"],
+            votes={
+                "p1": AgendaVote(outcome="against", votes=4),
+                "p2": AgendaVote(outcome="for", votes=5),
+                "p3": AgendaVote(outcome="against", votes=3),
+            },
+            pending_outcome="for",
+        ),
+    )
+    before.decks.content_set = "pax-1.0"
+    before.players["p1"].private.action_cards = ["confusing"]
+    with bound_registry(registry):
+        after, _implemented = cards.play_action_card(
+            before, registry, "p1", "confusing", {}
+        )
+    assert agenda_tally.top_voter(after, "for") == "p1"
     entry = derive_activity("action-card:confusing", before, after)
     assert entry is not None
     roles = [f for f in entry.facts if f.type == "role_declared"]

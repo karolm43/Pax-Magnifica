@@ -640,23 +640,38 @@ def _play_card(flow: Flow, pid: str, card: str, params: dict[str, Any]) -> Any:
 
 
 def test_confusing_legal_text_role_through_the_api(pax_registry: StaticDataRegistry) -> None:
-    """T-0204: the role clause is playable and its declaration reaches the Activity feed."""
-    flow = Flow(pax_registry, "hacan", pax=True)
+    """T-0222: a zero-vote outcome (all abstain) still lets the card player take the top voter."""
+    flow = Flow(pax_registry, "hacan", other="arborec", pax=True)
     try:
-        speaker = _to_pax_agenda(flow, ["revolution", "mutiny"])
+        speaker = _to_pax_agenda(flow, ["economic_equality", "revolution"])
         flow.post("/agenda/reveal", {"player_id": speaker})
-        _give_card(flow, flow.me, "confusing")
-        _vote_everyone(flow, {flow.other: "for", flow.me: "against"}, {flow.me: 1})
+        while (voter := _pending_voter(flow)) is not None:
+            flow.post("/agenda/abstain", {"player_id": voter})
+        flow.post("/agenda/decide", {"player_id": speaker, "outcome": "against"})
         assert flow.state()["agenda"]["step"] == "COUNTED"
-        assert _playable(flow, flow.me, "confusing")["playable"]
-        _play_card(flow, flow.me, "confusing", {"role": "dissenter"})
+        # The speaker is the only top voter at zero votes; the card must go to the other player.
+        actor = flow.other if speaker == flow.me else flow.me
+        rival = flow.me if actor == flow.other else flow.other
+        _give_card(flow, actor, "confusing")
+        flow.player(lambda p: p.__setitem__("trade_goods", 4), pid=actor)
+        flow.player(lambda p: p.__setitem__("trade_goods", 4), pid=rival)
+        assert _playable(flow, actor, "confusing")["playable"]
+        _play_card(flow, actor, "confusing", {})
+        flow.post("/agenda/confirm", {"player_id": speaker})
+        after = flow.state()
+        assert after["agenda"]["resolved_outcome"] == "against"
+        # Downstream "most votes" read: Economic Equality doubles the top Against voter's TG.
+        assert after["players"][actor]["trade_goods"] == 8
+        assert after["players"][rival]["trade_goods"] == 3
         feed = flow.client.get("/history/activity").json()["entries"]
         roles = [
             fact for entry in feed for fact in entry["activity"]["facts"]
             if fact["type"] == "role_declared"
         ]
-        assert roles, "the role declaration is a feed fact"
-        assert roles[-1]["player_id"] == flow.me and roles[-1]["value"] == "dissenter"
+        assert roles, "the rank declaration is a feed fact"
+        assert roles[-1]["player_id"] == actor
+        assert roles[-1]["value"] == "proponent"
+        assert roles[-1]["detail"] == "against"
     finally:
         flow.close()
 

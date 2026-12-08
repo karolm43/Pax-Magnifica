@@ -142,9 +142,10 @@ class ActivityFact(BaseModel):
     # "faction_flipped" (value = new faction, detail = previous faction, position = home system),
     # "obsidian_fx" (value = system, detail = "obsidian_orchestra" / "obsidian_marionette" /
     # "obsidian_seethe" - board effects of The Blade's Orchestra and Seethe).
-    # PAX action cards (T-0204): "role_declared" (Confusing Legal Text: player_id = who chose the
-    # role, value = "proponent" / "dissenter", detail = the outcome it ranks first) and
-    # "planet_exhausted" (Tactical Bombardment: player_id = the planet's owner, value = planet id).
+    # PAX action cards (T-0204, T-0222): "role_declared" (Confusing Legal Text: player_id = who
+    # chose the role, value = "proponent", the single role: the outcome's top voter, detail = the
+    # outcome it ranks first) and "planet_exhausted" (Tactical Bombardment: player_id = the
+    # planet's owner, value = planet id).
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -617,9 +618,9 @@ def _facts(before: GameState | None, after: GameState) -> list[ActivityFact]:
 
 
 def _pax_action_card_facts(before: GameState, after: GameState) -> list[ActivityFact]:
-    """PAX action cards (T-0204): Confusing Legal Text's role and Tactical Bombardment's planets.
+    """PAX action cards (T-0204): Confusing Legal Text's top voter and the Bombardment planets.
 
-    ``role_declared``: the player the card makes the proponent/dissenter of ``detail`` (the
+    ``role_declared``: the player the card makes the top voter (``proponent``) of ``detail`` (the
     outcome) for the rest of the agenda. ``planet_exhausted``: one per planet the card's hits
     exhausted (the owner is the fact's player, the roll is already in the entry).
     """

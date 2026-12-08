@@ -129,11 +129,20 @@ def voters_ranked(
     ]
     if not voters:
         # PAX Committee Formation: its owner chose the elected player without a vote and "is
-        # considered to have cast the most votes for the resolved outcome" (T-0125).
+        # considered to have cast the most votes for the resolved outcome" (T-0125). PAX
+        # Confusing Legal Text ranks its declared player above that holder; with nothing deemed
+        # yet, the speaker is the holder (8.14c) and stays right after the declared player. When
+        # the card's own record names the declared player, the speaker is the previous holder.
         deemed = agenda.deemed_top_voter.get(outcome)
-        if deemed in state.players and deemed not in excluded:
-            return [deemed]
-        return []
+        forced = declared_role(state, outcome)
+        previous: list[str] = []
+        if deemed in state.players and deemed != forced and deemed not in excluded:
+            previous = [deemed]
+        elif forced is not None:
+            speaker = _speaker_for_skipped_outcome(state, outcome)
+            if speaker is not None and speaker not in excluded:
+                previous = [speaker]
+        return _with_declared_role(state, outcome, excluded, previous)
     ranked = sorted(
         voters,
         key=lambda pid: (
@@ -144,60 +153,61 @@ def voters_ranked(
     return _with_declared_role(state, outcome, excluded, ranked)
 
 
-# --- Confusing Legal Text (PAX): the declared role ranks first -------------------------------
-# PAX text: "You may choose to be treated as either the dissenter or the proponent, if able. The
-# previous dissenter or proponent is treated as having the most votes after you."
+# --- Confusing Legal Text (PAX): the declared top voter ranks first ---------------------------
+# PAX text (user decision 2026-12-08): "You may choose to be treated as the player who cast the
+# most votes for that outcome, if able. The player who previously had the most votes is treated as
+# having the most votes after you."
 # C_action_cards (Confusing Legal Text): "treated as" changes the role and the rank for the rest
 # of that agenda, no votes move, and it overrides the rule that the proponent is the player who
 # cast the most votes. The rank lives HERE - the one "most votes" read (``voters_ranked``) - so
-# every agenda that rewards "the proponent"/"the dissenter" sees the change.
+# every agenda that rewards "the proponent" sees the change.
 ROLE_EFFECT = "action_cards:confusing_role"
-# Roles the card may assign (the two words of its own text).
+# The card's one role: the player who cast the most votes for the resolved outcome (the proponent
+# of R67 67.5). A player who voted for another outcome or did not vote may still hold it.
 PROPONENT = "proponent"
-DISSENTER = "dissenter"
 
 
 def roles(state: GameState, player_id: str) -> dict[str, str]:
-    """Roles PAX Confusing Legal Text may make ``player_id`` hold: ``{role: ranked outcome}``.
+    """The role PAX Confusing Legal Text may make ``player_id`` hold: ``{PROPONENT: outcome}``.
 
-    "if able" (``C_action_cards``): the proponent cast the most votes for the resolved outcome,
-    the dissenter the most votes for another outcome. Ties between two non-resolved outcomes have
-    no ruling yet - the card stays silent for them (an open question in T-0204) and the player
-    may still take the proponent role.
+    The new text names one role only. "If able" means that outcome has a top voter: a voter, the
+    deemed top voter (Committee Formation), or - when nobody voted for it - the speaker (8.14c).
+    Ties are settled by the speaker (``top_voter_order``); no votes move either way.
     """
     agenda = state.agenda
     if agenda is None or player_id not in state.players:
         return {}
     outcome = agenda.pending_outcome
-    if outcome is None:
+    if outcome is None or outcome not in agenda.outcomes:
         return {}
-    found: dict[str, str] = {}
-    if any(vote.outcome == outcome for vote in agenda.votes.values()):
-        found[PROPONENT] = outcome
-    others = {
-        pid: vote for pid, vote in agenda.votes.items() if vote.outcome != outcome
-    }
-    if others:
-        best = max(vote.votes for vote in others.values())
-        leaders = [pid for pid, vote in others.items() if vote.votes == best]
-        mine = others.get(player_id)
-        if mine is not None and mine.votes == best and len(leaders) == 1:
-            found[DISSENTER] = mine.outcome
-    return found
+    if top_voter(state, outcome) is None:
+        return {}
+    return {PROPONENT: outcome}
 
 
 def declare_role(state: GameState, player_id: str, role: str, outcome: str) -> None:
-    """Make ``player_id`` the proponent/dissenter of ``outcome`` for the rest of the agenda."""
+    """Make ``player_id`` the top voter (``role``) of ``outcome`` for the rest of the agenda.
+
+    The effect lives until the agenda phase ends, so riders and every later "most votes" read of
+    the same agenda see the rank; ``agenda_number`` keeps it out of the phase's next agenda.
+    """
+    agenda = state.agenda
+    number = agenda.agenda_number if agenda is not None else 0
     active_effects.add_effect(
-        state, ROLE_EFFECT, Duration.AGENDA, owner=player_id,
-        data={"role": role, "outcome": outcome},
+        state, ROLE_EFFECT, Duration.PHASE, owner=player_id,
+        data={"role": role, "outcome": outcome, "agenda": number},
     )
 
 
 def declared_role(state: GameState, outcome: str) -> str | None:
-    """The player PAX Confusing Legal Text treats as holding ``outcome``'s role (else ``None``)."""
+    """The player PAX Confusing Legal Text treats as ``outcome``'s top voter (else ``None``)."""
+    agenda = state.agenda
+    if agenda is None:
+        return None
     for effect in state.active_effects:
         if effect.key != ROLE_EFFECT or effect.data.get("outcome") != outcome:
+            continue
+        if effect.data.get("agenda") != agenda.agenda_number:
             continue
         owner = str(effect.owner)
         if owner in state.players:
@@ -208,9 +218,9 @@ def declared_role(state: GameState, outcome: str) -> str | None:
 def _with_declared_role(
     state: GameState, outcome: str, excluded: set[str], ranked: list[str]
 ) -> list[str]:
-    """The declared proponent/dissenter first, the previous holder second (``ranked`` order)."""
+    """The declared top voter first, the player who previously had the most votes second."""
     forced = declared_role(state, outcome)
-    if forced is None or forced in excluded or forced not in ranked:
+    if forced is None or forced in excluded:
         return ranked
     return [forced, *[pid for pid in ranked if pid != forced]]
 
@@ -223,9 +233,10 @@ def top_voter(
     PAX Absol 8.18b (T-0189): "if resolving the outcome requires a player that has cast votes for
     a different outcome to take an action and no player has cast votes for that different
     outcome, the speaker performs that action instead." A plain "most votes for <outcome>" read
-    of a resolved agenda therefore names the speaker when nobody voted for that outcome. An
-    "other top voter" read (``exclude`` given) still has no answer then - there is no such other
-    voter - and an official game is unchanged.
+    of a resolved agenda therefore names the speaker when nobody voted for that outcome. The
+    same holds for the outcome waiting in the count window (8.14c), so PAX Confusing Legal Text
+    can rank its player above the speaker. An "other top voter" read (``exclude`` given) still
+    has no answer then - there is no such other voter - and an official game is unchanged.
     """
     ranked = voters_ranked(state, outcome, exclude)
     if ranked:
@@ -236,11 +247,16 @@ def top_voter(
 
 
 def _speaker_for_skipped_outcome(state: GameState, outcome: str) -> str | None:
-    """The 8.18b fallback: the speaker acts for an outcome nobody voted for (PAX only)."""
+    """The 8.14c/8.18b fallback: the speaker is the top voter of an outcome nobody voted for.
+
+    PAX only. It answers both after the agenda resolved (8.18b) and while its outcome waits to be
+    resolved (the count window, 8.14c), so PAX Confusing Legal Text knows who "previously had the
+    most votes" before it swaps the rank.
+    """
     agenda = state.agenda
-    if agenda is None or agenda.resolved_outcome is None:
+    if agenda is None or outcome not in agenda.outcomes:
         return None
-    if outcome not in agenda.outcomes:
+    if agenda.resolved_outcome is None and agenda.pending_outcome != outcome:
         return None
     from src.core import agenda_phase, exhaust  # local: agenda_phase imports this module
 
@@ -336,7 +352,11 @@ def tie_questions(
         ranked = voters_ranked(state, target, exclude)
         if not ranked:
             continue
-        best = counts.get(ranked[0], 0)
+        # The declared top voter may be ahead with no votes of their own; the tie to settle is
+        # among the player(s) who actually cast the most votes for the outcome.
+        best = max((counts.get(pid, 0) for pid in ranked), default=0)
+        if best <= 0:
+            continue  # nobody voted for the outcome: there is no tie to settle
         leaders = [pid for pid in ranked if counts.get(pid, 0) == best]
         if len(leaders) < 2:
             continue

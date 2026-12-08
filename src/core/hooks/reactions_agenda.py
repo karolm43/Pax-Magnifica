@@ -1152,73 +1152,65 @@ declare_reaction(
 
 
 # --- Confusing Legal Text ---------------------------------------------------------------------
-# PAX: "You may choose to be treated as either the dissenter or the proponent, if able. The
-# previous dissenter or proponent is treated as having the most votes after you. If you are the
-# elected player, you may also choose 1 player to become the elected player instead."
-# Both clauses are coded: the role clause writes the rank into ``agenda_tally``'s single "most
-# votes" read (``voters_ranked``), the elected-player clause uses
-# ``agenda_phase.replace_elected``.
+# PAX (user decision 2026-12-08): "You may choose to be treated as the player who cast the most
+# votes for that outcome, if able. The player who previously had the most votes is treated as
+# having the most votes after you. If you are the elected player, you may also choose 1 player to
+# become the elected player instead."
+# The rank clause writes the rank into ``agenda_tally``'s single "most votes" read
+# (``voters_ranked``); the elected-player clause uses ``agenda_phase.replace_elected``. The new
+# text names one role only, so the rank is the card's own effect and the form asks only for the
+# optional elected-player hand-over.
 
-_NO_ROLE = "none"  # form value: keep the role the votes gave you
 _NO_ELECT = "none"  # form value: do not change the elected player (the card says "may")
 
 
 def _confusing_pax_ok(
-    state: GameState, _r: StaticDataRegistry, player_id: str, window: OpenWindow
+    state: GameState, _r: StaticDataRegistry, player_id: str, _window: OpenWindow
 ) -> bool:
-    """Playable while the card can do something: a role "if able", or the elected-player swap."""
-    if _counted_outcome(state) is None:
+    """Playable while the card can do something: a rank swap, or the elected-player swap."""
+    outcome = _counted_outcome(state)
+    if outcome is None:
         return False
-    return (
-        bool(agenda_tally.roles(state, player_id))
-        or agenda_phase.elected_player(state) == player_id
-    )
+    if (
+        agenda_tally.roles(state, player_id)
+        and agenda_tally.top_voter(state, outcome) != player_id
+    ):
+        return True
+    return agenda_phase.elected_player(state) == player_id
 
 
 @register_effect_inputs("action_cards:confusing", variant=_PAX)
 def confusing_pax_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[Input]:
-    fields: list[Input] = []
-    roles = agenda_tally.roles(state, player_id)
-    if roles:
-        fields.append(
-            _choice(
-                "role",
-                "Be treated as",
-                [
-                    _option(_NO_ROLE, "Keep my role"),
-                    *[_option(role, role.title()) for role in sorted(roles)],
-                ],
-            )
+    """Only the elected-player hand-over is a choice; the rank comes with playing the card."""
+    if agenda_phase.elected_player(state) != player_id:
+        return []
+    return [
+        _choice(
+            "player",
+            "Player elected instead (may)",
+            [
+                _option(_NO_ELECT, "Keep the elected player"),
+                *_player_options(state, registry, list(state.players)),
+            ],
         )
-    if agenda_phase.elected_player(state) == player_id:
-        fields.append(
-            _choice(
-                "player",
-                "Player elected instead (may)",
-                [
-                    _option(_NO_ELECT, "Keep the elected player"),
-                    *_player_options(state, registry, list(state.players)),
-                ],
-            )
-        )
-    return fields
+    ]
 
 
 @register_effect("action_cards:confusing", variant=_PAX)
 def confusing_pax(
     state: GameState, _registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """PAX Confusing Legal Text: take a role, and/or elect another player instead of yourself."""
-    if _counted_outcome(state) is None:
+    """PAX Confusing Legal Text: top voter for this outcome, and/or elect another player instead."""
+    outcome = _counted_outcome(state)
+    if outcome is None:
         raise ValueError("Play Confusing Legal Text when an agenda outcome would be resolved.")
-    role = params.get("role")
-    if role is not None and role != _NO_ROLE:
-        roles = agenda_tally.roles(state, player_id)
-        if role not in roles:
-            raise ValueError("You cannot be treated as that role on this agenda ('role').")
-        agenda_tally.declare_role(state, player_id, str(role), roles[str(role)])
+    roles = agenda_tally.roles(state, player_id)
+    if roles and agenda_tally.top_voter(state, outcome) != player_id:
+        agenda_tally.declare_role(
+            state, player_id, agenda_tally.PROPONENT, roles[agenda_tally.PROPONENT]
+        )
     target = params.get("player")
     if target is not None and target != _NO_ELECT:
         if not isinstance(target, str) or target not in state.players:

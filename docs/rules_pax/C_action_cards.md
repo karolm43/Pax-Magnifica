@@ -40,15 +40,15 @@ Distinguished Councilor interaction) no longer apply, because the PAX card is pl
 
 ## Confusing Legal Text
 
-Official rulings dropped: none. The elected-player clause is kept and the PAX card adds the role clause.
+Official rulings dropped: none. The elected-player clause is kept and the new PAX text adds the top-voter treatment.
 
 - [A] Predictions made on the agenda resolve against the newly elected player.
   src: card action_cards/bsp_confusing_legal; tirules C_action_cards.md#Confusing Legal Text
 - [A] The card is played after any effect that casts additional votes, and before a hidden agenda is revealed.
   src: card action_cards/bsp_confusing_legal; tirules C_action_cards.md#Confusing Legal Text
-- [U] Proponent means the player who cast the most votes for the resolved outcome, and dissenter means the player who cast the most votes for another outcome.
-  src: rules R67.md §67.5; user 2026-12-05
-- [C] "Treated as" changes the role and the rank for the rest of that agenda, no votes move, and it overrides the rule that the proponent is the player who cast the most votes.
+- [U] The card's player is treated as the player who cast the most votes for the outcome being resolved, and the player who previously had the most votes is treated as having the most votes after them. A player who voted for another outcome or did not vote may be treated this way; with no votes for the outcome the speaker is that player (8.14c), a missing other-outcome voter is the speaker (8.18b), and a tie for the most votes is the speaker's decision (67.7). No votes move.
+  src: card action_cards/bsp_confusing_legal; rules R67.md §67.5; absol-faq 8 Agenda Phase 8.14c; absol-faq 8 Agenda Phase 8.18b; user 2026-12-08; ticket T-0222
+- [C] "Treated as" changes the top voter and the rank for the rest of that agenda, no votes move, and it overrides the rule that the top voter is the player who actually cast the most votes.
   src: card action_cards/bsp_confusing_legal; rules R67.md §67.5; tirules C_action_cards.md#Confusing Legal Text
 
 ## Construction Rider
