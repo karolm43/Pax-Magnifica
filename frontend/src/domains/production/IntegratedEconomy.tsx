@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   IconArrowRight,
   IconMapPin,
@@ -98,7 +98,7 @@ export function IntegratedEconomySection({
   };
 
   const systemTargets =
-    editing && editing.position === null
+    editing && free > 0 && editing.position === null
       ? destinations
           .filter((d) =>
             editingUnit?.placement === "space" ? true : d.planets.length > 0,
@@ -106,7 +106,7 @@ export function IntegratedEconomySection({
           .map((d) => d.position)
       : [];
   const planetTargets =
-    editing && editing.position !== null && editingUnit?.placement === "planet"
+    editing && free > 0 && editing.position !== null && editingUnit?.placement === "planet"
       ? (destinations.find((d) => d.position === editing.position)?.planets ?? [])
       : [];
   useMapTargets(
@@ -114,6 +114,11 @@ export function IntegratedEconomySection({
     onPick,
     { enabled: !disabled && (systemTargets.length > 0 || planetTargets.length > 0) },
   );
+
+  // A full allowance ends the pick: the map must not keep offering destinations the engine refuses.
+  useEffect(() => {
+    if (free <= 0) setEditing(null);
+  }, [free]);
 
   // No Integrated Economy, no structures, not the home system, official game: the window is unchanged.
   if (allowance <= 0) return null;
@@ -237,13 +242,15 @@ export function IntegratedEconomySection({
               );
             }
             const ground = unitOf(line.baseType)?.placement !== "space";
-            const canSend = ground
+            const hasTarget = ground
               ? destinations.some((d) => d.planets.length > 0)
               : destinations.length > 0;
+            // The allowance is spent for this order: no new adjacent line may start (T-0228).
+            const canSend = hasTarget && left > 0;
             const picking = editing?.key === lineKey(line);
-            const title = !canSend
+            const title = !hasTarget
               ? `No adjacent system where ${name} may be placed (a ground force needs a planet you control there)`
-              : free <= 0
+              : left <= 0
                 ? `Already sending ${allowance} unit(s) next door`
                 : `Send ${name} to an adjacent system picked on the map`;
             return (
@@ -262,8 +269,12 @@ export function IntegratedEconomySection({
                       <IconMapPin size={13} aria-hidden="true" /> Click a highlighted{" "}
                       {editing?.position === null ? "system" : "planet you control there"} on the map.
                     </small>
-                  ) : !canSend ? (
+                  ) : !hasTarget ? (
                     <small className={styles.ieMuted}>No adjacent planet of yours to land on</small>
+                  ) : left <= 0 ? (
+                    <small className={styles.ieMuted}>
+                      All {allowance} unit(s) already sent next door
+                    </small>
                   ) : (
                     <small className={styles.ieMuted}>stays in {home}</small>
                   )}
@@ -283,7 +294,7 @@ export function IntegratedEconomySection({
                       type="button"
                       className={styles.ieSend}
                       aria-label={`Send ${line.count}× ${name} next door`}
-                      disabled={disabled || free <= 0 || !canSend}
+                      disabled={disabled || !canSend}
                       title={title}
                       onClick={() => setEditing({ key: lineKey(line), position: null })}
                     >

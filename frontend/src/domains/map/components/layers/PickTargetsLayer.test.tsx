@@ -21,6 +21,25 @@ describe("PickTargetsLayer", () => {
     expect(screen.queryByRole("group", { name: "Map pick targets" })).toBeNull();
   });
 
+  it("a still outline is not a keyboard pick target", () => {
+    act(() =>
+      useAppStore.getState().putMapPick("hyperlane", {
+        systems: ["101", "103"],
+        planets: [],
+        onPick: vi.fn(),
+        still: true,
+      }),
+    );
+    render(<PickTargetsLayer tiles={tiles} />);
+    expect(screen.queryByRole("group", { name: "Map pick targets" })).toBeNull();
+    expect(screen.queryAllByRole("button", { name: /^Pick / })).toHaveLength(0);
+    let focused = true;
+    act(() => {
+      focused = focusFirstPickTarget();
+    });
+    expect(focused).toBe(false);
+  });
+
   it("exposes real buttons, one tab stop, arrow keys, Enter picks, live progress", async () => {
     const user = userEvent.setup();
     const onPick = vi.fn();

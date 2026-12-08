@@ -188,7 +188,8 @@ export type LeaderData = {
   type: string;
   name: string;
   title: string;
-  abilityWindow: string;
+  /** Timing window; null on PAX leaders whose printed card has none (black_spectrum.json). */
+  abilityWindow: string | null;
   abilityText: string;
   unlockCondition: string;
   source: string;

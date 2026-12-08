@@ -132,8 +132,10 @@ export function DecisionFrame({
   const [showText, setShowText] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [collapsed, setCollapsed] = useState(collapsible);
-  // While a map pick is active the keyboard path (PickTargetsLayer) is one click away.
-  const mapPickActive = useAppStore((s) => s.mapPick !== null) && !embedded;
+  // While a map pick is active the keyboard path (PickTargetsLayer) is one click away. A still
+  // outline is show-only (its answer is in the window), so it has no targets to focus (T-0220).
+  const mapPickActive =
+    useAppStore((s) => s.mapPick !== null && s.mapPick.still !== true) && !embedded;
   const textId = useId();
   // Skróty czytają najnowszy stan bez ponownego podpinania nasłuchu.
   const latest = useRef({ onUse, canUse, onSkip, busy });

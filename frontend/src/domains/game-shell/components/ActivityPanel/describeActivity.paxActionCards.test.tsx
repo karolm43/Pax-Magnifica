@@ -42,12 +42,14 @@ describe("describeActivity — PAX action cards (T-0204)", () => {
     expect(screen.getByText(/exhausted/)).toHaveTextContent(/Arborec/);
   });
 
-  it("names the proponent role the card declared", () => {
+  it("names the player the card treats as the top voter", () => {
     const facts = renderFacts([
       { type: "role_declared", player_id: "p1", value: "proponent", detail: "for" },
     ] as Activity["facts"]);
     expect(facts).toHaveLength(1);
-    expect(screen.getByText(/treated as/)).toHaveTextContent(/Proponent/);
-    expect(screen.getByText(/treated as/)).toHaveTextContent(/For/);
+    expect(screen.getByText(/treated as/)).toHaveTextContent(
+      /is treated as the player who cast the most votes for For/,
+    );
+    expect(screen.getByText(/treated as/)).not.toHaveTextContent(/Proponent/);
   });
 });

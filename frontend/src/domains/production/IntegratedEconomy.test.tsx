@@ -155,6 +155,26 @@ describe("Integrated Economy - never more than the allowance", () => {
     ).toBeDisabled();
   });
 
+  it("once the allowance is used, a new line offers no adjacent destination", () => {
+    const base = view({
+      integratedEconomy: { allowance: 1, destinations: [{ position: "101", planets: ["wellon"] }] },
+    });
+    renderSection(base, [
+      { baseType: "cruiser", zone: "space", count: 1 },
+      { baseType: "infantry", zone: "jord", count: 1 },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /Send 1× Cruiser next door/ }));
+    act(() => pick()?.onPick("101", "system"));
+
+    const infantry = screen.getByRole("button", { name: /Send 1× Infantry next door/ });
+    expect(infantry).toBeDisabled();
+    expect(
+      within(section()).getByText("All 1 unit(s) already sent next door"),
+    ).toBeInTheDocument();
+    fireEvent.click(infantry);
+    expect(pick()).toBeNull();
+  });
+
   it("allows stepping a marked line down to one unit", () => {
     renderSection(view({ integratedEconomy: { allowance: 2, destinations: [{ position: "101", planets: [] }] } }), [
       { baseType: "cruiser", zone: "space", count: 2 },

@@ -816,16 +816,16 @@ function describeFact(
         ),
       };
     case "role_declared": {
-      // T-0204 (PAX Confusing Legal Text): "treated as the proponent/dissenter" for this agenda.
-      const role = prettifyId(fact.value ?? "");
+      // T-0222 (PAX Confusing Legal Text): the player is treated as the player who cast the most
+      // votes for this outcome; the previous top voter ranks right after them.
       const outcome = fact.detail ? agendaOutcomeName(ctx, fact.detail) : null;
       return {
         key,
         tone: "info",
         text: (
           <>
-            {prefix}is treated as the <b>{role}</b>
-            {outcome && <> of {outcome}</>}
+            {prefix}is treated as the player who cast the most votes
+            {outcome && <> for {outcome}</>}
           </>
         ),
       };

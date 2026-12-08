@@ -11,7 +11,7 @@ export function RulesText({
   className,
 }: {
   /** Timing window ("When a player spends resources to research:"), on its own line. */
-  timing?: string;
+  timing?: string | null;
   text?: string;
   className?: string;
 }) {

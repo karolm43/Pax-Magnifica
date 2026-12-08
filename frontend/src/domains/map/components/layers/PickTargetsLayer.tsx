@@ -51,7 +51,7 @@ export function PickTargetsLayer({ tiles }: { tiles: Tile[] }) {
 
   const targets = useMemo(
     () =>
-      pick
+      pick && !pick.still
         ? buildPickTargets(pick, tiles, {
             systemName: (tile) => systemDisplayName(tile.systemId, tile.position),
             planetName: (id) => getPlanetData(id)?.name ?? id,

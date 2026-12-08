@@ -1,10 +1,15 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DecisionFrame, LONG_TEXT } from "./DecisionFrame";
+import { useAppStore } from "@/state/appStore";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const frameCss = readFileSync(resolve(__dirname, "DecisionFrame.module.css"), "utf-8");
+
+afterEach(() => {
+  act(() => useAppStore.setState({ mapPicks: [], mapPick: null }));
+});
 
 describe("DecisionFrame", () => {
   it("Enter używa, Esc pomija; pole formularza przejmuje klawisze", () => {
@@ -46,8 +51,7 @@ describe("DecisionFrame", () => {
     expect(onSkip).toHaveBeenCalledTimes(1);
   });
 
-  it("stopka: Never ask, Skip, Secondary, Use w tej kolejności; zawija się zamiast wychodzić poza ramę", () => {
-    render(
+  it("stopka: Never ask, Skip, Secondary, Use w tej kolejności; zawija się zamiast wychodzić poza ramę", () => {    render(
       <DecisionFrame
         ariaLabel="Decision: X"
         title="X"
@@ -171,5 +175,27 @@ describe("DecisionFrame", () => {
     // A click on the collapsed row itself expands it too.
     fireEvent.click(screen.getByText("After you win a combat, you may do the thing."));
     expect(screen.getByRole("button", { name: "Use X" })).toBeInTheDocument();
+  });
+
+  it("a still map outline offers no Focus map targets (it is not a pick target)", () => {
+    act(() =>
+      useAppStore.getState().putMapPick("hyperlane", {
+        systems: ["102"],
+        planets: [],
+        onPick: () => {},
+        still: true,
+      }),
+    );
+    render(<DecisionFrame ariaLabel="Decision: X" title="X" onUse={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Focus map targets" })).toBeNull();
+
+    act(() =>
+      useAppStore.getState().putMapPick("hyperlane", {
+        systems: ["102"],
+        planets: [],
+        onPick: () => {},
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Focus map targets" })).toBeInTheDocument();
   });
 });
