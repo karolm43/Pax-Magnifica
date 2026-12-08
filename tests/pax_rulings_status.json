@@ -4167,6 +4167,11 @@
     "status": "todo",
     "reason": "no test yet"
   },
+  "F_firmament/seethe/7": {
+    "status": "covered-by-flow",
+    "reason": "unit: both cases - without an Obsidian unit the puppet keeps the planet and its PDS; with an Obsidian infantry the exposed PDS/space dock is destroyed and the structure-only puppet keeps control",
+    "test": "tests.test_pax_capture::test_pax_seethe_destroys_the_exposed_structures_and_keeps_the_puppets_planet"
+  },
   "F_firmament/o-plots-within-plots/1": {
     "status": "todo",
     "reason": "no test yet"

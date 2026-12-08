@@ -1343,3 +1343,10 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   `capGroups`/`capLimits` for a per-owner cap), and the bot's `param_variants` builds one legal answer from
   it. No rules change; human windows unchanged.
 - QA: legal windows + flows 109 passed; ruff, `mypy src tests` clean; anti-vacuity recorded.
+## 2026-12-08, morning block 26: Seethe follows the official structure rule (T-0223)
+
+- User decision 2026-12-08 (official rule): after Seethe captures a puppet's ground forces, the puppet keeps the
+  planet and its structures when no Obsidian unit is there; with an Obsidian unit there the exposed PDS / space
+  dock is destroyed and the puppet still keeps control (R_pds, R_space_dock, R_coexistence). No code change; two
+  tests pin it.
+- QA: capture + ruling guard 49 passed; ruff, mypy clean; anti-vacuity recorded.

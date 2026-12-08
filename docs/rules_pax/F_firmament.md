@@ -81,6 +81,8 @@ Official rulings: none for this plot card; the PAX card replaces destruction wit
   src: card genericcards/bsp_seethe; ticket T-0115
 - [U] A returned ship is placed in the space area of the chosen system. A returned ground force goes to a planet the Obsidian controls in that system, or to the space area of that system when the Obsidian chooses, provided the Obsidian's ships there have the capacity for it (a ground force in a space area counts against capacity like any other cargo).
   src: card genericcards/bsp_seethe; tirules R_capacity.md#Rules Reference; ticket T-0115; user 2026-12-07
+- [U] The captured planet follows the official structure/control rule: with no Obsidian unit on it the puppeted player keeps the planet and its structures; with an Obsidian unit there the exposed PDS or space dock is destroyed and the puppeted player keeps the planet (Thunder's Edge: a structure-only controller keeps control next to another player's ground forces).
+  src: card genericcards/bsp_seethe; tirules R_pds.md#Rules Reference; tirules R_space_dock.md#Rules Reference; tirules R_control.md#Rules Reference; tirules R_coexistence.md#Notes; user 2026-12-08
 
 ## o Plots Within Plots
 

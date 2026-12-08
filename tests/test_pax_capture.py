@@ -48,6 +48,7 @@ from src.core.game_state import (
 from src.core.registry import StaticDataRegistry
 from src.core.unit_ops import UnitCause
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
+from tests.test_pax_ruling_coverage import pax_ruling
 
 HOME = "000"
 FIELD = "101"
@@ -712,6 +713,64 @@ def _seethe_case() -> PaxCardCase:
         outcome=captured,
         visible=True,
     )
+
+
+def _reveal_seethe(state: GameState) -> GameState:
+    """Fire the Seethe reveal and accept the plot's planet pick (the real trigger path)."""
+    triggers.fire(
+        state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "ability": "obsidian:seethe_reveal", "target": "p1",
+             "puppet": "p2"},
+    )
+    offers = [offer for offer in state.pending_offers if offer.player_id == "p1"]
+    assert offers
+    return triggers.accept_offer(state, "p1", offers[0].id, {"planet": FIELD_PLANET})
+
+
+@pax_ruling("F_firmament/seethe/7")
+def test_pax_seethe_keeps_the_puppets_planet_and_structure_without_an_obsidian_unit(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """F_firmament Seethe 7 (user 2026-12-08): with no Obsidian unit on the planet the puppet keeps
+    the planet and its PDS (the structures stay); only its ground forces are captured."""
+    state = _seethe_state(1)
+    state.decks.content_set = "pax-1.0"
+    with bound_registry(pax_registry):
+        state = _reveal_seethe(state)
+    assert state.players["p1"].captured_tokens == {"infantry": 1}
+    assert state.systems[FIELD].planet_owners[FIELD_PLANET] == "p2"
+    assert unit_ops.count_in_zone(
+        state.systems[FIELD], FIELD_PLANET, "p2", "pds"
+    ) == 1
+    assert unit_ops.count_in_zone(
+        state.systems[FIELD], FIELD_PLANET, "p2", "infantry"
+    ) == 0
+
+
+@pax_ruling("F_firmament/seethe/7")
+def test_pax_seethe_destroys_the_exposed_structures_and_keeps_the_puppets_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """F_firmament Seethe 7 (user 2026-12-08): with an Obsidian unit on the planet the puppet's
+    exposed PDS and space dock are destroyed, but the structure-only puppet keeps the planet
+    (R_pds 14 / R_space_dock 15 - Thunder's Edge 4.1/4.2)."""
+    state = _seethe_state(1)
+    state.decks.content_set = "pax-1.0"
+    state.systems[FIELD].planet_units[FIELD_PLANET]["p2"]["spacedock"] = 1
+    state.systems[FIELD].planet_units[FIELD_PLANET]["p1"] = {"infantry": 1}
+    with bound_registry(pax_registry):
+        state = _reveal_seethe(state)
+    assert state.players["p1"].captured_tokens == {"infantry": 1}
+    assert state.systems[FIELD].planet_owners[FIELD_PLANET] == "p2"
+    assert unit_ops.count_in_zone(
+        state.systems[FIELD], FIELD_PLANET, "p2", "pds"
+    ) == 0
+    assert unit_ops.count_in_zone(
+        state.systems[FIELD], FIELD_PLANET, "p2", "spacedock"
+    ) == 0
+    assert unit_ops.count_in_zone(
+        state.systems[FIELD], FIELD_PLANET, "p1", "infantry"
+    ) == 1
 
 
 def test_pax_seethe_reveal_never_captures_the_obsidians_own_units(
