@@ -22,7 +22,11 @@ import {
 } from "@/shared/ui/CommandPools/CommandPools";
 import { DecisionFields } from "./DecisionFields";
 import { FrameTitleContext } from "./DecisionTiles";
-import { HyperlaneConsentHint, isHyperlaneConsent } from "./HyperlaneConsent";
+import {
+  HyperlaneConsentHint,
+  HyperlaneConsentSeal,
+  isHyperlaneConsent,
+} from "./HyperlaneConsent";
 import { isResearchOffer, ResearchOfferOverlay } from "./ResearchOfferOverlay";
 import styles from "./OffersDock.module.css";
 
@@ -156,10 +160,12 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
     });
 
   const techId = sourceTech(offer.source);
+  const hyperlane = isHyperlaneConsent(offer);
   return (
     <DecisionFrame
       ariaLabel={`Decision: ${offer.name}`}
       kind={offer.kind || undefined}
+      icon={hyperlane ? <HyperlaneConsentSeal /> : undefined}
       ownerId={foreign ? offer.owner_id : undefined}
       // Technologia źródłowa = TEN SAM chip co w panelu gracza (pełna karta po kliknięciu)
       // i jest tytułem - bez drugiej, dublującej nazwy obok.
@@ -186,9 +192,7 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
       skipLabel={offer.deal ? (offer.deal.requester === offer.player_id ? "Cancel" : "Decline") : "Don't use"}
       onNeverAsk={!offer.mandatory && offer.source && !offer.deal ? neverAsk : undefined}
     >
-      {isHyperlaneConsent(offer) && (
-        <HyperlaneConsentHint systems={offer.systems ?? []} />
-      )}
+      {hyperlane && <HyperlaneConsentHint systems={offer.systems ?? []} />}
       {pools && (
         <div className={styles.poolsBox}>
           <p className={styles.poolsHint}>

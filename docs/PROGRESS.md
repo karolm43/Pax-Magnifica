@@ -1282,3 +1282,11 @@ One commit for four tickets that share files (activity, literal guard, coverage 
 - QA: agendas_4 + offers + visibility serial green; vitest offers 73 passed; anti-vacuity recorded. Found and fixed
   a registry leaking from the new API test. Follow-up: 	ests/test_offers.py infantry II tests rely on another
   module binding the official registry and fail under per-test xdist distribution (pre-existing at HEAD).
+
+## 2026-12-08, night block 20: Hyperlane consent look (T-0220)
+
+- The consent prompt shows the law with the PAX seal, one plain line of what is allowed, a chip per system, and a
+  muted line that the route opens only when every other player with ships there allows it. The map outline of
+  those systems is static (a new still map-pick option: one 0.9 s fade-in, no pulse, no pointer); other map picks
+  unchanged. Follow-up: the map keyboard layer and "Focus map targets" still treat the outline as pickable.
+- QA: tsc clean; vitest offers/map/strategy/state 316 passed; stills in rontend/test-results/T-0220/.

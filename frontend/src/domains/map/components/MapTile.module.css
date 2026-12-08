@@ -336,6 +336,35 @@
   fill: color-mix(in srgb, var(--pick-hue, #67e8f9) 24%, transparent);
 }
 /*
+ * Show-only highlight (MapPick.still, T-0220 Hyperlane consent): nothing to click, so no pulse
+ * and no hover fill. A still outline that settles in once, slowly (docs/ANIMATIONS.md tone
+ * rule). The rest of the board stays dimmed (.mapPickDim), so the outline reads over any tile.
+ */
+.mapPickHex[data-still] {
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--pick-hue, #67e8f9) 70%, transparent));
+  animation: mapPickSettle 900ms ease-out 1 both;
+}
+.mapPickHex[data-still] path {
+  fill: color-mix(in srgb, var(--pick-hue, #67e8f9) 10%, transparent);
+  stroke-width: 8;
+}
+.tileContainer:hover .mapPickHex[data-still] path {
+  fill: color-mix(in srgb, var(--pick-hue, #67e8f9) 10%, transparent);
+}
+@keyframes mapPickSettle {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mapPickHex[data-still] {
+    animation: none;
+  }
+}
+/*
  * Planeta-cel: gruby pierścień NA ZEWNĄTRZ planety (żetony i jednostki leżące na planecie go
  * nie zasłaniają), czytelny także przy oddalonej mapie. Okrąg leży nad warstwami jednostek
  * (z-index w PlanetCirclesLayer), więc klik w planetę zawsze trafia w cel.

@@ -303,7 +303,7 @@ export const MapTile = React.memo<Props>(
           top: embedded ? 0 : `${position.y}px`,
           position: embedded ? "relative" : undefined,
           opacity: getTileOpacity(),
-          cursor: isSystemPickTarget || isRoutePickTarget
+          cursor: (isSystemPickTarget && !mapPick?.still) || isRoutePickTarget
             ? "pointer"
             : moveMode || activateMode
               ? "crosshair"
@@ -380,6 +380,7 @@ export const MapTile = React.memo<Props>(
             <svg
               className={classes.mapPickHex}
               data-selected={mapPick?.selected === mapTile.position || undefined}
+              data-still={mapPick?.still || undefined}
               style={
                 mapPick?.hue
                   ? ({ ...outlineSize, "--pick-hue": mapPick.hue } as CSSProperties)

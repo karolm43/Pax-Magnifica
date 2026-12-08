@@ -188,6 +188,11 @@ export type MapPick = {
   hue?: string;
   /** Aktualnie wybrany cel - pozycja systemu albo id planety (rysowany mocniej). */
   selected?: string | null;
+  /**
+   * A highlight that only shows systems (the answer is in the window, e.g. the Hyperlane
+   * consent, T-0220): a still outline with one slow settle, no pulse, no pointer cursor.
+   */
+  still?: boolean;
 };
 
 /** Wpis rejestru wyborów: właściciel (okno) + jego wybór. */

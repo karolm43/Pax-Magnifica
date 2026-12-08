@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useId, useRef } from "react";
 import { useAppStore, type MapTargetKind } from "@/state/appStore";
 
-type PickOptions = { hue?: string; selected?: string | null; enabled?: boolean };
+type PickOptions = {
+  hue?: string;
+  selected?: string | null;
+  enabled?: boolean;
+  /** Show-only highlight: still outline, no pulse (see ``MapPick.still``). */
+  still?: boolean;
+};
 
 /** Stan wyboru okna: czy to ono trzyma teraz mapę i jak ją przejąć. */
 export type MapPickHandle = {
@@ -37,7 +43,7 @@ export function useMapTargets(
   const planets = targets.planets ?? [];
   const systemsKey = systems.join("|");
   const planetsKey = planets.join("|");
-  const { hue, selected, enabled = true } = options;
+  const { hue, selected, enabled = true, still = false } = options;
   const on = enabled && systems.length + planets.length > 0;
 
   // Wpis żyje, dopóki wybór włączony; zmiana celów / zaznaczenia aktualizuje go W MIEJSCU
@@ -53,10 +59,11 @@ export function useMapTargets(
       planets,
       hue,
       selected: selected ?? null,
+      ...(still ? { still: true } : {}),
       onPick: (target, kind) => pickRef.current(target, kind),
     });
     // Listy porównujemy przez klucze (nowa tablica przy każdym renderze).
-  },[on, owner, put, systemsKey, planetsKey, hue, selected]);
+  },[on, owner, put, systemsKey, planetsKey, hue, selected, still]);
 
   const claim = useCallback(() => raise(owner), [raise, owner]);
   return { active, registered, claim };

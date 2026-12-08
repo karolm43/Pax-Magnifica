@@ -1,24 +1,89 @@
-/* The consent line of the Hyperlane Development Program offer: which systems the law concerns. */
+/* Hyperlane Development Program consent (T-0216 logic, T-0220 look).
+   One block under the law's text: a plain sentence, the systems as chips, one muted ruling
+   line. Same 12-12.5 px body sizes and 4-6 px rhythm as the decision frame and PAX holdings;
+   a single hairline of the lane hue on the left ties it to the map highlight.
+   Static by design - nothing here moves or glows (docs/ANIMATIONS.md tone rule). */
 .hint {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  --lane: 56 189 248; /* #38bdf8, HYPERLANE_HUE */
+  display: grid;
+  gap: 6px;
   margin: 0;
-  padding: 6px 10px;
+  padding: 7px 10px 8px;
+  border-left: 2px solid rgb(var(--lane) / 0.7);
+  border-radius: 0 6px 6px 0;
+  background: rgb(var(--lane) / 0.06);
+}
+
+.line {
+  margin: 0;
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.35;
   color: var(--ds-ink-hi);
-  border-left: 3px solid var(--ds-accent, #2563eb);
-  border-radius: 6px;
-  background: rgb(var(--ds-accent-rgb) / 0.1);
 }
 
-.hint > svg {
-  flex: none;
-  margin-top: 1px;
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.hint > span {
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
   min-width: 0;
+  padding: 2px 8px 2px 6px;
+  border: 1px solid rgb(var(--lane) / 0.35);
+  border-radius: 999px;
+  background: rgb(var(--ds-hair-rgb) / 0.05);
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ds-ink-hi);
+}
+
+.pin {
+  flex: none;
+  align-self: center;
+  color: rgb(var(--lane) / 0.85);
+}
+
+.pos {
+  font-family: var(--ds-font-data);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Text-only separators: present in the text content, invisible on screen. */
+.sep {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rule {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  font-style: italic;
+  color: var(--ds-ink-lo);
+}
+
+/* The PAX seal in the frame header's icon slot, sized to the 15 px title. */
+.seal {
+  --pax-mark-size: 20px;
+  margin: 0;
+  box-shadow: none;
 }
