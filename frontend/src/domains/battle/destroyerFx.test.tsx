@@ -228,6 +228,30 @@ describe("faction destroyers in the battle window and the map flight", () => {
     expect(plain.querySelector("[data-dd]")).toBeNull();
     expect(plain.querySelector("[data-sdn-ignite]")).toBeNull();
   });
+
+  it("the Exile's baffled drive is the shortest destroyer flame, shorter still on II", () => {
+    // T-0219: engines.ts `crimson_destroyer` (0.6 / 0.45) pinned through the drawn flame, not the
+    // table. The nozzle's height is the destroyer's own (5 px * 2); its width is the flame length.
+    const flameWidth = (faction: string, owned: string) => {
+      const c = render(
+        <FlightEngines unitType="dd" colorAlias="red" x={0} y={0} zIndex={1} factionUnit={resolveFactionUnit("dd", faction, { unitsOwned: [owned] })} />,
+      ).container;
+      const engines = c.firstElementChild as HTMLElement;
+      const nozzle = Array.from(engines.children).find(
+        (child) => (child as HTMLElement).style.height === "10px",
+      ) as HTMLElement | undefined;
+      expect(nozzle).toBeDefined();
+      return parseFloat(nozzle?.style.width ?? "");
+    };
+    const plain = flameWidth("letnev", "destroyer");
+    const one = flameWidth("crimson", "crimson_destroyer");
+    const two = flameWidth("crimson", "crimson_destroyer2");
+    // "baffled exhaust ports" (cardLore.ts): both versions burn shorter than a plain destroyer,
+    // and II is shorter than I - the only destroyer whose drive shrinks with the upgrade.
+    expect(one / plain).toBeCloseTo(0.6);
+    expect(two / plain).toBeCloseTo(0.45);
+    expect(two).toBeLessThan(one);
+  });
 });
 
 describe("faction destroyer CSS", () => {

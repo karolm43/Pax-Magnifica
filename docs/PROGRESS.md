@@ -1243,3 +1243,10 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   can be cancelled. Trade Convoys row matches the Military Support row. A marked row settles in once (0.45 s,
   reduced motion off); nothing pulses.
 - QA: tsc, eslint clean; vitest production 34 passed; stills in rontend/test-results/T-0218/.
+
+## 2026-12-08, night block 16: unit and hero animation test gaps closed (T-0219)
+
+- Behavioural vitest for the Naaz-Rokha and Naalu hero board animations (targets, marks, timing) and for the
+  Crimson destroyer's motion; each fails when its recipe is removed. The animation register now lists all 33 heroes
+  and shows no open in-scope redraws (T-0134..T-0136, T-0160 done); frozen and excluded rows untouched.
+- QA: tsc, eslint clean; vitest KeyMoments + battle 653 passed; anti-vacuity recorded.

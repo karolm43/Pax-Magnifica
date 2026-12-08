@@ -1,4 +1,4 @@
-# Unit and hero animations - status (2026-12-07)
+# Unit and hero animations - status (2026-12-08)
 
 **Scope decision (user, 2026-12-07):** only unit and hero animations are worked on for now - redraw, add, fix.
 Signatures, tokens, relics, key moments and UI animations are frozen (last line).
@@ -46,27 +46,32 @@ T-0146 (`docs/ANIMATIONS_PLAN.md:149-150`). T-0141 is `done` and was refined by 
 
 ### 1.2 Heroes
 
-33 recipes in `HERO_BOARD_FX`; 28 are accepted and listed here. The other 5 are live but queued for a redraw
-(§2). Every hero the engine implements has a recipe - guard `tests/test_hero_board_fx_guard.py` (3 passed,
-2026-12-07). Board effect per `R64.md:42-59`; motif and fit per `docs/ANIMATIONS_LORE.md`.
+33 recipes in `HERO_BOARD_FX`, all listed here. 28 are accepted as first drawn; five were redrawn after their
+first acceptance (§2): T-0161 (Xxekir Grom, Rin, Conservator Procyon) and T-0162 (Lyra Keen, Ipswitch). Every
+hero the engine implements has a recipe - guard `tests/test_hero_board_fx_guard.py` (3 passed, 2026-12-07).
+Board effect per `R64.md:42-59`; motif and fit per `docs/ANIMATIONS_LORE.md`.
 
 | Hero | Faction | Status | Source |
 |---|---|---|---|
 | Letani Miasmiala (`arborechero`) | Arborec | accepted | `heroBoardFx.ts:415` |
 | Mirik Aun Sissiri (`argenthero`) | Argent Flight | redrawn T-0133 | `heroBoardFx.ts:525` |
+| Lyra Keen (`bastionhero`) | The Last Bastion | redrawn T-0162 | `heroBoardFx.ts:966` |
 | It Feeds on Carrion (`cabalhero`) | Vuil'raith Cabal | accepted | `heroBoardFx.ts:620` |
 | Homesick Phantom (`crimsonhero`) | The Crimson Rebellion | accepted | `heroBoardFx.ts:940` |
 | Ta Zern (`deepwroughthero`) | The Deepwrought Scholarate | accepted | `heroBoardFx.ts:975` |
+| Conservator Procyon (`empyreanhero`) | The Empyrean | redrawn T-0161 | `heroBoardFx.ts:740` |
 | Sharsiss (`firmamenthero`) | The Firmament | redrawn T-0057 | `heroBoardFx.ts:355` |
 | Sharsiss Hollow (`obsidianhero`) | The Obsidian | redrawn T-0057 | `heroBoardFx.ts:377` |
 | Riftwalker Meian (`ghosthero`) | Ghosts of Creuss | accepted | `heroBoardFx.ts:661` |
 | Harrugh Gefhara (`hacanhero`) | Emirates of Hacan | accepted | `heroBoardFx.ts:453` |
+| Rin, the Master's Legacy (`jolnarhero`) | Universities of Jol-Nar | redrawn T-0161 | `heroBoardFx.ts:477` |
 | Kuuasi Aun Jalatai (`keleresherokuuasi`) | Council Keleres | accepted | `heroBoardFx.ts:843` |
 | Harka Leeds (`keleresheroharka`) | Council Keleres | redrawn T-0057 | `heroBoardFx.ts:867` |
 | Odlynn Myrr (`keleresheroodlynn`) | Council Keleres | accepted | `heroBoardFx.ts:891` |
 | The Helmsman (`l1z1xhero`) | L1Z1X Mindnet | redrawn T-0057 | `heroBoardFx.ts:557` |
 | Darktalon Treilla (`letnevhero`) | Barony of Letnev | redrawn T-0133 | `heroBoardFx.ts:399` |
 | Airo Shir Aur (`mahacthero`) | Mahact Gene-Sorcerers | accepted | `heroBoardFx.ts:740` |
+| Ipswitch, Loose Cannon (`mentakhero`) | Mentak Coalition | redrawn T-0162 | `heroBoardFx.ts:509` |
 | Adjudicator Ba'al (`muaathero`) | Embers of Muaat | accepted | `heroBoardFx.ts:819` |
 | The Oracle (`naaluhero`) | Naalu Collective | accepted | `heroBoardFx.ts:606` |
 | Hesh and Prit (`naazhero`) | Naaz-Rokha Alliance | accepted | `heroBoardFx.ts:591` |
@@ -78,22 +83,24 @@ T-0146 (`docs/ANIMATIONS_PLAN.md:149-150`). T-0141 is `done` and was refined by 
 | Jace X, 4th Air Legion (`solhero`) | Federation of Sol | accepted | `heroBoardFx.ts:427` |
 | Ul the Progenitor (`titanshero`) | Titans of Ul | accepted | `heroBoardFx.ts:638` |
 | Mathis Mathinus (`winnuhero`) | Winnu | accepted | `heroBoardFx.ts:499` |
+| Xxekir Grom (`xxchahero-te`) | Xxcha Kingdom | redrawn T-0161 | `heroBoardFx.ts:559` |
 | Dannel of the Tenth (`yinhero`) | Yin Brotherhood | redrawn T-0063 | `heroBoardFx.ts:541` |
 | Kyver, Blade and Key (`yssarilhero`) | Yssaril Tribes | accepted | `heroBoardFx.ts:714` |
 
 ## 2. To redraw
 
-11 live animations carry a `REDRAW` decision (`docs/ANIMATIONS_PLAN.md`, "Waiting for a redraw"). 5 are heroes and
-stay in scope; 2 are a flagship and a mech (now excluded); 4 are not a unit or a hero (frozen). The four heroes
-already redrawn in T-0133 are counted as done in §1.2.
+**0 remain in scope.** The five in-scope heroes were redrawn after their first acceptance - T-0161 (Xxekir Grom,
+Rin, Conservator Procyon) and T-0162 (Lyra Keen, Ipswitch) - and are counted done in §1.2. The mech and the
+flagship stay excluded by the user (2026-12-07); the four non-unit items stay frozen. Those six rows keep their
+original decisions for the record.
 
 | Item | Type | Ticket | In scope now | Planned motif (ANIMATIONS_LORE.md) |
 |---|---|---|---|---|
-| Lyra Keen (`bastionhero`) | Hero | T-0136 | yes - needs a battle version | the two Seraph silhouettes or the Bastion crest, no phoenix |
-| Ipswitch, Loose Cannon (`mentakhero`) | Hero | T-0136 | yes - needs a battle version | a wreck's plates pulled across on chains, re-welded in Mentak orange |
-| Rin, the Master's Legacy (`jolnarhero`) | Hero | T-0134 | yes | a laboratory tank, technology cards swapping through the water |
-| Xxekir Grom (`xxchahero-te`) | Hero | T-0134 | yes | the dome as an Xxcha shell with growth rings |
-| Conservator Procyon (`empyreanhero`) | Hero | T-0135 | yes | a leathery wing folding over the frontier token, no eye |
+| Lyra Keen (`bastionhero`) | Hero | T-0136 -> T-0162 | done T-0162 | the two Seraph silhouettes or the Bastion crest, no phoenix |
+| Ipswitch, Loose Cannon (`mentakhero`) | Hero | T-0136 -> T-0162 | done T-0162 | a wreck's plates pulled across on chains, re-welded in Mentak orange |
+| Rin, the Master's Legacy (`jolnarhero`) | Hero | T-0134 -> T-0161 | done T-0161 | a laboratory tank, technology cards swapping through the water |
+| Xxekir Grom (`xxchahero-te`) | Hero | T-0134 -> T-0161 | done T-0161 | the dome as an Xxcha shell with growth rings |
+| Conservator Procyon (`empyreanhero`) | Hero | T-0135 -> T-0161 | done T-0161 | a leathery wing folding over the frontier token, no eye |
 | Watcher (`empyrean_mech`) | Mech (The Empyrean) | T-0135 | no - mech, excluded by user 2026-12-07 | black wing closing over the played card |
 | J.N.S. Hylarim (`jolnar_flagship`) | Flagship (Universities of Jol-Nar) | T-0136 | no - flagship, excluded by user 2026-12-07 | the dish firing a three-pronged lance |
 | Peace Accords (`abilities:peace_accords`) | Signature (Xxcha) | T-0134 | no - frozen | garden fronds and a shell seal |
@@ -101,11 +108,12 @@ already redrawn in T-0133 are counted as done in §1.2.
 | Sever (`moment:sever`) | Promissory note moment (Crimson) | T-0135 | no - frozen | a crimson shear line cutting the wormhole mouth |
 | Munitions Reserves (`abilities:munitions`) | Signature (Letnev) | T-0136 | no - frozen | two spent trade goods turning into two shells |
 
-Other open unit work, from the feedback inbox:
+Other unit notes:
 
-- **T-0160** (`in-progress`, `docs/tickets/T-0160-fleet-entrance-no-pause.md`): every unit's fleet entrance - one
+- **T-0160** (`done`, `docs/tickets/T-0160-fleet-entrance-no-pause.md`): every unit's fleet entrance - one
   continuous heavy fly-in straight into the final slot, faction entrances on arrival, no dead pause. From the
-  user's 2026-12-07 note in `docs/ANIMATIONS_FEEDBACK.md` ("pewnie dotyczy to wszystkich"). Applies to all 17 units.
+  user's 2026-12-07 note in `docs/ANIMATIONS_FEEDBACK.md` ("pewnie dotyczy to wszystkich"). Applies to all 17 units;
+  timeline in the ticket's `## Result`, test `frontend/src/domains/battle/fleetEntry.test.tsx`.
 - `docs/ANIMATIONS.md` §2 app audit: the unit/hero rows ("Ship flight / unit add-remove", "Space combat",
   "Hero use") have an empty Status column, so no unit or hero row is marked there yet - nothing to act on.
 
@@ -156,8 +164,8 @@ the enabled sources have no recipe, and none of them needs a new drawing:
 | Section | Count |
 |---|---|
 | Done - faction units | 17 (33 records, 16 pairs + Corsair) |
-| Done - heroes | 28 |
-| To redraw - in scope | 5 heroes (+ 1 mech and 1 flagship excluded, + 4 non-unit frozen) |
+| Done - heroes | 33 |
+| To redraw - in scope | 0 (5 heroes redrawn: T-0161, T-0162; + 1 mech and 1 flagship excluded, + 4 non-unit frozen) |
 | To add - faction units | 0 |
 | To add - heroes | 0 |
 
