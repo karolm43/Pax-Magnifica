@@ -20,7 +20,7 @@ becomes `[C]` (orchestrator) or `[U]` (user). Every point cites a resolvable `sr
 
 - [A] The purge clause does not increase the distance a ship may move; every moving ship must still be able to reach the active system.
   src: card relics/absol_dominusorb; tirules C_relics.md#Dominus Orb
-- [A] The +1 move is still gained when the purge ability is used, because the card is purged last and its other abilities are in effect while the ability resolves.
+- [A] When the purge ability is used, the +1 move is still gained: the card is purged last, so its other abilities are in effect while the ability resolves.
   src: card relics/absol_dominusorb; absol-faq Dominus Orb
 - [C] The added "+1 to the move value of 1 of your ships" has no "may", and abilities on a component in play are mandatory, so it cannot be declined once a ship is chosen for it. Reasoning: the ship is chosen during movement.
   src: card relics/absol_dominusorb; tirules R_abilities.md#Rules Reference; ticket T-0185
@@ -51,7 +51,7 @@ becomes `[C]` (orchestrator) or `[U]` (user). Every point cites a resolvable `sr
 
 - [A] JR-XS455-O is an agent, so all agent and leader rules apply; Temporal Command Suite can ready it and the Yssaril agent Ssruu can duplicate it.
   src: card relics/absol_jr; tirules C_relics.md#JR–XS455–O
-- [C] The PAX card chooses a **planet**, not a player: only a planet with a controller is offered, and that controller decides. Reasoning: the card reads "the player that controls that planet".
+- [C] The PAX card chooses a planet, so only a planet with a controller is offered, and the controller of that planet decides. Reasoning: the card reads "the player that controls that planet".
   src: card relics/absol_jr; rules R59.md §59.9; ticket T-0185
 - [C] The structure placed cannot be the Plenary Orbital, because a Deploy ability places a unit from reinforcements only and the relic unit is one fixed piece. Reasoning: the Plenary enters play through its own DEPLOY.
   src: card units/plenaryorbital; tirules R_deploy.md#Rules Reference; ticket T-0185
@@ -69,15 +69,15 @@ becomes `[C]` (orchestrator) or `[U]` (user). Every point cites a resolvable `sr
 
 ## Luxarch Treatise
 
-- [B] Activating a system that already contains the player's own command token is otherwise forbidden; the Warfare primary is the official exception and this clause is the same kind of exception. Why the same: a card clause that allows an activation the rules forbid.
+- [B] The rules forbid activating a system that already contains the player's own command token. The Warfare primary is the official exception, and this card clause is an exception of the same kind. Why the same: a card clause allows an activation the rules forbid.
   src: card relics/absol_luxarchtreatise; tirules R_active_system.md#Rules Reference
 - [A] The activation still spends a token from the tactics pool, and that token is returned to the player's reinforcements instead of being placed in the system (5.2a).
   src: card relics/absol_luxarchtreatise; absol-faq Luxarch Treatise; absol-faq 5 Active System 5.2a
-- [C] Ignoring the fleet pool limit lasts only for that action; when the card is purged the excess-ship removal of the fleet pool applies again. Reasoning: the fleet pool limit is checked at any time.
+- [C] The exemption from the fleet pool limit lasts only for that action; once the card is purged, the fleet pool limit applies again and excess ships are removed. Reasoning: the fleet pool limit is checked at any time.
   src: card relics/absol_luxarchtreatise; tirules R_fleet_pool.md#Notes; ticket T-0185
 - [C] The +2 combat-roll bonus applies to Tyrant's Lament. Reasoning: a relic is neither the owner's faction ability nor a technology.
   src: card units/tyrantslament; ticket T-0176; ticket T-0185
-- [U] Placed next to the game board the card is out of the play area, so Neuraloop cannot purge it and relic effects cannot reach it.
+- [U] Placed next to the game board, the card is out of the play area, so Neuraloop cannot purge it and relic effects cannot reach it.
   src: card relics/absol_luxarchtreatise; tirules R_relics.md#Rules Reference; user 2026-12-07
 
 ## Maw of Worlds
@@ -88,7 +88,7 @@ becomes `[C]` (orchestrator) or `[U]` (user). Every point cites a resolvable `sr
   src: card relics/absol_mawofworlds; tirules C_relics.md#Maw of Worlds
 - [A] It cannot stand in for a technology or legendary planet card ability that is already exhausted: the other card must be readied and able to be exhausted, and Maw of Worlds is exhausted instead of that card.
   src: card relics/absol_mawofworlds; absol-faq Maw of Worlds
-- [C] The engine pays the cost first and offers the swap right after: the card is announced as exhausted, accepting the offer readies it and exhausts Maw. The net result is the card's text; the transient exhaustion is not a second cost. Reasoning: a card's exhaust cost is paid deep inside another ability, so the substitute must be chosen at that call site (`core/exhaust._announce_exhausted`) rather than deferred to a later request.
+- [C] The engine pays the cost first and offers the swap right after: the card is announced as exhausted, and accepting the offer readies it and exhausts Maw. The net result is the card's text, because the transient exhaustion is not a second cost. Reasoning: a card's exhaust cost is paid deep inside another ability, so the substitute must be chosen at that call site (`core/exhaust._announce_exhausted`) and not deferred to a later request.
   src: card relics/absol_mawofworlds; absol-faq Maw of Worlds; ticket T-0199
 - [C] The number of planets exhausted must equal the number of prerequisites of the technology gained; the prerequisites are a price, not a check. Reasoning: the PAX text ties the count to the planets, and C_relics waived only the prerequisite check.
   src: card relics/absol_mawofworlds; rules R59.md §59.10; ticket T-0185
@@ -105,7 +105,7 @@ becomes `[C]` (orchestrator) or `[U]` (user). Every point cites a resolvable `sr
   src: card relics/thetriad; tirules C_relics.md#The Triad
 - [U] Its "corresponding legendary planet ability card" is RECONSTRUCTION MATRIX, printed on this card; there is no separate card to take.
   src: card relics/absol_nanoforge; rules R59.md §59.10; user 2026-12-07
-- [C] The official ruling that the planet can no longer be chosen by effects that require a non-legendary planet stops protecting it from the PAX Stellar Converter, which may target legendary planets. Reasoning: the PAX target list dropped the non-legendary restriction.
+- [C] The PAX Stellar Converter may target legendary planets, so the official ruling (the planet can no longer be chosen by effects that require a non-legendary planet) no longer protects it. Reasoning: the PAX target list dropped the non-legendary restriction.
   src: card relics/absol_stellarconverter; tirules C_relics.md#Nano–Forge; ticket T-0185
 - [C] RECONSTRUCTION MATRIX exhausts the relic card, not the planet, and the card readies in the status phase with the other relics. Reasoning: it is the relic that is exhausted.
   src: card relics/absol_nanoforge; rules R59.md §59.1; ticket T-0185
@@ -115,13 +115,13 @@ becomes `[C]` (orchestrator) or `[U]` (user). Every point cites a resolvable `sr
 - [U] It is not affected by opponents' action cards or opponents' faction abilities, plots included (Assail, Siphon and any other plot); the owner's own faction abilities and technologies affect it normally.
   src: card units/plenaryorbital; user 2026-12-07
 
-- [A] As a space dock it is a structure and a unit, it is placed on a planet, and each planet may have only one space dock.
+- [A] As a space dock it is a structure and a unit, it is placed on a planet, and a planet may hold only one space dock.
   src: card units/plenaryorbital; tirules R_space_dock.md#Rules Reference
 - [A] It is a separate, additional space dock unit with its own stats; the player's existing space docks do not interact with it (use a dock from an unused colour).
   src: card units/plenaryorbital; absol-faq Plenary Orbital
 - [B] "Up to 8 fighters in this system do not count against your ships' capacity" is the space dock's fighter allowance, which is not a capacity value. Why the same: a space dock exempts fighters instead of having capacity.
   src: card units/plenaryorbital; tirules C_units.md#Space Dock
-- [C] "Up to 2 non-fighter ships in the system do not count against your fleet pool" covers only ships present in its system and comes from the unit data (fleetSupplyBonus 2). Reasoning: the exemption applies to ships actually present, capped at 2.
+- [C] "Up to 2 non-fighter ships in the system do not count against your fleet pool" applies only to ships present in that system; the allowance comes from the unit data (fleetSupplyBonus 2). Reasoning: the exemption applies to ships actually present, capped at 2.
   src: card units/plenaryorbital; rules R59.md §59.10; ticket T-0185
 - [A] A blockaded Plenary can still produce ground forces but cannot produce ships.
   src: card units/plenaryorbital; tirules R_blockaded.md#Rules Reference
@@ -201,7 +201,7 @@ Official rulings dropped: the `C_relics.md#The Quantumcore` heading is empty, so
   src: card relics/absol_stellarconverter; tirules C_relics.md#Stellar Converter
 - [A] A player cannot target a planet they control.
   src: card relics/absol_stellarconverter; tirules C_relics.md#Stellar Converter
-- [C] Because legendary planets are now legal targets, a Nano-Forge planet and a planet holding a Shard may be destroyed; destroying is not gaining control, so the Shard does not transfer. Reasoning: the transfer trigger needs another player gaining control.
+- [C] Legendary planets are legal targets, so a Nano-Forge planet and a planet holding a Shard may be destroyed. Destruction gives no control, so the Shard does not transfer. Reasoning: the transfer trigger needs another player gaining control.
   src: card relics/absol_stellarconverter; tirules C_relics.md#Nano–Forge; ticket T-0185
 - [C] The target may be in the same system as the bombarding unit ("contains or is adjacent to"), except a planet the player controls. Reasoning: the carried ruling still excludes the player's own planet.
   src: card relics/absol_stellarconverter; tirules C_relics.md#Stellar Converter; ticket T-0185
@@ -271,13 +271,13 @@ Official rulings dropped: none - the PAX entry is an identical reprint of the of
 
 ## The Syncretone
 
-- [B] As a pseudo-planet it is not a planet for other effects, so it cannot be elected by an "elect planet" agenda, and its text grants voting only, so it is never a payment. Why the same: The Triad is also a planet only where its text says so.
+- [B] As a pseudo-planet it is not a planet for other effects, so an "elect planet" agenda cannot elect it. Its text grants voting only, so it is never a payment. Why the same: The Triad is also a planet only where its text says so.
   src: card relics/absol_syncretone; tirules C_relics.md#The Triad
 - [C] Exhausting it to vote spends it as if it were a planet with influence equal to the number of players, and it readies in the status phase with the other relics. Reasoning: relic readiness follows the relic rules.
   src: card relics/absol_syncretone; rules R59.md §59.1; ticket T-0185
 - [C] "Even if you are prevented from voting" overrides prevention effects, the same clause the Xxcha commander Elder Qanoj has. Reasoning: the clause is identical.
   src: card relics/absol_syncretone; card leaders/bsp_xxchacommander; ticket T-0185
-- [C] The purge clause lets ships move through systems that contain other players' ships; entering the active system that contains them is legal as always and starts a combat.
+- [C] The purge clause lets ships move through systems that contain other players' ships; entering the active system that contains them is legal and starts a combat.
   src: card relics/absol_syncretone; tirules R_movement.md#Rules Reference; ticket T-0185
 - [C] The purge clause does not let ships ignore anomalies or move through them. Reasoning: it names other players' ships only.
   src: card relics/absol_syncretone; tirules R_anomalies.md#Rules Reference; ticket T-0185
@@ -292,7 +292,7 @@ Official rulings dropped: none - the PAX entry is an identical reprint of the of
   src: card units/tyrantslament; card technologies/bsp_pws2; ticket T-0176; ticket T-0185
 - [C] The owner's faction abilities and technologies do not apply to it (unit upgrades, Gravity Drive, Duranium Armor, Assault Cannon), while other players' do, except plots (below). Reasoning: T-0176 names faction abilities and technologies only.
   src: card units/tyrantslament; card technologies/bsp_gd; ticket T-0176; ticket T-0185
-- [A] It is not a flagship but an untyped ship (represented by a flagship or dreadnought from an unused colour), so flagship objectives (Unveil Flagship, Engineer a Marvel, Achieve Supremacy, Destroy Their Greatest Ship) and flagship abilities do not apply to it.
+- [A] It is an untyped ship, represented by a flagship or dreadnought from an unused colour, so it is not a flagship. Flagship abilities and flagship objectives (Unveil Flagship, Engineer a Marvel, Achieve Supremacy, Destroy Their Greatest Ship) do not apply to it.
   src: card units/tyrantslament; absol-faq Tyrant's Lament
 - [U] Assail cannot choose it: plots count as faction abilities, the Tyrant is not affected by them, and as an untyped ship it has no ship type to choose, so its type is not offered.
   src: card genericcards/bsp_assail; card units/tyrantslament; ticket T-0185; user 2026-12-07; absol-faq Tyrant's Lament
@@ -359,7 +359,7 @@ Official rulings dropped: none - the PAX entry is an identical reprint of the of
 
 ## The Triad
 
-- [A] All official rulings apply unchanged: not a planet for other effects, not electable, readied by planet-readying effects, usable to vote, the fourth fragment type, not exhausted by Maw of Worlds and no Saar trade good.
+- [A] All official rulings apply unchanged: The Triad is not a planet for other effects and cannot be elected; planet-readying effects ready it, and it may be used to vote. It is the fourth fragment type, Maw of Worlds does not exhaust it, and the Saar player gains no trade good from Scavenge when they gain The Triad.
   src: card relics/thetriad; tirules C_relics.md#The Triad
 - [C] The Syncretone is a second pseudo-planet, so a player holding both may exhaust both to vote. Reasoning: each card grants its own votes.
   src: card relics/absol_syncretone; card relics/thetriad; ticket T-0185
