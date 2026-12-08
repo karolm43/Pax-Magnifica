@@ -194,6 +194,102 @@ def test_pax_trrakan_remote_space_cannon(pax_registry: StaticDataRegistry) -> No
                for entry in panel["log"])
 
 
+def test_pax_trrakan_remote_afb(pax_registry: StaticDataRegistry) -> None:
+    """A destroyer next door (with the Argent's token) rolls AFB into the active system."""
+    for seed in range(1, 40):
+        flow = Flow(pax_registry, "argent", pax=True)
+        flow.player(lambda p: p["leader_states"].update(argentcommander="unlocked"))
+        flow.client.post("/god-mode/patch", json={"rng_seed": seed})
+        remote, target = flow.plain_pair()
+        me = flow.me
+
+        def put_token(s: Json, pos: str = remote, pid: str = me) -> None:
+            s["systems"][pos].update(command_tokens=[pid])
+
+        flow.edit(put_token)
+        flow.space(remote, me, {"destroyer": 2})
+        flow.space(target, me, {"cruiser": 1})
+        flow.space(target, flow.other, {"carrier": 1, "fighter": 2})
+        flow.activate(target)
+        flow.to_step("SPACE_COMBAT")
+        flow.start_space_combat()
+        assert flow.battle()["step"] == "AFB"  # only the remote destroyers have AFB
+        flow.post("/tactical/battle/afb")
+        combat = flow.state()["active_combat"] or {}
+        rolls = (combat.get("afb") or {}).get(me) or []
+        hit_entry = next(
+            (r for r in rolls if r.get("remote") == remote and r.get("hits")), None
+        )
+        if hit_entry is None:
+            flow.close()
+            continue
+        view = flow.battle()
+        flow.post("/tactical/battle/assign", {
+            "faction": view["assigning"],
+            "sustain": [],
+            "destroy": [{"baseType": "fighter", "count": min(hit_entry["hits"], 2)}],
+            "destroyDamaged": [],
+        })
+        assert flow.state()["systems"][target]["space_units"][flow.other].get(
+            "fighter", 0
+        ) < 2
+        # The Activity fact is about the effect (the active system) and names its source system.
+        feed = flow.client.get("/history/activity").json()["entries"]
+        facts = [fact for entry in feed for fact in entry.get("activity", {}).get("facts", [])]
+        assert any(
+            fact.get("type") == "ability_used"
+            and fact.get("source_position") == remote
+            and fact.get("position") == target
+            for fact in facts
+        )
+        flow.close()
+        return
+    pytest.fail("no seed produced a remote AFB hit")
+
+
+def test_pax_trrakan_remote_bombardment(pax_registry: StaticDataRegistry) -> None:
+    """A dreadnought next door joins the bombardment of a planet in the active system."""
+    for seed in range(1, 40):
+        flow = Flow(pax_registry, "argent", pax=True)
+        flow.player(lambda p: p["leader_states"].update(argentcommander="unlocked"))
+        flow.client.post("/god-mode/patch", json={"rng_seed": seed})
+        remote, target = flow.plain_pair()
+        me = flow.me
+        flow.set_tile(target, "115")  # industrius: a planet to bombard
+        def put_token(s: Json, pos: str = remote, pid: str = me) -> None:
+            s["systems"][pos].update(command_tokens=[pid])
+
+        flow.edit(put_token)
+        flow.space(remote, me, {"dreadnought": 1})
+        flow.space(target, me, {"infantry": 1})
+        flow.ground(target, "industrex", flow.other, {"infantry": 1})
+        flow.activate(target)
+        flow.to_step("INVASION")
+        if flow.state()["invasion"] is None:
+            flow.post("/tactical/invasion/begin")
+        panel = flow.client.get("/tactical/invasion").json()
+        assert panel["phase"] == "BOMBARDMENT"
+        assert [(g["baseType"], g["count"]) for g in panel["bombard"]["groups"]] == [
+            ("dreadnought", 1)
+        ]
+        flow.post("/tactical/invasion/bombard", {"assignments": [
+            {"baseType": "dreadnought", "planet": "industrex", "count": 1},
+        ]})
+        pending = (flow.state()["invasion"] or {}).get("bombard_pending") or {}
+        if not pending:
+            flow.close()
+            continue
+        assert flow.state()["invasion"]["bombarded"]
+        notes = flow.state()["ability_notes"]
+        assert any(
+            note.get("source_position") == remote and note.get("position") == target
+            for note in notes
+        )
+        flow.close()
+        return
+    pytest.fail("no seed produced a remote bombardment hit")
+
+
 # ------------------------------------------------------------------ PAX technologies (T-0114)
 
 

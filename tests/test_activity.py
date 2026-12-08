@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -272,6 +274,27 @@ def test_ability_note_carries_the_units_it_placed() -> None:
         "abilities:star_forge": ({"fighter": 2}, None),
         "abilities:liberate": ({}, "arinam"),
         "abilities:mitosis": (None, "arinam"),
+    }
+
+
+def test_ability_note_carries_the_remote_source_system() -> None:
+    """PAX Trrakan (T-0235): the fact is about the active system; the units' system is separate."""
+    from src.core import ability_notes
+
+    before = _state()
+    after = _state()
+    ability_notes.note(after, "p1", "leaders:argentcommander", "ANTI-FIGHTER BARRAGE",
+                       position="102", source_position="103")
+    ability_notes.note(after, "p1", "abilities:mitosis", "1 infantry", position="102")
+    entry = derive_activity("battle:afb", before, after)
+    assert entry is not None
+    places = {
+        f.value: (f.position, f.source_position) for f in entry.facts
+        if f.type == "ability_used"
+    }
+    assert places == {
+        "leaders:argentcommander": ("102", "103"),
+        "abilities:mitosis": ("102", None),
     }
 
 
@@ -991,6 +1014,63 @@ def test_purging_an_exhausted_relic_is_lost_without_a_ready_fact() -> None:
     assert [(f.value, f.detail) for f in relic_facts] == [("codex", "lost")]
 
 
+def test_forgotten_give_reaches_the_feed_at_both_ends() -> None:
+    """T-0246: giving The Forgotten away is a lost/gained pair; the receiver gets it exhausted."""
+    before = _state()
+    before.players["p1"].relics = ["sigma_forgotten"]
+    before.players["p1"].exhausted_relics = ["sigma_forgotten"]
+    after = before.clone()
+    after.players["p1"].relics = []
+    after.players["p1"].exhausted_relics = []
+    after.players["p2"].relics = ["sigma_forgotten"]
+    after.players["p2"].exhausted_relics = ["sigma_forgotten"]
+    entry = derive_activity("relic:sigma_forgotten", before, after)
+    assert entry is not None
+    facts = [
+        (f.player_id, f.value, f.detail)
+        for f in entry.facts
+        if f.type == "relic"
+    ]
+    assert facts == [
+        ("p1", "sigma_forgotten", "lost"),
+        ("p2", "sigma_forgotten", "gained"),
+        ("p2", "sigma_forgotten", "exhausted"),
+    ]
+
+
+def test_second_shard_copy_is_its_own_gain_fact_with_a_copy_number() -> None:
+    """T-0245: two Shard of the Throne copies are two cards - gaining the second is visible."""
+    before = _state()
+    before.players["p1"].relics = ["shard"]
+    before.players["p1"].relic_copies = {"shard": [1]}
+    after = before.clone()
+    after.players["p1"].relics = ["shard", "shard"]
+    after.players["p1"].relic_copies = {"shard": [1, 3]}
+    entry = derive_activity("decks:draw-relic", before, after)
+    assert entry is not None
+    gained = [f for f in entry.facts if f.type == "relic" and f.detail == "gained"]
+    assert [(f.value, f.copy_number) for f in gained] == [("shard", 3)]
+
+
+def test_shard_transfer_names_the_same_copy_at_both_ends() -> None:
+    before = _state()
+    before.players["p1"].relics = ["shard"]
+    before.players["p1"].relic_copies = {"shard": [2]}
+    after = before.clone()
+    after.players["p1"].relics = []
+    after.players["p1"].relic_copies = {}
+    after.players["p2"].relics = ["shard"]
+    after.players["p2"].relic_copies = {"shard": [2]}
+    entry = derive_activity("control:planet-gained", before, after)
+    assert entry is not None
+    moved = [
+        (f.player_id, f.value, f.detail, f.copy_number)
+        for f in entry.facts
+        if f.type == "relic"
+    ]
+    assert moved == [("p1", "shard", "lost", 2), ("p2", "shard", "gained", 2)]
+
+
 def test_strzal_space_cannon_niesie_grupy_rzutow_do_odtworzenia() -> None:
     """``spacecannon.fire`` carries one ``cannon_shot`` per roll group (shooter system and zone,
     target player, hits) so every client can replay the volley; a pass carries none."""
@@ -1328,6 +1408,56 @@ def test_deck_reshuffle_is_reported() -> None:
     assert [(f.type, f.value) for f in facts if f.type == "deck_reshuffled"] == [
         ("deck_reshuffled", "relic")
     ]
+
+
+def test_destruction_prevention_fact_names_the_planet_and_count() -> None:
+    """X-89 PAX clause 2 (T-0226a): the one point's trace becomes one Activity fact."""
+    from src.core import active_effects, activity, destruction
+    from src.core.game_events import Duration
+    from src.core.game_state import GameState, PlayerState
+
+    before = GameState(players={"p1": PlayerState(player_id="p1")})
+    after = before.clone()
+    active_effects.add_effect(
+        after, destruction.PREVENTED, Duration.TURN, owner="p1",
+        data={
+            "player": "p1", "position": "101", "planet": "mr", "count": 2,
+            "units": {"infantry": 2}, "silent": True,
+        },
+    )
+    found = activity._destruction_facts(before, after)
+    assert len(found) == 1
+    fact = found[0]
+    assert (fact.type, fact.player_id, fact.value, fact.position, fact.delta) == (
+        "destruction_prevented", "p1", "mr", "101", 2,
+    )
+    assert fact.units == {"infantry": 2}
+    assert activity._destruction_facts(after, after) == []  # an old trace is not repeated
+
+
+def test_shielding_ship_rescue_fact_names_the_system(
+    pax_registry: Any,
+) -> None:
+    """T-0242 review: a saved ship's fact carries the system, never the zone ``"space"``."""
+    from src.core import activity, offers
+    from tests.pax_kit import bound_registry
+    from tests.test_relics import _combat_pause, _shielding_offer
+
+    state, grid = _combat_pause(pax_registry)
+    before = state.clone()
+    with bound_registry(pax_registry):
+        offer = _shielding_offer(state)
+        pick = offers.offer_view(state, pax_registry, offer)["inputs"][0]["options"][0]["value"]
+        accepted = offers.accept(
+            state, grid, pax_registry, "p1", offer.id, {"survivors": [pick]}
+        )
+        entry = activity.derive_activity("offer:accept:of1", before, accepted)
+    assert entry is not None
+    found = [fact for fact in entry.facts if fact.type == "destruction_prevented"]
+    assert len(found) == 1
+    fact = found[0]
+    assert (fact.value, fact.position, fact.delta) == (None, "101", 1)
+    assert fact.units == {"destroyer": 1}
 
 
 def test_crimson_facts_breaches_sundered_swap() -> None:

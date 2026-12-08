@@ -92,6 +92,7 @@ ABOLISH_OUTCOME = "agendas:abolishment:pax:outcome"
 CONSTITUTION_NOTE = "agendas:constitution:pax:note"
 SCHEMATICS_GAIN = "agendas:schematics:pax:gain"
 PROPHECY_TAKE = "agendas:prophecy:pax:take"
+MOST_CHOOSE = "agendas:most_planets:pax:choose"
 
 # Effect keys (deferred state of a card; the attachment effect keeps the Ixthian hooks owned).
 MISCOUNT_EXTRA = effect_key("miscount", "pax")
@@ -233,8 +234,12 @@ def _left_of(state: GameState, player_id: str) -> str | None:
 
 def _most_with(
     state: GameState, registry: StaticDataRegistry, exclude: str, trait: str
-) -> str | None:
-    """Player with the most planets of ``trait``, ties in speaker order, ``exclude`` dropped."""
+) -> list[str]:
+    """Every player with the most planets of ``trait``, in speaker order, ``exclude`` dropped.
+
+    An empty list = nobody controls such a planet; several names = a tie the speaker settles
+    (C_agendas, the general "ties go to the speaker" point).
+    """
     order = strategy_phase.speaker_order(state)
     counts = {
         pid: len(with_trait(state, registry, pid, trait))
@@ -242,9 +247,84 @@ def _most_with(
         if pid != exclude
     }
     if not counts or max(counts.values(), default=0) == 0:
-        return None
+        return []
     best = max(counts.values())
-    return next(pid for pid in order if counts.get(pid) == best)
+    return [pid for pid in order if counts.get(pid) == best]
+
+
+def _most_with_inputs(
+    state: GameState, registry: StaticDataRegistry, _pid: str, ctx: Mapping[str, Any]
+) -> list[Input]:
+    tied = [str(p) for p in ctx.get("tied") or [] if str(p) in state.players]
+    options = [_option(p, _player_label(state, registry, p)) for p in tied]
+    if not options:
+        return []
+    return [_choice("player", str(ctx.get("label") or "Speaker: who is the leader?"), options)]
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED,
+    Moment.AFTER,
+    _RULE,
+    where={"ability": MOST_CHOOSE},
+    condition=lambda _s, p, c: p == c.get("speaker"),
+    decide=True,
+    decider=lambda _s, _o, c: str(c.get("speaker") or ""),
+    inputs=_most_with_inputs,
+    label="Speaker breaks the tie for the most planets",
+)
+def most_with_choose(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
+    """The speaker picks one of the tied players: that player receives the note.
+
+    C_agendas "Conventions of War" and "Regulated Conscription": the other player with the most
+    planets of the trait, ties settled by the speaker.
+    """
+    receiver = _params(ctx).get("player")
+    if not isinstance(receiver, str) or receiver not in state.players:
+        return
+    card = str(ctx.get("card") or "")
+    giver = str(ctx.get("giver") or "")
+    if not card or giver not in state.players:
+        return
+    if not promissory_notes.giveable(state, giver, receiver):
+        return
+    agenda_tally.queue_notes(state, card, giver, [receiver])
+    # Visible effect: the feed shows whose tie the speaker settled (RULES.md 54.8).
+    ability_notes.note(
+        state,
+        pid,
+        covers(card),
+        "the speaker settles the tie for the player with the most planets",
+        victim=receiver,
+    )
+
+
+def _give_most_planet_note(
+    state: GameState, card: str, giver: str, trait: str, label: str
+) -> None:
+    """Give the "most planets" note; a tie goes to the speaker's decision, not to speaker order."""
+    tied = _most_with(state, _registry(), giver, trait)
+    if not tied:
+        return
+    if len(tied) == 1:
+        agenda_tally.queue_notes(state, card, giver, tied)
+        return
+    # Only tied players who can actually receive a note are legal picks for the speaker.
+    options = [pid for pid in tied if promissory_notes.giveable(state, giver, pid)]
+    if not options:
+        return
+    if len(options) == 1:
+        agenda_tally.queue_notes(state, card, giver, options)
+        return
+    speaker = agenda_phase.agenda_speaker(state)
+    if speaker is None:
+        return
+    fire_followup(
+        state,
+        MOST_CHOOSE,
+        speaker,
+        {"speaker": speaker, "card": card, "giver": giver, "tied": options, "label": label},
+    )
 
 
 def _hand_size(state: GameState, player_id: str) -> int:
@@ -1201,9 +1281,10 @@ def conscription_against(state: GameState, _pid: str, ctx: Mapping[str, Any]) ->
     """Top "Against" gives a note to the other industrial leader; the voters exhaust later."""
     top = agenda_tally.top_voter(state, "against")
     if top is not None:
-        receiver = _most_with(state, _registry(), top, "industrial")
-        if receiver is not None:
-            agenda_tally.queue_notes(state, "conscription", top, [receiver])
+        _give_most_planet_note(
+            state, "conscription", top, "industrial",
+            "Speaker: who has the most industrial planets?",
+        )
     abstained = state.agenda.abstained if state.agenda is not None else []
     against = agenda_phase.voters_for(state, "against")
     for player in strategy_phase.speaker_order(state):
@@ -1494,8 +1575,8 @@ def conventions_against(state: GameState, _pid: str, _ctx: Mapping[str, Any]) ->
         if player in against or player in abstained:
             _discard_hand(state, player)
     top = agenda_tally.top_voter(state, "against")
-    if top is None:
-        return
-    receiver = _most_with(state, _registry(), top, "cultural")
-    if receiver is not None:
-        agenda_tally.queue_notes(state, "conventions", top, [receiver])
+    if top is not None:
+        _give_most_planet_note(
+            state, "conventions", top, "cultural",
+            "Speaker: who has the most cultural planets?",
+        )

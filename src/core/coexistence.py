@@ -83,6 +83,11 @@ def destroy_exposed_structures(
     Thunder's Edge 4.1/4.2 keep the CONTROL question separate (``control.settle_planet`` takes
     the players present BEFORE this call, so a structure-only controller keeps the planet).
     MUTATES ``state``; returns ``{player: {base_type: count}}``.
+
+    A structure that is ALSO a ground force (Hel-Titan, RULES.md 62.18) is never exposed: it is a
+    ground force of its owner, so it defends the planet like infantry does (tirules
+    ``C_agendas.md`` 75; T-0240 - the one classification in ``ship_roles.ground_types``). This is
+    not an X-89 destination: the unit is simply not destroyed.
     """
     system = state.systems.get(position)
     if system is None:
@@ -92,9 +97,15 @@ def destroy_exposed_structures(
         removed = exposed_structures(system, planet, player_id)
         if not removed:
             continue
-        from src.core import unit_ops  # lokalnie: unit_ops importuje ten moduł
+        from src.core import (
+            ship_roles,  # lokalnie: ship_roles -> rules_hooks -> hooki
+            unit_ops,  # lokalnie: unit_ops importuje ten moduł
+        )
 
+        ground = ship_roles.ground_types(state, player_id)
         for base_type, count in sorted(removed.items()):
+            if base_type in ground:
+                continue  # a Hel-Titan is a ground force: it holds the planet, never exposed
             unit_ops.remove_units(
                 state, system, planet, player_id, base_type, count,
                 unit_ops.UnitCause.DESTROYED, settle=False,

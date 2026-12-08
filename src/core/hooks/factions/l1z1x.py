@@ -26,6 +26,7 @@ from src.core import (
     combat_bombardment,
     command_tokens,
     cooperative,
+    destruction,
     direct_move,
     exhaust,
     exploration,
@@ -35,6 +36,7 @@ from src.core import (
     payment,
     production,
     rules_hooks,
+    ship_roles,
     technology,
     triggers,
     unit_ops,
@@ -80,6 +82,7 @@ FACTION = "l1z1x"
 ASSIMILATE = "assimilate"
 HARROW = "harrow"
 INHERITANCE = "is"
+_ASSIMILATE_EFFECT = "ability:l1z1x:assimilate"  # one Assimilate effect (several owners queue)
 SUPER_DREADNOUGHT = "sdn2"
 AGENT = "l1z1xagent"
 COMMANDER = "l1z1xcommander"
@@ -202,6 +205,7 @@ def assimilate(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
     system = system_of_planet(state, planet)
     params = ctx.get("params") or {}
     replaced = 0
+    kept_ground: list[tuple[str, str, int]] = []  # a structure-ground-force the excess destroys
     for bt, by_owner in _foreign_structures(state, player_id, planet).items():
         total = sum(by_owner.values())
         left = production.reinforcements_left(state, player_id, bt)
@@ -217,8 +221,14 @@ def assimilate(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
             if take:
                 unit_ops.remove_units(state, system, planet, owner, bt, take, UnitCause.REMOVED)
             if n - take:
-                unit_ops.remove_units(state, system, planet, owner, bt, n - take,
-                                      UnitCause.DESTROYED)
+                # A PDS that is also a ground force (PAX Hel-Titan II) asks X-89 before it leaves
+                # (T-0240); the rest of the effect (its replacement, the note) is done first, so
+                # the pause is a pure deferral.
+                if bt in ship_roles.ground_types(state, owner):
+                    kept_ground.append((owner, bt, n - take))
+                else:
+                    unit_ops.remove_units(state, system, planet, owner, bt, n - take,
+                                          UnitCause.DESTROYED)
             if take:
                 unit_ops.place_units(state, system, planet, player_id, bt, take,
                                      UnitCause.PLACED)
@@ -228,6 +238,9 @@ def assimilate(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
                        f"replaced {replaced} structure(s)", position=system.position,
                        planet=planet,
                        victim=str(previous) if previous in state.players else None)
+    for owner, bt, count in kept_ground:
+        destruction.destroy(state, system.position, planet, owner, {bt: count},
+                            queue=True, effect=_ASSIMILATE_EFFECT)
 
 
 # ----------------------------------------------------------------------------------- Harrow

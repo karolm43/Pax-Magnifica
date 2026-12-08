@@ -48,6 +48,31 @@ describe("PaymentPicker: commodities as trade goods (RULES.md 62.25)", () => {
   });
 });
 
+describe("PaymentPicker: relic pseudo-planets (The Triad)", () => {
+  it("labels a relic pseudo-planet by its card, never by the raw id", () => {
+    function PseudoHarness() {
+      const [value, setValue] = useState<Payment>({
+        planets: ["relic:thetriad"],
+        tradeGoods: 0,
+      });
+      return (
+        <PaymentPicker
+          values={{ "relic:thetriad": 5 }}
+          tradeGoodsAvailable={0}
+          value={value}
+          unit="resources"
+          onChange={setValue}
+        />
+      );
+    }
+
+    render(<PseudoHarness />);
+
+    expect(screen.getByText(/The Triad/)).toBeTruthy();
+    expect(screen.queryByText(/relic:thetriad/)).toBeNull();
+  });
+});
+
 describe("decision forms: baseMax (the rule of offer_inputs._maximum)", () => {
   const inputs: ActionCardInput[] = [
     {

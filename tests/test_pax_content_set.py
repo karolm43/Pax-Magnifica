@@ -74,7 +74,7 @@ def test_official_set_has_no_pax_data() -> None:
     registry = StaticDataRegistry()
     assert registry.content_set == variants.OFFICIAL
     assert registry.variant_replaced == {} and registry.variant_entries == {}
-    fan = {"absol", "black_spectrum"}
+    fan = {"absol", "black_spectrum", "sigma"}
     for category in CATEGORY_SPECS:
         assert not [c for c in registry.catalog.all(category).values() if c.source in fan]
     for name in LEGACY_TABLES.values():
@@ -124,7 +124,7 @@ def test_one_card_of_every_category_shows_the_chosen_version() -> None:
     assert pax.breakthroughs["obsidianbt"].name == "The Reaping"
     # Catalog categories.
     note = pax.catalog.get(ComponentCategory.PROMISSORY_NOTE, "<color>_ps")
-    assert note is not None and note.name == "Absol's Political Secret"
+    assert note is not None and note.name == "Political Secret"
     relic = pax.catalog.get(ComponentCategory.RELIC, "shard")
     assert relic is not None and "2 additional votes" in (relic.texts.get("text") or "")
     action = pax.catalog.get(ComponentCategory.ACTION_CARD, "bribery")
@@ -151,7 +151,7 @@ def test_relic_deck_size_follows_shard_copies() -> None:
     manifest = variants.pax_manifest()
     assert manifest is not None and manifest.repeat_relic is not None
     repeat = manifest.repeat_relic
-    for copies, size in ((1, 27), (2, 28), (3, 29)):
+    for copies, size in ((1, 28), (2, 29), (3, 30)):
         state = GameState()
         state.decks.content_set = "pax-1.0"
         state.decks.pax_shard_copies = copies
@@ -164,7 +164,7 @@ def test_shard_copies_1_and_3_through_the_api() -> None:
     app = create_app(registry=StaticDataRegistry())
     client = TestClient(app)
     players = [{"faction_id": "sol"}, {"faction_id": "hacan"}, {"faction_id": "xxcha"}]
-    for copies, size in ((1, 27), (3, 29)):
+    for copies, size in ((1, 28), (3, 30)):
         response = client.post(
             "/game/new",
             json={"players": players, "pax": True, "pax_shard_copies": copies},
@@ -238,7 +238,11 @@ def test_variant_data_badges_only_in_pax() -> None:
     )
     assert response.status_code == 200, response.text
     pax = client.get("/api/public/game/test/variant-data").json()
-    assert pax["badges"] == {"absol": "ABS", "black_spectrum": "BSP"}
+    assert pax["badges"] == {
+        "absol": "PAX",
+        "black_spectrum": "PAX",
+        "sigma": "PAX",
+    }
     assert pax["variants"] == [variants.PAX]
     assert pax["entries"]
 
@@ -252,7 +256,11 @@ def test_variant_data_by_content_set_without_a_pax_game() -> None:
     assert response.status_code == 200, response.text
     payload = response.json()
     assert payload["variants"] == [variants.PAX]
-    assert payload["badges"] == {"absol": "ABS", "black_spectrum": "BSP"}
+    assert payload["badges"] == {
+        "absol": "PAX",
+        "black_spectrum": "PAX",
+        "sigma": "PAX",
+    }
     assert payload["entries"]
     statuses = {
         entry["pax_status"]

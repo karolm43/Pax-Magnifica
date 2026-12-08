@@ -23,6 +23,7 @@ from src.core import (
     command_tokens,
     control,
     cooperative,
+    destruction,
     economy,
     exhaust,
     exploration,
@@ -449,14 +450,14 @@ def prototype_war_sun_supernova(
     state: GameState, player_id: str, ctx: Mapping[str, Any]
 ) -> None:
     """Prototype War Sun II PAX: assign a hit to this unit to treat 1 system (not Mecatol Rex) that
-    contains your flagship as a supernova for the duration of that action.
+    contains your flagship as a supernova for the rest of the turn (that action).
 
     The hit is assigned by the normal rules: an undamaged war sun uses SUSTAIN DAMAGE and the
     offer opens here (this trigger), a destroyed one opens the same offer from
     ``prototype_war_sun_supernova_destroyed`` (a hit assigned without SUSTAIN DAMAGE). The
-    system is a separate choice. The effect lasts to the end of the action: the tactical action
-    (``Duration.TACTICAL_ACTION``) or, for a combat a component action started, that combat
-    (``Duration.COMBAT`` - the component action is over when its combat is).
+    system is a separate choice. The effect lasts the whole action, i.e. to the end of the turn
+    (``Duration.TURN``): a combat does not end it, whatever the action was (user decision
+    2026-12-08, K11).
     """
     position = str((ctx.get("params") or {}).get("position") or "")
     if position not in _flagship_systems(state, player_id):
@@ -464,7 +465,7 @@ def prototype_war_sun_supernova(
     active_effects.add_effect(
         state,
         map_anomalies.SUPERNOVA_EFFECT,
-        Duration.TACTICAL_ACTION if state.tactical_step is not None else Duration.COMBAT,
+        Duration.TURN,
         owner=player_id,
         data={"position": position, "silent": True},
     )
@@ -818,13 +819,48 @@ def nova_seed(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
         raise ValueError("Nova Seed is used after you move a war sun into a non-home system "
                          "other than Mecatol Rex.")
     system = state.systems[position]
-    for owner, units in list(system.space_units.items()):
-        if owner == player_id:
+    _nova_seed_run(state, registry, {
+        "tag": _NOVA_SEED_TAG,
+        "player": player_id,
+        "position": position,
+        "owners": [owner for owner in sorted(system.space_units) if owner != player_id],
+        "index": 0,
+    })
+
+
+_NOVA_SEED_TAG = "muaat:nova_seed"
+
+
+def _nova_seed_run(
+    state: GameState, registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> bool:
+    """Ships through the point, one owner at a time; then the planets and the tile (T-0242)."""
+    position = str(resume.get("position") or "")
+    player_id = str(resume.get("player") or "")
+    owners = [str(owner) for owner in resume.get("owners") or ()]
+    index = int(resume.get("index") or 0)
+    if resume.get(destruction.RESUMED_KEY):
+        index += 1  # the paused owner's removal ran before this continuation
+    system = state.systems.get(position)
+    if system is None:
+        return False
+    for spot in range(index, len(owners)):
+        owner = owners[spot]
+        ships = {
+            base_type: count
+            for base_type, count in system.space_units.get(owner, {}).items()
+            if count > 0
+        }
+        if not ships:
             continue
-        for base_type, count in list(units.items()):
-            if count > 0:
-                unit_ops.remove_units(state, system, _SPACE, owner, base_type, count,
-                                      UnitCause.DESTROYED)
+        if destruction.destroy(
+            state, position, _SPACE, owner, ships, ships=True,
+            resume={
+                **dict(resume), "index": spot,
+                destruction.REMOVED_KEY: {},
+            },
+        ):
+            return True
     for planet, by_player in list(system.planet_units.items()):
         for owner, units in list(by_player.items()):
             if owner == player_id:
@@ -837,6 +873,15 @@ def nova_seed(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     faction_components.pay_cost(state, registry, player_id, "leader", HERO)
     ability_notes.note(state, player_id, f"leaders:{HERO}",
                        f"system {position} became a supernova; purged {len(purged)} planet(s)")
+    return False
+
+
+@destruction.register_continuation(_NOVA_SEED_TAG)
+def _nova_seed_continuation(
+    state: GameState, _grid: HexGrid, registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    _nova_seed_run(state, registry, resume)
+    return state
 
 
 # ------------------------------------------------------------ Fires of the Gashlai (notka)

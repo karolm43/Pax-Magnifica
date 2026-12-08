@@ -335,6 +335,8 @@ Official rulings dropped: none - the PAX entry is an identical reprint of the of
   src: card relics/metalivoidarmaments; tirules C_relics.md#Metali Void Armaments
 - [C] Its ANTI-FIGHTER BARRAGE 6 (x3) hits must be assigned to fighters unless an opponent plays Waylay, and Waylay cannot make the Tyrant's Lament eligible. Reasoning: the immunity covers card-driven eligibility.
   src: card relics/metalivoidarmaments; tirules R_anti_fighter_barrage.md#Rules Reference; ticket T-0176; ticket T-0185
+- [U] The PAX text adds a round-start clause: the owner may purge the card at the start of a round of space combat to roll 1 die for each system on the game board that contains no planets and no frontier token (real tiles only; a destroyed planet counts as absent). Each 3-10 is 1 hit the opponent must assign to their non-fighter ships (they assign normally, SUSTAIN DAMAGE allowed); hits they cannot absorb go to the owner's non-fighter ships, and a hit the owner cannot assign is lost. The official ANTI-FIGHTER BARRAGE clause is unchanged.
+  src: card relics/metalivoidarmaments; user 2026-12-08
 
 ## Metali Void Shielding
 
@@ -342,6 +344,8 @@ Official rulings dropped: none - the PAX entry is an identical reprint of the of
   src: card relics/metalivoidshielding; tirules C_relics.md#Metali Void Shielding
 - [C] The relic adds nothing to the Tyrant's Lament, which already has SUSTAIN DAMAGE, and a unit may use Sustain Damage only once in each timing window. Reasoning: the granted ability is the same ability.
   src: card units/tyrantslament; tirules R_sustain_damage.md#Notes; ticket T-0185
+- [U] The PAX text adds a purge clause: when 1 of the owner's non-fighter ships would be destroyed due to any hit or effect, the owner may purge the card to cancel that ship's destruction. It applies everywhere - combat hits, Direct Hit, SPACE CANNON, action cards and abilities, also after the ship used SUSTAIN DAMAGE; the ship stays on the board in its current state (damaged if it had used SUSTAIN DAMAGE). One ship per purge; fighters are never affected.
+  src: card relics/metalivoidshielding; user 2026-12-08; tirules C_relics.md#Metali Void Shielding
 
 ## Neuraloop
 
@@ -350,12 +354,29 @@ Official rulings dropped: none - the PAX entry is an identical reprint of the of
 - [U] Purging the Plenary Orbital or Tyrant's Lament card removes the unit from the board too, for Neuraloop and for any other effect.
   src: card units/plenaryorbital; card units/tyrantslament; user 2026-12-07
 
+## The Forgotten
+
+- [U] The Forgotten is the thirtieth card of the PAX relic deck: 28 unique relics plus the two extra Shard of the Throne copies.
+  src: card relics/sigma_forgotten; user 2026-12-08
+- [U] The action produces at most 2 units. A fighter or infantry pair counts as two of them, and producing only one unit of a pair still pays the full cost of the pair.
+  src: card relics/sigma_forgotten; tirules R_producing_units.md#Rules Reference; user 2026-12-08
+- [U] The chosen system must contain one of the owner's space docks. The units go to that system's space area or to a planet the owner controls in it.
+  src: card relics/sigma_forgotten; tirules R_producing_units.md#Rules Reference; user 2026-12-08
+- [U] The action reduces the combined cost of the produced units by 4. The cost never drops below 0, and resources spent above the reduced cost are lost.
+  src: card relics/sigma_forgotten; tirules R_producing_units.md#Rules Reference; user 2026-12-08
+- [U] The card goes to the other player with the fewest victory points. A tie goes to the tied player earliest in initiative order, and the owner is never chosen, even when the owner has fewer victory points than everyone else.
+  src: card relics/sigma_forgotten; tirules R_initiative_order.md#Rules Reference; user 2026-12-08
+- [U] The card is exhausted to pay for the action. The give happens after the production window ends, produced or skipped, and the new owner receives the card exhausted. It readies in the status phase like every other relic.
+  src: card relics/sigma_forgotten; tirules R_readied.md#Rules Reference; user 2026-12-08
+
 ## The Silver Flame
 
 - [A] All official rulings apply unchanged: the Saar exception, The Fracture entering play regardless of the roll, and the "0" side counting as 10.
   src: card relics/thesilverflame; tirules C_relics.md#The Silver Flame
 - [C] If the purged home system contains the Plenary Orbital or Tyrant's Lament, the unit is removed with the system and its relic card is purged. Reasoning: purging the system removes every unit in it.
   src: card relics/thesilverflame; card units/plenaryorbital; ticket T-0185
+- [U] The PAX text changes the ACTION: the card is purged only on a 10. On any other result its owner's home system is purged, the card is placed next to the game board (nobody owns it: it cannot be traded or used again) and its owner cannot score public objectives except while they control a planet in a player's home system ("a player's home system" = any player's, off-board homes included; every planet of such a system counts, and coexistence counts as control). The permission lasts the rest of the game; secret objectives are unaffected.
+  src: card relics/thesilverflame; user 2026-12-08
 
 ## The Triad
 

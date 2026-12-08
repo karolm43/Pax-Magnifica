@@ -832,6 +832,30 @@ def game_deck_ids(
     return result
 
 
+def relic_copy_slots(
+    registry: StaticDataRegistry, relic_deck: Iterable[str]
+) -> dict[str, list[str]]:
+    """Display-only ids of the physical copies of a repeated relic (PAX Shard of the Throne).
+
+    The game deck keeps ONE id per relic (T-0121: every Shard hook reads ``shard``), so the
+    Components view cannot tell the copies apart. The manifest selects one variant entry per
+    copy (``absol_shardofthethrone1..3``); this returns those ids, one per deck slot, keyed by
+    the repeated official id. An official deck (or a relic without copies) gives ``{}``.
+    """
+    plan = registry.variant_plan
+    repeat = plan.repeat_relic
+    if repeat is None:
+        return {}
+    count = sum(1 for card_id in relic_deck if card_id == repeat)
+    if count == 0:
+        return {}
+    selected = plan.selected.get(ComponentCategory.RELIC, frozenset())
+    copy_ids = sorted(entry for entry in selected if plan.id_map.get(entry) == repeat)
+    slots = copy_ids[:count]
+    slots.extend([repeat] * (count - len(slots)))
+    return {repeat: slots}
+
+
 def explore_deck_ids(registry: StaticDataRegistry, trait: str) -> list[str]:
     """Karty talii eksploracji danej cechy (posortowane) w grze rejestru."""
     cards = registry.catalog.all(ComponentCategory.EXPLORATION)
@@ -867,12 +891,17 @@ UI_DECK_KEYS: Mapping[str, str] = {
 }
 
 
-def ui_payload(registry: StaticDataRegistry) -> dict[str, object]:
+def ui_payload(
+    registry: StaticDataRegistry, shard_copies: int | None = None
+) -> dict[str, object]:
     """Dane dla UI gry z zestawem treści: plakietki, wpisy zmienione/dodane i talie PAX.
 
     ``entries``: {kategoria: {id: surowy wpis}}; ``decks``: {klucz talii frontu: [id kart]}.
     Talia zachowuje powtórzone sloty (np. trzy egzemplarze Shard of the Throne w PAX), więc
     biblioteka komponentów liczy kopie; składy talii w grze buduje ``game_deck_ids``.
+    ``relic_copies`` (tylko podgląd): id fizycznych kopii powtórzonej relikwii, po jednym na
+    slot talii (PAX: ``absol_shardofthethrone1..N``), by widok pokazał osobne kafelki z własnym
+    lore. ``shard_copies`` = liczba kopii wybrana przy tworzeniu gry (``None`` = domyślna).
     """
     entries: dict[str, dict[str, Mapping[str, object]]] = {}
     for key, entry in sorted(registry.variant_entries.items()):
@@ -882,13 +911,17 @@ def ui_payload(registry: StaticDataRegistry) -> dict[str, object]:
     for deck_type in registry.variant_plan.deck_cards:
         deck_key = UI_DECK_KEYS.get(deck_type)
         if deck_key is not None:
-            decks[deck_key] = sorted(game_deck_ids(registry, deck_type))
-    return {
+            decks[deck_key] = sorted(game_deck_ids(registry, deck_type, shard_copies))
+    payload: dict[str, object] = {
         "variants": [registry.content_set] if registry.content_set != OFFICIAL else [],
         "badges": source_badges(registry),
         "entries": entries,
         "decks": decks,
     }
+    copies = relic_copy_slots(registry, decks.get("relic", []))
+    if copies:
+        payload["relic_copies"] = copies
+    return payload
 
 
 # PAX per-card automation status (T-0078, R67.8). ``official`` = a card of a PAX deck kept

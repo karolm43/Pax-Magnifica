@@ -27,6 +27,7 @@ from src.core import (
     card_draw,
     command_tokens,
     cooperative,
+    destruction,
     economy,
     faction_components,
     leaders,
@@ -853,6 +854,37 @@ def hero_inputs(
     ]
 
 
+_DEVOUR_EFFECT = "leader:nekro:devour"  # one Devour World effect (several X-89 owners queue)
+
+
+def _devour_destroy(state: GameState, position: str, planet: str, owner: str) -> None:
+    """Destroys one other player's units on the planet; their ground forces ask X-89 first.
+
+    Devour's tail (the trade goods are the planet's value, the technology is a card) never reads
+    the board, so the grounds forces are a pure deferral: nothing follows the pause inside this
+    effect (T-0240). ``queue=True`` asks a second X-89 owner after the first one answers - all of
+    them belong to the one ``leader:nekro:devour`` effect.
+    """
+    system = state.systems.get(position)
+    if system is None:
+        return
+    units = {
+        base_type: n
+        for base_type, n in system.planet_units.get(planet, {}).get(owner, {}).items()
+        if n > 0
+    }
+    ground_types = ship_roles.ground_types(state, owner)
+    ground = {bt: n for bt, n in sorted(units.items()) if bt in ground_types}
+    for base_type, count in sorted(units.items()):
+        if base_type in ground_types:
+            continue
+        unit_ops.remove_units(state, system, planet, owner, base_type, count,
+                              UnitCause.DESTROYED)
+    if ground:
+        destruction.destroy(state, position, planet, owner, ground, queue=True,
+                            effect=_DEVOUR_EFFECT)
+
+
 @register_effect(f"leaders:{HERO}")
 def devour_world(
     state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
@@ -874,13 +906,10 @@ def devour_world(
     active_effects.add_effect(state, DEVOUR, Duration.TURN, owner=player_id,
                               data={"areas": {position: "nekro_devour"}, "planets": [planet]})
     system = state.systems[position]
-    for pid, units in sorted(system.planet_units.get(planet, {}).items()):
+    for pid in sorted(system.planet_units.get(planet, {})):
         if pid == player_id:
             continue
-        for base_type, count in sorted(units.items()):
-            if count > 0:
-                unit_ops.remove_units(state, system, planet, pid, base_type, count,
-                                      UnitCause.DESTROYED)
+        _devour_destroy(state, position, planet, pid)
     stats = planet_stats(state, registry, planet)
     value = (stats.resources + stats.influence) if stats is not None else 0
     if value:

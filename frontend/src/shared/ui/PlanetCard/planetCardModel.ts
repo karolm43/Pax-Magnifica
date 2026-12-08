@@ -12,6 +12,7 @@ import {
 } from "@/entities/game/planetTraits";
 import { getFactionImage } from "@/entities/lookup/factions";
 import { getPlanetData } from "@/entities/lookup/planets";
+import { getRelicData } from "@/entities/lookup/relics";
 import { usePlanet } from "@/hooks/usePlanet";
 import type { DetailsCardColor } from "@/shared/ui/DetailsCard";
 import { TECH_SKIP_IMAGES, type TechType } from "@/shared/ui/TechSkipIcon";
@@ -73,7 +74,66 @@ export type PlanetCardModel = {
   /** Alt text matching the mark (empty for a decorative faction flag). */
   planetIconAlt: string;
   planetIconStyle: CSSProperties | undefined;
+  /**
+   * True for a relic pseudo-planet (`relic:<id>`, The Triad): rendered like a planet card,
+   * but not a planet for any other effect.
+   */
+  isPseudoPlanet: boolean;
+  /** Vote-only pseudo-planet (the Syncretone): it has influence, no resource figure. */
+  influenceOnly: boolean;
 };
+
+/** Prefix of a relic pseudo-planet in every planet-keyed payload (`core/relic_planets`). */
+export const RELIC_PLANET_PREFIX = "relic:";
+
+/** Relic id inside a pseudo-planet id; null for a real planet. */
+export function relicPlanetId(planetId: string): string | null {
+  return planetId.startsWith(RELIC_PLANET_PREFIX)
+    ? planetId.slice(RELIC_PLANET_PREFIX.length)
+    : null;
+}
+
+export function isRelicPlanetId(planetId: string): boolean {
+  return relicPlanetId(planetId) !== null;
+}
+
+/** Display name of a pseudo-planet from its relic card; null for a real planet. */
+export function relicPlanetName(planetId: string): string | null {
+  const relicId = relicPlanetId(planetId);
+  if (!relicId) return null;
+  return getRelicData(relicId)?.name ?? null;
+}
+
+/**
+ * A pseudo-planet as `PlanetData` so every planet view renders it with one code path:
+ * the relic's name, the server's live values (`values`), no traits, skips or attachments.
+ */
+function buildPseudoPlanetData(
+  planetId: string,
+  values?: PseudoPlanetValues,
+): Planet | null {
+  const relicId = relicPlanetId(planetId);
+  if (!relicId) return null;
+  const relic = getRelicData(relicId);
+  if (!relic) return null;
+  return {
+    id: planetId,
+    name: relic.name,
+    shortName: relic.shortName ?? relic.name,
+    aliases: [relic.alias],
+    resources: values?.resources ?? 0,
+    influence: values?.influence ?? 0,
+    planetType: "FAKE",
+    source: relic.source,
+  };
+}
+
+/** Live values of a relic pseudo-planet, straight from the backend payload.
+ *
+ * A vote-only pseudo-planet (the Syncretone) omits `resources` - the card then shows its
+ * influence figure only.
+ */
+export type PseudoPlanetValues = { resources?: number; influence: number };
 
 const VALID_CSS_TYPES = new Set([
   "cultural",
@@ -90,6 +150,8 @@ export const PLANET_TYPE_LABEL: Record<string, string> = {
   INDUSTRIAL: "Industrial",
   FACTION: "Faction homeworld",
   MR: "Mecatol Rex",
+  // A relic spent as a planet card (The Triad); its own values, no planet traits.
+  FAKE: "Relic planet",
 };
 
 const PLANET_TYPE_COLOR: Record<string, DetailsCardColor> = {
@@ -191,12 +253,21 @@ export function getPlanetIconStyle(
  */
 export function buildPlanetCardModel(
   planetId: string,
-  options: { tile?: TilePlanet; isExhausted?: boolean } = {},
+  options: {
+    tile?: TilePlanet;
+    isExhausted?: boolean;
+    /** Live values of a relic pseudo-planet (a real planet ignores them). */
+    values?: PseudoPlanetValues;
+  } = {},
 ): PlanetCardModel | null {
-  const data = getPlanetData(planetId);
+  const pseudoData = buildPseudoPlanetData(planetId, options.values);
+  const data = pseudoData ?? getPlanetData(planetId);
   if (!data) return null;
 
-  const tile = options.tile;
+  const isPseudoPlanet = pseudoData !== null;
+  const influenceOnly =
+    isPseudoPlanet && options.values !== undefined && options.values.resources === undefined;
+  const tile = isPseudoPlanet ? undefined : options.tile;
   const attachments = tile?.attachments ?? [];
   const modifiers = getAttachmentModifiers(
     attachments,
@@ -252,20 +323,26 @@ export function buildPlanetCardModel(
     planetIconSrc,
     planetIconAlt: getPlanetIconAlt(traits),
     planetIconStyle: getPlanetIconStyle(planetIconSrc),
+    isPseudoPlanet,
+    influenceOnly,
   };
 }
 
 /** Same model, read through the live tile of the current game. */
 export function usePlanetCardModel(
   planetId: string,
-  options: { tile?: TilePlanet; isExhausted?: boolean } = {},
+  options: {
+    tile?: TilePlanet;
+    isExhausted?: boolean;
+    values?: PseudoPlanetValues;
+  } = {},
 ): PlanetCardModel | null {
   const tileFromGame = usePlanet(planetId);
   const tile = options.tile ?? tileFromGame;
-  const { isExhausted } = options;
+  const { isExhausted, values } = options;
 
   return useMemo(
-    () => buildPlanetCardModel(planetId, { tile, isExhausted }),
-    [planetId, tile, isExhausted],
+    () => buildPlanetCardModel(planetId, { tile, isExhausted, values }),
+    [planetId, tile, isExhausted, values],
   );
 }

@@ -23,9 +23,11 @@ from src.core import (
     ability_notes,
     active_effects,
     agenda_tally,
+    destruction,
     objectives,
     promissory_notes,
     rules_hooks,
+    ship_roles,
     unit_ops,
 )
 from src.core.fleet_pool import unit_name
@@ -284,6 +286,122 @@ def destroy_units(
         before = unit_ops.remove_units(state, system, zone, player_id, base_type, count, cause)
         destroyed += min(before, count)
     return destroyed
+
+
+# --- X-89 Bacterial Weapon at agenda destructions (T-0239) ------------------------------------
+# Every agenda effect that destroys ground forces on a planet asks the one point
+# (``core.destruction``) before they leave. A paused effect stores its remaining work in
+# ``resume`` and the module's continuation re-enters the effect's own head function.
+
+# A player's ground forces on one planet (Hel-Titans are structures that are also ground forces).
+def ground_counts(
+    state: GameState, system: SystemState, zone: str, player_id: str
+) -> dict[str, int]:
+    """Every ground force of ``player_id`` on ``zone`` (base type -> count), structures included."""
+    counts: dict[str, int] = {}
+    for base_type in ship_roles.ground_types(state, player_id):
+        count = unit_ops.count_in_zone(system, zone, player_id, base_type)
+        if count:
+            counts[base_type] = count
+    return counts
+
+
+def controller_last(system: SystemState, zone: str, controller: str | None) -> list[str]:
+    """Players with units on ``zone``, the planet's controller LAST.
+
+    ``destruction.destroy`` removes through ``unit_ops.remove_units``, which settles control after
+    every removal; the agenda sites used to settle once, after the whole effect. Destroying the
+    controller last keeps the planet's controller through the effect, so the card's tail (trade
+    goods, who places the removed units) reads the board the same way.
+    """
+    holders = [pid for pid in system.planet_units.get(zone, {}) if pid != controller]
+    if controller is not None and controller in system.planet_units.get(zone, {}):
+        holders.append(controller)
+    return holders
+
+
+def destroy_ground(
+    state: GameState,
+    position: str,
+    zone: str,
+    player_id: str,
+    losses: Mapping[str, int],
+    *,
+    resume: Mapping[str, Any],
+    settle: bool = True,
+    queue: bool = False,
+    effect: str | None = None,
+) -> bool:
+    """Destroys ground forces through the one X-89 point; ``True`` when the removal is deferred.
+
+    The caller stops and its continuation (``resume["tag"]``) finishes the agenda effect after
+    the owner's answer. ``settle`` = the effect settles control itself once, after ALL its
+    removals (the "destroy every ground force / every unit" sites): no card means the same
+    ``settle=False`` removal as before, and a pause's ``resume`` removes the same way, so a
+    coexisting player's structure is never exposed mid-effect (R_pds/4, R_space_dock/4).
+    ``queue`` = another owner's pause of the SAME ``effect`` already waits: this destruction goes
+    behind it and is asked after that answer (``destruction.destroy(queue=True)``), so every X-89
+    owner in one effect is asked, one after another; a missing or different key raises.
+    """
+    return destruction.destroy(
+        state, position, zone, player_id, losses,
+        resume=resume, settle=settle, queue=queue, effect=effect,
+    )
+
+
+def destroyed_group(
+    state: GameState,
+    position: str,
+    zone: str,
+    player_id: str,
+    before: Mapping[str, int],
+) -> dict[str, int]:
+    """What really left the board for ``player_id``: ``before`` minus the units still there.
+
+    A paused destruction keeps the owner's picks on the board, so the continuation measures the
+    real losses instead of assuming the whole plan went (the agenda tail pays trade goods and
+    moves units only for what was destroyed).
+    """
+    system = state.systems.get(position)
+    lost: dict[str, int] = {}
+    for base_type, count in before.items():
+        left = unit_ops.count_in_zone(system, zone, player_id, base_type)
+        gone = max(0, int(count) - left)
+        if gone:
+            lost[base_type] = gone
+    return lost
+
+
+def add_counts(target: dict[str, int], extra: Mapping[str, int]) -> None:
+    """Adds per-type counts into ``target`` (mutates)."""
+    for base_type, count in extra.items():
+        target[base_type] = target.get(base_type, 0) + int(count)
+
+
+def int_map(raw: Any) -> dict[str, int]:
+    """A resume entry read back as a ``{str: int}`` map (JSON round-trips give plain dicts)."""
+    if not isinstance(raw, Mapping):
+        return {}
+    return {str(key): int(value) for key, value in raw.items() if int(value)}
+
+
+def paused_group(state: GameState, resume: Mapping[str, Any]) -> dict[str, int] | None:
+    """The losses of the pause that just ended, ``None`` when this call is not a continuation.
+
+    The continuation re-enters the effect head with the record's ``resume``; the paused owner's
+    units are on the board only as their survivors, so the real losses are ``before`` minus the
+    board.
+    """
+    paused = str(resume.get("paused") or "")
+    if not paused:
+        return None
+    return destroyed_group(
+        state,
+        str(resume.get("position") or ""),
+        str(resume.get("zone") or ""),
+        paused,
+        int_map(resume.get("before")),
+    )
 
 
 def chosen_units(

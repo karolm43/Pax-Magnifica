@@ -12,10 +12,6 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_action_cards/bribery/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_action_cards/bribery/3": {
     "status": "todo",
     "reason": "no test yet"
@@ -45,10 +41,6 @@
     "reason": "no test yet"
   },
   "C_action_cards/construction-rider/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_action_cards/construction-rider/4": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -216,10 +208,6 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_agendas/agendas/9": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/anti-intellectual-revolution/1": {
     "status": "todo",
     "reason": "no test yet"
@@ -231,6 +219,11 @@
   "C_agendas/anti-intellectual-revolution/3": {
     "status": "todo",
     "reason": "no test yet"
+  },
+  "C_agendas/anti-intellectual-revolution/4": {
+    "status": "covered-by-flow",
+    "reason": "tests/test_pax_agendas_4.py::test_pax_x89_anti_intellectual_revolution_does_not_repick pins that X-89 replaces the destruction and the player does not re-pick units to bring the worth back to 6 (T-0239 review)",
+    "test": "tests.test_pax_agendas_4::test_pax_x89_anti_intellectual_revolution_does_not_repick"
   },
   "C_agendas/archived-secret/1": {
     "status": "todo",
@@ -360,10 +353,6 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_agendas/colonial-redistribution/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/colonial-redistribution/4": {
     "status": "todo",
     "reason": "no test yet"
@@ -421,10 +410,6 @@
     "reason": "no test yet"
   },
   "C_agendas/conventions-of-war/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/conventions-of-war/2": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -605,14 +590,6 @@
     "reason": "no test yet"
   },
   "C_agendas/ixthian-artifact/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/ixthian-artifact/8": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/ixthian-artifact/9": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -856,10 +833,6 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_agendas/regulated-conscription/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/regulated-conscription/2": {
     "status": "todo",
     "reason": "no test yet"
@@ -1084,19 +1057,11 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_agendas/pax-magnifica-bellum-gloriosum/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/pax-magnifica-bellum-gloriosum/5": {
     "status": "todo",
     "reason": "no test yet"
   },
   "C_agendas/preservation-of-historical-sites/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/preservation-of-historical-sites/2": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -1340,10 +1305,6 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_leaders/darktalon-treilla/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_leaders/darktalon-treilla/2": {
     "status": "todo",
     "reason": "no test yet"
@@ -1541,10 +1502,6 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_leaders/rickar-rickani/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_leaders/rickar-rickani/3": {
     "status": "todo",
     "reason": "no test yet"
@@ -1612,10 +1569,6 @@
     "reason": "no test yet"
   },
   "C_leaders/trrakan-aun-zulok/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/trrakan-aun-zulok/3": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -2331,10 +2284,6 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_promissory_notes/political-favor/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_promissory_notes/promise-of-protection/1": {
     "status": "todo",
     "reason": "no test yet"
@@ -2356,10 +2305,6 @@
     "reason": "no test yet"
   },
   "C_promissory_notes/promise-of-protection/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/ragh-s-call/1": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -2983,6 +2928,11 @@
     "status": "todo",
     "reason": "no test yet"
   },
+  "C_relics/metali-void-armaments/3": {
+    "status": "covered-by-flow",
+    "reason": "T-0241: the PAX round-start barrage is tested on the engine state and through the bot's offer answer",
+    "test": "tests.test_relics::test_armaments_pax_rolls_one_die_per_planetless_system"
+  },
   "C_relics/metali-void-shielding/1": {
     "status": "todo",
     "reason": "no test yet"
@@ -2990,6 +2940,11 @@
   "C_relics/metali-void-shielding/2": {
     "status": "todo",
     "reason": "no test yet"
+  },
+  "C_relics/metali-void-shielding/3": {
+    "status": "covered-by-flow",
+    "reason": "T-0242: the PAX purge clause is tested on combat hits, Direct Hit, SPACE CANNON, action cards, a relic purge, agendas and faction abilities, through the API and through the bot's offer answers",
+    "test": "tests.factions.test_flows_pax_tech::test_pax_shielding_relic_offer_through_the_api"
   },
   "C_relics/neuraloop/1": {
     "status": "todo",
@@ -3006,6 +2961,11 @@
   "C_relics/the-silver-flame/2": {
     "status": "todo",
     "reason": "no test yet"
+  },
+  "C_relics/the-silver-flame/3": {
+    "status": "covered-by-flow",
+    "reason": "T-0241: the PAX placement next to the board and the conditional public-scoring permission are tested on the engine state and through the relic route",
+    "test": "tests.test_relics::test_silver_flame_pax_scoring_needs_a_planet_in_a_home_system"
   },
   "C_relics/the-triad/1": {
     "status": "todo",
@@ -3108,10 +3068,6 @@
     "reason": "no test yet"
   },
   "C_technology/magen-defense-grid/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/magen-defense-grid/2": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -3352,10 +3308,6 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_technology/x-89-bacterial-weapon/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_technology/hyper-metabolism/1": {
     "status": "todo",
     "reason": "no test yet"
@@ -3493,10 +3445,6 @@
     "reason": "no test yet"
   },
   "C_technology/prototype-war-sun-ii/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/prototype-war-sun-ii/3": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -3653,8 +3601,9 @@
     "reason": "no test yet"
   },
   "C_technology/valkyrie-particle-weave/2": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "wording only: clause 1 is the G'hom Sek'kus text (user decision 2026-12-08, K16); its commit-from-planets path is the engine's",
+    "test": "tests.test_pax_tech_faction::test_pax_faction_technology"
   },
   "C_technology/magmus-reactor/1": {
     "status": "todo",
@@ -3909,10 +3858,6 @@
     "reason": "no test yet"
   },
   "C_units/prototype-war-sun-ii/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/prototype-war-sun-ii/6": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -4370,10 +4315,6 @@
     "reason": "no test yet"
   },
   "F_firmament/x-the-reaping/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-the-reaping/3": {
     "status": "todo",
     "reason": "no test yet"
   },

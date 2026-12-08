@@ -15,9 +15,11 @@ decision in a ticket settles; **[U]** a user decision. Every point cites a resol
 Fifty deck entries keep an official id and replace that card (`assets/config/pax.json`,
 `replaces.agendas`); seven cards are Absol additions: Affirmation of Divine Right, Discretionary
 Spending, Emergency Session (four copies), Hyperlane Development Program, Pax Magnifica, Bellum
-Gloriosum, Preservation of Historical Sites and Term Limits. No PAX agenda repeats its official text
-word for word, so no section carries an official heading unchanged. The registry entry for Affirmation
-of Divine Right spells the name "Affimation"; the heading here uses the card's real name.
+Gloriosum, Preservation of Historical Sites and Term Limits. Covert Legislation repeats its official
+text (`absol_covert` is the official text split into `target` and `text1`, plus one sentence about
+Emergency Session), so its section keeps the official rulings; every other PAX agenda changes at
+least some of its text, so no section carries an official heading unchanged. The registry entry for
+Affirmation of Divine Right spells the name "Affimation"; the heading here uses the card's real name.
 
 ## Agendas (general)
 
@@ -37,8 +39,8 @@ of Divine Right spells the name "Affimation"; the heading here uses the card's r
   src: absol-faq 8 Agenda Phase
 - [A] During the agenda phase, an outcome that changes several players' victory points resolves in speaker order.
   src: tirules R_agenda_phase.md#Notes
-- [C] A control token placed on a law comes from the player's reinforcements and returns there when the token is spent or the law leaves play.
-  src: ticket T-0125
+- [U] A control token on a law is not component limited: there is no pool and no shortage.
+  src: tirules R_control.md#Notes; user 2026-12-08
 
 ## Anti-Intellectual Revolution
 
@@ -50,6 +52,8 @@ Official rulings dropped: all five official rulings cover the official For (dest
   src: card agendas/absol_revolution; ticket T-0126
 - [C] The Against destroys units on the game board whose printed costs add up to at least 6; a player with less than 6 on the board destroys all of their units there.
   src: card agendas/absol_revolution; ticket T-0126
+- [C] X-89 Bacterial Weapon replaces the destruction it covers: when it keeps half of those units, the player does not pick or destroy other units to bring the total back to 6. The Activity entry states the units and the value that really left the board.
+  src: card agendas/absol_revolution; card technologies/bsp_x89c4; user 2026-12-08; ticket T-0239
 
 ## Archived Secret
 
@@ -142,8 +146,8 @@ Official rulings dropped: the official ruling that the controller may choose the
   src: card agendas/absol_redistribution; tirules C_agendas.md#Colonial Redistribution
 - [A] If Demilitarized Zone is attached to the elected planet, the infantry are not placed there and control stays with the original controller.
   src: card agendas/absol_redistribution; tirules C_agendas.md#Colonial Redistribution
-- [C] The controller places every removed unit, whatever its owner, on one planet they control in their home system.
-  src: card agendas/absol_redistribution; ticket T-0122
+- [U] The controller places every removed unit, whatever its owner, on 1 or more planets they control in their home system; each removed unit is assigned to its own planet, and the same planet may be picked for all.
+  src: card agendas/absol_redistribution; user 2026-12-08; ticket T-0122
 - [C] The other player with the fewest victory points is chosen from the players other than the controller, and their three infantry are optional.
   src: card agendas/absol_redistribution; ticket T-0122
 
@@ -185,8 +189,8 @@ Official rulings dropped: the official ruling that each destroyed unit pays one 
 
 - [A] The law blocks the BOMBARDMENT ability only; the Tactical Bombardment action card and the Stellar Converter relic still reach cultural planets.
   src: card agendas/absol_conventionswar; tirules C_agendas.md#Conventions of War
-- [C] The other player with the most cultural planets excludes the giver, and ties go in speaker order.
-  src: card agendas/absol_conventionswar; ticket T-0123
+- [U] The other player with the most cultural planets excludes the giver; when several players tie, the speaker chooses one of them.
+  src: card agendas/absol_conventionswar; user 2026-12-08; ticket T-0123
 
 ## Covert Legislation
 
@@ -313,10 +317,10 @@ Official rulings dropped: the C_agendas.md#Incentive Program heading holds no ru
   src: card agendas/absol_artifact; tirules C_agendas.md#Ixthian Artifact
 - [A] To cast votes against the agenda or to play a rider on it is to commit heresy.
   src: card agendas/absol_artifact; tirules C_agendas.md#Ixthian Artifact
-- [B] The 0 on the die counts as 10, so a 0 destroys units instead of granting research. Why the same: the card reads one d10 result, as Heart of Ixth does.
-  src: card agendas/absol_artifact; tirules C_relics.md#Heart of Ixth
-- [C] The Against attaches the card to Mecatol Rex; its controller gains one victory point and loses one on losing control, and the next controller gains one.
-  src: card agendas/absol_artifact; ticket T-0123
+- [U] The 0 on the d10 counts as 10, so a 0 is the 7-10 result and grants research, not destruction.
+  src: card agendas/absol_artifact; user 2026-12-08; ticket T-0123
+- [U] The player who controls Mecatol Rex has the 1 victory point; when another player gains control of it, they gain the VP and the previous holder loses it.
+  src: card agendas/absol_artifact; user 2026-12-08; ticket T-0123
 
 ## Judicial Abolishment
 
@@ -516,8 +520,8 @@ Official rulings dropped: the official war sun rulings (first to gain, Muaat Pro
 
 Official rulings dropped: the C_agendas.md#Regulated Conscription heading holds no rulings, so the official deck gives nothing to carry.
 
-- [C] The other player with the most industrial planets excludes the giver, and ties go in speaker order.
-  src: card agendas/absol_conscription; ticket T-0123
+- [U] The other player with the most industrial planets excludes the giver; when several players tie, the speaker chooses one of them.
+  src: card agendas/absol_conscription; user 2026-12-08; ticket T-0123
 - [C] The industrial planets are exhausted once, at the start of the next strategy phase.
   src: card agendas/absol_conscription; ticket T-0123
 
@@ -684,8 +688,8 @@ Official rulings dropped: the official case of a system holding a delta and an a
   src: card agendas/absol_pax; ticket T-0126
 - [C] Each player reveals each Ceasefire in their hand and gives each own-colour Ceasefire to another player in voting order, one note each.
   src: card agendas/absol_pax; ticket T-0126
-- [C] The ban on receiving one's own Ceasefire covers every hand-over, not only transactions, and blocks only the receiver's own colour.
-  src: card agendas/absol_pax; ticket T-0126
+- [U] The ban on receiving one's own Ceasefire covers transactions only; the "For" hand-over may give a player their own colour. It blocks only the receiver's own colour.
+  src: card agendas/absol_pax; user 2026-12-08; ticket T-0126
 - [C] Against: every player may open the ordinary production window in one system, in voting order, and the phase waits for each window to close.
   src: card agendas/absol_pax; ticket T-0126
 
@@ -693,8 +697,8 @@ Official rulings dropped: the official case of a system holding a delta and an a
 
 - [C] A planet that is both legendary and has an attachment counts once.
   src: card agendas/absol_sites; ticket T-0126
-- [C] The exploration cost is 1 influence for an industrial planet and 2 for a cultural planet, paid automatically, and a planet the player cannot pay for is not explored.
-  src: card agendas/absol_sites; ticket T-0126
+- [U] The exploration cost is 1 influence for an industrial planet and 2 for a cultural planet, and the player decides each time whether to explore and pay or decline. The law forbids exploring without paying the influence but never forces exploring; this overrides the mandatory exploration of `R_invasion.md#Notes` for this law. Declining a planet gained by an invasion still gains the planet. A planet the player cannot pay for is not explored and is not offered.
+  src: card agendas/absol_sites; user 2026-12-08; tirules R_invasion.md#Notes; ticket T-0126
 - [C] Against: the top Against voter chooses one system and explores every explorable planet they control there.
   src: card agendas/absol_sites; ticket T-0126
 - [C] A planet with the Nano-Forge attached counts for the trade goods and counts once, because the relic makes it legendary and is itself an attachment.

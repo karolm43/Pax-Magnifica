@@ -4,7 +4,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 
 ## 1. Registered hooks
 
-Total: **1148**. Description = first line of the hook function's docstring.
+Total: **1157**. Description = first line of the hook function's docstring.
 
 | Hook point | Kind | Source | Component | What it does |
 |---|---|---|---|---|
@@ -334,6 +334,7 @@ Total: **1148**. Description = first line of the hook function's docstring.
 | `event:combat.round:start` | TRIGGER | leader:letnevagent | leaders:letnevagent | Viscount Unlenn: At the start of a space combat round: You may exhaust this card to choose 1 |
 | `event:combat.round:start` | TRIGGER | leader:letnevagent | leaders:letnevagent | Viscount Unlenn PAX: At the start of a space combat round: You may exhaust this card to |
 | `event:combat.round:start` | TRIGGER | breakthrough:letnevbt | breakthroughs:letnevbt | Gravleash Maneuvers: Before you roll dice during space combat, apply +X to the results of 1 |
+| `event:combat.round:start` | TRIGGER | relic:metalivoidarmaments | relics:metalivoidarmaments | Metali Void Armaments (PAX): At the start of a round of space combat, you may purge this card |
 | `event:combat.round:start` | TRIGGER | unit:naaz_voltron | — | Repair it at the start of every combat round. |
 | `event:combat.round:start` | TRIGGER | technology:proxima | technologies:proxima | Proxima Targeting VI: At the start of a round of ground combat you may resolve BOMBARDMENT |
 | `event:combat.round:start` | TRIGGER | technology:sc | technologies:sc | Supercharge: At the start of a combat round, you may exhaust this card to apply +1 to the |
@@ -341,7 +342,6 @@ Total: **1148**. Description = first line of the hook function's docstring.
 | `event:combat.round:start` | TRIGGER | leader:solagent | leaders:solagent | Evelyn DeLouis PAX: At the start of a ground combat round: You may exhaust this card to |
 | `event:combat.round:start` | TRIGGER | technology:td | technologies:td | Transit Diodes PAX: before the round's dice, move all your ground forces in the combat |
 | `event:combat.step:start` | TRIGGER | effect:breakthroughs:letnevbt:ship | — | F_letnev gravleash-maneuvers 8: after The Thundarian the Letnev player may assign the bonus |
-| `event:combat.step:start` | TRIGGER | technology:x89c4 | technologies:x89c4 | X-89 PAX: exhaust to stop half (rounded up) of the ground forces that this Assign Hits step |
 | `event:combat.won:after` | TRIGGER | technology:dxa | technologies:dxa | Dacxive Animators: po wygranej walce naziemnej możesz postawić 1 piechotę na tej planecie. |
 | `event:combat.won:after` | TRIGGER | technology:dxa | technologies:dxa | Dacxive PAX: after winning a ground combat place 1 infantry on that planet (once per |
 | `event:combat.won:after` | TRIGGER | faction:mahact | abilities:edict | Edict: When you win a combat: Place 1 command token from your opponent's reinforcements in |
@@ -378,6 +378,7 @@ Total: **1148**. Description = first line of the hook function's docstring.
 | `event:combat:start` | TRIGGER | leader:mentakhero | leaders:mentakhero | Ipswitch, Loose Cannon — Sleeper Cell: At the start of a space combat that you are |
 | `event:combat:start` | TRIGGER | leader:mentakhero | leaders:mentakhero | PAX Ipswitch: at the start of a space combat, purge this card; your opponent cannot |
 | `event:combat:start` | TRIGGER | relic:metalivoidarmaments | — | Metali Void Armaments: During the "Anti-Fighter Barrage" step of space combat, you may |
+| `event:combat:start` | TRIGGER | relic:metalivoidarmaments | relics:metalivoidarmaments | Metali Void Armaments (PAX): At the start of a round of space combat, you may purge this card |
 | `event:combat:start` | TRIGGER | unit:naaz_mech | units:naaz_mech | Eidolon: If this unit is in the space area of the active system at the start of a space |
 | `event:combat:start` | TRIGGER | unit:nekro_flagship | units:nekro_flagship | The Alastor: At the start of a space combat, choose any number of your ground forces in |
 | `event:combat:start` | TRIGGER | leader:solcommander | leaders:solcommander | Claire Gibson: At the start of a ground combat on a planet you control: You may place 1 |
@@ -429,15 +430,17 @@ Total: **1148**. Description = first line of the hook function's docstring.
 | `event:economy.commodities_replenished:after` | TRIGGER | agenda:minister_commerce | agendas:minister_commerce | — |
 | `event:economy.trade_goods_gained:after` | TRIGGER | faction:mentak | abilities:pillage | Pillage: After 1 of your neighbors gains trade goods ... |
 | `event:economy.trade_goods_gained:after` | TRIGGER | leader:nomadagentartuno | leaders:nomadagentartuno | Artuno the Betrayer: When you gain trade goods from the supply: You may exhaust this card to |
+| `event:faction.ability_used:after` | TRIGGER | agenda:absol_sites | agendas:absol_sites | The player decides each time whether to explore and pay (user decision 2026-12-08). |
 | `event:faction.ability_used:after` | TRIGGER | rule:agenda_top_voter | — | — |
 | `event:faction.ability_used:after` | TRIGGER | effect:agendas:give_notes | — | — |
+| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax | — | Place every removed unit on the home-system planet picked for it. |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax | — | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax | — | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax | — | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax | — | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax | — | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax | — | — |
-| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax | — | — |
+| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch1 | — | The speaker picks one of the tied players: that player receives the note. |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch1 | — | Research a unit upgrade, then the placement follows; "none" skips only the research. |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch1 | — | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch1 | — | — |
@@ -890,6 +893,8 @@ Total: **1148**. Description = first line of the hook function's docstring.
 | `event:unit.sustain_damage:after` | TRIGGER | unit:muaat_warsun2 | technologies:pws2 | Prototype War Sun II PAX: assign a hit to this unit to treat 1 system (not Mecatol Rex) that |
 | `event:unit.sustain_damage:after` | TRIGGER | unit:sardakk_mech | units:sardakk_mech | Valkyrie Exoskeleton: After this unit uses its SUSTAIN DAMAGE ability during ground combat, |
 | `event:unit.sustain_damage:after` | TRIGGER | unit:sardakk_mech | units:sardakk_mech | PAX Valkyrie Exoskeleton: after this unit uses SUSTAIN DAMAGE during ground combat it |
+| `event:unit.would_be_destroyed:when` | REPLACE | relic:metalivoidshielding | relics:metalivoidshielding | Metali Void Shielding (PAX): when 1 of your non-fighter ships would be destroyed due to any |
+| `event:unit.would_be_destroyed:when` | REPLACE | technology:x89c4 | technologies:x89c4 | X-89 PAX: exhaust to stop half (rounded up) of the ground forces that would be destroyed. |
 | `exploration.extra_draw` | PERMIT | faction:naaz | abilities:distant_suns | Distant Suns: When you explore a planet that contains 1 of your mechs: You may draw 1 |
 | `exploration.extra_draw` | PERMIT | technology:sdn | technologies:sdn | Scanlink PAX: exploring a planet with 2+ of your structures may draw 1 additional card. |
 | `exploration.extra_draw` | PERSISTENT | technology:sdn | technologies:sdn | Scanlink PAX: the additional card exhausts the card (commit before the draw). |
@@ -1006,6 +1011,7 @@ Total: **1148**. Description = first line of the hook function's docstring.
 | `movement.wormholes_unusable` | FORBID | faction:crimson | abilities:sundered | Sundered: You cannot use wormholes other than epsilon wormholes. |
 | `neighbors.extra` | FORBID | breakthrough:keleresbt | breakthroughs:keleresbt | You are neighbors with all players that have units or control planets in or adjacent to |
 | `objectives.foreign_secrets` | PERMIT | faction:firmament | abilities:plotsplots | Plots Within Plots: You can score secret objectives already scored by other players if you |
+| `objectives.ignore_home_control` | PERMIT | effect:relics:thesilverflame:scoring | relics:thesilverflame | The Silver Flame (PAX): "You may score public objectives while you control a planet in a |
 | `objectives.ignore_home_control` | PERMIT | faction:saar | abilities:nomadic | Nomadic: You can score objectives even if you do not control the planets in your home |
 | `objectives.ignore_home_control` | PERMIT | event:wild_wild_galaxy | galactic_events:wild_wild_galaxy | Wild, Wild Galaxy: public objectives need no home-system planets (R_status_phase 1.2). |
 | `objectives.relic_instead_of_score` | PERMIT | agenda:minister_antiquities | agendas:minister_antiquities | The owner may draw a relic instead of scoring a public objective. |
@@ -1035,6 +1041,7 @@ Total: **1148**. Description = first line of the hook function's docstring.
 | `production.finished` | PERSISTENT | agenda:absol_pax | agendas:absol_pax | A player's production window is over: the next player is asked. |
 | `production.finished` | PERSISTENT | agenda:absol_spending | agendas:absol_spending | The production purchase's window is over: the same player's menu continues. |
 | `production.finished` | PERSISTENT | rule:pax:promissory_notes | promissory_notes:convoys | The card-granted production window ends (produced or skipped): the reduction ends too. |
+| `production.finished` | PERSISTENT | relic:sigma_forgotten | relics:sigma_forgotten | The production window just ended (produced or skipped): give the exhausted card away. |
 | `production.forbids` | FORBID | faction:arborec | — | Mitosis: Your space docks cannot produce infantry (R_production). |
 | `production.forbids` | FORBID | unit:arborec_mech | units:arborec_mech | Letani Behemoth PAX: cannot be produced by Space Docks (any unit that counts as one). |
 | `production.forbids` | FORBID | unit:naaz_voltron | — | Game effects cannot place or produce your mechs. |
@@ -1135,6 +1142,7 @@ Total: **1148**. Description = first line of the hook function's docstring.
 | `transaction.extra_items` | PERMIT | effect:action_cards:blackmarketdealing | — | — |
 | `transaction.planets` | FORBID | unit:hacan_mech | units:hacan_mech | Pride of Kenara: This planet's card may be traded as part of a transaction; if you do, move |
 | `transaction.tradable_relics` | FORBID | relic:thesilverflame | relics:thesilverflame | „The Silver Flame may be exchanged as part of a transaction” - bez Black Market Dealings. |
+| `transaction.tradable_relics` | FORBID | relic:thesilverflame | relics:thesilverflame | The Silver Flame (PAX): "The Silver Flame may be exchanged as part of a transaction" - |
 | `turn.action_started` | PERSISTENT | effect:action_cards:extremeduress | — | Pierwsza akcja celu: strategiczna = bez kary; inna = karty, TG i tajne cele dla gracza. |
 | `turn.actions` | MODIFY | effect:action_cards:master_plan | — | — |
 | `turn.actions` | MODIFY | effect:agendas:minister_war:action | agendas:minister_war | — |
@@ -1143,6 +1151,7 @@ Total: **1148**. Description = first line of the hook function's docstring.
 | `turn.actions` | MODIFY | effect:leaders:kelerescommander:actions | leaders:kelerescommander | — |
 | `unit.immunity` | PERMIT | relic:absol_plenaryorbital | relics:absol_plenaryorbital | Plenary Orbital (PAX): this unit cannot be affected by an opponent's action cards or an |
 | `unit.immunity` | PERMIT | relic:absol_tyrantslament | relics:absol_tyrantslament | Tyrant's Lament (PAX): not affected by action cards, anomalies, or the owner's own faction |
+| `unit_ability.remote` | PERMIT | leader:argentcommander | leaders:argentcommander | PAX Trrakan: your units in systems that contain your command tokens and are adjacent to |
 | `units.abilities_lost` | PERMIT | unit:crimson_flagship | units:crimson_flagship | Quietus: While this unit is in a system that contains an active breach, other players' |
 | `units.destroyed_in` | FORBID | rule:sundered_home | abilities:sundered | Sundered: Other players' units that move or are placed into your home system are destroyed. |
 | `units.floating_structure` | PERMIT | unit:saar_spacedock | units:saar_spacedock | This unit is placed in the space area instead of on a planet. This unit can move and |
@@ -1348,6 +1357,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `turn.actions`
 - `units.destroyed_in`
 - `units.abilities_lost`
+- `unit_ability.remote`
 - `units.floating_structure`
 - `units.ground_force_structures`
 - `units.ground_moves_as_ship`

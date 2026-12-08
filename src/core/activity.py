@@ -28,7 +28,15 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.core import board_graph, breaches, galvanize, map_anomalies, rules_hooks, unit_ops
+from src.core import (
+    board_graph,
+    breaches,
+    destruction,
+    galvanize,
+    map_anomalies,
+    rules_hooks,
+    unit_ops,
+)
 from src.core.game_state import ActiveCombat, GameState, Phase, SystemState
 from src.core.neutral import NEUTRAL_PLAYER_ID
 
@@ -146,6 +154,9 @@ class ActivityFact(BaseModel):
     # chose the role, value = "proponent", the single role: the outcome's top voter, detail = the
     # outcome it ranks first) and "planet_exhausted" (Tactical Bombardment: player_id = the
     # planet's owner, value = planet id).
+    # Destruction prevention (T-0226a): "destruction_prevented" (player_id = the owner of the
+    # saved ground forces, value = planet id, position = system, delta = how many were kept,
+    # units = their types when the owner picked them).
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -156,6 +167,11 @@ class ActivityFact(BaseModel):
     detail: str | None = None
     # Zmiana liczbowa (dla "vp"/"tg"); None dla identyfikatorów.
     delta: int | None = None
+    # Only "relic": which physical copy of a repeated relic moved (PAX Shard of the
+    # Throne, T-0245) - ``value`` keeps the single state id, the viewer adds " (n)" and
+    # that copy's lore. Absent = a relic without copy numbers (official game, or an
+    # exhausted/readied copy whose identity the state does not track).
+    copy_number: int | None = None
     # Only "move_route": ordered route (source -> destination), how each hop was crossed
     # (``hops``: lane / wormhole / portal / jump) and anomalies of route systems
     # (position -> anomaly names).
@@ -172,6 +188,10 @@ class ActivityFact(BaseModel):
     # the signature draws its mark on the planet, the flash spreads from it. Also "obsidian_fx"
     # (Seethe burns one planet).
     planet: str | None = None
+    # Only "ability_used": the system the acting units came FROM when the effect happens in
+    # another system (PAX Trrakan remote ANTI-FIGHTER BARRAGE / BOMBARDMENT, T-0235).
+    # ``position`` stays the system of the effect (the active system).
+    source_position: str | None = None
     # "ability_used": base types with counts of the units the effect placed, in the order of
     # placing (RULES.md 64.5: `{"destroyer": 1}`); an empty mapping = nothing was placed. A
     # signature draws these units, never a guess from the system; absent = an old save. Also the
@@ -609,6 +629,7 @@ def _facts(before: GameState | None, after: GameState) -> list[ActivityFact]:
     facts.extend(_repair_facts(before, after))
     facts.extend(_tech_exhaust_facts(before, after))
     facts.extend(_tech_ready_facts(before, after))
+    facts.extend(_destruction_facts(before, after))
     facts.extend(_supernova_facts(before, after))
     facts.extend(_table_facts(before, after))
     facts.extend(_rider_result_facts(before, after))
@@ -814,6 +835,13 @@ def _breakthrough_id(faction: str | None) -> str | None:
     return breakthrough.id if breakthrough is not None else None
 
 
+def _copy_counter(
+    copies: dict[str, Counter[int]], relic_id: str
+) -> Counter[int]:
+    """Copy numbers of ``relic_id`` in one snapshot, as a multiset (T-0245)."""
+    return copies.get(relic_id, Counter())
+
+
 def _resource_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Zasoby i komponenty graczy: commodities, żetony dowodzenia, ręce (tylko LICZBY), liderzy.
 
@@ -842,20 +870,39 @@ def _resource_facts(before: GameState, after: GameState) -> list[ActivityFact]:
             if diff == 0 or (diff < 0 and hand == "action_cards" and pid in played):
                 continue
             facts.append(ActivityFact(type="hand", player_id=pid, value=hand, delta=diff))
-        for relic in new.relics:
-            if relic not in old.relics:
+        # Relics are compared as MULTISETS: two Shard of the Throne copies are two
+        # cards, so gaining or losing one of them must show up, not only the first
+        # (T-0245). ``relic_copies`` names the physical copy that moved; a transfer
+        # gives the receiver the same number, so both entries describe that card.
+        old_relics = Counter(old.relics)
+        new_relics = Counter(new.relics)
+        old_copies = {r: Counter(n) for r, n in old.relic_copies.items()}
+        new_copies = {r: Counter(n) for r, n in new.relic_copies.items()}
+        placed_gained = Counter(new.placed_relics) - Counter(old.placed_relics)
+        for relic, count in (new_relics - old_relics).items():
+            before_copies = _copy_counter(old_copies, relic)
+            after_copies = _copy_counter(new_copies, relic)
+            numbers = sorted((after_copies - before_copies).elements())
+            for index in range(count):
                 facts.append(
-                    ActivityFact(type="relic", player_id=pid, value=relic, detail="gained")
+                    ActivityFact(
+                        type="relic", player_id=pid, value=relic, detail="gained",
+                        copy_number=numbers[index] if index < len(numbers) else None,
+                    )
                 )
-        for relic in old.relics:
-            if relic not in new.relics:
-                # A card placed next to the board (Luxarch Treatise) left the play area but is
-                # not lost (C_relics "Luxarch Treatise"); the feed says so.
-                placed = relic in new.placed_relics and relic not in old.placed_relics
+        for relic, count in (old_relics - new_relics).items():
+            before_copies = _copy_counter(old_copies, relic)
+            after_copies = _copy_counter(new_copies, relic)
+            numbers = sorted((before_copies - after_copies).elements())
+            # A card placed next to the board (Luxarch Treatise) left the play area but
+            # is not lost (C_relics "Luxarch Treatise"); the feed says so.
+            placed = placed_gained.get(relic, 0) > 0
+            for index in range(count):
                 facts.append(
                     ActivityFact(
                         type="relic", player_id=pid, value=relic,
                         detail="placed" if placed else "lost",
+                        copy_number=numbers[index] if index < len(numbers) else None,
                     )
                 )
         for relic in old.placed_relics:
@@ -1299,6 +1346,27 @@ def _galvanize_facts(before: GameState, after: GameState) -> list[ActivityFact]:
 SWAP_EFFECT = "leaders:crimsonagent:swap"
 
 
+def _destruction_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Ground forces a card kept from being destroyed (X-89 PAX, T-0226a).
+
+    The trace is an ``ActiveEffect`` the one destruction point writes (``destruction.PREVENTED``),
+    because the board shows FEWER removals than the effect called for - nothing in the diff would
+    name the card's rescue.
+    """
+    known = {effect.id for effect in before.active_effects}
+    return [
+        ActivityFact(
+            type="destruction_prevented", player_id=effect.owner or None,
+            value=str(effect.data.get("planet") or "") or None,
+            position=str(effect.data.get("position") or "") or None,
+            delta=int(effect.data.get("count") or 0),
+            units=effect.data.get("units") or None,
+        )
+        for effect in after.active_effects
+        if effect.id not in known and effect.key == destruction.PREVENTED
+    ]
+
+
 def _breach_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Breaches placed / flipped / removed (a flip = one side down, the other up in the same
     system), units destroyed in Ahk Creuxx and ships swapped by Ahk Ravin (RULES.md 62.28)."""
@@ -1527,6 +1595,7 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                     value=entry.get("component"), detail=entry.get("detail") or None,
                     position=entry.get("position") or None,
                     planet=entry.get("planet") or None,
+                    source_position=entry.get("source_position") or None,
                     units=entry.get("units"),
                     victim=entry.get("victim") or None,
                     lost=entry.get("lost"),

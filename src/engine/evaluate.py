@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from src.core import objective_progress, planet_stats
+from src.core import objective_progress, planet_stats, relic_planets
 from src.core.combat import resolve_unit_variant
 from src.core.game_state import GameState, PlayerState
 from src.engine.action_base import EngineContext
@@ -55,7 +55,12 @@ def objective_progress_value(state: GameState, ctx: EngineContext, player_id: st
 
 
 def planets_value(state: GameState, ctx: EngineContext, player_id: str) -> float:
-    """Resources + influence of the planets the player controls (attachments included)."""
+    """Resources + influence of the planets the player controls (attachments included).
+
+    Relic pseudo-planets count too (The Triad is spent like a planet card), valued as the
+    planet term always does - resources plus influence. The vote-only Syncretone has no
+    resource value, so only its influence counts.
+    """
     player = state.players.get(player_id)
     if player is None:
         return 0.0
@@ -64,6 +69,9 @@ def planets_value(state: GameState, ctx: EngineContext, player_id: str) -> float
         stats = planet_stats.planet_stats(state, ctx.registry, planet_id)
         if stats is not None:
             total += float(stats.resources + stats.influence)
+    for pseudo, value in relic_planets.values(state, ctx.registry, player_id).items():
+        spendable = relic_planets.spendable(ctx.registry, relic_planets.relic_of(pseudo))
+        total += float(value * 2) if spendable else float(value)
     return total
 
 

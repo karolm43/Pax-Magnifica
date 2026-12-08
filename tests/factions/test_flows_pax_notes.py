@@ -15,6 +15,7 @@ import pytest
 from src.core import variants
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, covers
+from tests.test_pax_ruling_coverage import pax_ruling
 
 Json = dict[str, Any]
 
@@ -76,6 +77,19 @@ def _advance_to_round_start(flow: Flow) -> None:
             flow.decline_all()
         if step in (None, "DONE", "ROLL"):
             return
+
+
+def _to_agenda_reveal(flow: Flow) -> None:
+    """Status phase -> agenda phase with a fixed agenda deck, then reveal the first agenda."""
+    flow.post("/god-mode/patch", {"custodians_removed": True})
+    flow.to_status()
+    flow.finish_status()
+    service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+    state = service.current_state().clone()
+    state.decks.agenda_deck = ["mutiny", "minister_peace", "minister_war"]
+    state.decks.agenda_deck_seeded = True
+    service.replace_state(state, label="test")
+    flow.post("/agenda/reveal", {"player_id": str(state.speaker_id)})
 
 
 @covers("promissory_notes:antivirus")
@@ -226,16 +240,7 @@ def test_pax_political_favor_predicts_an_agenda_outcome(
 ) -> None:
     flow = Flow(pax_registry, "xxcha", other="sol", pax=True)
     note = _give(flow, "favor")
-    flow.post("/god-mode/patch", {"custodians_removed": True})
-    flow.to_status()
-    flow.finish_status()
-    service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
-    state = service.current_state().clone()
-    state.decks.agenda_deck = ["mutiny", "minister_peace", "minister_war"]
-    state.decks.agenda_deck_seeded = True
-    service.replace_state(state, label="test")
-    speaker = str(state.speaker_id)
-    flow.post("/agenda/reveal", {"player_id": speaker})
+    _to_agenda_reveal(flow)
     playable, reason = _playable(flow, note)
     assert playable, reason
     form = flow.client.get(
@@ -245,6 +250,27 @@ def test_pax_political_favor_predicts_an_agenda_outcome(
     flow.play_note(flow.other, note, {"outcome": outcome})
     assert note in flow.state()["players"][flow.me]["private"]["promissory_notes"]
     assert flow.other in flow.state()["agenda"]["blocked"]
+
+
+@pax_ruling("C_promissory_notes/promissory-notes/11",
+            "C_promissory_notes/political-favor/6")
+def test_pax_political_favor_needs_a_space_dock(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """No legal target (user 2026-12-08): a holder with no space dock cannot play the note."""
+    flow = Flow(pax_registry, "xxcha", other="sol", pax=True)
+
+    def strip_docks(s: Json) -> None:
+        for system in s["systems"].values():
+            for by_player in system["planet_units"].values():
+                by_player.get(flow.other, {}).pop("spacedock", None)
+
+    flow.edit(strip_docks)
+    note = _give(flow, "favor")
+    _to_agenda_reveal(flow)
+    playable, reason = _playable(flow, note)
+    assert not playable
+    assert reason and "space dock" in reason
 
 
 @covers("promissory_notes:ragh")
@@ -290,6 +316,48 @@ def test_pax_ragh_moves_the_dock_onto_the_gained_planet(
     assert "spacedock" in gained[flow.other]
     left = state["systems"][_home(flow, flow.other)]["planet_units"][dock]
     assert left.get(flow.other, {}).get("spacedock", 0) == 0
+
+
+@pax_ruling("C_promissory_notes/ragh-s-call/1")
+@covers("promissory_notes:ragh")
+def test_pax_ragh_refuses_a_planet_the_saar_player_controlled(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """K12 (user 2026-12-08): "not controlled by the Saar player" reads the previous controller."""
+    flow = Flow(pax_registry, "saar", other="sol", third="hacan", pax=True)
+    note = _give(flow, "ragh")
+    target = flow.planets(_home(flow, flow.third))[0]
+    dock = flow.planets(_home(flow, flow.other))[0]
+
+    def setup(s: Json) -> None:
+        system = s["systems"][_home(flow, flow.third)]
+        system["planet_units"] = {target: {flow.me: {"infantry": 0}}}
+        system["planet_owners"] = {target: flow.me}  # the Saar player held it before the gain
+        system["space_units"] = {flow.other: {"carrier": 1, "infantry": 2}}
+        s["systems"][_home(flow, flow.other)]["planet_units"].setdefault(dock, {})[flow.other] = {
+            "spacedock": 1
+        }
+        s["systems"][_home(flow, flow.other)]["planet_owners"][dock] = flow.other
+
+    flow.edit(setup, active=flow.other)
+    flow.post("/tactical/activate", {"position": _home(flow, flow.third)})
+    flow.decline_all()
+    flow.to_step("INVASION")
+    if flow.state()["invasion"] is None:
+        flow.post("/tactical/invasion/begin")
+    flow.post("/tactical/invasion/commit", {"commits": [
+        {"planet": target, "baseType": "infantry", "count": 2},
+    ]})
+    for _ in range(5):
+        if flow.state()["systems"][_home(flow, flow.third)]["planet_owners"].get(
+            target
+        ) == flow.other:
+            break
+        flow.post("/tactical/invasion/next")
+    assert flow.state()["systems"][_home(flow, flow.third)]["planet_owners"][target] == flow.other
+    playable, reason = _playable(flow, note)
+    assert not playable
+    assert reason and "Saar" in reason
 
 
 @covers("promissory_notes:malevolency")

@@ -146,6 +146,7 @@ function StrategyPanel({ player }: { player: PlayerData }) {
 
 function PlanetsPanel({ player, empire }: { player: PlayerData; empire?: EmpireStats }) {
   const planets = player.planets ?? [];
+  const pseudoPlanets = player.pseudoPlanets ?? [];
   return (
     <Piece
       label="Planets"
@@ -159,12 +160,13 @@ function PlanetsPanel({ player, empire }: { player: PlayerData; empire?: EmpireS
         )
       }
     >
-      {planets.length === 0 ? (
+      {planets.length === 0 && pseudoPlanets.length === 0 ? (
         <p className={styles.hint}>No planets controlled.</p>
       ) : (
         <div className={styles.flow}>
           <PlayerCardPlanetsArea
             planets={planets}
+            pseudoPlanets={pseudoPlanets}
             exhaustedPlanetAbilities={player.exhaustedPlanetAbilities}
             exhaustedPlanets={player.exhaustedPlanets}
             playerId={player.discordId}
@@ -217,6 +219,7 @@ function CardsInPlayPanel({
           knownUnscoredSecrets={seenSecrets}
           promissoryNotes={rackNotes}
           relics={fields.relics ?? []}
+          relicCopies={fields.relicCopies}
           laws={fields.lawsOwned}
           exhaustedRelics={fields.exhaustedRelics}
         />

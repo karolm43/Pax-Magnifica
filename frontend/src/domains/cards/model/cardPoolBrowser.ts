@@ -183,7 +183,9 @@ export function secretObjectivePool(): PoolGroup[] {
 /**
  * Pełna pula relikwii z aktywnych źródeł (jedna grupa, po nazwie). Talia modułu gry może
  * trzymać kilka slotów tej samej relikwii (PAX: trzy Shard of the Throne), więc — jak karty
- * akcji — liczymy kopie ze składu talii z backendu i pokazujemy je jako `xN`.
+ * akcji — liczymy kopie ze składu talii z backendu i pokazujemy je jako `xN`. Wyjątek: gdy
+ * payload podaje osobne id kopii (`relic_copies`), każda kopia dostaje własny kafelek z własnym
+ * lore (PAX: Shard of the Throne (1)/(2)/(3)); stan gry nadal zna tylko jedno id.
  * Źródło: `entities/data/relics`; liczba kopii: `variant-data.decks.relic`.
  */
 export function relicPool(): PoolGroup[] {
@@ -191,9 +193,30 @@ export function relicPool(): PoolGroup[] {
   for (const id of variantData().decks.relic ?? []) {
     copies.set(id, (copies.get(id) ?? 0) + 1);
   }
-  const entries: PoolEntry[] = withVariantList("relics", relics, (r) => r.alias)
-    .filter((r) => isInGameDeck("relic", r.alias, r.source))
-    .map((r) => ({
+  const copySlots = variantData().relic_copies ?? {};
+  const all = withVariantList("relics", relics, (r) => r.alias);
+  const byAlias = new Map(all.map((r) => [r.alias, r]));
+  const entries: PoolEntry[] = [];
+  for (const r of all) {
+    if (!isInGameDeck("relic", r.alias, r.source)) continue;
+    const slots = copySlots[r.alias];
+    if (slots && slots.length >= 1) {
+      // One tile per physical copy, each resolving its own name and lore.
+      for (const copyId of slots) {
+        const copy = byAlias.get(copyId) ?? r;
+        entries.push({
+          alias: copyId,
+          name: copy.name,
+          text: copy.text,
+          copies: 1,
+          flavor: lookupLoreOr("relic", copyId, copy.flavourText),
+          source: copy.source,
+          paxCategory: "relics" as const,
+        });
+      }
+      continue;
+    }
+    entries.push({
       alias: r.alias,
       name: r.name,
       text: r.text,
@@ -201,8 +224,9 @@ export function relicPool(): PoolGroup[] {
       flavor: lookupLoreOr("relic", r.alias, r.flavourText),
       source: r.source,
       paxCategory: "relics" as const,
-    }))
-    .sort(byName);
+    });
+  }
+  entries.sort(byName);
   return entries.length > 0
     ? [{ title: "Relics", tone: "var(--ds-sig-relic)", entries }]
     : [];

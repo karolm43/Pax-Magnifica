@@ -18,8 +18,18 @@ def set_hand(state: GameState, player_id: str, notes: list[str]) -> None:
     state.players[player_id].private.promissory_notes = list(notes)
 
 
-def transfer(state: GameState, giver_id: str, receiver_id: str, note_id: str) -> None:
+def transfer(
+    state: GameState,
+    giver_id: str,
+    receiver_id: str,
+    note_id: str,
+    *,
+    transaction: bool = False,
+) -> None:
     """Przenosi notkę z ręki ``giver_id`` do ręki ``receiver_id`` (transakcja).
+
+    ``transaction`` = the give is part of a deal: only then does the PAX Pax Magnifica law bar
+    receiving one's own Ceasefire (user decision 2026-12-08).
 
     Raises:
         ValueError: Gdy dawca nie trzyma notki w ręce.
@@ -27,7 +37,7 @@ def transfer(state: GameState, giver_id: str, receiver_id: str, note_id: str) ->
     giver_hand = state.players[giver_id].private.promissory_notes
     if note_id not in giver_hand:
         raise ValueError(f"Player {giver_id} does not hold the promissory note '{note_id}'.")
-    if not can_receive(state, receiver_id, note_id):
+    if not can_receive(state, receiver_id, note_id, transaction=transaction):
         raise ValueError(
             "That player cannot be given this promissory note (Hubris: no Alliance notes)."
         )
@@ -68,9 +78,15 @@ def purge_everywhere(state: GameState, note_id: str) -> None:
         state.decks.purged.append(note_id)
 
 
-def can_receive(state: GameState, receiver_id: str, note_id: str) -> bool:
+def can_receive(
+    state: GameState, receiver_id: str, note_id: str, *, transaction: bool = False
+) -> bool:
     """Whether ``receiver_id`` may be given ``note_id`` - hook FORBID ``promissory.cannot_receive``
-    (templates; Hubris forbids other players' Alliance notes, RULES.md 62.23)."""
+    (templates; Hubris forbids other players' Alliance notes, RULES.md 62.23).
+
+    ``transaction`` tells the hook the give is part of a transaction: the PAX Pax Magnifica,
+    Bellum Gloriosum law bans only transaction receipts of one's own Ceasefire, so a forced
+    give outside a transaction is allowed (user decision 2026-12-08)."""
     from src.core import promissory_play, rules_hooks  # local: both import this module
 
     registry = rules_hooks.bound_registry()
@@ -82,16 +98,21 @@ def can_receive(state: GameState, receiver_id: str, note_id: str) -> bool:
         return True
     forbidden = rules_hooks.forbidden(
         rules_hooks.POINT_PROMISSORY_CANNOT_RECEIVE, state, receiver_id,
-        {"note": note_id, "owner": owner or ""},
+        {"note": note_id, "owner": owner or "", "transaction": transaction},
     )
     return template not in forbidden
 
 
-def giveable(state: GameState, giver_id: str, receiver_id: str) -> list[str]:
+def giveable(
+    state: GameState, giver_id: str, receiver_id: str, *, transaction: bool = False
+) -> list[str]:
     """Notes of ``giver_id``'s hand that ``receiver_id`` may be given (forced gives - F_mahact
     hubris 1: only an Alliance left = nothing to give)."""
     hand = state.players[giver_id].private.promissory_notes
-    return [n for n in hand if can_receive(state, receiver_id, n)]
+    return [
+        n for n in hand
+        if can_receive(state, receiver_id, n, transaction=transaction)
+    ]
 
 
 def purge_from_hand(state: GameState, holder_id: str, note_id: str) -> None:

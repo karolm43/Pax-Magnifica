@@ -13,7 +13,12 @@ from __future__ import annotations
 
 import re
 
-from src.core.components import ComponentCategory, ObjectiveDef, PromissoryNoteDef
+from src.core.components import (
+    ComponentCategory,
+    ObjectiveDef,
+    PromissoryNoteDef,
+    RelicDef,
+)
 from src.core.registry import StaticDataRegistry
 
 # Official ids of the "spend/control" objectives whose amount is a number in the card text.
@@ -535,14 +540,21 @@ _CARD_AMOUNTS: dict[tuple[str, str], re.Pattern[str]] = {
     ("promissory_notes:tekklar", "active_bonus"): re.compile(
         r"apply an additional \+(\d+)", re.IGNORECASE
     ),
+    # PAX Sigma relic (T-0246): the action's unit limit and its combined-cost reduction.
+    ("relics:sigma_forgotten", "units"): re.compile(
+        r"produce up to (\d+) units", re.IGNORECASE
+    ),
+    ("relics:sigma_forgotten", "cost_reduction"): re.compile(
+        r"combined cost of the produced units by (\d+)", re.IGNORECASE
+    ),
 }
 
 
 def card_amount(registry: StaticDataRegistry, component_key: str, field: str) -> int:
     """One number of a PAX mech, breakthrough or promissory note, read from its card text.
 
-    ``component_key`` is ``"units:<official id>"``, ``"breakthroughs:<id>"`` or
-    ``"promissory_notes:<official id>"``.
+    ``component_key`` is ``"units:<official id>"``, ``"breakthroughs:<id>"``,
+    ``"promissory_notes:<official id>"`` or ``"relics:<id>"``.
 
     Raises:
         ValueError: Unknown component/field, or the text does not state the number.
@@ -555,6 +567,9 @@ def card_amount(registry: StaticDataRegistry, component_key: str, field: str) ->
     elif category == "promissory_notes":
         note = registry.catalog.get(ComponentCategory.PROMISSORY_NOTE, card_id)
         text = " ".join(note.texts.values()) if isinstance(note, PromissoryNoteDef) else ""
+    elif category == "relics":
+        relic = registry.catalog.get(ComponentCategory.RELIC, card_id)
+        text = " ".join(relic.texts.values()) if isinstance(relic, RelicDef) else ""
     else:
         breakthrough = registry.breakthroughs.get(card_id)
         text = (breakthrough.text or "") if breakthrough is not None else ""

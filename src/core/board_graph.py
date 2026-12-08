@@ -32,6 +32,12 @@ GridProvider = Callable[[], HexGrid]
 _PROVIDER: GridProvider | None = None
 
 
+def grid_provider() -> GridProvider | None:
+    """The currently bound provider (``None`` = no board graph). A caller that rebinds the
+    global provider can restore exactly what was there before (test isolation, T-0242 review)."""
+    return _PROVIDER
+
+
 def bind_grid_provider(provider: GridProvider | None) -> None:
     """Podpina (albo odpina, ``None``) dostawcę bieżącej siatki mapy dla efektów kart."""
     global _PROVIDER

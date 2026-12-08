@@ -9,8 +9,11 @@ from dataclasses import replace
 from typing import Any
 
 from src.core import (
+    ability_notes,
     battle,
+    board_graph,
     chronicle_log,
+    destruction,
     exploration,
     extra_dice,
     galvanize,
@@ -164,8 +167,10 @@ def bombardment_units(
     return groups
 
 
-def bombard_groups(state: GameState, registry: StaticDataRegistry) -> list[BombardGroup]:
-    """Statki atakującego z Bombardment w aktywnym systemie (puste, gdy brak celu)."""
+def local_bombard_groups(
+    state: GameState, registry: StaticDataRegistry
+) -> list[BombardGroup]:
+    """The attacker's BOMBARDMENT groups in the ACTIVE system (no remote systems)."""
     invasion = _inv(state)
     system = _system(state)
     if not bombard_targets(state, registry):
@@ -202,6 +207,104 @@ def bombard_groups(state: GameState, registry: StaticDataRegistry) -> list[Bomba
         )
     return groups
 
+
+def remote_bombard_units(
+    state: GameState, registry: StaticDataRegistry, player_id: str, active: str,
+    grid: HexGrid | None = None,
+) -> list[tuple[str, BombardGroup]]:
+    """PAX Trrakan: ``(position, group)`` pairs of ``player_id`` that may use BOMBARDMENT against
+    the ``active`` system from systems that contain their command token and are adjacent to it
+    (hook ``unit_ability.remote``, ctx ``ability`` = "bombardment").
+
+    A group keeps the values of the player's variant in the system it stands in
+    (``bombardment_units``), so an upgraded unit bombards with its own dice. The map is the
+    application grid (``grid`` from the caller, else ``board_graph.bound_grid`` - the same one
+    SPACE CANNON and AFB read, hyperlanes included); without a map there is no adjacency
+    (``state_grid`` rebuilds nothing here).
+    """
+    if not rules_hooks.hooks_at(rules_hooks.POINT_UNIT_ABILITY_REMOTE, state, player_id):
+        return []
+    map_grid = grid if grid is not None else board_graph.bound_grid()
+    if map_grid is None:
+        return []  # no map = no adjacency, never "everything adjacent"
+    found: list[tuple[str, BombardGroup]] = []
+    for position in sorted(board_graph.neighbors_for_player(state, map_grid, player_id, active)):
+        if not rules_hooks.permits(
+            rules_hooks.POINT_UNIT_ABILITY_REMOTE, state, player_id,
+            {"ability": "bombardment", "position": position, "active": active, "grid": map_grid},
+        ):
+            continue
+        for group in bombardment_units(state, registry, player_id, position):
+            # Quietus / Entropic Scar: a unit in ITS OWN system that lost the ability keeps none.
+            if unit_abilities.blocked_for(
+                state, player_id, group.base_type, position, registry
+            ):
+                continue
+            found.append((position, group))
+    return found
+
+
+def bombard_groups(
+    state: GameState, registry: StaticDataRegistry, grid: HexGrid | None = None
+) -> list[BombardGroup]:
+    """The attacker's BOMBARDMENT groups for the invasion: the active system plus, under PAX
+    Trrakan, adjacent systems with the attacker's command token (hook ``unit_ability.remote``).
+
+    ``grid`` = the application grid (hyperlanes); ``None`` falls back to the bound one, so readers
+    without a grid (card effects) still see the map the server uses.
+
+    A remote group of a base type that also stands in the active system is MERGED into one group
+    with the sum of the counts: the player picks how many units bombard (never automatic - user
+    2026-12-08), and units of one type are identical wherever they stand.
+    """
+    groups = local_bombard_groups(state, registry)
+    if not bombard_targets(state, registry):
+        return groups  # nothing to bombard: remote units add no legal target either
+    invasion = _inv(state)
+    by_type = {group.base_type: index for index, group in enumerate(groups)}
+    for _position, group in remote_bombard_units(
+        state, registry, invasion.attacker, invasion.position, grid
+    ):
+        index = by_type.get(group.base_type)
+        if index is None:
+            by_type[group.base_type] = len(groups)
+            groups.append(group)
+        else:
+            local = groups[index]
+            groups[index] = replace(
+                local, count=local.count + group.count,
+                galvanized=local.galvanized + group.galvanized,
+            )
+    return groups
+
+
+def _note_remote_bombard(
+    state: GameState, registry: StaticDataRegistry, used: Mapping[str, int],
+    local: Mapping[str, int], grid: HexGrid | None = None,
+) -> None:
+    """Name the systems whose remote units took part in the bombardment (PAX Trrakan).
+
+    Units above the LOCAL count of a type must come from adjacent systems; identical units of a
+    type are spread over those systems in a stable order. It is an Activity note, not a rule.
+    """
+    invasion = _inv(state)
+    excess = {
+        base_type: count - local.get(base_type, 0)
+        for base_type, count in used.items()
+        if count > local.get(base_type, 0)
+    }
+    if not excess:
+        return
+    for position, group in remote_bombard_units(
+        state, registry, invasion.attacker, invasion.position, grid
+    ):
+        if excess.get(group.base_type, 0) <= 0:
+            continue
+        excess[group.base_type] -= min(excess[group.base_type], group.count)
+        ability_notes.note_point(
+            state, invasion.attacker, rules_hooks.POINT_UNIT_ABILITY_REMOTE,
+            "BOMBARDMENT", position=invasion.position, source_position=position,
+        )
 
 
 def ground_bombarder_types(state: GameState, player_id: str) -> set[str]:
@@ -274,8 +377,9 @@ def bombard(
     więcej dzięki Plasma Scoring (decyzja gracza; ``None`` = bez dodatkowej kości).
 
     Reguła „wszystko albo nic": jeśli gracz bombarduje, MUSI użyć każdej jednostki z
-    Bombardment w systemie (R_bombardment, Notes) — suma przydziałów per typ = liczba statków.
-    Każda jednostka wybiera JEDNĄ planetę (jej kości nie dzielą się między planety).
+    Bombardment w systemie (R_bombardment, Notes). PAX Trrakan adds units from adjacent systems
+    with the attacker's command token: those are optional (the player picks how many bombard -
+    user 2026-12-08), so only the LOCAL units of a type must all be used.
 
     Raises:
         ValueError: Zły podkrok, już bombardowano, nielegalna planeta, nie użyto wszystkich.
@@ -283,9 +387,10 @@ def bombard(
     invasion = _phase(state, InvasionPhase.BOMBARDMENT, "Bombardment")
     if invasion.bombarded:
         raise ValueError("Bombardment has already been resolved in this invasion.")
-    groups = {g.base_type: g for g in bombard_groups(state, registry)}
+    groups = {g.base_type: g for g in bombard_groups(state, registry, grid)}
     if not groups:
         raise ValueError("No unit can bombard a planet here.")
+    local = {g.base_type: g.count for g in local_bombard_groups(state, registry)}
     targets = set(bombard_targets(state, registry))
     used: dict[str, int] = {}
     for item in assignments:
@@ -299,10 +404,16 @@ def bombard(
     if not used:
         raise ValueError("Assign at least one unit - or skip the bombardment.")
     for base_type, group in groups.items():
-        if used.get(base_type, 0) != group.count:
+        used_here = used.get(base_type, 0)
+        if used_here > group.count:
+            raise ValueError(
+                "That is more units than you have with Bombardment: "
+                f"only {group.count} {group.name}."
+            )
+        if used_here < local.get(base_type, 0):
             raise ValueError(
                 "If you bombard you must use every unit with Bombardment: "
-                f"assign all {group.count} {group.name}."
+                f"assign all {local[base_type]} {group.name} in the active system."
             )
     # R_coexistence 11 / 11.1: na planecie w koegzystencji każdy przydział wybiera gracza-cel;
     # osobne rzuty przeciw różnym graczom = osobne przydziały (Plasma Scoring tylko do jednego).
@@ -376,6 +487,7 @@ def bombard(
     new_state = rolled.clone()
     inv = _inv(new_state)
     inv.bombarded = True
+    _note_remote_bombard(new_state, registry, used, local, grid)
     triggers.fire(
         new_state, GameEvent.UNIT_ABILITY_USED, Moment.AFTER, subject=inv.attacker,
         ctx={"ability": "bombardment", "player": inv.attacker, "position": inv.position,
@@ -407,7 +519,37 @@ def bombard(
                 # Neutral units cannot decide: the speaker assigns them (R_neutral_units
                 # notes/10.1), so the hits wait exactly like a player's (``assign_bombard_hits``).
                 inv.bombard_pending[key] = entry["hits"]
+    # X-89 Bacterial Weapon PAX: the defender may keep half of the ground forces the waiting
+    # hits would destroy (the one destruction point). They then assign the rest and so pick the
+    # survivors; ``assign_bombard_hits`` waits for the answer.
+    for key in sorted(inv.bombard_pending):
+        _ask_prevention(new_state, grid, registry, key)
     return new_state
+
+
+def _ask_prevention(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry, key: str
+) -> None:
+    """``UNITS_WOULD_BE_DESTROYED`` for the hits waiting under ``key`` (X-89 PAX clause 2).
+
+    Only hits that would really destroy a ground force after SUSTAIN DAMAGE open the offer, and
+    the owner's card shrinks the hits they still have to assign (the owner keeps picking which
+    units those hits destroy).
+    """
+    inv = _inv(state)
+    planet, _ = split_bombard_key(key)
+    defender = bombard_defender(inv, key)
+    if defender not in state.players:
+        return  # neutral ground forces own no technology (the speaker assigns their losses)
+    required = required_bombard_hits(state, grid, registry, key)
+    units = _ground_units(state, grid, registry, planet, defender)
+    destroyed = destruction.destroyed_after_sustain(
+        required, units.values(), battle.sustain_cancels(state, defender)
+    )
+    destruction.ask(
+        state, player_id=defender, position=inv.position, planet=planet,
+        destroyed=destroyed, hits=required, site=destruction.SITE_BOMBARD, key=key,
+    )
 
 
 def required_bombard_hits(
@@ -474,6 +616,9 @@ def assign_bombard_hits(
     inv = _phase(state, InvasionPhase.BOMBARDMENT, "Bombardment")
     key = pending_key(inv, planet, player_id)
     planet = split_bombard_key(key)[0]
+    blocked = destruction.holds(state, destruction.SITE_BOMBARD, key=key)
+    if blocked is not None:
+        raise ValueError(f"{blocked.label}: answer it before assigning the hits.")
     if inv.bombard_pending.get(key, 0) <= 0:
         raise ValueError(f"There are no bombardment hits to assign on {planet}.")
     defender = bombard_defender(inv, key)

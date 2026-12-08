@@ -27,15 +27,16 @@ from src.core import (
     card_draw,
     command_tokens,
     control,
+    destruction,
     economy,
     exhaust,
     exploration,
+    fleet_pool,
     objectives,
     payment,
     planet_stats,
     research_offer,
     rules_hooks,
-    ship_roles,
     state_grid,
     strategy_phase,
     technology,
@@ -46,6 +47,7 @@ from src.core.agenda_tally import ELECTED, TopVoterQuery
 from src.core.components import ComponentCategory
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState
+from src.core.hex_grid import HexGrid
 from src.core.hooks import agendas_directives as official
 from src.core.hooks.action_card_inputs import (
     Input,
@@ -55,15 +57,20 @@ from src.core.hooks.action_card_inputs import (
     _player_label,
 )
 from src.core.hooks.agendas_common import (
-    GROUND_FORCES,
+    add_counts,
     agenda_source,
     bound_registry,
+    controller_last,
     covers,
+    destroy_ground,
     effect_key,
     elected,
+    ground_counts,
+    int_map,
     is_elected,
     most_and_fewest,
     on_outcome,
+    paused_group,
 )
 from src.core.hooks.card_helpers import (
     controlled,
@@ -74,6 +81,7 @@ from src.core.hooks.card_helpers import (
 from src.core.production import reinforcements_left
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import HookKind, on_event, register
+from src.core.ship_roles import ground_types
 from src.core.unit_ops import UnitCause
 
 PAX = variants.ABSOL
@@ -212,38 +220,75 @@ def standardization(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
 @on_outcome("disarmament", once=True, variant=PAX, label="Compensated Disarmament")
 def disarmament(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
     """Remove each ground force; the controller gains 1 TG per infantry, 2 per mech."""
-    planet = elected(ctx)
+    _pax_disarmament_run(state, {"planet": elected(ctx)})
+
+
+_PAX_DISARMAMENT_TAG = "agenda_pax_disarmament"
+
+
+def _pax_disarmament_run(state: GameState, resume: Mapping[str, Any]) -> bool:
+    """Each owner's ground forces ask X-89; the trade goods count the real infantry and mechs."""
+    planet = str(resume.get("planet") or "")
     system = system_of_planet_or_none(state, planet)
     if system is None:
-        return  # Custodia Vigilia: electable, but in no system (F_keleres custodia-vigilia)
-    owner = system.planet_owners.get(planet)
+        return False  # Custodia Vigilia: electable, but in no system (F_keleres custodia-vigilia)
+    plan = dict(resume)
+    owner = str(plan.get("owner") or system.planet_owners.get(planet) or "")
+    plan["owner"] = owner
     # The "other top voter" is read before the units leave: control may settle away from the
     # owner afterwards, while the card measures the voters of the planet as it was elected.
-    giver = agenda_tally.other_top_voter_for(state, planet)
-    infantry = mech = 0
-    for player in list(system.planet_units.get(planet, {})):
-        structure_gf = sorted(ship_roles.structure_ground_forces(state, player))
-        for base_type in (*GROUND_FORCES, *structure_gf):  # deterministic tuple order
-            count = unit_ops.count_in_zone(system, planet, player, base_type)
-            if not count:
-                continue
-            if base_type == "infantry":
-                infantry += count
-            elif base_type == "mech":
-                mech += count
-            # One atomic effect: settle control once, after EVERY ground force is gone.
-            unit_ops.remove_units(
-                state, system, planet, player, base_type, count, UnitCause.DESTROYED,
-                settle=False,
-            )
+    if "giver" not in plan:
+        plan["giver"] = agenda_tally.other_top_voter_for(state, planet) or ""
+    giver = str(plan.get("giver") or "")
+    destroyed = int_map(plan.get("destroyed"))
+    done = [str(pid) for pid in plan.get("done") or []]
+    paused = str(plan.get("paused") or "")
+    if paused:
+        add_counts(destroyed, paused_group(state, plan) or {})
+        done.append(paused)
+    for player in controller_last(system, planet, owner):
+        if player in done:
+            continue
+        ground = ground_counts(state, system, planet, player)
+        if not ground:
+            done.append(player)
+            continue
+        step = {
+            "tag": _PAX_DISARMAMENT_TAG,
+            "planet": planet,
+            "owner": owner,
+            "giver": giver,
+            "position": system.position,
+            "zone": planet,
+            "destroyed": destroyed,
+            "done": done,
+            "paused": player,
+            "before": ground,
+        }
+        if destroy_ground(state, system.position, planet, player, ground, resume=step,
+                          settle=False):
+            return True
+        add_counts(destroyed, ground)
+        done.append(player)
+    # One atomic effect: settle control once, after EVERY ground force is gone.
     control.settle_planet(state, system.position, planet)
     if owner not in state.players:
-        return
-    tgs = infantry + 2 * mech
+        return False
+    tgs = destroyed.get("infantry", 0) + 2 * destroyed.get("mech", 0)
     if tgs:
         economy.gain_trade_goods(state, owner, tgs, cause="agenda")
-    if giver is not None:
+    if giver:
         agenda_tally.queue_notes(state, "disarmament", giver, [owner])
+    return False
+
+
+@destruction.register_continuation(_PAX_DISARMAMENT_TAG)
+def _continue_pax_disarmament(
+    state: GameState, _grid: HexGrid, _registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Finishes the Absol Compensated Disarmament after an X-89 owner's answer (T-0239)."""
+    _pax_disarmament_run(state, resume)
+    return state
 
 
 # =========================================================================================
@@ -254,32 +299,104 @@ def disarmament(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
 @on_outcome("plowshares", outcome="for", once=True, variant=PAX, label="Swords to Plowshares")
 def plowshares_for(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> None:
     """Each player removes half of their infantry per planet (rounding DOWN) and gains 1 TG each."""
-    registry = _registry()
+    _pax_plowshares_run(state, _registry(), {"queue": None})
+
+
+_PAX_PLOWSHARES_TAG = "agenda_pax_plowshares"
+
+
+def _pax_plowshares_run(
+    state: GameState,
+    registry: StaticDataRegistry,
+    resume: Mapping[str, Any],
+) -> bool:
+    """The killed infantry ask X-89; trade goods and the exploration follow the real losses.
+
+    Each player's planet list is read when that player is reached (a control change from an
+    earlier removal is seen, as the card resolves on the live board).
+    """
+    plan = dict(resume)
+    players = [str(pid) for pid in plan.get("players") or ()]
+    if not players:
+        players = [str(pid) for pid in state.players]
+    gained = int_map(plan.get("gained"))
     removed: dict[str, list[str]] = {}
-    for player in list(state.players):
-        for planet in controlled(state, player):
-            system = system_of_planet(state, planet)
-            count = unit_ops.count_in_zone(system, planet, player, "infantry")
-            kill = count // 2  # Absol: rounding down (official rounds up)
-            if not kill:
-                continue
-            unit_ops.remove_units(
-                state, system, planet, player, "infantry", kill, UnitCause.DESTROYED
-            )
-            economy.gain_trade_goods(state, player, kill, cause="agenda")
-            removed.setdefault(player, []).append(planet)
+    for player, planets in (plan.get("removed") or {}).items():
+        removed[str(player)] = [str(planet) for planet in planets]
+    index = int(plan.get("player_index") or 0)
+    todo = [[str(pid), str(planet)] for pid, planet in plan.get("todo") or []]
+    if plan.get("paused"):
+        player = str(plan.get("paused") or "")
+        paused_planet = str(plan.get("zone") or "")
+        lost = paused_group(state, plan) or {}
+        gained[player] = gained.get(player, 0) + sum(lost.values())
+        if lost:
+            removed.setdefault(player, []).append(paused_planet)
+        todo = todo[1:]  # the paused planet's removal was applied before this continuation
+    while True:
+        if not todo:
+            while index < len(players):
+                player = players[index]
+                index += 1
+                todo = [[player, planet] for planet in controlled(state, player)]
+                if todo:
+                    break
+            if not todo:
+                break
+        player, planet = todo[0]
+        system = system_of_planet_or_none(state, planet)
+        if system is None:
+            todo.pop(0)
+            continue
+        count = unit_ops.count_in_zone(system, planet, player, "infantry")
+        kill = count // 2  # Absol: rounding down (official rounds up)
+        if not kill:
+            todo.pop(0)
+            continue
+        step = {
+            "tag": _PAX_PLOWSHARES_TAG,
+            "players": players,
+            "player_index": index,
+            "todo": [list(item) for item in todo],
+            "position": system.position,
+            "zone": planet,
+            "before": {"infantry": count},
+            "gained": gained,
+            "removed": removed,
+            "paused": player,
+        }
+        if destroy_ground(state, system.position, planet, player, {"infantry": kill},
+                          resume=step):
+            return True
+        gained[player] = gained.get(player, 0) + kill
+        removed.setdefault(player, []).append(planet)
+        todo.pop(0)
+    for player in players:
+        count = gained.get(player, 0)
+        if count:
+            economy.gain_trade_goods(state, player, count, cause="agenda")
     top = agenda_tally.top_voter(state, "for")
     if top is None:
-        return
+        return False
     planets = [p for p in removed.get(top, []) if exploration.explorable(registry, p, state)]
     if not planets:
-        return
+        return False
     positions = {
         planet: system_of_planet(state, planet).position for planet in planets
     }
     exploration.start_exploration(
         state, registry, top, positions[planets[0]], planets, positions=positions
     )
+    return False
+
+
+@destruction.register_continuation(_PAX_PLOWSHARES_TAG)
+def _continue_pax_plowshares(
+    state: GameState, _grid: HexGrid, registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Finishes the Absol Swords to Plowshares after an X-89 owner's answer (T-0239)."""
+    _pax_plowshares_run(state, registry, resume)
+    return state
 
 
 @on_outcome("plowshares", outcome="against", once=True, variant=PAX, label="Swords to Plowshares")
@@ -375,22 +492,50 @@ def _redist_candidates(state: GameState, controller: str) -> list[str]:
     return [pid for pid in fewest if pid != controller]
 
 
+def _redist_groups(effect: Any) -> list[tuple[str, str, int]]:
+    """The removed units of the effect: ``[(owner, base_type, count), ...]``."""
+    return [
+        (str(owner), str(base_type), int(count))
+        for owner, base_type, count in effect.data.get("units") or []
+    ]
+
+
+def _redist_pieces(effect: Any) -> list[tuple[str, str]]:
+    """The removed units one by one: ``[(owner, base_type), ...]`` (a stack may be split)."""
+    return [
+        (owner, base_type)
+        for owner, base_type, count in _redist_groups(effect)
+        for _ in range(count)
+    ]
+
+
 def _redist_controller_inputs(
     state: GameState, registry: StaticDataRegistry, pid: str, _ctx: Mapping[str, Any]
 ) -> list[Input]:
+    """One home-system planet per removed UNIT: the controller may split over 1+ planets.
+
+    Every unit is its own pick, so a stack of one owner and type can be split too (2 infantry on
+    two planets); picking the same planet for every unit places them all together (the card's
+    "1 or more planets").
+    """
     effect = _effect(state, REDIST_EFFECT, pid)
     if effect is None:
         return []
     inputs: list[Input] = []
     homes = _home_planets(state, registry, pid)
-    if homes and effect.data.get("units"):
-        inputs.append(
-            _choice(
-                "planet",
-                "Planet in your home system for the removed units",
-                [_option(p, _planet_label(state, registry, p)) for p in homes],
+    pieces = _redist_pieces(effect)
+    if homes and pieces:
+        options = [_option(p, _planet_label(state, registry, p)) for p in homes]
+        for index, (owner, base_type) in enumerate(pieces):
+            unit = fleet_pool.unit_name(state, registry, owner, base_type)
+            inputs.append(
+                _choice(
+                    f"unit{index + 1}",
+                    f"Planet in your home system for 1 {unit} "
+                    f"({_player_label(state, registry, owner)})",
+                    options,
+                )
             )
-        )
     others = _redist_candidates(state, pid)
     if others:
         inputs.append(
@@ -414,16 +559,24 @@ def _redist_controller_inputs(
     label="Colonial Redistribution: place the units and choose the player",
 )
 def _redist_controller(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
+    """Place every removed unit on the home-system planet picked for it."""
     effect = _effect(state, REDIST_EFFECT, pid)
     if effect is None:
         return
     params = _params(ctx)
-    planet = params.get("planet")
-    if isinstance(planet, str) and planet:
+    homes = set(_home_planets(state, _registry(), pid))
+    placements: dict[str, dict[tuple[str, str], int]] = {}
+    for index, (owner, base_type) in enumerate(_redist_pieces(effect)):
+        planet = params.get(f"unit{index + 1}")
+        if not isinstance(planet, str) or planet not in homes:
+            continue  # no destination for this unit ("if able"): it stays removed
+        counts = placements.setdefault(planet, {})
+        counts[(owner, base_type)] = counts.get((owner, base_type), 0) + 1
+    for planet, counts in sorted(placements.items()):
         system = system_of_planet(state, planet)
-        for owner, base_type, count in effect.data.get("units") or []:
+        for (owner, base_type), count in sorted(counts.items()):
             unit_ops.place_units(
-                state, system, planet, str(owner), str(base_type), int(count), UnitCause.PLACED
+                state, system, planet, owner, base_type, count, UnitCause.PLACED
             )
     chosen = params.get("player")
     if isinstance(chosen, str) and chosen in state.players:
@@ -475,25 +628,85 @@ def _redist_place(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
 @on_outcome("redistribution", once=True, variant=PAX, label="Colonial Redistribution")
 def redistribution(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
     """Remove every unit; the controller moves them home, then picks the fewest-VP player."""
-    planet = elected(ctx)
+    _pax_redistribution_run(state, _registry(), {"planet": elected(ctx)})
+
+
+_PAX_REDISTRIBUTION_TAG = "agenda_pax_redistribution"
+
+
+def _pax_redistribution_run(
+    state: GameState, registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> bool:
+    """Ground forces ask X-89; the controller moves only the units that were really removed."""
+    planet = str(resume.get("planet") or "")
     system = system_of_planet_or_none(state, planet)
     if system is None:
-        return
-    controller = system.planet_owners.get(planet)
-    units = _redist_units(system, planet)
-    for owner, base_type, count in units:
-        unit_ops.remove_units(
-            state, system, planet, str(owner), str(base_type), int(count),
-            UnitCause.DESTROYED, settle=False,
-        )
+        return False
+    plan = dict(resume)
+    controller = str(plan.get("controller") or system.planet_owners.get(planet) or "")
+    plan["controller"] = controller
+    planned = plan.get("planned")
+    if planned is None:
+        planned = [
+            [str(owner), str(base_type), int(count)]
+            for owner, base_type, count in _redist_units(system, planet)
+        ]
+    todo: list[list[Any]] = [
+        [str(owner), str(base_type), int(count)] for owner, base_type, count in planned
+    ]
+    done = [str(pid) for pid in plan.get("done") or []]
+    paused = str(plan.get("paused") or "")
+    if paused:
+        done.append(paused)
+    for player in controller_last(system, planet, controller):
+        if player in done:
+            continue
+        owned = {
+            str(base_type): int(count)
+            for base_type, count in (system.planet_units.get(planet, {}).get(player) or {}).items()
+            if count > 0
+        }
+        if not owned:
+            done.append(player)
+            continue
+        ground = {bt: n for bt, n in owned.items() if bt in ground_types(state, player)}
+        for base_type, count in sorted(owned.items()):
+            if base_type in ground:
+                continue  # ground forces answer the X-89 point below
+            unit_ops.remove_units(
+                state, system, planet, player, base_type, count, UnitCause.DESTROYED,
+                settle=False,
+            )
+        if ground:
+            step = {
+                "tag": _PAX_REDISTRIBUTION_TAG,
+                "planet": planet,
+                "controller": controller,
+                "position": system.position,
+                "zone": planet,
+                "planned": todo,
+                "done": done,
+                "paused": player,
+                "before": ground,
+            }
+            if destroy_ground(state, system.position, planet, player, ground, resume=step,
+                              settle=False):
+                return True
+        done.append(player)
     control.settle_planet(state, system.position, planet)
     if controller not in state.players:
-        return
+        return False
+    units: list[list[Any]] = []
+    for owner, base_type, count in todo:
+        left = unit_ops.count_in_zone(system, planet, owner, base_type)
+        gone = max(0, count - left)
+        if gone:
+            units.append([owner, base_type, gone])
     others = _redist_candidates(state, controller)
-    homes = _home_planets(state, _registry(), controller)
+    homes = _home_planets(state, registry, controller)
     can_move = bool(units) and bool(homes)
     if not can_move and not others:
-        return  # neither clause can happen
+        return False  # neither clause can happen
     effect = active_effects.add_effect(
         state, REDIST_EFFECT, Duration.PHASE, owner=controller,
         data={"planet": planet, "units": units if can_move else []},
@@ -504,6 +717,16 @@ def redistribution(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
         controller,
         {"controller": controller, "planet": planet, "effect": effect.id},
     )
+    return False
+
+
+@destruction.register_continuation(_PAX_REDISTRIBUTION_TAG)
+def _continue_pax_redistribution(
+    state: GameState, _grid: HexGrid, registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Finishes the Absol Colonial Redistribution after an X-89 owner's answer (T-0239)."""
+    _pax_redistribution_run(state, registry, resume)
+    return state
 
 
 # =========================================================================================

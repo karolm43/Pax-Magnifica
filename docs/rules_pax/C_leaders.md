@@ -160,9 +160,9 @@ Dissemination Ω(Ω) (Hero)` apply to it. The PAX card changes the target list a
 Official rulings dropped: none to carry, because `F_letnev.md#Darktalon Treilla — Dark Matter Affinity (Hero)` is an
 empty heading.
 
-- [C] The hero is purged when the action resolves, and the lifted limit stays lifted until the end of that game round.
-  Reasoning: a hero is purged after its abilities resolve, and the card sets its own duration.
-  src: card leaders/bsp_letnevhero; tirules R_leaders.md#Rules Reference; tirules R_purge.md#Rules Reference; ticket T-0117
+- [U] The card stays in play after its ACTION and is purged at the end of that game round, when the 2 command tokens are gained; it cannot be used again while it waits in play (user 2026-12-08).
+  Reasoning: a hero is purged after its abilities resolve, and the card sets its own moment ("At the end of that game round ... purge this card").
+  src: card leaders/bsp_letnevhero; tirules R_leaders.md#Rules Reference; tirules R_purge.md#Rules Reference; ticket T-0117; user 2026-12-08
 - [C] The player gains 2 command tokens at the end of that round and chooses the pools before the fleet limit returns.
   src: card leaders/bsp_letnevhero; ticket T-0117
 - [B] When fewer than 2 command tokens are left in the player's reinforcements, the player gains only the tokens
@@ -333,9 +333,10 @@ explore choice.
 - [A] All official rulings apply unchanged: the +2 applies during the combat that unlocked him, and a system that
   meets several conditions still gives one +2.
   src: card leaders/bsp_winnucommander; tirules F_winnu.md#Rickar Rickani (Commander)
-- [C] The added flagship clause gives +2 to the flagship's combat rolls against the player holding the Custodians
-  token, and it does not add to the location bonus.
-  src: card leaders/bsp_winnucommander; ticket T-0118
+- [U] The added flagship clause gives +2 to the flagship's combat rolls against the player holding the Custodians
+  token, and it stacks with the location bonus: a flagship fighting that player in a special system gets +4, while
+  each clause alone still gives +2.
+  src: card leaders/bsp_winnucommander; user 2026-12-08
 - [C] The Custodians holder is the player who took the token, so the clause gives nothing while the Winnu player holds
   it.
   src: card leaders/bsp_winnucommander; ticket T-0118
@@ -401,9 +402,11 @@ The `F_norr.md#T’ro (Agent)` heading is empty, so there is nothing to carry. T
 - [A] "Combat" is a unit attribute rather than a unit ability, so the extra die applies to ANTI-FIGHTER BARRAGE,
   SPACE CANNON and BOMBARDMENT rolls only and never to a combat roll.
   src: card leaders/bsp_argentcommander; tirules F_argent.md#Trrakan Aun Zulok (Commander)
-- [C] Units in systems that contain the player's command tokens and are adjacent to the active system may use their
-  unit abilities at range, which in practice means SPACE CANNON.
-  src: card leaders/bsp_argentcommander; tirules R_space_cannon.md#Rules Reference; ticket T-0118
+- [U] Your units in systems that contain your command tokens and are adjacent to the active system may use
+  ANTI-FIGHTER BARRAGE, SPACE CANNON and BOMBARDMENT; the clause buffs every unit ability (user 2026-12-08).
+  Remote ANTI-FIGHTER BARRAGE is automatic: it happens with the combat like any AFB and has no downside for its
+  owner, so the player is not asked (orchestrator decision 2026-12-08).
+  src: card leaders/bsp_argentcommander; user 2026-12-08; tirules F_argent.md#Trrakan Aun Zulok (Commander); ticket T-0235
 - [C] The remote ability still needs the system to be adjacent to the active system, and a missing map offers no
   remote fire.
   src: card leaders/bsp_argentcommander; ticket T-0118

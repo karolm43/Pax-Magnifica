@@ -54,5 +54,27 @@
         "flavourText": "Intended to bring prosperity, the forge was twisted into an instrument of war.",
         "homebrewReplacesID": "nanoforge",
         "source": "black_spectrum"
+    },
+    {
+        "alias": "bsp_metalivoidarmaments",
+        "name": "Metali Void Armaments",
+        "text": "During the \"Anti-Fighter Barrage\" step of space combat, you may resolve ANTI-FIGHTER BARRAGE 6 (x3) against your opponent's units.\n\nAt the start of a round of space combat, you may purge this card to roll 1 die for each system on the game board that contains no planets and no frontier token. On a 3-10, your opponent must immediately assign 1 hit to their non-fighter ships. Assign any excess hits to your non-fighter ships.",
+        "homebrewReplacesID": "metalivoidarmaments",
+        "source": "black_spectrum"
+    },
+    {
+        "alias": "bsp_metalivoidshielding",
+        "name": "Metali Void Shielding",
+        "text": "Each time hits are produced against 1 or more of your non-fighter ships, 1 of those ships may use SUSTAIN DAMAGE as if it had that ability.\n\nWhen 1 of your non-fighter ships would be destroyed due to any hit or effect, you may purge this card to cancel that ship's destruction.",
+        "flavourText": "Capable of more than destruction, the Metali also wrapped their ships in nigh-indestructible plating unable to be replicated using today's methods.",
+        "homebrewReplacesID": "metalivoidshielding",
+        "source": "black_spectrum"
+    },
+    {
+        "alias": "bsp_thesilverflame",
+        "name": "The Silver Flame",
+        "text": "The Silver Flame may be exchanged as part of a transaction.\n\nACTION: Roll 1 die. If the result is a 10, gain 1 victory point and purge this card. Otherwise, purge your home system and all units in it and place this card next to the game board; you cannot score public objectives. Put The Fracture into play if it is not already. You may score public objectives while you control a planet in a player's home system.",
+        "homebrewReplacesID": "thesilverflame",
+        "source": "black_spectrum"
     }
 ]

@@ -37,6 +37,7 @@ from tests.test_pax_agendas_0 import (
     _planet_of,
     _three_planets,
 )
+from tests.test_pax_ruling_coverage import pax_ruling
 
 MECATOL_POSITION = "mecatol"
 MECATOL_PLANET = "mr"
@@ -152,6 +153,22 @@ def _trait_planets(
 
 def _free_planet(registry: StaticDataRegistry, influence: int, used: set[str]) -> str:
     return _planet_by_influence(registry, influence, used)
+
+
+def _planet_without_trait(
+    registry: StaticDataRegistry, influence: int, trait: str, used: set[str]
+) -> str:
+    """A planet of ``influence`` without ``trait`` (never joins the trait count)."""
+    from src.core.planet_stats import influence_of
+
+    empty = GameState()
+    for planet in sorted(registry.planets):
+        if planet in used or trait in exploration.planet_traits(registry, planet):
+            continue
+        if influence_of(empty, registry, planet) == influence:
+            used.add(planet)
+            return planet
+    raise AssertionError(f"no free {influence}-influence planet without {trait}")
 
 
 def _ship_units(run: PaxRun, player: str, base_type: str, position: str = "101") -> int:
@@ -746,6 +763,29 @@ def test_ixthian_artifact_pax_research(pax_registry: StaticDataRegistry) -> None
     assert out.systems[MECATOL_POSITION].space_units == {}
 
 
+@pax_ruling("C_agendas/ixthian-artifact/8")
+def test_ixthian_artifact_pax_rolls_zero_as_ten(pax_registry: StaticDataRegistry) -> None:
+    """The 0 on the d10 reads as 10: seed 3 rolls a 10, which is the 7-10 research result."""
+    out = _mecatol_state(pax_registry)
+    out.rng_seed = 3  # the first d10 roll is a 10 (the physical die's 0)
+    unit_ops = __import__("src.core.unit_ops", fromlist=["place_units"])
+    unit_ops.place_units(
+        out, out.systems[MECATOL_POSITION], "space", "p2", "cruiser", 2, UnitCause.PLACED
+    )
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        for pid, o, planets in _votes(out, "for"):
+            out = agenda_phase.cast_vote(out, pax_registry, pid, o, planets)
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+    assert out.table_rolls[-1]["dice"] == [10]
+    assert out.table_rolls[-1]["hitsOn"] == 7
+    # 10 >= 7: research, not the Mecatol disaster.
+    assert out.systems[MECATOL_POSITION].space_units.get("p2")
+    research = [e for e in out.active_effects if e.key == "agendas:artifact:research"]
+    assert len(research) == 3  # one effect per player
+
+
+@pax_ruling("C_agendas/ixthian-artifact/9")
 def test_ixthian_artifact_against(pax_registry: StaticDataRegistry) -> None:
     """Absol Against: the card attaches to Mecatol Rex; its controller gains and loses 1 VP."""
     out = _mecatol_state(pax_registry)
@@ -1412,6 +1452,78 @@ def test_regulated_conscription_against(
     )
 
 
+@pax_ruling("C_agendas/regulated-conscription/1")
+def test_regulated_conscription_single_leader_asks_nothing(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """No tie for the most industrial planets: the note goes straight to the one leader."""
+    out = _setup_conscription_against(GameState(), pax_registry)
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        for pid, o, planets in _votes(out, "against"):
+            out = agenda_phase.cast_vote(out, pax_registry, pid, o, planets)
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+    assert not [
+        offer for offer in out.pending_offers
+        if offer.label == "Speaker breaks the tie for the most planets"
+    ]
+    # With one note in hand there is no note choice: it goes straight to the single leader.
+    assert out.players["p3"].private.promissory_notes == ["grn_an"]
+
+
+def _setup_conscription_tie(registry: StaticDataRegistry) -> GameState:
+    """p1 and p3 tie for the most industrial planets; p2 is the speaker and the note giver."""
+    used: set[str] = set()
+    owners = {
+        _planet_without_trait(registry, 2, "industrial", used): "p1",
+        _free_planet(registry, 3, used): "p2",
+        _planet_without_trait(registry, 1, "industrial", used): "p3",
+    }
+    out = _agenda_state(registry, card="conscription", owners=owners)
+    out.players["p2"].private.promissory_notes = ["grn_an"]
+    first, second = _trait_planets(registry, "industrial", 2, used)
+    out.systems["102"] = SystemState(
+        position="102", system_id="115", planet_owners={first: "p1", second: "p3"}
+    )
+    return out
+
+
+@pax_ruling("C_agendas/regulated-conscription/1")
+def test_regulated_conscription_tie_goes_to_the_speaker(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Two tied industrial leaders: the SPEAKER picks the receiver, not speaker order."""
+    out = _setup_conscription_tie(pax_registry)
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        for pid, o, planets in _votes(out, "against"):
+            out = agenda_phase.cast_vote(out, pax_registry, pid, o, planets)
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+        tie = [o for o in out.pending_offers if o.mandatory]
+        assert len(tie) == 1, [(o.player_id, o.label) for o in out.pending_offers]
+        hook = rules_hooks.hook_by_seq(tie[0].hook_seq)
+        assert hook is not None and hook.inputs is not None
+        inputs = hook.inputs(out, pax_registry, tie[0].player_id, tie[0].ctx)
+        offered = sorted(o["value"] for o in inputs[0]["options"])
+        assert offered == ["p1", "p3"]  # both tied players, the speaker decides
+        # Answer p1: speaker order would pick p3, so this proves the speaker's choice wins.
+        out = triggers.accept_offer(out, tie[0].player_id, tie[0].id, {"player": "p1"})
+        out = _answer_all_single(out, pax_registry)
+    assert out.players["p1"].private.promissory_notes == ["grn_an"]
+    assert out.players["p3"].private.promissory_notes == []
+    assert any(
+        entry.get("component") == "agendas:conscription"
+        and entry.get("detail")
+        == "the speaker settles the tie for the player with the most planets"
+        and entry.get("victim") == "p1"
+        and entry.get("player") == "p2"  # the speaker's decision is visible in the feed
+        for entry in out.ability_notes
+    )
+    # The deferred exhaust of the voters is unaffected by the speaker's tie decision.
+    deferred = [e for e in out.active_effects if e.key == "agendas:conscription:pax"]
+    assert len(deferred) == 3
+
+
 def test_regulated_conscription_against_exhausts(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1691,3 +1803,157 @@ def test_conventions_of_war_against(
         registry,
         pax_registry,
     )
+
+
+@pax_ruling("C_agendas/conventions-of-war/2")
+def test_conventions_of_war_tie_goes_to_the_speaker(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Two tied cultural leaders: the SPEAKER picks the receiver, not speaker order."""
+    used: set[str] = set()
+    owners = {
+        _planet_without_trait(pax_registry, 2, "cultural", used): "p1",
+        _free_planet(pax_registry, 3, used): "p2",
+        _planet_without_trait(pax_registry, 1, "cultural", used): "p3",
+    }
+    out = _agenda_state(pax_registry, card="conventions", owners=owners)
+    out.decks.action_card_deck = ["bribery", "hack", "salvage", "veto", "overrule"]
+    out.players["p2"].private.promissory_notes = ["grn_an"]
+    first, second = _trait_planets(pax_registry, "cultural", 2, used)
+    out.systems["102"] = SystemState(
+        position="102", system_id="115", planet_owners={first: "p1", second: "p3"}
+    )
+    for pid in ("p1", "p2", "p3"):
+        out.players[pid].private.action_cards = ["bribery"]
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        for pid, o, planets in _votes(out, "against"):
+            out = agenda_phase.cast_vote(out, pax_registry, pid, o, planets)
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+        tie = [o for o in out.pending_offers if o.mandatory]
+        assert len(tie) == 1, [(o.player_id, o.label) for o in out.pending_offers]
+        hook = rules_hooks.hook_by_seq(tie[0].hook_seq)
+        assert hook is not None and hook.inputs is not None
+        inputs = hook.inputs(out, pax_registry, tie[0].player_id, tie[0].ctx)
+        offered = sorted(o["value"] for o in inputs[0]["options"])
+        assert offered == ["p1", "p3"]  # both tied players, the speaker decides
+        # Answer p1: speaker order would pick p3, so this proves the speaker's choice wins.
+        out = triggers.accept_offer(out, tie[0].player_id, tie[0].id, {"player": "p1"})
+        out = _answer_all_single(out, pax_registry)
+    assert out.players["p1"].private.promissory_notes == ["grn_an"]
+    assert out.players["p3"].private.promissory_notes == []
+    assert any(
+        entry.get("component") == "agendas:conventions"
+        and entry.get("detail")
+        == "the speaker settles the tie for the player with the most planets"
+        and entry.get("victim") == "p1"
+        and entry.get("player") == "p2"  # the speaker's decision is visible in the feed
+        for entry in out.ability_notes
+    )
+
+# --- T-0239: X-89 on the Ixthian Artifact destructions --------------------------------------
+
+
+def _artifact_map_state(registry: StaticDataRegistry) -> tuple[GameState, Any]:
+    """A PAX agenda state on the demo map: Mecatol Rex at "000" (system 112), seed 2026 = a 6."""
+    from src.api.demo_map import build_demo_grid
+
+    grid = build_demo_grid(registry)
+    state = _agenda_state(registry, card="artifact", owners=_by_planet(_three_planets(registry)))
+    state.systems["000"] = SystemState(position="000", system_id=grid.system_id_at("000"))
+    state.rng_seed = 2026  # the first d10 is a 6: the Absol 1-6 disaster
+    return state, grid
+
+
+def _run_artifact(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Reveal, vote "for" everywhere, confirm: the Absol disaster branch of Ixthian Artifact."""
+    state = agenda_phase.reveal_agenda(state, registry, "p2")
+    for pid, outcome, planets in _votes(state, "for"):
+        state = agenda_phase.cast_vote(state, registry, pid, outcome, planets)
+    return agenda_phase.confirm_outcome(state, registry, "p2")
+
+
+def test_pax_x89_ixthian_artifact_disaster_saves_half(pax_registry: StaticDataRegistry) -> None:
+    """The Mecatol disaster asks X-89 for the ground forces there; the tail waits for the answer."""
+    from src.core import offers
+    from tests.pax_kit import bound_map_grid
+
+    state, grid = _artifact_map_state(pax_registry)
+    planet = pax_registry.systems[grid.system_id_at("000")].planets[0]
+    system = state.systems["000"]
+    system.planet_units = {planet: {"p2": {"infantry": 4}}}
+    system.space_units = {"p1": {"cruiser": 1}}  # ships go at once, next to the paused ground
+    state.players["p2"].technologies = ["x89c4"]
+    state.systems["101"].space_units = {"p3": {"cruiser": 1}}  # unit neighbour: losses scheduled
+    with BoundRegistry(pax_registry), bound_map_grid(grid):
+        state = _run_artifact(state, pax_registry)
+        assert state.pending_destruction is not None
+        assert state.systems["000"].space_units.get("p1") in (None, {})  # direct removal ran
+        offer = next(o for o in state.pending_offers if "X-89" in o.label)
+        (form,) = offers.offer_view(state, pax_registry, offer)["inputs"]
+        assert (form["min"], form["max"]) == (2, 2)  # ceil(4 / 2) survive
+        picks = [option["value"] for option in form["options"]][:2]
+        after = offers.accept(state, grid, pax_registry, "p2", offer.id, {"survivors": picks})
+        losses = [e for e in after.active_effects if e.key == "agendas:artifact:losses"]
+    assert after.systems["000"].planet_units[planet]["p2"] == {"infantry": 2}
+    assert "x89c4" in after.players["p2"].exhausted_technologies
+    # The tail (the neighbour losses) ran only after the choice.
+    assert any(effect.owner == "p3" for effect in losses)
+
+
+def test_pax_x89_ixthian_artifact_neighbour_losses_ask_two_owners(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Two X-89 owners next to Mecatol are asked one after another; both answers are applied."""
+    from src.core import offers, unit_ops
+    from tests.pax_kit import bound_map_grid
+
+    state, grid = _artifact_map_state(pax_registry)
+    planet_1 = next(p for p, o in state.systems["101"].planet_owners.items() if o == "p1")
+    unit_ops.place_units(
+        state, state.systems["101"], planet_1, "p1", "infantry", 3, UnitCause.PLACED
+    )
+    unit_ops.place_units(
+        state, state.systems["101"], planet_1, "p1", "mech", 1, UnitCause.PLACED
+    )
+    planet_2 = pax_registry.systems[grid.system_id_at("102")].planets[0]
+    state.systems["102"] = SystemState(
+        position="102", system_id=grid.system_id_at("102"),
+        planet_units={planet_2: {"p2": {"infantry": 3, "mech": 1}}},
+    )
+    state.players["p1"].technologies = ["x89c4"]
+    state.players["p2"].technologies = ["x89c4"]
+    answered: list[tuple[str, str]] = []
+    with BoundRegistry(pax_registry), bound_map_grid(grid):
+        state = _run_artifact(state, pax_registry)
+        for _ in range(8):
+            pending = [
+                o for o in state.pending_offers
+                if "X-89" in o.label or "Mecatol" in o.label
+            ]
+            if not pending:
+                break
+            window = state.pending_window
+            responder = getattr(window, "current_responder", None) if window is not None else None
+            offer = next(
+                (o for o in pending if responder in (None, o.player_id)), pending[0]
+            )
+            (form,) = offers.offer_view(state, pax_registry, offer)["inputs"]
+            if "X-89" in offer.label:
+                params = {"survivors": [o["value"] for o in form["options"]][: form["min"]]}
+                answered.append((offer.player_id, "x89"))
+            else:
+                params = {form["key"]: [o["value"] for o in form["options"]][:3]}
+                answered.append((offer.player_id, "losses"))
+            state = offers.accept(
+                state, grid, pax_registry, offer.player_id, offer.id, params
+            )
+    # Both owners were asked and both answers were applied (the decision window's order first,
+    # then each X-89 card: p2's pause waits while p1's decision is still answerable).
+    assert sorted(answered) == [
+        ("p1", "losses"), ("p1", "x89"), ("p2", "losses"), ("p2", "x89")
+    ]
+    assert state.systems["101"].planet_units[planet_1]["p1"] == {"infantry": 2, "mech": 1}
+    assert state.systems["102"].planet_units[planet_2]["p2"] == {"infantry": 2, "mech": 1}
+    assert "x89c4" in state.players["p1"].exhausted_technologies
+    assert "x89c4" in state.players["p2"].exhausted_technologies

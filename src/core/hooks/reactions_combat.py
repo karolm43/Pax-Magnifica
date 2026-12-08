@@ -33,11 +33,13 @@ from src.core import (
     capture,
     command_tokens,
     damage,
+    destruction,
     economy,
     payment,
     reaction_cards,
     research_offer,
     rules_hooks,
+    ship_roles,
     space_cannon,
     technology,
     timing,
@@ -954,8 +956,14 @@ def _courageous_options(
 
 
 def _courageous_destroy(state: GameState, owner_id: str, picked: list[str]) -> None:
-    """Destroys the picked ships (Sustain Damage cannot save them - C_action_cards)."""
+    """Destroys the picked ships (SUSTAIN DAMAGE cannot save them - C_action_cards).
+
+    The picked units are known exactly, so the whole set is ONE plan at the one destruction point
+    (T-0242): Metali Void Shielding may keep one non-fighter ship, and declining removes the set.
+    """
     system = state.systems[_combat(state).position]
+    losses: dict[str, int] = {}
+    exact: dict[str, unit_states.States] = {}
     for value in picked:
         key = value.split("#")[0]
         ship = key.rstrip("!*")
@@ -965,8 +973,12 @@ def _courageous_destroy(state: GameState, owner_id: str, picked: list[str]) -> N
             unit_states.read(system, "space", owner_id, ship),
             galvanized="*" in key, damaged=key.endswith("!"),
         )
-        unit_ops.remove_units(state, system, "space", owner_id, ship, 1, UnitCause.DESTROYED,
-                              picked=one)
+        losses[ship] = losses.get(ship, 0) + 1
+        exact[ship] = exact.get(ship, unit_states.States()) + one
+    if losses:
+        destruction.destroy(
+            state, system.position, "space", owner_id, losses, exact=exact, ships=True,
+        )
 
 
 def _courageous_pick_inputs(
@@ -1172,6 +1184,111 @@ def _direct_hit_condition(
 _GALVANIZED_SHIP = "+galvanized"
 
 
+def _direct_hit_ground_types(state: GameState, owner: str) -> tuple[str, ...]:
+    """``owner``'s ground forces: the one classification (``ship_roles.ground_types``)."""
+    return ship_roles.ground_types(state, owner)
+
+
+_DIRECT_HIT_TAIL = "direct_hit:after_destruction"
+
+
+@destruction.register_continuation(_DIRECT_HIT_TAIL)
+def _direct_hit_continuation(
+    state: GameState,
+    _grid: HexGrid,
+    registry: StaticDataRegistry,
+    resume: Mapping[str, Any],
+) -> GameState:
+    """What follows a PAX Direct Hit whose destruction a card cancelled (new state).
+
+    ``resume["repaired"]`` = the destroyed unit had been repaired after SUSTAIN DAMAGE (Dynamo),
+    so its "already sustained" record leaves with it; ``resume["capacity"]`` = the hit was outside
+    combat (SPACE CANNON) and the system's capacity is enforced immediately.
+    """
+    position = str(resume.get("position") or "")
+    owner = str(resume.get("player") or "")
+    base_type = str(resume.get("base_type") or "")
+    if position not in state.systems or not owner:
+        return state
+    # The "already sustained" record leaves only with the unit: a cancelled destruction keeps it.
+    if bool(resume.get("repaired")) and _removed_count(resume, base_type) > 0:
+        zone = str(resume.get("zone") or "space")
+        damage.forget_sustain_spent(state, position, zone, owner, base_type, 1)
+    if bool(resume.get("capacity")) and state.active_system == position:
+        _enforce_capacity_now(state, registry, position)
+    return state
+
+
+def _removed_count(resume: Mapping[str, Any], base_type: str) -> int:
+    """Units of ``base_type`` the pause really removed (four state groups or a plain count)."""
+    raw = (resume.get(destruction.REMOVED_KEY) or {}).get(base_type)
+    if isinstance(raw, Mapping):
+        return sum(
+            int(raw.get(key) or 0)
+            for key in ("plain", "damaged", "galvanized", "both")
+        )
+    return int(raw or 0) if isinstance(raw, int) else 0
+
+
+def _destroy_direct_hit(
+    state: GameState,
+    system: Any,
+    zone: str,
+    owner: str,
+    base_type: str,
+    picked: unit_states.States,
+    *,
+    repaired: bool = False,
+    capacity: bool = False,
+    destroyed_by: str | None = None,
+) -> bool:
+    """Destroys the one unit Direct Hit named; a card may keep it.
+
+    The card names ONE unit (the one that used SUSTAIN DAMAGE), so the plan carries its exact
+    state: declining destroys that unit, a survivor keeps it (T-0240 X-89 for ground forces,
+    T-0242 Metali Void Shielding for non-fighter ships - "cancel that ship's destruction").
+
+    Returns ``True`` when the ship's destruction is deferred (an offer waits): the caller must
+    stop and let the continuation finish its own tail (``repaired`` / capacity).
+    """
+    if zone == "space" and base_type != "fighter" and is_space_unit(base_type):
+        return destruction.destroy(
+            state, system.position, zone, owner, {base_type: 1},
+            exact={base_type: picked}, ships=True,
+            resume={
+                "tag": _DIRECT_HIT_TAIL,
+                "position": system.position,
+                "zone": zone,
+                "player": owner,
+                "base_type": base_type,
+                "repaired": bool(repaired),
+                "capacity": bool(capacity),
+            },
+            destroyed_by=destroyed_by,
+        )
+    if zone != "space" and base_type in _direct_hit_ground_types(state, owner):
+        # A PAX X-89 owner may keep the ground force: the same tail runs after the answer, so the
+        # SUSTAIN record is forgotten only when the unit really left (T-0242 review).
+        return destruction.destroy(
+            state, system.position, zone, owner, {base_type: 1},
+            exact={base_type: picked},
+            resume={
+                "tag": _DIRECT_HIT_TAIL,
+                "position": system.position,
+                "zone": zone,
+                "player": owner,
+                "base_type": base_type,
+                "repaired": bool(repaired),
+                "capacity": bool(capacity),
+            },
+            destroyed_by=destroyed_by,
+        )
+    unit_ops.remove_units(
+        state, system, zone, owner, base_type, 1, UnitCause.DESTROYED, picked=picked,
+    )
+    return False
+
+
 def _hit_options(
     state: GameState, registry: StaticDataRegistry, target: str, types: list[str],
     records: list[dict[str, Any]],
@@ -1268,14 +1385,18 @@ def _register_direct_hit(card_id: str, *, variant: str | None = None) -> None:
             combat.sustained_ships, target, base_type, token
         )
         # Niszczymy właśnie ten, uszkodzony egzemplarz (a gdy Dynamo już go naprawił - ginie
-        # nieuszkodzony, F_empyrean dynamo 3).
-        unit_ops.remove_units(
-            state, system, zone, target, base_type, 1, UnitCause.DESTROYED,
-            picked=unit_states.exact(
+        # nieuszkodzony, F_empyrean dynamo 3). A PAX ground force may be kept by X-89 (T-0240);
+        # a non-fighter ship may be kept by Metali Void Shielding (T-0242).
+        deferred = _destroy_direct_hit(
+            state, system, zone, target, base_type,
+            unit_states.exact(
                 unit_states.read(system, zone, target, base_type),
                 galvanized=token, damaged=damaged_before > 0,
             ),
+            repaired=damaged_before == 0,
         )
+        if deferred:
+            return
         if damaged_before == 0:  # the repaired ship leaves its "already sustained" record
             damage.forget_sustain_spent(state, combat.position, zone, target, base_type, 1)
 
@@ -1327,15 +1448,20 @@ def _direct_hit_outside_combat(
     # Hit - C_objectives turn-their-fleets-to-dust-omega 3).
     previous, state.destroyed_by = state.destroyed_by, player_id
     try:
-        unit_ops.remove_units(
-            state, system, zone, target, base_type, 1, UnitCause.DESTROYED,
-            picked=unit_states.exact(
+        # A PAX ground force may be kept by its owner's X-89 (T-0240); a non-fighter ship may be
+        # kept by Metali Void Shielding (T-0242).
+        deferred = _destroy_direct_hit(
+            state, system, zone, target, base_type,
+            unit_states.exact(
                 unit_states.read(system, zone, target, base_type),
                 galvanized=galvanized, damaged=True,
             ),
+            capacity=zone == "space", destroyed_by=player_id,
         )
     finally:
         state.destroyed_by = previous
+    if deferred:
+        return  # the continuation enforces capacity after the answer
     if zone == "space":
         _enforce_capacity_now(state, registry, system.position)
 

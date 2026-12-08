@@ -67,6 +67,7 @@ const relic: LoreMap = {
   "lightrailordnance": "A single sparkle was the only warning the Yin fleet had before a massive hole had been punched through the hull of the Van Hague.\nThen, searing light.", // Lightrail Ordnance [BSP]
   "absol_luxarchtreatise": "The brass-bound Treatise lay open on the admiral's plotting table, its margins crowded with the fleet orders of a war ten thousand years old. She ran a finger down a Lazax supply route, then gave the order to throw the entire reserve fleet down it.", // Luxarch Treatise [ABS]
   "absol_plenaryorbital": "\"Every treaty of the Empire was signed beneath that ring,\" Elder Qanoj said, watching the Plenary settle into its new orbit. \"None of them was ever broken there.\"", // Plenary Orbital [ABS]
+  "sigma_forgotten": "With the ability to access alternate realities, The Forgotten seemed to have a preference for those in which it remained undiscovered, at least for a few extra years.", // The Forgotten
   "absol_syncretone": "The Syncretone sat on the clerk's tray like a dropped button, and the tally board above the chamber swung sharply the moment it was entered. Two days later, a Hacan convoy slipped through a Letnev blockade without a shot fired.", // The Syncretone [ABS]
   "absol_tyrantslament": "The last emperor of the Lazax laid its keel to mourn a throne he had already lost. When the court fled Mecatol, the *Tyrant's Lament* stayed behind, and no decree written since has bound it.", // Tyrant's Lament [ABS]
 };

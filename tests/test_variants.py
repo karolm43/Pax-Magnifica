@@ -11,9 +11,12 @@ from collections.abc import Iterator
 from typing import cast
 
 import pytest
+from fastapi.testclient import TestClient
 
+from src.api.app import create_app
 from src.core import fracture, rules_hooks, variants
 from src.core.components import ComponentCategory
+from src.core.event_store import EventStore
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import SOURCE_RELIC, SOURCE_TECHNOLOGY, Hook, HookKind, HookSource
@@ -49,9 +52,13 @@ def test_manifest_carries_the_pax_card_list() -> None:
     assert manifest.cards[ComponentCategory.TECHNOLOGY]["bsp_st"] == "black_spectrum"
     assert manifest.replaces[ComponentCategory.ACTION_CARD]["bsp_bribery"] == "bribery"
     assert len(manifest.decks["agenda"]) == 60
-    assert len(manifest.decks["relic"]) == 27
+    assert len(manifest.decks["relic"]) == 28
     assert manifest.repeat_relic == "shard"
-    assert manifest.badges == {"absol": "ABS", "black_spectrum": "BSP"}
+    assert manifest.badges == {
+        "absol": "PAX",
+        "black_spectrum": "PAX",
+        "sigma": "PAX",
+    }
 
 
 SHARD_OK = {"default": 3, "min": 1, "max": 3}
@@ -213,7 +220,7 @@ def test_pax_registry_overlays_the_card_list(pax: StaticDataRegistry) -> None:
     variants.check_decks(pax)
     state = GameState()
     assert len(variants.game_deck_ids(pax, "agenda")) == 60
-    assert len(variants.game_deck_ids(pax, "relic", state.decks.pax_shard_copies)) == 29
+    assert len(variants.game_deck_ids(pax, "relic", state.decks.pax_shard_copies)) == 30
 
 
 # --- UI payload ---------------------------------------------------------------------------------
@@ -223,18 +230,65 @@ def test_ui_payload_keeps_the_relic_deck_slots(pax: StaticDataRegistry) -> None:
     """T-0208: the Components library counts the Shard copies from the deck slots.
 
     The PAX relic deck holds ONE explicit Shard plus ``repeat_relic`` copies; the payload
-    must carry every slot (the frontend shows "xN"), while the game deck stays 29 cards.
+    must carry every slot (the frontend shows "xN"), while the game deck stays 30 cards
+    (T-0246 added The Forgotten).
     """
     decks = cast(dict[str, list[str]], variants.ui_payload(pax)["decks"])
     relic = decks["relic"]
-    assert len(relic) == 29
+    assert len(relic) == 30
     assert relic.count("shard") == 3
-    assert len(set(relic)) == 27  # every slot is a real card, repeats only Shard
+    assert len(set(relic)) == 28  # every slot is a real card, repeats only Shard
+    assert "sigma_forgotten" in relic  # T-0246: the Sigma relic is a PAX deck card
+
+
+def test_ui_payload_shard_copies_are_individual_tiles(pax: StaticDataRegistry) -> None:
+    """T-0243: display-only copy ids, one per Shard slot (the game deck keeps ``shard``)."""
+    payload = variants.ui_payload(pax)
+    copies = cast(dict[str, list[str]], payload["relic_copies"])
+    assert copies == {
+        "shard": [
+            "absol_shardofthethrone1",
+            "absol_shardofthethrone2",
+            "absol_shardofthethrone3",
+        ]
+    }
+
+
+def test_ui_payload_shard_copies_follow_the_game_setting(pax: StaticDataRegistry) -> None:
+    """A game created with one Shard advertises one copy id, not the manifest default."""
+    payload = variants.ui_payload(pax, shard_copies=1)
+    decks = cast(dict[str, list[str]], payload["decks"])
+    assert decks["relic"].count("shard") == 1
+    assert payload["relic_copies"] == {"shard": ["absol_shardofthethrone1"]}
+
+
+def test_variant_data_route_uses_the_games_shard_copies() -> None:
+    """The game-scoped route sizes the relic deck/copy slots from the game's setting."""
+    client = TestClient(
+        create_app(registry=StaticDataRegistry(), store=EventStore(":memory:"))
+    )
+    players = [
+        {"faction_id": "sol"},
+        {"faction_id": "hacan"},
+        {"faction_id": "xxcha"},
+    ]
+    response = client.post(
+        "/game/new",
+        json={"players": players, "pax": True, "pax_shard_copies": 1},
+    )
+    assert response.status_code == 200, response.text
+
+    payload = client.get("/api/public/game/g/variant-data").json()
+    decks = cast(dict[str, list[str]], payload["decks"])
+    assert decks["relic"].count("shard") == 1
+    assert payload["relic_copies"] == {"shard": ["absol_shardofthethrone1"]}
 
 
 def test_ui_payload_official_has_no_variant_decks(registry: StaticDataRegistry) -> None:
     """An official game advertises no variant deck, so the library is unchanged."""
-    assert variants.ui_payload(registry)["decks"] == {}
+    payload = variants.ui_payload(registry)
+    assert payload["decks"] == {}
+    assert "relic_copies" not in payload
 
 
 # --- Rule parameters (setup Fracture) ---------------------------------------------------------

@@ -24,8 +24,8 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-from src.core import triggers, variants
-from src.core.game_events import GameEvent, Moment
+from src.core import active_effects, rules_hooks, triggers, variants
+from src.core.game_events import GameEvent, Moment, event_point
 from src.core.game_state import GameState, PlayerState
 from src.core.models import LeaderDef
 from src.core.registry import StaticDataRegistry
@@ -46,6 +46,13 @@ _VARIANT_UNLOCKS: dict[tuple[str, str], UnlockFn] = {}
 
 _EXHAUST_SELF = re.compile(r"\bexhaust this card\b", re.IGNORECASE)
 _PURGE_SELF = re.compile(r"\bpurge this card\b", re.IGNORECASE)
+# A purge clause printed for a LATER moment ("At the end of that game round, ... purge this card",
+# Darktalon Treilla): the USE does not purge the card, it stays in play until its round-end hook
+# does. The clause is read from the card text, never from a leader id.
+_PURGE_LATER = re.compile(
+    r"\bat the end of (?:that|this|the) (?:game )?round\b[^.]*\bpurge this card\b",
+    re.IGNORECASE,
+)
 _ATTACH_SELF = re.compile(r"\battach this card\b", re.IGNORECASE)
 _ACTION = re.compile(r"\bACTION\s*:", re.IGNORECASE)
 
@@ -304,11 +311,61 @@ def claim_unlock(
     return new_state
 
 
+def in_play_key(leader_id: str) -> str:
+    """The ``ActiveEffect`` key a leader's own effect uses: the card is IN PLAY while it exists.
+
+    One helper for the two sides of the contract: the card adds its effect under this key
+    (``letnev.HERO_EFFECT``) and ``_use_reason`` reads it to see that the card is already near
+    the board.
+    """
+    return f"leaders:{leader_id}"
+
+
+def _purges_at_round_end(
+    registry: StaticDataRegistry, leader_id: str
+) -> bool:
+    """Whether a hook in THIS content set PURGES the leader at the end of the round.
+
+    The hook declares it (``on_event(purges_leader=...)``; ``letnev.darktalon_treilla_pax_end``),
+    so an unrelated ROUND.END hook of the same card cannot be mistaken for the purge.
+    ``variant_active_for`` keeps the official card out: its hook is not in force there.
+    """
+    point = event_point(GameEvent.ROUND, Moment.END)
+    return any(
+        hook.point == point
+        and hook.purges_leader == leader_id
+        and rules_hooks.variant_active_for(hook, registry)
+        for hook in rules_hooks.all_hooks()
+    )
+
+
+def _deferred_purge(registry: StaticDataRegistry, leader_id: str) -> bool:
+    """The purge is printed for a later moment AND a hook of this content set does it then.
+
+    "At the end of that game round ... purge this card" (Darktalon Treilla) is not a cost of the
+    ACTION: the card stays in play until its round-end hook purges it, and while its own effect is
+    in play it cannot be used again. Read from the card text plus the registered hook - never
+    from a leader id.
+    """
+    leader = leader_def(registry, leader_id)
+    text = f"{leader.ability_window or ''} {leader.ability_text or ''}"
+    return bool(
+        _PURGE_SELF.search(text)
+        and _PURGE_LATER.search(text)
+        and _purges_at_round_end(registry, leader_id)
+    )
+
+
 def usage_cost(registry: StaticDataRegistry, leader_id: str) -> str | None:
     """Koszt użycia z tekstu karty: ``exhaust``, ``purge`` albo ``None`` (pasywny commander)."""
     leader = leader_def(registry, leader_id)
     text = f"{leader.ability_window or ''} {leader.ability_text or ''}"
     if _PURGE_SELF.search(text):
+        # R_leaders: „A hero is purged after its abilities are resolved". A purge printed for a
+        # later moment ("At the end of that game round ... purge this card") is not paid on use:
+        # the card stays in play and its round-end hook purges it (PAX Darktalon Treilla).
+        if _deferred_purge(registry, leader_id):
+            return None
         return "purge"
     if _EXHAUST_SELF.search(text):
         return "exhaust"
@@ -324,6 +381,22 @@ def use_reason(
     state: GameState, registry: StaticDataRegistry, player_id: str, leader_id: str
 ) -> str | None:
     """Powód, dla którego gracz nie może teraz użyć lidera (``None`` = może)."""
+    return _use_reason(state, registry, player_id, leader_id)
+
+
+def _use_reason(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    leader_id: str,
+    *,
+    just_used: bool = False,
+) -> str | None:
+    """The use gate; ``just_used`` for the cost paid AFTER the effect resolved.
+
+    The effect a deferred-purge card creates is its own "in play" marker, so it must not block
+    the cost of the very use that created it (PAX Darktalon Treilla).
+    """
     player = state.players.get(player_id)
     if player is None:
         return f"Unknown player: {player_id}"
@@ -340,6 +413,13 @@ def use_reason(
         return f"{leader.name} is exhausted."
     if current == PURGED:
         return f"{leader.name} has been purged."
+    # A card whose purge waits for the end of the round is near the game board after its ACTION
+    # (its own effect is the marker: the round-end hook purges the leader), so it cannot be used
+    # again - the card is not in the player's play area any more.
+    if not just_used and _deferred_purge(registry, leader_id) and active_effects.has_effect(
+        state, player_id, in_play_key(leader_id)
+    ):
+        return f"{leader.name} is already in play until the end of the round."
     return None
 
 
@@ -351,7 +431,7 @@ def pay_usage(
     Raises:
         ValueError: Lider nie jest gotowy (zablokowany, wyczerpany, purge'owany).
     """
-    reason = use_reason(state, registry, player_id, leader_id)
+    reason = _use_reason(state, registry, player_id, leader_id, just_used=True)
     if reason is not None:
         raise ValueError(reason)
     cost = usage_cost(registry, leader_id)

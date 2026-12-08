@@ -10,7 +10,7 @@ Sling Relay's doubled cost, Hyper Metabolism's 2-influence ready cost).
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
@@ -22,6 +22,7 @@ from src.core import (
     battle,
     board_graph,
     damage,
+    destruction,
     exhaust,
     exploration,
     offers,
@@ -30,6 +31,7 @@ from src.core import (
     technology_abilities,
     triggers,
     unit_ops,
+    unit_states,
 )
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
@@ -52,6 +54,7 @@ from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
 from tests.test_legendary_planets import _end_turn_offer
 from tests.test_legendary_planets import _state as legendary_state
+from tests.test_pax_ruling_coverage import pax_ruling
 
 # ===================================================================================== helpers
 
@@ -907,7 +910,6 @@ def _x89_case() -> PaxCardCase:
         outcome=_x89_remaining,
         label="offer:accept:of1",
         visible=True,
-        partial=True,  # clause 2 covers only the ground combat Assign Hits step
     )
 
 
@@ -1307,6 +1309,565 @@ def test_official_x89_has_no_destruction_prevention_offer(
     assert state.pending_window is not None
 
 
+def _x89_deferred_state(seed: int = 1) -> GameState:
+    """p1 owns X-89 and would lose 4 infantry from one planned destruction on Wellon."""
+    system = _wellon_system("000", {"p1": {"infantry": 4}, "p2": {"infantry": 1}})
+    state = _state({"000": system}, seed=seed)
+    _techs(state, "p1", "x89c4")
+    return state
+
+
+@pax_ruling("C_technology/x-89-bacterial-weapon/3")
+def test_pax_x89_deferred_destruction_pauses_and_keeps_the_owners_picks(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The one destruction point (T-0226a): a planned removal waits for the owner's form.
+
+    ``destruction.destroy`` removes nothing while the offer waits (the units "would be"
+    destroyed), the owner picks ceil(4 / 2) survivors through the offer's ``multi`` form, and only
+    then the real (reduced) ``unit_ops.remove_units`` runs - one Activity fact names the rescue.
+    """
+    from src.core import activity, destruction
+
+    state = _x89_deferred_state()
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        before = state.clone()
+        deferred = destruction.destroy(state, "000", "wellon", "p1", {"infantry": 4})
+        assert deferred
+        assert state.pending_destruction is not None
+        assert state.systems["000"].planet_units["wellon"]["p1"]["infantry"] == 4
+        offer = next(o for o in state.pending_offers if "X-89" in o.label)
+        view = offers.offer_view(state, pax_registry, offer)
+        (form,) = view["inputs"]
+        assert form["kind"] == "multi" and (form["min"], form["max"]) == (2, 2)
+        picks = [option["value"] for option in form["options"]][:2]
+        accepted = offers.accept(
+            state, grid, pax_registry, "p1", offer.id, {"survivors": picks}
+        )
+        entry = activity.derive_activity("offer:accept:of1", before, accepted)
+    assert accepted.pending_destruction is None
+    assert accepted.systems["000"].planet_units["wellon"]["p1"]["infantry"] == 2
+    assert "x89c4" in accepted.players["p1"].exhausted_technologies
+    assert entry is not None
+    saved = [f for f in entry.facts if f.type == "destruction_prevented"]
+    assert len(saved) == 1
+    assert (saved[0].player_id, saved[0].value, saved[0].delta) == ("p1", "wellon", 2)
+
+
+def test_pax_x89_deferred_destruction_declined_removes_every_planned_unit(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Declining (or no owner of such a card) destroys the whole plan."""
+    from src.core import destruction
+
+    state = _x89_deferred_state()
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        assert destruction.destroy(state, "000", "wellon", "p1", {"infantry": 4})
+        offer = next(o for o in state.pending_offers if "X-89" in o.label)
+        declined = offers.decline(state, grid, pax_registry, "p1", offer.id)
+        # A player without the card never pauses: the site removes the whole plan at once.
+        other = _x89_deferred_state()
+        _techs(other, "p1")
+        assert not destruction.destroy(other, "000", "wellon", "p1", {"infantry": 2})
+    assert declined.pending_destruction is None
+    assert (
+        declined.systems["000"].planet_units["wellon"].get("p1", {}).get("infantry", 0) == 0
+    )
+    assert "x89c4" not in declined.players["p1"].exhausted_technologies
+    assert other.systems["000"].planet_units["wellon"]["p1"]["infantry"] == 2
+
+
+def test_pax_x89_survivor_form_names_each_units_state(pax_registry: StaticDataRegistry) -> None:
+    """The plan keeps the four unit states, so the form and the removal name the real units.
+
+    A count plus separate galvanized/damaged totals cannot tell one plain + one ``both`` (a unit
+    that is galvanized AND damaged) from two single-state units (T-0226 review, finding 2).
+    """
+    system = _wellon_system("000", {"p1": {"infantry": 4}, "p2": {"infantry": 1}})
+    state = _state({"000": system}, seed=1)
+    _techs(state, "p1", "x89c4")
+    unit_states.write(
+        state.systems["000"], "wellon", "p1", "infantry",
+        unit_states.States(plain=1, damaged=1, galvanized=1, both=1),
+    )
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        assert destruction.destroy(state, "000", "wellon", "p1", {"infantry": 4})
+        paused = state.pending_destruction
+        assert paused is not None
+        assert paused.losses[0].model_dump() == {
+            "base_type": "infantry", "plain": 1, "damaged": 1, "galvanized": 1, "both": 1,
+        }
+        offer = next(o for o in state.pending_offers if "X-89" in o.label)
+        (form,) = offers.offer_view(state, pax_registry, offer)["inputs"]
+        assert [option["label"] for option in form["options"]] == [
+            "Infantry I",
+            "Infantry I (damaged)",
+            "Infantry I (galvanized)",
+            "Infantry I (galvanized, damaged)",
+        ]
+        # Keep the plain unit and the galvanized+damaged one: the other two are destroyed.
+        picks = [form["options"][0]["value"], form["options"][3]["value"]]
+        accepted = offers.accept(
+            state, grid, pax_registry, "p1", offer.id, {"survivors": picks}
+        )
+    left = unit_states.read(accepted.systems["000"], "wellon", "p1", "infantry")
+    assert left == unit_states.States(plain=1, both=1)
+
+
+_SAVE_CONTINUATION: list[str] = []
+
+
+@destruction.register_continuation("test_save_reload")
+def _save_reload_continuation(
+    state: GameState,
+    _grid: HexGrid,
+    _registry: StaticDataRegistry,
+    resume: Mapping[str, Any],
+) -> GameState:
+    """Test continuation: proves the tag and its data survive a save (T-0226 review, finding 3)."""
+    _SAVE_CONTINUATION.append(str(resume.get("mark") or ""))
+    return state
+
+
+def test_pax_x89_pending_destruction_survives_a_save_and_the_continuation_runs(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A save keeps the pause, the planned units and the continuation tag.
+
+    After the reload the offer vanishes without an answer (elimination, a phase skip): the step
+    settle path (``destruction.settle``) applies the plan and runs the continuation by its tag.
+    """
+    state = _x89_deferred_state()
+    with bound_registry(pax_registry):
+        assert destruction.destroy(
+            state, "000", "wellon", "p1", {"infantry": 4},
+            resume={"tag": "test_save_reload", "mark": "after-reload"},
+        )
+        reloaded = GameState.model_validate_json(state.model_dump_json())
+        assert reloaded.pending_destruction is not None
+        assert reloaded.pending_destruction.resume["tag"] == "test_save_reload"
+        assert reloaded.pending_destruction.losses[0].count == 4
+        assert reloaded.systems["000"].planet_units["wellon"]["p1"]["infantry"] == 4
+        triggers.drop_all_offers(reloaded)  # no answer will ever come
+        released = destruction.settle(reloaded, pax_registry)
+    assert released.pending_destruction is None
+    assert (
+        released.systems["000"].planet_units["wellon"].get("p1", {}).get("infantry", 0) == 0
+    )
+    assert _SAVE_CONTINUATION == ["after-reload"]
+
+
+# ================================================ T-0238: action cards and relics ask the point
+
+_X89_PLAGUE_INFANTRY = 12
+
+
+def _x89_plague_state(
+    seed: int,
+    *,
+    in_hand: bool = False,
+    step: TacticalStep | None = TacticalStep.INVASION,
+) -> tuple[GameState, int]:
+    """p2 controls Wellon with 12 infantry and owns X-89; returns the state and Plague's hits."""
+    from src.core.dice import DIE_SIDES, next_rng
+
+    system = _wellon_system("000", {"p2": {"infantry": _X89_PLAGUE_INFANTRY}})
+    system.planet_owners["wellon"] = "p2"
+    state = _state({"000": system}, seed=seed, step=step)
+    _techs(state, "p2", "x89c4")
+    if in_hand:
+        state.players["p1"].private.action_cards = ["plague"]
+    rng = next_rng(state.clone())
+    hits = sum(
+        1 for _ in range(_X89_PLAGUE_INFANTRY) if rng.randint(1, DIE_SIDES) >= 6
+    )
+    return state, hits
+
+
+def _x89_unstable_state(infantry: int = 6) -> GameState:
+    """p2 controls the hazardous planet Abyz with ``infantry`` and owns X-89."""
+    system = SystemState(position="000", system_id="19")
+    system.planet_owners = {"abyz": "p2"}
+    system.planet_units = {"abyz": {"p2": {"infantry": infantry}}}
+    state = _state({"000": system})
+    _techs(state, "p2", "x89c4")
+    return state
+
+
+def _x89_converter_state(infantry: int = 4) -> GameState:
+    """p2 holds Wellon with ``infantry`` and a PDS; p1 owns the Stellar Converter relic."""
+    system = _wellon_system("000", {"p2": {"infantry": infantry, "pds": 1}})
+    system.planet_owners["wellon"] = "p2"
+    state = _state({"000": system})
+    _techs(state, "p2", "x89c4")
+    state.players["p1"].relics = ["stellarconverter"]
+    return state
+
+
+def _x89_form(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> tuple[Any, dict[str, Any]]:
+    """The waiting X-89 offer and its ``multi`` survivors form."""
+    offer = next(o for o in state.pending_offers if "X-89" in o.label)
+    (form,) = offers.offer_view(state, registry, offer)["inputs"]
+    return offer, form
+
+
+def test_pax_x89_plague_offer_saves_the_owners_chosen_half(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Plague (action card) asks the destruction point before the infantry leave (T-0238)."""
+    for seed in range(1, 40):
+        state, destroyed = _x89_plague_state(seed)
+        if 2 <= destroyed < _X89_PLAGUE_INFANTRY:
+            break
+    else:  # pragma: no cover - the dice pool is wide enough
+        pytest.fail("no seed gives Plague a meaningful number of hits")
+    effect = rules_hooks.effect_for("action_cards:plague")
+    assert effect is not None
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        effect(state, pax_registry, "p1", {"planet": "wellon"})
+        assert state.pending_destruction is not None
+        assert (
+            state.systems["000"].planet_units["wellon"]["p2"]["infantry"]
+            == _X89_PLAGUE_INFANTRY
+        )  # the units "would be" destroyed only
+        offer, form = _x89_form(state, pax_registry, "p2")
+        saved = -(-destroyed // 2)
+        assert (form["kind"], form["min"], form["max"]) == ("multi", saved, saved)
+        picks = [option["value"] for option in form["options"]][:saved]
+        accepted = offers.accept(state, grid, pax_registry, "p2", offer.id, {"survivors": picks})
+    assert accepted.pending_destruction is None
+    assert (
+        accepted.systems["000"].planet_units["wellon"]["p2"]["infantry"]
+        == _X89_PLAGUE_INFANTRY - destroyed + saved
+    )
+    # The dice summary is rewritten after the answer (the roll happened before it).
+    assert accepted.table_roll is not None
+    assert (
+        accepted.table_roll["summary"]
+        == f"{destroyed - saved} of {_X89_PLAGUE_INFANTRY} infantry destroyed."
+    )
+    assert "x89c4" in accepted.players["p2"].exhausted_technologies
+
+
+def test_pax_x89_plague_declined_destroys_every_hit(pax_registry: StaticDataRegistry) -> None:
+    for seed in range(1, 40):
+        state, destroyed = _x89_plague_state(seed)
+        if 2 <= destroyed < _X89_PLAGUE_INFANTRY:
+            break
+    else:  # pragma: no cover
+        pytest.fail("no seed gives Plague a meaningful number of hits")
+    effect = rules_hooks.effect_for("action_cards:plague")
+    assert effect is not None
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        effect(state, pax_registry, "p1", {"planet": "wellon"})
+        offer = next(o for o in state.pending_offers if "X-89" in o.label)
+        declined = offers.decline(state, grid, pax_registry, "p2", offer.id)
+    assert declined.pending_destruction is None
+    assert (
+        declined.systems["000"].planet_units["wellon"]["p2"]["infantry"]
+        == _X89_PLAGUE_INFANTRY - destroyed
+    )
+    assert declined.table_roll is not None
+    assert (
+        declined.table_roll["summary"]
+        == f"{destroyed} of {_X89_PLAGUE_INFANTRY} infantry destroyed."
+    )
+    assert "x89c4" not in declined.players["p2"].exhausted_technologies
+
+
+def test_pax_x89_unstable_planet_offer_saves_the_owners_chosen_half(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Unstable Planet (action card) asks the point for its up-to-3 infantry (T-0238)."""
+    state = _x89_unstable_state()
+    effect = rules_hooks.effect_for("action_cards:unstable")
+    assert effect is not None
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        effect(state, pax_registry, "p1", {"planet": "abyz", "count": 3})
+        assert state.pending_destruction is not None
+        offer, form = _x89_form(state, pax_registry, "p2")
+        assert (form["min"], form["max"]) == (2, 2)  # ceil(3 / 2)
+        picks = [option["value"] for option in form["options"]][:2]
+        accepted = offers.accept(state, grid, pax_registry, "p2", offer.id, {"survivors": picks})
+    assert accepted.pending_destruction is None
+    assert accepted.systems["000"].planet_units["abyz"]["p2"]["infantry"] == 6 - 3 + 2
+    assert accepted.players["p2"].exhausted_planets == ["abyz"]
+    assert "x89c4" in accepted.players["p2"].exhausted_technologies
+
+
+def test_pax_x89_unstable_planet_declined_destroys_every_infantry(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _x89_unstable_state()
+    effect = rules_hooks.effect_for("action_cards:unstable")
+    assert effect is not None
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        effect(state, pax_registry, "p1", {"planet": "abyz", "count": 3})
+        offer = next(o for o in state.pending_offers if "X-89" in o.label)
+        declined = offers.decline(state, grid, pax_registry, "p2", offer.id)
+    assert declined.systems["000"].planet_units["abyz"]["p2"]["infantry"] == 3
+    assert "x89c4" not in declined.players["p2"].exhausted_technologies
+
+
+def test_pax_x89_stellar_converter_removing_the_planet_does_not_offer(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The relic removes the planet in the same effect, so X-89 is not asked at all.
+
+    The orchestrator decision (T-0238 review): no survivor could stay on a planet that leaves
+    the game, so the site passes ``planet_removed`` and every unit is really destroyed.
+    """
+    from src.core import activity
+    from src.core.hooks import relics_actions
+
+    state = _x89_converter_state()
+    with bound_registry(pax_registry), _grid_bound(_grid()):
+        before = state.clone()
+        relics_actions.destroy_planet(state, pax_registry, "wellon")
+        entry = activity.derive_activity("relic:play:p1:stellarconverter", before, state)
+    assert not [o for o in state.pending_offers if "X-89" in o.label]
+    assert state.pending_destruction is None
+    assert "wellon" in state.systems["000"].destroyed_planets
+    assert "wellon" not in state.systems["000"].planet_units
+    assert "x89c4" not in state.players["p2"].exhausted_technologies
+    assert entry is not None
+    assert not [f for f in entry.facts if f.type == "destruction_prevented"]
+    assert ("planet_destroyed", "wellon") in {(f.type, f.value) for f in entry.facts}
+
+
+def test_pax_x89_second_destroy_while_a_pause_waits_fails_loudly(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """One ``pending_destruction`` record: a second plan must not overwrite the waiting one."""
+    from src.core import destruction
+
+    state = _x89_deferred_state()
+    with bound_registry(pax_registry), _grid_bound(_grid()):
+        assert destruction.destroy(state, "000", "wellon", "p1", {"infantry": 2})
+        assert state.pending_destruction is not None
+        with pytest.raises(ValueError, match="already waiting"):
+            destruction.destroy(state, "000", "wellon", "p1", {"infantry": 2})
+    assert state.pending_destruction is not None
+
+
+def test_pax_x89_paused_plan_removes_the_same_count_from_the_closest_states(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The board changed while the offer waited: the count still leaves, not only exact states."""
+    from src.core import damage, destruction
+
+    state = _x89_deferred_state()  # 4 undamaged infantry
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        assert destruction.destroy(state, "000", "wellon", "p1", {"infantry": 4})
+        offer = next(o for o in state.pending_offers if "X-89" in o.label)
+        # While the offer waits, 2 of the planned undamaged units become damaged.
+        damage.set_damaged(state.systems["000"], "wellon", "p1", "infantry", 2)
+        declined = offers.decline(state, grid, pax_registry, "p1", offer.id)
+    assert (
+        declined.systems["000"].planet_units["wellon"].get("p1", {}).get("infantry", 0) == 0
+    )
+
+
+def test_pax_x89_action_card_tail_sees_the_units_while_the_offer_waits(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The card's tail (``COMPONENT_ACTION/AFTER``) fires while the offer waits.
+
+    That is the intended "would be destroyed" timing: a trigger at the tail still sees the
+    ground forces on the board, and the pause resolves afterwards.
+    """
+    from src.core import action_cards, rules_hooks
+    from src.core.game_events import GameEvent, Moment
+
+    seen: list[int] = []
+
+    def probe(state: GameState, player_id: str, _ctx: Any) -> None:
+        system = state.systems.get("000")
+        seen.append(
+            int(system.planet_units.get("wellon", {}).get("p2", {}).get("infantry", 0))
+            if system is not None
+            else -1
+        )
+
+    rules_hooks.on_event(
+        GameEvent.COMPONENT_ACTION, Moment.AFTER,
+        rules_hooks.HookSource(rules_hooks.SOURCE_AGENDA, "t0238_probe"),
+        condition=lambda s, pid, ctx: (
+            s.players.get(pid) is not None
+            and s.players[pid].display_name == "t0238-probe"
+            and ctx.get("component") == "plague"
+        ),
+    )(probe)
+    for seed in range(1, 40):
+        state, destroyed = _x89_plague_state(seed, in_hand=True, step=None)
+        if 2 <= destroyed < _X89_PLAGUE_INFANTRY:
+            break
+    else:  # pragma: no cover - the dice pool is wide enough
+        pytest.fail("no seed gives Plague a meaningful number of hits")
+    state.players["p1"].display_name = "t0238-probe"
+    state.decks.agenda_laws["t0238_probe"] = "for"
+    with bound_registry(pax_registry), _grid_bound(_grid()):
+        after, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "plague", {"planet": "wellon"}
+        )
+    assert implemented
+    assert seen == [_X89_PLAGUE_INFANTRY]  # the tail saw them still on the board
+    assert after.pending_destruction is not None
+    assert (
+        after.systems["000"].planet_units["wellon"]["p2"]["infantry"]
+        == _X89_PLAGUE_INFANTRY
+    )
+
+
+def test_pax_x89_paused_destruction_is_released_when_the_offer_disappears(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Owner eliminated mid-pause: ``step_settle`` applies the plan instead of holding units."""
+    from src.core import destruction, step_settle
+
+    state = _x89_deferred_state()
+    with bound_registry(pax_registry), _grid_bound(_grid()):
+        assert destruction.destroy(state, "000", "wellon", "p1", {"infantry": 4})
+        assert state.pending_destruction is not None
+        triggers.drop_player_offers(state, "p1")  # the owner is eliminated while it waits
+        after = step_settle.settle_step(state, pax_registry, now=0.0, label="test")
+    assert after.pending_destruction is None
+    assert after.systems["000"].planet_units["wellon"].get("p1", {}).get("infantry", 0) == 0
+    assert "x89c4" not in after.players["p1"].exhausted_technologies
+
+
+def test_pax_x89_direct_hit_keeps_the_exact_ground_force(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0240: PAX Direct Hit names ONE ground force; its owner's X-89 keeps that exact unit.
+
+    The plan carries the unit's state (the damaged one), so the answer cannot kill an undamaged
+    unit of the same type instead: declining destroys it, accepting keeps it (damaged).
+    """
+    from src.core import action_cards, invasion
+    from tests.test_pax_action_cards import _defended_landing
+
+    def played() -> tuple[GameState, Any, Any]:
+        state, grid = _defended_landing(pax_registry, {"maaluuk": {"mech": 2}})
+        state.decks.content_set = "pax-1.0"
+        state.players["p1"].technologies = ["x89c4"]
+        hit = invasion.assign_defense_hits(
+            state, grid, pax_registry, "maaluuk",
+            sustain={"mech": 1}, destroy={}, destroy_damaged={},
+        )
+        hit.players["p2"].private.action_cards = ["dh1"]
+        after, implemented = action_cards.play_action_card(
+            hit, pax_registry, "p2", "dh1", {"ship": "mech"}
+        )
+        assert implemented
+        offer = next(o for o in after.pending_offers if "X-89" in o.label)
+        (form,) = offers.offer_view(after, pax_registry, offer)["inputs"]
+        assert (form["min"], form["max"]) == (1, 1)
+        return after, grid, (offer, form)
+
+    with bound_registry(pax_registry):
+        work, grid, (offer, form) = played()
+        assert work.systems["000"].planet_units["maaluuk"]["p1"]["mech"] == 2
+        assert form["options"][0]["label"].endswith("(damaged)"), "the exact drained unit"
+        accepted = offers.accept(
+            work, grid, pax_registry, "p1", offer.id,
+            {"survivors": [form["options"][0]["value"]]},
+        )
+        declined_work, declined_grid, (declined_offer, _form) = played()
+        declined = offers.decline(
+            declined_work, declined_grid, pax_registry, "p1", declined_offer.id
+        )
+    assert accepted.pending_destruction is None
+    assert accepted.systems["000"].planet_units["maaluuk"]["p1"]["mech"] == 2
+    assert accepted.systems["000"].damaged_units["maaluuk"]["p1"]["mech"] == 1
+    # The DAMAGED mech left, not an undamaged one of the same type (the plan is that exact unit).
+    assert declined.systems["000"].planet_units["maaluuk"]["p1"]["mech"] == 1
+    assert "p1" not in declined.systems["000"].damaged_units.get("maaluuk", {})
+
+
+@pax_ruling("C_technology/x-89-bacterial-weapon/4")
+def test_pax_x89_counts_a_hel_titan_pds_as_a_ground_force(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0240: a structure-ground-force (Hel-Titan PDS) is a ground force at the point too (62.18).
+
+    The owner's PDS is the only unit on the planet; without the one classification the point would
+    not offer (infantry/mechs only), so the offer itself is the assertion.
+    """
+    system = _wellon_system("000", {"p1": {"pds": 2}})
+    state = _state({"000": system})
+    state.players["p1"].faction = "titans"
+    _techs(state, "p1", "x89c4")
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        assert destruction.destroy(state, "000", "wellon", "p1", {"pds": 2})
+        offer = next(o for o in state.pending_offers if "X-89" in o.label)
+        (form,) = offers.offer_view(state, pax_registry, offer)["inputs"]
+        assert (form["min"], form["max"]) == (1, 1)  # ceil(2 / 2)
+        done = offers.accept(
+            state, grid, pax_registry, "p1", offer.id,
+            {"survivors": [form["options"][0]["value"]]},
+        )
+    assert done.systems["000"].planet_units["wellon"]["p1"]["pds"] == 1
+
+
+def test_pax_x89_clause_one_sees_a_hel_titan_pds(pax_registry: StaticDataRegistry) -> None:
+    """T-0240: destroying a structure-ground-force (Hel-Titan PDS) is a clause-1 destruction.
+
+    The victim (p2) owns Hel-Titan II, so its PDS is a ground force; the condition and the
+    "remaining ground forces" both use the one classification.
+    """
+    system = _wellon_system("000", {"p1": {"infantry": 1}, "p2": {"pds": 1, "infantry": 2}})
+    state = _state({"000": system})
+    state.players["p2"].faction = "titans"
+    state.players["p2"].technologies = ["ht2"]
+    _techs(state, "p1", "x89c4")
+    with bound_registry(pax_registry):
+        triggers.fire(
+            state, GameEvent.UNIT_DESTROYED, Moment.AFTER, subject="p2",
+            ctx={"player": "p2", "base_type": "pds", "zone": "wellon",
+                 "position": "000", "count": 1},
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p1" and "X-89" in o.label)
+        done = triggers.accept_offer(state, "p1", offer.id)
+    assert done.players["p1"].exhausted_technologies == ["x89c4"]
+    left = done.systems["000"].planet_units["wellon"].get("p2", {})
+    assert left == {}, "clause 1 destroys the rest, the PDS included"
+
+
+def test_pax_x89_cripple_defenses_asks_x89_for_a_hel_titan(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0240: Cripple Defenses destroys each PDS; a Hel-Titan PDS asks the point first."""
+    system = _wellon_system("000", {"p2": {"pds": 2, "infantry": 1}})
+    state = _state({"000": system})
+    state.players["p2"].faction = "titans"
+    _techs(state, "p2", "x89c4", "ht2")
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        effect = rules_hooks.effect_for("action_cards:cripple")
+        assert effect is not None
+        effect(state, pax_registry, "p1", {"planet": "wellon"})
+        offer = next(o for o in state.pending_offers if o.player_id == "p2" and "X-89" in o.label)
+        (form,) = offers.offer_view(state, pax_registry, offer)["inputs"]
+        assert (form["min"], form["max"]) == (1, 1)  # ceil(2 / 2) of the PDS
+        done = offers.accept(
+            state, grid, pax_registry, "p2", offer.id,
+            {"survivors": [form["options"][0]["value"]]},
+        )
+    assert done.pending_destruction is None
+    assert done.systems["000"].planet_units["wellon"]["p2"]["pds"] == 1
+
 
 def test_pax_hyper_metabolism_readies_free_in_the_status_phase(
     pax_registry: StaticDataRegistry,
@@ -1576,3 +2137,201 @@ def test_official_agenda_payload_keeps_the_predictive_votes_constant(
     assert predictive["votes"] == agenda_phase.PREDICTIVE_VOTES  # official constant, as before
     assert predictive["exhaustUpFront"] is False
 
+
+# ================================================ T-0239: several owners in one effect
+
+_TWO_OWNERS_EFFECT = "test:two-owners"  # one effect: both owners' losses in the same window
+
+
+def _two_owner_x89_state() -> GameState:
+    """p1 and p2 both own X-89 and both lose 2 infantry on Wellon in one effect."""
+    system = _wellon_system("000", {"p1": {"infantry": 2}, "p2": {"infantry": 2}})
+    state = _state({"000": system})
+    _techs(state, "p1", "x89c4")
+    _techs(state, "p2", "x89c4")
+    return state
+
+
+def test_pax_x89_two_owners_are_asked_one_after_another(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0239: a second owner queues behind the pause and is asked after the first answer."""
+    state = _two_owner_x89_state()
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        assert destruction.destroy(
+            state, "000", "wellon", "p1", {"infantry": 2}, resume={"tag": "test_two_owners"},
+            effect=_TWO_OWNERS_EFFECT,
+        )
+        # The same effect needs p2 asked too: queue=True instead of the unrelated-pause error.
+        assert destruction.destroy(
+            state, "000", "wellon", "p2", {"infantry": 2},
+            resume={"tag": "test_two_owners"}, queue=True, effect=_TWO_OWNERS_EFFECT,
+        )
+        assert [o.player_id for o in state.pending_offers if "X-89" in o.label] == ["p1"]
+        first = next(o for o in state.pending_offers if "X-89" in o.label)
+        (form,) = offers.offer_view(state, pax_registry, first)["inputs"]
+        picks = [option["value"] for option in form["options"]][: form["min"]]
+        after = offers.accept(state, grid, pax_registry, "p1", first.id, {"survivors": picks})
+        waiting = [o for o in after.pending_offers if "X-89" in o.label]
+        assert [o.player_id for o in waiting] == ["p2"]  # asked only after p1's answer
+        done = offers.decline(after, grid, pax_registry, "p2", waiting[0].id)
+    assert done.pending_destruction is None
+    units = done.systems["000"].planet_units["wellon"]
+    assert units["p1"]["infantry"] == 1  # ceil(2 / 2) kept
+    assert units.get("p2", {}).get("infantry", 0) == 0  # declined
+
+
+def test_pax_x89_unrelated_second_pause_still_raises(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Without queue=True a second, unrelated pause must not overwrite the waiting one."""
+    state = _two_owner_x89_state()
+    with bound_registry(pax_registry):
+        assert destruction.destroy(state, "000", "wellon", "p1", {"infantry": 2})
+        with pytest.raises(ValueError, match="already waiting"):
+            destruction.destroy(state, "000", "wellon", "p2", {"infantry": 2})
+
+
+# ===================================== T-0240 follow-up: one effect per queue (T-0239 review)
+
+
+_CHAIN_EFFECT = "test:chain"
+_CHAIN_LOG: list[str] = []
+
+
+@destruction.register_continuation("test_chain")
+def _chain_continuation(
+    state: GameState, _grid: HexGrid, _registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Test continuation: logs the answer; with ``reopen`` it pauses for one more owner."""
+    _CHAIN_LOG.append(str(resume.get("mark") or ""))
+    reopen = str(resume.get("reopen") or "")
+    if reopen:
+        destruction.destroy(
+            state, "000", "wellon", reopen, {"infantry": 1},
+            resume={"tag": "test_chain", "mark": f"reopened:{reopen}"},
+            effect=_CHAIN_EFFECT,
+        )
+    return state
+
+
+def _chain_state(*owners: str) -> GameState:
+    """Four players with 2 infantry each on Wellon; only ``owners`` own X-89."""
+    system = _wellon_system("000", {
+        "p1": {"infantry": 2}, "p2": {"infantry": 2},
+        "p3": {"infantry": 2}, "p4": {"infantry": 2},
+    })
+    state = _state({"000": system})
+    state.players["p3"] = PlayerState(player_id="p3", color="green")
+    state.players["p4"] = PlayerState(player_id="p4", color="yellow")
+    for pid in owners:
+        _techs(state, pid, "x89c4")
+    return state
+
+
+def _accept_x89(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry, player_id: str
+) -> GameState:
+    """Accepts ``player_id``'s waiting X-89 offer keeping every survivor the form grants."""
+    offer = next(
+        o for o in state.pending_offers if o.player_id == player_id and "X-89" in o.label
+    )
+    (form,) = offers.offer_view(state, registry, offer)["inputs"]
+    picks = [option["value"] for option in form["options"]][: form["min"]]
+    return offers.accept(state, grid, registry, player_id, offer.id, {"survivors": picks})
+
+
+def test_pax_x89_queue_needs_a_pause_of_the_same_effect(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Finding 5: queue=True only joins a pause of ITS effect - another key (or none) raises."""
+    state = _two_owner_x89_state()
+    with bound_registry(pax_registry):
+        assert destruction.destroy(
+            state, "000", "wellon", "p1", {"infantry": 2}, effect="effect:a"
+        )
+        with pytest.raises(ValueError, match="already waiting"):
+            destruction.destroy(
+                state, "000", "wellon", "p2", {"infantry": 2}, queue=True, effect="effect:b"
+            )
+        with pytest.raises(ValueError, match="already waiting"):
+            destruction.destroy(state, "000", "wellon", "p2", {"infantry": 2}, queue=True)
+        assert destruction.destroy(
+            state, "000", "wellon", "p2", {"infantry": 2}, queue=True, effect="effect:a"
+        )
+        paused = state.pending_destruction
+        assert paused is not None and destruction.wait_effect(paused) == "effect:a"
+        assert len(paused.resume[destruction.CHAIN_KEY]) == 1
+    assert [o.player_id for o in state.pending_offers if "X-89" in o.label] == ["p1"]
+
+
+def test_pax_x89_two_item_chain_survives_a_save_and_drains(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A save keeps both queued destructions; after the reload the whole chain is applied."""
+    _CHAIN_LOG.clear()
+    state = _chain_state("p1")  # only the first owner can answer: p2/p3 are removed at once
+    with bound_registry(pax_registry):
+        assert destruction.destroy(
+            state, "000", "wellon", "p1", {"infantry": 2},
+            resume={"tag": "test_chain", "mark": "p1"}, effect=_CHAIN_EFFECT,
+        )
+        assert destruction.destroy(
+            state, "000", "wellon", "p2", {"infantry": 2},
+            resume={"tag": "test_chain", "mark": "p2"}, queue=True, effect=_CHAIN_EFFECT,
+        )
+        assert destruction.destroy(
+            state, "000", "wellon", "p3", {"infantry": 2},
+            resume={"tag": "test_chain", "mark": "p3"}, queue=True, effect=_CHAIN_EFFECT,
+        )
+        assert state.pending_destruction is not None
+        assert len(state.pending_destruction.resume[destruction.CHAIN_KEY]) == 2
+        reloaded = GameState.model_validate_json(state.model_dump_json())
+        assert reloaded.pending_destruction is not None
+        chain = reloaded.pending_destruction.resume[destruction.CHAIN_KEY]
+        assert [entry["player"] for entry in chain] == ["p2", "p3"]
+        assert [entry["effect"] for entry in chain] == [_CHAIN_EFFECT, _CHAIN_EFFECT]
+        triggers.drop_all_offers(reloaded)  # no answer will ever come (elimination, phase skip)
+        released = destruction.settle(reloaded, pax_registry)
+    assert released.pending_destruction is None
+    units = released.systems["000"].planet_units["wellon"]
+    for player_id in ("p1", "p2", "p3"):
+        assert units.get(player_id, {}).get("infantry", 0) == 0
+    assert _CHAIN_LOG == ["p1", "p2", "p3"]
+
+
+def test_pax_x89_continuation_that_pauses_keeps_the_rest_of_the_queue(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Finding 6: a continuation that opens a pause of the same effect keeps the queue behind it."""
+    _CHAIN_LOG.clear()
+    state = _chain_state("p1", "p2", "p4")  # p3 has no card: its removal runs at once
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        assert destruction.destroy(
+            state, "000", "wellon", "p1", {"infantry": 2},
+            resume={"tag": "test_chain", "mark": "p1"}, effect=_CHAIN_EFFECT,
+        )
+        assert destruction.destroy(
+            state, "000", "wellon", "p2", {"infantry": 2},
+            resume={"tag": "test_chain", "mark": "p2", "reopen": "p4"},
+            queue=True, effect=_CHAIN_EFFECT,
+        )
+        assert destruction.destroy(
+            state, "000", "wellon", "p3", {"infantry": 2},
+            resume={"tag": "test_chain", "mark": "p3"}, queue=True, effect=_CHAIN_EFFECT,
+        )
+        first = _accept_x89(state, grid, pax_registry, "p1")
+        assert [o.player_id for o in first.pending_offers if "X-89" in o.label] == ["p2"]
+        second = _accept_x89(first, grid, pax_registry, "p2")
+        # p2's continuation reopened the point for p4; p3 waits behind THAT pause.
+        assert [o.player_id for o in second.pending_offers if "X-89" in o.label] == ["p4"]
+        done = _accept_x89(second, grid, pax_registry, "p4")
+    assert done.pending_destruction is None
+    units = done.systems["000"].planet_units["wellon"]
+    assert units["p1"]["infantry"] == 1  # ceil(2 / 2) kept
+    assert units["p2"]["infantry"] == 1
+    assert units["p4"]["infantry"] == 2  # the reopened plan was 1 unit: ceil(1 / 2) keeps it
+    assert units.get("p3", {}).get("infantry", 0) == 0
+    assert _CHAIN_LOG == ["p1", "p2", "reopened:p4", "p3"]

@@ -49,7 +49,7 @@ export const promissoryNotes: PromissoryNote[] = [
   },
   {
     alias: "absol_<color>_ps",
-    name: "Absol's Political Secret",
+    name: "Political Secret",
     color: "<color>",
     playArea: false,
     source: "absol",

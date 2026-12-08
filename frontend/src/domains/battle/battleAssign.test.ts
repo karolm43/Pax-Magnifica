@@ -10,6 +10,7 @@ import { describe, it, expect } from "vitest";
 import type { BattleSide, BattleUnit } from "@/api/useBoardEditor";
 import {
   absorbed,
+  assignableShips,
   autoMarks,
   coveredCount,
   expandShips,
@@ -215,5 +216,81 @@ describe("sustainNowType (Direct Hit: Sustain Damage one ship at a time)", () =>
     const ships = expandShips(side([fresh]));
     const target = { types: ["dreadnought"], count: 1, label: "Devotion", damaged: null, chooser: "" };
     expect(sustainNowType(ships, { [ships[0].id]: "sustain" }, target)).toBeNull();
+  });
+});
+
+describe("assignableShips — PAX Magen Defense Grid (a target per hit)", () => {
+  const infantry = unit({
+    baseType: "infantry",
+    asyncId: "in",
+    name: "Infantry",
+    count: 3,
+    damaged: 1,
+    hitsOn: 8,
+    baseHitsOn: 8,
+  });
+  const mech = unit({
+    baseType: "mech",
+    asyncId: "me",
+    name: "Mech",
+    count: 1,
+    damaged: 1,
+    hitsOn: 6,
+    baseHitsOn: 6,
+    sustain: true,
+    sustainable: 1,
+  });
+
+  it("two hits typed at undamaged infantry leave only undamaged infantry", () => {
+    const ships = expandShips(side([infantry, mech]));
+    const target = {
+      types: ["infantry"],
+      count: 2,
+      label: "Magen Defense Grid",
+      damaged: null,
+      chooser: "p2",
+      perType: { "infantry:undamaged": 2 },
+    };
+    const allowed = assignableShips(ships, target, 2);
+    expect(allowed.map((s) => [s.baseType, s.damaged])).toEqual([
+      ["infantry", false],
+      ["infantry", false],
+    ]);
+  });
+
+  it("a hit at a damaged mech and one at undamaged infantry pick exactly those", () => {
+    const ships = expandShips(side([infantry, mech]));
+    const target = {
+      types: ["infantry", "mech"],
+      count: 2,
+      label: "Magen Defense Grid",
+      damaged: null,
+      chooser: "p2",
+      perType: { "mech:damaged": 1, "infantry:undamaged": 1 },
+    };
+    const allowed = assignableShips(ships, target, 2);
+    expect(allowed.map((s) => [s.baseType, s.damaged])).toEqual([
+      ["mech", true],
+      ["infantry", false],
+    ]);
+  });
+
+  it("a per-type set that does not name every hit leaves the rest free", () => {
+    const ships = expandShips(side([infantry, mech]));
+    const target = {
+      types: ["infantry", "mech"],
+      count: 2,
+      label: "Magen Defense Grid",
+      damaged: null,
+      chooser: "p2",
+      perType: { "infantry:undamaged": 1 },
+    };
+    const allowed = assignableShips(ships, target, 2);
+    expect(allowed.map((s) => s.baseType)).toEqual([
+      "infantry",
+      "infantry",
+      "infantry",
+      "mech",
+    ]);
   });
 });

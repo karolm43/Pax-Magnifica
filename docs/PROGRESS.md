@@ -1431,3 +1431,38 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   and T-0250 (live-game trailer shots, in progress).
 - QA: `tsc` on the app and the node config with 0 errors, eslint clean, vitest `src/pages` 70 passed, vitest map
   layers 149 passed, `tests/test_tickets.py` green.
+## 2026-12-08, block 35: PAX content audit - decisions, rulings and fixes (T-0226, T-0233-T-0246, T-0249)
+
+- User decisions for the whole audit: `docs/rules_pax/audit_2026-12-08/DECISIONS.md`. Every changed ruling is
+  marked `[U]` in `docs/rules_pax` and cross-checked in `docs/rules/R<NN>.md`.
+- T-0233: Rickar Rickani's location and flagship clauses stack (+4); several location conditions still give one +2.
+- T-0234: the Magen owner assigns each PLANETARY SHIELD hit by type and damage state (`BattleHitTargetView.perType`);
+  Prototype War Sun II's supernova lasts the turn; Darktalon Treilla is purged at ROUND.END and cannot be used
+  twice (a declared purge hook, shared `leaders.in_play_key`); Reaping facedown test; Valkyrie wording.
+- T-0235: Trrakan Aun Zulok's remote AFB / BOMBARDMENT through a new `unit_ability.remote` PERMIT point; the
+  activity line names the remote source system. Local bombardment stays mandatory, remote is optional.
+- T-0236: a promissory note with no legal target cannot be played (Political Favor needs a space dock);
+  Construction Rider gives no PRODUCTION under PAX; Bribery and Ragh's Call pinned by tests.
+- T-0237: agenda decisions - Colonial Redistribution asks one planet per removed group, the speaker breaks ties
+  for the "most planets" laws, Ceasefire is banned only in transactions, Preservation's paid exploration is optional.
+- T-0226 / T-0238 / T-0239 / T-0240: X-89 asks one point, `core/destruction.py` (`UNITS_WOULD_BE_DESTROYED`), on
+  every destruction of ground forces - combat, bombardment, Space Cannon Defense, action cards, relics, agendas
+  and faction abilities - with one `PendingDestruction` pause and a continuation registry. Declared gap:
+  `unit_ops.destroy_intruders` (Sundered) is a state-based arrival rule and stays unrouted.
+- T-0241: Silver Flame and Metali Void Armaments PAX texts; a purged relic withdraws its pending offers
+  (`triggers.withdraw_component_offers`, called from `relics.purge_relic`).
+- T-0242: Metali Void Shielding PAX cancels one ship destruction on the same point (`ships=True`, one survivor);
+  the official SUSTAIN DAMAGE grant stays. Same Sundered gap.
+- T-0243 / T-0245: Shard of the Throne shows 3 tiles with per-copy lore; the game numbers each physical relic copy
+  (`PlayerState.relic_copies`, `DecksState.relic_copy_queue`), activity facts carry the copy number, save
+  migration v2 (`number_relic_copies`).
+- T-0244: The Triad is a pseudo-planet in totals, lists and payment; the web data now splits available from total
+  economy for real planets too (`pseudoPlanets`, `tot*`).
+- T-0246: The Forgotten, the 30th PAX relic, with the user text - cost reduction 4, given after the production
+  window to the other player with the fewest VP.
+- T-0249: no mod names in the PAX UI (badges read "PAX", Political Secret keeps its name); PAX leader portraits.
+- Restart the server before manual testing: new state fields (relic copies, pending destruction) and web data
+  (`pseudoPlanets`, `relicCopies`).
+- QA (full, once at the end): backend non-engine 9281 passed / 112 skipped; `tests/engine/test_legal_windows.py` +
+  `test_fuzz_games.py` 58 passed; `ruff check src tests` and `mypy src tests` clean; `src.audit` OK; card-text sync OK;
+  frontend `tsc`, `eslint src`, `vitest` 2343 passed, `npm run build` OK. Every ticket reviewed by `reviewer` (Subq).

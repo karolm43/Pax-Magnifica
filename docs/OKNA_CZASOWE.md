@@ -46,6 +46,7 @@ Klasyfikacja to HEURYSTYKA po słowach kluczowych; wszystko, co nie dostało zda
 | `combat.hits_assigned` | Przypisanie trafień. | 10 | before×9, after×1 | action_cards×8, leaders×1, technologies×1 | `battle.assign_combat_hits` |
 | `unit.sustain_damage` | Jednostka użyła Sustain Damage. | 7 | after×5, when×2 | action_cards×5, leaders×1, technologies×1 | `battle.assign_combat_hits` |
 | `unit.destroyed` | Jednostka zniszczona. | 10 | when×7, after×3 | leaders×5, action_cards×2, technologies×2, abilities×1 | `unit_ops.remove_units` |
+| `unit.would_be_destroyed` | Jednostki MOGĄ zostać zniszczone: siły naziemne na planecie (X-89 PAX: połowa, w górę, ocaleje) albo statki niemyśliwskie w przestrzeni (Metali Void Shielding: jeden statek). | 0 | — | — | `destruction.ask` |
 | `unit.removed` | Jednostka usunięta bez zniszczenia (nadwyżka, zwrot do rezerwy). | 0 | — | — | `unit_ops.remove_units` |
 | `combat.won` | Gracz wygrał walkę. | 6 | after×5, when×1 | technologies×2, action_cards×1, abilities×1, leaders×1, breakthroughs×1 | `battle._after_losses` |
 | `combat.retreat` | Odwrót ogłoszony. | 2 | after×1, when×1 | action_cards×1, leaders×1 | `battle.announce_retreat` |
@@ -90,7 +91,7 @@ Klasyfikacja to HEURYSTYKA po słowach kluczowych; wszystko, co nie dostało zda
 | `agenda.law_discarded` | Prawo zdjęte z gry. | 0 | — | — | `agenda_phase.remove_law` |
 | `any_time` | Dowolna chwila („at any time”). | 8 | any×8 | leaders×8 | — (okno bez zdarzenia: „at any time” = Boosts / „Available now” / akcje dostępne zawsze (``core/boosts``, ``timing_view``)) |
 
-Zdarzeń zdefiniowanych: **71**, emitowanych przez silnik: **66**. Potrzebne komponentom, a jeszcze nie emitowane: **0**.
+Zdarzeń zdefiniowanych: **72**, emitowanych przez silnik: **67**. Potrzebne komponentom, a jeszcze nie emitowane: **0**.
 
 Nieemitowane, ale potrzebne: —
 

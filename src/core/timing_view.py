@@ -33,6 +33,7 @@ _CLAUSE: dict[GameEvent, str] = {
     _E.AGENDA_VOTES_CAST: "votes are cast",
     _E.UNIT_SUSTAIN_DAMAGE: "a unit uses Sustain Damage",
     _E.UNIT_DESTROYED: "a unit is destroyed",
+    _E.UNITS_WOULD_BE_DESTROYED: "ground forces would be destroyed",
     _E.UNITS_COMMITTED: "ground forces are committed",
     _E.TRANSACTION: "a transaction is resolved",
     _E.TECHNOLOGY_RESEARCH: "a technology is researched",
@@ -60,6 +61,7 @@ _NOUN: dict[GameEvent, str] = {
     _E.COMBAT: "combat",
     _E.COMBAT_ROUND: "a combat round",
     _E.COMBAT_STEP: "a combat step",
+    _E.UNITS_WOULD_BE_DESTROYED: "the destruction of ground forces",
     _E.INVASION: "an invasion",
     _E.TURN: "a turn",
     _E.PHASE: "a phase",
@@ -110,12 +112,16 @@ def _noun(event: GameEvent, ctx: dict[str, Any]) -> str:
         return f"{ctx['kind']} combat"
     if event is GameEvent.COMBAT_STEP and ctx.get("step"):
         return _STEP_NAMES.get(str(ctx["step"]), f"the {ctx['step']} step")
+    if event is GameEvent.UNITS_WOULD_BE_DESTROYED and ctx.get("kind") == "ship":
+        return "the destruction of ships"
     return _NOUN.get(event, event.value)
 
 
 def _clause(event: GameEvent, ctx: dict[str, Any], moment: Moment) -> str:
     if event is GameEvent.TRANSACTION and moment is Moment.WHEN:
         return "a transaction is being negotiated"
+    if event is GameEvent.UNITS_WOULD_BE_DESTROYED and ctx.get("kind") == "ship":
+        return "ships would be destroyed"
     if event is GameEvent.COMBAT_ROLL and str(ctx.get("kind")) in _ROLL_KINDS:
         return _ROLL_KINDS[str(ctx["kind"])]
     if event is GameEvent.COMBAT_WON and ctx.get("kind") in ("space", "ground"):

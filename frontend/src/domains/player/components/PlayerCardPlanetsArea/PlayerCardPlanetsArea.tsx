@@ -1,9 +1,12 @@
 import { Group, Box } from "@/ds";
+import type { PseudoPlanet } from "@/entities/data/types";
 import { PlanetCard } from "../PlanetCard";
 import { filterPlanetsByOcean } from "@/entities/game/planets";
 
 type Props = {
   planets: string[];
+  /** Relics spent as planet cards (The Triad); rendered after the real planets. */
+  pseudoPlanets?: PseudoPlanet[];
   exhaustedPlanetAbilities?: string[];
   exhaustedPlanets?: string[];
   wrap?: "wrap" | "nowrap";
@@ -13,6 +16,7 @@ type Props = {
 
 export function PlayerCardPlanetsArea({
   planets,
+  pseudoPlanets = [],
   exhaustedPlanetAbilities = [],
   exhaustedPlanets = [],
   wrap = "wrap",
@@ -29,6 +33,19 @@ export function PlayerCardPlanetsArea({
             planetId={planetId}
             legendaryAbilityExhausted={exhaustedPlanetAbilities.includes(planetId)}
             isExhausted={exhaustedPlanets.includes(planetId)}
+            playerId={playerId}
+          />
+        ))}
+        {pseudoPlanets.map((pseudo) => (
+          <PlanetCard
+            key={pseudo.id}
+            planetId={pseudo.id}
+            isExhausted={pseudo.exhausted}
+            values={
+              pseudo.spendable
+                ? { resources: pseudo.resources, influence: pseudo.influence }
+                : { influence: pseudo.influence }
+            }
             playerId={playerId}
           />
         ))}

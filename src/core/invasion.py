@@ -174,7 +174,7 @@ def begin_invasion(
     skip_bombard = rules_hooks.permits(
         rules_hooks.POINT_INVASION_SKIP_BOMBARDMENT, new_state, attacker
     )
-    if skip_bombard or not bombard_groups(new_state, registry):
+    if skip_bombard or not bombard_groups(new_state, registry, grid):
         if not landable:
             new_state.invasion = None
             return new_state

@@ -606,10 +606,10 @@ export const relics: Relic[] = [
   {
     alias: "sigma_forgotten",
     name: "The Forgotten",
-    text: "ACTION: Exhaust this card to produce up to 2 units in any system that that contains 1 of your space docks. Reduce the combined cost of the produced units by 8. Then, give this card to another player.",
+    text: "ACTION: Exhaust this card to produce up to 2 units in any system that contains 1 of your space docks. Reduce the combined cost of the produced units by 4. Then, give this card to the player other than you with the fewest victory points (ties are broken by initiative order).",
     source: "sigma",
     flavourText:
-      "*With the ability to access alternate realities, The Forgotten seemd to have a prefernce for thos in which it remained undiscovered, at least for a few extra years.*",
+      "*With the ability to access alternate realities, The Forgotten seemed to have a preference for those in which it remained undiscovered, at least for a few extra years.*",
     imageURL: "/hover_images/relics/misc_homebrew/the_forgotten.png",
   },
   {

@@ -16,6 +16,8 @@ import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useD
 import { useGameData } from "@/state/useGameContext";
 import styles from "./PlanetCard.module.css";
 import { PlanetCardCore, usePlanetCardModel } from "@/shared/ui/PlanetCard";
+import { relicPlanetId, type PseudoPlanetValues } from "@/shared/ui/PlanetCard";
+import { RelicCard } from "../Relic/RelicCard";
 import { useAppStore } from "@/state/appStore";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { isMobileDevice } from "@/utils/isTouchDevice";
@@ -33,6 +35,8 @@ type Props = {
   onPick?: () => void;
   /** Zaznaczenie w trybie wyboru (złota ramka). */
   picked?: boolean;
+  /** Live values of a relic pseudo-planet (The Triad); real planets ignore them. */
+  values?: PseudoPlanetValues;
   /**
    * Właściciel karty (``discordId``) - przyjmowany dla zgodności wywołań. The right-click menu
    * ("Exhaust / Ready" + the space station's commodity conversion) acts for the desk player.
@@ -77,9 +81,11 @@ export function PlanetCard({
   isExhausted: isExhaustedProp,
   onPick,
   picked = false,
+  values,
 }: Props) {
   const { opened, setOpened, toggle } = useDisclosure(false);
-  const model = usePlanetCardModel(planetId, { isExhausted: isExhaustedProp });
+  const model = usePlanetCardModel(planetId, { isExhausted: isExhaustedProp, values });
+  const pseudoRelic = relicPlanetId(planetId);
   const setHoveredPlanetId = useAppStore((state) => state.setHoveredPlanetId);
   const setScrollToPlanetId = useAppStore((state) => state.setScrollToPlanetId);
   const gameData = useGameData();
@@ -112,7 +118,7 @@ export function PlanetCard({
     onPick
       ? []
       : [
-          ...(isHost && desk?.discordId
+          ...(isHost && desk?.discordId && !model.isPseudoPlanet
             ? [
                 {
                   label: model.isExhausted ? "Ready (refresh)" : "Exhaust",
@@ -121,7 +127,7 @@ export function PlanetCard({
                 },
               ]
             : []),
-          ...(station.show && desk?.faction
+          ...(station.show && desk?.faction && !model.isPseudoPlanet
             ? [
                 {
                   label: "Exhaust station: convert commodities to trade goods",
@@ -184,7 +190,11 @@ export function PlanetCard({
           </Stack>
         </SmoothPopover.Target>
         <SmoothPopover.Dropdown className={styles.popoverDropdown}>
-          <PlanetDetailsCard planetId={planetId} planetTile={model.tile} />
+          {pseudoRelic ? (
+            <RelicCard relicId={pseudoRelic} />
+          ) : (
+            <PlanetDetailsCard planetId={planetId} planetTile={model.tile} />
+          )}
         </SmoothPopover.Dropdown>
       </SmoothPopover>
       {menuItems.length > 0 && (

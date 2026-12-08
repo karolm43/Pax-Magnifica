@@ -831,9 +831,9 @@ def test_wormhole_research_ground_forces_removed_fighters_destroyed(
     real = unit_ops.remove_units
 
     def spy(state: GameState, system: SystemState, zone: str, pid: str, base: str, n: int,
-            cause: UnitCause = UnitCause.REMOVED) -> int:
+            cause: UnitCause = UnitCause.REMOVED, **kw: Any) -> int:
         causes[base] = cause
-        return real(state, system, zone, pid, base, n, cause)
+        return real(state, system, zone, pid, base, n, cause, **kw)
 
     monkeypatch.setattr(unit_ops, "remove_units", spy)
     _wr_settle(_resolve(registry, _wr_state(registry), "for"), registry)

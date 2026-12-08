@@ -5,6 +5,10 @@ Wydzielone z ``web_data.py``.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
+from src.core import relic_planets
 from src.core.combat import resolve_unit_variant
 from src.core.game_state import GameState
 from src.core.planet_stats import planet_stats
@@ -119,9 +123,18 @@ def _unit_counts(deployed: dict[str, int]) -> dict[str, dict[str, int]]:
 
 
 class _Economy:
-    """Rozbicie ekonomii planet gracza (reguła AsyncTI4, RULES.md 7)."""
+    """Rozbicie ekonomii planet gracza (reguła AsyncTI4, RULES.md 7).
 
-    __slots__ = ("resources", "influence", "opt_res", "opt_inf", "flex")
+    Dwie warstwy: bieżące (``resources``/``influence``/optimal/flex) i łączne
+    (``tot*``). Planety kontrolowane trafiają do obu (jak dotąd); pseudo-planeta
+    reliktu WYCZERPANA tylko do ``tot*`` - tak jak wyczerpana planeta w modelu
+    "gotowe vs łączne".
+    """
+
+    __slots__ = (
+        "resources", "influence", "opt_res", "opt_inf", "flex",
+        "tot_resources", "tot_influence", "tot_opt_res", "tot_opt_inf", "tot_flex",
+    )
 
     def __init__(self) -> None:
         self.resources = 0
@@ -129,30 +142,112 @@ class _Economy:
         self.opt_res = 0
         self.opt_inf = 0
         self.flex = 0
+        self.tot_resources = 0
+        self.tot_influence = 0
+        self.tot_opt_res = 0
+        self.tot_opt_inf = 0
+        self.tot_flex = 0
+
+    def add(self, resources: int, influence: int) -> None:
+        """Dolicza kartę planety (też GOTOWĄ pseudo-planetę) do sum bieżących i łącznych."""
+        self.add_ready(resources, influence)
+        self.add_total(resources, influence)
+
+    def add_ready(self, resources: int, influence: int) -> None:
+        """Dolicza KARTĘ GOTOWĄ: bieżące sumy + optimal/flex."""
+        self.resources += resources
+        self.influence += influence
+        self.opt_res += _optimal(resources, influence)
+        self.opt_inf += _optimal(influence, resources)
+        self.flex += _flex(resources, influence)
+
+    def add_total(self, resources: int, influence: int) -> None:
+        """Dolicza do sum ŁĄCZNYCH (także wyczerpane pseudo-planety): ``tot*``."""
+        self.tot_resources += resources
+        self.tot_influence += influence
+        self.tot_opt_res += _optimal(resources, influence)
+        self.tot_opt_inf += _optimal(influence, resources)
+        self.tot_flex += _flex(resources, influence)
+
+
+def _optimal(value: int, other: int) -> int:
+    """``getOptimal*``: wartość, gdy jest większa od drugiej; inaczej 0."""
+    return value if value > other else 0
+
+
+def _flex(resources: int, influence: int) -> int:
+    """``flex``: wartość, gdy zasoby i wpływ równe; inaczej 0."""
+    return resources if resources == influence else 0
+
+
+def _pseudo_planets(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    """Pseudo-planety reliktów gracza dla panelu: ``{id, relic, name, resources, influence,
+    exhausted, spendable}``.
+
+    Osobna lista od ``planets``: planeta dla płatności/głosowania (The Triad), ale NIE dla
+    innych efektów (bez kontroli, celów, jednostek) - patrz ``relic_planets`` i R59.
+    Głosujące-only relikty (Syncretone, ``spendable=False``) dostają 0 zasobów; ich wartość
+    to tylko wpływ/liczba głosów.
+    """
+    from src.core.hooks.card_labels import relic_name  # lokalnie: hooki ładują się leniwie
+
+    player = state.players.get(player_id)
+    if player is None:
+        return []
+    exhausted = set(player.exhausted_relics)
+    rows: list[dict[str, Any]] = []
+    for pseudo, value in sorted(relic_planets.values(state, registry, player_id).items()):
+        relic = relic_planets.relic_of(pseudo)
+        can_spend = relic_planets.spendable(registry, relic)
+        rows.append(
+            {
+                "id": pseudo,
+                "relic": relic,
+                "name": relic_name(registry, relic),
+                "resources": value if can_spend else 0,
+                "influence": value,
+                "exhausted": relic in exhausted,
+                "spendable": can_spend,
+            }
+        )
+    return rows
 
 
 def _planet_economy(
-    controlled_planets: list[str], registry: StaticDataRegistry, state: GameState
+    controlled_planets: list[str],
+    registry: StaticDataRegistry,
+    state: GameState,
+    player_id: str,
+    pseudo_ready: Mapping[str, tuple[int, int]] | None = None,
+    pseudo_total: Mapping[str, tuple[int, int]] | None = None,
 ) -> _Economy:
-    """Liczy ekonomię kontrolowanych planet: sumy + optimal/flex.
+    """Liczy ekonomię planet gracza: bieżące (gotowe) + łączne + optimal/flex.
 
-    Reguła per planeta (źródło: AsyncTI4 ``Planet.getOptimal*``, RULES.md 7):
+    Gotowość: planeta w ``exhausted_planets`` gracza wchodzi tylko do ``tot*``;
+    pozostałe do bieżących i łącznych - to samo, co etykieta UI "available / total".
+    ``pseudo_ready``/``pseudo_total`` to ``relic:<id>`` -> (resources, influence): gotowe
+    pseudo-planety reliktów wchodzą do obu warstw, wyczerpane tylko do ``tot*``.
+
+    Reguła per karta (źródło: AsyncTI4 ``Planet.getOptimal*``, RULES.md 7):
     - optimalResources = resources, gdy resources > influence, inaczej 0;
     - optimalInfluence = influence, gdy influence > resources, inaczej 0;
     - flex = wartość, gdy resources == influence, inaczej 0.
     """
     econ = _Economy()
+    player = state.players.get(player_id)
+    exhausted = set(player.exhausted_planets) if player is not None else set()
     for planet_id in controlled_planets:
         stats = planet_stats(state, registry, planet_id)
         if stats is None:
             continue
-        res, inf = stats.resources, stats.influence
-        econ.resources += res
-        econ.influence += inf
-        if res > inf:
-            econ.opt_res += res
-        elif inf > res:
-            econ.opt_inf += inf
+        if planet_id in exhausted:
+            econ.add_total(stats.resources, stats.influence)
         else:
-            econ.flex += res
+            econ.add(stats.resources, stats.influence)
+    for resources, influence in (pseudo_total or {}).values():
+        econ.add_total(resources, influence)
+    for resources, influence in (pseudo_ready or {}).values():
+        econ.add_ready(resources, influence)  # a ready pseudo-planet is also current
     return econ

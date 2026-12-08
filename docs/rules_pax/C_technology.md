@@ -81,8 +81,8 @@ Official rulings dropped: the Magen Defense Grid Ω and ΩΩ rulings describe ot
 
 - [C] "Action cards" covers any opponent action card that would damage or destroy a war sun; in the engine today that is Direct Hit.
   src: card technologies/bsp_md; ticket T-0110
-- [C] The start-of-ground-combat hits come one per PLANETARY SHIELD unit on the planet, are untyped, and are assigned by the hit owner in the normal ASSIGN step.
-  src: card technologies/bsp_md; ticket T-0110
+- [U] The start-of-ground-combat hits come one per PLANETARY SHIELD unit on the planet, and the technology's owner picks which opposing ground force takes each hit (type and damage state); only that chosen unit may cancel the hit with SUSTAIN DAMAGE.
+  src: card technologies/bsp_md; tirules C_technology.md#Magen Defense Grid ΩΩ; ticket T-0110; user 2026-12-08
 - [C] The +1 applies only against units in the firing unit's own system. A unit firing into another system, such as a PDS firing at an adjacent system, gets no bonus.
   src: card technologies/bsp_md; tirules C_technology.md#Magen Defense Grid ΩΩ
 - [A] The card's owner picks any opposing ground force, a damaged one included, and only that chosen ground force may cancel the hit with SUSTAIN DAMAGE, and only if it is undamaged.
@@ -252,8 +252,10 @@ Official rulings dropped: the X-89 Bacterial Weapon ΩΩ rulings describe the of
   src: card technologies/bsp_x89c4; ticket T-0111
 - [C] The first clause needs the player to be the active player, the planet to be in the active system and a tactical action to be running. A destruction caused by a third party during that action also counts.
   src: card technologies/bsp_x89c4; ticket T-0111
-- [C] The owner of those ground forces chooses which half, rounded up, survives. The engine offers the second clause only at the start of an Assign Hits step for a ground combat: exhausting it cancels ceil(destroyed / 2) of the hits (after every SUSTAIN DAMAGE the owner could use) before the owner assigns the rest, so the owner picks the survivors. Bombardment, Space Cannon, AFB, the other Assign Hits windows and action-card destruction do not offer it.
-  src: card technologies/bsp_x89c4; ticket T-0111; ticket T-0205
+- [U] The second clause applies to every destruction of the owner's ground forces on a planet, not only ground combat: any site that destroys them asks one central point first (`core/destruction`). The owner chooses which half, rounded up, survives. At a site whose hits are still waiting for the owner's assignment (ground combat's Assign Hits step, BOMBARDMENT, SPACE CANNON DEFENSE) the card shrinks those hits by ceil(destroyed / 2) - `destroyed` counts the losses after every SUSTAIN DAMAGE the owner could use - and the owner assigns the rest, so the owner picks the survivors. At a planned removal (the action cards Plague, Unstable Planet and Cripple Defenses, the faction abilities Seethe, Devour, Alarum, Armageddon Relay, Deorbit Barrage and the Bastion hero, the L1Z1X Assimilate excess, Neural Parasite, PAX Direct Hit) the units stay on the board while the offer waits and the owner picks the survivors through the offer's form; the effect's own tail fires while the offer waits - `cards.action_played/AFTER` for an action card, `component.action/AFTER` for a component action - that is the intended "would be destroyed" timing. Stellar Converter never asks: that one effect removes the planet, so no survivor could stay (`destruction.destroy(..., planet_removed=True)`, site metadata). Agenda destructions ask too (T-0239): both Compensated Disarmaments, both Swords to Plowshares, both Colonial Redistributions, the Ixthian Artifact disaster and its neighbour losses, and the Absol Anti-Intellectual Revolution pause per owner and then finish their tail from the post-choice board - control, the trade goods paid per unit destroyed, and the units the controller of the planet moves. The faction sites finish their own tail from the board too (T-0240): the `units` of Seethe's effect, Devour's trade goods and technology (which never read the board, so that removal is a pure deferral), Alarum's transfer of the survivors, Armageddon Relay's note, Deorbit Barrage's next owner, Apollo's note and roll summary, and Neural Parasite's note. Under PAX the Seethe plot captures and returns units instead of destroying them (`hooks/firmament_pax.py`), so that official site is routed for completeness - no PAX game reaches it with a destruction. PAX Direct Hit names ONE unit, so the plan carries its exact state: declining destroys that unit and a survivor keeps it. A queued destruction only joins a pause of the same effect (`destruction.destroy(..., effect=)`, T-0239 review): another key raises like an unrelated pause.
+  src: card technologies/bsp_x89c4; ticket T-0111; ticket T-0205; ticket T-0226; ticket T-0240; user 2026-12-08
+- [C] "Ground forces" includes a structure that is also a ground force (Hel-Titan PDS: tirules `C_agendas.md`, Compensated Disarmament). It asks the point itself, is a clause-1 target, and is never an "exposed structure" under R_pds/4 - it holds the planet like infantry does. One classification (`ship_roles.ground_types`) serves the point, clause 1 and every site.
+  src: card technologies/bsp_x89c4; tirules C_agendas.md#Compensated Disarmament; user 2026-12-08; ticket T-0240
 
 ## Hyper Metabolism
 
@@ -356,8 +358,8 @@ The F_muaat heading "Prototype War Sun (Unit)" is empty, so there is nothing to 
   src: card technologies/bsp_pws2; tirules R_unit_upgrades.md#Notes
 - [C] Other players' units in its system lose PLANETARY SHIELD. The engine applies this through the invasion hook, so it covers more than the ordinary attacking war sun ignore.
   src: card technologies/bsp_pws2; ticket T-0113
-- [C] During an action the owner may assign a hit to this unit. One system other than Mecatol Rex that contains their flagship is treated as a supernova for that action. A component action lasts to the end of the turn.
-  src: card technologies/bsp_pws2; ticket T-0113
+- [U] During an action the owner may assign a hit to this unit. One system other than Mecatol Rex that contains their flagship is treated as a supernova for that whole action, in practice to the end of the turn; a combat does not end it.
+  src: card technologies/bsp_pws2; ticket T-0113; user 2026-12-08
 - [C] The system is a supernova in every respect for that action: ships cannot move into or through it, and it counts as an anomaly.
   src: card technologies/bsp_pws2; ticket T-0113
 
@@ -474,8 +476,8 @@ Official rulings dropped: the tirules ruling (Space Cannon against Letnev ships)
 
 - [A] The additional hit is added to the Roll Dice step just before, is produced before hits may be canceled, is still produced when the N'orr produces zero hits, and is mandatory when the opponent produced a hit.
   src: card technologies/bsp_vpw; tirules F_norr.md#Valkyrie Particle Weave (Technology)
-- [C] Clause 1 reuses the G'hom Sek'kus source set: planets in the active system and adjacent systems without the owner's command token, with the rift roll. Destinations are planets in the active system, and the card is not exhausted.
-  src: card technologies/bsp_vpw; ticket T-0114
+- [U] Clause 1 repeats the G'hom Sek'kus commander text, so it keeps that commander's official rules: the gravity-rift roll when a ground force leaves a rift, destinations on planets in the active system, and no exhaust of the technology. It is not a copy error.
+  src: card technologies/bsp_vpw; card leaders/sardakkcommander; user 2026-12-08
 
 ## Magmus Reactor
 
@@ -554,7 +556,7 @@ None.
 
 Not rulings: clauses whose text is clear but that have no engine route yet (fix tickets to follow).
 
-- X-89 Bacterial Weapon: clause 2 ("half of those ground forces, rounded up, are not destroyed") is offered only in a ground combat's Assign Hits step (`src/core/hooks/technologies_pax.py:x89_pax_prevent`). Bombardment, Space Cannon, AFB, the other Assign Hits windows and action-card destruction have no destruction-prevention step and do not offer it.
+- X-89 Bacterial Weapon: a ground force destroyed *as it arrives* by a "units are destroyed in this system" effect (Sundered / Ahk Creuxx, `units.destroyed_in`) is not offered the point. That destruction is state-based and lives in `unit_ops.destroy_intruders`, called from the central `place_units`/`transfer_units` and from `sweep_intruders` after every step (T-0240 review, finding 5): a pause there would have to be honoured by every production, deploy and move path, and a repeated sweep could queue the same loss twice. Every other site routes. Follow-up ticket needed.
 - Lazax Gate Folding: the ACTION opens its component invasion through
   `invasion.start_component_invasion(..., space_cannon_defense=False)` (`src/core/hooks/factions/winnu.py`),
   so the Space Cannon Defense step is skipped although the card has no "players cannot use SPACE

@@ -2,7 +2,7 @@
   "_doc": [
     "PAX 1.0 content set (Absol + Black Spectrum), chosen card by card in docs/plans/pax-karty.md.",
     "Engine: src/core/variants.py. The official game is the same catalog without this overlay.",
-    "'cards': own entry id -> source (absol | black_spectrum) selected for PAX.",
+    "'cards': own entry id -> source (absol | black_spectrum | sigma) selected for PAX.",
     "'replaces': entry id -> official component id for entries whose data has no homebrewReplacesID.",
     "  Absol agendas with an official namesake map here (errata in place); the 7 new ones stay own ids.",
     "'decks': explicit full deck compositions; 'relic' has ONE Shard of the Throne, extra copies",
@@ -19,8 +19,9 @@
   },
   "repeat_relic": "shard",
   "badges": {
-    "absol": "ABS",
-    "black_spectrum": "BSP"
+    "absol": "PAX",
+    "black_spectrum": "PAX",
+    "sigma": "PAX"
   },
   "cards": {
     "action_cards": {
@@ -214,7 +215,11 @@
       "absol_thalnos": "absol",
       "absol_tyrantslament": "absol",
       "bsp_heartofixth": "black_spectrum",
-      "bsp_lightrailordnance": "black_spectrum"
+      "bsp_lightrailordnance": "black_spectrum",
+      "bsp_metalivoidarmaments": "black_spectrum",
+      "bsp_metalivoidshielding": "black_spectrum",
+      "bsp_thesilverflame": "black_spectrum",
+      "sigma_forgotten": "sigma"
     },
     "secret_objectives": {
       "bsp_ans": "black_spectrum",
@@ -393,6 +398,10 @@
   "inherit_official": {
     "agendas": [
       "absol_covert"
+    ],
+    "relics": [
+      "bsp_metalivoidarmaments",
+      "bsp_metalivoidshielding"
     ]
   },
   "decks": {
@@ -485,7 +494,8 @@
       "absol_luxarchtreatise",
       "absol_plenaryorbital",
       "absol_syncretone",
-      "absol_tyrantslament"
+      "absol_tyrantslament",
+      "sigma_forgotten"
     ]
   }
 }

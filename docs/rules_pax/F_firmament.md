@@ -258,8 +258,8 @@ Official rulings dropped: the heading is empty, so there is nothing to carry; th
   src: card breakthroughs/bsp_obsidianbt; tirules F_firmament.md#x The Reaping (Breakthrough)
 - [A] The trade goods from The Reaping are gained as two separate gains, so the Mentak player may use Pillage for each.
   src: card breakthroughs/bsp_obsidianbt; tirules F_firmament.md#x The Reaping (Breakthrough)
-- [C] The win counts every control token of that player on a plot card, revealed or facedown.
-  src: card breakthroughs/bsp_obsidianbt; rules R62.md §62.30
+- [U] The win counts every control token of that player on a plot card, revealed or facedown.
+  src: card breakthroughs/bsp_obsidianbt; rules R62.md §62.30; user 2026-12-08
 
 ## Open questions
 

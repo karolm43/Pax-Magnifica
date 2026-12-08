@@ -12,6 +12,8 @@ Reguły tożsamości/kontroli planet (opcja A, jedno źródło prawdy) opisano w
 
 from __future__ import annotations
 
+from collections import Counter
+
 from src.core import floating_structures
 from src.core.components import ComponentCategory, ExplorationDef
 from src.core.game_state import GameState, PlayerState, SystemState
@@ -400,11 +402,32 @@ def _set_player_relics(state: GameState, player_id: str, relics: list[str]) -> N
 
     Dodany relikt znika z talii/stosu odrzuconych i od innych graczy (karta jest unikalna).
     Zdjęty relikt wraca na spód talii (o ile jest już zasiana), żeby dało się go znów dobrać.
-    Stan wyczerpania zostaje tylko dla reliktów, które gracz nadal ma.
+    Stan wyczerpania zostaje tylko dla reliktów, które gracz nadal ma. Copy numbers of a
+    repeated relic are resynced with the ONE numbering rule (``relics.number_copy_places``):
+    a held copy keeps its number, a new one takes the lowest free number.
     """
+    from src.core import relics as relics_rules  # local: no hook import at module load
+
     player = state.players[player_id]
     wanted = list(dict.fromkeys(relics))  # bez duplikatów, kolejność zachowana
     decks = state.decks
+    # How many copies of a card the game has, counted BEFORE the edit moves them: a copy
+    # taken out of the deck or off another player must not shrink the numbering.
+    totals: Counter[str] = Counter(
+        relic for holder in state.players.values() for relic in holder.relics
+    )
+    totals.update(decks.relic_deck)
+    totals.update(decks.relic_discard)
+    totals.update(decks.purged)
+    for holder in state.players.values():
+        totals.update(holder.placed_relics)
+    # A relic the game already numbers keeps its copies even if this edit is the only one
+    # holding it for a moment (the deck queue or a numbered hand marks it as repeated).
+    for relic_id in decks.relic_copy_queue:
+        totals[relic_id] = max(totals.get(relic_id, 0), 2)
+    for holder in state.players.values():
+        for relic_id in holder.relic_copies:
+            totals[relic_id] = max(totals.get(relic_id, 0), 2)
     for relic in player.relics:
         if relic not in wanted and decks.relic_deck_seeded:
             if relic not in decks.relic_deck and relic not in decks.relic_discard:
@@ -418,6 +441,18 @@ def _set_player_relics(state: GameState, player_id: str, relics: list[str]) -> N
                 other.exhausted_relics = [r for r in other.exhausted_relics if r != relic]
     player.relics = wanted
     player.exhausted_relics = [r for r in player.exhausted_relics if r in wanted]
+    # Resync every hand (the edited one and any player the card was taken from): held
+    # numbers stay as far as they fit, new copies take the lowest free number.
+    copies, _piles = relics_rules.number_copy_places(
+        totals,
+        {holder_id: list(holder.relics) for holder_id, holder in state.players.items()},
+        existing={
+            holder_id: holder.relic_copies
+            for holder_id, holder in state.players.items()
+        },
+    )
+    for holder_id, holder in state.players.items():
+        holder.relic_copies = copies.get(holder_id, {})
 
 
 def _fragment_deck(registry: StaticDataRegistry, card_id: str) -> str | None:

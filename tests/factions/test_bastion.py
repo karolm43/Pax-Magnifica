@@ -19,6 +19,7 @@ from src.core import (
     exploration,
     galvanize,
     leaders,
+    offers,
     planet_stats,
     production,
     rules_hooks,
@@ -43,6 +44,7 @@ from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
 from src.core.unit_ops import UnitCause
 from tests.factions.completeness import missing_components
+from tests.pax_kit import bound_registry
 from tests.rulings import ruling
 
 # 101 = Bastion home (92: Ordinian 0/0, Revelation 1/2), 102 = Wellon (19, 1/2),
@@ -659,6 +661,55 @@ def test_apollo_notatka_ma_system_ofiare_i_zniszczone_jednostki(
     assert note["position"] == ARENA
     assert note["victim"] == "p2"
     assert sum(note["lost"].values()) == before - after > 0
+
+
+def test_apollo_asks_x89_for_a_ground_force_its_dice_hit(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0240: a planet's ground force asks the point; the roll summary names the real losses.
+
+    Apollo rolls one die per rival unit, so the test looks for the first seed whose dice hit the
+    planet's infantry. X-89 keeps ceil(n / 2) of the planned infantry and the roll summary is
+    rewritten from the board (the roll itself is recorded before the answer).
+    """
+    ctx = {"player": "p1", "base_type": "cruiser", "zone": "space", "position": ARENA,
+           "galvanized": 1, "assigned": False}
+    accepted = before = after = None
+    for seed in range(1, 80):
+        state = _apollo_state()
+        state.systems[ARENA].space_units.pop("p3", None)
+        state.systems[ARENA].space_units["p2"] = {"dreadnought": 2, "infantry": 1}
+        state.systems[ARENA].planet_units = {WELLON: {"p2": {"infantry": 2, "pds": 1}}}
+        state.players["p2"].technologies = ["x89c4"]
+        state.rng_seed = seed
+        grid = grid_from_state(state, pax_registry)
+        before = len(bastion.apollo_targets(state, "p1", ARENA))
+        with bound_registry(pax_registry):
+            candidate = state.clone()
+            bastion.entity_apollo(candidate, "p1", ctx)
+            if not _offers(candidate, "p2", "X-89"):
+                continue
+            paused = candidate.pending_destruction
+            assert paused is not None and paused.planet == WELLON
+            planned = sum(loss.count for loss in paused.losses)
+            offer = _offers(candidate, "p2", "X-89")[0]
+            (form,) = offers.offer_view(candidate, pax_registry, offer)["inputs"]
+            assert (form["min"], form["max"]) == (-(-planned // 2), -(-planned // 2))
+            accepted = offers.accept(
+                candidate, grid, pax_registry, "p2", offer.id,
+                {"survivors": [o["value"] for o in form["options"]][:form["min"]]},
+            )
+            after = len(bastion.apollo_targets(accepted, "p1", ARENA))
+            break
+    assert accepted is not None, "no seed made Apollo hit the planet's infantry"
+    assert before is not None and after is not None
+    assert accepted.pending_destruction is None
+    kept = planned - form["min"]
+    assert accepted.systems[ARENA].planet_units[WELLON]["p2"]["infantry"] == 2 - kept
+    assert before - after > 0
+    assert accepted.table_roll is not None
+    assert accepted.table_roll["summary"] == f"{before - after} unit(s) destroyed"
+    assert f"{before - after} unit(s) destroyed" in accepted.ability_notes[-1]["detail"]
 
 
 def test_apollo_needs_a_galvanized_unit_with_a_combat_value(registry: StaticDataRegistry) -> None:

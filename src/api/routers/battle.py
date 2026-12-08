@@ -254,6 +254,11 @@ def _build(ctx: AppContext, state: GameState) -> BattleResponse:
                 label=str(target.get("label", "")),
                 damaged=target.get("damaged"),
                 chooser=key(str(target["chooser"])) if target.get("chooser") else "",
+                per_type=(
+                    {str(k): int(v) for k, v in target["per_type"].items()}
+                    if target.get("per_type")
+                    else None
+                ),
             )
             for pid, target in combat.hit_targets.items()
             if combat.pending_hits.get(pid, 0) > 0

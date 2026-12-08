@@ -26,25 +26,25 @@ effect is in `core` and the data supplies the amount, so no per-card hook is nee
 
 ## Summary
 
-Unique cards: **241** (copies of one card share a row; `Copies` column).
+Unique cards: **242** (copies of one card share a row; `Copies` column).
 
 | Status | Cards |
 |---|---:|
-| `partial` | 1 |
-| `coded` | 233 |
+| `partial` | 0 |
+| `coded` | 238 |
 | `inherits-official` | 0 |
 | `text-only` | 0 |
-| `official` | 7 |
+| `official` | 4 |
 
 | Change class | Cards |
 |---|---:|
 | numbers only | 12 |
-| official text + addition | 83 |
+| official text + addition | 86 |
 | partly changed | 88 |
 | mostly new | 39 |
-| no official counterpart | 11 |
+| no official counterpart | 12 |
 | identical reprint | 1 |
-| — | 7 |
+| — | 4 |
 
 ## Numbers-only cards (P1 input) (12)
 
@@ -174,7 +174,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_sdn2`, `bsp_l1z1x_dreadnought2` | Super Dreadnought II | black_spectrum | `sdn2` | official text + addition | `coded` | 1 |
 | `bsp_td` | Transit Diodes | black_spectrum | `td` | official text + addition | `coded` | 1 |
 | `bsp_vpw` | Valkyrie Particle Weave | black_spectrum | `vpw` | official text + addition | `coded` | 1 |
-| `bsp_x89c4` | X-89 Bacterial Weapon | black_spectrum | `x89c4` | mostly new | `partial` | 1 |
+| `bsp_x89c4` | X-89 Bacterial Weapon | black_spectrum | `x89c4` | mostly new | `coded` | 1 |
 | `bsp_yso` | Yin Spinner | black_spectrum | `yso` | official text + addition | `coded` | 1 |
 
 ### units (8)
@@ -257,7 +257,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_seethe` | Seethe | black_spectrum | `seethe` | partly changed | `coded` | 1 |
 | `bsp_siphon` | Siphon | black_spectrum | `siphon` | official text + addition | `coded` | 1 |
 
-## P6 - Action cards, exploration and relics (39)
+## P6 - Action cards, exploration and relics (40)
 
 ### action_cards (9)
 
@@ -281,7 +281,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_demilitarized_zone` | Demilitarized Zone | black_spectrum | `dmz` | partly changed | `coded` | 1 |
 | `bsp_freelancers1`, `bsp_freelancers2`, `bsp_freelancers3` | Freelancers | black_spectrum | `frln1` | official text + addition | `coded` | 3 |
 
-### relics (27)
+### relics (28)
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
@@ -294,8 +294,8 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_lightrailordnance` | Lightrail Ordnance | black_spectrum | `lightrailordnance` | official text + addition | `coded` | 1 |
 | `absol_luxarchtreatise` | Luxarch Treatise | absol | — | no official counterpart | `coded` | 1 |
 | `absol_mawofworlds` | Maw of Worlds | absol | `mawofworlds` | official text + addition | `coded` | 1 |
-| `metalivoidarmaments` | Metali Void Armaments | official | `metalivoidarmaments` | — | `official` | 1 |
-| `metalivoidshielding` | Metali Void Shielding | official | `metalivoidshielding` | — | `official` | 1 |
+| `bsp_metalivoidarmaments` | Metali Void Armaments | black_spectrum | `metalivoidarmaments` | official text + addition | `coded` | 1 |
+| `bsp_metalivoidshielding` | Metali Void Shielding | black_spectrum | `metalivoidshielding` | official text + addition | `coded` | 1 |
 | `absol_nanoforge` | Nanoforge | absol | `nanoforge` | official text + addition | `coded` | 1 |
 | `neuraloop` | Neuraloop | official | `neuraloop` | — | `official` | 1 |
 | `absol_plenaryorbital`, `plenaryorbital` | Plenary Orbital | absol | — | no official counterpart | `coded` | 1 |
@@ -306,9 +306,10 @@ is in this class - a unit's card text is not identical after masking.
 | `absol_codex` | The Codex | absol | `codex` | official text + addition | `coded` | 1 |
 | `absol_emphidia` | The Crown of Emphidia | absol | `emphidia` | partly changed | `coded` | 1 |
 | `absol_thalnos` | The Crown of Thalnos | absol | `thalnos` | mostly new | `coded` | 1 |
+| `sigma_forgotten` | The Forgotten | sigma | — | no official counterpart | `coded` | 1 |
 | `absol_obsidian` | The Obsidian | absol | `obsidian` | identical reprint | `coded` | 1 |
 | `absol_prophetstears` | The Prophet's Tears | absol | `prophetstears` | partly changed | `coded` | 1 |
-| `thesilverflame` | The Silver Flame | official | `thesilverflame` | — | `official` | 1 |
+| `bsp_thesilverflame` | The Silver Flame | black_spectrum | `thesilverflame` | official text + addition | `coded` | 1 |
 | `absol_syncretone` | The Syncretone | absol | — | no official counterpart | `coded` | 1 |
 | `thetriad` | The Triad | official | `thetriad` | — | `official` | 1 |
 | `absol_tyrantslament`, `tyrantslament` | Tyrant's Lament | absol | — | no official counterpart | `coded` | 1 |
@@ -319,7 +320,7 @@ is in this class - a unit's card text is not identical after masking.
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `absol_<color>_ps` | Absol's Political Secret | absol | `<color>_ps` | mostly new | `coded` | 1 |
+| `absol_<color>_ps` | Political Secret | absol | `<color>_ps` | mostly new | `coded` | 1 |
 
 ### agendas (57)
 

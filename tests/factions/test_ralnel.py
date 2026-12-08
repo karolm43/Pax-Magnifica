@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from src.core import (
+    active_effects,
     board_graph,
     capacity,
     card_draw,
@@ -18,6 +19,7 @@ from src.core import (
     floating_structures,
     leaders,
     movement,
+    offers,
     production,
     retreat,
     rules_hooks,
@@ -42,6 +44,7 @@ from src.core.rules_hooks import (
 )
 from src.core.state_grid import grid_from_state
 from tests.factions.completeness import missing_components
+from tests.pax_kit import bound_registry
 from tests.rulings import ruling
 
 # Mecatol 18, Lodor 26, Vefut II 20, Tar'mann 22, Ral Nel home 93 (Mez / Rep), Jord 01 (p2 home).
@@ -532,6 +535,94 @@ def test_alarum_moved_in_cannot_use_its_ability_this_round(registry: StaticDataR
     # ... but the one that just arrived may not.
     assert not _offers(done, "p1", "Alarum")
     assert done.systems[HOME].planet_units["mez"]["p1"] == {"mech": 3, "infantry": 1}
+
+
+def test_alarum_asks_x89_for_the_gravity_rift_losses(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0240: a rift loss asks the point; the force X-89 keeps still arrives (transfer follows).
+
+    The roll is seeded, so the test looks for the first seed that removes at least one of the two
+    infantry from the rift. Whatever the answer, the survivors are moved: the effect's own tail
+    (the uses record, the note, the next offer) runs once, after the answer.
+    """
+    grid_state = None
+    for seed in range(1, 80):
+        state = _state()
+        state.systems[TARMANN].system_id = "41"  # a gravity rift
+        _ground(state, HOME, "mez", "p1", mech=1)
+        _ground(state, TARMANN, "tarmann", "p1", infantry=2)
+        state.players["p1"].technologies = ["x89c4"]
+        state.rng_seed = seed
+        grid = grid_from_state(state, pax_registry)
+        with bound_registry(pax_registry):
+            work = _round_end(state)
+            done = _accept(work, "p1", "Alarum", {"forces": [
+                f"{TARMANN}|tarmann|infantry|0", f"{TARMANN}|tarmann|infantry|1",
+            ]})
+            if not _offers(done, "p1", "X-89"):
+                continue
+            paused = done.pending_destruction
+            assert paused is not None and paused.planet == "tarmann"
+            gone = paused.losses[0].count
+            offer = _offers(done, "p1", "X-89")[0]
+            (form,) = _inputs(done, offer)
+            assert form["min"] == form["max"] == -(-gone // 2)
+            accepted = offers.accept(
+                done, grid, pax_registry, "p1", offer.id,
+                {"survivors": [o["value"] for o in form["options"]][:form["min"]]},
+            )
+            grid_state = accepted
+            break
+    assert grid_state is not None, "no seed produced a gravity rift loss"
+    destroyed = gone - form["min"]  # the owner keeps every survivor the form granted
+    left = grid_state.systems[TARMANN].planet_units["tarmann"].get("p1", {})
+    assert left.get("infantry", 0) == destroyed
+    assert grid_state.systems[HOME].planet_units["mez"]["p1"]["infantry"] == 2 - destroyed
+    assert grid_state.systems[HOME].planet_units["mez"]["p1"]["mech"] == 1
+    uses = active_effects.effects_for(grid_state, "p1", ralnel.ALARUM_USES)
+    assert len(uses) == 1, "the uses record is written once, after the answer"
+    assert uses[0].data["used"] == 1 and uses[0].data["arrived"] == 0
+    assert not _offers(grid_state, "p1", "Alarum")  # the one mech has used its ability
+
+
+def test_alarum_offers_itself_again_after_an_x89_answer(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0240: the uses record (and the next Alarum) wait for the answer - the context survives.
+
+    Two mechs on the planet: after the first Alarum and the X-89 answer the second mech may still
+    use its ability, so the offer comes back (``triggers.repeat_offer`` with the stored context).
+    """
+    from src.core import offers
+
+    grid_state = None
+    for seed in range(1, 80):
+        state = _state()
+        state.systems[TARMANN].system_id = "41"  # a gravity rift
+        _ground(state, HOME, "mez", "p1", mech=2)
+        _ground(state, TARMANN, "tarmann", "p1", infantry=2, mech=1)
+        state.players["p1"].technologies = ["x89c4"]
+        state.rng_seed = seed
+        grid = grid_from_state(state, pax_registry)
+        with bound_registry(pax_registry):
+            work = _round_end(state)
+            done = _accept(work, "p1", "Alarum", {"forces": [
+                f"{TARMANN}|tarmann|infantry|0", f"{TARMANN}|tarmann|infantry|1",
+            ]})
+            if not _offers(done, "p1", "X-89"):
+                continue
+            offer = _offers(done, "p1", "X-89")[0]
+            (form,) = _inputs(done, offer)
+            grid_state = offers.accept(
+                done, grid, pax_registry, "p1", offer.id,
+                {"survivors": [o["value"] for o in form["options"]][:form["min"]]},
+            )
+            break
+    assert grid_state is not None, "no seed produced a gravity rift loss"
+    again = _offers(grid_state, "p1", "Alarum")
+    assert again, "the second mech may still use Alarum after the answer"
+    assert again[0].ctx.get("position") == HOME and again[0].ctx.get("planet") == "mez"
 
 
 # ======================================================================= Kan Kip Rel (agent)

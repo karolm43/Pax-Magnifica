@@ -8,6 +8,7 @@ import type {
 } from "@/entities/data/types";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { getPlanetData } from "@/entities/lookup/planets";
+import { relicPlanetName } from "@/shared/ui/PlanetCard";
 import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { PaymentPicker, paymentTotal } from "@/domains/strategy/PromptParts";
 import { useMapTargets } from "@/domains/strategy/mapPick";
@@ -35,7 +36,7 @@ const POOL_LABELS: Record<string, string> = {
 };
 
 const fragmentName = (id: string) => FRAGMENT_NAMES[id.charAt(0)] ?? id;
-const planetName = (id: string) => getPlanetData(id)?.name ?? id;
+const planetName = (id: string) => getPlanetData(id)?.name ?? relicPlanetName(id) ?? id;
 
 function toggled(list: string[], id: string): string[] {
   return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];

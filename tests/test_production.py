@@ -88,6 +88,44 @@ def test_budget_excludes_exhausted_planet(registry: StaticDataRegistry) -> None:
     assert production.available_budget(state, registry, "p1") == 3
 
 
+def test_budget_counts_the_triad_pseudo_planet(registry: StaticDataRegistry) -> None:
+    """The Triad (relic spent like a planet card) is part of the production budget."""
+    state = _state_with_dock_on_jord()
+    player = state.players["p1"]
+    player.relics = ["thetriad"]
+    player.relic_fragments = ["crf1", "hrf1"]  # two fragment types → 3 + 2 = 5
+    # Jord 4 + The Triad 5 = 9.
+    assert production.available_budget(state, registry, "p1") == 9
+
+
+def test_budget_excludes_exhausted_triad(registry: StaticDataRegistry) -> None:
+    state = _state_with_dock_on_jord()
+    player = state.players["p1"]
+    player.relics = ["thetriad"]
+    player.exhausted_relics = ["thetriad"]
+    assert production.available_budget(state, registry, "p1") == 4
+
+
+def test_validate_accepts_a_build_paid_with_the_triad(
+    registry: StaticDataRegistry,
+) -> None:
+    """3 cruisers cost 6 > Jord's 4, but The Triad (5) makes the build legal and payable."""
+    grid = _grid()
+    state = _state_with_dock_on_jord()
+    player = state.players["p1"]
+    player.relics = ["thetriad"]
+    player.relic_fragments = ["crf1", "hrf1"]
+    production.validate_production(
+        state, grid, registry, "p1", [ProductionOrder("cruiser", 3)]
+    )
+    new = production.produce(
+        state, grid, registry, "p1", [ProductionOrder("cruiser", 3)]
+    )
+    assert new.systems["000"].space_units["p1"]["cruiser"] == 3
+    assert "thetriad" in new.players["p1"].exhausted_relics
+    assert production.available_budget(new, registry, "p1") == 0
+
+
 def test_validate_ok_within_limit_and_budget(registry: StaticDataRegistry) -> None:
     grid = _grid()
     state = _state_with_dock_on_jord(trade_goods=10)
@@ -284,6 +322,41 @@ def test_production_view_and_produce_api(registry: StaticDataRegistry) -> None:
               "spend": {"planets": ["jord"]}},
     )
     assert bad.status_code == 422
+
+
+def test_production_view_shows_a_card_grant_discount(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0246: the window shows the grant's flat discount, the same total ``order_cost`` charges."""
+    state = _state_with_dock_on_jord()
+    state.production_grant = ProductionGrant(
+        player_id="p1", position="000", units=2, free=True, cost_delta=-4.0,
+        source="The Forgotten",
+    )
+    client = TestClient(
+        create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
+    )
+    view = client.get("/tactical/production/view").json()
+    assert view["grant"]["source"] == "The Forgotten"
+    assert view["costReduction"] == 4.0
+    assert {"name": "The Forgotten", "amount": 4.0} in view["costReductionSources"]
+
+
+def test_production_view_lists_the_triad_by_name(
+    registry: StaticDataRegistry,
+) -> None:
+    """The production window lists a relic pseudo-planet by name with its live value."""
+    state = _state_with_dock_on_jord(trade_goods=0)
+    state.players["p1"].relics = ["thetriad"]
+    state.players["p1"].relic_fragments = ["crf1", "hrf1"]
+    client = TestClient(
+        create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
+    )
+    view = client.get("/tactical/production/view").json()
+    triad = next(p for p in view["planets"] if p["planet"] == "relic:thetriad")
+    assert triad["name"] == "The Triad"
+    assert (triad["resources"], triad["influence"], triad["payValue"]) == (5, 5, 5)
+    assert triad["exhausted"] is False and triad["inActiveSystem"] is False
 
 
 def test_demilitarized_zone_planet_is_not_a_ground_zone(

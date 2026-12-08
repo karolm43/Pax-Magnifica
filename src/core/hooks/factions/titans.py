@@ -370,6 +370,10 @@ def _settle_planet(state: GameState, player_id: str, position: str, planet: str)
     ):
         return
     for pid in others:
+        # Only NON-ground structures reach this loop: the return above fires when any other
+        # player has a ground force on the planet, and that includes a structure-ground-force
+        # (Hel-Titan, RULES.md 62.18 - ``structure_ground_types``). So a Hel-Titan PDS is never
+        # destroyed here and X-89's point has nothing to ask (T-0240).
         for base_type, count in list(system.planet_units.get(planet, {}).get(pid, {}).items()):
             from src.core.unit_catalog import is_structure
 

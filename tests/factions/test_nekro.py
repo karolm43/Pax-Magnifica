@@ -51,6 +51,7 @@ from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
 from src.core.unit_ops import UnitCause
 from tests.factions.completeness import missing_components
+from tests.pax_kit import bound_registry
 from tests.rulings import ruling
 
 MECATOL, HOME, EMPTY, EMPTY_B, RIVAL, TARMANN, WELLON = (
@@ -706,6 +707,39 @@ def test_flayesh_pozera_planete(registry: StaticDataRegistry) -> None:
     assert tech in after.players["p1"].technologies
     assert leaders.state_of(after, registry, "p1", nekro.HERO) == "purged"
     assert not _offers(after, "p1", "Technological Singularity")  # outside a combat (1)
+
+
+def test_flayesh_asks_x89_before_the_ground_forces_leave(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0240: Devour World destroys every other player's units; an X-89 owner keeps its half.
+
+    The tail (trade goods = the planet's value, the technology) never reads the board, so the
+    destruction is a pure deferral: the offer waits and the answer only removes the rest.
+    """
+    state = _state(registry)
+    state.players["p1"].leader_states = {nekro.HERO: "unlocked"}
+    state.systems[WELLON].space_units = {"p1": {"cruiser": 1}}
+    state.systems[WELLON].planet_units = {"wellon": {"p2": {"infantry": 4, "pds": 1}}}
+    state.systems[WELLON].planet_owners = {"wellon": "p2"}
+    state.players["p2"].technologies = ["x89c4"]
+    tech = next(
+        t for t in sorted(technology.tech_pool(state, registry, "p1"))
+        if technology.tech_color(registry.technologies[t]) == "CYBERNETIC"
+    )
+    grid = grid_from_state(state, pax_registry)
+    with bound_registry(pax_registry):
+        work = state.clone()
+        nekro.devour_world(work, pax_registry, "p1",
+                           {"planet": "wellon", "technology": tech})
+        offer = _offers(work, "p2", "X-89")[0]
+        (form,) = offers.offer_view(work, pax_registry, offer)["inputs"]
+        assert form["kind"] == "multi" and (form["min"], form["max"]) == (2, 2)
+        picks = [option["value"] for option in form["options"]][:2]
+        done = offers.accept(work, grid, pax_registry, "p2", offer.id, {"survivors": picks})
+    assert done.pending_destruction is None
+    assert done.systems[WELLON].planet_units["wellon"]["p2"] == {"infantry": 2}
+    assert tech in done.players["p1"].technologies
 
 
 # ===================================================================================== Antivirus

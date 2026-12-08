@@ -62,6 +62,13 @@ def test_labels_read_like_card_windows() -> None:
     assert timing_view.label(GameEvent.COMBAT_ROLL, Moment.BEFORE, {"kind": "afb"}) == (
         "Before Anti-Fighter Barrage dice are rolled"
     )
+    # The one destruction point (X-89 PAX, T-0226a): components may open a window on it.
+    assert timing_view.label(GameEvent.UNITS_WOULD_BE_DESTROYED, Moment.WHEN, {}) == (
+        "When ground forces would be destroyed"
+    )
+    assert timing_view.label(GameEvent.UNITS_WOULD_BE_DESTROYED, Moment.START, {}) == (
+        "At the start of the destruction of ground forces"
+    )
 
 
 def test_finished_combat_shows_after_won_window(registry: StaticDataRegistry) -> None:

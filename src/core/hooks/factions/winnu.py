@@ -731,18 +731,21 @@ def _custodians_holder(state: GameState) -> str | None:
 )
 def rickar_rickani_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
     """PAX Rickar Rickani: +2 in the special systems AND +2 for the flagship against the player
-    holding the Custodians token (other than the Winnu) - one bonus only, like F_winnu 46-47."""
+    holding the Custodians token (other than the Winnu). The two clauses stack, so a flagship
+    fighting that player in a special system gets +4 (user 2026-12-08); several location
+    conditions still give one +2 (F_winnu 46-47)."""
     position = str(ctx.get("position") or "")
-    if _special_combat_system(state, player_id, position):
-        return _COMMANDER_BONUS
+    bonus = _COMMANDER_BONUS if _special_combat_system(state, player_id, position) else 0
     if ctx.get("base_type") != "flagship":
-        return 0
+        return bonus
     holder = _custodians_holder(state)
     combat = state.active_combat
     if holder is None or holder == player_id or combat is None:
-        return 0
+        return bonus
     opponent = combat.defender if combat.attacker == player_id else combat.attacker
-    return _COMMANDER_BONUS if holder == opponent else 0
+    if holder == opponent:
+        bonus += _COMMANDER_BONUS
+    return bonus
 
 
 # ------------------------------------------------- Mathis Mathinus — Imperial Seal (hero)

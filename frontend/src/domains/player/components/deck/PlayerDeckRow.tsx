@@ -344,6 +344,7 @@ export const PlayerDeckRow = memo(function PlayerDeckRow({
           soCount={player.soCount}
           promissoryNotes={promissoryNotes}
           relics={player.relics}
+          relicCopies={player.relicCopies}
           laws={player.lawsOwned}
           exhaustedRelics={player.exhaustedRelics}
           minColumns={objectiveColumns}
@@ -383,6 +384,7 @@ export const PlayerDeckRow = memo(function PlayerDeckRow({
       <Lane lane="planets" className={styles.lcPlanets}>
         <PlayerCardPlanetsArea
           planets={player.planets}
+          pseudoPlanets={player.pseudoPlanets}
           exhaustedPlanetAbilities={player.exhaustedPlanetAbilities}
           exhaustedPlanets={player.exhaustedPlanets}
           wrap="nowrap"

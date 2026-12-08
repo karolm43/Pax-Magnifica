@@ -14,6 +14,7 @@ from src.core.hooks.factions import winnu
 from src.core.registry import StaticDataRegistry
 from tests.factions.completeness import missing_components
 from tests.rulings import ruling
+from tests.test_pax_ruling_coverage import pax_ruling
 
 
 @pytest.fixture(scope="module")
@@ -174,6 +175,40 @@ def test_rickar_rickani_w_domu_i_na_mecatol(registry: StaticDataRegistry) -> Non
     assert winnu.rickar_rickani(state, "p1", {"position": "000"}) == 2
     assert winnu.rickar_rickani(state, "p1", {"position": "101"}) == 2
     assert winnu.rickar_rickani(state, "p1", {"position": "301"}) == 0
+
+
+@pax_ruling("C_leaders/rickar-rickani/2")
+def test_rickar_rickani_pax_klauzule_sie_sumuja(registry: StaticDataRegistry) -> None:
+    """User decision 2026-12-08: the flagship clause stacks with the location bonus (+4); each
+    clause alone gives +2 and several location conditions still give one +2."""
+    state = _state()
+    state.active_combat = ActiveCombat(
+        kind="space", position="000", planet=None, attacker="p1", defender="p2"
+    )
+    state.objectives.scored = {"custodians": ["p2"]}
+    flagship = {"base_type": "flagship", "position": "000"}
+    assert winnu.rickar_rickani_pax(state, "p1", flagship) == 4  # location + flagship
+    assert winnu.rickar_rickani(state, "p1", flagship) == 2  # official card: location only
+    state.objectives.scored = {"custodians": ["p1"]}  # the Winnu holder gives no flagship bonus
+    assert winnu.rickar_rickani_pax(state, "p1", flagship) == 2
+    state.objectives.scored = {"custodians": ["p2"]}
+    assert winnu.rickar_rickani_pax(state, "p1", {"base_type": "cruiser", "position": "000"}) == 2
+    state.active_combat = ActiveCombat(
+        kind="space", position="301", planet=None, attacker="p1", defender="p2"
+    )
+    assert winnu.rickar_rickani_pax(
+        state, "p1", {"base_type": "flagship", "position": "301"}
+    ) == 2  # flagship only
+    # A third player (neither the Winnu nor the opponent) holds the Custodians token: the flagship
+    # clause gives nothing, so only the location bonus can apply.
+    state.players["p3"] = PlayerState(player_id="p3", color="red", faction="hacan")
+    state.objectives.scored = {"custodians": ["p3"]}
+    assert winnu.rickar_rickani_pax(
+        state, "p1", {"base_type": "flagship", "position": "301"}
+    ) == 0  # no special system, no flagship clause
+    assert winnu.rickar_rickani_pax(
+        state, "p1", {"base_type": "flagship", "position": "000"}
+    ) == 2  # location only (Mecatol Rex)
 
 
 def test_imperator_za_support_for_the_throne(registry: StaticDataRegistry) -> None:

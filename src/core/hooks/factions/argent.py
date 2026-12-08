@@ -53,6 +53,7 @@ from src.core.rules_hooks import (
     POINT_SPACE_CANNON_GRANTED,
     POINT_SPACE_CANNON_OFFENSE_IMMUNE,
     POINT_SPACE_CANNON_REMOTE,
+    POINT_UNIT_ABILITY_REMOTE,
     SOURCE_BREAKTHROUGH,
     SOURCE_EFFECT,
     SOURCE_FACTION,
@@ -634,8 +635,10 @@ for _point in (POINT_SPACE_CANNON_EXTRA_DICE, POINT_BOMBARDMENT_EXTRA_DICE,
           covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
 def trrakan_remote_ability(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     """PAX Trrakan: your units in systems that contain your command tokens and are adjacent to
-    the active system may roll their unit abilities (read by ``space_cannon.fires_remotely``).
-    Without a map there is no remote fire (never "everything adjacent")."""
+    the active system may roll their unit abilities - the ONE predicate for SPACE CANNON
+    (``space_cannon.fires_remotely``), ANTI-FIGHTER BARRAGE (``battle.remote_afb_units``) and
+    BOMBARDMENT (``invasion_bombard.remote_bombard_units``). Without a map there is no remote
+    fire (never "everything adjacent")."""
     grid = ctx.get("grid")
     active = str(ctx.get("active") or "")
     position = str(ctx.get("position") or "")
@@ -648,6 +651,13 @@ def trrakan_remote_ability(state: GameState, player_id: str, ctx: Mapping[str, A
     ):
         return False
     return position in board_graph.neighbors_for_player(state, grid, player_id, active)
+
+
+# The same permit for every unit ability besides SPACE CANNON (ctx ``ability``).
+register(POINT_UNIT_ABILITY_REMOTE, HookSource(SOURCE_LEADER, COMMANDER), HookKind.PERMIT,
+         covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)(
+    trrakan_remote_ability
+)
 
 
 # ---------------------------------------------------------- Strike Wing Ambuscade (notka)

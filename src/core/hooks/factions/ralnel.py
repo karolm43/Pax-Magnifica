@@ -28,6 +28,7 @@ from src.core import (
     command_tokens,
     cooperative,
     damage,
+    destruction,
     direct_move,
     exhaust,
     faction_components,
@@ -72,7 +73,6 @@ from src.core.rules_hooks import (
 from src.core.state_grid import grid_from_state
 from src.core.strategy_cards.common import DMZ_ATTACHMENT, STRUCTURE_LIMIT_PER_PLANET
 from src.core.unit_catalog import is_space_unit, is_structure
-from src.core.unit_ops import UnitCause
 
 FACTION = "ralnel"
 SURVIVAL = "survivalinstinct"
@@ -98,6 +98,11 @@ _GROUND = ("infantry", "mech")
 _SURVIVAL_SHIPS = 2  # "up to 2 of your ships"
 _OJZ_SHIPS = 2  # "up to 2 of your ships"
 _ALARUM_FORCES = 2  # "up to 2 of your ground forces"
+_ALARUM_TAG = "ralnel_alarum"
+# The accepted offer's context, kept across an X-89 pause (the effect ends with it: the uses
+# record and ``triggers.repeat_offer`` read it).
+_ALARUM_CTX = ("event", "moment", "kind", "phase", "attacker", "defender", "position",
+               "planet", "round")
 _AGENT_DRAW = 2  # "draw 2 action cards"
 _HERO_TOKENS = 2  # "gain 2 command tokens"
 _MODE_PDS, _MODE_REPAIR, _MODE_SWAP = "pds", "repair", "swap"
@@ -563,6 +568,9 @@ def dispatch_inputs(
     return [oi.choice("ship", "Ship to destroy", options, always=True)]
 
 
+_DISPATCH_TAG = "ralnel:last_dispatch"
+
+
 @on_event(
     GameEvent.SHIPS_MOVED, Moment.AFTER, HookSource(SOURCE_UNIT, FLAGSHIP), optional=True,
     condition=_dispatch_ready, inputs=dispatch_inputs, covers=f"units:{FLAGSHIP}",
@@ -575,14 +583,42 @@ def last_dispatch(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     owner, _, bt = str(_params(ctx).get("ship") or "").partition("|")
     if (owner, bt) not in dispatch_targets(state, player_id, position):
         raise ValueError("Choose another player's ship without SUSTAIN DAMAGE in that system.")
-    unit_ops.remove_units(state, state.systems[position], _SPACE, owner, bt, 1,
-                          UnitCause.DESTROYED)
+    # The one destruction point (T-0242): the owner's Metali Void Shielding may keep the ship.
+    if destruction.destroy(
+        state, position, _SPACE, owner, {bt: 1}, ships=True,
+        resume={
+            "tag": _DISPATCH_TAG, "position": position, "player": player_id,
+            "owner": owner, "base_type": bt,
+        },
+    ):
+        return
+    _dispatch_tail(state, player_id, owner, bt, position)
+
+
+@destruction.register_continuation(_DISPATCH_TAG)
+def _dispatch_continuation(
+    state: GameState, _grid: HexGrid, _registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """The Last Dispatch note after the destruction answer (new state)."""
+    position = str(resume.get("position") or "")
+    owner = str(resume.get("owner") or "")
+    base_type = str(resume.get("base_type") or "")
+    player_id = str(resume.get("player") or "")
+    removed = (resume.get(destruction.REMOVED_KEY) or {}).get(base_type) or {}
+    if position in state.systems and sum(int(n or 0) for n in removed.values()) > 0:
+        _dispatch_tail(state, player_id, owner, base_type, position)
+    return state
+
+
+def _dispatch_tail(
+    state: GameState, player_id: str, owner: str, base_type: str, position: str
+) -> None:
     active_effects.add_effect(
         state, DISPATCH_EFFECT, Duration.TURN, owner=player_id,
-        data={"unit": bt, "victim": owner, "position": position, "silent": True},
+        data={"unit": base_type, "victim": owner, "position": position, "silent": True},
     )
     ability_notes.note(state, player_id, f"units:{FLAGSHIP}",
-                       f"destroys 1 {unit_name(state, _registry(), owner, bt)}")
+                       f"destroys 1 {unit_name(state, _registry(), owner, base_type)}")
 
 
 # ============================================================================== Alarum (mech)
@@ -662,26 +698,91 @@ def alarum(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     allowed = {str(o["value"]) for o in fields[0]["options"]}
     if not picked or len(picked) > _ALARUM_FORCES or not set(picked) <= allowed:
         raise ValueError("Choose up to 2 of your ground forces on planets in adjacent systems.")
+    _alarum_run(state, {
+        "player": player_id,
+        "position": position,
+        "planet": planet,
+        "picked": picked,
+        "ctx": {key: ctx.get(key) for key in _ALARUM_CTX},
+    })
+
+
+def _alarum_entries(picked: Any) -> list[tuple[tuple[str, str, str], int]]:
+    """``((source system, source planet, base type), count)`` of the picked forces, in a stable
+    order (the same order every time the continuation re-enters the effect)."""
     moves: Counter[tuple[str, str, str]] = Counter()
-    for value in picked:
-        source, src_planet, bt, _ = value.split("|")
+    for value in picked or ():
+        source, src_planet, bt, _ = str(value).split("|")
         moves[(source, src_planet, bt)] += 1
+    return sorted(moves.items())
+
+
+def _alarum_run(state: GameState, resume: Mapping[str, Any]) -> bool:
+    """Moves the picked ground forces; a gravity rift's losses ask the one destruction point first.
+
+    The rift roll happens once per move, so a paused move stores its roll (``pending``) and the
+    continuation transfers what really survived. ``next`` = the first move not resolved yet; the
+    uses record, the note and the next Alarum offer follow once every move is done (T-0240).
+    """
+    player_id = str(resume.get("player") or "")
+    position = str(resume.get("position") or "")
+    planet = str(resume.get("planet") or "")
+    ctx = {str(key): value for key, value in (resume.get("ctx") or {}).items()}
+    entries = _alarum_entries(resume.get("picked"))
+    arrived_mechs = int(resume.get("arrived") or 0)
+    dest = state.systems.get(position)
+    if dest is None:
+        return False
+    pending = resume.get("pending") or {}
+    if pending:
+        source = str(pending.get("source") or "")
+        src_planet = str(pending.get("planet") or "")
+        base_type = str(pending.get("base_type") or "")
+        system = state.systems.get(source)
+        if system is not None:
+            gone = max(
+                0,
+                int(pending.get("before") or 0)
+                - unit_ops.count_in_zone(system, src_planet, player_id, base_type),
+            )
+            left = max(0, int(pending.get("count") or 0) - gone)
+            if left:
+                unit_ops.transfer_units(
+                    state, system, src_planet, dest, planet, player_id, base_type, left
+                )
+                if base_type == "mech":
+                    arrived_mechs += left
     grid = _grid(state)
-    dest = state.systems[position]
-    arrived_mechs = 0
-    for (source, src_planet, bt), n in sorted(moves.items()):
-        lost = {}
+    for index in range(int(resume.get("next") or 0), len(entries)):
+        (source, src_planet, base_type), count = entries[index]
+        lost: Mapping[str, int] = {}
         if movement.is_gravity_rift(grid, source):
-            lost = movement.roll_rift_exit(state, player_id, {bt: n}, source)
-        gone = lost.get(bt, 0)
+            lost = movement.roll_rift_exit(state, player_id, {base_type: count}, source)
+        gone = int(lost.get(base_type, 0))
         if gone:
-            unit_ops.remove_units(state, state.systems[source], src_planet, player_id, bt, gone,
-                                  UnitCause.DESTROYED)
-        if n - gone > 0:
-            unit_ops.transfer_units(state, state.systems[source], src_planet, dest, planet,
-                                    player_id, bt, n - gone)
-            if bt == "mech":
-                arrived_mechs += n - gone
+            step = {
+                **{key: value for key, value in resume.items() if key != "pending"},
+                "tag": _ALARUM_TAG,
+                "next": index + 1,
+                "arrived": arrived_mechs,
+                "pending": {
+                    "source": source, "planet": src_planet, "base_type": base_type,
+                    "count": count, "before": unit_ops.count_in_zone(
+                        state.systems.get(source), src_planet, player_id, base_type
+                    ),
+                },
+            }
+            if destruction.destroy(
+                state, source, src_planet, player_id, {base_type: gone}, resume=step
+            ):
+                return True
+        if count - gone > 0:
+            unit_ops.transfer_units(
+                state, state.systems[source], src_planet, state.systems[position], planet,
+                player_id, base_type, count - gone,
+            )
+            if base_type == "mech":
+                arrived_mechs += count - gone
     record = _alarum_record(state, player_id, ctx)
     active_effects.remove_by_key(state, ALARUM_USES, owner=player_id)
     active_effects.add_effect(
@@ -691,9 +792,20 @@ def alarum(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
               "arrived": int(record["arrived"]) + arrived_mechs, "silent": True},
     )
     ability_notes.note(state, player_id, f"units:{MECH}",
-                       f"moves {sum(moves.values())} ground force(s) to {_planet_name(planet)}")
+                       f"moves {len(resume.get('picked') or ())} ground force(s) to "
+                       f"{_planet_name(planet)}")
     if alarums_left(state, player_id, ctx) > 0:
         triggers.repeat_offer(state, player_id, f"units:{MECH}", ctx)
+    return False
+
+
+@destruction.register_continuation(_ALARUM_TAG)
+def _continue_alarum(
+    state: GameState, _grid: HexGrid, _registry_: Any, resume: Mapping[str, Any]
+) -> GameState:
+    """Finishes Alarum after an X-89 owner's answer: the surviving forces still move (T-0240)."""
+    _alarum_run(state, resume)
+    return state
 
 
 # ======================================================================= Kan Kip Rel (agent)

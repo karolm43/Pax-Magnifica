@@ -919,10 +919,106 @@ def test_lightrail_route_refuses_a_relic_the_player_does_not_have(
     finally:
         flow.close()
 
+# --- T-0246: The Forgotten (Sigma) through the real API ---------------------------------------
+
+
+def test_the_forgotten_produces_units_and_changes_hands_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """ACTION: produce 2 units at -4 in a dock system, then give the exhausted card away."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        home = str(flow.state()["players"][flow.me]["home_position"])
+        planet = str(flow.planets(home)[0])
+        flow.ground(home, planet, flow.me, {"spacedock": 1})
+        _give_relic(flow, "sigma_forgotten")
+        rows = flow.client.get(
+            "/relic/playable", params={"player_id": flow.me}
+        ).json()["relics"]
+        row = next(r for r in rows if r["relic_id"] == "sigma_forgotten")
+        assert row["playable"] is True, row
+
+        form = flow.client.get(
+            "/relic/sigma_forgotten/inputs", params={"player_id": flow.me}
+        ).json()
+        assert [i["key"] for i in form["inputs"]] == ["system"]
+
+        flow.post("/relic/play", {
+            "player_id": flow.me, "relic_id": "sigma_forgotten", "actor_id": flow.me,
+            "params": {"system": home},
+        })
+        state = flow.state()
+        grant = state["production_grant"]
+        assert grant["position"] == home
+        assert (grant["units"], grant["source"]) == (2, "The Forgotten")
+        # "Then, give": the card leaves the owner only when the production window closes.
+        assert state["players"][flow.me]["relics"] == ["sigma_forgotten"]
+        assert state["players"][flow.other]["relics"] == []
+
+        # 2 cruisers cost 4 together; The Forgotten reduces the combined cost to 0.
+        flow.post("/tactical/produce", {
+            "faction": state["players"][flow.me]["faction"],
+            "orders": [{"baseType": "cruiser", "count": 2}],
+            "spend": {"planets": [], "tradeGoods": 0},
+        })
+        after = flow.state()
+        assert after["systems"][home]["space_units"][flow.me]["cruiser"] == 2
+        assert not after.get("production_grant")
+        assert "sigma_forgotten" not in after["players"][flow.me]["relics"]
+        assert after["players"][flow.other]["relics"] == ["sigma_forgotten"]
+        assert after["players"][flow.other]["exhausted_relics"] == ["sigma_forgotten"]
+        facts = _history_facts(flow)
+        assert any(
+            fact["type"] == "relic" and fact["value"] == "sigma_forgotten"
+            and fact["detail"] == "gained" and fact["player_id"] == flow.other
+            for fact in facts
+        ), facts
+        assert any(
+            fact["type"] == "relic" and fact["value"] == "sigma_forgotten"
+            and fact["detail"] == "exhausted"
+            for fact in facts
+        ), facts
+        assert any(
+            fact["type"] == "units" and fact["value"] == "cruiser" and fact["delta"] == 2
+            for fact in facts
+        ), facts
+    finally:
+        flow.close()
+
+
+def test_the_forgotten_gives_the_card_when_production_is_skipped_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The other end of "Then, give": finishing the window without units still gives the card."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        home = str(flow.state()["players"][flow.me]["home_position"])
+        planet = str(flow.planets(home)[0])
+        flow.ground(home, planet, flow.me, {"spacedock": 1})
+        _give_relic(flow, "sigma_forgotten")
+        flow.post("/relic/play", {
+            "player_id": flow.me, "relic_id": "sigma_forgotten", "actor_id": flow.me,
+            "params": {"system": home},
+        })
+        assert flow.state()["players"][flow.me]["relics"] == ["sigma_forgotten"]
+        flow.post("/tactical/production/skip-grant", {})
+        after = flow.state()
+        assert not after.get("production_grant")
+        assert "sigma_forgotten" not in after["players"][flow.me]["relics"]
+        assert after["players"][flow.other]["relics"] == ["sigma_forgotten"]
+        assert after["players"][flow.other]["exhausted_relics"] == ["sigma_forgotten"]
+        facts = _history_facts(flow)
+        assert any(
+            fact["type"] == "relic" and fact["value"] == "sigma_forgotten"
+            and fact["detail"] == "gained" and fact["player_id"] == flow.other
+            for fact in facts
+        ), facts
+    finally:
+        flow.close()
+
 # =========================================================================================
 # Minister of Antiquities (T-0198): a relic instead of scoring a public objective
 # =========================================================================================
-
 
 def _pax_law_in_play(flow: Flow, law: str, owner: str) -> None:
     """God-Mode: ``law`` in play with ``owner``, a known relic on top, a fresh scoring step."""

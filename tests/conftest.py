@@ -2,10 +2,25 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 
-from src.core import variants
+from src.core import board_graph, variants
 from src.core.registry import StaticDataRegistry
+
+
+@pytest.fixture(autouse=True)
+def _restore_global_grid_provider() -> Iterator[None]:
+    """No test inherits another test's globally bound board graph (T-0242 review).
+
+    ``AppContext`` binds the app's grid provider for the whole process; a test client that is
+    not closed (or a module-level fixture) used to leave it behind and break a later test's
+    board. Each test starts from the provider that was bound before it and leaves the same one.
+    """
+    previous = board_graph.grid_provider()
+    yield
+    board_graph.bind_grid_provider(previous)
 
 
 @pytest.fixture(scope="session")

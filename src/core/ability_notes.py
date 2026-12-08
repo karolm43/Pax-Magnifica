@@ -62,8 +62,13 @@ def note(
     victim: str | None = None,
     lost: dict[str, int] | None = None,
     marker: str | None = None,
+    source_position: str | None = None,
 ) -> None:
-    """Dopisuje notatkę „gracz użył komponentu ``component``” (MUTUJE klon)."""
+    """Dopisuje notatkę „gracz użył komponentu ``component``” (MUTUJE klon).
+
+    ``source_position`` = the system the acting units came from when the effect happens elsewhere
+    (PAX Trrakan's remote AFB / bombardment, T-0235); ``position`` stays where it happens.
+    """
     state.ability_note_seq += 1
     entry: dict[str, Any] = {
         "seq": str(state.ability_note_seq), "player": player_id,
@@ -71,6 +76,8 @@ def note(
     }
     if position:
         entry["position"] = position
+    if source_position:  # the units acted from another system: name it in the feed
+        entry["source_position"] = source_position
     if planet:
         entry["planet"] = planet
     if units is not None:  # empty mapping is a fact too: nothing was placed
@@ -88,9 +95,10 @@ def note_point(
     state: GameState, player_id: str, point: str, detail: str = "",
     position: str | None = None, planet: str | None = None,
     units: dict[str, int] | None = None, victim: str | None = None,
-    lost: dict[str, int] | None = None,
+    lost: dict[str, int] | None = None, *, source_position: str | None = None,
 ) -> None:
     """Notatka dla każdego komponentu gracza, którego hook działa w punkcie ``point``."""
     for hook in rules_hooks.hooks_at(point, state, player_id):
         if hook.covers:
-            note(state, player_id, hook.covers, detail, position, planet, units, victim, lost)
+            note(state, player_id, hook.covers, detail, position, planet, units, victim, lost,
+                 source_position=source_position)

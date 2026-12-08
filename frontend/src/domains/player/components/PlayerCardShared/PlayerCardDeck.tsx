@@ -182,6 +182,7 @@ export function PlayerCardDeck({ playerData, sections = ALL_SECTIONS }: Props) {
               soCount={player.soCount}
               promissoryNotes={promissoryNotes}
               relics={player.relics}
+              relicCopies={player.relicCopies}
               laws={player.lawsOwned}
               exhaustedRelics={player.exhaustedRelics}
             />
@@ -237,6 +238,7 @@ export function PlayerCardDeck({ playerData, sections = ALL_SECTIONS }: Props) {
         <Box className={styles.planetsFlow}>
           <PlayerCardPlanetsArea
             planets={player.planets}
+            pseudoPlanets={player.pseudoPlanets}
             exhaustedPlanetAbilities={player.exhaustedPlanetAbilities}
             exhaustedPlanets={player.exhaustedPlanets}
             playerId={playerData.discordId}

@@ -17,6 +17,11 @@ type ObjectivesRackProps = {
   soCount?: number;
   promissoryNotes: string[];
   relics: string[];
+  /**
+   * Copy numbers per repeated relic id, in hand order (PAX Shard of the Throne, T-0245):
+   * `{ shard: [2, 3] }`. The n-th occurrence of the id in `relics` is that physical copy.
+   */
+  relicCopies?: Record<string, number[]>;
   /** Prawa w strefie gracza (wygrane wybory agendy, RULES.md 51). */
   laws?: string[];
   exhaustedRelics?: string[];
@@ -128,6 +133,7 @@ export function ObjectivesRack({
   soCount,
   promissoryNotes,
   relics,
+  relicCopies,
   laws = [],
   exhaustedRelics,
   minColumns = 1,
@@ -157,13 +163,18 @@ export function ObjectivesRack({
     )),
   ];
   const otherItems = [
-    ...relics.map((relicId, index) => (
-      <Relic
-        key={`relic-${relicId}-${index}`}
-        relicId={relicId}
-        isExhausted={exhaustedRelics?.includes(relicId) ?? false}
-      />
-    )),
+    ...relics.map((relicId, index) => {
+      // The n-th occurrence of a repeated relic is the n-th numbered copy in the hand.
+      const occurrence = relics.slice(0, index).filter((id) => id === relicId).length;
+      return (
+        <Relic
+          key={`relic-${relicId}-${index}`}
+          relicId={relicId}
+          copyNumber={relicCopies?.[relicId]?.[occurrence]}
+          isExhausted={exhaustedRelics?.includes(relicId) ?? false}
+        />
+      );
+    }),
     ...laws.map((lawId) => <OwnedLaw key={`law-${lawId}`} lawId={lawId} />),
     ...promissoryNotes.map((promissoryNoteId) => (
       <PromissoryNote

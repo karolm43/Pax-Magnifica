@@ -194,6 +194,55 @@ class PendingOffer(BaseModel):
     mandatory: bool = False
 
 
+class PendingDestructionUnit(BaseModel):
+    """One type of units a paused destruction would remove (``core/destruction``).
+
+    The four counts are the interchangeable unit groups of ``core/unit_states.States``: a unit
+    that is BOTH galvanized and damaged lives in ``both`` alone. Storing them exactly (instead of
+    a count plus separate galvanized/damaged totals) keeps the offer's unit options and the
+    removal exact - ``galvanized=1, damaged=1`` of 2 units could be two single-state units or one
+    plain plus one ``both``, and only the former could be reconstructed from the totals.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    base_type: str
+    plain: int = 0
+    damaged: int = 0  # damaged, not galvanized (SUSTAIN DAMAGE, RULES.md 39)
+    galvanized: int = 0  # galvanized, not damaged (RULES.md 62.27)
+    both: int = 0  # galvanized and damaged
+
+    @property
+    def count(self) -> int:
+        """Units of this type the plan removes."""
+        return self.plain + self.damaged + self.galvanized + self.both
+
+
+class PendingDestruction(BaseModel):
+    """A planned destruction paused for the owner's answer (X-89 / Metali Void Shielding PAX).
+
+    X-89 ground forces: "When 1 or more of your ground forces on a planet would be destroyed, you
+    may exhaust this card; half of those ground forces, rounded up, are not destroyed." Metali
+    Void Shielding ships: "When 1 of your non-fighter ships would be destroyed due to any hit or
+    effect, you may purge this card to cancel that ship's destruction." The units stay on the
+    board while the offer waits - that is what "would be destroyed" means. ``planet`` stores the
+    zone (a planet or ``"space"``); ``survivors`` = the owner's picks through the offer's form
+    (``"infantry#0"`` / ``"destroyer#0"``); ``resume["tag"]`` names how the operation goes on
+    after the removals (``core/destruction.register_continuation``).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    player: str
+    position: str
+    planet: str  # the ground zone the losses stand in
+    losses: list[PendingDestructionUnit] = Field(default_factory=list)
+    survivors: list[str] = Field(default_factory=list)
+    resume: dict[str, Any] = Field(default_factory=dict)
+    # The point's own offer: the pause is over once that offer is answered (or gone).
+    offer_id: str | None = None
+
+
 class AskRecord(BaseModel):
     """A request one seat made of another in this round (RULES.md 65.9, ``core.asks``).
 
@@ -479,6 +528,12 @@ class DecksState(BaseModel):
     relic_deck: list[str] = Field(default_factory=list)
     relic_discard: list[str] = Field(default_factory=list)
     relic_deck_seeded: bool = False
+    # Copy numbers of the repeated relic ids still lying in ``relic_deck``, in DRAW order
+    # (PAX Shard of the Throne, T-0245). The deck keeps ONE id repeated (T-0121), so the number
+    # is the only thing telling the physical cards apart; the next draw takes the head. A key
+    # marks a repeated id (an empty list = every copy already drawn). Maintained only by
+    # ``core/relics.py``; hidden by the strict projection with the rest of the deck.
+    relic_copy_queue: dict[str, list[int]] = Field(default_factory=dict)
 
 
 class PassDeclaration(BaseModel):
@@ -823,6 +878,12 @@ class PlayerState(BaseModel):
     # Relikty gracza (karty z talii reliktów) leżące odkryte w jego strefie. JAWNE.
     # Efekty: ``core/relic_cards.py`` + ``core/hooks/relics_*.py`` (RULES.md 59).
     relics: list[str] = Field(default_factory=list)
+    # Display-only identity of repeated relic copies (PAX Shard of the Throne, T-0245): the
+    # numbers of the physical cards this player holds per relic id, in the order the cards
+    # were gained. ``relics`` keeps ONE id (T-0121) so every relic hook works; web-data and
+    # the viewer map ``shard`` + number to that copy's own name and lore. Official games and
+    # relics without copies stay empty. Maintained only by ``core/relics.py``.
+    relic_copies: dict[str, list[int]] = Field(default_factory=dict)
     # Relikty POZA strefą gry: karty położone obok planszy (Luxarch Treatise, C_relics), dopóki
     # nie zostaną purge'owane. Nie są oferowane efektom reliktów ani Neuraloopowi.
     placed_relics: list[str] = Field(default_factory=list)
@@ -1913,6 +1974,11 @@ class GameState(BaseModel):
     # assignment (Space Cannon, a card...): ``player``, ``position``, ``round``, ``step`` and the
     # ``forces`` then in the space area (Crash Landing, RULES.md 53.7).
     crash_site: dict[str, Any] | None = None
+    # A planned destruction (ground forces or non-fighter ships) waiting for the owner's answer
+    # (``core/destruction``; X-89 Bacterial Weapon PAX / Metali Void Shielding PAX). The units
+    # stay on the board, the containing operation has returned, and ``destruction.resume``
+    # finishes it.
+    pending_destruction: PendingDestruction | None = None
     # Gracze, którzy w tej fazie strategii NIE wybierają, bo zachowali karty przez Political
     # Stability (ustawiane w ``strategy_phase.reset_strategy_cards``; także przy Checks and
     # Balances, gdzie liczą się wybory, a nie posiadane karty - C_action_cards).

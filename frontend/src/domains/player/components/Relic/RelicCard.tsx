@@ -1,5 +1,5 @@
 import { Image } from "@/ds";
-import { getRelicData } from "@/entities/lookup/relics";
+import { getRelicCopyData } from "@/entities/lookup/relics";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { assetUrl } from "@/shared/assets/resolveAsset";
@@ -7,10 +7,12 @@ import { lookupLoreOr } from "@/entities/lore/lookupLore";
 
 type Props = {
   relicId: string;
+  /** Which physical copy of a repeated relic (PAX Shard of the Throne, T-0245). */
+  copyNumber?: number;
 };
 
-export function RelicCard({ relicId }: Props) {
-  const relicData = getRelicData(relicId);
+export function RelicCard({ relicId, copyNumber }: Props) {
+  const relicData = getRelicCopyData(relicId, copyNumber);
 
   if (!relicData) return null;
   const relicLore = lookupLoreOr("relic", relicData.alias, relicData.flavourText);
@@ -24,7 +26,7 @@ export function RelicCard({ relicId }: Props) {
         title={
           <>
             {relicData.name}{" "}
-            <PaxCardMark category={isFake ? "explores" : "relics"} id={relicData.alias} />
+            <PaxCardMark category={isFake ? "explores" : "relics"} id={relicId} />
           </>
         }
         subtitle={isFake ? "Frontier Explore" : "Relic"}

@@ -121,6 +121,8 @@ export type HitTarget = {
   label: string;
   damaged: boolean | null;
   chooser: string;
+  /** Typed hits at several different units: ``<type>[:damaged|:undamaged]`` -> hit count. */
+  perType?: Record<string, number> | null;
 };
 
 /** Dozwolony system odwrotu (RULES.md 39.5 O4). */
@@ -682,6 +684,9 @@ export type ActivityFact = {
   delta: number | null;
   /** Kontekst, np. talia eksploracji. */
   detail: string | null;
+  /** Only `relic`: which physical copy of a repeated relic moved (PAX Shard of the Throne,
+   *  T-0245). `value` keeps the single state id; the viewer adds " (n)" and that copy's lore. */
+  copy_number?: number | null;
   /** Only `move_route`: ordered route (source -> destination), how each hop was crossed
    *  (`lane` / `wormhole` / `portal` / `jump`) and anomalies of route systems. */
   route?: string[] | null;
@@ -696,6 +701,10 @@ export type ActivityFact = {
   /** `ability_used`: the planet inside that system where the effect happens (RULES.md 64.5); the
    *  mark is drawn on it, the flash spreads from it. Also `obsidian_fx` (Seethe burns one planet). */
   planet?: string | null;
+  /** Only `ability_used`: the system the acting units came FROM when the effect happens in another
+   *  system (PAX Trrakan remote ANTI-FIGHTER BARRAGE / BOMBARDMENT, T-0235); `position` stays the
+   *  system of the effect. */
+  source_position?: string | null;
   /** `ability_used`: base types with counts of the units the effect placed, in the order of
    *  placing (RULES.md 64.5, e.g. `{ destroyer: 1 }`); `{}` = nothing was placed. Also the units
    *  a board moment destroyed/moved: `sundered`, `crimson_swap`, `obsidian_fx`, `icon_rally`.

@@ -150,6 +150,122 @@ def test_web_data_player_economy_sums_controlled_planets(
     assert sol["optimalInfluence"] == 0
 
 
+def _set_relics(
+    client: TestClient,
+    player_id: str,
+    relics: list[str],
+    *,
+    fragments: list[str] | None = None,
+    exhausted: list[str] | None = None,
+) -> None:
+    """Wstrzykuje relikty/fragmenty wprost do stanu (brak endpointu God-Mode dla reliktów)."""
+    ctx = client.app.state.ctx  # type: ignore[attr-defined]
+    state = ctx.service.current_state().clone()
+    player = state.players[player_id]
+    player.relics = list(relics)
+    if fragments is not None:
+        player.relic_fragments = list(fragments)
+    if exhausted is not None:
+        player.exhausted_relics = list(exhausted)
+    ctx.service.replace_state(state, label="test:relics")
+
+
+def _sol(client: TestClient) -> dict[str, Any]:
+    data = _web_data(client)
+    return next(p for p in data["playerData"] if p["faction"] == "sol")
+
+
+def _set_exhausted_planets(
+    client: TestClient, player_id: str, planets: list[str]
+) -> None:
+    """Wstrzykuje wyczerpane planety wprost do stanu (brak endpointu God-Mode dla panelu)."""
+    ctx = client.app.state.ctx  # type: ignore[attr-defined]
+    state = ctx.service.current_state().clone()
+    state.players[player_id].exhausted_planets = list(planets)
+    ctx.service.replace_state(state, label="test:exhausted-planets")
+
+
+def test_web_data_planets_split_available_and_total(client: TestClient) -> None:
+    """UI label "available / total" (PlayerStatsArea): exhausted planets stay only in tot*."""
+    client.post("/game/new", json={"players": [{"faction_id": "sol"}]})
+    base = _sol(client)
+    assert base["resources"] == base["totResources"]  # everything ready at game start
+
+    _set_exhausted_planets(client, "p1", ["jord"])  # Jord: 4 resources / 2 influence
+    sol = _sol(client)
+    assert sol["resources"] == base["resources"] - 4
+    assert sol["influence"] == base["influence"] - 2
+    assert sol["optimalResources"] == base["optimalResources"] - 4
+    assert sol["optimalInfluence"] == base["optimalInfluence"]
+    assert sol["totResources"] == base["totResources"]
+    assert sol["totInfluence"] == base["totInfluence"]
+    assert sol["totOptimalResources"] == base["totOptimalResources"]
+    assert sol["totOptimalInfluence"] == base["totOptimalInfluence"]
+
+
+def test_web_data_triad_adds_its_live_value_to_totals(client: TestClient) -> None:
+    """The Triad is a pseudo-planet: live value in totals, never a planet (R59, T-0244)."""
+    client.post("/game/new", json={"players": [{"faction_id": "sol"}]})
+    base = _sol(client)
+    assert base["pseudoPlanets"] == []
+
+    # No fragment types: 3 resources / 3 influence.
+    _set_relics(client, "p1", ["thetriad"])
+    zero = _sol(client)
+    row = next(r for r in zero["pseudoPlanets"] if r["id"] == "relic:thetriad")
+    assert (row["name"], row["relic"]) == ("The Triad", "thetriad")
+    assert (row["resources"], row["influence"], row["exhausted"]) == (3, 3, False)
+    assert zero["resources"] == base["resources"] + 3
+    assert zero["influence"] == base["influence"] + 3
+    assert zero["totResources"] == base["totResources"] + 3
+    assert zero["totInfluence"] == base["totInfluence"] + 3
+    # resources == influence → flex, not optimal; planet count does not change.
+    assert zero["flexValue"] == base["flexValue"] + 3
+    assert zero["totFlexValue"] == base["totFlexValue"] + 3
+    assert zero["optimalResources"] == base["optimalResources"]
+    assert zero["optimalInfluence"] == base["optimalInfluence"]
+    assert zero["totOptimalResources"] == base["totOptimalResources"]
+    assert zero["planets"] == base["planets"]
+    assert "relic:thetriad" not in zero["planets"]
+
+    # Two different fragment types: 3 + 2 = 5, again on top of the planet totals only.
+    _set_relics(client, "p1", ["thetriad"], fragments=["crf1", "hrf1"])
+    two = _sol(client)
+    row = next(r for r in two["pseudoPlanets"] if r["id"] == "relic:thetriad")
+    assert (row["resources"], row["influence"]) == (5, 5)
+    assert two["resources"] == base["resources"] + 5
+    assert two["influence"] == base["influence"] + 5
+    assert two["totResources"] == base["totResources"] + 5
+    assert two["totInfluence"] == base["totInfluence"] + 5
+    assert two["flexValue"] == base["flexValue"] + 5
+    assert two["totFlexValue"] == base["totFlexValue"] + 5
+
+
+def test_web_data_exhausted_triad_stays_only_in_totals(client: TestClient) -> None:
+    client.post("/game/new", json={"players": [{"faction_id": "sol"}]})
+    base = _sol(client)
+    _set_relics(
+        client, "p1", ["thetriad"], fragments=["crf1", "hrf1"], exhausted=["thetriad"]
+    )
+    sol = _sol(client)
+    row = next(r for r in sol["pseudoPlanets"] if r["id"] == "relic:thetriad")
+    assert row["exhausted"] is True
+    assert (row["resources"], row["influence"]) == (5, 5)
+    # Exhausted: like an exhausted planet card it leaves the ready figures and enters only
+    # the totals (resources == influence → flex).
+    assert sol["resources"] == base["resources"]
+    assert sol["influence"] == base["influence"]
+    assert sol["optimalResources"] == base["optimalResources"]
+    assert sol["optimalInfluence"] == base["optimalInfluence"]
+    assert sol["flexValue"] == base["flexValue"]
+    assert sol["totResources"] == base["totResources"] + 5
+    assert sol["totInfluence"] == base["totInfluence"] + 5
+    assert sol["totOptimalResources"] == base["totOptimalResources"]
+    assert sol["totOptimalInfluence"] == base["totOptimalInfluence"]
+    assert sol["totFlexValue"] == base["totFlexValue"] + 5
+    assert sol["planets"] == base["planets"]
+
+
 def test_web_data_player_leaders(client: TestClient) -> None:
     client.post("/game/new", json={"players": [{"faction_id": "sol"}]})
     data = _web_data(client)
@@ -1078,3 +1194,28 @@ def test_web_data_serialises_relics_placed_next_to_the_board(client: TestClient)
     assert resp.status_code == 200, resp.text
     sol = next(p for p in _web_data(client)["playerData"] if p["faction"] == "sol")
     assert sol["placedRelics"] == ["absol_luxarchtreatise"]
+
+
+def test_web_data_serialises_relic_copy_numbers(client: TestClient) -> None:
+    """T-0245: each held copy of a repeated relic exposes its own number, in hand order."""
+    client.post("/game/new", json={"players": [{"faction_id": "sol"}]})
+    state = client.get("/state").json()["state"]
+    state["players"]["p1"]["relics"] = ["shard", "codex", "shard"]
+    state["players"]["p1"]["relic_copies"] = {"shard": [2, 3]}
+    resp = client.put("/state", json=state)
+    assert resp.status_code == 200, resp.text
+    sol = next(p for p in _web_data(client)["playerData"] if p["faction"] == "sol")
+    assert sol["relics"] == ["shard", "codex", "shard"]
+    assert sol["relicCopies"] == {"shard": [2, 3]}
+
+
+def test_web_data_has_no_relic_copy_numbers_without_copies(client: TestClient) -> None:
+    client.post("/game/new", json={"players": [{"faction_id": "sol"}]})
+    state = client.get("/state").json()["state"]
+    state["players"]["p1"]["relics"] = ["codex"]
+    resp = client.put("/state", json=state)
+    assert resp.status_code == 200, resp.text
+    sol = next(p for p in _web_data(client)["playerData"] if p["faction"] == "sol")
+    assert sol["relics"] == ["codex"]
+    # No numbered copy: the key is absent (an official game), not an empty mapping.
+    assert "relicCopies" not in sol

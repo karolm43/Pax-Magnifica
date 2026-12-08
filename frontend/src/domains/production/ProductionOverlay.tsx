@@ -642,6 +642,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
                   <PlanetCard
                     planetId={p.planet}
                     isExhausted={p.exhausted}
+                    values={{ resources: p.resources, influence: p.influence }}
                     picked={chosen}
                     onPick={pickable ? () => togglePlanet(p.planet) : undefined}
                   />

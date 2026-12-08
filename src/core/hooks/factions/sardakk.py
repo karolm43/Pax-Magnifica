@@ -18,6 +18,7 @@ from src.core import (
     card_amounts,
     command_tokens,
     cooperative,
+    destruction,
     faction_components,
     faction_units,
     invasion,
@@ -233,6 +234,9 @@ def exotrireme_inputs(
     return [oi.multi("ships", "Enemy ships to destroy", options, 1, most)]
 
 
+_EXOTRIREME_TAG = "sardakk:exotrireme"
+
+
 @on_event(
     GameEvent.COMBAT_ROUND, Moment.END, HookSource(SOURCE_TECHNOLOGY, EXOTRIREME_TECH),
     where={"phase": "combat"}, optional=True, condition=_exotrireme_ready,
@@ -242,25 +246,64 @@ def exotrireme_inputs(
 def exotrireme(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Exotrireme II: After a round of space combat, you may destroy this unit to destroy up to 2
     ships in this system. (Sustain Damage tego nie anuluje — F_norr.)"""
-    system = state.systems[str(ctx["position"])]
-    enemy = _opponent(player_id, ctx)
     chosen = ctx.get("params", {}).get("ships") or []
-    unit_ops.remove_units(state, system, "space", player_id, "dreadnought", 1, UnitCause.DESTROYED)
     counts: dict[str, int] = {}
     for value in chosen:
         base_type = str(value).split("#", 1)[0]
         counts[base_type] = counts.get(base_type, 0) + 1
-    for base_type, count in counts.items():
-        unit_ops.remove_units(state, system, "space", enemy, base_type, count, UnitCause.DESTROYED)
-    # Public note for the faction signature (RULES.md 64.5): the ram happens in this system and
-    # the note names the enemy ships that were destroyed, so the mark draws their real sprites.
+    step = {
+        "tag": _EXOTRIREME_TAG,
+        "player": player_id,
+        "position": str(ctx["position"]),
+        "enemy": _opponent(player_id, ctx),
+        "counts": counts,
+        "chosen": len(chosen),
+        "ctx": dict(ctx),
+        "phase": "own",
+    }
+    if _exotrireme_run(state, step):
+        return
+
+
+def _exotrireme_run(state: GameState, resume: Mapping[str, Any]) -> bool:
+    """The ram's steps: the own dreadnought, the enemy ships, then the note/repeat (T-0242)."""
+    player_id = str(resume.get("player") or "")
+    position = str(resume.get("position") or "")
+    enemy = str(resume.get("enemy") or "")
+    counts = {str(k): int(v) for k, v in (resume.get("counts") or {}).items() if int(v) > 0}
+    if position not in state.systems:
+        return False
+    if resume.get("phase") == "own":
+        # The own ship is a ship too: Metali Void Shielding may keep it.
+        if destruction.destroy(
+            state, position, "space", player_id, {"dreadnought": 1}, ships=True,
+            resume={**dict(resume), "phase": "enemy"},
+        ):
+            return True
+    if resume.get("phase") != "tail" and counts and destruction.destroy(
+        state, position, "space", enemy, counts, ships=True,
+        resume={**dict(resume), "phase": "tail"},
+    ):
+        return True
     ability_notes.note(
-        state, player_id, f"technologies:{EXOTRIREME_TECH}", f"destroyed {len(chosen)} ship(s)",
-        position=str(ctx["position"]), victim=enemy, lost=counts,
+        state, player_id, f"technologies:{EXOTRIREME_TECH}",
+        f"destroyed {int(resume.get('chosen') or 0)} ship(s)",
+        position=position, victim=enemy, lost=counts,
     )
     # „destroy THIS unit”: każdy Exotrireme II osobno - kolejna oferta, póki są on i cele; z Yin
     # zdolności końca rundy na zmianę (F_norr, ``triggers.repeat_offer``).
-    triggers.repeat_offer(state, player_id, f"technologies:{EXOTRIREME_TECH}", ctx)
+    triggers.repeat_offer(
+        state, player_id, f"technologies:{EXOTRIREME_TECH}", dict(resume.get("ctx") or {})
+    )
+    return False
+
+
+@destruction.register_continuation(_EXOTRIREME_TAG)
+def _exotrireme_continuation(
+    state: GameState, _grid: HexGrid, _registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    _exotrireme_run(state, resume)
+    return state
 
 
 # ------------------------------------------------------------------------- Tekklar Legion

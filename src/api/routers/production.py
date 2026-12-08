@@ -21,6 +21,7 @@ from src.core import (
     invasion,
     payment,
     production,
+    relic_planets,
     strategic_action,
     tactical,
 )
@@ -28,6 +29,13 @@ from src.core.planet_stats import influence_of, resources_of
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 
 router = APIRouter()
+
+
+def _relic_name(registry: Any, relic_id: str) -> str:
+    """Relic card name (a pseudo-planet is shown by name, never by its raw id)."""
+    from src.core.hooks.card_labels import relic_name  # lokalnie: hooki ładują się leniwie
+
+    return relic_name(registry, relic_id)
 
 
 @router.get("/tactical/production/view")
@@ -85,6 +93,7 @@ async def get_production_view(ctx: AppContext = Depends(get_ctx)) -> dict[str, A
         )
 
     exhausted = set(player.exhausted_planets)
+    exhausted_relics = set(player.exhausted_relics)
     planets = []
     for pos, system in state.systems.items():
         for planet_id, owner in system.planet_owners.items():
@@ -119,6 +128,28 @@ async def get_production_view(ctx: AppContext = Depends(get_ctx)) -> dict[str, A
                 "payValue": production.pay_value(state, registry, card, player_id),
                 "planetType": None,
                 "exhausted": card in exhausted,
+                "inActiveSystem": False,
+            }
+        )
+
+    # Relic pseudo-planets (The Triad): a planet card for spending, but no system and no control.
+    # All spendable ones are listed (ready and exhausted) - the card shows its state.
+    for pseudo, value in sorted(
+        relic_planets.values(
+            state, registry, player_id, spendable_only=True
+        ).items()
+    ):
+        relic = relic_planets.relic_of(pseudo)
+        planets.append(
+            {
+                "planet": pseudo,
+                "name": _relic_name(registry, relic),
+                "position": "",
+                "resources": value,
+                "influence": value,
+                "payValue": production.pay_value(state, registry, pseudo, player_id),
+                "planetType": None,
+                "exhausted": relic in exhausted_relics,
                 "inActiveSystem": False,
             }
         )
@@ -168,20 +199,15 @@ async def get_production_view(ctx: AppContext = Depends(get_ctx)) -> dict[str, A
             else None
         ),
         "position": position,
-        # Zniżki kosztu: z hooków (np. Sarween Tools, działa od razu) i AI Development
-        # Algorithm (tylko gdy gracz ŚWIADOMIE go wyczerpie - RULES.md 57).
-        "costReduction": production.cost_reduction(state, player_id) if grant is None else 0,
+        # Zniżki kosztu: hooki (np. Sarween Tools) i the grant's own flat discount (The
+        # Forgotten), so the window shows the price ``order_cost`` charges. AI Development
+        # Algorithm stays a voluntary toggle (RULES.md 57).
+        "costReduction": production.cost_reduction(state, player_id),
         # Skąd zniżka (nazwy z assetów) - UI podpisuje nią obniżony koszt.
-        "costReductionSources": (
-            [
-                {"name": name, "amount": amount}
-                for name, amount in production.cost_reduction_sources(
-                    state, registry, player_id
-                )
-            ]
-            if grant is None
-            else []
-        ),
+        "costReductionSources": [
+            {"name": name, "amount": amount}
+            for name, amount in production.cost_reduction_sources(state, registry, player_id)
+        ],
         # Unit types produced without spending resources (Navarch Feng, RULES.md 62.21).
         "freeTypes": [
             {"baseType": bt, "name": name}

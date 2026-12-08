@@ -12,6 +12,8 @@ from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
+import pytest
+
 from src.core import (
     agenda_phase,
     agenda_tally,
@@ -19,7 +21,9 @@ from src.core import (
     economy,
     exploration,
     offer_inputs,
+    offers,
     rules_hooks,
+    state_grid,
     technology,
     triggers,
     unit_ops,
@@ -1472,6 +1476,7 @@ def _planet_only_votes(state: GameState) -> list[tuple[str, str, list[str]]]:
     ]
 
 
+@pax_ruling("C_agendas/colonial-redistribution/3")
 def test_colonial_redistribution(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -1491,15 +1496,21 @@ def test_colonial_redistribution(
         assert run.after.systems["101"].planet_units == {}
 
     def answers(state: GameState, reg: StaticDataRegistry) -> GameState:
-        home = sorted(state.systems["101"].planet_owners)[0]
-        state = _answer(state, reg, {"planet": home, "player": "p3"})
+        first, second = sorted(state.systems["101"].planet_owners)[:2]
+        state = _answer(
+            state,
+            reg,
+            {"unit1": first, "unit2": second, "unit3": first, "player": "p3"},
+        )
         return _answer_all_single(state, reg)
 
     def expect_pax(run: PaxRun) -> None:
         assert target_infantry(run) == 3
-        home = sorted(run.after.systems["101"].planet_owners)[0]
-        moved = run.after.systems["101"].planet_units.get(home, {}).get("p1", {})
-        assert moved.get("infantry") == 2 and moved.get("mech") == 1
+        first, second = sorted(run.after.systems["101"].planet_owners)[:2]
+        moved = run.after.systems["101"].planet_units
+        # The two infantry of the SAME stack were split 1/1 over two home-system planets.
+        assert moved.get(first, {}).get("p1", {}) == {"infantry": 1, "mech": 1}, moved
+        assert moved.get(second, {}).get("p1", {}) == {"infantry": 1}, moved
 
     run_pax_case(
         _case(
@@ -1513,6 +1524,29 @@ def test_colonial_redistribution(
         official=registry,
         pax=pax_registry,
     )
+
+
+@pax_ruling("C_agendas/colonial-redistribution/3")
+def test_colonial_redistribution_one_planet_for_all(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Picking the same planet for every unit still places them all there ("1 or more planets")."""
+    with BoundRegistry(pax_registry):
+        state = _setup_redistribution(GameState(), pax_registry)
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _planet_only_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        first, second = sorted(state.systems["101"].planet_owners)[:2]
+        offer = state.pending_offers[0]
+        state = triggers.accept_offer(
+            state, offer.player_id, offer.id,
+            {"unit1": first, "unit2": first, "unit3": first, "player": "p3"},
+        )
+        state = _answer_all_single(state, pax_registry)
+    moved = state.systems["101"].planet_units
+    assert moved.get(first, {}).get("p1", {}) == {"infantry": 2, "mech": 1}
+    assert not moved.get(second)
 
 
 # --- helper: bind a registry for the direct (non-kit) test -------------------------------------
@@ -1590,3 +1624,198 @@ def test_imperial_primary_draws_a_secret_when_the_mecatol_point_is_blocked(
     assert blocked.players["p1"].victory_points == 0
     assert blocked.players["p1"].private.secret_objectives == ["s1"]
 
+
+# --- X-89 Bacterial Weapon on agenda destructions (T-0239) ------------------------------------
+
+
+def _x89_agenda_state(
+    registry: StaticDataRegistry,
+    *,
+    card: str,
+    units: dict[str, int],
+    owner: str = "p2",
+) -> tuple[GameState, str, str]:
+    """A PAX agenda state where ``owner`` controls one planet with ``units`` and owns X-89."""
+    planets = _three_planets(registry)
+    state = _agenda_state(registry, card=card, owners=_by_planet(planets))
+    system = state.systems["101"]
+    planet = planets[owner]
+    for base_type, count in units.items():
+        unit_ops.place_units(state, system, planet, owner, base_type, count, UnitCause.PLACED)
+    state.players[owner].technologies = ["x89c4"]
+    return state, system.position, planet
+
+
+def _x89_offer(state: GameState, registry: StaticDataRegistry) -> tuple[Any, dict[str, Any]]:
+    """The waiting X-89 offer and its survivors form."""
+    offer = next(o for o in state.pending_offers if "X-89" in o.label)
+    (form,) = offers.offer_view(state, registry, offer)["inputs"]
+    return offer, form
+
+
+def _answer_x89(
+    state: GameState, registry: StaticDataRegistry, offer: Any, params: dict[str, Any] | None
+) -> GameState:
+    """Accepts (``params``) or declines (``None``) the X-89 offer and resumes the agenda effect."""
+    grid = state_grid.grid_from_state(state, registry)
+    if params is None:
+        return offers.decline(state, grid, registry, offer.player_id, offer.id)
+    return offers.accept(state, grid, registry, offer.player_id, offer.id, params)
+
+
+def test_pax_x89_compensated_disarmament_saves_the_owners_chosen_half(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The Absol Compensated Disarmament asks X-89; TG pays only for the units that were destroyed.
+
+    The card's tail (trade goods, control) reads the post-choice board: p2 keeps the 2 infantry
+    and the mech it picks, loses its other 2 infantry and pays 2 trade goods (1 per infantry), and
+    control stays with p2 because its ground forces survive.
+    """
+    from src.core.hooks import agendas_pax
+
+    state, position, planet = _x89_agenda_state(
+        pax_registry, card="disarmament", units={"infantry": 4, "mech": 1}
+    )
+    with BoundRegistry(pax_registry):
+        agendas_pax.disarmament(state, "p1", {"outcome": planet})
+        assert state.pending_destruction is not None
+        system = state.systems[position]
+        assert system.planet_units[planet]["p2"] == {"infantry": 4, "mech": 1}  # "would be"
+        offer, form = _x89_offer(state, pax_registry)
+        assert (form["min"], form["max"]) == (3, 3)  # ceil(5 / 2) survive
+        values = [option["value"] for option in form["options"]]
+        keep = [values[0], values[1], [v for v in values if v.startswith("mech")][0]]
+        after = _answer_x89(state, pax_registry, offer, {"survivors": keep})
+
+    units = after.systems[position].planet_units[planet]["p2"]
+    assert units == {"infantry": 2, "mech": 1}
+    assert after.systems[position].planet_owners[planet] == "p2"  # survivors keep control
+    assert after.players["p2"].trade_goods == 2  # 2 infantry destroyed, the mech survived
+    assert "x89c4" in after.players["p2"].exhausted_technologies
+
+
+def test_pax_x89_compensated_disarmament_declined_destroys_every_ground_force(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Declining the card leaves the old result: every ground force goes and the owner is paid."""
+    from src.core.hooks import agendas_pax
+
+    state, position, planet = _x89_agenda_state(
+        pax_registry, card="disarmament", units={"infantry": 4, "mech": 1}
+    )
+    with BoundRegistry(pax_registry):
+        agendas_pax.disarmament(state, "p1", {"outcome": planet})
+        offer, _form = _x89_offer(state, pax_registry)
+        after = _answer_x89(state, pax_registry, offer, None)
+
+    assert not after.systems[position].planet_units[planet].get("p2")
+    assert after.players["p2"].trade_goods == 6  # 4 infantry + 2 for the mech
+    assert after.systems[position].planet_owners[planet] == "p2"  # no units left: control stays
+
+
+def test_pax_x89_swords_to_plowshares_saves_half_of_the_killed_infantry(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The Absol Swords to Plowshares rounds the half down; X-89 keeps half of those again."""
+    from src.core.hooks import agendas_pax
+
+    state, position, planet = _x89_agenda_state(
+        pax_registry, card="plowshares", units={"infantry": 5}
+    )
+    with BoundRegistry(pax_registry):
+        agendas_pax.plowshares_for(state, "p1", {"outcome": "for"})
+        assert state.pending_destruction is not None
+        offer, form = _x89_offer(state, pax_registry)
+        assert (form["min"], form["max"]) == (1, 1)  # 5 // 2 = 2 would be destroyed
+        values = [option["value"] for option in form["options"]]
+        after = _answer_x89(state, pax_registry, offer, {"survivors": values[:1]})
+
+    assert after.systems[position].planet_units[planet]["p2"] == {"infantry": 4}
+    assert after.players["p2"].trade_goods == 1  # only one infantry really left the board
+
+def test_pax_x89_declined_disarmament_keeps_a_coexisting_structure(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Declining X-89 still settles control once: a coexisting player's PDS is not exposed.
+
+    C_agendas/compensated-disarmament/3: the whole effect is simultaneous. A mid-way settle (after
+    p2's infantry, while p1 still has units) would destroy the PDS (R_pds/4); the settle-once
+    removal keeps that true on the pause's resume path too (``destroy(settle=False)``).
+    """
+    from src.core.hooks import agendas_pax
+
+    state, position, planet = _x89_agenda_state(
+        pax_registry, card="disarmament", units={"infantry": 1}, owner="p1"
+    )
+    system = state.systems[position]
+    unit_ops.place_units(state, system, planet, "p2", "infantry", 2, UnitCause.PLACED)
+    unit_ops.place_units(state, system, planet, "p2", "pds", 1, UnitCause.PLACED)
+    state.players["p1"].technologies = []
+    state.players["p2"].technologies = ["x89c4"]
+    with BoundRegistry(pax_registry):
+        agendas_pax.disarmament(state, "p1", {"outcome": planet})
+        offer, _form = _x89_offer(state, pax_registry)
+        after = _answer_x89(state, pax_registry, offer, None)
+    units = after.systems[position].planet_units.get(planet, {})
+    assert units.get("p1", {}).get("infantry", 0) == 0
+    assert units.get("p2", {}).get("infantry", 0) == 0
+    assert units.get("p2", {}).get("pds") == 1  # the coexisting structure survives
+
+def _redistribution_effect(state: GameState, key: str) -> Any:
+    return next((effect for effect in state.active_effects if effect.key == key), None)
+
+
+def test_pax_x89_official_colonial_redistribution_saves_the_chosen_half(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The official Colonial Redistribution asks X-89; its control tail reads the real board."""
+    from src.core.hooks import agendas_directives
+
+    state, position, planet = _x89_agenda_state(
+        pax_registry, card="redistribution", units={"infantry": 3}, owner="p2"
+    )
+    with BoundRegistry(pax_registry):
+        agendas_directives._redistribution(state, "p1", {"outcome": planet})
+        offer, form = _x89_offer(state, pax_registry)
+        assert (form["min"], form["max"]) == (2, 2)  # ceil(3 / 2) survive
+        values = [option["value"] for option in form["options"]]
+        after = _answer_x89(state, pax_registry, offer, {"survivors": values[:2]})
+    assert after.systems[position].planet_units[planet]["p2"] == {"infantry": 2}
+    # The controller still gets its "choose who places 1 infantry" step.
+    effect = _redistribution_effect(after, "agendas:redistribution:choose")
+    assert effect is not None and effect.owner == "p2"
+
+
+def test_pax_x89_pax_colonial_redistribution_asks_for_a_hel_titan(
+    pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Hel-Titan (a structure that is also a ground force) is part of the X-89 plan (T-0239).
+
+    The Absol Colonial Redistribution moves only the units that were destroyed: the Hel-Titan the
+    owner keeps is neither destroyed nor moved.
+    """
+    from src.core.hooks import agendas_pax
+
+    state, position, planet = _x89_agenda_state(
+        pax_registry, card="redistribution", units={"infantry": 2}, owner="p2"
+    )
+    state.players["p2"].faction = "titans"
+    system = state.systems[position]
+    unit_ops.place_units(state, system, planet, "p2", "pds", 1, UnitCause.PLACED)
+    # The fake state has no map homes: the controller can move the removed units to this planet.
+    monkeypatch.setattr(agendas_pax, "_home_planets", lambda _s, _r, _p: [planet])
+    with BoundRegistry(pax_registry):
+        agendas_pax.redistribution(state, "p1", {"outcome": planet})
+        offer, form = _x89_offer(state, pax_registry)
+        assert (form["min"], form["max"]) == (2, 2)  # 2 infantry + the Hel-Titan
+        values = [option["value"] for option in form["options"]]
+        assert any(value.startswith("pds") for value in values)  # the Hel-Titan is offered
+        keep = [value for value in values if value.startswith("pds")] + [values[0]]
+        after = _answer_x89(state, pax_registry, offer, {"survivors": keep})
+    units = after.systems[position].planet_units[planet]["p2"]
+    assert units.get("pds") == 1  # the Hel-Titan survived
+    assert units.get("infantry") == 1  # 2 - 2 + 1
+    effect = _redistribution_effect(after, "agendas:redistribution:pax")
+    assert effect is not None
+    assert effect.data["units"] == [["p2", "infantry", 1]]  # only the destroyed unit moves

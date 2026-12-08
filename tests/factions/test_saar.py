@@ -15,6 +15,7 @@ from src.core import (
     floating_structures,
     movement,
     objectives,
+    offers,
     production,
     promissory_play,
     retreat,
@@ -45,6 +46,7 @@ from src.core.strategy_cards.common import place_structure
 from src.core.unit_ops import UnitCause
 from tests import boosts
 from tests.factions.completeness import missing_components
+from tests.pax_kit import bound_registry
 from tests.rulings import ruling
 
 # Pierścień 1: 101 = dom Saar (11: Ragh, Lisisii), 102 = Vefutii (20), 103 = Thibah (21, p2),
@@ -686,6 +688,51 @@ def test_armageddon_relay(registry: StaticDataRegistry) -> None:
     assert note["lost"] == {"fighter": 2, "infantry": 3}
 
 
+def _armageddon_x89_state() -> GameState:
+    """p2 owns X-89 and holds Vefutii with 2 infantry plus 2 fighters in space."""
+    state = _state()
+    state.players["p1"].leader_states = {"saarhero": "unlocked"}
+    state.systems[PLAIN].space_units = {"p2": {"fighter": 2}}
+    state.systems[PLAIN].planet_units = {VEFUTII: {"p2": {"infantry": 2}}}
+    state.players["p2"].technologies = ["x89c4"]
+    return state
+
+
+def test_armageddon_relay_asks_x89_for_planet_infantry(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0240: the hero's planet infantry asks the point; the fighters go directly.
+
+    Accepting keeps ceil(2 / 2) infantry; the note names the real losses. Declining destroys both.
+    """
+    from src.core import offers
+
+    for decline in (False, True):
+        state = _armageddon_x89_state()
+        grid = grid_from_state(state, pax_registry)
+        with bound_registry(pax_registry):
+            work = _play(state, pax_registry, "leader", "saarhero", {"position": PLAIN})
+            offer = _offers(work, "p2", "X-89")[0]
+            (form,) = offers.offer_view(work, pax_registry, offer)["inputs"]
+            assert (form["min"], form["max"]) == (1, 1)
+            if decline:
+                done = offers.decline(work, grid, pax_registry, "p2", offer.id)
+            else:
+                done = offers.accept(
+                    work, grid, pax_registry, "p2", offer.id,
+                    {"survivors": [form["options"][0]["value"]]},
+                )
+        assert done.pending_destruction is None
+        system = done.systems[PLAIN]
+        assert system.space_units.get("p2", {}).get("fighter", 0) == 0  # fighters never ask
+        if decline:
+            assert system.planet_units[VEFUTII].get("p2", {}).get("infantry", 0) == 0
+            assert done.ability_notes[-1]["lost"] == {"fighter": 2, "infantry": 2}
+        else:
+            assert system.planet_units[VEFUTII]["p2"]["infantry"] == 1
+            assert done.ability_notes[-1]["lost"] == {"fighter": 2, "infantry": 1}
+
+
 @ruling("leaders:saarhero#unlock")
 def test_bohater_odblokowanie_3_cele(registry: StaticDataRegistry) -> None:
     from src.core import leaders
@@ -820,6 +867,75 @@ def test_deorbit_barrage_sustain_damage_wlasciciela(registry: StaticDataRegistry
     after = _accept(state, "p2", "SUSTAIN DAMAGE", {"mech": 1})
     # 1 trafienie anulowane Sustain Damage, drugie niszczy (już uszkodzonego) mecha.
     assert after.systems[RIVAL].planet_units[THIBAH]["p2"].get("mech", 0) == 0
+
+
+def _deorbit_hits(state: GameState, hits: int) -> GameState:
+    """The state with a waiting Deorbit Barrage of ``hits`` on Thibah and the Saar to assign."""
+    from src.core import active_effects
+    from src.core.game_events import Duration
+
+    state.active_effects = []
+    active_effects.add_effect(state, saar.DEORBIT_KEY, Duration.TURN, owner="p1",
+                              data={"planet": THIBAH, "hits": hits})
+    faction_components.ability_used(state, "p1", saar.DEORBIT_ASSIGN, "p1")
+    return state
+
+
+def test_deorbit_barrage_asks_x89_for_the_assigned_ground_forces(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0240: the assigned hits destroy p2's infantry; an X-89 owner keeps ceil(2 / 2) of them."""
+
+    state = _deorbit_state()
+    state.players["p2"].technologies = ["x89c4"]
+    state = _deorbit_hits(state, 2)
+    grid = grid_from_state(state, pax_registry)
+    with bound_registry(pax_registry):
+        work = _accept(state, "p1", "Deorbit Barrage: assign hits",
+                       {"hit1": "p2|infantry", "hit2": "p2|infantry"})
+        offer = _offers(work, "p2", "X-89")[0]
+        (form,) = offers.offer_view(work, pax_registry, offer)["inputs"]
+        assert (form["min"], form["max"]) == (1, 1)
+        declined = offers.decline(work, grid, pax_registry, "p2", offer.id)
+    assert declined.systems[RIVAL].planet_units[THIBAH]["p2"] == {"infantry": 1, "mech": 1}
+    assert declined.pending_destruction is None
+
+    kept = _deorbit_state()
+    kept.players["p2"].technologies = ["x89c4"]
+    kept = _deorbit_hits(kept, 2)
+    with bound_registry(pax_registry):
+        work = _accept(kept, "p1", "Deorbit Barrage: assign hits",
+                       {"hit1": "p2|infantry", "hit2": "p2|infantry"})
+        offer = _offers(work, "p2", "X-89")[0]
+        (form,) = offers.offer_view(work, pax_registry, offer)["inputs"]
+        done = offers.accept(work, grid, pax_registry, "p2", offer.id,
+                             {"survivors": [o["value"] for o in form["options"]][:form["min"]]})
+    assert done.pending_destruction is None
+    assert done.systems[RIVAL].planet_units[THIBAH]["p2"] == {"infantry": 2, "mech": 1}
+
+
+def test_deorbit_barrage_sustain_step_asks_x89_for_the_damaged_mech(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0240: the mech uses SUSTAIN DAMAGE, the last hit asks X-89 and the mech survives."""
+
+    state = _deorbit_state()
+    state.players["p2"].technologies = ["x89c4"]
+    state = _deorbit_hits(state, 2)
+    grid = grid_from_state(state, pax_registry)
+    with bound_registry(pax_registry):
+        work = _accept(state, "p1", "Deorbit Barrage: assign hits",
+                       {"hit1": "p2|mech", "hit2": "p2|mech"})
+        offer = _offers(work, "p2", "SUSTAIN DAMAGE")[0]
+        work = _accept(work, "p2", "SUSTAIN DAMAGE", {"mech": 1})
+        offer = _offers(work, "p2", "X-89")[0]
+        (form,) = offers.offer_view(work, pax_registry, offer)["inputs"]
+        assert (form["min"], form["max"]) == (1, 1)
+        done = offers.accept(work, grid, pax_registry, "p2", offer.id,
+                             {"survivors": [o["value"] for o in form["options"]][:form["min"]]})
+    assert done.pending_destruction is None
+    assert done.systems[RIVAL].planet_units[THIBAH]["p2"].get("mech") == 1
+    assert done.systems[RIVAL].damaged_units[THIBAH]["p2"]["mech"] == 1
 
 
 def test_deorbit_barrage_poza_zasiegiem(registry: StaticDataRegistry) -> None:

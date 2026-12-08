@@ -18,9 +18,12 @@ from typing import Any
 import pytest
 
 from src.core import (
+    battle,
     board_graph,
     capacity,
     faction_components,
+    galvanize,
+    invasion,
     leaders,
     rules_hooks,
     space_cannon,
@@ -31,13 +34,16 @@ from src.core import (
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     ActiveCombat,
+    CombatStep,
     GameState,
+    InvasionPhase,
     Phase,
     PlayerState,
     SystemState,
     TacticalStep,
 )
 from src.core.hooks.factions import ghost as ghost_hooks
+from src.core.invasion import BombardAssignment
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, run_pax_case
 from tests.test_pax_ruling_coverage import pax_ruling
@@ -876,6 +882,283 @@ def _argent_commander_case() -> PaxCardCase:
         mechanisms=("combat-preview",),
         visible=False,
     )
+
+
+# --- argentcommander: remote AFB and BOMBARDMENT (T-0235) --------------------------------------
+
+
+INDUSTREX = "industrex"  # planet of system 115 (``SYSTEM``)
+FAR = "201"  # a system next to 101 but NOT to 102
+
+
+def _trrakan_registry() -> StaticDataRegistry:
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    return registry
+
+
+def _trrakan_leader(state: GameState, *, unlocked: bool) -> None:
+    state.players["p1"].leader_states = {
+        "argentcommander": leaders.UNLOCKED if unlocked else leaders.LOCKED
+    }
+
+
+def _trrakan_afb_state(
+    *, unlocked: bool = True, token: bool = True, remote: str = OTHER
+) -> tuple[GameState, StaticDataRegistry]:
+    """p1 (Argent) fights for system 102 with a cruiser; destroyers wait in ``remote``."""
+    registry = _trrakan_registry()
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("argent", "sol"), systems={}, rng_seed=1,
+    )
+    _trrakan_leader(state, unlocked=unlocked)
+    center = _system(state, SYSTEM, "115")
+    center.space_units = {"p1": {"cruiser": 1}, "p2": {"fighter": 4}}
+    other = _system(state, remote, "20")
+    if token:
+        other.command_tokens = ["p1"]
+    other.space_units = {"p1": {"destroyer": 2}}
+    state.active_system = SYSTEM
+    state.tactical_step = TacticalStep.SPACE_COMBAT
+    return state, registry
+
+
+def _trrakan_bombard_state(
+    *, unlocked: bool = True, token: bool = True, remote: str = OTHER
+) -> tuple[GameState, StaticDataRegistry]:
+    """p1 invades industrex with infantry; a dreadnought waits in ``remote``."""
+    registry = _trrakan_registry()
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("argent", "sol"), systems={}, rng_seed=1,
+    )
+    _trrakan_leader(state, unlocked=unlocked)
+    center = _system(state, SYSTEM, "115")
+    center.space_units = {"p1": {"infantry": 2}}
+    center.planet_units = {INDUSTREX: {"p2": {"infantry": 1}}}
+    center.planet_owners = {INDUSTREX: "p2"}
+    other = _system(state, remote, "20")
+    if token:
+        other.command_tokens = ["p1"]
+    other.space_units = {"p1": {"dreadnought": 1}}
+    state.active_system = SYSTEM
+    state.tactical_step = TacticalStep.INVASION
+    return state, registry
+
+
+def _finish_afb(
+    state: GameState, grid: Any, registry: StaticDataRegistry
+) -> GameState:
+    """Resolve AFB and let the fighter owner assign the hits (only fighters can be hit)."""
+    out = battle.resolve_afb(state, grid, registry)
+    while (
+        out.active_combat is not None
+        and out.active_combat.step is CombatStep.ASSIGN
+        and out.pending_window is not None
+    ):
+        pid = out.pending_window.current_responder
+        assert pid is not None
+        need = battle.required_hits(out, grid, registry, pid)
+        out = battle.assign_combat_hits(
+            out, grid, registry, pid, sustain={}, destroy={"fighter": need},
+            destroy_damaged={},
+        )
+    return out
+
+
+@pax_ruling("C_leaders/trrakan-aun-zulok/3")
+def test_trrakan_pax_remote_afb_destroys_fighters_in_the_active_system() -> None:
+    """Only a remote destroyer has AFB: the step opens and its hits kill fighters at 102."""
+    state, registry = _trrakan_afb_state()
+    grid = state_grid.grid_from_state(state, registry)
+    started = battle.start_combat(state, grid, registry)
+    assert started.active_combat is not None
+    assert started.active_combat.step is CombatStep.AFB  # the local cruiser has no AFB
+    for seed in range(1, 200):
+        candidate = started.clone()
+        candidate.rng_seed = seed
+        out = _finish_afb(candidate, grid, registry)
+        assert out.active_combat is not None
+        remote = [
+            entry for entry in out.active_combat.afb.get("p1", [])
+            if entry.get("remote") == OTHER
+        ]
+        if not remote or not remote[0]["hits"]:
+            continue
+        assert out.systems[SYSTEM].space_units["p2"].get("fighter", 0) < 4
+        # Every p1 roll comes from the remote system: nothing at 102 has AFB.
+        assert all(entry.get("remote") == OTHER for entry in out.active_combat.afb["p1"])
+        # The Activity note is about the effect (the active system); the source system is separate.
+        note = next(n for n in out.ability_notes if n.get("source_position") == OTHER)
+        assert note["position"] == SYSTEM
+        return
+    pytest.fail("no seed produced a remote AFB hit")
+
+
+@pax_ruling("C_leaders/trrakan-aun-zulok/3")
+def test_trrakan_pax_remote_afb_gets_the_extra_and_galvanized_dice() -> None:
+    """A remote group is a group like any other: Trrakan's die and galvanized dice apply."""
+    state, registry = _trrakan_afb_state()
+    grid = state_grid.grid_from_state(state, registry)
+    # One of the two remote destroyers carries a galvanize token.
+    galvanize.set_count(state.systems[OTHER], "space", "p1", "destroyer", 1)
+    started = battle.start_combat(state, grid, registry)
+    assert started.active_combat is not None
+    assert started.active_combat.step is CombatStep.AFB
+    # The player may give Trrakan's die to the remote group even if only it has AFB.
+    picked = battle.set_afb_picks(
+        started, grid, registry, "p1", {"leaders:argentcommander": "destroyer"}
+    )
+    out = battle.resolve_afb(picked, grid, registry)
+    assert out.active_combat is not None
+    remote = next(
+        entry for entry in out.active_combat.afb["p1"] if entry.get("remote") == OTHER
+    )
+    assert remote["extraDice"] == 2  # 1 galvanized unit + Trrakan's die
+    assert len(remote["dice"]) == 2 * 2 + 2  # Destroyer I: AFB 9 (x2)
+
+
+@pax_ruling("C_leaders/trrakan-aun-zulok/3")
+def test_trrakan_pax_remote_afb_needs_the_command_token() -> None:
+    """Without the Argent's command token in the adjacent system there is no remote AFB."""
+    state, registry = _trrakan_afb_state(token=False)
+    grid = state_grid.grid_from_state(state, registry)
+    assert battle.remote_afb_units(state, grid, registry, "p1", SYSTEM) == []
+    started = battle.start_combat(state, grid, registry)
+    assert started.active_combat is not None
+    assert started.active_combat.step is not CombatStep.AFB  # no AFB anywhere
+
+
+@pax_ruling("C_leaders/trrakan-aun-zulok/3")
+def test_trrakan_pax_remote_afb_needs_the_unlocked_commander() -> None:
+    """The permit is the PAX commander: locked means no remote AFB."""
+    state, registry = _trrakan_afb_state(unlocked=False)
+    grid = state_grid.grid_from_state(state, registry)
+    assert battle.remote_afb_units(state, grid, registry, "p1", SYSTEM) == []
+    started = battle.start_combat(state, grid, registry)
+    assert started.active_combat is not None
+    assert started.active_combat.step is not CombatStep.AFB
+
+
+@pax_ruling("C_leaders/trrakan-aun-zulok/3")
+def test_trrakan_pax_remote_afb_needs_adjacency() -> None:
+    """A token in a NON-adjacent system gives no remote AFB."""
+    state, registry = _trrakan_afb_state(remote=FAR)
+    grid = state_grid.grid_from_state(state, registry)
+    assert FAR not in board_graph.neighbors_for_player(state, grid, "p1", SYSTEM)
+    assert battle.remote_afb_units(state, grid, registry, "p1", SYSTEM) == []
+    started = battle.start_combat(state, grid, registry)
+    assert started.active_combat is not None
+    assert started.active_combat.step is not CombatStep.AFB
+
+
+@pax_ruling("C_leaders/trrakan-aun-zulok/3")
+def test_trrakan_pax_remote_bombardment_hits_a_planet() -> None:
+    """A dreadnought next door joins the bombardment of a planet in the active system."""
+    state, registry = _trrakan_bombard_state()
+    grid = state_grid.grid_from_state(state, registry)
+    started = invasion.begin_invasion(state, grid, registry)
+    assert started.invasion is not None
+    assert started.invasion.phase is InvasionPhase.BOMBARDMENT
+    groups = invasion.bombard_groups(started, registry, grid)
+    assert [(group.base_type, group.count) for group in groups] == [("dreadnought", 1)]
+    for seed in range(1, 100):
+        candidate = started.clone()
+        candidate.rng_seed = seed
+        out = invasion.bombard(
+            candidate, grid, registry, [BombardAssignment("dreadnought", INDUSTREX, 1)]
+        )
+        assert out.invasion is not None
+        if out.invasion.bombard_pending.get(INDUSTREX, 0) <= 0:
+            continue
+        note = next(
+            n for n in out.ability_notes if n.get("source_position") == OTHER
+        )
+        assert note["position"] == SYSTEM and "BOMBARDMENT" in str(note.get("detail"))
+        return
+    pytest.fail("no seed produced a remote bombardment hit")
+
+
+@pax_ruling("C_leaders/trrakan-aun-zulok/3")
+def test_trrakan_pax_remote_bombardment_respects_planetary_shield() -> None:
+    """A remote group still cannot bombard a planet under a Planetary Shield (R15)."""
+    state, registry = _trrakan_bombard_state()
+    state.systems[SYSTEM].planet_units[INDUSTREX]["p2"] = {"pds": 1, "infantry": 1}
+    grid = state_grid.grid_from_state(state, registry)
+    started = invasion.begin_invasion(state, grid, registry)
+    assert started.invasion is not None
+    assert started.invasion.phase is InvasionPhase.COMMIT
+    assert invasion.bombard_groups(started, registry, grid) == []
+
+
+@pax_ruling("C_leaders/trrakan-aun-zulok/3")
+def test_trrakan_pax_remote_bombardment_is_optional_local_is_mandatory() -> None:
+    """Local units must all bombard; remote ones are the player's choice; over-assignment fails."""
+    state, registry = _trrakan_bombard_state()
+    # Two local dreadnoughts (mandatory) and one next door (optional): one merged group.
+    state.systems[SYSTEM].space_units["p1"]["dreadnought"] = 2
+    grid = state_grid.grid_from_state(state, registry)
+    started = invasion.begin_invasion(state, grid, registry)
+    assert started.invasion is not None
+    assert started.invasion.phase is InvasionPhase.BOMBARDMENT
+    groups = invasion.bombard_groups(started, registry, grid)
+    assert [(group.base_type, group.count) for group in groups] == [("dreadnought", 3)]
+    # Fewer than the local count is illegal...
+    with pytest.raises(ValueError, match="in the active system"):
+        invasion.bombard(
+            started, grid, registry, [BombardAssignment("dreadnought", INDUSTREX, 1)]
+        )
+    # ...more than the merged pool too...
+    with pytest.raises(ValueError, match="more units"):
+        invasion.bombard(
+            started, grid, registry, [BombardAssignment("dreadnought", INDUSTREX, 4)]
+        )
+    # ...but the two local ones alone are fine: remote units are optional.
+    out = invasion.bombard(
+        started.clone(), grid, registry, [BombardAssignment("dreadnought", INDUSTREX, 2)]
+    )
+    assert out.invasion is not None and out.invasion.bombarded
+
+
+@pax_ruling("C_leaders/trrakan-aun-zulok/3")
+def test_trrakan_pax_remote_bombardment_merges_two_source_systems() -> None:
+    """Two adjacent systems with the owner's token and the same unit type give ONE group."""
+    state, registry = _trrakan_bombard_state()
+    second = _system(state, "101", "19")  # also adjacent to 102
+    second.command_tokens = ["p1"]
+    second.space_units = {"p1": {"dreadnought": 1}}
+    grid = state_grid.grid_from_state(state, registry)
+    started = invasion.begin_invasion(state, grid, registry)
+    assert started.invasion is not None
+    groups = invasion.bombard_groups(started, registry, grid)
+    assert [(group.base_type, group.count) for group in groups] == [("dreadnought", 2)]
+    # No explicit grid: the reader uses the application grid (hyperlanes included)...
+    previous = board_graph._PROVIDER  # noqa: SLF001 - the test owns the binding
+    board_graph.bind_grid_provider(lambda: grid)
+    try:
+        assert invasion.bombard_groups(started, registry) == groups
+        # ...and without ANY map there is no adjacency, never "everything adjacent".
+        board_graph.bind_grid_provider(None)
+        assert invasion.bombard_groups(started, registry) == []
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+@pax_ruling("C_leaders/trrakan-aun-zulok/3")
+def test_trrakan_pax_remote_bombardment_needs_token_unlock_and_adjacency() -> None:
+    """No token, a locked commander or a non-adjacent system: the invasion has no bombardment."""
+    cases = (
+        _trrakan_bombard_state(token=False),
+        _trrakan_bombard_state(unlocked=False),
+        _trrakan_bombard_state(remote=FAR),
+    )
+    for state, registry in cases:
+        grid = state_grid.grid_from_state(state, registry)
+        started = invasion.begin_invasion(state, grid, registry)
+        assert started.invasion is not None
+        assert started.invasion.phase is InvasionPhase.COMMIT
+        assert invasion.bombard_groups(started, registry, grid) == []
 
 
 # --- The cases ---------------------------------------------------------------------------------

@@ -14,9 +14,19 @@ from src.core.registry import StaticDataRegistry
 
 
 def planet_name(registry: StaticDataRegistry, planet_id: str) -> str:
-    """Nazwa planety z rejestru (id, gdy nieznana)."""
+    """Nazwa planety z rejestru (id, gdy nieznana).
+
+    A relic pseudo-planet (``relic:<id>``, The Triad) is named by its relic card - payment
+    windows must never show the raw id (``relic_planets``).
+    """
     planet = registry.planets.get(planet_id)
-    return planet.name if planet is not None else planet_id
+    if planet is not None:
+        return planet.name
+    from src.core import relic_planets  # lokalnie: relikt to liść, card_labels jest w hookach
+
+    if relic_planets.is_pseudo(planet_id):
+        return relic_name(registry, relic_planets.relic_of(planet_id))
+    return planet_id
 
 
 def system_position_of_planet(state: GameState, planet_id: str) -> str | None:

@@ -12,6 +12,7 @@ import pytest
 
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json
+from tests.test_pax_ruling_coverage import pax_ruling
 
 
 @pytest.fixture(scope="module")
@@ -438,4 +439,214 @@ def test_pax_ceasefire_gift_through_api(pax_registry: StaticDataRegistry) -> Non
         )
     assert note in flow.state()["players"][flow.other]["private"]["promissory_notes"]
     assert note not in flow.state()["players"][flow.me]["private"]["promissory_notes"]
+
+
+@pax_ruling("C_agendas/pax-magnifica-bellum-gloriosum/4")
+def test_pax_ceasefire_colour_ban_covers_transactions_only(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """K5: the law forbids receiving one's own Ceasefire IN A TRANSACTION only (user 2026-12-08)."""
+    flow = Flow(pax_registry, "hacan", "sol", pax=True)
+    try:
+        other_colour = str(flow.state()["players"][flow.other]["color"])
+        note = f"{other_colour}_cf"
+        # the rival's own Ceasefire sits in my hand; the law is in play as "For"
+        flow.edit(
+            lambda s: s["players"][flow.me]["private"]["promissory_notes"].append(note)
+        )
+        data = flow.state()
+        data["decks"]["agenda_laws"]["absol_pax"] = "for"
+        assert flow.client.put("/state", json=data).status_code == 200
+        resp = flow.transact({"promissory_note": note}, {}, ok=False)
+        assert resp.status_code == 422  # a deal may not give a player their own Ceasefire
+        assert note in flow.state()["players"][flow.me]["private"]["promissory_notes"]
+    finally:
+        flow.close()
+
+
+def _elect_my_non_home_planet(flow: Flow) -> tuple[str, str]:
+    """``flow.me`` controls a non-home planet with two removed unit groups; vote it in."""
+    position = "102"  # a plain ring position; the fixed map starts it as an empty system
+    flow.set_tile(position, "27")  # Starpoint / New Albion
+    planet = flow.planets(position)[0]
+    flow.ground(position, planet, flow.me, {"infantry": 2, "mech": 1})
+    return position, planet
+
+
+def _vote_for(flow: Flow, outcome: str) -> None:
+    """``flow.me`` votes ``outcome`` with one home planet; the rival abstains."""
+    while flow.state()["agenda"]["step"] == "VOTE":
+        agenda = flow.state()["agenda"]
+        pending = [
+            pid for pid in agenda["vote_order"]
+            if pid not in agenda["votes"]
+            and pid not in agenda["abstained"]
+            and pid not in agenda["blocked"]
+        ]
+        if not pending:
+            return
+        pid = pending[0]
+        if pid == flow.me:
+            planets = [
+                planet for planet in flow.planets(flow.home)
+                if (flow.registry.planets[planet].influence or 0) > 0
+            ]
+            flow.post("/agenda/vote", {
+                "player_id": pid, "outcome": outcome, "planets": planets[:1],
+            })
+        else:
+            flow.post("/agenda/abstain", {"player_id": pid})
+
+
+@pax_ruling("C_agendas/colonial-redistribution/3")
+def test_pax_colonial_redistribution_split_through_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """K2: the controller assigns each removed unit group to a home-system planet over the API."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["redistribution", "mutiny"], "lead")
+        _position, planet = _elect_my_non_home_planet(flow)
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _vote_for(flow, planet)
+        if flow.state()["agenda"]["step"] == "COUNTED":
+            flow.post("/agenda/confirm", {"player_id": speaker})
+
+        offer = flow.offer("Colonial Redistribution: place the units and choose the player")
+        keys = [field["key"] for field in offer["inputs"]]
+        assert keys[:3] == ["unit1", "unit2", "unit3"]  # one pick per removed UNIT
+        assert offer["inputs"][3]["key"] == "player"
+        homes = flow.planets(flow.home)
+        assert len(homes) >= 2
+        before = flow.state()["systems"][flow.home]["planet_units"]
+
+        def mine(units: Json, planet: str, base_type: str) -> int:
+            return int(units.get(planet, {}).get(flow.me, {}).get(base_type, 0))
+
+        flow.accept(
+            "Colonial Redistribution: place the units and choose the player",
+            {
+                "unit1": homes[0],  # infantry 1
+                "unit2": homes[1],  # infantry 1 - the same stack split 1/1
+                "unit3": homes[0],  # mech
+                "player": flow.other,
+            },
+        )
+        units = flow.state()["systems"][flow.home]["planet_units"]
+        assert mine(units, homes[0], "infantry") == mine(before, homes[0], "infantry") + 1
+        assert mine(units, homes[1], "infantry") == mine(before, homes[1], "infantry") + 1
+        assert mine(units, homes[0], "mech") == mine(before, homes[0], "mech") + 1
+        assert mine(units, homes[1], "mech") == mine(before, homes[1], "mech")
+    finally:
+        flow.close()
+
+
+_CULTURAL_RING: list[tuple[str, str]] = [
+    ("102", "101"), ("103", "25"), ("205", "26"), ("208", "62"),
+    ("211", "65"), ("314", "63"), ("318", "68"), ("312", "99"),
+]
+
+
+def _cultural_planets(flow: Flow, pid: str) -> int:
+    """How many cultural planets ``pid`` controls (public board data)."""
+    from src.core import exploration
+
+    state = flow.state()
+    return sum(
+        1
+        for system in state["systems"].values()
+        for planet, owner in system["planet_owners"].items()
+        if owner == pid and "cultural" in exploration.planet_traits(flow.registry, planet)
+    )
+
+
+def _seed_cultural_planets(flow: Flow, pid: str, count: int, tiles: list[tuple[str, str]]) -> None:
+    """Put ``count`` cultural planets under ``pid`` on spare ring positions."""
+    for _ in range(count):
+        position, system_id = tiles.pop(0)
+        flow.set_tile(position, system_id)
+        flow.ground(position, flow.planets(position)[0], pid, {})
+
+
+@pax_ruling("C_agendas/conventions-of-war/2")
+def test_pax_conventions_of_war_tie_goes_to_the_speaker_through_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """K4: a tie for the most cultural planets is the SPEAKER's choice, over the API."""
+    flow = Flow(pax_registry, "hacan", "sol", "letnev", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["conventions", "mutiny"], "lead")
+        tiles = list(_CULTURAL_RING)
+        target = max(_cultural_planets(flow, flow.other), _cultural_planets(flow, flow.third)) + 1
+        for pid in (flow.other, flow.third):
+            _seed_cultural_planets(flow, pid, target - _cultural_planets(flow, pid), tiles)
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _vote_for(flow, "against")  # only the giver votes: it is the top "Against" voter
+        if flow.state()["agenda"]["step"] == "COUNTED":
+            flow.post("/agenda/confirm", {"player_id": speaker})
+
+        offer = flow.offer("Speaker breaks the tie for the most planets", speaker)
+        assert offer["mandatory"]
+        values = [option["value"] for option in offer["inputs"][0]["options"]]
+        assert sorted(values) == sorted([flow.other, flow.third])  # both tied players offered
+        # Answer the player speaker order would NOT pick: the speaker's choice wins.
+        flow.accept(
+            "Speaker breaks the tie for the most planets", {"player": flow.third}, pid=speaker
+        )
+        flow.accept("Give a promissory note", {"note": "convoys"})
+        state = flow.state()
+
+        def notes(pid: str) -> list[str]:
+            player = state["players"][pid]
+            return [
+                str(note)
+                for note in (
+                    player["private"]["promissory_notes"] + player["promissory_notes_in_play"]
+                )
+            ]
+
+        assert "convoys" in notes(flow.third)  # the speaker's pick, not speaker order
+        assert "convoys" not in notes(flow.other)
+    finally:
+        flow.close()
+
+
+@pax_ruling("C_agendas/pax-magnifica-bellum-gloriosum/4")
+def test_pax_ceasefire_own_colour_allowed_outside_a_transaction(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """K5 other direction: a forced hand-over outside a deal may give a player their own Ceasefire.
+
+    The Conventions of War Against clause makes the top "Against" voter give a note from their
+    hand; with Pax Magnifica, Bellum Gloriosum "For" that note may be the receiver's own colour.
+    """
+    flow = Flow(pax_registry, "hacan", "sol", "letnev", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["conventions", "mutiny"], "lead")
+        data = flow.state()
+        data["decks"]["agenda_laws"]["absol_pax"] = "for"  # the colour ban is in force
+        assert flow.client.put("/state", json=data).status_code == 200
+        tiles = list(_CULTURAL_RING)
+        # The third player must be the single cultural leader (no tie): only the note is tested.
+        lead = _cultural_planets(flow, flow.other) + 1 - _cultural_planets(flow, flow.third)
+        if lead > 0:
+            _seed_cultural_planets(flow, flow.third, lead, tiles)
+        third_colour = str(flow.state()["players"][flow.third]["color"])
+        note = f"{third_colour}_cf"
+        flow.edit(
+            lambda s: s["players"][flow.me]["private"]["promissory_notes"].append(note)
+        )
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _vote_for(flow, "against")  # only the giver votes: it is the top "Against" voter
+        if flow.state()["agenda"]["step"] == "COUNTED":
+            flow.post("/agenda/confirm", {"player_id": speaker})
+
+        offer = flow.offer("Give a promissory note", flow.me)
+        values = [option["value"] for option in offer["inputs"][0]["options"]]
+        assert note in values  # a transaction would refuse it, a forced give does not
+        flow.accept("Give a promissory note", {"note": note})
+        player = flow.state()["players"][flow.third]
+        assert note in player["private"]["promissory_notes"] + player["promissory_notes_in_play"]
+    finally:
+        flow.close()
 

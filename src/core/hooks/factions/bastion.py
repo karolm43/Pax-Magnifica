@@ -27,6 +27,7 @@ from src.core import (
     capacity,
     combat_bombardment,
     cooperative,
+    destruction,
     exhaust,
     faction_components,
     fleet_pool,
@@ -36,6 +37,7 @@ from src.core import (
     planet_stats,
     promissory_play,
     rules_hooks,
+    ship_roles,
     triggers,
     unit_abilities,
     unit_ops,
@@ -770,19 +772,132 @@ def entity_apollo(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
         data={"areas": {position: "bastion_apollo"}, "silent": True},
     )
     system = state.systems[position]
-    for (owner, zone, unit), n in sorted(doomed.items()):
-        unit_ops.remove_units(state, system, zone, owner, unit, n, UnitCause.DESTROYED)
-    # Public facts of the hero entry (RULES.md 64.4): where it happened, what it destroyed and
-    # whose pieces they were (one owner only - several owners stay uncoloured).
+    doomed_rows = [
+        [owner, zone, unit, n,
+         unit_ops.count_in_zone(system, zone, owner, unit)]
+        for (owner, zone, unit), n in sorted(doomed.items())
+    ]
+    _apollo_run(state, {
+        "player": player_id,
+        "position": position,
+        "doomed": doomed_rows,
+        "dice": len(dice),
+        "value": value,
+        "owners": len({owner for owner, _zone, _unit, _n, _before in doomed_rows}),
+    })
+
+
+# --- T-0240: X-89 at the hero's destruction -----------------------------------------------------
+
+_APOLLO_TAG = "bastion_apollo"
+
+
+def _apollo_run(state: GameState, resume: Mapping[str, Any]) -> bool:
+    """Destroys the units Apollo's dice hit; a ground force on a planet asks X-89 first (T-0240).
+
+    ``done`` = ``"owner|zone|unit"`` entries already resolved (the paused one included), so the
+    continuation destroys the rest after the answer. The note and the roll's summary are written
+    once the whole effect is over and read the real board (a unit X-89 saved is not a kill).
+    """
+    player_id = str(resume.get("player") or "")
+    position = str(resume.get("position") or "")
+    doomed = [
+        (str(row[0]), str(row[1]), str(row[2]), int(row[3]), int(row[4]))
+        for row in resume.get("doomed") or ()
+    ]
+    done = [str(key) for key in resume.get("done") or ()]
+    paused = str(resume.get("paused") or "")
+    if paused and paused not in done:  # the pause's removals ran before this continuation
+        done.append(paused)
+    for owner, zone, unit, count, _before in doomed:
+        key = f"{owner}|{zone}|{unit}"
+        if key in done:
+            continue
+        system = state.systems.get(position)
+        if system is None:
+            return False
+        count = min(count, unit_ops.count_in_zone(system, zone, owner, unit))
+        if count <= 0:
+            done.append(key)
+            continue
+        step = {
+            "tag": _APOLLO_TAG,
+            "player": player_id,
+            "position": position,
+            "doomed": [list(row) for row in doomed],
+            "done": list(done),
+            "paused": key,
+            "dice": resume.get("dice"),
+            "value": resume.get("value"),
+        }
+        if zone != _SPACE and unit in ship_roles.ground_types(state, owner):
+            if destruction.destroy(
+                state, position, zone, owner, {unit: count}, resume=step
+            ):
+                return True
+        elif zone == _SPACE:
+            # Metali Void Shielding (T-0242): a non-fighter ship the dice hit may be kept.
+            if destruction.destroy(
+                state, position, "space", owner, {unit: count}, resume=step, ships=True
+            ):
+                return True
+        else:
+            unit_ops.remove_units(state, system, zone, owner, unit, count, UnitCause.DESTROYED)
+        done.append(key)
+    _apollo_tail(state, resume, doomed)
+    return False
+
+
+def _apollo_tail(
+    state: GameState,
+    resume: Mapping[str, Any],
+    doomed: list[tuple[str, str, str, int, int]],
+) -> None:
+    """Names the hero's real losses and the roll's real count (after an X-89 answer too)."""
+    player_id = str(resume.get("player") or "")
+    position = str(resume.get("position") or "")
+    system = state.systems.get(position)
     lost: dict[str, int] = {}
-    for (_owner, _zone, unit), n in doomed.items():
-        lost[unit] = lost.get(unit, 0) + n
-    owners = {owner for owner, _zone, _unit in doomed}
+    owners: set[str] = set()
+    destroyed = 0
+    for owner, zone, unit, _count, before in doomed:
+        left = unit_ops.count_in_zone(system, zone, owner, unit)
+        gone = max(0, before - left)
+        if not gone:
+            continue
+        owners.add(owner)
+        destroyed += gone
+        lost[unit] = lost.get(unit, 0) + gone
+    value = resume.get("value")
+    dice = int(resume.get("dice") or 0)
+    summary = f"{destroyed} unit(s) destroyed"
+    _rewrite_hero_roll(state, summary)
     ability_notes.note(
         state, player_id, f"leaders:{HERO}",
-        f"rolls {len(dice)} dice (hit on {value}+): {sum(doomed.values())} unit(s) destroyed",
-        position=position, victim=next(iter(owners)) if len(owners) == 1 else None, lost=lost,
+        f"rolls {dice} dice (hit on {value}+): {destroyed} unit(s) destroyed",
+        position=position, victim=next(iter(owners)) if len(owners) == 1 else None,
+        lost=lost,
     )
+
+
+def _rewrite_hero_roll(state: GameState, summary: str) -> None:
+    """Rewrites the roll's summary: the dice were recorded before the X-89 answer."""
+    for roll in (state.table_roll, state.table_rolls[-1] if state.table_rolls else None):
+        if (
+            isinstance(roll, dict)
+            and roll.get("kind") == "hero"
+            and roll.get("seq") == state.table_roll_seq
+        ):
+            roll["summary"] = summary
+
+
+@destruction.register_continuation(_APOLLO_TAG)
+def _continue_apollo(
+    state: GameState, _grid: Any, _registry_: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Finishes Apollo after an X-89 owner's answer (T-0240)."""
+    _apollo_run(state, resume)
+    return state
 
 
 # ========================================================================= The Icon (breakthrough)

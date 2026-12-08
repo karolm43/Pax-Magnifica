@@ -882,6 +882,11 @@ export type AgendaVotePlanet = {
   planet: string;
   influence: number;
   exhausted: boolean;
+  /**
+   * A relic pseudo-planet that may be exhausted as a planet card (The Triad) vs a vote-only
+   * one (the Syncretone, `false`: influence figure only). Absent = a real planet.
+   */
+  spendable?: boolean;
 };
 
 /** Okno UI, w którym technologia jest istotna (zgodne z core/tech_effects.py). */
@@ -1139,6 +1144,23 @@ export type LegendaryAbility = {
   exhausted: boolean;
 };
 
+/**
+ * Relic spent as a planet card (`core/relic_planets`, The Triad): a separate list from
+ * `planets`, so planet counts and objectives never see it. `resources` is 0 for a
+ * vote-only relic (the Syncretone).
+ */
+export type PseudoPlanet = {
+  /** Pseudo-planet id: `relic:<relic id>`. */
+  id: string;
+  relic: string;
+  name: string;
+  resources: number;
+  influence: number;
+  exhausted: boolean;
+  /** False = votes only (never a payment): the Syncretone. */
+  spendable: boolean;
+};
+
 export type PlayerData = {
   breakthrough?: BreakthroughData;
   plotCards?: PlotCard[];
@@ -1228,10 +1250,19 @@ export type PlayerData = {
   factionTechs: string[];
   notResearchedFactionTechs: string[];
   planets: string[];
+  /** Relics spent as planet cards (The Triad) - never part of `planets`. */
+  pseudoPlanets?: PseudoPlanet[];
   exhaustedPlanets: string[];
   exhaustedPlanetAbilities: string[];
   fragments: string[];
   relics: string[];
+  /**
+   * Display-only identity of repeated relic copies (PAX Shard of the Throne, T-0245):
+   * `{ shard: [2, 3] }` - the numbers of the physical cards this player holds, in hand order.
+   * `relics` still keeps one id per copy; the n-th occurrence is the n-th number. Absent in
+   * an official game and for relics without copies.
+   */
+  relicCopies?: Record<string, number[]>;
   /**
    * Relics placed next to the board (Luxarch Treatise), out of the play area; the backend
    * exposes the card ids only, with no system.
@@ -1564,6 +1595,8 @@ export type RelicReveal = {
   playerId: string;
   relicId: string | null;
   source: "fragments" | "fracture" | "explore" | "deck";
+  /** Which physical copy of a repeated relic was drawn (PAX Shard of the Throne, T-0245). */
+  copy?: number;
   /** Purge'owane fragmenty (źródło `fragments`). */
   fragments?: string[];
   kind?: string;

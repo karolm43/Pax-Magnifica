@@ -50,11 +50,9 @@ def ready_planet_values(
             values[planet_id] = value
     # Relikty działające jak karta planety (The Triad): zasoby i wpływ równe, gdy gotowe.
     # The Syncretone is registered for VOTING only (``spendable`` False): never a payment.
-    for pseudo, value in relic_planets.values(state, registry, player_id).items():
-        if not relic_planets.spendable(registry, relic_planets.relic_of(pseudo)):
-            continue
-        if relic_planets.relic_of(pseudo) not in player.exhausted_relics:
-            values[pseudo] = value
+    values.update(relic_planets.values(
+        state, registry, player_id, ready_only=True, spendable_only=True
+    ))
     return values
 
 

@@ -6,9 +6,9 @@ import { getPromissoryNoteData } from "./promissoryNotes";
 const colors = { red: { faction: "sol" } } as unknown as FactionColorMap;
 
 describe("getPromissoryNoteData", () => {
-  it("rozpoznaje Absol's Political Secret danego koloru", () => {
+  it("rozpoznaje Political Secret danego koloru (nazwa bez modu)", () => {
     const data = getPromissoryNoteData("absol_red_ps", colors);
-    expect(data?.noteData.name).toBe("Absol's Political Secret");
+    expect(data?.noteData.name).toBe("Political Secret");
     expect(data?.noteData.source).toBe("absol");
     expect(data?.faction).toBe("sol");
     expect(data?.color).toBe("red");

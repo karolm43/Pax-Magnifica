@@ -80,6 +80,40 @@ describe("describeActivity — PAX technology facts (T-0110)", () => {
     expect(screen.getByText(/readied/)).toHaveTextContent(/readied Gravity Drive/);
   });
 
+  it("a prevented destruction names the planet and the count (X-89 PAX, T-0226a)", () => {
+    const facts = renderFacts([
+      {
+        type: "destruction_prevented",
+        player_id: "p1",
+        value: "mr",
+        position: "000",
+        delta: 2,
+      },
+    ] as Activity["facts"]);
+    expect(facts).toHaveLength(1);
+    expect(screen.getByText(/2 ground forces not destroyed on/)).toBeTruthy();
+    expect(screen.getByText("Mecatol Rex")).toBeTruthy();
+  });
+
+  it("a prevented ship destruction names the system (Metali Void Shielding PAX, T-0242)", () => {
+    const facts = renderFacts([
+      {
+        // The backend's real shape: a ship rescue carries the system in ``position`` and no
+        // planet (``value`` is null), unlike the X-89 ground-force fact.
+        type: "destruction_prevented",
+        player_id: "p1",
+        value: null,
+        detail: null,
+        position: "101",
+        delta: 1,
+        units: { destroyer: 1 },
+      },
+    ] as Activity["facts"]);
+    expect(facts).toHaveLength(1);
+    expect(screen.getByText(/1 ship not destroyed in/)).toBeTruthy();
+    expect(screen.getByText("System 101")).toBeTruthy();
+  });
+
   it("a supernova names the system (Prototype War Sun II, T-0113)", () => {
     const facts = renderFacts([
       { type: "supernova", player_id: "p1", position: "101" },

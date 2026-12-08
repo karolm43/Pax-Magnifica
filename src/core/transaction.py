@@ -371,7 +371,9 @@ def _apply_side(state: GameState, giver_id: str, receiver_id: str, side: Transac
         cause="transaction",
     )
     if side.promissory_note is not None:
-        promissory_notes.transfer(state, giver_id, receiver_id, side.promissory_note)
+        promissory_notes.transfer(
+            state, giver_id, receiver_id, side.promissory_note, transaction=True
+        )
     for fragment in side.relic_fragments:
         relic_fragments.transfer(state, giver_id, receiver_id, fragment)
     for relic in side.relics:
@@ -551,8 +553,10 @@ def validate_side(
     relikty / cele (Arbiters, Black Market Dealings — efekt którejkolwiek strony wystarcza)."""
     validate_own_side(state, giver_id, side, who)
     note = side.promissory_note
-    if note is not None and not promissory_notes.can_receive(state, partner_id, note):
-        raise ValueError(  # Hubris (RULES.md 62.23)
+    if note is not None and not promissory_notes.can_receive(
+        state, partner_id, note, transaction=True
+    ):
+        raise ValueError(  # Hubris (RULES.md 62.23); PAX Pax Magnifica: own Ceasefire, deals only
             "That player cannot be given this promissory note (they purge their Alliance)."
         )
     _validate_planets(state, giver_id, side, who)

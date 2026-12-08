@@ -716,6 +716,10 @@ def available_budget(
         pay_value(state, registry, card, player_id)
         for card in player.ocean_cards if card not in exhausted
     )
+    # Relic pseudo-planets (The Triad): ready spendable ones count like ready planet cards.
+    resources += sum(relic_planets.values(
+        state, registry, player_id, ready_only=True, spendable_only=True
+    ).values())
     return resources + economy.spendable_trade_goods(state, player_id) * trade_good_value(
         state, player_id
     )
@@ -1495,8 +1499,19 @@ def sarween_discount(
 
 
 def cost_reduction(state: GameState, player_id: str) -> float:
-    """Zniżka łącznego kosztu z hooków (np. Sarween Tools) - do podglądu kosztu w UI."""
-    return -float(rules_hooks.modify(rules_hooks.POINT_PRODUCTION_COST, state, player_id, 0.0))
+    """Zniżka łącznego kosztu do podglądu kosztu w UI: hooki (np. Sarween Tools) + grant karty.
+
+    ``ProductionGrant.cost_delta`` is the card's own flat discount ("reduce the combined cost of
+    the produced units by 4", The Forgotten); the window must show the same total the server
+    charges in ``order_cost``.
+    """
+    total = -float(
+        rules_hooks.modify(rules_hooks.POINT_PRODUCTION_COST, state, player_id, 0.0)
+    )
+    grant = active_grant(state, player_id)
+    if grant is not None:
+        total += max(0.0, -grant.cost_delta)
+    return total
 
 
 def cost_reduction_sources(
@@ -1504,7 +1519,8 @@ def cost_reduction_sources(
 ) -> list[tuple[str, float]]:
     """Rozbicie ``cost_reduction`` na źródła ``(nazwa z assetów, zniżka)`` - podpis w UI.
 
-    Tylko hooki MODIFY punktu kosztu produkcji, które TERAZ coś zdejmują (zniżka > 0).
+    Hooki MODIFY punktu kosztu produkcji, które TERAZ coś zdejmują (zniżka > 0), plus the
+    card grant's own discount (its ``source`` is the label).
     """
     from src.core.component_text import describe_component
 
@@ -1516,6 +1532,9 @@ def cost_reduction_sources(
         if cut > 0:
             name = describe_component(registry, hook.covers)[0] or hook.source.component_id
             out.append((name, cut))
+    grant = active_grant(state, player_id)
+    if grant is not None and grant.cost_delta < 0:
+        out.append((grant.source or "Card", -grant.cost_delta))
     return out
 
 
@@ -1937,11 +1956,11 @@ def produce(
         new_state = fleet_pool.open_fleet_pool_check(new_state, active)
     if (
         state.production_grant is not None
-        and state.production_grant.standalone
         and state.production_grant.source
         and new_state.production_grant is None
     ):
-        # The single card-granted window is over (PAX Discretionary Spending / Pax Magnifica).
+        # The card-granted window is over (PAX Discretionary Spending / Pax Magnifica, and a
+        # free grant that carries its own follow-up, e.g. The Forgotten's give-away).
         rules_hooks.run_persistent(
             rules_hooks.POINT_PRODUCTION_FINISHED,
             new_state,
@@ -1963,13 +1982,13 @@ def skip_grant(state: GameState) -> GameState:
     new_state = state.clone()
     restore = state.production_grant.restore_used
     source = state.production_grant.source
-    standalone = state.production_grant.standalone
     new_state.production_grant = next_grant(state.production_grant)
     if restore is not None and new_state.production_grant is None:
         new_state.production_used = restore  # the interrupted production resumes (ASN, 62.25)
     _grant_finished(new_state)
-    if standalone and source and new_state.production_grant is None:
-        # "Finish production" on a card-granted window (PAX Discretionary Spending / Pax Magnifica).
+    if source and new_state.production_grant is None:
+        # "Finish production" on a card-granted window (PAX Discretionary Spending / Pax
+        # Magnifica) or a free grant with its own follow-up (The Forgotten's give-away).
         from src.core import rules_hooks
 
         rules_hooks.run_persistent(

@@ -109,8 +109,8 @@ Scope: the PAX space dock and ship upgrades (T-0113) and the PAX mechs (T-0116).
   src: card units/bsp_muaat_warsun2; tirules R_supernova.md#Notes
 - [C] The chosen system must contain the owner's flagship, must not be the Mecatol Rex system and must not already be a supernova.
   src: card units/bsp_muaat_warsun2; ticket T-0113
-- [C] The effect lasts until the end of that action, tactical or component. ⚠️ ASSUMPTION (no ruling source): a combat that a component action started ends that action, so the effect expires with the combat.
-  src: card units/bsp_muaat_warsun2; ticket T-0113; ticket T-0205
+- [U] The effect lasts the whole action, tactical, strategic or component: in practice to the end of the turn. A combat inside a component action does not end it.
+  src: card units/bsp_muaat_warsun2; ticket T-0113; ticket T-0205; user 2026-12-08
 - [C] Any hit assigned to the war sun opens the offer, with or without SUSTAIN DAMAGE: an undamaged war sun may use SUSTAIN DAMAGE and keep the hit cancelled, and a hit assigned without it destroys the war sun.
   src: card units/bsp_muaat_warsun2; ticket T-0205
 - [C] A war sun destroyed by an effect that did not assign a hit to it was not a hit assignment and does not open the offer.

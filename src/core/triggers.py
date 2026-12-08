@@ -26,7 +26,7 @@ Funkcje MUTUJĄ przekazany stan — wołający pracuje na klonie roboczym.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -494,6 +494,41 @@ def drop_offers(state: GameState, event: GameEvent, moment: Moment) -> None:
         and (window.context.get("event"), window.context.get("moment")) == key
     ):
         timing.set_pending_window(state, None)
+
+
+def withdraw_component_offers(
+    state: GameState, component_key: str, *, existing: Collection[str] | None = None
+) -> int:
+    """Removes every pending offer made by a component that left the play area (MUTATES).
+
+    A card that is gone cannot resolve any of its abilities, so an offer it left pending must go
+    with it (``relics.purge_relic``; before this, a purged card's other abilities stayed live,
+    e.g. Metali Void Armaments' kept official AFB offer after its PAX purge). An offer belongs to
+    the component of its hook (``covers`` or the hook source, ``hook_component_key``); the
+    responder whose last offer disappeared advances the REACTION queue as after a decline, so the
+    window never waits for an answer that no longer exists.
+
+    ``existing`` = ids that were pending BEFORE the caller's action: an offer the action itself
+    creates (a loss effect on the same card, e.g. The Obsidian's discard choice) is kept.
+    Returns the number withdrawn.
+    """
+    ids = {
+        offer.id
+        for offer in state.pending_offers
+        if (existing is None or offer.id in existing)
+        and (hook := rules_hooks.hook_by_seq(offer.hook_seq)) is not None
+        and rules_hooks.hook_component_key(hook) == component_key
+    }
+    if not ids:
+        return 0
+    state.pending_offers = [o for o in state.pending_offers if o.id not in ids]
+    state.declined_offers = [o for o in state.declined_offers if o.id not in ids]
+    window = state.pending_window
+    if window is not None and window.window_type is WindowType.REACTION:
+        current = window.current_responder
+        if current is not None and not offers_for(state, current):
+            _advance_window(state, current)
+    return len(ids)
 
 
 def _offer_has_answer(

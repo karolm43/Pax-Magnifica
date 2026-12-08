@@ -10,7 +10,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core import battle, combat_start_offers, cooperative, rules_hooks, triggers
+from src.core import (
+    battle,
+    combat_start_offers,
+    cooperative,
+    destruction,
+    rules_hooks,
+    triggers,
+)
 from src.core.component_text import describe_component
 from src.core.game_state import GameState, PendingOffer
 from src.core.hex_grid import HexGrid
@@ -101,8 +108,13 @@ def offers_view(
 def _resume(
     state: GameState, grid: HexGrid, registry: StaticDataRegistry
 ) -> GameState:
-    """Wznawia przepływy zaparkowane na decyzjach (dziś: walka w kroku TRIGGERS)."""
-    return battle.resume_after_triggers(state, grid, registry)
+    """Wznawia przepływy zaparkowane na decyzjach.
+
+    A paused destruction of ground forces is finished first (the removals + the operation's
+    continuation, ``core/destruction``), then the combat parked in TRIGGERS goes on.
+    """
+    resumed = destruction.resume(state, grid, registry)
+    return battle.resume_after_triggers(resumed, grid, registry)
 
 
 def accept(

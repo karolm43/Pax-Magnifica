@@ -21,6 +21,7 @@ from src.core import (
     board_graph,
     board_reinforcements,
     cooperative,
+    destruction,
     economy,
     exploration,
     faction_components,
@@ -41,7 +42,14 @@ from src.core.damage import damaged_count, set_damaged
 from src.core.dice import DIE_SIDES, next_rng, record_table_roll
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState, InvasionPhase, Phase, ProductionGrant, WindowType
+from src.core.game_state import (
+    GameState,
+    InvasionPhase,
+    Phase,
+    ProductionGrant,
+    SystemState,
+    WindowType,
+)
 from src.core.hex_grid import HexGrid
 from src.core.hooks import card_labels
 from src.core.hooks.card_helpers import system_of_planet
@@ -92,6 +100,8 @@ DEORBIT_KEY = f"breakthroughs:{BREAKTHROUGH}:hits"
 SUSTAIN_KEY = f"breakthroughs:{BREAKTHROUGH}:sustain"
 _DEORBIT_HITS_ON = 4  # „for each roll of 4 or greater”
 _DEORBIT_RANGE = 2  # „a planet up to 2 systems away from an asteroid field”
+_DEORBIT_ASSIGN_TAG = "saar_deorbit_assign"  # X-89 pause: the rest of the assignment follows
+_DEORBIT_SUSTAIN_TAG = "saar_deorbit_sustain"  # X-89 pause: the rest of the types follow
 _COMMANDER_DOCKS = 3  # „Have 3 space docks on the game board.”
 _SPACEDOCK = "spacedock"
 _ASTEROID = "ASTEROID_FIELD"
@@ -613,6 +623,9 @@ def rowl_sarrig(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
 
 # ------------------------------------------------- Gurno Aggero — Armageddon Relay (hero)
 
+_ARMAGEDDON_TAG = "saar_armageddon_relay"
+_ARMAGEDDON_EFFECT = "leader:saar:armageddon"  # one hero use (several owners queue behind it)
+
 
 def armageddon_systems(state: GameState, player_id: str) -> list[str]:
     """Systemy sąsiednie do systemu z dokiem gracza (system nie sąsiaduje sam ze sobą -
@@ -654,24 +667,115 @@ def armageddon_relay(
     system = state.systems.get(position)
     if system is None:
         return
+    _armageddon_run(state, {"player": player_id, "position": position})
+
+
+def _armageddon_zones(
+    system: SystemState,
+) -> list[tuple[str, dict[str, dict[str, int]]]]:
+    """The system's space area and every planet, in a stable order."""
+    return [
+        (_SPACE, system.space_units),
+        *((planet, by) for planet, by in sorted(system.planet_units.items())),
+    ]
+
+
+def _armageddon_before(system: SystemState) -> dict[str, dict[str, dict[str, int]]]:
+    """Every other player's infantry/fighters per zone before the effect (for the note)."""
+    return {
+        str(zone): {
+            str(owner): {str(bt): int(n) for bt, n in units.items() if n > 0}
+            for owner, units in by_player.items()
+        }
+        for zone, by_player in _armageddon_zones(system)
+    }
+
+
+def _armageddon_run(state: GameState, resume: Mapping[str, Any]) -> bool:
+    """Destroys every other player's infantry and fighters; planet infantry asks X-89 first.
+
+    ``done`` = ``"<owner>|<zone>"`` groups already resolved (the paused one included), so the
+    continuation asks the next owner after the answer. The note is written once, after the whole
+    effect, from the board (``before`` snapshot), so a unit X-89 saved is not named as destroyed.
+    """
+    player_id = str(resume.get("player") or "")
+    position = str(resume.get("position") or "")
+    system = state.systems.get(position)
+    if system is None:
+        return False
+    before = {
+        str(zone): {
+            str(owner): {str(bt): int(n) for bt, n in units.items()}
+            for owner, units in by_player.items()
+        }
+        for zone, by_player in (resume.get("before") or {}).items()
+    } or _armageddon_before(system)
+    done = [str(key) for key in resume.get("done") or ()]
+    paused = str(resume.get("paused") or "")
+    if paused and paused not in done:  # the pause's removals ran before this continuation
+        done.append(paused)
+    for zone, by_player in _armageddon_zones(system):
+        for owner in sorted(by_player):
+            if owner == player_id:
+                continue
+            key = f"{owner}|{zone}"
+            if key in done:
+                continue
+            here = by_player[owner]
+            units = {bt: here[bt] for bt in _ARMAGEDDON_TYPES if here.get(bt, 0) > 0}
+            if not units:
+                done.append(key)
+                continue
+            step = {
+                "tag": _ARMAGEDDON_TAG,
+                "player": player_id,
+                "position": position,
+                "done": list(done),
+                "paused": key,
+                "before": before,
+            }
+            if zone != _SPACE and "infantry" in units:
+                # Ground forces on a planet: the point may keep half ("1 or more").
+                if destruction.destroy(
+                    state, position, zone, owner, {"infantry": units["infantry"]},
+                    resume=step, effect=_ARMAGEDDON_EFFECT,
+                ):
+                    return True
+            system = state.systems.get(position)
+            if system is None:
+                return False
+            for base_type, count in sorted(units.items()):
+                if zone != _SPACE and base_type == "infantry":
+                    continue  # done through the point above
+                unit_ops.remove_units(state, system, zone, owner, base_type, count,
+                                      UnitCause.DESTROYED)
+            done.append(key)
+    _armageddon_note(state, resume, before)
+    return False
+
+
+def _armageddon_note(
+    state: GameState,
+    resume: Mapping[str, Any],
+    before: Mapping[str, Mapping[str, Mapping[str, int]]],
+) -> None:
+    """The hero's note: what really left the system (``before`` minus the board)."""
+    player_id = str(resume.get("player") or "")
+    position = str(resume.get("position") or "")
+    system = state.systems.get(position)
     destroyed = 0
     lost: dict[str, int] = {}
     owners: set[str] = set()
-    zones = [(_SPACE, system.space_units), *(
-        (planet, by) for planet, by in sorted(system.planet_units.items())
-    )]
-    for zone, by_player in zones:
-        for owner, units in sorted(by_player.items()):
-            if owner == player_id:
-                continue
-            for base_type in _ARMAGEDDON_TYPES:
-                count = units.get(base_type, 0)
-                if count > 0:
-                    unit_ops.remove_units(state, system, zone, owner, base_type, count,
-                                          UnitCause.DESTROYED)
-                    destroyed += count
-                    lost[base_type] = lost.get(base_type, 0) + count
-                    owners.add(owner)
+    for zone, by_player in before.items():
+        for owner, units in by_player.items():
+            for base_type, count in units.items():
+                left = unit_ops.count_in_zone(system, zone, owner, base_type)
+                gone = max(0, int(count) - left)
+                if not gone:
+                    continue
+                destroyed += gone
+                lost[base_type] = lost.get(base_type, 0) + gone
+                owners.add(owner)
     # Public facts of the hero entry (RULES.md 64.4): the system and the real pieces it destroyed
     # (one owner colours them; several owners stay uncoloured).
     ability_notes.note(
@@ -679,6 +783,15 @@ def armageddon_relay(
         f"destroyed {destroyed} infantry and fighters in system {position}",
         position=position, victim=next(iter(owners)) if len(owners) == 1 else None, lost=lost,
     )
+
+
+@destruction.register_continuation(_ARMAGEDDON_TAG)
+def _continue_armageddon(
+    state: GameState, _grid: HexGrid, _registry_: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Asks the next owner's planet infantry after an X-89 answer (T-0240)."""
+    _armageddon_run(state, resume)
+    return state
 
 
 # ------------------------------------------------------------------ Scavenger Zeta (mech)
@@ -1017,16 +1130,69 @@ def deorbit_assign(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     by_owner: dict[str, dict[str, int]] = {}
     for (owner, base_type), hits in sorted(chosen.items()):
         by_owner.setdefault(owner, {})[base_type] = hits
-    for owner, hits_by_type in sorted(by_owner.items()):
+    _deorbit_assign_run(state, {
+        "planet": planet,
+        "position": system.position,
+        "by": player_id,
+        "owners": by_owner,
+    })
+
+
+def _deorbit_assign_run(state: GameState, resume: Mapping[str, Any]) -> bool:
+    """Seals each hit group: SUSTAIN DAMAGE to its owner, otherwise the units ask X-89 (T-0240).
+
+    ``done`` = owners finished (the paused one included), so the continuation asks the next
+    owner's ground forces after the answer. One ``destroy`` per owner, so the card's "1 or more
+    of your ground forces" is one plan and one offer.
+    """
+    planet = str(resume.get("planet") or "")
+    position = str(resume.get("position") or "")
+    by = str(resume.get("by") or "")
+    owners = {
+        str(owner): {str(bt): int(n) for bt, n in (types or {}).items()}
+        for owner, types in (resume.get("owners") or {}).items()
+    }
+    done = [str(owner) for owner in resume.get("done") or ()]
+    paused = str(resume.get("paused") or "")
+    if paused and paused not in done:  # the pause's removals ran before this continuation
+        done.append(paused)
+    for owner in sorted(owners):
+        if owner in done:
+            continue
+        hits_by_type = {bt: n for bt, n in sorted(owners[owner].items()) if n > 0}
+        if not hits_by_type:
+            done.append(owner)
+            continue
         if any(_healthy_sustainers(state, owner, planet, bt) > 0 for bt in hits_by_type):
             active_effects.add_effect(
                 state, SUSTAIN_KEY, Duration.TURN, owner=owner,
-                data={"planet": planet, "hits": hits_by_type, "by": player_id},
+                data={"planet": planet, "hits": hits_by_type, "by": by},
             )
-            faction_components.ability_used(state, player_id, DEORBIT_SUSTAIN, owner)
+            faction_components.ability_used(state, by, DEORBIT_SUSTAIN, owner)
+            done.append(owner)
             continue
-        for base_type, hits in sorted(hits_by_type.items()):
-            _destroy_ground(state, system, planet, owner, base_type, hits)
+        step = {
+            "tag": _DEORBIT_ASSIGN_TAG,
+            "planet": planet,
+            "position": position,
+            "by": by,
+            "owners": owners,
+            "done": list(done),
+            "paused": owner,
+        }
+        if destruction.destroy(state, position, planet, owner, hits_by_type, resume=step):
+            return True
+        done.append(owner)
+    return False
+
+
+@destruction.register_continuation(_DEORBIT_ASSIGN_TAG)
+def _continue_deorbit_assign(
+    state: GameState, _grid: HexGrid, _registry_: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Asks the next owner's ground forces after an X-89 answer (T-0240)."""
+    _deorbit_assign_run(state, resume)
+    return state
 
 
 def _healthy_sustainers(state: GameState, owner: str, planet: str, base_type: str) -> int:
@@ -1042,15 +1208,6 @@ def _healthy_sustainers(state: GameState, owner: str, planet: str, base_type: st
     system = system_of_planet(state, planet)
     total = system.planet_units.get(planet, {}).get(owner, {}).get(base_type, 0)
     return max(0, total - damaged_count(system, planet, owner, base_type))
-
-
-def _destroy_ground(state: GameState, system: Any, planet: str, owner: str, base_type: str,
-                    hits: int) -> None:
-    """Trafienia bez Sustain Damage niszczą: najpierw uszkodzone sztuki (już po Sustain)."""
-    count = min(hits, system.planet_units.get(planet, {}).get(owner, {}).get(base_type, 0))
-    if count > 0:
-        unit_ops.remove_units(state, system, planet, owner, base_type, count,
-                              UnitCause.DESTROYED)
 
 
 def _sustain_effect(state: GameState, owner: str) -> Any:
@@ -1098,18 +1255,81 @@ def deorbit_sustain(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
         return
     planet = str(effect.data["planet"])
     hits_by_type = {str(bt): int(n) for bt, n in effect.data["hits"].items()}
-    active_effects.remove_effect(state, effect.id)
     params = ctx.get("params") or {}
     system = system_of_planet(state, planet)
+    sustain_by_type: dict[str, int] = {}
     for base_type, hits in sorted(hits_by_type.items()):
         healthy = _healthy_sustainers(state, owner, planet, base_type)
         sustain = int(params.get(base_type) or 0)
         if sustain < 0 or sustain > min(hits, healthy):
             raise ValueError("You cannot use SUSTAIN DAMAGE that many times.")
+        sustain_by_type[base_type] = sustain
+    active_effects.remove_effect(state, effect.id)
+    _deorbit_sustain_run(state, {
+        "owner": owner,
+        "planet": planet,
+        "position": system.position,
+        "hits": hits_by_type,
+        "sustain": sustain_by_type,
+    })
+
+
+def _deorbit_sustain_run(state: GameState, resume: Mapping[str, Any]) -> bool:
+    """Uses SUSTAIN DAMAGE per type and destroys the rest; each type asks X-89 first (T-0240).
+
+    ``done`` = types already resolved (the paused one included): the continuation applies the
+    remaining SUSTAIN DAMAGE without using it twice.
+    """
+    owner = str(resume.get("owner") or "")
+    planet = str(resume.get("planet") or "")
+    position = str(resume.get("position") or "")
+    hits_by_type = {str(bt): int(n) for bt, n in (resume.get("hits") or {}).items()}
+    sustain_by_type = {str(bt): int(n) for bt, n in (resume.get("sustain") or {}).items()}
+    done = [str(base_type) for base_type in resume.get("done") or ()]
+    paused = str(resume.get("paused") or "")
+    if paused and paused not in done:  # the pause's removals ran before this continuation
+        done.append(paused)
+    system = state.systems.get(position)
+    if system is None:
+        return False
+    for base_type in sorted(hits_by_type):
+        if base_type in done:
+            continue
+        system = state.systems.get(position)
+        if system is None:
+            return False
+        hits = hits_by_type[base_type]
+        sustain = max(0, min(int(sustain_by_type.get(base_type) or 0), hits))
         if sustain:
             set_damaged(system, planet, owner, base_type,
                         damaged_count(system, planet, owner, base_type) + sustain)
             triggers.fire(state, GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER, subject=owner,
                           ctx={"player": owner, "base_type": base_type, "count": sustain,
-                               "position": system.position, "zone": planet})
-        _destroy_ground(state, system, planet, owner, base_type, hits - sustain)
+                               "position": position, "zone": planet})
+        left = hits - sustain
+        if left > 0:
+            step = {
+                "tag": _DEORBIT_SUSTAIN_TAG,
+                "owner": owner,
+                "planet": planet,
+                "position": position,
+                "hits": hits_by_type,
+                "sustain": sustain_by_type,
+                "done": list(done),
+                "paused": base_type,
+            }
+            if destruction.destroy(
+                state, position, planet, owner, {base_type: left}, resume=step
+            ):
+                return True
+        done.append(base_type)
+    return False
+
+
+@destruction.register_continuation(_DEORBIT_SUSTAIN_TAG)
+def _continue_deorbit_sustain(
+    state: GameState, _grid: HexGrid, _registry_: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Finishes Deorbit Barrage's SUSTAIN DAMAGE step after an X-89 answer (T-0240)."""
+    _deorbit_sustain_run(state, resume)
+    return state

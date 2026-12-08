@@ -10,6 +10,7 @@ from typing import Any
 from src.core import (
     battle,
     chronicle_log,
+    destruction,
     rules_hooks,
     space_cannon,
     triggers,
@@ -146,6 +147,16 @@ def defense_fire(
     absorbable = sum(u.count + u.sustainable for u in units.values())
     if total > 0 and absorbable > 0:
         new_inv.defense_pending[planet] = total
+        # X-89 Bacterial Weapon PAX: the attacker may keep half of the landing ground forces the
+        # waiting hits would destroy (the one destruction point); they assign the rest.
+        required = required_defense_hits(new_state, grid, registry, planet)
+        destruction.ask(
+            new_state, player_id=new_inv.attacker, position=new_inv.position, planet=planet,
+            destroyed=destruction.destroyed_after_sustain(
+                required, units.values(), battle.sustain_cancels(new_state, new_inv.attacker)
+            ),
+            hits=required, site=destruction.SITE_DEFENSE,
+        )
     else:
         new_inv.defense_resolved.append(planet)
     return new_state
@@ -216,6 +227,9 @@ def assign_defense_hits(
     inv = _phase(state, InvasionPhase.SPACE_CANNON_DEFENSE, "Space Cannon Defense")
     if inv.defense_pending.get(planet, 0) <= 0:
         raise ValueError(f"There are no Space Cannon hits to assign on {planet}.")
+    blocked = destruction.holds(state, destruction.SITE_DEFENSE, planet=planet)
+    if blocked is not None:
+        raise ValueError(f"{blocked.label}: answer it before assigning the hits.")
     units = _landed_units(state, grid, registry, planet, inv.attacker)
     required = required_defense_hits(state, grid, registry, planet)
     plan = battle.plan_losses(

@@ -79,10 +79,10 @@ def test_report_covers_every_manifest_id(pax: StaticDataRegistry) -> None:
 
 def test_report_has_the_plan_card_counts(pax: StaticDataRegistry) -> None:
     rows = _rows(pax)
-    # 214 unique non-relic cards (the ten BSP Alliance reminders are not cards, R67.6) + 27 relics.
+    # 214 unique non-relic cards (the ten BSP Alliance reminders are not cards, R67.6) + 28 relics.
     assert sum(1 for row in rows if row.category is not ComponentCategory.RELIC) == 214
-    assert sum(1 for row in rows if row.category is ComponentCategory.RELIC) == 27
-    assert len(rows) == 241
+    assert sum(1 for row in rows if row.category is ComponentCategory.RELIC) == 28
+    assert len(rows) == 242
 
 
 def test_report_lists_exactly_the_12_numbers_only_cards(pax: StaticDataRegistry) -> None:
@@ -227,7 +227,10 @@ def test_official_relics_of_the_pax_deck_are_marked_official(
 ) -> None:
     rows = _rows(pax)
     official = [row for row in rows if row.source == variants.OFFICIAL]
-    assert len(official) == 7
+    # 7 relics of the PAX deck have no PAX entry; T-0241/T-0242 turned three of them (The Silver
+    # Flame, Metali Void Armaments, Metali Void Shielding) into errata, so the counted relic rows
+    # stay at 28 (T-0246 added The Forgotten from the Sigma source).
+    assert len(official) == 4
     assert all(row.change_class == pax_coverage.CLASS_OFFICIAL for row in official)
     assert all(
         pax_coverage.row_status(pax, row) == variants.PAX_STATUS_OFFICIAL

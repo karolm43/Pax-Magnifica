@@ -48,6 +48,7 @@ from src.core.hex_grid import Hex, HexGrid
 from src.core.production import ProductionOrder
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
+from tests.test_pax_ruling_coverage import pax_ruling
 
 HOME = "100"
 DOCK_SYSTEM = "000"
@@ -665,7 +666,8 @@ def test_pax_war_sun_destroyed_by_an_effect_does_not_offer_the_supernova(
     assert not offered
 
 
-def test_pax_war_sun_supernova_ends_with_the_tactical_action(
+@pax_ruling("C_technology/prototype-war-sun-ii/3", "C_units/prototype-war-sun-ii/6")
+def test_pax_war_sun_supernova_ends_with_the_turn(
     pax_registry: StaticDataRegistry,
 ) -> None:
     state = _pws2_combat_state(4)
@@ -678,19 +680,28 @@ def test_pax_war_sun_supernova_ends_with_the_tactical_action(
         )
         state = _accept_pws2(state)
         effect = next(e for e in state.active_effects if e.key == map_anomalies.SUPERNOVA_EFFECT)
-        assert effect.scope == Duration.TACTICAL_ACTION.value
+        assert effect.scope == Duration.TURN.value
         triggers.fire(
             state, GameEvent.TACTICAL_ACTION, Moment.END, subject="p1",
             ctx={"player": "p1", "position": DOCK_SYSTEM},
+        )
+        # The action ended, the turn did not: the supernova stays (user decision K11).
+        assert map_anomalies.SUPERNOVA in map_anomalies.extra_anomalies(state).get(
+            "001", set()
+        )
+        triggers.fire(
+            state, GameEvent.TURN, Moment.END, subject="p1", ctx={"player": "p1"},
         )
         assert map_anomalies.SUPERNOVA not in map_anomalies.extra_anomalies(state).get(
             "001", set()
         )
 
 
-def test_pax_war_sun_supernova_ends_with_the_component_action_combat(
+@pax_ruling("C_technology/prototype-war-sun-ii/3", "C_units/prototype-war-sun-ii/6")
+def test_pax_war_sun_supernova_survives_a_component_action_combat(
     pax_registry: StaticDataRegistry,
 ) -> None:
+    """A combat inside a component action does not end the action: the effect lasts the turn."""
     state = _pws2_combat_state(3, tactical=False)
     grid = _grid()
     with bound_registry(pax_registry):
@@ -701,13 +712,19 @@ def test_pax_war_sun_supernova_ends_with_the_component_action_combat(
         )
         state = _accept_pws2(state)
         effect = next(e for e in state.active_effects if e.key == map_anomalies.SUPERNOVA_EFFECT)
-        assert effect.scope == Duration.COMBAT.value
+        assert effect.scope == Duration.TURN.value
         assert map_anomalies.SUPERNOVA in map_anomalies.extra_anomalies(state).get(
             "001", set()
         )
         triggers.fire(
             state, GameEvent.COMBAT, Moment.END, subject="p1",
             ctx={"kind": "space", "position": DOCK_SYSTEM},
+        )
+        assert map_anomalies.SUPERNOVA in map_anomalies.extra_anomalies(state).get(
+            "001", set()
+        )
+        triggers.fire(
+            state, GameEvent.TURN, Moment.END, subject="p1", ctx={"player": "p1"},
         )
         assert map_anomalies.SUPERNOVA not in map_anomalies.extra_anomalies(state).get(
             "001", set()

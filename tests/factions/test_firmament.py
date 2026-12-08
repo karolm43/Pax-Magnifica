@@ -45,6 +45,7 @@ from src.core.hooks.factions import firmament as fm
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
 from tests.factions.completeness import missing_components
+from tests.pax_kit import bound_registry
 from tests.rulings import ruling
 
 # Mecatol 18 (000), Lodor 26 (101), Vefut II 20 (102), Tar'mann 22 (103), Firmament home 96a (104),
@@ -427,6 +428,106 @@ def test_seethe_destroys_an_infantry_at_the_start_of_the_status_phase(
     assert done.systems[JORD].planet_units["jord"]["p2"]["infantry"] == 1
 
 
+def _x89_firmament_state(registry: StaticDataRegistry) -> GameState:
+    """p2 controls Lodor; p3 owns X-89 and sits on it next to p2's infantry."""
+    state = _state(registry)
+    system = state.systems[LODOR]
+    system.planet_owners = {"lodor": "p2"}
+    system.planet_units = {"lodor": {"p2": {"infantry": 1}, "p3": {"infantry": 3, "pds": 1}}}
+    state.players["p3"].technologies = ["x89c4"]
+    return state
+
+
+def test_seethe_reveal_asks_x89_before_an_owners_ground_forces_leave(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0240: every owner's ground forces ask the point; the offered half stays on the planet.
+
+    p2 has no card and loses its infantry at once; p3 owns X-89, keeps ceil(3 / 2) = 2 infantry
+    and its PDS (not a ground force) is destroyed directly. The effect names the real losses.
+    Under PAX the Seethe plot captures instead of destroying (``hooks/firmament_pax.py``), so the
+    official site is called directly - the routing is what this test pins.
+    """
+    from src.core import offers
+
+    state = _x89_firmament_state(registry)
+    grid = grid_from_state(state, pax_registry)
+    with bound_registry(pax_registry):
+        work = state.clone()
+        fm.seethe_reveal(work, "p1", {"player": "p1", "puppet": "p2",
+                                      "params": {"planet": "lodor"}})
+        offer = _offers(work, "p3", "X-89")[0]
+        (form,) = _inputs(work, offer)
+        assert form["kind"] == "multi" and (form["min"], form["max"]) == (2, 2)
+        picks = [option["value"] for option in form["options"]][:2]
+        done = offers.accept(work, grid, pax_registry, "p3", offer.id, {"survivors": picks})
+    assert done.pending_destruction is None
+    assert done.systems[LODOR].planet_units["lodor"]["p3"] == {"infantry": 2}
+    assert done.systems[LODOR].planet_units["lodor"].get("p2") is None
+    effect = next(e for e in done.active_effects if e.key == "plots:seethe")
+    assert effect.data["units"] == {"infantry": 2, "pds": 1}
+
+
+def test_seethe_status_asks_x89_for_the_one_infantry(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0240: the status-phase infantry on a planet is one ground force, so X-89 keeps it."""
+    from src.core import offers
+
+    state = _state(registry)
+    state.players["p2"].technologies = ["x89c4"]
+    grid = grid_from_state(state, pax_registry)
+    with bound_registry(pax_registry):
+        work = state.clone()
+        fm.seethe_destroy(work, "p1", {"player": "p1", "puppet": "p2",
+                                       "params": {"unit": f"{JORD}|jord"}})
+        offer = _offers(work, "p2", "X-89")[0]
+        (form,) = _inputs(work, offer)
+        assert (form["min"], form["max"]) == (1, 1)
+        done = offers.accept(
+            work, grid, pax_registry, "p2", offer.id,
+            {"survivors": [form["options"][0]["value"]]},
+        )
+    assert done.pending_destruction is None
+    assert done.systems[JORD].planet_units["jord"]["p2"]["infantry"] == 2
+    assert done.players["p2"].exhausted_technologies == ["x89c4"]
+    assert "survives" in done.ability_notes[-1]["detail"]
+    seethe_notes = [
+        n for n in done.ability_notes
+        if n["component"] == "abilities:marionettes" and "infantry" in n["detail"]
+    ]
+    assert len(seethe_notes) == 1, "the note is written once, after the answer"
+
+
+def test_seethe_status_declined_x89_destroys_the_infantry_once_with_one_note(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0240: declining writes ONE note naming the destroyed infantry (``before`` is right)."""
+    from src.core import offers
+
+    state = _state(registry)
+    state.players["p2"].technologies = ["x89c4"]
+    grid = grid_from_state(state, pax_registry)
+    with bound_registry(pax_registry):
+        work = state.clone()
+        fm.seethe_destroy(work, "p1", {"player": "p1", "puppet": "p2",
+                                       "params": {"unit": f"{JORD}|jord"}})
+        assert not [
+            n for n in work.ability_notes if n["component"] == "abilities:marionettes"
+        ], "no note before the answer"
+        offer = _offers(work, "p2", "X-89")[0]
+        done = offers.decline(work, grid, pax_registry, "p2", offer.id)
+    assert done.pending_destruction is None
+    assert done.systems[JORD].planet_units["jord"]["p2"]["infantry"] == 1
+    seethe_notes = [
+        n for n in done.ability_notes
+        if n["component"] == "abilities:marionettes" and "infantry" in n["detail"]
+    ]
+    assert len(seethe_notes) == 1
+    assert seethe_notes[0]["detail"].startswith("destroys 1 of ")
+    assert seethe_notes[0]["detail"].endswith("'s infantry")
+
+
 def test_assail_adds_one_to_rolls_against_the_puppet(registry: StaticDataRegistry) -> None:
     state = _obsidian(registry, (fm.ASSAIL, "p2"))
     for kind in ("combat", "afb", "space_cannon", "bombardment"):
@@ -537,6 +638,43 @@ def test_obsidian_neural_parasite_destroys_an_adjacent_infantry(
     note = done.ability_notes[-1]
     assert note["component"] == "technologies:parasite-obs"
     assert note["victim"] == "p2" and note["lost"] == {"infantry": 1}
+
+
+def test_neural_parasite_asks_x89_and_names_the_real_outcome(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0240: the Parasite's infantry on a planet asks the point; one note, after the answer."""
+    from src.core import offers
+
+    for decline in (False, True):
+        state = _obsidian(registry)
+        state.players["p1"].technologies = [fm.PARASITE_O]
+        state.players["p2"].technologies = ["x89c4"]
+        triggers.fire(state, GameEvent.TURN, Moment.START, subject="p1", ctx={"player": "p1"})
+        grid = grid_from_state(state, pax_registry)
+        with bound_registry(pax_registry):
+            work = _accept(state, "p1", "Neural Parasite", {"unit": f"p2|{JORD}|jord"})
+            offer = _offers(work, "p2", "X-89")[0]
+            (form,) = _inputs(work, offer)
+            if decline:
+                done = offers.decline(work, grid, pax_registry, "p2", offer.id)
+            else:
+                done = offers.accept(
+                    work, grid, pax_registry, "p2", offer.id,
+                    {"survivors": [form["options"][0]["value"]]},
+                )
+        assert done.pending_destruction is None
+        notes = [n for n in done.ability_notes
+                 if n["component"] == "technologies:parasite-obs"]
+        assert len(notes) == 1, "the note is written once, after the answer"
+        if decline:
+            assert done.systems[JORD].planet_units["jord"]["p2"]["infantry"] == 1
+            assert notes[0]["lost"] == {"infantry": 1}
+            assert "destroys 1" in notes[0]["detail"]
+        else:
+            assert done.systems[JORD].planet_units["jord"]["p2"]["infantry"] == 2
+            assert notes[0]["lost"] == {}
+            assert "survives" in notes[0]["detail"]
 
 
 # ================================================================================ Myru Vos

@@ -18,9 +18,6 @@ from typing import Any
 from fastapi.testclient import TestClient
 from starlette.types import ASGIApp
 
-from src.core import board_graph
-from src.core.hex_grid import HexGrid
-
 
 def finish_setup(client: TestClient) -> None:
     """Wybiera pierwszy kandydujący tajny cel za każdego gracza, kładzie żeton, odkrywa cele."""
@@ -64,17 +61,15 @@ def enter_client(app: ASGIApp) -> TestClient:
 
 
 def close_client(client: TestClient) -> None:
-    """Zamyka portal klienta, oddając ``board_graph`` siatkę, którą widział zamknięty app."""
+    """Closes the client's portal; the app unbinds its grid provider on shutdown.
+
+    It must NOT leave the app's own grid bound: the next test would inherit a board it never
+    bound (T-0242 review - the Armaments bot test saw a 13-system demo grid this way). The
+    per-test ``tests/conftest.py`` fixture restores whatever grid the test itself had.
+    """
     if client in _OPEN_CLIENTS:
         _OPEN_CLIENTS.remove(client)
-    ctx = getattr(getattr(client.app, "state", None), "ctx", None)
-    grid = ctx.current_grid.copy() if ctx is not None else None
-    try:
-        client.__exit__(None, None, None)
-    finally:
-        if isinstance(grid, HexGrid):
-            snapshot: HexGrid = grid
-            board_graph.bind_grid_provider(lambda: snapshot.copy())
+    client.__exit__(None, None, None)
 
 
 def close_open_clients() -> None:

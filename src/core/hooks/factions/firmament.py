@@ -31,6 +31,7 @@ from src.core import (
     coexistence,
     command_tokens,
     control,
+    destruction,
     economy,
     exhaust,
     faction_components,
@@ -44,6 +45,7 @@ from src.core import (
     promissory_notes,
     promissory_play,
     rules_hooks,
+    ship_roles,
     technology,
     triggers,
     unit_ops,
@@ -460,6 +462,22 @@ def seethe_inputs(
                       "units on it (click a planet)", options, always=True)]
 
 
+_SEETHE_REVEAL_TAG = "obsidian_seethe_reveal"
+_SEETHE_STATUS_TAG = "obsidian_seethe_status"
+_PARASITE_O_TAG = "obsidian_neural_parasite"
+
+
+def _planet_counts(state: GameState, position: str, planet: str) -> dict[str, dict[str, int]]:
+    """Every player's units on the planet (base type -> count, empty types dropped)."""
+    system = state.systems.get(position)
+    if system is None:
+        return {}
+    return {
+        holder: {base_type: n for base_type, n in sorted(units.items()) if n > 0}
+        for holder, units in sorted(system.planet_units.get(planet, {}).items())
+    }
+
+
 @on_event(GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_FACTION, OBSIDIAN),
           where={"ability": SEETHE_REVEAL}, condition=_is_target, decide=True,
           inputs=seethe_inputs, covers=f"genericcards:{SEETHE}", label="Seethe")
@@ -471,22 +489,97 @@ def seethe_reveal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
         raise ValueError("Choose a non-home planet the puppeted player controls.")
     position = _planet_position(state, planet)
     assert position is not None
-    system = state.systems[position]
-    lost: dict[str, int] = {}
-    for owner, units in sorted(system.planet_units.get(planet, {}).items()):
-        for base_type, n in sorted(units.items()):
-            if n > 0:
-                unit_ops.remove_units(state, system, planet, owner, base_type, n,
-                                      UnitCause.DESTROYED)
-                lost[base_type] = lost.get(base_type, 0) + n
+    _seethe_reveal_run(state, {"planet": planet, "position": position, "owner": player_id})
+
+
+def _seethe_reveal_run(state: GameState, resume: Mapping[str, Any]) -> bool:
+    """Destroys every unit on the planet, one owner at a time; each owner's ground forces ask the
+    one destruction point first, so a PAX X-89 may keep half of them (T-0240).
+
+    ``resume["done"]`` = owners whose removals are finished (the paused one included), so the
+    continuation re-enters the loop after the answer. The effect's ``units`` are measured from the
+    board (before minus now), so a unit X-89 saved is not named as destroyed.
+    """
+    planet = str(resume.get("planet") or "")
+    position = str(resume.get("position") or "")
+    owner_id = str(resume.get("owner") or "")
+    if state.systems.get(position) is None or not planet:
+        return False
+    before = {
+        str(holder): {str(base_type): int(n) for base_type, n in units.items()}
+        for holder, units in (resume.get("before") or {}).items()
+    } or _planet_counts(state, position, planet)
+    done = [str(holder) for holder in resume.get("done") or ()]
+    paused = str(resume.get("paused") or "")
+    if paused and paused not in done:  # the pause's removals ran before this continuation
+        done.append(paused)
+    for holder in sorted(before):
+        if holder in done:
+            continue
+        system = state.systems.get(position)
+        if system is None:
+            return False
+        units = {
+            base_type: n
+            for base_type, n in system.planet_units.get(planet, {}).get(holder, {}).items()
+            if n > 0
+        }
+        ground_types = ship_roles.ground_types(state, holder)
+        ground = {bt: n for bt, n in sorted(units.items()) if bt in ground_types}
+        for base_type, count in sorted(units.items()):
+            if base_type in ground_types:
+                continue
+            unit_ops.remove_units(
+                state, system, planet, holder, base_type, count, UnitCause.DESTROYED
+            )
+        if ground:
+            step = {
+                "tag": _SEETHE_REVEAL_TAG,
+                "planet": planet,
+                "position": position,
+                "owner": owner_id,
+                "before": before,
+                "done": list(done),
+                "paused": holder,
+            }
+            if destruction.destroy(state, position, planet, holder, ground, resume=step):
+                return True
+        done.append(holder)
+    lost = _seethe_lost(state, position, planet, before)
     # Public facts (RULES.md 62.30/64.4): the burnt planet and the units that vanished.
     active_effects.add_effect(
-        state, SEETHE_EFFECT, Duration.TURN, owner=player_id,
+        state, SEETHE_EFFECT, Duration.TURN, owner=owner_id,
         data={"areas": {position: "obsidian_seethe"}, "planets": [planet], "units": lost,
               "silent": True},
     )
-    ability_notes.note(state, player_id, f"abilities:{MARIONETTES}",
-                       f"destroys all units on {_planet_name(planet)}")
+    ability_notes.note(state, owner_id, f"abilities:{MARIONETTES}",
+                       f"destroys {sum(lost.values())} unit(s) on {_planet_name(planet)}",
+                       planet=planet, lost=lost)
+    return False
+
+
+def _seethe_lost(
+    state: GameState, position: str, planet: str, before: Mapping[str, Mapping[str, int]]
+) -> dict[str, int]:
+    """What really left the planet (``before`` minus the board), per base type."""
+    system = state.systems.get(position)
+    lost: dict[str, int] = {}
+    for holder, units in before.items():
+        for base_type, count in units.items():
+            left = unit_ops.count_in_zone(system, planet, holder, base_type)
+            gone = max(0, int(count) - left)
+            if gone:
+                lost[base_type] = lost.get(base_type, 0) + gone
+    return lost
+
+
+@destruction.register_continuation(_SEETHE_REVEAL_TAG)
+def _continue_seethe_reveal(
+    state: GameState, _grid: HexGrid, _registry_: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Finishes Seethe on reveal after an X-89 owner's answer (T-0240)."""
+    _seethe_reveal_run(state, resume)
+    return state
 
 
 def infantry_targets(state: GameState, puppet: str) -> list[tuple[str, str]]:
@@ -512,14 +605,30 @@ def _infantry_options(state: GameState, owner: str, targets: list[tuple[str, str
     ]
 
 
-def _destroy_infantry(state: GameState, owner: str, value: str, allowed: list[tuple[str, str]]
-                      ) -> tuple[str, str]:
+def _destroy_infantry(
+    state: GameState,
+    owner: str,
+    value: str,
+    allowed: list[tuple[str, str]],
+    *,
+    resume: Mapping[str, Any],
+) -> bool:
+    """Destroys 1 infantry of ``owner`` in ``value`` = ``"<system>|<zone>"``; ``True`` = paused.
+
+    On a planet the ground force asks the one destruction point first, so a PAX X-89 owner may keep
+    it (T-0240); in space nothing asks. The caller writes its note only when this returns False -
+    after the answer at a paused site, through its continuation.
+    """
     position, _, zone = value.partition("|")
     if (position, zone) not in allowed:
         raise ValueError("Choose one of the infantry shown on the map.")
-    unit_ops.remove_units(state, state.systems[position], zone, owner, "infantry", 1,
-                          UnitCause.DESTROYED)
-    return position, zone
+    system = state.systems.get(position)
+    if system is None:
+        return False
+    if zone == _SPACE:
+        unit_ops.remove_units(state, system, zone, owner, "infantry", 1, UnitCause.DESTROYED)
+        return False
+    return destruction.destroy(state, position, zone, owner, {"infantry": 1}, resume=resume)
 
 
 def _seethe_status_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
@@ -552,10 +661,60 @@ def seethe_status_inputs(
           inputs=seethe_status_inputs, covers=f"genericcards:{SEETHE}", label="Seethe")
 def seethe_destroy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     puppet = str(ctx.get("puppet"))
-    _destroy_infantry(state, puppet, str(_params(ctx).get("unit") or ""),
-                      infantry_targets(state, puppet))
-    ability_notes.note(state, player_id, f"abilities:{MARIONETTES}",
-                       f"destroys 1 of {_player_name(state, puppet)}'s infantry")
+    _seethe_status_run(state, {
+        "owner": player_id,
+        "puppet": puppet,
+        "unit": str(_params(ctx).get("unit") or ""),
+        "allowed": [f"{p}|{z}" for p, z in infantry_targets(state, puppet)],
+    })
+
+
+def _seethe_status_run(state: GameState, resume: Mapping[str, Any]) -> None:
+    """Destroys 1 of the puppeted player's infantry; on a planet a PAX X-89 may keep it (T-0240).
+
+    The note is written ONCE, after the removal: when the point pauses, the head returns right
+    away and the continuation writes it. ``before`` - the count at the pause - is stored in the
+    resume, so a declined answer (one unit gone) and an answer that keeps the unit are told apart.
+    """
+    owner_id = str(resume.get("owner") or "")
+    puppet = str(resume.get("puppet") or "")
+    value = str(resume.get("unit") or "")
+    allowed: list[tuple[str, str]] = []
+    for item in resume.get("allowed") or ():
+        picked_position, _, picked_zone = str(item).partition("|")
+        allowed.append((picked_position, picked_zone))
+    position, _, zone = value.partition("|")
+    if resume.get("paused"):  # the pause's removal ran before this continuation
+        before = int(resume.get("before") or 0)
+    else:
+        before = unit_ops.count_in_zone(state.systems.get(position), zone, puppet, "infantry")
+        step = {
+            "tag": _SEETHE_STATUS_TAG,
+            "owner": owner_id,
+            "puppet": puppet,
+            "unit": value,
+            "allowed": [f"{p}|{z}" for p, z in allowed],
+            "before": before,
+            "paused": True,
+        }
+        if _destroy_infantry(state, puppet, value, allowed, resume=step):
+            return  # the continuation writes the note after the answer
+    left = unit_ops.count_in_zone(state.systems.get(position), zone, puppet, "infantry")
+    if left < before:
+        detail = f"destroys 1 of {_player_name(state, puppet)}'s infantry"
+    else:
+        detail = f"{_player_name(state, puppet)}'s infantry survives (X-89 Bacterial Weapon)"
+    ability_notes.note(state, owner_id, f"abilities:{MARIONETTES}", detail,
+                       planet=None if zone == _SPACE else zone)
+
+
+@destruction.register_continuation(_SEETHE_STATUS_TAG)
+def _continue_seethe_status(
+    state: GameState, _grid: HexGrid, _registry_: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Finishes Seethe's status-phase infantry after an X-89 owner's answer (T-0240)."""
+    _seethe_status_run(state, resume)
+    return state
 
 
 # --- Assail
@@ -809,12 +968,46 @@ def neural_parasite_obsidian(state: GameState, player_id: str, ctx: Mapping[str,
     owner, _, rest = value.partition("|")
     system, _, zone = rest.partition("|")
     allowed = [(p, z) for o, p, z in parasite_targets(state, player_id) if o == owner]
-    _destroy_infantry(state, owner, rest, allowed)
-    ability_notes.note(state, player_id, f"technologies:{PARASITE_O}",
-                       f"destroys 1 of {_player_name(state, owner)}'s infantry",
+    step = {
+        "tag": _PARASITE_O_TAG,
+        "owner": player_id,
+        "victim": owner,
+        "unit": rest,
+        "allowed": [f"{p}|{z}" for p, z in allowed],
+        "before": unit_ops.count_in_zone(state.systems.get(system), zone, owner, "infantry"),
+    }
+    # A ground force on a planet asks X-89 first (T-0240): the note waits for the answer.
+    if _destroy_infantry(state, owner, rest, allowed, resume=step):
+        return
+    _neural_parasite_note(state, step)
+
+
+def _neural_parasite_note(state: GameState, resume: Mapping[str, Any]) -> None:
+    """The Obsidian's Neural Parasite note: what the infantry on the planet really lost."""
+    owner_id = str(resume.get("owner") or "")
+    victim = str(resume.get("victim") or "")
+    system, _, zone = str(resume.get("unit") or "").partition("|")
+    before = int(resume.get("before") or 0)
+    left = unit_ops.count_in_zone(state.systems.get(system), zone, victim, "infantry")
+    if left < before:
+        detail = f"destroys 1 of {_player_name(state, victim)}'s infantry"
+        lost: dict[str, int] = {"infantry": 1}
+    else:
+        detail = f"{_player_name(state, victim)}'s infantry survives (X-89 Bacterial Weapon)"
+        lost = {}
+    ability_notes.note(state, owner_id, f"technologies:{PARASITE_O}", detail,
                        position=system or None,
                        planet=None if zone in ("", _SPACE) else zone,
-                       victim=owner, lost={"infantry": 1})
+                       victim=victim, lost=lost)
+
+
+@destruction.register_continuation(_PARASITE_O_TAG)
+def _continue_neural_parasite(
+    state: GameState, _grid: HexGrid, _registry_: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Finishes the Obsidian's Neural Parasite after an X-89 owner's answer (T-0240)."""
+    _neural_parasite_note(state, resume)
+    return state
 
 
 # ===================================================================== Myru Vos (agent)
@@ -1210,6 +1403,9 @@ def _vos_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool
     )
 
 
+_VOS_TAG = "firmament:vos_hollow"
+
+
 @on_event(GameEvent.UNIT_DESTROYED, Moment.AFTER, HookSource(SOURCE_LEADER, AGENT_O),
           optional=True, condition=_vos_ready, covers=f"leaders:{AGENT_O}",
           label="Vos Hollow: a ship for a ship")
@@ -1224,7 +1420,40 @@ def vos_hollow(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
     faction_components.pay_cost(state, _registry(), player_id, "leader", AGENT_O, ctx)
     system = state.systems[combat.position]
     damaged = damaged_count(system, _SPACE, opponent, base_type)
-    unit_ops.remove_units(state, system, _SPACE, opponent, base_type, 1, UnitCause.DESTROYED)
+    # The one destruction point (T-0242): the owner's Metali Void Shielding may keep the ship.
+    if destruction.destroy(
+        state, combat.position, _SPACE, opponent, {base_type: 1}, ships=True,
+        resume={
+            "tag": _VOS_TAG, "player": player_id, "opponent": opponent,
+            "base_type": base_type, "position": combat.position, "damaged": damaged,
+        },
+    ):
+        return
+    _vos_tail(state, player_id, opponent, base_type, combat.position, damaged)
+
+
+@destruction.register_continuation(_VOS_TAG)
+def _vos_continuation(
+    state: GameState, _grid: HexGrid, _registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """The Vos Hollow note/damage adjustment after the destruction answer (new state)."""
+    base_type = str(resume.get("base_type") or "")
+    removed = (resume.get(destruction.REMOVED_KEY) or {}).get(base_type) or {}
+    if sum(int(n or 0) for n in removed.values()) > 0:
+        _vos_tail(
+            state, str(resume.get("player") or ""), str(resume.get("opponent") or ""),
+            base_type, str(resume.get("position") or ""), int(resume.get("damaged") or 0),
+        )
+    return state
+
+
+def _vos_tail(
+    state: GameState, player_id: str, opponent: str, base_type: str, position: str,
+    damaged: int,
+) -> None:
+    system = state.systems.get(position)
+    if system is None:
+        return
     if damaged:
         set_damaged(system, _SPACE, opponent, base_type,
                     min(damaged - 1, damaged_count(system, _SPACE, opponent, base_type)))

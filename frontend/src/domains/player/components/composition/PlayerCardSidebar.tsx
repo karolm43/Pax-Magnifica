@@ -170,6 +170,7 @@ export default function PlayerCardSidebar(props: Props) {
               (noteId) => !(player.promissoryTokens?.[noteId]?.length),
             )}
             relics={player.relics}
+            relicCopies={player.relicCopies}
             laws={player.lawsOwned}
             exhaustedRelics={player.exhaustedRelics}
           />
@@ -201,6 +202,7 @@ export default function PlayerCardSidebar(props: Props) {
           <div className={styles.planets}>
             <PlayerCardPlanetsArea
               planets={player.planets}
+              pseudoPlanets={player.pseudoPlanets}
               exhaustedPlanetAbilities={player.exhaustedPlanetAbilities}
               exhaustedPlanets={player.exhaustedPlanets}
               playerId={playerData.discordId}

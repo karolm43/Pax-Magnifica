@@ -53,6 +53,9 @@ PLANET_DECKS: tuple[str, ...] = ("cultural", "hazardous", "industrial")
 
 # Siły naziemne (mogą stać na planecie); reszta jednostek na planecie to struktury.
 _GROUND = frozenset({"infantry", "mech"})
+# Internal ability fired by ``start_exploration`` when a planet costs influence to explore: a
+# component that adds the cost offers the player "explore and pay" or "do not explore".
+PAY_TO_EXPLORE = "exploration:paid:choose"
 # Pule żetonów dowodzenia, do których można dobrać żeton (Volatile Fuel Source).
 _CC_POOLS: tuple[tuple[str, str], ...] = (
     ("tactical", "Tactic"),
@@ -152,6 +155,42 @@ def exploration_cost(
     return max(0, total)
 
 
+def _payment_plan(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    planet_id: str,
+) -> tuple[list[str], int] | None:
+    """Plan of the exploration payment (ready planets, trade goods); ``None`` = cannot pay."""
+    from src.core import economy, payment  # lokalnie: unika cyklu importów
+
+    cost = exploration_cost(state, registry, player_id, planet_id)
+    if cost <= 0:
+        return [], 0
+    ready = payment.ready_planet_values(state, registry, player_id, "influence")
+    chosen: list[str] = []
+    paid = 0
+    for planet, value in sorted(ready.items(), key=lambda item: (item[1], item[0])):
+        if paid >= cost:
+            break
+        chosen.append(planet)
+        paid += value
+    trade_goods = max(0, cost - paid)
+    if trade_goods > economy.spendable_trade_goods(state, player_id):
+        return None
+    return chosen, trade_goods
+
+
+def can_pay_exploration_cost(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    planet_id: str,
+) -> bool:
+    """Whether the player can cover the planet's exploration cost (0 cost = always able)."""
+    return _payment_plan(state, registry, player_id, planet_id) is not None
+
+
 def pay_exploration_cost(
     state: GameState,
     registry: StaticDataRegistry,
@@ -164,22 +203,14 @@ def pay_exploration_cost(
     smallest ready influence planets go first, then trade goods. ``False`` = cannot pay, so the
     planet is not explored ("Players must spend ... to explore").
     """
-    from src.core import economy, payment  # lokalnie: unika cyklu importów
+    from src.core import payment  # lokalnie: unika cyklu importów
 
-    cost = exploration_cost(state, registry, player_id, planet_id)
-    if cost <= 0:
-        return True
-    ready = payment.ready_planet_values(state, registry, player_id, "influence")
-    chosen: list[str] = []
-    paid = 0
-    for planet, value in sorted(ready.items(), key=lambda item: (item[1], item[0])):
-        if paid >= cost:
-            break
-        chosen.append(planet)
-        paid += value
-    trade_goods = max(0, cost - paid)
-    if trade_goods > economy.spendable_trade_goods(state, player_id):
+    plan = _payment_plan(state, registry, player_id, planet_id)
+    if plan is None:
         return False
+    chosen, trade_goods = plan
+    if not chosen and not trade_goods:
+        return True  # nothing to pay (the planet has no cost)
     payment.apply_payment(state, player_id, chosen, trade_goods)
     return True
 
@@ -1250,40 +1281,173 @@ def start_exploration(
         if state.exploration is not None and state.exploration.player_id == player_id
         else set()
     )
-    targets = [
-        planet
-        for planet in targets
-        if planet not in queued
-        and pay_exploration_cost(state, registry, player_id, planet)
-    ]
-    if not targets:
-        return  # the player cannot pay the exploration cost (PAX Preservation of Historical Sites)
+    targets = [planet for planet in targets if planet not in queued]
+    _continue(state, registry, player_id, position, targets, gain=gain, positions=positions)
+
+
+def resume_exploration(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    position: str,
+    planets: list[str],
+    *,
+    gain: dict[str, bool] | None = None,
+    positions: Mapping[str, str] | None = None,
+) -> None:
+    """Continue a ``start_exploration`` paused at a paid planet's decision (MUTATES).
+
+    Called by the component that answered the decision (PAX Preservation of Historical Sites);
+    the remaining planets keep the caller's original order.
+    """
+    _continue(state, registry, player_id, position, planets, gain=gain, positions=positions)
+
+
+def _continue(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    position: str,
+    planets: list[str],
+    *,
+    gain: dict[str, bool] | None = None,
+    positions: Mapping[str, str] | None = None,
+) -> None:
+    """Queue ``planets`` in the CALLER'S order; a costed planet waits for its decision (MUTATES).
+
+    "Players must spend ... to explore": the player decides each time whether to explore and pay
+    (user decision 2026-12-08; the opposite of the mandatory exploration in
+    ``docs/rules_tirules/R_invasion.md``). The queue pauses at that planet - later planets are
+    queued only after the answer, so the caller's order holds. Without a component that offers
+    the choice the engine pays automatically, as before.
+    """
+    from src.core import triggers  # local: triggers loads the hooks that import this module
+
+    def costed(planet: str) -> bool:
+        return exploration_cost(state, registry, player_id, planet) > 0
+
+    index = 0
+    while index < len(planets):
+        if not costed(planets[index]):
+            # A run of free planets is queued together: the player still picks their order
+            # (``_auto`` must see the whole run, as before the law).
+            run: list[str] = []
+            while index < len(planets) and not costed(planets[index]):
+                run.append(planets[index])
+                index += 1
+            _queue(state, registry, player_id, position, run, gain=gain, positions=positions)
+            continue
+        planet = planets[index]
+        rest = planets[index + 1:]
+        fired = triggers.fire(
+            state,
+            GameEvent.FACTION_ABILITY_USED,
+            Moment.AFTER,
+            subject=player_id,
+            ctx={
+                "ability": PAY_TO_EXPLORE,
+                "player": player_id,
+                "position": (positions or {}).get(planet, position),
+                "planet": planet,
+                "gain": planet in (gain or {}),
+                "exhausted": bool((gain or {}).get(planet)),
+                "remaining": list(rest),
+                "remaining_positions": {
+                    p: (positions or {}).get(p, position) for p in rest
+                },
+                "remaining_gain": {p: bool((gain or {}).get(p)) for p in rest},
+            },
+        )
+        index += 1
+        if fired.offers:
+            return  # the answer resumes the rest of the list (``resume_exploration``)
+        if fired.ran:
+            continue  # no real choice (cannot pay): the decision ran on the spot
+        _queue(
+            state, registry, player_id, position, [planet],
+            gain=gain, positions=positions, pay=True,
+        )
+
+
+def _queue(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    position: str,
+    planets: list[str],
+    *,
+    gain: dict[str, bool] | None = None,
+    positions: Mapping[str, str] | None = None,
+    pay: bool = False,
+) -> None:
+    """Queue ``planets`` for exploration (``pay`` = charge their cost first; MUTATES)."""
+    if pay:
+        planets = [p for p in planets if pay_exploration_cost(state, registry, player_id, p)]
+    if not planets:
+        return
     if state.exploration is None:
         state.exploration = ExplorationState(player_id=player_id, position=position)
     elif state.exploration.player_id != player_id:
         raise ValueError("Another player's exploration must be finished first.")
     ex = state.exploration
-    ex.queue = [*ex.queue, *(p for p in targets if p not in ex.queue)]
-    for planet in targets:
+    ex.queue = [*ex.queue, *(p for p in planets if p not in ex.queue)]
+    for planet in planets:
         ex.planet_positions[planet] = (positions or {}).get(planet, position)
     for planet, exhausted in (gain or {}).items():
-        if planet in targets:
+        if planet in planets:
             ex.pending_gain[planet] = exhausted
     _auto(state, registry)
 
 
-def _gain_pending(state: GameState, registry: StaticDataRegistry, planet: str) -> None:
-    """Gains ``planet`` now if it waits to be gained before its exploration (mutates)."""
+def explore_paying(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    position: str,
+    planet: str,
+    *,
+    gain: bool = False,
+    exhausted: bool = False,
+) -> None:
+    """The answer to the paid-exploration decision: pay the influence and queue the planet.
+
+    ``False`` from ``pay_exploration_cost`` = the player cannot pay after all, so the planet is
+    not explored (its deferred GAIN still happens: the gain is never optional).
+    """
+    if pay_exploration_cost(state, registry, player_id, planet):
+        _queue(
+            state, registry, player_id, position, [planet],
+            gain={planet: exhausted} if gain else None,
+        )
+    elif gain:
+        grant_planet(state, registry, player_id, position, planet, exhausted=exhausted)
+
+
+def grant_planet(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    position: str,
+    planet: str,
+    *,
+    exhausted: bool = False,
+) -> None:
+    """Gain a planet whose exploration was declined (the control gain itself is not optional)."""
     from src.core import control  # local: control -> hooks -> exploration
 
+    control.set_planet_control(
+        state, position, planet, player_id, registry, exhausted=exhausted
+    )
+
+
+def _gain_pending(state: GameState, registry: StaticDataRegistry, planet: str) -> None:
+    """Gains ``planet`` now if it waits to be gained before its exploration (mutates)."""
     ex = _exp(state)
     if planet not in ex.pending_gain:
         return
     exhausted = ex.pending_gain.pop(planet)
     position = ex.planet_positions.get(planet, ex.position)
-    control.set_planet_control(
-        state, position, planet, ex.player_id, registry, exhausted=exhausted
-    )
+    grant_planet(state, registry, ex.player_id, position, planet, exhausted=exhausted)
 
 
 def draw(

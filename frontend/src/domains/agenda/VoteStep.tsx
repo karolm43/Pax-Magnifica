@@ -106,6 +106,11 @@ export function VoteStep({
               key={p.planet}
               planetId={p.planet}
               isExhausted={p.exhausted}
+              values={
+                p.spendable === false
+                  ? { influence: p.influence }
+                  : { resources: p.influence, influence: p.influence }
+              }
               picked={picked.includes(p.planet)}
               onPick={p.exhausted || busy ? undefined : () => toggle(p.planet)}
             />

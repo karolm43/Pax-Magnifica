@@ -292,9 +292,11 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "<module>": {
             "emphidia": ("display", 1),
             "shard": ("display", 1),
+            "thesilverflame": ("display", 1),
         },
         "_other_chances": {
             "emphidia": ("display", 1),
+            "thesilverflame": ("display", 1),
         },
     },
     "src/core/activity.py": {
@@ -460,7 +462,10 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "artifact": ("display", 1),  # the card whose text states the die threshold
         },
         "artifact_outcome": {
-            "artifact": ("display", 2),  # the scheduled research / losses effects
+            "artifact": ("display", 1),  # the scheduled research effect
+        },
+        "_artifact_disaster_run": {
+            "artifact": ("display", 1),  # the scheduled losses effect
         },
         "_artifact_losses": {
             "artifact": ("registration", 4),
@@ -532,7 +537,10 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "wormhole_recon": ("registration", 1),
         },
         "_redistribution": {
-            "redistribution": ("registration", 2),
+            "redistribution": ("registration", 1),
+        },
+        "_redistribution_run": {
+            "redistribution": ("registration", 1),
         },
         "_redistribution_infantry": {
             "redistribution": ("registration", 3),
@@ -735,7 +743,10 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "secret": ("registration", 3),
         },
         "disarmament": {
-            "disarmament": ("registration", 2),
+            "disarmament": ("registration", 1),
+        },
+        "_pax_disarmament_run": {
+            "disarmament": ("registration", 1),
         },
         "equality_against": {
             "economic_equality": ("display", 1),
@@ -1046,7 +1057,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "ah": ("registration", 1),
             "ambuscade": ("registration", 2),
             "amd": ("registration", 1),
-            "argentcommander": ("registration", 5),
+            "argentcommander": ("registration", 7),
         },
         "_ambuscade_condition": {
             "ambuscade": ("registration", 1),
@@ -1344,7 +1355,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "letnevhero": ("registration", 1),
         },
         "darktalon_treilla_pax_end": {
-            "letnevhero": ("registration", 4),
+            "letnevhero": ("registration", 5),
         },
         "darktalon_treilla_pax_tokens": {
             "letnevhero": ("registration", 2),
@@ -2106,8 +2117,14 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "prophetstears_pax": {
             "prophetstears": ("registration", 1),
         },
+        "silver_flame_tradable": {
+            "thesilverflame": ("registration", 3),
+        },
         "stellar_converter": {
             "stellarconverter": ("registration", 1),
+        },
+        "the_silver_flame": {
+            "thesilverflame": ("registration", 1),
         },
     },
     "src/core/hooks/relics_combat.py": {
@@ -2130,6 +2147,16 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "lightrail_ordnance": {
             "lightrailordnance": ("registration", 1),
+        },
+        "metali_void_armaments": {
+            "metalivoidarmaments": ("registration", 1),
+        },
+        "metali_void_armaments_grant": {
+            "metalivoidarmaments": ("registration", 1),
+        },
+        # T-0242: the official SUSTAIN DAMAGE grant registers on the card PAX now errata.
+        "metali_void_shielding": {
+            "metalivoidshielding": ("registration", 1),
         },
         "prophets_tears_draw": {
             "prophetstears": ("registration", 3),
@@ -2238,6 +2265,17 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             # T-0199: the relic ids the two new clauses work on (constants + their registrations).
             "lightrailordnance": ("registration", 3),
             "mawofworlds": ("registration", 1),
+            # T-0241: the two Thunder's Edge errata (constants + their registrations).
+            "metalivoidarmaments": ("registration", 1),
+            "thesilverflame": ("registration", 1),
+            # T-0242: the third Thunder's Edge errata (the constant).
+            "metalivoidshielding": ("registration", 1),
+        },
+        "_shielding_ready": {
+            "metalivoidshielding": ("ownership", 1),
+        },
+        "metali_void_shielding_pax": {
+            "metalivoidshielding": ("registration", 3),
         },
         "_maw_condition": {
             "mawofworlds": ("ownership", 1),
@@ -2275,6 +2313,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "maw_substitute": {
             "mawofworlds": ("registration", 4),
         },
+        "metali_void_armaments_pax": {
+            "metalivoidarmaments": ("registration", 6),
+        },
         "nanoforge": {
             "nanoforge": ("registration", 2),
         },
@@ -2290,6 +2331,15 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "scepter_action": {
             "emelpar": ("registration", 1),
+        },
+        "silver_flame_pax": {
+            "thesilverflame": ("registration", 6),
+        },
+        "silver_flame_scoring": {
+            "thesilverflame": ("registration", 1),
+        },
+        "silver_flame_tradable_pax": {
+            "thesilverflame": ("registration", 4),
         },
         "stellar_converter_pax": {
             "stellarconverter": ("registration", 1),
@@ -2479,7 +2529,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "sr": ("registration", 2),
             "st": ("registration", 3),
             "td": ("registration", 4),
-            "x89c4": ("registration", 3),
+            # T-0240 removed the last module-level declaration of the id (``declare_partial``):
+            # the constant and the technology-context row are left.
+            "x89c4": ("registration", 2),
         },
         "_asc_round_ready": {
             "asc": ("registration", 1),
@@ -3204,7 +3256,7 @@ _T0126: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "rearmament": ("registration", 5),
             "revolution": ("registration", 2),
         },
-        "_destroy_to_worth_six": {
+        "_worth_six_run": {
             "revolution": ("registration", 1),
         },
         "_revolution_threshold": {

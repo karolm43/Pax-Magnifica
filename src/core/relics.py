@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import random
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from src.core import triggers
 from src.core.dice import next_rng
 from src.core.game_events import GameEvent, Moment
-from src.core.game_state import GameState
+from src.core.game_state import GameState, PlayerState
 from src.core.registry import StaticDataRegistry
 
 _RELIC_DECK = "relic"
@@ -181,22 +181,170 @@ def ensure_relic_deck(
     decks = state.decks
     if decks.relic_deck_seeded:
         return
+    full = list(deck_card_ids(registry, _RELIC_DECK, state))
+    totals = Counter(full)
     # Relikty już leżące u graczy nie wracają do talii (np. stan z God-Mode). Duplicate cards
     # (Shard of the Throne copies) are COUNTED, not collapsed: a player holding one copy only
     # takes ONE copy out of the deck.
     held: Counter[str] = Counter(
         relic for player in state.players.values() for relic in player.relics
     )
-    cards = []
-    for card in deck_card_ids(registry, _RELIC_DECK, state):
+    cards: list[str] = []
+    for card in full:
         if held[card] > 0:
             held[card] -= 1
             continue
         cards.append(card)
-    (rng or next_rng(state)).shuffle(cards)
-    decks.relic_deck = cards
+    # The repeated relic keeps ONE id in the deck, so every physical copy is numbered here
+    # and the number travels with the card (draw, transfer, loss; T-0245).
+    copies, pile_numbers = number_copy_places(
+        totals,
+        {player_id: list(player.relics) for player_id, player in state.players.items()},
+        piles=[cards],
+        existing={
+            player_id: player.relic_copies
+            for player_id, player in state.players.items()
+        },
+    )
+    for player_id, player in state.players.items():
+        player.relic_copies = copies.get(player_id, {})
+    pairs = list(zip(cards, pile_numbers[0], strict=True))
+    (rng or next_rng(state)).shuffle(pairs)
+    decks.relic_deck = [card for card, _number in pairs]
     decks.relic_discard = []
+    queues: dict[str, list[int]] = {}
+    for card, number in pairs:
+        if totals[card] > 1:
+            queues.setdefault(card, []).append(number)
+    decks.relic_copy_queue = queues
     decks.relic_deck_seeded = True
+
+
+def _held_copy_numbers(state: GameState) -> dict[str, set[int]]:
+    """Copy numbers already used by a hand, per repeated relic id."""
+    used: dict[str, set[int]] = {}
+    for player in state.players.values():
+        for relic_id, numbers in player.relic_copies.items():
+            used.setdefault(relic_id, set()).update(numbers)
+    return used
+
+
+def _free_copy_number(used: Mapping[str, set[int]], relic_id: str) -> int:
+    """The lowest copy number of ``relic_id`` no hand holds yet (1-based)."""
+    taken = used.get(relic_id, set())
+    number = 1
+    while number in taken:
+        number += 1
+    return number
+
+
+def number_copy_places(
+    totals: Mapping[str, int],
+    hands: Mapping[str, Sequence[str]],
+    piles: Sequence[Sequence[str]] = (),
+    existing: Mapping[str, Mapping[str, Sequence[int]]] | None = None,
+) -> tuple[dict[str, dict[str, list[int]]], list[list[int]]]:
+    """Numbers the physical copies of a repeated relic across the whole game (T-0245).
+
+    ONE rule for a fresh deck (:func:`ensure_relic_deck`), an old save
+    (``save_migrations.number_relic_copies``) and a God-Mode edit
+    (``board_edit._set_player_relics``): a repeated relic (``totals`` says how many copies
+    exist) carries the numbers 1..N; a hand keeps the numbers it already has (``existing``)
+    as far as they still fit and takes the lowest free ones in hand order; every other place
+    then takes the lowest free number in the order given. The order is always hands by player
+    id, then ``piles`` (deck, discard, out of play) - the one ordering the three callers
+    share, so an old save and a fresh game agree. Numbers are returned ascending, which is
+    also the order of the cards' occurrences in ``PlayerState.relics`` (see
+    :func:`_pop_copy_number`).
+
+    Args:
+        totals: ``{relic id: copies in the game}``; an id with one copy gets no number.
+        hands: ``{player id: [relic ids in hand order]}``.
+        piles: card-id lists numbered after the hands (deck, discard, out of play).
+        existing: ``{player id: {relic id: [numbers already assigned]}}`` (a God-Mode resync,
+            an old save that already numbers some cards, or a seeded deck). Numbers of a
+            player absent from ``hands`` still count as taken.
+
+    Returns:
+        ``(copies, pile_numbers)``: ``copies`` = ``{player id: {relic id: [number, ...]}}``
+        for the repeated relics, aligned with each hand's occurrences; ``pile_numbers`` = one
+        list per pile in ``piles`` order, aligned with that pile's cards (``0`` = a card that
+        exists only once). MUTATES nothing - the caller writes the numbers back.
+    """
+    used: dict[str, set[int]] = {}
+    for player_numbers in (existing or {}).values():
+        for relic_id, numbers in player_numbers.items():
+            used.setdefault(relic_id, set()).update(numbers)
+    copies: dict[str, dict[str, list[int]]] = {}
+    for player_id in sorted(hands):
+        numbers_by_relic: dict[str, list[int]] = {}
+        for relic_id, wanted in Counter(hands[player_id]).items():
+            if totals.get(relic_id, 0) <= 1:
+                continue
+            kept = sorted(set((existing or {}).get(player_id, {}).get(relic_id, ())))
+            numbers = kept[:wanted]
+            while len(numbers) < wanted:
+                number = _free_copy_number(used, relic_id)
+                used.setdefault(relic_id, set()).add(number)
+                numbers.append(number)
+            numbers_by_relic[relic_id] = numbers
+        copies[player_id] = numbers_by_relic
+    pile_numbers: list[list[int]] = []
+    for pile in piles:
+        numbers_in_pile: list[int] = []
+        for relic_id in pile:
+            if totals.get(relic_id, 0) <= 1:
+                numbers_in_pile.append(0)
+                continue
+            number = _free_copy_number(used, relic_id)
+            used.setdefault(relic_id, set()).add(number)
+            numbers_in_pile.append(number)
+        pile_numbers.append(numbers_in_pile)
+    return copies, pile_numbers
+
+
+def _add_copy_number(player: PlayerState, relic_id: str, number: int) -> None:
+    """Gives the hand one numbered copy, keeping the numbers ascending (T-0245).
+
+    Ascending order is the invariant the viewer relies on: the n-th occurrence of the relic
+    in ``PlayerState.relics`` is the n-th number, and :func:`_pop_copy_number` takes the
+    lowest - the same occurrence :func:`_remove` takes.
+    """
+    numbers = [*player.relic_copies.get(relic_id, []), number]
+    player.relic_copies[relic_id] = sorted(numbers)
+
+
+def _take_copy_number(
+    state: GameState, registry: StaticDataRegistry, relic_id: str
+) -> int | None:
+    """The copy number of the card just taken from the deck (``None`` = a single card)."""
+    queues = state.decks.relic_copy_queue
+    queue = queues.get(relic_id)
+    if queue:
+        return queue.pop(0)
+    if registry.variant_plan.repeat_relic != relic_id:
+        return None
+    # A deck changed outside the central draw (God-Mode, the deck browser) or an old state:
+    # the manifest still says the card has copies, so name one instead of losing its identity.
+    queues.setdefault(relic_id, [])
+    return _free_copy_number(_held_copy_numbers(state), relic_id)
+
+
+def _pop_copy_number(player: PlayerState, relic_id: str) -> int | None:
+    """Takes ONE copy number out of a hand (the lowest - no effect names a copy today).
+
+    The numbers are ascending and aligned with the relic's occurrences in
+    ``PlayerState.relics`` (:func:`_add_copy_number`, :func:`number_copy_places`), and
+    :func:`_remove` takes the FIRST occurrence, so the number taken here is that card's.
+    """
+    numbers = player.relic_copies.get(relic_id)
+    if not numbers:
+        return None
+    number = min(numbers)
+    numbers.remove(number)
+    if not numbers:
+        del player.relic_copies[relic_id]
+    return number
 
 
 def _fire_gained(state: GameState, player_id: str, relic: str) -> None:
@@ -260,8 +408,14 @@ def draw_relic(
         record_reveal(state, player_id, None, source, detail)
         return None
     relic = decks.relic_deck.pop(0)
+    copy = _take_copy_number(state, registry, relic)
     player.relics = [*player.relics, relic]
-    record_reveal(state, player_id, relic, source, detail)
+    if copy is not None:
+        _add_copy_number(player, relic, copy)
+    reveal_detail = dict(detail or {})
+    if copy is not None:
+        reveal_detail["copy"] = copy
+    record_reveal(state, player_id, relic, source, reveal_detail or None)
     _fire_gained(state, player_id, relic)
     return relic
 
@@ -282,7 +436,7 @@ def _remove(
     player_id: str,
     relic_id: str,
     registry: StaticDataRegistry | None = None,
-) -> None:
+) -> int | None:
     """Zdejmuje JEDNĄ kopię reliktu ze strefy gracza (także ze stanu wyczerpania) i odpala
     efekt utraty.
 
@@ -290,6 +444,10 @@ def _remove(
     losing the card takes exactly ONE copy, the player keeps the rest (R67 §67.4). The loss
     effect fires once per copy taken. When the card RAISED the secret-objective limit, losing it
     trims an over-limit unscored secret objective (``_trim_secret_objectives``).
+
+    Returns:
+        Copy number of the physical card taken (``None`` = a relic without copies), so a
+        transfer can hand the same card to the receiver (T-0245).
     """
     player = state.players[player_id]
     if relic_id not in player.relics:
@@ -304,10 +462,12 @@ def _remove(
         player.exhausted_relics = [
             *player.exhausted_relics[:index], *player.exhausted_relics[index + 1:]
         ]
+    copy = _pop_copy_number(player, relic_id)
     for lost in lost_effects_for(registry, relic_id):
         lost(state, player_id)
     if secret_objectives.secret_limit(state, player_id) < limit_before:
         _trim_secret_objectives(state, player_id)
+    return copy
 
 
 def _trim_secret_objectives(state: GameState, player_id: str) -> None:
@@ -369,6 +529,8 @@ def transfer(
 
     A relic UNIT card is never moved: its unit refuses another player's effect, so no clause may
     take the card (``take_refused``). Every caller that moves a relic goes through this guard.
+    A repeated relic (PAX Shard of the Throne) moves ONE physical copy - the same copy number
+    the giver loses, so the receiver shows the card that actually changed hands (T-0245).
 
     Raises:
         ValueError: Gracz nie ma tego reliktu / karta należy do jednostki.
@@ -381,9 +543,11 @@ def transfer(
             f"{relic_label(relic_id)} cannot be taken: its unit is not affected by another "
             "player's faction abilities."
         )
-    _remove(state, giver_id, relic_id, registry)
+    copy = _remove(state, giver_id, relic_id, registry)
     receiver = state.players[receiver_id]
     receiver.relics = [*receiver.relics, relic_id]
+    if copy is not None:
+        _add_copy_number(receiver, relic_id, copy)
     _fire_gained(state, receiver_id, relic_id)
 
 
@@ -399,7 +563,9 @@ def purge_relic(
     A relic UNIT card takes its unit off the board with it (``link_unit``; user decision
     2026-12-07), so every purge path - Neuraloop, Lightrail, The Silver Flame - gets the removal.
     A card already OUT of the play area (``place_out_of_play``: Luxarch Treatise) is purged from
-    ``player.placed_relics``; its loss effect already fired when it left.
+    ``player.placed_relics``; its loss effect already fired when it left. Pending offers of the
+    card leave with it (``triggers.withdraw_component_offers``): a purged card cannot resolve an
+    ability it already announced.
 
     Mutuje ``state``. ``registry`` as in :func:`transfer`. Raises:
         ValueError: Gracz nie ma tego reliktu.
@@ -407,6 +573,7 @@ def purge_relic(
     player = state.players.get(player_id)
     if player is None:
         raise ValueError(f"Unknown player: {player_id}")
+    pending_before = {o.id for o in state.pending_offers}
     if relic_id in player.placed_relics:
         index = player.placed_relics.index(relic_id)
         player.placed_relics = [
@@ -416,6 +583,9 @@ def purge_relic(
         _remove(state, player_id, relic_id, registry)
     _remove_linked_unit(state, player_id, relic_id, registry)
     state.decks.purged = [*state.decks.purged, relic_id]
+    triggers.withdraw_component_offers(
+        state, f"relics:{relic_id}", existing=pending_before
+    )
 
 
 def detach(

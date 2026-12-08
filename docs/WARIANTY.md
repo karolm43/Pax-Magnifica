@@ -3,7 +3,7 @@
 How a game picks its cards. There are exactly **two content sets** (user decision 2026-12-05):
 
 - `official` — the enabled sources (base game, Prophecy of Kings, the Codexes, Thunder's Edge), no overlay.
-- `pax-1.0` — the official game with a hand-picked list of Absol and Black Spectrum cards.
+- `pax-1.0` — the official game with a hand-picked list of Absol, Black Spectrum and Sigma cards.
 
 The eight player-facing variant modules (`absol_*`, `bsp_*`) are gone. Rules source:
 `docs/rules/R67.md`; the chosen card list lives in `assets/config/pax.json`, logic in
@@ -23,9 +23,11 @@ The eight player-facing variant modules (`absol_*`, `bsp_*`) are gone. Rules sou
   stats, decks and player hands immediately use the new version. References inside PAX data
   (e.g. `requiredTechId: "bsp_inf2"`) are remapped to official ids (`inf2`).
 - **New components.** PAX entries without a replacement target enter under their own ids
-  (the Absol agendas, the 4 Absol-only relics, Plenary Orbital and Tyrant's Lament).
+  (the Absol agendas, the 4 Absol-only relics, Plenary Orbital, Tyrant's Lament and the Sigma
+  card The Forgotten).
 - **Own decks.** `pax.json.decks.agenda` is the full 60-card Absol agenda deck;
-  `pax.json.decks.relic` is the 27-card PAX relic deck. Every other deck keeps the official
+  `pax.json.decks.relic` is the 28-card PAX relic deck (Absol, Black Spectrum, official and the
+  Sigma card The Forgotten). Every other deck keeps the official
   composition because its changed cards are replaced in place. The relic deck lists one Shard
   of the Throne; `pax_shard_copies - 1` extra copies are appended when the deck is built
   (`core/objectives.deck_card_ids`, `core/relics.ensure_relic_deck`).
@@ -203,6 +205,12 @@ Trade 10 -> 14) are in `tests/test_pax_kit.py`.
 
 - Backend: `/api/public/game/{id}/variant-data` returns entries modified and added by the
   game's content set (`entries`), badges (`badges`), and explicit decks (`decks`).
+  `decks.relic` is sized by the game's `pax_shard_copies`; `relic_copies` is display-only and
+  maps the repeated relic (`shard`) to one id per physical copy
+  (`absol_shardofthethrone1..N`), so the Components view shows each copy with its own name and
+  lore (T-0243). It is present only when the game has a repeated relic; the game state keeps
+  the single `shard` id. The stateless `/api/public/variant-data/{content_set}` route serves
+  the manifest-default copies.
 - Frontend: `entities/lookup/variantData.ts` overlays errata onto its static data. T-0080
   replaces the old variant list with the PAX switch.
 

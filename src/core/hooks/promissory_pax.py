@@ -676,6 +676,10 @@ def _favor_condition(
         return "The agenda has no outcome to predict."
     if _owner_of(state, FAVOR) is None:
         return "The Xxcha player is not in the game."
+    # No legal target (user 2026-12-08): the production clause names a system with the holder's
+    # space dock, so a holder with no dock cannot be served by the note at all.
+    if not _dock_systems(state, registry, player_id):
+        return "You have no space dock in play to produce a ship in."
     return None
 
 

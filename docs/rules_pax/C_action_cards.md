@@ -29,8 +29,8 @@ Distinguished Councilor interaction) no longer apply, because the PAX card is pl
 
 - [A] A player may spend zero trade goods when they play Bribery.
   src: card action_cards/bsp_bribery; tirules C_action_cards.md#Bribery
-- [A] A player must have cast at least 1 vote to play Bribery, and the added votes go to that same total.
-  src: card action_cards/bsp_bribery; tirules C_action_cards.md#Bribery
+- [U] A player must have cast at least 1 vote to play Bribery, and the added votes go to that same total.
+  src: card action_cards/bsp_bribery; tirules C_action_cards.md#Bribery; user 2026-12-08
 - [A] Bribery is played before any effect that changes the outcome of the agenda, so it comes before Confusing Legal Text and Hack Election.
   src: card action_cards/bsp_bribery; tirules C_action_cards.md#Bribery
 - [A] When the added votes produce a tie, the speaker chooses which of the tied players receives the effect.
@@ -59,8 +59,8 @@ Official rulings dropped: none. The elected-player clause is kept and the new PA
   src: card action_cards/bsp_construction_rider; tirules C_action_cards.md#Construction Rider
 - [A] A player who cannot vote may still play it.
   src: card action_cards/bsp_construction_rider; tirules C_action_cards.md#Construction Rider
-- [A] A space dock placed this way lets the player use the PRODUCTION of their units in that system, and planets exhausted for it cannot cast votes in the rest of the agenda phase.
-  src: card action_cards/bsp_construction_rider; tirules C_action_cards.md#Construction Rider
+- [U] A space dock placed this way gives no PRODUCTION in the agenda phase: the official ruling relies on the official Minister of Industry text, which the PAX Minister of Industry does not have.
+  src: card action_cards/bsp_construction_rider; card agendas/absol_minsindus; tirules C_action_cards.md#Construction Rider; user 2026-12-08
 - [B] With no structure of that type left in the reinforcements the player takes one from the board in a system without their command token. Why the same: Infiltrate replaces a structure of the same type the same way.
   src: card action_cards/bsp_construction_rider; tirules C_action_cards.md#Infiltrate; ticket T-0115
 - [C] "1 structure" means 1 PDS or 1 space dock, limited by the placement rules of the chosen planet.

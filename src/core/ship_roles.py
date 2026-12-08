@@ -210,4 +210,18 @@ def ground_force_structures(state: GameState, player_id: str) -> frozenset[str]:
 def movable_ground_force_types(state: GameState, player_id: str) -> tuple[str, ...]:
     """Ground forces that effects like Decoy Operation / Transit Diodes may relocate without
     transporting: infantry, mechs and structure-ground-forces (Hel-Titan; F_ul heltitan 2)."""
+    return ground_types(state, player_id)
+
+
+def ground_types(state: GameState, player_id: str) -> tuple[str, ...]:
+    """THE classification of a player's ground forces: infantry, mechs and the structures that are
+    also ground forces (Hel-Titan: its ``pds``, RULES.md 62.18; tirules ``C_agendas.md`` 75).
+
+    One reader for every "ground forces on a planet" rule - X-89's point and its clause-1
+    condition, the agenda destructions, Seethe, Devour, Apollo and PAX Direct Hit - so a Hel-Titan
+    is a ground force everywhere or nowhere. The hook ``units.structure_ground_forces`` decides
+    which structure types qualify (``structure_ground_forces`` below). Distinct from
+    ``ground_force_types(state, player, position)``: those are SHIPS that land as ground forces in
+    one invasion (Matriarch Naalu).
+    """
     return ("infantry", "mech", *sorted(structure_ground_forces(state, player_id)))

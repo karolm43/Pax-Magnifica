@@ -73,7 +73,7 @@ BREAKTHROUGH = "letnevbt"
 
 MUNITIONS_PAID = "abilities:munitions"  # 2 TG zapłacone w tej rundzie walki
 AGENT_DIE = f"leaders:{AGENT}:die"  # +1 kość dla wskazanego statku (data: base_type)
-HERO_EFFECT = f"leaders:{HERO}"  # bez limitu floty do końca rundy gry
+HERO_EFFECT = leaders.in_play_key(HERO)  # bez limitu floty do końca rundy gry; "in play" marker
 # War Funding zagrana w tej rundzie walki (globalnie): raz na okno, także po odzyskaniu notki
 # transakcją albo przez drugą stronę walki (F_letnev/war-funding-omega/1.3, 1.4).
 WAR_FUNDING_PLAYED = f"promissory_notes:{WAR_FUNDING}:played"
@@ -779,6 +779,7 @@ _PAX_HERO_REFUND = f"leaders:{HERO}:pax_refund"
 @on_event(
     GameEvent.ROUND, Moment.END, HookSource(SOURCE_LEADER, HERO),
     condition=_pax_hero_ready, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM,
+    purges_leader=HERO,
     label="Darktalon Treilla: end of round",
 )
 def darktalon_treilla_pax_end(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:

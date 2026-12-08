@@ -10,10 +10,18 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from src.core import board_reinforcements, economy, unit_immunity, unit_ops
+from src.core import (
+    board_reinforcements,
+    destruction,
+    economy,
+    ship_roles,
+    unit_immunity,
+    unit_ops,
+)
 from src.core.dice import DIE_SIDES, next_rng, record_table_roll
 from src.core.fleet_pool import unit_cost
 from src.core.game_state import GameState, SystemState
+from src.core.hex_grid import HexGrid
 from src.core.hooks.card_helpers import (
     other_player_param,
     place_from_reinforcements,
@@ -27,6 +35,8 @@ from src.core.rules_hooks import register_effect
 from src.core.unit_ops import UnitCause
 
 _PLAGUE_HITS_ON = 6  # „each result of 6 or greater” (karta Plague)
+_PLAGUE_SUMMARY = "plague_summary"  # continuation tag: rewrite the roll summary after X-89
+_CRIPPLE_EFFECT = "action_card:cripple"  # one Cripple Defenses effect (a second Hel-Titan queues)
 _SHOOTABLE = ("dreadnought", "cruiser", "destroyer")  # cele Lucky Shot
 
 
@@ -69,14 +79,23 @@ def lucky_shot(
         raise ValueError(f"{owner} has no {base_type} in that system.")
     if unit_immunity.immune_to_action_card(state, owner, str(base_type), player_id):
         raise ValueError(f"{base_type} cannot be affected by this action card.")
-    unit_ops.remove_units(state, system, "space", owner, str(base_type), 1, UnitCause.DESTROYED)
+    # The one destruction point (T-0242): Metali Void Shielding may keep that ship.
+    destruction.destroy(
+        state, system.position, "space", owner, {str(base_type): 1}, ships=True,
+    )
 
 
 @register_effect("action_cards:cripple")
 def cripple_defenses(
     state: GameState, _registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """Cripple Defenses: Choose 1 planet. Destroy each PDS on that planet."""
+    """Cripple Defenses: Choose 1 planet. Destroy each PDS on that planet.
+
+    A PDS that is also a ground force (PAX Hel-Titan II, tirules C_agendas.md 75) asks the one
+    destruction point first, so its owner's X-89 may keep half (T-0240); every other PDS goes
+    directly. Nothing follows the loop, so the pause is a pure deferral (``queue`` for a second
+    Hel-Titan owner).
+    """
     planet = params.get("planet")
     if not isinstance(planet, str):
         raise ValueError("Choose 1 planet ('planet').")
@@ -85,7 +104,12 @@ def cripple_defenses(
         if unit_immunity.immune_to_action_card(state, owner, "pds", player_id):
             continue
         count = unit_ops.count_in_zone(system, planet, owner, "pds")
-        if count:
+        if not count:
+            continue
+        if "pds" in ship_roles.ground_types(state, owner):
+            destruction.destroy(state, system.position, planet, owner, {"pds": count},
+                                queue=True, effect=_CRIPPLE_EFFECT)
+        else:
             unit_ops.remove_units(state, system, planet, owner, "pds", count, UnitCause.DESTROYED)
 
 
@@ -120,9 +144,53 @@ def plague(
             summary=f"{destroyed} of {infantry} infantry destroyed.",
         )
     if destroyed:
-        unit_ops.remove_units(
-            state, system, planet, owner, "infantry", destroyed, UnitCause.DESTROYED
+        # One planned removal for the whole roll ("1 or more of your ground forces would be
+        # destroyed"): a PAX X-89 owner may keep half of them (T-0238). The roll's summary is
+        # rewritten after the answer - the real destroyed count depends on it.
+        destruction.destroy(
+            state, system.position, planet, owner, {"infantry": destroyed},
+            resume={
+                "tag": _PLAGUE_SUMMARY,
+                "infantry": infantry,
+                "position": system.position,
+                "planet": planet,
+                "player": owner,
+            },
         )
+
+
+@destruction.register_continuation(_PLAGUE_SUMMARY)
+def _plague_summary(
+    state: GameState,
+    _grid: HexGrid,
+    _registry: StaticDataRegistry,
+    resume: Mapping[str, Any],
+) -> GameState:
+    """Rewrites Plague's table-roll summary after the X-89 answer (T-0238).
+
+    The roll is recorded before the offer (the UI must animate it), but "X of N destroyed" is
+    only known after the owner picks the survivors: the removals run before this continuation,
+    so the remaining infantry gives the real count (declined = every hit).
+    """
+    infantry = int(resume.get("infantry") or 0)
+    position = str(resume.get("position") or "")
+    planet = str(resume.get("planet") or "")
+    owner = str(resume.get("player") or "")
+    system = state.systems.get(position)
+    remaining = (
+        system.planet_units.get(planet, {}).get(owner, {}).get("infantry", 0)
+        if system is not None
+        else 0
+    )
+    summary = f"{max(0, infantry - remaining)} of {infantry} infantry destroyed."
+    for roll in (state.table_roll, state.table_rolls[-1] if state.table_rolls else None):
+        if (
+            isinstance(roll, dict)
+            and roll.get("kind") == "plague"
+            and roll.get("seq") == state.table_roll_seq
+        ):
+            roll["summary"] = summary
+    return state
 
 
 def refit_shortfall(state: GameState, player_id: str, count: int) -> int:

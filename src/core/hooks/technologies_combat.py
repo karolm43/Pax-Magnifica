@@ -14,7 +14,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from src.core import exhaust, floating_structures, rules_hooks, ship_roles, unit_ops
+from src.core import (
+    destruction,
+    exhaust,
+    floating_structures,
+    rules_hooks,
+    ship_roles,
+    unit_ops,
+)
 from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
 from src.core.damage import damaged_count, set_damaged
@@ -31,7 +38,6 @@ from src.core.rules_hooks import (
     register,
 )
 from src.core.unit_catalog import is_space_unit
-from src.core.unit_ops import UnitCause
 
 # Aliasy z danych (technologies/pok.json; nie z pamięci). Weryfikowane testem względem rejestru.
 GRAVITY_DRIVE_ALIAS = "gd"
@@ -277,13 +283,14 @@ def assault_cannon(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     system = state.systems.get(str(ctx["position"]))
     if system is None or ship is None:
         return
-    unit_ops.remove_units(state, system, "space", victim, ship, 1, UnitCause.DESTROYED)
     combat = state.active_combat
     if combat is not None:
         # Okno bitwy animuje strzał działa (od właściciela technologii do zniszczonego statku).
         combat.effects.append(
             {"kind": "assault_cannon", "player": player_id, "victim": victim, "unit": str(ship)}
         )
+    # The one destruction point (T-0242): the victim's Metali Void Shielding may keep the ship.
+    destruction.destroy(state, system.position, "space", victim, {str(ship): 1}, ships=True)
 
 
 # --- Warfare: Magen Defense Grid ΩΩ ---------------------------------------------------------

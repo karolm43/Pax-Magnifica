@@ -618,6 +618,53 @@ def test_darktalon_pays_for_ships_actually_removed() -> None:
     assert state.players["p1"].trade_goods == 2
 
 
+@pax_ruling("C_leaders/darktalon-treilla/1")
+def test_pax_darktalon_stays_in_play_and_is_purged_at_the_end_of_the_round() -> None:
+    """The printed purge is an end-of-round clause, not a cost of the ACTION."""
+    from src.core import active_effects
+
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("letnev", "sol"), systems={}, rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"letnevhero": leaders.UNLOCKED}
+    state.players["p1"].cc_reinf = 2
+    played, _ = faction_components.play(state, registry, "p1", "leader", "letnevhero")
+    # Still near the board, not purged: the limit is lifted to the end of the round.
+    assert played.players["p1"].leader_states == {"letnevhero": leaders.UNLOCKED}
+    assert active_effects.has_effect(played, "p1", "leaders:letnevhero")
+    # The card is in play, not in the play area: a second ACTION this round is refused.
+    assert faction_components.block_reason(
+        played, registry, "p1", "leader", "letnevhero"
+    )
+    with pytest.raises(ValueError):
+        faction_components.play(played, registry, "p1", "leader", "letnevhero")
+    _fire(played, GameEvent.ROUND, Moment.END, subject="p1",
+          ctx={"player": "p1", "round": 1})
+    _accept(played, "Darktalon Treilla: gain 2 tokens", {"pools": ["fleet", "fleet"]})
+    assert played.players["p1"].leader_states == {"letnevhero": leaders.PURGED}
+
+
+def test_darktalon_shares_its_in_play_key_and_declares_the_round_end_purge() -> None:
+    """The gate reads the same key the card adds, and the purge hook DECLARES that it purges."""
+    from src.core.game_events import event_point
+    from src.core.hooks.factions import letnev as letnev_hooks
+
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    assert letnev_hooks.HERO_EFFECT == leaders.in_play_key("letnevhero")
+    purge_hooks = [h for h in rules_hooks.all_hooks() if h.purges_leader == "letnevhero"]
+    assert purge_hooks, "the PAX round-end purge hook must declare purges_leader"
+    assert all(
+        hook.point == event_point(GameEvent.ROUND, Moment.END)
+        and rules_hooks.variant_active_for(hook, registry)
+        for hook in purge_hooks
+    )
+    assert leaders._deferred_purge(registry, "letnevhero")  # noqa: SLF001
+    assert not leaders._deferred_purge(StaticDataRegistry(), "letnevhero")  # noqa: SLF001
+
+
 # --- arboreccommander: produce 1 unit with cost 1 --------------------------------------------
 
 

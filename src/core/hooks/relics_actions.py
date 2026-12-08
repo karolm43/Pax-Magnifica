@@ -22,6 +22,7 @@ from src.core import (
     card_draw,
     control,
     custodians,
+    destruction,
     economy,
     exhaust,
     exploration,
@@ -49,6 +50,7 @@ from src.core.game_state import GameState, SystemState
 from src.core.hooks import card_labels
 from src.core.hooks import card_targets_economy as targets
 from src.core.hooks.card_helpers import controlled
+from src.core.invasion_common import GROUND_FORCES
 from src.core.legendary_planets import MECATOL_PLANETS
 from src.core.planet_stats import is_legendary, is_space_station, planet_stats
 from src.core.registry import StaticDataRegistry
@@ -500,13 +502,28 @@ def destroy_planet(state: GameState, registry: StaticDataRegistry, planet: str) 
 
     The legendary ability card is not a separate object (``core/legendary_planets``): it exists
     with the planet's controller, so losing control while the planet leaves the game purges it.
+
+    X-89's "half are not destroyed" does not apply here: this one effect removes the planet, so
+    no survivor could stay. ``destruction.destroy`` is told so via ``planet_removed`` (site
+    metadata) and never opens the offer. Every unit goes through ``unit_ops.remove_units``
+    (ground forces through the point) before ``clear_planet`` cleans the empty entries.
     """
     system = _system_with_planet(state, registry, planet)
     for owner, units in list(system.planet_units.get(planet, {}).items()):
-        for base_type, count in list(units.items()):
-            unit_ops.remove_units(
-                state, system, planet, owner, base_type, count, UnitCause.DESTROYED
+        ground = {
+            base_type: count
+            for base_type, count in units.items()
+            if count > 0 and base_type in GROUND_FORCES
+        }
+        if ground:
+            destruction.destroy(
+                state, system.position, planet, owner, ground, planet_removed=True
             )
+        for base_type, count in list(units.items()):
+            if count > 0 and base_type not in GROUND_FORCES:
+                unit_ops.remove_units(
+                    state, system, planet, owner, base_type, count, UnitCause.DESTROYED
+                )
     unit_ops.clear_planet(system, planet)
     control.set_planet_control(state, system.position, planet, None, registry)
     exploration.purge_planet_attachments(state, planet)

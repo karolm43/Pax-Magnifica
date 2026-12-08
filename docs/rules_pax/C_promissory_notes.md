@@ -28,6 +28,8 @@ Classes: **[A]** an official ruling carried over (the PAX entry keeps the offici
   src: tirules R_promissory_notes.md#Notes
 - [A] A replaced PAX note is served only by PAX registrations, and no official evaluator runs under its PAX text.
   src: rules R67.md §67.8
+- [U] A promissory note with no legal target cannot be played.
+  src: user 2026-12-08
 
 ## Political Secret
 
@@ -176,7 +178,7 @@ Official rulings dropped: the fleet-pool token cost is gone, so the ruling about
 - [C] It needs no command token in the Sol player's strategy pool, because the PAX card removes none.
   src: card promissory_notes/bsp_ms; rules R67.md §67.13
 - [B] If the holder controls no planet, the note cannot be played. Why the same: a card that targets a specific number of objects cannot be played when they do not exist.
-  src: card promissory_notes/bsp_ms; rules R61.md §61.2; tirules R_action_cards.md#Notes
+  src: card promissory_notes/bsp_ms; rules R61.md §61.2; tirules R_action_cards.md#Notes; user 2026-12-08
 
 ## Political Favor
 
@@ -190,8 +192,8 @@ Official rulings dropped: the fleet-pool token cost is gone, so the ruling about
   src: card promissory_notes/bsp_favor; rules R67.md §67.13
 - [C] The note returns after the prediction is recorded, not after the agenda resolves.
   src: card promissory_notes/bsp_favor; rules R67.md §67.13
-- [C] The production is optional, so the note may be played with no space dock and a correct prediction then produces nothing.
-  src: card promissory_notes/bsp_favor; rules R67.md §67.13
+- [U] A player with no space dock on the board cannot play the note: its production clause names a system that contains their space dock as the target.
+  src: card promissory_notes/bsp_favor; user 2026-12-08
 
 ## Promise of Protection
 
@@ -208,14 +210,14 @@ Official rulings dropped: the return-on-activation and Pillage rulings do not ca
 - [C] A combat against the Mentak player does not trigger it.
   src: card promissory_notes/bsp_pop; rules R67.md §67.13
 - [B] If the Mentak player has no cruiser or destroyer on the board, the note cannot be played. Why the same: a card that targets a specific number of objects cannot be played when they do not exist.
-  src: card promissory_notes/bsp_pop; ticket T-0119; tirules R_action_cards.md#Notes
+  src: card promissory_notes/bsp_pop; ticket T-0119; tirules R_action_cards.md#Notes; user 2026-12-08
 
 ## Ragh's Call
 
 Official rulings dropped: all three official rulings are about returning the Saar player's ground forces, which the PAX card no longer does.
 
-- [C] After the holder gains control of a planet other than Mecatol Rex that the Saar player did not control, the holder moves 1 of their own space docks from the board onto that planet.
-  src: card promissory_notes/bsp_ragh; rules R67.md §67.13
+- [U] After the holder gains control of a planet other than Mecatol Rex that the Saar player did not control, the holder moves 1 of their own space docks from the board onto that planet.
+  src: card promissory_notes/bsp_ragh; rules R67.md §67.13; user 2026-12-08
 - [C] The holder picks the dock.
   src: card promissory_notes/bsp_ragh; ticket T-0119
 - [C] The destination is checked like any structure placement: control, one dock per planet, no station or DMZ, and the dock comes from the board.
@@ -278,8 +280,8 @@ Official rulings: the `F_argent.md` heading is empty, so nothing is carried.
   src: card promissory_notes/bsp_convoys; rules R67.md §67.13
 - [C] If nothing is produced, the end of the action clears it.
   src: card promissory_notes/bsp_convoys; rules R67.md §67.13
-- [C] A 0 reduction is a legal play; the holder gains 0 commodities and the card returns.
-  src: card promissory_notes/bsp_convoys; rules R67.md §67.13
+- [U] A 0 reduction is a legal play; the holder gains 0 commodities and the card returns.
+  src: card promissory_notes/bsp_convoys; rules R67.md §67.13; user 2026-12-08
 
 ## War Funding
 

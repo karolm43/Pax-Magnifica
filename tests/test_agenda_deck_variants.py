@@ -135,7 +135,9 @@ def test_pax_replaces_political_secret_with_absol(pax: StaticDataRegistry) -> No
     note = pax.catalog.get(ComponentCategory.PROMISSORY_NOTE, "<color>_ps")
     official_note = official.catalog.get(ComponentCategory.PROMISSORY_NOTE, "<color>_ps")
     assert note is not None and official_note is not None
-    assert note.name == "Absol's Political Secret" and official_note.name != note.name
+    assert note.name == "Political Secret" == official_note.name
+    # The errata keeps the official name but swaps the effect text.
+    assert note.texts["text"] != official_note.texts["text"]
     assert pax.variant_replaced["promissory_notes:<color>_ps"] == "absol"
     # Only the errata - no other Absol note enters the catalog under its own id.
     notes = pax.catalog.all(ComponentCategory.PROMISSORY_NOTE)

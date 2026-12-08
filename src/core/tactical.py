@@ -28,6 +28,7 @@ from src.core import (
     ion_storm,
     objective_events,
     production,
+    relic_planets,
     rules_hooks,
     timing,
     triggers,
@@ -695,8 +696,15 @@ _DUAL_PRODUCTION: set[str] = {"fighter", "infantry"}
 def _controlled_resources(
     state: GameState, player_id: str, registry: StaticDataRegistry
 ) -> int:
-    """Suma ``resources`` planet kontrolowanych przez gracza (z rejestru)."""
-    total = 0
+    """Suma ``resources`` planet kontrolowanych przez gracza (z rejestru).
+
+    Liczy też pseudo-planety reliktów (The Triad). ŚWIADOMIE BEZ filtra gotowości
+    (``ready_only=False``): to podpowiedź "ile gracz ma łącznie", tak jak planety
+    kontrolowane, a nie lista do wydania - budżet produkcji używa ``ready_only=True``.
+    """
+    total = sum(relic_planets.values(
+        state, registry, player_id, spendable_only=True
+    ).values())
     for system in state.systems.values():
         for planet_id, owner in system.planet_owners.items():
             if owner != player_id:

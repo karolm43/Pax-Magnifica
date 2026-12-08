@@ -57,6 +57,7 @@ from tests.factions.test_firmament import _state as firmament_state
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
 from tests.test_invasion import _fight
 from tests.test_invasion import _state as invasion_state
+from tests.test_pax_ruling_coverage import pax_ruling
 
 # Ring 1 of the map: 101 = Muaat home (04, planet muaat), 102 = Vefutii (20), 103 = Thibah (21),
 # 104 = supernova (43), 105 = Tar'mann (22); 000 = Mecatol (18). Neighbours: 101-102-103-104-105.
@@ -1268,19 +1269,30 @@ def test_the_sowing_counts_a_secret_scored_through_plots_within_plots(
 # ============================================================================ The Reaping
 
 
-def _reaping_setup(state: GameState, reg: StaticDataRegistry) -> GameState:
+def _reaping_setup(
+    state: GameState, reg: StaticDataRegistry, *, faceup: bool = True
+) -> GameState:
     fresh = _fm_setup(state, reg)
-    plots.place(fresh, "p1", "assail", "p2")
-    plots.place(fresh, "p1", "siphon", "p2")  # two control tokens of p2 on two plot cards
     flipped = rules_hooks.effect_for("abilities:puppetsoftheblade")
     assert flipped is not None
-    flipped(fresh, reg, "p1", {})
+    if faceup:
+        plots.place(fresh, "p1", "assail", "p2")
+        plots.place(fresh, "p1", "siphon", "p2")  # two control tokens of p2 on two plot cards
+        flipped(fresh, reg, "p1", {})
+    else:
+        # Becoming The Obsidian reveals every plot already in play, so the facedown ones are
+        # placed AFTER the flip (Black Ops / Sharsiss place a plot without revealing it).
+        plots.place(fresh, "p1", "enervate", "p3")  # the flip needs 1 plot in the play area
+        flipped(fresh, reg, "p1", {})
+        plots.place(fresh, "p1", "assail", "p2")
+        plots.place(fresh, "p1", "siphon", "p2")
     fresh.pending_offers = []
     fresh.pending_window = None
     fresh.players["p1"].breakthrough_unlocked = True
     return fresh
 
 
+@pax_ruling("F_firmament/x-the-reaping/3")
 def test_the_reaping_counts_the_control_tokens_on_plot_cards(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -1304,6 +1316,42 @@ def test_the_reaping_counts_the_control_tokens_on_plot_cards(
 
     _run(
         _case("breakthroughs:obsidianbt", _fm_factory, setup=_reaping_setup, act=act,
+              official=official, pax=pax,
+              outcome=lambda run: run.after.players["p1"].breakthrough_tg),
+        registry, pax_registry,
+    )
+
+
+@pax_ruling("F_firmament/x-the-reaping/3")
+def test_the_reaping_counts_control_tokens_on_facedown_plots(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """A control token counts while its plot is still facedown (K14: the identity is private,
+    the seat and its token are public)."""
+
+    def setup(state: GameState, reg: StaticDataRegistry) -> GameState:
+        return _reaping_setup(state, reg, faceup=False)
+
+    def act(game: PaxGame) -> GameState:
+        state = game.state
+        triggers.fire(state, GameEvent.COMBAT_WON, Moment.AFTER, subject="p1",
+                      ctx={"winner": "p1", "attacker": "p1", "defender": "p2"})
+        return state
+
+    def official(run: PaxRun) -> None:
+        _check(run.after.players["p1"].breakthrough_tg == 1, "official: 1 per combat won")
+
+    def pax(run: PaxRun) -> None:
+        p2_plots = [c for c in run.after.players["p1"].plots if "p2" in c.tokens]
+        _check(
+            len(p2_plots) == 2 and all(card.plot is None for card in p2_plots),
+            "the p2 plots are still facedown",
+        )
+        _check(run.after.players["p1"].breakthrough_tg == 2, "PAX: 2 facedown tokens -> 2")
+        _check(plots.token_count(run.after, "p1", "p2") == 2, "the count the card reads")
+
+    _run(
+        _case("breakthroughs:obsidianbt", _fm_factory, setup=setup, act=act,
               official=official, pax=pax,
               outcome=lambda run: run.after.players["p1"].breakthrough_tg),
         registry, pax_registry,

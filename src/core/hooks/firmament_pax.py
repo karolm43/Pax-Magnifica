@@ -34,6 +34,7 @@ from src.core import (
     board_reinforcements,
     capacity,
     capture,
+    destruction,
     payment,
     relics,
     rules_hooks,
@@ -41,7 +42,6 @@ from src.core import (
     technology,
     triggers,
     unit_immunity,
-    unit_ops,
     unit_states,
     variants,
 )
@@ -52,7 +52,6 @@ from src.core.hooks.factions import firmament as fm
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import SOURCE_FACTION, HookKind, HookSource, on_event, register
 from src.core.unit_catalog import is_space_unit
-from src.core.unit_ops import UnitCause
 
 PAX = variants.BLACK_SPECTRUM
 OBSIDIAN = fm.OBSIDIAN
@@ -194,8 +193,16 @@ def assail_reveal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
         return
     options = _assail_ship_options(state, _registry(), puppet, base_type)
     if len({_assail_ship_state(value) for value, _label in options}) <= 1:
-        _assail_destroy(state, puppet, [value for value, _label in options[:to_destroy]])
-        _assail_note(state, player_id, puppet, base_type, to_destroy)
+        chosen = [value for value, _label in options[:to_destroy]]
+        if _assail_destroy(
+            state, puppet, [],
+            resume={
+                "player": player_id, "base_type": base_type, "count": to_destroy,
+                "plan": _assail_plan(state, puppet, chosen), "index": 0,
+            },
+        ):
+            return
+        _assail_finish(state, player_id, puppet, base_type, to_destroy)
         return
     key = f"action_cards:{ASSAIL_PICK}"
     effect = active_effects.add_effect(
@@ -254,8 +261,12 @@ def _assail_ship_state(value: str) -> tuple[str, bool, bool]:
     return position, "*" in token, token.endswith("!")
 
 
-def _assail_destroy(state: GameState, puppet: str, picked: list[str]) -> None:
-    """Destroys the named ships (the picked STATE of each: damaged/galvanized first)."""
+_ASSAIL_TAG = "firmament:assail"
+
+
+def _assail_plan(state: GameState, puppet: str, picked: list[str]) -> list[dict[str, Any]]:
+    """One entry per system: ships to destroy, with each picked STATE (damaged/galvanized)."""
+    groups: dict[str, list[tuple[str, Any]]] = {}
     for value in picked:
         position, _, token = value.partition("|")
         token = token.split("#")[0]
@@ -267,9 +278,86 @@ def _assail_destroy(state: GameState, puppet: str, picked: list[str]) -> None:
             unit_states.read(system, "space", puppet, base_type),
             galvanized="*" in token, damaged=token.endswith("!"),
         )
-        unit_ops.remove_units(
-            state, system, "space", puppet, base_type, 1, UnitCause.DESTROYED, picked=one,
-        )
+        groups.setdefault(position, []).append((base_type, one))
+    plan: list[dict[str, Any]] = []
+    for position, entries in groups.items():
+        losses: dict[str, int] = {}
+        exact: dict[str, Any] = {}
+        for base_type, one in entries:
+            losses[base_type] = losses.get(base_type, 0) + 1
+            exact[base_type] = exact.get(base_type, unit_states.States()) + one
+        plan.append({
+            "position": position,
+            "losses": losses,
+            "exact": {
+                bt: {"plain": st.plain, "damaged": st.damaged,
+                     "galvanized": st.galvanized, "both": st.both}
+                for bt, st in exact.items()
+            },
+        })
+    return plan
+
+
+def _assail_destroy(
+    state: GameState, puppet: str, picked: list[str], *, resume: Mapping[str, Any] | None = None
+) -> bool:
+    """Destroys the named ships, one system at a time, through the one destruction point.
+
+    Returns ``True`` when a ship's destruction is deferred (Metali Void Shielding, T-0242); the
+    continuation re-enters with the next system.
+    """
+    plan = (
+        [dict(item) for item in resume.get("plan") or ()]
+        if resume is not None else _assail_plan(state, puppet, picked)
+    )
+    start = int(resume.get("index") or 0) if resume is not None else 0
+    for index in range(start, len(plan)):
+        item = plan[index]
+        exact = {
+            bt: unit_states.States(**raw) for bt, raw in (item.get("exact") or {}).items()
+        }
+        step = {
+            "tag": _ASSAIL_TAG,
+            "player": str(resume.get("player") or "") if resume is not None else "",
+            "puppet": puppet,
+            "base_type": str(resume.get("base_type") or "") if resume is not None else "",
+            "count": int(resume.get("count") or 0) if resume is not None else 0,
+            "plan": plan,
+            "index": index,
+        }
+        if destruction.destroy(
+            state, str(item.get("position") or ""), "space", puppet,
+            dict(item.get("losses") or {}), exact=exact, ships=True, resume=step,
+        ):
+            return True
+    return False
+
+
+@destruction.register_continuation(_ASSAIL_TAG)
+def _assail_continuation(
+    state: GameState, _grid: Any, _registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Continues Assail's destruction after a Shielding answer and finishes its tail."""
+    if _assail_destroy(
+        state, str(resume.get("puppet") or ""), [], resume={**resume, "index": int(
+            resume.get("index") or 0
+        ) + 1},
+    ):
+        return state
+    _assail_finish(
+        state, str(resume.get("player") or ""), str(resume.get("puppet") or ""),
+        str(resume.get("base_type") or ""), int(resume.get("count") or 0),
+    )
+    return state
+
+
+def _assail_finish(
+    state: GameState, player_id: str, puppet: str, base_type: str, count: int
+) -> None:
+    effect = _assail_effect(state, player_id)
+    if effect is not None:
+        active_effects.remove_effect(state, effect.id)
+    _assail_note(state, player_id, puppet, base_type, count)
 
 
 def _assail_decider(_state: GameState, _owner: str, ctx: Mapping[str, Any]) -> str:
@@ -325,9 +413,15 @@ def _assail_pick(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
     wanted = min(int(effect.data.get("to_destroy", 0)), len(options))
     if len(picked) != wanted:
         raise ValueError(f"Choose exactly {wanted} ship(s).")
-    _assail_destroy(state, puppet, [str(v) for v in picked])
-    active_effects.remove_effect(state, effect.id)
-    _assail_note(state, player_id, puppet, base_type, len(picked))
+    if _assail_destroy(
+        state, puppet, [],
+        resume={
+            "player": player_id, "base_type": base_type, "count": len(picked),
+            "plan": _assail_plan(state, puppet, [str(v) for v in picked]), "index": 0,
+        },
+    ):
+        return
+    _assail_finish(state, player_id, puppet, base_type, len(picked))
 
 
 def _assail_note(

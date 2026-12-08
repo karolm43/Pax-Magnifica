@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import type { Activity } from "@/api/useBoardEditor";
+import { setVariantData } from "@/entities/lookup/variantData";
 import { describeActivity, type ActivityContext } from "./describeActivity";
 
 const ctx: ActivityContext = {
@@ -38,6 +39,39 @@ function renderFacts(facts: Activity["facts"]) {
 }
 
 describe("describeActivity — relic facts (T-0120)", () => {
+  afterEach(() => {
+    cleanup();
+    setVariantData(null);
+  });
+
+  it("names the physical copy of a Shard of the Throne (T-0245)", () => {
+    setVariantData({
+      variants: ["pax-1.0"],
+      badges: {},
+      entries: {},
+      decks: { relic: ["codex", "shard", "shard", "shard"] },
+      relic_copies: {
+        shard: [
+          "absol_shardofthethrone1",
+          "absol_shardofthethrone2",
+          "absol_shardofthethrone3",
+        ],
+      },
+    });
+    renderFacts([
+      {
+        type: "relic",
+        player_id: "p1",
+        value: "shard",
+        detail: "gained",
+        delta: null,
+        copy_number: 2,
+      },
+    ]);
+    expect(screen.getByText(/gained relic/)).toBeInTheDocument();
+    expect(screen.getByText("Shard of the Throne (2)")).toBeInTheDocument();
+  });
+
   it("names an exhausted relic", () => {
     renderFacts([
       { type: "relic", player_id: "p1", value: "codex", detail: "exhausted", delta: null },

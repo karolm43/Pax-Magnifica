@@ -13,6 +13,7 @@ from functools import cache
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from src.core.game_state import GameState
     from src.core.registry import StaticDataRegistry
 
 
@@ -177,6 +178,31 @@ def is_space_dock(base_type: str, registry: StaticDataRegistry) -> bool:
     if base_type == "spacedock":
         return True
     return base_type in _space_dock_base_types_cached(registry)
+
+
+def dock_systems(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[str]:
+    """Systems with at least one of the player's space docks (planet or space area).
+
+    The ONE scan for "where can this player use a space dock": ``space_dock_base_types`` decides
+    which base types count (the data's ``countsAs`` list, so the Plenary Orbital is a dock
+    everywhere). Sorted by position.
+    """
+    dock_types = set(space_dock_base_types(registry))
+    found: list[str] = []
+    for position, system in sorted(state.systems.items()):
+        zones = [
+            system.space_units.get(player_id, {}),
+            *(by_player.get(player_id, {}) for by_player in system.planet_units.values()),
+        ]
+        if any(
+            base_type in dock_types and count > 0
+            for by_type in zones
+            for base_type, count in by_type.items()
+        ):
+            found.append(position)
+    return found
 
 
 def is_structure(base_type: str, registry: StaticDataRegistry) -> bool:

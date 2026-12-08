@@ -349,6 +349,9 @@ class BattleHitTargetView(BaseModel):
 
     ``damaged`` = stan wskazanego egzemplarza (``None`` = dowolny tego typu); ``chooser`` =
     strona (klucz frakcji), która wskazała cel (pusta, gdy wybiera sam przypisujący).
+    ``perType`` = the typed requirement when the hits point at several different units, keyed
+    ``<type>[:damaged|:undamaged]`` with the count of hits (PAX Magen Defense Grid: one target
+    per hit); the assign UI only lets the victim mark those units in that direction.
     """
 
     types: list[str]
@@ -356,6 +359,11 @@ class BattleHitTargetView(BaseModel):
     label: str
     damaged: bool | None = None
     chooser: str = ""
+    # Omitted from the payload when there is no typed requirement (most directed hits): only the
+    # PAX Magen multi-target decision carries it, and every other hit target keeps its old shape.
+    per_type: dict[str, int] | None = Field(
+        default=None, serialization_alias="perType", exclude_if=lambda value: value is None
+    )
 
 
 class BattleExtraDiceRequest(BaseModel):

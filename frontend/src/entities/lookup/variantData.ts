@@ -43,6 +43,11 @@ export type VariantPayload = {
   badges: Record<string, string>;
   entries: Partial<Record<string, Record<string, Record<string, unknown>>>>;
   decks: Partial<Record<VariantDeckKey, string[]>>;
+  /**
+   * Display-only ids of a repeated deck card, one per physical copy (PAX: one Shard of the
+   * Throne per slot, each with its own name/lore). The game deck keeps one id per card.
+   */
+  relic_copies?: Record<string, string[]>;
 };
 
 const EMPTY: VariantPayload = { variants: [], badges: {}, entries: {}, decks: {} };

@@ -84,9 +84,14 @@ def get_variant_data(game_id: str, ctx: AppContext = Depends(get_ctx)) -> dict[s
     komponenty. Front nakłada je na swoje statyczne dane (``entities/lookup/variantData``).
     Publiczne: to dane statyczne kart, nie stan gry. Każdy wpis PAX dostaje ``pax_status``
     (T-0078: "coded" / "inherits-official" / "text-only"); gra oficjalna go nie ma.
+    This route sizes the repeated relic deck from THIS game's setting: ``decks.relic`` holds
+    ``pax_shard_copies`` Shard slots and ``relic_copies`` maps them to display-only copy ids
+    (``absol_shardofthethrone1..N``) for the Components view (T-0243).
     """
     del game_id
-    return annotate_variant_payload(ctx.registry)
+    state = ctx.service.current_state()
+    payload = variants.ui_payload(ctx.registry, state.decks.pax_shard_copies)
+    return annotate_variant_payload(ctx.registry, payload)
 
 
 @router.get("/api/public/variant-data/{content_set}")

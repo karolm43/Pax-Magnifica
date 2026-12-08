@@ -16,10 +16,12 @@ from typing import Any
 
 from src.core import (
     ability_notes,
+    board_graph,
     capacity,
     chronicle,
     coexistence,
     combat_start_offers,
+    destruction,
     extra_dice,
     floating_structures,
     objective_events,
@@ -186,9 +188,6 @@ def start_combat(
 
 # The Roll Dice step of a combat round (``COMBAT_STEP`` ctx ``step``; The Thundarian 62.21).
 ROLL_DICE_STEP = "roll_dice"
-# The Assign Hits step (``COMBAT_STEP`` ctx ``step``): "when your ground forces would be
-# destroyed" offers (X-89 Bacterial Weapon PAX in ``hooks/technologies_pax.py``).
-ASSIGN_HITS_STEP = "assign_hits"
 _RESUME_ROLL = "roll"  # after "start of the Roll Dice step" decisions: back to step ROLL
 
 # Zdolność Assault Cannon (``hooks/technologies_combat``) - osobny etap startu walki.
@@ -249,6 +248,12 @@ def _after_start(state: GameState, grid: HexGrid, registry: StaticDataRegistry) 
             for pid in (attacker, defender)
             for u in side_units(state, grid, registry, pid)
         )
+        # PAX Trrakan: units next door may roll AFB too, so the step still opens when only they
+        # have it.
+        or any(
+            remote_afb_units(state, grid, registry, pid, combat.position)
+            for pid in (attacker, defender)
+        )
     )
     if has_afb:
         combat.step = CombatStep.AFB
@@ -294,19 +299,29 @@ def add_start_hits(
 
 
 def add_round_start_hits(
-    state: GameState, against: str, amount: int, *, bombardment: bool = False
+    state: GameState,
+    against: str,
+    amount: int,
+    *,
+    bombardment: bool = False,
+    only: list[str] | None = None,
+    label: str = "",
 ) -> None:
     """Hits produced at the start of a round of combat (Proxima Targeting VI: BOMBARDMENT at the
     start of a round of ground combat, RULES.md 62.27) - MUTATES ``state``.
 
     Assigned by ``against`` in a regular ASSIGN step (Sustain Damage, reaction cards) once the
-    round's start decisions are answered, before the Roll Dice step (``_open_round``).
+    round's start decisions are answered, before the Roll Dice step (``_open_round``). ``only``
+    = unit types these hits MUST fall on, "if able" (Metali Void Armaments PAX: non-fighter ships;
+    RULES.md 62.10).
     """
     combat = _combat(state)
     if amount <= 0:
         return
     _note_extra_hits(state, combat, against)
     combat.start_hits = {**combat.start_hits, against: combat.start_hits.get(against, 0) + amount}
+    if only:
+        _add_hit_target(combat, against, only, amount, label)
     if bombardment and against not in combat.round_end_bombardment:
         combat.round_end_bombardment = [*combat.round_end_bombardment, against]
 
@@ -649,6 +664,18 @@ def _require_ships_picked(state: GameState) -> None:
         raise ValueError("Courageous to the End: the destroyed ships must be chosen first.")
 
 
+def _require_no_paused_destruction(state: GameState) -> None:
+    """A paused destruction owns this player's ships until its owner answers (MUTATES nothing).
+
+    Without this a second assignment call would remove units the pause still holds or plan them
+    twice (the pause's removals run in ``destruction.resume``).
+    """
+    if state.pending_destruction is not None:
+        raise ValueError(
+            "A destruction is waiting for its owner's answer - resolve it first."
+        )
+
+
 def resume_parked(state: GameState, registry: StaticDataRegistry) -> GameState:
     """Continues a combat parked in TRIGGERS when nothing is left to decide (new state).
 
@@ -801,6 +828,35 @@ def remove_units_in_zone(
     )
 
 
+def remote_afb_units(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry, player_id: str, active: str
+) -> list[tuple[str, CombatUnit]]:
+    """PAX Trrakan: ``(position, group)`` pairs of a combat participant that may roll
+    ANTI-FIGHTER BARRAGE against ``active`` from a system that contains their command token and
+    is adjacent to it (hook ``unit_ability.remote``, ctx ``ability`` = "afb").
+
+    ONE reader for the AFB step and the "has AFB" check. The groups come from ``combat_units``,
+    so a unit that lost the ability in its own system (Entropic Scar, Quietus) keeps none. The
+    extra-die hooks stay local: only the units in the combat system pick a bonus group.
+    """
+    if not rules_hooks.hooks_at(rules_hooks.POINT_UNIT_ABILITY_REMOTE, state, player_id):
+        return []
+    found: list[tuple[str, CombatUnit]] = []
+    for position in sorted(board_graph.neighbors_for_player(state, grid, player_id, active)):
+        if not rules_hooks.permits(
+            rules_hooks.POINT_UNIT_ABILITY_REMOTE, state, player_id,
+            {"ability": "afb", "position": position, "active": active, "grid": grid},
+        ):
+            continue
+        for unit in combat_units(
+            state, grid, registry, kind="space", position=position, planet=None,
+            player_id=player_id,
+        ):
+            if unit.afb_hits_on:
+                found.append((position, unit))
+    return found
+
+
 def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -> GameState:
     """Anti-Fighter Barrage obu stron jednocześnie (W4): trafienia niszczą myśliwce przeciwnika."""
     timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
@@ -816,7 +872,15 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
         total = 0
         all_units = side_units(new_state, grid, registry, pid)
         afb_units = [u for u in all_units if u.afb_hits_on]
-        bonus = afb_extra_by_type(new_state, pid, afb_units)
+        # PAX Trrakan: units in adjacent systems with the player's command token roll their own
+        # AFB against the combat system (hook ``unit_ability.remote``); their hits also only
+        # destroy the opponent's fighters there (W4). AFB is mandatory, so every such unit rolls
+        # (the card's permission covers all of them, never "one chosen system").
+        remote = remote_afb_units(new_state, grid, registry, pid, combat.position)
+        # The extra-die sources pick among EVERY group that rolls, remote ones included; a group
+        # of a type that also stands in the combat system takes the die there, never twice.
+        bonus = afb_extra_by_type(new_state, pid, [*afb_units, *(u for _p, u in remote)])
+        local_types = {unit.base_type for unit in afb_units}
         opponent_id = combat.defender if pid == combat.attacker else combat.attacker
         for unit in afb_units:
             assert unit.afb_hits_on is not None
@@ -856,6 +920,32 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
             entry = _roll_entry(unit, dice, unit.champion_afb_hits_on, hits, modifier=vs)
             entry["name"] = _champion_name(unit)
             entries.append(entry)
+        # PAX Trrakan: a remote group is a group like any other - it gets the Trrakan extra die
+        # and its galvanized units roll 1 additional die each (RULES.md 62.27). An extra die
+        # already given to the same base type in the combat system is not granted twice.
+        for position, unit in remote:
+            assert unit.afb_hits_on is not None
+            vs = rules_hooks.roll_vs(
+                new_state, pid, opponent_id, "afb",
+                without_owner_unit_sources=unit_immunity.ignores_owner_abilities(
+                    new_state, pid, unit.base_type
+                ),
+            )
+            extra = 0 if unit.base_type in local_types else bonus.get(unit.base_type, 0)
+            extra += min(unit.galvanized_dice, unit.count)
+            new_state, dice = roll_dice(new_state, unit.count * unit.afb_dice + extra)
+            hits = count_hits([d + vs for d in dice], unit.afb_hits_on)
+            total += hits
+            entry = _roll_entry(unit, dice, unit.afb_hits_on, hits, modifier=vs)
+            if extra:
+                entry["extraDice"] = extra
+            entry["remote"] = position  # the source system of the roll (log / activity note)
+            entries.append(entry)
+            # The Activity feed names the remote system: an ability note carries it (T-0235).
+            ability_notes.note_point(
+                new_state, pid, rules_hooks.POINT_UNIT_ABILITY_REMOTE,
+                "ANTI-FIGHTER BARRAGE", position=combat.position, source_position=position,
+            )
         # Quietus shuts down granted unit abilities too (R_abilities notes/12.1, 62.28); the
         # Entropic Scar is per unit - an anomaly-immune unit keeps the grant usable (Tyrant).
         if pid in combat.afb_extra and _granted_afb_allowed(
@@ -955,7 +1045,9 @@ def set_afb_picks(
     if combat.step is not CombatStep.AFB or player_id not in (combat.attacker, combat.defender):
         raise ValueError("Extra dice can be assigned only before your Anti-Fighter Barrage.")
     units = [u for u in side_units(state, grid, registry, player_id) if u.afb_hits_on]
-    groups = {u.base_type for u in units}
+    # PAX Trrakan: a remote group rolls too, so it may take an extra die (T-0235).
+    remote = remote_afb_units(state, grid, registry, player_id, combat.position)
+    groups = {u.base_type for u in units} | {u.base_type for _position, u in remote}
     sources = {e.key for e in afb_extra_sources(state, player_id)}
     for source, target in picks.items():
         if source not in sources:
@@ -1598,13 +1690,14 @@ def _open_assign(state: GameState, grid: HexGrid, registry: StaticDataRegistry,
 def _offer_ground_force_prevention(
     state: GameState, grid: HexGrid, registry: StaticDataRegistry
 ) -> None:
-    """``COMBAT_STEP`` "assign_hits" before hits are assigned: "when your ground forces would be
-    destroyed" windows (X-89 Bacterial Weapon PAX).
+    """``WHEN`` hits would destroy ground forces on a planet: the one destruction point asks
+    (``core/destruction``, X-89 Bacterial Weapon PAX).
 
     Fired only in a ground combat (the card says "on a planet"). ``destroyed`` counts the ground
     forces that the pending hits would actually destroy after every SUSTAIN DAMAGE the owner could
     use, so a hit a mech can cancel does not open the offer. The owner decides before submitting
-    the assignment, so the remaining hits (and so the surviving units) stay their choice."""
+    the assignment, so the remaining hits (and so the surviving units) stay their choice.
+    """
     combat = _combat(state)
     if combat.kind != "ground":
         return
@@ -1613,17 +1706,14 @@ def _offer_ground_force_prevention(
         if hits <= 0:
             continue
         units = assign_units(state, grid, registry, pid)
-        sustainable = sum(u.sustainable for u in units) * sustain_cancels(state, pid)
-        destroyed = max(0, hits - sustainable)
+        destroyed = destruction.destroyed_after_sustain(
+            hits, units, sustain_cancels(state, pid)
+        )
         if destroyed <= 0:
             continue
-        triggers.fire(
-            state, GameEvent.COMBAT_STEP, Moment.START, subject=pid,
-            ctx={
-                "step": ASSIGN_HITS_STEP, "player": pid, "kind": combat.kind,
-                "position": combat.position, "planet": combat.planet or "",
-                "hits": hits, "destroyed": destroyed,
-            },
+        destruction.ask(
+            state, player_id=pid, position=combat.position, planet=combat.planet or "",
+            destroyed=destroyed, hits=hits, site=destruction.SITE_COMBAT,
         )
 
 
@@ -1817,6 +1907,61 @@ def _parts_of(
     )
 
 
+def apply_sustain(
+    state: GameState,
+    position: str,
+    zone: str,
+    player_id: str,
+    units: dict[str, CombatUnit],
+    plan: dict[str, tuple[int, int]],
+    parts: LossParts | None = None,
+) -> dict[str, unit_states.States]:
+    """Applies ONLY the SUSTAIN DAMAGE part of a plan (MUTATES ``state`` - clone).
+
+    The destruction point pauses between the two halves of an assignment: damaged states must be
+    on the board BEFORE the owner is asked ("the ship stays damaged if it had used SUSTAIN
+    DAMAGE"), and the destroyed ships then go through ``destruction.destroy``. Returns the states
+    that used SUSTAIN DAMAGE per type, exactly as ``apply_losses`` would report them.
+    """
+    system = state.systems[position]
+    resolved = {
+        bt: _parts_of(units[bt], count, damaged, parts) for bt, (count, damaged) in plan.items()
+    }
+    used: dict[str, unit_states.States] = {}
+    for base_type, (sustained, _destroyed) in resolved.items():
+        unit = units[base_type]
+        to_sustain = sustained
+        for unit_zone, n in unit.zones or ((unit.zone or zone, unit.count),):
+            here = unit_states.read(system, unit_zone, player_id, base_type)
+            mine = unit_states.participating(here, n)
+            hurt_now = unit_states.overlap(mine, to_sustain)
+            to_sustain -= hurt_now
+            unit_states.write(
+                system, unit_zone, player_id, base_type, unit_states.after_sustain(here, hurt_now)
+            )
+        if sustained.total:
+            used[base_type] = sustained
+    return used
+
+
+def destroyed_states(
+    units: dict[str, CombatUnit],
+    plan: dict[str, tuple[int, int]],
+    parts: LossParts | None = None,
+) -> dict[str, unit_states.States]:
+    """The units of a plan that are destroyed, by type and state group (``apply_losses``'s pick).
+
+    The combat and SPACE CANNON sites hand these to ``destruction.destroy(exact=...)``, so the
+    plan names exactly the units the assignment would have removed.
+    """
+    found: dict[str, unit_states.States] = {}
+    for base_type, (count, damaged) in plan.items():
+        _sustained, destroyed = _parts_of(units[base_type], count, damaged, parts)
+        if destroyed.total:
+            found[base_type] = destroyed
+    return found
+
+
 def apply_losses(
     state: GameState,
     position: str,
@@ -1901,6 +2046,7 @@ def assign_combat_hits(
     timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
     timing.require_no_limit_window(state)  # nadwyżka puli floty najpierw (RULES.md 42.1)
     _require_ships_picked(state)
+    _require_no_paused_destruction(state)
     combat = _combat(state)
     window = state.pending_window
     if (
@@ -1937,38 +2083,156 @@ def assign_combat_hits(
             ctx={"player": player_id, "kind": combat.kind, "hits": required},
         )
     combat.assigning_losses = player_id  # simultaneous losses of this step (the-alastor 10)
-    used = apply_losses(
-        new_state, combat.position, zone, player_id, units, plan,
-        LossParts(sustain, destroy, destroy_damaged, galvanized),
+    parts = LossParts(sustain, destroy, destroy_damaged, galvanized)
+    # Ships go through the one destruction point (Metali Void Shielding may cancel ONE ship's
+    # destruction): SUSTAIN DAMAGE lands on the board first, then the destroyed ships are asked
+    # about - the SAME pause X-89 uses for ground forces. Other units (ground forces fighting as
+    # ships, The Alastor) keep the old path.
+    ship_plan = {bt: value for bt, value in plan.items() if is_space_unit(bt)}
+    other_plan = {bt: value for bt, value in plan.items() if bt not in ship_plan}
+    used = apply_sustain(
+        new_state, combat.position, zone, player_id, units, ship_plan, parts
     )
-    combat.assigning_losses = ""
-    for base_type, lost in destroy.items():  # undamaged losses: repaired-after-sustain go first
-        if base_type in units:
-            forget_sustain_spent(new_state, combat.position, units[base_type].zone or zone,
-                                 player_id, base_type, lost)
-    for base_type, lost in losses_of(units, plan).items():
-        note_destroyed(combat, player_id, base_type, lost, units[base_type].base_hits_on)
-    _note_sustains(
-        new_state, registry, combat, player_id, units, zone, sustained_of(plan, sustain), used
+    other_used = apply_losses(
+        new_state, combat.position, zone, player_id, units, other_plan, parts
     )
+    used.update(other_used)
+    ships = destroyed_states(units, ship_plan, parts)
+    data: dict[str, Any] = {
+        "tag": _ASSIGN_TAG,
+        "player": player_id,
+        "position": combat.position,
+        "zone": zone,
+        "hits_on": {bt: units[bt].base_hits_on for bt in units},
+        "sustains": {
+            bt: {
+                "count": states.total,
+                "states": {
+                    "plain": states.plain, "damaged": states.damaged,
+                    "galvanized": states.galvanized, "both": states.both,
+                },
+                "zone": units[bt].zone or zone,
+                "shield": units[bt].shield,
+            }
+            for bt, states in used.items()
+        },
+        "sustain_counts": sustained_of(plan, sustain),
+        "losses": {
+            bt: {"count": lost, "undamaged": int(destroy.get(bt, 0))}
+            for bt, lost in losses_of(units, other_plan).items()
+        },
+    }
+    if ships and destruction.destroy(
+        new_state, combat.position, zone, player_id,
+        {bt: states.total for bt, states in ships.items()},
+        exact=ships, resume=data, ships=True,
+    ):
+        return new_state  # the owner answers the offer; the continuation finishes the step
+    data[destruction.REMOVED_KEY] = {
+        bt: {
+            "plain": states.plain, "damaged": states.damaged,
+            "galvanized": states.galvanized, "both": states.both,
+        }
+        for bt, states in ships.items()
+    }
+    return _finish_assign(new_state, grid, registry, data)
 
+
+# The continuation of a hit assignment paused by the destruction point (Metali Void Shielding).
+_ASSIGN_TAG = "combat:assign"
+
+
+@destruction.register_continuation(_ASSIGN_TAG)
+def _assign_continuation(
+    state: GameState,
+    grid: HexGrid,
+    registry: StaticDataRegistry,
+    resume: Mapping[str, Any],
+) -> GameState:
+    """Finishes the assignment after the owner answered the destruction offer (new state)."""
+    return _finish_assign(state, grid, registry, resume)
+
+
+def _finish_assign(
+    state: GameState,
+    grid: HexGrid,
+    registry: StaticDataRegistry,
+    data: Mapping[str, Any],
+) -> GameState:
+    """The tail of one player's hit assignment (new state).
+
+    Runs right after the losses, or - when a card paused the ships' destruction - after
+    ``destruction.resume`` applied the real (possibly reduced) plan. ``data["losses"]`` = the
+    non-ship losses, ``data[destruction.REMOVED_KEY]`` = the ships that really left; the
+    remaining SUSTAIN DAMAGE records and the combat step follow exactly as without a pause.
+    """
+    combat = state.active_combat
+    player = str(data.get("player") or "")
+    if combat is None or combat.position != data.get("position") or not player:
+        return state
+    combat.assigning_losses = ""
+    zone = str(data.get("zone") or "space")
+    losses: dict[str, dict[str, int]] = {
+        str(base_type): {"count": int(entry.get("count") or 0),
+                         "undamaged": int(entry.get("undamaged") or 0)}
+        for base_type, entry in (data.get("losses") or {}).items()
+        if isinstance(entry, Mapping)
+    }
+    for base_type, raw in (data.get(destruction.REMOVED_KEY) or {}).items():
+        states = _states_of(raw)
+        gone = losses.setdefault(str(base_type), {"count": 0, "undamaged": 0})
+        gone["count"] += states.total
+        gone["undamaged"] += states.plain + states.galvanized
+    hits_on = data.get("hits_on") or {}
+    for base_type, lost in losses.items():
+        if lost["count"] <= 0:
+            continue
+        # undamaged losses: repaired-after-sustain go first
+        forget_sustain_spent(
+            state, combat.position, zone, player, base_type, lost["undamaged"]
+        )
+        note_destroyed(
+            combat, player, base_type, lost["count"], int(hits_on.get(base_type) or 0)
+        )
+    ground_hits = _pax_direct_hit_ground_forces(registry)
+    for base_type, entry in (data.get("sustains") or {}).items():
+        _note_sustain(
+            state, registry, combat, player, str(base_type),
+            int(entry.get("count") or 0), _states_of(entry.get("states")),
+            str(entry.get("zone") or zone), bool(entry.get("shield")), ground_hits,
+        )
     entry = combat.log[-1] if combat.log else None
     if entry is not None:
-        entry["losses"][player_id] = losses_of(units, plan)
-        entry["sustained"][player_id] = _merged(
-            entry["sustained"].get(player_id, {}), sustained_of(plan, sustain)
+        entry["losses"][player] = {
+            base_type: lost["count"] for base_type, lost in losses.items() if lost["count"]
+        }
+        entry["sustained"][player] = _merged(
+            entry["sustained"].get(player, {}),
+            {bt: int(n) for bt, n in (data.get("sustain_counts") or {}).items()},
         )
-    combat.pending_hits[player_id] = 0
-    combat.card_hits[player_id] = 0
+    combat.pending_hits[player] = 0
+    combat.card_hits[player] = 0
 
-    new_state = timing.respond_current(new_state, player_id)
-    _settle_assigned(new_state, registry, player_id)
+    new_state = timing.respond_current(state, player)
+    _settle_assigned(new_state, registry, player)
     if timing.is_window_complete(new_state):
         new_state = timing.close_window(new_state)
-        if _hold_for_sustain(new_state, registry, sustained_of(plan, sustain)):
+        if _hold_for_sustain(
+            new_state, registry,
+            {bt: int(n) for bt, n in (data.get("sustain_counts") or {}).items()},
+        ):
             return new_state
         return _after_losses(new_state, grid, registry)
     return new_state
+
+
+def _states_of(raw: Any) -> unit_states.States:
+    """A four-count state map read back from a pause's ``resume`` (JSON gives plain dicts)."""
+    if not isinstance(raw, Mapping):
+        return unit_states.States()
+    return unit_states.States(
+        **{key: int(raw.get(key) or 0) for key in ("plain", "damaged", "galvanized", "both")}
+    )
 
 
 def _note_sustains(
@@ -1990,30 +2254,56 @@ def _note_sustains(
     """
     ground_hits = _pax_direct_hit_ground_forces(registry)
     for base_type, used in used_by_type.items():
-        # W walce kosmicznej walczą tylko statki; w naziemnej - tylko siła naziemna-statek
-        # (Eidolon Maximum: Direct Hit działa też na niego, F_naaz_rokha eidolon-maximum 2.3).
-        # PAX Direct Hit says "ship or ground force", so any ground force that used SUSTAIN
-        # DAMAGE is recorded too (R67 §67.8 point 7, R53 53.5.c).
-        if used > 0 and not units[base_type].shield and (
-            combat.kind == "space"
-            or floating_structures.ground_moves_as_ship(state, player_id, base_type)
-            or ground_hits
-        ):
-            where = units[base_type].zone or zone
-            combat.sustained_ships = [
-                *combat.sustained_ships,
-                *sustain_records(
-                    {"player": player_id, "base_type": base_type,
-                     **({"zone": where} if where != "space" else {})},
-                    used, states.get(base_type),
-                ),
-            ]
-        if used > 0:
-            triggers.fire(
-                state, GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER, subject=player_id,
-                ctx={"player": player_id, "base_type": base_type, "count": used,
-                     "position": combat.position, "zone": units[base_type].zone or zone},
-            )
+        _note_sustain(
+            state, registry, combat, player_id, base_type, used,
+            states.get(base_type), units[base_type].zone or zone, units[base_type].shield,
+            ground_hits,
+        )
+
+
+def _note_sustain(
+    state: GameState,
+    registry: StaticDataRegistry,
+    combat: ActiveCombat,
+    player_id: str,
+    base_type: str,
+    used: int,
+    states: unit_states.States | None,
+    zone: str,
+    shield: bool,
+    ground_hits: bool | None = None,
+) -> None:
+    """One type's SUSTAIN DAMAGE use: the Direct Hit record and the AFTER event (mutates).
+
+    Split out so a paused hit assignment's continuation can note the uses without rebuilding
+    every ``CombatUnit`` (T-0242).
+    """
+    if ground_hits is None:
+        ground_hits = _pax_direct_hit_ground_forces(registry)
+    # W walce kosmicznej walczą tylko statki; w naziemnej - tylko siła naziemna-statek
+    # (Eidolon Maximum: Direct Hit działa też na niego, F_naaz_rokha eidolon-maximum 2.3).
+    # PAX Direct Hit says "ship or ground force", so any ground force that used SUSTAIN
+    # DAMAGE is recorded too (R67 §67.8 point 7, R53 53.5.c).
+    if used > 0 and not shield and (
+        combat.kind == "space"
+        or floating_structures.ground_moves_as_ship(state, player_id, base_type)
+        or ground_hits
+    ):
+        where = zone
+        combat.sustained_ships = [
+            *combat.sustained_ships,
+            *sustain_records(
+                {"player": player_id, "base_type": base_type,
+                 **({"zone": where} if where != "space" else {})},
+                used, states,
+            ),
+        ]
+    if used > 0:
+        triggers.fire(
+            state, GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER, subject=player_id,
+            ctx={"player": player_id, "base_type": base_type, "count": used,
+                 "position": combat.position, "zone": zone},
+        )
 
 
 # PAX Direct Hit (R67 §67.8 point 7): the replacement text names a "ship or ground force".
@@ -2075,7 +2365,8 @@ def sustain_one(
             hits are directed by an effect.
     """
     timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
-    timing.require_no_limit_window(state)  # nadwyżka puli floty najpierw (RULES.md 42.1)
+    timing.require_no_limit_window(state)  # nadwyżka floty najpierw (RULES.md 42.1)
+    _require_no_paused_destruction(state)
     combat = _combat(state)
     window = state.pending_window
     if (
@@ -2389,6 +2680,8 @@ def _finish_round(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
         # AFB nie zmienia numeru rundy (to 1. runda) — dalej Announce Retreats (39.5).
         return _begin_round(new_state, grid)
     if _stalemate_forced(new_state, grid, registry, combat):
+        if new_state.pending_destruction is not None:
+            return new_state  # Metali Void Shielding: the round ends after the answer (T-0242)
         return _finish_round(new_state, grid, registry)  # the attacker's units are destroyed
     # O3: krok Retreat — ogłoszony odwrót MUSI się odbyć, o ile wciąż jest dozwolony cel.
     if combat.retreating and combat.step is not CombatStep.RETREAT:
@@ -2428,11 +2721,37 @@ def _stalemate_forced(
     ):
         combat.retreating = [attacker]
         return False
+    ships: dict[str, int] = {}
     for unit in sides[attacker]:
         zones = unit.zones or ((unit.zone or "space", unit.count),)
         for zone, count in zones:
+            if zone == "space" and is_space_unit(unit.base_type):
+                ships[unit.base_type] = ships.get(unit.base_type, 0) + count
+                continue
             remove_units_in_zone(state, combat.position, zone, attacker, unit.base_type, count)
+    if ships:
+        # Metali Void Shielding may keep one non-fighter ship (T-0242); the round is finished by
+        # the continuation.
+        destruction.destroy(
+            state, combat.position, "space", attacker, ships, ships=True,
+            resume={
+                "tag": _STALEMATE_TAG, "player": attacker, "position": combat.position,
+            },
+        )
     return True
+
+
+_STALEMATE_TAG = "combat:stalemate"
+
+
+@destruction.register_continuation(_STALEMATE_TAG)
+def _stalemate_continuation(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Ends the round after a cancelled stalemate loss (T-0242)."""
+    if state.active_combat is None:
+        return state
+    return _finish_round(state, grid, registry)
 
 
 def _begin_round(state: GameState, grid: HexGrid) -> GameState:

@@ -385,6 +385,12 @@ POINT_CAPACITY_CARGO_EXEMPT = "capacity.cargo_exempt"
 # without DEEP SPACE CANNON (PAX Trrakan: systems with your command tokens adjacent to the
 # active system); read only by ``space_cannon.fires_remotely``.
 POINT_SPACE_CANNON_REMOTE = "space_cannon.remote"
+# PERMIT -> the hook owner's units in ``ctx["position"]`` may use the unit ability named by
+# ``ctx["ability"]`` ("afb" / "bombardment") against the active system ``ctx["active"]`` at
+# range (PAX Trrakan: every unit ability, not only SPACE CANNON - user 2026-12-08). Read by
+# ``battle.remote_afb_units`` and ``invasion_bombard.remote_bombard_units``; the SPACE CANNON
+# reader keeps its own point ``space_cannon.remote``.
+POINT_UNIT_ABILITY_REMOTE = "unit_ability.remote"
 # MODIFY -> wartość PRODUCTION samej PLANETY gracza (``ctx["planet"]``, ``position``) - planeta
 # produkuje „jak jednostka” (Aerie Hololattice: planeta ze strukturą gracza = PRODUCTION 1).
 POINT_PRODUCTION_PLANET_VALUE = "production.planet_value"
@@ -733,6 +739,10 @@ class Hook:
     variant: str | None = None
     # A "cannot" ability (``register_cannot``): its fn says whether the claim applies in ctx.
     cannot: CannotClaim | None = None
+    # A hook that PURGES the leader it covers at this moment ("At the end of that game round ...
+    # purge this card", PAX Darktalon Treilla). ``leaders`` trusts this declaration instead of
+    # treating "any ROUND.END hook for the card" as a purge.
+    purges_leader: str | None = None
 
 
 # Opis wyborów gracza dla efektu (formularz UI): (stan, rejestr, gracz) -> lista wejść.
@@ -832,6 +842,7 @@ def on_event(
     decide: bool = False,
     decider: DeciderFn | None = None,
     variant: str | None = None,
+    purges_leader: str | None = None,
 ) -> Callable[[HookFn], HookFn]:
     """Rejestruje hook ZDARZENIA: ``fn(state, player_id, ctx)`` odpalane przez ``triggers.fire``.
 
@@ -845,6 +856,8 @@ def on_event(
     * ``inputs`` / ``decide`` / ``decider``: decyzje gracza (RULES.md 56) - patrz ``Hook``. Hook z
       ``decide`` czyta wybór z ``ctx["params"]`` (gdy wyboru nie ma, ``params`` zawiera jedyną
       legalną odpowiedź), a ``ctx["decider"]`` to gracz podejmujący decyzję.
+    * ``purges_leader``: the hook PURGES this leader when it fires (the deferred purge, PAX
+      Darktalon Treilla); ``leaders.usage_cost`` / ``use_reason`` read the declaration.
     """
     if kind not in (HookKind.TRIGGER, HookKind.REPLACE):
         raise ValueError("Event hooks must be TRIGGER or REPLACE.")
@@ -857,7 +870,7 @@ def on_event(
                 len(_REGISTRY), covers, optional, where_items,
                 spend_forms.wrap_condition(condition), label,
                 spend_forms.wrap_offer_inputs(inputs, condition), decide, decider,
-                variant,
+                variant, purges_leader=purges_leader,
             )
         )
         return fn
@@ -946,7 +959,7 @@ def ability_for(tech_id: str) -> tuple[EffectFn, InputsFn | None] | None:
     key = f"technologies:{tech_id}"
     official = _ABILITIES.get(tech_id)
     official_inputs = _ABILITY_INPUTS.get(tech_id)
-    variant = replaced_by(key)
+    variant = _version_in_play(key)
     if variant is None:
         return None if official is None else (official, official_inputs)
     delta = _VARIANT_ABILITIES.get((variant, tech_id))
@@ -970,11 +983,29 @@ def all_abilities() -> list[str]:
     return sorted(_ABILITIES)
 
 
+def _version_in_play(component_key: str) -> str | None:
+    """Source of the version the game plays for ``component_key``: the erratum or the new card.
+
+    A replaced component answers through ``registry.variant_replaced``; a component only the
+    content set adds (``sigma_forgotten``, R67.8) has no official counterpart and is registered
+    under its own id, so its source comes from ``variants.variant_source_of``.
+    """
+    replaced = replaced_by(component_key)
+    if replaced is not None:
+        return replaced
+    registry = _BOUND_REGISTRY
+    if registry is None:
+        return None
+    from src.core import variants  # lokalnie: rules_hooks jest importowany przez variants
+
+    return variants.variant_source_of(registry, component_key)
+
+
 def inputs_for(component_key: str) -> InputsFn | None:
     """Opis wyborów efektu albo ``None`` (efekt bez parametrów lub brak efektu)."""
     _ensure_loaded()
     official = _INPUTS.get(component_key)
-    variant = replaced_by(component_key)
+    variant = _version_in_play(component_key)
     if variant is None:
         return official
     delta = _VARIANT_INPUTS.get((variant, component_key))
@@ -995,7 +1026,7 @@ def effect_for(component_key: str) -> EffectFn | None:
     """
     _ensure_loaded()
     official = _EFFECTS.get(component_key)
-    variant = replaced_by(component_key)
+    variant = _version_in_play(component_key)
     if variant is None:
         return official
     delta = _VARIANT_EFFECTS.get((variant, component_key))
@@ -1088,7 +1119,7 @@ def variant_delta_registered(component_key: str) -> bool:
     ``inherit_official`` only adds a difference to the official effect; a flagged card with no
     variant registration would quietly play as the official card (R67.8 forbids that).
     """
-    return variant_registered(component_key, replaced_by(component_key))
+    return variant_registered(component_key, _version_in_play(component_key))
 
 
 def unlock_hook_registered(leader_id: str, variant: str | None) -> bool:

@@ -22,7 +22,7 @@ ledger live in `docs/rules_pax/C_agendas.md`; this file never repeats them.
 - [C] A replaced objective scores by its PAX text only: progress, threshold and payment come from the PAX card, and the official condition never runs.
   src: rules R67.md §67.8; ticket T-0108; ticket T-0109
 - [C] "Non-home" means every player's home system, an eliminated player's included; "your home system" excludes only the scoring player's home.
-  src: ticket T-0108; rules R41.md §41.5
+  src: user 2026-12-08; ticket T-0108; rules R41.md §41.5
 - [C] A system in The Fracture never counts for a card that says "non-Fracture" or "outside of The Fracture", although The Fracture lies at the edge of the board; every other card treats it as an ordinary system.
   src: ticket T-0108; tirules R_fracture.md#Notes
 - [U] A planet that Space Dock II treats as home still counts as outside the player's home system when scoring, because the treatment is the player's choice.
@@ -158,13 +158,13 @@ Official rulings dropped: the "three laws already in play at the start of the ag
   src: card secret_objectives/bsp_eh; tirules C_objectives.md#Establish Hegemony
 - [A] The Xxcha Archon's Gift breakthrough does not apply; only the planets' influence values count.
   src: card secret_objectives/bsp_eh; tirules C_objectives.md#Establish Hegemony
-- [C] "Outside of your home system" excludes only the scoring player's home, so another player's home planets count.
-  src: card secret_objectives/bsp_eh; ticket T-0109
+- [U] "Outside of your home system" excludes only the scoring player's home, so another player's home planets count.
+  src: card secret_objectives/bsp_eh; user 2026-12-08; ticket T-0109
 
 ## Expand Borders
 
-- [C] Only the scoring player's own home system and The Fracture are excluded; another player's home planets count.
-  src: card public_objectives/bsp_expand_borders; ticket T-0108; user 2026-12-05
+- [U] Only the scoring player's own home system and The Fracture are excluded; another player's home planets count.
+  src: card public_objectives/bsp_expand_borders; user 2026-12-08; ticket T-0108; user 2026-12-05
 - [C] A planet card with no board position, such as Custodia Vigilia, counts for this card: it lies in no system, so it is outside The Fracture and outside the home system.
   src: card public_objectives/bsp_expand_borders; tirules F_keleres.md#Custodia Vigilia (Legendary Planet); ticket T-0109
 
@@ -205,8 +205,8 @@ Official rulings dropped: the "three laws already in play at the start of the ag
 
 ## Gather a Mighty Fleet
 
-- [C] Only the scoring player's own home system is excluded, so a dreadnought in another player's home system counts.
-  src: card secret_objectives/bsp_gamf; ticket T-0109
+- [U] Only the scoring player's own home system is excluded, so a dreadnought in another player's home system counts.
+  src: card secret_objectives/bsp_gamf; user 2026-12-08; ticket T-0109
 
 ## Hoard Raw Materials
 
@@ -214,8 +214,8 @@ Official rulings dropped: the "three laws already in play at the start of the ag
   src: card secret_objectives/bsp_hrm; tirules C_objectives.md#Hoard Raw Materials
 - [A] The Xxcha Archon's Gift breakthrough does not apply; only the planets' resource values count.
   src: card secret_objectives/bsp_hrm; tirules C_objectives.md#Hoard Raw Materials
-- [C] "Outside of your home system" excludes only the scoring player's home, so another player's home planets count.
-  src: card secret_objectives/bsp_hrm; ticket T-0109
+- [U] "Outside of your home system" excludes only the scoring player's home, so another player's home planets count.
+  src: card secret_objectives/bsp_hrm; user 2026-12-08; ticket T-0109
 
 ## Hold Vast Reserves
 
@@ -281,8 +281,8 @@ Official rulings dropped: the "three laws already in play at the start of the ag
 
 ## Mechanize the Military
 
-- [C] Only the scoring player's own home system is excluded, and only mechs standing on planets count.
-  src: card secret_objectives/bsp_mtm; ticket T-0109
+- [U] Only the scoring player's own home system is excluded, and only mechs standing on planets count.
+  src: card secret_objectives/bsp_mtm; user 2026-12-08; ticket T-0109
 
 ## Negotiate Trade Routes
 
@@ -328,8 +328,8 @@ Official rulings dropped: the official card counts unit upgrade technologies, an
 
 ## Seize an Icon
 
-- [C] The two legendary planets must lie outside the scoring player's own home system.
-  src: card secret_objectives/bsp_sai; ticket T-0109
+- [U] The two legendary planets must lie outside the scoring player's own home system.
+  src: card secret_objectives/bsp_sai; user 2026-12-08; ticket T-0109
 - [C] A legendary planet card with no board position, such as Custodia Vigilia, lies outside every home system and counts.
   src: card secret_objectives/bsp_sai; tirules F_keleres.md#Custodia Vigilia (Legendary Planet); ticket T-0109
 - [A] A planet with the Nano-Forge attached counts as legendary.
@@ -353,8 +353,8 @@ Official rulings dropped: the official card counts unit upgrade technologies, an
 
 ## Subdue the Galaxy
 
-- [C] Only the scoring player's own home system and The Fracture are excluded; another player's home planets count, and the card asks for 11 planets.
-  src: card public_objectives/bsp_subdue; ticket T-0108; user 2026-12-05
+- [U] Only the scoring player's own home system and The Fracture are excluded; another player's home planets count, and the card asks for 11 planets.
+  src: card public_objectives/bsp_subdue; user 2026-12-08; ticket T-0108; user 2026-12-05
 - [C] A planet card with no board position, such as Custodia Vigilia, counts for this card: it lies in no system, so it is outside The Fracture and outside the home system.
   src: card public_objectives/bsp_subdue; tirules F_keleres.md#Custodia Vigilia (Legendary Planet); ticket T-0109
 

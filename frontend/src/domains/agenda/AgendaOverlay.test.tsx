@@ -90,6 +90,52 @@ describe("AgendaOverlay - the six steps, as the acting player and as a waiting o
     expect(screen.queryByRole("button", { name: /^Cast/ })).toBeNull();
   });
 
+  it("VOTE: a relic pseudo-planet (The Triad) votes with its live value", () => {
+    show({
+      voters: {
+        p2: voter({
+          planets: [{ planet: "relic:thetriad", influence: 5, exhausted: false }],
+          available: 5,
+        }),
+      },
+    });
+    actAs("p2");
+    window();
+    // The card is drawn from the relic data, not a raw id.
+    expect(screen.getByText("The Triad")).toBeTruthy();
+    expect(screen.queryByText("relic:thetriad")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^For\b/ }));
+    fireEvent.click(screen.getByRole("button", { name: "All ready" }));
+    expect(screen.getByRole("button", { name: "Cast 5 votes: For" })).toBeEnabled();
+  });
+
+  it("VOTE: a vote-only relic (the Syncretone) shows only its influence figure", () => {
+    show({
+      voters: {
+        p2: voter({
+          planets: [
+            {
+              planet: "relic:absol_syncretone",
+              influence: 4,
+              exhausted: false,
+              spendable: false,
+            },
+          ],
+          available: 4,
+        }),
+      },
+    });
+    actAs("p2");
+    window();
+    const card = screen.getByRole("button", { name: /The Syncretone/ });
+    // One figure (influence), not the resources + influence pair of a spendable card.
+    expect(within(card).getByText("4")).toBeTruthy();
+    expect(within(card).queryByText("0")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^For\b/ }));
+    fireEvent.click(screen.getByRole("button", { name: "All ready" }));
+    expect(screen.getByRole("button", { name: "Cast 4 votes: For" })).toBeEnabled();
+  });
+
   it("VOTE: a vote waits for the open reaction window instead of failing silently", () => {
     // RULES.md 54.10: the engine refuses votes (HTTP 422) while players may react, so the window
     // must not offer a Cast that cannot land.

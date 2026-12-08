@@ -1,4 +1,4 @@
-import { getRelicData } from "@/entities/lookup/relics";
+import { getRelicCopyData } from "@/entities/lookup/relics";
 import { RelicCard } from "./RelicCard";
 import styles from "./Relic.module.css";
 import { searchKey } from "@/domains/search/searchKeys";
@@ -14,12 +14,14 @@ import {
 type Props = {
   relicId: string;
   isExhausted?: boolean;
+  /** Which physical copy of a repeated relic (PAX Shard of the Throne, T-0245). */
+  copyNumber?: number;
 };
 
 /** Artifact silhouette: a gold chamfered octagon with a glint on hover. */
-export function Relic({ relicId, isExhausted = false }: Props) {
+export function Relic({ relicId, isExhausted = false, copyNumber }: Props) {
   const { opened, setOpened, toggle } = useDisclosure(false);
-  const relicData = getRelicData(relicId);
+  const relicData = getRelicCopyData(relicId, copyNumber);
 
   if (!relicData) return null;
 
@@ -49,7 +51,7 @@ export function Relic({ relicId, isExhausted = false }: Props) {
         </ObjectShell>
       </SmoothPopover.Target>
       <SmoothPopover.Dropdown p={0}>
-        <RelicCard relicId={relicId} />
+        <RelicCard relicId={relicId} copyNumber={copyNumber} />
       </SmoothPopover.Dropdown>
     </SmoothPopover>
   );

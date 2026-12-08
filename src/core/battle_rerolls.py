@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from src.core import (
+    destruction,
     exhaust,
     rules_hooks,
     timing,
@@ -17,7 +18,6 @@ from src.core.battle import (
     _after_losses,
     _auto_assign_neutral,
     _extra_hits,
-    _remove_units,
     is_thalnos_entry,
     natural_extra_hits,
     note_destroyed,
@@ -311,12 +311,61 @@ def reroll_with_relic(
         new_state, player_id, "relic", "The Crown of Thalnos", fresh,
         summary="Rerolled with +1; units without a hit are destroyed",
     )
-    new_state.destroyed_by = player_id  # własne straty: przeciwnik nie zdobywa celów za zniszczenie
-    for base_type, count in destroyed.items():
-        _remove_units(new_state, combat, player_id, base_type, count)
-        note_destroyed(combat, player_id, base_type, count, units[base_type].base_hits_on)
-    new_state.destroyed_by = None
-    return _refresh_after_dice_change(new_state, grid, registry)
+    # The units without a hit are destroyed (Metali Void Shielding may keep one, T-0242). The
+    # removal belongs to the card's owner (own losses: the opponent never scores the kill).
+    if destruction.destroy(
+        new_state, combat.position, "space", player_id, destroyed, ships=True,
+        destroyed_by=player_id,
+        resume={
+            "tag": _THALNOS_TAG, "player": player_id, "position": combat.position,
+            "destroyed": dict(destroyed),
+            "hits_on": {
+                base_type: units[base_type].base_hits_on for base_type in destroyed
+            },
+        },
+    ):
+        return new_state
+    step = {
+        "tag": _THALNOS_TAG, "player": player_id, "position": combat.position,
+        "destroyed": dict(destroyed),
+        "hits_on": {base_type: units[base_type].base_hits_on for base_type in destroyed},
+        destruction.REMOVED_KEY: {
+            base_type: {"count": count} for base_type, count in destroyed.items()
+        },
+    }
+    return _thalnos_tail(new_state, grid, registry, step)
+
+
+_THALNOS_TAG = "battle:thalnos"
+
+
+def _thalnos_tail(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry, resume: Any
+) -> GameState:
+    combat = state.active_combat
+    if combat is not None:
+        player_id = str(resume.get("player") or "")
+        removed = resume.get(destruction.REMOVED_KEY) or {}
+        for base_type, raw in removed.items():
+            count = (
+                int(raw.get("count") or 0) if isinstance(raw, dict)
+                else sum(int(raw.get(key) or 0)
+                        for key in ("plain", "damaged", "galvanized", "both"))
+            )
+            if count:
+                note_destroyed(
+                    combat, player_id, str(base_type), count,
+                    int((resume.get("hits_on") or {}).get(base_type) or 0),
+                )
+    state.destroyed_by = None
+    return _refresh_after_dice_change(state, grid, registry)
+
+
+@destruction.register_continuation(_THALNOS_TAG)
+def _thalnos_continuation(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry, resume: Any
+) -> GameState:
+    return _thalnos_tail(state, grid, registry, resume)
 
 
 def adjust_die_with_relic(

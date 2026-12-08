@@ -19,6 +19,7 @@ from src.core import (
     damage,
     extra_dice,
     hand_limit,
+    offers,
     production,
     rules_hooks,
     space_cannon,
@@ -49,6 +50,7 @@ from src.core.rules_hooks import (
 )
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
 from tests.test_battle import _state as battle_state
+from tests.test_pax_ruling_coverage import pax_ruling
 
 # ===================================================================================== helpers
 
@@ -673,27 +675,117 @@ def test_pax_plasma_scoring_rolls_extra_space_cannon_and_bombardment_dice(
             assert roll["extraDice"] == 1
 
 
+def _magen_offer(state: GameState) -> Any:
+    offer = next(
+        (o for o in state.pending_offers if "Magen Defense Grid" in o.label), None
+    )
+    assert offer is not None, [o.label for o in state.pending_offers]
+    return offer
+
+
+@pax_ruling("C_technology/magen-defense-grid/2")
 def test_pax_magen_produces_one_hit_per_planetary_shield_unit(
     pax_registry: StaticDataRegistry,
 ) -> None:
+    """The owner of the technology picks a target for each hit before the hits are produced."""
     from tests.test_battle import _grid
 
     state = _ground_state()
     state.systems["000"].planet_units["pl"]["p1"] = {"pds": 2, "infantry": 1}
     state.systems["000"].planet_units["pl"]["p2"] = {"infantry": 2}
     _techs(state, "p1", "md")
+    grid = _grid()
     with bound_registry(pax_registry):
-        started = battle.start_combat(state, _grid(), pax_registry, "pl")
+        started = battle.start_combat(state, grid, pax_registry, "pl")
         assert started.active_combat is not None
-        assert started.active_combat.pending_hits == {"p2": 2}
-        assert started.active_combat.step is CombatStep.ASSIGN
-        # The hits are untyped: the normal ASSIGN step assigns them, so two shields are legal.
-        assert not [o for o in started.pending_offers if o.player_id == "p1"]
-        assigned = battle.assign_combat_hits(
-            started, _grid(), pax_registry, "p2",
+        offer = _magen_offer(started)
+        assert offer.player_id == "p1"  # the Magen owner assigns, not the victim
+        inputs = offers.offer_view(started, pax_registry, offer)["inputs"]
+        assert [item["key"] for item in inputs] == ["target_1", "target_2"]
+        assert [o["value"] for o in inputs[0]["options"]] == ["infantry"]
+        started = offers.accept(
+            started, grid, pax_registry, "p1", offer.id,
+            {"target_1": "infantry", "target_2": "infantry"},
+        )
+        combat = started.active_combat
+        assert combat is not None
+        assert combat.pending_hits == {"p2": 2}
+        assert combat.step is CombatStep.ASSIGN
+        target = combat.hit_targets["p2"]
+        assert target["per_type"] == {"infantry:undamaged": 2}
+        assert target["chooser"] == "p1"
+        started = battle.assign_combat_hits(
+            started, grid, pax_registry, "p2",
             sustain={}, destroy={"infantry": 2}, destroy_damaged={},
         )
-    assert assigned.systems["000"].planet_units["pl"].get("p2", {}) == {}
+    assert started.systems["000"].planet_units["pl"].get("p2", {}) == {}
+
+
+@pax_ruling("C_technology/magen-defense-grid/2")
+def test_pax_magen_owner_picks_which_ground_force_takes_each_hit(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The victim may only cancel the hit of the unit the Magen owner named (SUSTAIN DAMAGE)."""
+    from tests.test_battle import _grid
+
+    state = _ground_state()
+    state.systems["000"].planet_units["pl"]["p1"] = {"pds": 2, "infantry": 1}
+    state.systems["000"].planet_units["pl"]["p2"] = {"mech": 1, "infantry": 2}
+    _techs(state, "p1", "md")
+    grid = _grid()
+    with bound_registry(pax_registry):
+        started = battle.start_combat(state, grid, pax_registry, "pl")
+        offer = _magen_offer(started)
+        started = offers.accept(
+            started, grid, pax_registry, "p1", offer.id,
+            {"target_1": "mech", "target_2": "infantry"},
+        )
+        with pytest.raises(ValueError):  # the mech hit cannot be assigned to infantry
+            battle.assign_combat_hits(
+                started, grid, pax_registry, "p2",
+                sustain={}, destroy={"infantry": 2}, destroy_damaged={},
+            )
+        started = battle.assign_combat_hits(
+            started, grid, pax_registry, "p2",
+            sustain={"mech": 1}, destroy={"infantry": 1}, destroy_damaged={},
+        )
+    system = started.systems["000"]
+    assert system.planet_units["pl"]["p2"] == {"mech": 1, "infantry": 1}
+    assert damage.damaged_count(system, "pl", "p2", "mech") == 1
+
+
+@pax_ruling("C_technology/magen-defense-grid/2")
+def test_pax_magen_typed_target_reaches_the_assign_window(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The victim's assign UI gets the per-type requirement (``hitTargets[...].perType``)."""
+    from tests.test_battle import _grid as battle_grid
+
+    state = _ground_state()
+    state.systems["000"].planet_units["pl"]["p1"] = {"pds": 2, "infantry": 1}
+    state.systems["000"].planet_units["pl"]["p2"] = {"infantry": 1, "mech": 1}
+    state.players["p1"].faction = "sol"
+    state.players["p2"].faction = "letnev"
+    state.decks.content_set = "pax-1.0"
+    state.active_system = "000"
+    _techs(state, "p1", "md")
+    client = _api_client(state, pax_registry)
+    client.app.state.ctx.set_map(battle_grid())
+    started = client.post("/tactical/battle/start", json={"planet": "pl"})
+    assert started.status_code == 200, started.text
+    offers = client.get("/offers", params={"player_id": "p1"}).json()["offers"]
+    offer = next(o for o in offers if "Magen Defense Grid" in o["label"])
+    accepted = client.post("/offers/accept", json={
+        "actor_id": "p1", "offer_id": offer["id"],
+        "params": {"target_1": "infantry", "target_2": "mech"},
+    })
+    assert accepted.status_code == 200, accepted.text
+    view = client.get("/tactical/battle").json()
+    ((target_key, target),) = view["hitTargets"].items()
+    assert target_key  # the victim's side key (faction key in a game with factions)
+    assert target["perType"] == {"infantry:undamaged": 1, "mech:undamaged": 1}
+    assert target["chooser"] == "sol"  # the Magen owner's side key (p1 = Sol here)
+    assert target["count"] == 2
 
 
 def test_pax_magen_war_sun_cannot_be_hit_by_direct_hit(

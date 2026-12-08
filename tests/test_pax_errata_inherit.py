@@ -359,11 +359,16 @@ def test_inherit_official_defaults_to_off() -> None:
     manifest = variants.parse_pax(_raw())
     assert manifest.inherit_official == {}
     real = variants.pax_manifest()
-    # The only inherit_official card today: Covert Legislation keeps the official hidden draw
-    # and adds the PAX Emergency Session clause (T-0191).
+    # Three inherit_official cards today: Covert Legislation keeps the official hidden draw and
+    # adds the PAX Emergency Session clause (T-0191); Metali Void Armaments keeps its official
+    # ANTI-FIGHTER BARRAGE and adds the round-start barrage (T-0241); Metali Void Shielding keeps
+    # its official SUSTAIN DAMAGE grant and adds the purge clause (T-0242).
     assert real is not None
     assert real.inherit_official == {
-        ComponentCategory.AGENDA: frozenset({"absol_covert"})
+        ComponentCategory.AGENDA: frozenset({"absol_covert"}),
+        ComponentCategory.RELIC: frozenset(
+            {"bsp_metalivoidarmaments", "bsp_metalivoidshielding"}
+        ),
     }
     assert StaticDataRegistry().variant_plan.inherit_official == frozenset()
 

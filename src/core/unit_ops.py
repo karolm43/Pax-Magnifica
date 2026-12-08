@@ -106,7 +106,15 @@ def destroy_intruders(state: GameState, system: SystemState, owner: str) -> int:
     (FORBID ``units.destroyed_in`` - Sundered, RULES.md 62.28). Returns how many were destroyed.
 
     State-based (F_rebellion sundered 5): it runs where units arrive, BEFORE anybody could gain
-    control of a planet there; ``sweep_intruders`` repeats it after every step."""
+    control of a planet there; ``sweep_intruders`` repeats it after every step.
+
+    NOT routed through the X-89 point (T-0240 review, finding 5; ``C_technology.md``
+    implementation gaps): the callers are the central ``place_units``/``transfer_units`` (inside
+    this module - RULES 43.1a keeps card rules out of it) and ``sweep_intruders``, which runs after
+    every step and would queue the same arrival loss again on each pass. A pause here would have to
+    be honoured by every production, deploy and move path, so the one ground-force-on-a-planet
+    destruction X-89 does not ask about is this arrival rule.
+    """
     asker = owner if owner in state.players else next(iter(sorted(state.players)), None)
     if asker is None or system.position not in rules_hooks.forbidden(
         rules_hooks.POINT_UNITS_DESTROYED_IN, state, asker, {"owner": owner}

@@ -74,3 +74,92 @@ def test_event_store_reads_a_legacy_row_and_keeps_later_rows_versioned() -> None
     ).fetchone()
     assert row is not None
     assert row["schema_version"] == save_migrations.CURRENT_SAVE_VERSION
+
+
+def _pax_shard_payload() -> dict[str, object]:
+    """A version-1 PAX save: Shard copies in a hand, the deck and the discard."""
+    state = GameState(
+        players={
+            "p1": PlayerState(player_id="p1", relics=["shard"]),
+            "p2": PlayerState(player_id="p2"),
+        }
+    )
+    state.decks.content_set = "pax-1.0"
+    state.decks.pax_shard_copies = 3
+    state.decks.relic_deck = ["codex", "shard"]
+    state.decks.relic_discard = ["shard"]
+    state.decks.relic_deck_seeded = True
+    raw: dict[str, object] = json.loads(state.model_dump_json())
+    # The version-1 snapshot knew neither new field.
+    players = raw["players"]
+    decks = raw["decks"]
+    assert isinstance(players, dict) and isinstance(decks, dict)
+    for player in players.values():
+        assert isinstance(player, dict)
+        player.pop("relic_copies")
+    decks.pop("relic_copy_queue")
+    return raw
+
+
+def test_migration_numbers_shard_copies_in_hand_then_deck_order() -> None:
+    migrated = save_migrations.migrate(_pax_shard_payload(), 1)
+    players = migrated["players"]
+    assert isinstance(players, dict)
+    # The hand is numbered first; the deck takes the next number (the discard and the
+    # out-of-play copy keep theirs out of circulation, so the deck cannot reuse them).
+    assert players["p1"]["relic_copies"] == {"shard": [1]}
+    assert "relic_copies" not in players["p2"]
+    assert migrated["decks"]["relic_copy_queue"] == {"shard": [2]}
+    loaded = GameState.model_validate(migrated)
+    assert loaded.players["p1"].relic_copies == {"shard": [1]}
+    assert loaded.decks.relic_copy_queue == {"shard": [2]}
+
+
+def test_migration_counts_a_discard_and_an_out_of_play_copy() -> None:
+    """A hand holding the only two remaining copies still counts: the other one is in the
+    discard (or out of play), so the hand copy gets its number."""
+    for place in ("discard", "placed"):
+        state = GameState(
+            players={
+                "p1": PlayerState(
+                    player_id="p1",
+                    relics=["shard"],
+                    placed_relics=["shard"] if place == "placed" else [],
+                )
+            }
+        )
+        state.decks.content_set = "pax-1.0"
+        state.decks.pax_shard_copies = 2
+        state.decks.relic_deck = ["codex"]
+        if place == "discard":
+            state.decks.relic_discard = ["shard"]
+        state.decks.relic_deck_seeded = True
+        raw: dict[str, object] = json.loads(state.model_dump_json())
+        players = raw["players"]
+        decks = raw["decks"]
+        assert isinstance(players, dict) and isinstance(decks, dict)
+        for player in players.values():
+            assert isinstance(player, dict)
+            player.pop("relic_copies")
+        decks.pop("relic_copy_queue")
+
+        migrated = save_migrations.migrate(raw, 1)
+        assert migrated["players"]["p1"]["relic_copies"] == {"shard": [1]}, place
+        assert "relic_copy_queue" not in migrated["decks"], place
+
+
+def test_migration_leaves_an_official_save_without_copy_numbers() -> None:
+    state = _state()
+    state.decks.relic_deck = ["codex", "shard"]
+    state.decks.relic_deck_seeded = True
+    raw: dict[str, object] = json.loads(state.model_dump_json())
+    players = raw["players"]
+    decks = raw["decks"]
+    assert isinstance(players, dict) and isinstance(decks, dict)
+    for player in players.values():
+        assert isinstance(player, dict)
+        player.pop("relic_copies")
+    decks.pop("relic_copy_queue")
+    migrated = save_migrations.migrate(raw, 1)
+    assert "relic_copies" not in migrated["players"]["p1"]
+    assert "relic_copy_queue" not in migrated["decks"]

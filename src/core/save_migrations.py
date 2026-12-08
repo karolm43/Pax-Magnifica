@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import types
+from collections import Counter
 from collections.abc import Callable
 from typing import Any, Union, get_args, get_origin
 
@@ -27,7 +28,7 @@ from pydantic import BaseModel
 
 from src.core.game_state import GameState
 
-CURRENT_SAVE_VERSION = 1
+CURRENT_SAVE_VERSION = 2
 """Wersja schematu zapisywana w nowych migawkach."""
 
 
@@ -93,7 +94,70 @@ def _prune_value(annotation: Any, value: Any) -> Any:
     return value
 
 
+def number_relic_copies(raw: dict[str, Any]) -> dict[str, Any]:
+    """Numbers the copies of a repeated relic in a save written before T-0245.
+
+    The state keeps one id per relic (PAX: every Shard of the Throne is ``shard``), so an old
+    snapshot has no way to tell the physical cards apart. Every place that can hold a card
+    counts: the hands, the relic deck, the relic discard and the cards out of play
+    (Luxarch Treatise). The ordering is the ONE rule of ``core.relics.number_copy_places`` -
+    hands by player id, then the deck, the discard and the out-of-play cards - so an old save
+    agrees with a game numbered from scratch. A save without copies (the official game) is
+    left untouched; a card in the discard/out of play keeps its number out of circulation
+    (only the deck needs a queue, since that is the only pile the central draw reads).
+    """
+    from src.core import relics  # locally: keeps the save layer free of hook imports
+
+    decks = raw.get("decks")
+    players = raw.get("players")
+    if not isinstance(decks, dict) or not isinstance(players, dict):
+        return raw
+    hands: dict[str, list[str]] = {}
+    placed: list[str] = []
+    existing: dict[str, dict[str, list[int]]] = {}
+    for player_id, player in players.items():
+        if not isinstance(player, dict):
+            continue
+        hands[str(player_id)] = [
+            relic for relic in player.get("relics") or () if isinstance(relic, str)
+        ]
+        placed.extend(
+            card for card in player.get("placed_relics") or () if isinstance(card, str)
+        )
+        numbers = player.get("relic_copies")
+        if isinstance(numbers, dict):
+            existing[str(player_id)] = {
+                str(relic_id): [int(n) for n in values if isinstance(n, int)]
+                for relic_id, values in numbers.items()
+                if isinstance(values, list)
+            }
+    piles = [
+        [card for card in decks.get("relic_deck") or () if isinstance(card, str)],
+        [card for card in decks.get("relic_discard") or () if isinstance(card, str)],
+        placed,
+    ]
+    counts: Counter[str] = Counter(card for pile in piles for card in pile)
+    for relics_in_hand in hands.values():
+        counts.update(relics_in_hand)
+    if all(count <= 1 for count in counts.values()):
+        return raw
+    copies, pile_numbers = relics.number_copy_places(
+        counts, hands, piles, existing=existing
+    )
+    for player_id, player_copies in copies.items():
+        if player_copies:
+            players[player_id]["relic_copies"] = player_copies
+    queue: dict[str, list[int]] = {}
+    for relic, number in zip(piles[0], pile_numbers[0], strict=True):
+        if number:
+            queue.setdefault(relic, []).append(number)
+    if queue:
+        decks["relic_copy_queue"] = queue
+    return raw
+
+
 STEPS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     0: lambda raw: prune_unknown(GameState, raw),
+    1: number_relic_copies,
 }
 """Migracje ``wersja N -> N+1``. Klucz = wersja źródłowa (0 = brak wersji)."""

@@ -241,9 +241,37 @@ export function autoMarks(
 }
 
 /**
+ * Egzemplarze wskazane przez wymóg per typ (``HitTarget.perType``): klucz
+ * ``<typ>[:damaged|:undamaged]`` -> liczba trafień. PAX Magen Defense Grid wskazuje cel KAŻDEGO
+ * trafienia, więc okno przypisania nie może pozwolić obrać innej jednostki ani innego stanu.
+ */
+export function perTypeShips(
+  ships: ShipEntity[],
+  perType: Record<string, number>,
+): ShipEntity[] {
+  const chosen: ShipEntity[] = [];
+  const used = new Set<string>();
+  for (const [key, count] of Object.entries(perType)) {
+    const [base, state] = key.split(":");
+    const pool = ships.filter((ship) => {
+      if (used.has(ship.id) || ship.shield || ship.baseType !== base) return false;
+      if (state === "damaged") return ship.damaged;
+      if (state === "undamaged") return !ship.damaged;
+      return true;  // no state: any instance of the type (the engine's "plain" key)
+    });
+    for (const ship of pool.slice(0, Math.max(0, count))) {
+      used.add(ship.id);
+      chosen.push(ship);
+    }
+  }
+  return chosen;
+}
+
+/**
  * Egzemplarze, które wolno teraz oznaczyć. Gdy wymuszony cel obejmuje wszystkie trafienia
  * i jest na polu — tylko on (Devotion: wskazany statek, Impulse Core: nie-myśliwce „if able”).
  * Wskazany uszkodzony statek naprawiony w międzyczasie = ten sam typ, nieuszkodzony (jak silnik).
+ * ``perType`` (PAX Magen: cel każdego trafienia) zawęża wybór do wskazanych typów I stanu.
  */
 export function assignableShips(
   ships: ShipEntity[],
@@ -253,6 +281,14 @@ export function assignableShips(
   if (!target || target.count < required) return ships;
   // A hit shield may cancel any of these hits, directed or not (F_nomad quantum-manipulator 1).
   const shields = ships.filter((s) => s.shield);
+  const perType = target.perType;
+  if (perType) {
+    const directed = perTypeShips(ships, perType);
+    const total = Object.values(perType).reduce((sum, n) => sum + n, 0);
+    // Every hit has a named unit: only those instances (a partly named set leaves the rest
+    // free for the player to choose).
+    if (directed.length > 0 && total >= required) return [...directed, ...shields];
+  }
   const ofType = ships.filter((s) => target.types.includes(s.baseType));
   let damaged = target.damaged;
   if (damaged === true && !ofType.some((s) => s.damaged)) damaged = false;

@@ -16,9 +16,18 @@ from __future__ import annotations
 import random
 from collections.abc import Sequence
 
-from src.core import card_draw, coexistence, rules_hooks, secret_objectives, triggers, variants
+from src.core import (
+    board_graph,
+    card_draw,
+    coexistence,
+    rules_hooks,
+    secret_objectives,
+    triggers,
+    variants,
+)
 from src.core.components import ComponentCategory, DeckDef, ObjectiveDef
 from src.core.dice import next_rng
+from src.core.faction_setup import OFF_BOARD_HOME
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, ObjectivesState
 from src.core.hex_grid import HexGrid
@@ -26,6 +35,7 @@ from src.core.objective_payment import ObjectivePayment, pay_for_objective
 from src.core.objective_progress import evaluate, logic_for
 from src.core.registry import StaticDataRegistry
 from src.core.sources import AGENDA_STANDARD
+from src.core.system_planets import planets_of_system
 
 # R_objective_cards: „Each game contains five stage I and five stage II public objective
 # cards"; mówca odkrywa dwa cele I etapu w setupie.
@@ -321,7 +331,10 @@ def controls_home_planets(
     Brak frakcji albo planet domowych w danych → brak wymagań (``True``). Stacje kosmiczne
     nie są planetami dla celów (R_space_stations), więc nie występują w ``home_planets``.
     Hook PERMIT ``objectives.ignore_home_control`` (Nomadic, RULES.md 62.14) znosi wymóg -
-    funkcja odpowiada więc na pytanie „czy wymóg planet domowych jest spełniony”.
+    funkcja odpowiada więc na pytanie „czy wymóg planet domowych jest spełniony”. PAX The Silver
+    Flame registers the same hook conditionally: the card next to the board allows public scoring
+    while its owner controls a planet in a player's home system
+    (:func:`controls_planet_in_players_home`).
     """
     player = state.players.get(player_id)
     if player is None or player.faction is None:
@@ -342,6 +355,42 @@ def _controls_for_scoring(state: GameState, planet: str, player_id: str) -> bool
             return system.planet_owners[planet] == player_id or coexistence.is_coexisting(
                 state, position, planet, player_id
             )
+    return False
+
+
+def controls_planet_in_players_home(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> bool:
+    """Does the player control (or coexist on) a planet in ANY player's home system?
+
+    PAX The Silver Flame: with the card next to the game board its owner may score public
+    objectives while they control a planet in a player's home system ("a player's home system" =
+    any player's; user 2026-12-08). Coexistence counts exactly as it does for the home-planet
+    scoring requirement (R_coexistence 17.1, :func:`_controls_for_scoring`).
+
+    Home systems come from the CENTRAL rule (``board_graph.home_positions``: the seat's home slot
+    or the faction's home tile, eliminated players included) and "a planet in a home system" is
+    every planet of such a system - the card does not say "your home planets". A faction whose
+    home system is off the board (Ghost, Crimson) contributes its faction data's home planets,
+    controlled through ``GameState.offboard_planets`` (the same map :func:`planet_owners` reads).
+    """
+    planets: set[str] = set()
+    for position in board_graph.home_positions(state, registry):
+        if position in state.systems:
+            planets.update(planets_of_system(state, registry, position))
+            continue
+        definition = registry.systems.get(board_graph.system_id_at(state, position))
+        if definition is not None:
+            planets.update(definition.planets)
+    for player in state.players.values():
+        faction = registry.factions.get(player.faction) if player.faction else None
+        if faction is not None and faction.id in OFF_BOARD_HOME:
+            planets.update(faction.home_planets)
+    for planet in planets:
+        if _controls_for_scoring(state, planet, player_id):
+            return True
+        if state.offboard_planets.get(planet) == player_id:
+            return True
     return False
 
 

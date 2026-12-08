@@ -1440,7 +1440,7 @@ def _bombards(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     assignment (``invasion.BombardAssignment.target``, R_coexistence 11): one candidate per
     defender. A single defender needs no choice (``None``).
     """
-    groups = invasion.bombard_groups(s, ctx.registry)
+    groups = invasion.bombard_groups(s, ctx.registry, ctx.grid)
     if not groups:
         return []
     infos = {info.planet: info for info in invasion.planet_infos(s, ctx.registry)}

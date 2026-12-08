@@ -28,6 +28,7 @@ from src.core import (
     board_graph,
     capacity,
     chronicle_log,
+    destruction,
     entropic_scar,
     exhaust,
     extra_dice,
@@ -1091,6 +1092,10 @@ def assign_hits(
         ValueError: No hits to assign, wrong player, wrong number/type of losses.
     """
     timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
+    if state.pending_destruction is not None:
+        raise ValueError(
+            "A destruction is waiting for its owner's answer - resolve it first."
+        )
     pending = pending_hits(state)
     if pending is None:
         raise ValueError("There are no Space Cannon hits to assign.")
@@ -1137,44 +1142,137 @@ def assign_hits(
 
     new_state = state.clone()
     assert new_state.active_system is not None
-    states = battle.apply_losses(
-        new_state, new_state.active_system, "space", target_id, units, plan,
-        battle.LossParts(sustained, destroy, destroyed_damaged, galvanized),
+    parts = battle.LossParts(sustained, destroy, destroyed_damaged, galvanized)
+    # Ships go through the one destruction point: Metali Void Shielding may cancel ONE ship's
+    # destruction after SUSTAIN DAMAGE (the same pause X-89 uses for ground forces).
+    ship_plan = {bt: value for bt, value in plan.items() if is_space_unit(bt)}
+    other_plan = {bt: value for bt, value in plan.items() if bt not in ship_plan}
+    states: dict[str, Any] = battle.apply_sustain(
+        new_state, new_state.active_system, "space", target_id, units, ship_plan, parts
     )
-    used = battle.sustained_of(plan, sustained)
-    for base_type, count in used.items():
+    states.update(
+        battle.apply_losses(
+            new_state, new_state.active_system, "space", target_id, units, other_plan, parts
+        )
+    )
+    destroyed_ships = battle.destroyed_states(units, ship_plan, parts)
+    data: dict[str, Any] = {
+        "tag": _ASSIGN_TAG,
+        "player": target_id,
+        "roller": pending.roller,
+        "position": new_state.active_system,
+        "sustains": {
+            bt: {
+                "count": used_states.total,
+                "states": {
+                    "plain": used_states.plain, "damaged": used_states.damaged,
+                    "galvanized": used_states.galvanized, "both": used_states.both,
+                },
+            }
+            for bt, used_states in states.items()
+        },
+        "losses": {
+            bt: count for bt, count in battle.losses_of(units, other_plan).items()
+        },
+    }
+    if destroyed_ships and destruction.destroy(
+        new_state, new_state.active_system, "space", target_id,
+        {bt: lost.total for bt, lost in destroyed_ships.items()},
+        exact=destroyed_ships, resume=data, ships=True,
+    ):
+        return new_state  # the owner answers; the continuation finishes the step
+    data[destruction.REMOVED_KEY] = {
+        bt: {
+            "plain": lost.plain, "damaged": lost.damaged,
+            "galvanized": lost.galvanized, "both": lost.both,
+        }
+        for bt, lost in destroyed_ships.items()
+    }
+    return _finish_assign(new_state, registry, data)
+
+
+_ASSIGN_TAG = "space_cannon:assign"
+
+
+@destruction.register_continuation(_ASSIGN_TAG)
+def _assign_continuation(
+    state: GameState,
+    _grid: Any,
+    registry: StaticDataRegistry,
+    resume: Mapping[str, Any],
+) -> GameState:
+    """Finishes SPACE CANNON hit assignment after the destruction offer (new state)."""
+    return _finish_assign(state, registry, resume)
+
+
+def _finish_assign(
+    state: GameState, registry: StaticDataRegistry | None, data: Mapping[str, Any]
+) -> GameState:
+    """The tail of one SPACE CANNON hit assignment (new state).
+
+    ``data["losses"]`` = the non-ship removals, ``data[destruction.REMOVED_KEY]`` = the ships that
+    really left (a purge may have kept one). The SUSTAIN DAMAGE records, the log and the next
+    shooter follow exactly as without a pause.
+    """
+    player = str(data.get("player") or "")
+    position = str(data.get("position") or "")
+    roller = str(data.get("roller") or "")
+    if not player or state.active_system != position:
+        return state
+    losses: dict[str, int] = {
+        str(base_type): int(count)
+        for base_type, count in (data.get("losses") or {}).items()
+        if int(count) > 0
+    }
+    for base_type, raw in (data.get(destruction.REMOVED_KEY) or {}).items():
+        gone = sum(int(raw.get(key) or 0) for key in ("plain", "damaged", "galvanized", "both"))
+        if gone > 0:
+            losses[str(base_type)] = losses.get(str(base_type), 0) + gone
+    sustained: dict[str, int] = {}
+    for base_type, entry in (data.get("sustains") or {}).items():
+        count = int(entry.get("count") or 0)
+        if count <= 0:
+            continue
+        sustained[str(base_type)] = count
         triggers.fire(
-            new_state, GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER, subject=target_id,
-            ctx={"player": target_id, "base_type": base_type, "count": count,
-                 "position": new_state.active_system, "zone": "space"},
+            state, GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER, subject=player,
+            ctx={"player": player, "base_type": str(base_type), "count": count,
+                 "position": position, "zone": "space"},
         )
     # Ślad dla Direct Hit („after another player's ship uses SUSTAIN DAMAGE to cancel a hit
     # produced by your units” - także poza walką, ruling C_action_cards; RULES.md 53.5.c).
-    new_state.sustain_trace = [
+    state.sustain_trace = [
         record
-        for base_type, count in used.items()
+        for base_type, entry in (data.get("sustains") or {}).items()
         for record in battle.sustain_records(
-            {"player": target_id, "base_type": base_type, "by": pending.roller,
-             "position": new_state.active_system},
-            count, states.get(base_type),
+            {"player": player, "base_type": str(base_type), "by": roller, "position": position},
+            int(entry.get("count") or 0),
+            _states_of(entry.get("states")),
         )
-        if count > 0
+        if int(entry.get("count") or 0) > 0
     ]
 
-    chronicle_log.record_fire(
-        new_state, pending.roller, target_id, "space_cannon", battle.losses_of(units, plan)
-    )
-    log = read_log(new_state)
+    chronicle_log.record_fire(state, roller, player, "space_cannon", losses)
+    log = read_log(state)
     if log:
-        log[-1]["destroyed"] = battle.losses_of(units, plan)
-        log[-1]["sustained"] = used
-    assert new_state.pending_window is not None
-    context = {
-        k: v for k, v in new_state.pending_window.context.items() if k not in _PENDING_KEYS
-    }
+        log[-1]["destroyed"] = losses
+        log[-1]["sustained"] = sustained
+    assert state.pending_window is not None
+    context = {k: v for k, v in state.pending_window.context.items() if k not in _PENDING_KEYS}
     context["log"] = json.dumps(log)
-    new_state.pending_window.context = context
-    return _capacity_now(_advance(new_state), registry, target_id)
+    state.pending_window.context = context
+    return _capacity_now(_advance(state), registry, player)
+
+
+def _states_of(raw: Any) -> Any:
+    """A four-count state map read back from a pause's ``resume`` (JSON gives plain dicts)."""
+    from src.core import unit_states  # local: a leaf import
+
+    if not isinstance(raw, Mapping):
+        return unit_states.States()
+    return unit_states.States(
+        **{key: int(raw.get(key) or 0) for key in ("plain", "damaged", "galvanized", "both")}
+    )
 
 
 def _capacity_now(

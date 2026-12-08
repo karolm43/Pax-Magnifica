@@ -29,12 +29,14 @@ from src.core import (
     board_graph,
     command_tokens,
     damage,
+    destruction,
     direct_move,
     exhaust,
     fleet_pool,
     payment,
     planet_stats,
     rules_hooks,
+    ship_roles,
     tech_effects,
     technology,
     unit_ops,
@@ -116,7 +118,6 @@ _SUPERNOVA = "SUPERNOVA"
 _GROUND = GROUND_FORCES
 _WAR_SUN = "warsun"
 _FIGHTER = "fighter"
-# ``battle.ASSIGN_HITS_STEP`` is read in the condition (local import: battle imports this package).
 
 
 def _src(alias: str) -> HookSource:
@@ -338,6 +339,54 @@ def _magen_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bo
     return _planetary_shield_units(state, player_id, ctx) > 0
 
 
+_MAGEN_DAMAGED = ":damaged"  # an option value for a damaged instance (as Magen ΩΩ)
+
+
+def _magen_hit_options(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """The opponent's ground forces to aim a hit at: one option per type and damage state.
+
+    The same list Magen Defense Grid ΩΩ offers (``technologies_combat.magen_inputs``): the owner
+    of the technology names a SPECIFIC unit, so a damaged mech is a different target than an
+    undamaged one (C_technology).
+    """
+    opponent = _opponent(player_id, ctx)
+    options: list[dict[str, Any]] = []
+    for (base_type, hurt), count in combat_hooks._magen_targets(
+        state, player_id, ctx
+    ).items():
+        option = combat_hooks._unit_option(state, opponent, base_type, count)
+        option["meta"]["damaged"] = hurt
+        if hurt:
+            option["value"] = option["id"] = f"{base_type}{_MAGEN_DAMAGED}"
+            option["label"] = f"{option['label']} (damaged)"
+        options.append(option)
+    return options
+
+
+def magen_hit_inputs(
+    state: GameState, _registry: Any, player_id: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """PAX Magen Defense Grid: one target field per hit, answered by the technology's owner."""
+    hits = _planetary_shield_units(state, player_id, ctx)
+    fields: list[dict[str, Any]] = []
+    for hit in range(1, hits + 1):
+        label = (
+            "Opponent's ground force you assign the hit to"
+            if hits == 1
+            else f"Opponent's ground force you assign hit {hit} to"
+        )
+        fields.append(oi.choice(
+            f"target_{hit}", label, _magen_hit_options(state, player_id, ctx),
+            "Each PLANETARY SHIELD unit produces 1 hit; assign it to 1 of your opponent's "
+            "ground forces.",
+            # Druga klauzula obowiązkowa: gracz ją WIDZI, nawet gdy cel jest jeden (jak ΩΩ).
+            always=True,
+        ))
+    return fields
+
+
 @on_event(
     GameEvent.COMBAT,
     Moment.START,
@@ -345,22 +394,39 @@ def _magen_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bo
     condition=_magen_ready,
     covers=f"technologies:{MAGEN}",
     label="Magen Defense Grid: hits",
+    inputs=magen_hit_inputs,
+    decide=True,
     variant=PAX,
 )
 def magen_hits(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Magen PAX: at the start of ground combat each PLANETARY SHIELD unit produces 1 hit.
 
-    The hits are produced untyped; the hit owner assigns them in the normal ASSIGN step. One
-    ``hit_targets`` entry cannot represent several different specific units, and N typed hits
-    produced an impossible plan with two shields (T-0110 follow-up review): the normal ASSIGN
-    step keeps every plan legal.
+    The technology's owner picks which opposing ground force takes each hit (type and damage
+    state), exactly as Magen Defense Grid ΩΩ does (``technologies_combat.magen_hit``): the typed
+    requirement goes into ``hit_targets`` and the target's owner only decides there whether it
+    cancels the hit with SUSTAIN DAMAGE (``battle.add_start_hits(..., per_type=, chooser=)``).
     """
     from src.core import battle  # local: battle imports the technology hooks
 
     opponent = _opponent(player_id, ctx)
     hits = _planetary_shield_units(state, player_id, ctx)
-    if hits > 0:
-        battle.add_start_hits(state, opponent, hits, label="Magen Defense Grid")
+    if hits <= 0:
+        return
+    targets = combat_hooks._magen_targets(state, player_id, ctx)
+    params = ctx.get("params") or {}
+    per_type: dict[str, int] = {}
+    for hit in range(1, hits + 1):
+        raw = str(params.get(f"target_{hit}") or "")
+        hurt = raw.endswith(_MAGEN_DAMAGED)
+        base_type = raw[: -len(_MAGEN_DAMAGED)] if hurt else raw
+        if (base_type, hurt) not in targets:
+            raise ValueError("Choose 1 of your opponent's ground forces in this combat.")
+        key = f"{base_type}:{'damaged' if hurt else 'undamaged'}"
+        per_type[key] = per_type.get(key, 0) + 1
+    battle.add_start_hits(
+        state, opponent, hits, per_type=per_type, chooser=player_id,
+        label="Magen Defense Grid",
+    )
 
 
 # --- Sarween Tools ----------------------------------------------------------------------------
@@ -1451,11 +1517,14 @@ def fleet_logistics_pax(
 def _x89_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     if not _ready(state, player_id, X89):
         return False
-    if str(ctx.get("base_type") or "") not in _GROUND:
+    victim = str(ctx.get("player") or "")
+    # The one ground-force classification (Hel-Titans included): a PDS that is also a ground
+    # force is a valid clause-1 target (tirules C_agendas.md 75).
+    if str(ctx.get("base_type") or "") not in ship_roles.ground_types(state, victim):
         return False
     if ctx.get("zone") in (None, "space"):
         return False
-    if str(ctx.get("player") or "") == player_id:
+    if victim == player_id:
         return False
     if int(ctx.get("count") or 0) <= 0:
         return False
@@ -1487,66 +1556,64 @@ def x89_pax_destroy(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
     if system is None:
         return
     exhaust.exhaust_technology(state, player_id, X89)
+    ground = ship_roles.ground_types(state, victim)
     for base_type, count in sorted(system.planet_units.get(planet, {}).get(victim, {}).items()):
-        if base_type in _GROUND and count > 0:
+        if base_type in ground and count > 0:
             unit_ops.remove_units(
                 state, system, planet, victim, base_type, count, unit_ops.UnitCause.DESTROYED
             )
 
 
 def _x89_prevention_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
-    """"When 1+ of your ground forces on a planet would be destroyed": this Assign Hits step."""
-    from src.core import battle  # local: battle imports the hook package
-
-    if ctx.get("step") != battle.ASSIGN_HITS_STEP or ctx.get("kind") != "ground":
-        return False
+    """"When 1+ of your ground forces on a planet would be destroyed" (any site, T-0226a)."""
     if ctx.get("player") != player_id or not _ready(state, player_id, X89):
         return False
-    system = state.systems.get(str(ctx.get("position") or ""))
-    planet = str(ctx.get("planet") or "")
-    if int(ctx.get("destroyed") or 0) <= 0 or system is None or not planet:
+    zone = str(ctx.get("zone") or "")
+    if not zone or zone == "space" or not str(ctx.get("planet") or ""):
         return False
-    forces = system.planet_units.get(planet, {}).get(player_id, {})
-    return any(count > 0 and base_type in _GROUND for base_type, count in forces.items())
+    if int(ctx.get("destroyed") or 0) <= 0:
+        return False
+    system = state.systems.get(str(ctx.get("position") or ""))
+    if system is None:
+        return False
+    ground = ship_roles.ground_types(state, player_id)
+    forces = system.planet_units.get(zone, {}).get(player_id, {})
+    return any(count > 0 and base_type in ground for base_type, count in forces.items())
+
+
+def _x89_survivors(
+    state: GameState, registry: StaticDataRegistry, player_id: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """The offer's form at a deferring site: the owner picks which half survives (T-0226a).
+
+    A site whose hits are still waiting for the owner (combat, bombardment, Space Cannon Defense)
+    has no form - the owner's own assignment step is where the survivors are chosen."""
+    return destruction.survivors_form(state, registry, player_id, ctx)
 
 
 @on_event(
-    GameEvent.COMBAT_STEP,
-    Moment.START,
+    GameEvent.UNITS_WOULD_BE_DESTROYED,
+    Moment.WHEN,
     _src(X89),
+    kind=HookKind.REPLACE,
     optional=True,
     condition=_x89_prevention_ready,
     covers=f"technologies:{X89}",
     label="X-89 Bacterial Weapon: half of the destroyed ground forces survive",
+    inputs=_x89_survivors,
     variant=PAX,
 )
-def x89_pax_prevent(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    """X-89 PAX: exhaust to stop half (rounded up) of the ground forces that this Assign Hits step
-    would destroy.
+def x89_pax_prevent(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """X-89 PAX: exhaust to stop half (rounded up) of the ground forces that would be destroyed.
 
-    ``ctx["destroyed"]`` counts them after every SUSTAIN DAMAGE the owner could use. The offer
-    comes before the owner submits the assignment: the remaining hits are assigned by the owner,
-    so the owner picks which units survive (the PAX ruling on the second clause).
+    One hook for every destruction site (``core/destruction``): the point supplies
+    ``ctx["survivors"]`` and the site (``ctx["site"]``). At a site whose hits are pending the
+    remaining hits shrink, so the owner assigns the rest and picks the survivors, as in combat
+    today; at a planned removal the owner's picks go onto the pause and ``resume`` applies them.
     """
-    combat = state.active_combat
-    hits = int(ctx.get("hits") or 0)
-    destroyed = int(ctx.get("destroyed") or 0)
-    if combat is None or hits <= 0 or destroyed <= 0:
-        return
-    survivors = -(-destroyed // 2)  # rounded up
     exhaust.exhaust_technology(state, player_id, X89)
-    combat.pending_hits[player_id] = max(0, hits - survivors)
-    combat.card_hits[player_id] = min(
-        combat.card_hits.get(player_id, 0), combat.pending_hits[player_id]
-    )
-
-
-rules_hooks.declare_partial(
-    f"technologies:{X89}",
-    "clause 2 opens only in a ground combat's Assign Hits step; bombardment, Space Cannon, "
-    "AFB, the other Assign Hits windows and action-card destruction do not offer it",
-    variant=PAX,
-)
+    destruction.prevent(state, player_id, ctx)
+    return True
 
 
 # --- Hyper Metabolism -------------------------------------------------------------------------

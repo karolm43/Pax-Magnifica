@@ -1,4 +1,4 @@
-"""Coexistence (block I4): ``core/coexistence.py`` + invasion (RULES.md 40.1 I7b, R_coexistence)."""
+﻿"""Coexistence (block I4): ``core/coexistence.py`` + invasion (RULES.md 40.1 I7b, R_coexistence)."""
 
 from __future__ import annotations
 
@@ -224,3 +224,25 @@ def test_api_controller_declares_the_combat(registry: StaticDataRegistry) -> Non
     ok = client.post("/tactical/invasion/declare", json={"planet": _PL1, "target": "p3"})
     assert ok.status_code == 200, ok.text
     assert client.get("/tactical/invasion").json()["combatPlanets"] == [_PL1]
+def test_a_hel_titan_pds_is_never_an_exposed_structure() -> None:
+    """T-0240: a structure-ground-force defends its planet (tirules C_agendas.md, Compensated
+    Disarmament): an isolated Hel-Titan PDS is NOT destroyed as an exposed structure (R_pds/4)."""
+    from src.core import rules_hooks, ship_roles
+
+    rules_hooks.bind_registry(StaticDataRegistry(content_set="pax-1.0"))
+    try:
+        state = _three_players()
+        del state.systems["000"].planet_units[_PL1]["p3"]["infantry"]
+        state.players["p3"].faction = "titans"  # its PDS (Hel-Titan) is a ground force now
+        assert "pds" in ship_roles.ground_types(state, "p3")
+        destroyed = coexistence.destroy_exposed_structures(state, "000", _PL1)
+        assert destroyed.get("p3") is None
+        assert state.systems["000"].planet_units[_PL1]["p3"].get("pds") == 1
+        # Without the upgrade the same PDS is a plain structure and is destroyed as before.
+        state.players["p3"].faction = "sol"
+        gone = coexistence.destroy_exposed_structures(state, "000", _PL1)
+        assert gone == {"p3": {"pds": 1}}
+    finally:
+        rules_hooks.bind_registry(StaticDataRegistry())
+
+

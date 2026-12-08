@@ -1,9 +1,11 @@
 """PAX 1.0 heavy relics (T-0121, R67.8): Maw, Nanoforge, Quantumcore and the rest.
 
 Every registration is the PAX version of the relic; the official hooks are off under PAX text
-(no ``inherit_official`` for relics), so each clause is registered again for the manifest source
-(``variants.required_entry_source`` - never a literal). Official games never see these hooks:
-``variants.entry_active`` gates each registration by the component version.
+unless the card is listed in ``inherit_official`` (T-0241: Metali Void Armaments keeps its
+official ANTI-FIGHTER BARRAGE clause and adds the round-start barrage as a delta), so each new
+clause is registered for the manifest source (``variants.required_entry_source`` - never a
+literal). Official games never see these hooks: ``variants.entry_active`` gates each registration
+by the component version.
 
 Cards with a clause that has no engine mechanism are declared ``partial`` (R67.8); the gaps are
 listed in ``docs/rules/R59.md`` (§59.10) and in ``docs/rules_pax/C_relics.md``
@@ -32,25 +34,32 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     active_effects,
     board_graph,
     capacity,
     custodians,
+    destruction,
     exhaust,
     fleet_pool,
+    fracture,
     invasion,
+    objectives,
     relic_actions,
     relic_planets,
     relics,
     rules_hooks,
     technology,
+    tile_swap,
     unit_immunity,
     unit_ops,
     variants,
 )
 from src.core import offer_inputs as oi
+from src.core.dice import DIE_SIDES, next_rng, record_table_roll
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, SystemState
+from src.core.hex_grid import HexGrid
 from src.core.hooks import card_helpers, card_labels, relics_actions
 from src.core.hooks import card_targets_economy as targets
 from src.core.legendary_planets import MECATOL_PLANETS
@@ -64,9 +73,11 @@ from src.core.rules_hooks import (
     POINT_MOVEMENT_PASS_FOREIGN_SHIPS,
     POINT_MOVEMENT_ROUTE_BONUS,
     POINT_MOVEMENT_THROUGH_SUPERNOVA,
+    POINT_OBJECTIVES_IGNORE_HOME_CONTROL,
     POINT_SPACE_CANNON_GRANTED,
     POINT_STRATEGY_TOKEN_FROM_REINFORCEMENTS,
     POINT_TACTICAL_ACTIVATE_OWN_TOKEN_NORMAL,
+    POINT_TRANSACTION_TRADABLE_RELICS,
     POINT_UNIT_IMMUNITY,
     SOURCE_EFFECT,
     SOURCE_RELIC,
@@ -98,6 +109,20 @@ _LUXARCH = variants.required_entry_source("absol_luxarchtreatise")
 _SYNCRETONE = variants.required_entry_source("absol_syncretone")
 _PLENARY = variants.required_entry_source("absol_plenaryorbital")
 _TYRANT = variants.required_entry_source("absol_tyrantslament")
+# Thunder's Edge relic errata of the PAX set (T-0241).
+_SILVER_FLAME = variants.required_entry_source("bsp_thesilverflame")
+_ARMAMENTS = variants.required_entry_source("bsp_metalivoidarmaments")
+_SHIELDING = variants.required_entry_source("bsp_metalivoidshielding")
+
+_SILVER_RELIC = "thesilverflame"
+_ARMAMENTS_RELIC = "metalivoidarmaments"
+_SHIELDING_RELIC = "metalivoidshielding"
+# The Silver Flame PAX permission (public scoring while controlling a planet in a home system).
+_SILVER_SCORING = "relics:thesilverflame:scoring"
+_SILVER_FLAME_WIN = 10  # "If the result is a 10"; the engine's d10 is 1-10
+# Metali Void Armaments PAX: one hit on each result from this value up.
+_ARMAMENTS_HITS_ON = 3
+_FIGHTER = "fighter"
 
 _LUXARCH_COMBAT = "relics:absol_luxarchtreatise:combat"
 _LUXARCH_FLEET = "relics:absol_luxarchtreatise:fleet"
@@ -780,12 +805,52 @@ def lightrail_purge(
     )
     system = state.systems[position]  # the dock's loss may settle planet control
     ships = {owner: dict(units) for owner, units in system.space_units.items()}
-    for owner, units in sorted(ships.items()):
-        for base_type_ship, count in sorted(units.items()):
-            if count > 0 and is_space_unit(base_type_ship):
-                unit_ops.remove_units(
-                    state, system, "space", owner, base_type_ship, count, UnitCause.DESTROYED
-                )
+    _lightrail_run(state, {
+        "tag": _LIGHTRAIL_TAG,
+        "position": position,
+        "owners": sorted(owner for owner in ships if ships[owner]),
+        "index": 0,
+    })
+
+
+_LIGHTRAIL_TAG = "relics:lightrail:destroy_ships"
+
+
+def _lightrail_run(state: GameState, resume: Mapping[str, Any]) -> bool:
+    """Destroys every ship in the system, one owner at a time (T-0242)."""
+    position = str(resume.get("position") or "")
+    owners = [str(owner) for owner in resume.get("owners") or ()]
+    index = int(resume.get("index") or 0)
+    if resume.get(destruction.RESUMED_KEY):
+        index += 1  # the paused owner's removal ran before this continuation
+    system = state.systems.get(position)
+    if system is None:
+        return False
+    for spot in range(index, len(owners)):
+        owner = owners[spot]
+        ships = {
+            base_type: count
+            for base_type, count in system.space_units.get(owner, {}).items()
+            if count > 0 and is_space_unit(base_type)
+        }
+        if not ships:
+            continue
+        if destruction.destroy(
+            state, position, "space", owner, ships, ships=True,
+            resume={
+                **dict(resume), "index": spot, destruction.REMOVED_KEY: {},
+            },
+        ):
+            return True
+    return False
+
+
+@destruction.register_continuation(_LIGHTRAIL_TAG)
+def _lightrail_continuation(
+    state: GameState, _grid: HexGrid, _registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    _lightrail_run(state, resume)
+    return state
 
 
 # ============================================================ Luxarch Treatise
@@ -1414,3 +1479,291 @@ for _event in (GameEvent.UNIT_DESTROYED, GameEvent.UNIT_REMOVED):
         label="Tyrant's Lament: purge this card when the unit is destroyed or removed",
         variant=_TYRANT,
     )(_lament_lost)
+
+
+# ============================================================ The Silver Flame (PAX, T-0241)
+
+
+@register(
+    POINT_TRANSACTION_TRADABLE_RELICS, _src(_SILVER_RELIC), HookKind.FORBID,
+    covers=f"relics:{_SILVER_RELIC}", variant=_SILVER_FLAME,
+)
+def silver_flame_tradable_pax(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> set[str]:
+    """The Silver Flame (PAX): "The Silver Flame may be exchanged as part of a transaction" -
+    the clause the official text still keeps, registered again for the PAX version."""
+    return {_SILVER_RELIC} if _SILVER_RELIC in state.players[player_id].relics else set()
+
+
+@register_effect(f"relics:{_SILVER_RELIC}", variant=_SILVER_FLAME)
+def silver_flame_pax(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    params: Mapping[str, Any],
+) -> None:
+    """The Silver Flame (PAX): ACTION: Roll 1 die. If the result is a 10, gain 1 victory point and
+    purge this card. Otherwise, purge your home system and all units in it and place this card
+    next to the game board; you cannot score public objectives. Put The Fracture into play if it
+    is not already. You may score public objectives while you control a planet in a player's home
+    system.
+
+    The card next to the board belongs to nobody (user 2026-12-08): it leaves
+    ``player.relics`` for ``player.placed_relics`` (``relics.place_out_of_play``), so no trade, no
+    relic effect and no Neuraloop/Siphon offer can reach it; it only records the restriction,
+    modelled by the permanent ``_SILVER_SCORING`` effect.
+    """
+    del params
+    player = state.players[player_id]
+    result = next_rng(state).randint(1, DIE_SIDES)
+    won = result == _SILVER_FLAME_WIN
+    record_table_roll(
+        state, player_id, "relic", "The Silver Flame", [result],
+        hit_values=[_SILVER_FLAME_WIN],
+        summary=(
+            "A 10! The Silver Flame grants 1 victory point."
+            if won
+            else "The Silver Flame consumes your home system."
+        ),
+    )
+    ability_notes.note(
+        state, player_id, f"relics:{_SILVER_RELIC}", f"rolled {result}",
+        position=player.home_position,
+    )
+    if won:
+        relics.purge_relic(state, player_id, _SILVER_RELIC, registry=registry)
+        objectives.award_points(state, player_id, 1, source=f"relics:{_SILVER_RELIC}")
+    else:
+        if _SILVER_RELIC not in player.placed_relics:
+            relics.place_out_of_play(state, player_id, _SILVER_RELIC, registry=registry)
+        active_effects.add_effect(state, _SILVER_SCORING, Duration.GAME, owner=player_id)
+        home = player.home_position
+        if home in state.systems:
+            # R_purge 1: the home system tile itself leaves the game, with all units in it.
+            tile_swap.purge_tile(state, registry, home)
+    grid = grid_from_state(state, registry)
+    fracture.put_into_play(state, registry, grid, player_id)
+
+
+@register(
+    POINT_OBJECTIVES_IGNORE_HOME_CONTROL, HookSource(SOURCE_EFFECT, _SILVER_SCORING),
+    HookKind.PERMIT, covers=f"relics:{_SILVER_RELIC}", variant=_SILVER_FLAME,
+)
+def silver_flame_scoring(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> bool:
+    """The Silver Flame (PAX): "You may score public objectives while you control a planet in a
+    player's home system" - the one permanent exception the card next to the board grants.
+
+    The effect exists only after the failure branch, so this PERMIT answers only for a player
+    whose card is next to the board; without the required planet it stays ``False`` and the
+    normal home-control requirement denies public scoring (``objectives.controls_home_planets``).
+    """
+    registry = rules_hooks.bound_registry()
+    return (
+        registry is not None
+        and objectives.controls_planet_in_players_home(state, registry, player_id)
+    )
+
+
+# ==================================================== Metali Void Armaments (PAX, T-0241)
+
+
+def _space_combatant(_state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    return ctx.get("kind") == "space" and player_id in (
+        ctx.get("attacker"), ctx.get("defender"),
+    )
+
+
+def _armaments_first_round(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Round 1: the card belongs to the start-of-combat window (R_space_combat 11-12, 48)."""
+    combat = state.active_combat
+    return (
+        combat is not None
+        and combat.round == 1
+        and _space_combatant(state, player_id, ctx)
+    )
+
+
+def _armaments_later_round(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Rounds 2+: the regular start-of-round window (round 1 already had its offer)."""
+    combat = state.active_combat
+    return (
+        combat is not None
+        and combat.round > 1
+        and _space_combatant(state, player_id, ctx)
+    )
+
+
+def _barrage_systems(state: GameState, registry: StaticDataRegistry) -> list[str]:
+    """Real board systems with no planets and no frontier token (user 2026-12-08).
+
+    Reuses ``empyrean.planetless_systems`` (real tiles only, a destroyed planet counts as absent);
+    a frontier token in the system excludes it.
+    """
+    from src.core.hooks.factions import empyrean  # local: factions import the hooks package
+
+    return [
+        position
+        for position in empyrean.planetless_systems(state, registry)
+        if not (state.systems.get(position) and state.systems[position].frontier_token)
+    ]
+
+
+def _non_fighter_ships(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[Any]:
+    """The player's ships in the active combat that cannot soak these hits with fighters."""
+    from src.core import battle  # local: battle imports the hooks package indirectly
+
+    grid = grid_from_state(state, registry)
+    return [
+        unit
+        for unit in battle.side_units(state, grid, registry, player_id)
+        if is_space_unit(unit.base_type) and unit.base_type != _FIGHTER
+    ]
+
+
+def _absorbable_hits(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> int:
+    """Hits the player's non-fighter ships can absorb (SUSTAIN DAMAGE allowed)."""
+    from src.core import battle
+
+    ships = _non_fighter_ships(state, registry, player_id)
+    return battle.absorbable_hits(ships, battle.sustain_cancels(state, player_id))
+
+
+@on_event(
+    GameEvent.COMBAT,
+    Moment.START,
+    _src(_ARMAMENTS_RELIC),
+    optional=True,
+    condition=_armaments_first_round,
+    covers=f"relics:{_ARMAMENTS_RELIC}",
+    label="Metali Void Armaments: purge to roll 1 die per planetless system",
+    variant=_ARMAMENTS,
+)
+@on_event(
+    GameEvent.COMBAT_ROUND,
+    Moment.START,
+    _src(_ARMAMENTS_RELIC),
+    optional=True,
+    condition=_armaments_later_round,
+    covers=f"relics:{_ARMAMENTS_RELIC}",
+    label="Metali Void Armaments: purge to roll 1 die per planetless system",
+    variant=_ARMAMENTS,
+)
+def metali_void_armaments_pax(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> None:
+    """Metali Void Armaments (PAX): At the start of a round of space combat, you may purge this card
+    to roll 1 die for each system on the game board that contains no planets and no frontier
+    token. On a 3-10, your opponent must immediately assign 1 hit to their non-fighter ships.
+    Assign any excess hits to your non-fighter ships.
+
+    Round 1 occurs in the START-OF-COMBAT window, together with every other start-of-combat
+    ability and before ANTI-FIGHTER BARRAGE (R_space_combat 11-12, 48); the offer therefore fires
+    on ``COMBAT/START`` in round 1 and on ``COMBAT_ROUND/START`` from round 2 on. Its hits are
+    assigned before AFB in round 1 (``_after_start``), as a "start of combat" ability.
+
+    Excess = hits the opponent cannot absorb with their non-fighter ships (they assign normally,
+    SUSTAIN DAMAGE allowed); a hit the owner cannot assign either is lost (user 2026-12-08). The
+    official ANTI-FIGHTER BARRAGE clause stays: this component is ``inherit_official``.
+    """
+    registry = rules_hooks.bound_registry()
+    combat = state.active_combat
+    if registry is None or combat is None:
+        raise ValueError("Metali Void Armaments needs an active combat.")
+    from src.core import battle  # local: battle imports the hooks package indirectly
+
+    positions = _barrage_systems(state, registry)
+    rng = next_rng(state)
+    results = [rng.randint(1, DIE_SIDES) for _ in positions]
+    hits = sum(1 for value in results if value >= _ARMAMENTS_HITS_ON)
+    relics.purge_relic(state, player_id, _ARMAMENTS_RELIC, registry=registry)
+    opponent = combat.defender if player_id == combat.attacker else combat.attacker
+    if results:
+        record_table_roll(
+            state, player_id, "relic", "Metali Void Armaments", results,
+            hits_on=_ARMAMENTS_HITS_ON, hits=hits,
+            summary=f"{hits} hit(s) from {len(results)} planetless system(s)",
+        )
+    to_opponent = min(hits, _absorbable_hits(state, registry, opponent))
+    to_owner = min(hits - to_opponent, _absorbable_hits(state, registry, player_id))
+    label = "Metali Void Armaments"
+    if to_opponent > 0:
+        targets = [u.base_type for u in _non_fighter_ships(state, registry, opponent)]
+        battle.add_round_start_hits(
+            state, opponent, to_opponent, only=targets, label=label
+        )
+    if to_owner > 0:
+        own = [u.base_type for u in _non_fighter_ships(state, registry, player_id)]
+        battle.add_round_start_hits(state, player_id, to_owner, only=own, label=label)
+    ability_notes.note(
+        state, player_id, f"relics:{_ARMAMENTS_RELIC}",
+        f"{hits} hit(s) from {len(positions)} system(s)", position=combat.position,
+        victim=opponent,
+    )
+
+
+# --- Metali Void Shielding (T-0242) ----------------------------------------------------------
+
+
+def _shielding_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """"When 1 of your non-fighter ships would be destroyed due to any hit or effect"."""
+    if ctx.get("player") != player_id or not _ready(state, player_id, _SHIELDING_RELIC):
+        return False
+    if ctx.get("kind") != destruction.SHIP or int(ctx.get("destroyed") or 0) <= 0:
+        return False
+    return any(
+        str(loss.get("base_type") or "") != _FIGHTER
+        and is_space_unit(str(loss.get("base_type") or ""))
+        for loss in ctx.get("losses") or ()
+        if isinstance(loss, Mapping)
+    )
+
+
+def _shielding_form(
+    state: GameState, registry: StaticDataRegistry, player_id: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """One option per non-fighter ship that would be destroyed - the owner keeps exactly 1."""
+    return destruction.survivors_form(state, registry, player_id, ctx)
+
+
+@on_event(
+    GameEvent.UNITS_WOULD_BE_DESTROYED,
+    Moment.WHEN,
+    _src(_SHIELDING_RELIC),
+    kind=HookKind.REPLACE,
+    optional=True,
+    condition=_shielding_ready,
+    covers=f"relics:{_SHIELDING_RELIC}",
+    label="Metali Void Shielding: purge to cancel a ship's destruction",
+    inputs=_shielding_form,
+    variant=_SHIELDING,
+)
+def metali_void_shielding_pax(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Metali Void Shielding (PAX): when 1 of your non-fighter ships would be destroyed due to any
+    hit or effect, you may purge this card to cancel that ship's destruction.
+
+    One hook for every destruction site (``core/destruction``, ``kind="ship"``): combat hits,
+    Direct Hit (also after the ship used SUSTAIN DAMAGE), SPACE CANNON, action cards and
+    abilities. The point supplies the planned ships; the owner picks the one that survives and
+    the removal leaves it in its current state. The official SUSTAIN DAMAGE grant stays
+    (``relics_combat.metali_void_shielding``, ``inherit_official``).
+    """
+    # Validate first: a malformed answer must not burn the card (T-0242 review).
+    destruction.prevent(state, player_id, ctx)
+    relics.purge_relic(
+        state, player_id, _SHIELDING_RELIC, registry=rules_hooks.bound_registry()
+    )
+    return True
+

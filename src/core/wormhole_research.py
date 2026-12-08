@@ -10,7 +10,10 @@ possible once every player decision is resolved.
 
 from __future__ import annotations
 
-from src.core import active_effects, board_graph, capacity, unit_ops
+from collections.abc import Mapping
+from typing import Any
+
+from src.core import active_effects, board_graph, capacity, destruction, unit_ops
 from src.core.game_events import Duration
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
@@ -40,23 +43,32 @@ def is_scheduled(state: GameState) -> bool:
     return any(e.key == EFFECT_KEY for e in state.active_effects)
 
 
-def settle(state: GameState, registry: StaticDataRegistry) -> GameState:
+_DESTRUCTION_TAG = "agenda:wormhole_research:destroy"
+
+
+def settle(
+    state: GameState, registry: StaticDataRegistry, *, player_id: str = ""
+) -> GameState:
     """Resolves capacity, then destroys the ships (MUTATES a clone; returns the new state).
 
     A capacity excess with a real choice opens the CAPACITY window and the destruction waits for
-    the next call (the speaker continues again once the window is closed).
+    the next call (the speaker continues again once the window is closed). A ship whose owner may
+    purge Metali Void Shielding pauses; the continuation finishes the remaining ships and then the
+    agenda (``agenda_phase.continue_after_wormhole``, T-0242).
     """
     if not is_scheduled(state):
         return state
     work = state
-    for position in doomed_positions(work, registry):
+    positions = doomed_positions(work, registry)
+    for position in positions:
         work = capacity.open_capacity_check(work, registry, position)
         if work.pending_window is not None:
             return work
     if work is state:
         work = state.clone()
     active_effects.remove_by_key(work, EFFECT_KEY)
-    for position in doomed_positions(work, registry):
+    plan: list[dict[str, Any]] = []
+    for position in positions:
         system = work.systems[position]
         doomed: list[tuple[str, str, int, UnitCause]] = []
         for player, units in system.space_units.items():
@@ -72,6 +84,68 @@ def settle(state: GameState, registry: StaticDataRegistry) -> GameState:
         # Flagships last: the ships are destroyed together, so a flagship that captures
         # destroyed units (The Terror Between) is still there when the others go.
         doomed.sort(key=lambda d: d[1] == "flagship")
-        for player, base_type, count, cause in doomed:
-            unit_ops.remove_units(work, system, "space", player, base_type, count, cause)
+        plan += [
+            {"position": position, "player": player, "base_type": base_type, "count": count,
+             "cause": str(cause)}
+            for player, base_type, count, cause in doomed
+        ]
+    _destroy_plan(work, registry, plan, 0, player_id, finish=False)
     return work
+
+
+def _destroy_plan(
+    state: GameState,
+    registry: StaticDataRegistry,
+    plan: list[dict[str, Any]],
+    index: int,
+    player_id: str,
+    *,
+    finish: bool,
+) -> bool:
+    """Destroys the planned table entries; ships go through the point (T-0242).
+
+    Returns ``True`` when a ship's destruction is deferred; the continuation re-enters after it.
+    """
+    for spot in range(index, len(plan)):
+        entry = plan[spot]
+        count = int(entry.get("count") or 0)
+        if count <= 0:
+            continue
+        position = str(entry.get("position") or "")
+        player = str(entry.get("player") or "")
+        base_type = str(entry.get("base_type") or "")
+        system = state.systems.get(position)
+        if system is None:
+            continue
+        if entry.get("cause") == str(UnitCause.DESTROYED) and is_space_unit(base_type):
+            if destruction.destroy(
+                state, position, "space", player, {base_type: count}, ships=True,
+                resume={
+                    "tag": _DESTRUCTION_TAG, "player": player_id,
+                    "plan": [dict(item) for item in plan], "index": spot,
+                },
+            ):
+                return True
+        else:
+            unit_ops.remove_units(
+                state, system, "space", player, base_type, count, UnitCause(entry["cause"])
+            )
+    if finish and player_id:
+        from src.core import agenda_phase  # local: agenda_phase imports this module
+
+        finished = agenda_phase.continue_after_wormhole(state, registry, player_id)
+        if finished is not state:
+            state.adopt(finished)
+    return False
+
+
+@destruction.register_continuation(_DESTRUCTION_TAG)
+def _continuation(
+    state: GameState, _grid: Any, registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    plan = [dict(item) for item in resume.get("plan") or ()]
+    _destroy_plan(
+        state, registry, plan, int(resume.get("index") or 0) + 1,
+        str(resume.get("player") or ""), finish=True,
+    )
+    return state

@@ -42,6 +42,7 @@ import {
   resolveUnitName,
 } from "../GameEventPanel/eventFormatting";
 import { getLeaderById } from "@/entities/lookup/leaders";
+import { getRelicCopyData } from "@/entities/lookup/relics";
 import { getAgenda } from "@/entities/lookup/agendas";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 import { promissoryNotes } from "@/entities/data/promissoryNotes";
@@ -705,6 +706,9 @@ function describeFact(
           <>
             {prefix}used <b>{resolveEffectName(fact.value ?? "")}</b>
             {fact.detail && <>: {fact.detail}</>}
+            {fact.source_position && (
+              <> from {ctx.systemName(fact.source_position)}</>
+            )}
             {placed.length > 0 && (
               <> ({placed.map(([base, count]) => `${count} ${resolveUnitName(base)}`).join(", ")})</>
             )}
@@ -1110,7 +1114,10 @@ function describeFact(
                       : ready
                         ? "readied relic "
                         : "gained relic "}
-              <b>{resolveCardName("CARD_PLAY_RELIC", fact.value ?? "")}</b>
+              <b>
+                {getRelicCopyData(fact.value ?? "", fact.copy_number)?.name ??
+                  resolveCardName("CARD_PLAY_RELIC", fact.value ?? "")}
+              </b>
               {placed ? " next to the board" : null}
             </>
           ),
@@ -1644,6 +1651,37 @@ function describeFact(
               {fact.type === "breach_placed" ? "placed in" : "removed from"} {system}
             </>
           ),
+      };
+    }
+    case "destruction_prevented": {
+      // X-89 Bacterial Weapon PAX (T-0226): the card kept half of the owner's ground forces.
+      // Metali Void Shielding PAX (T-0242): the card kept a ship in the space area (no planet).
+      const count = delta || 1;
+      const planet = fact.value ?? "";
+      if (!planet) {
+        const system = fact.position ?? "";
+        return {
+          key,
+          tone: "good",
+          text: (
+            <>
+              {prefix}
+              {count} {count === 1 ? "ship" : "ships"} not destroyed in{" "}
+              <Named kind="system" id={system} name={ctx.systemName(system)} />
+            </>
+          ),
+        };
+      }
+      return {
+        key,
+        tone: "good",
+        text: (
+          <>
+            {prefix}
+            {count} {count === 1 ? "ground force" : "ground forces"} not destroyed on{" "}
+            <Named kind="planet" id={planet} name={resolvePlanetName(planet)} />
+          </>
+        ),
       };
     }
     case "sundered": {

@@ -94,6 +94,9 @@ class GameEvent(StrEnum):
     HITS_ASSIGNED = "combat.hits_assigned"
     UNIT_SUSTAIN_DAMAGE = "unit.sustain_damage"
     UNIT_DESTROYED = "unit.destroyed"
+    # Ground forces on a planet WOULD be destroyed (X-89 Bacterial Weapon PAX, clause 2): the
+    # one point every destruction site asks before the units leave (``core/destruction``).
+    UNITS_WOULD_BE_DESTROYED = "unit.would_be_destroyed"
     UNIT_REMOVED = "unit.removed"  # usunięta bez zniszczenia (nadwyżka, zwrot do rezerwy)
     COMBAT_WON = "combat.won"
     RETREAT_DECLARED = "combat.retreat"
@@ -268,6 +271,12 @@ EVENT_INFO: dict[GameEvent, EventInfo] = {
     GameEvent.UNIT_REMOVED: EventInfo(
         "Jednostka usunięta bez zniszczenia (nadwyżka, zwrot do rezerwy).",
         ("player", "base_type", "zone", "position"), "unit_ops.remove_units",
+    ),
+    GameEvent.UNITS_WOULD_BE_DESTROYED: EventInfo(
+        "Jednostki MOGĄ zostać zniszczone: siły naziemne na planecie (X-89 PAX: połowa, w górę, "
+        "ocaleje) albo statki niemyśliwskie w przestrzeni (Metali Void Shielding: jeden statek).",
+        ("player", "position", "planet", "destroyed"),
+        "destruction.ask",
     ),
     GameEvent.COMBAT_WON: EventInfo(
         "Gracz wygrał walkę.", ("player", "kind"), "battle._after_losses"

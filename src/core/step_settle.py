@@ -17,6 +17,7 @@ from src.core import (
     combat_auto_assign,
     control,
     cooperative,
+    destruction,
     elimination,
     game_clock,
     game_end,
@@ -88,6 +89,14 @@ def settle_step(
         after = limits.enforce_limits(after, registry)
         # Elimination is immediate in every phase (R_elimination 1, RULES.md 66.2).
         after = elimination.settle(after, registry)
+        # A paused destruction whose offer went away without an answer (its owner eliminated,
+        # a phase skip) is applied here: no "after an answer" path would ever come
+        # (``core/destruction.settle``, T-0226 parts b/c/d).
+        released = destruction.settle(after, registry)
+        if released is not after:
+            after = limits.enforce_limits(released, registry)
+            leaders.refresh_unlocks(after, registry)
+            reaction_pause.sync(after, registry, now)
         oceans.sync(after)  # Oceanbound: coexisting planets vs ocean cards (RULES.md 62.26)
         leaders.refresh_unlocks(after, registry)
         reaction_pause.sync(after, registry, now)

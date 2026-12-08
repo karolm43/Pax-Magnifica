@@ -739,11 +739,14 @@ def _planets_of(
         result.append({"planet": card, "influence": value, "exhausted": card in exhausted})
     for pseudo, value in relic_planets.values(state, registry, player_id).items():
         if value > 0:  # relikt działający jak planeta (The Triad) daje głosy
+            relic = relic_planets.relic_of(pseudo)
             result.append(
                 {
                     "planet": pseudo,
                     "influence": 1 if planet_count else value + per_planet,
-                    "exhausted": relic_planets.relic_of(pseudo) in player.exhausted_relics,
+                    "exhausted": relic in player.exhausted_relics,
+                    # False = the Syncretone: votes only, no resource figure to show.
+                    "spendable": relic_planets.spendable(registry, relic),
                 }
             )
     return sorted(result, key=lambda r: (-int(r["influence"]), str(r["planet"])))
@@ -1018,7 +1021,7 @@ def cast_vote(
     for giver, count in per_giver.items():
         if count > cap:
             raise ValueError(
-                "Absol's Political Secret: exhaust at most "
+                "Political Secret: exhaust at most "
                 f"{cap} planets of each other player ({giver})."
             )
     votes = votes_cast(
@@ -1517,12 +1520,21 @@ def continue_agenda(state: GameState, registry: StaticDataRegistry, player_id: s
     if agenda.pending_riders:
         raise ValueError("Resolve the remaining successful riders first.")
     # Wormhole Research: ships are destroyed only after research / Anti-Intellectual Revolution /
-    # capacity choices are done (C_agendas). A capacity window may keep the speaker here.
-    work = wormhole_research.settle(state, registry)
-    if work.pending_window is not None:
+    # capacity choices are done (C_agendas). A capacity window or a paused ship destruction
+    # (Metali Void Shielding, T-0242) keeps the speaker here.
+    work = wormhole_research.settle(state, registry, player_id=player_id)
+    if work.pending_window is not None or work.pending_destruction is not None:
         return work
-    work = work.clone() if work is state else work
+    return continue_after_wormhole(work, registry, player_id)
+
+
+def continue_after_wormhole(
+    work: GameState, registry: StaticDataRegistry, player_id: str
+) -> GameState:
+    """The rest of ``continue_agenda`` once Wormhole Research's destruction is done (T-0242)."""
+    work = work.clone()
     assert work.agenda is not None
+    agenda = work.agenda
     revote = agenda.revote_law
     work.agenda.revote_law = None
     new_law = _take_new_revote(work, revote)

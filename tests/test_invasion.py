@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 import pytest
 
-from src.core import battle, invasion, planet_stats, tactical
+from src.core import battle, invasion, offers, planet_stats, tactical
 from src.core.game_state import (
     GameState,
     InvasionPhase,
@@ -18,6 +18,8 @@ from src.core.game_state import (
 from src.core.hex_grid import HexGrid
 from src.core.invasion import BombardAssignment
 from src.core.registry import StaticDataRegistry
+from tests.pax_kit import bound_registry
+from tests.test_pax_ruling_coverage import pax_ruling
 
 # Kafelek 09 ma dwie planety: maaluuk i druaa.
 _TILE = "09"
@@ -223,6 +225,82 @@ def test_bombard_neutralnych_przypisuje_mowca(registry: StaticDataRegistry) -> N
     assert after.invasion.log[-1]["losses"] == {"infantry": required}
 
 
+def _pax_x89_bombardment(
+    pax_registry: StaticDataRegistry,
+) -> tuple[GameState, HexGrid]:
+    """A p2-owned X-89, two dreadnoughts and 3 defender infantry, with at least 2 waiting hits."""
+    grid = _grid()
+    base = _state(
+        {"p1": {"dreadnought": 2}},
+        {_PL1: {"p2": {"infantry": 3}}},
+        {_PL1: "p2"},
+    )
+    base.players["p2"].technologies = ["x89c4"]
+    started = invasion.begin_invasion(base, grid, pax_registry)
+    rolled = _seek(
+        started,
+        lambda s: invasion.bombard(
+            s, grid, pax_registry, [BombardAssignment("dreadnought", _PL1, 2)]
+        ),
+        lambda s: (
+            s.invasion is not None
+            and s.invasion.bombard_pending.get(_PL1, 0) >= 2
+            and any("X-89" in offer.label for offer in s.pending_offers)
+        ),
+    )
+    assert rolled.invasion is not None
+    return rolled, grid
+
+
+@pax_ruling("C_technology/x-89-bacterial-weapon/3")
+def test_pax_x89_half_the_bombarded_ground_forces_survive(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """X-89 PAX clause 2 (T-0226a): BOMBARDMENT offers it too; accepting keeps ceil(hits / 2)."""
+    with bound_registry(pax_registry):
+        rolled, grid = _pax_x89_bombardment(pax_registry)
+        offer = next(o for o in rolled.pending_offers if "X-89" in o.label)
+        assert offer.player_id == "p2"  # the owner of the bombarded ground forces
+        required = invasion.required_bombard_hits(rolled, grid, pax_registry, _PL1)
+        assert required >= 2
+        with pytest.raises(ValueError, match="answer it"):
+            invasion.assign_bombard_hits(
+                rolled, grid, pax_registry, _PL1, "p2",
+                sustain={}, destroy={"infantry": required}, destroy_damaged={},
+            )
+        kept = -(-required // 2)
+        accepted = offers.accept(rolled, grid, pax_registry, "p2", offer.id)
+        assert accepted.invasion is not None
+        assert accepted.invasion.bombard_pending[_PL1] == required - kept
+        done = invasion.assign_bombard_hits(
+            accepted, grid, pax_registry, _PL1, "p2",
+            sustain={}, destroy={"infantry": required - kept}, destroy_damaged={},
+        )
+    left = done.systems["000"].planet_units[_PL1]["p2"]["infantry"]
+    assert left == 3 - (required - kept)
+    assert "x89c4" in done.players["p2"].exhausted_technologies
+
+
+def test_pax_x89_declined_bombardment_destroys_every_hit(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Declining the offer leaves the whole bombardment assignment: every hit is assigned."""
+    with bound_registry(pax_registry):
+        rolled, grid = _pax_x89_bombardment(pax_registry)
+        offer = next(o for o in rolled.pending_offers if "X-89" in o.label)
+        required = invasion.required_bombard_hits(rolled, grid, pax_registry, _PL1)
+        declined = offers.decline(rolled, grid, pax_registry, "p2", offer.id)
+        assert declined.invasion is not None
+        assert declined.invasion.bombard_pending[_PL1] == required
+        done = invasion.assign_bombard_hits(
+            declined, grid, pax_registry, _PL1, "p2",
+            sustain={}, destroy={"infantry": required}, destroy_damaged={},
+        )
+    left = done.systems["000"].planet_units[_PL1]["p2"]["infantry"]
+    assert left == 3 - required
+    assert "x89c4" not in done.players["p2"].exhausted_technologies
+
+
 # -------------------------------------------------------------------------------- commit
 
 
@@ -286,6 +364,130 @@ def test_space_cannon_defense_fires_at_landed_forces(registry: StaticDataRegistr
     assert nxt.invasion is not None
     # Obrońca nie ma sił naziemnych → brak walki → od razu Establish Control.
     assert nxt.invasion.phase is InvasionPhase.ESTABLISH
+
+
+def test_pax_x89_keeping_the_only_bombardment_hit_resolves_the_step(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A saved hit that leaves no hit to assign must not hold the Bombardment step (T-0226a).
+
+    The pending key is dropped like ``invasion.cancel_bombardment_hits`` does at 0, so
+    ``invasion.advance`` reaches Commit instead of demanding an assignment nobody owes.
+    """
+    grid = _grid()
+    base = _state(
+        {"p1": {"dreadnought": 1}},
+        {_PL1: {"p2": {"infantry": 3}}},
+        {_PL1: "p2"},
+    )
+    base.players["p2"].technologies = ["x89c4"]
+    started = invasion.begin_invasion(base, grid, pax_registry)
+    with bound_registry(pax_registry):
+        rolled = _seek(
+            started,
+            lambda s: invasion.bombard(
+                s, grid, pax_registry, [BombardAssignment("dreadnought", _PL1, 1)]
+            ),
+            lambda s: (
+                s.invasion is not None
+                and s.invasion.bombard_pending.get(_PL1, 0) == 1
+                and any("X-89" in offer.label for offer in s.pending_offers)
+            ),
+        )
+        offer = next(o for o in rolled.pending_offers if "X-89" in o.label)
+        accepted = offers.accept(rolled, grid, pax_registry, "p2", offer.id)
+        assert accepted.invasion is not None
+        assert _PL1 not in accepted.invasion.bombard_pending
+        advanced = invasion.advance(accepted, grid, pax_registry)
+    assert advanced.invasion is not None
+    assert advanced.invasion.phase is InvasionPhase.COMMIT
+    assert advanced.systems["000"].planet_units[_PL1]["p2"]["infantry"] == 3
+
+
+@pax_ruling("C_technology/x-89-bacterial-weapon/3")
+def test_pax_x89_half_the_space_cannon_defense_losses_survive(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """X-89 PAX clause 2 (T-0226a): SPACE CANNON DEFENSE offers it; half the landing forces live."""
+    grid = _grid()
+    base = _state(
+        {"p1": {"infantry": 4}},
+        {_PL1: {"p2": {"pds": 2}}},
+        {_PL1: "p2"},
+    )
+    base.players["p1"].technologies = ["x89c4"]
+    with bound_registry(pax_registry):
+        state = invasion.begin_invasion(base, grid, pax_registry)
+        state = invasion.commit_ground_forces(state, pax_registry, {_PL1: {"infantry": 4}})
+        state = invasion.advance(state, grid, pax_registry)
+        fired = _seek(
+            state,
+            lambda s: invasion.defense_fire(s, grid, pax_registry, _PL1),
+            lambda s: (
+                s.invasion is not None
+                and s.invasion.defense_pending.get(_PL1, 0) >= 2
+                and any("X-89" in offer.label for offer in s.pending_offers)
+            ),
+        )
+        assert fired.invasion is not None
+        offer = next(o for o in fired.pending_offers if "X-89" in o.label)
+        assert offer.player_id == "p1"  # the owner of the landing ground forces
+        required = invasion.required_defense_hits(fired, grid, pax_registry, _PL1)
+        with pytest.raises(ValueError, match="answer it"):
+            invasion.assign_defense_hits(
+                fired, grid, pax_registry, _PL1,
+                sustain={}, destroy={"infantry": required}, destroy_damaged={},
+            )
+        kept = -(-required // 2)
+        accepted = offers.accept(fired, grid, pax_registry, "p1", offer.id)
+        assert accepted.invasion is not None
+        assert accepted.invasion.defense_pending[_PL1] == required - kept
+        done = invasion.assign_defense_hits(
+            accepted, grid, pax_registry, _PL1,
+            sustain={}, destroy={"infantry": required - kept}, destroy_damaged={},
+        )
+    assert done.systems["000"].planet_units[_PL1]["p1"]["infantry"] == 4 - (required - kept)
+    assert "x89c4" in done.players["p1"].exhausted_technologies
+
+
+def test_pax_x89_keeping_the_only_space_cannon_hit_resolves_the_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The planet is marked resolved when nothing is left to assign (T-0226a).
+
+    Without the ``defense_resolved`` entry the step would offer the same planet again and
+    ``invasion.advance`` would refuse to leave Space Cannon Defense.
+    """
+    grid = _grid()
+    base = _state(
+        {"p1": {"infantry": 1}},
+        {_PL1: {"p2": {"pds": 2}}},
+        {_PL1: "p2"},
+    )
+    base.players["p1"].technologies = ["x89c4"]
+    with bound_registry(pax_registry):
+        state = invasion.begin_invasion(base, grid, pax_registry)
+        state = invasion.commit_ground_forces(state, pax_registry, {_PL1: {"infantry": 1}})
+        state = invasion.advance(state, grid, pax_registry)
+        fired = _seek(
+            state,
+            lambda s: invasion.defense_fire(s, grid, pax_registry, _PL1),
+            lambda s: (
+                s.invasion is not None
+                and s.invasion.defense_pending.get(_PL1, 0) == 1
+                and any("X-89" in offer.label for offer in s.pending_offers)
+            ),
+        )
+        offer = next(o for o in fired.pending_offers if "X-89" in o.label)
+        accepted = offers.accept(fired, grid, pax_registry, "p1", offer.id)
+        assert accepted.invasion is not None
+        assert _PL1 not in accepted.invasion.defense_pending
+        assert _PL1 in accepted.invasion.defense_resolved
+        advanced = invasion.advance(accepted, grid, pax_registry)
+    assert advanced.invasion is not None
+    assert advanced.invasion.phase is not InvasionPhase.SPACE_CANNON_DEFENSE
+    assert advanced.systems["000"].planet_units[_PL1]["p1"]["infantry"] == 1
+    assert "x89c4" in advanced.players["p1"].exhausted_technologies
 
 
 def test_space_cannon_defense_can_be_declined(registry: StaticDataRegistry) -> None:

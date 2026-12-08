@@ -188,6 +188,39 @@ def test_pusta_rezerwa_bez_wymiany_struktura_ginie(registry: StaticDataRegistry)
     assert not units.get("p1", {}).get("pds") and not units.get("p2", {}).get("pds")
 
 
+def test_assimilate_excess_asks_x89_for_a_hel_titan(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0240: when the empty reinforcement bay destroys the victim's PDS, a Hel-Titan asks X-89.
+
+    p2 owns Hel-Titan II, so its PDS is a ground force (``ship_roles.ground_types``): the excess
+    destruction pauses, the owner keeps ceil(1 / 2) = 1, and the L1Z1X's note still counts 0
+    replaced structures.
+    """
+    from src.core import offers, rules_hooks
+    from src.core.state_grid import grid_from_state
+    from tests.pax_kit import bound_registry
+
+    state = _state()
+    _full_pds(state, token=True)
+    state.systems["102"].planet_units = {THIBAH: {"p2": {"pds": 1}}}
+    state.players["p2"].technologies = ["ht2", "x89c4"]
+    grid = grid_from_state(state, pax_registry)
+    with bound_registry(pax_registry):
+        rules_hooks.bind_registry(pax_registry)
+        _capture(state, pax_registry)
+        offer = next(o for o in state.pending_offers if "X-89" in o.label)
+        (form,) = offers.offer_view(state, pax_registry, offer)["inputs"]
+        assert (form["min"], form["max"]) == (1, 1)
+        done = offers.accept(
+            state, grid, pax_registry, "p2", offer.id,
+            {"survivors": [form["options"][0]["value"]]},
+        )
+    assert done.systems["102"].planet_units[THIBAH]["p2"]["pds"] == 1
+    notes = [n for n in done.ability_notes if n["component"] == "abilities:assimilate"]
+    assert notes and notes[0]["detail"] == "replaced 0 structure(s)"
+
+
 @ruling("F_lizix/assimilate/4")
 def test_assimilate_wymienia_struktury_wspolistniejace(registry: StaticDataRegistry) -> None:
     """Planeta p2 ze współistniejącymi strukturami p3 - Assimilate wymienia struktury obu."""

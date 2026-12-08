@@ -141,17 +141,32 @@ def registered(registry: Any = None) -> list[str]:
     return _active_keys(_bound(registry))
 
 
-def values(state: Any, registry: Any, player_id: str) -> dict[str, int]:
+def values(
+    state: Any,
+    registry: Any,
+    player_id: str,
+    *,
+    ready_only: bool = False,
+    spendable_only: bool = False,
+) -> dict[str, int]:
     """Pseudo-planety, które gracz MA (relikt przed nim): ``{relic:<id>: wartość}``.
 
-    Także wyczerpane - wołający sam sprawdza gotowość (``exhausted_relics``).
+    ``ready_only`` = JEDNA reguła gotowości: pomiń relikty w ``exhausted_relics``.
+    ``spendable_only`` = pomiń relikty tylko do głosowania (Syncretone, ``spendable`` False).
+    Bez flag zwraca wszystkie posiadane (także wyczerpane i głosujące-only) - dla list
+    wyświetlających stan i dla głosowania.
     """
     player = state.players.get(player_id)
     if player is None:
         return {}
+    spent = set(player.exhausted_relics) if ready_only else set()
     found: dict[str, int] = {}
     for relic in registered(registry):
         if relic not in player.relics:
+            continue
+        if relic in spent:
+            continue
+        if spendable_only and not spendable(registry, relic):
             continue
         fn = value_for(registry, relic)
         if fn is not None:

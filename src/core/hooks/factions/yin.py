@@ -23,6 +23,7 @@ from src.core import (
     card_amounts,
     cooperative,
     custodians,
+    destruction,
     economy,
     exhaust,
     faction_components,
@@ -445,9 +446,25 @@ def devotion(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     if (target, hurt) not in _enemy_targets(state, combat, player_id):
         raise ValueError("Choose 1 of your opponent's ships in the active system.")
     victim = _opponent(combat, player_id)
-    unit_ops.remove_units(
-        state, state.systems[combat.position], _SPACE, player_id, ship, 1, UnitCause.DESTROYED
-    )
+    # The sacrificed ship is a ship too: Metali Void Shielding may keep it (T-0242).
+    if destruction.destroy(
+        state, combat.position, _SPACE, player_id, {ship: 1}, ships=True,
+        resume={
+            "tag": _DEVOTION_TAG, "player": player_id, "position": combat.position,
+            "victim": victim, "ship": ship, "target": target, "hurt": hurt,
+        },
+    ):
+        return
+    _devotion_tail(state, player_id, combat.position, victim, ship, target, hurt)
+
+
+_DEVOTION_TAG = "yin:devotion"
+
+
+def _devotion_tail(
+    state: GameState, player_id: str, position: str, victim: str, ship: str, target: str,
+    hurt: bool,
+) -> None:
     battle.add_round_end_hits(
         state, victim, 1, only=[target], damaged=hurt, chooser=player_id, label="Devotion"
     )
@@ -456,9 +473,21 @@ def devotion(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     # cancelled by SUSTAIN DAMAGE, so claiming a destroyed ship would be false.
     ability_notes.note(
         state, player_id, f"abilities:{DEVOTION}", f"1 hit on {target}",
-        position=combat.position, units={ship: 1}, victim=victim,
+        position=position, units={ship: 1}, victim=victim,
     )
     faction_components.ability_used(state, player_id, DEVOTION, victim)
+
+
+@destruction.register_continuation(_DEVOTION_TAG)
+def _devotion_continuation(
+    state: GameState, _grid: Any, _registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    _devotion_tail(
+        state, str(resume.get("player") or ""), str(resume.get("position") or ""),
+        str(resume.get("victim") or ""), str(resume.get("ship") or ""),
+        str(resume.get("target") or ""), bool(resume.get("hurt")),
+    )
+    return state
 
 
 # ----------------------------------------------------------------------- Impulse Core (tech)
@@ -495,11 +524,38 @@ def impulse_core(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
     if ship not in _sacrifice_types(state, player_id, combat):
         raise ValueError("Choose 1 of your cruisers or destroyers in the active system.")
     victim = _opponent(combat, player_id)
-    unit_ops.remove_units(
-        state, state.systems[combat.position], _SPACE, player_id, ship, 1, UnitCause.DESTROYED
-    )
+    # The sacrificed ship is a ship too: Metali Void Shielding may keep it (T-0242).
+    if destruction.destroy(
+        state, combat.position, _SPACE, player_id, {ship: 1}, ships=True,
+        resume={
+            "tag": _IMPULSE_TAG, "player": player_id, "position": combat.position,
+            "victim": victim,
+        },
+    ):
+        return
+    _impulse_tail(state, player_id, combat.position, victim)
+
+
+_IMPULSE_TAG = "yin:impulse_core"
+
+
+def _impulse_tail(state: GameState, player_id: str, position: str, victim: str) -> None:
+    combat = _my_combat(state, player_id, _SPACE)
+    if combat is None:
+        return
     non_fighters = [bt for bt in _enemy_ships(state, combat, player_id) if bt != "fighter"]
     battle.add_start_hits(state, victim, 1, only=non_fighters or None, label="Impulse Core")
+
+
+@destruction.register_continuation(_IMPULSE_TAG)
+def _impulse_continuation(
+    state: GameState, _grid: Any, _registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    _impulse_tail(
+        state, str(resume.get("player") or ""), str(resume.get("position") or ""),
+        str(resume.get("victim") or ""),
+    )
+    return state
 
 
 # ---------------------------------------------------------------- Impulse Core PAX (T-0114)
@@ -650,21 +706,58 @@ def impulse_core_pax(
     if infantry and left is not None and left < infantry:
         raise ValueError("Not enough infantry in your reinforcements.")
     exhaust.exhaust_technology(state, player_id, IMPULSE)
-    for base_type, count in sorted(counts.items()):
-        if count > 0:
-            unit_ops.remove_units(
-                state, state.systems[position], _SPACE, player_id, base_type, count,
-                UnitCause.DESTROYED,
-            )
     home_position = ""
     if infantry and planet:
         home_position = system_of_planet(state, planet).position
-    active_effects.add_effect(
-        state, _IC_HITS, Duration.TURN, owner=player_id,
-        data={"position": target, "victim": victim, "actor": player_id, "hits": destroyed,
-              "infantry": infantry, "planet": planet, "home": home_position},
+    step = {
+        "tag": _IC_PAX_TAG, "player": player_id, "position": position, "target": target,
+        "victim": victim, "counts": counts, "destroyed": destroyed, "infantry": infantry,
+        "planet": planet, "home": home_position,
+    }
+    # The sacrificed ships are ships: Metali Void Shielding may keep one (T-0242).
+    if destruction.destroy(
+        state, position, _SPACE, player_id, counts, ships=True, resume=step,
+    ):
+        return
+    step[destruction.REMOVED_KEY] = {
+        bt: {"count": n} for bt, n in counts.items()  # immediate: every chosen ship left
+    }
+    _ic_pax_tail(state, step)
+
+
+_IC_PAX_TAG = "yin:impulse_pax"
+
+
+def _ic_pax_tail(state: GameState, resume: Mapping[str, Any]) -> None:
+    real = sum(
+        int(entry.get("count") or 0) if isinstance(entry, Mapping) else int(entry)
+        for entry in (resume.get(destruction.REMOVED_KEY) or {}).values()
     )
-    faction_components.ability_used(state, player_id, _IC_HITS_ABILITY, victim)
+    infantry = min(int(resume.get("infantry") or 0), real)
+    active_effects.add_effect(
+        state, _IC_HITS, Duration.TURN, owner=str(resume.get("player") or ""),
+        data={
+            "position": str(resume.get("target") or ""),
+            "victim": str(resume.get("victim") or ""),
+            "actor": str(resume.get("player") or ""),
+            "hits": real,
+            "infantry": infantry,
+            "planet": str(resume.get("planet") or ""),
+            "home": str(resume.get("home") or ""),
+        },
+    )
+    faction_components.ability_used(
+        state, str(resume.get("player") or ""), _IC_HITS_ABILITY,
+        str(resume.get("victim") or ""),
+    )
+
+
+@destruction.register_continuation(_IC_PAX_TAG)
+def _ic_pax_continuation(
+    state: GameState, _grid: Any, _registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    _ic_pax_tail(state, resume)
+    return state
 
 
 def _ic_hits_effect(state: GameState, victim: str) -> Any:
@@ -1352,6 +1445,9 @@ def _own_flagship_lost(state: GameState, player_id: str, ctx: Mapping[str, Any])
     return ctx.get("player") == player_id and ctx.get("zone") == _SPACE
 
 
+_VAN_HAUGE_TAG = "yin:van_hauge"
+
+
 @on_event(
     GameEvent.UNIT_DESTROYED, Moment.AFTER, HookSource(SOURCE_UNIT, FLAGSHIP),
     where={"base_type": "flagship"}, condition=_own_flagship_lost,
@@ -1366,29 +1462,81 @@ def van_hauge(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     system = state.systems.get(str(ctx.get("position")))
     if system is None:
         return
-    # The Yin's effect destroys the ships (C_objectives turn-their-fleets-to-dust-omega 2.1): the
-    # Yin is credited for other players' ships, never for its own.
-    previous, state.destroyed_by = state.destroyed_by, player_id
-    lost: dict[str, int] = {}
-    owners: set[str] = set()
-    try:
-        for owner in list(system.space_units):
-            for base_type, count in list(system.space_units.get(owner, {}).items()):
-                if count > 0 and is_space_unit(base_type):
-                    unit_ops.remove_units(
-                        state, system, _SPACE, owner, base_type, count, UnitCause.DESTROYED
-                    )
-                    lost[base_type] = lost.get(base_type, 0) + count
-                    owners.add(owner)
-    finally:
-        state.destroyed_by = previous
+    _van_hauge_run(state, {
+        "tag": _VAN_HAUGE_TAG,
+        "player": player_id,
+        "position": system.position,
+        "owners": sorted(system.space_units),
+        "lost": {},
+        "lost_owners": [],
+        "index": 0,
+    })
+
+
+def _van_hauge_run(state: GameState, resume: Mapping[str, Any]) -> bool:
+    """Destroys each owner's ships through the point, one owner at a time (T-0242)."""
+    position = str(resume.get("position") or "")
+    player_id = str(resume.get("player") or "")
+    system = state.systems.get(position)
+    if system is None:
+        return False
+    owners = [str(owner) for owner in resume.get("owners") or ()]
+    lost = {str(bt): int(n) for bt, n in (resume.get("lost") or {}).items()}
+    lost_owners = [str(owner) for owner in resume.get("lost_owners") or ()]
+    index = int(resume.get("index") or 0)
+    removed = resume.get(destruction.REMOVED_KEY) or {}
+    # The paused owner's removal ran before this continuation.
+    if resume.get(destruction.RESUMED_KEY):
+        paused_owner = owners[index] if index < len(owners) else ""
+        for base_type, raw in removed.items():
+            count = 0
+            if isinstance(raw, Mapping):
+                count = sum(int(raw.get(key) or 0)
+                            for key in ("plain", "damaged", "galvanized", "both"))
+            elif isinstance(raw, int):
+                count = raw
+            if count:
+                lost[str(base_type)] = lost.get(str(base_type), 0) + count
+                if paused_owner and paused_owner not in lost_owners:
+                    lost_owners.append(paused_owner)
+        index += 1
+    for spot in range(index, len(owners)):
+        owner = owners[spot]
+        ships = {
+            base_type: count
+            for base_type, count in system.space_units.get(owner, {}).items()
+            if count > 0 and is_space_unit(base_type)
+        }
+        if not ships:
+            continue
+        if destruction.destroy(
+            state, position, _SPACE, owner, ships, ships=True, destroyed_by=player_id,
+            resume={
+                **dict(resume), "index": spot, "lost": lost,
+                "lost_owners": lost_owners, destruction.REMOVED_KEY: {},
+            },
+        ):
+            return True
+        for base_type, count in ships.items():
+            lost[base_type] = lost.get(base_type, 0) + count
+        if owner not in lost_owners:
+            lost_owners.append(owner)
     # Public facts for the battle animation (RULES.md 64.5): the system and every ship that went
     # with the flagship (several owners: no single victim colour).
-    only = next(iter(owners)) if len(owners) == 1 else None
+    only = lost_owners[0] if len(lost_owners) == 1 else None
     ability_notes.note(
-        state, player_id, f"units:{FLAGSHIP}", "destroys all ships", position=system.position,
+        state, player_id, f"units:{FLAGSHIP}", "destroys all ships", position=position,
         victim=only if only in state.players else None, lost=lost,
     )
+    return False
+
+
+@destruction.register_continuation(_VAN_HAUGE_TAG)
+def _van_hauge_continuation(
+    state: GameState, _grid: Any, _registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    _van_hauge_run(state, resume)
+    return state
 
 
 # ------------------------------------------------------------------ Yin Ascendant (przełom)

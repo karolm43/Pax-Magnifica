@@ -115,9 +115,11 @@ export function PlanetValues({
             style={getStackedIconStyle(model.skipIconSources)}
           />
         )}
-        <span className={cx(styles.value, styles.resourceValue)}>
-          {model.resources}
-        </span>
+        {!model.influenceOnly && (
+          <span className={cx(styles.value, styles.resourceValue)}>
+            {model.resources}
+          </span>
+        )}
         <span className={cx(styles.value, styles.influenceValue)}>
           {model.influence}
         </span>
@@ -127,13 +129,17 @@ export function PlanetValues({
 
   if (layout === "facts") {
     const facts = [
-      {
-        key: "res",
-        icon: <Image src="/pa_resources.png" alt="" w={18} h={18} />,
-        value: model.baseResources,
-        bonus: <Bonus value={model.resourcesBonus} />,
-        label: model.baseResources === 1 ? "resource" : "resources",
-      },
+      ...(!model.influenceOnly
+        ? [
+            {
+              key: "res",
+              icon: <Image src="/pa_resources.png" alt="" w={18} h={18} />,
+              value: model.baseResources,
+              bonus: <Bonus value={model.resourcesBonus} />,
+              label: model.baseResources === 1 ? "resource" : "resources",
+            },
+          ]
+        : []),
       {
         key: "inf",
         icon: <InfluenceIcon size={18} />,
@@ -156,7 +162,7 @@ export function PlanetValues({
 
   return (
     <span className={styles.inlineValues}>
-      {model.resources} res · {model.influence} inf
+      {model.influenceOnly ? `${model.influence} inf` : `${model.resources} res · ${model.influence} inf`}
     </span>
   );
 }

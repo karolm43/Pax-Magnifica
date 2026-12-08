@@ -1063,6 +1063,6 @@ def absol_political_secret(
         state,
         player_id,
         f"promissory_notes:{_TEMPLATE}",
-        "plays Absol's Political Secret",
+        "plays Political Secret",
         victim=str(owner),
     )

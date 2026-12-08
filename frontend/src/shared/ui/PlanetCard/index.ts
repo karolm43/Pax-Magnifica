@@ -27,9 +27,13 @@ export {
 export {
   buildPlanetCardModel,
   getPlanetCssVariables,
+  isRelicPlanetId,
   isSpaceStation,
+  relicPlanetId,
+  relicPlanetName,
   usePlanetCardModel,
   type PlanetCardModel,
+  type PseudoPlanetValues,
 } from "./planetCardModel";
 
 /**

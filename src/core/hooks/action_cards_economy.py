@@ -14,6 +14,7 @@ from typing import Any
 
 from src.core import (
     active_effects,
+    destruction,
     dice,
     economy,
     exhaust,
@@ -267,7 +268,8 @@ def unstable_planet(
         raise ValueError(f"There are only {have} infantry on that planet ('count').")
     exhaust.exhaust_planets(state, owner, [planet])
     if count and not unit_immunity.immune_to_action_card(state, owner, "infantry", player_id):
-        unit_ops.remove_units(state, system, planet, owner, "infantry", count, UnitCause.DESTROYED)
+        # One planned removal for the whole choice: a PAX X-89 owner may keep half (T-0238).
+        destruction.destroy(state, system.position, planet, owner, {"infantry": count})
 
 
 @register_effect("action_cards:tactical")

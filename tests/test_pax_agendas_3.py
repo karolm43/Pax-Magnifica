@@ -45,6 +45,7 @@ from tests.test_pax_agendas_0 import (
     _resolve,
     _three_planets,
 )
+from tests.test_pax_ruling_coverage import pax_ruling
 
 # --- Scenario helpers -------------------------------------------------------------------------
 
@@ -100,7 +101,9 @@ def _law_in_play(state: GameState, law: str, outcome: str = "for") -> GameState:
 # =========================================================================================
 
 
+@pax_ruling("C_agendas/agendas/9")
 def test_law_tokens_place_discard_and_leave_with_the_law(pax_registry: StaticDataRegistry) -> None:
+    """Control tokens on a law are not component limited: no pool, no shortage (user 2026-12-08)."""
     state = GameState(
         players={p: PlayerState(player_id=p, color=p) for p in ("p1", "p2")},
         seating_order=["p1", "p2"],

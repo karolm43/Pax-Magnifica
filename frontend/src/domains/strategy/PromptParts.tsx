@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Button, WindowControls } from "@/ds";
 import { getPlanetData } from "@/entities/lookup/planets";
+import { relicPlanetName } from "@/shared/ui/PlanetCard";
 import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { PaymentTiles } from "@/domains/offers/PaymentTiles";
 import { CommandPools } from "@/shared/ui/CommandPools/CommandPools";
@@ -106,7 +107,7 @@ export function PaymentPicker({
   const planets = ids.map((id) => ({
     id,
     value: id,
-    label: getPlanetData(id)?.name ?? id,
+    label: getPlanetData(id)?.name ?? relicPlanetName(id) ?? id,
     meta: { planet: id, value: values[id], valueKind: unit },
   }));
   const tgMax = tradeGoodsAvailable + (value.commodities ? commoditiesAvailable : 0);

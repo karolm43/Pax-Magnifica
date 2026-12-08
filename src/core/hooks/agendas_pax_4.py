@@ -31,6 +31,7 @@ from src.core import (
     card_amounts,
     card_draw,
     command_tokens,
+    destruction,
     economy,
     exhaust,
     exploration,
@@ -42,10 +43,12 @@ from src.core import (
     promissory_notes,
     rules_hooks,
     technology,
+    unit_ops,
     variants,
 )
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import ActiveEffect, GameState, ProductionGrant
+from src.core.hex_grid import HexGrid
 from src.core.hooks import agendas_directives as official
 from src.core.hooks.action_card_inputs import (
     Input,
@@ -60,7 +63,9 @@ from src.core.hooks.agendas_common import (
     agenda_source,
     chosen_units,
     covers,
-    destroy_units,
+    destroy_ground,
+    destroyed_group,
+    int_map,
     lose_points,
     on_outcome,
     unit_instances,
@@ -70,7 +75,10 @@ from src.core.hooks.card_helpers import controlled, place_from_reinforcements, s
 from src.core.offer_inputs import choice, multi, when_in, when_not_in
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import HookKind, on_event, register
+from src.core.ship_roles import ground_types
 from src.core.strategy_cards.common import structure_problem
+from src.core.unit_catalog import is_space_unit
+from src.core.unit_ops import UnitCause
 
 PAX = variants.ABSOL
 
@@ -382,9 +390,147 @@ def _destroy_to_worth_six(state: GameState, pid: str, ctx: Mapping[str, Any]) ->
     if total < threshold:
         picks = list(units)  # cannot reach the value: everything goes
         total = _units_cost(state, pid, units)
-    destroy_units(state, pid, picks)
-    _note(state, pid, _REVOLUTION, f"destroys units worth at least {threshold} resources")
+    _worth_six_run(state, {"player": pid, "picks": [[*pick] for pick in picks]})
     return total
+
+
+_WORTH_SIX_TAG = "agenda_pax_worth_six"
+_WORTH_SIX_EFFECT = "agenda:absol:revolution"
+
+
+def _worth_six_run(state: GameState, resume: Mapping[str, Any]) -> bool:
+    """Destroys the picked units; ground forces on a planet ask X-89 first (T-0239).
+
+    A pause stores the remaining planet groups in ``resume``; the continuation re-enters here
+    and notes the loss once, after every group is done. X-89 REPLACES the destruction, so the
+    card does not pick again to reach its value (user 2026-12-08) - the note states the units and
+    the value that really left the board.
+    """
+    plan = dict(resume)
+    player = str(plan.get("player") or "")
+    groups = plan.get("groups")
+    direct: list[dict[str, Any]]
+    if groups is None:
+        ground = ground_types(state, player)
+        grouped: dict[tuple[str, str], dict[str, int]] = {}
+        removed: dict[tuple[str, str, str], int] = {}
+        for position, zone, base_type in (
+            (str(p), str(z), str(b)) for p, z, b in plan.get("picks") or []
+        ):
+            if (zone != "space" and base_type in ground) or (
+                zone == "space" and is_space_unit(base_type)
+            ):
+                counts = grouped.setdefault((position, zone), {})
+                counts[base_type] = counts.get(base_type, 0) + 1
+            else:
+                key = (position, zone, base_type)
+                removed[key] = removed.get(key, 0) + 1
+        for (position, zone, base_type), count in sorted(removed.items()):
+            system = state.systems.get(position)
+            if system is not None:
+                unit_ops.remove_units(state, system, zone, player, base_type, count,
+                                      UnitCause.DESTROYED)
+        groups = [
+            {
+                "position": position,
+                "zone": zone,
+                "counts": counts,
+                "ships": zone == "space",
+                "before": {
+                    base_type: unit_ops.count_in_zone(
+                        state.systems.get(position), zone, player, base_type
+                    )
+                    for base_type in counts
+                },
+            }
+            for (position, zone), counts in sorted(grouped.items())
+        ]
+        direct = [
+            {"base_type": base_type, "count": count}
+            for (_position, _zone, base_type), count in sorted(removed.items())
+        ]
+    else:
+        direct = [dict(item) for item in plan.get("direct") or ()]
+    todo: list[dict[str, Any]] = [
+        {"position": str(item.get("position") or ""),
+         "zone": str(item.get("zone") or ""),
+         "counts": int_map(item.get("counts")),
+         "ships": bool(item.get("ships")),
+         "before": int_map(item.get("before"))}
+        for item in groups
+    ]
+    index = int(plan.get("index") or 0)
+    if plan.get("paused"):
+        index += 1  # the paused planet's removal was applied before this continuation
+    for spot in range(index, len(todo)):
+        entry = todo[spot]
+        step = {
+            "tag": _WORTH_SIX_TAG,
+            "player": player,
+            "groups": [dict(item) for item in todo],
+            "direct": direct,
+            "index": spot,
+            "paused": True,
+        }
+        if entry.get("ships"):
+            if destruction.destroy(
+                state,
+                str(entry.get("position") or ""),
+                "space",
+                player,
+                int_map(entry.get("counts")),
+                ships=True,
+                resume=step,
+                queue=True,
+                effect=_WORTH_SIX_EFFECT,
+            ):
+                return True
+        elif destroy_ground(
+            state,
+            str(entry.get("position") or ""),
+            str(entry.get("zone") or ""),
+            player,
+            int_map(entry.get("counts")),
+            resume=step,
+            queue=True,
+            effect=_WORTH_SIX_EFFECT,
+        ):
+            return True
+    registry = _registry()
+    units = 0
+    value = 0.0
+    lost_units: dict[str, int] = {}
+    for item in direct:
+        count = int(item.get("count") or 0)
+        base_type = str(item.get("base_type") or "")
+        units += count
+        value += count * fleet_pool.unit_cost(state, registry, player, base_type)
+        lost_units[base_type] = lost_units.get(base_type, 0) + count
+    for entry in todo:
+        lost = destroyed_group(
+            state,
+            str(entry.get("position") or ""),
+            str(entry.get("zone") or ""),
+            player,
+            int_map(entry.get("before")),
+        )
+        for base_type, count in lost.items():
+            units += count
+            value += count * fleet_pool.unit_cost(state, registry, player, base_type)
+            lost_units[base_type] = lost_units.get(base_type, 0) + count
+    _note(state, player, _REVOLUTION,
+          f"destroys {units} unit(s) worth {value:g} resources",
+          lost=lost_units, victim=player)
+    return False
+
+
+@destruction.register_continuation(_WORTH_SIX_TAG)
+def _continue_worth_six(
+    state: GameState, _grid: HexGrid, _registry: StaticDataRegistry, resume: Mapping[str, Any]
+) -> GameState:
+    """Finishes the Absol Anti-Intellectual Revolution losses (T-0239)."""
+    _worth_six_run(state, resume)
+    return state
 
 
 @on_outcome(
@@ -817,6 +963,23 @@ def _menu_inputs(
     return inputs
 
 
+def _exploration_decision_pending(state: GameState, pid: str) -> bool:
+    """Does ``pid`` still owe an answer to a paid-exploration decision?"""
+    return any(
+        offer.player_id == pid and offer.ctx.get("ability") == exploration.PAY_TO_EXPLORE
+        for offer in state.pending_offers
+    )
+
+
+def _resume_spending_menu(state: GameState, pid: str) -> None:
+    """A Discretionary Spending menu waiting for this exploration answer continues."""
+    if _chain_current(state, _SPENDING_MENU_KEY) != pid:
+        return
+    if _exploration_decision_pending(state, pid):
+        return  # another planet of the same exploration is still being decided
+    _fire_chain(state, _MENU_A, pid)
+
+
 def _menu_advance(state: GameState) -> None:
     effect = _chain(state, _SPENDING_MENU_KEY)
     if effect is None:
@@ -908,6 +1071,8 @@ def _menu_buy(
         _menu_advance(state)
         return
     _store_used(effect, pid, used)
+    if _exploration_decision_pending(state, pid):
+        return  # the exploration answer resumes this menu (``_resume_spending_menu``)
     _fire_chain(state, next_ability, pid)
 
 
@@ -1364,6 +1529,8 @@ def pax_no_own_ceasefire(
     """While the law is "For", a player cannot RECEIVE their own colour's Ceasefire in a deal."""
     if not _law_for(state, _PAX):
         return set()
+    if not ctx.get("transaction"):
+        return set()  # the ban covers transaction receipts only (user decision 2026-12-08)
     note = str(ctx.get("note") or "")
     if not note.endswith("_cf"):
         return set()
@@ -1583,6 +1750,73 @@ def sites_exploration_cost(
     if trait == "cultural":
         return cultural
     return 0
+
+
+def _sites_pay_inputs(
+    state: GameState, registry: StaticDataRegistry, pid: str, ctx: Mapping[str, Any]
+) -> list[Input]:
+    """Explore-and-pay or decline: offered only when the player can actually pay."""
+    planet = str(ctx.get("planet") or "")
+    if not planet or planet not in registry.planets:
+        return []
+    if not exploration.can_pay_exploration_cost(state, registry, pid, planet):
+        return []
+    cost = exploration.exploration_cost(state, registry, pid, planet)
+    return [
+        _choice(
+            "explore",
+            f"Explore {_planet_label(state, registry, planet)} for {cost} influence?",
+            [_option("yes", "Explore and pay"), _option("no", "Do not explore")],
+        )
+    ]
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED,
+    Moment.AFTER,
+    agenda_source(_SITES),
+    where={"ability": exploration.PAY_TO_EXPLORE},
+    condition=lambda _s, p, c: p == c.get("player"),
+    decide=True,
+    inputs=_sites_pay_inputs,
+    variant=PAX,
+    covers=covers(_SITES),
+    label="Preservation of Historical Sites: explore and pay, or decline",
+)
+def sites_paid_exploration(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
+    """The player decides each time whether to explore and pay (user decision 2026-12-08)."""
+    planet = str(ctx.get("planet") or "")
+    position = str(ctx.get("position") or "")
+    registry = _registry()
+    if not planet or position not in state.systems or planet not in registry.planets:
+        return
+    gain = bool(ctx.get("gain"))
+    exhausted = bool(ctx.get("exhausted"))
+    if str(_params(ctx).get("explore") or "") == "yes":
+        exploration.explore_paying(
+            state, registry, pid, position, planet, gain=gain, exhausted=exhausted
+        )
+        _note(state, pid, _SITES, "explores a planet for influence", planet=planet)
+    else:
+        if gain:
+            # Declining the exploration never gives up the planet itself (invasion control gain).
+            exploration.grant_planet(state, registry, pid, position, planet, exhausted=exhausted)
+        _note(state, pid, _SITES, "declines to explore a planet", planet=planet)
+    rest = [str(p) for p in ctx.get("remaining") or []]
+    if rest:
+        positions_map = {
+            str(key): str(value)
+            for key, value in (ctx.get("remaining_positions") or {}).items()
+        }
+        gain_map = {
+            str(key): bool(value)
+            for key, value in (ctx.get("remaining_gain") or {}).items()
+        }
+        exploration.resume_exploration(
+            state, registry, pid, position, rest,
+            gain=gain_map or None, positions=positions_map or None,
+        )
+    _resume_spending_menu(state, pid)
 
 
 # =========================================================================================

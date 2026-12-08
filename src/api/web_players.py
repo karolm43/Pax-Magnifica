@@ -13,6 +13,7 @@ from src.api.web_player_units import (
     _controlled_planets_from_systems,
     _deployed_counts_by_player,
     _planet_economy,
+    _pseudo_planets,
     _unit_counts,
     _units_owned_for_faction,
 )
@@ -29,6 +30,7 @@ from src.core import (
     hand_limit,
     legendary_planets,
     planet_abilities,
+    relic_planets,
     rules_hooks,
     tactical,
     tech_effects,
@@ -400,7 +402,27 @@ def _build_player_data(
         # Opcja A: planety gracza WYLICZANE z planet_owners systemów (jedno źródło
         # prawdy), nie z player.controlled_planets — eliminuje desync panel↔mapa (Bug 3).
         controlled = _controlled_planets_from_systems(player_id, state)
-        econ = _planet_economy(controlled, registry, state)
+        # Relic pseudo-planets (The Triad): a separate list, so planet counts and objectives
+        # never see them. Readiness comes from ONE rule (``relic_planets.values``): a READY
+        # spendable one counts like a ready planet card (current + totals); an exhausted one
+        # only in the totals. Values stay per card: (resources, influence).
+        pseudo_planets = _pseudo_planets(state, registry, player_id)
+        by_id = {row["id"]: row for row in pseudo_planets}
+        pseudo_total = {
+            pseudo: (by_id[pseudo]["resources"], by_id[pseudo]["influence"])
+            for pseudo in relic_planets.values(
+                state, registry, player_id, spendable_only=True
+            )
+        }
+        pseudo_ready = {
+            pseudo: (by_id[pseudo]["resources"], by_id[pseudo]["influence"])
+            for pseudo in relic_planets.values(
+                state, registry, player_id, ready_only=True, spendable_only=True
+            )
+        }
+        econ = _planet_economy(
+            controlled, registry, state, player_id, pseudo_ready, pseudo_total
+        )
         leaders = _player_leaders(
             player.faction, registry, player.leader_states, player.leader_trade_goods
         )
@@ -511,6 +533,9 @@ def _build_player_data(
                 "factionTechs": faction_techs,
                 "notResearchedFactionTechs": not_researched_ft,
                 "planets": controlled,
+                # Relic cards spent as planet cards (The Triad): values live only here, never in
+                # ``planets`` - no control, attachment, objective or unit placement sees them.
+                "pseudoPlanets": pseudo_planets,
                 # Wyczerpane planety — tylko te, które gracz faktycznie kontroluje
                 # (utrata planety czyści stan wyczerpania w widoku).
                 "exhaustedPlanets": [
@@ -518,6 +543,23 @@ def _build_player_data(
                 ],
                 "exhaustedPlanetAbilities": [],
                 "relics": list(player.relics),
+                # Display-only identity of repeated relic copies (PAX Shard of the Throne,
+                # T-0245): {relic id: [copy number, ...]} in hand order. The viewer maps
+                # ``shard`` + n to the copy's own name and lore; the game keeps one id. The
+                # key is ABSENT when the player holds no numbered copy (official game).
+                **(
+                    {
+                        "relicCopies": {
+                            relic_id: list(numbers)
+                            for relic_id, numbers in sorted(
+                                player.relic_copies.items()
+                            )
+                            if numbers
+                        }
+                    }
+                    if player.relic_copies
+                    else {}
+                ),
                 # Relics placed next to the board (Luxarch Treatise): out of the play area but
                 # public - the viewer may show a marker (a later phase-5 ticket).
                 "placedRelics": list(player.placed_relics),
@@ -628,18 +670,18 @@ def _build_player_data(
                 "actionCardLimit": hand_limit.action_card_limit(state, player_id),
                 "unitCounts": unit_counts,
                 # Ekonomia planet z rejestru (reguła AsyncTI4, RULES.md 7).
-                # resources/influence = dostępne (zakładamy wszystkie gotowe);
-                # tot* = sumy łączne; optimal/flex per reguła getOptimal*.
+                # resources/influence = bieżące (gotowe); tot* = łączne (także wyczerpane
+                # pseudo-planety reliktów); optimal/flex per reguła getOptimal*.
                 "resources": econ.resources,
                 "influence": econ.influence,
-                "totResources": econ.resources,
-                "totInfluence": econ.influence,
+                "totResources": econ.tot_resources,
+                "totInfluence": econ.tot_influence,
                 "optimalResources": econ.opt_res,
                 "optimalInfluence": econ.opt_inf,
                 "flexValue": econ.flex,
-                "totOptimalResources": econ.opt_res,
-                "totOptimalInfluence": econ.opt_inf,
-                "totFlexValue": econ.flex,
+                "totOptimalResources": econ.tot_opt_res,
+                "totOptimalInfluence": econ.tot_opt_inf,
+                "totFlexValue": econ.tot_flex,
                 "crf": 0,
                 "hrf": 0,
                 "irf": 0,

@@ -44,4 +44,33 @@ describe("PlanetCardCore", () => {
 
     expect(screen.getByText("Legendary")).toBeTruthy();
   });
+
+  it("relikt jako karta planety (The Triad) renderuje się z nazwą i żywą wartością", () => {
+    const model = buildPlanetCardModel("relic:thetriad", {
+      values: { resources: 5, influence: 5 },
+      isExhausted: true,
+    });
+    if (!model) throw new Error("missing pseudo-planet model");
+
+    render(<PlanetCardCore model={model} />);
+
+    expect(model.isPseudoPlanet).toBe(true);
+    expect(screen.getByText("The Triad")).toBeTruthy();
+    expect(screen.getByText(/5 res · 5 inf/)).toBeTruthy();
+    expect(screen.getByText("Exhausted")).toBeTruthy();
+  });
+
+  it("głosujący-only pseudo-planeta (Syncretone) pokazuje tylko wpływ", () => {
+    const model = buildPlanetCardModel("relic:absol_syncretone", {
+      values: { influence: 4 },
+    });
+    if (!model) throw new Error("missing vote-only pseudo-planet model");
+
+    expect(model.influenceOnly).toBe(true);
+    render(<PlanetCardCore model={model} />);
+
+    expect(screen.getByText("The Syncretone")).toBeTruthy();
+    expect(screen.getByText(/4 inf/)).toBeTruthy();
+    expect(screen.queryByText(/res/)).toBeNull();
+  });
 });

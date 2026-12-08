@@ -25,6 +25,7 @@ from src.core import (
     plots,
     reaction_cards,
     rules_hooks,
+    state_grid,
     strategic_action,
     triggers,
     variants,
@@ -163,6 +164,31 @@ def _bribery_case() -> PaxCardCase:
     )
 
 
+@pax_ruling("C_action_cards/bribery/2")
+def test_pax_bribery_needs_a_cast_vote(pax_registry: StaticDataRegistry) -> None:
+    """K8 (user 2026-12-08): a player who cast no vote cannot add any votes."""
+    state = _counted_agenda(
+        LAW, "for_against", ["for", "against"],
+        {"p1": ("against", 3), "p3": ("against", 1)}, "against",
+    )
+    state.players["p2"].private.action_cards = ["bribery"]
+    state.players["p2"].trade_goods = 3
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        row = next(
+            r for r in action_cards.playability(state, pax_registry, "p2")
+            if r["card_id"] == "bribery"
+        )
+        assert not row["playable"], row
+        assert row["reason"]
+        with pytest.raises(ValueError):
+            action_cards.play_action_card(
+                state, pax_registry, "p2", "bribery", {"trade_goods": 3}
+            )
+    finally:
+        rules_hooks.bind_registry(None)
+
+
 # =========================================================================== Confusing Legal Text
 
 
@@ -242,12 +268,12 @@ def _rider_planet(state: GameState) -> str:
     )
 
 
-def _rider_act(game: PaxGame) -> GameState:
+def _rider_act(game: PaxGame, structure: str = "pds") -> GameState:
     state = game.state
     planet = _rider_planet(state)
     state = _play(
         game, "p1", "const_rider",
-        {"outcome": "for", "planet": planet, "structure": "pds"},
+        {"outcome": "for", "planet": planet, "structure": structure},
     )
     # p1 cannot vote (the prediction blocked it); p3 votes "for" with its planet, p2 abstains.
     p3_planet = next(
@@ -950,6 +976,39 @@ def test_pax_construction_rider_offers_any_placeable_structure(
         assert row["playable"]
     finally:
         rules_hooks.bind_registry(None)
+
+
+@pax_ruling("C_action_cards/construction-rider/4")
+def test_pax_construction_rider_space_dock_gives_no_production(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """K7 (user 2026-12-08): owning the law still gives no PRODUCTION through the PAX rider.
+
+    The official ruling relies on the official Minister of Industry text (a dock placed by its
+    owner may use PRODUCTION), which the PAX Minister of Industry does not have.
+    """
+    # The PAX overlay replaces the official law in place under its canonical id (R67 §67.8), so
+    # `minister_industry` is served from the PAX entry - never the official base card. The PAX
+    # Minister of Industry carries no "when you place a space dock" clause (K7).
+    law = agenda_phase.agenda_def(pax_registry, "minister_industry")
+    assert law is not None
+    assert law.raw.get("variantSource") == variants.ABSOL  # the PAX entry, not the base card
+    assert "places a space dock" not in law.texts.get("text1", "")
+    state = _rider_setup(_tactical_state(1), pax_registry)
+    state.decks.agenda_laws["minister_industry"] = "p1"
+    game = PaxGame(
+        variants.PAX, pax_registry, state,
+        state_grid.grid_from_state(state, pax_registry),
+    )
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        after = _rider_act(game, "spacedock")
+    finally:
+        rules_hooks.bind_registry(None)
+    planet = _rider_planet(after)
+    assert after.systems["101"].planet_units[planet]["p1"] == {"spacedock": 1}
+    assert after.production_grant is None
+    assert not [o for o in after.pending_offers if o.label == "Minister of Industry"]
 
 
 def test_ghost_squad_pax_needs_no_second_planet(pax_registry: StaticDataRegistry) -> None:

@@ -258,6 +258,9 @@ def project_strict(state: GameState, viewing_player_id: str | None) -> GameState
     for name in _HIDDEN_DECK_PILES:  # talie per rodzaj (eksploracja: {typ: [karty]})
         piles = getattr(projected.decks, name)
         setattr(projected.decks, name, {kind: _hide(cards) for kind, cards in piles.items()})
+    # Copy numbers of the repeated relic still in the deck say how many copies remain and in
+    # which order they come - the same hidden information as the deck itself (T-0245).
+    projected.decks.relic_copy_queue = {}
     projected.rng_seed = 0
     for offer in projected.pending_offers:
         if offer.player_id != viewing_player_id:
@@ -334,6 +337,12 @@ def fill_hidden(
     Raises:
         ValueError: unknown player/deck, a hand that is not hidden, a count mismatch, a
             placeholder or an empty id among the sampled cards.
+
+    The deck copy numbers (``DecksState.relic_copy_queue``) are NOT restored: the queue is
+    the draw ORDER of a repeated relic, not a card place, and a projection is used for
+    decisions and card accounting, never for the central draw. If a filled state is drawn
+    from anyway (a test), ``relics.draw_relic`` names the copy with the lowest free number
+    instead of losing its identity, so nothing breaks and the order itself is hidden info.
     """
     state = projected.clone()
 

@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { RelicReveal } from "@/entities/data/types";
-import { getRelicData } from "@/entities/lookup/relics";
+import { getRelicCopyData } from "@/entities/lookup/relics";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import {
   RELIC_BACK,
@@ -36,7 +36,7 @@ const SPARKS = Array.from({ length: 18 }, (_, i) => ({
  * Karta obraca się awersem: dziś placeholder (rewers + nazwa), docelowo grafika karty.
  */
 export function RelicRevealScene({ reveal, who, rgb, names, onClose }: Props) {
-  const relic = reveal.relicId ? getRelicData(reveal.relicId) : undefined;
+  const relic = reveal.relicId ? getRelicCopyData(reveal.relicId, reveal.copy) : undefined;
   const relicLore = lookupLoreOr("relic", relic?.alias, relic?.flavourText);
   const relicName = relic?.name ?? reveal.relicId ?? "";
   const face = reveal.relicId ? relicFaceImage(reveal.relicId) : null;

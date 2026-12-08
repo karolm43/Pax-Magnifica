@@ -21,6 +21,7 @@ from src.core.game_state import (
     Phase,
     PlayerState,
     ProductionGrant,
+    TacticalStep,
     WindowType,
 )
 from src.core.hex_grid import HexGrid
@@ -931,6 +932,89 @@ def test_tactical_bombardment_respects_the_per_owner_cap(pax_registry: StaticDat
     assert not active_effects.has_effect(after, "p1", "action_cards:tactical_pick")
 
 
+def test_preservation_of_historical_sites_paid_exploration_has_a_bot_answer() -> None:
+    """PAX Preservation of Historical Sites: exploring a costed planet is the player's decision.
+
+    The bot answers the offer (explore and pay first, so its default answer really explores),
+    and the planet is then queued instead of being skipped as it was before the user decision.
+    """
+    from src.core import board_graph, exploration, rules_hooks, variants
+    from src.core.game_state import SystemState
+    from src.core.registry import StaticDataRegistry
+    from tests.pax_kit import bound_registry
+
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(player_id="p1", color="red", faction="sol"),
+            "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+        },
+        systems={
+            # "accoen": industrial, influence 3 - the law charges 1 influence to explore it.
+            "113": SystemState(
+                position="113", system_id="113", planet_owners={"accoen": "p1"}
+            )
+        },
+    )
+    state.decks.agenda_laws["absol_sites"] = "for"
+    previous = board_graph._PROVIDER
+    board_graph.bind_grid_provider(None)
+    try:
+        with bound_registry(pax):
+            rules_hooks.ensure_loaded()
+            exploration.start_exploration(state, pax, "p1", "113", ["accoen"])
+            assert [offer.player_id for offer in state.pending_offers] == ["p1"]
+            ctx = act.EngineContext(registry=pax, grid=HexGrid())
+
+            action, after = _first_accepted_offer(state, ctx, "p1")
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+    assert action.params == {"explore": "yes"}
+    assert not after.pending_offers
+    assert "accoen" in after.players["p1"].exhausted_planets  # the influence was paid
+    assert after.exploration is not None  # the bot's answer really explores the planet
+
+
+def test_pax_speaker_planet_tie_offer_has_a_bot_answer() -> None:
+    """PAX Conventions/Conscription tie: the bot sees the speaker's forced tie choice."""
+    from src.core import agenda_phase, board_graph, rules_hooks, variants
+    from src.core.registry import StaticDataRegistry
+    from tests.pax_kit import bound_registry
+    from tests.test_pax_agendas_1 import _setup_conscription_tie, _votes
+
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    state = _setup_conscription_tie(pax)
+    previous = board_graph._PROVIDER
+    board_graph.bind_grid_provider(None)
+    try:
+        with bound_registry(pax):
+            rules_hooks.ensure_loaded()
+            state = agenda_phase.reveal_agenda(state, pax, "p2")
+            for pid, outcome, planets in _votes(state, "against"):
+                state = agenda_phase.cast_vote(state, pax, pid, outcome, planets)
+            state = agenda_phase.confirm_outcome(state, pax, "p2")
+            ties = [
+                offer for offer in state.pending_offers
+                if offer.label == "Speaker breaks the tie for the most planets"
+            ]
+            assert len(ties) == 1
+            ctx = act.EngineContext(registry=pax, grid=HexGrid())
+
+            action, after = _first_accepted_offer(state, ctx, ties[0].player_id)
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+    receiver = action.params["player"]
+    assert receiver in {"p1", "p3"}  # one of the tied players, picked by the speaker
+    assert after.players[receiver].private.promissory_notes == ["grn_an"]
+    other = "p3" if receiver == "p1" else "p1"
+    assert after.players[other].private.promissory_notes == []
+
+
 def _pax_landing_state() -> GameState:
     """Sol with PAX Claire Gibson unlocked; a carrier + 1 infantry just arrived at 102 (Lodor)."""
     from src.core.game_state import SystemState
@@ -1046,3 +1130,367 @@ def test_pax_claire_gibson_no_offer_without_carried_infantry(
     state.last_move = build_move_record(HexGrid(), route, "p1", {"carrier": 1}, cargo)
     _fire_moved_to_lodor(state, pax_registry)
     assert not state.pending_offers
+
+
+def test_pax_x89_prevention_offer_has_a_bot_answer(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0226a: the one destruction point's offer has a legal bot answer (no form - it exhausts).
+
+    The bot accepts, the card exhausts and the hits it still has to assign shrink by ceil(3 / 2)
+    - the normal combat offer, now created by ``core/destruction`` instead of ``COMBAT_STEP``.
+    """
+    from src.core import rules_hooks
+    from tests.pax_kit import bound_registry
+    from tests.test_pax_tech_generic_b import _grid as _pax_grid
+    from tests.test_pax_tech_generic_b import _x89_ground_combat_state
+
+    state = _x89_ground_combat_state(1)
+    grid = _pax_grid()
+    context = act.EngineContext(registry=pax_registry, grid=grid)
+    with bound_registry(pax_registry):
+        rules_hooks.ensure_loaded()
+        state = battle._open_assign(state, grid, pax_registry)
+        assert any("X-89" in offer.label for offer in state.pending_offers)
+        accepts = [
+            action
+            for action in legal_actions(observe(state, context, "p1"), context)
+            if isinstance(action, act.OfferAccept)
+        ]
+        assert accepts, "the bot has no answer to the X-89 offer"
+        after = act.apply_action(state, context, accepts[0])
+
+    assert not after.pending_offers
+    assert after.active_combat is not None
+    assert after.active_combat.pending_hits["p1"] == 1  # 3 hits - ceil(3 / 2) kept
+    assert "x89c4" in after.players["p1"].exhausted_technologies
+
+
+def test_pax_x89_deferred_offer_has_a_bot_answer(pax_registry: StaticDataRegistry) -> None:
+    """T-0238: the deferred site's offer has a legal bot answer (the ``multi`` survivors form).
+
+    Plague destroys p2's infantry; p2 owns X-89 and may keep ceil(hits / 2) of them. The bot
+    fills the form, the chosen half stays.
+    """
+    from src.core import rules_hooks
+    from tests.pax_kit import bound_registry
+    from tests.test_pax_tech_generic_b import _X89_PLAGUE_INFANTRY, _x89_plague_state
+
+    for seed in range(1, 40):
+        state, destroyed = _x89_plague_state(seed)
+        if 2 <= destroyed < _X89_PLAGUE_INFANTRY:
+            break
+    else:  # pragma: no cover - the dice pool is wide enough
+        pytest.fail("no seed gives Plague a meaningful number of hits")
+    context = act.EngineContext(registry=pax_registry, grid=HexGrid())
+    with bound_registry(pax_registry):
+        rules_hooks.ensure_loaded()
+        effect = rules_hooks.effect_for("action_cards:plague")
+        assert effect is not None
+        effect(state, pax_registry, "p1", {"planet": "wellon"})
+        assert any("X-89" in offer.label for offer in state.pending_offers)
+        accepts = [
+            action
+            for action in legal_actions(observe(state, context, "p2"), context)
+            if isinstance(action, act.OfferAccept)
+        ]
+        assert accepts, "the bot has no answer to the deferred X-89 offer"
+        after = act.apply_action(state, context, accepts[0])
+
+    saved = -(-destroyed // 2)
+    assert not after.pending_offers
+    assert after.pending_destruction is None
+    assert (
+        after.systems["000"].planet_units["wellon"]["p2"]["infantry"]
+        == _X89_PLAGUE_INFANTRY - destroyed + saved
+    )
+    assert "x89c4" in after.players["p2"].exhausted_technologies
+
+
+# --- PAX Magen Defense Grid: one target per hit is the owner's own decision -------------------
+
+
+def _pax_magen_combat_state(pax: StaticDataRegistry) -> GameState:
+    """p1 (PAX Magen ``md``) defends its planet with 2 PDS; p2 attacks with ground forces."""
+    from src.core.game_state import SystemState, TacticalStep
+
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p2",
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", faction="sol", technologies=["md"]
+            ),
+            "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+        },
+        systems={
+            "000": SystemState(
+                position="000", system_id="18",
+                planet_units={
+                    "pl": {"p1": {"pds": 2, "infantry": 1}, "p2": {"infantry": 2}},
+                },
+                planet_owners={"pl": "p1"},
+            ),
+        },
+        rng_seed=3,
+    )
+    state.tactical_step = TacticalStep.INVASION
+    state.active_system = "000"
+    return state
+
+
+def test_pax_magen_decides_a_target_for_each_hit(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The bot answers the Magen form with one target per hit and the battle then assigns them.
+
+    The decision used to be an automatic untyped hit, so an all-bot game could not show the
+    assignment choice the card gives its owner (K10). The minimal answer takes the first option
+    for every field: both hits go to an undamaged infantry.
+    """
+    from src.core import rules_hooks
+    from tests.pax_kit import bound_registry
+
+    state = _pax_magen_combat_state(pax_registry)
+    grid = _grid()
+    context = act.EngineContext(registry=pax_registry, grid=grid)
+    with bound_registry(pax_registry):
+        rules_hooks.ensure_loaded()
+        started = battle.start_combat(state, grid, pax_registry, "pl")
+        assert [offer.player_id for offer in started.pending_offers] == ["p1"]
+
+        action, after = _first_accepted_offer(started, context, "p1")
+
+    assert action.params == {"target_1": "infantry", "target_2": "infantry"}
+    assert not after.pending_offers
+    combat = after.active_combat
+    assert combat is not None and combat.step is CombatStep.ASSIGN
+    assert combat.hit_targets["p2"]["per_type"] == {"infantry:undamaged": 2}
+    assert combat.hit_targets["p2"]["chooser"] == "p1"
+
+
+# --- T-0241: the PAX round-start relics are generic offers the bot can answer -------------------
+
+
+def _armaments_round_state() -> GameState:
+    """Space combat in 101 (Beta Rift, real tile, no planets); p1 owns the PAX relic."""
+    from src.core.game_state import SystemState
+
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        active_system="101",
+        tactical_step=TacticalStep.SPACE_COMBAT,
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(player_id="p1", color="red", faction="sol"),
+            "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+        },
+        systems={
+            "101": SystemState(
+                position="101", system_id="113",
+                space_units={"p1": {"carrier": 2}, "p2": {"destroyer": 1}},
+            ),
+        },
+    )
+    state.players["p1"].relics = ["metalivoidarmaments"]
+    return state
+
+
+def _armaments_grid() -> HexGrid:
+    grid = HexGrid()
+    grid.place_system("101", "113")
+    grid.build_edges()
+    return grid
+
+
+def test_metali_void_armaments_round_one_offer_has_a_bot_answer(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0241: the start-of-combat offer (round 1, before AFB) has an accepted bot answer."""
+    from src.core import board_graph, rules_hooks
+    from tests.pax_kit import bound_registry
+
+    state = _armaments_round_state()
+    grid = _armaments_grid()
+    previous_grid = board_graph.grid_provider()
+    board_graph.bind_grid_provider(lambda: grid.copy())
+    try:
+        with bound_registry(pax_registry):
+            rules_hooks.ensure_loaded()
+            started = battle.start_combat(state, grid, pax_registry)
+            assert started.active_combat is not None
+            assert started.active_combat.step is CombatStep.TRIGGERS  # before AFB
+            purge = next(o for o in started.pending_offers if "purge" in o.label)
+            ctx = act.EngineContext(registry=pax_registry, grid=grid)
+            accepts = [
+                action
+                for action in legal_actions(observe(started, ctx, "p1"), ctx)
+                if isinstance(action, act.OfferAccept) and action.offer_id == purge.id
+            ]
+            assert accepts, "the bot has no answer to the Armaments offer"
+            action = accepts[0]
+            after = act.apply_action(started, ctx, action)
+    finally:
+        board_graph.bind_grid_provider(previous_grid)
+
+    assert action.kind == "offer_accept"
+    assert "metalivoidarmaments" in after.decks.purged
+    assert after.table_roll is not None and len(after.table_roll["dice"]) == 1
+
+
+def test_pax_shielding_combat_offer_has_a_bot_answer(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0242: the paused ship destruction's offer has a legal bot answer (multi, 1 ship)."""
+    from src.core import rules_hooks
+    from tests.pax_kit import bound_registry
+    from tests.test_relics import _combat_pause
+
+    state, grid = _combat_pause(pax_registry)
+    ctx = act.EngineContext(registry=pax_registry, grid=grid)
+    with bound_registry(pax_registry):
+        rules_hooks.ensure_loaded()
+        assert any("Metali Void Shielding" in o.label for o in state.pending_offers)
+        accepts = [
+            action
+            for action in legal_actions(observe(state, ctx, "p1"), ctx)
+            if isinstance(action, act.OfferAccept)
+        ]
+        assert accepts, "the bot has no answer to the Shielding offer"
+        after = act.apply_action(state, ctx, accepts[0])
+
+    assert after.pending_destruction is None
+    assert after.systems["101"].space_units["p1"] == {"destroyer": 2}
+    assert "metalivoidshielding" in after.decks.purged
+
+
+def test_pax_shielding_relic_offer_has_a_bot_answer(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0242: a non-combat relic destruction (Lightrail) has a legal bot answer."""
+    from src.core import rules_hooks
+    from src.core.hooks import relics_pax_b
+    from tests.pax_kit import bound_registry
+    from tests.test_relics import _first_planet, _pax_state
+
+    state = _pax_state(pax_registry, [])
+    position, planet = _first_planet(state)
+    state.systems[position].planet_units[planet]["p1"] = {"spacedock": 1}
+    state.systems[position].space_units = {"p2": {"destroyer": 1}}
+    state.players["p1"].relics = ["lightrailordnance"]
+    state.players["p2"].relics = ["metalivoidshielding"]
+    grid = HexGrid()
+    context = act.EngineContext(registry=pax_registry, grid=grid)
+    with bound_registry(pax_registry):
+        rules_hooks.ensure_loaded()
+        relics_pax_b.lightrail_purge(
+            state, pax_registry, "p1", {"dock": f"{position}|{planet}|spacedock"}
+        )
+        assert any("Metali Void Shielding" in o.label for o in state.pending_offers)
+        accepts = [
+            action
+            for action in legal_actions(observe(state, context, "p2"), context)
+            if isinstance(action, act.OfferAccept)
+        ]
+        assert accepts, "the bot has no answer to the Shielding relic offer"
+        after = act.apply_action(state, context, accepts[0])
+
+    assert after.systems[position].space_units["p2"] == {"destroyer": 1}
+    assert "metalivoidshielding" in after.decks.purged
+
+
+def test_pax_x89_agenda_offer_has_a_bot_answer(pax_registry: StaticDataRegistry) -> None:
+    """T-0239: the agenda destruction's X-89 offer has a legal bot answer (the ``multi`` form).
+
+    Compensated Disarmament destroys p2's ground forces; p2 owns X-89 and may keep ceil(5 / 2)
+    of them. The bot fills the form, the chosen half stays and the agenda tail (trade goods)
+    reads the reduced board.
+    """
+    from src.core import rules_hooks
+    from src.core.hooks import agendas_pax
+    from tests.pax_kit import bound_registry
+    from tests.test_pax_agendas_0 import _x89_agenda_state
+
+    state, position, planet = _x89_agenda_state(
+        pax_registry, card="disarmament", units={"infantry": 4, "mech": 1}
+    )
+    context = act.EngineContext(registry=pax_registry, grid=HexGrid())
+    with bound_registry(pax_registry):
+        rules_hooks.ensure_loaded()
+        agendas_pax.disarmament(state, "p1", {"outcome": planet})
+        assert any("X-89" in offer.label for offer in state.pending_offers)
+        accepts = [
+            action
+            for action in legal_actions(observe(state, context, "p2"), context)
+            if isinstance(action, act.OfferAccept)
+        ]
+        assert accepts, "the bot has no answer to the agenda X-89 offer"
+        after = act.apply_action(state, context, accepts[0])
+
+    assert not after.pending_offers
+    assert after.pending_destruction is None
+    units = after.systems[position].planet_units[planet]["p2"]
+    assert sum(units.values()) == 3  # ceil(5 / 2) survive the card
+    assert "x89c4" in after.players["p2"].exhausted_technologies
+    destroyed = (4 - units.get("infantry", 0)) + (1 - units.get("mech", 0))
+    assert destroyed == 2  # the plan was 5 units, the card keeps 3
+    tgs = (4 - units.get("infantry", 0)) + 2 * (1 - units.get("mech", 0))
+    assert after.players["p2"].trade_goods == tgs  # only the destroyed units pay
+
+
+# --- T-0246: The Forgotten (Sigma) - the bot can play it and finish its production --------------
+
+
+def test_pax_forgotten_relic_and_its_production_have_bot_answers(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The ACTION and the production window it opens are generic decisions with legal answers."""
+    from src.core import variants
+    from src.core.game_state import SystemState
+    from src.engine import actions_components as cmp
+    from tests.pax_kit import bound_registry
+
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(player_id="p1", color="red", faction="sol"),
+            "p2": PlayerState(player_id="p2", color="blue", faction="arborec"),
+        },
+        systems={
+            "000": SystemState(
+                position="000",
+                system_id="18",
+                planet_owners={"jord": "p1"},
+                planet_units={"jord": {"p1": {"spacedock": 1}}},
+            )
+        },
+    )
+    state.players["p1"].relics = ["sigma_forgotten"]
+    state.decks.content_set = variants.PAX
+    ctx = act.EngineContext(registry=pax_registry, grid=_production_grid())
+
+    with bound_registry(pax_registry):
+        plays = [
+            action
+            for action in legal_actions(observe(state, ctx, "p1"), ctx)
+            if isinstance(action, cmp.RelicPlay) and action.relic_id == "sigma_forgotten"
+        ]
+        assert plays, "the bot has no answer to The Forgotten's ACTION"
+        opened = act.apply_action(state, ctx, plays[0])
+        assert opened.production_grant is not None
+        assert opened.players["p1"].relics == ["sigma_forgotten"]  # "Then, give" is later
+        produces = [
+            action
+            for action in legal_actions(observe(opened, ctx, "p1"), ctx)
+            if action.kind == "tactical_produce"
+        ]
+        assert produces, "the bot has no answer to The Forgotten's production window"
+        after = act.apply_action(opened, ctx, produces[0])
+
+    assert after.production_grant is None
+    assert after.players["p2"].relics == ["sigma_forgotten"]
+    assert after.players["p2"].exhausted_relics == ["sigma_forgotten"]
