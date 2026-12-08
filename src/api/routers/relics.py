@@ -77,6 +77,36 @@ async def post_play_relic(
     return PlayRelicResponse(envelope=envelope, implemented=implemented)
 
 
+@router.post("/relic/use", response_model=PlayRelicResponse)
+async def post_use_any_time_relic(
+    actor: ActorId,
+    request: PlayRelicRequest, ctx: AppContext = Depends(get_ctx)
+) -> PlayRelicResponse:
+    """Gracz używa reliktu ze zdolnością „at any time” (PAX Lightrail Ordnance) - poza turą.
+
+    The ability is not a component action: it does not spend the turn. The route is the
+    player-initiated path the station conversion already uses; the effect itself is registered by
+    the relic's hook module (``relic_actions.declare_any_time``). ``ValueError`` -> 422.
+    """
+    request.actor_id = actor_rules.merge_claimed(actor, request.actor_id)
+    state = ctx.service.current_state()
+    try:
+        actor_rules.check(state, request.actor_id, request.player_id, None, "Use a relic")
+        new_state = state.clone()
+        implemented = relic_actions.run_any_time_effect(
+            new_state, ctx.registry, request.player_id, request.relic_id, request.params
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not implemented:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{request.relic_id} has no 'at any time' ability in this game.",
+        )
+    envelope = await commit_state(ctx, new_state, f"relic:{request.relic_id}")
+    return PlayRelicResponse(envelope=envelope, implemented=True)
+
+
 @router.get("/relic/forge/options", response_model=ForgeOptionsResponse)
 async def get_forge_options(
     player_id: str, ctx: AppContext = Depends(get_ctx)

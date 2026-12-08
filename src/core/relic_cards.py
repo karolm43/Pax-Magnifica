@@ -23,9 +23,12 @@ def playability(
     """Relikty gracza z informacją, które można zagrać TERAZ jako akcję komponentu.
 
     Wiersz: ``relic_id``, ``kind`` (``action``/``passive``), ``playable``, ``reason`` (gdy nie),
-    ``implemented``, ``exhausted``. ACTION jest zagrywalne, gdy tura/faza/okno pozwalają na akcję
-    komponentu (te same walidacje co zagranie), warunek reliktu jest spełniony, a każde wymagane
-    wejście formularza ma legalne opcje. Nie mutuje stanu.
+    ``implemented``, ``exhausted``, ``any_time``. ACTION jest zagrywalne, gdy tura/faza/okno
+    pozwalają na akcję komponentu (te same walidacje co zagranie), warunek reliktu jest spełniony,
+    a każde wymagane wejście formularza ma legalne opcje. An at-any-time relic (PAX Lightrail
+    Ordnance) is ``playable`` through ``POST /relic/use`` while its blocker allows it and its
+    inputs have an answer; ``kind`` stays ``passive`` because it is not a turn action. Nie mutuje
+    stanu.
     """
     player = state.players.get(player_id)
     if player is None:
@@ -44,8 +47,16 @@ def playability(
             "implemented": info["implemented"],
             "exhausted": info["exhausted"],
             "copied_by": info["copied_by"],
+            "any_time": info["any_time"],
         }
         rows.append(row)
+        if info["any_time"]:
+            reason = relic_actions.block_reason(state, registry, player_id, relic_id)
+            if reason is None and not offer_inputs.has_legal_answer(info["inputs"]):
+                reason = "No legal target for this relic right now."
+            row["reason"] = reason
+            row["playable"] = reason is None
+            continue
         if info["kind"] != "action":
             row["reason"] = "Passive - it works on its own."
             continue

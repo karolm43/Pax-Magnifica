@@ -120,7 +120,7 @@ def set_planet_control(
         if planet not in new_player.controlled_planets:
             new_player.controlled_planets = [*new_player.controlled_planets, planet]
         if legendary_exhausted:
-            exhaust.exhaust_legendary(state, new_owner, planet)
+            exhaust.exhaust_legendary(state, new_owner, planet, announce=False)
         if exhausted:
             exhaust.exhaust_planets(state, new_owner, [planet])
         # HOOK-CANDIDATE (RULES.md 50): relikt za pierwszą kontrolę planety w The Fracture

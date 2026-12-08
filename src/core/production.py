@@ -12,7 +12,7 @@ jednostki. God-Mode (edit-units) nadal omija (wentyl bez reguł).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from src.core import (
@@ -49,6 +49,7 @@ from src.core.unit_catalog import (
     UNIT_CAP_BY_ASYNC_ID,
     is_space_dock,
     is_space_unit,
+    is_structure,
 )
 from src.core.unit_ops import UnitCause
 
@@ -76,6 +77,20 @@ class Spend:
 
     planets: tuple[str, ...] = ()
     trade_goods: int = 0
+
+
+@dataclass(frozen=True)
+class AdjacentPlacement:
+    """One produced unit placed in a system ADJACENT to the producing one (PAX Integrated Economy).
+
+    ``zone`` = ``"space"`` for a ship, a planet the player controls in ``position`` for a ground
+    force. The unit is still paid for and counts against the production limit like any other.
+    """
+
+    position: str
+    base_type: str
+    count: int
+    zone: str | None = None
 
 
 @dataclass(frozen=True)
@@ -495,11 +510,15 @@ def producers(
 
 
 def used_by_type(state: GameState) -> dict[str, int]:
-    """Ile sztuk każdego typu wyprodukowano w tej akcji (suma po strefach)."""
+    """Ile sztuk każdego typu wyprodukowano w tej akcji (suma po strefach, także sąsiednich)."""
     totals: dict[str, int] = {}
     for by_type in state.production_placed.values():
         for base_type, n in by_type.items():
             totals[base_type] = totals.get(base_type, 0) + n
+    for by_zone in state.production_adjacent.values():
+        for by_type in by_zone.values():
+            for base_type, n in by_type.items():
+                totals[base_type] = totals.get(base_type, 0) + n
     return totals
 
 
@@ -785,6 +804,17 @@ def free_cargo_units(
 _SMALL = ("fighter", "infantry")
 
 
+def produced_anywhere(state: GameState, types: tuple[str, ...]) -> int:
+    """Units of ``types`` this production placed already - adjacent systems included."""
+    total = 0
+    for by_type in state.production_placed.values():
+        total += sum(n for bt, n in by_type.items() if bt in types)
+    for by_zone in state.production_adjacent.values():
+        for by_type in by_zone.values():
+            total += sum(n for bt, n in by_type.items() if bt in types)
+    return total
+
+
 def free_small_units(
     state: GameState, player_id: str, orders: list[ProductionOrder]
 ) -> int:
@@ -796,9 +826,7 @@ def free_small_units(
     ))
     if allowance <= 0:
         return 0
-    before = sum(
-        n for zone in state.production_placed.values() for bt, n in zone.items() if bt in _SMALL
-    )
+    before = produced_anywhere(state, _SMALL)
     now = sum(o.count for o in orders if o.base_type in _SMALL and o.count > 0)
     return min(allowance, before + now) - min(allowance, before)
 
@@ -808,9 +836,7 @@ def free_small_left(state: GameState, player_id: str) -> int:
     allowance = int(rules_hooks.modify(
         rules_hooks.POINT_PRODUCTION_FREE_SMALL_UNITS, state, player_id, 0
     ))
-    before = sum(
-        n for zone in state.production_placed.values() for bt, n in zone.items() if bt in _SMALL
-    )
+    before = produced_anywhere(state, _SMALL)
     return max(0, allowance - before)
 
 
@@ -1062,13 +1088,215 @@ def validate_production(
 
 AIDA = "aida"
 SARWEEN = "st"
+INTEGRATED = "ie"
+
+
+def has_units_at(state: GameState, player_id: str, position: str) -> bool:
+    """Does the system contain any unit of the player (space area or any planet)?"""
+    system = state.systems.get(position)
+    if system is None:
+        return False
+    if any(n > 0 for n in system.space_units.get(player_id, {}).values()):
+        return True
+    return any(
+        any(n > 0 for n in by_player.get(player_id, {}).values())
+        for by_player in system.planet_units.values()
+    )
+
+
+def integrated_economy_destinations(
+    state: GameState,
+    grid: HexGrid | None,
+    registry: StaticDataRegistry,
+    player_id: str,
+) -> list[dict[str, object]]:
+    """Systems a produced unit may be placed in now (PAX Integrated Economy), for the window.
+
+    Systems adjacent to the producing home system that contain the player's units. ``planets`` =
+    the planets the player controls there, where a produced ground force may go. Empty when the
+    allowance is 0 (no card, no structures, a free card grant, a NON-HOME production) or there is
+    no production.
+    """
+    allowance = integrated_economy_allowance(state, registry, player_id)
+    active = production_system(state)
+    if allowance <= 0 or active is None or grid is None:
+        return []
+    found: list[dict[str, object]] = []
+    for dest in sorted(board_graph.neighbors_for_player(state, grid, player_id, active)):
+        system = state.systems.get(dest)
+        if system is None or not has_units_at(state, player_id, dest):
+            continue
+        found.append({
+            "position": dest,
+            "planets": [
+                planet
+                for planet, owner in sorted(system.planet_owners.items())
+                if owner == player_id and not planet_stats.is_space_station(registry, planet)
+            ],
+        })
+    return found
+
+
+def ship_placement_allowed(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    position: str,
+    base_type: str,
+) -> bool:
+    """May a produced SHIP be placed in ``position``? The production rules of that system decide.
+
+    ``producible_ships`` is THE production-rules check (blockade, grant limits, reinforcements) and
+    is the same call PAX Sling Relay uses before offering an adjacent placement. The unit is already
+    paid for, so the trial grant has zero cost; a trial that only lacks a BOARD SOURCE (the real
+    order names its sources) does not block the placement - the main order's validation takes the
+    unit from the board.
+    """
+    grant = ProductionGrant(
+        player_id=player_id, position=position, units=1, free=True, ships_only=True,
+        source="Integrated Economy", cost_override=0.0,
+    )
+    if base_type in producible_ships(state, registry, player_id, grant):
+        return True
+    return not is_blockaded(state, player_id, position)
+
+
+def validate_adjacent(
+    state: GameState,
+    grid: HexGrid | None,
+    registry: StaticDataRegistry,
+    player_id: str,
+    orders: list[ProductionOrder],
+    adjacent: Sequence[AdjacentPlacement],
+) -> None:
+    """Checks the fresh placement of the PAX Integrated Economy (R67 §67.8, C_technology).
+
+    Only a PRODUCTION use in the player's home system may do it (the card's own condition). At most
+    floor(structures / 2) of the produced units, each one from this order, go into a system
+    adjacent to the home system that contains the player's units; a ship into space (not into a
+    blockaded system), a ground force onto a planet the player controls there (⚠️ ASSUMPTION: the
+    card names only the system).
+
+    Raises:
+        ValueError: Wrong count, type, destination or zone.
+    """
+    items = [item for item in adjacent if item.count > 0]
+    if not items:
+        return
+    allowed = integrated_economy_allowance(state, registry, player_id)
+    if allowed <= 0:
+        raise ValueError(
+            "No effect lets you place produced units in an adjacent system (Integrated Economy "
+            "works only when your PRODUCTION use is in your home system)."
+        )
+    active = production_system(state)
+    ordered: dict[str, int] = {}
+    for o in orders:
+        ordered[o.base_type] = ordered.get(o.base_type, 0) + max(o.count, 0)
+    near = (
+        board_graph.neighbors_for_player(state, grid, player_id, active)
+        if active is not None and grid is not None else set()
+    )
+    taken: dict[str, int] = {}
+    total = 0
+    for item in items:
+        total += item.count
+        if total > allowed:
+            raise ValueError(
+                f"Integrated Economy: place at most {allowed} produced unit(s) in adjacent "
+                "systems (1 for every 2 of your structures on the board)."
+            )
+        taken[item.base_type] = taken.get(item.base_type, 0) + item.count
+        if taken[item.base_type] > ordered.get(item.base_type, 0):
+            raise ValueError(
+                f"Place only {item.base_type} units you produce here in an adjacent system."
+            )
+        if item.position == active or item.position not in near:
+            raise ValueError(
+                f"{item.position} is not a system adjacent to the producing one."
+            )
+        if not has_units_at(state, player_id, item.position):
+            raise ValueError(f"{item.position} does not contain your units.")
+        system = state.systems[item.position]
+        if is_space_unit(item.base_type):
+            if item.zone not in (None, "space"):
+                raise ValueError(f"Ship {item.base_type} can only be placed in space.")
+            if not ship_placement_allowed(
+                state, registry, player_id, item.position, item.base_type
+            ):
+                raise ValueError(
+                    f"Cannot place {item.base_type} in {item.position}: another player has ships "
+                    "there (blockade)."
+                )
+            continue
+        planet = str(item.zone or "")
+        if (
+            not planet
+            or system.planet_owners.get(planet) != player_id
+            or planet_stats.is_space_station(registry, planet)
+        ):
+            raise ValueError(
+                f"Cannot place {item.base_type} on {planet or 'nothing'} in {item.position}: "
+                "choose a planet you control there."
+            )
+
+
+def pax_technology(registry: StaticDataRegistry, alias: str) -> bool:
+    """Is the PAX version of the generic technology ``alias`` in play (its own text active)?"""
+    key = f"technologies:{alias}"
+    source = registry.variant_replaced.get(key)
+    return source is not None and rules_hooks.variant_registered(key, source)
 
 
 def sarween_pax(registry: StaticDataRegistry) -> bool:
     """Is the PAX Sarween Tools version in play (its second clause exists only there)?"""
-    key = f"technologies:{SARWEEN}"
-    source = registry.variant_replaced.get(key)
-    return source is not None and rules_hooks.variant_registered(key, source)
+    return pax_technology(registry, SARWEEN)
+
+
+def integrated_economy_pax(registry: StaticDataRegistry) -> bool:
+    """Is the PAX Integrated Economy in play (its fresh-placement clause exists only there)?"""
+    return pax_technology(registry, INTEGRATED)
+
+
+def player_structures(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> int:
+    """How many of the player's structures stand on the game board (space and planets, all systems).
+
+    Data structures only: a ground force that a card makes "also a structure" (PAX Letani Behemoth)
+    keeps that role for capturing and destruction, not for this count (``ship_roles`` note).
+    """
+    base_types = sorted({unit.base_type for unit in registry.units.values()})
+    return sum(
+        deployed_count(state, player_id, base_type)
+        for base_type in base_types
+        if is_structure(base_type, registry)
+    )
+
+
+def integrated_economy_allowance(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> int:
+    """How many produced units may go to an adjacent system now: floor(structures / 2) (PAX
+    Integrated Economy).
+
+    0 in an official game, when the player does not own the card, during a free card grant
+    ("produce", not "use PRODUCTION"), or when the PRODUCTION use is NOT in the player's home
+    system: the card says "When you use the PRODUCTION abilities in your home system".
+    """
+    if not integrated_economy_pax(registry):
+        return 0
+    player = state.players.get(player_id)
+    if player is None or INTEGRATED not in player.technologies:
+        return 0
+    if active_grant(state, player_id) is not None:
+        return 0
+    position = production_system(state)
+    if position is None or not board_graph.is_home_for_player(
+        state, registry, player_id, position=position
+    ):
+        return 0
+    return player_structures(state, registry, player_id) // 2
 
 
 def aida_discount(state: GameState, registry: StaticDataRegistry, player_id: str) -> int:
@@ -1412,11 +1640,14 @@ def produce(
     captured: CapturedSpend | None = None,
     commander_trade_good: bool = False,
     exhaust_sarween: bool = False,
+    adjacent: Sequence[AdjacentPlacement] = (),
 ) -> GameState:
     """Wykonuje produkcję w aktywnym systemie: walidacja → płatność → postawienie jednostek.
 
     ``commander_trade_good`` - gracz bierze 1 TG „when your units use PRODUCTION” (Tungstantus,
     PERMIT ``production.gain_trade_good``) PRZED zapłatą, więc może go wydać na te jednostki.
+    ``adjacent`` - PAX Integrated Economy: up to floor(structures/2) of the produced units are
+    placed in systems ADJACENT to the producing one that contain the player's units.
 
     Reguły (RULES.md 33.2–33.3, R_production / R_producing_units / R_component_limitations):
     limit PRODUCTION wspólny dla akcji; blokada statków; siły naziemne tylko na planetach z
@@ -1455,6 +1686,7 @@ def produce(
         state, grid, registry, player_id, orders, exhaust_aida=exhaust_aida,
         exhaust_sarween=exhaust_sarween, captured=captured,
     )
+    validate_adjacent(state, grid, registry, player_id, orders, adjacent)
     if active is None or not orders:
         return state.clone()
     if _captured_counts(captured):
@@ -1481,6 +1713,23 @@ def produce(
             zone = o.zone
         wanted[o.base_type] = wanted.get(o.base_type, 0) + o.count
         placed.append((o, zone))
+    adjacent_items = [item for item in adjacent if item.count > 0]
+    # PAX Integrated Economy: some of the produced units go to an adjacent system. They still
+    # count for the limit, the budget and the reinforcements (validated on the full orders above);
+    # only the physical placement is split.
+    here = placed
+    if adjacent_items:
+        adjacent_left: dict[str, int] = {}
+        for item in adjacent_items:
+            adjacent_left[item.base_type] = (
+                adjacent_left.get(item.base_type, 0) + item.count
+            )
+        here = []
+        for o, zone in placed:
+            take = min(adjacent_left.get(o.base_type, 0), o.count)
+            adjacent_left[o.base_type] = adjacent_left.get(o.base_type, 0) - take
+            if o.count - take > 0:
+                here.append((replace(o, count=o.count - take), zone))
     board_takes: list[tuple[str, str]] = []  # (typ, źródło) - zdjęte z planszy przed postawieniem
     for base_type, count in wanted.items():
         left = reinforcements_left(state, player_id, base_type)
@@ -1504,7 +1753,7 @@ def produce(
 
     new_state = state.clone()
     placed_zones: dict[str, dict[str, int]] = {}
-    for o, zone in placed:
+    for o, zone in here:
         by_type = placed_zones.setdefault(zone, {})
         by_type[o.base_type] = by_type.get(o.base_type, 0) + o.count
     # ``zones`` = gdzie stanęły jednostki tego zamówienia (agent Argent przenosi siły naziemne).
@@ -1539,13 +1788,23 @@ def produce(
     for base_type, source in board_takes:
         board_reinforcements.take_from_board(new_state, player_id, base_type, source)
     system = new_state.systems[active]
-    for o, zone in placed:
+    for o, zone in here:
         unit_ops.place_units(
             new_state, system, zone, player_id, o.base_type, o.count, UnitCause.PLACED
         )
         # Siły naziemne/struktura na planecie mogą nadać kontrolę (RULES.md 23).
         if zone != "space":
             control.recompute_from_units(new_state, active, zone)
+    for item in adjacent_items:
+        # PAX Integrated Economy: the unit appears in the adjacent system (space or a controlled
+        # planet there), not in the producing one.
+        dest_zone = "space" if is_space_unit(item.base_type) else str(item.zone)
+        unit_ops.place_units(
+            new_state, new_state.systems[item.position], dest_zone, player_id,
+            item.base_type, item.count, UnitCause.PLACED,
+        )
+        if dest_zone != "space":
+            control.recompute_from_units(new_state, item.position, dest_zone)
     apply_payment(new_state, player_id, list(pay.planets), pay.trade_goods)
     if exhaust_aida:
         exhaust.exhaust_technology(new_state, player_id, AIDA)
@@ -1564,10 +1823,19 @@ def produce(
             - free_small_units(state, player_id, orders)
         )
     placed_now = {zone: dict(by_type) for zone, by_type in state.production_placed.items()}
-    for o, zone in placed:
+    for o, zone in here:
         by_type = placed_now.setdefault(zone, {})
         by_type[o.base_type] = by_type.get(o.base_type, 0) + o.count
     new_state.production_placed = placed_now
+    adjacent_now = {
+        position: {zone: dict(by_type) for zone, by_type in by_zone.items()}
+        for position, by_zone in state.production_adjacent.items()
+    }
+    for item in adjacent_items:
+        zone = "space" if is_space_unit(item.base_type) else str(item.zone)
+        by_type = adjacent_now.setdefault(item.position, {}).setdefault(zone, {})
+        by_type[item.base_type] = by_type.get(item.base_type, 0) + item.count
+    new_state.production_adjacent = adjacent_now
     triggers.fire(
         new_state,
         GameEvent.UNITS_PRODUCED,

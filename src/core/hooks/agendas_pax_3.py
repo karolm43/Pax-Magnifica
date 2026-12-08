@@ -29,6 +29,7 @@ from src.core import (
     command_tokens,
     economy,
     exhaust,
+    exploration,
     exploration_frontier,
     law_tokens,
     neighbors,
@@ -58,8 +59,10 @@ from src.core.hooks.agendas_common import (
     covers,
     destroy_choice_input,
     destroy_units,
+    effect_key,
     effect_source,
     elected,
+    finish,
     fire_followup,
     is_elected,
     on_outcome,
@@ -70,6 +73,7 @@ from src.core.hooks.card_helpers import (
     place_from_reinforcements,
     system_of_planet,
 )
+from src.core.offer_inputs import multi
 from src.core.production import reinforcements_left
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import HookKind, on_event, register
@@ -87,6 +91,7 @@ ARTICLES_PLACE = "agendas:articles_war:pax:place"
 NEXUS_DESTROY = "agendas:nexus:pax:destroy"
 LIMITS_NOTE = "agendas:limits:pax:note"
 SHARED_PLACE = "agendas:shared_research:pax:place"
+SHARED_EXPLORE = "agendas:shared_research:pax:explore"
 # Checks and Balances "Against": the ledger key of the points whose card records were cleared
 # (``point_sources``: one row per player, value = public + secret VP kept; T-0190).
 CHECKS_VP_SOURCE = "agendas:checks"
@@ -822,8 +827,13 @@ def rep_govt_end(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> None:
 
 
 # =========================================================================================
-# Search Warrant - a token for the "other" top voter; the elected draws 2 (PARTIAL)
+# Search Warrant - a token for the "other" top voter; the elected draws 2; the token holder
+# may take a secret objective the owner would discard (T-0198)
 # =========================================================================================
+
+# Internal ability of the multi-step take-over: the player whose control token lies on the law
+# answers whether they take the card(s) the owner is about to return to the deck.
+WARRANT_TAKE = "agendas:warrant:pax:take"
 
 
 @on_outcome(_WARRANT, condition=is_elected, variant=PAX, label="Search Warrant")
@@ -837,12 +847,120 @@ def warrant_elected(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> None
         _place_tokens(state, _WARRANT, other)
 
 
-rules_hooks.declare_partial(
-    "agendas:warrant",
-    "taking a discarded secret objective instead (a secret objective discard has no pause / "
-    "decline hook to hand the card to the token holder before it returns to the deck)",
-    variant=PAX,
+def _warrant_takers(state: GameState, owner: str) -> list[str]:
+    """Players whose control token is on the law - they may take the card (never the owner)."""
+    return [
+        player
+        for player in law_tokens.holders(state, _WARRANT)
+        if player != owner and player in state.players
+    ]
+
+
+def _warrant_returned(picks: list[str], count: int, hand: list[str]) -> list[str]:
+    """The objectives the owner returns: the answer first, then the newest hand cards."""
+    chosen = picks[:count]
+    if len(chosen) < count:
+        chosen += [o for o in reversed(hand) if o not in chosen][: count - len(chosen)]
+    return chosen
+
+
+def _warrant_return(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
+    """The owner returns excess secret objectives; a token holder may take them instead.
+
+    C_agendas (Search Warrant): "When the owner of this card would discard a secret objective, a
+    player whose control token is on this card may take that secret objective instead." The card
+    stays in the owner's hand until the token holder answers, then it is either handed over
+    (``secret_objectives.transfer``) or returned to the deck (``discard_unscored``).
+    """
+    finish(state, _WARRANT, "return", pid)
+    count = secret_objectives.excess(state, pid)
+    hand = list(state.players[pid].private.secret_objectives)
+    picks = _warrant_returned(
+        [str(o) for o in _params(ctx).get("objectives", [])], count, hand
+    )
+    takers = _warrant_takers(state, pid)
+    if not takers or not picks:
+        for objective in picks:
+            secret_objectives.discard_unscored(state, pid, objective)
+        return
+    holder = takers[0]
+    active_effects.add_effect(
+        state,
+        effect_key(_WARRANT, "pax_take"),
+        Duration.PHASE,
+        owner=holder,
+        data={"owner": pid, "queue": picks},
+    )
+    fire_followup(state, WARRANT_TAKE, holder, {"holder": holder, "owner": pid})
+
+
+def _warrant_take_effect(state: GameState, holder: str) -> Any:
+    effects = active_effects.effects_for(state, holder, effect_key(_WARRANT, "pax_take"))
+    return effects[0] if effects else None
+
+
+def _warrant_take_inputs(
+    state: GameState, registry: StaticDataRegistry, holder: str, _ctx: Mapping[str, Any]
+) -> list[Input]:
+    effect = _warrant_take_effect(state, holder)
+    if effect is None:
+        return []
+    queue = [str(o) for o in effect.data.get("queue") or []]
+    options = []
+    for objective in queue:
+        definition = objectives.objective_def(registry, objective)
+        options.append(_option(objective, getattr(definition, "name", None) or objective))
+    if not options:
+        return []
+    return [
+        multi(
+            "objectives",
+            "Secret objectives to take instead of discarding them",
+            options,
+            0,
+            len(options),
+        )
+    ]
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED,
+    Moment.AFTER,
+    _RULE,
+    where={"ability": WARRANT_TAKE},
+    condition=lambda _s, p, c: p == c.get("holder"),
+    decide=True,
+    inputs=_warrant_take_inputs,
+    label="Search Warrant: take the discarded secret objective",
 )
+def warrant_take(state: GameState, holder: str, ctx: Mapping[str, Any]) -> None:
+    """The token holder takes any of the returned objectives; the rest go back to the deck."""
+    effect = _warrant_take_effect(state, holder)
+    if effect is None:
+        return
+    owner = str(effect.data.get("owner") or "")
+    queue = [str(o) for o in effect.data.get("queue") or []]
+    wanted = {str(o) for o in _params(ctx).get("objectives") or []}
+    active_effects.remove_effect(state, effect.id)
+    if owner not in state.players:
+        return
+    for objective in queue:
+        if objective not in state.players[owner].private.secret_objectives:
+            continue  # already scored or handed over inside the same pause
+        if objective in wanted:
+            secret_objectives.transfer(state, owner, holder, objective)
+        else:
+            secret_objectives.discard_unscored(state, owner, objective)
+    taken = len([o for o in queue if o in wanted])
+    if taken:
+        ability_notes.note(
+            state,
+            holder,
+            covers(_WARRANT),
+            f"takes {taken} secret objective(s) the owner would discard",
+            victim=owner,
+        )
+
 
 # The revealed-secret draw schedules its "return the excess" step; the official hook is off in
 # PAX (the card is replaced), so the same official step is re-registered for the Absol version.
@@ -856,7 +974,7 @@ on_event(
     inputs=official._return_inputs,  # noqa: SLF001 (shared over-the-limit form)
     variant=PAX,
     label="Search Warrant: return secret objectives over the limit",
-)(official._return_excess(_WARRANT))  # noqa: SLF001
+)(_warrant_return)
 
 
 # =========================================================================================
@@ -873,33 +991,89 @@ on_event(
     variant=PAX,
 )
 def shared_ignore_anomalies(
-    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
 ) -> bool:
-    """During a tactical action the active player treats anomalies as harmless in movement."""
-    return (
+    """During a tactical action the active player waives anomalies with NO frontier token.
+
+    C_agendas: "The active player decides during their own tactical action whether an anomaly
+    affects their movement, and an anomaly that contains a frontier token still does." The
+    decision is the player's route (as with Nav Suite); ``ctx["position"]`` names the system
+    being crossed, and a route-level question (no position) answers for the whole waiver.
+    """
+    if not (
         _law_for(state, _SHARED)
         and state.tactical_step is not None
         and state.active_player_id == player_id
-    )
+    ):
+        return False
+    position = str(ctx.get("position") or "")
+    if not position:
+        return True
+    system = state.systems.get(position)
+    return system is not None and not system.frontier_token
+
+
+def _shared_frontier_targets(state: GameState, top: str) -> list[str]:
+    """Frontier tokens in anomaly systems holding the top "For" voter's ships."""
+    grid = board_graph.bound_grid()
+    if grid is None:
+        return []
+    return [
+        position
+        for position in sorted(state.systems)
+        if state.systems[position].frontier_token
+        and grid.anomalies_at(position)
+        and exploration_frontier.can_explore_frontier(state, top, position)
+    ]
 
 
 @on_outcome(_SHARED, outcome="for", once=True, variant=PAX, label="Shared Research")
 def shared_for(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> None:
-    """The top "For" voter explores a frontier token in an anomaly system holding their ships."""
+    """The top "For" voter may explore ANY frontier token in an anomaly system holding ships."""
     top = agenda_tally.top_voter(state, "for")
     if top is None:
         return
-    grid = board_graph.bound_grid()
-    if grid is None:
+    targets = _shared_frontier_targets(state, top)
+    if not targets:
         return
-    for position in sorted(state.systems):
-        system = state.systems[position]
-        if not system.frontier_token or not grid.anomalies_at(position):
-            continue
-        if not exploration_frontier.can_explore_frontier(state, top, position):
-            continue
-        exploration_frontier.start_frontier(state, _registry(), top, position)
-        return  # one window at a time (PARTIAL: the remaining tokens are not queued)
+    fire_followup(state, SHARED_EXPLORE, top, {"player": top, "positions": targets})
+
+
+def _shared_explore_inputs(
+    state: GameState, _registry: StaticDataRegistry, _pid: str, ctx: Mapping[str, Any]
+) -> list[Input]:
+    del state
+    options = [
+        _option(position, f"Frontier token in anomaly system {position}")
+        for position in (str(p) for p in ctx.get("positions") or [])
+    ]
+    if not options:
+        return []
+    return [multi("positions", "Frontier tokens to explore (any number)", options, 0, len(options))]
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED,
+    Moment.AFTER,
+    _RULE,
+    where={"ability": SHARED_EXPLORE},
+    condition=lambda _s, p, c: p == c.get("player"),
+    decide=True,
+    inputs=_shared_explore_inputs,
+    label="Shared Research: frontier tokens to explore",
+)
+def shared_explore(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
+    """Explores the chosen frontier tokens one after another (the central exploration queue)."""
+    positions = [str(p) for p in _params(ctx).get("positions") or []]
+    if not positions:
+        return
+    exploration.queue_frontiers(state, _registry(), pid, positions)
+    ability_notes.note(
+        state,
+        pid,
+        covers(_SHARED),
+        f"explores {len(positions)} frontier token(s) in anomaly systems",
+    )
 
 
 def _shared_givers(state: GameState) -> list[str]:
@@ -966,12 +1140,6 @@ def shared_against(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> None
         fire_followup(state, SHARED_PLACE, top, {"player": top, "giver": giver})
 
 
-rules_hooks.declare_partial(
-    "agendas:shared_research",
-    "exploring EVERY frontier token of the anomaly systems (the engine opens one exploration "
-    "window at a time) and the frontier-token exception of the movement clause",
-    variant=PAX,
-)
 
 
 # =========================================================================================

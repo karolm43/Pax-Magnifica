@@ -201,6 +201,14 @@ async def get_production_view(ctx: AppContext = Depends(get_ctx)) -> dict[str, A
             "discount": production.sarween_discount(state, registry, player_id),
         },
         "standalone": production.standalone_grant(state) is not None,
+        # PAX Integrated Economy (T-0206): how many produced units may go to an adjacent system
+        # (floor(structures / 2)) and where - the placement field of the production window.
+        "integratedEconomy": {
+            "allowance": production.integrated_economy_allowance(state, registry, player_id),
+            "destinations": production.integrated_economy_destinations(
+                state, ctx.current_grid, registry, player_id
+            ),
+        },
         "playerId": player_id,
         "faction": player.faction,
         "limit": limit,

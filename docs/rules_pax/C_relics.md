@@ -88,6 +88,8 @@ becomes `[C]` (orchestrator) or `[U]` (user). Every point cites a resolvable `sr
   src: card relics/absol_mawofworlds; tirules C_relics.md#Maw of Worlds
 - [A] It cannot stand in for a technology or legendary planet card ability that is already exhausted: the other card must be readied and able to be exhausted, and Maw of Worlds is exhausted instead of that card.
   src: card relics/absol_mawofworlds; absol-faq Maw of Worlds
+- [C] The engine pays the cost first and offers the swap right after: the card is announced as exhausted, accepting the offer readies it and exhausts Maw. The net result is the card's text; the transient exhaustion is not a second cost. Reasoning: a card's exhaust cost is paid deep inside another ability, so the substitute must be chosen at that call site (`core/exhaust._announce_exhausted`) rather than deferred to a later request.
+  src: card relics/absol_mawofworlds; absol-faq Maw of Worlds; ticket T-0199
 - [C] The number of planets exhausted must equal the number of prerequisites of the technology gained; the prerequisites are a price, not a check. Reasoning: the PAX text ties the count to the planets, and C_relics waived only the prerequisite check.
   src: card relics/absol_mawofworlds; rules R59.md §59.10; ticket T-0185
 - [C] The Triad is not a planet and is not exhausted by this relic; the official Triad ruling applies unchanged.
@@ -368,7 +370,8 @@ None open.
 
 ## Implementation gaps
 
-Not rulings: two clauses whose text is clear but that have no engine route yet (fix tickets to follow).
+Not rulings: clauses whose text is clear but that have no engine route yet (fix tickets to follow).
 
-- Lightrail Ordnance: "you may purge this card at any time to destroy 1 of your space docks ... destroy all ships in its system's space area" has no route; the passive is coded (`src/core/hooks/relics_pax_b.py:618-624`).
-- Maw of Worlds: "when you would exhaust a technology or legendary planet card, you may exhaust this card instead" has no decision window; the agenda-phase clause is coded (`src/core/hooks/relics_pax_b.py:252-257`).
+None. (Maw of Worlds' "would exhaust" substitution and Lightrail Ordnance's "at any time" purge were
+closed by T-0199: `core/exhaust.py` announces every technology / legendary card exhaustion and the relic
+offers the swap, and `POST /relic/use` runs the declared at-any-time relic ability.)

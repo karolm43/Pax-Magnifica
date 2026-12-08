@@ -30,6 +30,7 @@ from src.core import (
     active_effects,
     agenda_phase,
     agenda_riders,
+    agenda_tally,
     board_reinforcements,
     card_draw,
     command_tokens,
@@ -39,7 +40,6 @@ from src.core import (
     objectives,
     promissory_notes,
     research_offer,
-    rules_hooks,
     strategy_phase,
     technology,
     triggers,
@@ -1155,42 +1155,78 @@ declare_reaction(
 # PAX: "You may choose to be treated as either the dissenter or the proponent, if able. The
 # previous dissenter or proponent is treated as having the most votes after you. If you are the
 # elected player, you may also choose 1 player to become the elected player instead."
-# Only the elected-player clause has an engine consumer (core.agenda_phase.replace_elected):
-# proponent/dissenter are defined in R67 D7 but no mechanic reads them yet (Absol agendas land
-# in T-0122..T-0126), so the card is declared PARTIAL.
+# Both clauses are coded: the role clause writes the rank into ``agenda_tally``'s single "most
+# votes" read (``voters_ranked``), the elected-player clause uses
+# ``agenda_phase.replace_elected``.
+
+_NO_ROLE = "none"  # form value: keep the role the votes gave you
+_NO_ELECT = "none"  # form value: do not change the elected player (the card says "may")
 
 
 def _confusing_pax_ok(
     state: GameState, _r: StaticDataRegistry, player_id: str, window: OpenWindow
 ) -> bool:
-    return _counted_outcome(state) is not None and agenda_phase.elected_player(state) == player_id
+    """Playable while the card can do something: a role "if able", or the elected-player swap."""
+    if _counted_outcome(state) is None:
+        return False
+    return (
+        bool(agenda_tally.roles(state, player_id))
+        or agenda_phase.elected_player(state) == player_id
+    )
 
 
 @register_effect_inputs("action_cards:confusing", variant=_PAX)
 def confusing_pax_inputs(
-    state: GameState, registry: StaticDataRegistry, _player_id: str
+    state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[Input]:
-    return [
-        _choice(
-            "player",
-            "Player elected instead",
-            _player_options(state, registry, list(state.players)),
+    fields: list[Input] = []
+    roles = agenda_tally.roles(state, player_id)
+    if roles:
+        fields.append(
+            _choice(
+                "role",
+                "Be treated as",
+                [
+                    _option(_NO_ROLE, "Keep my role"),
+                    *[_option(role, role.title()) for role in sorted(roles)],
+                ],
+            )
         )
-    ]
+    if agenda_phase.elected_player(state) == player_id:
+        fields.append(
+            _choice(
+                "player",
+                "Player elected instead (may)",
+                [
+                    _option(_NO_ELECT, "Keep the elected player"),
+                    *_player_options(state, registry, list(state.players)),
+                ],
+            )
+        )
+    return fields
 
 
 @register_effect("action_cards:confusing", variant=_PAX)
 def confusing_pax(
     state: GameState, _registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """PAX Confusing Legal Text: if you are the elected player, choose 1 player instead."""
+    """PAX Confusing Legal Text: take a role, and/or elect another player instead of yourself."""
+    if _counted_outcome(state) is None:
+        raise ValueError("Play Confusing Legal Text when an agenda outcome would be resolved.")
+    role = params.get("role")
+    if role is not None and role != _NO_ROLE:
+        roles = agenda_tally.roles(state, player_id)
+        if role not in roles:
+            raise ValueError("You cannot be treated as that role on this agenda ('role').")
+        agenda_tally.declare_role(state, player_id, str(role), roles[str(role)])
     target = params.get("player")
-    if not isinstance(target, str) or target not in state.players:
-        raise ValueError("Choose a player ('player').")
-    if _counted_outcome(state) is None or agenda_phase.elected_player(state) != player_id:
-        raise ValueError("You must be the player about to be elected.")
-    agenda_phase.replace_elected(state, target)
-    active_effects.add_effect(state, OUTCOME_CHANGED, Duration.AGENDA, owner=player_id)
+    if target is not None and target != _NO_ELECT:
+        if not isinstance(target, str) or target not in state.players:
+            raise ValueError("Choose a player ('player').")
+        if agenda_phase.elected_player(state) != player_id:
+            raise ValueError("You must be the player about to be elected.")
+        agenda_phase.replace_elected(state, target)
+        active_effects.add_effect(state, OUTCOME_CHANGED, Duration.AGENDA, owner=player_id)
 
 
 declare_reaction(
@@ -1198,11 +1234,6 @@ declare_reaction(
     points=_COUNTED,
     subject=ANY,
     condition=_confusing_pax_ok,
-    variant=_PAX,
-)
-rules_hooks.declare_partial(
-    "action_cards:confusing",
-    "proponent/dissenter reading (R67 D7) has no consumer in core yet (Absol agendas, T-0122+)",
     variant=_PAX,
 )
 
@@ -1224,9 +1255,10 @@ def _other_voters(state: GameState, player_id: str) -> list[str]:
 def _hack_pax_ok(
     state: GameState, _r: StaticDataRegistry, player_id: str, _w: OpenWindow
 ) -> bool:
+    # [B] another card that changes the outcome may be followed by this one (Hack Election may
+    # come after Confusing Legal Text), so there is no `_outcome_changed` gate here.
     return (
         _counted_outcome(state) is not None
-        and not _outcome_changed(state)
         and len(_other_voters(state, player_id)) >= 2
     )
 

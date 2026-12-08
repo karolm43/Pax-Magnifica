@@ -1,4 +1,4 @@
-﻿# PAX 1.0 Technology and Breakthroughs
+# PAX 1.0 Technology and Breakthroughs
 
 Our own rulings for the PAX 1.0 technology set and the PAX breakthroughs (`docs/rules_pax/README.md`, user
 decision 2026-12-07). They apply only in a PAX game (`decks.content_set == "pax-1.0"`). Authority inside a PAX
@@ -218,8 +218,12 @@ Official rulings dropped: the PAX ACTION is a normal PRODUCTION use, so "no unit
   src: card technologies/bsp_ie; ticket T-0111; rules R55.md §55.4
 - [C] The token comes from the strategy pool and is gained back only when the chosen system is the home system.
   src: card technologies/bsp_ie; ticket T-0111
-- [C] Count all of your structures on the board. Floor(structures / 2) produced units may go to systems adjacent to the producing system that contain your units.
-  src: card technologies/bsp_ie; ticket T-0111
+- [C] The fresh placement works only when the PRODUCTION use is in your home system (the card's "When you use the PRODUCTION abilities in your home system"): a production in any other system gets no adjacent placement, its own ACTION included. Count all of your structures on the board. Floor(structures / 2) produced units may go to systems adjacent to the producing home system that contain your units.
+  src: card technologies/bsp_ie; ticket T-0111; ticket T-0206
+- [C] A ship cannot be placed in an adjacent system in which another player has ships (blockade), because the placement follows the production rules of the target system.
+  src: card technologies/bsp_ie; tirules C_technology.md#Integrated Economy; card technologies/bsp_sr; ticket T-0206
+- ⚠️ ASSUMPTION: the card names only the system, so a produced GROUND FORCE placed in an adjacent system goes onto a planet the player controls in that system; with no controlled planet there only ships may be placed.
+  src: card technologies/bsp_ie; tirules C_technology.md#Integrated Economy; ticket T-0206 (user decision pending)
 
 ## Fleet Logistics
 
@@ -550,7 +554,5 @@ None.
 
 Not rulings: clauses whose text is clear but that have no engine route yet (fix tickets to follow).
 
-- Graviton Laser System: "your units with PLANETARY SHIELD gain SUSTAIN DAMAGE" is not automated, because there is no structure hit-assignment model (`src/core/hooks/technologies_pax.py:239`).
-- Integrated Economy: "for every 2 of your structures, place 1 produced unit in an adjacent system" has no placement field in the production window (`src/core/hooks/technologies_pax.py:1332`).
 - X-89 Bacterial Weapon: clause 2 ("half of those ground forces, rounded up, are not destroyed") is offered only in a ground combat's Assign Hits step (`src/core/hooks/technologies_pax.py:x89_pax_prevent`). Bombardment, Space Cannon, AFB, the other Assign Hits windows and action-card destruction have no destruction-prevention step and do not offer it.
 

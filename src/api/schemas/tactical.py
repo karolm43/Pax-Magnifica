@@ -273,6 +273,18 @@ class ProduceSpend(BaseModel):
     )
 
 
+class ProduceAdjacentItem(BaseModel):
+    """PAX Integrated Economy: one produced unit placed in an adjacent system."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    position: str
+    base_type: str = Field(alias="baseType")
+    count: int = 1
+    # "space" for a ship, a planet the player controls in ``position`` for a ground force.
+    zone: str | None = None
+
+
 class ProduceRequest(BaseModel):
     """Walidowana produkcja jednostek w aktywnym systemie (E8-T6).
 
@@ -286,6 +298,8 @@ class ProduceRequest(BaseModel):
     orders: list[ProduceOrderItem] = Field(default_factory=list)
     # Czym płacimy; pominięte = płatność automatyczna (najmniejsza nadwyżka).
     spend: ProduceSpend | None = None
+    # PAX Integrated Economy: units placed in systems adjacent to the producing one.
+    adjacent: list[ProduceAdjacentItem] = Field(default_factory=list)
     # Gracz ŚWIADOMIE wyczerpuje AI Development Algorithm (zniżka = liczba ulepszeń jednostek).
     exhaust_aida: bool = False
     # PAX Sarween Tools second clause: exhaust it for -1 per home-system dock (T-0110).
@@ -365,6 +379,7 @@ __all__ = [
     "MoveRouteResponse",
     "MoveRouteShip",
     "MoveShipsRequest",
+    "ProduceAdjacentItem",
     "ProduceOrderItem",
     "ProduceRequest",
     "ProduceSpend",

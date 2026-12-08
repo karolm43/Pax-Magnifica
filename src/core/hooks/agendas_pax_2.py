@@ -31,6 +31,7 @@ from src.core import (
     agenda_phase,
     agenda_tally,
     card_amounts,
+    card_draw,
     command_tokens,
     exploration,
     exploration_frontier,
@@ -38,12 +39,15 @@ from src.core import (
     promissory_notes,
     promissory_play,
     rules_hooks,
+    status_phase,
     strategic_action,
+    strategy_phase,
     tactical,
     triggers,
     variants,
 )
 from src.core.agenda_tally import RESOLVED, TopVoterQuery
+from src.core.components import ComponentCategory
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, Phase
 from src.core.hooks import agendas_laws as official_laws
@@ -168,18 +172,28 @@ agenda_tally.declare_top_voter("crisis", [TopVoterQuery(RESOLVED)], variant=PAX)
 
 
 # =========================================================================================
-# Minister of Antiquities - free Imperial secondary; PARTIAL: relic instead of scoring
+# Minister of Antiquities - free Imperial secondary; a relic instead of a public objective
 # =========================================================================================
 # "Whenever the owner of this card may score a public objective, they may choose to draw a relic
-# instead." The engine has no choice point at the scoring step (status phase / Imperial primary):
-# the player either scores or does nothing, and the relic would need a new option in the scoring
-# form. The free secondary above is complete; the relic clause is declared, not guessed.
-rules_hooks.declare_partial(
-    "agendas:minister_antiquities",
-    "drawing a relic instead of scoring a public objective (the scoring step has no alternative "
-    "decision in core/status_phase or the Imperial primary yet)",
+# instead." The alternative is a PERMIT read by ``core.status_phase`` (the status step) and by
+# the Imperial primary (``strategy_cards.imperial``), so core never names the card.
+
+
+def antiquities_relic_instead(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> bool:
+    """The owner may draw a relic instead of scoring a public objective."""
+    return _owner(state, "minister_antiquities") == player_id
+
+
+# Registered through ``status_phase.SCORE_RELIC_INSTEAD`` (the point lives next to its reader).
+register(
+    status_phase.SCORE_RELIC_INSTEAD,
+    agenda_source("minister_antiquities"),
+    HookKind.PERMIT,
+    covers=covers("minister_antiquities"),
     variant=PAX,
-)
+)(antiquities_relic_instead)
 
 
 # =========================================================================================
@@ -424,18 +438,129 @@ def peace_end_turn(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
 
 
 # =========================================================================================
-# Minister of Policy - free Politics secondary; PARTIAL: the status-phase action-card deal
+# Minister of Policy - free Politics secondary; the status-phase action-card deal
 # =========================================================================================
 # "During the draw action cards step of the status phase, instead of players drawing randomly,
 # the owner looks at players + 1 cards, adds 2 to their hand, then gives one to each other
-# player." The status step deals cards synchronously (``status_phase._deal``) and has no private
-# action-card peek or a pause for this multi-step choice; the free secondary is complete.
-rules_hooks.declare_partial(
-    "agendas:minister_policy",
-    "the status-phase action-card deal (look at players + 1 cards, keep 2, give one to each other "
-    "player) needs a private peek and a decision step inside status_phase._deal",
-    variant=PAX,
+# player. Players that are able to draw more than 1 action card may then draw additional cards,
+# as normal." Core offers the deal to the card layer (``status_phase.ACTION_CARD_DEAL``) and
+# pauses steps 4-5 until the owner answers; the answer resumes through the ONE public
+# ``status_phase.finish_after_action_card_deal``. Cards move through ``core.card_draw`` only, and
+# the offer form is shown to the owner alone (the peek), while the status log and the Activity
+# feed carry counts, never card ids.
+
+POLICY_DEAL = status_phase.ACTION_CARD_DEAL  # the core offers the step; one name only
+
+
+def _policy_owner(state: GameState) -> str | None:
+    return _owner(state, "minister_policy")
+
+
+def _policy_pool_size(state: GameState) -> int:
+    """Players + 1 cards: the cards the owner looks at (card text, not a code constant)."""
+    return len(state.players) + 1
+
+
+def _policy_deal_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    """Only the owner answers, and only with a full pool on top of the deck."""
+    return (
+        _policy_owner(state) == player_id
+        and len(state.decks.action_card_deck) >= _policy_pool_size(state)
+    )
+
+
+def _policy_deal_owner(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> str:
+    return _policy_owner(state) or ""
+
+
+def _policy_pool(state: GameState) -> list[str]:
+    return list(state.decks.action_card_deck[: _policy_pool_size(state)])
+
+
+def _action_card_label(registry: StaticDataRegistry, card: str) -> str:
+    definition = registry.catalog.get(ComponentCategory.ACTION_CARD, card)
+    name = getattr(definition, "name", None) if definition is not None else None
+    return str(name) if name else card
+
+
+def _policy_others(state: GameState, owner: str) -> list[str]:
+    return [pid for pid in strategy_phase.speaker_order(state) if pid != owner]
+
+
+def _policy_deal_inputs(
+    state: GameState, registry: StaticDataRegistry, owner: str, _ctx: Mapping[str, Any]
+) -> list[Input]:
+    pool = _policy_pool(state)
+    others = _policy_others(state, owner)
+    if not pool or not others:
+        return []
+    options = [_option(card, _action_card_label(registry, card)) for card in pool]
+    return [
+        _choice(
+            f"to:{pid}",
+            f"Action card for {_player_label(state, registry, pid)}",
+            options,
+        )
+        for pid in others
+    ]
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED,
+    Moment.AFTER,
+    _RULE,
+    where={"ability": POLICY_DEAL},
+    condition=_policy_deal_ready,
+    decide=True,
+    decider=_policy_deal_owner,
+    inputs=_policy_deal_inputs,
+    label="Minister of Policy: deal the action cards",
 )
+def policy_deal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The owner deals players + 1 cards: 2 for themselves, 1 to each other player."""
+    from src.core import status_phase  # local: status_phase -> strategy_phase -> this module's card
+
+    registry = _registry()
+    if _policy_owner(state) != player_id:
+        return
+    pool = _policy_pool(state)
+    others = _policy_others(state, player_id)
+    params = _params(ctx)
+    assignment: dict[str, str] = {}
+    for other in others:
+        card = str(params.get(f"to:{other}") or "")
+        if card not in pool:
+            raise ValueError(
+                f"Choose one of the dealt action cards for {other} ('to:{other}')."
+            )
+        if card in assignment.values():
+            raise ValueError("Each dealt action card can go to one player only.")
+        assignment[other] = card
+    drawn = card_draw.draw_action_cards(state, player_id, len(pool))
+    if drawn < len(pool):  # pragma: no cover - _policy_deal_ready keeps a full pool
+        status_phase.finish_after_action_card_deal(state, registry)
+        return
+    for other, card in assignment.items():
+        card_draw.give_action_card(state, player_id, other, card)
+    # "Players that are able to draw more than 1 action card may then draw additional cards."
+    dealt = {pid: 1 for pid in others}
+    dealt[player_id] = len(pool) - len(others)
+    for pid in state.players:
+        extra = max(
+            0,
+            rules_hooks.modify(rules_hooks.POINT_STATUS_ACTION_CARDS, state, pid, 1) - 1,
+        )
+        if extra:
+            got = card_draw.draw_action_cards(state, pid, extra)
+            if got:
+                dealt[pid] = dealt.get(pid, 0) + got
+    ability_notes.note(
+        state,
+        player_id,
+        covers("minister_policy"),
+        f"deals {len(pool)} action cards instead of the random draw",
+    )
+    status_phase.finish_after_action_card_deal(state, registry, dealt)
 
 
 # =========================================================================================

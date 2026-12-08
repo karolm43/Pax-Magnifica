@@ -780,6 +780,8 @@ export function useBoardEditor() {
       commanderTradeGood = false,
       // PAX Sarween Tools second clause (T-0110): exhaust for -1 per home-system dock.
       exhaustSarween = false,
+      // PAX Integrated Economy (T-0206): produced units placed in adjacent systems.
+      adjacent: { position: string; baseType: string; count: number; zone?: string }[] = [],
     ) => {
       await post("/tactical/produce", {
         faction,
@@ -789,6 +791,7 @@ export function useBoardEditor() {
         captured,
         commander_trade_good: commanderTradeGood,
         exhaust_sarween: exhaustSarween,
+        adjacent,
       });
       await refresh();
     },

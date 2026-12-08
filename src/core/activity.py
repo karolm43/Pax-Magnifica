@@ -142,6 +142,9 @@ class ActivityFact(BaseModel):
     # "faction_flipped" (value = new faction, detail = previous faction, position = home system),
     # "obsidian_fx" (value = system, detail = "obsidian_orchestra" / "obsidian_marionette" /
     # "obsidian_seethe" - board effects of The Blade's Orchestra and Seethe).
+    # PAX action cards (T-0204): "role_declared" (Confusing Legal Text: player_id = who chose the
+    # role, value = "proponent" / "dissenter", detail = the outcome it ranks first) and
+    # "planet_exhausted" (Tactical Bombardment: player_id = the planet's owner, value = planet id).
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -248,6 +251,9 @@ _GODMODE_PREFIXES = (
     "planet:",
     "player:",
 )
+
+# Effect key PAX Confusing Legal Text writes for its role clause (``core.agenda_tally``).
+_ROLE_EFFECT = "action_cards:confusing_role"
 
 
 def _is_quiet(label: str) -> bool:
@@ -606,6 +612,51 @@ def _facts(before: GameState | None, after: GameState) -> list[ActivityFact]:
     facts.extend(_table_facts(before, after))
     facts.extend(_rider_result_facts(before, after))
     facts.extend(_hero_area_facts(before, after, facts))
+    facts.extend(_pax_action_card_facts(before, after))
+    return facts
+
+
+def _pax_action_card_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """PAX action cards (T-0204): Confusing Legal Text's role and Tactical Bombardment's planets.
+
+    ``role_declared``: the player the card makes the proponent/dissenter of ``detail`` (the
+    outcome) for the rest of the agenda. ``planet_exhausted``: one per planet the card's hits
+    exhausted (the owner is the fact's player, the roll is already in the entry).
+    """
+    facts: list[ActivityFact] = []
+    seen = {
+        (str(effect.owner), str(effect.data.get("role")), str(effect.data.get("outcome")))
+        for effect in before.active_effects
+        if effect.key == _ROLE_EFFECT
+    }
+    for effect in after.active_effects:
+        if effect.key != _ROLE_EFFECT:
+            continue
+        key = (str(effect.owner), str(effect.data.get("role")), str(effect.data.get("outcome")))
+        if key in seen:
+            continue
+        facts.append(
+            ActivityFact(
+                type="role_declared", player_id=str(effect.owner),
+                value=str(effect.data.get("role")), detail=str(effect.data.get("outcome")),
+            )
+        )
+    roll = after.table_roll
+    previous = before.table_roll
+    if (
+        roll is not None
+        and roll.get("kind") == "tactical_bombardment"
+        and (previous is None or previous.get("seq") != roll.get("seq"))
+    ):
+        for pid, new in after.players.items():
+            old = before.players.get(pid)
+            if old is None:
+                continue
+            for planet in new.exhausted_planets:
+                if planet not in old.exhausted_planets:
+                    facts.append(
+                        ActivityFact(type="planet_exhausted", player_id=pid, value=planet)
+                    )
     return facts
 
 

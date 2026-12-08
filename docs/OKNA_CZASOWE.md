@@ -54,7 +54,7 @@ Klasyfikacja to HEURYSTYKA po słowach kluczowych; wszystko, co nie dostało zda
 | `faction.ability_used` | Zdolność frakcji użyta (np. Pillage przeciw graczowi). | 1 | after×1 | leaders×1 | `faction_components.ability_used` |
 | `unit.placed` | Struktura/jednostka postawiona. | 0 | — | — | `unit_ops.place_units` |
 | `component.readied` | Komponent odświeżony. | 0 | — | — | `agenda_phase._ready_all_planets, exhaust.ready_leader` |
-| `component.exhausted` | Komponent (np. agent) wyczerpany. | 1 | after×1 | technologies×1 | `faction_components.pay_cost, leaders.exhaust_announced` |
+| `component.exhausted` | Komponent (np. agent, technologia, karta legendarna) wyczerpany. | 1 | after×1 | technologies×1 | `faction_components.pay_cost, leaders.exhaust_announced, exhaust._announce_exhausted` |
 | `combat.hits_produced` | Trafienia wyprodukowane przeciw graczowi. | 1 | when×1 | relics×1 | `battle._hits_produced` |
 | `unit.galvanized` | Jednostka galvanize. | 1 | when×1 | abilities×1 | `galvanize.galvanize` |
 | `unit.coexist` | Jednostki zaczynają współistnieć na planecie. | 1 | when×1 | abilities×1 | `coexistence.choose` |

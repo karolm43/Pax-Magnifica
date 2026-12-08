@@ -185,7 +185,6 @@ def _gls_case() -> PaxCardCase:
         label="spacecannon:fire",
         mechanisms=("web-data",),
         visible=True,
-        partial=True,
     )
 
 
@@ -709,6 +708,179 @@ def test_pax_magen_war_sun_cannot_be_hit_by_direct_hit(
         assert reaction_hooks._direct_hit_immune(state, "p1", "cruiser") is False  # noqa: SLF001
 
 
+def test_pax_graviton_pds_shows_in_the_battle_view(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """The assign window is fed by ``api/routers/battle.py`` (``battle.assign_units``): in a PAX
+    game the PDS is a shield row there, in an official game it is not a row at all."""
+    from tests.test_battle import _grid as battle_grid
+
+    for reg in (registry, pax_registry):
+        state = battle_state(
+            {"p1": {"cruiser": 2}, "p2": {"carrier": 1}},
+            planet={"p2": {"pds": 1}},
+        )
+        state.players["p1"].faction = "sol"
+        state.players["p2"].faction = "letnev"
+        state.players["p2"].technologies = ["gls"]
+        state.decks.content_set = "pax-1.0" if reg is pax_registry else "official"
+        client = _api_client(state, reg)
+        client.app.state.ctx.set_map(battle_grid())
+        started = client.post("/tactical/battle/start", json={})
+        assert started.status_code == 200, started.text
+        view = client.get("/tactical/battle").json()
+        defender = next(
+            side for side in (view["attacker"], view["defender"])
+            if side["faction"] == "letnev"
+        )
+        rows = [u for u in defender["units"] if u["baseType"] == "pds"]
+        if reg is pax_registry:
+            assert len(rows) == 1
+            assert rows[0]["shield"] is True
+            assert rows[0]["sustain"] is True
+            assert rows[0]["sustainable"] == 1
+        else:
+            assert rows == []
+
+
+# ================================================================= Graviton clause 2 (SHIELD)
+
+
+def _graviton_hit_state(
+    registry: StaticDataRegistry,
+    space: dict[str, dict[str, int]],
+    planet: dict[str, dict[str, int]] | None = None,
+    *,
+    techs: tuple[str, ...] = ("gls",),
+    ground: bool = False,
+) -> GameState:
+    """A combat where p2 (the owner of Graviton) waits for exactly one hit to assign.
+
+    ``planet`` = units placed on ``pl`` (so a PDS may stand there); ``ground`` = the combat is a
+    ground combat on that planet, otherwise a space combat of the system.
+    """
+    from tests.test_battle import _grid as battle_grid
+    from tests.test_battle import _seek as battle_seek
+
+    step = TacticalStep.INVASION if ground else TacticalStep.SPACE_COMBAT
+    state = battle_state(space, planet=planet, step=step)
+    state.players["p2"].technologies = list(techs)
+    with bound_registry(registry):
+        started = battle.start_combat(
+            state, battle_grid(), registry, "pl" if ground else None
+        )
+        return battle_seek(
+            started,
+            lambda s: battle.roll_round(s, battle_grid(), registry),
+            lambda s: s.active_combat is not None
+            and s.active_combat.pending_hits.get("p2", 0) == 1,
+        )
+
+
+def test_pax_graviton_planetary_shield_cancels_a_hit_on_another_unit(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """In space combat a PDS with the card cancels the hit assigned to a ship (the card's "any of
+    your units"), and the PDS is the damaged unit; the official card does nothing of the kind."""
+    from tests.test_battle import _grid as battle_grid
+    from tests.test_battle import _seek as battle_seek
+
+    with bound_registry(pax_registry):
+        pax_state = battle_state(
+            {"p1": {"cruiser": 4}, "p2": {"carrier": 1}},
+            planet={"p2": {"pds": 1}},
+            step=TacticalStep.SPACE_COMBAT,
+        )
+        pax_state.players["p2"].technologies = ["gls"]
+        started = battle.start_combat(pax_state, battle_grid(), pax_registry)
+        rolled = battle_seek(
+            started,
+            lambda s: battle.roll_round(s, battle_grid(), pax_registry),
+            lambda s: s.active_combat is not None
+            and s.active_combat.pending_hits.get("p2", 0) == 1,
+        )
+        units = {
+            u.base_type: u for u in battle.assign_units(
+                rolled, battle_grid(), pax_registry, "p2"
+            )
+        }
+        assert units["pds"].shield and units["pds"].sustainable == 1
+        official_units = {}
+        with bound_registry(registry):
+            official_units = {
+                u.base_type: u for u in battle.assign_units(
+                    rolled, battle_grid(), registry, "p2"
+                )
+            }
+        assert "pds" not in official_units  # the official card grants no SUSTAIN DAMAGE
+        assigned = battle.assign_combat_hits(
+            rolled, battle_grid(), pax_registry, "p2",
+            sustain={"pds": 1}, destroy={}, destroy_damaged={},
+        )
+    assert assigned.systems["000"].space_units["p2"] == {"carrier": 1}
+    assert damage.damaged_count(assigned.systems["000"], "pl", "p2", "pds") == 1
+
+
+def test_official_graviton_has_no_pds_sustain(
+    registry: StaticDataRegistry,
+) -> None:
+    """Without the PAX version the PDS is not in the assignment at all."""
+    from tests.test_battle import _grid as battle_grid
+
+    rolled = _graviton_hit_state(
+        registry, {"p1": {"cruiser": 4}, "p2": {"carrier": 1}},
+        planet={"p2": {"pds": 1}},
+    )
+    with bound_registry(registry):
+        assert not [
+            u for u in battle.assign_units(rolled, battle_grid(), registry, "p2") if u.shield
+        ]
+        with pytest.raises(ValueError, match="no pds in this combat"):
+            battle.assign_combat_hits(
+                rolled, battle_grid(), registry, "p2",
+                sustain={"pds": 1}, destroy={}, destroy_damaged={},
+            )
+
+
+def test_pax_graviton_shield_cancels_a_ground_combat_hit(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The card says "in the same system": in a ground combat the PDS on the planet cancels the
+    hit that would destroy an infantry."""
+    from tests.test_battle import _grid as battle_grid
+
+    rolled = _graviton_hit_state(
+        pax_registry,
+        {"p1": {"cruiser": 2}},
+        planet={"p1": {"infantry": 1}, "p2": {"infantry": 1, "pds": 1}},
+        ground=True,
+    )
+    with bound_registry(pax_registry):
+        assigned = battle.assign_combat_hits(
+            rolled, battle_grid(), pax_registry, "p2",
+            sustain={"pds": 1}, destroy={}, destroy_damaged={},
+        )
+    assert assigned.systems["000"].planet_units["pl"]["p2"]["infantry"] == 1
+    assert damage.damaged_count(assigned.systems["000"], "pl", "p2", "pds") == 1
+
+
+def test_pax_graviton_shield_needs_the_card(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    from tests.test_battle import _grid as battle_grid
+
+    rolled = _graviton_hit_state(
+        pax_registry, {"p1": {"cruiser": 4}, "p2": {"carrier": 1}},
+        planet={"p2": {"pds": 1}}, techs=(),
+    )
+    with bound_registry(pax_registry):
+        assert not [
+            u for u in battle.assign_units(rolled, battle_grid(), pax_registry, "p2")
+            if u.shield
+        ]
+
+
+
 def test_pax_duranium_offers_a_free_repair_without_sustain(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1044,3 +1216,4 @@ def test_pax_antimass_unlocks_helix_protocol_asteroid_destinations(
         assert helix(_asteroid_state(["amd"], True), "p1") == ["102"]
     with bound_registry(pax_registry):
         assert helix(_asteroid_state(["amd"], True), "p1") == ["102"]
+

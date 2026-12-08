@@ -67,6 +67,8 @@ def record_table_roll(
     *,
     hits_on: int | None = None,
     hit_values: list[int] | None = None,
+    modifier: int = 0,
+    hits: int | None = None,
     summary: str = "",
 ) -> None:
     """Zapisuje rzut „na stół" poza walką (MUTUJE ``state`` — klon wołającego).
@@ -77,6 +79,11 @@ def record_table_roll(
 
     ``hits_on`` = próg trafienia (wynik ≥ próg), ``hit_values`` = dokładne „trafiające" wyniki
     (np. Fracture: 1 i 10); brak obu = rzut bez trafień (sam wynik).
+
+    ``modifier`` = +N applied to every result before the threshold (``hitsOn`` stays the printed
+    hit value) and ``hits`` = the hit count the engine actually produced. Both keep the UI's dice
+    and its hit count consistent (``TableRollWatcher``); ``hits`` wins when the engine counted a
+    different number than the plain dice would give (T-0204: per-owner modifiers).
     """
     state.table_roll_seq += 1
     roll = {
@@ -87,6 +94,8 @@ def record_table_roll(
         "dice": list(results),
         "hitsOn": hits_on,
         "hitValues": hit_values,
+        "modifier": modifier,
+        "hits": hits,
         "summary": summary,
     }
     state.table_roll = roll

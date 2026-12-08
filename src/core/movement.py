@@ -248,7 +248,7 @@ def _effective_move_value(
     # immune to anomalies (PAX Tyrant's Lament) keeps its value - the nebula does not touch it.
     if (
         _NEBULA in grid.anomalies_at(from_pos)
-        and not _ignores_anomalies(state, player_id, base_type)
+        and not _ignores_anomalies(state, player_id, base_type, from_pos)
         and not rules_hooks.permits(rules_hooks.POINT_MOVEMENT_NEBULA_IGNORED, state, player_id)
     ):  # Voidborn (RULES.md 62.20): nebulae do not affect the player's movement
         move_value = 1
@@ -703,7 +703,7 @@ def roll_rift_exit(
     robi wołający (zna strefę). Jeden wpis rzutu „na stół”. position = szczelina, z której
     jednostki wychodzą (własny Dimensional Tear: bez rzutu - RULES.md 62.17).
     """
-    if _ignores_anomalies(state, player_id):
+    if _ignores_anomalies(state, player_id, position=position or ""):
         return {}
     if position is not None and not rolls_at(state, player_id, position):
         return {}

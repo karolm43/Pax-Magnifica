@@ -6,11 +6,14 @@ Every registration is the PAX version of the relic; the official hooks are off u
 ``variants.entry_active`` gates each registration by the component version.
 
 Cards with a clause that has no engine mechanism are declared ``partial`` (R67.8); the gaps are
-listed in ``docs/rules/R59.md`` (§59.10) and in the ticket's ``## Decisions for review``:
+listed in ``docs/rules/R59.md`` (§59.10) and in ``docs/rules_pax/C_relics.md``
+(``## Implementation gaps``). Both PAX relic gaps were closed by T-0199:
 
 - Maw of Worlds: "When you would exhaust a technology or legendary planet card, you may exhaust
-  this card instead" has no "would exhaust" decision window in ``core/exhaust.py``;
-- Lightrail Ordnance: "purge this card at any time" needs an at-any-time player action.
+  this card instead" is an offer announced by the one central point ``core/exhaust.py`` after a
+  card pays its exhaust cost; accepting exhausts the relic and readies the card;
+- Lightrail Ordnance: "purge this card at any time" is a declared at-any-time relic ability
+  (``relic_actions.declare_any_time``) run by ``POST /relic/use``.
 
 The Plenary Orbital and Tyrant's Lament have no partial clause: their per-unit immunity is coded
 (T-0176).
@@ -78,7 +81,7 @@ from src.core.rules_hooks import (
 from src.core.state_grid import grid_from_state
 from src.core.strategy_cards import common as structures
 from src.core.system_planets import board_planets
-from src.core.unit_catalog import is_space_dock, space_dock_base_types
+from src.core.unit_catalog import is_space_dock, is_space_unit, space_dock_base_types
 from src.core.unit_ops import UnitCause
 
 # Manifest sources - never a literal (R67.8; T-0120 review fix).
@@ -145,7 +148,7 @@ def _supernova_position(state: GameState, registry: StaticDataRegistry, position
     return grid is not None and SUPERNOVA in grid.anomalies_at(position)
 
 
-# ============================================================ Maw of Worlds (partial)
+# ============================================================ Maw of Worlds
 
 
 def _maw_planets(state: GameState, player_id: str) -> list[str]:
@@ -255,12 +258,62 @@ def maw_of_worlds_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
     technology.grant_technology(state, player_id, tech_id)
 
 
-rules_hooks.declare_partial(
-    "relics:mawofworlds",
-    "No 'would exhaust a technology or legendary planet card' decision window exists; the "
-    "agenda-phase clause is coded.",
+_MAW_RELIC = "mawofworlds"
+
+
+def _maw_paid(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """Does ``ctx`` name a card of ``player_id`` that has just been exhausted?"""
+    if ctx.get("player") != player_id:
+        return False
+    card = str(ctx.get("card") or "")
+    kind = str(ctx.get("kind") or "")
+    player = state.players.get(player_id)
+    if player is None or not card:
+        return False
+    if kind == exhaust.EXHAUST_KIND_TECHNOLOGY:
+        return card in player.exhausted_technologies
+    if kind == exhaust.EXHAUST_KIND_LEGENDARY:
+        return card in player.exhausted_legendaries
+    return False
+
+
+def _maw_substitute_ready(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Ready Maw of Worlds and a technology / legendary card just paid a cost?
+
+    The other card must be ready and able to be exhausted (C_relics "Maw of Worlds": an exhausted
+    card cannot be paid for again), so the offer appears only for a card that is exhausted now.
+    """
+    return _maw_paid(state, player_id, ctx) and relics.is_ready(state, player_id, _MAW_RELIC)
+
+
+@on_event(
+    GameEvent.COMPONENT_EXHAUSTED,
+    Moment.AFTER,
+    _src(_MAW_RELIC),
+    optional=True,
+    condition=_maw_substitute_ready,
+    covers=f"relics:{_MAW_RELIC}",
+    label="Maw of Worlds: exhaust this card instead",
     variant=_MAW,
 )
+def maw_substitute(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Maw of Worlds (PAX): When you would exhaust a technology or legendary planet card, you may
+    exhaust this card instead.
+
+    ``core/exhaust`` exhausts the card first (a cost is never left unpaid) and then offers the
+    swap to every listener; accepting exhausts Maw and readies the card again. One central
+    announcement, so no caller names the relic (R67.8).
+    """
+    kind = str(ctx.get("kind") or "")
+    card = str(ctx.get("card") or "")
+    if not _maw_paid(state, player_id, ctx):
+        return  # another effect already readied the card: nothing left to pay for
+    if not relics.is_ready(state, player_id, _MAW_RELIC):
+        raise ValueError("Maw of Worlds is exhausted.")
+    exhaust.exhaust_relic(state, player_id, _MAW_RELIC)
+    exhaust.ready_substituted(state, player_id, kind, card)
 
 
 # ============================================================ Nano-Forge
@@ -624,13 +677,115 @@ def lightrail_grant(
     return {"spacedock:5:2"}
 
 
-rules_hooks.declare_partial(
-    "relics:lightrailordnance",
-    "The passive is re-registered; 'purge this card at any time to destroy 1 of your space "
-    "docks' has no route: the ANY_TIME event is only a timing-catalog class that nothing fires, "
-    "/relic/play is a turn action and the any-time legal moves cover no relic.",
-    variant=_LIGHTRAIL,
-)
+_LIGHTRAIL_RELIC = "lightrailordnance"
+
+relic_actions.declare_any_time(_LIGHTRAIL_RELIC, variant=_LIGHTRAIL)
+
+
+def _lightrail_docks(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[tuple[str, str, str]]:
+    """``(position, zone, base type)`` of the player's space docks on the board.
+
+    "Your space docks" includes the Plenary Orbital (C_relics "Lightrail Ordnance": the Plenary
+    counts as a space dock for every rule), so the data's ``countsAs`` list decides.
+    """
+    dock_types = set(space_dock_base_types(registry))
+    found: list[tuple[str, str, str]] = []
+    for position, system in sorted(state.systems.items()):
+        for base_type, count in sorted(system.space_units.get(player_id, {}).items()):
+            if count > 0 and base_type in dock_types:
+                found.append((position, "space", base_type))
+        for planet, by_player in sorted(system.planet_units.items()):
+            for base_type, count in sorted(by_player.get(player_id, {}).items()):
+                if count > 0 and base_type in dock_types:
+                    found.append((position, planet, base_type))
+    return found
+
+
+def _lightrail_dock_label(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    position: str,
+    zone: str,
+    base_type: str,
+) -> str:
+    place = (
+        card_labels.describe_system(state, registry, position)
+        if zone == "space"
+        else f"{card_labels.planet_name(registry, zone)} "
+        f"({card_labels.describe_system(state, registry, position)})"
+    )
+    return f"{fleet_pool.unit_name(state, registry, player_id, base_type)} - {place}"
+
+
+def _lightrail_blocker(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> str | None:
+    if not _lightrail_docks(state, registry, player_id):
+        return "You have no space dock on the board to destroy."
+    return None
+
+
+relic_actions.blocker(_LIGHTRAIL_RELIC, variant=_LIGHTRAIL)(_lightrail_blocker)
+
+
+@register_effect_inputs(f"relics:{_LIGHTRAIL_RELIC}", variant=_LIGHTRAIL)
+def lightrail_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    """The player's space docks on the game board, one option each."""
+    return [
+        oi.choice(
+            "dock", "Space dock to destroy",
+            [
+                oi.option(
+                    f"{position}|{zone}|{base_type}",
+                    _lightrail_dock_label(
+                        state, registry, player_id, position, zone, base_type
+                    ),
+                )
+                for position, zone, base_type in _lightrail_docks(
+                    state, registry, player_id
+                )
+            ],
+        )
+    ]
+
+
+@register_effect(f"relics:{_LIGHTRAIL_RELIC}", variant=_LIGHTRAIL)
+def lightrail_purge(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """Lightrail Ordnance (PAX): You may purge this card at any time to destroy 1 of your space
+    docks on the game board. If you do, destroy all ships in its system's space area.
+
+    "All ships" has no owner: every ship in that system's space area is destroyed, the Plenary
+    Orbital included when it is the chosen dock, and Tyrant's Lament (C_relics "Lightrail
+    Ordnance": a relic is not an action card, so its immunity does not apply).
+    """
+    choice = str(params.get("dock") or "")
+    docks = {
+        f"{position}|{zone}|{base_type}"
+        for position, zone, base_type in _lightrail_docks(state, registry, player_id)
+    }
+    if choice not in docks:
+        raise ValueError("Choose 1 of your space docks on the game board ('dock').")
+    position, zone, base_type = choice.split("|", 2)
+    relics.purge_relic(state, player_id, _LIGHTRAIL_RELIC)
+    system = state.systems[position]
+    unit_ops.remove_units(
+        state, system, zone, player_id, base_type, 1, UnitCause.DESTROYED
+    )
+    system = state.systems[position]  # the dock's loss may settle planet control
+    ships = {owner: dict(units) for owner, units in system.space_units.items()}
+    for owner, units in sorted(ships.items()):
+        for base_type_ship, count in sorted(units.items()):
+            if count > 0 and is_space_unit(base_type_ship):
+                unit_ops.remove_units(
+                    state, system, "space", owner, base_type_ship, count, UnitCause.DESTROYED
+                )
 
 
 # ============================================================ Luxarch Treatise

@@ -269,12 +269,55 @@ def assimilated_pair(player: PlayerState, tech_id: str) -> set[str]:
     return {tech_id}
 
 
-def exhaust_technology(state: GameState, player_id: str, tech_id: str) -> None:
-    """Wyczerpuje technologię gracza (już wyczerpana nie dubluje się); Valefar - obie karty."""
+EXHAUST_KIND_TECHNOLOGY = "technology"
+EXHAUST_KIND_LEGENDARY = "legendary"
+
+
+def _announce_exhausted(
+    state: GameState, player_id: str, kind: str, card_id: str, *, announce: bool = True
+) -> None:
+    """Announces a card that has JUST become exhausted as ``COMPONENT_EXHAUSTED``.
+
+    "When you would exhaust a technology or legendary planet card, you may exhaust this card
+    instead" (PAX Maw of Worlds, C_relics) is an offer to the owner raised by this ONE place: the
+    card pays its cost first, and accepting the offer swaps the cost (the relic becomes exhausted,
+    the card ready again). No caller of this module names the relic (R67.8, ticket T-0199).
+
+    ``announce=False``: the card merely ARRIVES exhausted (a captured planet, ``control``), so
+    there was no "would exhaust" and Maw cannot stand in for it.
+    """
+    if not announce:
+        return
+    from src.core import triggers  # locally: triggers loads the hooks that import this module
+    from src.core.game_events import GameEvent, Moment
+
+    component = (
+        f"technologies:{card_id}"
+        if kind == EXHAUST_KIND_TECHNOLOGY
+        else f"planets:{card_id}"
+    )
+    triggers.fire(
+        state, GameEvent.COMPONENT_EXHAUSTED, Moment.AFTER, subject=player_id,
+        ctx={"player": player_id, "component": component, "kind": kind, "card": card_id},
+    )
+
+
+def exhaust_technology(
+    state: GameState, player_id: str, tech_id: str, *, announce: bool = True
+) -> None:
+    """Exhausts the player's technology (already exhausted does not double); Valefar - both cards.
+
+    ``announce`` - see :func:`_announce_exhausted` (the PAX Maw of Worlds offer).
+    """
     player = _player(state, player_id)
+    newly = tech_id not in player.exhausted_technologies
     for card in sorted(assimilated_pair(player, tech_id)):
         if card not in player.exhausted_technologies:
             player.exhausted_technologies = [*player.exhausted_technologies, card]
+    if newly:
+        _announce_exhausted(
+            state, player_id, EXHAUST_KIND_TECHNOLOGY, tech_id, announce=announce
+        )
 
 
 def ready_cost(state: GameState, player_id: str, tech_id: str) -> int:
@@ -339,11 +382,48 @@ def ready_all_technologies(state: GameState, player_id: str) -> None:
     _player(state, player_id).exhausted_technologies = []
 
 
-def exhaust_legendary(state: GameState, player_id: str, planet_id: str) -> None:
-    """Wyczerpuje kartę zdolności legendarnej planety (niezależnie od karty planety)."""
+def exhaust_legendary(
+    state: GameState, player_id: str, planet_id: str, *, announce: bool = True
+) -> None:
+    """Exhausts the legendary planet ability card (apart from the planet card itself).
+
+    ``announce`` - see :func:`_announce_exhausted` (the PAX Maw of Worlds offer).
+    """
     player = _player(state, player_id)
     if planet_id not in player.exhausted_legendaries:
         player.exhausted_legendaries = [*player.exhausted_legendaries, planet_id]
+        _announce_exhausted(
+            state, player_id, EXHAUST_KIND_LEGENDARY, planet_id, announce=announce
+        )
+
+
+def ready_substituted(state: GameState, player_id: str, kind: str, card_id: str) -> None:
+    """Undoes the exhaustion of a card another component paid for (PAX Maw of Worlds).
+
+    The cost was paid by the substitute relic instead, so the card stays ready; the Valefar twin
+    follows the same rule as :func:`exhaust_technology` (both cards carry one state).
+
+    HOOK-CANDIDATE: this readies the card directly and bypasses :func:`ready_cost` on purpose -
+    nothing is being readied through an effect (a cost was swapped), so PAX Hyper Metabolism's
+    2-influence price does not apply. If another "ready a card" ability ever needs the same
+    treatment, it must go through :func:`ready_technology` with its ``paid`` amount instead.
+
+    Raises:
+        ValueError: An unknown ``kind`` - only a technology or a legendary card can be paid for.
+    """
+    player = _player(state, player_id)
+    if kind == EXHAUST_KIND_TECHNOLOGY:
+        cards = assimilated_pair(player, card_id)
+        player.exhausted_technologies = [
+            t for t in player.exhausted_technologies if t not in cards
+        ]
+        return
+    if kind == EXHAUST_KIND_LEGENDARY:
+        player.exhausted_legendaries = [
+            p for p in player.exhausted_legendaries if p != card_id
+        ]
+        return
+    raise ValueError(f"Unknown exhaust kind: {kind}")
 
 
 def ready_legendary(state: GameState, player_id: str, planet_id: str) -> None:

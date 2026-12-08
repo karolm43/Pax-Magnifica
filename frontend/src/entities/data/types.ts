@@ -1532,6 +1532,10 @@ export type TableRoll = {
   dice: number[];
   hitsOn: number | null;
   hitValues: number[] | null;
+  /** +N to every die before the threshold (the recorded dice stay the physical results). */
+  modifier?: number | null;
+  /** The hit count the engine produced; wins over counting the dice (per-owner modifiers). */
+  hits?: number | null;
   summary: string;
 };
 

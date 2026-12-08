@@ -8,6 +8,8 @@ the owner's own card on that planet resolves. The immunity itself is unit-tested
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from src.core import capacity, variants
@@ -366,6 +368,48 @@ def test_thalnos_dice_follow_the_ships_capacity(
     finally:
         flow.close()
 
+def test_tactical_bombardment_assigns_hits_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0204 [U]: the card's player assigns every hit, and the assignment is BINDING."""
+    import random
+
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        target = flow.other_home
+        owners = flow.state()["systems"][target]["planet_owners"]
+        planet = str(next(p for p, owner in owners.items() if owner == flow.other))
+        # A second ready planet of the owner, so the assignment is a real choice.
+        second = next(p for p in sorted(pax_registry.planets) if p not in owners)
+        flow.ground(target, second, flow.other, {})
+        flow.space(target, flow.me, {"dreadnought": 1})
+        _give_card(flow, flow.me, "tactical")
+        state = flow.state()
+        counter = int(state.get("rng_counter") or 0)
+        seed = next(
+            s for s in range(1, 600)
+            if random.Random(f"{s}:{counter}").randint(1, 10) >= 5  # a BOMBARDMENT hit
+        )
+        flow.post("/god-mode/patch", {"rng_seed": seed})
+        response = flow.post("/action-card/play", {
+            "player_id": flow.me,
+            "card_id": "tactical",
+            "actor_id": flow.me,
+            "params": {"position": target},
+        })
+        assert response.json()["implemented"] is True
+        flow.finish_hold()
+        assign = flow.offer("Tactical Bombardment: assign hits", flow.me)
+        offered = [option["value"] for option in assign["inputs"][0]["options"]]
+        assert {planet, second} <= set(offered), "the card's player picks among all of them"
+        flow.accept("Tactical Bombardment: assign hits", {"planets": [second]})
+        exhausted = flow.state()["players"][flow.other]["exhausted_planets"]
+        assert second in exhausted and planet not in exhausted, "the assignment is final"
+        assert not flow.has_offer("Tactical Bombardment", flow.other)
+    finally:
+        flow.close()
+
+
 # ================================================== PAX agenda rulings (T-0197, lane A)
 #
 # Four Absol agendas whose rulings the engine had wrong: Affirmation of Divine Right "Against"
@@ -561,4 +605,466 @@ def test_arms_reduction_against_places_ships_without_research(
 # =============================================== PAX action cards through the API (T-0204)
 
 
+def _vote_everyone(
+    flow: Flow, outcome_for: dict[str, str], limit: dict[str, int] | None = None
+) -> None:
+    """Every pending voter casts their outcome (``outcome_for``); ``limit`` caps their planets."""
+    caps = limit or {}
+    while (voter := _pending_voter(flow)) is not None:
+        outcome = outcome_for.get(voter)
+        if outcome is None:
+            flow.post("/agenda/abstain", {"player_id": voter})
+            continue
+        planets = _vote_planets(flow, voter)
+        cap = caps.get(voter)
+        if cap is not None:
+            planets = planets[:cap]
+        flow.post("/agenda/vote", {
+            "player_id": voter, "outcome": outcome, "planets": planets,
+        })
+
+
+def _playable(flow: Flow, pid: str, card: str) -> dict[str, Any]:
+    rows = flow.client.get(
+        "/action-card/playable", params={"player_id": pid}
+    ).json()["cards"]
+    return next(row for row in rows if row["card_id"] == card)
+
+
+def _play_card(flow: Flow, pid: str, card: str, params: dict[str, Any]) -> Any:
+    response = flow.post("/action-card/play", {
+        "player_id": pid, "card_id": card, "actor_id": pid, "params": params,
+    })
+    flow.finish_hold()  # a possible Sabotage window: nobody cancels, it expires
+    return response
+
+
+def test_confusing_legal_text_role_through_the_api(pax_registry: StaticDataRegistry) -> None:
+    """T-0204: the role clause is playable and its declaration reaches the Activity feed."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["revolution", "mutiny"])
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _give_card(flow, flow.me, "confusing")
+        _vote_everyone(flow, {flow.other: "for", flow.me: "against"}, {flow.me: 1})
+        assert flow.state()["agenda"]["step"] == "COUNTED"
+        assert _playable(flow, flow.me, "confusing")["playable"]
+        _play_card(flow, flow.me, "confusing", {"role": "dissenter"})
+        feed = flow.client.get("/history/activity").json()["entries"]
+        roles = [
+            fact for entry in feed for fact in entry["activity"]["facts"]
+            if fact["type"] == "role_declared"
+        ]
+        assert roles, "the role declaration is a feed fact"
+        assert roles[-1]["player_id"] == flow.me and roles[-1]["value"] == "dissenter"
+    finally:
+        flow.close()
+
+
+def test_hack_election_follows_an_outcome_change_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0204 [B]: Hack Election is legal after Confusing Legal Text changed the elected player."""
+    flow = Flow(pax_registry, "hacan", other="arborec", third="sol", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["secret", "revolution"])
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _give_card(flow, flow.me, "confusing")
+        _give_card(flow, flow.other, "hack")
+        # Everyone votes for me: the rival and the third player also cast a vote.
+        _vote_everyone(flow, {flow.me: flow.me, flow.other: flow.me, flow.third: flow.me})
+        assert flow.state()["agenda"]["pending_outcome"] == flow.me
+        _play_card(flow, flow.me, "confusing", {"player": flow.other})
+        assert flow.state()["agenda"]["pending_outcome"] == flow.other
+        assert _playable(flow, flow.other, "hack")["playable"]
+        before = flow.state()["agenda"]["votes"]
+        _play_card(flow, flow.other, "hack", {"first": flow.me, "second": flow.third})
+        after = flow.state()["agenda"]["votes"]
+        assert after[flow.me]["votes"] == before[flow.third]["votes"]
+        assert after[flow.third]["votes"] == before[flow.me]["votes"]
+    finally:
+        flow.close()
+
+
+def test_ghost_squad_moves_from_several_planets_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0204: the defender moves ground forces from two planets in one card play."""
+    flow = Flow(pax_registry, "hacan", other="sol", pax=True)
+    try:
+        target = flow.invade_own_home(attackers=1)
+        home = str(flow.state()["players"][flow.me]["home_position"])
+        # The defender controls two more planets in the active system.
+        flow.ground(home, "ghost_a", flow.other, {"infantry": 1})
+        flow.ground(home, "ghost_b", flow.other, {})
+        _give_card(flow, flow.other, "ghost_squad")
+        flow.post("/tactical/invasion/commit", {"commits": [
+            {"planet": target, "baseType": "infantry", "count": 1},
+        ]})
+        assert _playable(flow, flow.other, "ghost_squad")["playable"]
+        _play_card(flow, flow.other, "ghost_squad", {
+            "infantry_planet": target,
+            "units": [
+                {"planet": target, "base_type": "infantry"},
+                {"planet": "ghost_a", "base_type": "infantry"},
+            ],
+            "to_planet": "ghost_b",
+        })
+        units = flow.state()["systems"][home]["planet_units"]
+        assert units["ghost_b"][flow.other].get("infantry") == 2
+        assert "infantry" not in units["ghost_a"].get(flow.other, {})
+    finally:
+        flow.close()
+
+
+def test_pax_salvage_is_playable_with_nothing_to_capture_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0204: the Assign Hits step, not the number of hits, is the window (a legal empty play)."""
+    from src.core import timing
+    from src.core.game_state import ActiveCombat, CombatStep, WindowType
+
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+        state = service.current_state().clone()
+        position = str(state.players[flow.other].home_position)
+        state.systems[position].space_units = {
+            flow.me: {"destroyer": 1}, flow.other: {"destroyer": 1},
+        }
+        state.active_system = position
+        state.active_combat = ActiveCombat(
+            kind="space", position=position, attacker=flow.me, defender=flow.other,
+            step=CombatStep.ASSIGN, pending_hits={flow.other: 0},
+            log=[{"round": 1, "phase": "COMBAT", "rolls": {}, "hits": {"p1": 1},
+                  "losses": {}, "sustained": {}}],
+        )
+        state = timing.open_window(
+            state, WindowType.COMBAT_ASSIGN_HITS, [flow.other],
+            context={"position": position},
+        )
+        state.players[flow.me].private.action_cards = ["salvage"]
+        service.replace_state(state, label="test")
+        assert _playable(flow, flow.me, "salvage")["playable"]
+        response = _play_card(flow, flow.me, "salvage", {})
+        assert response.json()["implemented"] is True
+        after = flow.state()["players"][flow.me]
+        assert after["captured_units"] == {} and after["trade_goods"] == 0
+    finally:
+        flow.close()
+
+
+def test_direct_hit_destroys_a_landed_ground_force_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0204: a mech that cancelled Space Cannon Defense hits is a PAX Direct Hit target."""
+    import random
+
+    flow = Flow(pax_registry, "hacan", other="sol", pax=True)
+    try:
+        target = flow.invade_own_home(attackers=1)
+        home = str(flow.state()["players"][flow.me]["home_position"])
+        # The defender holds the planet with a PDS; I land a mech beside my infantry.
+        flow.ground(home, target, flow.other, {"infantry": 1, "pds": 1})
+        flow.edit(lambda s: s["systems"][home]["space_units"][flow.me].__setitem__("mech", 1))
+        _give_card(flow, flow.other, "dh1")
+        flow.post("/tactical/invasion/commit", {"commits": [
+            {"planet": target, "baseType": "mech", "count": 1},
+        ]})
+        for _ in range(4):
+            if flow.state()["invasion"]["phase"] == "SPACE_CANNON_DEFENSE":
+                break
+            flow.post("/tactical/invasion/next")
+        assert flow.state()["invasion"]["phase"] == "SPACE_CANNON_DEFENSE"
+        counter = int(flow.state().get("rng_counter") or 0)
+        seed = next(
+            s for s in range(1, 600)
+            if random.Random(f"{s}:{counter}").randint(1, 10) >= 5  # a PDS hits on 5+
+        )
+        flow.post("/god-mode/patch", {"rng_seed": seed})
+        flow.post("/tactical/invasion/defense/fire", {"planet": target})
+        assert flow.state()["invasion"]["defense_pending"].get(target, 0) > 0
+        flow.post("/tactical/invasion/defense/assign", {
+            "planet": target, "faction": flow.me,
+            "sustain": [{"baseType": "mech", "count": 1}],
+        })
+        assert _playable(flow, flow.other, "dh1")["playable"]
+        before = flow.state()["systems"][home]["planet_units"][target][flow.me]
+        assert before.get("mech") == 1
+        _play_card(flow, flow.other, "dh1", {"ship": "mech"})
+        units = flow.state()["systems"][home]["planet_units"][target].get(flow.me, {})
+        assert "mech" not in units
+    finally:
+        flow.close()
+
 # --- T-0199: Maw of Worlds and Lightrail Ordnance through the real API ------------------------
+
+
+def test_maw_pays_for_a_technology_exhaust(pax_registry: StaticDataRegistry) -> None:
+    """The Bio-Stims window exhausts the card; Maw's own offer then replaces the cost (T-0199)."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        _give_relic(flow, "mawofworlds")
+        _give_technology(flow, "bs")
+        _give_technology(flow, "amd")
+        flow.player(lambda player: player.__setitem__("exhausted_technologies", ["amd"]))
+        flow.pass_and_end(flow.me)
+        assert flow.has_offer("Bio-Stims", flow.me), flow.offers()
+        flow.accept("Bio-Stims", {"target": "tech:amd"})
+        assert flow.has_offer("Maw of Worlds", flow.me), flow.offers()
+        flow.accept("Maw of Worlds")
+        player = flow.state()["players"][flow.me]
+        assert "amd" not in player["exhausted_technologies"], player  # Bio-Stims readied it
+        assert "bs" not in player["exhausted_technologies"], player  # Maw paid for it
+        assert "mawofworlds" in player["exhausted_relics"], player
+        facts = _history_facts(flow)
+        assert any(
+            fact["type"] == "relic" and fact["value"] == "mawofworlds"
+            and fact["detail"] == "exhausted"
+            for fact in facts
+        ), facts
+        assert any(
+            fact["type"] == "tech_readied" and fact["value"] == "bs"
+            for fact in facts
+        ), facts
+    finally:
+        flow.close()
+
+
+def test_lightrail_purges_itself_at_any_time_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """``POST /relic/use``: the card purges itself, its dock and every ship in that system
+    (T-0199)."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        home = str(flow.state()["players"][flow.me]["home_position"])
+        planet = str(flow.planets(home)[0])
+        _give_relic(flow, "lightrailordnance")
+        flow.ground(home, planet, flow.me, {"spacedock": 1, "infantry": 1})
+        flow.space(home, flow.me, {"cruiser": 1})
+        flow.space(home, flow.other, {"destroyer": 1})
+        resp = flow.post("/relic/use", {
+            "player_id": flow.me, "relic_id": "lightrailordnance", "actor_id": flow.me,
+            "params": {"dock": f"{home}|{planet}|spacedock"},
+        })
+        assert resp.status_code == 200, resp.text
+        state = flow.state()
+        player = state["players"][flow.me]
+        assert "lightrailordnance" not in player["relics"]
+        assert "lightrailordnance" in state["decks"]["purged"]
+        units = state["systems"][home]
+        assert "spacedock" not in units["planet_units"][planet].get(flow.me, {})
+        assert units["planet_units"][planet][flow.me]["infantry"] == 1  # ground units stay
+        assert not units["space_units"].get(flow.me)
+        assert not units["space_units"].get(flow.other)
+        facts = _history_facts(flow)
+        assert any(
+            fact["type"] == "relic" and fact["value"] == "lightrailordnance"
+            and fact["detail"] == "lost"
+            for fact in facts
+        ), facts
+        assert any(
+            fact["type"] == "units" and fact["value"] == "spacedock" and fact["delta"] == -1
+            for fact in facts
+        ), facts
+    finally:
+        flow.close()
+
+
+def test_lightrail_route_refuses_a_card_without_the_clause(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A relic with no "at any time" clause is not usable through the route (422)."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        _give_relic(flow, "emelpar")
+        resp = flow.post("/relic/use", {
+            "player_id": flow.me, "relic_id": "emelpar", "actor_id": flow.me, "params": {},
+        }, ok=False)
+        assert resp.status_code == 422, resp.text
+        assert "no 'at any time' ability" in resp.text
+        assert "emelpar" in flow.state()["players"][flow.me]["relics"]
+    finally:
+        flow.close()
+
+
+def test_lightrail_route_refuses_a_relic_the_player_does_not_have(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The not-owned branch has its own 422 message (not "no such ability")."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        resp = flow.post("/relic/use", {
+            "player_id": flow.me, "relic_id": "lightrailordnance",
+            "actor_id": flow.me, "params": {},
+        }, ok=False)
+        assert resp.status_code == 422, resp.text
+        assert "You do not have the relic Lightrail Ordnance" in resp.text
+    finally:
+        flow.close()
+
+# =========================================================================================
+# Minister of Antiquities (T-0198): a relic instead of scoring a public objective
+# =========================================================================================
+
+
+def _pax_law_in_play(flow: Flow, law: str, owner: str) -> None:
+    """God-Mode: ``law`` in play with ``owner``, a known relic on top, a fresh scoring step."""
+    data = flow.state()
+    data["decks"]["agenda_laws"][law] = owner
+    data["decks"]["relic_deck"] = ["absol_dynamiscore"]
+    data["decks"]["relic_deck_seeded"] = True
+    data["status"]["step"] = "SCORE_OBJECTIVES"
+    data["status"]["done"] = []
+    data["status"]["scored_public"] = []
+    data["active_player_id"] = owner
+    resp = flow.client.put("/state", json=data)
+    assert resp.status_code == 200, resp.text
+
+
+def test_minister_antiquities_draws_a_relic_instead_of_a_public_objective(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The owner spends the phase's public-objective opportunity on a relic (PAX card)."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        flow.to_status()
+        _pax_law_in_play(flow, "minister_antiquities", flow.me)
+        flow.post("/status/score", {
+            "player_id": flow.me, "kind": "relic", "objective_id": "",
+        })
+        state = flow.state()
+        assert "absol_dynamiscore" in state["players"][flow.me]["relics"]
+        assert flow.me in state["status"]["scored_public"]
+        facts = _history_facts(flow)
+        assert any(
+            fact["type"] == "relic" and fact["value"] == "absol_dynamiscore"
+            for fact in facts
+        ), facts
+        # The opportunity is spent: a public objective may not be scored this phase any more.
+        revealed = state["objectives"]["revealed"]
+        resp = flow.post("/status/score", {
+            "player_id": flow.me, "kind": "public",
+            "objective_id": revealed[0] if revealed else "",
+        }, ok=False)
+        assert resp.status_code == 422, resp.text
+        assert "already scored a public objective" in resp.text
+    finally:
+        flow.close()
+
+
+def test_minister_antiquities_refuses_a_player_who_does_not_own_the_law(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Only the card's owner may trade the public score for a relic (422 for anyone else)."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        flow.to_status()
+        _pax_law_in_play(flow, "minister_antiquities", flow.me)
+        data = flow.state()
+        data["active_player_id"] = flow.other
+        resp = flow.client.put("/state", json=data)
+        assert resp.status_code == 200, resp.text
+        rejected = flow.post("/status/score", {
+            "player_id": flow.other, "kind": "relic", "objective_id": "",
+        }, ok=False)
+        assert rejected.status_code == 422, rejected.text
+        assert "cannot draw a relic" in rejected.text
+        assert flow.state()["players"][flow.other]["relics"] == []
+    finally:
+        flow.close()
+
+
+def test_minister_antiquities_imperial_primary_draws_a_relic(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The Imperium primary offers the relic instead of the public objective (same core point)."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        data = flow.state()
+        data["phase"] = "ACTION"
+        data["active_player_id"] = flow.me
+        data["players"][flow.me]["strategy_cards"] = [8]
+        data["decks"]["agenda_laws"]["minister_antiquities"] = flow.me
+        data["decks"]["relic_deck"] = ["absol_dynamiscore"]
+        data["decks"]["relic_deck_seeded"] = True
+        resp = flow.client.put("/state", json=data)
+        assert resp.status_code == 200, resp.text
+        flow.post("/strategy/play", {"player_id": flow.me, "initiative": 8})
+        flow.post("/strategy/primary-step", {
+            "player_id": flow.me, "payload": {"relic": True},
+        })
+        state = flow.state()
+        assert "absol_dynamiscore" in state["players"][flow.me]["relics"]
+    finally:
+        flow.close()
+
+def _seed_policy_deal(flow: Flow, cards: list[str]) -> None:
+    """God-Mode: the law in play, a known action-card deck, a fresh status scoring step."""
+    data = flow.state()
+    data["decks"]["agenda_laws"]["minister_policy"] = flow.me
+    data["decks"]["action_card_deck"] = list(cards)
+    data["status"]["step"] = "SCORE_OBJECTIVES"
+    data["status"]["done"] = []
+    data["status"]["scored_public"] = []
+    data["status"]["scored_secret"] = []
+    data["active_player_id"] = flow.state()["seating_order"][0]
+    resp = flow.client.put("/state", json=data)
+    assert resp.status_code == 200, resp.text
+
+
+def test_minister_policy_deals_the_status_phase_action_cards(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The owner deals players + 1 cards: 2 to themselves, 1 to each other player (PAX card)."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        cards = sorted(pax_registry.catalog.all(ComponentCategory.ACTION_CARD))[:3]
+        flow.to_status()
+        _seed_policy_deal(flow, cards)
+        hands = {
+            pid: list(flow.state()["players"][pid]["private"]["action_cards"])
+            for pid in (flow.me, flow.other)
+        }
+        order = flow.state()["seating_order"]
+        for pid in order:
+            flow.post("/status/finish-scoring", {"player_id": pid})
+        state = flow.state()
+        assert state["status"]["step"] == "SCORE_OBJECTIVES"  # steps 4-5 wait for the deal
+        offers = flow.client.get("/offers", params={"player_id": flow.me}).json()["offers"]
+        assert [offer["label"] for offer in offers] == [
+            "Minister of Policy: deal the action cards"
+        ], offers
+        # The peek is the owner's alone: the other player sees no such offer.
+        other_offers = flow.client.get(
+            "/offers", params={"player_id": flow.other}
+        ).json()["offers"]
+        assert other_offers == []
+        offer = offers[0]
+        inputs = {item["key"]: item for item in offer["inputs"]}
+        assert f"to:{flow.other}" in inputs
+        card = cards[0]
+        flow.post("/offers/accept", {
+            "actor_id": flow.me, "offer_id": offer["id"],
+            "params": {f"to:{flow.other}": card},
+        })
+        after = flow.state()
+        mine = after["players"][flow.me]["private"]["action_cards"]
+        theirs = after["players"][flow.other]["private"]["action_cards"]
+        assert len(theirs) == len(hands[flow.other]) + 1
+        assert card in theirs
+        assert len(mine) == len(hands[flow.me]) + 2
+        assert set(cards) - {card} <= set(mine)
+        assert after["status"]["step"] == "REDISTRIBUTE"
+        assert any(
+            row.get("label") == "drew_action_cards"
+            for row in after["status"]["log"]
+        )
+        # The feed reports the dealt cards by count, never by id.
+        facts = _history_facts(flow)
+        dealt = [f for f in facts if f["type"] == "hand" and f["value"] == "action_cards"]
+        assert dealt, facts
+        assert all(f.get("delta") for f in dealt), dealt  # counts, never card ids
+    finally:
+        flow.close()

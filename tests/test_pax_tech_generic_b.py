@@ -40,6 +40,7 @@ from src.core.game_state import (
     GameState,
     Phase,
     PlayerState,
+    ProductionGrant,
     SystemState,
     TacticalStep,
 )
@@ -466,8 +467,226 @@ def _ie_case() -> PaxCardCase:
         outcome=_ie_result,
         label="component-action:ie",
         visible=True,
-        partial=True,
     )
+
+
+def _api_client(state: GameState, registry: StaticDataRegistry) -> Any:
+    from fastapi.testclient import TestClient
+
+    from src.api.app import create_app
+    from src.core.event_store import EventStore
+
+    return TestClient(
+        create_app(
+            registry=registry, store=EventStore(":memory:"), initial_state=state
+        )
+    )
+
+
+def _ie_production_state() -> GameState:
+    """A home-system dock with a PDS using PRODUCTION; 101 holds one of the player's units."""
+    home = _wellon_system("000", {"p1": {"spacedock": 1, "pds": 1}})
+    home.planet_owners["wellon"] = "p1"
+    near = SystemState(
+        position="101", system_id="102", space_units={"p1": {"fighter": 1}}
+    )
+    state = _state({"000": home, "101": near}, step=None, techs=("ie",))
+    state.active_system = "000"
+    state.production_grant = ProductionGrant(
+        player_id="p1", position="000", standalone=True, source="Integrated Economy"
+    )
+    state.players["p1"].trade_goods = 6
+    state.players["p1"].home_position = "000"
+    return state
+
+
+def test_pax_integrated_economy_counts_all_structures(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """floor(structures / 2) on the whole board; nothing in an official game or without the card."""
+    state = _ie_production_state()
+    with bound_registry(pax_registry):
+        assert production.player_structures(state, pax_registry, "p1") == 2
+        assert production.integrated_economy_allowance(state, pax_registry, "p1") == 1
+        state.systems["101"].planet_units.setdefault("andeara", {})["p1"] = {"pds": 1}
+        assert production.integrated_economy_allowance(state, pax_registry, "p1") == 1
+        state.systems["000"].planet_units["wellon"]["p1"]["spacedock"] = 2
+        assert production.integrated_economy_allowance(state, pax_registry, "p1") == 2
+    with bound_registry(registry):
+        assert production.integrated_economy_pax(registry) is False
+        assert production.integrated_economy_allowance(state, registry, "p1") == 0
+    state.players["p1"].technologies = []
+    with bound_registry(pax_registry):
+        assert production.integrated_economy_allowance(state, pax_registry, "p1") == 0
+
+
+def test_pax_integrated_economy_places_a_produced_unit_in_an_adjacent_system(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _ie_production_state()
+    with bound_registry(pax_registry):
+        out = production.produce(
+            state, _grid(), pax_registry, "p1",
+            [ProductionOrder("destroyer", 1), ProductionOrder("cruiser", 1)],
+            adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
+        )
+    assert out.systems["101"].space_units["p1"] == {"fighter": 1, "destroyer": 1}
+    assert out.systems["000"].space_units.get("p1", {}) == {"cruiser": 1}
+    # The unit still counts as produced in this production (limit and cost bookkeeping), and the
+    # board record keeps zones proper: adjacent placements live in their own store.
+    assert out.production_placed == {"space": {"cruiser": 1}}
+    assert out.production_adjacent == {"101": {"space": {"destroyer": 1}}}
+    assert production.used_by_type(out) == {"cruiser": 1, "destroyer": 1}
+
+
+def test_official_integrated_economy_has_no_adjacent_placement(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _ie_production_state()
+    with bound_registry(registry), pytest.raises(ValueError, match="No effect lets you"):
+        production.produce(
+            state, _grid(), registry, "p1", [ProductionOrder("destroyer", 1)],
+            adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
+        )
+
+
+def test_pax_integrated_economy_adjacent_allowance_and_destination_rules(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _ie_production_state()
+    with bound_registry(pax_registry):
+        with pytest.raises(ValueError, match="at most 1 produced unit"):
+            production.produce(
+                state, _grid(), pax_registry, "p1", [ProductionOrder("destroyer", 2)],
+                adjacent=[production.AdjacentPlacement("101", "destroyer", 2)],
+            )
+        with pytest.raises(ValueError, match="not a system adjacent"):
+            production.produce(
+                state, _grid(), pax_registry, "p1", [ProductionOrder("destroyer", 1)],
+                adjacent=[production.AdjacentPlacement("000", "destroyer", 1)],
+            )
+        empty = state.clone()
+        empty.systems["101"].space_units = {}
+        with pytest.raises(ValueError, match="does not contain your units"):
+            production.produce(
+                empty, _grid(), pax_registry, "p1", [ProductionOrder("destroyer", 1)],
+                adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
+            )
+
+
+def test_pax_integrated_economy_ground_force_needs_a_planet_you_control_there(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _ie_production_state()
+    with bound_registry(pax_registry):
+        with pytest.raises(ValueError, match="choose a planet you control there"):
+            production.produce(
+                state, _grid(), pax_registry, "p1", [ProductionOrder("infantry", 2, zone="wellon")],
+                adjacent=[
+                    production.AdjacentPlacement("101", "infantry", 1, zone="andeara")
+                ],
+            )
+        state.systems["101"].planet_owners["andeara"] = "p1"
+        out = production.produce(
+            state, _grid(), pax_registry, "p1", [ProductionOrder("infantry", 2, zone="wellon")],
+            adjacent=[
+                production.AdjacentPlacement("101", "infantry", 1, zone="andeara")
+            ],
+        )
+    assert out.systems["101"].planet_units["andeara"]["p1"] == {"infantry": 1}
+    assert out.systems["000"].planet_units["wellon"]["p1"]["infantry"] == 1
+
+
+def test_pax_integrated_economy_needs_a_home_system_production(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The card says "When you use the PRODUCTION abilities in your home system": a dock anywhere
+    else gets no adjacent placement, its own ACTION included."""
+    state = _ie_production_state()
+    state.systems["101"].planet_units["andeara"] = {
+        "p1": {"spacedock": 1, "pds": 1}
+    }
+    state.systems["101"].planet_owners["andeara"] = "p1"
+    away = state.clone()
+    away.production_grant = ProductionGrant(
+        player_id="p1", position="101", standalone=True, source="Integrated Economy"
+    )
+    with bound_registry(pax_registry):
+        assert production.integrated_economy_allowance(away, pax_registry, "p1") == 0
+        with pytest.raises(ValueError, match="home system"):
+            production.produce(
+                away, _grid(), pax_registry, "p1",
+                [ProductionOrder("destroyer", 1)],
+                adjacent=[production.AdjacentPlacement("000", "destroyer", 1)],
+            )
+    # Through Integrated Economy's own ACTION: choose the non-home system, then place adjacent.
+    action_state = state.clone()
+    action_state.production_grant = None
+    action_state.players["p1"].strategic_cc = 1
+    started = action_state.clone()
+    with bound_registry(pax_registry):
+        technology_abilities.run_action_effect(
+            started, pax_registry, "p1", "ie",
+            {"system": "101", "pool": "tactical", "planets": [], "trade_goods": 0},
+        )
+    assert started.production_grant is not None
+    assert started.production_grant.position == "101"
+    with bound_registry(pax_registry):
+        assert production.integrated_economy_allowance(started, pax_registry, "p1") == 0
+        with pytest.raises(ValueError, match="home system"):
+            production.produce(
+                started, _grid(), pax_registry, "p1",
+                [ProductionOrder("destroyer", 1)],
+                adjacent=[production.AdjacentPlacement("000", "destroyer", 1)],
+            )
+
+
+def test_pax_integrated_economy_adjacent_ship_respects_the_blockade(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A placement follows the production rules of the target system: an enemy ship blockades it."""
+    state = _ie_production_state()
+    state.systems["101"].space_units["p2"] = {"cruiser": 1}
+    with bound_registry(pax_registry):
+        assert production.is_blockaded(state, "p1", "101") is True
+        with pytest.raises(ValueError, match="blockade"):
+            production.produce(
+                state, _grid(), pax_registry, "p1", [ProductionOrder("destroyer", 1)],
+                adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
+            )
+        # A ground force is not a ship: the blockade does not stop it (a planet of ours there).
+        state.systems["101"].planet_owners["andeara"] = "p1"
+        out = production.produce(
+            state, _grid(), pax_registry, "p1", [ProductionOrder("infantry", 1, zone="wellon")],
+            adjacent=[production.AdjacentPlacement("101", "infantry", 1, zone="andeara")],
+        )
+    assert out.systems["101"].planet_units["andeara"]["p1"] == {"infantry": 1}
+
+
+def test_pax_integrated_economy_view_offers_adjacent_systems(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The production window gets the allowance and the systems it may place into."""
+    state = _ie_production_state()
+    state.players["p1"].faction = "sol"
+    state.decks.content_set = "pax-1.0"
+    client = _api_client(state, pax_registry)
+    client.app.state.ctx.set_map(_grid())  # 000 and 101 are adjacent on this map
+    view = client.get("/tactical/production/view").json()
+    assert view["integratedEconomy"] == {
+        "allowance": 1, "destinations": [{"position": "101", "planets": []}],
+    }
+    response = client.post(
+        "/tactical/produce",
+        json={
+            "faction": "sol",
+            "orders": [{"baseType": "destroyer", "count": 1}],
+            "adjacent": [{"position": "101", "baseType": "destroyer", "count": 1}],
+        },
+    )
+    assert response.status_code == 200, response.text
+    after = response.json()["state"]
+    assert after["systems"]["101"]["space_units"]["p1"]["destroyer"] == 1
 
 
 # ============================================================================== Fleet Logistics
@@ -1249,3 +1468,4 @@ def test_official_agenda_payload_keeps_the_predictive_votes_constant(
     assert predictive["ready"] is False
     assert predictive["votes"] == agenda_phase.PREDICTIVE_VOTES  # official constant, as before
     assert predictive["exhaustUpFront"] is False
+

@@ -22,6 +22,8 @@ Kroki LRR i ich realizacja:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from src.core import (
     action_budget,
     card_draw,
@@ -54,6 +56,17 @@ from src.core.registry import StaticDataRegistry
 
 # R_status_phase, krok 5: „Each player gains two command tokens".
 COMMAND_TOKENS_GAINED = 2
+
+# "May draw a relic instead of scoring a public objective" (PAX Minister of Antiquities): asked of
+# the scoring player, the card registers the PERMIT. The point lives here, next to its reader, so
+# core never names a component and the agenda layer decides who may use it.
+SCORE_RELIC_INSTEAD = "objectives.relic_instead_of_score"
+
+# "Instead of players drawing randomly, the owner looks at players + 1 cards, keeps two and gives
+# one to each other player" (PAX Minister of Policy): the step 3 deal is offered to the card layer
+# as an internal mandatory decision. An answer pauses steps 4-5 until the card calls
+# ``finish_after_action_card_deal``. The name lives here, next to its reader, like the point above.
+ACTION_CARD_DEAL = "status:action_card_deal"
 
 
 # --- Dostęp / walidacja -------------------------------------------------------------------
@@ -125,6 +138,9 @@ def score_objective(
             warunków (patrz ``objectives.score_public`` / ``score_secret``).
     """
     status = _require_status(state, StatusStep.SCORE_OBJECTIVES)
+    if kind == "relic":
+        # PAX Minister of Antiquities: the public-objective opportunity spent on a relic (below).
+        return relic_instead_of_score(state, registry, player_id)
     if player_id != state.active_player_id:
         raise ValueError(
             f"It is not {player_id}'s turn to score (active: {state.active_player_id})."
@@ -166,6 +182,53 @@ def score_objective(
     return new_state
 
 
+def draw_relic_instead(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> str | None:
+    """The ONE relic-instead-of-a-public-objective draw (PERMIT ``SCORE_RELIC_INSTEAD``).
+
+    The card layer decides who may use the alternative; core only draws through the central
+    ``relics.draw_relic``. Returns the relic id (``None`` = the relic deck is empty).
+
+    Raises:
+        ValueError: The player may not draw a relic instead of scoring.
+    """
+    if not rules_hooks.permits(SCORE_RELIC_INSTEAD, state, player_id):
+        raise ValueError("You cannot draw a relic instead of scoring a public objective.")
+    from src.core import relics  # local: relics -> triggers -> the hook modules
+
+    return relics.draw_relic(state, registry, player_id)
+
+
+def relic_instead_of_score(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> GameState:
+    """Krok 1: gracz dobiera relikt ZAMIAST zdobycia celu publicznego (MUTUJE klon).
+
+    The alternative consumes this status phase's public-objective opportunity: the player is
+    recorded in ``status.scored_public``, so a later public score is refused while an unscored
+    secret objective may still be scored.
+
+    Raises:
+        ValueError: Wrong step/player, the public objective already scored, or no permit.
+    """
+    status = _require_status(state, StatusStep.SCORE_OBJECTIVES)
+    if player_id != state.active_player_id:
+        raise ValueError(
+            f"It is not {player_id}'s turn to score (active: {state.active_player_id})."
+        )
+    if player_id in status.done:
+        raise ValueError("You have already finished scoring.")
+    if player_id in status.scored_public:
+        raise ValueError("You have already scored a public objective this phase.")
+    new_state = state.clone()
+    assert new_state.status is not None
+    draw_relic_instead(new_state, registry, player_id)
+    new_state.status.scored_public.append(player_id)
+    _log(new_state.status, 1, "relic_instead_of_public", player=player_id)
+    return new_state
+
+
 def finish_scoring(
     state: GameState, registry: StaticDataRegistry, player_id: str | None = None
 ) -> GameState:
@@ -196,7 +259,6 @@ def finish_scoring(
 
 def _after_scoring(state: GameState, registry: StaticDataRegistry) -> GameState:
     """Kroki 2, 3, 4 i część 5: odkrycie celu, karty akcji, zebranie żetonów, +2 żetony."""
-    del registry
     order = _initiative(state)
     chronicle.snapshot_round(state)
 
@@ -226,10 +288,40 @@ def _after_scoring(state: GameState, registry: StaticDataRegistry) -> GameState:
         return state
     _log(status, 2, "revealed", objective=revealed)
 
-    # Krok 3 — dobór kart akcji.
+    # Krok 3 — dobór kart akcji. A card may take the deal over (PAX Minister of Policy): the
+    # mandatory offer for its owner pauses steps 4-5 until the card answers and calls
+    # ``finish_after_action_card_deal``.
     announce_step(state, 3)
-    drawn = _draw_action_cards(state, order)
-    _log(status, 3, "drew_action_cards", drawn=drawn)
+    deal = triggers.fire(
+        state,
+        GameEvent.FACTION_ABILITY_USED,
+        Moment.AFTER,
+        ctx={"ability": ACTION_CARD_DEAL, "step": STATUS_STEP_NAMES[3]},
+    )
+    if deal.offers:
+        _log(status, 3, "action_card_deal_pending")
+        return state
+    return finish_after_action_card_deal(state, registry)
+
+
+def finish_after_action_card_deal(
+    state: GameState, registry: StaticDataRegistry, drawn: Mapping[str, int] | None = None
+) -> GameState:
+    """Kroki 3 (log), 4 i 5 po decyzji o kartach akcji (MUTUJE ``state``).
+
+    The normal path calls it right after the step 3 announcement (``drawn`` = ``None``: the usual
+    one card per player); the card that answered the ``ACTION_CARD_DEAL`` offer calls it with the
+    cards it dealt (PAX Minister of Policy). ``registry`` may be unused; it keeps the caller's
+    signature uniform.
+    """
+    del registry
+    status = state.status
+    if status is None or status.step is not StatusStep.SCORE_OBJECTIVES:
+        return state  # already finished (a repeated answer cannot run the step twice)
+    order = _initiative(state)
+    if drawn is None:
+        drawn = _draw_action_cards(state, order)
+    _log(status, 3, "drew_action_cards", drawn=dict(drawn))
 
     # Krok 4 — zdjęcie żetonów dowodzenia z planszy.
     announce_step(state, 4)

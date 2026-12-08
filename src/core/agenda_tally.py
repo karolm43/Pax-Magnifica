@@ -160,9 +160,10 @@ DISSENTER = "dissenter"
 def roles(state: GameState, player_id: str) -> dict[str, str]:
     """Roles PAX Confusing Legal Text may make ``player_id`` hold: ``{role: ranked outcome}``.
 
-    "if able": the proponent exists when somebody voted for the outcome about to resolve, the
-    dissenter when the player voted for a different outcome (``C_action_cards``: the proponent
-    cast the most votes for the resolved outcome, the dissenter for another outcome).
+    "if able" (``C_action_cards``): the proponent cast the most votes for the resolved outcome,
+    the dissenter the most votes for another outcome. Ties between two non-resolved outcomes have
+    no ruling yet - the card stays silent for them (an open question in T-0204) and the player
+    may still take the proponent role.
     """
     agenda = state.agenda
     if agenda is None or player_id not in state.players:
@@ -173,9 +174,15 @@ def roles(state: GameState, player_id: str) -> dict[str, str]:
     found: dict[str, str] = {}
     if any(vote.outcome == outcome for vote in agenda.votes.values()):
         found[PROPONENT] = outcome
-    vote = agenda.votes.get(player_id)
-    if vote is not None and vote.outcome != outcome:
-        found[DISSENTER] = vote.outcome
+    others = {
+        pid: vote for pid, vote in agenda.votes.items() if vote.outcome != outcome
+    }
+    if others:
+        best = max(vote.votes for vote in others.values())
+        leaders = [pid for pid, vote in others.items() if vote.votes == best]
+        mine = others.get(player_id)
+        if mine is not None and mine.votes == best and len(leaders) == 1:
+            found[DISSENTER] = mine.outcome
     return found
 
 

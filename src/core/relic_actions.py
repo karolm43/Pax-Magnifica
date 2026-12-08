@@ -120,6 +120,37 @@ def is_agent_relic(relic_id: str) -> bool:
     return relic_id in _AGENT_RELICS
 
 
+# Relics whose card is used "at any time" instead of as an ACTION (PAX Lightrail Ordnance:
+# "You may purge this card at any time to destroy 1 of your space docks"). Same variant gate as
+# the agent flag: only the card version that declares it is usable outside an action (R67.8).
+_ANY_TIME_RELICS: set[str] = set()
+_VARIANT_ANY_TIME_RELICS: set[tuple[str, str]] = set()
+
+
+def declare_any_time(relic_id: str, *, variant: str | None = None) -> None:
+    """Marks a relic as usable "at any time" (no turn action, see ``_ANY_TIME_RELICS``).
+
+    ``variant`` = źródło modułu wariantu: the flag counts only for that version (R67.8).
+    """
+    if variant is None:
+        _ANY_TIME_RELICS.add(relic_id)
+    else:
+        _VARIANT_ANY_TIME_RELICS.add((variant, relic_id))
+
+
+def is_any_time(relic_id: str) -> bool:
+    """Whether the relic's card may be used at any time in the game's content set."""
+    registry = rules_hooks.bound_registry()
+    key = effect_key(relic_id)
+    current = registry.variant_replaced.get(key) if registry is not None else None
+    if current is not None:
+        if (current, relic_id) in _VARIANT_ANY_TIME_RELICS:
+            return True
+        if not variants.official_active(registry, key):
+            return False
+    return relic_id in _ANY_TIME_RELICS
+
+
 def register_relic_proxy(fn: RelicProxyFn) -> RelicProxyFn:
     """Registers a relic agent proxy provider (see ``_RELIC_PROXIES``)."""
     _RELIC_PROXIES.append(fn)
@@ -201,6 +232,11 @@ def form(
     ``kind``: ``action`` (zagrywany jako akcja) albo ``passive`` (działa sam / reaguje na
     zdarzenia). ``implemented`` dla ACTION = jest zakodowany efekt; dla pasywnego = relikt ma
     hook albo jest oznaczony jako zrealizowany z danych (``rules_hooks.covered_components``).
+    ``any_time``: the card is used outside the turn (``POST /relic/use``), so the UI shows its
+    inputs even though ``kind`` stays ``passive`` (PAX Lightrail Ordnance).
+
+    An at-any-time relic whose blocker refuses right now (no dock to destroy) keeps empty inputs:
+    the picker never offers nothing. The readiness itself is in the playability row.
 
     Raises:
         ValueError: Nieznany relikt albo gracz go nie posiada.
@@ -214,15 +250,16 @@ def form(
         raise ValueError(f"You do not have the relic {card.name}.")
     key = effect_key(relic_id)
     action = is_action_relic(registry, relic_id)
+    any_time = is_any_time(relic_id)
+    effect = rules_hooks.effect_for(key)
+    blocked = block_reason(state, registry, player_id, relic_id) if any_time else None
     inputs: list[dict[str, Any]] = []
-    if action and rules_hooks.effect_for(key) is not None:
+    if (action or any_time) and effect is not None and blocked is None:
         inputs_fn = rules_hooks.inputs_for(key)
         # Tekst reliktu pokazuje okno raz - bez kopii w podpowiedzi każdego pola.
         inputs = inputs_fn(state, registry, player_id) if inputs_fn is not None else []
     implemented = (
-        rules_hooks.effect_for(key) is not None
-        if action
-        else key in rules_hooks.covered_components()
+        effect is not None if action or any_time else key in rules_hooks.covered_components()
     )
     preview = rules_hooks.preview_for(key)
     return {
@@ -232,6 +269,7 @@ def form(
         "kind": "action" if action else "passive",
         "implemented": implemented,
         "inputs": inputs,
+        "any_time": any_time,
         # A copied relic agent has the state of its proxy (Ssruu - C_relics jrxs455o 1.2).
         "exhausted": (
             player.leader_states.get(proxy) == "exhausted" if proxy is not None
@@ -260,6 +298,46 @@ def run_action_effect(
         ValueError: Odpowiedź gracza spoza legalnych opcji albo efekt odrzucił stan gry.
     """
     if not usable(state, player_id, relic_id) or not is_action_relic(registry, relic_id):
+        return False
+    key = effect_key(relic_id)
+    effect = rules_hooks.effect_for(key)
+    if effect is None:
+        return False
+    reason = block_reason(state, registry, player_id, relic_id)
+    if reason is not None:
+        raise ValueError(reason)
+    inputs_fn = rules_hooks.inputs_for(key)
+    inputs = inputs_fn(state, registry, player_id) if inputs_fn is not None else []
+    effect(state, registry, player_id, offer_inputs.validate_params(inputs, params or {}))
+    return True
+
+
+def run_any_time_effect(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    relic_id: str,
+    params: dict[str, Any] | None,
+) -> bool:
+    """Runs an "at any time" relic ability on ``state`` (the caller's clone); no turn action.
+
+    PAX Lightrail Ordnance: "You may purge this card at any time to destroy 1 of your space docks
+    on the game board." The ability is a player action outside the turn structure, so it goes
+    through :func:`block_reason`, the registered inputs and the registered effect - never through
+    ``component_action`` (which spends the player's action for the turn).
+
+    Returns:
+        True when the engine applied the effect; False when the relic has no "at any time" clause
+        in this content set or no registered effect (the caller names that as "no such ability").
+
+    Raises:
+        ValueError: The player does not have the relic, a blocker refuses now, or the answer is
+            outside the legal options.
+    """
+    if not usable(state, player_id, relic_id):
+        card = relic_def(registry, relic_id)
+        raise ValueError(f"You do not have the relic {card.name}.")
+    if not is_any_time(relic_id):
         return False
     key = effect_key(relic_id)
     effect = rules_hooks.effect_for(key)

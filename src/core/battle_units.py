@@ -25,6 +25,7 @@ from src.core.game_state import (
     SystemState,
 )
 from src.core.hex_grid import HexGrid
+from src.core.models import UnitDef
 from src.core.neutral import variant_key
 from src.core.registry import StaticDataRegistry
 from src.core.unit_catalog import is_space_unit
@@ -409,21 +410,37 @@ def damaged_with_sustain(
 def hit_shields(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[CombatUnit]:
-    """The player's non-ship units that may cancel hits against their ships in the ONGOING space
-    combat (hook ``combat.hit_shields`` - Quantum Manipulator, RULES.md 62.21).
+    """The player's non-ship units that may cancel hits against their units in the ONGOING combat.
 
-    Not a combatant: no dice, only SUSTAIN DAMAGE. Only Entropic Scar stops it (a unit ability);
-    "other players' ships lose SUSTAIN DAMAGE" (Fourth Moon) does not - it is not a ship (2.1).
+    Two sources: hook ``combat.hit_shields`` - Quantum Manipulator, RULES.md 62.21 (a non-ship
+    unit in the SPACE area of a space combat) and hook ``combat.planetary_shield_sustain`` - PAX
+    Graviton Laser System (units with PLANETARY SHIELD anywhere in the system, a ground combat
+    included). Not combatants: no dice, only SUSTAIN DAMAGE. Only Entropic Scar / a lost-abilities
+    effect stops it (a unit ability); "other players' ships lose SUSTAIN DAMAGE" (Fourth Moon)
+    does not - it is not a ship (2.1).
     """
     combat = state.active_combat
-    if combat is None or combat.kind != "space" or player_id not in (
-        combat.attacker, combat.defender
-    ):
+    if combat is None or player_id not in (combat.attacker, combat.defender):
+        return []
+    if unit_abilities.blocked(state, player_id, combat.position, registry):
+        return []
+    return [
+        *_space_hit_shields(state, registry, player_id, combat),
+        *_planetary_shield_shields(state, registry, player_id, combat),
+    ]
+
+
+def _space_hit_shields(
+    state: GameState, registry: StaticDataRegistry, player_id: str, combat: ActiveCombat
+) -> list[CombatUnit]:
+    """Quantum Manipulator (RULES.md 62.21): a non-ship unit in the space area cancels a hit
+    against the player's ships in this space combat."""
+    if combat.kind != "space":
         return []
     types = rules_hooks.forbidden(
         rules_hooks.POINT_COMBAT_HIT_SHIELDS, state, player_id, {"position": combat.position}
     )
-    if not types or unit_abilities.blocked(state, player_id, combat.position, registry):
+    if not types:
         return []
     system = state.systems.get(combat.position)
     own = system.space_units.get(player_id, {}) if system is not None else {}
@@ -445,6 +462,70 @@ def hit_shields(
             sustain=True, afb_hits_on=None, afb_dice=0, shield=True,
             spent=min(count - damaged,
                       sustain_spent(state, combat.position, "space", player_id, base_type)),
+        ))
+    return shields
+
+
+def _planetary_shield_shields(
+    state: GameState, registry: StaticDataRegistry, player_id: str, combat: ActiveCombat
+) -> list[CombatUnit]:
+    """PAX Graviton Laser System: the player's non-ship units with PLANETARY SHIELD anywhere in the
+    combat's system gain SUSTAIN DAMAGE and cancel, with it, a hit against ANY of their units there.
+
+    A structure never takes a combat hit, so its granted SUSTAIN DAMAGE can only ever cancel a hit
+    assigned to another unit of the same system (the card's own "any of your units"). A unit that
+    already has SUSTAIN DAMAGE (Hel-Titan) fights as itself and is not doubled here. The row spans
+    every zone the shielded units stand in, so the used ones are marked damaged where they are.
+    """
+    ctx = {"kind": combat.kind, "position": combat.position, "planet": combat.planet}
+    if not rules_hooks.permits(rules_hooks.POINT_COMBAT_PLANETARY_SHIELD, state, player_id, ctx):
+        return []
+    system = state.systems.get(combat.position)
+    if system is None:
+        return []
+    faction, techs, breakthrough, flipped = variant_key(state, registry, player_id)
+    places: dict[str, list[tuple[str, int]]] = {}
+    units: dict[str, UnitDef] = {}
+    zones = [("space", system.space_units), *sorted(system.planet_units.items())]
+    for zone, by_player in zones:
+        for base_type, count in sorted(by_player.get(player_id, {}).items()):
+            if count <= 0 or is_space_unit(base_type):
+                continue
+            unit = resolve_unit_variant(
+                registry, faction, techs, base_type, breakthrough, flipped
+            )
+            if unit is None or not unit.planetary_shield or unit.sustain_damage:
+                continue
+            if unit_abilities.zone_lost(state, player_id, base_type, zone):
+                continue  # Miniaturization: a structure in a space area has no unit abilities
+            units[base_type] = unit
+            places.setdefault(base_type, []).append((zone, count))
+    shields: list[CombatUnit] = []
+    combat_zone = _zone(combat.kind, combat.planet)
+    for base_type in sorted(places):
+        where = tuple(places[base_type])
+        unit = units[base_type]
+        states = unit_states.States()
+        for zone, n in where:
+            states += unit_states.participating(
+                unit_states.read(system, zone, player_id, base_type), n
+            )
+        count = sum(n for _, n in where)
+        damaged = states.all_damaged
+        spent = sum(
+            min(n, sustain_spent(state, combat.position, zone, player_id, base_type))
+            for zone, n in where
+        )
+        shields.append(CombatUnit(
+            base_type=base_type, unit_id=unit.id, name=unit.name, count=count,
+            damaged=damaged, galvanized=states.all_galvanized, galvanized_damaged=states.both,
+            hits_on=DIE_SIDES + 1, base_hits_on=DIE_SIDES + 1, modifier=0, dice_per_unit=0,
+            sustain=True, afb_hits_on=None, afb_dice=0, shield=True,
+            spent=min(count - damaged, spent),
+            zone=where[0][0] if where[0][0] != combat_zone else "",
+            zones=(
+                where if len(where) > 1 or where[0][0] != combat_zone else ()
+            ),
         ))
     return shields
 

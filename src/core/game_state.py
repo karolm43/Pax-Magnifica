@@ -1774,6 +1774,11 @@ class GameState(BaseModel):
     # produkuje piechoty), (2) świeżo wyprodukowane jednostki NIE dokładają PRODUCTION w tym
     # samym kroku (np. piechota Arborec).
     production_placed: dict[str, dict[str, int]] = Field(default_factory=dict)
+    # Jednostki wyprodukowane w systemie SĄSIEDNIM przez PAX Integrated Economy: pozycja → strefa
+    # ("space"/id planety) → typ → sztuki. Osobno, bo ``production_placed`` jest kluczowane strefą
+    # produkcji (``producers`` czyta z niego świeże jednostki). Czytane przez ``used_by_type`` i
+    # liczniki darmowych małych jednostek; zerowane razem z ``production_placed``.
+    production_adjacent: dict[str, dict[str, dict[str, int]]] = Field(default_factory=dict)
     # Otwarte okno czasowe (timing window) — None, gdy żadne nie trwa. Trzyma kolejkę
     # graczy reagujących po kolei (secondary kart strategii, przypisanie strat w walce,
     # space cannon, reakcje „when/after"). Jedno pojęcie dla całej interakcji między

@@ -624,6 +624,26 @@ def _salvage_case_factory(seed: int) -> GameState:
     return _salvage_state(seed, {"destroyer": 1})
 
 
+def test_pax_salvage_is_playable_with_nothing_to_capture(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """[A] the card may be played while there is nothing to capture, and it has no effect."""
+    state = _salvage_state(1, {"destroyer": 1})
+    state.decks.content_set = "pax-1.0"
+    assert state.active_combat is not None
+    state.active_combat.pending_hits = {}  # the Assign Hits step with no hits left to assign
+    with bound_registry(pax_registry):
+        rows = action_cards.playability(state, pax_registry, "p1")
+        row = next(r for r in rows if r["card_id"] == "salvage")
+        assert row["playable"], "the step, not the number of hits, is the window"
+        after, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "salvage"
+        )
+    assert implemented
+    assert after.players["p1"].captured_units == {}
+    assert after.players["p1"].trade_goods == 0
+
+
 def test_pax_salvage_fighters_become_tokens_without_trade_goods(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -1024,3 +1044,21 @@ def test_pax_capture_card(
         pax=pax_registry,
     )
     assert result.pax.mode != result.official.mode
+
+
+def test_zero_hit_assign_window_is_pax_only(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0204: a zero-hit Assign Hits window exists only where PAX Salvage can use it."""
+    from src.core import reaction_cards
+
+    def windows(reg: StaticDataRegistry) -> set[tuple[str, str]]:
+        state = _salvage_state(1, {"destroyer": 1})
+        state.decks.content_set = "pax-1.0" if reg is pax_registry else "official"
+        assert state.active_combat is not None
+        state.active_combat.pending_hits = {}
+        with bound_registry(reg):
+            return {(w.event.value, w.moment.value) for w in reaction_cards.open_windows(state)}
+
+    assert ("combat.hits_assigned", "before") in windows(pax_registry)
+    assert ("combat.hits_assigned", "before") not in windows(registry)

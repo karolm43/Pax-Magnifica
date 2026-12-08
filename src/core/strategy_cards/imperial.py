@@ -63,19 +63,28 @@ def _on_step(
     Efekty stosujemy od razu na klonie stanu (kroku nie da się przerwać w połowie: błąd
     odrzuca cały klon). Zachowuje kolejność z karty: najpierw cel publiczny, potem VP/tajny.
     A blocked Mecatol Rex point still draws the secret objective (``give_back`` then counts).
+    ``relic`` (PAX Minister of Antiquities) replaces the public score with a relic draw.
     """
     if step != "score_and_draw":
         raise ValueError(f"Unknown Imperial step: {step}")
     objective = payload.get("objective")
     give_back = _give_back(payload)
+    relic = bool(payload.get("relic"))
     if objective is not None and not isinstance(objective, str):
         raise ValueError("'objective' must be an objective id or null.")
+    if relic and objective is not None:
+        raise ValueError("Choose either a public objective or a relic, not both.")
     mec = controls_mecatol(state, owner_id)
     blocked = mec and _mecatol_point_blocked(state, owner_id)
     if mec and not blocked and give_back is not None:
         raise ValueError("You control Mecatol Rex - you gain a victory point, nothing to return.")
 
-    if objective is not None:
+    if relic:
+        from src.core import status_phase  # local: status_phase -> strategy_phase -> this card
+
+        status_phase.draw_relic_instead(state, ctx.registry, owner_id)
+        draft["gained"] = "relic"
+    elif objective is not None:
         raw_payment = payload.get("payment")
         scored = objectives.score_public(
             state, ctx.registry, ctx.require_grid(), owner_id, objective, ignore_phase=True,
@@ -100,7 +109,8 @@ def _on_step(
             draft["gained"] = "blocked"
     else:
         draw_secret(state, owner_id, give_back)
-        draft["gained"] = "secret_objective"
+        if not relic:
+            draft["gained"] = "secret_objective"
 
 
 def _adopt(dst: GameState, src: GameState) -> None:
@@ -137,8 +147,13 @@ def _options(
         "needs_input": over_limit_after_draw(state, player_id),
     }
     if step is not None:
+        from src.core import status_phase  # local: status_phase -> strategy_phase -> this card
+
         result["mecatol"] = mec
         result["mecatolVPBlocked"] = blocked
+        result["relic_instead"] = rules_hooks.permits(
+            status_phase.SCORE_RELIC_INSTEAD, state, player_id
+        )
         result["home_controlled"] = objectives.controls_home_planets(
             state, ctx.registry, player_id
         )

@@ -5,9 +5,9 @@ game and once in a PAX game (the kit checks the official game is untouched, the 
 registered, the status is ``coded`` / ``partial`` and the result differs). Direct Hit has one case
 (all four copies share the effect); the four plot cards of this ticket are cases too.
 
-Clauses with no engine consumer yet are declared ``partial`` (``rules_hooks.declare_partial``)
-and listed in the ticket's ``## Result``: Confusing Legal Text's proponent/dissenter reading and
-Assail's flagship ability copy.
+Clauses the kit cannot compare are declared ``partial`` (``rules_hooks.declare_partial``) and
+listed in the ticket's ``## Result``. The Confusing Legal Text role clause now has a consumer
+(``agenda_tally.voters_ranked``), so the card is ``coded``.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ import pytest
 from src.core import (
     action_cards,
     agenda_phase,
+    agenda_tally,
+    offers,
     plots,
     reaction_cards,
     rules_hooks,
@@ -183,10 +185,9 @@ def _confusing_case() -> PaxCardCase:
         setup=_confusing_setup,
         act=lambda game: _play(game, "p1", "confusing", {"player": "p2"}),
         label="action-card:confusing",
-        # The elected-player clause is the same in both texts; the PAX proponent/dissenter
-        # reading is not automated (status ``partial``).
+        # The elected-player swap is the same in both texts; the PAX role clause is exercised by
+        # its own test (the rank read in ``agenda_tally``).
         same_in_both=True,
-        partial=True,
         expect_official=lambda run: _check(
             _elected(run) == "p2", "official Confusing Legal Text: p2 elected instead"
         ),
@@ -673,7 +674,6 @@ def _assail_case() -> PaxCardCase:
         setup=_assail_setup,
         act=_assail_act,
         label="plot:reveal",
-        partial=True,  # the flagship ability copy has no proxy (see the ticket's Result)
         expect_official=lambda run: _check(
             _assail_cruisers(run) == 3, "official Assail has no reveal clause"
         ),
@@ -717,9 +717,7 @@ def _enervate_case() -> PaxCardCase:
         setup=_enervate_setup,
         act=_enervate_act,
         label="plot:reveal",
-        # A plot with several control tokens resolves one borrowed strategic action (the rest of
-        # the card is coded; the clause is declared partial).
-        partial=True,
+        # T-0201 coded the "one borrow per puppeted player" queue: the clause is no longer partial.
         expect_official=lambda run: _check(
             _enervate_tokens(run) == 8, "official Enervate has no reveal clause"
         ),
@@ -906,21 +904,36 @@ def test_reaction_override_follows_the_card_version(
         assert window not in official.points
 
 
-def test_tactical_bombardment_hit_by_the_owner_choice(pax_registry: StaticDataRegistry) -> None:
-    """A hit: the planet OWNER picks which planet is exhausted (user decision 2026-12-05)."""
-    state = _tactical_hit_state()
+def _tactical_two_planets(seed: int) -> GameState:
+    """The same card, but p2 controls TWO ready planets: each step is a real choice."""
+    state = _tactical_state(seed)
+    system = state.systems["000"]
+    system.planet_owners["pl2"] = "p2"
+    system.planet_units["pl2"] = {"p2": {"infantry": 1}}
+    return state
+
+
+def test_tactical_bombardment_hits_are_assigned_by_the_card_player(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """[U] 2026-12-07: the card's player assigns the hits, and the assignment is BINDING."""
+    state = _tactical_two_planets(_tactical_hit_seed())
     rules_hooks.bind_registry(pax_registry)
     try:
         new, _implemented = action_cards.play_action_card(
             state, pax_registry, "p1", "tactical", {"position": "000"}
         )
-        offers = [o for o in new.pending_offers if o.player_id == "p2"]
-        assert offers, "the planet owner assigns the hit"
-        assert new.table_roll is not None and new.table_roll["kind"] == "tactical_bombardment"
-        done = triggers.accept_offer(new, "p2", offers[0].id, {"planets": ["pl"]})
+        assign = [o for o in new.pending_offers if o.player_id == "p1"]
+        assert assign, "the card's player assigns each hit"
+        form = offers.offer_view(new, pax_registry, assign[0])["inputs"][0]
+        options = [option["value"] for option in form["options"]]
+        assert sorted(options) == ["pl", "pl2"], "every ready planet of the other players"
+        done = triggers.accept_offer(new, "p1", assign[0].id, {"planets": ["pl2"]})
     finally:
         rules_hooks.bind_registry(None)
-    assert "pl" in done.players["p2"].exhausted_planets
+    assert done.players["p2"].exhausted_planets == ["pl2"], "exactly the assigned planet"
+    assert not [o for o in done.pending_offers if o.player_id in ("p1", "p2")]
+    assert all(e.key != "action_cards:tactical_pick" for e in done.active_effects)
 
 
 def test_pax_construction_rider_offers_any_placeable_structure(
@@ -1021,12 +1034,11 @@ def test_tactical_bombardment_rolls_units_in_an_adjacent_system(
         assert new.table_roll is not None
         assert new.table_roll["kind"] == "tactical_bombardment"
         assert len(new.table_roll["dice"]) == 1  # the dreadnought in 101 fired
-        offers = [o for o in new.pending_offers if o.player_id == "p2"]
-        assert offers, "the hit is assigned by the planet's owner"
-        done = triggers.accept_offer(new, "p2", offers[0].id, {"planets": ["pl"]})
+        # One ready planet and one hit: both steps have a single legal answer (no offer).
+        assert not [o for o in new.pending_offers if o.player_id in ("p1", "p2")]
     finally:
         rules_hooks.bind_registry(None)
-    assert "pl" in done.players["p2"].exhausted_planets
+    assert "pl" in new.players["p2"].exhausted_planets
 
 
 def _tactical_hit_seed() -> int:
@@ -1168,3 +1180,394 @@ def test_pax_construction_rider_takes_a_structure_from_the_board(
         rules_hooks.bind_registry(None)
     assert system.planet_units[target]["p1"].get("spacedock") == 1
     assert "spacedock" not in system.planet_units["dock1"].get("p1", {})
+
+# =========================================================== T-0204: PAX card rulings
+
+
+def _die_seed(value: int) -> int:
+    """A seed whose FIRST d10 (``rng_counter == 0``) rolls ``value``."""
+    import random
+
+    for seed in range(1, 600):
+        if random.Random(f"{seed}:0").randint(1, 10) == value:
+            return seed
+    raise AssertionError(f"no seed rolls {value}")
+
+
+def test_tactical_bombardment_dice_get_the_roll_modifier(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Assail's +1 through ``rules_hooks.roll_vs`` turns a 4 into a hit on hits-on 5.
+
+    Bunker's -4 never fires here: it is an invasion ability against its own player's planets.
+    """
+    state = _tactical_state(_die_seed(4))
+    state.players["p1"].faction = fm.OBSIDIAN
+    state.players["p1"].private.plot_hand = [fm.ASSAIL]
+    plots.place(state, "p1", fm.ASSAIL, "p2", revealed=True)
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        new, _implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "tactical", {"position": "000"}
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert new.table_roll is not None and new.table_roll["dice"] == [4]
+    assert new.table_roll["modifier"] == 1 and new.table_roll["hits"] == 1
+    assert "pl" in new.players["p2"].exhausted_planets, "4 + 1 (Assail) hits on 5"
+
+
+def test_confusing_legal_text_role_outranks_the_votes(pax_registry: StaticDataRegistry) -> None:
+    """[C] the role changes the rank for the rest of the agenda, no votes move."""
+    state = _counted_agenda(
+        LAW, "for_against", ["for", "against"],
+        {"p1": ("for", 1), "p2": ("for", 5), "p3": ("against", 2)}, "for",
+    )
+    state.players["p1"].private.action_cards = ["confusing"]
+    assert agenda_tally.top_voter(state, "for") == "p2"
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        rows = action_cards.playability(state, pax_registry, "p1")
+        assert next(r for r in rows if r["card_id"] == "confusing")["playable"]
+        new, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "confusing", {"role": "proponent"}
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert implemented
+    assert agenda_tally.top_voter(new, "for") == "p1"
+    # "The previous proponent is treated as having the most votes after you."
+    assert agenda_tally.voters_ranked(new, "for") == ["p1", "p2"]
+    assert new.agenda is not None and new.agenda.votes["p2"].votes == 5  # no votes moved
+
+
+def test_confusing_legal_text_dissenter_outranks_his_outcome(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The dissenter is the MOST votes for another outcome; the declared one ranks first."""
+    state = _counted_agenda(
+        LAW, "for_against", ["for", "against"],
+        {"p1": ("against", 4), "p2": ("for", 5), "p3": ("against", 3)}, "for",
+    )
+    state.players["p1"].private.action_cards = ["confusing"]
+    assert agenda_tally.top_voter(state, "against") == "p1"
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        new, _implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "confusing", {"role": "dissenter"}
+        )
+        # A player who is not the top other-outcome voter cannot take the dissenter role.
+        span = _counted_agenda(
+            LAW, "for_against", ["for", "against"],
+            {"p1": ("against", 1), "p2": ("for", 5), "p3": ("against", 3)}, "for",
+        )
+        assert agenda_tally.DISSENTER not in agenda_tally.roles(span, "p1")
+        assert agenda_tally.DISSENTER in agenda_tally.roles(span, "p3")
+    finally:
+        rules_hooks.bind_registry(None)
+    assert agenda_tally.top_voter(new, "against") == "p1"
+    assert agenda_tally.voters_ranked(new, "against") == ["p1", "p3"]
+
+
+def test_hack_election_may_follow_another_outcome_change(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """[B] a second card that changes the outcome is legal (Hack Election after Confusing)."""
+    state = _counted_agenda(
+        ELECT, "player", ["p1", "p2", "p3"],
+        {"p1": ("p1", 5), "p2": ("p2", 2), "p3": ("p3", 3)}, "p1",
+    )
+    state.players["p1"].private.action_cards = ["confusing"]
+    state.players["p2"].private.action_cards = ["hack"]
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        changed, _implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "confusing", {"player": "p2"}
+        )
+        rows = action_cards.playability(changed, pax_registry, "p2")
+        assert next(r for r in rows if r["card_id"] == "hack")["playable"]
+        done, implemented = action_cards.play_action_card(
+            changed, pax_registry, "p2", "hack", {"first": "p1", "second": "p3"}
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert implemented
+    assert done.agenda is not None and done.agenda.votes["p1"].votes == 3
+
+
+def test_ghost_squad_moves_from_several_planets(pax_registry: StaticDataRegistry) -> None:
+    """The card says "from any planet": ground forces may come from more than one planet."""
+    state = _ghost_setup(_tactical_state(1), pax_registry)
+    system = state.systems["000"]
+    system.planet_owners["pl3"] = "p1"
+    system.planet_units["pl1"] = {"p1": {"infantry": 1}, "p2": {"infantry": 2}}
+    system.planet_units["pl2"] = {"p1": {"infantry": 1}}
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        new, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "ghost_squad",
+            {
+                "infantry_planet": "pl1",
+                "units": [
+                    {"planet": "pl1", "base_type": "infantry"},
+                    {"planet": "pl2", "base_type": "infantry"},
+                ],
+                "to_planet": "pl3",
+            },
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert implemented
+    assert new.systems["000"].planet_units["pl3"]["p1"] == {"infantry": 2}
+    assert "infantry" not in new.systems["000"].planet_units["pl2"].get("p1", {})
+
+
+def test_direct_hit_destroys_a_ground_force_that_sustained_against_space_cannon(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Direct Hit: the Space Cannon Defense record names the planet, so a mech is a target."""
+    from src.core import invasion
+    from tests.test_invasion import _grid
+    from tests.test_invasion import _state as invasion_state
+
+    grid = _grid()
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = invasion.begin_invasion(
+            invasion_state(
+                {"p1": {"infantry": 1, "mech": 1}},
+                {"maaluuk": {"p2": {"pds": 2}}},
+                {"maaluuk": "p2"},
+            ),
+            grid,
+            pax_registry,
+        )
+        state = invasion.commit_ground_forces(
+            state, pax_registry, {"maaluuk": {"infantry": 1, "mech": 1}}
+        )
+        state = invasion.advance(state, grid, pax_registry)
+        fired = None
+        for seed in range(1, 600):
+            candidate = state.clone()
+            candidate.rng_seed = seed
+            try:
+                shot = invasion.defense_fire(candidate, grid, pax_registry, "maaluuk")
+            except ValueError:
+                continue
+            if shot.invasion is not None and shot.invasion.defense_pending.get("maaluuk", 0):
+                fired = shot
+                break
+        assert fired is not None, "no seed gave Space Cannon Defense hits"
+        hit = invasion.assign_defense_hits(
+            fired, grid, pax_registry, "maaluuk",
+            sustain={"mech": 1}, destroy={}, destroy_damaged={},
+        )
+        trace = [entry for entry in hit.sustain_trace if entry["base_type"] == "mech"]
+        assert trace, "the ground force's own SUSTAIN DAMAGE leaves a record"
+        assert trace[0]["by"] == "p2" and trace[0]["zone"] == "maaluuk"
+        hit.players["p2"].private.action_cards = ["dh1"]
+        rows = action_cards.playability(hit, pax_registry, "p2")
+        assert next(r for r in rows if r["card_id"] == "dh1")["playable"]
+        done, implemented = action_cards.play_action_card(
+            hit, pax_registry, "p2", "dh1", {"ship": "mech"}
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert implemented
+    assert "mech" not in done.systems["000"].planet_units["maaluuk"].get("p1", {})
+
+
+def _defended_landing(
+    registry: StaticDataRegistry, planets: dict[str, dict[str, int]]
+) -> tuple[GameState, Any]:
+    """An invasion that lands on ``planets`` (planet -> units) and fires Space Cannon Defense.
+
+    Returns the state right after every planet's Space Cannon roll produced hits, plus the grid.
+    """
+    from src.core import invasion
+    from tests.test_invasion import _grid
+    from tests.test_invasion import _state as invasion_state
+
+    grid = _grid()
+    landed: dict[str, int] = {}
+    for counts in planets.values():
+        for base_type, count in counts.items():
+            landed[base_type] = landed.get(base_type, 0) + count
+    state = invasion.begin_invasion(
+        invasion_state(
+            {"p1": landed},
+            {planet: {"p2": {"pds": 2}} for planet in planets},
+            {planet: "p2" for planet in planets},
+        ),
+        grid,
+        registry,
+    )
+    state = invasion.commit_ground_forces(state, registry, planets)
+    state = invasion.advance(state, grid, registry)
+    for planet in planets:
+        for seed in range(1, 600):
+            candidate = state.clone()
+            candidate.rng_seed = seed
+            try:
+                shot = invasion.defense_fire(candidate, grid, registry, planet)
+            except ValueError:
+                continue
+            if shot.invasion is not None and shot.invasion.defense_pending.get(planet, 0):
+                state = shot
+                break
+        else:  # pragma: no cover - a seed always exists
+            raise AssertionError(f"no seed gave Space Cannon Defense hits on {planet}")
+    return state, grid
+
+
+def test_official_direct_hit_cannot_target_a_ground_force(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """The official card reads ships in space: no trace, no offer against a landed mech."""
+    from src.core import invasion
+
+    state, grid = _defended_landing(registry, {"maaluuk": {"mech": 1}})
+    state.decks.content_set = "official"
+    hit = invasion.assign_defense_hits(
+        state, grid, registry, "maaluuk", sustain={"mech": 1}, destroy={}, destroy_damaged={},
+    )
+    assert hit.sustain_trace == [], "the base game records no ground-force SUSTAIN DAMAGE"
+    hit.players["p2"].private.action_cards = ["dh1"]
+    rules_hooks.bind_registry(registry)
+    try:
+        rows = action_cards.playability(hit, registry, "p2")
+        assert not next(r for r in rows if r["card_id"] == "dh1")["playable"]
+    finally:
+        rules_hooks.bind_registry(None)
+    # The PAX text does see it (the same state, the PAX registry).
+    pax_state, pax_grid = _defended_landing(pax_registry, {"maaluuk": {"mech": 1}})
+    pax_state.decks.content_set = "pax-1.0"
+    pax_hit = invasion.assign_defense_hits(
+        pax_state, pax_grid, pax_registry, "maaluuk",
+        sustain={"mech": 1}, destroy={}, destroy_damaged={},
+    )
+    assert [e["base_type"] for e in pax_hit.sustain_trace] == ["mech"]
+    pax_hit.players["p2"].private.action_cards = ["dh1"]
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        rows = action_cards.playability(pax_hit, pax_registry, "p2")
+        row = next(r for r in rows if r["card_id"] == "dh1")
+        assert row["playable"]
+        inputs = rules_hooks.inputs_for("action_cards:dh1")
+        assert inputs is not None
+        form = inputs(pax_hit, pax_registry, "p2")
+        assert "on Maaluuk" in form[0]["options"][0]["label"], "the option names the planet"
+    finally:
+        rules_hooks.bind_registry(None)
+    # The OFFICIAL card on a state that already carries the PAX record still sees no target.
+    pax_hit.decks.content_set = "official"
+    rules_hooks.bind_registry(registry)
+    try:
+        rows = action_cards.playability(pax_hit, registry, "p2")
+        assert not next(r for r in rows if r["card_id"] == "dh1")["playable"]
+        with pytest.raises(ValueError, match="no open window"):
+            action_cards.play_action_card(pax_hit, registry, "p2", "dh1", {"ship": "mech"})
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+def test_direct_hit_keeps_a_record_for_each_defended_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Two planets' Space Cannon Defense assignments both keep their Direct Hit window."""
+    from src.core import invasion
+
+    planets = {"maaluuk": {"mech": 1}, "druaa": {"mech": 1}}
+    state, grid = _defended_landing(pax_registry, planets)
+    state.decks.content_set = "pax-1.0"
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        for planet in planets:
+            state = invasion.assign_defense_hits(
+                state, grid, pax_registry, planet,
+                sustain={"mech": 1}, destroy={}, destroy_damaged={},
+            )
+        zones = sorted(entry["zone"] for entry in state.sustain_trace)
+        assert zones == ["druaa", "maaluuk"], "one record per defended planet, not the last one"
+        hit = state
+        hit.players["p2"].private.action_cards = ["dh1"]
+        done, implemented = action_cards.play_action_card(
+            hit, pax_registry, "p2", "dh1", {"ship": "mech"}
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert implemented
+    assert "mech" not in done.systems["000"].planet_units["maaluuk"].get("p1", {})
+    assert done.systems["000"].planet_units["druaa"]["p1"]["mech"] == 1, "the second stays"
+
+
+def _tactical_mixed_owner_state(seed: int) -> GameState:
+    """p1 (Obsidian) bombs a system with a ready planet of the puppeted p2 and of p3."""
+    center = SystemState(
+        position="000", system_id="18",
+        space_units={"p1": {"dreadnought": 1}},
+        planet_owners={"pl": "p2", "pl3": "p3"},
+        planet_units={"pl": {"p2": {"infantry": 1}}, "pl3": {"p3": {"infantry": 1}}},
+    )
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2", "p3"],
+        players=_players("p1", "p2", "p3"),
+        systems={"000": center},
+        rng_seed=seed,
+    )
+    state.players["p1"].private.action_cards = ["tactical"]
+    state.players["p1"].faction = fm.OBSIDIAN
+    state.players["p1"].private.plot_hand = [fm.ASSAIL]
+    plots.place(state, "p1", fm.ASSAIL, "p2", revealed=True)
+    return state
+
+
+def test_tactical_bombardment_applies_the_modifier_per_owner(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Assail's +1 is per target owner: a raw 4 hits the puppeted p2 and misses p3."""
+    state = _tactical_mixed_owner_state(_die_seed(4))
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        new, _implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "tactical", {"position": "000"}
+        )
+        assert new.table_roll is not None
+        assert new.table_roll["dice"] == [4] and new.table_roll["hits"] == 1
+        assert new.table_roll["modifier"] == 0, "no single modifier for mixed owners"
+        assert "modifiers" in new.table_roll["summary"]
+        # Only the puppeted owner's planet can take the hit, so the one legal answer is applied.
+        assert not [o for o in new.pending_offers if o.player_id == "p1"]
+    finally:
+        rules_hooks.bind_registry(None)
+    assert new.players["p2"].exhausted_planets == ["pl"]
+    assert new.players["p3"].exhausted_planets == []
+
+
+def test_confusing_legal_text_declining_the_swap_changes_nothing(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The swap is "may": declining it leaves the elected player and stamps no outcome change."""
+    from src.core.hooks import reactions_agenda
+
+    state = _counted_agenda(
+        ELECT, "player", ["p1", "p2", "p3"],
+        {"p1": ("p1", 5), "p2": ("p2", 2), "p3": ("p3", 1)}, "p1",
+    )
+    state.players["p1"].private.action_cards = ["confusing"]
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        fields = reactions_agenda.confusing_pax_inputs(state, pax_registry, "p1")
+        player_field = next(f for f in fields if f["key"] == "player")
+        assert [o["value"] for o in player_field["options"]][:1] == ["none"]
+        new, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "confusing", {"player": "none"}
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert implemented
+    assert new.agenda is not None and new.agenda.pending_outcome == "p1"
+    keys = {effect.key for effect in new.active_effects}
+    assert reactions_agenda.OUTCOME_CHANGED not in keys

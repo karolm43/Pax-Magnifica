@@ -920,7 +920,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "<color>_ps": ("registration", 1),
             "arbiter": ("display", 1),  # ARBITER_USED effect key
             "crisis": ("registration", 2),  # CRISIS_PACT + declare_top_voter
-            "minister_antiquities": ("registration", 1),
+            "minister_antiquities": ("registration", 3),
             "minister_commerce": ("registration", 3),
             "minister_exploration": ("registration", 1),
             "minister_industry": ("registration", 1),
@@ -947,6 +947,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_peace_ready": {
             "minister_peace": ("registration", 1),
         },
+        "_policy_owner": {
+            "minister_policy": ("registration", 1),
+        },
         "_political_secret_condition": {
             "<color>_ps": ("registration", 1),
         },
@@ -958,6 +961,12 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "absol_political_secret": {
             "<color>_ps": ("registration", 3),
+        },
+        "antiquities_relic_instead": {
+            "minister_antiquities": ("registration", 1),
+        },
+        "policy_deal": {
+            "minister_policy": ("registration", 1),
         },
         "arbiter_elected": {
             "arbiter": ("registration", 2),
@@ -2004,6 +2013,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "dh4": ("registration", 1),
             "salvage": ("registration", 3),
         },
+        "_pax_salvage_in_play": {
+            "salvage": ("gated", 1),
+        },
         "_salvage_effect": {
             "salvage": ("registration", 1),
         },
@@ -2217,8 +2229,14 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     "src/core/hooks/relics_pax_b.py": {
         "<module>": {
             "emelpar": ("registration", 3),
+            # T-0199: the relic ids the two new clauses work on (constants + their registrations).
+            "lightrailordnance": ("registration", 3),
+            "mawofworlds": ("registration", 1),
         },
         "_maw_condition": {
+            "mawofworlds": ("ownership", 1),
+        },
+        "_maw_substitute_ready": {
             "mawofworlds": ("ownership", 1),
         },
         "_nanoforge_attached": {
@@ -2239,8 +2257,17 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "lightrail_grant": {
             "lightrailordnance": ("registration", 1),
         },
+        "lightrail_inputs": {
+            "lightrailordnance": ("registration", 1),
+        },
+        "lightrail_purge": {
+            "lightrailordnance": ("registration", 2),
+        },
         "maw_of_worlds_pax": {
             "mawofworlds": ("registration", 2),
+        },
+        "maw_substitute": {
+            "mawofworlds": ("registration", 4),
         },
         "nanoforge": {
             "nanoforge": ("registration", 2),
@@ -2433,9 +2460,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "dxa": ("registration", 2),
             "fl": ("registration", 3),
             "gd": ("registration", 2),
-            "gls": ("registration", 4),
+            "gls": ("registration", 3),
             "hm": ("registration", 2),
-            "ie": ("registration", 3),
+            "ie": ("registration", 2),
             "md": ("registration", 2),
             "nm": ("registration", 3),
             "pa": ("registration", 3),
@@ -2501,6 +2528,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "fleet_logistics_pax_inputs": {
             "fl": ("registration", 1),
+        },
+        "graviton_planetary_shield": {
+            "gls": ("registration", 2),
         },
         "gravity_drive_exhaust": {
             "gd": ("registration", 4),
@@ -2693,9 +2723,17 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
     },
     "src/core/production.py": {
-        # T-0110: the PAX Sarween Tools second clause (the constant keys the exhaust).
+        # T-0110: the PAX Sarween Tools second clause (the constant keys the exhaust);
+        # T-0206: the PAX Integrated Economy fresh placement (same pattern).
         "<module>": {
+            "ie": ("registration", 1),
             "st": ("registration", 1),
+        },
+        "integrated_economy_allowance": {
+            "ie": ("ownership", 1),
+        },
+        "integrated_economy_pax": {
+            "ie": ("registration", 1),
         },
         "produce": {
             "st": ("registration", 1),
@@ -2961,13 +2999,28 @@ _T0125: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "sanctions": ("registration", 1),
             "shared_research": ("registration", 2),
             "travel_ban": ("registration", 1),
-            "warrant": ("registration", 6),
+            "warrant": ("registration", 5),
         },
         "_committee_ready": {
             "committee": ("registration", 1),
         },
         "_limits_note_inputs": {
             "gift": ("display", 1),
+        },
+        "_warrant_return": {
+            "warrant": ("registration", 2),
+        },
+        "_warrant_take_effect": {
+            "warrant": ("registration", 1),
+        },
+        "_warrant_takers": {
+            "warrant": ("registration", 1),
+        },
+        "shared_explore": {
+            "shared_research": ("registration", 1),
+        },
+        "warrant_take": {
+            "warrant": ("registration", 1),
         },
         "articles_against": {
             "articles_war": ("registration", 1),

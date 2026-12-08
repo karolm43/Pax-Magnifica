@@ -82,7 +82,12 @@ def _node_passable_intermediate(
     ``ignore_anomalies`` (Nav Suite) pomija blokady anomalii; ``from_pos`` trafia do hooka
     „przelot przez obce statki" (In The Silence Of Space: dotyczy statków z wybranego systemu).
     """
-    anomalies = set() if ignore_anomalies else grid.anomalies_at(position)
+    anomalies = (
+        set()
+        if ignore_anomalies
+        and _ignores_anomalies(state, player_id, base_type, position)
+        else grid.anomalies_at(position)
+    )
     if _SUPERNOVA in anomalies and not can_pass_supernova(state, player_id, base_type):
         return False  # Gashlai Physiology: przelot przez supernowe (RULES.md 62.13)
     if _ASTEROID in anomalies and not can_enter_asteroids:
@@ -111,15 +116,22 @@ def _target_passable(
     can_enter_asteroids: bool,
     ignore_anomalies: bool = False,
     into_supernova: bool = False,
+    state: GameState | None = None,
+    player_id: str = "",
+    base_type: str = "",
 ) -> bool:
     """Czy CEL (aktywny system) jest przejezdny anomalicznie (R6).
 
     Cel może mieć obce statki (tam dojdzie do walki). Supernowa blokuje (poza ``into_supernova``
     — Magmus Reactor), a asteroid wymaga Antimass. Nebula jako cel jest dozwolona (wejście tylko
-    do aktywnego — a cel nim jest). ``ignore_anomalies`` (Nav Suite) pomija te blokady; a unit
-    immune to anomalies (PAX Tyrant's Lament) reaches every flag through the caller's values.
+    do aktywnego — a cel nim jest). ``ignore_anomalies`` (Nav Suite) pomija te blokady; asked per
+    system when ``state`` is given, so a waiver that spares an anomaly with a frontier token (PAX
+    Shared Research) still blocks the target. A unit immune to anomalies (PAX Tyrant's Lament)
+    reaches every flag through the caller's values.
     """
-    if ignore_anomalies:
+    if ignore_anomalies and (
+        state is None or _ignores_anomalies(state, player_id, base_type, position)
+    ):
         return True
     anomalies = grid.anomalies_at(position)
     if _SUPERNOVA in anomalies and not into_supernova:
@@ -255,15 +267,23 @@ def _ignores_own_command_token(
     )
 
 
-def _ignores_anomalies(state: GameState, player_id: str, base_type: str = "") -> bool:
+def _ignores_anomalies(
+    state: GameState, player_id: str, base_type: str = "", position: str = ""
+) -> bool:
     """Czy jednostka gracza ignoruje efekty anomalii w RUCHU (Nav Suite: tylko w kroku Movement;
-    Circlet of the Void, PAX Tyrant's Lament - per unit type, other ships keep them)."""
+    Circlet of the Void, PAX Tyrant's Lament - per unit type, other ships keep them).
+
+    ``position`` = the system whose anomaly is being crossed, so a law can waive some anomalies
+    and not others (PAX Shared Research: an anomaly holding a frontier token still counts). A
+    route-level call without a position asks "does the player waive anomaly effects at all".
+    """
     if base_type and unit_immunity.immune_to_anomaly(state, player_id, base_type):
         return True
+    ctx = {"base_type": base_type, "position": position}
     return rules_hooks.permits(
-        rules_hooks.POINT_MOVEMENT_IGNORE_ANOMALIES, state, player_id
+        rules_hooks.POINT_MOVEMENT_IGNORE_ANOMALIES, state, player_id, ctx
     ) or rules_hooks.permits(
-        rules_hooks.POINT_MOVEMENT_IGNORE_ANOMALIES_KEEP_RIFT, state, player_id
+        rules_hooks.POINT_MOVEMENT_IGNORE_ANOMALIES_KEEP_RIFT, state, player_id, ctx
     )
 
 
@@ -295,6 +315,9 @@ def shortest_legal_path(
             can_enter_asteroids=can_enter_asteroids,
             ignore_anomalies=ignore_anomalies,
             into_supernova=can_enter_supernova(state, player_id, base_type),
+            state=state,
+            player_id=player_id,
+            base_type=base_type,
         ):
             return None
     elif not _node_passable_intermediate(
@@ -454,6 +477,7 @@ def route_error(
     if not _target_passable(
         grid, active, can_enter_asteroids=ast, ignore_anomalies=ignore,
         into_supernova=can_enter_supernova(state, player_id, base_type),
+        state=state, player_id=player_id, base_type=base_type,
     ):
         return "The active system cannot be entered (R6)."
     return None
@@ -482,6 +506,7 @@ def legal_routes(
     target_ok = _target_passable(
         grid, active, can_enter_asteroids=ast, ignore_anomalies=ignore,
         into_supernova=can_enter_supernova(state, player_id, base_type),
+        state=state, player_id=player_id, base_type=base_type,
     )
     if not target_ok:
         return []
@@ -551,9 +576,17 @@ def rift_nodes(
     """
     if base_type and unit_immunity.immune_to_anomaly(state, player_id, base_type):
         return []
-    if rules_hooks.permits(rules_hooks.POINT_MOVEMENT_IGNORE_ANOMALIES, state, player_id):
-        return []
-    return [node for node in route[:-1] if _GRAVITY_RIFT in grid.anomalies_at(node)]
+    return [
+        node
+        for node in route[:-1]
+        if _GRAVITY_RIFT in grid.anomalies_at(node)
+        and not rules_hooks.permits(
+            rules_hooks.POINT_MOVEMENT_IGNORE_ANOMALIES,
+            state,
+            player_id,
+            {"base_type": base_type, "position": node},
+        )
+    ]
 
 
 def rift_bonus(
@@ -588,16 +621,20 @@ def range_bonus(
     ))
 
 
-def rift_rolls(state: GameState, player_id: str) -> bool:
-    """Czy statki gracza rzucają za szczeliny w tym ruchu (Nav Suite / Circlet / Crucible: nie)."""
-    return not _ignores_anomalies(state, player_id) and not rules_hooks.permits(
+def rift_rolls(state: GameState, player_id: str, position: str = "") -> bool:
+    """Czy statki gracza rzucają za szczeliny w tym ruchu (Nav Suite / Circlet / Crucible: nie).
+
+    ``position`` = the rift system, so a waiver that spares an anomaly with a frontier token
+    (PAX Shared Research) still rolls there; without one the answer is route-level.
+    """
+    return not _ignores_anomalies(state, player_id, "", position) and not rules_hooks.permits(
         rules_hooks.POINT_MOVEMENT_RIFT_EXTRA_BONUS, state, player_id
     )
 
 
 def rolls_at(state: GameState, player_id: str, position: str) -> bool:
     """Czy jednostki gracza rzucają za szczelinę w position (Dimensional Tear własny: nie)."""
-    return rift_rolls(state, player_id) and position not in rules_hooks.forbidden(
+    return rift_rolls(state, player_id, position) and position not in rules_hooks.forbidden(
         rules_hooks.POINT_MOVEMENT_RIFT_NO_ROLL, state, player_id
     )
 
@@ -606,9 +643,11 @@ def rift_roll_nodes(
     state: GameState, grid: HexGrid, route: list[str], player_id: str
 ) -> list[str]:
     """Szczeliny trasy, za które statki gracza RZUCAJĄ (R_gravity_rift; bez własnych Dimensional
-    Tear i bez rzutów pod Nav Suite / Crucible)."""
-    if not rift_rolls(state, player_id):
-        return []
+    Tear i bez rzutów pod Nav Suite / Crucible).
+
+    Asked per rift system, so a waiver that spares an anomaly with a frontier token (PAX Shared
+    Research) still rolls in that system.
+    """
     return [n for n in rift_nodes(state, grid, route, player_id) if rolls_at(state, player_id, n)]
 
 

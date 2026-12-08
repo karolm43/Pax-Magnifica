@@ -68,12 +68,13 @@ export function TableRollWatcher() {
       const who = look(faction);
       const group: DiceGroup = {
         dice: roll.dice,
-        modifier: 0,
+        modifier: roll.modifier ?? 0,
         hitsOn: roll.hitsOn ?? 99,
         hitValues: roll.hitValues,
       };
       const { pauseMs } = throwDice({ left: [group], leftRgb: who.rgb });
-      const hits = roll.dice.filter((v) => isHit(group, v)).length;
+      // The engine counted the hits (per-owner modifiers may differ from any single die read).
+      const hits = roll.hits ?? roll.dice.filter((v) => isHit(group, v)).length;
       timers.current.push(
         window.setTimeout(
           () =>

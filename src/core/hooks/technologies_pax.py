@@ -11,10 +11,11 @@ Cards (T-0111): Scanlink Drone Network, Psychoarchaeology, Predictive Intelligen
 Animators, Sling Relay, Integrated Economy, Fleet Logistics, X-89 Bacterial Weapon, Hyper
 Metabolism.
 
-Gaps recorded in the tickets' ``## Decisions for review``: Sarween Tools' exhaust clause, the
-PLANETARY SHIELD half of Graviton Laser System, Integrated Economy's fresh-placement clause and
-X-89's "half are not destroyed" clause stay un-automated (partial); the Antimass combo gates stay
-ownership reads because the PAX text keeps the clause.
+Gaps recorded in the tickets' ``## Decisions for review``: Sarween Tools' exhaust clause and X-89's
+"half are not destroyed" clause stay un-automated (partial); the Antimass combo gates stay
+ownership reads because the PAX text keeps the clause. Graviton's PLANETARY SHIELD SUSTAIN DAMAGE
+is the ``combat.planetary_shield_sustain`` hook read by ``battle_units.hit_shields``; Integrated
+Economy's fresh placement is the ``adjacent`` field of ``production.produce``.
 """
 
 from __future__ import annotations
@@ -55,6 +56,7 @@ from src.core.rules_hooks import (
     POINT_COMBAT_AFB_EXTRA_DICE,
     POINT_COMBAT_DIRECT_HIT_IMMUNE,
     POINT_COMBAT_EXTRA_DICE,
+    POINT_COMBAT_PLANETARY_SHIELD,
     POINT_COMBAT_ROLL_MODIFIER,
     POINT_EXPLORATION_EXTRA_DRAW,
     POINT_HAND_LIMIT,
@@ -235,13 +237,17 @@ def antimass_retreat_roll(
 # base rule. The PAX version is one too, so it needs its own declaration (the official one is off).
 rules_hooks.declare_player_option(f"technologies:{GRAVITON}", variant=PAX)
 
-# Partial: the PLANETARY SHIELD SUSTAIN DAMAGE clause has no hit-assignment model for structures
-# (T-0110 follow-up). The +1 and the non-fighter assignment are coded in ``space_cannon``.
-rules_hooks.declare_partial(
-    f"technologies:{GRAVITON}",
-    "PLANETARY SHIELD units gain SUSTAIN DAMAGE: no structure hit-assignment model yet",
-    variant=PAX,
+
+@register(
+    POINT_COMBAT_PLANETARY_SHIELD, _src(GRAVITON), HookKind.PERMIT,
+    covers=f"technologies:{GRAVITON}", variant=PAX,
 )
+def graviton_planetary_shield(
+    _state: GameState, _player_id: str, _ctx: Mapping[str, Any]
+) -> bool:
+    """Graviton PAX: your units with PLANETARY SHIELD gain SUSTAIN DAMAGE, and with it they cancel
+    a hit produced against any of your units in that system (``battle_units.hit_shields``)."""
+    return True
 
 
 # --- Plasma Scoring ---------------------------------------------------------------------------
@@ -1173,6 +1179,8 @@ def _sr_grant(player_id: str, position: str, *, doubled: bool) -> ProductionGran
 
 def _sr_adjacent(state: GameState, player_id: str, position: str) -> list[str]:
     """Adjacent systems that contain the player's units or a planet the player controls."""
+    from src.core import production  # local: production imports the hooks package
+
     grid = board_graph.bound_grid()
     if grid is None:
         return []
@@ -1181,12 +1189,8 @@ def _sr_adjacent(state: GameState, player_id: str, position: str) -> list[str]:
         system = state.systems.get(dest)
         if system is None:
             continue
-        own_units = any(n > 0 for n in system.space_units.get(player_id, {}).values()) or any(
-            any(n > 0 for n in units.get(player_id, {}).values())
-            for units in system.planet_units.values()
-        )
         own_planets = any(owner == player_id for owner in system.planet_owners.values())
-        if own_units or own_planets:
+        if production.has_units_at(state, player_id, dest) or own_planets:
             found.append(dest)
     return found
 
@@ -1306,7 +1310,8 @@ def integrated_economy_pax(
     abilities in 1 system; in the home system gain 1 command token.
 
     The fresh-placement clause ("for every 2 structures place 1 produced unit in an adjacent
-    system") is not automated - it needs a placement field in the production window (partial).
+    system") is the ``adjacent`` field of ``production.produce`` (``production.
+    integrated_economy_allowance`` is its ONE limit).
     """
     from src.core.strategy_cards import common as strategy_common
 
@@ -1328,14 +1333,6 @@ def integrated_economy_pax(
     strategy_common.start_standalone_production(
         state, player_id, position, source="Integrated Economy"
     )
-
-
-rules_hooks.declare_partial(
-    f"technologies:{INTEGRATED}",
-    "'for every 2 of your structures place 1 produced unit in an adjacent system' needs a "
-    "placement field in the production window",
-    variant=PAX,
-)
 
 
 # --- Fleet Logistics --------------------------------------------------------------------------

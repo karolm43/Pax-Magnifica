@@ -309,6 +309,8 @@ class RelicInputsResponse(BaseModel):
     summary: str | None = None
     # Another player's relic agent used through a proxy leader (Ssruu: JR-XS455-O).
     copied_by: str | None = None
+    # "At any time" card (PAX Lightrail Ordnance): used through ``POST /relic/use``, not an ACTION.
+    any_time: bool = False
 
 
 class RelicPlayability(BaseModel):
@@ -323,6 +325,9 @@ class RelicPlayability(BaseModel):
     # Leader id through which the player uses another player's relic agent (Ssruu copying
     # JR-XS455-O); ``None`` for the player's own relics.
     copied_by: str | None = None
+    # "At any time" card (PAX Lightrail Ordnance): ``playable`` means ``POST /relic/use`` is legal
+    # now; ``kind`` stays ``passive`` because it is not a turn action.
+    any_time: bool = False
 
 
 class RelicPlayabilityResponse(BaseModel):

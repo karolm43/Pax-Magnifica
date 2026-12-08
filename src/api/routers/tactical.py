@@ -277,6 +277,13 @@ async def post_tactical_produce(
                 exhaust_aida=request.exhaust_aida, captured=request.captured,
                 commander_trade_good=request.commander_trade_good,
                 exhaust_sarween=request.exhaust_sarween,
+                adjacent=[
+                    production.AdjacentPlacement(
+                        position=item.position, base_type=item.base_type,
+                        count=item.count, zone=item.zone,
+                    )
+                    for item in request.adjacent
+                ],
             )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

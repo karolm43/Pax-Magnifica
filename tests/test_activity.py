@@ -1908,3 +1908,207 @@ def test_pax_enervate_reveal_reaches_the_feed(pax_registry: StaticDataRegistry) 
         if f.type == "ability_used" and f.value == "abilities:marionettes"
     )
     assert "Enervate" in (fact.detail or "")
+
+
+def test_pax_integrated_economy_adjacent_placement_reaches_the_feed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0206: ``production.produce`` places a produced unit in an ADJACENT system and the feed
+    still reports the unit. The "units" fact is board-wide (no ``position``), so the placement is
+    visible as a fact of the production, not as a location."""
+    from src.core import production
+    from src.core.game_state import ProductionGrant
+
+    grid = HexGrid()
+    grid.place_system("000", "19")  # Wellon
+    grid.place_system("101", "102")  # Andeara
+    grid.build_edges()
+    home = SystemState(position="000", system_id="19")
+    home.planet_units["wellon"] = {"p1": {"spacedock": 1, "pds": 1}}
+    home.planet_owners["wellon"] = "p1"
+    near = SystemState(
+        position="101", system_id="102", space_units={"p1": {"fighter": 1}}
+    )
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        active_system="000",
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", technologies=["ie"], trade_goods=6,
+                home_position="000",
+            ),
+            "p2": PlayerState(player_id="p2", color="blue"),
+        },
+        systems={"000": home, "101": near},
+        production_grant=ProductionGrant(
+            player_id="p1", position="000", standalone=True, source="Integrated Economy"
+        ),
+        rng_seed=1,
+    )
+    state.decks.content_set = "pax-1.0"
+    before = state.clone()
+    with bound_registry(pax_registry):
+        after = production.produce(
+            state, grid, pax_registry, "p1",
+            [production.ProductionOrder("destroyer", 1)],
+            adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
+        )
+    assert after.systems["101"].space_units["p1"]["destroyer"] == 1
+    entry = derive_activity("tactical:produce:000", before, after)
+    assert entry is not None and entry.action == "tactical.produce"
+    units = [f for f in entry.facts if f.type == "units"]
+    assert [(f.player_id, f.value, f.delta) for f in units] == [("p1", "destroyer", 1)]
+    # The diff fact has no position: the feed shows the unit, not where it was placed.
+    assert all(f.position is None for f in units)
+
+# --- T-0199: PAX Maw of Worlds and Lightrail Ordnance reach the feed ---------------------------
+
+
+def test_maw_substitution_is_in_the_feed(pax_registry: StaticDataRegistry) -> None:
+    """Accepting Maw's offer: the relic is exhausted and the card it paid for is readied."""
+    from src.core import exhaust
+
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", relics=["mawofworlds"], technologies=["amd"]
+            ),
+            "p2": PlayerState(player_id="p2", color="blue"),
+        },
+    )
+    with bound_registry(pax_registry):
+        exhaust.exhaust_technology(state, "p1", "amd")
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        before = state.clone()  # the accept is its own request: the cost is already paid
+        after = triggers.accept_offer(state, "p1", offer.id, {})
+        entry = derive_activity(f"offer:accept:{offer.id}", before, after)
+    assert entry is not None
+    facts = {(f.type, f.value, f.detail) for f in entry.facts}
+    assert ("relic", "mawofworlds", "exhausted") in facts, facts
+    assert ("tech_readied", "amd", None) in facts, facts
+
+
+def test_lightrail_purge_is_in_the_feed(pax_registry: StaticDataRegistry) -> None:
+    """The at-any-time route: relic lost plus the dock and the ships it destroyed."""
+    from src.core import relic_actions
+
+    planet = "hercalor"
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", relics=["lightrailordnance"]
+            ),
+            "p2": PlayerState(player_id="p2", color="blue"),
+        },
+        systems={
+            "000": SystemState(
+                position="000",
+                system_id="107",
+                planet_units={planet: {"p1": {"spacedock": 1}}},
+                space_units={"p1": {"cruiser": 1}, "p2": {"destroyer": 1}},
+            )
+        },
+    )
+    before = state.clone()
+    with bound_registry(pax_registry):
+        relic_actions.run_any_time_effect(
+            state, pax_registry, "p1", "lightrailordnance",
+            {"dock": f"000|{planet}|spacedock"},
+        )
+        entry = derive_activity("relic:lightrailordnance", before, state)
+    assert entry is not None
+    facts = {(f.type, f.value, f.detail) for f in entry.facts}
+    assert ("relic", "lightrailordnance", "lost") in facts, facts
+    unit_facts = {
+        (f.player_id, f.value, f.delta) for f in entry.facts if f.type == "units"
+    }
+    assert ("p1", "spacedock", -1) in unit_facts, unit_facts
+    assert ("p1", "cruiser", -1) in unit_facts, unit_facts
+    assert ("p2", "destroyer", -1) in unit_facts, unit_facts
+
+
+def test_pax_tactical_bombardment_exhausts_a_planet_in_the_feed() -> None:
+    """T-0204: the card's exhausted planet is a feed fact, keyed to the planet's owner."""
+    import random
+
+    from src.core import action_cards as cards
+
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    before = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(player_id="p1", color="red"),
+            "p2": PlayerState(player_id="p2", color="blue"),
+        },
+        systems={
+            "000": SystemState(
+                position="000", system_id="18",
+                space_units={"p1": {"dreadnought": 1}},
+                planet_owners={"pl": "p2"}, planet_units={"pl": {"p2": {"infantry": 1}}},
+            )
+        },
+        rng_seed=next(
+            s for s in range(1, 600) if random.Random(f"{s}:0").randint(1, 10) >= 5
+        ),
+    )
+    before.players["p1"].private.action_cards = ["tactical"]
+    before.decks.content_set = "pax-1.0"
+    with bound_registry(registry):
+        after, _implemented = cards.play_action_card(
+            before, registry, "p1", "tactical", {"position": "000"}
+        )
+    entry = derive_activity("action-card:tactical", before, after)
+    assert entry is not None
+    exhausted = [f for f in entry.facts if f.type == "planet_exhausted"]
+    assert [(f.player_id, f.value) for f in exhausted] == [("p2", "pl")]
+
+
+def test_pax_confusing_legal_text_role_is_in_the_feed() -> None:
+    """T-0204: the declared proponent/dissenter is a feed fact with the outcome it ranks first."""
+    from src.core import action_cards as cards
+
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    before = GameState(
+        phase=Phase.AGENDA,
+        round_number=3,
+        seating_order=["p1", "p2", "p3"],
+        speaker_id="p2",
+        active_player_id="p2",
+        players={
+            pid: PlayerState(player_id=pid, color=pid) for pid in ("p1", "p2", "p3")
+        },
+        agenda=AgendaPhaseState(
+            step=AgendaStep.COUNTED,
+            agenda_number=1,
+            agenda_id="revolution",
+            kind="for_against",
+            outcomes=["for", "against"],
+            vote_order=["p3", "p1", "p2"],
+            votes={
+                "p1": AgendaVote(outcome="for", votes=1),
+                "p2": AgendaVote(outcome="for", votes=5),
+                "p3": AgendaVote(outcome="against", votes=2),
+            },
+            pending_outcome="for",
+        ),
+    )
+    before.decks.content_set = "pax-1.0"
+    before.players["p1"].private.action_cards = ["confusing"]
+    with bound_registry(registry):
+        after, _implemented = cards.play_action_card(
+            before, registry, "p1", "confusing", {"role": "proponent"}
+        )
+    entry = derive_activity("action-card:confusing", before, after)
+    assert entry is not None
+    roles = [f for f in entry.facts if f.type == "role_declared"]
+    assert [(f.player_id, f.value, f.detail) for f in roles] == [("p1", "proponent", "for")]

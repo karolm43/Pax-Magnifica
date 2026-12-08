@@ -697,7 +697,9 @@ def pay_cost(
 
     Wołają go też hooki zdarzeń frakcji (oferty „you may exhaust this card"). Wyczerpanie emituje
     ``COMPONENT_EXHAUSTED/AFTER`` z ``component="<kategoria>:<id>"`` i ``ctx`` wołającego (np.
-    gracz, któremu agent coś daje — decyzja tego gracza to osobny hook, RULES.md 62.1).
+    gracz, któremu agent coś daje — decyzja tego gracza to osobny hook, RULES.md 62.1). A faction
+    TECHNOLOGY is the exception: ``exhaust_technology`` is the only emitter for it (``kind`` and
+    ``card`` in the context, T-0199), so this payer returns right after it.
     """
     exhausted = False
     if kind == LEADER and _borrowed(state, registry, player_id, component):
@@ -711,8 +713,11 @@ def pay_cost(
         exhaust.exhaust_breakthrough(state, player_id)
         exhausted = True
     elif kind == TECHNOLOGY and _exhausts_self(registry, kind, component):
+        # ``exhaust_technology`` announces its own exhaustion (``exhaust._announce_exhausted``:
+        # COMPONENT_EXHAUSTED with ``kind``/``card``), so this payer must not fire a second, bare
+        # event for the same card (T-0199 review).
         exhaust.exhaust_technology(state, player_id, component)
-        exhausted = True
+        return
     if exhausted:
         extra: dict[str, Any] = {}
         proxy = rules_hooks.leader_proxy(state, player_id, component) if kind == LEADER else ""

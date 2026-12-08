@@ -187,7 +187,6 @@ def test_minister_antiquities_relic_instead_of_the_law(
             expect_official=expect_official,
             expect_pax=expect_pax,
             outcome=relics,
-            partial=True,
         ),
         registry,
         pax_registry,
@@ -250,7 +249,6 @@ def test_minister_policy_free_politics_secondary(
             expect_official=expect_official,
             expect_pax=expect_pax,
             outcome=lambda run: _strategic(run.after, "p1"),
-            partial=True,  # the status-phase deal is declared
             label=SECONDARY_LABEL,
         ),
         registry,

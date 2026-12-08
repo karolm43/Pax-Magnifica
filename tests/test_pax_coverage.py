@@ -181,14 +181,16 @@ def test_a_partial_declaration_is_scoped_to_its_source(pax: StaticDataRegistry) 
         assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_PARTIAL
 
 
-def test_gls_is_partial_because_the_planetary_shield_clause_is_not_automated(
+def test_gls_is_coded_once_the_planetary_shield_clause_is_automated(
     pax: StaticDataRegistry,
 ) -> None:
+    """T-0206: the PLANETARY SHIELD SUSTAIN DAMAGE clause has its engine route now, so the card
+    leaves ``partial`` and the reason is gone."""
     key = "technologies:gls"
-    assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_PARTIAL
-    assert rules_hooks.partial_reason(key, variants.BLACK_SPECTRUM)
+    assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_CODED
+    assert rules_hooks.partial_reason(key, variants.BLACK_SPECTRUM) is None
     row = next(row for row in _rows(pax) if "bsp_gls" in row.ids)
-    assert pax_coverage.row_status(pax, row) == variants.PAX_STATUS_PARTIAL
+    assert pax_coverage.row_status(pax, row) == variants.PAX_STATUS_CODED
 
 
 def test_a_numbers_only_card_read_from_data_counts_as_coded(
@@ -268,7 +270,7 @@ def test_variant_payload_carries_pax_status_in_a_pax_game(
     assert public["become_legend"]["pax_status"] == variants.PAX_STATUS_CODED
     techs = entries["technologies"]
     assert isinstance(techs, dict)
-    assert techs["gls"]["pax_status"] == variants.PAX_STATUS_PARTIAL
+    assert techs["gls"]["pax_status"] == variants.PAX_STATUS_CODED
     secret = entries["secret_objectives"]
     assert isinstance(secret, dict)
     assert secret["btv"]["pax_status"] == variants.PAX_STATUS_CODED

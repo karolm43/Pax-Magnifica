@@ -209,6 +209,7 @@ def activate_system(
     objective_events.snapshot_tactical_start(new_state)
     new_state.control_changes = []
     new_state.production_placed = {}
+    new_state.production_adjacent = {}
     triggers.fire(
         new_state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject=active_id,
         ctx={"player": active_id, "position": position},
@@ -582,6 +583,7 @@ def end_tactical_action(state: GameState) -> GameState:
     new_state.tactical_pn_owners = []
     new_state.control_changes = []
     new_state.production_placed = {}
+    new_state.production_adjacent = {}
     new_state.space_cannon_log = "[]"
     new_state.active_combat = None
     if new_state.invasion is not None:

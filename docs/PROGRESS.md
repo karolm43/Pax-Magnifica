@@ -1206,3 +1206,23 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   PAX seal. Imperial: the blocked Mecatol point is a calm notice with a gavel, the secret-objective draw emphasised.
   Military Support row: note chip and a footer-sized button. No animation.
 - QA: tsc, eslint clean; vitest player/agenda/strategy 133 passed; stills in rontend/test-results/T-0217/.
+
+## 2026-12-08, night block 13: PAX action cards, relics, Graviton and Integrated Economy (T-0204, T-0199, T-0206; T-0198 in review)
+
+One commit for four tickets that share files (activity, literal guard, coverage report, Absol flows).
+- T-0204 action cards: Tactical Bombardment's hits are assigned by the card's player and are binding, Assail's +1
+  per target owner, recorded dice carry the modifier; Confusing Legal Text's optional role (proponent / dissenter =
+  most votes for another outcome); Hack Election after an outcome change; Ghost Squad from several planets; PAX
+  Salvage with nothing to capture; PAX Direct Hit on a ground force that sustained against Space Cannon Defense
+  (base-game Direct Hit unchanged). Feed facts ole_declared, planet_exhausted.
+- T-0199 relics: Maw of Worlds can pay for a technology exhaust (offered after the card pays); Lightrail Ordnance
+  purges itself at any time through POST /relic/use. One COMPONENT_EXHAUSTED emission per technology.
+- T-0206 technologies: PAX Graviton Laser System gives PDS the planetary-shield sustain; Integrated Economy places
+  floor(structures/2) produced units in adjacent systems with the player's units, home-system production only,
+  never a ship into a blockade (ProduceRequest.adjacent, integratedEconomy in the production view).
+- T-0198 agendas (independent review running): Minister of Antiquities (relic instead of a public objective),
+  Minister of Policy (status step 3 pauses for the deal), Search Warrant (token holder takes the returned secrets),
+  Shared Research (frontier-token exception; movement passes the system to the anomaly permit).
+- QA: non-engine suite 9013 passed / 112 skipped; ruff clean; mypy one pre-existing test typing error
+  (	ests/test_activity.py:1482, fix queued). Independent reviews for T-0199/T-0204/T-0206 with all findings fixed;
+  anti-vacuity in every ticket.

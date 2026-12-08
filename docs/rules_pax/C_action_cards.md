@@ -99,6 +99,8 @@ The four copies (`bsp_direct_hit1` to `bsp_direct_hit4`) carry one effect.
   src: card action_cards/bsp_ghost_squad; ticket T-0115
 - [C] The card is playable when the landed-on planet is the only planet the player controls in the system, because the place clause needs no second planet.
   src: card action_cards/bsp_ghost_squad; ticket T-0115
+- [C] "From any planet ... to any other planet" is read literally: the moved ground forces may come from several planets the player controls in the active system, and each of them differs from the destination.
+  src: card action_cards/bsp_ghost_squad; ticket T-0204
 
 ## Hack Election
 
@@ -166,20 +168,6 @@ None.
 
 Not rulings: places where the engine does not match the points above (fix tickets to follow).
 
-- Confusing Legal Text: the proponent/dissenter clause has no consumer, so the card is declared `partial` and only the
-  elected-player clause is coded (`src/core/hooks/reactions_agenda.py:1155-1160`, the partial at
-  `src/core/hooks/reactions_agenda.py:1203-1207`).
-- Direct Hit: a ground force that uses SUSTAIN DAMAGE against Space Cannon Defense leaves no record, because
-  `assign_defense_hits` fires the event and writes no `sustain_trace` (`src/core/invasion_defense.py:203-243`), while
-  the out-of-combat branch reads `state.sustain_trace` for ships in space
-  (`src/core/hooks/reactions_combat.py:1261-1295`); the PAX ground-force clause therefore has no route there.
-- Hack Election: the card is refused once another card changed the outcome (`src/core/hooks/reactions_agenda.py:1229`),
-  while the PAX Confusing Legal Text has no such check (`src/core/hooks/reactions_agenda.py:1163-1166`) and the `[B]`
-  point allows a second change.
-- Ghost Squad: the move is limited to one source planet (`src/core/hooks/reactions_invasion.py:628-630`, the form at
-  `:578-596`), while the card says "from any planet"; ticket T-0115 question 3 is still unanswered.
-- Tactical Bombardment: the dice carry no modifier (`src/core/hooks/action_cards_economy.py:305-325`), so Assail's +1
-  is missing; Bunker correctly does not apply.
-- Salvage: the card is unplayable while the opponent has no hits to assign, because the condition needs pending hits
-  (`src/core/hooks/reactions_combat.py:1480-1490`), while the point above allows a play with no effect.
-- Tactical Bombardment: the player of the card never assigns the hits; each owner is offered the hits still left in seating order and chooses their own planets (`src/core/hooks/action_cards_economy.py:389-400` and `:419-426`).
+None. (Confusing Legal Text's role clause, Direct Hit on a ground force under Space Cannon Defense,
+Hack Election after another outcome change, Ghost Squad from several planets, Tactical Bombardment's
+roll modifier and hit assignment, and Salvage with nothing to capture were closed by T-0204.)

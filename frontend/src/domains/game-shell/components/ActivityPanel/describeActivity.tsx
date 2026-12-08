@@ -804,6 +804,32 @@ function describeFact(
           </>
         ),
       };
+    case "planet_exhausted":
+      // T-0204: a card exhausted a planet (Tactical Bombardment's assigned hits).
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}exhausted <Named kind="planet" id={fact.value ?? ""} name={resolvePlanetName(fact.value ?? "")} />
+          </>
+        ),
+      };
+    case "role_declared": {
+      // T-0204 (PAX Confusing Legal Text): "treated as the proponent/dissenter" for this agenda.
+      const role = prettifyId(fact.value ?? "");
+      const outcome = fact.detail ? agendaOutcomeName(ctx, fact.detail) : null;
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}is treated as the <b>{role}</b>
+            {outcome && <> of {outcome}</>}
+          </>
+        ),
+      };
+    }
     case "action_card": {
       const card = <Named kind="actionCard" id={fact.value ?? ""} name={resolveCardName("CARD_PLAY_ACTION_CARD", fact.value ?? "")} />;
       return {

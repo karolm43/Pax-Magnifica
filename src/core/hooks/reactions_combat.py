@@ -292,13 +292,20 @@ def combat_windows(state: GameState) -> list[OpenWindow]:
         # Wstrzymanie po Sustain Damage ostatniej strony: tylko okna „po Sustain Damage”.
         return sustain_windows()
     if space and step is CombatStep.ASSIGN:
+        # The step is the window, not the number of hits (a card with nothing to do is still
+        # playable at its step, R_action_cards notes). A zero-hit step exists only when the
+        # opponent already assigned/cancelled: offer it only for the PAX Salvage window.
+        zero_hits_ok = _pax_salvage_in_play()
         for pid in (combat.defender, combat.attacker):
             hits = combat.pending_hits.get(pid, 0)
             # Step-by-step Sustain Damage (battle.sustain_one) already started assigning.
-            if hits > 0 and pid != NEUTRAL_PLAYER_ID and pid not in combat.stepwise_assign:
-                out.append(
-                    OpenWindow(GameEvent.HITS_ASSIGNED, Moment.BEFORE, _ctx(combat, pid, hits=hits))
-                )
+            if pid == NEUTRAL_PLAYER_ID or (hits <= 0 and not zero_hits_ok):
+                continue
+            if pid in combat.stepwise_assign:
+                continue
+            out.append(
+                OpenWindow(GameEvent.HITS_ASSIGNED, Moment.BEFORE, _ctx(combat, pid, hits=hits))
+            )
         out.extend(sustain_windows())
     elif step is CombatStep.ASSIGN and combat.sustained_ships:
         out.extend(sustain_windows())  # walka naziemna: tylko statek-siła naziemna (Maximum)
@@ -1085,7 +1092,8 @@ _SC_SOURCE = "space_cannon"
 
 @window_provider
 def sustain_outside_combat(state: GameState) -> list[OpenWindow]:
-    """Okna „po Sustain Damage” poza walką (Space Cannon Offense) ze śladu ``sustain_trace``."""
+    """Okna „po Sustain Damage” poza walką (Space Cannon Offense/Defense) ze śladu
+    ``sustain_trace``."""
     if state.active_combat is not None:
         return []
     return [
@@ -1094,6 +1102,7 @@ def sustain_outside_combat(state: GameState) -> list[OpenWindow]:
             {
                 "player": str(e["player"]), "base_type": str(e["base_type"]),
                 "by": str(e["by"]), "position": str(e["position"]), "source": _SC_SOURCE,
+                "zone": str(e.get("zone") or "space"),
             },
         )
         for e in state.sustain_trace
@@ -1101,23 +1110,43 @@ def sustain_outside_combat(state: GameState) -> list[OpenWindow]:
     ]
 
 
-def _trace_types(state: GameState, target: str, by: str) -> list[str]:
-    """Statki ``target`` uszkodzone Sustain Damage przeciw trafieniom ``by`` (Space Cannon)."""
+def _trace_types(
+    state: GameState, target: str, by: str, registry: StaticDataRegistry | None = None
+) -> list[str]:
+    """Units ``target`` damaged by SUSTAIN DAMAGE against hits ``by`` (Space Cannon).
+
+    The record names its zone (``space`` / a planet). A ground force under Space Cannon Defense is
+    a legal Direct Hit target only for the PAX text ("another player's ship or ground force", R67
+    §67.8 point 7); the official card reads ships in space only.
+    """
     system = state.systems.get(state.active_system or "")
     if system is None:
         return []
-    return [
-        str(e["base_type"])
-        for e in state.sustain_trace
-        if e["player"] == target
-        and e["by"] == by
-        and damage.damaged_count(system, "space", target, str(e["base_type"])) > 0
-        and not _direct_hit_immune(state, target, str(e["base_type"]))
-    ]
+    found: list[str] = []
+    for entry in state.sustain_trace:
+        base_type = str(entry["base_type"])
+        zone = str(entry.get("zone") or "space")
+        if entry["player"] != target or entry["by"] != by:
+            continue
+        if zone != "space" and not _pax_ground_direct_hit(registry):
+            continue
+        if damage.damaged_count(system, zone, target, base_type) <= 0:
+            continue
+        if _direct_hit_immune(state, target, base_type):
+            continue
+        if base_type not in found:
+            found.append(base_type)
+    return found
+
+
+def _pax_ground_direct_hit(registry: StaticDataRegistry | None) -> bool:
+    """Is a Direct Hit whose text also covers ground forces the version in play?"""
+    source = registry if registry is not None else rules_hooks.bound_registry()
+    return source is not None and battle._pax_direct_hit_ground_forces(source)
 
 
 def _direct_hit_condition(
-    state: GameState, _registry: StaticDataRegistry, player_id: str, window: OpenWindow
+    state: GameState, registry: StaticDataRegistry, player_id: str, window: OpenWindow
 ) -> bool:
     if window.ctx.get("source") == _SC_SOURCE:
         target = window.subject
@@ -1125,7 +1154,7 @@ def _direct_hit_condition(
             target is not None
             and target != player_id
             and window.ctx.get("by") == player_id
-            and window.ctx.get("base_type") in _trace_types(state, target, player_id)
+            and window.ctx.get("base_type") in _trace_types(state, target, player_id, registry)
         )
     combat = state.active_combat
     if combat is None or not _participant(state, player_id):
@@ -1147,19 +1176,30 @@ def _hit_options(
     state: GameState, registry: StaticDataRegistry, target: str, types: list[str],
     records: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Ships Direct Hit may destroy: a galvanized one is its own option (RULES.md 62.27)."""
+    """Units Direct Hit may destroy: a galvanized one is its own option (RULES.md 62.27).
+
+    A ground force (PAX: Space Cannon Defense) names the planet it stands on, so the option says
+    where it is; the value stays ``<type>`` / ``<type>+galvanized`` (the effect reads the zone
+    from the window).
+    """
     options: list[dict[str, Any]] = []
     for base_type in types:
         name = unit_name(state, registry, target, base_type)
-        tokens = {
-            bool(e.get("galvanized")) for e in records
-            if e["player"] == target and e["base_type"] == base_type
-        }
-        options += [
-            _option(f"{base_type}{_GALVANIZED_SHIP}" if token else base_type,
-                    f"{name} (galvanized)" if token else name)
-            for token in sorted(tokens)
-        ]
+        zones: dict[bool, str] = {}
+        for entry in records:
+            if entry["player"] != target or entry["base_type"] != base_type:
+                continue
+            zone = str(entry.get("zone") or "space")
+            zones.setdefault(bool(entry.get("galvanized")), zone)
+        for token, zone in sorted(zones.items()):
+            where = ""
+            if zone != "space":
+                where = f" on {registry.planets[zone].name if zone in registry.planets else zone}"
+            label = f"{name}{where}"
+            options.append(_option(
+                f"{base_type}{_GALVANIZED_SHIP}" if token else base_type,
+                f"{label} (galvanized)" if token else label,
+            ))
     return options
 
 
@@ -1247,10 +1287,10 @@ def _register_direct_hit(card_id: str, *, variant: str | None = None) -> None:
             target = _opponent(combat, player_id)
             types = list(dict.fromkeys(_sustained_of(combat, state, target)))
             records = combat.sustained_ships
-        else:  # Space Cannon: statki, które anulowały Twoje trafienia
+        else:  # Space Cannon: units that cancelled your hits (ships, or a PAX ground force)
             targets = [str(e["player"]) for e in state.sustain_trace if e["by"] == player_id]
             target = targets[0] if targets else ""
-            types = list(dict.fromkeys(_trace_types(state, target, player_id)))
+            types = list(dict.fromkeys(_trace_types(state, target, player_id, registry)))
             records = [e for e in state.sustain_trace if e["by"] == player_id]
         options = _hit_options(state, registry, target, types, records)
         return [_choice("ship", f"{target_word.title()} that used SUSTAIN DAMAGE", options)]
@@ -1268,6 +1308,9 @@ def _direct_hit_outside_combat(
 ) -> None:
     """Direct Hit po Sustain Damage przeciw Twoim trafieniom Space Cannon (poza walką).
 
+    ``zone`` of the record decides where the unit sits: ``space`` (Space Cannon Offense) or the
+    planet the unit landed on (Space Cannon Defense - PAX text names a ground force too).
+
     Ruling C_action_cards direct-hit/4: nadwyżkę ładunku (myśliwce / siły naziemne) po
     zniszczeniu statku z pojemnością usuwa się OD RAZU - bez wyboru wprost, z wyborem w oknie
     ``CAPACITY``, które zawiesza bieżące okno Space Cannon (``timing.interrupt``).
@@ -1275,24 +1318,26 @@ def _direct_hit_outside_combat(
     raw = params.get(reaction_cards.WINDOW_KEY)
     ctx = raw.get("ctx", {}) if isinstance(raw, Mapping) else {}
     target = str(ctx.get("player", ""))
-    if base_type not in _trace_types(state, target, player_id):
-        raise ValueError("That ship did not use SUSTAIN DAMAGE against your hits.")
+    zone = str(ctx.get("zone") or "space")
+    if base_type not in _trace_types(state, target, player_id, registry):
+        raise ValueError("That unit did not use SUSTAIN DAMAGE against your hits.")
     system = state.systems[state.active_system or ""]
     state.sustain_trace = _consume_record(state.sustain_trace, target, base_type, galvanized)
-    # The card's player destroys the ship (Turn Their Fleets to Dust Ω may be scored with Direct
+    # The card's player destroys the unit (Turn Their Fleets to Dust Ω may be scored with Direct
     # Hit - C_objectives turn-their-fleets-to-dust-omega 3).
     previous, state.destroyed_by = state.destroyed_by, player_id
     try:
         unit_ops.remove_units(
-            state, system, "space", target, base_type, 1, UnitCause.DESTROYED,
+            state, system, zone, target, base_type, 1, UnitCause.DESTROYED,
             picked=unit_states.exact(
-                unit_states.read(system, "space", target, base_type),
+                unit_states.read(system, zone, target, base_type),
                 galvanized=galvanized, damaged=True,
             ),
         )
     finally:
         state.destroyed_by = previous
-    _enforce_capacity_now(state, registry, system.position)
+    if zone == "space":
+        _enforce_capacity_now(state, registry, system.position)
 
 
 def _enforce_capacity_now(state: GameState, registry: StaticDataRegistry, position: str) -> None:
@@ -1477,17 +1522,29 @@ _PAX = variants.BLACK_SPECTRUM
 _SALVAGE = "salvage"
 
 
+def _pax_salvage_in_play(registry: StaticDataRegistry | None = None) -> bool:
+    """Is the PAX Salvage (the only card that needs an Assign Hits step with zero hits) in play?"""
+    source = registry if registry is not None else rules_hooks.bound_registry()
+    return source is not None and variants.entry_active(
+        source, f"action_cards:{_SALVAGE}", _PAX
+    )
+
+
 def _salvage_pax_condition(
     state: GameState, _registry: StaticDataRegistry, player_id: str, window: OpenWindow
 ) -> bool:
-    """Open while the OPPONENT is about to assign hits of a space combat (the step's losses)."""
+    """Open while the OPPONENT is about to assign hits of a space combat (the step's losses).
+
+    The card may be played with nothing to capture (C_action_cards Salvage, official notes): the
+    step, not the number of hits, is the window, so there is no "has hits" gate here.
+    """
     combat = state.active_combat
     if combat is None or combat.kind != "space":
         return False
     if player_id not in (combat.attacker, combat.defender):
         return False  # only a participant in THAT combat gets the window (review fix)
     opponent = _opponent(combat, player_id)
-    return window.subject == opponent and combat.pending_hits.get(opponent, 0) > 0
+    return window.subject == opponent
 
 
 declare_reaction(
@@ -1500,13 +1557,15 @@ declare_reaction(
 def salvage_pax(
     state: GameState, _registry: StaticDataRegistry, player_id: str, _params: Mapping[str, Any]
 ) -> None:
-    """Salvage PAX: capture the opponent's ships destroyed in this Assign Hits step."""
+    """Salvage PAX: capture the opponent's ships destroyed in this Assign Hits step.
+
+    With no hits to assign there is nothing to capture: the card is still a legal play and does
+    nothing (C_action_cards Salvage, official notes on cards without an effect).
+    """
     combat = _combat(state)
     if combat.kind != "space":
         raise ValueError("Salvage needs a space combat.")
     opponent = _opponent(combat, player_id)
-    if combat.pending_hits.get(opponent, 0) <= 0:
-        raise ValueError("Your opponent has no hits to assign right now.")
     active_effects.add_effect(
         state, f"action_cards:{_SALVAGE}", Duration.COMBAT, owner=player_id,
         data={"position": combat.position, "round": combat.round, "opponent": opponent},

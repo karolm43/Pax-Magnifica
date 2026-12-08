@@ -526,6 +526,9 @@ GATED_REGISTRIES: tuple[GatedRegistry, ...] = (
             # Direct Hit records a ground force's SUSTAIN DAMAGE only for the PAX version
             # (the card's text covers "ship or ground force", T-0115).
             "src/core/battle.py",
+            # T-0204: the PAX Salvage effect is the only card that needs a zero-hit Assign Hits
+            # step (the official card has a different window).
+            "src/core/hooks/reactions_combat.py",
         ),
         _effects_serve,
     ),

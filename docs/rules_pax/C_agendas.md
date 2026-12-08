@@ -714,7 +714,3 @@ None.
 Not rulings: where the engine disagrees with a point above (fix tickets to follow).
 
 - Unconventional Measures, Wormhole Reconstruction and Wormhole Research have no PAX registration, so in a PAX game they resolve with no effect (`docs/PAX_COVERAGE.md:382-384`, status `text-only`; the only hooks are the official ones at `src/core/hooks/agendas_directives.py:826-827`, `src/core/hooks/agendas_laws.py:341-344`, `src/core/hooks/agendas_directives.py:1078-1079` and `src/core/hooks/agendas_directives.py:861-879`).
-- Minister of Antiquities cannot draw a relic instead of scoring: `src/core/hooks/agendas_pax_2.py:177-182` declares the clause partial.
-- Minister of Policy has no status-phase action-card deal: `src/core/hooks/agendas_pax_2.py:433-438` declares the clause partial.
-- Search Warrant cannot hand a discarded secret objective to a token holder: `src/core/hooks/agendas_pax_3.py:840-845` declares the clause partial.
-- Shared Research explores one frontier token at a time and ignores the frontier-token exception on movement: `src/core/hooks/agendas_pax_3.py:969-974` declares the clause partial.

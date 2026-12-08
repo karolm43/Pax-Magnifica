@@ -339,3 +339,4 @@ def start_standalone_production(
     )
     state.production_used = 0
     state.production_placed = {}
+    state.production_adjacent = {}

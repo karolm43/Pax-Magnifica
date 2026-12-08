@@ -590,7 +590,7 @@ def ghost_squad_inputs(
     return [
         _choice("to_planet", "Destination planet you control", destinations),
         _multi(
-            "units", "Ground forces to move (all from one planet)", units, 0, len(units),
+            "units", "Ground forces to move (from any of your planets)", units, 0, len(units),
             "You may move zero ground forces.",
         ),
     ]
@@ -603,9 +603,9 @@ def ghost_squad(
     """Ghost Squad: Move any number of your ground forces from any planet you control in the
     active system to any other planet you control in the active system.
 
-    Źródło: C_action_cards (Ghost Squad) - można przenieść zero sił. ⚠ ZAŁOŻENIE: „from any
-    planet ... to any other planet” czytamy w liczbie pojedynczej: wszystkie siły z JEDNEJ
-    planety na JEDNĄ inną (obie kontrolowane, w aktywnym systemie).
+    Źródło: C_action_cards (Ghost Squad) - można przenieść zero sił; siły mogą pochodzić z
+    KILKU kontrolowanych planet (karta: „from any planet ... to any other planet”), a cel nie
+    może być planetą źródłową („any other”).
     """
     inv = _require_invasion(state)
     system = state.systems.get(inv.position)
@@ -626,11 +626,10 @@ def ghost_squad(
             raise ValueError("Each unit needs 'planet' and 'base_type'.")
         wanted[(planet, base_type)] = wanted.get((planet, base_type), 0) + 1
     sources = {planet for planet, _ in wanted}
-    if len(sources) != 1:
-        raise ValueError("Move ground forces from one planet only.")
-    source = next(iter(sources))
-    if source not in mine or source == destination:
-        raise ValueError("Move from a planet you control to a different planet you control.")
+    if any(source not in mine for source in sources):
+        raise ValueError("Move ground forces from planets you control in the active system.")
+    if destination in sources:
+        raise ValueError("Move to a different planet you control.")
     assert system is not None
     for (planet, base_type), count in wanted.items():
         if _ground(system, planet, player_id).get(base_type, 0) < count:

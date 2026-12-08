@@ -1115,11 +1115,66 @@ def test_search_warrant_other_top_voter_places_a_token(
             expect_official=expect_official,
             expect_pax=expect_pax,
             outcome=lambda run: law_tokens.tokens(run.after, "warrant"),
-            partial=True,
         ),
         registry,
         pax_registry,
     )
+
+
+def _warrant_over_limit(pax_registry: StaticDataRegistry) -> GameState:
+    """p1 (the elected player) is at 3 scored secrets, so the draw of 2 leaves 2 to return."""
+    state = _agenda_state(
+        pax_registry, card="warrant", owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.decks.secret_objective_deck = [
+        "form_a_bond", "make_an_example", "amass_wealth", "diversify",
+    ]
+    state.players["p1"].scored_secrets = ["score_a", "score_b", "score_c"]
+    return state
+
+
+def _warrant_resolve_and_return(
+    pax_registry: StaticDataRegistry,
+) -> tuple[GameState, list[str]]:
+    """Runs the resolution; the forced return of both drawn cards leaves the holder's offer."""
+    state = _warrant_over_limit(pax_registry)
+    state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+    for pid, outcome, planets in _all_for_p1_votes(state):
+        state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+    state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+    held = list(state.players["p1"].private.secret_objectives)
+    assert len(held) == 2  # 3 scored + 2 drawn: both drawn cards must be returned
+    return state, held
+
+
+def test_search_warrant_token_holder_may_take_a_returned_secret(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_agendas (Search Warrant): the token holder may take a secret the owner would discard."""
+    from src.core import triggers
+
+    with BoundRegistry(pax_registry):
+        state, held = _warrant_resolve_and_return(pax_registry)
+        offer = next(o for o in state.pending_offers if o.player_id == "p2")
+        taken = triggers.accept_offer(state, "p2", offer.id, {"objectives": held})
+        assert taken.players["p2"].private.secret_objectives == held
+        assert taken.players["p1"].private.secret_objectives == []
+        assert not set(held) & set(taken.decks.secret_objective_deck)
+
+
+def test_search_warrant_token_holder_may_let_the_secrets_return_to_the_deck(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The same pause also allows "take nothing": both cards go back to the shuffled deck."""
+    from src.core import triggers
+
+    with BoundRegistry(pax_registry):
+        state, held = _warrant_resolve_and_return(pax_registry)
+        offer = next(o for o in state.pending_offers if o.player_id == "p2")
+        left = triggers.accept_offer(state, "p2", offer.id, {"objectives": []})
+        assert left.players["p2"].private.secret_objectives == []
+        assert left.players["p1"].private.secret_objectives == []
+        assert set(held) <= set(left.decks.secret_objective_deck)
 
 
 # =========================================================================================
@@ -1153,6 +1208,22 @@ def _anomaly_state(registry: StaticDataRegistry, card: str, owners: dict[str, st
     return out
 
 
+def _shared_explore_answers(
+    positions: tuple[str, ...] = ("102",),
+) -> Callable[[GameState, StaticDataRegistry], GameState]:
+    """Answers the top "For" voter's frontier-token offer with ``positions``."""
+
+    def answers(state: GameState, registry: StaticDataRegistry) -> GameState:
+        from src.core import triggers
+
+        mine = [o for o in state.pending_offers if o.player_id == "p1"]
+        if not mine:  # the official card never offers the exploration
+            return state
+        return triggers.accept_offer(state, "p1", mine[0].id, {"positions": list(positions)})
+
+    return answers
+
+
 def test_shared_research_for_explores_a_frontier_token_in_an_anomaly(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -1171,11 +1242,10 @@ def test_shared_research_for_explores_a_frontier_token_in_an_anomaly(
         _case(
             "agendas:shared_research",
             setup=setup,
-            act=_on_grid(_resolve(_for_votes)),
+            act=_on_grid(_resolve(_for_votes, _shared_explore_answers())),
             expect_official=expect_official,
             expect_pax=expect_pax,
             outcome=lambda run: run.after.systems["102"].frontier_token,
-            partial=True,
         ),
         registry,
         pax_registry,
@@ -1186,7 +1256,7 @@ def test_shared_research_active_player_ignores_anomalies_in_a_tactical_action(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
     def act(game: Any) -> GameState:
-        state = _resolve(_for_votes)(game)
+        state = _resolve(_for_votes, _shared_explore_answers())(game)
         state.phase = Phase.ACTION
         state.active_player_id = "p1"
         state.tactical_step = TacticalStep.MOVEMENT
@@ -1213,11 +1283,81 @@ def test_shared_research_active_player_ignores_anomalies_in_a_tactical_action(
             expect_official=expect_official,
             expect_pax=expect_pax,
             outcome=ignores,
-            partial=True,
         ),
         registry,
         pax_registry,
     )
+
+
+def test_shared_research_queues_every_chosen_frontier_token(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_agendas + card text: "any frontier tokens", explored one after another (the queue)."""
+    from src.core import board_graph, state_grid, triggers
+    from src.core.game_state import SystemState
+
+    state = _anomaly_state(
+        pax_registry, "shared_research", _by_planet(_three_planets(pax_registry))
+    )
+    state.systems["103"] = SystemState(position="103", system_id="41")  # gravity rift
+    state.systems["103"].frontier_token = True
+    from src.core import unit_ops
+
+    unit_ops.place_units(state, state.systems["103"], "space", "p1", "destroyer", 1)
+    grid = state_grid.grid_from_state(state, pax_registry)
+    board_graph.bind_grid_provider(lambda: grid)
+    try:
+        with BoundRegistry(pax_registry):
+            state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+            for pid, outcome, planets in _for_votes(state):
+                state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+            state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+            offer = next(o for o in state.pending_offers if o.player_id == "p1")
+            assert offer.label == "Shared Research: frontier tokens to explore"
+            state = triggers.accept_offer(
+                state, "p1", offer.id, {"positions": ["102", "103"]}
+            )
+            assert state.exploration is not None
+            assert sorted(state.exploration.frontier_queue) == ["102", "103"]
+            assert state.systems["102"].frontier_token  # opened only after the order is chosen
+            assert state.systems["103"].frontier_token
+    finally:
+        board_graph.bind_grid_provider(None)
+
+
+def test_shared_research_frontier_token_anomaly_still_affects_movement(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_agendas: an anomaly holding a frontier token is NOT waived by the movement clause."""
+    from src.core import board_graph, state_grid
+    from src.core.game_state import SystemState
+
+    state = _anomaly_state(
+        pax_registry, "shared_research", _by_planet(_three_planets(pax_registry))
+    )
+    state.decks.agenda_laws["shared_research"] = "for"
+    state.phase = Phase.ACTION
+    state.active_player_id = "p1"
+    state.tactical_step = TacticalStep.MOVEMENT
+    state.systems["103"] = SystemState(position="103", system_id="41")  # gravity rift, no token
+    grid = state_grid.grid_from_state(state, pax_registry)
+    board_graph.bind_grid_provider(lambda: grid)
+    try:
+        with BoundRegistry(pax_registry):
+
+            def waived(pid: str, position: str) -> bool:
+                return rules_hooks.permits(
+                    rules_hooks.POINT_MOVEMENT_IGNORE_ANOMALIES,
+                    state,
+                    pid,
+                    {"position": position},
+                )
+
+            assert waived("p1", "102") is False  # the nebula holds a frontier token
+            assert waived("p1", "103") is True  # no token: the active player waives it
+            assert waived("p2", "103") is False  # only the ACTIVE player decides
+    finally:
+        board_graph.bind_grid_provider(None)
 
 
 def test_shared_research_against_top_for_voter_places_the_others_tokens(

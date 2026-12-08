@@ -186,26 +186,22 @@ def test_shard_copies_vote_per_copy(pax_registry: StaticDataRegistry) -> None:
         rules_hooks.bind_registry(None)
 
 
-# --- Maw of Worlds (partial) ------------------------------------------------------------------
+# --- Maw of Worlds ----------------------------------------------------------------------------
 
 
 def _maw_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
     state = _base_state(registry)
     state.players["p1"].relics = ["mawofworlds"]
-    state.phase = Phase.AGENDA
+    state.players["p1"].technologies = ["amd"]
     return state
 
 
 def _maw_act(game: PaxGame) -> GameState:
-    triggers.fire(
-        game.state, GameEvent.PHASE, Moment.START, subject="p1",
-        ctx={"player": "p1", "phase": "agenda"},
-    )
-    if not game.state.pending_offers:
-        return game.state
-    return _accept(game.state, "p1", "relics:mawofworlds", {
-        "planets": [], "technology": "amd",
-    })
+    """Exhaust a technology; in PAX the relic may take the cost over (its offer)."""
+    exhaust.exhaust_technology(game.state, "p1", "amd")
+    if game.state.pending_offers:
+        return _accept(game.state, "p1", "relics:mawofworlds", {})
+    return game.state
 
 
 def _maw_case() -> PaxCardCase:
@@ -213,20 +209,19 @@ def _maw_case() -> PaxCardCase:
         component_key="relics:mawofworlds",
         setup=_maw_setup,
         act=_maw_act,
-        label="phase:next",
-        partial=True,
+        label="turn:end",
         visible=False,
         expect_official=lambda run: _check(
-            "amd" in run.after.players["p1"].technologies
-            and len(run.after.players["p1"].exhausted_planets) > 0,
-            "official Maw of Worlds: purges and exhausts ALL planets",
+            "amd" in run.after.players["p1"].exhausted_technologies
+            and "mawofworlds" not in run.after.players["p1"].exhausted_relics,
+            "official Maw of Worlds: no 'would exhaust' clause, the technology stays exhausted",
         ),
         expect_pax=lambda run: _check(
-            "amd" in run.after.players["p1"].technologies
-            and not run.after.players["p1"].exhausted_planets,
-            "PAX Maw of Worlds: no planet needed for a technology without prerequisites",
+            "amd" not in run.after.players["p1"].exhausted_technologies
+            and "mawofworlds" in run.after.players["p1"].exhausted_relics,
+            "PAX Maw of Worlds: the relic pays the exhaust and the technology stays ready",
         ),
-        outcome=lambda run: len(run.after.players["p1"].exhausted_planets),
+        outcome=lambda run: run.after.players["p1"].exhausted_technologies,
     )
 
 
@@ -529,16 +524,35 @@ def _thalnos_case() -> PaxCardCase:
     )
 
 
-# --- Lightrail Ordnance (partial) -------------------------------------------------------------
+# --- Lightrail Ordnance -----------------------------------------------------------------------
+
+
+def _lightrail_system(state: GameState) -> tuple[str, str]:
+    """``(position, planet)`` of the p1 dock the case destroys."""
+    position = "000"
+    planet = _planets(state, position)[0]
+    state.systems[position].planet_units[planet] = {"p1": {"spacedock": 1, "infantry": 1}}
+    state.systems[position].space_units = {
+        "p1": {"cruiser": 1, "fighter": 2},
+        "p2": {"destroyer": 1},
+    }
+    return position, planet
 
 
 def _lightrail_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
     state = _base_state(registry)
     state.players["p1"].relics = ["lightrailordnance"]
+    _lightrail_system(state)
     return state
 
 
 def _lightrail_act(game: PaxGame) -> GameState:
+    position = "000"
+    planet = _planets(game.state, position)[0]
+    relic_actions.run_any_time_effect(
+        game.state, game.registry, "p1", "lightrailordnance",
+        {"dock": f"{position}|{planet}|spacedock"},
+    )
     return game.state
 
 
@@ -548,26 +562,40 @@ def _lightrail_case() -> PaxCardCase:
         setup=_lightrail_setup,
         act=_lightrail_act,
         label="relic:lightrailordnance",
-        partial=True,
         visible=False,
-        same_in_both=True,
         expect_official=lambda run: _check(
-            rules_hooks_forbidden(run, rules_hooks.POINT_SPACE_CANNON_GRANTED)
-            == {"spacedock:5:2"},
-            "official Lightrail: docks gain SPACE CANNON 5 (x2)",
+            rules_hooks_forbidden(
+                run, run.before, rules_hooks.POINT_SPACE_CANNON_GRANTED
+            ) == {"spacedock:5:2"}
+            and "lightrailordnance" in run.after.players["p1"].relics
+            and run.after.systems["000"].planet_units[_planets(run.after, "000")[0]]
+            .get("p1", {})
+            .get("spacedock")
+            == 1,
+            "official Lightrail: the passive is the official clause and no purge route exists",
         ),
         expect_pax=lambda run: _check(
-            rules_hooks_forbidden(run, rules_hooks.POINT_SPACE_CANNON_GRANTED)
-            == {"spacedock:5:2"},
-            "PAX Lightrail: the passive clause is re-registered",
+            # The passive is read on the held card: after the purge the source is gone.
+            rules_hooks_forbidden(
+                run, run.before, rules_hooks.POINT_SPACE_CANNON_GRANTED
+            ) == {"spacedock:5:2"}
+            and "lightrailordnance" not in run.after.players["p1"].relics
+            and "lightrailordnance" in run.after.decks.purged
+            and not run.after.systems["000"].space_units
+            and "spacedock"
+            not in run.after.systems["000"].planet_units[_planets(run.after, "000")[0]]
+            .get("p1", {}),
+            "PAX Lightrail: the passive is re-registered; purged to destroy the dock and ships",
         ),
         outcome=lambda run: run.after.players["p1"].relics,
     )
 
 
-def rules_hooks_forbidden(run: PaxRun, point: str) -> set[str]:
+def rules_hooks_forbidden(
+    run: PaxRun, state: GameState, point: str
+) -> set[str]:
     with bound_registry(run.registry):
-        return set(rules_hooks.forbidden(point, run.after, "p1"))
+        return set(rules_hooks.forbidden(point, state, "p1"))
 
 
 # --- Luxarch Treatise -------------------------------------------------------------------------
@@ -1497,6 +1525,274 @@ def test_losing_an_unrelated_relic_does_not_trim_secrets(
     assert not state.pending_offers
     assert state.players["p1"].private.secret_objectives == ids[:3]
     assert state.players["p1"].scored_secrets == [ids[3]]
+
+
+# --- Maw of Worlds: the "would exhaust" substitution (T-0199) ---------------------------------
+
+
+def _maw_state(registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.players["p1"].relics = ["mawofworlds"]
+    state.players["p1"].technologies = ["amd"]
+    return state
+
+
+def test_maw_takes_the_exhaust_of_a_technology(pax_registry: StaticDataRegistry) -> None:
+    """C_relics "Maw of Worlds" [A]: the relic is exhausted instead of the ready card."""
+    state = _maw_state(pax_registry)
+    with bound_registry(pax_registry):
+        exhaust.exhaust_technology(state, "p1", "amd")
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        assert "Maw of Worlds" in offer.label
+        state = triggers.accept_offer(state, "p1", offer.id, {})
+    assert "amd" not in state.players["p1"].exhausted_technologies
+    assert "mawofworlds" in state.players["p1"].exhausted_relics
+
+
+def test_maw_offer_declined_leaves_the_cost_paid(pax_registry: StaticDataRegistry) -> None:
+    """The clause is "you may": declining keeps the technology exhausted and Maw ready."""
+    state = _maw_state(pax_registry)
+    with bound_registry(pax_registry):
+        exhaust.exhaust_technology(state, "p1", "amd")
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.decline_offer(state, "p1", offer.id)
+    assert "amd" in state.players["p1"].exhausted_technologies
+    assert "mawofworlds" not in state.players["p1"].exhausted_relics
+
+
+def test_maw_is_not_offered_for_an_already_exhausted_card(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_relics "Maw of Worlds" [A]: the other card must be ready and able to be exhausted."""
+    state = _maw_state(pax_registry)
+    state.players["p1"].exhausted_technologies = ["amd"]
+    with bound_registry(pax_registry):
+        exhaust.exhaust_technology(state, "p1", "amd")
+    assert not state.pending_offers
+
+
+def test_maw_must_itself_be_ready_to_pay(pax_registry: StaticDataRegistry) -> None:
+    state = _maw_state(pax_registry)
+    state.players["p1"].exhausted_relics = ["mawofworlds"]
+    with bound_registry(pax_registry):
+        exhaust.exhaust_technology(state, "p1", "amd")
+    assert not state.pending_offers
+    assert "amd" in state.players["p1"].exhausted_technologies
+
+
+def test_maw_takes_the_exhaust_of_a_legendary_planet_card(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The real path: the legendary card's own window exhausts it, then Maw offers the swap."""
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["mawofworlds"]
+    state.players["p1"].controlled_planets = [
+        *state.players["p1"].controlled_planets, "mallice",
+    ]
+    with bound_registry(pax_registry):
+        _fire(state, GameEvent.TURN, Moment.END, "p1")
+        exterrix = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.accept_offer(state, "p1", exterrix.id, {"mode": "trade_goods"})
+        assert "mallice" in state.players["p1"].exhausted_legendaries
+        maw = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.accept_offer(state, "p1", maw.id, {})
+    assert state.players["p1"].trade_goods == 2  # Exterrix Headquarters still resolved
+    assert "mallice" not in state.players["p1"].exhausted_legendaries
+    assert "mawofworlds" in state.players["p1"].exhausted_relics
+
+
+def test_maw_is_not_offered_when_the_card_changes_hands(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_relics "Maw of Worlds" [A]: the other card must be READY, so a card that merely arrives
+    exhausted with a captured planet was not "would exhaust" and Maw cannot replace it."""
+    from src.core import control
+
+    state = _base_state(pax_registry)
+    state.players["p1"].controlled_planets = [
+        *state.players["p1"].controlled_planets, "mallice",
+    ]
+    state.players["p1"].exhausted_legendaries = ["mallice"]
+    state.players["p2"].relics = ["mawofworlds"]
+    state.systems["000"].planet_owners["mallice"] = "p1"
+    with bound_registry(pax_registry):
+        control.set_planet_control(
+            state, "000", "mallice", "p2", registry=pax_registry
+        )
+    assert "mallice" in state.players["p2"].exhausted_legendaries
+    assert not state.pending_offers
+
+
+# --- Lightrail Ordnance: the "at any time" purge (T-0199) -------------------------------------
+
+
+def _lightrail_state(registry: StaticDataRegistry) -> tuple[GameState, str]:
+    state = _base_state(registry)
+    state.players["p1"].relics = ["lightrailordnance"]
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {"spacedock": 1, "infantry": 2}}
+    state.systems["000"].space_units = {
+        "p1": {"cruiser": 1, "fighter": 2},
+        "p2": {"destroyer": 1},
+    }
+    return state, planet
+
+
+def test_lightrail_purges_itself_to_destroy_its_dock_and_every_ship(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_relics "Lightrail Ordnance": "destroy all ships in its system's space area" - every
+    owner's, and only that system."""
+    state, planet = _lightrail_state(pax_registry)
+    state.systems["001"].space_units = {"p2": {"carrier": 1}}
+    with bound_registry(pax_registry):
+        implemented = relic_actions.run_any_time_effect(
+            state, pax_registry, "p1", "lightrailordnance",
+            {"dock": f"000|{planet}|spacedock"},
+        )
+    assert implemented
+    player = state.players["p1"]
+    assert "lightrailordnance" not in player.relics
+    assert "lightrailordnance" in state.decks.purged
+    assert "spacedock" not in state.systems["000"].planet_units[planet].get("p1", {})
+    assert state.systems["000"].planet_units[planet]["p1"]["infantry"] == 2  # ground units stay
+    assert not state.systems["000"].space_units
+    assert state.systems["001"].space_units == {"p2": {"carrier": 1}}  # another system untouched
+
+
+def test_lightrail_destroys_the_plenary_orbital_and_its_relic(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_relics "Lightrail Ordnance" [C]: the Plenary counts as a dock, so it may be the target."""
+    state, planet = _lightrail_state(pax_registry)
+    state.players["p1"].relics = ["lightrailordnance", "absol_plenaryorbital"]
+    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1, "infantry": 1}}
+    with bound_registry(pax_registry):
+        relic_actions.run_any_time_effect(
+            state, pax_registry, "p1", "lightrailordnance",
+            {"dock": f"000|{planet}|plenaryorbital"},
+        )
+    player = state.players["p1"]
+    assert "lightrailordnance" not in player.relics
+    assert "absol_plenaryorbital" not in player.relics  # the unit loss purges its card
+    assert "absol_plenaryorbital" in state.decks.purged
+    assert "plenaryorbital" not in state.systems["000"].planet_units[planet]["p1"]
+    assert not state.systems["000"].space_units
+
+
+def test_lightrail_needs_a_space_dock(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["lightrailordnance"]
+    with bound_registry(pax_registry):
+        with pytest.raises(ValueError, match="no space dock"):
+            relic_actions.run_any_time_effect(
+                state, pax_registry, "p1", "lightrailordnance", {}
+            )
+    assert "lightrailordnance" in state.players["p1"].relics
+
+
+def test_lightrail_form_exposes_its_docks(pax_registry: StaticDataRegistry) -> None:
+    """The UI window reads the dock list from the relic form (``any_time``, not an ACTION)."""
+    state, planet = _lightrail_state(pax_registry)
+    with bound_registry(pax_registry):
+        info = relic_actions.form(state, pax_registry, "p1", "lightrailordnance")
+    assert info["kind"] == "passive"
+    assert info["any_time"] is True
+    assert info["implemented"] is True
+    values = [option["value"] for option in info["inputs"][0]["options"]]
+    assert f"000|{planet}|spacedock" in values
+    label = next(
+        option["label"] for option in info["inputs"][0]["options"]
+        if option["value"] == f"000|{planet}|spacedock"
+    )
+    assert "Space Dock" in label  # the registry unit name, never the raw base type
+    assert "SPACEDOCK" not in label
+
+
+def test_lightrail_form_has_no_picker_without_a_dock(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """No dock -> no empty picker: the form is blocked and the playability row is not playable."""
+    from src.core import relic_cards
+
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["lightrailordnance"]
+    with bound_registry(pax_registry):
+        info = relic_actions.form(state, pax_registry, "p1", "lightrailordnance")
+        rows = relic_cards.playability(state, pax_registry, "p1")
+    assert info["any_time"] is True
+    assert info["inputs"] == []
+    row = next(r for r in rows if r["relic_id"] == "lightrailordnance")
+    assert row["any_time"] is True
+    assert row["playable"] is False
+    assert row["reason"] == "You have no space dock on the board to destroy."
+
+
+def test_lightrail_playability_row_offers_the_driver(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """With a dock the row is playable (``POST /relic/use``) while ``kind`` stays passive."""
+    from src.core import relic_cards
+
+    state, planet = _lightrail_state(pax_registry)
+    with bound_registry(pax_registry):
+        rows = relic_cards.playability(state, pax_registry, "p1")
+    row = next(r for r in rows if r["relic_id"] == "lightrailordnance")
+    assert row["kind"] == "passive"
+    assert row["any_time"] is True
+    assert row["playable"] is True
+    assert row["reason"] is None
+
+
+def test_lightrail_rejects_a_foreign_dock(pax_registry: StaticDataRegistry) -> None:
+    """A forged answer naming another player's dock is outside the legal options."""
+    state, planet = _lightrail_state(pax_registry)
+    state.systems["001"].planet_units[_planets(state, "001")[0]] = {"p2": {"spacedock": 1}}
+    with bound_registry(pax_registry):
+        with pytest.raises(ValueError, match="Choose a valid option for: Space dock"):
+            relic_actions.run_any_time_effect(
+                state, pax_registry, "p1", "lightrailordnance",
+                {"dock": f"001|{_planets(state, '001')[0]}|spacedock"},
+            )
+    assert "lightrailordnance" in state.players["p1"].relics
+
+
+def test_lightrail_rejects_a_player_without_the_relic(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The not-owned branch is its own refusal (the router turns it into a distinct 422)."""
+    state, planet = _lightrail_state(pax_registry)
+    state.players["p1"].relics = []
+    with bound_registry(pax_registry):
+        with pytest.raises(ValueError, match="You do not have the relic Lightrail Ordnance"):
+            relic_actions.run_any_time_effect(
+                state, pax_registry, "p1", "lightrailordnance",
+                {"dock": f"000|{planet}|spacedock"},
+            )
+
+
+def test_ready_substituted_readies_the_valefar_twin(pax_registry: StaticDataRegistry) -> None:
+    """A copied technology is two cards with one exhausted state: the swap readies both."""
+    state = _maw_state(pax_registry)
+    state.players["p1"].technologies = ["amd", "vax"]
+    state.players["p1"].assimilated = {"vax": "amd"}
+    with bound_registry(pax_registry):
+        exhaust.exhaust_technology(state, "p1", "vax")
+        assert set(state.players["p1"].exhausted_technologies) == {"amd", "vax"}
+        exhaust.ready_substituted(state, "p1", exhaust.EXHAUST_KIND_TECHNOLOGY, "vax")
+    assert state.players["p1"].exhausted_technologies == []
+
+
+def test_lightrail_any_time_clause_is_pax_only(registry: StaticDataRegistry) -> None:
+    """The official Lightrail Ordnance has no purge clause: base-game relics stay unchanged."""
+    state, planet = _lightrail_state(registry)
+    with bound_registry(registry):
+        assert relic_actions.is_any_time("lightrailordnance") is False
+        assert relic_actions.run_any_time_effect(
+            state, registry, "p1", "lightrailordnance", {"dock": f"000|{planet}|spacedock"}
+        ) is False
+    assert "lightrailordnance" in state.players["p1"].relics
+    assert state.systems["000"].planet_units[planet]["p1"]["spacedock"] == 1
 
 
 # --- the kit ----------------------------------------------------------------------------------

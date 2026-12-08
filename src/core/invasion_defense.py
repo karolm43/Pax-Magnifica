@@ -224,20 +224,41 @@ def assign_defense_hits(
 
     new_state = state.clone()
     new_inv = _inv(new_state)
-    battle.apply_losses(
+    states = battle.apply_losses(
         new_state, new_inv.position, planet, new_inv.attacker, units, plan,
         battle.LossParts(sustain, destroy, destroy_damaged, galvanized),
     )
+    used = battle.sustained_of(plan, sustain)
+    roller = ""
     for entry in reversed(new_inv.log):
         if entry.get("phase") == "DEFENSE" and entry.get("planet") == planet:
+            roller = str(entry.get("defender") or "")
             entry["losses"] = battle.losses_of(units, plan)
             entry["sustained"] = battle.sustained_of(plan, sustain)
             chronicle_log.record_fire(
                 new_state, entry.get("defender"), new_inv.attacker, "defense", entry["losses"]
             )
             break
-    _sustain_events(new_state, new_inv.attacker, battle.sustained_of(plan, sustain),
-                    new_inv.position, planet)
+    if used and roller and battle._pax_direct_hit_ground_forces(registry):
+        # Direct Hit window: only the PAX text names a ground force ("another player's ship or
+        # ground force", R67 §67.8 point 7) - the official card reads ships in space. The records
+        # are APPENDED: two planets' defense assignments in one invasion each keep their window.
+        new_state.sustain_trace = [
+            *new_state.sustain_trace,
+            *(
+                record
+                for base_type, count in used.items()
+                for record in battle.sustain_records(
+                    {
+                        "player": new_inv.attacker, "base_type": base_type, "by": roller,
+                        "position": new_inv.position, "zone": planet,
+                    },
+                    count, states.get(base_type),
+                )
+                if count > 0
+            ),
+        ]
+    _sustain_events(new_state, new_inv.attacker, used, new_inv.position, planet)
     del new_inv.defense_pending[planet]
     new_inv.defense_resolved.append(planet)
     return new_state

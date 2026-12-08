@@ -545,6 +545,10 @@ POINT_COMBAT_CHAMPION = "combat.champion"
 # FORBID -> base types of the player's NON-ship units in the space area of their space combat
 # that may use SUSTAIN DAMAGE to cancel hits against their ships (Quantum Manipulator, 62.21).
 POINT_COMBAT_HIT_SHIELDS = "combat.hit_shields"
+# PERMIT -> the player's non-ship units with PLANETARY SHIELD gain SUSTAIN DAMAGE for this combat
+# and may cancel, with it, a hit produced against ANY of their units in the system (PAX Graviton
+# Laser System). The ONE reader is ``battle_units.hit_shields``.
+POINT_COMBAT_PLANETARY_SHIELD = "combat.planetary_shield_sustain"
 
 # Rodzaje źródeł hooka (kto "posiada" wyjątek).
 # PERMIT -> the player's "research" is replaced by another effect (Propagation: "When you would

@@ -170,8 +170,10 @@ EVENT_INFO: dict[GameEvent, EventInfo] = {
         "Struktura/jednostka postawiona.", ("player", "base_type", "planet"), "unit_ops.place_units"
     ),
     GameEvent.COMPONENT_EXHAUSTED: EventInfo(
-        "Komponent (np. agent) wyczerpany.", ("player", "component"),
-        "faction_components.pay_cost, leaders.exhaust_announced",
+        "Komponent (np. agent, technologia, karta legendarna) wyczerpany.",
+        ("player", "component", "kind", "card"),
+        "faction_components.pay_cost, leaders.exhaust_announced, "
+        "exhaust._announce_exhausted",
     ),
     GameEvent.COMBAT_HITS_PRODUCED: EventInfo(
         "Trafienia wyprodukowane przeciw graczowi.", ("player", "amount", "kind", "position"),

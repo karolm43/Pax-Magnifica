@@ -30,8 +30,8 @@ Unique cards: **241** (copies of one card share a row; `Copies` column).
 
 | Status | Cards |
 |---|---:|
-| `partial` | 11 |
-| `coded` | 220 |
+| `partial` | 5 |
+| `coded` | 226 |
 | `inherits-official` | 0 |
 | `text-only` | 3 |
 | `official` | 7 |
@@ -291,9 +291,9 @@ is in this class - a unit's card text is not identical after masking.
 | `absol_dynamiscore` | Dynamis Core | absol | `dynamiscore` | official text + addition | `coded` | 1 |
 | `bsp_heartofixth` | Heart of Ixth | black_spectrum | `heartofixth` | official text + addition | `coded` | 1 |
 | `absol_jr` | JR-XS455-0 | absol | `titanprototype` | partly changed | `coded` | 1 |
-| `bsp_lightrailordnance` | Lightrail Ordnance | black_spectrum | `lightrailordnance` | official text + addition | `partial` | 1 |
+| `bsp_lightrailordnance` | Lightrail Ordnance | black_spectrum | `lightrailordnance` | official text + addition | `coded` | 1 |
 | `absol_luxarchtreatise` | Luxarch Treatise | absol | — | no official counterpart | `coded` | 1 |
-| `absol_mawofworlds` | Maw of Worlds | absol | `mawofworlds` | official text + addition | `partial` | 1 |
+| `absol_mawofworlds` | Maw of Worlds | absol | `mawofworlds` | official text + addition | `coded` | 1 |
 | `metalivoidarmaments` | Metali Void Armaments | official | `metalivoidarmaments` | — | `official` | 1 |
 | `metalivoidshielding` | Metali Void Shielding | official | `metalivoidshielding` | — | `official` | 1 |
 | `absol_nanoforge` | Nanoforge | absol | `nanoforge` | official text + addition | `coded` | 1 |
@@ -352,12 +352,12 @@ is in this class - a unit's card text is not identical after masking.
 | `absol_incentive` | Incentive Program | absol | `incentive` | official text + addition | `coded` | 1 |
 | `absol_artifact` | Ixthian Artifact | absol | `artifact` | official text + addition | `coded` | 1 |
 | `absol_abolishment` | Judicial Abolishment | absol | `abolishment` | partly changed | `coded` | 1 |
-| `absol_minsantique` | Minister of Antiquities | absol | `minister_antiquities` | partly changed | `partial` | 1 |
+| `absol_minsantique` | Minister of Antiquities | absol | `minister_antiquities` | partly changed | `coded` | 1 |
 | `absol_minscomm` | Minister of Commerce | absol | `minister_commerce` | partly changed | `coded` | 1 |
 | `absol_minsexp` | Minister of Exploration | absol | `minister_exploration` | partly changed | `coded` | 1 |
 | `absol_minsindus` | Minister of Industry | absol | `minister_industry` | mostly new | `coded` | 1 |
 | `absol_minspeace` | Minister of Peace | absol | `minister_peace` | mostly new | `coded` | 1 |
-| `absol_minspolicy` | Minister of Policy | absol | `minister_policy` | partly changed | `partial` | 1 |
+| `absol_minspolicy` | Minister of Policy | absol | `minister_policy` | partly changed | `coded` | 1 |
 | `absol_minssci` | Minister of Sciences | absol | `minister_sciences` | partly changed | `coded` | 1 |
 | `absol_minswar` | Minister of War | absol | `minister_war` | mostly new | `coded` | 1 |
 | `absol_miscount` | Miscount Disclosed | absol | `miscount` | official text + addition | `coded` | 1 |
@@ -374,9 +374,9 @@ is in this class - a unit's card text is not identical after masking.
 | `absol_conscription` | Regulated Conscription | absol | `conscription` | official text + addition | `coded` | 1 |
 | `absol_government` | Representative Government | absol | `rep_govt` | partly changed | `coded` | 1 |
 | `absol_grant` | Research Grant Allocation | absol | `grant_reallocation` | mostly new | `coded` | 1 |
-| `absol_warrant` | Search Warrant | absol | `warrant` | partly changed | `partial` | 1 |
+| `absol_warrant` | Search Warrant | absol | `warrant` | partly changed | `coded` | 1 |
 | `absol_seeds` | Seed of an Empire | absol | `seed_empire` | official text + addition | `coded` | 1 |
-| `absol_shared` | Shared Research | absol | `shared_research` | partly changed | `partial` | 1 |
+| `absol_shared` | Shared Research | absol | `shared_research` | partly changed | `coded` | 1 |
 | `absol_swords` | Swords to Plowshares | absol | `plowshares` | partly changed | `coded` | 1 |
 | `absol_limits` | Term Limits | absol | — | no official counterpart | `coded` | 1 |
 | `absol_measures` | Unconventional Measures | absol | `unconventional` | partly changed | `text-only` | 1 |
