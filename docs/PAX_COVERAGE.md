@@ -30,8 +30,8 @@ Unique cards: **241** (copies of one card share a row; `Copies` column).
 
 | Status | Cards |
 |---|---:|
-| `partial` | 5 |
-| `coded` | 229 |
+| `partial` | 1 |
+| `coded` | 233 |
 | `inherits-official` | 0 |
 | `text-only` | 0 |
 | `official` | 7 |
@@ -39,8 +39,8 @@ Unique cards: **241** (copies of one card share a row; `Copies` column).
 | Change class | Cards |
 |---|---:|
 | numbers only | 12 |
-| official text + addition | 84 |
-| partly changed | 87 |
+| official text + addition | 83 |
+| partly changed | 88 |
 | mostly new | 39 |
 | no official counterpart | 11 |
 | identical reprint | 1 |
@@ -144,7 +144,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_ers` | E-Res Siphons | black_spectrum | `ers` | numbers only | `coded` | 1 |
 | `bsp_fl` | Fleet Logistics | black_spectrum | `fl` | official text + addition | `coded` | 1 |
 | `bsp_ffac2`, `bsp_saar_spacedock2` | Floating Factory II | black_spectrum | `ffac2` | official text + addition | `coded` | 1 |
-| `bsp_gls` | Graviton Laser System | black_spectrum | `gls` | official text + addition | `partial` | 1 |
+| `bsp_gls` | Graviton Laser System | black_spectrum | `gls` | official text + addition | `coded` | 1 |
 | `bsp_gd` | Gravity Drive | black_spectrum | `gd` | official text + addition | `coded` | 1 |
 | `bsp_htp` | Hegemonic Trade Policy | black_spectrum | `htp` | partly changed | `coded` | 1 |
 | `bsp_hm` | Hyper Metabolism | black_spectrum | `hm` | partly changed | `coded` | 1 |
@@ -152,7 +152,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_inf2`, `bsp_infantry2` | Infantry II | black_spectrum | `inf2` | partly changed | `coded` | 1 |
 | `bsp_is` | Inheritance Systems | black_spectrum | `is` | partly changed | `coded` | 1 |
 | `bsp_it` | Instinct Training | black_spectrum | `it` | partly changed | `coded` | 1 |
-| `bsp_ie` | Integrated Economy | black_spectrum | `ie` | mostly new | `partial` | 1 |
+| `bsp_ie` | Integrated Economy | black_spectrum | `ie` | mostly new | `coded` | 1 |
 | `bsp_l4` | L4 Disruptors | black_spectrum | `l4` | mostly new | `coded` | 1 |
 | `bsp_lgf` | Lazax Gate Folding | black_spectrum | `lgf` | mostly new | `coded` | 1 |
 | `bsp_lw2`, `bsp_arborec_infantry2` | Letani Warrior II | black_spectrum | `lw2` | partly changed | `coded` | 1 |
@@ -197,13 +197,13 @@ is in this class - a unit's card text is not identical after masking.
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
 | `bsp_l1z1xcommander` | 2RAM | black_spectrum | `l1z1xcommander` | mostly new | `coded` | 1 |
-| `bsp_solcommander` | Claire Gibson | black_spectrum | `solcommander` | partly changed | `partial` | 1 |
+| `bsp_solcommander` | Claire Gibson | black_spectrum | `solcommander` | partly changed | `coded` | 1 |
 | `bsp_yinhero` | Dannel of the Tenth | black_spectrum | `yinhero` | partly changed | `coded` | 1 |
 | `bsp_letnevhero` | Darktalon Treilla | black_spectrum | `letnevhero` | official text + addition | `coded` | 1 |
 | `bsp_arboreccommander` | Dirzuga Rophal | black_spectrum | `arboreccommander` | official text + addition | `coded` | 1 |
 | `bsp_xxchacommander` | Elder Qanoj | black_spectrum | `xxchacommander` | official text + addition | `coded` | 1 |
 | `bsp_ghostagent` | Emissary Taivra | black_spectrum | `ghostagent` | mostly new | `coded` | 1 |
-| `bsp_solagent` | Evelyn DeLouis | black_spectrum | `solagent` | official text + addition | `coded` | 1 |
+| `bsp_solagent` | Evelyn DeLouis | black_spectrum | `solagent` | partly changed | `coded` | 1 |
 | `bsp_xxchaagent` | Ggrocuto Rinn | black_spectrum | `xxchaagent` | mostly new | `coded` | 1 |
 | `bsp_l1z1xagent` | I48S | black_spectrum | `l1z1xagent` | partly changed | `coded` | 1 |
 | `bsp_mentakhero` | Ipswitch, Loose Cannon | black_spectrum | `mentakhero` | partly changed | `coded` | 1 |
@@ -264,7 +264,7 @@ is in this class - a unit's card text is not identical after masking.
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
 | `bsp_bribery` | Bribery | black_spectrum | `bribery` | partly changed | `coded` | 1 |
-| `bsp_confusing_legal` | Confusing Legal Text | black_spectrum | `confusing` | official text + addition | `partial` | 1 |
+| `bsp_confusing_legal` | Confusing Legal Text | black_spectrum | `confusing` | official text + addition | `coded` | 1 |
 | `bsp_construction_rider` | Construction Rider | black_spectrum | `const_rider` | partly changed | `coded` | 1 |
 | `bsp_direct_hit1`, `bsp_direct_hit2`, `bsp_direct_hit3`, `bsp_direct_hit4` | Direct Hit | black_spectrum | `dh1` | partly changed | `coded` | 4 |
 | `bsp_ghost_squad` | Ghost Squad | black_spectrum | `ghost_squad` | official text + addition | `coded` | 1 |

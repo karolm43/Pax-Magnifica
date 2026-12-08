@@ -87,9 +87,11 @@ start of a ground combat, and the PAX card dropped that clause.
   src: card leaders/bsp_solcommander; tirules R_transport.md#Rules Reference; ticket T-0117
 - [C] Only infantry is exempt from that pickup ban; fighters and mechs follow the ordinary transport rule.
   src: card leaders/bsp_solcommander; ticket T-0117
-- [C] Landing infantry on the player's own planets along the movement path happens during the movement, while the
-  ordinary transport rule allows a landing only in the Invasion step of a tactical action.
-  src: card leaders/bsp_solcommander; tirules R_transport.md#Rules Reference; ticket T-0117
+- [U] After the player's ships move, the player may land the infantry those ships carry on their own planets in the
+  systems along the movement path (intermediate systems included); declining keeps the infantry in the destination
+  space area. The landing happens during the movement, while the ordinary transport rule allows a landing only in the
+  Invasion step of a tactical action.
+  src: card leaders/bsp_solcommander; user 2026-12-08; ticket T-0224
 - [C] The defender may resolve one transaction with one neighbor during that combat, although the turn belongs to
   another player and the one-per-turn limit of the active player would otherwise apply.
   src: card leaders/bsp_solcommander; tirules R_transactions.md#Rules Reference; ticket T-0117
@@ -414,8 +416,4 @@ None.
 
 Not rulings. Each entry is a place where the engine disagrees with a point above; each fix needs its own ticket.
 
-- Claire Gibson: landing infantry along the movement path is still not automated, so the card stays
-  `partial` (`src/core/hooks/factions/sol.py`). The move is one atomic `move_fleet` call and its
-  route is a validation input only, so the landing needs a new `landings` field in
-  `MoveShipsRequest` (`src/api/schemas/tactical.py`) plus the movement UI - both outside lane C
-  (T-0202). The transport permit now checks the base type (infantry only).
+None.

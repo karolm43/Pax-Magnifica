@@ -931,3 +931,118 @@ def test_tactical_bombardment_respects_the_per_owner_cap(pax_registry: StaticDat
     assert not active_effects.has_effect(after, "p1", "action_cards:tactical_pick")
 
 
+def _pax_landing_state() -> GameState:
+    """Sol with PAX Claire Gibson unlocked; a carrier + 1 infantry just arrived at 102 (Lodor)."""
+    from src.core.game_state import SystemState
+
+    return GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", faction="sol",
+                leader_states={"solcommander": "unlocked"},
+            ),
+            "p2": PlayerState(player_id="p2", color="blue", faction="letnev"),
+        },
+        systems={
+            "101": SystemState(position="101", system_id="18"),
+            "102": SystemState(
+                position="102", system_id="26",  # Lodor
+                space_units={"p1": {"carrier": 1, "infantry": 1}},
+                planet_owners={"lodor": "p1"},
+            ),
+        },
+    )
+
+
+def _fire_moved_to_lodor(state: GameState, registry: StaticDataRegistry) -> None:
+    """Fire ``SHIPS_MOVED``/AFTER for the real 101 -> 102 move (with the grid unbound)."""
+    from src.core import board_graph, rules_hooks, triggers
+    from src.core.game_events import GameEvent, Moment
+    from tests.pax_kit import bound_registry
+
+    previous = board_graph._PROVIDER
+    board_graph.bind_grid_provider(None)
+    try:
+        with bound_registry(registry):
+            rules_hooks.ensure_loaded()
+            triggers.fire(
+                state, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p1",
+                ctx={"player": "p1", "from": "101", "position": "102", "kind": "tactical",
+                     "mover": "p1", "route": ["101", "102"], "ships": {"carrier": 1}},
+                open_window=False,
+            )
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+def test_pax_claire_gibson_landing_offer_has_a_landing_answer(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Claire Gibson: the bot sees the post-move landing offer and an answer that really
+    lands the transported infantry on a planet along the route (not only the no-op minimum).
+
+    The move record comes from the production ``build_move_record``, so a builder that stops
+    filling ``cargo`` leaves nothing to land and fails this test.
+    """
+    from src.core.movement_paths import build_move_record
+
+    state = _pax_landing_state()
+    state.last_move = build_move_record(
+        HexGrid(), ["101", "102"], "p1", {"carrier": 1},
+        [("infantry", 1, "space", "101")],
+    )
+    assert [entry.base_type for entry in state.last_move.cargo] == ["infantry"]
+    _fire_moved_to_lodor(state, pax_registry)
+    assert [offer.player_id for offer in state.pending_offers] == ["p1"]
+    from src.core import board_graph
+    from tests.pax_kit import bound_registry
+
+    previous = board_graph._PROVIDER
+    board_graph.bind_grid_provider(None)
+    try:
+        with bound_registry(pax_registry):
+            context = act.EngineContext(registry=pax_registry, grid=HexGrid())
+            accepts = [
+                action
+                for action in legal_actions(observe(state, context, "p1"), context)
+                if isinstance(action, act.OfferAccept)
+                and any(str(value).endswith("|lodor") for value in action.params.values())
+            ]
+            assert accepts, "the bot has no answer that lands the infantry"
+            # The bot's one-input variants only vary the first choice, so only one infantry
+            # lands (T-0224 follow-up: a second transported infantry gets no landing answer).
+            after = act.apply_action(state, context, accepts[0])
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+    assert not after.pending_offers
+    assert after.systems["102"].planet_units["lodor"]["p1"]["infantry"] == 1
+    assert "infantry" not in after.systems["102"].space_units["p1"]
+
+
+@pytest.mark.parametrize(
+    ("cargo", "route"),
+    [
+        ([], ["101", "102"]),  # the builder records no carried infantry
+        ([("infantry", 1, "space", "101")], ["101", "103"]),  # another (later) move's record
+        # The cargo says 2 infantry but the space area holds 1: some carried infantry were
+        # removed, so the pool no longer proves they are the carried ones - nothing lands.
+        ([("infantry", 2, "space", "101")], ["101", "102"]),
+    ],
+)
+def test_pax_claire_gibson_no_offer_without_carried_infantry(
+    pax_registry: StaticDataRegistry,
+    cargo: list[tuple[str, int, str, str]],
+    route: list[str],
+) -> None:
+    """The landing count is the move's own cargo: empty, mismatched, or partially removed cargo
+    means no offer - the destination space area alone never creates one."""
+    from src.core.movement_paths import build_move_record
+
+    state = _pax_landing_state()
+    state.last_move = build_move_record(HexGrid(), route, "p1", {"carrier": 1}, cargo)
+    _fire_moved_to_lodor(state, pax_registry)
+    assert not state.pending_offers

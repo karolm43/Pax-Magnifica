@@ -4,7 +4,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 
 ## 1. Registered hooks
 
-Total: **1129**. Description = first line of the hook function's docstring.
+Total: **1148**. Description = first line of the hook function's docstring.
 
 | Hook point | Kind | Source | Component | What it does |
 |---|---|---|---|---|
@@ -22,6 +22,7 @@ Total: **1129**. Description = first line of the hook function's docstring.
 | `action_cards.skimmed` | PERMIT | breakthrough:ralnelbt | breakthroughs:ralnelbt | Data Skimmer: During the action phase, if you have not passed, when other players would |
 | `adjacency.cut_for_player` | FORBID | rule:breakthroughs:empyreanbt:cut | breakthroughs:empyreanbt | ...other players do not treat those systems as adjacent to each other unless you allow it |
 | `adjacency.cut_for_player` | FORBID | effect:leaders:ghostagent:pax_link | leaders:ghostagent | Every player treats the hub as not containing an excluded type: its wormhole edges to |
+| `adjacency.cut_for_player` | FORBID | agenda:wormhole_recon | agendas:wormhole_recon | Swapped wormholes that a law shuts down give this player no movement neighbour. |
 | `adjacency.extra_for_player` | FORBID | faction:ghost | abilities:quantum_entanglement | Quantum Entanglement: You treat all systems that contain either an alpha or beta wormhole as |
 | `agenda.cannot_vote` | PERMIT | faction:nekro | abilities:galactic_threat | Galactic Threat: You cannot vote on agendas (``agenda_phase._open_card``). |
 | `agenda.planets_ready_limit` | FORBID | effect:agendas:checks:against | agendas:checks | — |
@@ -161,7 +162,7 @@ Total: **1129**. Description = first line of the hook function's docstring.
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:redistribution:choose | agendas:redistribution | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:secret:return | agendas:secret | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:warrant:return | agendas:warrant | — |
-| `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:warrant:return | agendas:warrant | The owner returns excess secret objectives; a token holder may take them instead. |
+| `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:warrant:return | agendas:warrant | The owner returns excess secret objectives; each token holder may take them instead. |
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:leaders:keleresheroodlynn:prediction | leaders:keleresheroodlynn | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | faction:nekro | abilities:galactic_threat | If your prediction is correct, gain 1 technology that is owned by a player who voted how |
 | `event:agenda.outcome_resolved:after` | TRIGGER | faction:nomad | abilities:future_sight | Future Sight: During the Agenda phase, after an outcome that you voted for or predicted is |
@@ -230,7 +231,7 @@ Total: **1129**. Description = first line of the hook function's docstring.
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:grant_reallocation | agendas:grant_reallocation | — |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:grant_reallocation | agendas:grant_reallocation | The elected player researches 1 non-faction technology normally, at no resource cost. |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:incentive | agendas:incentive | — |
-| `event:agenda.outcome_resolved:during` | TRIGGER | agenda:incentive | agendas:incentive | Reveal a stage I/II objective; the top voter chooses to score or draw. |
+| `event:agenda.outcome_resolved:during` | TRIGGER | agenda:incentive | agendas:incentive | Reveal a stage I/II objective; the top voter scores, takes a relic, or draws. |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:minister_antiquities | agendas:minister_antiquities | — |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:miscount | agendas:miscount | — |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:miscount | agendas:miscount | Revote the elected law; its top voter gains 1 vote per player for that revote. |
@@ -279,11 +280,20 @@ Total: **1129**. Description = first line of the hook function's docstring.
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:travel_ban | agendas:travel_ban | — |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:travel_ban | agendas:travel_ban | Each "Against" voter gains 1 TG per wormhole in a system holding their units, then |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:unconventional | agendas:unconventional | — |
+| `event:agenda.outcome_resolved:during` | TRIGGER | agenda:unconventional | agendas:unconventional | Each "For" voter draws the card's action cards. |
+| `event:agenda.outcome_resolved:during` | TRIGGER | agenda:unconventional | agendas:unconventional | Each "Against" voter gains the card's command tokens from reinforcements, choosing pools. |
+| `event:agenda.outcome_resolved:during` | TRIGGER | agenda:unconventional | agendas:unconventional | Each "Against" voter / abstainer discards their action cards. |
+| `event:agenda.outcome_resolved:during` | TRIGGER | agenda:unconventional | agendas:unconventional | The top "For" voter exhausts one strategy card (PAX 8.23 returns its trade goods first). |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:warrant | agendas:warrant | — |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:warrant | agendas:warrant | The elected player draws the card's secret objectives; the other top voter places a token. |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:wormhole_recon | agendas:wormhole_recon | — |
+| `event:agenda.outcome_resolved:during` | TRIGGER | agenda:wormhole_recon | agendas:wormhole_recon | The top "For" voter places the card's control token on this law. |
+| `event:agenda.outcome_resolved:during` | TRIGGER | agenda:wormhole_recon | agendas:wormhole_recon | The top "For" voter takes 1 token from each "Against" voter / abstainer and places them. |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:wormhole_research | agendas:wormhole_research | — |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:wormhole_research | agendas:wormhole_research | — |
+| `event:agenda.outcome_resolved:during` | TRIGGER | agenda:wormhole_research | agendas:wormhole_research | Players with ships in wormhole systems research in voting order; the top voter may gain. |
+| `event:agenda.outcome_resolved:during` | TRIGGER | agenda:wormhole_research | agendas:wormhole_research | Each "For" voter destroys non-fighter ships, one per alpha or beta wormhole. |
+| `event:agenda.outcome_resolved:during` | TRIGGER | agenda:wormhole_research | agendas:wormhole_research | Each "Against" voter / abstainer returns the card's command token from their sheet. |
 | `event:agenda.revealed:after` | TRIGGER | agenda:committee | agendas:committee | — |
 | `event:agenda.revealed:after` | TRIGGER | agenda:committee | agendas:committee | Discard the law to elect a player without a vote; the owner counts as the top voter. |
 | `event:agenda.revealed:after` | TRIGGER | leader:keleresheroodlynn | leaders:keleresheroodlynn | Odlynn Myrr - Operation Archon: After an agenda is revealed: You may cast up to 6 |
@@ -435,23 +445,29 @@ Total: **1129**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch1 | — | The top "Against" voter picks the revealed law's outcome; the law enters play with it. |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch1 | — | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch1 | — | — |
-| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch2 | — | The owner deals players + 1 cards: 2 for themselves, 1 to each other player. |
+| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch2 | — | Deal players + 1 cards: 2 to the owner, one to each other player (one form, one answer). |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch2 | — | The secondary window closed: the top voter (who did not follow) may buy the primary. |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch2 | — | Spend 1 strategy token and resolve the elected strategy card's primary ability. |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch3 | — | The top "Against" voter places 1 mech in reinforcements on a planet they control. |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch3 | — | Destroys 1 non-fighter ship of the player in one system of the nexus + adjacent systems. |
-| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch3 | — | The token holder takes any of the returned objectives; the rest go back to the deck. |
+| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch3 | — | — |
+| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch3 | — | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch3 | — | Explores the chosen frontier tokens one after another (the central exploration queue). |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch3 | — | Places the token taken from ``giver`` in an anomaly system the top "For" voter chose. |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch3 | — | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch4 | — | The giver picks the note handed to the Mecatol Rex controller. |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch4 | — | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch4 | — | — |
-| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch4 | — | A player grants the standing permission to pass through their ships in empty systems. |
+| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch4 | agendas:absol_hyperlane | A player grants the standing permission to pass through their ships in empty systems. |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch4 | — | The giver picks the receiver of their own Ceasefire; the queue advances. |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch4 | — | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch4 | — | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch4 | — | The giver picks the note handed to the chosen "For" voter. |
+| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch5 | — | The top "For" voter places one taken command token in a system with a wormhole. |
+| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch5 | — | The next token of the chain (the alternating duplicate keeps the chain advanceable). |
+| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch5 | — | The top "For" voter gains 1 non-faction technology researched this way (no prerequisites). |
+| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch5 | — | One player researches a technology within the card's prerequisite cap, or declines. |
+| `event:faction.ability_used:after` | TRIGGER | rule:agendas:pax:batch5 | — | The next player of the research chain (the alternating duplicate). |
 | `event:faction.ability_used:after` | TRIGGER | effect:agendas:redistribution:place | agendas:redistribution | — |
 | `event:faction.ability_used:after` | TRIGGER | faction:arborec | — | — |
 | `event:faction.ability_used:after` | TRIGGER | leader:arborecagent | leaders:arborecagent | Zamieniany statek nie jest niszczony, nowy nie jest produkowany (F_arborec). |
@@ -483,6 +499,7 @@ Total: **1129**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | leader:l1z1xagent | — | Aktywny gracz wymienia 1 piechotę na mecha (mech zdjęty z planszy - nieuszkodzony, F_lizix |
 | `event:faction.ability_used:after` | TRIGGER | leader:l1z1xagent | leaders:l1z1xagent | The bombarding player removes 2 infantry from one area or keeps them. |
 | `event:faction.ability_used:after` | TRIGGER | effect:leaders:naazagent:explore | — | Gracz, któremu Garv and Gunn pozwolili, eksploruje 1 swoją planetę z cechą. |
+| `event:faction.ability_used:after` | TRIGGER | effect:leaders:sardakkhero:pax | leaders:sardakkhero | The defender assigns the produced hits now (owner's choice, per hit rules). |
 | `event:faction.ability_used:after` | TRIGGER | effect:leaders:yinagent:dual | — | Właściciel zniszczonej jednostki-statku-i-siły-naziemnej stawia 2 myśliwce albo 2 piechotę. |
 | `event:faction.ability_used:after` | TRIGGER | faction:mahact | — | — |
 | `event:faction.ability_used:after` | TRIGGER | faction:mahact | — | Fleet Regulations at the cap: the token was added, now 1 token returns (edict 3). |
@@ -524,7 +541,6 @@ Total: **1129**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | rule:relics:lost:secret_trim | relics:obsidian | The Obsidian (PAX ruling): over the limit, discard 1 unscored secret objective. |
 | `event:faction.ability_used:after` | TRIGGER | breakthrough:saarbt | — | Saar przypisuje trafienia; jednostki z Sustain Damage - decyzja ich właściciela (3). |
 | `event:faction.ability_used:after` | TRIGGER | breakthrough:saarbt | — | Właściciel trafionej jednostki decyduje o Sustain Damage (F_saar deorbit 3). |
-| `event:faction.ability_used:after` | TRIGGER | leader:sardakkhero | leaders:sardakkhero | The defender assigns the produced hits now (owner's choice, per hit rules). |
 | `event:faction.ability_used:after` | TRIGGER | unit:sol_mech | units:sol_mech | ZS Thunderbolt M2 — DEPLOY: After you use your Orbital Drop faction ability, you may spend |
 | `event:faction.ability_used:after` | TRIGGER | breakthrough:titansbt | breakthroughs:titansbt | The planet's controller allows the Ul player's request (``player_id`` = the Ul player: |
 | `event:faction.ability_used:after` | TRIGGER | faction:yin | unlocks:yincommander | Unlock: Use one of your faction abilities (Indoctrination albo Devotion - F_yin Ω). |
@@ -706,7 +722,9 @@ Total: **1129**. Description = first line of the hook function's docstring.
 | `event:tactical.ships_moved:after` | TRIGGER | unit:saar_spacedock | units:saar_spacedock | If this unit is blockaded, it is destroyed. |
 | `event:tactical.ships_moved:after` | TRIGGER | unit:saar_spacedock2 | technologies:ffac2 | If this unit is blockaded, it is destroyed. |
 | `event:tactical.ships_moved:after` | TRIGGER | unit:saar_spacedock2 | technologies:ffac2 | If this unit is blockaded, it is destroyed. |
+| `event:tactical.ships_moved:after` | TRIGGER | leader:solcommander | leaders:solcommander | PAX Claire Gibson: During the Move Ships step, your ships may transport infantry from |
 | `event:tactical.ships_moved:after` | TRIGGER | technology:vw | technologies:vw | Voidwatch: After a player moves ships into a system that contains 1 or more of your units, |
+| `event:tactical.ships_moved:after` | TRIGGER | agenda:wormhole_recon | agendas:wormhole_recon | The control-token holder gains the card's commodity when another player's ships use a |
 | `event:tactical.system_activated:after` | TRIGGER | promissory:<color>_an | promissory_notes:<color>_an | — |
 | `event:tactical.system_activated:after` | TRIGGER | promissory:<color>_sftt | promissory_notes:<color>_sftt | — |
 | `event:tactical.system_activated:after` | TRIGGER | relic:absol_luxarchtreatise | relics:absol_luxarchtreatise | Luxarch Treatise (PAX): When you activate a system, you may place this card next to the game |
@@ -909,6 +927,7 @@ Total: **1129**. Description = first line of the hook function's docstring.
 | `map.gravity_rifts` | FORBID | unit:cabal_spacedock2 | technologies:dt2 | Dimensional Tear: This system is a gravity rift; your ships do not roll for this gravity |
 | `map.gravity_rifts` | FORBID | unit:cabal_spacedock2 | technologies:dt2 | Dimensional Tear: This system is a gravity rift; your ships do not roll for this gravity |
 | `movement.alpha_beta_adjacent` | PERMIT | effect:action_cards:lost_star | — | — |
+| `movement.alpha_beta_adjacent` | PERMIT | agenda:wormhole_recon | agendas:wormhole_recon | Players treat alpha wormholes as beta (and the reverse) during movement. |
 | `movement.enter_asteroids` | PERMIT | technology:amd | technologies:amd | Antimass Deflectors: statki mogą wchodzić do pól asteroid i przez nie przechodzić. |
 | `movement.enter_asteroids` | PERMIT | technology:amd | technologies:amd | Antimass Deflectors: statki mogą wchodzić do pól asteroid i przez nie przechodzić. |
 | `movement.enter_asteroids` | PERMIT | relic:circletofthevoid | — | Circlet of the Void: ruch przez/do pól asteroid (ignorowanie efektów anomalii). |
@@ -974,7 +993,7 @@ Total: **1129**. Description = first line of the hook function's docstring.
 | `movement.through_nebula` | PERMIT | agenda:shared_research | agendas:shared_research | — |
 | `movement.through_supernova` | PERMIT | faction:muaat | abilities:gashlai_physiology | Gashlai Physiology: Your ships can move through supernovas (węzeł pośredni trasy). |
 | `movement.through_supernova` | PERMIT | relic:stellarconverter | relics:stellarconverter | Stellar Converter (PAX): Your ships may ignore the effects of supernovas. |
-| `movement.transport_own_cc` | PERMIT | leader:solcommander | leaders:solcommander | PAX Claire Gibson: your ships may transport infantry from systems containing your command |
+| `movement.transport_own_cc` | PERMIT | leader:solcommander | leaders:solcommander | PAX Claire Gibson: your ships may transport INFANTRY from systems containing your command |
 | `movement.unit_extra_adjacent` | FORBID | unit:nomad_flagship | units:nomad_flagship | You may treat this unit as if it were adjacent to systems that contain 1 or more of your |
 | `movement.unit_extra_adjacent` | FORBID | unit:nomad_flagship2 | units:nomad_flagship2 | You may treat this unit as if it were adjacent to systems that contain 1 or more of your |
 | `movement.wormhole_laws_immune` | PERMIT | faction:ghost | abilities:quantum_entanglement | Game effects cannot prevent you from using this ability (Enforced Travel Ban, Nexus |

@@ -1255,8 +1255,9 @@
     "test": "tests.factions.test_flows_sol::test_pax_claire_gibson_transports_infantry_along_the_route"
   },
   "C_leaders/claire-gibson/3": {
-    "status": "todo",
-    "reason": "landing along the path is partial (MoveShipsRequest has no landing field) - T-0202 follow-up"
+    "status": "covered-by-flow",
+    "reason": "flow: after the move the offer lands the transported infantry on a planet along the route",
+    "test": "tests.factions.test_flows_sol::test_pax_claire_gibson_lands_on_an_intermediate_system"
   },
   "C_leaders/claire-gibson/4": {
     "status": "todo",

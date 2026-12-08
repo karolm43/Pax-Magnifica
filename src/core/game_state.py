@@ -1632,8 +1632,10 @@ class MoveLoss(BaseModel):
 class MoveRecord(BaseModel):
     """The last confirmed fleet move of the current tactical action (presentation only).
 
-    Rules never read it: it exists so the Activity feed (and, through it, every client) can
-    replay the physical flight - ordered route, wormhole jumps, anomalies, carried cargo.
+    Rules never read it, with one exception: the PAX Claire Gibson landing offer needs the cargo
+    list of the move that just happened (it may land only the infantry those ships carried). It
+    otherwise exists so the Activity feed (and, through it, every client) can replay the physical
+    flight - ordered route, wormhole jumps, anomalies, carried cargo.
     """
 
     model_config = ConfigDict(extra="forbid")

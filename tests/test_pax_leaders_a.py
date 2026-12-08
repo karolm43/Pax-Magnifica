@@ -302,7 +302,7 @@ def _sol_agent_case() -> PaxCardCase:
     )
 
 
-# --- solcommander: transport from command-token systems + extra transaction (partial) -----------
+# --- solcommander: transport from command-token systems + extra transaction --------------------
 
 
 def _sol_commander_setup(state: GameState, _registry: StaticDataRegistry) -> None:
@@ -328,7 +328,7 @@ def _sol_commander_case() -> PaxCardCase:
 
     def expect_pax(run: PaxRun) -> None:
         # The minimal map has no neighbours, so no transaction partner; the official placement
-        # does not run under the PAX text (partial card, T-0117).
+        # does not run under the PAX text (the card's ground-combat clause is gone, T-0117).
         assert _offer(run.after, "Claire Gibson: place 1 infantry") is None
 
     return PaxCardCase(
@@ -338,7 +338,6 @@ def _sol_commander_case() -> PaxCardCase:
         expect_official=expect_official,
         expect_pax=expect_pax,
         outcome=offers,
-        partial=True,
         visible=False,
     )
 

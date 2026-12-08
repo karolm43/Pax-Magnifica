@@ -1687,7 +1687,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "ac2": ("registration", 1),
             "ms": ("registration", 2),
             "solagent": ("registration", 5),
-            "solcommander": ("registration", 2),
+            "solcommander": ("registration", 1),
         },
         "_agent_ready": {
             "solagent": ("registration", 1),
@@ -1697,6 +1697,12 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "_evelyn_die_pax": {
             "solagent": ("registration", 1),
+        },
+        "_pax_landing_ready": {
+            "tactical": ("display", 1),
+        },
+        "claire_gibson_pax_landing": {
+            "solcommander": ("registration", 3),
         },
         "claire_gibson_pax_trade": {
             "solcommander": ("registration", 3),

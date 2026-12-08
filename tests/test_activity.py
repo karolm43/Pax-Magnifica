@@ -2256,3 +2256,48 @@ def test_pax_unconventional_measures_exhausted_card_reaches_the_feed(
     fact = next(f for f in entry.facts if f.type == "ability_used")
     assert (fact.player_id, fact.value) == ("p1", "agendas:unconventional")
 
+
+def test_pax_claire_gibson_landing_reaches_the_feed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Claire Gibson: each landed infantry group is an ``ability_used`` fact naming its
+    planet and the count (RULES.md 64.5)."""
+    from src.core.game_events import GameEvent, Moment
+
+    state = _state()
+    state.decks.content_set = "pax-1.0"
+    state.players["p1"].faction = "sol"
+    state.players["p1"].leader_states = {"solcommander": "unlocked"}
+    state.systems["101"] = SystemState(position="101", system_id="18")
+    state.systems["102"] = SystemState(
+        position="102", system_id="76",  # Rigel I/II/III
+        space_units={"p1": {"carrier": 1, "infantry": 2}},
+        planet_owners={"rigeli": "p1", "rigelii": "p1"},
+    )
+    state.last_move = MoveRecord(
+        player_id="p1", route=["101", "102"], hops=["lane"], ships={"carrier": 1},
+        cargo=[MoveCargo(base_type="infantry", count=2, from_zone="space",
+                         from_position="101")],
+    )
+    with bound_registry(pax_registry):
+        before = state.clone()
+        triggers.fire(
+            state, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "from": "101", "position": "102", "kind": "tactical",
+                 "mover": "p1", "route": ["101", "102"], "ships": {"carrier": 1}},
+            open_window=False,
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.accept_offer(state, "p1", offer.id, {
+            "planet1": "102|rigeli", "planet2": "102|rigelii",
+        })
+    entry = derive_activity(f"offer:accept:{offer.id}", before, state)
+    assert entry is not None
+    facts = [f for f in entry.facts if f.type == "ability_used"]
+    assert [
+        (f.player_id, f.value, f.position, f.planet, f.units) for f in facts
+    ] == [
+        ("p1", "leaders:solcommander", "102", "rigeli", {"infantry": 1}),
+        ("p1", "leaders:solcommander", "102", "rigelii", {"infantry": 1}),
+    ]
+    assert not state.systems["102"].space_units["p1"].get("infantry")

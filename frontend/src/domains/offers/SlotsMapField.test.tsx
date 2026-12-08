@@ -64,3 +64,36 @@ describe("SlotsMapField - chip wybranego miejsca", () => {
     expect(screen.getByText("0 / 3 placed")).toBeInTheDocument();
   });
 });
+
+/** PAX Claire Gibson landing offer: one planet pick per transported infantry, "Do not land". */
+const landing: ActionCardInput[] = [1, 2].map((n) => ({
+  key: `planet${n}`,
+  kind: "choice",
+  label: `Infantry ${n} lands on`,
+  hint: "",
+  merge: false,
+  options: [
+    { id: "none", value: "none", label: "Do not land" },
+    { id: "301|darien", value: "301|darien", label: "Darien" },
+  ],
+}));
+
+describe("SlotsMapField - PAX Claire Gibson landing", () => {
+  afterEach(() => act(() => useAppStore.setState({ mapPicks: [], mapPick: null })));
+
+  it("one map click per infantry, the same planet twice counts as 2 there", () => {
+    render(<Harness inputs={landing} />);
+    // Only the map picks the planet - never a list of planets in the window.
+    expect(pick()?.planets).toEqual(["darien"]);
+
+    act(() => pick()?.onPick("darien", "planet"));
+    expect(screen.getByText("1 / 2 placed")).toBeInTheDocument();
+
+    act(() => pick()?.onPick("darien", "planet"));
+    expect(screen.getByText("2 / 2 placed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "One less on Darien" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "One less on Darien" }));
+    expect(screen.getByText("1 / 2 placed")).toBeInTheDocument();
+  });
+});

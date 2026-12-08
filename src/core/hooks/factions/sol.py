@@ -76,6 +76,7 @@ _DEPLOY_COST = 3  # „spend 3 resources to place 1 mech”
 _NOTE_INFANTRY = 2  # Military Support: „place 2 infantry”
 _COMMANDER_RESOURCES = 12  # „combined total of at least 12 resources”
 _GROUND = ("infantry", "mech")
+_INFANTRY = "infantry"
 _NONE = "none"
 
 ADVANCED_CARRIER = "ac2"
@@ -417,15 +418,123 @@ def claire_gibson(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     _place_infantry(state, player_id, str(ctx["position"]), str(ctx["planet"]), 1)
 
 
-# PAX Claire Gibson (T-0117): transport infantry out of command-token systems and one extra
-# transaction as the defender. The landing clause along the movement path has no engine path yet
-# and is declared partial.
+# PAX Claire Gibson (T-0117, T-0224): transport infantry out of command-token systems, land the
+# infantry the ships carry on the player's own planets along the movement path, and one extra
+# transaction as the defender.
 
-rules_hooks.declare_partial(
-    f"leaders:{COMMANDER}",
-    "Landing infantry on your planets along the movement path is not automated.",
-    variant=variants.BLACK_SPECTRUM,
+# Landing (T-0224, user decision 2026-12-08): after the player's ships move, one planet pick per
+# transported infantry, planets on the movement path (intermediate systems included). Declining
+# keeps the infantry in the destination space area. The cargo list is the move's own record
+# (``GameState.last_move``), the only place the engine keeps which infantry the ships carried.
+
+
+def _pax_landing_route(ctx: Mapping[str, Any]) -> list[str]:
+    return [str(position) for position in ctx.get("route") or []]
+
+
+def _pax_landing_planets(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> list[tuple[str, str]]:
+    """``(position, planet)`` of the player's planets in the systems the ships moved through."""
+    return sorted(
+        (position, planet)
+        for position in dict.fromkeys(_pax_landing_route(ctx))
+        if position in state.systems
+        for planet, owner in state.systems[position].planet_owners.items()
+        if owner == player_id
+    )
+
+
+def _pax_landing_infantry(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> int:
+    """How many infantry this move really carried into the destination system.
+
+    The move's cargo list (``last_move``) is the count, and only that move (same player, same
+    route) matches. Infantry that already stood in the destination space area are NOT carried and
+    never count. A reaction may remove some of the carried infantry before the answer; the space
+    area is one pool, so it can only prove they are still there - when it holds fewer than the
+    cargo, nothing lands (the remaining pool is no longer known to be the carried ones).
+    """
+    record = state.last_move
+    if record is None or record.player_id != player_id:
+        return 0
+    position = str(ctx.get("position") or "")
+    if not position or not record.route or record.route[-1] != position:
+        return 0
+    if [str(step) for step in record.route] != _pax_landing_route(ctx):
+        return 0  # a later move already replaced the record
+    carried = sum(entry.count for entry in record.cargo if entry.base_type == _INFANTRY)
+    if carried <= 0:
+        return 0
+    present = unit_ops.count_in_zone(
+        state.systems.get(position), "space", player_id, _INFANTRY
+    )
+    return carried if present >= carried else 0
+
+
+def _pax_landing_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """Only the player's own Move Ships step, with infantry that can land somewhere."""
+    if ctx.get("player") != player_id or ctx.get("kind") != "tactical":
+        return False
+    if ctx.get("mover", player_id) != player_id:
+        return False  # another player's component moved these ships (Benediction)
+    return (
+        bool(_pax_landing_planets(state, player_id, ctx))
+        and _pax_landing_infantry(state, player_id, ctx) > 0
+    )
+
+
+def pax_landing_inputs(
+    state: GameState, registry: Any, player_id: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """One planet pick per transported infantry (the same planet twice = 2 there), on the map."""
+    options = [oi.option(_NONE, "Do not land")] + [
+        oi.option(f"{position}|{planet}", _planet_name(registry, planet),
+                  ref=("planet", planet), meta={"position": position, "planet": planet})
+        for position, planet in _pax_landing_planets(state, player_id, ctx)
+    ]
+    return [
+        oi.choice(f"planet{index + 1}", f"Infantry {index + 1} lands on", options)
+        for index in range(_pax_landing_infantry(state, player_id, ctx))
+    ]
+
+
+@on_event(
+    GameEvent.SHIPS_MOVED, Moment.AFTER, HookSource(SOURCE_LEADER, COMMANDER),
+    optional=True, condition=_pax_landing_ready, inputs=pax_landing_inputs,
+    covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM,
+    label="Claire Gibson: land infantry along the path",
 )
+def claire_gibson_pax_landing(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """PAX Claire Gibson: During the Move Ships step, your ships may transport infantry from
+    systems containing your command tokens, and you can land infantry on your planets along their
+    movement path."""
+    allowed = set(_pax_landing_planets(state, player_id, ctx))
+    available = _pax_landing_infantry(state, player_id, ctx)
+    landings: dict[tuple[str, str], int] = {}
+    for index in range(available):
+        value = str((ctx.get("params") or {}).get(f"planet{index + 1}") or _NONE)
+        if value == _NONE:
+            continue
+        position, _, planet = value.partition("|")
+        if (position, planet) not in allowed:
+            raise ValueError("Land infantry only on your planets along the movement path.")
+        landings[(position, planet)] = landings.get((position, planet), 0) + 1
+    if not landings:
+        return  # declined: the infantry stay in the space area
+    source = state.systems[str(ctx["position"])]
+    for (position, planet), count in sorted(landings.items()):
+        unit_ops.transfer_units(
+            state, source, "space", state.systems[position], planet, player_id, _INFANTRY, count
+        )
+        ability_notes.note(
+            state, player_id, f"leaders:{COMMANDER}",
+            f"landed {count} infantry on {_planet_name(_registry(), planet)}",
+            position=position, planet=planet, units={_INFANTRY: count},
+        )
 
 
 @register(POINT_MOVEMENT_TRANSPORT_OWN_CC, HookSource(SOURCE_LEADER, COMMANDER),

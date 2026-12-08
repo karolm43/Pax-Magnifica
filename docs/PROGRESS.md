@@ -1391,3 +1391,13 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   order never offers a refused line. New response field: restart the server.
 - QA: production/tech tests 83 passed; ruff, mypy, tsc, eslint clean; production vitest 37 passed;
   anti-vacuity recorded.
+## 2026-12-08, morning block 32: Claire Gibson lands infantry along the route (T-0224)
+
+- User decision 2026-12-08: right after a Sol tactical move, the PAX commander Claire Gibson offers to land the
+  infantry carried by the moved ships on the Sol player's own planets in any system of the route (intermediate
+  systems included), picked on the map; declining leaves them in space. Only infantry this move carried counts.
+  The landing clause is no longer partial.
+- Hook coverage report regenerated (`src.audit.hook_coverage --write`).
+- QA: flows, activity, legal windows, guards 261 passed; ruff, mypy clean; offers vitest 80 passed; independent
+  review (no blocker), fixes in one round; anti-vacuity recorded. Follow-up: the bot lands only one infantry of
+  several (one-input variants).

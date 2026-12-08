@@ -188,3 +188,130 @@ def test_pax_claire_gibson_transports_infantry_along_the_route(
     state = flow.state()
     assert state["systems"][target]["space_units"][flow.me]["infantry"] == 1
     assert state["systems"][middle]["planet_units"][planet][flow.me].get("infantry", 0) == 0
+
+
+def _pax_landing_move(
+    flow: Flow, *, middle_owner: str | None = None, target_owner: str | None = None,
+) -> tuple[str, str, str, str]:
+    """Carrier in ``source`` carries 1 infantry through the intermediate ``middle`` to ``target``.
+
+    The infantry starts in the source space area, so the middle system is a pure intermediate
+    system. ``middle_owner`` / ``target_owner`` choose who controls the planet in each system
+    (default Sol). Returns ``(middle, target, middle_planet, target_planet)``.
+    """
+    def unlock(p: Json) -> None:
+        p["leader_states"].update(solcommander="unlocked")
+        p["technologies"].append("gd")
+
+    flow.player(unlock)
+    source, middle = flow.plain_pair()
+    flow.set_tile(middle, "26")  # Lodor
+    middle_planet = flow.planets(middle)[0]
+    state = flow.state()
+    grid = flow.client.app.state.ctx.current_grid  # type: ignore[attr-defined]
+    homes = {str(p["home_position"]) for p in state["players"].values()}
+
+    def plain(pos: str) -> bool:
+        return pos in state["systems"] and pos not in homes and not grid.anomalies_at(pos)
+
+    target = next(
+        pos for pos in sorted(grid.neighbors(middle))
+        if pos not in (source, middle) and plain(pos)
+    )
+    flow.set_tile(target, "27")  # Starpoint/New Albion
+    target_planet = flow.planets(target)[0]
+    flow.space(source, flow.me, {"carrier": 1, "infantry": 1})
+
+    def setup(s: Json) -> None:
+        s["systems"][middle]["planet_owners"][middle_planet] = middle_owner or flow.me
+        s["systems"][target]["planet_owners"][target_planet] = target_owner or flow.me
+
+    flow.edit(setup)
+    flow.activate(target)
+    faction = flow.state()["players"][flow.me]["faction"]
+    flow.post("/tactical/move", {
+        "faction": faction,
+        "fromPosition": source,
+        "ships": [{"baseType": "carrier", "count": 1}],
+        "route": [source, middle, target],
+        "gravityDrive": True,
+        "cargo": [{
+            "baseType": "infantry", "count": 1, "fromZone": "space", "fromPosition": source,
+        }],
+    })
+    return middle, target, middle_planet, target_planet
+
+
+@covers("leaders:solcommander")
+@pax_ruling("C_leaders/claire-gibson/3")
+def test_pax_claire_gibson_lands_on_an_intermediate_system(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Both the intermediate and the destination Sol planet are offered, and landing on the
+    intermediate system works: the clause covers the whole movement path, not only its end."""
+    flow = Flow(pax_registry, "sol", pax=True)
+    middle, target, middle_planet, target_planet = _pax_landing_move(flow)
+    state = flow.state()
+    assert state["systems"][target]["space_units"][flow.me]["infantry"] == 1
+    offer = flow.offer("Claire Gibson")
+    values = {option["value"] for option in offer["inputs"][0]["options"]}
+    assert values == {"none", f"{middle}|{middle_planet}", f"{target}|{target_planet}"}
+    # Each planet is a map target (the UI never lists planets in the window).
+    assert {
+        option["meta"]["ref"]["id"]
+        for option in offer["inputs"][0]["options"]
+        if (option.get("meta") or {}).get("ref")
+    } == {middle_planet, target_planet}
+    flow.accept("Claire Gibson", {"planet1": f"{middle}|{middle_planet}"})
+    state = flow.state()
+    assert state["systems"][middle]["planet_units"][middle_planet][flow.me]["infantry"] == 1
+    assert "infantry" not in state["systems"][target]["space_units"][flow.me]
+    notes = [n for n in state["ability_notes"] if n["component"] == "leaders:solcommander"]
+    landed = [n for n in notes if n.get("units") == {"infantry": 1}]
+    assert landed and landed[-1]["position"] == middle and landed[-1]["planet"] == middle_planet
+
+
+@covers("leaders:solcommander")
+@pax_ruling("C_leaders/claire-gibson/3")
+def test_pax_claire_gibson_skips_a_route_planet_of_another_player(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A planet on the route owned by another player is not a landing target, while the player's
+    own planet in the same systems still is."""
+    flow = Flow(pax_registry, "sol", pax=True)
+    middle, target, middle_planet, target_planet = _pax_landing_move(
+        flow, middle_owner=flow.other,
+    )
+    offer = flow.offer("Claire Gibson")
+    values = {option["value"] for option in offer["inputs"][0]["options"]}
+    assert f"{middle}|{middle_planet}" not in values
+    assert f"{target}|{target_planet}" in values
+
+
+@covers("leaders:solcommander")
+@pax_ruling("C_leaders/claire-gibson/3")
+def test_pax_claire_gibson_no_offer_without_own_planet_on_the_route(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Every planet on the route belongs to another player: there is nothing to decide."""
+    flow = Flow(pax_registry, "sol", pax=True)
+    _, target, _, _ = _pax_landing_move(
+        flow, middle_owner=flow.other, target_owner=flow.other,
+    )
+    assert not flow.has_offer("Claire Gibson")
+    assert flow.state()["systems"][target]["space_units"][flow.me]["infantry"] == 1
+
+
+@covers("leaders:solcommander")
+@pax_ruling("C_leaders/claire-gibson/3")
+def test_pax_claire_gibson_keeps_infantry_in_space_when_declined(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Declining the offer leaves every transported infantry in the destination space area."""
+    flow = Flow(pax_registry, "sol", pax=True)
+    middle, target, middle_planet, _ = _pax_landing_move(flow)
+    assert flow.has_offer("Claire Gibson")
+    flow.decline_all()
+    state = flow.state()
+    assert state["systems"][target]["space_units"][flow.me]["infantry"] == 1
+    assert middle_planet not in state["systems"][middle].get("planet_units", {})
