@@ -10,6 +10,7 @@ import type { Tile } from "@/entities/game/types";
 import { getPlanetsByTileId } from "@/entities/lookup/planets";
 import type { SoundName, SoundOpts } from "@/domains/battle/battleSound";
 import type { CrimsonFx, HeroArea, ObsidianFx, RalNelFx, ReplacedTile, SignatureUnits } from "./keyMoments";
+import { PWS2_SUPERNOVA } from "./signatureFx";
 
 /** Gdzie na planszy dzieje się efekt. */
 export type FxTarget =
@@ -74,6 +75,7 @@ export type FxMark =
   | "orchestra" // Obsidian (The Blade's Orchestra): the home turns to black glass, strings to puppets
   | "eternity" // Obsidian (Sharsiss Hollow): an obsidian shell cracks, the planets burn awake
   | "starforge" // Muaat Star Forge: the war sun's core swells, ships are forged out along ember trails
+  | "warsunnova" // Muaat Prototype War Sun II (PAX): the containment core vents, heat fills the system edge to edge
   | "orbitaldrop" // Sol Orbital Drop: two heavy capsules land in dust, infantry chevrons stand up
   | "assimilate" // L1Z1X Assimilate: red circuits crawl over the planet, glitch bands, scan flip
   | "sleeper" // Titans Awaken: the sleeper rune cracks, an armoured PDS tower rises out of the planet
@@ -1295,6 +1297,12 @@ type HeroFxStore = {
   veiledPlanets: Record<string, true>;
   setVeiledPlanets: (planets: Record<string, true>) => void;
   unveilPlanet: (planet: string) => void;
+  /**
+   * Systems whose Prototype War Sun II supernova signature has not played yet (queued, or kept
+   * until the battle window closes): the map keeps their lasting supernova look back until then.
+   */
+  heldSupernovas: Record<string, true>;
+  setHeldSupernovas: (positions: Record<string, true>) => void;
   /** Kolejka momentów (scena bohatera itd.) niepusta - inne sceny (relikt) czekają na koniec. */
   stageBusy: boolean;
   setStageBusy: (busy: boolean) => void;
@@ -1302,6 +1310,11 @@ type HeroFxStore = {
   stop: () => void;
   setCovers: (covers: Record<string, string>) => void;
   uncover: (position: string) => void;
+};
+
+const sameKeys = (a: Record<string, true>, b: Record<string, true>) => {
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => k in b);
 };
 
 /** Bieżący efekt na planszy (jeden naraz) — uruchamia `KeyMomentStage`, rysuje warstwa mapy. */
@@ -1317,6 +1330,9 @@ export const useHeroFx = create<HeroFxStore>((set) => ({
       delete rest[planet];
       return { veiledPlanets: rest };
     }),
+  heldSupernovas: {},
+  setHeldSupernovas: (heldSupernovas) =>
+    set((s) => (sameKeys(s.heldSupernovas, heldSupernovas) ? s : { heldSupernovas })),
   stageBusy: false,
   setStageBusy: (stageBusy) => set((s) => (s.stageBusy === stageBusy ? s : { stageBusy })),
   play: (run) => set({ run: { ...run, id: Date.now() } }),
@@ -1336,6 +1352,22 @@ export function coversForQueue(queue: { kind: string; replaced?: ReplacedTile[] 
   const covers: Record<string, string> = {};
   for (const m of queue) for (const r of m.replaced ?? []) covers[r.position] ??= r.from;
   return covers;
+}
+
+/**
+ * Systems of the Prototype War Sun II supernova moments that have not played yet: every waiting
+ * one, but not the one on the board now (`playing`), whose glyph settles into the lasting look.
+ */
+export function heldSupernovasFor(
+  waiting: { kind: string; ability?: string; positions?: string[] }[],
+  playing: { kind: string; ability?: string } | null,
+) {
+  const held: Record<string, true> = {};
+  for (const m of waiting) {
+    if (m === playing || m.kind !== "signature" || m.ability !== PWS2_SUPERNOVA) continue;
+    for (const position of m.positions ?? []) held[position] = true;
+  }
+  return held;
 }
 
 /** Planety zniszczone w czekających momentach Stellar Converter (żeton czeka na wybuch). */

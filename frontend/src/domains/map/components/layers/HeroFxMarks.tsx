@@ -17,6 +17,7 @@ import { YIN_COLORS, YIN_CORE, YIN_EGG, YIN_EGG_HALVES } from "@/shared/ui/Signa
 import { POD, podSpots } from "./yinPodSpot";
 import { LEGION_MAX, LEGION_RANKS, SHADOW, legionSpots, type LegionShadow } from "./legionSpots";
 import { glassRim, type RimPiece } from "./saarGlassRim";
+import { WarSunNova } from "./Pws2SupernovaMarks";
 import {
   MAP_GLYPH_SCALE,
   Piece,
@@ -994,6 +995,8 @@ const DRAW: Record<
   relay: Relay,
   psi: Psi,
   awaken: Awaken,
+  // Prototype War Sun II (PAX) supernova, a fact signature (T-0213): an empty mark, the tile draws it.
+  warsunnova: WarSunNova,
 };
 
 /** Znacznik bohatera w jednym systemie: poświata heksu + rysunek frakcji. */
@@ -1053,7 +1056,8 @@ export function Mark({
       // Kolejne systemy odpalają z lekkim przesunięciem — fala zamiast jednego błysku.
       style={vars({ "--d": `${Math.min(index, 12) * 90}ms` })}
     >
-      {outline && (
+      {/* The war sun supernova is drawn by the tile under its units (T-0213): no outline here. */}
+      {outline && mark !== "warsunnova" && (
         <path
           className={base.hexRim}
           // The Yin hero is as quiet as a signature: the thin line.

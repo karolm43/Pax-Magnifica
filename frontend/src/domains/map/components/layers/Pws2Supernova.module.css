@@ -1,0 +1,132 @@
+/*
+ * Prototype War Sun II supernova (T-0213), drawn inside the tile under its planet circles and units.
+ * Tone: --tone (rgb, Muaat ember); clock: --fx-ms of the run (2.8 s, 1.2 s in "Short").
+ * Heavy and slow (docs/ANIMATIONS.md tone rule): ease-in-out only, no overshoot, no flash, one
+ * tone. The lasting look is static. Shapes inside the centred group sit round (0, 0), so CSS
+ * scale/translate work round the core.
+ */
+
+/* --- The two layers in the tile ----------------------------------------------------------- */
+/* Sized by their own width/height (the tile container has no size of its own). Same level as the
+   anomaly overlay: above the tile art, under the planet circles and the unit stacks. */
+.overlay,
+.overlayLight {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: var(--z-anomaly-overlay);
+  --clock: var(--fx-ms, 2800ms);
+}
+
+/* Light ADDED to the tile art: planets and space keep their own colours under the broad glow. The
+   small light sources (core, arcs, plumes) sit in `.overlay` in their true colours: screened onto
+   the blue art, orange turns pink. */
+.overlayLight {
+  mix-blend-mode: screen;
+}
+
+/* A faint warm glow along the inner hex edge (blurred, never a hard frame line). */
+.innerRim {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.5);
+  stroke-width: 7;
+  stroke-linejoin: round;
+}
+
+/* The banked core the system keeps while it burns. */
+.coreLasting {
+  opacity: 0.7;
+  scale: 0.72;
+}
+
+/* --- The ignition ------------------------------------------------------------------------- */
+/* The glow, the darkening and the rim rise out of the plumes into the lasting look. */
+.heatIgnite {
+  opacity: 0;
+  animation: heatRise var(--clock) cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+
+/* The white-hot core flares, then banks down to the lasting core. */
+.coreIgnite {
+  opacity: 0;
+  animation: coreBurn var(--clock) ease-in-out both;
+}
+
+/* The containment ring: four arcs that hold, then separate slowly and fade. */
+.ringArc {
+  fill: none;
+  /* Saturated ember: a pale stroke screened onto blue space turns lavender. */
+  stroke: rgb(255 150 50);
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: 0;
+  animation: ringBreak var(--clock) cubic-bezier(0.4, 0, 0.3, 1) both;
+}
+
+/* Two short plumes out of the breaks: dense at the core, thinning out. */
+.plume {
+  opacity: 0;
+  scale: 0 1;
+  animation: plumeVent var(--clock) cubic-bezier(0.45, 0, 0.3, 1) both;
+}
+
+/* Ash lit from below, rolling out along the plumes; gone by the end (the lasting look has none). */
+.ashBank {
+  fill: rgb(122 92 74 / 0.55);
+}
+
+.ash {
+  opacity: 0;
+  animation: ashDrift var(--clock) cubic-bezier(0.3, 0, 0.4, 1) calc(var(--clock) * var(--lag, 0)) both;
+}
+
+@keyframes heatRise {
+  0%,
+  38% { opacity: 0; }
+  58% { opacity: 0.6; }
+  78%,
+  100% { opacity: 1; }
+}
+
+@keyframes coreBurn {
+  0% { opacity: 0; scale: 0.5; }
+  12% { opacity: 0.85; scale: 0.85; }
+  30% { opacity: 1; scale: 1.15; }
+  50% { opacity: 1; scale: 1; }
+  100% { opacity: 0.7; scale: 0.72; }
+}
+
+@keyframes ringBreak {
+  0% { opacity: 0; translate: 0 0; }
+  10%,
+  32% { opacity: 0.85; translate: 0 0; }
+  66% { opacity: 0.3; translate: var(--dx) var(--dy); }
+  84%,
+  100% { opacity: 0; translate: calc(var(--dx) * 1.3) calc(var(--dy) * 1.3); }
+}
+
+@keyframes plumeVent {
+  0%,
+  32% { opacity: 0; scale: 0 1; }
+  46% { opacity: 0.95; scale: 0.75 1; }
+  64% { opacity: 0.75; scale: 1 1.1; }
+  88%,
+  100% { opacity: 0; scale: 1 1.2; }
+}
+
+@keyframes ashDrift {
+  0%,
+  36% { opacity: 0; translate: 10px 0; scale: 0.5; }
+  60% { opacity: 0.7; }
+  100% { opacity: 0; translate: var(--dist) 0; scale: 1.3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay *,
+  .overlayLight * {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+  }
+}

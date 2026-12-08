@@ -43,6 +43,11 @@ export type SignatureFx = {
    * played in a combat): the stage uses this recipe then, and `recipe` on the map otherwise.
    */
   battle?: BattleFxRecipe;
+  /**
+   * A map signature that fires while the battle window covers the map (a hit assigned in a space
+   * combat): the stage keeps it aside and plays it once the window has closed, so it is seen.
+   */
+  afterBattle?: boolean;
 };
 
 /** True for a recipe that belongs inside the battle window (KeyMomentStage routes it there). */
@@ -589,7 +594,53 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
   },
 };
 
+/**
+ * Prototype War Sun II (PAX, `units/black_spectrum.json:193`): the active effect that treats a
+ * flagship system as a supernova for the rest of the action (`map_anomalies.SUPERNOVA_EFFECT`).
+ * The engine writes no `ability_used` note for it; the public Activity fact `supernova` (player,
+ * position) starts the moment instead (`keyMoments.ts` supernovaMoments, T-0213).
+ */
+export const PWS2_SUPERNOVA = "units:muaat_warsun2:supernova";
+
+/**
+ * Signatures started by a dedicated public fact instead of an `ability_used` note. Kept apart
+ * from `SIGNATURE_FX`, whose keys mirror the component table of RULES.md 64.5.
+ */
+export const FACT_SIGNATURE_FX: Record<string, SignatureFx> = {
+  // Muaat - Prototype War Sun II: "assign a hit to this unit to treat 1 system ... that contains your
+  // flagship as if it were a supernova for the duration of that action" (card text above). Source of
+  // the motif: `cardLore.ts` pws2 "its containment core burning brighter and faster". The war sun's
+  // white-hot core flares, its containment ring breaks into four arcs that drift apart, two short
+  // plumes vent with ash, and the flagship's system settles into a dim ember glow like a small star -
+  // the look it keeps for the rest of the action. Drawn by the tile itself under its units
+  // (`Pws2SupernovaOverlay`); the `warsunnova` mark of the FX layer is empty. No implosion, no flash,
+  // no shell and no ejecta: that is the hero's Nova Seed, which destroys the system for good. Tier A
+  // (rare, once per hit); it waits for the battle window to close (`afterBattle`).
+  // Sound: the hit on the hull, the core venting, a low ignition and its rumble.
+  [PWS2_SUPERNOVA]: {
+    tier: "A",
+    afterBattle: true,
+    recipe: {
+      // Lighter than the usual 0.22: the dim lies over the whole board, units included, and would
+      // damp the light the tile adds; the tile darkens its own art around the core instead.
+      dim: 0.12,
+      target: "token",
+      mark: "warsunnova",
+      tone: "255 150 60",
+      ms: 2800,
+      quake: [{ at: 1250, px: 2, ms: 520 }],
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "armorHit", gain: 0.35, rate: 0.55 },
+        { at: 420, name: "mechPowerDown", gain: 0.3, rate: 0.5, reverse: true },
+        { at: 1150, name: "sunfire", gain: 0.4, rate: 0.6 },
+        { at: 1250, name: "explosionHeavy", gain: 0.35, rate: 0.45 },
+      ],
+    },
+  },
+};
+
 /** The recipe for a component id, or `undefined` when that component has no animation. */
 export function signatureRecipe(component: string): SignatureFx | undefined {
-  return SIGNATURE_FX[component];
+  return SIGNATURE_FX[component] ?? FACT_SIGNATURE_FX[component];
 }

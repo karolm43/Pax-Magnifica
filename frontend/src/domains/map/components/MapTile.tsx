@@ -12,6 +12,8 @@ import { CommandCounterLayer } from "./layers/CommandCounterLayer";
 import { PdsOverlayLayer } from "./layers/PdsOverlayLayer";
 import { PlanetaryShieldOverlayLayer } from "./layers/PlanetaryShieldOverlayLayer";
 import { AnomalyOverlay } from "./layers/AnomalyOverlay";
+import { Pws2SupernovaOverlay } from "./layers/Pws2SupernovaMarks";
+import { useSupernovaIgnition, useTemporarySupernova } from "../useTemporarySupernovas";
 import { BorderAnomalyLayer } from "./layers/BorderAnomalyLayer";
 import {
   TILE_HEIGHT,
@@ -92,6 +94,8 @@ export const MapTile = React.memo<Props>(
     const systemId = mapTile.systemId;
     // Nova Seed: stary kafel na mapie, dopóki efekt bohatera nie odsłoni nowego (`heroBoardFx`).
     const coverSystemId = useHeroFx((s) => s.covers[ringPosition]);
+    const temporarySupernova = useTemporarySupernova(ringPosition);
+    const supernovaIgnition = useSupernovaIgnition(ringPosition);
     /* Obrys widocznego kafla: heks albo kształt nieregularnej grafiki (Creuss, Mallice…) —
        wszystkie podświetlenia kafla rysujemy po nim, nie po stałym heksie. */
     const outline = tileOutline(coverSystemId ?? systemId);
@@ -339,6 +343,13 @@ export const MapTile = React.memo<Props>(
             show={mapTile.hasAnomaly}
             width={TILE_WIDTH}
             height={TILE_HEIGHT}
+          />
+          {/* Prototype War Sun II (PAX): a system treated as a supernova for this action burns like
+              a star (T-0213) - its signature and its lasting look, under the planets and units. The
+              anomaly corner marks above stay: the system is an anomaly for the action. */}
+          <Pws2SupernovaOverlay
+            show={temporarySupernova || supernovaIgnition !== null}
+            ignition={supernovaIgnition}
           />
           <BorderAnomalyLayer
             mapTile={mapTile}

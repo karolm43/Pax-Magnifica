@@ -5,7 +5,7 @@
  */
 import type { ActivityEntry } from "@/api/useBoardEditor";
 import { isCreussWormholeToken } from "@/entities/lookup/wormholeTokens";
-import { signatureRecipe } from "./signatureFx";
+import { PWS2_SUPERNOVA, signatureRecipe } from "./signatureFx";
 
 /**
  * The units one signature note says were placed (RULES.md 64.5): base types with counts. `planet`
@@ -280,6 +280,7 @@ const MOMENT_HANDLERS: MomentHandler[] = [
   ralnelMoments,
   obsidianMoments,
   signatureMoments,
+  supernovaMoments,
 ];
 
 /** God-Mode: tylko wejście Fracture jest pokazywane (reszta to edycja stanu, RULES.md 64.2). */
@@ -584,6 +585,31 @@ function signatureMoments(
     victim: slot.victim,
     lost: slot.lost,
   }));
+}
+
+/**
+ * Prototype War Sun II (PAX) made a flagship system a supernova for this action: the public fact
+ * `supernova` (`src/core/activity.py` _supernova_facts: owner + system) starts its signature on
+ * that system. One moment per entry, with every system the entry names.
+ */
+function supernovaMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
+  const facts = a.facts.filter((f) => f.type === "supernova" && f.position);
+  const player = facts[0]?.player_id ?? a.actor_id;
+  if (facts.length === 0 || !player) return [];
+  const positions = [...new Set(facts.map((f) => f.position as string))];
+  return [
+    {
+      kind: "signature",
+      seq,
+      player,
+      ability: PWS2_SUPERNOVA,
+      positions,
+      planets: [],
+      units: [],
+      victim: null,
+      lost: null,
+    },
+  ];
 }
 
 /**

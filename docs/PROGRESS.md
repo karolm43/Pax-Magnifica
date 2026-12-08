@@ -1180,3 +1180,13 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   note form (planet picked on the map). The Hyperlane consent prompt moves to a follow-up ticket (it needs the
   offer to carry its source and systems).
 - QA: tsc, eslint clean; vitest strategy + offers 79 passed; anti-vacuity recorded.
+
+## 2026-12-08, night block 10: Prototype War Sun II supernova on the map (T-0213)
+
+- When a PAX Prototype War Sun II turns a flagship system into a supernova, the system plays a 2.8 s signature: a
+  small white-hot core, its containment ring breaking into four drifting arcs, two tapered heat plumes and ash, all
+  under the units. Then the tile keeps a static ember glow with darkened edges until the action ends; the anomaly
+  corner brackets stay. Triggered by the public supernova feed fact; waits for the battle window to close.
+  Clearly different from the Muaat hero Nova Seed.
+- QA: vitest map + KeyMoments 452 passed (pws2Supernova 14 cases); eslint clean; tsc clean; stills in
+  rontend/test-results/T-0213/ for the user's morning review.

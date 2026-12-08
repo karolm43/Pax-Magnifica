@@ -43,6 +43,7 @@ import {
   TIDE_BOARD_FX,
   TOKEN_BOARD_FX,
   coversForQueue,
+  heldSupernovasFor,
   useHeroFx,
   veiledPlanetsForQueue,
 } from "./heroBoardFx";
@@ -125,6 +126,10 @@ function microRecipe<T extends HeroFxRecipe | BattleFxRecipe>(recipe: T): T {
 }
 
 const isHero = (id: string) => getLeaderById(id)?.type === "hero";
+
+/** A signature whose recipe waits for the battle window to close (`SignatureFx.afterBattle`). */
+const playsAfterBattle = (m: KeyMoment) =>
+  m.kind === "signature" && signatureRecipe(m.ability)?.afterBattle === true;
 
 /** Everything every note of one signature says was placed, summed by base type (a battle mark
  *  shows one unit; Indoctrination's note carries one). */
@@ -734,6 +739,8 @@ export function KeyMomentStage() {
   const { reduced, fast: adminFastMode, factionFx } = useMotionPolicy();
   const seen = useRef<number | null>(null);
   const [queue, setQueue] = useState<KeyMoment[]>([]);
+  /** Map signatures kept until the battle window closes (`SignatureFx.afterBattle`). */
+  const [parked, setParked] = useState<KeyMoment[]>([]);
   // wait -> on (scena) -> leaving (wygaszanie) -> [board: efekt bohatera na mapie] -> następny.
   const [shown, setShown] = useState<"wait" | "on" | "leaving" | "board">("wait");
   const playFx = useHeroFx((s) => s.play);
@@ -764,7 +771,12 @@ export function KeyMomentStage() {
       .filter((e) => e.seq > since && (feed.current_seq === null || e.seq <= feed.current_seq))
       .flatMap((e) => momentsForEntry(e, isHero))
       .filter((m) => m.kind !== "signature" || factionFx !== "off");
-    if (fresh.length > 0) setQueue((cur) => [...cur, ...fresh]);
+    // A map signature that waits for the battle window (`afterBattle`) goes aside first; the
+    // effect below hands it to the queue as soon as the map is visible.
+    const later = fresh.filter(playsAfterBattle);
+    const now = fresh.filter((m) => !playsAfterBattle(m));
+    if (later.length > 0) setParked((cur) => [...cur, ...later]);
+    if (now.length > 0) setQueue((cur) => [...cur, ...now]);
   }, [feed, me, adminFastMode, factionFx]);
 
   const current = queue[0];
@@ -847,6 +859,20 @@ export function KeyMomentStage() {
   // A signature that can also resolve in a battle (T-0064, Watcher) draws inside the battle
   // window while it is open and on the map otherwise.
   const battleOpen = gameState?.activeCombat != null || gameState?.activeInvasion != null;
+  // The battle window has closed (or was never open): the parked map signatures join the queue.
+  useEffect(() => {
+    if (battleOpen || parked.length === 0) return;
+    setQueue((cur) => [...cur, ...parked]);
+    setParked([]);
+  }, [battleOpen, parked]);
+  // A Prototype War Sun II supernova keeps its lasting map look back until its signature plays.
+  const setHeldSupernovas = useHeroFx((s) => s.setHeldSupernovas);
+  useEffect(() => {
+    setHeldSupernovas(
+      heldSupernovasFor([...queue, ...parked], shown === "board" ? (current ?? null) : null),
+    );
+  }, [queue, parked, current, shown, setHeldSupernovas]);
+  useEffect(() => () => setHeldSupernovas({}), [setHeldSupernovas]);
   // Przepis efektu na planszy (bohaterowie z wpisem w HERO_BOARD_FX, relikty z RELIC_BOARD_FX).
   // A hero that resolves inside a combat (Lyra Keen, Ipswitch - T-0162) draws over the battle
   // field while the window is open, on the map otherwise. A `battleOnly` hero moment (Sleeper
