@@ -7,7 +7,7 @@ import { explorations } from "@/entities/data/explorations";
 import { promissoryNotes } from "@/entities/data/promissoryNotes";
 import { isInGameDeck, isOfficialSource } from "@/entities/data/officialSources";
 import { lookupCardLore, lookupLoreOr } from "@/entities/lore/lookupLore";
-import { variantDeck, withVariantList, type VariantCategory } from "@/entities/lookup/variantData";
+import { variantData, variantDeck, withVariantList, type VariantCategory } from "@/entities/lookup/variantData";
 
 /** Jedna pozycja listy w przeglądarce puli kart. */
 export type PoolEntry = {
@@ -181,16 +181,23 @@ export function secretObjectivePool(): PoolGroup[] {
 }
 
 /**
- * Pełna pula relikwii z aktywnych źródeł (jedna grupa, po nazwie).
- * Źródło: `entities/data/relics`.
+ * Pełna pula relikwii z aktywnych źródeł (jedna grupa, po nazwie). Talia modułu gry może
+ * trzymać kilka slotów tej samej relikwii (PAX: trzy Shard of the Throne), więc — jak karty
+ * akcji — liczymy kopie ze składu talii z backendu i pokazujemy je jako `xN`.
+ * Źródło: `entities/data/relics`; liczba kopii: `variant-data.decks.relic`.
  */
 export function relicPool(): PoolGroup[] {
+  const copies = new Map<string, number>();
+  for (const id of variantData().decks.relic ?? []) {
+    copies.set(id, (copies.get(id) ?? 0) + 1);
+  }
   const entries: PoolEntry[] = withVariantList("relics", relics, (r) => r.alias)
     .filter((r) => isInGameDeck("relic", r.alias, r.source))
     .map((r) => ({
       alias: r.alias,
       name: r.name,
       text: r.text,
+      copies: copies.get(r.alias) ?? 1,
       flavor: lookupLoreOr("relic", r.alias, r.flavourText),
       source: r.source,
       paxCategory: "relics" as const,

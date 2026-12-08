@@ -1,7 +1,7 @@
 ---
 id: T-0208
 title: Components library shows the three Shard of the Throne copies of the PAX relic deck
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-07
@@ -45,3 +45,51 @@ npx vitest --run src/domains/cards
 ## Out of scope
 
 - Game deck composition (already correct).
+
+## Result
+
+Changed files:
+
+- `src/core/variants.py` — `ui_payload` builds each variant deck with `game_deck_ids`, so the
+  payload keeps deck slots (PAX relic: 27 distinct + 2 repeat Shard = 29) instead of collapsing
+  ids with `set`. Official registry still advertises `decks == {}`; game deck building untouched.
+- `frontend/src/domains/cards/model/cardPoolBrowser.ts` — `relicPool` counts copies from
+  `variant-data.decks.relic` (same `xN` path as action cards) and sets `copies` on each entry.
+- `tests/test_variants.py` — new UI-payload tests (PAX slots, official empty).
+- `frontend/src/domains/cards/model/cardPoolBrowser.test.ts` (new) — copy counting, group total,
+  official unchanged.
+
+QA (all run in this session, all green):
+
+- `uv run pytest -q tests/test_variants.py tests/test_tickets.py` → 26 passed.
+- `uv run pytest -q tests/test_variants.py tests/test_tickets.py tests/test_pax_content_set.py`
+  → 45 passed (neighbour check for the payload shape).
+- `uv run ruff check src/core/variants.py tests/test_variants.py` → no issues.
+- `uv run mypy src/core/variants.py tests/test_variants.py` → no issues.
+- `npx tsc --noEmit -p tsconfig.app.json` → no errors.
+- `npx eslint src/domains/cards/model/cardPoolBrowser.ts src/domains/cards/model/cardPoolBrowser.test.ts`
+  → no issues.
+- `npx vitest --run src/domains/cards` → 6 passed (2 files).
+
+Skipped: full backend suite and `tests/engine/` (not needed for this scope; other lanes hold
+uncommitted work in unrelated files). No commit made.
+
+### Anti-vacuity
+
+- Backend, `test_ui_payload_keeps_the_relic_deck_slots`: temporarily restored the collapsed
+  payload (`sorted(set(game_deck_ids(...)))`); the test failed at
+  `assert len(relic) == 29` → `AssertionError: assert 27 == 29`. Restored the change; test green
+  in the 45-passed run above.
+- Frontend, `relicPool ... PAX: trzy kopie Shard of the Throne liczone ze slotów talii`:
+  temporarily fixed `copies: 1`; vitest failed at
+  `expect(shard?.copies).toBe(3)` → `AssertionError: expected 1 to be 3`. Restored
+  `copies.get(r.alias) ?? 1`; test green in the 6-passed run above.
+
+Open questions:
+
+- The PAX errata overlay renames the official `shard` to "Shard of the Throne (1)", so the
+  library now renders "Shard of the Throne (1) ×3". The ticket's "Shard of the Throne x3" is
+  read as the count; renaming the card is a separate data decision (out of scope here).
+- The payload uses the manifest default `shard_copies` (3). A game created with
+  `pax_shard_copies` 1 or 2 would still show ×3 in the static Components library; the
+  game-scoped route currently takes no game state. Out of scope for this ticket.

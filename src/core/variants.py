@@ -871,15 +871,18 @@ def ui_payload(registry: StaticDataRegistry) -> dict[str, object]:
     """Dane dla UI gry z zestawem treści: plakietki, wpisy zmienione/dodane i talie PAX.
 
     ``entries``: {kategoria: {id: surowy wpis}}; ``decks``: {klucz talii frontu: [id kart]}.
+    Talia zachowuje powtórzone sloty (np. trzy egzemplarze Shard of the Throne w PAX), więc
+    biblioteka komponentów liczy kopie; składy talii w grze buduje ``game_deck_ids``.
     """
     entries: dict[str, dict[str, Mapping[str, object]]] = {}
     for key, entry in sorted(registry.variant_entries.items()):
         category, _, component_id = key.partition(":")
         entries.setdefault(category, {})[component_id] = entry
     decks: dict[str, list[str]] = {}
-    for deck_type, ids in registry.variant_plan.deck_cards.items():
-        if deck_type in UI_DECK_KEYS:
-            decks[UI_DECK_KEYS[deck_type]] = sorted(set(ids))
+    for deck_type in registry.variant_plan.deck_cards:
+        deck_key = UI_DECK_KEYS.get(deck_type)
+        if deck_key is not None:
+            decks[deck_key] = sorted(game_deck_ids(registry, deck_type))
     return {
         "variants": [registry.content_set] if registry.content_set != OFFICIAL else [],
         "badges": source_badges(registry),

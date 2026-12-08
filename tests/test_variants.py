@@ -8,6 +8,7 @@ filter. The official set must stay byte-for-byte the plain catalog.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import cast
 
 import pytest
 
@@ -213,6 +214,27 @@ def test_pax_registry_overlays_the_card_list(pax: StaticDataRegistry) -> None:
     state = GameState()
     assert len(variants.game_deck_ids(pax, "agenda")) == 60
     assert len(variants.game_deck_ids(pax, "relic", state.decks.pax_shard_copies)) == 29
+
+
+# --- UI payload ---------------------------------------------------------------------------------
+
+
+def test_ui_payload_keeps_the_relic_deck_slots(pax: StaticDataRegistry) -> None:
+    """T-0208: the Components library counts the Shard copies from the deck slots.
+
+    The PAX relic deck holds ONE explicit Shard plus ``repeat_relic`` copies; the payload
+    must carry every slot (the frontend shows "xN"), while the game deck stays 29 cards.
+    """
+    decks = cast(dict[str, list[str]], variants.ui_payload(pax)["decks"])
+    relic = decks["relic"]
+    assert len(relic) == 29
+    assert relic.count("shard") == 3
+    assert len(set(relic)) == 27  # every slot is a real card, repeats only Shard
+
+
+def test_ui_payload_official_has_no_variant_decks(registry: StaticDataRegistry) -> None:
+    """An official game advertises no variant deck, so the library is unchanged."""
+    assert variants.ui_payload(registry)["decks"] == {}
 
 
 # --- Rule parameters (setup Fracture) ---------------------------------------------------------

@@ -1190,3 +1190,10 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   Clearly different from the Muaat hero Nova Seed.
 - QA: vitest map + KeyMoments 452 passed (pws2Supernova 14 cases); eslint clean; tsc clean; stills in
   rontend/test-results/T-0213/ for the user's morning review.
+
+## 2026-12-08, night block 11: Shard of the Throne copies in the Components library (T-0208)
+
+- The PAX variant payload keeps repeated deck slots, so the Components library shows the three Shard of the Throne
+  copies as x3 (same path as action-card copies). The decks built for a game are unchanged; official games send
+  no decks.
+- QA: variants + content set + web-data green; vitest cards/entities green; anti-vacuity recorded.
