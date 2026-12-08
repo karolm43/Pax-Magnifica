@@ -1,7 +1,7 @@
 ---
 id: T-0230
 title: The Crown of Thalnos roll gets its relic look in the battle window
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-08
@@ -48,3 +48,27 @@ npx vitest --run src/domains/battle
 ## Out of scope
 
 - `src/**`, other relics, new animations, `frontend/src/domains/battle` logic beyond the look.
+
+## Progress
+
+- Done: seal + gold dice on relic roll lines in `BattleCenter.tsx` `DiceGroup`; CSS; vitest; stills. Next: none.
+
+## Result
+
+- `frontend/src/domains/battle/BattleCenter.tsx` — `RELIC_ROLLS` (`crownDice`, the engine's non-unit entry
+  from T-0229); its roll line gets `data-relic-roll` and the gold `PaxSeal` (aria "Relic roll") before the name.
+  Shared by the roll halves and the "Last volley" table. No logic touched.
+- `frontend/src/domains/battle/BattleOverlay.module.css` — `.diceLine[data-relic-roll]`: name in
+  `--ds-sig-relic` gold (the T-0193 aura colour), 18 px seal, gold-rimmed dice with a soft gold glow; a hit keeps
+  its red fill under the gold rim. Still, no animation.
+- `frontend/src/domains/battle/crownOfThalnos.test.tsx` — new test: one seal, only on the crown line, with its
+  two dice; the cruiser lines are unmarked.
+- Stills: `frontend/test-results/T-0230/crown-roll.png`, `frontend/test-results/T-0230/plain-roll.png`. Made
+  with a temporary Vite harness on :5291 (since removed, server stopped) rendering `BattleCenter` with mock data.
+- QA: `tsc --noEmit -p tsconfig.app.json` clean; `eslint src/domains/battle` clean;
+  `vitest --run src/domains/battle` 43 files / 417 tests passed.
+- Skipped: `npm run build` (no import/asset/Vite change); no live-game still (no backend run).
+- Orchestrator to decide: the 3D d10s on the stage are not tinted. A tint would need a per-die colour in
+  `dicePainter`, which is the dice look and so out of scope. The signature is on the roll table only.
+  The seal is the PAX gold seal; `absol.json` is the Crown's source, so if Absol relics should not wear the
+  PAX mark, swap it for a plain relic glyph.

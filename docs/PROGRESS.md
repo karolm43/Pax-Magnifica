@@ -1356,3 +1356,20 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   roll table but plans no bolt, so no ship of that side fires for the relic. Generic rule in the battle planner,
   bombardment exempt. The relic's own look follows in T-0230 (designer).
 - QA: battle vitest 416 passed; tsc, eslint clean; anti-vacuity recorded.
+## 2026-12-08, morning block 28: frontend follow-ups of the PAX night (T-0228)
+
+- PAX map: Wormhole Reconstruction no longer draws the "Enforced Travel Ban lifted" half marker (the ban stays in
+  PAX, user decision 2026-12-08); the official game keeps it.
+- Production window: Integrated Economy offers no more adjacent lines once the allowance is used in the window.
+  Open: a second produce call in the same use restarts the window's count (the view has no placed count; the
+  engine refuses with 422) - follow-up.
+- Activity feed: Confusing Legal Text reads "treated as the player who cast the most votes for <outcome>".
+- Leader data: `abilityWindow` may be `null` (three PAX commanders); a still map outline (Hyperlane consent)
+  is no pick target for the keyboard layer or "Focus map targets".
+- QA: tsc clean; eslint clean; vitest on the touched domains 967 passed; anti-vacuity recorded.
+
+## 2026-12-08, morning block 29: the Crown of Thalnos roll looks like a relic (T-0230)
+
+- The relic's roll line in the battle window carries the gold seal and gold dice rims (relic colour of T-0193);
+  no new animation, the 3D dice stay untinted. Stills in `frontend/test-results/T-0230/`.
+- QA: battle vitest 417 passed; tsc, eslint clean.

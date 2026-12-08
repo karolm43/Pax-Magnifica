@@ -30,17 +30,33 @@ import type { BattleStatus } from "./battleStatus";
 import { RetreatCard, type RetreatCargoPick } from "./RetreatCard";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { buttonClass } from "@/ds";
+import { PaxSeal } from "@/shared/ui/PaxCardMark";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { useBattleDecisionSlot } from "./battleDecisionSlot";
 import styles from "./BattleOverlay.module.css";
+
+/**
+ * Roll entries a relic adds to a side's dice, not a ship (T-0230). The engine names them by a
+ * `baseType` no unit has (`src/core/battle.py` `_CROWN_ENTRY = "crownDice"`, T-0229). Their line
+ * wears the still relic signature: the gold PAX seal by the name and gold-rimmed dice in the
+ * relic voice (`--ds-sig-relic`, the T-0193 aura colour). No animation (user decision 2026-12-07).
+ */
+const RELIC_ROLLS: ReadonlySet<string> = new Set(["crownDice"]);
+
+const isRelicRoll = (roll: Pick<BattleRoll, "baseType">) => RELIC_ROLLS.has(roll.baseType);
 
 function DiceGroup({ rolls }: { rolls: BattleRoll[] }) {
   if (rolls.length === 0) return <span className={styles.noDice}>No dice</span>;
   return (
     <div className={styles.diceGroup}>
       {rolls.map((roll, ri) => (
-        <div key={`${roll.baseType}-${ri}`} className={styles.diceLine}>
+        <div
+          key={`${roll.baseType}-${ri}`}
+          className={styles.diceLine}
+          data-relic-roll={isRelicRoll(roll) || undefined}
+        >
           <span className={styles.diceUnit}>
+            {isRelicRoll(roll) && <PaxSeal label="Relic roll" className={styles.relicRollSeal} />}
             {roll.name}{" "}
             <small>
               {roll.hitsOn}+{roll.modifier > 0 ? ` (+${roll.modifier})` : ""}

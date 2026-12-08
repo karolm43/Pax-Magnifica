@@ -1,4 +1,4 @@
-import { render, renderHook, screen } from "@testing-library/react";
+import { render, renderHook, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -125,8 +125,30 @@ describe("the Crown of Thalnos roll has no ship source", () => {
   });
 
   it("names the relic roll in the battle window's roll table", () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    renderCenter();
+    // The last volley table (ASSIGN step) lists every roll entry by its engine name.
+    expect(screen.getByLabelText("Last volley").textContent).toContain(CROWN);
+  });
+
+  it("marks only the relic's roll entry with the still relic seal and gold dice (T-0230)", () => {
+    renderCenter();
+    const table = screen.getByLabelText("Last volley");
+    const seals = within(table).getAllByRole("img", { name: "Relic roll" });
+    expect(seals).toHaveLength(1);
+    const line = seals[0].closest("[data-relic-roll]")!;
+    expect(line.textContent).toContain(CROWN);
+    // Its own two dice carry the signature; the cruiser lines do not.
+    expect(line.querySelectorAll('[title="Hit"], [title="Miss"]')).toHaveLength(2);
+    expect(table.querySelectorAll("[data-relic-roll]")).toHaveLength(1);
+    for (const cruiser of within(table).getAllByText(/Cruiser/)) {
+      expect(cruiser.closest("[data-relic-roll]")).toBeNull();
+    }
+  });
+});
+
+function renderCenter() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
       <QueryClientProvider client={client}>
         <BattleCenter
           view={battleView([ENTRY])}
@@ -150,10 +172,7 @@ describe("the Crown of Thalnos roll has no ship source", () => {
         />
       </QueryClientProvider>,
     );
-    // The last volley table (ASSIGN step) lists every roll entry by its engine name.
-    expect(screen.getByLabelText("Last volley").textContent).toContain(CROWN);
-  });
-});
+}
 
 /* --- Helpers ---------------------------------------------------------------------------------- */
 

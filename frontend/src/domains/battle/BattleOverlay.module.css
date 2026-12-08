@@ -2018,6 +2018,29 @@
   background: rgba(153, 27, 27, 0.7);
 }
 
+/* T-0230: a relic's roll entry (The Crown of Thalnos) - the still relic signature: gold seal by
+   the name, gold name, gold-rimmed dice; a hit keeps the red fill under the gold rim. */
+.diceLine[data-relic-roll] .diceUnit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: rgb(var(--ds-sig-relic));
+}
+
+.diceUnit .relicRollSeal {
+  --pax-mark-size: 18px;
+  margin: 0;
+}
+
+.diceLine[data-relic-roll] .die {
+  border-color: rgb(var(--ds-sig-relic) / 0.7);
+  box-shadow: 0 0 5px rgb(var(--ds-sig-relic) / 0.3);
+}
+
+.diceLine[data-relic-roll] .die[data-hit] {
+  border-color: rgb(var(--ds-sig-relic));
+}
+
 .noDice {
   font-size: 11px;
   color: var(--ds-ink-lo);
