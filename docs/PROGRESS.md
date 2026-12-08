@@ -1235,3 +1235,11 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   window that opens the usual note form. Plain UI; the look comes later. Follow-up ticket T-0216 (Hyperlane consent
   context) written.
 - QA: tsc clean; vitest production 30 passed; anti-vacuity recorded.
+
+## 2026-12-08, night block 15: production window look for Integrated Economy and Trade Convoys (T-0218)
+
+- Integrated Economy section with the PAX seal and an "N of M, K left" allowance; each unit sent out is a row with
+  its chip, count, destination ("System - space" or the planet) and -/+/x; a unit waiting for a map click says so and
+  can be cancelled. Trade Convoys row matches the Military Support row. A marked row settles in once (0.45 s,
+  reduced motion off); nothing pulses.
+- QA: tsc, eslint clean; vitest production 34 passed; stills in rontend/test-results/T-0218/.

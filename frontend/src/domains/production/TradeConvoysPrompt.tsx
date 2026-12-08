@@ -5,6 +5,8 @@ import { usePromissoryPlayability } from "@/api/useFactionComponents";
 import { ActionCardPlayModal } from "@/domains/game-shell/components/TurnControls/ActionCardPlayModal";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { useFactionColors } from "@/hooks/useFactionColors";
+import { PlayerTag } from "@/shared/ui/PlayerTag";
+import { PromissoryNote } from "@/domains/player/components/PromissoryNote";
 import styles from "./ProductionOverlay.module.css";
 
 /*
@@ -39,17 +41,25 @@ export function TradeConvoysPrompt({
     (note) => note.template === TRADE_CONVOYS && note.playable,
   );
   if (!row) return null;
-  const name = getPromissoryNoteData(row.note_id, colors)?.displayName ?? row.note_id;
+  const noteData = getPromissoryNoteData(row.note_id, colors);
+  const name = noteData?.displayName ?? row.note_id;
+  // T-0218: the Military Support row look (T-0217) - player tag, the note's own ticket chip and
+  // the words on one line, the timing underneath, the footer-sized action on the right.
   return (
     <div className={styles.noteRow} role="group" aria-label={`${name} can be played`}>
       <span className={styles.noteLabel}>
-        <IconCards size={14} aria-hidden="true" /> You can play <b>{name}</b> before the first unit
-        of this production.
+        <span className={styles.noteLine}>
+          <PlayerTag playerId={playerId} size={14} />
+          <span>can play</span>
+          <span className={styles.noteChip}>
+            {noteData ? <PromissoryNote promissoryNoteId={row.note_id} /> : <b>{name}</b>}
+          </span>
+          <span>before the first unit of this production.</span>
+        </span>
         <small>Reduce PRODUCTION for commodities - the note&apos;s form asks how much.</small>
       </span>
       <Button
-        size="xs"
-        leftSection={<IconCards size={14} aria-hidden="true" />}
+        leftSection={<IconCards size={16} aria-hidden="true" />}
         disabled={disabled}
         onClick={() => setPlaying({ noteId: row.note_id, name })}
       >

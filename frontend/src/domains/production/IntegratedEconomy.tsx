@@ -1,6 +1,15 @@
 import { useState } from "react";
-import { IconMinus, IconPlus, IconTarget, IconX } from "@tabler/icons-react";
+import {
+  IconArrowRight,
+  IconMapPin,
+  IconMinus,
+  IconPlus,
+  IconTarget,
+  IconX,
+} from "@tabler/icons-react";
 import { useMapTargets } from "@/domains/strategy/mapPick";
+import { PaxSeal } from "@/shared/ui/PaxCardMark";
+import { Unit } from "@/shared/ui/Unit";
 import type { MapTargetKind } from "@/state/appStore";
 import { lineKey, markKey, markOf, markedTotal, type AdjacentMark } from "./integratedEconomyMath";
 import type { CartLine } from "./productionMath";
@@ -27,6 +36,7 @@ export function IntegratedEconomySection({
   onChange,
   systemName,
   planetName,
+  colorAlias = "gry",
   disabled = false,
 }: {
   view: ProductionBody;
@@ -36,6 +46,8 @@ export function IntegratedEconomySection({
   onChange: (marks: AdjacentMark[]) => void;
   systemName: (position: string) => string;
   planetName: (planet: string) => string;
+  /** The producing player's unit colour, so the row shows the same unit chip as the cards. */
+  colorAlias?: string;
   disabled?: boolean;
 }) {
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -106,9 +118,52 @@ export function IntegratedEconomySection({
   // No Integrated Economy, no structures, not the home system, official game: the window is unchanged.
   if (allowance <= 0) return null;
 
+  const sent = Math.min(allowance, markedTotal(marks));
+  const left = Math.max(0, allowance - sent);
+  const home = systemName(view.position);
+  const sprite = (baseType: string) => {
+    const asyncId = unitOf(baseType)?.asyncId;
+    return (
+      <span className={styles.ieSprite} aria-hidden="true">
+        {asyncId ? (
+          <Unit
+            unitType={asyncId}
+            colorAlias={colorAlias}
+            faction={view.faction ?? undefined}
+            scaleSprite
+          />
+        ) : null}
+      </span>
+    );
+  };
+
+  // T-0218: a calm allowance meter in the window's slot language ("N of M" + one pip per unit),
+  // then one row per cart line: the unit chip, where it goes, and its controls on the right.
+  // Only the marked row settles in once (opacity/rise, no overshoot); nothing pulses while the
+  // map waits for a click (docs/ANIMATIONS.md tone rule).
   return (
     <div className={styles.ie} role="group" aria-label="Integrated Economy">
-      <h4>Integrated Economy</h4>
+      <div className={styles.ieHead}>
+        <h4>
+          <PaxSeal label="PAX technology" className={styles.ieSeal} />
+          Integrated Economy
+        </h4>
+        <span
+          className={styles.ieMeter}
+          role="status"
+          aria-label={`${sent} of ${allowance} sent next door, ${left} left`}
+          data-full={left === 0 || undefined}
+        >
+          <span className={styles.iePips} aria-hidden="true">
+            {Array.from({ length: allowance }, (_, i) => (
+              <span key={i} data-on={i < sent || undefined} />
+            ))}
+          </span>
+          <b>{sent}</b>
+          <span>of {allowance}</span>
+          <small>{left === 0 ? "all sent" : `${left} left`}</small>
+        </span>
+      </div>
       <p className={styles.ieLead}>
         Integrated Economy: up to <b>{allowance}</b> units may go to adjacent systems.
       </p>
@@ -121,81 +176,125 @@ export function IntegratedEconomySection({
           Add units to the order, then mark which ones go next door.
         </span>
       ) : (
-        <div className={styles.ieRows}>
+        <ul className={styles.ieRows}>
           {cart.map((line) => {
             const name = unitOf(line.baseType)?.name ?? line.baseType;
             const mark = markOf(marks, line);
             if (mark) {
-              const line2 = cart.find((l) => lineKey(l) === markKey(mark));
               const room =
                 allowance - markedTotal(marks.filter((m) => markKey(m) !== markKey(mark)));
-              const capped =
-                mark.count >= Math.min(line2?.count ?? mark.count, room);
+              const capped = mark.count >= Math.min(line.count, room);
               return (
-                <span className={styles.ieChip} key={lineKey(line)}>
-                  <b>{mark.count}×</b> {name}
-                  <small>
-                    → {systemName(mark.position)}
-                    {mark.planet ? ` · ${planetName(mark.planet)}` : " · space"}
-                  </small>
-                  <button
-                    type="button"
-                    aria-label={`Send one fewer ${name} next door`}
-                    disabled={disabled || mark.count <= 1}
-                    onClick={() => step(mark, -1)}
-                  >
-                    <IconMinus size={12} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Send one more ${name} next door`}
-                    disabled={disabled || capped}
-                    onClick={() => step(mark, 1)}
-                  >
-                    <IconPlus size={12} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Return ${name} to ${systemName(view.position)}`}
-                    disabled={disabled}
-                    onClick={() =>
-                      onChange(marks.filter((m) => markKey(m) !== markKey(mark)))
-                    }
-                  >
-                    <IconX size={12} aria-hidden="true" />
-                  </button>
-                </span>
+                <li className={styles.ieRow} data-state="marked" key={lineKey(line)}>
+                  {sprite(line.baseType)}
+                  <span className={styles.ieText}>
+                    <span className={styles.ieName}>
+                      <b>{mark.count}×</b> {name}
+                      {mark.count < line.count ? (
+                        <small>
+                          {" "}
+                          · {line.count - mark.count} stay{line.count - mark.count === 1 ? "s" : ""} home
+                        </small>
+                      ) : null}
+                    </span>
+                    <span className={styles.ieDest}>
+                      <IconArrowRight size={13} aria-hidden="true" /> {systemName(mark.position)}
+                      {mark.planet ? ` · ${planetName(mark.planet)}` : " · space"}
+                    </span>
+                  </span>
+                  <span className={styles.ieCtrls}>
+                    <button
+                      type="button"
+                      aria-label={`Send one fewer ${name} next door`}
+                      disabled={disabled || mark.count <= 1}
+                      onClick={() => step(mark, -1)}
+                    >
+                      <IconMinus size={13} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Send one more ${name} next door`}
+                      title={capped && mark.count < line.count ? "No Integrated Economy room left" : undefined}
+                      disabled={disabled || capped}
+                      onClick={() => step(mark, 1)}
+                    >
+                      <IconPlus size={13} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.ieReturn}
+                      aria-label={`Return ${name} to ${home}`}
+                      title={`Keep ${name} in ${home}`}
+                      disabled={disabled}
+                      onClick={() =>
+                        onChange(marks.filter((m) => markKey(m) !== markKey(mark)))
+                      }
+                    >
+                      <IconX size={13} aria-hidden="true" />
+                    </button>
+                  </span>
+                </li>
               );
             }
-            const canSend =
-              unitOf(line.baseType)?.placement === "space"
-                ? destinations.length > 0
-                : destinations.some((d) => d.planets.length > 0);
+            const ground = unitOf(line.baseType)?.placement !== "space";
+            const canSend = ground
+              ? destinations.some((d) => d.planets.length > 0)
+              : destinations.length > 0;
+            const picking = editing?.key === lineKey(line);
             const title = !canSend
               ? `No adjacent system where ${name} may be placed (a ground force needs a planet you control there)`
               : free <= 0
                 ? `Already sending ${allowance} unit(s) next door`
                 : `Send ${name} to an adjacent system picked on the map`;
             return (
-              <span className={styles.ieLine} key={lineKey(line)}>
-                <button
-                  type="button"
-                  className={styles.ieSend}
-                  disabled={disabled || free <= 0 || !canSend}
-                  title={title}
-                  onClick={() => setEditing({ key: lineKey(line), position: null })}
-                >
-                  <IconTarget size={14} aria-hidden="true" /> Send {line.count}× {name} next door
-                </button>
-                {editing?.key === lineKey(line) && (
-                  <small className={styles.why}>
-                    Click a highlighted {editing.position === null ? "system" : "planet you control there"} on the map.
-                  </small>
-                )}
-              </span>
+              <li
+                className={styles.ieRow}
+                data-state={picking ? "picking" : canSend ? "idle" : "blocked"}
+                key={lineKey(line)}
+              >
+                {sprite(line.baseType)}
+                <span className={styles.ieText}>
+                  <span className={styles.ieName}>
+                    <b>{line.count}×</b> {name}
+                  </span>
+                  {picking ? (
+                    <small className={styles.ieHint} role="status">
+                      <IconMapPin size={13} aria-hidden="true" /> Click a highlighted{" "}
+                      {editing?.position === null ? "system" : "planet you control there"} on the map.
+                    </small>
+                  ) : !canSend ? (
+                    <small className={styles.ieMuted}>No adjacent planet of yours to land on</small>
+                  ) : (
+                    <small className={styles.ieMuted}>stays in {home}</small>
+                  )}
+                </span>
+                <span className={styles.ieCtrls}>
+                  {picking ? (
+                    <button
+                      type="button"
+                      className={styles.ieCancel}
+                      aria-label={`Stop choosing a destination for ${name}`}
+                      onClick={() => setEditing(null)}
+                    >
+                      Cancel
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.ieSend}
+                      aria-label={`Send ${line.count}× ${name} next door`}
+                      disabled={disabled || free <= 0 || !canSend}
+                      title={title}
+                      onClick={() => setEditing({ key: lineKey(line), position: null })}
+                    >
+                      <IconTarget size={14} aria-hidden="true" /> Send next door
+                    </button>
+                  )}
+                </span>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
     </div>
   );

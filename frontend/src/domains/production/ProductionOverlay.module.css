@@ -961,97 +961,301 @@
   border-color: rgb(var(--att-rgb));
 }
 
-/* --- PAX Integrated Economy: units sent to an adjacent system (plain UI, look comes later) --- */
+/* --- PAX Integrated Economy: units sent to an adjacent system (T-0215 logic, T-0218 look) ---
+ * The allowance reads like the capacity slots above it (one pip per unit, the player's colour
+ * for a unit already marked). Each cart line is one row: the unit chip, where it goes, and the
+ * controls. A row waiting for a map click gets a steady player-colour edge - no pulse; a marked
+ * row settles in once (docs/ANIMATIONS.md tone rule: weight over speed, nothing blinks). */
 .ie {
-  margin-top: 12px;
-  padding-top: 8px;
+  margin-top: 14px;
+  padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
-.ieLead {
-  margin: 0 0 8px;
-  font-size: 12.5px;
+
+.ieHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.panel .ieHead h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.ieSeal {
+  flex: none;
+}
+
+.ieMeter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 12px;
   color: var(--ds-ink-lo);
 }
+
+.ieMeter b {
+  font-size: 18px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-ink-hi);
+}
+
+.ieMeter small {
+  font-size: 11.5px;
+  color: #86efac;
+}
+
+.ieMeter[data-full] small {
+  color: var(--ds-ink-lo);
+}
+
+.iePips {
+  display: inline-flex;
+  align-self: center;
+  gap: 3px;
+  margin-right: 3px;
+}
+
+.iePips span {
+  width: 8px;
+  height: 11px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.04);
+  transition: background 0.35s ease-out, border-color 0.35s ease-out;
+}
+
+.iePips span[data-on] {
+  border-color: rgb(var(--att-rgb) / 0.95);
+  background: rgb(var(--att-rgb) / 0.55);
+}
+
+.ieLead {
+  margin: 6px 0 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ds-ink-lo);
+}
+
+.ieLead b {
+  color: var(--ds-ink-hi);
+}
+
 .ieRows {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.ieLine {
-  display: flex;
-  flex-wrap: wrap;
+
+.ieRow {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  min-height: 46px;
+  padding: 4px 8px 4px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  transition: border-color 0.35s ease-out, background 0.35s ease-out;
 }
-.ieSend {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  font: inherit;
-  font-size: 12.5px;
-  color: inherit;
-  border: 1px dashed rgb(var(--att-rgb) / 0.7);
-  border-radius: 999px;
-  background: rgb(var(--att-rgb) / 0.12);
-  cursor: pointer;
+
+.ieRow[data-state="picking"] {
+  border-color: rgb(var(--att-rgb) / 0.85);
+  background: rgb(var(--att-rgb) / 0.1);
 }
-.ieSend:disabled {
-  opacity: 0.5;
-  cursor: default;
+
+.ieRow[data-state="marked"] {
+  border-color: rgb(var(--att-rgb) / 0.6);
+  border-left: 3px solid rgb(var(--att-rgb) / 0.95);
+  background: rgb(var(--att-rgb) / 0.16);
+  animation: ieSettle 0.45s ease-out both;
 }
-.ieChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px 4px 10px;
+
+.ieRow[data-state="blocked"] {
+  opacity: 0.7;
+}
+
+@keyframes ieSettle {
+  from {
+    opacity: 0.55;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ieSprite {
+  --unit-fit: 32px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 34px;
+}
+
+.ieText {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ieName {
+  overflow: hidden;
   font-size: 13px;
   color: var(--ds-ink-hi);
-  border: 1px solid rgb(var(--att-rgb) / 0.7);
-  border-radius: 999px;
-  background: rgb(var(--att-rgb) / 0.22);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.ieChip small {
+
+.ieName b {
+  font-variant-numeric: tabular-nums;
+}
+
+.ieName small {
   font-size: 11px;
   color: var(--ds-ink-lo);
 }
-.ieChip button {
+
+.ieDest {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  color: inherit;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
-  cursor: pointer;
-}
-.ieChip button:disabled {
-  opacity: 0.4;
-  cursor: default;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in oklab, rgb(var(--att-rgb)) 35%, var(--ds-ink-hi));
 }
 
-/* --- A promissory note playable in this window (Trade Convoys) --- */
+.ieDest svg {
+  flex: none;
+  opacity: 0.8;
+}
+
+.ieHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ds-ink);
+}
+
+.ieMuted {
+  font-size: 11px;
+  color: var(--ds-ink-lo);
+}
+
+.ieCtrls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ieCtrls button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  font: inherit;
+  color: var(--ds-ink);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+}
+
+.ieCtrls button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.ieCtrls button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.ieCtrls button:focus-visible {
+  outline: 2px solid #fcd34d;
+  outline-offset: 2px;
+}
+
+.ieCtrls .ieSend,
+.ieCtrls .ieCancel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ieCtrls .ieSend {
+  border-style: dashed;
+  border-color: rgb(var(--att-rgb) / 0.75);
+  background: rgb(var(--att-rgb) / 0.12);
+}
+
+.ieCtrls .ieSend:hover:not(:disabled) {
+  background: rgb(var(--att-rgb) / 0.24);
+}
+
+.ieCtrls .ieReturn {
+  margin-left: 2px;
+  color: #fca5a5;
+}
+
+/* --- A promissory note playable in this window (Trade Convoys) ---
+ * T-0218: the Military Support row of the strategy window (T-0217) - same ground, rule and
+ * layout, centred under the technologies row so it reads as part of the window's header. */
 .noteRow {
   display: flex;
   align-items: center;
+  align-self: center;
   gap: 10px;
-  margin-left: auto;
-  padding: 4px 8px;
-  border: 1px solid rgba(214, 178, 94, 0.4);
-  border-radius: 10px;
-  background: rgba(120, 53, 15, 0.28);
+  width: min(760px, 100%);
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ds-h10);
+  background: var(--ds-ground);
 }
+
 .noteLabel {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ds-ink-hi);
+}
+
+.noteLabel small {
+  display: block;
+  font-size: 11px;
+  color: var(--ds-ink-lo);
+}
+
+.noteLine {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  font-size: 12.5px;
+  gap: 4px 6px;
 }
-.noteLabel small {
-  width: 100%;
-  font-size: 11px;
-  color: var(--ds-ink-lo);
+
+.noteChip {
+  display: inline-flex;
+  max-width: 200px;
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ieRow,
+  .iePips span {
+    animation: none;
+    transition: none;
+  }
 }

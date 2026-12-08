@@ -590,6 +590,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
             onChange={setAdjacentMarks}
             systemName={systemNameOf}
             planetName={nameOf}
+            colorAlias={player?.colorAlias ?? "gry"}
             disabled={busy}
           />
         </section>
