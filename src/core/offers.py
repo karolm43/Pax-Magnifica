@@ -47,7 +47,10 @@ def offer_view(
             inputs = inputs_fn(state, registry, deal["owner"])
     if deal is not None:
         inputs = cooperative.deal_inputs(state, offer, inputs)  # only the requester's options
-    return {
+    # Systems the decision concerns (Hyperlane Development Program consent) - optional.
+    raw_systems = offer.ctx.get("systems")
+    systems = [str(position) for position in raw_systems] if isinstance(raw_systems, list) else []
+    view: dict[str, Any] = {
         "id": offer.id,
         "player_id": offer.player_id,
         "owner_id": offer.owner_id or offer.player_id,
@@ -61,6 +64,9 @@ def offer_view(
         # Requested cooperative effect (RULES.md 54.15): who asks and what they pay.
         "deal": deal,
     }
+    if systems:
+        view["systems"] = systems
+    return view
 
 
 def _proxy_name(

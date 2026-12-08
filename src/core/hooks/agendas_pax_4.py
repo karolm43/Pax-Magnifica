@@ -1109,7 +1109,9 @@ _HYPERLANE_PASS_ABILITY = "agendas:hyperlane:pass"
     where={"ability": _HYPERLANE_PASS_ABILITY},
     condition=lambda s, p, c: p == c.get("player") and _law_for(s, _HYPERLANE),
     optional=True,
+    covers=covers(_HYPERLANE),
     label="Hyperlane: allow other ships through yours",
+    variant=PAX,
 )
 def hyperlane_allow_pass(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> None:
     """A player grants the standing permission to pass through their ships in empty systems."""
@@ -1129,7 +1131,12 @@ def hyperlane_for_permissions(state: GameState, _pid: str, _ctx: Mapping[str, An
             GameEvent.FACTION_ABILITY_USED,
             Moment.AFTER,
             subject=pid,
-            ctx={"ability": _HYPERLANE_PASS_ABILITY, "player": pid},
+            ctx={
+                "ability": _HYPERLANE_PASS_ABILITY,
+                "player": pid,
+                # The consent names the systems it concerns: this player's ships in empty systems.
+                "systems": _hyperlane_place_systems(state, pid),
+            },
         )
 
 

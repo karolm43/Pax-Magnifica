@@ -34,6 +34,8 @@ class OfferView(BaseModel):
     kind: str = ""
     # Komponent źródłowy „<kategoria>:<id>" (np. „technologies:asc") - kafelek w oknie decyzji.
     source: str = ""
+    # Systems the decision concerns (Hyperlane Development Program consent); empty when none.
+    systems: list[str] = Field(default_factory=list)
     mandatory: bool
     inputs: list[dict[str, Any]]
     # Requested cooperative effect (RULES.md 54.15): requester, owner, payment, accepted.

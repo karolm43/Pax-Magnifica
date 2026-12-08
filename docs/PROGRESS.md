@@ -1273,3 +1273,12 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   fallback marked as an assumption and noted in the feed. API flows for Search Warrant and Shared Research;
   R41 / R62 describe the pause and the relic permit.
 - QA: agenda/status/movement/Absol flows + engine legal windows 246 passed; ruff, mypy clean; anti-vacuity recorded.
+
+## 2026-12-08, night block 19: Hyperlane Development Program consent shows its systems (T-0216)
+
+- The consent offer carries its source (the law) and the systems it concerns (the player's ships in empty
+  non-anomaly systems); the prompt names Hyperlane Development Program, lists the systems and highlights them on the
+  map while it is open. OfferView.systems is optional.
+- QA: agendas_4 + offers + visibility serial green; vitest offers 73 passed; anti-vacuity recorded. Found and fixed
+  a registry leaking from the new API test. Follow-up: 	ests/test_offers.py infantry II tests rely on another
+  module binding the official registry and fail under per-test xdist distribution (pre-existing at HEAD).

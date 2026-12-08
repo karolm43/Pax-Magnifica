@@ -22,6 +22,7 @@ import {
 } from "@/shared/ui/CommandPools/CommandPools";
 import { DecisionFields } from "./DecisionFields";
 import { FrameTitleContext } from "./DecisionTiles";
+import { HyperlaneConsentHint, isHyperlaneConsent } from "./HyperlaneConsent";
 import { isResearchOffer, ResearchOfferOverlay } from "./ResearchOfferOverlay";
 import styles from "./OffersDock.module.css";
 
@@ -185,6 +186,9 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
       skipLabel={offer.deal ? (offer.deal.requester === offer.player_id ? "Cancel" : "Decline") : "Don't use"}
       onNeverAsk={!offer.mandatory && offer.source && !offer.deal ? neverAsk : undefined}
     >
+      {isHyperlaneConsent(offer) && (
+        <HyperlaneConsentHint systems={offer.systems ?? []} />
+      )}
       {pools && (
         <div className={styles.poolsBox}>
           <p className={styles.poolsHint}>

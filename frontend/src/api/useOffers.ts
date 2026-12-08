@@ -25,6 +25,8 @@ export type OfferView = {
   kind?: string;
   /** Komponent źródłowy „<kategoria>:<id>" (np. „technologies:asc"); pusty, gdy nieznany. */
   source?: string;
+  /** Systems the decision concerns (Hyperlane Development Program consent); empty when none. */
+  systems?: string[];
   /** Decyzji obowiązkowej nie można odrzucić. */
   mandatory: boolean;
   inputs: ActionCardInput[];

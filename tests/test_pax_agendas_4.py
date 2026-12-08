@@ -1404,3 +1404,41 @@ def test_hyperlane_pass_needs_the_ship_owner_consent(
         assert agendas_pax_4.hyperlane_pass_foreign(state, "p1", {"position": "103"})
 
 
+def test_hyperlane_consent_offer_carries_its_source_and_systems(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0216: ``GET /offers`` names the law (``source``) and the systems the consent concerns."""
+    from src.api.app import create_app
+    from src.core.event_store import EventStore
+    from tests.setup_helpers import close_client, enter_client
+
+    state = _agenda_state(pax_registry, card=HYPERLANE, owners={})
+    empty = _empty_system_id(pax_registry)
+    state.systems["103"] = SystemState(
+        position="103", system_id=empty, space_units={"p2": {"carrier": 1}}
+    )
+    # 101 holds a planet: the consent concerns only the empty systems, so it is not listed.
+    state.systems["101"] = SystemState(
+        position="101", system_id="01", space_units={"p2": {"carrier": 1}}
+    )
+    # The app binds the game's registry (``AppContext.registry``); keep that inside the bound
+    # block so the next module runs against its own registry, not the PAX one (order-independence).
+    with bound_registry(pax_registry):
+        state.decks.agenda_laws[HYPERLANE] = "for"
+        agendas_pax_4.hyperlane_for_permissions(state, "p2", {})
+        client = enter_client(
+            create_app(registry=pax_registry, store=EventStore(":memory:"), initial_state=state)
+        )
+        try:
+            offers = client.get("/offers", params={"player_id": "p2"}).json()["offers"]
+            assert len(offers) == 1
+            offer = offers[0]
+            assert offer["source"] == "agendas:absol_hyperlane"
+            assert offer["name"] == "Hyperlane Development Program"
+            assert offer["kind"] == "Law"
+            assert offer["systems"] == ["103"]
+            # A player with no ships in an empty system gets no systems (the field stays empty).
+            mine = client.get("/offers", params={"player_id": "p1"}).json()["offers"]
+            assert [row["systems"] for row in mine] == [[]]
+        finally:
+            close_client(client)
