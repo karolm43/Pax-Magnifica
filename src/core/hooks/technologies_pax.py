@@ -1326,7 +1326,11 @@ def integrated_economy_pax(
         state, player_id, source=params.get("token_source")
     )
     exhaust.exhaust_technology(state, player_id, INTEGRATED)
-    if board_graph.is_home_for_player(state, registry, player_id, position=position):
+    from src.core import production  # lokalnie: production importuje rules_hooks
+
+    # The same home condition as the fresh placement: a PAX dock treated as home counts
+    # (user decision 2026-12-08).
+    if production.production_in_home_system(state, registry, player_id, position):
         pool = str(params.get("pool") or "strategic")
         if command_tokens.reinforcements(state, player_id) > 0:
             command_tokens.gain_from_reinforcements(state, player_id, {pool: 1})

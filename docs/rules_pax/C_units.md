@@ -26,8 +26,8 @@ Scope: the PAX space dock and ship upgrades (T-0113) and the PAX mechs (T-0116).
   src: rules R67.md §67.7; user 2026-12-05
 - [U] Sarween Tools counts a treated dock. An "outside your home system" objective still uses the true home, because the treatment is the player's choice.
   src: rules R67.md §67.7; user 2026-12-05
-- [U] Integrated Economy does not return the spent command token through the treated home.
-  src: rules R67.md §67.7; user 2026-12-05
+- [U] Integrated Economy returns the spent command token through the treated home: a PAX space dock treated as home counts for both clauses of the card (this reverses the 2026-12-05 answer for Integrated Economy only).
+  src: rules R67.md §67.7; user 2026-12-08
 - [C] The treated part is the dock and its planet, except Floating Factory II, which treats the dock and the owner's planets in its system. Another planet of the same system is not home.
   src: rules R67.md §67.7; ticket T-0113
 

@@ -399,6 +399,27 @@ def test_integrated_economy_never_offers_or_places_on_a_dmz_planet(
             )
 
 
+def test_integrated_economy_adjacent_allowance_is_per_production_use(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The floor(structures / 2) allowance is not per call: earlier placements still count.
+
+    Two produce calls in one PRODUCTION use may not put 2 units in adjacent systems when the
+    allowance is 1 (T-0225).
+    """
+    state = _integrated_economy_state()
+    state.production_adjacent = {"101": {"space": {"destroyer": 1}}}
+    with bound_registry(pax_registry), pytest.raises(ValueError, match="at most 1 produced unit"):
+        production.produce(
+            state,
+            _integrated_economy_grid(),
+            pax_registry,
+            "p1",
+            [ProductionOrder("destroyer", 1)],
+            adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
+        )
+
+
 # --- Arborec: osobne zdolności PRODUCTION (R_production) ---
 
 def _arborec_state(infantry: int = 2) -> GameState:

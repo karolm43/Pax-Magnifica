@@ -1185,11 +1185,12 @@ def validate_adjacent(
 ) -> None:
     """Checks the fresh placement of the PAX Integrated Economy (R67 §67.8, C_technology).
 
-    Only a PRODUCTION use in the player's home system may do it (the card's own condition). At most
-    floor(structures / 2) of the produced units, each one from this order, go into a system
-    adjacent to the home system that contains the player's units; a ship into space (not into a
-    blockaded system), a ground force onto a planet the player controls there (⚠️ ASSUMPTION: the
-    card names only the system).
+    Only a PRODUCTION use in the player's home system may do it (the card's own condition; a
+    PAX dock treated as home counts, ``production_in_home_system``). At most
+    floor(structures / 2) of the produced units - the whole production use, earlier produce
+    calls included - go into systems adjacent to the producing one that contain the player's
+    units; a ship into space (not into a blockaded system), a ground force onto a planet the
+    player controls there (⚠️ ASSUMPTION: the card names only the system).
 
     Raises:
         ValueError: Wrong count, type, destination or zone.
@@ -1212,7 +1213,14 @@ def validate_adjacent(
         if active is not None and grid is not None else set()
     )
     taken: dict[str, int] = {}
-    total = 0
+    # The allowance is per PRODUCTION USE, not per call: units an earlier call placed in an
+    # adjacent system still count against it (``production_adjacent``).
+    total = sum(
+        count
+        for by_zone in state.production_adjacent.values()
+        for by_type in by_zone.values()
+        for count in by_type.values()
+    )
     for item in items:
         total += item.count
         if total > allowed:
@@ -1293,6 +1301,41 @@ def player_structures(
     )
 
 
+def production_in_home_system(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    position: str | None = None,
+) -> bool:
+    """Is the PRODUCTION use in ``position`` (default: the producing system) in the home system?
+
+    The true home always counts, whatever unit produces there. Outside it, only a space dock
+    whose own PAX text treats it as home counts (R67.7): Space Dock II, Dimensional Tear II and
+    4X41C "Helios" V2 treat the dock and its planet, Floating Factory II the dock and the
+    owner's planets in its system. A position alone never makes a whole treated system home, so
+    a planet dock asks about its own planet. ONE condition for every reader (Integrated
+    Economy's fresh placement and its ACTION's command token - user decision 2026-12-08).
+    """
+    where = position if position is not None else production_system(state)
+    if where is None:
+        return False
+    if board_graph.is_home_for_player(state, registry, player_id, position=where):
+        return True
+    for producer in producers(state, registry, player_id, where):
+        if not is_space_dock(producer.base_type, registry):
+            continue
+        if producer.zone == "space":
+            if board_graph.is_home_for_player(
+                state, registry, player_id, position=where, base_type="spacedock"
+            ):
+                return True
+        elif board_graph.is_home_for_player(
+            state, registry, player_id, position=where, planet=producer.zone
+        ):
+            return True
+    return False
+
+
 def integrated_economy_allowance(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> int:
@@ -1301,7 +1344,8 @@ def integrated_economy_allowance(
 
     0 in an official game, when the player does not own the card, during a free card grant
     ("produce", not "use PRODUCTION"), or when the PRODUCTION use is NOT in the player's home
-    system: the card says "When you use the PRODUCTION abilities in your home system".
+    system: the card says "When you use the PRODUCTION abilities in your home system". A PAX
+    space dock treated as home counts as home (``production_in_home_system``).
     """
     if not integrated_economy_pax(registry):
         return 0
@@ -1310,10 +1354,7 @@ def integrated_economy_allowance(
         return 0
     if active_grant(state, player_id) is not None:
         return 0
-    position = production_system(state)
-    if position is None or not board_graph.is_home_for_player(
-        state, registry, player_id, position=position
-    ):
+    if not production_in_home_system(state, registry, player_id):
         return 0
     return player_structures(state, registry, player_id) // 2
 

@@ -500,6 +500,31 @@ def _ie_production_state() -> GameState:
     return state
 
 
+def _ie_treated_dock_state() -> GameState:
+    """PAX Space Dock II outside the true home system (101) whose text makes it home.
+
+    The true home (000) holds a PDS and one of the player's fighters, so it is both a
+    structure for the allowance and a legal adjacent destination. The player owns SD2 and
+    Integrated Economy and is the active player (the dock's treatment is "during your turn").
+    """
+    home = SystemState(
+        position="000", system_id="19", space_units={"p1": {"fighter": 1}},
+        planet_units={"wellon": {"p1": {"pds": 1}}},
+    )
+    home.planet_owners["wellon"] = "p1"
+    away = SystemState(
+        position="101", system_id="102",
+        planet_units={"andeara": {"p1": {"spacedock": 1}}},
+    )
+    away.planet_owners["andeara"] = "p1"
+    state = _state({"000": home, "101": away}, step=None, techs=("ie", "sd2"), trade_goods=8)
+    state.production_grant = ProductionGrant(
+        player_id="p1", position="101", standalone=True, source="Integrated Economy"
+    )
+    state.players["p1"].home_position = "000"
+    return state
+
+
 def test_pax_integrated_economy_counts_all_structures(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -639,6 +664,82 @@ def test_pax_integrated_economy_needs_a_home_system_production(
                 [ProductionOrder("destroyer", 1)],
                 adjacent=[production.AdjacentPlacement("000", "destroyer", 1)],
             )
+
+
+def test_pax_integrated_economy_treats_a_space_dock_two_as_home(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A Space Dock II outside the true home system is home for both clauses of the card.
+
+    User decision 2026-12-08: the dock's own text ("treat this space dock and this planet as
+    if they were in your home system") lifts the card's "in your home system" condition, so the
+    fresh placement works - and it is still limited to systems adjacent to the PRODUCING one.
+    """
+    state = _ie_treated_dock_state()
+    with bound_registry(pax_registry):
+        assert production.integrated_economy_allowance(state, pax_registry, "p1") == 1
+        out = production.produce(
+            state, _grid(), pax_registry, "p1", [ProductionOrder("destroyer", 1)],
+            adjacent=[production.AdjacentPlacement("000", "destroyer", 1)],
+        )
+    assert out.systems["000"].space_units["p1"]["destroyer"] == 1
+    assert out.systems["101"].space_units.get("p1", {}) == {}
+    assert out.production_adjacent == {"000": {"space": {"destroyer": 1}}}
+
+
+def test_pax_integrated_economy_action_returns_the_token_from_a_treated_dock(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The ACTION's command token comes back when the chosen system is the treated home.
+
+    The ACTION spends 1 strategy token and, "if you use the PRODUCTION abilities in your home
+    system", gains 1 command token; the treated dock counts (user decision 2026-12-08).
+    """
+    state = _ie_treated_dock_state()
+    state.production_grant = None
+    state.players["p1"].strategic_cc = 1
+    started = state.clone()
+    tactical_before = started.players["p1"].tactical_cc
+    with bound_registry(pax_registry):
+        technology_abilities.run_action_effect(
+            started, pax_registry, "p1", "ie",
+            {"system": "101", "pool": "tactical", "planets": [], "trade_goods": 0},
+        )
+    assert started.production_grant is not None
+    assert started.production_grant.position == "101"
+    assert started.players["p1"].tactical_cc == tactical_before + 1
+
+
+def test_pax_integrated_economy_adjacent_allowance_is_per_production_use(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Earlier produce calls in the same PRODUCTION use still count against the allowance."""
+    state = _ie_treated_dock_state()
+    state.production_adjacent = {"000": {"space": {"destroyer": 1}}}
+    with bound_registry(pax_registry):
+        with pytest.raises(ValueError, match="at most 1 produced unit"):
+            production.produce(
+                state, _grid(), pax_registry, "p1", [ProductionOrder("destroyer", 1)],
+                adjacent=[production.AdjacentPlacement("000", "destroyer", 1)],
+            )
+
+
+def test_pax_integrated_economy_adjacent_fighter_ignores_the_destination_capacity(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The adjacent placement is a placement, not an end-of-action capacity check.
+
+    The destination (the true home here) holds a fighter with no carrier: capacity is checked
+    for the producing system by the action's own step, never for the destination of a fresh
+    placement (T-0225 check, no code change).
+    """
+    state = _ie_treated_dock_state()
+    with bound_registry(pax_registry):
+        out = production.produce(
+            state, _grid(), pax_registry, "p1", [ProductionOrder("fighter", 1)],
+            adjacent=[production.AdjacentPlacement("000", "fighter", 1)],
+        )
+    assert out.systems["000"].space_units["p1"]["fighter"] == 2
 
 
 def test_pax_integrated_economy_adjacent_ship_respects_the_blockade(

@@ -218,8 +218,8 @@ Official rulings dropped: the PAX ACTION is a normal PRODUCTION use, so "no unit
   src: card technologies/bsp_ie; ticket T-0111; rules R55.md §55.4
 - [C] The token comes from the strategy pool and is gained back only when the chosen system is the home system.
   src: card technologies/bsp_ie; ticket T-0111
-- [C] The fresh placement works only when the PRODUCTION use is in your home system (the card's "When you use the PRODUCTION abilities in your home system"): a production in any other system gets no adjacent placement, its own ACTION included. Count all of your structures on the board. Floor(structures / 2) produced units may go to systems adjacent to the producing home system that contain your units.
-  src: card technologies/bsp_ie; ticket T-0111; ticket T-0206
+- [U] The fresh placement works only when the PRODUCTION use is in your home system (the card's "When you use the PRODUCTION abilities in your home system"): a production in any other system gets no adjacent placement, its own ACTION included, unless a PAX space dock whose own text treats it as home produces there (user 2026-12-08: that dock counts for this clause and for the ACTION's command token alike). Count all of your structures on the board. Floor(structures / 2) produced units may go to systems adjacent to the producing home system that contain your units, and only that many per PRODUCTION use (several produce calls share the allowance).
+  src: card technologies/bsp_ie; ticket T-0111; ticket T-0206; ticket T-0225; user 2026-12-08
 - [C] A ship cannot be placed in an adjacent system in which another player has ships (blockade), because the placement follows the production rules of the target system.
   src: card technologies/bsp_ie; tirules C_technology.md#Integrated Economy; card technologies/bsp_sr; ticket T-0206
 - ⚠️ ASSUMPTION: the card names only the system, so a produced GROUND FORCE placed in an adjacent system goes onto a planet the player controls in that system; with no controlled planet there only ships may be placed.

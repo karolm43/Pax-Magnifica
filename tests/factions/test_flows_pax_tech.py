@@ -51,6 +51,54 @@ def _pax_ground_combat(
     return planet
 
 
+def test_pax_integrated_economy_from_a_treated_space_dock_two(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Integrated Economy ACTION from a Space Dock II outside the home system (T-0225).
+
+    User decision 2026-12-08: "During your turn, you may treat this space dock and this planet as
+    if they were in your home system" lifts the card's "in your home system" condition for both
+    clauses - the produced unit goes to an adjacent system and the ACTION's command token comes
+    back to the chosen pool.
+    """
+    flow = Flow(pax_registry, "letnev", pax=True)
+    position, near = flow.plain_pair()
+    # The start map of a two-player game has few planets outside the homes; the harness's
+    # set_tile gives the dock system a planet and the destination a plain tile.
+    flow.set_tile(position, "19")  # Wellon
+    flow.set_tile(near, "102")  # Andeara
+    planet = flow.planets(position)[0]
+
+    def setup(state: Json) -> None:
+        mine = state["players"][flow.me]
+        mine["technologies"] = [*mine["technologies"], "sd2", "ie"]
+        mine["strategic_cc"] = 3
+        mine["trade_goods"] = 6
+        state["systems"][position]["planet_units"][planet] = {flow.me: {"spacedock": 1}}
+        state["systems"][position]["planet_owners"][planet] = flow.me
+        state["systems"][near]["space_units"] = {flow.me: {"carrier": 1}}
+
+    flow.edit(setup)
+    tactical_before = int(flow.state()["players"][flow.me]["tactical_cc"])
+    flow.post("/tactical/component-action", {
+        "player_id": flow.me,
+        "component_id": "ie",
+        "params": {"system": position, "pool": "tactical"},
+    })
+    started = flow.state()
+    assert started["production_grant"]["position"] == position
+    assert int(started["players"][flow.me]["tactical_cc"]) == tactical_before + 1
+
+    faction = started["players"][flow.me]["faction"]
+    flow.post("/tactical/produce", {
+        "faction": faction,
+        "orders": [{"baseType": "destroyer", "count": 1}],
+        "adjacent": [{"position": near, "baseType": "destroyer", "count": 1}],
+    })
+    after = flow.state()
+    assert after["systems"][near]["space_units"][flow.me]["destroyer"] == 1
+
+
 def test_pax_x89_prevention_offer_through_the_api(
     pax_registry: StaticDataRegistry,
 ) -> None:

@@ -1325,3 +1325,14 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   Inheritance Systems, paying its own price (exhaust + 2 resources); the research itself stays free. A technology
   no affordable skip reaches stays locked. `[U]` point in C_agendas, R51 §51.7 rewritten.
 - QA: agenda/flow/activity/guard tests 178 passed; ruff, mypy clean; anti-vacuity recorded.
+## 2026-12-08, morning block 24: Integrated Economy from a dock treated as home (T-0225)
+
+- User decision 2026-12-08: production by a PAX space dock treated as home (Space Dock II, Floating Factory II,
+  Dimensional Tear II, Helios V2) counts as production in the home system for Integrated Economy, for the fresh
+  placement into adjacent systems and for the ACTION's command token. One condition,
+  `production.production_in_home_system`. The adjacent allowance now counts the whole production use, so two
+  produce calls cannot exceed it (night audit finding).
+- The Discordant Stars docks in the Black Spectrum data (Trade Port II, Mycelium Ring II) are another mod's and
+  stay out of PAX (checked: never admitted by `pax.json`).
+- QA: production/tech/flow/ruling tests 242 passed; ruff, mypy clean; anti-vacuity recorded. Follow-up: the
+  production window keeps listing adjacent destinations after the allowance is used (the engine refuses them).
