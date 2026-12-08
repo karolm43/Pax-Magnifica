@@ -478,7 +478,7 @@ function BattleView({
           <div className={battleStyles.stars} />
           <div className={battleStyles.field} ref={fieldRef}>
             <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={left.side.faction} colorAlias={getColorAlias(left.color)} entryKey={leftKey} />
-            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+            <div data-caption style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               Super Dreadnought {version === 1 ? "I" : "II"} {entry ? "entrance" : "salvo"}
               <br />
               L1Z1X on the {l1z1xSide}
@@ -563,7 +563,7 @@ function GroundBattle({ look, version, entry, height }: { look: InfantryKey; ver
           <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.ground}")` }} />
           <div className={battleStyles.field} ref={fieldRef}>
             <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={u.faction} colorAlias={getColorAlias(u.color)} entryKey={leftKey} />
-            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+            <div data-caption style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               {u.name} {version === 1 ? "I" : "II"} {entry ? "entrance" : "salvo"}
             </div>
             <BattleFleet {...fleetProps} side={right.side} views={right.views} align="right" name="letnev" colorAlias={getColorAlias("purple")} entryKey={rightKey} />
@@ -650,7 +650,7 @@ function DestroyerBattle({ look, version, entry, afb, height }: { look: Destroye
           <div className={battleStyles.stars} />
           <div className={battleStyles.field} ref={fieldRef}>
             <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={u.faction} colorAlias={getColorAlias(u.color)} entryKey={leftKey} />
-            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+            <div data-caption style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               {u.name} {version === 1 ? "I" : "II"} {entry ? "entrance" : afb ? "anti-fighter barrage" : "salvo"}
             </div>
             <BattleFleet {...fleetProps} side={right.side} views={right.views} align="right" name="letnev" colorAlias={getColorAlias("purple")} entryKey={rightKey} />
@@ -877,7 +877,7 @@ function CruiserBattle({
           <div className={battleStyles.stars} />
           <div className={battleStyles.field} ref={fieldRef}>
             <BattleFleet {...props} side={left.side} views={left.views} align="left" name={left.name} colorAlias={getColorAlias(left.color)} entryKey={leftKey} />
-            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+            <div data-caption style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               {cruiserName(look, version)} {entry ? "entrance" : "salvo"}
             </div>
             <BattleFleet {...props} side={right.side} views={right.views} align="right" name={right.name} colorAlias={getColorAlias(right.color)} entryKey={rightKey} />
@@ -924,7 +924,7 @@ function TitanBattle({ version, entry, height }: { version: 1 | 2; entry: boolea
           <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.ground}")` }} />
           <div className={battleStyles.field} ref={fieldRef}>
             <BattleFleet {...props} side={left.side} views={left.views} align="left" name="letnev" colorAlias={getColorAlias("purple")} entryKey={leftKey} />
-            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+            <div data-caption style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               Hel-Titan {version === 1 ? "I" : "II"} {entry ? "entrance" : "salvo"}
             </div>
             <BattleFleet {...props} side={right.side} views={right.views} align="right" name="titans" colorAlias={getColorAlias("blue")} entryKey={rightKey} />
@@ -1109,7 +1109,7 @@ function HeavyBattle({
           <div className={battleStyles.stars} />
           <div className={battleStyles.field} ref={fieldRef}>
             <BattleFleet {...props} side={ls.side} views={ls.views} align="left" name={l.faction} colorAlias={getColorAlias(l.color)} entryKey={leftKey} />
-            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+            <div data-caption style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               {title} {entry ? "entrance" : "salvo"}
             </div>
             <BattleFleet {...props} side={rs.side} views={rs.views} align="right" name={r.faction} colorAlias={getColorAlias(r.color)} entryKey={rightKey} />
@@ -1274,7 +1274,7 @@ function CarrierFighterBattle({
           <div className={battleStyles.stars} />
           <div className={battleStyles.field} ref={fieldRef}>
             <BattleFleet {...props} side={ls.side} views={ls.views} align="left" name={l.faction} colorAlias={getColorAlias(l.color)} entryKey={leftKey} />
-            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+            <div data-caption style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               {title} {entry ? "entrance" : "salvo"}
             </div>
             <BattleFleet {...props} side={rs.side} views={rs.views} align="right" name={r.faction} colorAlias={getColorAlias(r.color)} entryKey={rightKey} />
@@ -1429,7 +1429,7 @@ function DeathRow({
             colorAlias={getColorAlias(color)}
             entryKey={entryKey}
           />
-          <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>{label}</div>
+          <div data-caption style={{ alignSelf: "center", textAlign: "center", ...caption }}>{label}</div>
         </div>
       </div>
     </div>
@@ -1485,7 +1485,7 @@ function HeavyDeathRow({ height }: { height: string }) {
               colorAlias={getColorAlias("purple")}
               entryKey={leftKey}
             />
-            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+            <div data-caption style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               Dreadnought I + war sun + Tyrant | Super Dreadnought II + flagship + Tyrant
             </div>
             <BattleFleet
@@ -1545,7 +1545,7 @@ function WarSunDeathRow({ height }: { height: string }) {
               colorAlias={getColorAlias("orange")}
               entryKey={leftKey}
             />
-            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+            <div data-caption style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               Prototype War Sun I | Prototype War Sun II
             </div>
             <BattleFleet
@@ -1608,7 +1608,7 @@ function RelicBattle({ entry, height }: { entry: boolean; height: string }) {
           <div className={battleStyles.stars} />
           <div className={battleStyles.field} ref={fieldRef}>
             <BattleFleet {...props} side={left.side} views={left.views} align="left" name="l1z1x" colorAlias={getColorAlias(RELIC_OWNER_COLOR)} entryKey={leftKey} />
-            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+            <div data-caption style={{ alignSelf: "center", textAlign: "center", ...caption }}>
               Tyrant's Lament (owner black) {entry ? "entrance" : "salvo"}
             </div>
             <BattleFleet {...props} side={right.side} views={right.views} align="right" name="sol" colorAlias={getColorAlias(RELIC_RIVAL_COLOR)} entryKey={rightKey} />
@@ -1916,6 +1916,11 @@ export function DevUnitHardwarePage() {
   const at = params.get("at");
   const unitParam = params.get("unit") ?? "all";
   const afb = params.get("afb") === "1";
+  /**
+   * `&clean=1` (T-0247): no dev chrome in the frame - the trailer harness films the page as it
+   * is, so the back/replay bar and the captions under the fleets must go.
+   */
+  const clean = params.get("clean") === "1";
   const rootRef = useRef<HTMLDivElement>(null);
   const [frozen, setFrozen] = useState(false);
   // One nonce per mount (and per Replay): the keyed wrapper below remounts the preview, so the
@@ -1950,10 +1955,25 @@ export function DevUnitHardwarePage() {
     <div
       ref={rootRef}
       className={themeClass}
+      data-clean={clean || undefined}
       data-frozen={frozen || undefined}
       style={{ minHeight: "100vh", background: "#0b0f17" }}
     >
-      <DevBackLink action={<DevBarButton onClick={replay}>⟲ Replay</DevBarButton>} />
+      {clean && (
+        <style>{`
+          /* Dev chrome of the page itself (T-0247): the captions under the fleets. */
+          [data-caption] { display: none !important; }
+          /* The battle window's HUD, dev page only: fleet heads, HP meters, unit tables and the
+             name/HP tags over the ships - the trailer shows the ships, beams and the planet alone.
+             NOTE: a ship element carries a title too, so the name tag is matched by its class. */
+          [data-clean] [data-kind] header,
+          [data-clean] [data-kind] [role="meter"],
+          [data-clean] [data-kind] [aria-label$="hit points"],
+          [data-clean] [data-kind] table,
+          [data-clean] [data-kind] [class*="unitTag"] { display: none !important; }
+        `}</style>
+      )}
+      {!clean && <DevBackLink action={<DevBarButton onClick={replay}>⟲ Replay</DevBarButton>} />}
       <EntryNonceContext.Provider value={nonce}>
         {/* A new key remounts the whole preview: the arrival effect and the salvo run again. */}
         <Fragment key={nonce}>

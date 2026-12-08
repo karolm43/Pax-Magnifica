@@ -4,6 +4,7 @@ import type { Tile } from "@/entities/game/types";
 import { TILE_HEIGHT, TILE_WIDTH } from "@/entities/geometry/tilePositioning";
 import { parsePlanetsFromCoords } from "@/entities/positioning/coordinateUtils";
 import { HERO_BOARD_FX } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
+import { BoardShadows } from "./HeroBoardFxLayer";
 import { FLOCK_MAX, Mark, flockKeys, flockOrbit } from "./HeroFxMarks";
 import { LEGION_MAX, SHADOW, legionSpots, takenBoxes } from "./legionSpots";
 import { RIM, glassRim } from "./saarGlassRim";
@@ -132,6 +133,16 @@ describe("Letnev hero - ranks of shadows behind the real fleet (Darktalon Treill
   it("keeps the shadows that cross the board", () => {
     expect(HERO_BOARD_FX.letnevhero.mark).toBe("legion");
     expect(HERO_BOARD_FX.letnevhero.shadows?.length).toBeGreaterThan(0);
+  });
+
+  it("draws the board-wide shadows as ship sprites, never the rectangular placeholder", () => {
+    // The player colour is a name ("blue"); without its alias every shadow fell back to
+    // /placeholder.svg, which brightness(0) and scale 6 turned into black rectangles (trailer, T-0247).
+    const shadows = HERO_BOARD_FX.letnevhero.shadows ?? [];
+    const { container } = render(<BoardShadows units={shadows} color="blue" faction="letnev" />);
+    expect(container.querySelectorAll("[data-board-shadow]")).toHaveLength(shadows.length);
+    expect(container.querySelectorAll("[data-board-shadow] .unit-sprite")).toHaveLength(shadows.length);
+    expect(container.querySelector('img[src*="placeholder"]')).toBeNull();
   });
 });
 

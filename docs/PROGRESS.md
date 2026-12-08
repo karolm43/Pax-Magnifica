@@ -1412,3 +1412,22 @@ One commit for four tickets that share files (activity, literal guard, coverage 
 - Final QA of the session: backend non-engine 9081 passed, engine windows + fuzz 48 passed, ruff, mypy src tests
   clean, fuzz corpus 12 games 0 failed, src.audit OK; frontend tsc, eslint clean, vitest 2310 passed (336 files),
   `npm run build` OK.
+
+## 2026-12-08, block 34: trailer for the PAX beta, capture harness and the Darktalon shadow bug (T-0247)
+
+- `docs/trailer/SCENARIUSZ.md` holds the trailer: shot list, the on-screen texts (Polish, user-owned), and a music
+  map for Two Steps From Hell "Victory" cut from 2:40 to 3:13, about 4:46 in total. `docs/trailer/NAGRYWANIE.md`
+  says how to record.
+- T-0247: `frontend/trailer/` renders the animation shots of the shot list from the dev pages, frame by frame
+  (`npm run trailer:capture`, `SHOT=NN`), reloading the page per frame with a seeded `Math.random` so effects do
+  not flicker. Output is 1920x1080 30 fps H.264 in `trailer-out/` (git-ignored). `&clean=1` on `/dev/fx` and
+  `/dev/units` hides the dev UI and the battle HUD.
+- Bug found by the user while recording: the Letnev hero Void Transference (Darktalon Treilla) drew black
+  rectangles over the map. The board-wide drifting ship shadows passed the colour name ("blue") instead of its
+  alias, so the unit fell back to the placeholder image, blackened by `brightness(0)` and scaled 6x. The new
+  exported `BoardShadows` in `HeroBoardFxLayer.tsx` resolves colours through `getColorAlias`; the test in
+  `redrawnHeroMarks.test.tsx` fails without the fix.
+- New tickets: T-0248 (online beta on Cloudflare Tunnel with Supabase accounts, approved by the host, planning)
+  and T-0250 (live-game trailer shots, in progress).
+- QA: `tsc` on the app and the node config with 0 errors, eslint clean, vitest `src/pages` 70 passed, vitest map
+  layers 149 passed, `tests/test_tickets.py` green.

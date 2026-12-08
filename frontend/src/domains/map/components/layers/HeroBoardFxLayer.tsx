@@ -6,7 +6,7 @@ import { usePlayerData } from "@/api/usePlayerData";
 import type { PlayerDataResponse } from "@/entities/data/types";
 import type { Tile } from "@/entities/game/types";
 import { HEX_PATH, TILE_HEIGHT, TILE_WIDTH } from "@/entities/geometry/tilePositioning";
-import { resolvePrimaryRgb } from "@/entities/lookup/colors";
+import { getColorAlias, resolvePrimaryRgb } from "@/entities/lookup/colors";
 import { Unit } from "@/shared/ui/Unit";
 import { playBattleSound, preloadBattleSounds } from "@/domains/battle/battleSound";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
@@ -250,6 +250,30 @@ function NovaDefs() {
 }
 
 /**
+ * Huge black ship silhouettes drifting diagonally over the board (recipe `shadows`, e.g. Letnev
+ * Void Transference). The player colour arrives as a name ("blue"); the sprite lookup needs its
+ * alias, otherwise the unit falls back to the rectangular placeholder image, which
+ * `brightness(0)` blackens and `scale: 6` blows up into black rectangles over the map.
+ */
+export function BoardShadows({ units, color, faction }: { units: string[]; color: string; faction?: string }) {
+  return (
+    <div className={classes.shadows}>
+      {units.map((unit, i) => (
+        <span key={i} className={classes.shadow} data-board-shadow style={{ "--i": i } as CSSProperties}>
+          <Unit
+            unitType={unit}
+            colorAlias={getColorAlias(color)}
+            faction={faction}
+            scaleSprite
+            showFactionTokens={false}
+          />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
  * Efekt bohatera na planszy (RULES.md 64.4): przyciemnienie, fala przez mapę, cienie okrętów
  * i znaczniki w systemach — wg przepisu z `HERO_BOARD_FX`. Uruchamia go `KeyMomentStage` po
  * scenie bohatera (`useHeroFx`); warstwa leży w treści mapy (idzie za zoomem), nie łapie wskaźnika.
@@ -377,13 +401,7 @@ export function HeroBoardFxLayer({
       )}
       {recipe.sweep && <div className={classes.sweep} data-sweep={recipe.sweep} />}
       {recipe.shadows && run.color && (
-        <div className={classes.shadows}>
-          {recipe.shadows.map((unit, i) => (
-            <span key={i} className={classes.shadow} style={{ "--i": i } as CSSProperties}>
-              <Unit unitType={unit} colorAlias={run.color ?? ""} faction={run.faction ?? undefined} scaleSprite />
-            </span>
-          ))}
-        </div>
+        <BoardShadows units={recipe.shadows} color={run.color} faction={run.faction ?? undefined} />
       )}
       <svg className={classes.svg} width={contentSize.width} height={contentSize.height}>
         {recipe.mark === "nova" ? (

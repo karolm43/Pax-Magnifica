@@ -7,6 +7,8 @@
  * Still mode for repeatable pictures: `/dev/fx?fx=<id>&at=<ms>` freezes the animation at that
  * time (`data-frozen` on the stage tells a script it is ready). `&camera=board` shows the whole
  * excerpt, `&short=1` the "Short" version, `&side=right` the battle owner as the defender.
+ * `&clean=1` drops the dev UI and gives the stage the whole 1920x1080 window - the trailer harness
+ * (`frontend/trailer/`) screenshots that frame by frame (T-0247).
  *
  * Only the board effect plays here, not the hero's portrait scene or the caption of a moment
  * (`KeyMomentStage` needs a game for those). Exception: an entry with `portrait` (The Blade's
@@ -52,6 +54,11 @@ import styles from "./DevFxPage.module.css";
 /** Logical size of the map stage and of the battle field at 1600 x 900 (both scaled to fit). */
 const STAGE = { width: 960, height: 600 };
 const BATTLE = { width: 1560, height: 975 };
+/**
+ * `&clean=1` (T-0247): the stage alone in the 1920x1080 window the trailer renders - the same
+ * 16:9 box as the video file, so the browser paints the board at video resolution.
+ */
+const CLEAN_STAGE = { width: 1920, height: 1080 };
 /** Free space around the framed systems (board px). */
 const MARGIN = 70;
 /** Tier B / "Short" length; mirrors `microRecipe` of KeyMomentStage, which is private to it. */
@@ -182,7 +189,7 @@ function stopAll(): void {
 }
 
 /** Scale and offset that frame the given systems (none = the whole excerpt). */
-function cameraFor(board: GameData, focus: string[]) {
+function cameraFor(board: GameData, focus: string[], stage = STAGE) {
   const tiles = Object.values(board.tiles).filter(
     (t) => focus.length === 0 || focus.includes(t.position),
   );
@@ -190,15 +197,23 @@ function cameraFor(board: GameData, focus: string[]) {
   const y0 = Math.min(...tiles.map((t) => t.properties.y)) - MARGIN;
   const x1 = Math.max(...tiles.map((t) => t.properties.x)) + TILE_WIDTH + MARGIN;
   const y1 = Math.max(...tiles.map((t) => t.properties.y)) + TILE_HEIGHT + MARGIN;
-  const scale = Math.min(STAGE.width / (x1 - x0), STAGE.height / (y1 - y0));
-  const dx = STAGE.width / 2 - ((x0 + x1) / 2) * scale;
-  const dy = STAGE.height / 2 - ((y0 + y1) / 2) * scale;
+  const scale = Math.min(stage.width / (x1 - x0), stage.height / (y1 - y0));
+  const dx = stage.width / 2 - ((x0 + x1) / 2) * scale;
+  const dy = stage.height / 2 - ((y0 + y1) / 2) * scale;
   return `translate(${dx}px, ${dy}px) scale(${scale})`;
 }
 
 const CONTENT_SIZE = { width: 2000, height: 2000 };
 
-function MapStage({ entry, wholeBoard }: { entry: FxEntry; wholeBoard: boolean }) {
+function MapStage({
+  entry,
+  wholeBoard,
+  stage,
+}: {
+  entry: FxEntry;
+  wholeBoard: boolean;
+  stage: { width: number; height: number };
+}) {
   const { board, client } = useMemo(() => {
     const document = fxDocument(entry.faction || "sol", entry.scene);
     // The map layers ask for the game document; this client already has the excerpt and never
@@ -215,7 +230,7 @@ function MapStage({ entry, wholeBoard }: { entry: FxEntry; wholeBoard: boolean }
       <GameDataContext.Provider value={board}>
         <div
           className={styles.camera}
-          style={{ ...CONTENT_SIZE, transform: cameraFor(board, wholeBoard ? [] : entry.focus) }}
+          style={{ ...CONTENT_SIZE, transform: cameraFor(board, wholeBoard ? [] : entry.focus, stage) }}
         >
           <div className={styles.board}>
             {tiles.map((tile) => (
@@ -249,16 +264,28 @@ function MockFleet({ faction, color, align }: { faction: string; color: string; 
 }
 
 /** The battle field: same proportions and background as `BattleOverlay`, ships standing still. */
-function BattleStage({ entry, defending }: { entry: FxEntry; defending: boolean }) {
+function BattleStage({
+  entry,
+  defending,
+  stage,
+}: {
+  entry: FxEntry;
+  defending: boolean;
+  stage: { width: number; height: number };
+}) {
   const owner = { faction: entry.faction, color: OWNER_COLOR };
   const rival = { faction: rivalOf(entry.faction), color: RIVAL_COLOR };
   const [left, right] = defending ? [rival, owner] : [owner, rival];
+  // Fits the field in the stage; at 960x600 that is exactly the old scale and offset.
+  const scale = Math.min(stage.width / BATTLE.width, stage.height / BATTLE.height);
   return (
     <div
       className={styles.battle}
       style={{
         ...BATTLE,
-        transform: `scale(${STAGE.width / BATTLE.width})`,
+        left: (stage.width - BATTLE.width * scale) / 2,
+        top: (stage.height - BATTLE.height * scale) / 2,
+        transform: `scale(${scale})`,
         backgroundImage: `url("${BATTLE_BACKGROUND.space}")`,
       }}
     >
@@ -293,6 +320,8 @@ export function DevFxPage() {
   const short = params.get("short") === "1";
   const wholeBoard = params.get("camera") === "board";
   const defending = params.get("side") === "right";
+  const clean = params.get("clean") === "1";
+  const stage = clean ? CLEAN_STAGE : STAGE;
   const units = params.get("units");
   const scene = entry.portrait !== undefined && params.get("scene") === "1";
   const still = params.get("still") === "1";
@@ -377,53 +406,58 @@ export function DevFxPage() {
   };
 
   return (
-    <div className={cx(styles.root, themeClass)}>
-      <DevBackLink />
-      <nav className={styles.list} aria-label="Animations">
-        <h1 className={styles.title}>Faction animations</h1>
-        {fxByFaction().map(([faction, entries]) => (
-          <section key={faction} aria-label={nameOf(faction)} className={styles.group}>
-            <h2 className={styles.faction}>
-              {faction && <CircularFactionIcon faction={faction} size={20} />}
-              {nameOf(faction)}
-            </h2>
-            {entries.map((e) => (
-              <button
-                key={e.id}
-                type="button"
-                className={styles.item}
-                data-fx={e.id}
-                aria-pressed={e.id === entry.id}
-                onClick={() => choose(e.id)}
-              >
-                <span>{e.name}</span>
-                <small>
-                  {e.kind}
-                  {e.tier ? ` ${e.tier}` : ""}
-                  {e.surface === "battle" ? " · battle" : ""}
-                </small>
-              </button>
-            ))}
-          </section>
-        ))}
-      </nav>
+    <div className={cx(styles.root, themeClass, clean && styles.clean)}>
+      {!clean && <DevBackLink />}
+      {!clean && (
+        <nav className={styles.list} aria-label="Animations">
+          <h1 className={styles.title}>Faction animations</h1>
+          {fxByFaction().map(([faction, entries]) => (
+            <section key={faction} aria-label={nameOf(faction)} className={styles.group}>
+              <h2 className={styles.faction}>
+                {faction && <CircularFactionIcon faction={faction} size={20} />}
+                {nameOf(faction)}
+              </h2>
+              {entries.map((e) => (
+                <button
+                  key={e.id}
+                  type="button"
+                  className={styles.item}
+                  data-fx={e.id}
+                  aria-pressed={e.id === entry.id}
+                  onClick={() => choose(e.id)}
+                >
+                  <span>{e.name}</span>
+                  <small>
+                    {e.kind}
+                    {e.tier ? ` ${e.tier}` : ""}
+                    {e.surface === "battle" ? " · battle" : ""}
+                  </small>
+                </button>
+              ))}
+            </section>
+          ))}
+        </nav>
+      )}
 
       <main className={styles.main}>
-        <header className={styles.head}>
-          <h2 className={styles.name}>{entry.name}</h2>
-          <code className={styles.id}>
-            {entry.id} · {entry.recipe.mark} · {ms} ms
-          </code>
-          {entry.text && <p className={styles.text}>{entry.text}</p>}
-        </header>
+        {!clean && (
+          <header className={styles.head}>
+            <h2 className={styles.name}>{entry.name}</h2>
+            <code className={styles.id}>
+              {entry.id} · {entry.recipe.mark} · {ms} ms
+            </code>
+            {entry.text && <p className={styles.text}>{entry.text}</p>}
+          </header>
+        )}
 
         <div
           ref={stageRef}
           className={styles.stage}
-          style={STAGE}
+          style={stage}
           role="region"
           aria-label="Stage"
           data-frozen={frozenAt ?? undefined}
+          data-duration={ms}
         >
           {scene ? (
             // Full screen as in the game, above the page (its own stacking context would clip it).
@@ -437,98 +471,102 @@ export function DevFxPage() {
               document.body,
             )
           ) : entry.surface === "battle" ? (
-            <BattleStage entry={entry} defending={defending} />
+            <BattleStage entry={entry} defending={defending} stage={stage} />
           ) : (
-            <MapStage entry={entry} wholeBoard={wholeBoard} />
+            <MapStage entry={entry} wholeBoard={wholeBoard} stage={stage} />
           )}
         </div>
 
-        <Group gap="sm" wrap="wrap">
-          <Button
-            onClick={() => {
-              setParam({ at: null });
-              setTake((n) => n + 1);
-            }}
-          >
-            Play
-          </Button>
-          <Group gap="xs" role="group" aria-label="Speed">
-            {SPEEDS.map((value) => (
+        {!clean && (
+          <>
+            <Group gap="sm" wrap="wrap">
               <Button
-                key={value}
-                size="xs"
-                variant={value === speed ? "filled" : "default"}
-                aria-pressed={value === speed}
-                onClick={() => setSpeed(value)}
+                onClick={() => {
+                  setParam({ at: null });
+                  setTake((n) => n + 1);
+                }}
               >
-                ×{value}
+                Play
               </Button>
-            ))}
-          </Group>
-          <Switch label="Loop" checked={loop} onChange={(e) => setLoop(e.currentTarget.checked)} />
-          <Switch label="Sound" checked={sound} onChange={(e) => setSound(e.currentTarget.checked)} />
-          {entry.kind === "signature" && (
-            <Switch
-              label="Short"
-              checked={short}
-              onChange={(e) => setParam({ short: e.currentTarget.checked ? "1" : null })}
-            />
-          )}
-          {entry.portrait && (
-            <Switch
-              label="Portrait scene"
-              checked={scene}
-              onChange={(e) => setParam({ scene: e.currentTarget.checked ? "1" : null, at: null })}
-            />
-          )}
-          {scene && (
-            <Switch
-              label="Reduced motion"
-              checked={still}
-              onChange={(e) => setParam({ still: e.currentTarget.checked ? "1" : null })}
-            />
-          )}
-          {entry.surface === "battle" ? (
-            <Switch
-              label="Owner defends"
-              checked={defending}
-              onChange={(e) => setParam({ side: e.currentTarget.checked ? "right" : null })}
-            />
-          ) : (
-            <Switch
-              label="Whole board"
-              checked={wholeBoard}
-              onChange={(e) => setParam({ camera: e.currentTarget.checked ? "board" : null })}
-            />
-          )}
-        </Group>
+              <Group gap="xs" role="group" aria-label="Speed">
+                {SPEEDS.map((value) => (
+                  <Button
+                    key={value}
+                    size="xs"
+                    variant={value === speed ? "filled" : "default"}
+                    aria-pressed={value === speed}
+                    onClick={() => setSpeed(value)}
+                  >
+                    ×{value}
+                  </Button>
+                ))}
+              </Group>
+              <Switch label="Loop" checked={loop} onChange={(e) => setLoop(e.currentTarget.checked)} />
+              <Switch label="Sound" checked={sound} onChange={(e) => setSound(e.currentTarget.checked)} />
+              {entry.kind === "signature" && (
+                <Switch
+                  label="Short"
+                  checked={short}
+                  onChange={(e) => setParam({ short: e.currentTarget.checked ? "1" : null })}
+                />
+              )}
+              {entry.portrait && (
+                <Switch
+                  label="Portrait scene"
+                  checked={scene}
+                  onChange={(e) => setParam({ scene: e.currentTarget.checked ? "1" : null, at: null })}
+                />
+              )}
+              {scene && (
+                <Switch
+                  label="Reduced motion"
+                  checked={still}
+                  onChange={(e) => setParam({ still: e.currentTarget.checked ? "1" : null })}
+                />
+              )}
+              {entry.surface === "battle" ? (
+                <Switch
+                  label="Owner defends"
+                  checked={defending}
+                  onChange={(e) => setParam({ side: e.currentTarget.checked ? "right" : null })}
+                />
+              ) : (
+                <Switch
+                  label="Whole board"
+                  checked={wholeBoard}
+                  onChange={(e) => setParam({ camera: e.currentTarget.checked ? "board" : null })}
+                />
+              )}
+            </Group>
 
-        <div className={styles.scrub}>
-          <input
-            type="range"
-            aria-label="Time"
-            min={0}
-            max={ms}
-            step={10}
-            value={at ?? 0}
-            style={{ "--at": at ?? 0 } as CSSProperties}
-            onChange={(e) => setParam({ at: e.currentTarget.value })}
-          />
-          <output>{at === null ? "playing" : `${at} ms`}</output>
-          <Group gap="xs" role="group" aria-label="Frames">
-            {frameTimes(ms).map((time) => (
-              <Button
-                key={time}
-                size="xs"
-                variant="default"
-                aria-pressed={at === time}
-                onClick={() => setParam({ at: String(time) })}
-              >
-                {time}
-              </Button>
-            ))}
-          </Group>
-        </div>
+            <div className={styles.scrub}>
+              <input
+                type="range"
+                aria-label="Time"
+                min={0}
+                max={ms}
+                step={10}
+                value={at ?? 0}
+                style={{ "--at": at ?? 0 } as CSSProperties}
+                onChange={(e) => setParam({ at: e.currentTarget.value })}
+              />
+              <output>{at === null ? "playing" : `${at} ms`}</output>
+              <Group gap="xs" role="group" aria-label="Frames">
+                {frameTimes(ms).map((time) => (
+                  <Button
+                    key={time}
+                    size="xs"
+                    variant="default"
+                    aria-pressed={at === time}
+                    onClick={() => setParam({ at: String(time) })}
+                  >
+                    {time}
+                  </Button>
+                ))}
+              </Group>
+            </div>
+          </>
+        )}
       </main>
     </div>
   );

@@ -117,6 +117,21 @@ describe("DevFxPage", () => {
     }
   });
 
+  it("keeps the dev UI off screen and the stage at 1920x1080 with ?clean=1 (T-0247)", () => {
+    renderPage("?fx=signature:abilities:star_forge&at=1400&clean=1");
+    expect(screen.queryByRole("navigation", { name: "Animations" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+    expect(screen.queryByRole("slider", { name: "Time" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Speed" })).toBeNull();
+    expect(screen.queryByText("← Back to /dev")).toBeNull();
+    // The effect still plays; only its frame is the video's 16:9 box.
+    expect(useHeroFx.getState().run?.heroId).toBe("abilities:star_forge");
+    expect(screen.getByRole("region", { name: "Stage" })).toHaveStyle({
+      width: "1920px",
+      height: "1080px",
+    });
+  });
+
   it("plays Short as a mark without the scene, and leaves the table alone", () => {
     const before = structuredClone(SIGNATURE_FX["abilities:star_forge"]);
     renderPage("?fx=signature:abilities:star_forge&short=1");
