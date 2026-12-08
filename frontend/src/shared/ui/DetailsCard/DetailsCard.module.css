@@ -139,6 +139,20 @@
   color: var(--ds-ink-hi);
 }
 
+/* A timing window inside a section body: the section label's ink, on its own line. Only the
+   paragraph's own margin is reset - the look is `.label`, the same as the section title. */
+.windowLine {
+  margin: 0;
+}
+
+/* A timing clause that opens a body paragraph and runs on in the same sentence: the label's colour
+   in the body face - same ink, no uppercase, no display font, no label size. */
+.clause {
+  font-weight: 600;
+  color: rgb(var(--k));
+  filter: brightness(1.3);
+}
+
 .text + .text {
   margin-top: 4px;
 }

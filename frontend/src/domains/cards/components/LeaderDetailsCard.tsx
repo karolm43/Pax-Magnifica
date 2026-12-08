@@ -1,5 +1,6 @@
 import { Image } from "@/ds";
 import { getLeaderById } from "@/entities/lookup/leaders";
+import { headerWindow } from "@/shared/rulesText/timingSegments";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
 import { PaxCardMark } from "@/shared/ui/PaxCardMark";
@@ -52,7 +53,7 @@ export function LeaderDetailsCard({ leaderId }: Props) {
         />
       )}
       <DetailsCard.Section
-        title={displayAbilityWindow}
+        title={headerWindow(displayAbilityWindow, displayAbilityText)}
         content={displayAbilityText}
       />
       <CardLore kind="leader" id={leaderId} />

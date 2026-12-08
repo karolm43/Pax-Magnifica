@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { Box, Text, Stack, Group, Image } from "@/ds";
 import { IconArrowRight } from "@tabler/icons-react";
 import { assetUrl } from "@/shared/assets/resolveAsset";
+import { TimingText } from "@/shared/rulesText/TimingText";
 import { TECH_PREREQ_ICON } from "@/entities/lookup/tech";
 import type { Unit } from "@/entities/data/types";
 import {
@@ -170,7 +171,12 @@ export function AbilitySection({ ability }: { ability?: string }) {
           Ability
         </Text>
         <Text size="sm" c="gray.3" className={styles.abilityText}>
-          {ability}
+          {/* A unit has no window field: the timing that opens its ability is the window. */}
+          <TimingText
+            text={ability}
+            windowClassName={styles.abilityWindow}
+            clauseClassName={styles.abilityClause}
+          />
         </Text>
       </Box>
     </CardSection>

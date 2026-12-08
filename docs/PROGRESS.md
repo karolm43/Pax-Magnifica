@@ -1401,3 +1401,14 @@ One commit for four tickets that share files (activity, literal guard, coverage 
 - QA: flows, activity, legal windows, guards 261 passed; ruff, mypy clean; offers vitest 80 passed; independent
   review (no blocker), fixes in one round; anti-vacuity recorded. Follow-up: the bot lands only one infantry of
   several (one-input variants).
+## 2026-12-08, morning block 33: timing windows inside card text, and the session's final QA (T-0232)
+
+- Every timing window inside a card's rules text is shown in that renderer's own header style (board gold,
+  dossier/library section colour, promissory note, Key Moments); a window is never printed twice (Trrakan Aun
+  Zulok). A prose timing at the start of a paragraph ("At the start of a space combat,") is highlighted only when
+  the card prints no header window (2RAM, Claire Gibson, notes, unit abilities); official single-window cards look
+  as before. One shared splitter, `frontend/src/shared/rulesText`.
+- Review on the Subq model (trial): 3 should-fix, 5 nits, fixed in one round.
+- Final QA of the session: backend non-engine 9081 passed, engine windows + fuzz 48 passed, ruff, mypy src tests
+  clean, fuzz corpus 12 games 0 failed, src.audit OK; frontend tsc, eslint clean, vitest 2310 passed (336 files),
+  `npm run build` OK.

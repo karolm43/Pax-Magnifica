@@ -59,6 +59,20 @@
   line-height: var(--lh-body);
 }
 
+/* Timing window of a unit ability, in the ability section's own ink (its title's colour): the
+   window on its own line, a timely clause that opens a sentence running on in the body face. */
+.abilityWindow {
+  display: block;
+  margin-bottom: 1px;
+  font-weight: 600;
+  color: rgb(var(--k));
+}
+
+.abilityClause {
+  font-weight: 600;
+  color: rgb(var(--k));
+}
+
 .inheritedAbilityBox {
   background: var(--unit-details-inherited-bg);
   border: 1px solid var(--unit-details-inherited-border);

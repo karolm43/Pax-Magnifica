@@ -11,6 +11,7 @@ import { getLeaderById } from "@/entities/lookup/leaders";
 import { breakthroughs } from "@/entities/data/breakthroughs";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 import { assetUrl } from "@/shared/assets/resolveAsset";
+import { TimingText } from "@/shared/rulesText/TimingText";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { seatColorStyle } from "@/domains/game-shell/components/FactionsInGame/seatColor";
 import { useFactions, type FactionInfo } from "@/api/useNewGame";
@@ -178,6 +179,13 @@ function HeroScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "her
     factions?.find((f) => f.id === factionId) ??
     ({ id: factionId, leaders: [moment.leaderId] } as unknown as FactionInfo);
   const [figureCx, setFigureCx] = useState<number | null>(null);
+  // The scene always prints the header window with its colon ("At any time:"), as it always has.
+  const abilityWindow = leader?.abilityWindow?.trim();
+  const timing = abilityWindow
+    ? abilityWindow.endsWith(":")
+      ? abilityWindow
+      : `${abilityWindow}:`
+    : null;
   return (
     <>
       <div className={styles.heroGlow} />
@@ -198,8 +206,7 @@ function HeroScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "her
         {leader?.abilityName && <span className={styles.ability}>{leader.abilityName}</span>}
         {leader?.abilityText && (
           <p className={styles.abilityText}>
-            {leader.abilityWindow ? <b>{leader.abilityWindow.replace(/:\s*$/, "")}: </b> : null}
-            {leader.abilityText}
+            <TimingText timing={timing} text={leader.abilityText} />
           </p>
         )}
         {lookupCardLore("leader", moment.leaderId) && (

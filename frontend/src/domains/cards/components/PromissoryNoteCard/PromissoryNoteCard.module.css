@@ -32,6 +32,12 @@
   color: var(--ds-ink);
 }
 
+/* The same ink in the body face: a timing clause that opens a paragraph and runs on in it. */
+.clause {
+  font-weight: 600;
+  color: var(--ds-ink);
+}
+
 .commanderText p {
   margin: 0;
   font-size: var(--text-body);

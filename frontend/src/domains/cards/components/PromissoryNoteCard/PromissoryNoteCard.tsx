@@ -3,6 +3,8 @@ import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { getAllianceCommander } from "@/entities/lookup/leaders";
 import { useFactionColors } from "@/hooks/useFactionColors";
 import { useGameData } from "@/state/useGameContext";
+import { headerWindow } from "@/shared/rulesText/timingSegments";
+import { TimingText } from "@/shared/rulesText/TimingText";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
 import { FactionIcon } from "@/shared/ui/FactionIcon";
@@ -18,6 +20,8 @@ type Props = {
 type Commander = NonNullable<ReturnType<typeof getAllianceCommander>>;
 
 function CommanderAbility({ commander }: { commander: Commander }) {
+  // A PAX commander may carry its window inside the text (T-0232); then it is printed there.
+  const timing = headerWindow(commander.abilityWindow, commander.abilityText);
   return (
     <div className={styles.commander}>
       {showLeader(commander.source) && (
@@ -29,10 +33,14 @@ function CommanderAbility({ commander }: { commander: Commander }) {
       )}
       <div className={styles.commanderText}>
         <span className={styles.commanderName}>{commander.name}</span>
-        {commander.abilityWindow && (
-          <span className={styles.window}>{commander.abilityWindow}</span>
-        )}
-        <p>{commander.abilityText}</p>
+        {timing && <span className={styles.window}>{timing}</span>}
+        <p>
+          <TimingText
+            text={commander.abilityText}
+            windowClassName={styles.window}
+            clauseClassName={styles.clause}
+          />
+        </p>
       </div>
     </div>
   );

@@ -1,9 +1,11 @@
 import cx from "clsx";
+import { TimingText } from "@/shared/rulesText/TimingText";
 import styles from "./RulesText.module.css";
 
 /*
  * Printed rules text of the player zone - leader cards, faction abilities, unit abilities. One
- * typeface, size and timing-window style for all of them, so the board reads as one sheet.
+ * typeface, size and timing-window style for all of them, so the board reads as one sheet, and
+ * every timing window inside the text is printed like the header one (T-0232).
  */
 export function RulesText({
   timing,
@@ -18,8 +20,12 @@ export function RulesText({
   if (!timing && !text) return null;
   return (
     <p className={cx(styles.rules, className)}>
-      {timing && <b className={styles.window}>{timing}</b>}
-      {text}
+      <TimingText
+        timing={timing}
+        text={text}
+        windowClassName={styles.window}
+        clauseClassName={styles.clause}
+      />
     </p>
   );
 }

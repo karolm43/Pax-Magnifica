@@ -1,6 +1,7 @@
 import { Image } from "@/ds";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { assetUrl } from "@/shared/assets/resolveAsset";
+import { headerWindow } from "@/shared/rulesText/timingSegments";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { lookupLoreOr } from "@/entities/lore/lookupLore";
@@ -34,7 +35,10 @@ export function ActionCardDetailsCard({ actionCardId, quick = false }: Props) {
           type="Action card"
           meta={[phase]}
         />
-        <DetailsCard.Section title={actionCardData.window} content={actionCardData.text} />
+        <DetailsCard.Section
+          title={headerWindow(actionCardData.window, actionCardData.text)}
+          content={actionCardData.text}
+        />
         {flavor && <DetailsCard.Flavor>{flavor}</DetailsCard.Flavor>}
       </DetailsCard>
     );
@@ -59,7 +63,7 @@ export function ActionCardDetailsCard({ actionCardId, quick = false }: Props) {
         }
       />
       <DetailsCard.Section
-        title={actionCardData.window}
+        title={headerWindow(actionCardData.window, actionCardData.text)}
         content={actionCardData.text}
       />
       {flavor && <DetailsCard.Flavor>{flavor}</DetailsCard.Flavor>}
