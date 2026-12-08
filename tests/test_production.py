@@ -3,17 +3,33 @@
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
 
-from src.core import production
-from src.core.game_state import GameState, Phase, PlayerState, SystemState, TacticalStep
+from src.api.app import create_app
+from src.core import production, variants
+from src.core.event_store import EventStore
+from src.core.game_state import (
+    GameState,
+    Phase,
+    PlayerState,
+    ProductionGrant,
+    SystemState,
+    TacticalStep,
+)
 from src.core.hex_grid import HexGrid
 from src.core.production import ProductionOrder
 from src.core.registry import StaticDataRegistry
+from tests.pax_kit import bound_registry
 
 
 @pytest.fixture(scope="module")
 def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    return StaticDataRegistry(content_set=variants.PAX)
 
 
 def _grid() -> HexGrid:
@@ -236,11 +252,6 @@ def test_split_infantry_pays_one_pair(registry: StaticDataRegistry) -> None:
 
 
 def test_production_view_and_produce_api(registry: StaticDataRegistry) -> None:
-    from fastapi.testclient import TestClient
-
-    from src.api.app import create_app
-    from src.core.event_store import EventStore
-
     state = _state_with_dock_on_jord(trade_goods=2)
     client = TestClient(
         create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
@@ -275,8 +286,120 @@ def test_production_view_and_produce_api(registry: StaticDataRegistry) -> None:
     assert bad.status_code == 422
 
 
-# --- Arborec: osobne zdolności PRODUCTION (R_production) ---
+def test_demilitarized_zone_planet_is_not_a_ground_zone(
+    registry: StaticDataRegistry,
+) -> None:
+    """Official PoK text (all content sets): nothing can be produced on a DMZ planet.
 
+    ``assets/data/explores/explores.json:71`` - "Attach: Units cannot be committed to, produced
+    on, or placed on this planet"; ``docs/rules_tirules/C_exploration_cards.md#Demilitarized Zone``.
+    """
+    state = _state_with_dock_on_jord(trade_goods=6)
+    state.planet_attachments["jord"] = ["dmz"]
+    grid = _grid()
+    assert production.allowed_ground_zones(state, registry, "p1", "000") == []
+    with pytest.raises(ValueError, match="Cannot place"):
+        production.produce(
+            state, grid, registry, "p1", [ProductionOrder("infantry", 1, zone="jord")]
+        )
+
+    # The production window no longer offers the planet, and the API refuses the order.
+    client = TestClient(
+        create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
+    )
+    view = client.get("/tactical/production/view").json()
+    assert view["groundZones"] == []
+    resp = client.post(
+        "/tactical/produce",
+        json={
+            "faction": "sol",
+            "orders": [{"baseType": "infantry", "count": 1, "zone": "jord"}],
+            "spend": {"planets": ["jord"], "tradeGoods": 0},
+        },
+    )
+    assert resp.status_code == 422
+    assert "Demilitarized Zone" in resp.json()["detail"]
+
+
+def _integrated_economy_grid() -> HexGrid:
+    grid = HexGrid()
+    grid.place_system("000", "19")
+    grid.place_system("101", "102")
+    grid.build_edges()
+    return grid
+
+
+def _integrated_economy_state() -> GameState:
+    """PAX Integrated Economy: a home dock+PDS and a fighter in adjacent 101."""
+    home = SystemState(
+        position="000",
+        system_id="19",
+        planet_owners={"wellon": "p1"},
+        planet_units={"wellon": {"p1": {"spacedock": 1, "pds": 1}}},
+    )
+    near = SystemState(
+        position="101", system_id="102", space_units={"p1": {"fighter": 1}}
+    )
+    near.planet_owners["andeara"] = "p1"
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        active_system="000",
+        tactical_step=None,
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(
+                player_id="p1",
+                faction="sol",
+                home_position="000",
+                technologies=["ie"],
+                trade_goods=6,
+            ),
+            "p2": PlayerState(player_id="p2", color="blue"),
+        },
+        systems={"000": home, "101": near},
+    )
+    state.production_grant = ProductionGrant(
+        player_id="p1", position="000", standalone=True, source="Integrated Economy"
+    )
+    return state
+
+
+def test_integrated_economy_never_offers_or_places_on_a_dmz_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Integrated Economy follows the DMZ restriction of the destination planet."""
+    state = _integrated_economy_state()
+    grid = _integrated_economy_grid()
+    with bound_registry(pax_registry):
+        found = production.integrated_economy_destinations(
+            state, grid, pax_registry, "p1"
+        )
+        near = next(d for d in found if d["position"] == "101")
+        assert near["planets"] == ["andeara"]  # offered while the planet is not a DMZ
+
+        state.planet_attachments["andeara"] = ["dmz"]
+        found = production.integrated_economy_destinations(
+            state, grid, pax_registry, "p1"
+        )
+        assert next(d for d in found if d["position"] == "101")["planets"] == []
+
+        with pytest.raises(ValueError, match="Demilitarized Zone"):
+            production.produce(
+                state,
+                grid,
+                pax_registry,
+                "p1",
+                [ProductionOrder("infantry", 2, zone="wellon")],
+                adjacent=[
+                    production.AdjacentPlacement(
+                        "101", "infantry", 1, zone="andeara"
+                    )
+                ],
+            )
+
+
+# --- Arborec: osobne zdolności PRODUCTION (R_production) ---
 
 def _arborec_state(infantry: int = 2) -> GameState:
     """Arborec: dok na Jord (PRODUCTION 6) + piechota Letani Warrior (PRODUCTION 1 za sztukę)."""

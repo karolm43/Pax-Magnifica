@@ -616,7 +616,7 @@ def allowed_ground_zones(
         ex = state.exploration
         waiting = [*ex.queue, *([ex.current.planet] if ex.current else [])] if ex else []
         owned = [p for p in owned if p not in waiting]
-        return [p for p in [*owned, "space"] if not planet_stats.is_space_station(registry, p)]
+        return [p for p in [*owned, "space"] if _accepts_units(state, registry, p)]
     prods = producers(state, registry, player_id, position)
     zones: list[str] = []
     for p in prods:
@@ -630,7 +630,21 @@ def allowed_ground_zones(
                 if owner == player_id and planet_id not in zones:
                     zones.append(planet_id)
         zones.append("space")
-    return [z for z in zones if not planet_stats.is_space_station(registry, z)]
+    return [z for z in zones if _accepts_units(state, registry, z)]
+
+
+def _accepts_units(state: GameState, registry: StaticDataRegistry, zone: str) -> bool:
+    """One central check for every produced ground-force zone.
+
+    A space station is not a planet, and the OFFICIAL Demilitarized Zone text applies to every
+    content set: "Attach: Units cannot be committed to, produced on, or placed on this planet."
+    (``assets/data/explores/explores.json:71``; ruling
+    ``docs/rules_tirules/C_exploration_cards.md#Demilitarized Zone``). The PAX card keeps the same
+    restriction, so this check is not PAX-only.
+    """
+    return not planet_stats.is_space_station(registry, zone) and not (
+        planet_stats.is_demilitarized(state, zone)
+    )
 
 
 def deployed_count(state: GameState, player_id: str, base_type: str) -> int:
@@ -1131,7 +1145,7 @@ def integrated_economy_destinations(
             "planets": [
                 planet
                 for planet, owner in sorted(system.planet_owners.items())
-                if owner == player_id and not planet_stats.is_space_station(registry, planet)
+                if owner == player_id and _accepts_units(state, registry, planet)
             ],
         })
     return found
@@ -1233,8 +1247,13 @@ def validate_adjacent(
         if (
             not planet
             or system.planet_owners.get(planet) != player_id
-            or planet_stats.is_space_station(registry, planet)
+            or not _accepts_units(state, registry, planet)
         ):
+            if planet and planet_stats.is_demilitarized(state, planet):
+                raise ValueError(
+                    f"Cannot place {item.base_type} on {planet} in {item.position}: a planet "
+                    "with the Demilitarized Zone cannot receive units."
+                )
             raise ValueError(
                 f"Cannot place {item.base_type} on {planet or 'nothing'} in {item.position}: "
                 "choose a planet you control there."
@@ -1706,6 +1725,11 @@ def produce(
             if o.zone is None:
                 raise ValueError(f"Ground force {o.base_type} requires a planet.")
             if o.zone not in zones:
+                if o.zone is not None and planet_stats.is_demilitarized(state, o.zone):
+                    raise ValueError(
+                        f"Cannot place {o.base_type} on {o.zone}: a planet with the "
+                        "Demilitarized Zone cannot receive units."
+                    )
                 raise ValueError(
                     f"Cannot place {o.base_type} on {o.zone}: needs a planet with your "
                     "producing unit (or your planet / space when a ship produces)."

@@ -754,16 +754,34 @@ export type ObjectivePaymentBody = {
   fragments?: string[];
 };
 
+/** A planet offered for a PAX `planet_traits` objective payment (Diversify Research). */
+export type ObjectiveTraitPlanet = {
+  traits: string[];
+  specialty: boolean;
+};
+
 /** Koszt celu „Spend…": co gracz może wydać + podpowiedź silnika (`suggested`). */
 export type ObjectiveSpend = {
-  kind: "trade_goods" | "tokens" | "resources" | "influence" | "mixed" | "cards" | "fragments";
+  kind:
+    | "trade_goods"
+    | "tokens"
+    | "resources"
+    | "influence"
+    | "mixed"
+    | "cards"
+    | "fragments"
+    | "planet_traits";
   goal: number;
   tradeGoods: number;
   /** Commodities that may be spent as trade goods with the opt-in (RULES.md 62.25). */
   commodities?: number;
   /** Wartość 1 TG w płatności wpływem/zasobami (Mirror Computing: 2). */
   tradeGoodValue?: number;
-  planets?: Record<string, number>;
+  /**
+   * `resources` / `influence`: value per planet. `planet_traits` (PAX Diversify Research):
+   * traits and technology specialty per planet.
+   */
+  planets?: Record<string, number> | Record<string, ObjectiveTraitPlanet>;
   resourcePlanets?: Record<string, number>;
   influencePlanets?: Record<string, number>;
   pools?: Record<string, number>;

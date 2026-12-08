@@ -385,4 +385,4 @@ None.
 
 Not rulings: where the engine disagrees with a point above (fix tickets to follow).
 
-- Diversify Research cannot be paid in the game window: `frontend/src/domains/game-shell/components/StatusPhasePanel/ObjectiveSpendForm.tsx:286-299` has no `planet_traits` branch, so the form falls into the fragment picker and offers no planet choice. The API path works (`src/core/objective_payment.py:245-263`).
+None.

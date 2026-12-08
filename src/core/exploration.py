@@ -983,7 +983,9 @@ def _apply_pax_dmz(
             raise ValueError("Choose another planet you control for the removed units.")
         destination = param
     else:
-        if to_space or param is not None:
+        # C_exploration_cards: ground forces may ALWAYS go to the space area, so the space
+        # option never needs another planet; anything else has nowhere to go.
+        if param is not None:
             raise ValueError("You control no other planet, so the units cannot be placed.")
         destination = None
     dest_system = None
@@ -1017,8 +1019,10 @@ def _apply_pax_dmz(
                     state, system, cur.planet, owner, base_type, count, UnitCause.REMOVED
                 )
     clear_zone_damage(system, cur.planet)
-    if to_space:
+    if to_space and destination is not None:
         return f"Attached. Ground forces moved to space; other units to {destination}."
+    if to_space:
+        return "Attached. Ground forces moved to space; structures returned to reinforcements."
     if destination is not None:
         return f"Attached. Units moved to {destination}."
     return "Attached. The units had nowhere to go and were removed."
@@ -1105,28 +1109,28 @@ def options_for(
     if kind == "attach":
         if card.attachment_id == "dmz" and _replaced(registry, card.id):
             destinations = _pax_dmz_destinations(state, ex.player_id, cur.planet)
-            if not destinations:
-                return [
-                    ExploreOption(
-                        "attach",
-                        "Attach; the units have nowhere to go and are removed",
-                    )
-                ]
             params = tuple(
                 (planet, _planet_name(registry, planet)) for planet in destinations
             )
-            return [
-                ExploreOption(
-                    "attach",
-                    "Attach; move the units to another planet you control",
-                    params=params,
-                ),
+            choices = [
                 ExploreOption(
                     "attach_space",
-                    "Attach; ground forces to space, other units to another planet you control",
+                    "Attach; ground forces to space"
+                    + (", other units to another planet you control" if params else
+                       ", other units returned to reinforcements"),
                     params=params,
-                ),
+                )
             ]
+            if destinations:
+                choices.insert(
+                    0,
+                    ExploreOption(
+                        "attach",
+                        "Attach; move the units to another planet you control",
+                        params=params,
+                    ),
+                )
+            return choices
         return [ExploreOption("attach", "Attach to the planet")]
     if kind == "fragment":
         return [ExploreOption("keep", "Place in your play area")]

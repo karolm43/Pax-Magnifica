@@ -3359,7 +3359,7 @@ def test_pax_attaches_dmz_so_display_is_the_honest_class() -> None:
         state = exploration.resolve(
             _with_card(_state(planets={_CULT: {"infantry": 1}}), pax, "Demilitarized Zone"),
             pax,
-            "attach",
+            "attach_space",
         )
     finally:
         rules_hooks.bind_registry(previous)

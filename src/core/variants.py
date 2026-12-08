@@ -28,7 +28,7 @@ from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Final, Literal, TypeVar, cast
 
 from src import config
 from src.core.components import ComponentCategory, DeckDef, ExplorationDef
@@ -52,8 +52,8 @@ EXPLORE = "explore"
 # Supported content sets (user decision 2026-12-05: one switch, no per-module toggles).
 # The PAX id is derived from ``pax.json.version`` (``pax-<version>``); the constant is the
 # current manifest's id and is kept for call sites and tests.
-OFFICIAL = "official"
-PAX = "pax-1.0"
+OFFICIAL: Final[Literal["official"]] = "official"
+PAX: Final[Literal["pax-1.0"]] = "pax-1.0"
 CONTENT_SETS: tuple[str, ...] = (OFFICIAL, PAX)
 # Fan sources the PAX manifest draws from (their ids appear in ``variant_replaced``).
 BLACK_SPECTRUM = "black_spectrum"

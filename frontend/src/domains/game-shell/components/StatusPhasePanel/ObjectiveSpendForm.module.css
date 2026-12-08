@@ -35,6 +35,18 @@
   background: color-mix(in oklab, var(--ds-accent) 22%, var(--ds-field));
   border-color: var(--ds-accent);
 }
+.chip[data-static] {
+  cursor: default;
+}
+.chip small {
+  margin-left: 4px;
+  color: var(--ds-ink-lo);
+}
+.hint {
+  margin: 0;
+  font-size: var(--text-meta, 12px);
+  color: var(--ds-ink-lo);
+}
 .chip:disabled {
   opacity: 0.45;
   cursor: default;

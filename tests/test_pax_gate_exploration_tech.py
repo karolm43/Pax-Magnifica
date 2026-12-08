@@ -121,7 +121,8 @@ def test_pax_dmz_capacity_check_uses_its_own_system(
         return current
 
     monkeypatch.setattr(capacity, "open_capacity_check", check)
-    done = exploration.resolve(card_state, pax, "attach")
+    # No other controlled planet: only the space area is offered.
+    done = exploration.resolve(card_state, pax, "attach_space")
     assert done.exploration is not None
     assert done.exploration.position == "001"  # the next card's system
     assert calls == ["000"]  # capacity checked the DMZ's system
@@ -132,7 +133,7 @@ def test_pax_dmz_still_blocks_placement(pax: StaticDataRegistry) -> None:
     # committing/producing/placing on the planet.
     state = _state(planets={_CULT: {"infantry": 1}})
     kept = exploration.resolve(
-        _with_card(state, pax, "Demilitarized Zone"), pax, "attach"
+        _with_card(state, pax, "Demilitarized Zone"), pax, "attach_space"
     )
     assert planet_stats.is_demilitarized(kept, _CULT)
 

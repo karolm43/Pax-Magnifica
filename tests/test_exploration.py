@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import exploration, invasion, production, tactical
+from src.core import exploration, invasion, production, rules_hooks, tactical, variants
 from src.core.components import ComponentCategory, ExplorationDef
 from src.core.game_state import (
     ExplorationState,
@@ -36,6 +36,11 @@ _PLAIN = "abaddon"  # planeta z cechą, bez specjalności technologicznej
 @pytest.fixture(scope="module")
 def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    return StaticDataRegistry(content_set=variants.PAX)
 
 
 def _grid() -> HexGrid:
@@ -247,6 +252,34 @@ def test_demilitarized_zone_clears_the_planet(registry: StaticDataRegistry) -> N
     assert system.planet_units.get(_CULT, {}) == {}
     # Piechota zawrócona na orbitę bez pojemności - jedyne legalne usunięcie (RULES.md 39.6 C5).
     assert system.space_units.get("p1", {}) == {}
+
+
+def test_pax_dmz_space_area_is_always_offered(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_exploration_cards: ground forces may ALWAYS go to space, so nothing is stranded."""
+    state = _with_card(
+        _state(space={"carrier": 1}, planets={_CULT: {"infantry": 2, "pds": 1}}),
+        pax_registry,
+        "Demilitarized Zone",
+    )
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        options = {o.id: o for o in exploration.options_for(state, pax_registry)}
+        # No other controlled planet: the space area is the only way out.
+        assert "attach" not in options
+        assert options["attach_space"].params == ()
+        done = exploration.resolve(state, pax_registry, "attach_space")
+    finally:
+        rules_hooks.bind_registry(previous)
+    system = done.systems["000"]
+    assert system.planet_units.get(_CULT, {}) == {}
+    assert system.space_units["p1"]["infantry"] == 2  # not stranded, kept by the carrier
+    assert not any(
+        "pds" in by_type for units in system.planet_units.values() for by_type in units.values()
+    )
+    assert done.planet_attachments == {_CULT: ["dmz"]}
 
 
 @ruling("R_purge/rules-reference/1", "R_exploration/rules-reference/7")

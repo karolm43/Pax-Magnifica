@@ -1,11 +1,16 @@
 import { useState } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import { ToggleChip, buttonClass } from "@/ds";
-import type { ObjectivePaymentBody, ObjectiveSpend } from "@/entities/data/types";
+import type {
+  ObjectivePaymentBody,
+  ObjectiveSpend,
+  ObjectiveTraitPlanet,
+} from "@/entities/data/types";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { PaymentPicker, paymentTotal } from "@/domains/strategy/PromptParts";
+import { useMapTargets } from "@/domains/strategy/mapPick";
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
 import { Stepper } from "@/shared/ui/Stepper/Stepper";
 import styles from "./ObjectiveSpendForm.module.css";
@@ -92,6 +97,17 @@ export function ObjectiveSpendForm({
   const [commodities, setCommodities] = useState(false);
 
   const { goal, kind } = spend;
+  // PAX Diversify Research: planets are chosen by clicking them on the map (AGENTS.md map-pick
+  // rule), the same `appStore.mapPick` entry every other map window uses.
+  const traitPlanets =
+    kind === "planet_traits"
+      ? ((spend.planets ?? {}) as Record<string, ObjectiveTraitPlanet>)
+      : {};
+  useMapTargets(
+    { planets: Object.keys(traitPlanets) },
+    (planet) => setPlanets((current) => toggled(current, planet)),
+    { enabled: kind === "planet_traits" && !busy },
+  );
   const lendable = spend.commodities ?? 0;
   const tgMax = spend.tradeGoods + (commodities ? lendable : 0);
   const commoditiesSwitch = (
@@ -166,7 +182,7 @@ export function ObjectiveSpendForm({
       </div>
     );
   } else if (kind === "resources" || kind === "influence") {
-    const values = spend.planets ?? {};
+    const values = (spend.planets ?? {}) as Record<string, number>;
     const total = paymentTotal(values, { planets, tradeGoods }, spend.tradeGoodValue ?? 1);
     body = { planets, trade_goods: tradeGoods, commodities_as_trade_goods: commodities };
     ok = total >= goal;
@@ -268,6 +284,46 @@ export function ObjectiveSpendForm({
           />
         </div>
         {commoditiesSwitch}
+      </>
+    );
+  } else if (kind === "planet_traits") {
+    const traitText = (id: string) => {
+      const info = traitPlanets[id];
+      if (!info) return "";
+      const traits = info.traits.length > 0 ? info.traits.join(", ") : "no traits";
+      return info.specialty ? `${traits} · tech specialty` : traits;
+    };
+    body = { planets };
+    ok = planets.length === goal;
+    summary =
+      `Exhaust ${goal} planets: 3 planets with different traits and 1 other planet with a ` +
+      `technology specialty (${planets.length}/${goal}).`;
+    controls = (
+      <>
+        {spend.suggested && (
+          <AutoButton disabled={busy} onClick={() => setPlanets(start.planets ?? [])} />
+        )}
+        <p className={styles.hint}>
+          Click the planets on the map.{" "}
+          {planets.length > 0
+            ? `Picked: ${planets.map(planetName).join(", ")}.`
+            : "Nothing picked yet."}
+        </p>
+        <div className={styles.chips}>
+          {Object.keys(traitPlanets).map((id) => (
+            <span
+              key={id}
+              className={styles.chip}
+              data-on={planets.includes(id) || undefined}
+              data-static
+            >
+              {planetName(id)} <small>{traitText(id)}</small>
+            </span>
+          ))}
+          {Object.keys(traitPlanets).length === 0 && (
+            <span className={styles.empty}>No ready planets.</span>
+          )}
+        </div>
       </>
     );
   } else if (kind === "cards") {

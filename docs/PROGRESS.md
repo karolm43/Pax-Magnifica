@@ -1250,3 +1250,14 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   Crimson destroyer's motion; each fails when its recipe is removed. The animation register now lists all 33 heroes
   and shows no open in-scope redraws (T-0134..T-0136, T-0160 done); frozen and excluded rows untouched.
 - QA: tsc, eslint clean; vitest KeyMoments + battle 653 passed; anti-vacuity recorded.
+
+## 2026-12-08, night block 17: PAX Demilitarized Zone and Diversify Research (T-0207)
+
+- PAX DMZ: ground forces on the planet always have the space area as a destination; structures return to
+  reinforcements. No unit can be produced or placed on a DMZ planet (official PoK text, so official games too),
+  including PAX Integrated Economy's adjacent placement.
+- Diversify Research: the objective payment window asks for planets clicked on the map, showing their traits and
+  specialties, with Auto. ariants.OFFICIAL / PAX are Final[Literal], which clears the last mypy src tests
+  error. Follow-up noted: one central "cannot be placed" predicate instead of DMZ checks in five places.
+- QA: targeted set 201 passed; ruff, mypy clean; vitest StatusPhasePanel 5 passed; independent review, findings
+  fixed; anti-vacuity recorded.

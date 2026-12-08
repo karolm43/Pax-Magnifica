@@ -68,5 +68,4 @@ None.
 
 Not rulings: where the engine disagrees with a point above (fix tickets to follow).
 
-- The Demilitarized Zone attach clause "units cannot be committed to, produced on, or placed on this planet" is enforced for commits only (`src/core/invasion.py:314-315`): production offers a Demilitarized Zone planet as a zone for ground forces (`src/core/production.py:586-600`), and no other placement path checks the planet.
-- Demilitarized Zone with no other planet controlled: the engine refuses the space area and removes the ground forces (`src/core/exploration.py:986-987`, `:1015-1018`), while the rules place them in space.
+None.
