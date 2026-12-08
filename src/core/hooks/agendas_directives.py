@@ -851,11 +851,20 @@ def _wr_can_research(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> boo
     return _has_ships_in(state, pid, _wormhole_systems(state))
 
 
+def _wr_allowed(state: GameState, registry: StaticDataRegistry, pid: str) -> list[str]:
+    """Technologies the card offers: the player's own pool (the official text has no cap)."""
+    return sorted(technology.tech_pool(state, registry, pid))
+
+
 def _wr_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
 ) -> list[Input]:
     # To samo okno badania co karta Technology (darmowe: koszt 0, skipy specjalnościami).
-    return [research_offer.research_input(state, registry, player_id, 0)]
+    return [
+        research_offer.research_input(
+            state, registry, player_id, 0, allowed=_wr_allowed(state, registry, player_id)
+        )
+    ]
 
 
 @on_outcome("wormhole_research", outcome="for", optional=True, condition=_wr_can_research,
@@ -863,7 +872,12 @@ def _wr_inputs(
 def _wr_research(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     if research_offer.chosen_tech(_params(ctx)) is None:
         return  # rezygnacja („may”) - bez zużycia zniżek badania
-    research_offer.resolve(state, _registry(), pid, {"params": _params(ctx)})
+    registry = _registry()
+    # The answer runs through the ONE research gate with the card's own list (T-0196).
+    research_offer.resolve(
+        state, registry, pid, {"params": _params(ctx)},
+        allowed=_wr_allowed(state, registry, pid),
+    )
 
 
 @on_outcome("wormhole_research", outcome="for", once=True, moment=Moment.AFTER,

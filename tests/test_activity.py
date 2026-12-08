@@ -2112,3 +2112,104 @@ def test_pax_confusing_legal_text_role_is_in_the_feed() -> None:
     assert entry is not None
     roles = [f for f in entry.facts if f.type == "role_declared"]
     assert [(f.player_id, f.value, f.detail) for f in roles] == [("p1", "proponent", "for")]
+
+
+# --- T-0196: the three Absol agendas that used to be text only ----------------------------
+
+
+def _recon_state() -> GameState:
+    state = _state()
+    state.decks.content_set = "pax-1.0"
+    state.decks.agenda_laws = {"wormhole_recon": "for"}
+    state.players["p2"].commodity_value = 4
+    state.systems["101"] = SystemState(position="101", system_id="39")  # alpha wormhole
+    state.systems["104"] = SystemState(position="104", system_id="40")  # beta wormhole
+    return state
+
+
+def test_pax_recon_commodity_reaches_the_feed(pax_registry: StaticDataRegistry) -> None:
+    """Wormhole Reconstruction: the token holder's commodity is an ``ability_used`` fact."""
+    from src.core import law_tokens
+    from src.core.game_events import GameEvent, Moment
+
+    state = _recon_state()
+    with bound_registry(pax_registry):
+        law_tokens.place(state, "wormhole_recon", "p2", 1)
+        before = state.clone()
+        triggers.fire(
+            state, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p1",
+            ctx={
+                "player": "p1", "from": "101", "position": "104",
+                "route": ["101", "104"], "mover": "p1",
+            },
+            open_window=False,
+        )
+    entry = derive_activity("offer:accept:recon-commodity", before, state)
+    assert entry is not None
+    fact = next(f for f in entry.facts if f.type == "ability_used")
+    assert (fact.player_id, fact.value) == ("p2", "agendas:wormhole_recon")
+    assert ("commodities", "p2", 1) in {
+        (f.type, f.player_id, f.delta) for f in entry.facts
+    }
+
+
+def test_pax_recon_placed_token_names_its_system_and_owner(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Wormhole Reconstruction "Against": the placement shows the system and whose token it is."""
+    from src.core import active_effects, offer_inputs, rules_hooks
+    from src.core.game_events import Duration, GameEvent, Moment
+
+    state = _recon_state()
+    state.systems["103"] = SystemState(position="103", system_id="40")
+    with bound_registry(pax_registry):
+        active_effects.add_effect(
+            state, "agendas:wormhole_recon:pax:tokens", Duration.PHASE,
+            data={"order": ["p1"], "index": 0, "chooser": "p2"},
+        )
+        before = state.clone()
+        triggers.fire(
+            state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p2",
+            ctx={"ability": "agendas:wormhole_recon:pax:place_a", "player": "p2",
+                 "owner": "p1"},
+            open_window=False,
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p2")
+        inputs = rules_hooks.hook_by_seq(offer.hook_seq).inputs(  # type: ignore[union-attr]
+            state, pax_registry, "p2", offer.ctx
+        )
+        state = triggers.accept_offer(
+            state, "p2", offer.id, offer_inputs.single_params(inputs)
+        )
+    entry = derive_activity(f"offer:accept:{offer.id}", before, state)
+    assert entry is not None
+    fact = next(f for f in entry.facts if f.type == "ability_used")
+    assert (fact.player_id, fact.value, fact.position, fact.victim) == (
+        "p2", "agendas:wormhole_recon", "101", "p1"
+    )
+    assert ("system_token", "p1", "101") in {
+        (f.type, f.player_id, f.value) for f in entry.facts
+    }
+
+
+def test_pax_unconventional_measures_exhausted_card_reaches_the_feed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Unconventional Measures "Against": the exhausted strategy card is a public fact."""
+    from src.core.hooks import agendas_pax_5
+
+    state = _state()
+    state.decks.content_set = "pax-1.0"
+    state.strategy_card_tg[3] = 2
+    with bound_registry(pax_registry):
+        before = state.clone()
+        agendas_pax_5.measures_against_exhaust(
+            state, "p1", {"params": {"card": "3"}}
+        )
+    assert 3 in state.exhausted_pool_strategy_cards
+    assert state.strategy_card_tg.get(3, 0) == 0
+    entry = derive_activity("offer:accept:measures-exhaust", before, state)
+    assert entry is not None
+    fact = next(f for f in entry.facts if f.type == "ability_used")
+    assert (fact.player_id, fact.value) == ("p1", "agendas:unconventional")
+

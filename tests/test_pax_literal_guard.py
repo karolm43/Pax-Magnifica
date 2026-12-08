@@ -3108,7 +3108,6 @@ _T0125: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "travel_ban_blocked": {
             "travel_ban": ("registration", 4),
-            "wormhole_recon": ("combo-stage", 1),
         },
         "travel_ban_for": {
             "travel_ban": ("registration", 2),
@@ -3239,6 +3238,79 @@ _T0126: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
 }
 
 
+# T-0196 (the three agendas that were text only): every read of the replaced id is the PAX module
+# registering its own card - hook sources, ``covers=``, law ids and the card-text lookups.
+_T0196: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
+    "src/core/hooks/agendas_pax_5.py": {
+        "<module>": {
+            "unconventional": ("registration", 2),
+            "wormhole_recon": ("registration", 2),
+            "wormhole_research": ("registration", 2),
+        },
+        "_measures_token_inputs": {
+            "unconventional": ("registration", 1),
+        },
+        "_recon_place_step": {
+            "wormhole_recon": ("registration", 1),
+        },
+        "_wh_destroy_count": {
+            "wormhole_research": ("registration", 1),
+        },
+        "_wh_offer_gain": {
+            "wormhole_research": ("registration", 1),
+        },
+        "_wh_research_step": {
+            "wormhole_research": ("registration", 1),
+        },
+        "_wh_returned_tokens": {
+            "wormhole_research": ("registration", 1),
+        },
+        "_wormhole_prereq_cap": {
+            "wormhole_research": ("registration", 1),
+        },
+        "measures_against_discard": {
+            "unconventional": ("registration", 3),
+        },
+        "measures_against_exhaust": {
+            "unconventional": ("registration", 2),
+        },
+        "measures_for_draw": {
+            "unconventional": ("registration", 4),
+        },
+        "measures_for_token": {
+            "unconventional": ("registration", 4),
+        },
+        "recon_against": {
+            "wormhole_recon": ("registration", 1),
+        },
+        "recon_commodity": {
+            "wormhole_recon": ("registration", 7),
+        },
+        "recon_for": {
+            "wormhole_recon": ("registration", 5),
+        },
+        "recon_swap": {
+            "wormhole_recon": ("registration", 3),
+        },
+        "recon_swap_cut": {
+            "wormhole_recon": ("registration", 3),
+        },
+        "wh_against_token": {
+            "wormhole_research": ("registration", 4),
+        },
+        "wh_destroy": {
+            "wormhole_research": ("registration", 4),
+        },
+        "wh_for": {
+            "wormhole_research": ("registration", 2),
+        },
+        "wh_gain": {
+            "wormhole_research": ("registration", 1),
+        },
+    },
+}
+
+
 def _expected() -> dict[tuple[str, str, str], tuple[str, int]]:
     expected: dict[tuple[str, str, str], tuple[str, int]] = {
         (file, scope, literal): (class_name, count)
@@ -3262,6 +3334,10 @@ def _expected() -> dict[tuple[str, str, str], tuple[str, int]]:
         for scope_7, literals_7 in scopes_7.items():
             for literal_7, (class_7, count_7) in literals_7.items():
                 expected[(file_7, scope_7, literal_7)] = (class_7, count_7)
+    for file_8, scopes_8 in _T0196.items():
+        for scope_8, literals_8 in scopes_8.items():
+            for literal_8, (class_8, count_8) in literals_8.items():
+                expected[(file_8, scope_8, literal_8)] = (class_8, count_8)
     return expected
 
 

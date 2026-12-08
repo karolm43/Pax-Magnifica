@@ -229,7 +229,7 @@ def political_secret_planets(
 # The laws state their token counts, hand/fleet limits, draws, extra votes and influence in
 # their text; these parsers keep the hooks free of card constants (R41.5, the T-0124 lesson).
 
-_LAW_TOKENS = re.compile(r"places (\d+) of their control tokens", re.IGNORECASE)
+_LAW_TOKENS = re.compile(r"places (\d+) (?:of their )?control tokens?", re.IGNORECASE)
 _LAW_HAND = re.compile(r"maximum of (\d+) action cards", re.IGNORECASE)
 _LAW_FLEET = re.compile(r"maximum of (\d+) of their command tokens", re.IGNORECASE)
 _LAW_COMMAND_TOKENS = re.compile(r"places (\d+) command tokens", re.IGNORECASE)
@@ -256,6 +256,20 @@ _LAW_HYPERLANE_TRADE_GOODS = re.compile(r"return (\d+) trade goods", re.IGNORECA
 _LAW_SITES_TRADE_GOODS = re.compile(
     r"gains (\d+) trade goods for each legendary", re.IGNORECASE
 )
+# Unconventional Measures "For": "Each player who voted "Against" gains 1 command token".
+_LAW_GAINED_TOKENS = re.compile(r"gains (\d+) command token", re.IGNORECASE)
+# Wormhole Reconstruction "For": "gains 1 commodity each time another player's ships move".
+_LAW_COMMODITY = re.compile(r"gains (\d+) commodit", re.IGNORECASE)
+# Wormhole Research "For": "a technology with no more than 1 prerequisite per type of wormhole".
+_LAW_WORMHOLE_PREREQS = re.compile(
+    r"no more than (\d+) prerequisite per type of wormhole", re.IGNORECASE
+)
+# Wormhole Research "Against": "destroys 1 non-fighter ship for each alpha or beta wormhole".
+_LAW_WORMHOLE_LOSSES = re.compile(
+    r"destroys (\d+) non-fighter ship", re.IGNORECASE
+)
+# Wormhole Research "Against": "removes 1 command token from their command sheet".
+_LAW_SHEET_TOKENS = re.compile(r"removes (\d+) command token", re.IGNORECASE)
 
 
 def _law_numbers(
@@ -415,6 +429,49 @@ def law_sites_trade_goods(registry: StaticDataRegistry, agenda_id: str) -> int:
         registry, agenda_id, _LAW_SITES_TRADE_GOODS, 1, "trade goods per planet"
     )[0]
 
+
+def law_token_gain(registry: StaticDataRegistry, agenda_id: str) -> int:
+    """Command tokens a law grants from reinforcements (Unconventional Measures ``1``)."""
+    return _law_numbers(
+        registry, agenda_id, _LAW_GAINED_TOKENS, 1, "command token gain"
+    )[0]
+
+
+def law_commodity_gain(registry: StaticDataRegistry, agenda_id: str) -> int:
+    """Commodities a law's control-token holder gains (Wormhole Reconstruction ``1``)."""
+    return _law_numbers(
+        registry, agenda_id, _LAW_COMMODITY, 1, "commodity gain"
+    )[0]
+
+
+def law_prerequisites_per_wormhole_type(
+    registry: StaticDataRegistry, agenda_id: str
+) -> int:
+    """Prerequisites per wormhole type Wormhole Research allows (``1``)."""
+    return _law_numbers(
+        registry, agenda_id, _LAW_WORMHOLE_PREREQS, 1,
+        "prerequisites per wormhole type",
+    )[0]
+
+
+def law_destroyed_ships_per_wormhole(
+    registry: StaticDataRegistry, agenda_id: str
+) -> int:
+    """Non-fighter ships Wormhole Research's "Against" destroys per wormhole (``1``)."""
+    return _law_numbers(
+        registry, agenda_id, _LAW_WORMHOLE_LOSSES, 1,
+        "destroyed ships per wormhole",
+    )[0]
+
+
+def law_returned_command_tokens(
+    registry: StaticDataRegistry, agenda_id: str
+) -> int:
+    """Command tokens a law returns from command sheets (Wormhole Research ``1``)."""
+    return _law_numbers(
+        registry, agenda_id, _LAW_SHEET_TOKENS, 1,
+        "command tokens returned",
+    )[0]
 
 
 # --- faction technology numbers (PAX faction technologies, T-0114) -----------------------------

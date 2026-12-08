@@ -16,6 +16,7 @@ import pytest
 
 from src.core import (
     agenda_phase,
+    board_graph,
     command_tokens,
     economy,
     exploration,
@@ -49,6 +50,7 @@ from tests.test_pax_agendas_0 import (
     _resolve,
     _three_planets,
 )
+from tests.test_pax_ruling_coverage import pax_ruling
 
 # The batch's card ids.
 REVOLUTION = "revolution"
@@ -1442,3 +1444,484 @@ def test_hyperlane_consent_offer_carries_its_source_and_systems(
             assert [row["systems"] for row in mine] == [[]]
         finally:
             close_client(client)
+
+
+# =========================================================================================
+# Batch 5 (T-0196): Unconventional Measures, Wormhole Reconstruction, Wormhole Research
+# =========================================================================================
+#
+# The three cards that used to resolve as text only. Numbers come from the card text
+# (``core.card_amounts``); every "may" is an offer the real path answers. Sources:
+# docs/rules_pax/C_agendas.md (the three sections, incl. the [C] points).
+
+MEASURES = "unconventional"
+RECON = "wormhole_recon"
+WHRESEARCH = "wormhole_research"
+ALPHA, BETA, DELTA = "39", "40", "17"  # wormhole tiles: alpha, beta, Creuss Gate (delta)
+
+
+def _cards(registry: StaticDataRegistry, count: int) -> list[str]:
+    from src.core.components import ComponentCategory
+
+    return list(registry.catalog.all(ComponentCategory.ACTION_CARD))[:count]
+
+
+def _offers_for(state: GameState, pid: str) -> list[Any]:
+    return [offer for offer in state.pending_offers if offer.player_id == pid]
+
+
+def _answer_first(state: GameState, registry: StaticDataRegistry, pid: str) -> GameState:
+    """Accept the player's first pending offer with its minimal legal answer."""
+    from src.core import offer_inputs, triggers
+
+    offer = _offers_for(state, pid)[0]
+    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    inputs = (
+        hook.inputs(state, registry, pid, offer.ctx)
+        if hook is not None and hook.inputs is not None
+        else []
+    )
+    return triggers.accept_offer(state, pid, offer.id, offer_inputs.single_params(inputs))
+
+
+@pax_ruling("C_agendas/unconventional-measures/2")
+def test_unconventional_measures_for_draws_and_gains_tokens(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """For: "For" voters draw 2 action cards; each "Against" voter gains 1 command token."""
+    from src.core import triggers
+
+    state = _agenda_state(
+        pax_registry, card=MEASURES, owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.decks.action_card_deck = _cards(pax_registry, 20)
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _for_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        offer = _offers_for(state, "p2")[0]
+        state = triggers.accept_offer(state, "p2", offer.id, {"pools": ["tactical"]})
+    assert len(state.players["p1"].private.action_cards) == 2
+    assert len(state.players["p3"].private.action_cards) == 2
+    assert state.players["p2"].private.action_cards == []
+    assert state.players["p2"].tactical_cc == 4
+    assert state.players["p2"].cc_reinf == 7
+
+
+@pax_ruling("C_agendas/unconventional-measures/1")
+def test_unconventional_measures_against_discards_and_exhausts(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Against: "Against" voters / abstainers discard; the top "For" voter exhausts a card."""
+    from src.core import triggers
+
+    state = _agenda_state(
+        pax_registry, card=MEASURES, owners=_against_owners(pax_registry)
+    )
+    state.players["p1"].private.action_cards = _cards(pax_registry, 2)
+    state.players["p2"].private.action_cards = _cards(pax_registry, 3)
+    state.players["p3"].private.action_cards = _cards(pax_registry, 1)
+    state.strategy_card_tg[1] = 2  # PAX 8.23: the trade goods return to the supply
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _against_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        offer = _offers_for(state, "p1")[0]
+        state = triggers.accept_offer(state, "p1", offer.id, {"card": "1"})
+    assert len(state.players["p1"].private.action_cards) == 2  # the "For" voter keeps theirs
+    assert state.players["p2"].private.action_cards == []
+    assert state.players["p3"].private.action_cards == []
+    assert state.strategy_card_tg.get(1, 0) == 0
+    assert 1 in state.exhausted_pool_strategy_cards
+
+
+def test_wormhole_reconstruction_for_places_a_control_token(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """For: the top "For" voter places the card's control token on the law."""
+    from src.core import law_tokens
+
+    state = _agenda_state(
+        pax_registry, card=RECON, owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.systems["103"] = SystemState(position="103", system_id=ALPHA)
+    state.systems["105"] = SystemState(position="105", system_id=BETA)
+    with bound_registry(pax_registry):
+        state = _resolve_pax(state, pax_registry)
+    assert state.decks.agenda_laws.get(RECON) == "for"
+    assert law_tokens.count(state, RECON, "p1") == 1  # p1 cast the most "For" votes
+    assert law_tokens.holders(state, RECON) == ["p1"]
+
+
+def _swap_state(
+    registry: StaticDataRegistry, laws: dict[str, str]
+) -> tuple[GameState, Any]:
+    """p1's cruiser in an alpha system (101), the beta system 104 a wormhole hop away."""
+    from src.core.game_state import TacticalStep
+    from src.core.hex_grid import HexGrid
+
+    grid = HexGrid()
+    for position, system_id in (("101", ALPHA), ("104", BETA)):
+        definition = registry.systems[system_id]
+        grid.place_system(
+            position, system_id, wormholes=list(definition.wormholes),
+            anomalies=set(definition.anomalies),
+        )
+    grid.build_edges()
+    state = GameState(
+        phase=Phase.ACTION,
+        round_number=3,
+        seating_order=["p1", "p2"],
+        speaker_id="p2",
+        active_player_id="p1",
+        custodians_removed=True,
+        players={p: PlayerState(player_id=p, color=p) for p in ("p1", "p2")},
+        systems={
+            "101": SystemState(
+                position="101", system_id=ALPHA, space_units={"p1": {"cruiser": 1}}
+            ),
+            "104": SystemState(position="104", system_id=BETA),
+        },
+    )
+    state.active_system, state.tactical_step = "104", TacticalStep.MOVEMENT
+    state.decks.content_set = "pax-1.0"
+    state.decks.agenda_laws = dict(laws)
+    return state, grid
+
+
+@pax_ruling("C_agendas/wormhole-reconstruction/2")
+def test_wormhole_reconstruction_for_swaps_alpha_and_beta_during_movement(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """For: alpha is treated as beta (and back) during movement - not on the map graph."""
+    from src.core import board_graph, movement
+
+    state, grid = _swap_state(pax_registry, {RECON: "for"})
+    with bound_registry(pax_registry):
+        error = movement.route_error(state, grid, ["101", "104"], "p1", "cruiser")
+        linked = board_graph.linked_wormhole_types(state)  # PAX is not a map-graph link
+        banned, _grid = _swap_state(pax_registry, {RECON: "for", "travel_ban": "for"})
+        banned_error = movement.route_error(banned, grid, ["101", "104"], "p1", "cruiser")
+        blocked = rules_hooks.forbidden(
+            rules_hooks.POINT_MOVEMENT_WORMHOLES_BLOCKED, banned, "p1"
+        )
+    assert error is None  # the swap carries the cruiser across
+    assert not linked
+    assert blocked == frozenset({"ALPHA", "BETA"})
+    assert banned_error is not None  # C_agendas: Enforced Travel Ban makes the swap moot
+
+
+def test_wormhole_reconstruction_commodities_for_the_token_holder(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """For: the control-token holder gains 1 commodity per other player's wormhole move."""
+    from src.core import law_tokens, triggers
+
+    state, _grid = _swap_state(pax_registry, {RECON: "for"})
+    state.players["p2"].commodity_value = 4
+    law_tokens.place(state, RECON, "p2", 1)
+    with bound_registry(pax_registry):
+        before = state.clone()
+        triggers.fire(
+            state, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p1",
+            ctx={
+                "player": "p1", "from": "101", "position": "104",
+                "route": ["101", "104"], "mover": "p1",
+            },
+            open_window=False,
+        )
+        other_ship = state.players["p2"].commodities
+        triggers.fire(
+            state, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p2",
+            ctx={
+                "player": "p2", "from": "101", "position": "104",
+                "route": ["101", "104"], "mover": "p2",
+            },
+            open_window=False,
+        )
+    assert before.players["p2"].commodities == 0
+    assert other_ship == 1  # another player's ships used the wormhole
+    assert state.players["p2"].commodities == 1  # the holder's own move gains nothing
+
+
+@pax_ruling("C_agendas/wormhole-reconstruction/1")
+def test_wormhole_reconstruction_against_takes_and_places_tokens(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Against: the top "For" voter takes 1 token from each "Against" voter and places them."""
+    state = _agenda_state(
+        pax_registry, card=RECON, owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.systems["101"].system_id = ALPHA
+    state.systems["103"] = SystemState(position="103", system_id=BETA)
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid in agenda_phase.vote_order(state):
+            state = agenda_phase.cast_vote(
+                state, pax_registry, pid, "against", [_planet_of(state, pid)]
+            )
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        for _ in range(len(state.players) + 1):
+            if not _offers_for(state, "p2"):
+                break
+            state = _answer_first(state, pax_registry, "p2")
+    placed = {
+        position: list(state.systems[position].command_tokens)
+        for position in ("101", "103")
+    }
+    tokens = [pid for owners in placed.values() for pid in owners]
+    assert len(tokens) == 3  # every "Against" voter gave one token
+    assert sorted(tokens) == ["p1", "p2", "p3"]
+    for pid in ("p1", "p2", "p3"):
+        assert state.players[pid].cc_reinf == 7
+    # With no "For" vote the speaker (p2) places them, and only in wormhole systems
+    # (C_agendas, absol-faq).
+    assert all(
+        board_graph.wormholes_at(state, pax_registry, position) & {"ALPHA", "BETA"}
+        for position, owners in placed.items()
+        if owners
+    )
+
+
+@pax_ruling("C_agendas/wormhole-research/5")
+def test_wormhole_research_for_caps_prerequisites_per_wormhole_type(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """For: one prerequisite per wormhole type in the systems with the player's ships."""
+    from src.core.hooks import agendas_pax_5
+
+    state = _agenda_state(
+        pax_registry, card=WHRESEARCH, owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.systems["103"] = SystemState(
+        position="103", system_id=ALPHA, space_units={"p1": {"cruiser": 1}}
+    )
+    state.systems["105"] = SystemState(
+        position="105", system_id=DELTA, space_units={"p2": {"carrier": 1}}
+    )
+    state.systems["107"] = SystemState(
+        position="107", system_id=ALPHA, space_units={"p2": {"cruiser": 1}}
+    )
+    state.systems["107"].wormhole_tokens = ["BETA"]
+    with bound_registry(pax_registry):
+        one_type = agendas_pax_5._wh_techs(state, pax_registry, "p1")  # noqa: SLF001
+        two_types = agendas_pax_5._wh_techs(state, pax_registry, "p2")  # noqa: SLF001
+    assert one_type and two_types
+    assert all(
+        sum(technology.prerequisites(pax_registry.technologies[t]).values()) <= 1
+        for t in one_type
+    )
+    assert any(
+        sum(technology.prerequisites(pax_registry.technologies[t]).values()) == 2
+        for t in two_types
+    )
+
+
+@pax_ruling("C_agendas/wormhole-research/1", "C_agendas/wormhole-research/6")
+def test_wormhole_research_for_researches_and_the_top_voter_gains(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """For: each eligible player may research; the top "For" voter may gain one.
+    A delta wormhole allows the research (C_agendas); a gained technology needs no prerequisites.
+    """
+    from src.core import triggers
+    from src.core.hooks import agendas_pax_5
+
+    state = _agenda_state(
+        pax_registry, card=WHRESEARCH, owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.systems["103"] = SystemState(
+        position="103", system_id=ALPHA, space_units={"p1": {"cruiser": 1}}
+    )
+    state.systems["105"] = SystemState(
+        position="105", system_id=DELTA, space_units={"p2": {"carrier": 1}}
+    )
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid in agenda_phase.vote_order(state):
+            state = agenda_phase.cast_vote(
+                state, pax_registry, pid, "for", [_planet_of(state, pid)]
+            )
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        # p1 (alpha only) declines; p2 (delta) researches a free technology.
+        offer = _offers_for(state, "p1")[0]
+        state = triggers.accept_offer(
+            state, "p1", offer.id, {"research": {"tech": None}}
+        )
+        offer = _offers_for(state, "p2")[0]
+        available = {
+            tech.id for tech in technology.researchable_techs(state, pax_registry, "p2")
+        }
+        techs = agendas_pax_5._wh_techs(state, pax_registry, "p2")  # noqa: SLF001
+        chosen = next(t for t in techs if t in available)
+        state = triggers.accept_offer(
+            state, "p2", offer.id, {"research": {"tech": chosen}}
+        )
+        assert chosen in state.players["p2"].technologies
+        # The top "For" voter (p1) may gain a non-faction technology researched this way.
+        offer = _offers_for(state, "p1")[0]
+        state = triggers.accept_offer(state, "p1", offer.id, {"tech": chosen})
+    assert chosen in state.players["p1"].technologies
+    assert not _offers_for(state, "p1")
+    assert not _offers_for(state, "p2")
+
+
+@pax_ruling("C_agendas/wormhole-research/1")
+def test_wormhole_research_against_destroys_ships_and_returns_tokens(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Against: "For" voters destroy non-fighter ships per alpha/beta wormhole; the others
+    return 1 command token. Delta systems are untouched (C_agendas)."""
+    state = _agenda_state(
+        pax_registry, card=WHRESEARCH, owners=_against_owners(pax_registry)
+    )
+    state.systems["101"].system_id = ALPHA
+    state.systems["101"].space_units = {"p1": {"cruiser": 1, "dreadnought": 1}}
+    state.systems["105"] = SystemState(
+        position="105", system_id=ALPHA,
+        space_units={"p1": {"carrier": 1, "cruiser": 1}},
+    )
+    state.systems["105"].wormhole_tokens = ["BETA"]
+    state.systems["103"] = SystemState(
+        position="103", system_id=DELTA, space_units={"p1": {"cruiser": 1}}
+    )
+    state.systems["104"] = SystemState(
+        position="104", system_id=BETA, space_units={"p2": {"carrier": 1}}
+    )
+    for pid in ("p2", "p3"):
+        state.players[pid].tactical_cc, state.players[pid].fleet_cc = 1, 0
+        state.players[pid].strategic_cc = 0
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _against_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        state = _answer_all_single(state, pax_registry)
+    assert not state.systems["101"].space_units.get("p1")
+    assert state.systems["105"].space_units["p1"] == {"cruiser": 1}  # one of the two destroyed
+    assert state.systems["103"].space_units["p1"] == {"cruiser": 1}  # delta: not destroyed
+    assert state.systems["104"].space_units["p2"] == {"carrier": 1}  # "Against" voter
+    for pid in ("p2", "p3"):
+        assert state.players[pid].tactical_cc == 0
+        assert state.players[pid].cc_reinf == 9
+
+
+def test_the_three_text_only_agendas_are_coded_once_registered(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0196: no ``text-only`` agenda left - the three cards count as coded."""
+    from src.audit import pax_coverage
+
+    with bound_registry(pax_registry):
+        rows = pax_coverage.collect_rows(pax_registry)
+        statuses = {
+            entry_id: pax_coverage.row_status(pax_registry, row)
+            for row in rows
+            if row.stage == "P7"
+            for entry_id in row.ids
+        }
+    for card in ("absol_measures", "absol_recon", "absol_whresearch"):
+        assert statuses[card] == variants.PAX_STATUS_CODED
+    assert variants.PAX_STATUS_TEXT_ONLY not in statuses.values()
+
+
+# --- fix round 1 (review): the guards the offer form alone did not enforce -------------------
+
+
+@pax_ruling("C_agendas/wormhole-research/5")
+def test_wormhole_research_over_cap_answer_is_rejected(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """For: the prerequisite cap holds in the answer, not only in the UI tree.
+
+    ``da`` needs 2 WARFARE prerequisites and p1 owns both, so the ordinary research path would
+    accept it; only the card's cap (1 prerequisite per wormhole type, here ALPHA = 1) forbids it.
+    The cap travels as ``allowed`` into the ONE research gate (``research_offer.resolve``).
+    """
+    from src.core.hooks import agendas_pax_5
+
+    state = _agenda_state(
+        pax_registry, card=WHRESEARCH, owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.systems["103"] = SystemState(
+        position="103", system_id=ALPHA, space_units={"p1": {"cruiser": 1}}
+    )
+    for tech_id in ("md", "sar"):  # the two WARFARE prerequisites of `da`
+        technology.grant_technology(state, "p1", tech_id)
+    with bound_registry(pax_registry):
+        cap = agendas_pax_5._wormhole_prereq_cap(state, pax_registry, "p1")  # noqa: SLF001
+        offered = agendas_pax_5._wh_techs(state, pax_registry, "p1")  # noqa: SLF001
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _for_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        offer = _offers_for(state, "p1")[0]
+        with pytest.raises(ValueError, match="cannot be researched with this component"):
+            triggers.accept_offer(state, "p1", offer.id, {"research": {"tech": "da"}})
+    assert cap == 1
+    assert "da" not in offered
+    assert sum(technology.prerequisites(pax_registry.technologies["da"]).values()) == 2
+    assert "da" not in state.players["p1"].technologies  # the answer changed nothing
+    assert _offers_for(state, "p1")  # the decision is still open
+
+
+def test_wormhole_reconstruction_refuses_a_system_outside_the_card(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Against: a system with no alpha/beta wormhole is refused there and then.
+
+    The offer form lists only the card's systems, so the offer path rejects a wrong answer a
+    step earlier; this pins the hook's own guard, which must not advance the chain without
+    placing the token.
+    """
+    from src.core.hooks import agendas_pax_5
+
+    state = _agenda_state(
+        pax_registry, card=RECON, owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.systems["101"].system_id = ALPHA
+    state.systems["103"] = SystemState(position="103", system_id=BETA)
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid in agenda_phase.vote_order(state):
+            state = agenda_phase.cast_vote(
+                state, pax_registry, pid, "against", [_planet_of(state, pid)]
+            )
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        offer = _offers_for(state, "p2")[0]
+        with pytest.raises(ValueError, match="wormhole"):
+            agendas_pax_5.recon_place_a(state, "p2", {**offer.ctx, "params": {"system": "107"}})
+        placed = [list(state.systems[position].command_tokens) for position in ("101", "103")]
+    assert placed == [[], []]  # nothing was placed
+    assert _offers_for(state, "p2")  # the chain did not advance
+
+
+def test_wormhole_reconstruction_swap_keeps_nexus_sovereignty(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Both laws For: a system in the Wormhole Nexus gets no swap neighbour.
+
+    The nexus laws answer ``POINT_MOVEMENT_WORMHOLES_BLOCKED`` per PAIR, so the swap has to ask
+    them with the position and the neighbour (C_agendas, Nexus Sovereignty).
+    """
+    from src.core import movement, movement_paths
+
+    state, grid = _swap_state(pax_registry, {RECON: "for", "nexus": "for"})
+    state.systems["104"].system_id = "82b"  # Mallice - Nexus: alpha, beta and gamma printed
+    open_state, _grid = _swap_state(pax_registry, {RECON: "for"})
+    open_state.systems["104"].system_id = "82b"
+    with bound_registry(pax_registry):
+        blocked = rules_hooks.forbidden(
+            rules_hooks.POINT_MOVEMENT_WORMHOLES_BLOCKED, state, "p1",
+            {"position": "101", "neighbor": "104"},
+        )
+        assert "104" not in movement_paths._neighbors_for_move(grid, state, "101", "p1")
+        assert movement.route_error(state, grid, ["101", "104"], "p1", "cruiser") is not None
+        # ... while the swap still carries the cruiser across without the nexus law
+        assert "104" in movement_paths._neighbors_for_move(grid, open_state, "101", "p1")
+    assert blocked == frozenset({"ALPHA", "BETA"})
+
+
+

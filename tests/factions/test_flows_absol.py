@@ -1221,3 +1221,129 @@ def test_shared_research_explores_any_frontier_tokens_of_anomaly_systems(
         assert sorted(state["exploration"]["frontier_queue"]) == sorted([first, second])
     finally:
         flow.close()
+
+
+# =============================================================================
+# T-0196: the three Absol agendas that used to resolve as text only, through the API
+# =============================================================================
+
+_ALPHA_TILE, _BETA_TILE = "39", "40"
+
+
+def _wormhole_systems(flow: Flow, tiles: list[str]) -> list[str]:
+    """Turn systems outside the home systems into wormhole tiles; returns their positions."""
+    state = flow.state()
+    homes = {str(player["home_position"]) for player in state["players"].values()}
+    positions = [p for p in sorted(state["systems"]) if p not in homes][: len(tiles)]
+
+    def patch(s: dict[str, object]) -> None:
+        systems = s["systems"]
+        assert isinstance(systems, dict)
+        for position, tile in zip(positions, tiles, strict=True):
+            system = systems[position]
+            system["system_id"] = tile
+            system["space_units"] = {}
+
+    flow.edit(patch)
+    return positions
+
+
+def test_unconventional_measures_through_the_api(pax_registry: StaticDataRegistry) -> None:
+    """For: "For" voters draw 2 action cards; the "Against" voter picks a pool for 1 token."""
+    flow = Flow(pax_registry, "jolnar", other="letnev", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["unconventional", "mutiny"])
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        before = flow.state()["players"][flow.me]["private"]["action_cards"]
+        mine = flow.state()["players"][flow.me]
+        theirs = flow.state()["players"][flow.other]
+        _close_vote(flow, speaker, {flow.me: "for", flow.other: "against"})
+        # jolnar (influence 5) outvotes letnev (influence 1): the "For" clause resolves.
+        hand = flow.state()["players"][flow.me]["private"]["action_cards"]
+        assert len(hand) == len(before) + 2
+
+        offer = flow.offer("Unconventional Measures", flow.other)
+        assert offer["inputs"][0]["key"] == "pools"
+        flow.accept("Unconventional Measures", {"pools": ["strategic"]}, pid=flow.other)
+        after = flow.state()["players"][flow.other]
+        assert after["strategic_cc"] == theirs["strategic_cc"] + 1
+        assert after["cc_reinf"] == theirs["cc_reinf"] - 1
+        unchanged = flow.state()["players"][flow.me]
+        assert unchanged["strategic_cc"] == mine["strategic_cc"]  # no token for a "For" voter
+    finally:
+        flow.close()
+
+
+def test_wormhole_reconstruction_through_the_api(pax_registry: StaticDataRegistry) -> None:
+    """Against: with no "For" vote, the speaker places a command token per "Against" voter."""
+    flow = Flow(pax_registry, "jolnar", other="letnev", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["wormhole_recon", "mutiny"])
+        first, second = _wormhole_systems(flow, [_ALPHA_TILE, _BETA_TILE])
+        before = {
+            pid: flow.state()["players"][pid]["cc_reinf"] for pid in (flow.me, flow.other)
+        }
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _close_vote(flow, speaker, {flow.me: "against", flow.other: "against"})
+        assert not flow.state()["decks"]["agenda_laws"].get("wormhole_recon")
+        placed: list[str] = []
+        for _ in range(len(flow.state()["players"])):
+            offer = flow.offer("Wormhole Reconstruction", speaker)
+            assert offer["name"] == "Wormhole Reconstruction: place a command token"
+            system = next(
+                option["value"] for option in offer["inputs"][0]["options"]
+                if option["value"] in (first, second)
+            )
+            flow.accept("Wormhole Reconstruction", {"system": system}, pid=speaker)
+            placed.append(system)
+        state = flow.state()
+        owners = [
+            pid for position in sorted(set(placed))
+            for pid in state["systems"][position]["command_tokens"]
+        ]
+        assert sorted(owners) == sorted([flow.me, flow.other])
+        for pid, count in before.items():
+            assert state["players"][pid]["cc_reinf"] == count - 1  # one token taken
+        assert not flow.has_offer("Wormhole Reconstruction", speaker)
+    finally:
+        flow.close()
+
+
+def test_wormhole_research_through_the_api(pax_registry: StaticDataRegistry) -> None:
+    """Ships in an alpha and a beta system research within the cap; the top "For" voter gains."""
+    flow = Flow(pax_registry, "jolnar", other="letnev", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["wormhole_research", "mutiny"])
+        mine, theirs = _wormhole_systems(flow, [_ALPHA_TILE, _BETA_TILE])
+        flow.space(mine, flow.me, {"cruiser": 1})
+        flow.space(theirs, flow.other, {"cruiser": 1})
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _close_vote(flow, speaker, {flow.me: "for", flow.other: "for"})
+        researched = ""
+        for _ in range(2):
+            if flow.has_offer("Wormhole Research: research a technology", flow.me):
+                flow.accept(
+                    "Wormhole Research: research a technology",
+                    {"research": {"tech": None}}, pid=flow.me,
+                )
+                continue
+            offer = flow.offer("Wormhole Research: research a technology", flow.other)
+            field = offer["inputs"][0]
+            assert field["kind"] == "research"
+            tech = next(
+                row["id"] for row in field["research"]["tree"]
+                if row["status"] == "available"
+            )
+            flow.accept("Wormhole Research", {"research": {"tech": tech}}, pid=flow.other)
+            researched = tech
+        assert researched in flow.state()["players"][flow.other]["technologies"]
+
+        offer = flow.offer("Wormhole Research", flow.me)
+        assert offer["name"] == "Wormhole Research: gain a researched technology"
+        values = [option["value"] for option in offer["inputs"][0]["options"]]
+        assert researched in values
+        flow.accept("Wormhole Research", {"tech": researched}, pid=flow.me)
+        assert researched in flow.state()["players"][flow.me]["technologies"]
+    finally:
+        flow.close()
+

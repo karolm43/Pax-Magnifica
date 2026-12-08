@@ -31,9 +31,9 @@ Unique cards: **241** (copies of one card share a row; `Copies` column).
 | Status | Cards |
 |---|---:|
 | `partial` | 5 |
-| `coded` | 226 |
+| `coded` | 229 |
 | `inherits-official` | 0 |
-| `text-only` | 3 |
+| `text-only` | 0 |
 | `official` | 7 |
 
 | Change class | Cards |
@@ -379,6 +379,6 @@ is in this class - a unit's card text is not identical after masking.
 | `absol_shared` | Shared Research | absol | `shared_research` | partly changed | `coded` | 1 |
 | `absol_swords` | Swords to Plowshares | absol | `plowshares` | partly changed | `coded` | 1 |
 | `absol_limits` | Term Limits | absol | — | no official counterpart | `coded` | 1 |
-| `absol_measures` | Unconventional Measures | absol | `unconventional` | partly changed | `text-only` | 1 |
-| `absol_recon` | Wormhole Reconstruction | absol | `wormhole_recon` | partly changed | `text-only` | 1 |
-| `absol_whresearch` | Wormhole Research | absol | `wormhole_research` | partly changed | `text-only` | 1 |
+| `absol_measures` | Unconventional Measures | absol | `unconventional` | partly changed | `coded` | 1 |
+| `absol_recon` | Wormhole Reconstruction | absol | `wormhole_recon` | partly changed | `coded` | 1 |
+| `absol_whresearch` | Wormhole Research | absol | `wormhole_research` | partly changed | `coded` | 1 |

@@ -502,8 +502,9 @@ def travel_ban_blocked(
         return frozenset()
     if official_laws._wormhole_law_immune(state, player_id):  # noqa: SLF001 (Creuss)
         return frozenset()
-    if _law_for(state, "wormhole_recon"):
-        return frozenset()  # C_agendas: Wormhole Reconstruction lifts the ban
+    # C_agendas (Wormhole Reconstruction): the PAX swap only treats alpha as beta "during
+    # movement", so this law keeps both types dead and the swap gains nothing. Wormhole
+    # Reconstruction's own hook asks this point before it permits the swap.
     if law_tokens.ignores(state, "travel_ban", player_id):
         return frozenset()  # PAX: a token spent at any time allows the active player's turn
     return frozenset({"ALPHA", "BETA"})

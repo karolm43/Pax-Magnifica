@@ -228,7 +228,7 @@ Official rulings dropped: the official Against (destroy each PDS in or next to a
 
 - [A] The law does not affect the Creuss player.
   src: card agendas/absol_travelban; tirules C_agendas.md#Enforced Travel Ban
-- [A] The law blocks only movement through the normal adjacency of wormholes; another effect that creates adjacency still allows movement between those systems.
+- [A] The law blocks only movement through the normal adjacency of wormholes; another effect that creates adjacency still allows movement between those systems. The PAX Wormhole Reconstruction swap is the exception: it treats an alpha wormhole as a beta one for movement, so this law keeps blocking it (user 2026-12-08).
   src: card agendas/absol_travelban; tirules C_agendas.md#Enforced Travel Ban
 - [A] Units cannot move through wormholes by effects outside the movement step, such as a retreat.
   src: card agendas/absol_travelban; tirules C_agendas.md#Enforced Travel Ban
@@ -604,8 +604,8 @@ Official rulings dropped: the official Against (place a command token in every w
 
 - [A] Against: with no vote for For, the speaker places the command tokens that the player with the most For votes would place.
   src: card agendas/absol_recon; absol-faq Wormhole Reconstruction
-- [C] With Enforced Travel Ban in play, swapping alpha and beta wormholes has no effect on movement, because that law removes the wormhole effect on movement for both types.
-  src: card agendas/absol_recon; tirules C_agendas.md#Enforced Travel Ban; tirules C_agendas.md#Wormhole Reconstruction
+- [U] With Enforced Travel Ban in play, swapping alpha and beta wormholes has no effect on movement, because that law removes the wormhole effect on movement for both types.
+  src: card agendas/absol_recon; tirules C_agendas.md#Enforced Travel Ban; tirules C_agendas.md#Wormhole Reconstruction; user 2026-12-08
 
 ## Wormhole Research
 
@@ -717,4 +717,4 @@ None.
 
 Not rulings: where the engine disagrees with a point above (fix tickets to follow).
 
-- Unconventional Measures, Wormhole Reconstruction and Wormhole Research have no PAX registration, so in a PAX game they resolve with no effect (`docs/PAX_COVERAGE.md:382-384`, status `text-only`; the only hooks are the official ones at `src/core/hooks/agendas_directives.py:826-827`, `src/core/hooks/agendas_laws.py:341-344`, `src/core/hooks/agendas_directives.py:1078-1079` and `src/core/hooks/agendas_directives.py:861-879`).
+None.

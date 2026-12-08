@@ -953,24 +953,29 @@
     "reason": "no test yet"
   },
   "C_agendas/unconventional-measures/1": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "unit: the top For voter exhausts a strategy card through the outcome, its trade goods returning first",
+    "test": "tests.test_pax_agendas_4::test_unconventional_measures_against_discards_and_exhausts"
   },
   "C_agendas/unconventional-measures/2": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "unit: the token comes from reinforcements and the Against voter picks the pool",
+    "test": "tests.test_pax_agendas_4::test_unconventional_measures_for_draws_and_gains_tokens"
   },
   "C_agendas/wormhole-reconstruction/1": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "unit: with no For vote the speaker places a token per Against voter",
+    "test": "tests.test_pax_agendas_4::test_wormhole_reconstruction_against_takes_and_places_tokens"
   },
   "C_agendas/wormhole-reconstruction/2": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "unit: Enforced Travel Ban keeps blocking the PAX swap (user 2026-12-08, option B)",
+    "test": "tests.test_pax_agendas_4::test_wormhole_reconstruction_for_swaps_alpha_and_beta_during_movement"
   },
   "C_agendas/wormhole-research/1": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "unit: a delta system's ships research and are not destroyed",
+    "test": "tests.test_pax_agendas_4::test_wormhole_research_for_researches_and_the_top_voter_gains"
   },
   "C_agendas/wormhole-research/2": {
     "status": "todo",
@@ -985,12 +990,14 @@
     "reason": "no test yet"
   },
   "C_agendas/wormhole-research/5": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "unit: the cap is one prerequisite per wormhole type and the answer enforces it",
+    "test": "tests.test_pax_agendas_4::test_wormhole_research_over_cap_answer_is_rejected"
   },
   "C_agendas/wormhole-research/6": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "unit: the top For voter gains a non-faction technology researched this way",
+    "test": "tests.test_pax_agendas_4::test_wormhole_research_for_researches_and_the_top_voter_gains"
   },
   "C_agendas/affirmation-of-divine-right/1": {
     "status": "todo",

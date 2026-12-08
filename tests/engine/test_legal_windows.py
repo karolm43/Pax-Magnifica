@@ -618,3 +618,140 @@ def test_agenda_continue_waits_for_a_foreign_discard() -> None:
     assert legal_actions(observe(state, ctx, "p2"), ctx) == []
     assert [c.kind for c in legal_actions(observe(state, ctx, "p1"), ctx)][0] == "discard_excess"
 
+
+# --- T-0196: the three Absol agendas that used to resolve as text only ---------------------
+
+
+def _pax_agenda_state(pax: StaticDataRegistry, card: str) -> GameState:
+    from tests.test_pax_agendas_0 import _agenda_state, _by_planet, _three_planets
+
+    return _agenda_state(
+        pax, card=card, owners=_by_planet(_three_planets(pax))
+    )
+
+
+def _answer_agenda_with_bots(
+    state: GameState, pax: StaticDataRegistry, ctx: act.EngineContext, limit: int = 12
+) -> GameState:
+    """Every pending agenda decision is answered by the bot's own legal move (no stall)."""
+    for _ in range(limit):
+        if not state.pending_offers:
+            return state
+        offer = state.pending_offers[0]
+        legal = legal_actions(observe(state, ctx, offer.player_id), ctx)
+        accepts = [action for action in legal if action.kind == "offer_accept"]
+        assert accepts, f"{offer.player_id} has no answer: {[a.kind for a in legal]}"
+        state = act.apply_action(state, ctx, accepts[0])
+    return state
+
+
+def _vote_for_bot(
+    state: GameState, pax: StaticDataRegistry, votes: dict[str, str]
+) -> GameState:
+    from src.core import agenda_phase
+    from tests.test_pax_agendas_0 import _planet_of
+
+    state = agenda_phase.reveal_agenda(state, pax, "p2")
+    for pid in agenda_phase.vote_order(state):
+        state = agenda_phase.cast_vote(
+            state, pax, pid, votes[pid], [_planet_of(state, pid)]
+        )
+    return agenda_phase.confirm_outcome(state, pax, "p2")
+
+
+def test_unconventional_measures_windows_have_legal_bot_answers() -> None:
+    """T-0196: the pool choice ("For") and the strategy-card choice ("Against") never stall."""
+    from src.core import agenda_phase, rules_hooks, variants
+    from src.core.game_state import Phase
+    from tests.pax_kit import bound_registry
+
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    ctx = act.EngineContext(registry=pax, grid=HexGrid())
+    with bound_registry(pax):
+        rules_hooks.ensure_loaded()
+        for_outcome = _vote_for_bot(
+            _pax_agenda_state(pax, "unconventional"),
+            pax, {"p1": "for", "p2": "against", "p3": "for"},
+        )
+        for_outcome.players["p2"].cc_reinf = 3
+        for_outcome = _answer_agenda_with_bots(for_outcome, pax, ctx)
+        assert not for_outcome.pending_offers
+
+        against = _vote_for_bot(
+            _pax_agenda_state(pax, "unconventional"),
+            pax, {"p1": "against", "p2": "against", "p3": "for"},
+        )
+        against = _answer_agenda_with_bots(against, pax, ctx)
+        assert not against.pending_offers
+        assert against.exhausted_pool_strategy_cards  # the bot picked a card
+        assert agenda_phase.continue_agenda(against, pax, "p2").phase is Phase.AGENDA
+
+
+def test_wormhole_reconstruction_against_windows_have_legal_bot_answers() -> None:
+    """T-0196: the top "For" voter places each taken token through the bot's legal move."""
+    from src.core import agenda_phase, rules_hooks, variants
+    from src.core.game_state import Phase, SystemState
+    from tests.pax_kit import bound_registry
+
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    state = _pax_agenda_state(pax, "wormhole_recon")
+    state.systems["101"].system_id = "39"  # alpha
+    state.systems["103"] = SystemState(position="103", system_id="40")  # beta
+    ctx = act.EngineContext(registry=pax, grid=HexGrid())
+    with bound_registry(pax):
+        rules_hooks.ensure_loaded()
+        state = _vote_for_bot(
+            state, pax, {"p1": "against", "p2": "against", "p3": "against"}
+        )
+        state = _answer_agenda_with_bots(state, pax, ctx)
+        assert not state.pending_offers
+        placed = [
+            token
+            for position in ("101", "103")
+            for token in state.systems[position].command_tokens
+        ]
+        assert sorted(placed) == ["p1", "p2", "p3"]  # the speaker placed every token
+        assert agenda_phase.continue_agenda(state, pax, "p2").phase is Phase.AGENDA
+
+
+def test_wormhole_research_windows_have_legal_bot_answers() -> None:
+    """T-0196: research, ship losses, token returns and the top voter's gain never stall."""
+    from src.core import agenda_phase, rules_hooks, variants
+    from src.core.game_state import Phase, SystemState
+    from tests.pax_kit import bound_registry
+
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    ctx = act.EngineContext(registry=pax, grid=HexGrid())
+    with bound_registry(pax):
+        rules_hooks.ensure_loaded()
+        for_state = _pax_agenda_state(pax, "wormhole_research")
+        for_state.systems["103"] = SystemState(
+            position="103", system_id="39", space_units={"p1": {"cruiser": 1}}
+        )
+        for_state.systems["105"] = SystemState(
+            position="105", system_id="17", space_units={"p2": {"carrier": 1}}
+        )
+        for_state = _vote_for_bot(
+            for_state, pax, {"p1": "for", "p2": "for", "p3": "for"}
+        )
+        for_state = _answer_agenda_with_bots(for_state, pax, ctx)
+        assert not for_state.pending_offers
+        assert agenda_phase.continue_agenda(for_state, pax, "p2").phase is Phase.AGENDA
+
+        from tests.test_pax_agendas_0 import _against_owners, _agenda_state
+
+        against = _agenda_state(
+            pax, card="wormhole_research", owners=_against_owners(pax)
+        )
+        against.systems["101"].system_id = "39"
+        against.systems["101"].space_units = {"p1": {"cruiser": 1}}
+        against.players["p2"].tactical_cc = 1
+        against.players["p3"].tactical_cc = 1
+        against = _vote_for_bot(
+            against, pax, {"p1": "for", "p2": "against", "p3": "against"}
+        )
+        against = _answer_agenda_with_bots(against, pax, ctx)
+        assert not against.pending_offers
+        assert not against.systems["101"].space_units.get("p1")  # the For voter lost a ship
+        assert agenda_phase.continue_agenda(against, pax, "p2").phase is Phase.AGENDA
+

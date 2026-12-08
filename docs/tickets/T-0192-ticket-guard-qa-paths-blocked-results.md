@@ -1,7 +1,7 @@
 ---
 id: T-0192
 title: Ticket guard checks QA paths, blocked questions and one Result
-status: review
+status: done
 owner: orchestrator
 scope: mixed
 created: 2026-12-07

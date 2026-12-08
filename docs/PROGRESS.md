@@ -1305,3 +1305,16 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   Point ids are positional, so inserting a point reddens the guard until statuses are moved.
 - QA: leaders/movement/invasion/flows/guards 205 passed; ruff, mypy clean; independent review, 13 findings fixed;
   anti-vacuity in both tickets.
+
+## 2026-12-08, morning block 22: last text-only PAX agendas (T-0196)
+
+- Unconventional Measures, Wormhole Reconstruction and Wormhole Research now resolve their PAX text: draws and
+  command tokens, the alpha/beta swap during movement with the holder's commodity, the capped free research and the
+  Against losses. No PAX card is text-only any more.
+- Wormhole Research's prerequisite cap is enforced on the answer, through the one research gate
+  (`research_offer.resolve(allowed=...)`); the official namesake uses the same gate. An illegal system answer for
+  Wormhole Reconstruction is refused. The swap does not cross a Nexus Sovereignty block.
+- User decision 2026-12-08: with Enforced Travel Ban in play the PAX swap gains nothing ([U] in C_agendas).
+- QA: ticket suites + legal windows + ruling guards 345 passed; ruff, mypy clean; two independent reviews, fixes
+  in one round; anti-vacuity recorded. Follow-ups: the map's WormholeBlockedLayer still shows the ban lifted,
+  `movement_paths.py:226` asks the blocked point without a context.

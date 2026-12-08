@@ -126,6 +126,30 @@ def test_wormhole_research_badanie_w_oknie_drzewa(registry: StaticDataRegistry) 
     assert skipped.players["p3"].technologies == out.players["p3"].technologies
 
 
+def test_wormhole_research_odpowiedz_tylko_s_dozwolonych_technologii(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0196: the official card's answer runs through the ONE research gate.
+
+    The window's ``allowed`` list (the player's own pool) is the same list ``resolve`` checks,
+    so a technology the card cannot offer is refused there - not only by the locked tree in the
+    UI. Without the list ``plan_research`` would raise a different error (or, for a technology
+    whose prerequisites the player has, accept it).
+    """
+    from src.core import technology
+
+    state = _agenda_state(registry, ["wormhole_research"])
+    state.systems["201"] = SystemState(
+        position="201", system_id="39", space_units={"p3": {"carrier": 1}},
+    )
+    out = _resolve(registry, state, "for")
+    offer = _offer(out, "p3", "Wormhole Research: research")
+    pool = technology.tech_pool(out, registry, "p3")
+    foreign = next(tech_id for tech_id in registry.technologies if tech_id not in pool)
+    with pytest.raises(ValueError, match="cannot be researched with this component"):
+        triggers.accept_offer(out, "p3", offer.id, {"research": {"tech": foreign}})
+
+
 def test_search_warrant_wybor_zwrotu_po_dobraniu(registry: StaticDataRegistry) -> None:
     """C_agendas: dobrane cele są odkryte, ZANIM gracz wybierze, które oddać ponad limit."""
     state = _agenda_state(registry, ["warrant"])

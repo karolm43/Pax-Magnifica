@@ -214,13 +214,24 @@ def pending_payer(state: GameState) -> str | None:
 
 
 def resolve(
-    state: GameState, registry: StaticDataRegistry, player_id: str, ctx: Mapping[str, Any]
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    ctx: Mapping[str, Any],
+    *,
+    allowed: list[str] | None = None,
 ) -> str | None:
     """Rozstrzyga odpowiedź z okna badania (MUTUJE klon). Zwraca id technologii albo ``None``,
     gdy gracz zrezygnował (``tech: None``) - komponent i tak został zużyty.
 
+    ``allowed`` = the technologies the component permits. It is THE one gate: a card that caps
+    what may be researched passes its list here (and to ``begin``/``research_input`` so the window
+    locks the rest), never re-implements the check. ``None`` keeps the ctx value, so
+    ``begin(..., allowed=...)`` and ``register_decision`` carry it as before.
+
     Raises:
-        ValueError: Zły format, brak prerekwizytów albo za mało zasobów / TG.
+        ValueError: Zły format, technologia spoza ``allowed``, brak prerekwizytów albo za mało
+            zasobów / TG.
     """
     params = ctx.get("params") or {}
     payload = params.get(RESEARCH_KEY)
@@ -233,8 +244,8 @@ def resolve(
         return None
     if not isinstance(tech_id, str):
         raise ValueError("Choose a technology to research.")
-    allowed = ctx.get(ALLOWED_KEY)
-    if isinstance(allowed, list) and tech_id not in allowed:
+    permitted = ctx.get(ALLOWED_KEY) if allowed is None else list(allowed)
+    if isinstance(permitted, list) and tech_id not in permitted:
         raise ValueError("That technology cannot be researched with this component.")
     skips = _str_list(payload.get("skips"))
     plan = technology.plan_research(state, registry, player_id, tech_id, skips)

@@ -1353,7 +1353,8 @@ def test_omniopiares_tylko_zwykly_commit(registry: StaticDataRegistry) -> None:
     state.systems[HOME].planet_units["valkk"]["p2"] = {"infantry": 1}
     _bind(state, registry)
     invasion.start_component_invasion(
-        state, "p2", "leaders:yinhero", {HOME: {"valkk": {"infantry": 1}}}
+        state, "p2", "leaders:yinhero", {HOME: {"valkk": {"infantry": 1}}},
+        space_cannon_defense=False,
     )
     assert state.invasion is not None and state.invasion.source
     assert not _offers(state, "p2", "Omniopiares")
