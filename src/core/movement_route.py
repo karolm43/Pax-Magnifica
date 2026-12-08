@@ -204,9 +204,16 @@ def route_report(
     # Myśliwiec, który sam nie doleci, jest tylko ładunkiem.
     ships = [s for s in ships if s.reachable or s.base_type not in movement.CARGO_BASE_TYPES]
     rifts = movement.rift_nodes(state, grid, route, player_id) if route else []
+    # Asked per rift system on the route, so a waiver that spares an anomaly with a frontier token
+    # (PAX Shared Research) still rolls there; without a rift the route-level answer stands.
+    rolls = (
+        any(movement.rolls_at(state, player_id, node) for node in rifts)
+        if rifts
+        else movement.rift_rolls(state, player_id)
+    )
     return RouteReport(
         active, route, reason, alternatives, waypoints, ships, bonuses, cargo, rifts,
-        movement.rift_rolls(state, player_id),
+        rolls,
         ion_storm.choice_needed(state, grid, registry, from_pos, active),
     )
 

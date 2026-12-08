@@ -1162,6 +1162,31 @@ def test_search_warrant_token_holder_may_take_a_returned_secret(
         assert not set(held) & set(taken.decks.secret_objective_deck)
 
 
+def test_search_warrant_every_token_holder_may_take_the_returned_secret(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """⚠️ ASSUMPTION: several token holders are asked in initiative order from the speaker."""
+    from src.core import triggers
+
+    with BoundRegistry(pax_registry):
+        state = _warrant_over_limit(pax_registry)
+        state.decks.agenda_laws["warrant"] = "p1"  # the resolution puts the law in play
+        law_tokens.place(state, "warrant", "p3")
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _all_for_p1_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        held = list(state.players["p1"].private.secret_objectives)
+        assert len(held) == 2
+        first = next(o for o in state.pending_offers if o.player_id == "p2")
+        state = triggers.accept_offer(state, "p2", first.id, {"objectives": [held[0]]})
+        assert held[0] in state.players["p2"].private.secret_objectives
+        second = next(o for o in state.pending_offers if o.player_id == "p3")
+        state = triggers.accept_offer(state, "p3", second.id, {"objectives": [held[1]]})
+        assert held[1] in state.players["p3"].private.secret_objectives
+        assert state.players["p1"].private.secret_objectives == []
+
+
 def test_search_warrant_token_holder_may_let_the_secrets_return_to_the_deck(
     pax_registry: StaticDataRegistry,
 ) -> None:

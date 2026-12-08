@@ -243,6 +243,10 @@ def finish_scoring(
         raise ValueError("No active player in the status phase.")
     if player_id is not None and player_id != current:
         raise ValueError(f"It is not {player_id}'s turn (active: {current}).")
+    if current in status.done:
+        # The last scorer already finished and steps 2-5 ran (or the action-card deal waits for
+        # its owner). A repeated POST must not reveal another objective or stack a second deal.
+        raise ValueError("You have already finished scoring.")
     new_state = state.clone()
     assert new_state.status is not None
     new_state.status.done.append(current)

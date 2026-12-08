@@ -966,7 +966,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "minister_antiquities": ("registration", 1),
         },
         "policy_deal": {
-            "minister_policy": ("registration", 1),
+            "minister_policy": ("registration", 2),
         },
         "arbiter_elected": {
             "arbiter": ("registration", 2),
@@ -3016,11 +3016,11 @@ _T0125: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_warrant_takers": {
             "warrant": ("registration", 1),
         },
+        "_warrant_take": {
+            "warrant": ("registration", 2),
+        },
         "shared_explore": {
             "shared_research": ("registration", 1),
-        },
-        "warrant_take": {
-            "warrant": ("registration", 1),
         },
         "articles_against": {
             "articles_war": ("registration", 1),

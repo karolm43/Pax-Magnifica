@@ -70,7 +70,7 @@ from src.core.hooks.agendas_common import (
     on_outcome,
 )
 from src.core.hooks.agendas_directives import _crisis as _official_crisis
-from src.core.offer_inputs import multi, when_in
+from src.core.offer_inputs import multi, pairs, when_in
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import HookKind, on_event, register, register_effect
 
@@ -448,6 +448,11 @@ def peace_end_turn(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
 # ``status_phase.finish_after_action_card_deal``. Cards move through ``core.card_draw`` only, and
 # the offer form is shown to the owner alone (the peek), while the status log and the Activity
 # feed carry counts, never card ids.
+#
+# The deal is ONE ``pairs`` form ("take this card, give it to this player"): the minimal answer
+# is the full legal assignment (one card per recipient, distinct cards) and every variant the bot
+# generator produces is legal, so an all-bot game never stalls (the earlier shape repeated the
+# whole pool per recipient and rejected duplicates only on submit).
 
 POLICY_DEAL = status_phase.ACTION_CARD_DEAL  # the core offers the step; one name only
 
@@ -462,11 +467,8 @@ def _policy_pool_size(state: GameState) -> int:
 
 
 def _policy_deal_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
-    """Only the owner answers, and only with a full pool on top of the deck."""
-    return (
-        _policy_owner(state) == player_id
-        and len(state.decks.action_card_deck) >= _policy_pool_size(state)
-    )
+    """Only the owner answers."""
+    return _policy_owner(state) == player_id
 
 
 def _policy_deal_owner(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> str:
@@ -491,18 +493,49 @@ def _policy_deal_inputs(
     state: GameState, registry: StaticDataRegistry, owner: str, _ctx: Mapping[str, Any]
 ) -> list[Input]:
     pool = _policy_pool(state)
-    others = _policy_others(state, owner)
-    if not pool or not others:
+    recipients = _policy_others(state, owner)
+    if len(pool) < _policy_pool_size(state):
+        # ⚠️ ASSUMPTION (C_agendas, Minister of Policy): a deck too short for players + 1 cards
+        # falls back to the normal draw, with a feed note. One option = the engine answers it at
+        # once (no real choice exists).
+        return [
+            _choice(
+                "take",
+                "The deck cannot deal players + 1 action cards - the normal draw happens",
+                [_option("fallback", "Use the normal draw")],
+            )
+        ]
+    if not recipients:
         return []
-    options = [_option(card, _action_card_label(registry, card)) for card in pool]
     return [
-        _choice(
-            f"to:{pid}",
-            f"Action card for {_player_label(state, registry, pid)}",
-            options,
+        pairs(
+            "deal",
+            "Give one action card to each other player",
+            [
+                _option(card, _action_card_label(registry, card), ref=("actionCard", card))
+                for card in pool
+            ],
+            [_option(pid, _player_label(state, registry, pid)) for pid in recipients],
+            len(recipients),
+            len(recipients),
+            source_label="Action card",
+            target_label="Player",
         )
-        for pid in others
     ]
+
+
+def _policy_assignment(params: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """``[(card, receiver)]`` from the form; the values are ``"<card>><receiver>"``."""
+    raw = params.get("deal")
+    if not isinstance(raw, list):
+        return []
+    pairs_out: list[tuple[str, str]] = []
+    for value in raw:
+        card, separator, receiver = str(value).partition(">")
+        if not separator or not card or not receiver:
+            raise ValueError("Choose one action card and the player it goes to ('deal').")
+        pairs_out.append((card, receiver))
+    return pairs_out
 
 
 @on_event(
@@ -517,34 +550,46 @@ def _policy_deal_inputs(
     label="Minister of Policy: deal the action cards",
 )
 def policy_deal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    """The owner deals players + 1 cards: 2 for themselves, 1 to each other player."""
+    """Deal players + 1 cards: 2 to the owner, one to each other player (one form, one answer)."""
     from src.core import status_phase  # local: status_phase -> strategy_phase -> this module's card
 
     registry = _registry()
     if _policy_owner(state) != player_id:
         return
-    pool = _policy_pool(state)
-    others = _policy_others(state, player_id)
     params = _params(ctx)
-    assignment: dict[str, str] = {}
-    for other in others:
-        card = str(params.get(f"to:{other}") or "")
-        if card not in pool:
-            raise ValueError(
-                f"Choose one of the dealt action cards for {other} ('to:{other}')."
-            )
-        if card in assignment.values():
-            raise ValueError("Each dealt action card can go to one player only.")
-        assignment[other] = card
-    drawn = card_draw.draw_action_cards(state, player_id, len(pool))
-    if drawn < len(pool):  # pragma: no cover - _policy_deal_ready keeps a full pool
-        status_phase.finish_after_action_card_deal(state, registry)
+    if str(params.get("take") or "") == "fallback":
+        ability_notes.note(
+            state,
+            player_id,
+            covers("minister_policy"),
+            "cannot deal players + 1 action cards (deck too short): the normal draw happens",
+        )
         return
-    for other, card in assignment.items():
-        card_draw.give_action_card(state, player_id, other, card)
+    pool = _policy_pool(state)
+    if len(pool) < _policy_pool_size(state):  # pragma: no cover - the fallback covers it
+        return
+    recipients = _policy_others(state, player_id)
+    assignment = _policy_assignment(params)
+    given: dict[str, str] = {}
+    for card, receiver in assignment:
+        if receiver not in recipients:
+            raise ValueError("Give a card only to another player ('deal').")
+        if card not in pool:
+            raise ValueError("Choose one of the dealt action cards ('deal').")
+        if receiver in given:
+            raise ValueError("Each other player gets exactly one card ('deal').")
+        if card in given.values():
+            raise ValueError("Each dealt action card goes to one player only ('deal').")
+        given[receiver] = card
+    if len(given) != len(recipients):
+        raise ValueError("Give one action card to every other player ('deal').")
+    card_draw.draw_action_cards(state, player_id, len(pool))
+    for receiver, card in given.items():
+        card_draw.give_action_card(state, player_id, receiver, card)
+    left = [card for card in pool if card not in given.values()]
     # "Players that are able to draw more than 1 action card may then draw additional cards."
-    dealt = {pid: 1 for pid in others}
-    dealt[player_id] = len(pool) - len(others)
+    dealt: dict[str, int] = {pid: 1 for pid in given}
+    dealt[player_id] = len(left)
     for pid in state.players:
         extra = max(
             0,

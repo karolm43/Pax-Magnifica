@@ -1261,3 +1261,15 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   error. Follow-up noted: one central "cannot be placed" predicate instead of DMZ checks in five places.
 - QA: targeted set 201 passed; ruff, mypy clean; vitest StatusPhasePanel 5 passed; independent review, findings
   fixed; anti-vacuity recorded.
+
+## 2026-12-08, night block 18: PAX agendas review fixes (T-0198)
+
+- Independent review of the committed T-0198 work found two stalls; both fixed: a repeated "finish scoring" during
+  the Minister of Policy pause is now a clean 422, and the deal is one form of distinct pairs that bots can answer
+  (4-player engine test reaches REDISTRIBUTE).
+- Minister of Antiquities is also offered in the Incentive Program window (relic instead of scoring, cards still
+  drawn; Absol FAQ). Search Warrant asks every control-token holder in initiative order from the speaker
+  (assumption). A gravity rift with a frontier token under Shared Research reports its roll. Short-deck deal
+  fallback marked as an assumption and noted in the feed. API flows for Search Warrant and Shared Research;
+  R41 / R62 describe the pause and the relic permit.
+- QA: agenda/status/movement/Absol flows + engine legal windows 246 passed; ruff, mypy clean; anti-vacuity recorded.

@@ -77,6 +77,32 @@ def test_route_error_detects_gaps_and_blocks() -> None:
     assert "end at the active" in (movement.route_error(state, grid, ["202", "102"], "p1") or "")
 
 
+def test_route_rift_rolls_follow_the_anomaly_waiver_per_system() -> None:
+    """PAX Shared Research: a rift with a frontier token still rolls; one without is waived."""
+    from src.core import variants
+    from src.core.game_state import TacticalStep
+    from tests.pax_kit import bound_registry
+
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    grid = _grid({"102": {"GRAVITY_RIFT"}})
+    state = _carrier_at_202(
+        **{"102": SystemState(position="102", system_id="x", frontier_token=False)}
+    )
+    state.tactical_step = TacticalStep.MOVEMENT
+    state.decks.agenda_laws["shared_research"] = "for"
+    state.decks.content_set = "pax-1.0"
+    with bound_registry(pax):
+        waived = movement_route.route_report(state, grid, pax, "202", ["102"], "p1")
+        # no token: the rift is waived, so it is not even a rift on the route
+        assert waived.rift_nodes == [] and not waived.rift_rolls
+        state.systems["102"].frontier_token = True
+        token = movement_route.route_report(state, grid, pax, "202", ["102"], "p1")
+        assert token.rift_nodes == ["102"] and token.rift_rolls  # the anomaly is NOT waived
+        state.decks.agenda_laws.clear()
+        no_law = movement_route.route_report(state, grid, pax, "202", ["102"], "p1")
+        assert no_law.rift_rolls
+
+
 def test_legal_routes_lists_alternatives_sorted_by_length() -> None:
     routes = movement.legal_routes(_carrier_at_202(), _grid(), "202", "p1", max_len=3)
     assert routes[0] in (["202", "101", "000"], ["202", "102", "000"])

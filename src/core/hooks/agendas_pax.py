@@ -20,6 +20,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     active_effects,
     agenda_phase,
     agenda_tally,
@@ -885,7 +886,7 @@ def _can_score_objective(
 
 @on_outcome("incentive", once=True, variant=PAX, label="Incentive Program")
 def incentive_program(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
-    """Reveal a stage I/II objective; the top voter chooses to score or draw."""
+    """Reveal a stage I/II objective; the top voter scores, takes a relic, or draws."""
     outcome = str(ctx.get("outcome") or "")
     card = objectives.reveal_from_stage(state, 1 if outcome == "for" else 2)
     if card is None:
@@ -896,31 +897,50 @@ def incentive_program(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> No
     registry = _registry()
     grid = state_grid.grid_from_state(state, registry)
     draw_count = 2 if outcome == "for" else 3
-    if not _can_score_objective(state, registry, grid, top, card):
+    can_score = _can_score_objective(state, registry, grid, top, card)
+    # C_agendas (Minister of Antiquities): the owner may draw a relic instead of scoring AND
+    # still draws the action cards, also when the objective's requirements are not met.
+    relic = _relic_instead_available(state, top)
+    if not can_score and not relic:
         card_draw.draw_action_cards(state, top, draw_count)
         return
     _fire(
         state,
         INCENTIVE_CHOICE,
         top,
-        {"player": top, "card": card, "outcome": outcome, "draw_count": draw_count},
+        {
+            "player": top, "card": card, "outcome": outcome, "draw_count": draw_count,
+            "can_score": can_score, "relic": relic,
+        },
     )
+
+
+def _relic_instead_available(state: GameState, player_id: str) -> bool:
+    """Does the player own the PAX law letting them draw a relic instead of a public score?"""
+    from src.core import status_phase  # local: status_phase -> strategy_phase -> hook modules
+
+    return rules_hooks.permits(status_phase.SCORE_RELIC_INSTEAD, state, player_id)
 
 
 def _incentive_choice_inputs(
     state: GameState, registry: StaticDataRegistry, pid: str, ctx: Mapping[str, Any]
 ) -> list[Input]:
+    del state, registry, pid
     draw_count = int(ctx["draw_count"])
-    return [
-        _choice(
-            "take",
-            "Score the revealed objective, or draw action cards?",
-            [
-                _option("score", "Score the revealed objective"),
-                _option("draw", f"Draw {draw_count} action cards instead"),
-            ],
+    options: list[dict[str, Any]] = []
+    # ``can_score`` absent = the legacy two-option form (score or draw), so an internal fire
+    # without the new context keeps its old shape.
+    if ctx.get("can_score", True):
+        options.append(_option("score", "Score the revealed objective"))
+    if ctx.get("relic"):
+        options.append(
+            _option(
+                "relic",
+                f"Draw a relic instead of scoring, and draw {draw_count} action cards",
+            )
         )
-    ]
+    options.append(_option("draw", f"Draw {draw_count} action cards"))
+    return [_choice("take", "Score the revealed objective, or draw?", options)]
 
 
 @on_event(
@@ -931,7 +951,7 @@ def _incentive_choice_inputs(
     condition=lambda _s, p, c: p == c.get("player"),
     decide=True,
     inputs=_incentive_choice_inputs,
-    label="Incentive Program: score or draw",
+    label="Incentive Program: score, relic or draw",
 )
 def incentive_choice(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     params = _params(ctx)
@@ -943,10 +963,21 @@ def incentive_choice(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None
         grid = state_grid.grid_from_state(state, registry)
         scored = objectives.score_public(state, registry, grid, pid, card, ignore_phase=True)
         state.adopt(scored)
+    elif take == "relic":
+        from src.core import status_phase  # local: status_phase -> strategy_phase -> hook modules
+
+        status_phase.draw_relic_instead(state, _registry(), pid)
+        card_draw.draw_action_cards(state, pid, draw_count)
+        ability_notes.note(
+            state,
+            pid,
+            "agendas:minister_antiquities",
+            "draws a relic instead of scoring the revealed objective and draws the action cards",
+        )
     elif take == "draw":
         card_draw.draw_action_cards(state, pid, draw_count)
     else:
-        raise ValueError("Choose whether to score the objective or draw action cards.")
+        raise ValueError("Choose whether to score the objective, take a relic or draw.")
 
 
 # --- internal event helper ---------------------------------------------------------------------

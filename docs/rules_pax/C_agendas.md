@@ -382,6 +382,8 @@ Official rulings dropped: the three official rulings (the extra draw in the stat
 
 - [C] The deal replaces the random draw for every player: the owner looks at one card per player plus one, keeps two and gives one to each other player, and a player who may draw more than one card draws the extra cards as normal.
   src: card agendas/absol_minspolicy; ticket T-0124
+- [C] ⚠️ ASSUMPTION: a deck too short for players + 1 cards falls back to the normal one-card draw, with a status-log entry and an Activity note (the card text does not cover a shortage).
+  src: card agendas/absol_minspolicy; ticket T-0198
 
 ## Minister of Sciences
 
@@ -551,6 +553,8 @@ Official rulings dropped: the official fleet-pool rulings belong to a clause the
   src: card agendas/absol_warrant; tirules C_agendas.md#Search Warrant
 - [C] The token holder is the non-elected player with the most votes for the elected player, and nobody places a token when no other player voted for them.
   src: card agendas/absol_warrant; ticket T-0125
+- [C] ⚠️ ASSUMPTION: when several players hold a control token on this card, they are asked in initiative order from the speaker; the earliest gets first refusal and a card not taken passes to the next holder.
+  src: card agendas/absol_warrant; ticket T-0198
 
 ## Seed of an Empire
 

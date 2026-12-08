@@ -1041,13 +1041,21 @@ def test_minister_policy_deals_the_status_phase_action_cards(
             "/offers", params={"player_id": flow.other}
         ).json()["offers"]
         assert other_offers == []
+        # A repeated finish-scoring during the pause must be refused and change nothing.
+        revealed = len(state["objectives"]["revealed"])
+        again = flow.post("/status/finish-scoring", {"player_id": order[-1]}, ok=False)
+        assert again.status_code == 422, again.text
+        assert "already finished scoring" in again.text
+        unchanged = flow.state()
+        assert len(unchanged["objectives"]["revealed"]) == revealed
+        assert len(unchanged["pending_offers"]) == len(state["pending_offers"]) == 1
         offer = offers[0]
         inputs = {item["key"]: item for item in offer["inputs"]}
-        assert f"to:{flow.other}" in inputs
+        assert "deal" in inputs and inputs["deal"]["kind"] == "pairs"
         card = cards[0]
         flow.post("/offers/accept", {
             "actor_id": flow.me, "offer_id": offer["id"],
-            "params": {f"to:{flow.other}": card},
+            "params": {"deal": [f"{card}>{flow.other}"]},
         })
         after = flow.state()
         mine = after["players"][flow.me]["private"]["action_cards"]
@@ -1066,5 +1074,150 @@ def test_minister_policy_deals_the_status_phase_action_cards(
         dealt = [f for f in facts if f["type"] == "hand" and f["value"] == "action_cards"]
         assert dealt, facts
         assert all(f.get("delta") for f in dealt), dealt  # counts, never card ids
+    finally:
+        flow.close()
+
+# =========================================================================================
+# Agenda-phase API flows (T-0198 review): Minister of Antiquities via Incentive Program,
+# Search Warrant take-over, Shared Research multi-explore
+# =========================================================================================
+
+
+def _agenda_ready(flow: Flow, card: str, *, laws: dict[str, str] | None = None) -> None:
+    """God-Mode: the agenda phase at REVEAL, a seeded deck, the speaker, the laws in play."""
+    data = flow.state()
+    data["phase"] = "AGENDA"
+    data["agenda"] = {"step": "REVEAL"}
+    data["decks"]["agenda_deck"] = [card]
+    data["decks"]["agenda_deck_seeded"] = True
+    data["speaker_id"] = flow.me
+    data["active_player_id"] = flow.me
+    data["decks"]["agenda_laws"].update(laws or {})
+    resp = flow.client.put("/state", json=data)
+    assert resp.status_code == 200, resp.text
+
+
+def _vote(flow: Flow, pid: str, outcome: str) -> None:
+    """That player's agenda turn: exhausts one home planet for ``outcome``."""
+    home = str(flow.state()["players"][pid]["home_position"])
+    planet = str(flow.planets(home)[0])
+    flow.post("/agenda/vote", {"player_id": pid, "outcome": outcome, "planets": [planet]})
+
+
+def _abstain(flow: Flow, pid: str) -> None:
+    flow.post("/agenda/abstain", {"player_id": pid})
+
+
+def _votes(flow: Flow, outcomes: dict[str, str]) -> None:
+    """Votes in the state's own order (the speaker votes last); ``abstain`` = no vote."""
+    for pid in flow.state()["agenda"]["vote_order"]:
+        outcome = outcomes.get(pid, "")
+        if outcome == "abstain":
+            _abstain(flow, pid)
+        elif outcome:
+            _vote(flow, pid, outcome)
+
+
+def _offer_for(flow: Flow, pid: str, label: str) -> dict[str, Any]:
+    offers = flow.client.get("/offers", params={"player_id": pid}).json()["offers"]
+    found = [offer for offer in offers if offer["label"] == label]
+    assert found, [(offer["label"], offer["player"]) for offer in offers]
+    chosen: dict[str, Any] = found[0]
+    return chosen
+
+
+def test_minister_antiquities_in_the_incentive_program_window(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """absol-faq 146-149: the owner takes a relic instead of scoring AND still draws the cards."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        cards = sorted(pax_registry.catalog.all(ComponentCategory.ACTION_CARD))[:4]
+        data = flow.state()
+        data["decks"]["relic_deck"] = ["absol_dynamiscore"]
+        data["decks"]["relic_deck_seeded"] = True
+        data["decks"]["action_card_deck"] = cards
+        resp = flow.client.put("/state", json=data)
+        assert resp.status_code == 200, resp.text
+        _agenda_ready(flow, "incentive", laws={"minister_antiquities": flow.me})
+        flow.post("/agenda/reveal", {"player_id": flow.me})
+        _votes(flow, {flow.me: "for", flow.other: "abstain"})
+        flow.post("/agenda/confirm", {"player_id": flow.me})
+        offer = _offer_for(flow, flow.me, "Incentive Program: score, relic or draw")
+        options = {
+            option["value"]
+            for item in offer["inputs"]
+            for option in item["options"]
+        }
+        assert "relic" in options, options
+        flow.post("/offers/accept", {
+            "actor_id": flow.me, "offer_id": offer["id"], "params": {"take": "relic"},
+        })
+        state = flow.state()
+        assert "absol_dynamiscore" in state["players"][flow.me]["relics"]
+        assert len(state["players"][flow.me]["private"]["action_cards"]) >= 2
+    finally:
+        flow.close()
+
+
+def test_search_warrant_token_holder_takes_the_returned_secret(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_agendas (Search Warrant): the token holder is offered the secret the owner must return."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        secrets = sorted(pax_registry.catalog.all(ComponentCategory.SECRET_OBJECTIVE))
+        data = flow.state()
+        data["decks"]["secret_objective_deck"] = list(secrets[:4])
+        data["players"][flow.me]["scored_secrets"] = list(secrets[4:7])
+        resp = flow.client.put("/state", json=data)
+        assert resp.status_code == 200, resp.text
+        _agenda_ready(flow, "warrant")
+        flow.post("/agenda/reveal", {"player_id": flow.me})
+        _votes(flow, {flow.me: flow.me, flow.other: flow.me})
+        flow.post("/agenda/confirm", {"player_id": flow.me})
+        offer = _offer_for(
+            flow, flow.other, "Search Warrant: take the discarded secret objective"
+        )
+        taken = str(offer["inputs"][0]["options"][0]["value"])
+        flow.post("/offers/accept", {
+            "actor_id": flow.other, "offer_id": offer["id"],
+            "params": {"objectives": [taken]},
+        })
+        state = flow.state()
+        assert taken in state["players"][flow.other]["private"]["secret_objectives"]
+        assert taken not in state["players"][flow.me]["private"]["secret_objectives"]
+    finally:
+        flow.close()
+
+
+def test_shared_research_explores_any_frontier_tokens_of_anomaly_systems(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_agendas: the top For voter explores the frontier tokens of anomaly systems with ships."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        grid = flow.grid()
+        systems = flow.state()["systems"]
+        anomalies = [
+            position for position in sorted(systems)
+            if grid.anomalies_at(position) and systems[position]["frontier_token"]
+        ]
+        assert len(anomalies) >= 2, anomalies
+        first, second = anomalies[:2]
+        flow.space(first, flow.me, {"destroyer": 1})
+        flow.space(second, flow.me, {"destroyer": 1})
+        _agenda_ready(flow, "shared_research")
+        flow.post("/agenda/reveal", {"player_id": flow.me})
+        _votes(flow, {flow.me: "for", flow.other: "abstain"})
+        flow.post("/agenda/confirm", {"player_id": flow.me})
+        offer = _offer_for(flow, flow.me, "Shared Research: frontier tokens to explore")
+        flow.post("/offers/accept", {
+            "actor_id": flow.me, "offer_id": offer["id"],
+            "params": {"positions": [first, second]},
+        })
+        state = flow.state()
+        assert state["exploration"] is not None
+        assert sorted(state["exploration"]["frontier_queue"]) == sorted([first, second])
     finally:
         flow.close()

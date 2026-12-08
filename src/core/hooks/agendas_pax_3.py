@@ -51,6 +51,7 @@ from src.core.hooks.action_card_inputs import (
     _choice,
     _option,
     _player_label,
+    _system_label,
 )
 from src.core.hooks.agendas_common import (
     agenda_source,
@@ -833,7 +834,8 @@ def rep_govt_end(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> None:
 
 # Internal ability of the multi-step take-over: the player whose control token lies on the law
 # answers whether they take the card(s) the owner is about to return to the deck.
-WARRANT_TAKE = "agendas:warrant:pax:take"
+WARRANT_TAKE_A = "agendas:warrant:pax:take_a"
+WARRANT_TAKE_B = "agendas:warrant:pax:take_b"
 
 
 @on_outcome(_WARRANT, condition=is_elected, variant=PAX, label="Search Warrant")
@@ -848,12 +850,9 @@ def warrant_elected(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> None
 
 
 def _warrant_takers(state: GameState, owner: str) -> list[str]:
-    """Players whose control token is on the law - they may take the card (never the owner)."""
-    return [
-        player
-        for player in law_tokens.holders(state, _WARRANT)
-        if player != owner and player in state.players
-    ]
+    """Token holders in initiative order from the speaker - first refusal to the earliest one."""
+    holders = set(law_tokens.holders(state, _WARRANT)) - {owner}
+    return [player for player in strategy_phase.speaker_order(state) if player in holders]
 
 
 def _warrant_returned(picks: list[str], count: int, hand: list[str]) -> list[str]:
@@ -864,13 +863,22 @@ def _warrant_returned(picks: list[str], count: int, hand: list[str]) -> list[str
     return chosen
 
 
+def _warrant_take_effect(state: GameState) -> Any:
+    for effect in state.active_effects:
+        if effect.key == effect_key(_WARRANT, "pax_take"):
+            return effect
+    return None
+
+
 def _warrant_return(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
-    """The owner returns excess secret objectives; a token holder may take them instead.
+    """The owner returns excess secret objectives; each token holder may take them instead.
 
     C_agendas (Search Warrant): "When the owner of this card would discard a secret objective, a
     player whose control token is on this card may take that secret objective instead." The card
-    stays in the owner's hand until the token holder answers, then it is either handed over
-    (``secret_objectives.transfer``) or returned to the deck (``discard_unscored``).
+    stays in the owner's hand until the token holders answer. ⚠️ ASSUMPTION: with several holders
+    they are asked in initiative order from the speaker, first refusal to the earliest; each card
+    not taken goes to the next holder, and the rest returns to the deck
+    (``secret_objectives.discard_unscored``).
     """
     finish(state, _WARRANT, "return", pid)
     count = secret_objectives.excess(state, pid)
@@ -883,27 +891,21 @@ def _warrant_return(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
         for objective in picks:
             secret_objectives.discard_unscored(state, pid, objective)
         return
-    holder = takers[0]
     active_effects.add_effect(
         state,
         effect_key(_WARRANT, "pax_take"),
         Duration.PHASE,
-        owner=holder,
-        data={"owner": pid, "queue": picks},
+        owner=takers[0],
+        data={"owner": pid, "holders": takers, "queue": picks},
     )
-    fire_followup(state, WARRANT_TAKE, holder, {"holder": holder, "owner": pid})
-
-
-def _warrant_take_effect(state: GameState, holder: str) -> Any:
-    effects = active_effects.effects_for(state, holder, effect_key(_WARRANT, "pax_take"))
-    return effects[0] if effects else None
+    fire_followup(state, WARRANT_TAKE_A, takers[0], {"holder": takers[0], "owner": pid})
 
 
 def _warrant_take_inputs(
-    state: GameState, registry: StaticDataRegistry, holder: str, _ctx: Mapping[str, Any]
+    state: GameState, registry: StaticDataRegistry, holder: str, ctx: Mapping[str, Any]
 ) -> list[Input]:
-    effect = _warrant_take_effect(state, holder)
-    if effect is None:
+    effect = _warrant_take_effect(state)
+    if effect is None or str(ctx.get("holder") or "") != holder:
         return []
     queue = [str(o) for o in effect.data.get("queue") or []]
     options = []
@@ -923,43 +925,73 @@ def _warrant_take_inputs(
     ]
 
 
-@on_event(
-    GameEvent.FACTION_ABILITY_USED,
-    Moment.AFTER,
-    _RULE,
-    where={"ability": WARRANT_TAKE},
-    condition=lambda _s, p, c: p == c.get("holder"),
-    decide=True,
-    inputs=_warrant_take_inputs,
-    label="Search Warrant: take the discarded secret objective",
-)
-def warrant_take(state: GameState, holder: str, ctx: Mapping[str, Any]) -> None:
-    """The token holder takes any of the returned objectives; the rest go back to the deck."""
-    effect = _warrant_take_effect(state, holder)
-    if effect is None:
+def _warrant_take(state: GameState, holder: str, ctx: Mapping[str, Any]) -> None:
+    """The current holder takes any of the returned objectives; the rest wait for the next."""
+    effect = _warrant_take_effect(state)
+    if effect is None or str(ctx.get("holder") or "") != holder:
         return
     owner = str(effect.data.get("owner") or "")
+    holders = [str(p) for p in effect.data.get("holders") or []]
     queue = [str(o) for o in effect.data.get("queue") or []]
     wanted = {str(o) for o in _params(ctx).get("objectives") or []}
+    if not holders or holders[0] != holder:
+        return  # this holder's turn has not come yet
     active_effects.remove_effect(state, effect.id)
     if owner not in state.players:
         return
+    left: list[str] = []
+    taken: list[str] = []
     for objective in queue:
         if objective not in state.players[owner].private.secret_objectives:
             continue  # already scored or handed over inside the same pause
         if objective in wanted:
             secret_objectives.transfer(state, owner, holder, objective)
+            taken.append(objective)
         else:
-            secret_objectives.discard_unscored(state, owner, objective)
-    taken = len([o for o in queue if o in wanted])
+            left.append(objective)
     if taken:
         ability_notes.note(
             state,
             holder,
             covers(_WARRANT),
-            f"takes {taken} secret objective(s) the owner would discard",
+            f"takes {len(taken)} secret objective(s) the owner would discard",
             victim=owner,
         )
+    rest = holders[1:]
+    if rest and left:
+        active_effects.add_effect(
+            state,
+            effect_key(_WARRANT, "pax_take"),
+            Duration.PHASE,
+            owner=rest[0],
+            data={"owner": owner, "holders": rest, "queue": left},
+        )
+        next_ability = WARRANT_TAKE_B if ctx.get("ability") == WARRANT_TAKE_A else WARRANT_TAKE_A
+        fire_followup(state, next_ability, rest[0], {"holder": rest[0], "owner": owner})
+        return
+    for objective in left:
+        secret_objectives.discard_unscored(state, owner, objective)
+
+
+# Two alternating abilities: the same hook cannot be triggered by its own answer (R_abilities
+# notes/7), so the next token holder's decision is a separate internal ability.
+def _register_warrant_take(ability: str) -> None:
+    @on_event(
+        GameEvent.FACTION_ABILITY_USED,
+        Moment.AFTER,
+        _RULE,
+        where={"ability": ability},
+        condition=lambda _s, p, c: p == c.get("holder"),
+        decide=True,
+        inputs=_warrant_take_inputs,
+        label="Search Warrant: take the discarded secret objective",
+    )
+    def warrant_take(state: GameState, holder: str, ctx: Mapping[str, Any]) -> None:
+        _warrant_take(state, holder, ctx)
+
+
+for _warrant_ability in (WARRANT_TAKE_A, WARRANT_TAKE_B):
+    _register_warrant_take(_warrant_ability)
 
 
 # The revealed-secret draw schedules its "return the excess" step; the official hook is off in
@@ -1040,12 +1072,15 @@ def shared_for(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> None:
 
 
 def _shared_explore_inputs(
-    state: GameState, _registry: StaticDataRegistry, _pid: str, ctx: Mapping[str, Any]
+    state: GameState, registry: StaticDataRegistry, _pid: str, ctx: Mapping[str, Any]
 ) -> list[Input]:
-    del state
     options = [
-        _option(position, f"Frontier token in anomaly system {position}")
+        _option(
+            position,
+            f"Frontier token in {_system_label(registry, state.systems[position])}",
+        )
         for position in (str(p) for p in ctx.get("positions") or [])
+        if position in state.systems
     ]
     if not options:
         return []

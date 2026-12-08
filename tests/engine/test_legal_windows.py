@@ -9,6 +9,7 @@ from __future__ import annotations
 import pytest
 
 from src.core import battle, space_cannon, timing, turn_flow
+from src.core.components import ComponentCategory
 from src.core.game_state import (
     ActiveEffect,
     AgendaPhaseState,
@@ -77,6 +78,74 @@ def test_windows_offer_their_own_decision(
     candidates = legal_actions(observe(state, ctx, "p1"), ctx)
 
     assert candidates and candidates[0].kind == kind
+
+
+def test_minister_of_policy_deal_has_a_legal_answer_and_does_not_stall() -> None:
+    """PAX Minister of Policy: the sequential deal gives the owner an answer at every step, so an
+    all-bot status phase with 4 players reaches REDISTRIBUTE (T-0198 review)."""
+    import random
+
+    from src.core import objectives, rules_hooks, turn_flow, variants
+    from src.core.game_state import StatusStep, SystemState
+    from src.core.hex_grid import HexGrid
+    from tests.pax_kit import bound_registry
+
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    state = GameState(
+        phase=Phase.ACTION,
+        round_number=1,
+        seating_order=["p1", "p2", "p3", "p4"],
+        speaker_id="p1",
+        active_player_id="p1",
+        players={
+            pid: PlayerState(
+                player_id=pid, color=pid,
+                strategy_cards=cards,
+            )
+            for pid, cards in (
+                ("p1", [1, 2]), ("p2", [3, 4]), ("p3", [5, 6]), ("p4", [7, 8]),
+            )
+        },
+        systems={"101": SystemState(position="101", system_id="1")},
+    )
+    with bound_registry(pax):
+        rules_hooks.ensure_loaded()
+        state = objectives.setup_objectives(state, pax, random.Random(7))
+        status = turn_flow.next_phase(state)
+        assert status.phase is Phase.STATUS and status.status is not None
+        status.decks.content_set = "pax-1.0"
+        status.decks.agenda_laws["minister_policy"] = "p1"
+        cards = sorted(pax.catalog.all(ComponentCategory.ACTION_CARD))[:5]
+        status.decks.action_card_deck = list(cards)
+        ctx = act.EngineContext(registry=pax, grid=HexGrid())
+
+        for _ in range(len(status.players)):  # step 1: every seat finishes scoring
+            pid = status.active_player_id
+            assert pid is not None
+            legal = legal_actions(observe(status, ctx, pid), ctx)
+            finish = [a for a in legal if a.kind == "status_finish_scoring"]
+            assert finish, f"{pid} has no status action: {[a.kind for a in legal]}"
+            status = act.apply_action(status, ctx, finish[0])
+
+        assert status.status is not None
+        assert status.status.step == StatusStep.SCORE_OBJECTIVES  # the deal waits for p1
+        for _ in range(len(status.players) + 2):
+            phase_state = status.status
+            assert phase_state is not None
+            if phase_state.step == StatusStep.REDISTRIBUTE:
+                break
+            legal = legal_actions(observe(status, ctx, "p1"), ctx)
+            accepts = [a for a in legal if a.kind == "offer_accept"]
+            assert accepts, f"the deal has no legal answer: {[a.kind for a in legal]}"
+            status = act.apply_action(status, ctx, accepts[0])
+
+        final = status.status
+        assert final is not None and final.step == StatusStep.REDISTRIBUTE, (
+            final.log if final is not None else []
+        )
+        hands = {pid: len(status.players[pid].private.action_cards) for pid in status.players}
+        assert hands["p1"] == 2, hands
+        assert [hands[pid] for pid in ("p2", "p3", "p4")] == [1, 1, 1], hands
 
 
 def test_research_offer_gain_mode_picks_available_tech() -> None:
