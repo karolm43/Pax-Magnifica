@@ -1172,3 +1172,11 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   follows even without research ([U]).
 - QA: agenda/strategy/Absol flows 328 passed (one failure belongs to the in-flight relic ticket); ruff, mypy clean;
   independent review, 5 findings fixed; anti-vacuity recorded.
+
+## 2026-12-08, night block 9: Military Support from the strategy window (T-0214)
+
+- When the Sol player resolves a strategy card's secondary and a player at the screen holds a playable Military
+  Support, the strategy window shows a row "can play Military Support here" with a button that opens the usual
+  note form (planet picked on the map). The Hyperlane consent prompt moves to a follow-up ticket (it needs the
+  offer to carry its source and systems).
+- QA: tsc, eslint clean; vitest strategy + offers 79 passed; anti-vacuity recorded.

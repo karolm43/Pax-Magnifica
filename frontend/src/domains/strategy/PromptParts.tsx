@@ -12,6 +12,7 @@ import {
 } from "./strategyPrompt";
 import styles from "./StrategyPrompt.module.css";
 import { PHASE_WINDOW } from "@/hooks/useDecisionZone";
+import { MilitarySupportPrompt } from "./cards/MilitarySupport";
 
 /** Oprawa okna karty: nagłówek z kolorem karty, treść i stopka z akcjami. */
 export function PromptShell({
@@ -43,6 +44,9 @@ export function PromptShell({
         {/* Minimize / close of the enclosing window (AppModal, PromptDock) - in this row. */}
         <WindowControls />
       </div>
+      {/* Military Support (PAX): the Sol player resolves this ability, so the note's holder may
+          play it right here (the engine already gates playability on the reaction window). */}
+      {badge === "Secondary" ? <MilitarySupportPrompt /> : null}
       {children}
       {footer ? <div className={styles.footer}>{footer}</div> : null}
     </div>
