@@ -24,6 +24,7 @@ lists the H/L items that the answer settles by itself. Items the user did not an
 | K14 | The Reaping vs Marionettes | **a** Control tokens on facedown plots count for The Reaping. | L118 a |
 | K15 | Promissory notes with no legal target | **One rule for every note: a note with no legal target cannot be played** (user's follow-up answer: a). | L62 a, L64 b, L66 a, L72 b |
 | K16 | Valkyrie Particle Weave, "the rift roll" | **a** Keep the ruling: clause 1 is the G'hom Sek'kus text, so it keeps that commander's official rules (gravity rift roll on leaving a rift, destinations in the active system, no exhaust). Not a copy error; the audit overstated it. Optional: reword the point so it says why. | H40 a |
+| K17 | Trrakan Aun Zulok (PAX Argent commander), remote unit abilities | **User 2026-12-08:** the remote clause is a buff to every unit ability, not only SPACE CANNON: units in systems with the player's command token adjacent to the active system may roll ANTI-FIGHTER BARRAGE, SPACE CANNON and BOMBARDMENT. Replaces the [C] reading of C_leaders.md:404-405 ("in practice means SPACE CANNON"). | — |
 
 ## Frequent (H), answered directly
 
