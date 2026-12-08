@@ -1118,6 +1118,10 @@ class InvasionState(BaseModel):
     # zamknięciu tej inwazji otwiera się następna. Pusty ``source`` = zwykła inwazja taktyczna.
     source: str = ""
     queue: list[dict[str, Any]] = Field(default_factory=list)
+    # PAX Dannel of the Tenth drops the official "players cannot use SPACE CANNON against these
+    # units" clause: a component invasion opened with this flag still resolves the Space Cannon
+    # Defense step (RULES.md 62.10, C_leaders).
+    space_cannon_defense: bool = False
     # Tura aktywnego gracza zakończona efektem (Nullification Field), a walka naziemna Coalescence
     # i tak się odbywa (F_ul coalescence 4): tylko Ground Combat + Establish Control, po czym
     # akcja i tura kończą się same (``invasion.advance``).

@@ -172,13 +172,13 @@ def route_cargo(
         # Cel trasy (aktywny system): T4 go nie dotyczy, a ładunek w jego przestrzeni już tam jest -
         # do zabrania zostają tylko siły naziemne z planet (np. do inwazji na inną planetę).
         is_destination = position == route[-1]
-        if (
+        cc_ban = (
             player_id in system.command_tokens
-            and not ignore_cc
             and position != route[0]
             and not is_destination
-        ):
-            continue
+            and not ignore_cc
+            and not _ignores_own_command_token(state, player_id, position=position)
+        )
         zones: list[tuple[str, dict[str, int]]] = (
             [] if is_destination else [("space", system.space_units.get(player_id, {}))]
         )
@@ -195,6 +195,13 @@ def route_cargo(
                     continue
                 if zone != "space" and base_type in stays_on_planet:
                     continue  # PAX Letani Behemoth: cannot be transported off a planet
+                # The same per-base-type permit that ``move_fleet`` reads (PAX Claire Gibson:
+                # infantry only); the route preview must show exactly what the move accepts.
+                if cc_ban and not rules_hooks.permits(
+                    rules_hooks.POINT_MOVEMENT_TRANSPORT_OWN_CC, state, player_id,
+                    {"position": position, "base_type": base_type, "zone": zone},
+                ):
+                    continue
                 result.append(
                     RouteCargo(
                         position=position,
@@ -1112,35 +1119,34 @@ def move_fleet(
                 )
             key = (pickup_pos, item.base_type, item.from_zone)
             needed_by_key[key] = needed_by_key.get(key, 0) + item.count
-        # T4: pickup z systemu z własnym CC zabroniony (wyjątek: aktywny system). A moving
-        # flagship may be the carrier that is exempt (Ahk-Syl Siven, RULES.md 62.21): the units
-        # picked up there must then fit in the flagship alone.
+        # T4: pickup z systemu z własnym CC zabroniony (wyjątek: aktywny system). Three lifts: a
+        # blanket permission for every unit (Dominus Orb, Aerie Hololattice) through
+        # POINT_MOVEMENT_IGNORE_OWN_CC, a card that names one base type (PAX Claire Gibson:
+        # infantry only) through POINT_MOVEMENT_TRANSPORT_OWN_CC, or a moving flagship as the
+        # carrier (Ahk-Syl Siven, RULES.md 62.21) - that cargo must then fit in the flagship alone.
         carrier = _FLAGSHIP if ships.get(_FLAGSHIP) else ""
-        transport_cc = rules_hooks.permits(
-            rules_hooks.POINT_MOVEMENT_TRANSPORT_OWN_CC, state, player_id
-        )
         exempt_cargo = 0
-        for pickup_pos in {k[0] for k in needed_by_key}:
+        for (pickup_pos, base_type, zone), count in needed_by_key.items():
             pickup_system = state.systems.get(pickup_pos)
             if (
-                pickup_pos != active
-                and pickup_system is not None
-                and player_id in pickup_system.command_tokens
-                and not (transport_cc or _ignores_own_command_token(
-                    state, player_id, position=pickup_pos
-                ))
+                pickup_pos == active
+                or pickup_system is None
+                or player_id not in pickup_system.command_tokens
             ):
-                if not (transport_cc or _ignores_own_command_token(
-                    state, player_id, carrier, pickup_pos
-                )):
-                    raise ValueError(
-                        "Cannot pick up units from a system containing your own command token "
-                        "(T4)."
-                    )
-                exempt_cargo += sum(
-                    _capacity_used(registry, faction_id, technologies, bt) * n
-                    for (pos, bt, _zone), n in needed_by_key.items() if pos == pickup_pos
+                continue
+            pickup_ctx = {"position": pickup_pos, "base_type": base_type, "zone": zone}
+            if rules_hooks.permits(
+                rules_hooks.POINT_MOVEMENT_TRANSPORT_OWN_CC, state, player_id, pickup_ctx
+            ) or _ignores_own_command_token(state, player_id, position=pickup_pos):
+                continue
+            if _ignores_own_command_token(state, player_id, carrier, pickup_pos):
+                exempt_cargo += (
+                    _capacity_used(registry, faction_id, technologies, base_type) * count
                 )
+                continue
+            raise ValueError(
+                "Cannot pick up units from a system containing your own command token (T4)."
+            )
         if exempt_cargo > _capacity_provided(
             registry, faction_id, technologies, _FLAGSHIP, state=state, player_id=player_id
         ):

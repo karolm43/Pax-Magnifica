@@ -555,4 +555,8 @@ None.
 Not rulings: clauses whose text is clear but that have no engine route yet (fix tickets to follow).
 
 - X-89 Bacterial Weapon: clause 2 ("half of those ground forces, rounded up, are not destroyed") is offered only in a ground combat's Assign Hits step (`src/core/hooks/technologies_pax.py:x89_pax_prevent`). Bombardment, Space Cannon, AFB, the other Assign Hits windows and action-card destruction have no destruction-prevention step and do not offer it.
+- Lazax Gate Folding: the ACTION opens its component invasion through
+  `invasion.start_component_invasion(..., space_cannon_defense=False)` (`src/core/hooks/factions/winnu.py`),
+  so the Space Cannon Defense step is skipped although the card has no "players cannot use SPACE
+  CANNON" clause. Follow-up ticket (T-0202 review).
 

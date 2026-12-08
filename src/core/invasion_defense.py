@@ -44,8 +44,9 @@ def defense_planets(state: GameState, registry: StaticDataRegistry) -> list[str]
     # L4 Disruptors: w inwazji Space Cannon nie strzela w jednostki atakującego (RULES.md 62.2).
     if rules_hooks.permits(rules_hooks.POINT_SPACE_CANNON_DEFENSE_IMMUNE, state, inv.attacker):
         return result
-    if inv.source:
+    if inv.source and not inv.space_cannon_defense:
         # Quantum Dissemination: „Players cannot use SPACE CANNON against these units” (F_yin Ω).
+        # PAX Dannel of the Tenth drops that clause and still resolves this step.
         return result
     as_ground = attacker_ground_types(state)  # Matriarch: myśliwce też obrywają (F_naalu 4)
     for planet in sorted(inv.committed):

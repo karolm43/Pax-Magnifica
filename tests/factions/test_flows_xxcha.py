@@ -6,6 +6,7 @@ import pytest
 
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json, covers
+from tests.test_pax_ruling_coverage import pax_ruling
 
 _CARD = "industrial_initiative"  # karta ACTION bez celów (gain TG za planety przemysłowe)
 
@@ -218,6 +219,7 @@ def pax_registry() -> StaticDataRegistry:
 
 
 @covers("leaders:xxchaagent")
+@pax_ruling("C_leaders/ggrocuto-rinn/1", "C_leaders/ggrocuto-rinn/5")
 def test_pax_ggrocuto_readies_any_planet(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "xxcha", pax=True)
     position, _ = flow.plain_pair()
@@ -228,6 +230,46 @@ def test_pax_ggrocuto_readies_any_planet(pax_registry: StaticDataRegistry) -> No
     assert flow.playable()["xxchaagent"]["playable"], flow.playable()["xxchaagent"]["reason"]
     flow.use("leader", "xxchaagent", {"planet": f"{position}|{planet}|none"})
     assert planet not in flow.state()["players"][flow.me]["exhausted_planets"]
+
+
+@covers("leaders:xxchaagent")
+@pax_ruling(
+    "C_leaders/ggrocuto-rinn/2", "C_leaders/ggrocuto-rinn/3", "C_leaders/ggrocuto-rinn/4",
+    "C_leaders/ggrocuto-rinn/5",
+)
+def test_pax_ggrocuto_readies_an_opponents_planet_and_its_own_system(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX: any exhausted planet (not only yours); removal from the planet's own system too."""
+    flow = Flow(pax_registry, "xxcha", pax=True)
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "27")  # New Albion + Starpoint
+    planets = flow.planets(position)
+    ready_planet, remove_planet = planets[0], planets[1]
+
+    def setup(s: Json) -> None:
+        s["players"][flow.me]["exhausted_planets"] = []
+        s["players"][flow.other]["exhausted_planets"] = [ready_planet]
+        system = s["systems"][position]
+        system["planet_units"].setdefault(ready_planet, {})[flow.other] = {"infantry": 1}
+        system["planet_owners"][ready_planet] = flow.other
+        system["planet_units"].setdefault(remove_planet, {})[flow.me] = {"infantry": 1}
+        system["planet_owners"][remove_planet] = flow.me
+
+    flow.edit(setup)
+    assert flow.playable()["xxchaagent"]["playable"], flow.playable()["xxchaagent"]["reason"]
+    values = [o["value"] for o in _form(flow, "leader", "xxchaagent")["inputs"][0]["options"]]
+    assert f"{position}|{ready_planet}|none" in values
+    removal = next(
+        value for value in values
+        if value.startswith(f"{position}|{ready_planet}|{position}|{remove_planet}|")
+    )
+    flow.use("leader", "xxchaagent", {"planet": removal})
+    state = flow.state()
+    assert ready_planet not in state["players"][flow.other]["exhausted_planets"]
+    assert state["systems"][position]["planet_units"][remove_planet].get(flow.me, {}).get(
+        "infantry", 0
+    ) == 0
 
 
 @covers("leaders:xxchacommander")

@@ -25,6 +25,7 @@ from src.core import (
     rules_hooks,
     space_cannon,
     state_grid,
+    unit_states,
     variants,
 )
 from src.core.game_events import GameEvent, Moment
@@ -39,6 +40,7 @@ from src.core.game_state import (
 from src.core.hooks.factions import ghost as ghost_hooks
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, run_pax_case
+from tests.test_pax_ruling_coverage import pax_ruling
 
 PAX = variants.BLACK_SPECTRUM
 SYSTEM = "102"
@@ -682,7 +684,7 @@ def _sardakk_hero_setup(state: GameState, _registry: StaticDataRegistry) -> None
 def _sardakk_hero_act(game: PaxGame) -> None:
     state, _implemented = faction_components.play(
         game.state, game.registry, "p1", "leader", "sardakkhero",
-        {"planet": "industrex"},
+        {"defender": "p2"},
     )
     game.state = state
 
@@ -709,6 +711,7 @@ def _sardakk_hero_case() -> PaxCardCase:
     )
 
 
+@pax_ruling("C_leaders/sh-val-harbinger/4")
 def test_shval_pax_hits_are_assigned_immediately() -> None:
     """The hits are produced at once: the defender's mandatory assignment, no "No hits"."""
     registry = StaticDataRegistry(content_set=variants.PAX)
@@ -719,7 +722,7 @@ def test_shval_pax_hits_are_assigned_immediately() -> None:
     )
     _sardakk_hero_setup(state, registry)
     state, _ = faction_components.play(
-        state, registry, "p1", "leader", "sardakkhero", {"planet": "industrex"}
+        state, registry, "p1", "leader", "sardakkhero", {"defender": "p2"}
     )
     offer = next(o for o in state.pending_offers if o.label.startswith("Sh'val"))
     assert offer.mandatory
@@ -728,11 +731,91 @@ def test_shval_pax_hits_are_assigned_immediately() -> None:
     assert hook.inputs is not None
     inputs = hook.inputs(state, registry, "p2", offer.ctx)
     assert inputs and not any("No hits" in str(row.get("label")) for row in inputs)
-    destroy = next(row for row in inputs if row["key"] == "destroy:infantry")
+    destroy = next(row for row in inputs if row["key"] == "destroy:industrex:infantry")
     assert destroy["max"] >= 1
-    hook.fn(state, "p2", {**offer.ctx, "params": {"destroy:infantry": 1}})
+    hook.fn(state, "p2", {**offer.ctx, "params": {"destroy:industrex:infantry": 1}})
     assert state.systems[SYSTEM].planet_units["industrex"]["p2"]["infantry"] == 1
     assert state.active_combat is None  # resolved without waiting for a ground combat
+
+
+@pax_ruling("C_leaders/sh-val-harbinger/6")
+def test_shval_pax_hits_split_between_the_defenders_planets() -> None:
+    """The defender assigns the produced hits among their ground forces on several planets."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("sardakk", "sol"), systems={}, rng_seed=1,
+    )
+    _sardakk_hero_setup(state, registry)
+    system = state.systems[SYSTEM]
+    system.space_units = {"p1": {"carrier": 1, "cruiser": 1}}  # two hits
+    system.planet_owners[JORD] = "p2"
+    system.planet_units[JORD] = {"p2": {"infantry": 2}}
+    state, _ = faction_components.play(
+        state, registry, "p1", "leader", "sardakkhero", {"defender": "p2"}
+    )
+    offer = next(o for o in state.pending_offers if o.label.startswith("Sh'val"))
+    assert offer.player_id == "p2"  # the defender chooses where the hits go
+    assert offer.mandatory
+    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    assert hook is not None and hook.inputs is not None
+    inputs = hook.inputs(state, registry, "p2", offer.ctx)
+    keys = {row["key"] for row in inputs}
+    assert {"destroy:industrex:infantry", "destroy:jord:infantry"} <= keys
+    hook.fn(state, "p2", {**offer.ctx, "params": {
+        "destroy:industrex:infantry": 1, "destroy:jord:infantry": 1,
+    }})
+    assert state.systems[SYSTEM].planet_units["industrex"]["p2"]["infantry"] == 1
+    assert state.systems[SYSTEM].planet_units[JORD]["p2"]["infantry"] == 1
+    assert state.active_combat is None
+
+
+@pax_ruling("C_leaders/sh-val-harbinger/4")
+def test_shval_pax_sustain_damage_with_double_cancel_is_legal() -> None:
+    """Non-Euclidean Shielding: one Sustain Damage may cancel 1 of 2 hits (plan_losses tolerance),
+    not only the full 2 - the central assignment rule decides (C_leaders/sh-val-harbinger/4)."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("sardakk", "sol"), systems={}, rng_seed=1,
+    )
+    _sardakk_hero_setup(state, registry)
+    state.players["p2"].technologies = ["nes"]  # Non-Euclidean Shielding
+    state.systems[SYSTEM].planet_units = {"industrex": {"p2": {"mech": 1}}}
+    state, _ = faction_components.play(
+        state, registry, "p1", "leader", "sardakkhero", {"defender": "p2"}
+    )
+    offer = next(o for o in state.pending_offers if o.label.startswith("Sh'val"))
+    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    assert hook is not None and hook.inputs is not None
+    inputs = hook.inputs(state, registry, "p2", offer.ctx)
+    sustain = next(row for row in inputs if row["key"] == "sustain:industrex:mech")
+    assert sustain["max"] == 1
+    hook.fn(state, "p2", {**offer.ctx, "params": {"sustain:industrex:mech": 1}})
+    mech = unit_states.read(state.systems[SYSTEM], "industrex", "p2", "mech")
+    assert mech.all_damaged == 1 and mech.total == 1  # damaged, not destroyed
+
+
+@pax_ruling("C_leaders/sh-val-harbinger/6")
+def test_shval_pax_skips_structures_when_choosing_defenders() -> None:
+    """Only ground forces that can take hits qualify: a PDS alone is not a defender and opens no
+    mandatory assignment with an empty option list (C_leaders/sh-val-harbinger/6)."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("sardakk", "sol"), systems={}, rng_seed=1,
+    )
+    _sardakk_hero_setup(state, registry)
+    state.systems[SYSTEM].planet_units = {"industrex": {"p2": {"pds": 1}}}
+    form = faction_components.form(state, registry, "p1", "leader", "sardakkhero")
+    assert form["inputs"] == []  # no defender with a ground force that can take hits
+    state, _ = faction_components.play(
+        state, registry, "p1", "leader", "sardakkhero", {}
+    )
+    assert state.pending_offers == []
 
 
 # --- argentcommander: remote SPACE CANNON -------------------------------------------------------

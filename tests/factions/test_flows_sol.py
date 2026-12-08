@@ -10,6 +10,7 @@ import pytest
 
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json, covers
+from tests.test_pax_ruling_coverage import pax_ruling
 
 
 @pytest.fixture(scope="module")
@@ -123,3 +124,67 @@ def test_pax_evelyn_delouis_covers_the_whole_ground_combat(
     flow = Flow(pax_registry, "letnev", other="sol", pax=True)
     flow.ground_combat()
     assert flow.has_offer("Evelyn", flow.other)
+
+
+@covers("leaders:solcommander")
+@pax_ruling("C_leaders/claire-gibson/1", "C_leaders/claire-gibson/2")
+def test_pax_claire_gibson_transports_infantry_along_the_route(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The real move: a carrier picks up infantry in a system with our command token, but not a
+    mech (the PAX permit names the base type - only infantry)."""
+    flow = Flow(pax_registry, "sol", pax=True)
+
+    def unlock(p: Json) -> None:
+        p["leader_states"].update(solcommander="unlocked")
+        p["technologies"].append("gd")
+
+    flow.player(unlock)
+    source, middle = flow.plain_pair()
+    flow.set_tile(middle, "26")  # Lodor
+    planet = flow.planets(middle)[0]
+    state = flow.state()
+    grid = flow.client.app.state.ctx.current_grid  # type: ignore[attr-defined]
+    homes = {str(p["home_position"]) for p in state["players"].values()}
+
+    def plain(pos: str) -> bool:
+        return (
+            pos in state["systems"]
+            and pos not in homes
+            and not grid.anomalies_at(pos)
+        )
+
+    target = next(
+        pos for pos in sorted(grid.neighbors(middle))
+        if pos not in (source, middle) and plain(pos)
+    )
+    flow.space(source, flow.me, {"carrier": 1})
+
+    def setup(s: Json) -> None:
+        system = s["systems"][middle]
+        system["command_tokens"] = [flow.me]
+        system["planet_units"].setdefault(planet, {})[flow.me] = {
+            "infantry": 1, "mech": 1,
+        }
+        system["planet_owners"][planet] = flow.me
+
+    flow.edit(setup)
+    flow.activate(target)
+    faction = flow.state()["players"][flow.me]["faction"]
+    base = {
+        "faction": faction,
+        "fromPosition": source,
+        "ships": [{"baseType": "carrier", "count": 1}],
+        "route": [source, middle, target],
+        "gravityDrive": True,
+    }
+    refused = flow.post("/tactical/move", {**base, "cargo": [{
+        "baseType": "mech", "count": 1, "fromZone": planet, "fromPosition": middle,
+    }]}, ok=False)
+    assert refused.status_code == 422
+    flow.post("/tactical/move", {**base, "cargo": [{
+        "baseType": "infantry", "count": 1, "fromZone": planet, "fromPosition": middle,
+    }]})
+    state = flow.state()
+    assert state["systems"][target]["space_units"][flow.me]["infantry"] == 1
+    assert state["systems"][middle]["planet_units"][planet][flow.me].get("infantry", 0) == 0

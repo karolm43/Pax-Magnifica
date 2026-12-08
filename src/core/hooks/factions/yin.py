@@ -1202,7 +1202,9 @@ def quantum_dissemination(
             "silent": True,
         },
     )
-    invasion.start_component_invasion(state, player_id, f"leaders:{HERO}", commits)
+    invasion.start_component_invasion(
+        state, player_id, f"leaders:{HERO}", commits, space_cannon_defense=False
+    )
 
 
 # ------------------------------------------------- Dannel of the Tenth PAX (T-0117, R67.8)
@@ -1311,7 +1313,9 @@ def quantum_dissemination_pax(
             "silent": True,
         },
     )
-    invasion.start_component_invasion(state, player_id, f"leaders:{HERO}", commits)
+    invasion.start_component_invasion(
+        state, player_id, f"leaders:{HERO}", commits, space_cannon_defense=True
+    )
 
 
 @register(POINT_ACTION_CARDS_FORBIDDEN, HookSource(SOURCE_EFFECT, _PAX_HERO_BLOCK),

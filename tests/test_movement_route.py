@@ -8,6 +8,7 @@ from src.core import movement, movement_route
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
+from tests.test_pax_ruling_coverage import pax_ruling
 
 
 @pytest.fixture(scope="module")
@@ -75,6 +76,41 @@ def test_route_error_detects_gaps_and_blocks() -> None:
         movement.route_error(state, grid, ["202", "101", "000"], "p1") or ""
     )
     assert "end at the active" in (movement.route_error(state, grid, ["202", "102"], "p1") or "")
+
+
+@pax_ruling("C_leaders/claire-gibson/1")
+def test_route_cargo_picks_the_infantry_the_move_would_accept() -> None:
+    """PAX Claire Gibson: the route preview lists infantry picked up in a command-token system
+    (and only infantry), exactly like ``move_fleet`` (C_leaders/claire-gibson/1)."""
+    from src.core import rules_hooks, variants
+
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = _state(
+        {
+            "202": SystemState(position="202", system_id="x", space_units={"p1": {"carrier": 1}}),
+            "102": SystemState(
+                position="102", system_id="x", command_tokens=["p1"],
+                space_units={"p1": {"fighter": 1}},
+                planet_units={"lodor": {"p1": {"infantry": 1, "mech": 1}}},
+                planet_owners={"lodor": "p1"},
+            ),
+        }
+    )
+    state.players["p1"].faction = "sol"
+    state.players["p1"].leader_states = {"solcommander": "unlocked"}
+    route = ["202", "102", "000"]
+    cargo = movement.route_cargo(state, registry, route, "p1")
+    picked = {(item.position, item.zone, item.base_type) for item in cargo}
+    assert ("102", "lodor", "infantry") in picked
+    assert ("102", "lodor", "mech") not in picked
+    assert ("102", "space", "fighter") not in picked
+    # Without the commander the command-token system offers nothing on this route.
+    state.players["p1"].leader_states = {}
+    assert not [
+        item for item in movement.route_cargo(state, registry, route, "p1")
+        if item.position == "102"
+    ]
 
 
 def test_route_rift_rolls_follow_the_anomaly_waiver_per_system() -> None:

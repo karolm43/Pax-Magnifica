@@ -1290,3 +1290,18 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   those systems is static (a new still map-pick option: one 0.9 s fade-in, no pulse, no pointer); other map picks
   unchanged. Follow-up: the map keyboard layer and "Focus map targets" still treat the outline as pickable.
 - QA: tsc clean; vitest offers/map/strategy/state 316 passed; stills in rontend/test-results/T-0220/.
+
+## 2026-12-08, night block 21: PAX leader ruling fixes and the PAX rulings coverage guard (T-0202, T-0209)
+
+- Ggrocuto Rinn readies any player's exhausted planet and removes ground forces from that planet's system or an
+  adjacent one, space areas included. Claire Gibson lets infantry ride in a system with the player's own command
+  token (normal capacity), also in the route preview; her landing clause stays partial (needs a move-API field).
+  PAX Dannel of the Tenth keeps the Space Cannon Defense step, carried to every queued system (official Dannel still
+  skips it; space_cannon_defense is now a required keyword). Sh'val's hit goes to the defender's ground forces on
+  all their planets in the system, assigned per planet through attle.plan_losses (Non-Euclidean Shielding
+  honoured); who counts as the defender with two other players there is an assumption (question for the user).
+- New guard 	ests/test_pax_ruling_coverage.py + 	ests/pax_rulings_status.json: every in-force point of
+  docs/rules_pax/*.md (1109) has a status; tests cite points with @pax_ruling("<file>/<heading>/<n>").
+  Point ids are positional, so inserting a point reddens the guard until statuses are moved.
+- QA: leaders/movement/invasion/flows/guards 205 passed; ruff, mypy clean; independent review, 13 findings fixed;
+  anti-vacuity in both tickets.

@@ -526,7 +526,8 @@ def lazax_gate_pax_action(
         state, state.systems[position], planet, player_id, "infantry", count
     )
     invasion.start_component_invasion(
-        state, player_id, f"technologies:{LGF}", {position: {planet: {"infantry": count}}}
+        state, player_id, f"technologies:{LGF}", {position: {planet: {"infantry": count}}},
+        space_cannon_defense=False,  # gap: the card has no "cannot use SPACE CANNON" clause
     )
 
 

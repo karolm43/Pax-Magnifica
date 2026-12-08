@@ -1,0 +1,4449 @@
+{
+  "_doc": "T-0209 PAX rulings coverage: every in-force docs/rules_pax point (A, B, C, U) that no test cites with @pax_ruling needs an entry here. status: covered-by-flow (a flow scenario covers it, name it in 'test'), not-engine (the point has no engine path to prove), todo (no test yet). Every entry needs 'reason'. IDs: <file>/<heading slug>/<index>, see tests/test_pax_ruling_coverage.py.",
+  "C_action_cards/action-cards/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/action-cards/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/bribery/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/bribery/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/bribery/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/bribery/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/bribery/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/confusing-legal-text/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/confusing-legal-text/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/confusing-legal-text/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/confusing-legal-text/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/construction-rider/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/construction-rider/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/construction-rider/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/construction-rider/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/construction-rider/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/construction-rider/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/construction-rider/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/direct-hit/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/direct-hit/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/direct-hit/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/direct-hit/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/direct-hit/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/ghost-squad/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/ghost-squad/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/ghost-squad/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/ghost-squad/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/ghost-squad/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/ghost-squad/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/ghost-squad/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/ghost-squad/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/hack-election/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/hack-election/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/hack-election/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/hack-election/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/overrule/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/overrule/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/overrule/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/salvage/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/salvage/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/salvage/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/salvage/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/tactical-bombardment/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/tactical-bombardment/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/tactical-bombardment/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/tactical-bombardment/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/tactical-bombardment/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_action_cards/tactical-bombardment/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/agendas/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/agendas/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/agendas/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/agendas/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/agendas/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/agendas/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/agendas/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/agendas/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/agendas/9": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/anti-intellectual-revolution/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/anti-intellectual-revolution/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/anti-intellectual-revolution/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/archived-secret/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/archived-secret/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/archived-secret/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/armed-forces-standardization/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/armed-forces-standardization/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/arms-reduction/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/arms-reduction/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/arms-reduction/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/arms-reduction/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/arms-reduction/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/arms-reduction/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/articles-of-war/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/articles-of-war/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/articles-of-war/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/checks-and-balances/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/checks-and-balances/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/checks-and-balances/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/checks-and-balances/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/checks-and-balances/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/clandestine-operations/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/clandestine-operations/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/clandestine-operations/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/clandestine-operations/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/classified-document-leaks/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/classified-document-leaks/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/classified-document-leaks/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/classified-document-leaks/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/classified-document-leaks/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/classified-document-leaks/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/classified-document-leaks/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/colonial-redistribution/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/colonial-redistribution/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/colonial-redistribution/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/colonial-redistribution/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/committee-formation/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/committee-formation/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/committee-formation/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/committee-formation/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/committee-formation/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/committee-formation/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/compensated-disarmament/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/compensated-disarmament/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/compensated-disarmament/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/compensated-disarmament/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/compensated-disarmament/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/compensated-disarmament/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/compensated-disarmament/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/conventions-of-war/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/conventions-of-war/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/covert-legislation/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/covert-legislation/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/covert-legislation/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/covert-legislation/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/covert-legislation/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/covert-legislation/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/covert-legislation/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/covert-legislation/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/covert-legislation/9": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/covert-legislation/10": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/economic-equality/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/economic-equality/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/economic-equality/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/economic-equality/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/enforced-travel-ban/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/enforced-travel-ban/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/enforced-travel-ban/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/enforced-travel-ban/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/enforced-travel-ban/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/executive-sanctions/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/executive-sanctions/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/fleet-regulations/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/fleet-regulations/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/fleet-regulations/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/galactic-crisis-pact/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/galactic-crisis-pact/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/galactic-crisis-pact/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/galactic-crisis-pact/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/galactic-crisis-pact/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/galactic-crisis-pact/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/galactic-crisis-pact/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/homeland-defense-act/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/homeland-defense-act/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/imperial-arbiter/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/imperial-arbiter/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/imperial-arbiter/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/incentive-program/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/incentive-program/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/ixthian-artifact/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/ixthian-artifact/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/ixthian-artifact/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/ixthian-artifact/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/ixthian-artifact/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/ixthian-artifact/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/ixthian-artifact/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/ixthian-artifact/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/ixthian-artifact/9": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/judicial-abolishment/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/judicial-abolishment/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/judicial-abolishment/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-antiquities/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-antiquities/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-antiquities/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-commerce/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-commerce/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-commerce/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-exploration/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-exploration/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-industry/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-peace/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-peace/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-peace/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-peace/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-policy/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-policy/2": {
+    "status": "todo",
+    "reason": "no test yet; ⚠️ ASSUMPTION on a deck too short for players + 1 cards, pending the user's decision (T-0198)"
+  },
+  "C_agendas/minister-of-sciences/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-sciences/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/minister-of-war/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/miscount-disclosed/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/miscount-disclosed/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/miscount-disclosed/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/miscount-disclosed/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/miscount-disclosed/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/miscount-disclosed/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/miscount-disclosed/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/miscount-disclosed/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/miscount-disclosed/9": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/mutiny/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/mutiny/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/mutiny/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/mutiny/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/new-constitution/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/new-constitution/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/new-constitution/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/nexus-sovereignty/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/nexus-sovereignty/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/nexus-sovereignty/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/nexus-sovereignty/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/political-censure/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/political-censure/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/political-censure/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/political-censure/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/political-censure/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/prophecy-of-ixth/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/prophecy-of-ixth/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/prophecy-of-ixth/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/public-execution/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/public-execution/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/public-execution/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/publicize-weapon-schematics/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/publicize-weapon-schematics/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/publicize-weapon-schematics/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/rearmament-agreement/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/rearmament-agreement/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/rearmament-agreement/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/rearmament-agreement/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/rearmament-agreement/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/regulated-conscription/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/regulated-conscription/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/representative-government/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/representative-government/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/research-grant-reallocation/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/research-grant-reallocation/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/research-grant-reallocation/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/research-grant-reallocation/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/search-warrant/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/search-warrant/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/search-warrant/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/search-warrant/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/search-warrant/5": {
+    "status": "todo",
+    "reason": "no test yet; ⚠️ ASSUMPTION on several control tokens, pending the user's decision (T-0198)"
+  },
+  "C_agendas/seed-of-an-empire/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/seed-of-an-empire/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/shared-research/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/shared-research/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/swords-to-plowshares/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/swords-to-plowshares/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/swords-to-plowshares/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/swords-to-plowshares/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/swords-to-plowshares/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/unconventional-measures/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/unconventional-measures/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/wormhole-reconstruction/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/wormhole-reconstruction/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/wormhole-research/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/wormhole-research/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/wormhole-research/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/wormhole-research/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/wormhole-research/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/wormhole-research/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/affirmation-of-divine-right/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/affirmation-of-divine-right/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/affirmation-of-divine-right/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/affirmation-of-divine-right/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/affirmation-of-divine-right/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/discretionary-spending/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/discretionary-spending/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/discretionary-spending/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/discretionary-spending/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/discretionary-spending/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/emergency-session/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/emergency-session/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/emergency-session/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/emergency-session/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/emergency-session/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/emergency-session/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/hyperlane-development-program/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/hyperlane-development-program/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/hyperlane-development-program/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/hyperlane-development-program/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/pax-magnifica-bellum-gloriosum/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/pax-magnifica-bellum-gloriosum/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/pax-magnifica-bellum-gloriosum/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/pax-magnifica-bellum-gloriosum/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/pax-magnifica-bellum-gloriosum/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/preservation-of-historical-sites/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/preservation-of-historical-sites/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/preservation-of-historical-sites/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/preservation-of-historical-sites/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/term-limits/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/term-limits/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_agendas/term-limits/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/exploration-cards/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/exploration-cards/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/abandoned-warehouses/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/abandoned-warehouses/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/abandoned-warehouses/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/demilitarized-zone/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/demilitarized-zone/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/demilitarized-zone/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/demilitarized-zone/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/demilitarized-zone/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/demilitarized-zone/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/freelancers/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/freelancers/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/freelancers/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/freelancers/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_exploration_cards/freelancers/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/leaders/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/leaders/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/leaders/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/i48s/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/i48s/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/i48s/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/i48s/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/2ram/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/2ram/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/2ram/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/2ram/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/2ram/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/2ram/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/evelyn-delouis/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/evelyn-delouis/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/claire-gibson/1": {
+    "status": "covered-by-flow",
+    "reason": "flow: a carrier picks up infantry in a system with the player's own command token",
+    "test": "tests.factions.test_flows_sol::test_pax_claire_gibson_transports_infantry_along_the_route"
+  },
+  "C_leaders/claire-gibson/2": {
+    "status": "covered-by-flow",
+    "reason": "flow: the same move refuses a mech, so only infantry is exempt",
+    "test": "tests.factions.test_flows_sol::test_pax_claire_gibson_transports_infantry_along_the_route"
+  },
+  "C_leaders/claire-gibson/3": {
+    "status": "todo",
+    "reason": "landing along the path is partial (MoveShipsRequest has no landing field) - T-0202 follow-up"
+  },
+  "C_leaders/claire-gibson/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/dannel-of-the-tenth/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/dannel-of-the-tenth/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/dannel-of-the-tenth/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/dannel-of-the-tenth/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/dannel-of-the-tenth/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/dannel-of-the-tenth/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/dannel-of-the-tenth/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/dannel-of-the-tenth/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/dannel-of-the-tenth/9": {
+    "status": "covered-by-flow",
+    "reason": "flow: PAX Dannel keeps Space Cannon Defense with a defender PDS",
+    "test": "tests.factions.test_flows_yin::test_pax_dannel_keeps_space_cannon_defense"
+  },
+  "C_leaders/dannel-of-the-tenth/10": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/viscount-unlenn/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/viscount-unlenn/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/viscount-unlenn/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/viscount-unlenn/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/viscount-unlenn/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/rear-admiral-farran/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/rear-admiral-farran/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/rear-admiral-farran/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/rear-admiral-farran/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/darktalon-treilla/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/darktalon-treilla/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/darktalon-treilla/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/darktalon-treilla/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/dirzuga-rophal/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/dirzuga-rophal/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/dirzuga-rophal/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/ggrocuto-rinn/1": {
+    "status": "covered-by-flow",
+    "reason": "flow: only an exhausted planet is offered",
+    "test": "tests.factions.test_flows_xxcha::test_pax_ggrocuto_readies_any_planet"
+  },
+  "C_leaders/ggrocuto-rinn/2": {
+    "status": "covered-by-flow",
+    "reason": "flow: readies an opponent's exhausted planet",
+    "test": "tests.factions.test_flows_xxcha::test_pax_ggrocuto_readies_an_opponents_planet_and_its_own_system"
+  },
+  "C_leaders/ggrocuto-rinn/3": {
+    "status": "covered-by-flow",
+    "reason": "flow: removal from the readied planet's own system",
+    "test": "tests.factions.test_flows_xxcha::test_pax_ggrocuto_readies_an_opponents_planet_and_its_own_system"
+  },
+  "C_leaders/ggrocuto-rinn/4": {
+    "status": "covered-by-flow",
+    "reason": "unit: any player's infantry on a planet and a mech in space",
+    "test": "tests.test_pax_leaders_a::test_ggrocuto_rinn_pax_removes_a_ground_force_from_space"
+  },
+  "C_leaders/ggrocuto-rinn/5": {
+    "status": "covered-by-flow",
+    "reason": "flow: ready only is offered and the removal is optional",
+    "test": "tests.factions.test_flows_xxcha::test_pax_ggrocuto_readies_any_planet"
+  },
+  "C_leaders/elder-qanoj/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/elder-qanoj/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/elder-qanoj/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/elder-qanoj/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/emissary-taivra/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/emissary-taivra/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/emissary-taivra/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/emissary-taivra/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/emissary-taivra/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/emissary-taivra/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/sai-seravus/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/sai-seravus/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/sai-seravus/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/sai-seravus/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/sai-seravus/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/sai-seravus/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/sai-seravus/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/suffi-an/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/suffi-an/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/suffi-an/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/suffi-an/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/s-ula-mentarion/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/s-ula-mentarion/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/s-ula-mentarion/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/s-ula-mentarion/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/ipswitch-loose-cannon/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/ipswitch-loose-cannon/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/ipswitch-loose-cannon/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/ipswitch-loose-cannon/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/ipswitch-loose-cannon/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/ipswitch-loose-cannon/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/magmus/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/magmus/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/magmus/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/magmus/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/magmus/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/rickar-rickani/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/rickar-rickani/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/rickar-rickani/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/mathis-mathinus/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/mathis-mathinus/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/mathis-mathinus/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/t-ro/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/t-ro/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/t-ro/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/t-ro/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/t-ro/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/sh-val-harbinger/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/sh-val-harbinger/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/sh-val-harbinger/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/sh-val-harbinger/4": {
+    "status": "covered-by-flow",
+    "reason": "unit: the defender's mandatory assignment, Sustain Damage included (NES tolerance)",
+    "test": "tests.test_pax_leaders_b::test_shval_pax_sustain_damage_with_double_cancel_is_legal"
+  },
+  "C_leaders/sh-val-harbinger/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/sh-val-harbinger/6": {
+    "status": "covered-by-flow",
+    "reason": "flow: the defender splits the produced hits across two planets",
+    "test": "tests.factions.test_flows_sardakk::test_pax_shval_hits_split_between_the_defenders_planets"
+  },
+  "C_leaders/trrakan-aun-zulok/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/trrakan-aun-zulok/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/trrakan-aun-zulok/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_leaders/trrakan-aun-zulok/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/objectives/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/objectives/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/objectives/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/objectives/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/objectives/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/adapt-new-strategies/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/adapt-new-strategies/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/adapt-new-strategies/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/amass-wealth/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/become-a-legend/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/become-a-legend/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/become-a-legend/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/become-a-legend/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/become-a-legend/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/become-a-legend/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/become-the-gatekeeper/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/become-the-gatekeeper/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/become-the-gatekeeper/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/brave-the-void/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/brave-the-void/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/brave-the-void/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/centralize-galactic-trade/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/command-an-armada/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/control-the-borderlands/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/control-the-borderlands/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/control-the-borderlands/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/control-the-borderlands/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/demonstrate-your-power/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/demonstrate-your-power/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/demonstrate-your-power/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/develop-weaponry/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/develop-weaponry/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/dictate-policy/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/dictate-policy/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/dictate-policy/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/diversify-research/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/diversify-research/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/diversify-research/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/diversify-research/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/engineer-a-marvel/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/erect-a-monument/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/establish-hegemony/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/establish-hegemony/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/establish-hegemony/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/expand-borders/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/expand-borders/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/explore-deep-space/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/explore-deep-space/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/foster-cohesion/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/foster-cohesion/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/foster-cohesion/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/foster-cohesion/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/found-a-golden-age/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/fuel-the-war-machine/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/galvanize-the-people/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/galvanize-the-people/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/gather-a-mighty-fleet/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/hoard-raw-materials/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/hoard-raw-materials/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/hoard-raw-materials/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/hold-vast-reserves/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/intimidate-council/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/intimidate-council/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/lead-from-the-front/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/lead-from-the-front/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/learn-the-secrets-of-the-cosmos/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/learn-the-secrets-of-the-cosmos/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/learn-the-secrets-of-the-cosmos/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/learn-the-secrets-of-the-cosmos/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/make-history/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/make-history/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/make-history/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/make-history/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/make-history/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/manipulate-galactic-law/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/master-the-laws-of-physics/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/master-the-laws-of-physics/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/master-the-sciences/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/master-the-sciences/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/mechanize-the-military/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/negotiate-trade-routes/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/patrol-vast-territories/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/patrol-vast-territories/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/populate-the-outer-rim/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/populate-the-outer-rim/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/populate-the-outer-rim/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/populate-the-outer-rim/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/raise-a-fleet/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/raise-a-fleet/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/reclaim-ancient-monuments/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/revolutionize-warfare/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/seize-an-icon/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/seize-an-icon/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/seize-an-icon/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/spark-a-rebellion/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/spark-a-rebellion/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/spark-a-rebellion/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/strengthen-bonds/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/strengthen-bonds/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/subdue-the-galaxy/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/subdue-the-galaxy/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/sway-the-council/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/threaten-enemies/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/threaten-enemies/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_objectives/unveil-flagship/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promissory-notes/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promissory-notes/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promissory-notes/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promissory-notes/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promissory-notes/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promissory-notes/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promissory-notes/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promissory-notes/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promissory-notes/9": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promissory-notes/10": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/political-secret/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/political-secret/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/political-secret/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/political-secret/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/political-secret/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/political-secret/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/political-secret/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/support-for-the-throne/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/support-for-the-throne/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/support-for-the-throne/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/support-for-the-throne/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/support-for-the-throne/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/support-for-the-throne/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/support-for-the-throne/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/support-for-the-throne/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/support-for-the-throne/9": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/support-for-the-throne/10": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/support-for-the-throne/11": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/support-for-the-throne/12": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/alliance/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/antivirus/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/antivirus/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/antivirus/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/antivirus/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/antivirus/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/antivirus/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/creuss-iff/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/creuss-iff/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/creuss-iff/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/creuss-iff/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/creuss-iff/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/creuss-iff/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/creuss-iff/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/fires-of-the-gashlai/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/fires-of-the-gashlai/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/fires-of-the-gashlai/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/fires-of-the-gashlai/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/fires-of-the-gashlai/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/fires-of-the-gashlai/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/gift-of-prescience/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/gift-of-prescience/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/gift-of-prescience/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/gift-of-prescience/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/gift-of-prescience/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/gift-of-prescience/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/gift-of-prescience/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/gift-of-prescience/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/malevolency/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/malevolency/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/malevolency/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/malevolency/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/malevolency/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/military-support/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/military-support/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/military-support/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/military-support/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/military-support/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/political-favor/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/political-favor/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/political-favor/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/political-favor/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/political-favor/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/political-favor/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promise-of-protection/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promise-of-protection/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promise-of-protection/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promise-of-protection/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promise-of-protection/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/promise-of-protection/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/ragh-s-call/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/ragh-s-call/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/ragh-s-call/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/ragh-s-call/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/spy-net/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/spy-net/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/spy-net/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/spy-net/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/spy-net/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/spy-net/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/spy-net/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/strike-wing-ambuscade/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/strike-wing-ambuscade/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/strike-wing-ambuscade/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/strike-wing-ambuscade/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/tekklar-legion/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/tekklar-legion/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/tekklar-legion/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/tekklar-legion/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/tekklar-legion/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/trade-convoys/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/trade-convoys/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/trade-convoys/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/trade-convoys/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/trade-convoys/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/trade-convoys/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/war-funding/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/war-funding/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/war-funding/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/war-funding/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/war-funding/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/war-funding/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_promissory_notes/war-funding/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/relics/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/relics/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/dominus-orb/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/dominus-orb/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/dominus-orb/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/dominus-orb/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/dynamis-core/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/dynamis-core/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/dynamis-core/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/heart-of-ixth/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/heart-of-ixth/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/heart-of-ixth/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/heart-of-ixth/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/jr-xs455-o/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/jr-xs455-o/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/jr-xs455-o/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/jr-xs455-o/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/lightrail-ordnance/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/lightrail-ordnance/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/lightrail-ordnance/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/luxarch-treatise/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/luxarch-treatise/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/luxarch-treatise/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/luxarch-treatise/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/luxarch-treatise/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/maw-of-worlds/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/maw-of-worlds/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/maw-of-worlds/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/maw-of-worlds/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/maw-of-worlds/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/maw-of-worlds/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/nano-forge/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/nano-forge/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/nano-forge/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/nano-forge/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/nano-forge/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/nano-forge/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/9": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/10": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/11": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/12": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/13": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/14": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/15": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/16": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/17": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/plenary-orbital/18": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/quantumcore/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/quantumcore/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/quantumcore/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/quantumcore/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/quantumcore/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/scepter-of-emelpar/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/scepter-of-emelpar/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/scepter-of-emelpar/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/scepter-of-emelpar/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/scepter-of-emelpar/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/scepter-of-emelpar/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/shard-of-the-throne/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/shard-of-the-throne/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/shard-of-the-throne/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/shard-of-the-throne/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/shard-of-the-throne/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/shard-of-the-throne/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/stellar-converter/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/stellar-converter/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/stellar-converter/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/stellar-converter/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/stellar-converter/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-codex/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-codex/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-codex/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-codex/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-crown-of-emphidia/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-crown-of-emphidia/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-crown-of-emphidia/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-crown-of-emphidia/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-crown-of-emphidia/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-crown-of-thalnos/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-crown-of-thalnos/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-crown-of-thalnos/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-crown-of-thalnos/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-obsidian/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-obsidian/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-obsidian/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-prophet-s-tears/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-prophet-s-tears/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-prophet-s-tears/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-prophet-s-tears/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-syncretone/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-syncretone/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-syncretone/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-syncretone/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-syncretone/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/9": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/10": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/11": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/12": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/13": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/14": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/15": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/16": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/17": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/book-of-latvinia/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/circlet-of-the-void/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/metali-void-armaments/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/metali-void-armaments/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/metali-void-shielding/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/metali-void-shielding/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/neuraloop/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/neuraloop/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-silver-flame/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-silver-flame/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-triad/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-triad/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/technologies/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/technologies/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/technologies/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/technologies/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/technologies/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/technologies/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/antimass-deflectors/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/antimass-deflectors/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/antimass-deflectors/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/antimass-deflectors/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/graviton-laser-system/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/graviton-laser-system/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/graviton-laser-system/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/graviton-laser-system/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/graviton-laser-system/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/plasma-scoring/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/plasma-scoring/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/plasma-scoring/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/plasma-scoring/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/plasma-scoring/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/plasma-scoring/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/neural-motivator/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/neural-motivator/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/magen-defense-grid/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/magen-defense-grid/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/magen-defense-grid/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/magen-defense-grid/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/sarween-tools/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/sarween-tools/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/sarween-tools/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/sarween-tools/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/sarween-tools/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/duranium-armor/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/duranium-armor/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/duranium-armor/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/duranium-armor/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/duranium-armor/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/assault-cannon/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/assault-cannon/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/assault-cannon/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/assault-cannon/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/assault-cannon/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/assault-cannon/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/gravity-drive/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/gravity-drive/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/gravity-drive/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/transit-diodes/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/transit-diodes/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/transit-diodes/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/transit-diodes/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/transit-diodes/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/scanlink-drone-network/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/scanlink-drone-network/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/scanlink-drone-network/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/psychoarchaeology/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/psychoarchaeology/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/psychoarchaeology/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/psychoarchaeology/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/psychoarchaeology/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/predictive-intelligence/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/predictive-intelligence/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/predictive-intelligence/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dacxive-animators/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dacxive-animators/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dacxive-animators/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/sling-relay/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/sling-relay/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/sling-relay/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/integrated-economy/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/integrated-economy/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/integrated-economy/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/integrated-economy/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/integrated-economy/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/integrated-economy/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/fleet-logistics/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/fleet-logistics/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/fleet-logistics/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/fleet-logistics/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/fleet-logistics/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/fleet-logistics/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/fleet-logistics/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/fleet-logistics/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/x-89-bacterial-weapon/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/x-89-bacterial-weapon/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/x-89-bacterial-weapon/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/hyper-metabolism/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/hyper-metabolism/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/hyper-metabolism/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/space-dock-ii/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/space-dock-ii/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/space-dock-ii/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/space-dock-ii/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/space-dock-ii/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/space-dock-ii/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/floating-factory-ii/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/floating-factory-ii/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/floating-factory-ii/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/floating-factory-ii/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/floating-factory-ii/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/floating-factory-ii/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/floating-factory-ii/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-tear-ii/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-tear-ii/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-tear-ii/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-tear-ii/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-tear-ii/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-tear-ii/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-tear-ii/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-tear-ii/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/4x41c-helios-v2/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/4x41c-helios-v2/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/4x41c-helios-v2/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/super-dreadnought-ii/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/super-dreadnought-ii/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/super-dreadnought-ii/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/super-dreadnought-ii/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/advanced-carrier-ii/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/advanced-carrier-ii/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/prototype-war-sun-ii/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/prototype-war-sun-ii/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/prototype-war-sun-ii/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/prototype-war-sun-ii/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/bioplasmosis/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/bioplasmosis/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/bioplasmosis/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/bioplasmosis/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/bioplasmosis/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/production-biomes/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/yin-spinner/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/yin-spinner/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/yin-spinner/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/yin-spinner/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/impulse-core/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/impulse-core/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/impulse-core/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/impulse-core/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/impulse-core/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/instinct-training/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/instinct-training/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/l4-disruptors/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/l4-disruptors/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/inheritance-systems/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/inheritance-systems/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/inheritance-systems/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/inheritance-systems/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/inheritance-systems/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/e-res-siphons/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/e-res-siphons/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/spatial-conduit-cylinders/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/spatial-conduit-cylinders/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/spatial-conduit-cylinders/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/spatial-conduit-cylinders/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/lazax-gate-folding/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/lazax-gate-folding/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/lazax-gate-folding/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/lazax-gate-folding/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/hegemonic-trade-policy/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/hegemonic-trade-policy/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/valkyrie-particle-weave/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/valkyrie-particle-weave/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/magmus-reactor/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/magmus-reactor/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/magmus-reactor/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-splicer/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-splicer/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-splicer/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-splicer/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-splicer/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/dimensional-splicer/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/aerie-hololattice/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/aerie-hololattice/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/aerie-hololattice/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/aerie-hololattice/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/aerie-hololattice/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/breakthroughs/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/breakthroughs/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/breakthroughs/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/the-sowing/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/the-sowing/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/the-sowing/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/the-reaping/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/archon-s-gift/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/archon-s-gift/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_technology/archon-s-gift/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/units/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/units/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/units/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/units/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/units/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/units/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/units/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/units/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/units/9": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/units/10": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/units/11": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/space-dock-ii/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/space-dock-ii/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/space-dock-ii/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/space-dock-ii/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/space-dock-ii/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/space-dock-ii/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/floating-factory-ii/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/dimensional-tear-ii/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/dimensional-tear-ii/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/dimensional-tear-ii/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/dimensional-tear-ii/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/dimensional-tear-ii/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/dimensional-tear-ii/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/4x41c-helios-v2/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/4x41c-helios-v2/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/super-dreadnought-ii/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/super-dreadnought-ii/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/super-dreadnought-ii/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/super-dreadnought-ii/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/super-dreadnought-ii/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/advanced-carrier-ii/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/advanced-carrier-ii/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/advanced-carrier-ii/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/advanced-carrier-ii/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/prototype-war-sun-ii/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/prototype-war-sun-ii/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/prototype-war-sun-ii/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/prototype-war-sun-ii/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/prototype-war-sun-ii/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/prototype-war-sun-ii/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/prototype-war-sun-ii/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/prototype-war-sun-ii/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/prototype-war-sun-ii/9": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/prototype-war-sun-ii/10": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/ember-colossus/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/ember-colossus/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/ember-colossus/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/ember-colossus/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/letani-behemoth/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/letani-behemoth/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/letani-behemoth/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/letani-behemoth/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/letani-behemoth/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/letani-behemoth/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/moll-terminus/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/moll-terminus/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/moll-terminus/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/moll-terminus/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/moll-terminus/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/moll-terminus/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/moyin-s-ashes/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/moyin-s-ashes/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/moyin-s-ashes/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/moyin-s-ashes/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/moyin-s-ashes/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/moyin-s-ashes/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/reclaimer/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/reclaimer/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/reclaimer/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/valkyrie-exoskeleton/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/valkyrie-exoskeleton/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/valkyrie-exoskeleton/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/valkyrie-exoskeleton/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/valkyrie-exoskeleton/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/valkyrie-exoskeleton/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/viper-ex-23/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/viper-ex-23/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/viper-hollow/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_units/viper-hollow/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/plot-cards/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/plot-cards/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/plot-cards/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/plot-cards/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/plot-cards/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/assail/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/assail/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/assail/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/enervate/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/enervate/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/enervate/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/siphon/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/siphon/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/extract/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/extract/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/extract/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/seethe/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/seethe/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/seethe/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/seethe/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/seethe/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/seethe/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-plots-within-plots/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-plots-within-plots/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-plots-within-plots/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-plots-within-plots/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-plots-within-plots/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-puppets-of-the-blade/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-puppets-of-the-blade/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-puppets-of-the-blade/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-nocturne/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-the-blades-orchestra/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-marionettes/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-marionettes/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-black-ops/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-black-ops/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-malevolency/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-malevolency/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-malevolency/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-neural-parasite/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-neural-parasite/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-planesplitter/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-planesplitter/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-planesplitter/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-planesplitter/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-planesplitter/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-planesplitter/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-planesplitter/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-planesplitter/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-heavens-eye/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-heavens-eye/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-heavens-hollow/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-myru-vos/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-myru-vos/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-myru-vos/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-vos-hollow/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-captain-aroz/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-captain-aroz/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-captain-aroz/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-aroz-hollow/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-sharsiss-the-blade-beckons/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-sharsiss-the-blade-beckons/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-sharsiss-hollow-the-blade-revealed/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-viper-ex23/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-viper-ex23/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-viper-ex23/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-viper-ex23/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-viper-hollow/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-viper-hollow/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-the-sowing/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-the-sowing/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/o-the-sowing/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-the-reaping/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-the-reaping/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "F_firmament/x-the-reaping/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/3-action-phase/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/5-active-system/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/8-agenda-phase/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/8-agenda-phase/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/8-agenda-phase/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/8-agenda-phase/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/8-agenda-phase/5": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/8-agenda-phase/6": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/8-agenda-phase/7": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/8-agenda-phase/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/8-agenda-phase/9": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/73-relics/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/81-status-phase/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/84-strategy-phase/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/84-strategy-phase/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/agenda-phase/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/agenda-phase/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/agenda-phase/3": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "R_absol_rules/agenda-phase/4": {
+    "status": "todo",
+    "reason": "no test yet"
+  }
+}

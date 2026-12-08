@@ -800,35 +800,60 @@ faction_components.window_use("leader", HERO, variant=variants.BLACK_SPECTRUM)(
 )
 
 
-def _pax_hero_targets(
-    state: GameState, player_id: str, position: str
-) -> list[tuple[str, str]]:
-    """``(planet, defender)`` where the planet's controller has ground forces in the system."""
+def _pax_hero_defenders(
+    state: GameState, registry: StaticDataRegistry, player_id: str, position: str
+) -> dict[str, list[str]]:
+    """``{defender: [planets]}`` - other players with GROUND FORCES that can take hits on planets
+    of the system (structures without a combat value do not qualify)."""
     system = state.systems.get(position)
     if system is None:
-        return []
-    found: list[tuple[str, str]] = []
-    for planet, by_player in sorted(system.planet_units.items()):
+        return {}
+    found: dict[str, list[str]] = {}
+    for planet in sorted(system.planet_units):
         owner = system.planet_owners.get(planet)
         if owner is None or owner == player_id:
             continue
-        if any(count > 0 for count in by_player.get(owner, {}).values()):
-            found.append((planet, owner))
+        if battle.combat_units(
+            state, None, registry, kind="ground", position=position, planet=planet,
+            player_id=owner,
+        ):
+            found.setdefault(owner, []).append(planet)
     return found
+
+
+def _pax_defender_planets(state: GameState, defender: str, position: str) -> list[str]:
+    """Planets of the system the defender owns and holds ground forces on."""
+    system = state.systems.get(position)
+    if system is None:
+        return []
+    return sorted(
+        planet
+        for planet, by_player in system.planet_units.items()
+        if system.planet_owners.get(planet) == defender
+        and any(count > 0 for count in by_player.get(defender, {}).values())
+    )
 
 
 def pax_hero_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
+    """Which defender's ground forces take the produced hits (a single defender; the hits may
+    then be split across every planet of theirs in the system - the defender assigns)."""
     position = str(state.active_system or "")
     options = [
-        oi.option(planet, card_labels.describe_planet(state, registry, planet))
-        for planet, _defender in _pax_hero_targets(state, player_id, position)
+        oi.option(
+            defender,
+            f"{card_labels.describe_player(state, registry, defender)} "
+            f"({len(planets)} planet{'s' if len(planets) != 1 else ''})",
+        )
+        for defender, planets in sorted(
+            _pax_hero_defenders(state, registry, player_id, position).items()
+        )
     ]
     if not options:
         return []
     # Hits are mandatory when a defender is present: no "No hits" option.
-    return [oi.choice("planet", "Defender's ground forces that take the hits", options)]
+    return [oi.choice("defender", "Defender whose ground forces take the hits", options)]
 
 
 @register_effect_inputs(f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM)
@@ -842,37 +867,57 @@ def _pax_hits_effect(state: GameState, defender: str) -> Any:
     return next(iter(active_effects.effects_for(state, defender, PAX_HITS)), None)
 
 
+def _pax_ground_units(
+    state: GameState, registry: StaticDataRegistry, defender: str, position: str
+) -> dict[str, dict[str, Any]]:
+    """The defender's ground forces per planet of the system, keyed by base type."""
+    grid = board_graph.bound_grid() or grid_from_state(state, registry)
+    found: dict[str, dict[str, Any]] = {}
+    for planet in _pax_defender_planets(state, defender, position):
+        units = {
+            unit.base_type: unit
+            for unit in battle.combat_units(
+                state, grid, registry, kind="ground", position=position, planet=planet,
+                player_id=defender,
+            )
+        }
+        if units:
+            found[planet] = units
+    return found
+
+
 def pax_hits_inputs(
     state: GameState, registry: StaticDataRegistry, decider: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """The defender's loss assignment for the produced hits (Sustain Damage, destroy)."""
+    """The defender's loss assignment for the produced hits, over every planet of theirs in the
+    system (a hit may go to any of those ground forces - Sustain Damage included)."""
     effect = _pax_hits_effect(state, decider)
     if effect is None:
         return []
-    grid = board_graph.bound_grid() or grid_from_state(state, registry)
-    units = {
-        unit.base_type: unit
-        for unit in battle.combat_units(
-            state, grid, registry, kind="ground",
-            position=str(effect.data.get("position")),
-            planet=str(effect.data.get("planet")), player_id=decider,
-        )
-    }
+    position = str(effect.data.get("position"))
     inputs: list[dict[str, Any]] = []
-    for base_type, unit in sorted(units.items()):
-        if unit.sustainable > 0:
-            inputs.append(oi.number(
-                f"sustain:{base_type}", f"SUSTAIN DAMAGE on {unit.name}", 0, unit.sustainable
-            ))
-        undamaged = unit.count - unit.damaged
-        if undamaged > 0:
-            inputs.append(oi.number(
-                f"destroy:{base_type}", f"Destroy {unit.name}", 0, undamaged
-            ))
-        if unit.damaged > 0:
-            inputs.append(oi.number(
-                f"destroy_damaged:{base_type}", f"Destroy damaged {unit.name}", 0, unit.damaged
-            ))
+    by_planet = _pax_ground_units(state, registry, decider, position)
+    if not by_planet:
+        return []  # no mandatory offer with an empty option list
+    for planet, units in sorted(by_planet.items()):
+        label = card_labels.describe_planet(state, registry, planet)
+        for base_type, unit in sorted(units.items()):
+            if unit.sustainable > 0:
+                inputs.append(oi.number(
+                    f"sustain:{planet}:{base_type}",
+                    f"SUSTAIN DAMAGE on {unit.name} ({label})", 0, unit.sustainable,
+                ))
+            undamaged = unit.count - unit.damaged
+            if undamaged > 0:
+                inputs.append(oi.number(
+                    f"destroy:{planet}:{base_type}", f"Destroy {unit.name} ({label})",
+                    0, undamaged,
+                ))
+            if unit.damaged > 0:
+                inputs.append(oi.number(
+                    f"destroy_damaged:{planet}:{base_type}",
+                    f"Destroy damaged {unit.name} ({label})", 0, unit.damaged,
+                ))
     return inputs
 
 
@@ -900,16 +945,15 @@ def tekklar_conditioning_pax(
                 state, system, "space", player_id, base_type, count, UnitCause.REMOVED
             )
             hits += count
-    planet = str(params.get("planet") or _NONE)
-    targets = {p: defender for p, defender in _pax_hero_targets(state, player_id, position)}
-    if targets and planet != _NONE and planet not in targets:
-        raise ValueError("Choose a planet with the defender's ground forces.")
-    defender = targets.get(planet) if hits else None
+    targets = _pax_hero_defenders(state, registry, player_id, position)
+    chosen = str(params.get("defender") or _NONE)
+    if targets and chosen != _NONE and chosen not in targets:
+        raise ValueError("Choose a defender with ground forces in the system.")
+    defender = chosen if hits and chosen in targets else None
     if defender is not None and hits:
         active_effects.add_effect(
             state, PAX_HITS, Duration.TACTICAL_ACTION, owner=defender,
-            data={"position": position, "planet": planet, "defender": defender,
-                  "hits": hits},
+            data={"position": position, "defender": defender, "hits": hits},
         )
     active_effects.add_effect(
         state, PAX_HERO_EFFECT, Duration.TACTICAL_ACTION, owner=player_id,
@@ -929,7 +973,7 @@ def tekklar_conditioning_pax(
 
 
 @on_event(
-    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_LEADER, HERO),
+    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_EFFECT, PAX_HERO_EFFECT),
     where={"ability": PAX_HITS_ABILITY}, decide=True, decider=_agent_target,
     inputs=pax_hits_inputs, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM,
     label="Sh'val, Harbinger: assign hits",
@@ -941,39 +985,69 @@ def pax_hero_hits(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     if effect is None:
         return
     registry = _registry()
-    grid = board_graph.bound_grid() or grid_from_state(state, registry)
     position = str(effect.data.get("position"))
-    planet = str(effect.data.get("planet"))
-    units = {
-        unit.base_type: unit
-        for unit in battle.combat_units(
-            state, grid, registry, kind="ground", position=position, planet=planet,
-            player_id=defender,
-        )
-    }
-    params = ctx.get("params") or {}
-    sustain = {bt: int(params.get(f"sustain:{bt}") or 0) for bt in units}
-    destroy = {bt: int(params.get(f"destroy:{bt}") or 0) for bt in units}
-    destroy_damaged = {
-        bt: int(params.get(f"destroy_damaged:{bt}") or 0) for bt in units
-    }
     hits = int(effect.data.get("hits") or 0)
-    plan = battle.plan_losses(
-        units, sustain, destroy, destroy_damaged, hits,
-        battle.sustain_cancels(state, defender),
-    )
-    battle.apply_losses(
-        state, position, planet, defender, units, plan,
-        battle.LossParts(sustain, destroy, destroy_damaged),
-    )
+    cancels = battle.sustain_cancels(state, defender)
+    by_planet = _pax_ground_units(state, registry, defender, position)
+    params = ctx.get("params") or {}
+    # Per planet: the chosen parts and the exact hit counts ``plan_losses`` accepts for them
+    # (a full Sustain Damage use, or its tolerance branch when cancels > 1 and nothing is
+    # destroyed). The engine never invents a hit count outside the central rule.
+    groups: list[tuple[str, dict[str, Any], battle.LossParts, int, int]] = []
+    absorbable = 0
+    full_total = 0
+    for planet, units in sorted(by_planet.items()):
+        sustain = {bt: int(params.get(f"sustain:{planet}:{bt}") or 0) for bt in units}
+        destroy = {bt: int(params.get(f"destroy:{planet}:{bt}") or 0) for bt in units}
+        destroy_damaged = {
+            bt: int(params.get(f"destroy_damaged:{planet}:{bt}") or 0) for bt in units
+        }
+        absorbable += battle.absorbable_hits(list(units.values()), cancels)
+        full = sum(
+            count * cancels if kind == "sustain" else count
+            for kind, numbers in (
+                ("sustain", sustain), ("destroy", destroy), ("destroy_damaged", destroy_damaged),
+            )
+            for count in numbers.values()
+        )
+        if full <= 0:
+            continue
+        slack = (
+            cancels - 1
+            if cancels > 1 and sum(sustain.values()) > 0
+            and sum(destroy.values()) + sum(destroy_damaged.values()) == 0
+            else 0
+        )
+        groups.append(
+            (planet, units, battle.LossParts(sustain, destroy, destroy_damaged), full, slack)
+        )
+        full_total += full
+    required = min(hits, absorbable)
+    if required > full_total:
+        raise ValueError(f"Assign exactly {required} hit(s) among the ground forces.")
+    excess = full_total - required
+    plans: list[tuple[str, dict[str, Any], dict[str, tuple[int, int]], battle.LossParts]] = []
+    for planet, units, parts, full, slack in groups:
+        cut = min(excess, slack)
+        excess -= cut
+        local = full - cut
+        plan = battle.plan_losses(
+            units, dict(parts.sustain), dict(parts.destroy), dict(parts.destroy_damaged),
+            local, cancels,
+        )
+        plans.append((planet, units, plan, parts))
+    if excess:
+        raise ValueError(f"Assign exactly {required} hit(s) among the ground forces.")
     from src.core.invasion_common import _sustain_events  # shared sustain event path
 
-    _sustain_events(
-        state, defender, battle.sustained_of(plan, sustain), position, planet
-    )
+    for planet, units, plan, parts in plans:
+        battle.apply_losses(state, position, planet, defender, units, plan, parts)
+        _sustain_events(
+            state, defender, battle.sustained_of(plan, dict(parts.sustain)), position, planet
+        )
     active_effects.remove_effect(state, effect.id)
     ability_notes.note(state, player_id, f"leaders:{HERO}",
-                       f"{hits} hit(s) assigned on {planet}")
+                       f"{required} hit(s) assigned among the defender's ground forces")
 
 
 @register(POINT_INVASION_SKIP_BOMBARDMENT, HookSource(SOURCE_EFFECT, PAX_HERO_EFFECT),

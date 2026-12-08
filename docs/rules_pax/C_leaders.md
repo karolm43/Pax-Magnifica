@@ -387,6 +387,9 @@ The `F_norr.md#T’ro (Agent)` heading is empty, so there is nothing to carry. T
 - [C] The hits may be split among the defender's ground forces on several planets of the active system; the defender
   assigns them.
   src: card leaders/bsp_sardakkhero; ticket T-0118
+- ⚠️ ASSUMPTION: when two other players have ground forces in the active system, the N'orr player
+  chooses which one is "the defender"; the card and `F_norr.md` name only one defender. Behaviour
+  kept; user question open (T-0202).
 
 ## Trrakan Aun Zulok (Commander)
 
@@ -411,18 +414,8 @@ None.
 
 Not rulings. Each entry is a place where the engine disagrees with a point above; each fix needs its own ticket.
 
-- Ggrocuto Rinn: the PAX offer lists only the player's own exhausted planets (`src/core/hooks/factions/xxcha.py:573-580`,
-  repeated at `:620-621`), while the card says "any planet" and `F_xxcha.md#Ggrocuto Rinn (Agent)` allows a planet
-  another player controls.
-- Ggrocuto Rinn: the removal is checked against the neighbouring systems only (`src/core/hooks/factions/xxcha.py:580`
-  and `:627`), while `F_xxcha.md#Ggrocuto Rinn (Agent)` makes a planet adjacent to its own system too.
-- Claire Gibson: landing infantry along the movement path has no route; the card is declared `partial`
-  (`src/core/hooks/factions/sol.py:424-428`).
-- Claire Gibson: the transport permit is read without a base type (`src/core/movement.py:1119-1143`), so a mech from a
-  planet, or a fighter in space, in a system with the player's own command token can be picked up; the card allows
-  infantry only and the ticket review says "only infantry is exempt".
-- Dannel of the Tenth: the action opens the invasion at Commit Ground Forces (`src/core/invasion.py:867-888`, the phase
-  is set at `:853`), so the Space Cannon Defense step is skipped entirely and other players never get the shot the
-  ruling allows.
-- Sh'val, Harbinger: the engine asks for one target planet and sends every hit there
-  (`src/core/hooks/factions/sardakk.py:820-838`), while the hits may be split between planets.
+- Claire Gibson: landing infantry along the movement path is still not automated, so the card stays
+  `partial` (`src/core/hooks/factions/sol.py`). The move is one atomic `move_fleet` call and its
+  route is a validation input only, so the landing needs a new `landings` field in
+  `MoveShipsRequest` (`src/api/schemas/tactical.py`) plus the movement UI - both outside lane C
+  (T-0202). The transport permit now checks the base type (infantry only).

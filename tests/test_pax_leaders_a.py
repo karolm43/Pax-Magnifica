@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from src.core import (
+    faction_components,
     leaders,
     rules_hooks,
     timing,
@@ -36,9 +37,11 @@ from src.core.game_state import (
 from src.core.production import ProductionOrder, order_cost
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, run_pax_case
+from tests.test_pax_ruling_coverage import pax_ruling
 
 PAX = variants.BLACK_SPECTRUM
 PRIMOR = "primor"  # legendary planet on system 65
+JORD = "jord"  # cultural planet on system 01
 SYSTEM = "102"
 SYSTEM_ID = "65"
 
@@ -346,7 +349,18 @@ def test_claire_gibson_pax_transports_from_command_token_systems() -> None:
     state = GameState(phase=Phase.ACTION, active_player_id="p1",
                       players=_two_players("sol", "letnev"), systems={}, rng_seed=1)
     state.players["p1"].leader_states = {"solcommander": leaders.UNLOCKED}
-    assert rules_hooks.permits(rules_hooks.POINT_MOVEMENT_TRANSPORT_OWN_CC, state, "p1")
+    point = rules_hooks.POINT_MOVEMENT_TRANSPORT_OWN_CC
+    assert rules_hooks.permits(point, state, "p1", {"base_type": "infantry", "zone": "space"})
+    assert rules_hooks.permits(
+        point, state, "p1", {"base_type": "infantry", "zone": "jord"}
+    )
+    # Only infantry is exempt; fighters and mechs keep the ordinary transport ban (T-0202).
+    assert not rules_hooks.permits(
+        point, state, "p1", {"base_type": "fighter", "zone": "space"}
+    )
+    assert not rules_hooks.permits(
+        point, state, "p1", {"base_type": "mech", "zone": "jord"}
+    )
 
 
 # --- yinhero: non-home, non-legendary planets --------------------------------------------------
@@ -391,6 +405,54 @@ def _yin_hero_case() -> PaxCardCase:
 
 
 # --- letnevagent: non-fighter ship, trade goods after the round --------------------------------
+
+
+@pax_ruling("C_leaders/ggrocuto-rinn/2", "C_leaders/ggrocuto-rinn/3")
+def test_ggrocuto_rinn_pax_readies_another_players_planet_in_its_own_system() -> None:
+    """PAX Ggrocuto: any exhausted planet (another player's too), removal from that planet's own
+    system as well as an adjacent one (F_xxcha: a planet is adjacent to its own system)."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("xxcha", "sol"), systems={}, rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"xxchaagent": leaders.UNLOCKED}
+    state.players["p2"].exhausted_planets = [JORD]
+    system = _system(state)
+    system.planet_owners = {PRIMOR: "p1", JORD: "p2"}
+    system.planet_units = {
+        PRIMOR: {"p1": {"infantry": 1}},
+        JORD: {"p2": {"infantry": 1}},
+    }
+    value = f"{SYSTEM}|{JORD}|{SYSTEM}|{PRIMOR}|p1|infantry"
+    state, _ = faction_components.play(
+        state, registry, "p1", "leader", "xxchaagent", {"planet": value}
+    )
+    assert JORD not in state.players["p2"].exhausted_planets
+    assert state.players["p1"].exhausted_planets == []
+    assert state.systems[SYSTEM].planet_units[PRIMOR].get("p1", {}).get("infantry", 0) == 0
+
+
+@pax_ruling("C_leaders/ggrocuto-rinn/4")
+def test_ggrocuto_rinn_pax_removes_a_ground_force_from_space() -> None:
+    """The card names a ground force; a transported force in the system's space area counts."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("xxcha", "sol"), systems={}, rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"xxchaagent": leaders.UNLOCKED}
+    state.players["p2"].exhausted_planets = [JORD]
+    system = _system(state)
+    system.planet_owners = {JORD: "p2"}
+    system.space_units = {"p1": {"mech": 1}}
+    value = f"{SYSTEM}|{JORD}|{SYSTEM}|space|p1|mech"
+    state, _ = faction_components.play(
+        state, registry, "p1", "leader", "xxchaagent", {"planet": value}
+    )
+    assert state.systems[SYSTEM].space_units.get("p1", {}).get("mech", 0) == 0
 
 
 def _space_combat(state: GameState) -> ActiveCombat:

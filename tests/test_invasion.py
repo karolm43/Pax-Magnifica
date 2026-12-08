@@ -476,3 +476,31 @@ def test_ground_forces_cannot_be_committed_to_a_space_station(
         invasion.apply_commit_from_planets(
             state.clone(), registry, [("000", "x", "infantry", station)]
         )
+
+
+# ---------------------------------------------------- component invasion queue (T-0202)
+
+
+def test_component_invasion_queue_keeps_space_cannon_defense(
+    registry: StaticDataRegistry,
+) -> None:
+    """PAX Dannel: every system the queue opens keeps the Space Cannon Defense step."""
+    grid = _grid()
+    state = _state(planets={_PL1: {"p1": {"infantry": 1}}}, owners={_PL1: "p1"})
+    second = SystemState(position="001", system_id=_TILE)
+    second.planet_units = {_PL2: {"p1": {"infantry": 1}}}
+    second.planet_owners = {_PL2: "p1"}
+    state.systems["001"] = second
+    invasion.start_component_invasion(
+        state, "p1", "leaders:yinhero",
+        {"000": {_PL1: {"infantry": 1}}, "001": {_PL2: {"infantry": 1}}},
+        space_cannon_defense=True,
+    )
+    assert state.invasion is not None and state.invasion.space_cannon_defense
+    # COMMIT -> (no Space Cannon shooters) Ground Combat -> (no defender) Establish Control.
+    state = invasion.advance(state, grid, registry)
+    assert state.invasion is not None and state.invasion.phase is InvasionPhase.ESTABLISH
+    state = invasion.advance(state, grid, registry)  # closes the first, opens the queued one
+    assert state.invasion is not None
+    assert state.invasion.position == "001"
+    assert state.invasion.space_cannon_defense is True

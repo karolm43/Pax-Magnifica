@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import movement
+from src.core import movement, rules_hooks, variants
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.hex_grid import HexGrid
 from src.core.hooks.technologies import ANTIMASS_ALIAS
 from src.core.registry import StaticDataRegistry
+from tests.test_pax_ruling_coverage import pax_ruling
 
 
 @pytest.fixture(scope="module")
@@ -405,3 +406,130 @@ def test_ship_starting_in_nebula_moves_only_one(registry: StaticDataRegistry) ->
     state.active_system = "101"
     ok, _ = movement.can_move(state, nebula, registry, "201", "cruiser", "p1")
     assert ok
+
+
+# ---------------------------------------------------------- PAX Claire Gibson (T-0202)
+
+
+def _claire_state(registry: StaticDataRegistry, *, unlocked: bool = True) -> GameState:
+    rules_hooks.bind_registry(registry)
+    return GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        active_system="000",
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", faction="sol",
+                leader_states={"solcommander": "unlocked" if unlocked else "locked"},
+                technologies=["gd"],
+            ),
+            "p2": PlayerState(player_id="p2", color="blue", faction="letnev"),
+        },
+        systems={
+            "102": SystemState(
+                position="102", system_id="21", space_units={"p1": {"carrier": 1}}
+            ),
+            "101": SystemState(
+                position="101", system_id="20", command_tokens=["p1"],
+                space_units={"p1": {"fighter": 1}},
+                planet_units={"planet_a": {"p1": {"infantry": 2, "mech": 1}}},
+                planet_owners={"planet_a": "p1"},
+            ),
+        },
+    )
+
+
+@pax_ruling("C_leaders/claire-gibson/1", "C_leaders/claire-gibson/2")
+def test_pax_claire_gibson_transports_only_infantry_from_command_token_systems() -> None:
+    """The PAX permit names a base type: infantry may be picked up, fighters and mechs may not."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    grid = _line_grid([("000", "18", set()), ("101", "20", set()), ("102", "21", set())])
+    state = _claire_state(registry)
+    cargo = [movement.CargoPickup(
+        base_type="infantry", count=1, from_zone="planet_a", from_position="101",
+    )]
+    moved = movement.move_fleet(
+        state, grid, registry, "102", {"carrier": 1}, cargo, "p1",
+        route=["102", "101", "000"], gravity_drive=True,
+    )
+    assert moved.systems["000"].space_units["p1"]["infantry"] == 1
+    assert moved.systems["101"].planet_units["planet_a"]["p1"]["infantry"] == 1
+
+    for base_type in ("mech", "fighter"):
+        with pytest.raises(ValueError, match="command token"):
+            movement.move_fleet(
+                state, grid, registry, "102", {"carrier": 1},
+                [movement.CargoPickup(
+                    base_type=base_type, count=1,
+                    from_zone="planet_a" if base_type == "mech" else "space",
+                    from_position="101",
+                )],
+                "p1", route=["102", "101", "000"], gravity_drive=True,
+            )
+
+
+def test_claire_gibson_off_keeps_the_command_token_pickup_ban() -> None:
+    """Without the PAX commander even infantry cannot be picked up there (the ordinary T4 ban)."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    grid = _line_grid([("000", "18", set()), ("101", "20", set()), ("102", "21", set())])
+    state = _claire_state(registry, unlocked=False)
+    with pytest.raises(ValueError, match="command token"):
+        movement.move_fleet(
+            state, grid, registry, "102", {"carrier": 1},
+            [movement.CargoPickup(
+                base_type="infantry", count=1, from_zone="planet_a", from_position="101",
+            )],
+            "p1", route=["102", "101", "000"], gravity_drive=True,
+        )
+
+
+# ------------------------------------------------ Ahk-Syl Siven flagship pickup (T-0202)
+
+
+def _ahk_syl_state(registry: StaticDataRegistry, infantry: int) -> GameState:
+    rules_hooks.bind_registry(registry)
+    from src.core.hooks.factions import nomad as nomad_hooks
+
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        active_system="000",
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", faction="nomad",
+                leader_states={"nomadhero": "unlocked"},
+            ),
+            "p2": PlayerState(player_id="p2", color="blue"),
+        },
+        systems={
+            "101": SystemState(
+                position="101", system_id="20", command_tokens=["p1"],
+                space_units={"p1": {"flagship": 1}},
+                planet_units={"planet_a": {"p1": {"infantry": infantry}}},
+                planet_owners={"planet_a": "p1"},
+            ),
+        },
+    )
+    nomad_hooks.time_warp(state, registry, "p1", {})
+    return state
+
+
+def test_ahk_syl_siven_flagship_transports_from_its_command_token_system() -> None:
+    """Time Warp: the flagship starts in its own command-token system and the cargo it picks up
+    must fit in the flagship alone (movement.py flagship-exemption branch)."""
+    registry = StaticDataRegistry()
+    grid = _line_grid([("000", "18", set()), ("101", "20", set())])
+    state = _ahk_syl_state(registry, 2)
+    moved = movement.move_fleet(
+        state, grid, registry, "101", {"flagship": 1},
+        [movement.CargoPickup(base_type="infantry", count=2, from_zone="planet_a")],
+        "p1",
+    )
+    assert moved.systems["000"].space_units["p1"]["infantry"] == 2
+    too_much = _ahk_syl_state(registry, 4)  # flagship capacity 3
+    with pytest.raises(ValueError, match="Only your flagship"):
+        movement.move_fleet(
+            too_much, grid, registry, "101", {"flagship": 1},
+            [movement.CargoPickup(base_type="infantry", count=4, from_zone="planet_a")],
+            "p1",
+        )

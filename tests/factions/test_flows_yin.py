@@ -7,6 +7,7 @@ import pytest
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json, covers
 from tests.rulings import ruling
+from tests.test_pax_ruling_coverage import pax_ruling
 
 _TILE = "26"  # zwykły kafel z jedną planetą (rzadka mapa startowa nie ma planet poza domami)
 
@@ -332,6 +333,30 @@ def test_pax_dannel_excludes_legendary_planets(pax_registry: StaticDataRegistry)
         "planet1": f"{position}|{planet}", "planet2": "none", "planet3": "none",
     })
     assert flow.state()["systems"][position]["planet_units"].get(planet, {}).get(flow.me)
+
+
+@covers("leaders:yinhero")
+@pax_ruling("C_leaders/dannel-of-the-tenth/9")
+def test_pax_dannel_keeps_space_cannon_defense(pax_registry: StaticDataRegistry) -> None:
+    """The PAX card drops the official "players cannot use SPACE CANNON" clause (C_leaders)."""
+    flow = Flow(pax_registry, "yin", pax=True)
+    flow.player(lambda p: p["leader_states"].update(yinhero="unlocked"))
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "27")  # New Albion + Starpoint
+    planet = flow.planets(position)[0]
+    flow.ground(position, planet, flow.other, {"infantry": 1, "pds": 1})
+    assert flow.playable()["yinhero"]["playable"], flow.playable()["yinhero"]["reason"]
+    flow.use("leader", "yinhero", {
+        "planet1": f"{position}|{planet}", "planet2": "none", "planet3": "none",
+    })
+    assert flow.state()["invasion"]["phase"] == "COMMIT"
+    flow.post("/tactical/invasion/next")
+    assert flow.state()["invasion"]["phase"] == "SPACE_CANNON_DEFENSE"
+    defense = flow.client.get("/tactical/invasion").json()["defense"]
+    assert any(row["planet"] == planet for row in defense)
+    flow.post("/tactical/invasion/defense/pass", {"planet": planet})
+    flow.post("/tactical/invasion/next")
+    assert flow.state()["invasion"]["phase"] == "GROUND_COMBAT"
 
 
 # ------------------------------------------------------------------ PAX technologies (T-0114)

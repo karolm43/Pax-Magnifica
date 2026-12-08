@@ -51,5 +51,15 @@ would settle. Answers turn `[C?]` into `[U]`.
 
 ## Coverage
 
-Like tirules: every `[A]`, `[B]`, `[C]`, `[U]` point needs a test or an explicit status (guard to be added after
-the pilot, T-0185). `[C?]` points are not coded.
+Guard: `tests/test_pax_ruling_coverage.py` (T-0209). Like tirules, every `[A]`, `[B]`, `[C]`, `[U]` point needs a
+test or an explicit status. `[C?]` points are not coded and need neither.
+
+- **Point id:** `<file>/<heading slug>/<index>`, e.g. `C_relics/dominus-orb/2`. The slug is the tirules one
+  (trailing type parenthesis dropped, ASCII); the index counts every point of the section in file order,
+  `[C?]` included, so promoting a `[C?]` keeps its id and inserting a point renumbers the ones after it.
+- **A test** cites points with `@pax_ruling("<id>")` (import it from `tests/test_pax_ruling_coverage.py`).
+- **No test yet:** an entry in `tests/pax_rulings_status.json` with `status` `covered-by-flow` (name the flow
+  test), `not-engine` (the point has no engine path to prove) or `todo`, plus a `reason`.
+- **Every `src` token** of an in-force point must resolve: `card`, `tirules`, `rules`, `ticket`, `absol-faq`,
+  `user`. A `tirules` heading may drop the type parenthesis or the `o `/`x ` half marker.
+- `## Open questions` and `## Implementation gaps` hold no points; a `⚠️ ASSUMPTION` bullet is not a point.

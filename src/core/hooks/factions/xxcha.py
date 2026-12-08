@@ -565,22 +565,19 @@ _GROUND_TYPES = ("infantry", "mech")
 
 
 def _pax_agent_options(
-    state: GameState, registry: StaticDataRegistry, player_id: str
+    state: GameState, registry: StaticDataRegistry
 ) -> list[dict[str, Any]]:
-    """Your exhausted planets, with optional removal of a ground force in an adjacent system."""
+    """Any exhausted planet, with optional removal of a ground force in its own or an adjacent
+    system (PAX text: "ready any planet ... from a system adjacent to that planet"; F_xxcha makes
+    a planet adjacent to its own system too). Ground forces in the space area of those systems
+    count: the card names a ground force, not a planet."""
     grid = grid_from_state(state, registry)
     options: list[dict[str, Any]] = []
-    for planet in sorted(state.players[player_id].exhausted_planets):
-        position = _position_of(state, planet)
-        if position is None:
-            continue
-        system = state.systems[position]
-        if system.planet_owners.get(planet) != player_id:
-            continue
-        adjacent = neighbors(state, grid, position)
+    for position, planet, _owner in _exhausted_planets(state):
         name = _planet_name(registry, planet)
         options.append(oi.option(f"{position}|{planet}|{_NONE}", f"Ready {name}"))
-        for other_pos in sorted(adjacent):
+        near = {position} | neighbors(state, grid, position)
+        for other_pos in sorted(near):
             other = state.systems.get(other_pos)
             if other is None:
                 continue
@@ -595,6 +592,15 @@ def _pax_agent_options(
                             f"Ready {name} and remove 1 {base_type} ({who}, "
                             f"{_planet_name(registry, other_planet)})",
                         ))
+            for pid, units in sorted(other.space_units.items()):
+                for base_type in _GROUND_TYPES:
+                    if units.get(base_type, 0) <= 0:
+                        continue
+                    who = _name(registry, state, pid)
+                    options.append(oi.option(
+                        f"{position}|{planet}|{other_pos}|space|{pid}|{base_type}",
+                        f"Ready {name} and remove 1 {base_type} ({who}, space)",
+                    ))
     return options
 
 
@@ -602,7 +608,7 @@ def _pax_agent_options(
 def ggrocuto_rinn_pax_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
-    return [oi.choice("planet", "Planet to ready", _pax_agent_options(state, registry, player_id))]
+    return [oi.choice("planet", "Planet to ready", _pax_agent_options(state, registry))]
 
 
 @register_effect(f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM)
@@ -613,28 +619,30 @@ def ggrocuto_rinn_pax(
     any player's ground force from a system adjacent to that planet."""
     parts = str(params.get("planet") or "").split("|")
     position, planet = (parts + ["", ""])[:2]
-    system = state.systems.get(position)
-    if system is None or planet not in system.planet_owners:
-        raise ValueError("Choose a controlled planet.")
-    controller = system.planet_owners[planet]
-    if controller != player_id or planet not in state.players[player_id].exhausted_planets:
-        raise ValueError("Choose one of your exhausted planets.")
-    exhaust.ready_planets(state, controller, [planet])
+    owner = next(
+        (pid for pos, p, pid in _exhausted_planets(state) if (pos, p) == (position, planet)),
+        None,
+    )
+    if owner is None:
+        raise ValueError("Choose an exhausted planet.")
+    exhaust.ready_planets(state, owner, [planet])
     if len(parts) <= 3 or parts[2] == _NONE:
         return
-    _, _, unit_position, unit_planet, owner, base_type = parts
+    _, _, unit_position, unit_planet, unit_owner, base_type = parts
     grid = grid_from_state(state, registry)
-    if unit_position not in neighbors(state, grid, position):
-        raise ValueError("Remove a ground force from a system adjacent to that planet.")
+    if unit_position not in ({position} | neighbors(state, grid, position)):
+        raise ValueError(
+            "Remove a ground force from the planet's own system or one adjacent to it."
+        )
     target = state.systems.get(unit_position)
     if (
         target is None
         or base_type not in _GROUND_TYPES
-        or unit_ops.count_in_zone(target, unit_planet, owner, base_type) < 1
+        or unit_ops.count_in_zone(target, unit_planet, unit_owner, base_type) < 1
     ):
         raise ValueError("There is no such ground force on that planet.")
     unit_ops.remove_units(
-        state, target, unit_planet, owner, base_type, 1, UnitCause.REMOVED
+        state, target, unit_planet, unit_owner, base_type, 1, UnitCause.REMOVED
     )
     ability_notes.note(
         state, player_id, f"leaders:{AGENT}",

@@ -8,6 +8,7 @@ import pytest
 
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json, covers
+from tests.test_pax_ruling_coverage import pax_ruling
 
 
 @pytest.fixture(scope="module")
@@ -145,6 +146,35 @@ def test_pax_shval_returns_ships_at_once(pax_registry: StaticDataRegistry) -> No
     state = flow.state()
     assert state["tactical_step"] == "INVASION"
     assert state["systems"][target]["space_units"].get(flow.me, {}).get("cruiser", 0) == 0
+
+
+@covers("leaders:sardakkhero")
+@pax_ruling("C_leaders/sh-val-harbinger/6")
+def test_pax_shval_hits_split_between_the_defenders_planets(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The defender assigns the produced hits across their ground forces on several planets."""
+    flow = Flow(pax_registry, "sardakk", pax=True)
+    flow.player(lambda p: p["leader_states"].update(sardakkhero="unlocked"))
+    source, target = flow.plain_pair()
+    flow.set_tile(target, "27")  # New Albion + Starpoint
+    first, second = flow.planets(target)
+    flow.ground(target, first, flow.other, {"infantry": 2})
+    flow.ground(target, second, flow.other, {"infantry": 2})
+    flow.space(source, flow.me, {"cruiser": 2})
+    flow.activate(target)
+    flow.move(source, target, {"cruiser": 2})
+    flow.use("leader", "sardakkhero", {"defender": flow.other})
+    offer = flow.offer("Sh'val", pid=flow.other)
+    assert offer["mandatory"]
+    params = {
+        f"destroy:{first}:infantry": 1,
+        f"destroy:{second}:infantry": 1,
+    }
+    flow.accept("Sh'val", params, pid=flow.other)
+    state = flow.state()
+    assert state["systems"][target]["planet_units"][first][flow.other]["infantry"] == 1
+    assert state["systems"][target]["planet_units"][second][flow.other]["infantry"] == 1
 
 
 # ------------------------------------------------------------------ PAX technologies (T-0114)

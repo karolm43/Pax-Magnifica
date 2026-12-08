@@ -841,18 +841,21 @@ def _open_component(
     position: str,
     committed: dict[str, dict[str, int]],
     queue: list[dict[str, Any]],
+    *,
+    space_cannon_defense: bool,
 ) -> None:
     """Otwiera inwazję komponentu w systemie ``position`` w kroku COMMIT (MUTUJE ``state``).
 
     Jednostki już stoją na planetach (zaangażowane przez efekt); okno „po zaangażowaniu”
     (Ghost Squad, Parley) dotyczy tego zaangażowania. Bez zdarzenia startu inwazji i bez
-    aktywacji systemu (F_yin Ω).
+    aktywacji systemu (F_yin Ω). ``space_cannon_defense`` = the PAX Dannel text, which drops the
+    official "players cannot use SPACE CANNON" clause: the invasion still resolves that step.
     """
     landed = {planet: dict(by_type) for planet, by_type in committed.items()}
     state.invasion = InvasionState(
         position=position, attacker=attacker, phase=InvasionPhase.COMMIT,
         committed=landed, last_commit={p: dict(b) for p, b in landed.items()},
-        source=source, queue=list(queue),
+        source=source, queue=list(queue), space_cannon_defense=space_cannon_defense,
     )
     units: dict[str, int] = {}
     for by_type in landed.values():
@@ -869,12 +872,15 @@ def start_component_invasion(
     attacker: str,
     source: str,
     commits: dict[str, dict[str, dict[str, int]]],
+    *,
+    space_cannon_defense: bool,
 ) -> None:
     """Inwazja komponentu poza akcją taktyczną (Quantum Dissemination) — MUTUJE ``state``.
 
     ``commits`` = ``{pozycja: {planeta: {base_type: n}}}`` jednostek JUŻ postawionych na
     planetach. Systemy rozstrzygane po kolei (kolejność pozycji), każdy w oknie inwazji od kroku
     Commit Ground Forces, potem Ground Combat i Establish Control (RULES.md 62.10).
+    ``space_cannon_defense`` = keep the Space Cannon Defense step (PAX Dannel of the Tenth).
 
     Raises:
         ValueError: Trwa inna inwazja albo brak zaangażowanych jednostek.
@@ -885,7 +891,10 @@ def start_component_invasion(
     if not order:
         raise ValueError("No ground forces were committed.")
     queue = [{"position": pos, "committed": commits[pos]} for pos in order[1:]]
-    _open_component(state, attacker, source, order[0], commits[order[0]], queue)
+    _open_component(
+        state, attacker, source, order[0], commits[order[0]], queue,
+        space_cannon_defense=space_cannon_defense,
+    )
 
 
 # ------------------------------------------------------------------------------ nawigacja
@@ -957,7 +966,10 @@ def advance(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -> Ga
             return _enter(state, grid, registry, InvasionPhase.ESTABLISH)
         if inv.source:
             # Quantum Dissemination: „Players cannot use SPACE CANNON against these units” i tylko
-            # Commit / Ground Combat / Establish Control (F_yin Ω, RULES.md 62.10).
+            # Commit / Ground Combat / Establish Control (F_yin Ω, RULES.md 62.10). PAX Dannel
+            # drops that clause, so its component invasion keeps the Space Cannon Defense step.
+            if inv.space_cannon_defense:
+                return _enter(state, grid, registry, InvasionPhase.SPACE_CANNON_DEFENSE)
             return _enter(state, grid, registry, InvasionPhase.GROUND_COMBAT)
         return _enter(state, grid, registry, InvasionPhase.SPACE_CANNON_DEFENSE)
     if inv.phase is InvasionPhase.SPACE_CANNON_DEFENSE:
@@ -984,7 +996,8 @@ def advance(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -> Ga
         # Inwazja komponentu: kolejny system z kolejki (RULES.md 62.10).
         nxt, *rest = inv.queue
         _open_component(
-            closed, inv.attacker, inv.source, str(nxt["position"]), nxt["committed"], rest
+            closed, inv.attacker, inv.source, str(nxt["position"]), nxt["committed"], rest,
+            space_cannon_defense=inv.space_cannon_defense,
         )
     return closed
 

@@ -430,10 +430,11 @@ rules_hooks.declare_partial(
 
 @register(POINT_MOVEMENT_TRANSPORT_OWN_CC, HookSource(SOURCE_LEADER, COMMANDER),
           HookKind.PERMIT, covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
-def claire_gibson_transport(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
-    """PAX Claire Gibson: your ships may transport infantry from systems containing your command
-    tokens (pickup only - they still cannot start their move there)."""
-    return True
+def claire_gibson_transport(_state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """PAX Claire Gibson: your ships may transport INFANTRY from systems containing your command
+    tokens (pickup only - they still cannot start their move there). Fighters and mechs follow the
+    ordinary ban."""
+    return ctx.get("base_type") == "infantry"
 
 
 def _pax_claire_trade_kind(ctx: Mapping[str, Any]) -> bool:
