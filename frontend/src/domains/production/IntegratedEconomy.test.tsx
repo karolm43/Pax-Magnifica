@@ -52,6 +52,7 @@ const view = (over: Partial<ProductionBody> = {}): ProductionBody => ({
   units: [cruiser, infantry],
   integratedEconomy: {
     allowance: 2,
+    placed: 0,
     // 102 holds the player's units but no planet of theirs - nothing to land a ground force on.
     destinations: [
       { position: "101", planets: ["wellon"] },
@@ -67,12 +68,16 @@ const groundLine: CartLine[] = [{ baseType: "infantry", zone: "jord", count: 1 }
 /** The window owns the marks; the section only edits them (trimmed against the order). */
 function Harness({ base, cart }: { base: ProductionBody; cart: CartLine[] }) {
   const [raw, setRaw] = useState<AdjacentMark[]>([]);
-  const allowance = base.integratedEconomy?.allowance ?? 0;
+  // The window trims the marks against what this order has left (allowance minus earlier sends).
+  const room = Math.max(
+    0,
+    (base.integratedEconomy?.allowance ?? 0) - (base.integratedEconomy?.placed ?? 0),
+  );
   return (
     <IntegratedEconomySection
       view={base}
       cart={cart}
-      marks={trimMarks(raw, cart, allowance)}
+      marks={trimMarks(raw, cart, room)}
       onChange={setRaw}
       systemName={(position) => `System ${position}`}
       planetName={(planet) => `Planet ${planet}`}
@@ -91,14 +96,14 @@ describe("Integrated Economy - only when the engine allows it", () => {
   afterEach(() => act(() => useAppStore.setState({ mapPicks: [], mapPick: null })));
 
   it("shows the allowance in a home-system PAX production", () => {
-    renderSection(view({ integratedEconomy: { allowance: 1, destinations: [{ position: "101", planets: ["wellon"] }] } }), shipLine);
+    renderSection(view({ integratedEconomy: { allowance: 1, placed: 0, destinations: [{ position: "101", planets: ["wellon"] }] } }), shipLine);
     expect(section()).toHaveTextContent(
       /Integrated Economy: up to 1 units may go to adjacent systems/,
     );
   });
 
   it("renders nothing in an official game or outside the home system (allowance 0)", () => {
-    renderSection(view({ integratedEconomy: { allowance: 0, destinations: [] } }), shipLine);
+    renderSection(view({ integratedEconomy: { allowance: 0, placed: 0, destinations: [] } }), shipLine);
     expect(screen.queryByRole("group", { name: "Integrated Economy" })).toBeNull();
   });
 
@@ -145,7 +150,7 @@ describe("Integrated Economy - never more than the allowance", () => {
   afterEach(() => act(() => useAppStore.setState({ mapPicks: [], mapPick: null })));
 
   it("marks at most the allowance and cannot step past it", () => {
-    const base = view({ integratedEconomy: { allowance: 1, destinations: [{ position: "101", planets: ["wellon"] }] } });
+    const base = view({ integratedEconomy: { allowance: 1, placed: 0, destinations: [{ position: "101", planets: ["wellon"] }] } });
     renderSection(base, [{ baseType: "cruiser", zone: "space", count: 2 }]);
     fireEvent.click(screen.getByRole("button", { name: /Send 2× Cruiser next door/ }));
     act(() => pick()?.onPick("101", "system"));
@@ -157,7 +162,7 @@ describe("Integrated Economy - never more than the allowance", () => {
 
   it("once the allowance is used, a new line offers no adjacent destination", () => {
     const base = view({
-      integratedEconomy: { allowance: 1, destinations: [{ position: "101", planets: ["wellon"] }] },
+      integratedEconomy: { allowance: 1, placed: 0, destinations: [{ position: "101", planets: ["wellon"] }] },
     });
     renderSection(base, [
       { baseType: "cruiser", zone: "space", count: 1 },
@@ -176,7 +181,7 @@ describe("Integrated Economy - never more than the allowance", () => {
   });
 
   it("allows stepping a marked line down to one unit", () => {
-    renderSection(view({ integratedEconomy: { allowance: 2, destinations: [{ position: "101", planets: [] }] } }), [
+    renderSection(view({ integratedEconomy: { allowance: 2, placed: 0, destinations: [{ position: "101", planets: [] }] } }), [
       { baseType: "cruiser", zone: "space", count: 2 },
     ]);
     fireEvent.click(screen.getByRole("button", { name: /Send 2× Cruiser next door/ }));
@@ -196,6 +201,54 @@ describe("Integrated Economy - never more than the allowance", () => {
     expect(trimMarks(marks, [], 5)).toEqual([]);
     expect(trimMarks(marks, [{ baseType: "cruiser", zone: "space", count: 1 }], 5)[0].count).toBe(1);
     expect(trimMarks(marks, [{ baseType: "cruiser", zone: "space", count: 2 }], 1)[0].count).toBe(1);
+  });
+});
+
+describe("Integrated Economy - earlier sends of the same PRODUCTION use", () => {
+  afterEach(() => act(() => useAppStore.setState({ mapPicks: [], mapPick: null })));
+
+  it("a spent allowance leaves no adjacent line in the next order", () => {
+    // T-0231: an earlier produce order of this use sent the whole allowance next door.
+    const base = view({
+      integratedEconomy: {
+        allowance: 1,
+        placed: 1,
+        destinations: [{ position: "101", planets: ["wellon"] }],
+      },
+    });
+    renderSection(base, shipLine);
+
+    expect(
+      screen.getByRole("button", { name: /Send 1× Cruiser next door/ }),
+    ).toBeDisabled();
+    expect(
+      within(section()).getByText("All 1 unit(s) already sent next door"),
+    ).toBeInTheDocument();
+    expect(
+      within(section()).getByRole("status", { name: "1 of 1 sent next door, 0 left" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers only the room an earlier send left (allowance - placed)", () => {
+    const base = view({
+      integratedEconomy: {
+        allowance: 2,
+        placed: 1,
+        destinations: [{ position: "101", planets: [] }],
+      },
+    });
+    renderSection(base, [{ baseType: "cruiser", zone: "space", count: 2 }]);
+    fireEvent.click(screen.getByRole("button", { name: /Send 2× Cruiser next door/ }));
+    act(() => pick()?.onPick("101", "system"));
+
+    expect(within(section()).getByText("1×")).toBeInTheDocument();
+    expect(within(section()).getByText(/· 1 stays home/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Send one more Cruiser next door" }),
+    ).toBeDisabled();
+    expect(
+      within(section()).getByRole("status", { name: "2 of 2 sent next door, 0 left" }),
+    ).toBeInTheDocument();
   });
 });
 

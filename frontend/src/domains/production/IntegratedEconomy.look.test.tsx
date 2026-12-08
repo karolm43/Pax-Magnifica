@@ -54,6 +54,7 @@ const view = (over: Partial<ProductionBody> = {}): ProductionBody => ({
   units: [unit({}), infantry],
   integratedEconomy: {
     allowance: 2,
+    placed: 0,
     destinations: [{ position: "101", planets: ["wellon"] }],
   },
   ...over,
@@ -61,12 +62,15 @@ const view = (over: Partial<ProductionBody> = {}): ProductionBody => ({
 
 function Harness({ base, cart }: { base: ProductionBody; cart: CartLine[] }) {
   const [raw, setRaw] = useState<AdjacentMark[]>([]);
-  const allowance = base.integratedEconomy?.allowance ?? 0;
+  const room = Math.max(
+    0,
+    (base.integratedEconomy?.allowance ?? 0) - (base.integratedEconomy?.placed ?? 0),
+  );
   return (
     <IntegratedEconomySection
       view={base}
       cart={cart}
-      marks={trimMarks(raw, cart, allowance)}
+      marks={trimMarks(raw, cart, room)}
       onChange={setRaw}
       systemName={(position) => `System ${position}`}
       planetName={(planet) => `Planet ${planet}`}
@@ -146,7 +150,7 @@ describe("Integrated Economy look (T-0218)", () => {
     render(
       <Harness
         base={view({
-          integratedEconomy: { allowance: 1, destinations: [{ position: "102", planets: [] }] },
+          integratedEconomy: { allowance: 1, placed: 0, destinations: [{ position: "102", planets: [] }] },
         })}
         cart={[{ baseType: "infantry", zone: "jord", count: 1 }]}
       />,

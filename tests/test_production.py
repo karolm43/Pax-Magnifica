@@ -420,6 +420,21 @@ def test_integrated_economy_adjacent_allowance_is_per_production_use(
         )
 
 
+def test_integrated_economy_adjacent_placed_sums_the_whole_use() -> None:
+    """`adjacent_placed` is the `placed` the production view sends (T-0231).
+
+    Every adjacent placement of one PRODUCTION use counts, whatever system or zone it went to, so
+    the window can start a second order with ``allowance - placed`` free slots.
+    """
+    state = _integrated_economy_state()
+    assert production.adjacent_placed(state) == 0
+    state.production_adjacent = {
+        "101": {"space": {"destroyer": 1}},
+        "102": {"space": {"fighter": 1, "cruiser": 2}, "andeara": {"infantry": 1}},
+    }
+    assert production.adjacent_placed(state) == 5
+
+
 # --- Arborec: osobne zdolności PRODUCTION (R_production) ---
 
 def _arborec_state(infantry: int = 2) -> GameState:

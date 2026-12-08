@@ -52,19 +52,24 @@ export function IntegratedEconomySection({
 }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const allowance = view.integratedEconomy?.allowance ?? 0;
+  // Units an earlier produce order of this PRODUCTION use already sent next door (T-0231): the
+  // allowance is per use, not per call, so they are gone from this order's room.
+  const placed = view.integratedEconomy?.placed ?? 0;
   const destinations = view.integratedEconomy?.destinations ?? [];
   const unitOf = (baseType: string) =>
     view.units.find((unit) => unit.baseType === baseType);
   const editingLine = editing ? cart.find((l) => lineKey(l) === editing.key) : undefined;
   const editingUnit = editingLine ? unitOf(editingLine.baseType) : undefined;
-  const free = allowance - markedTotal(marks);
+  /** Room left for THIS order: earlier sends of the same PRODUCTION use are already spent. */
+  const room = Math.max(0, allowance - placed);
+  const free = room - markedTotal(marks);
 
   /** One mark per cart line: replaces the line's previous destination. */
   const commit = (line: CartLine, position: string, planet: string | null) => {
     const others = marks.filter((mark) => markKey(mark) !== lineKey(line));
-    const room = allowance - markedTotal(others);
-    if (room <= 0) return;
-    const count = Math.max(1, Math.min(line.count, room));
+    const left = room - markedTotal(others);
+    if (left <= 0) return;
+    const count = Math.max(1, Math.min(line.count, left));
     onChange([
       ...others,
       { baseType: line.baseType, lineZone: line.zone, position, planet, count },
@@ -75,7 +80,7 @@ export function IntegratedEconomySection({
     const line = cart.find((l) => lineKey(l) === markKey(mark));
     if (!line) return;
     const others = marks.filter((m) => markKey(m) !== markKey(mark));
-    const max = Math.min(line.count, allowance - markedTotal(others));
+    const max = Math.min(line.count, room - markedTotal(others));
     const count = Math.min(max, Math.max(1, mark.count + delta));
     onChange([...others, { ...mark, count }]);
   };
@@ -123,7 +128,8 @@ export function IntegratedEconomySection({
   // No Integrated Economy, no structures, not the home system, official game: the window is unchanged.
   if (allowance <= 0) return null;
 
-  const sent = Math.min(allowance, markedTotal(marks));
+  // The meter counts the whole PRODUCTION use: units an earlier order sent + this order's marks.
+  const sent = Math.min(allowance, placed + markedTotal(marks));
   const left = Math.max(0, allowance - sent);
   const home = systemName(view.position);
   const sprite = (baseType: string) => {
@@ -186,9 +192,9 @@ export function IntegratedEconomySection({
             const name = unitOf(line.baseType)?.name ?? line.baseType;
             const mark = markOf(marks, line);
             if (mark) {
-              const room =
-                allowance - markedTotal(marks.filter((m) => markKey(m) !== markKey(mark)));
-              const capped = mark.count >= Math.min(line.count, room);
+              const roomLeft =
+                room - markedTotal(marks.filter((m) => markKey(m) !== markKey(mark)));
+              const capped = mark.count >= Math.min(line.count, roomLeft);
               return (
                 <li className={styles.ieRow} data-state="marked" key={lineKey(line)}>
                   {sprite(line.baseType)}

@@ -128,8 +128,13 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
   const lendable = view.commodities ?? 0;
   const tradeGoods = view.tradeGoods + commanderTg + (useCommodities ? lendable : 0);
   const amalgam = trimPicks(picks, cart);
-  // PAX Integrated Economy: marks kept only for units still in the order and within the allowance.
-  const adjacent = trimMarks(adjacentMarks, cart, view.integratedEconomy?.allowance ?? 0);
+  // PAX Integrated Economy: marks kept only for units still in the order and within the room this
+  // order has left (`allowance - placed`: an earlier order of this PRODUCTION use spent the rest).
+  const ieRoom = Math.max(
+    0,
+    (view.integratedEconomy?.allowance ?? 0) - (view.integratedEconomy?.placed ?? 0),
+  );
+  const adjacent = trimMarks(adjacentMarks, cart, ieRoom);
   const rawCost = cartCost(view.units, paidCart(cart, amalgam));
   // Units produced without spending resources (Navarch Feng): their cost leaves the total.
   const freeDiscounts = (view.freeTypes ?? [])

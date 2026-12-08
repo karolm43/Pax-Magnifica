@@ -1118,6 +1118,22 @@ def has_units_at(state: GameState, player_id: str, position: str) -> bool:
     )
 
 
+def adjacent_placed(state: GameState) -> int:
+    """Units earlier produce calls of this PRODUCTION use already sent next door (PAX IE).
+
+    The allowance is per PRODUCTION use, not per call: ``production_adjacent`` collects every
+    adjacent placement of the use and is cleared when the use ends. The production window starts
+    each order with ``allowance - adjacent_placed`` free slots, so a second order never offers a
+    line the engine would refuse (T-0231). One sum, shared with ``validate_adjacent``.
+    """
+    return sum(
+        count
+        for by_zone in state.production_adjacent.values()
+        for by_type in by_zone.values()
+        for count in by_type.values()
+    )
+
+
 def integrated_economy_destinations(
     state: GameState,
     grid: HexGrid | None,
@@ -1214,13 +1230,8 @@ def validate_adjacent(
     )
     taken: dict[str, int] = {}
     # The allowance is per PRODUCTION USE, not per call: units an earlier call placed in an
-    # adjacent system still count against it (``production_adjacent``).
-    total = sum(
-        count
-        for by_zone in state.production_adjacent.values()
-        for by_type in by_zone.values()
-        for count in by_type.values()
-    )
+    # adjacent system still count against it (``production_adjacent`` - ``adjacent_placed``).
+    total = adjacent_placed(state)
     for item in items:
         total += item.count
         if total > allowed:

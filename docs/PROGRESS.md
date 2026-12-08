@@ -1384,3 +1384,10 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   card is offered only when it changes something. Official agendas unchanged.
 - QA: agenda, rulings, PAX agenda, flow and guard tests 1936 passed; ruff, mypy clean; independent review, one
   blocker (zero-vote outcome) fixed in one round; anti-vacuity recorded.
+## 2026-12-08, morning block 31: Integrated Economy window counts earlier produce calls (T-0231)
+
+- The production view sends `integratedEconomy.placed` (units already sent next door in this production use,
+  `production.adjacent_placed`); the window and its marks start from `allowance - placed`, so a second
+  order never offers a refused line. New response field: restart the server.
+- QA: production/tech tests 83 passed; ruff, mypy, tsc, eslint clean; production vitest 37 passed;
+  anti-vacuity recorded.

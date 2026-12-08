@@ -203,8 +203,11 @@ async def get_production_view(ctx: AppContext = Depends(get_ctx)) -> dict[str, A
         "standalone": production.standalone_grant(state) is not None,
         # PAX Integrated Economy (T-0206): how many produced units may go to an adjacent system
         # (floor(structures / 2)) and where - the placement field of the production window.
+        # ``placed``: the whole PRODUCTION use, so an earlier order's sends are subtracted there
+        # and the next order offers only what is still allowed (T-0231).
         "integratedEconomy": {
             "allowance": production.integrated_economy_allowance(state, registry, player_id),
+            "placed": production.adjacent_placed(state),
             "destinations": production.integrated_economy_destinations(
                 state, ctx.current_grid, registry, player_id
             ),

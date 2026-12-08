@@ -775,7 +775,9 @@ def test_pax_integrated_economy_view_offers_adjacent_systems(
     client.app.state.ctx.set_map(_grid())  # 000 and 101 are adjacent on this map
     view = client.get("/tactical/production/view").json()
     assert view["integratedEconomy"] == {
-        "allowance": 1, "destinations": [{"position": "101", "planets": []}],
+        "allowance": 1,
+        "placed": 0,
+        "destinations": [{"position": "101", "planets": []}],
     }
     response = client.post(
         "/tactical/produce",
@@ -788,6 +790,10 @@ def test_pax_integrated_economy_view_offers_adjacent_systems(
     assert response.status_code == 200, response.text
     after = response.json()["state"]
     assert after["systems"]["101"]["space_units"]["p1"]["destroyer"] == 1
+    # The allowance is per PRODUCTION use: the next order knows what this one already sent, so the
+    # window starts it with `allowance - placed` = 0 and offers no refused line (T-0231).
+    next_view = client.get("/tactical/production/view").json()["integratedEconomy"]
+    assert next_view["allowance"] == 1 and next_view["placed"] == 1
 
 
 # ============================================================================== Fleet Logistics

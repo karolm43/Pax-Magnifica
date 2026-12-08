@@ -61,10 +61,16 @@ export type ProductionDestination = {
 /**
  * PAX Integrated Economy (R67 §67.8): how many of the units produced in the home system may be
  * placed in adjacent systems, and where. Backend: `production.integrated_economy_allowance` /
- * `integrated_economy_destinations`; `allowance` is 0 outside the home system and in an official game.
+ * `adjacent_placed` / `integrated_economy_destinations`; `allowance` is 0 outside the home system
+ * and in an official game.
  */
 export type ProductionIntegratedEconomy = {
   allowance: number;
+  /**
+   * Units earlier produce calls of this PRODUCTION use already placed next door (the allowance is
+   * per use, not per call). The window starts each order with `allowance - placed` free slots.
+   */
+  placed: number;
   destinations: ProductionDestination[];
 };
 
