@@ -14,9 +14,17 @@
 | T-0286 reviewer gets an open shell (runs QA itself) | orchestrator | - | `.opencode/agents/reviewer.md` (applied by the user) | done |
 | T-0287 stdout reconfigure clean for mypy + Pylance | builder | - | `src/audit/text_vs_code.py`, `tests/rulings.py`, `scripts/kiro_memories.py` | done |
 | T-0257 overnight: fuzz corpus ONCE (`--corpus --jobs 8`) + greedy full games to 10 VP (PAX, 3/4p, rotation) | orchestrator | T-0273, T-0276 committed | runs only | open |
+| T-0288 Sling Relay grant paid with commodities as TG can always be finished (fuzz seed 16 stall) | builder | after T-0257/T-0285 (CPU) | `src/engine/legal.py`, `src/engine/legal_tactical.py`, `src/core/hooks/technologies_actions.py`, `src/core/hooks/technologies_pax.py`, `tests/engine/test_legal_windows.py`, `tests/rulings_general/test_rulings_economy.py` | open |
+| T-0289 no "speaker advancing the phase" wait / tutorial line after auto advance | builder | after T-0257/T-0285 (CPU) | `src/core/actor.py`, `tests/test_wait_reasons.py`, `frontend/src/domains/tutorial/coachHint.ts`, `frontend/src/domains/tutorial/coachHint.test.ts` | open |
+| T-0290 rules summaries state the 2026-12-09 commodity cap decision | scribe | - | `docs/rules/R51.md`, `docs/rules/R46.md`, `docs/rules/R59.md`, `docs/rules/R02.md` | open |
+| T-0291 PROGRESS.md under 40 KB (oldest blocks to the archive) | scribe | - | `docs/PROGRESS.md`, `docs/archive/PROGRESS_ARCHIWUM.md` | open |
+| T-0292 card lab "Try it" on faction components | builder | - | `frontend/src/domains/setup/FactionSummary.tsx`, `frontend/src/domains/setup/FactionSummary.test.tsx`, `frontend/src/domains/library/ComponentsLibrary.tsx`, `frontend/src/domains/library/ComponentsLibrary.test.tsx` | open |
+| T-0293 card lab: flow scenarios for 14 official action cards | builder | after T-0257/T-0285 (CPU; runs the lab build) | `tests/factions/test_flow_coverage.py`, `+tests/factions/test_flows_action_cards.py` | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
+T-0288..T-0293 own disjoint files and may run in parallel, but not while T-0257 or T-0285 hold the CPU; T-0291
+touches `docs/PROGRESS.md`, so every other ticket's PROGRESS entry is written after T-0291 is committed.
 
 # Night queue — PAX card batches (2026-12-05 → 06)
 

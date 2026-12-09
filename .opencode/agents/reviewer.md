@@ -7,49 +7,34 @@ permissions:
   - action: edit
     resource: "*"
     effect: deny
-  # Read-only: shell is limited to inspection and targeted checks.
+  # Open shell so QA actually runs; the old allow-list sent piped or cd-prefixed commands to deny (2026-12-09).
   - action: shell
     resource: "*"
+    effect: allow
+  - action: shell
+    resource: "git add *"
     effect: deny
   - action: shell
-    resource: "git status *"
-    effect: allow
+    resource: "git commit *"
+    effect: deny
   - action: shell
-    resource: "git diff *"
-    effect: allow
+    resource: "git push *"
+    effect: deny
   - action: shell
-    resource: "git log *"
-    effect: allow
+    resource: "git reset *"
+    effect: deny
   - action: shell
-    resource: "git show *"
-    effect: allow
+    resource: "git checkout *"
+    effect: deny
   - action: shell
-    resource: "graphify *"
-    effect: allow
+    resource: "git restore *"
+    effect: deny
   - action: shell
-    resource: "rg *"
-    effect: allow
+    resource: "git stash *"
+    effect: deny
   - action: shell
-    resource: "uv run pytest *"
-    effect: allow
-  - action: shell
-    resource: "uv run ruff check *"
-    effect: allow
-  - action: shell
-    resource: "uv run mypy *"
-    effect: allow
-  - action: shell
-    resource: "uv run python -m tests.rulings *"
-    effect: allow
-  - action: shell
-    resource: "npx tsc *"
-    effect: allow
-  - action: shell
-    resource: "npx eslint *"
-    effect: allow
-  - action: shell
-    resource: "npx vitest *"
-    effect: allow
+    resource: "git clean *"
+    effect: deny
   - action: subagent
     resource: "*"
     effect: deny
@@ -93,6 +78,11 @@ the real source.
    validation by design. Nothing in `src/engine/` may call them.
 10. **Determinism.** No `time.time()` in `core/`; `now` is injected.
 11. **Ticket & anti-vacuity.** Verify the diff matches the ticket's `## Done when` and `## Out of scope`, and that `## Result` includes a real `### Anti-vacuity` run (new test failing before the fix, green after) when behaviour changed.
+## Run the QA yourself
+
+Do not trust the author's QA claim. Run the ticket's `## QA` commands on the changed files
+and quote the last lines of each output. Never run `tests/engine/` or `pytest --testmon`.
+Never modify files, even through the shell. Any QA command that failed to run goes in "Not checked" with its error.
 
 ## Output
 

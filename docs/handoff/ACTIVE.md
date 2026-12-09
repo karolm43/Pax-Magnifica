@@ -31,18 +31,14 @@ Batch T-0266..T-0287 is committed and green. Only the overnight run is left, orc
   faction-component saves, so no button shows yet; faction chips have no button until the follow-up ticket.
 
 ## Otwarte pytania
-- Director tickets needed: "Try it" on faction-component chips + deck-card `@covers` lab scenarios.
-- Director ticket needed: `fuzz_mixed_seed16.json` stalls on a production step in round 8.
-- Director ticket needed: `src/core/actor.py:481` stale blocking reason "speaker is advancing the next phase";
-  the agenda coach-hint target is orphaned.
-- R51/R46 do not state the 2026-12-09 commodity decision (rules-doc bug).
-- `docs/PROGRESS.md` is 136 KB - archive the oldest blocks.
-- Next free ticket: **T-0288** (highest present is T-0287).
+- Director 2026-12-09: the open questions are now tickets T-0288..T-0293 (queued in `QUEUE.md` after
+  T-0257/T-0285): seed 16 Sling Relay stall, stale speaker wait + coach copy, commodity decision in R51/R46/R59,
+  PROGRESS archive, "Try it" on faction chips, 14 official action-card lab scenarios.
+- Next free ticket: **T-0294**.
 
 ## Pliki
-Committed: `docs/tickets/T-0266..T-0287`, `docs/tickets/QUEUE.md`, `docs/PROGRESS.md` - per-file detail from
-`git log --name-only` on those commits. Uncommitted and not this session's: `.opencode/agents/reviewer.md`,
-`docs/tickets/{T-0285-…,T-0286-…}.md`, `QUEUE.md`, this file.
+Committed: `docs/tickets/T-0266..T-0293`, `docs/tickets/QUEUE.md`, `docs/PROGRESS.md`,
+`.opencode/agents/reviewer.md` (T-0286) - per-file detail from `git log --name-only` on those commits.
 
 # 1. PAX block - closed (`7b133a2f`)
 
