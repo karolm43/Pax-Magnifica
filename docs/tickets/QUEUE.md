@@ -19,7 +19,7 @@
 | T-0290 rules summaries state the 2026-12-09 commodity cap decision | scribe | - | `docs/rules/R51.md`, `docs/rules/R46.md`, `docs/rules/R59.md`, `docs/rules/R02.md` | done |
 | T-0291 PROGRESS.md under 40 KB (oldest blocks to the archive) | scribe | - | `docs/PROGRESS.md`, `docs/archive/PROGRESS_ARCHIWUM.md` | done |
 | T-0292 card lab "Try it" on faction components | builder | - | `frontend/src/domains/setup/FactionSummary.tsx`, `frontend/src/domains/setup/FactionSummary.test.tsx`, `frontend/src/domains/library/ComponentsLibrary.tsx`, `frontend/src/domains/library/ComponentsLibrary.test.tsx` | done |
-| T-0293 card lab: flow scenarios for 14 official action cards | builder | after T-0257/T-0285 (CPU; runs the lab build) | `tests/factions/test_flow_coverage.py`, `+tests/factions/test_flows_action_cards.py` | open |
+| T-0293 card lab: flow scenarios for 14 official action cards | builder | after T-0257/T-0285 (CPU; runs the lab build) | `tests/factions/test_flow_coverage.py`, `+tests/factions/test_flows_action_cards.py` | done |
 | T-0295 12 px floor: raise the small type roles + design-system literals | designer | - | `frontend/src/styles/typography.css`, `frontend/src/ds/**` | done |
 | T-0296 12 px floor: combat, invasion, movement, exploration, game shell | designer | T-0295 | `frontend/src/domains/{battle,invasion,movement,exploration,game-shell}/**` (styles + inline sizes only) | open |
 | T-0297 12 px floor: production, technology, offers, strategy, setup, map windows, shared UI | designer | T-0295 | `frontend/src/domains/{production,technology,offers,strategy,setup,map,objectives,thunders-edge,relics,victory,cards}/**`, `frontend/src/shared/ui/**` (styles + inline sizes only) | open |

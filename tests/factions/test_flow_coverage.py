@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from src.core import faction_components, faction_support, rules_hooks
+from src.core.components import ComponentCategory
 from src.core.hooks import factions as faction_pkg
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import COVERS_ATTR
@@ -79,6 +80,19 @@ def scenario_covers() -> set[str]:
     return covered
 
 
+def deck_card_keys(registry: StaticDataRegistry) -> set[str]:
+    """``@covers`` keys of deck cards that exist in the registry (action cards, T-0293).
+
+    Flow scenarios may cover a deck card by the library's key (``"<category>:<alias>"``); the
+    guard still fails a typo. Only categories whose ``@covers`` key equals the catalog key are
+    listed here - the interactive-component guard below stays faction-only.
+    """
+    return {
+        f"{ComponentCategory.ACTION_CARD.value}:{card_id}"
+        for card_id in registry.catalog.all(ComponentCategory.ACTION_CARD)
+    }
+
+
 def test_kazdy_interaktywny_komponent_ma_scenariusz(registry: StaticDataRegistry) -> None:
     covered = scenario_covers()
     missing = {
@@ -105,4 +119,5 @@ def test_covers_wskazuje_prawdziwe_komponenty(registry: StaticDataRegistry) -> N
         key for faction in implemented_factions()
         for key in interactive_components(registry, faction)
     }
+    known |= deck_card_keys(registry)
     assert not scenario_covers() - known, sorted(scenario_covers() - known)
