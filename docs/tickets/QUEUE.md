@@ -20,12 +20,21 @@
 | T-0291 PROGRESS.md under 40 KB (oldest blocks to the archive) | scribe | - | `docs/PROGRESS.md`, `docs/archive/PROGRESS_ARCHIWUM.md` | done |
 | T-0292 card lab "Try it" on faction components | builder | - | `frontend/src/domains/setup/FactionSummary.tsx`, `frontend/src/domains/setup/FactionSummary.test.tsx`, `frontend/src/domains/library/ComponentsLibrary.tsx`, `frontend/src/domains/library/ComponentsLibrary.test.tsx` | done |
 | T-0293 card lab: flow scenarios for 14 official action cards | builder | after T-0257/T-0285 (CPU; runs the lab build) | `tests/factions/test_flow_coverage.py`, `+tests/factions/test_flows_action_cards.py` | open |
-| T-0294 re-run the decision-window screenshot sweep on today's code + eye review of every sheet | orchestrator | T-0292 committed; nothing else on the CPU | runs only; `+docs/audit/2026-12-09/WINDOWS_REVIEW.md` | open |
+| T-0295 12 px floor: raise the small type roles + design-system literals | designer | - | `frontend/src/styles/typography.css`, `frontend/src/ds/**` | done |
+| T-0296 12 px floor: combat, invasion, movement, exploration, game shell | designer | T-0295 | `frontend/src/domains/{battle,invasion,movement,exploration,game-shell}/**` (styles + inline sizes only) | open |
+| T-0297 12 px floor: production, technology, offers, strategy, setup, map windows, shared UI | designer | T-0295 | `frontend/src/domains/{production,technology,offers,strategy,setup,map,objectives,thunders-edge,relics,victory,cards}/**`, `frontend/src/shared/ui/**` (styles + inline sizes only) | open |
+| T-0298 12 px floor: player board, main menu, chat, chronicle, search, tutorial | designer | T-0295, T-0292 | `frontend/src/domains/{player,chat,chronicle,clock,search,tabs,network,tutorial}/**`, `frontend/src/domains/library/ComponentsLibrary.module.css`, `frontend/src/pages/**` (styles + inline sizes only) | open |
+| T-0299 guard: test fails on UI text under 12 px | builder | T-0296, T-0297, T-0298 | `+frontend/src/styles/fontFloor.test.ts` | open |
+| T-0294 re-run the decision-window screenshot sweep on today's code + eye review of every sheet | orchestrator | T-0292, T-0299 committed; nothing else on the CPU | runs only; `+docs/audit/2026-12-09/WINDOWS_REVIEW.md` | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
 T-0288..T-0293 own disjoint files and may run in parallel, but not while T-0257 or T-0285 hold the CPU; T-0291
 touches `docs/PROGRESS.md`, so every other ticket's PROGRESS entry is written after T-0291 is committed.
+Font floor (user decision 2026-12-09, 12 px everywhere): T-0295 first; then T-0296, T-0297, T-0298 may run in
+parallel (disjoint folders), but their Playwright one-window checks share ports :8100/:5273 and
+`fuzz_reports/windows/shots/`, so only one check runs at a time. Then T-0299, then T-0294 (full re-shoot + eye
+review), then the window-fix tickets written from its report, and only then T-0257.
 
 # Night queue — PAX card batches (2026-12-05 → 06)
 

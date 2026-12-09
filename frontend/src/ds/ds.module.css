@@ -13,7 +13,7 @@
 :where(.textInherit) { font: inherit; font-size: inherit; line-height: inherit; }
 :where(.truncate) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :where(.title) { margin: 0; font-size: var(--ds-title-fz); font-family: var(--ds-font-display); font-weight: var(--weight-title, 600); line-height: 1.2; color: var(--ds-ink-hi); letter-spacing: 0.01em; text-wrap: balance; }
-:where(.code) { font-family: var(--ds-font-data); font-size: 0.85em; padding: 1px 5px; border-radius: var(--ds-radius-xs); background: var(--ds-socket); box-shadow: inset 0 0 0 1px var(--ds-h14); color: var(--ds-ink-hi); }
+:where(.code) { font-family: var(--ds-font-data); font-size: max(0.85em, var(--text-data, 12px)); padding: 1px 5px; border-radius: var(--ds-radius-xs); background: var(--ds-socket); box-shadow: inset 0 0 0 1px var(--ds-h14); color: var(--ds-ink-hi); }
 :where(.codeBlock) { display: block; padding: var(--ds-space-xs); overflow-x: auto; white-space: pre; }
 :where(.anchor) { color: var(--ds-accent-ink); text-decoration: none; cursor: pointer; }
 :where(.anchor:hover) { text-decoration: underline; text-underline-offset: 2px; }
@@ -82,10 +82,10 @@
 /* Native buttons (buttonClass): a long label wraps, it is never cut. */
 :where(.buttonWrap) { height: auto; min-height: var(--ds-btn-h); padding-block: 5px; white-space: normal; text-align: center; }
 /* Segmented controls keep the field heights. */
-:where(.control_xs) { height: var(--ds-control-h-xs); font-size: 11px; padding-inline: 8px; }
+:where(.control_xs) { height: var(--ds-control-h-xs); font-size: var(--text-data, 12px); padding-inline: 7px; }
 :where(.control_sm) { height: var(--ds-control-h-sm); }
 :where(.control_md) { height: var(--ds-control-h); }
-:where(.control_lg) { height: 36px; font-size: 11px; padding-inline: 16px; }
+:where(.control_lg) { height: 36px; font-size: var(--text-data, 12px); padding-inline: 16px; }
 :where(.control_xl) { height: 42px; font-size: 12px; padding-inline: 20px; }
 
 /* Roles */
@@ -260,7 +260,7 @@
 :where(.switch_xs .switchThumb[data-checked]) { translate: 12px 0; }
 :where(.switchBody) { display: grid; gap: 2px; cursor: pointer; min-width: 0; }
 :where(.switchLabel) { font-size: var(--text-body, 13px); color: var(--ds-ink-hi); line-height: 1.4; }
-:where(.switchDescription) { font-size: var(--text-meta, 11px); color: var(--ds-ink-lo); line-height: 1.45; }
+:where(.switchDescription) { font-size: var(--text-meta, 12px); color: var(--ds-ink-lo); line-height: 1.45; }
 
 /* ── Segmented control ─────────────────────────────────────────────────── */
 /* Toggle chip: an on/off choice drawn as a large clickable chip (decision windows use chips, not switches). */
@@ -269,8 +269,8 @@
 :where(.toggleChip[aria-pressed="true"]) { color: var(--ds-ink-hi); background: var(--ds-ground); box-shadow: inset 0 0 0 2px var(--ds-accent); }
 :where(.toggleChip:disabled) { opacity: 0.45; cursor: not-allowed; }
 :where(.toggleChip:focus-visible) { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
-:where(.toggleChipMark) { flex: none; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px currentColor; display: inline-grid; place-items: center; font-size: 11px; line-height: 1; }
-:where(.toggleChipDesc) { display: block; font-size: 11px; color: var(--ds-ink-lo); font-weight: 400; }
+:where(.toggleChipMark) { flex: none; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px currentColor; display: inline-grid; place-items: center; font-size: var(--text-data, 12px); line-height: 1; }
+:where(.toggleChipDesc) { display: block; font-size: var(--text-meta, 12px); color: var(--ds-ink-lo); font-weight: 400; }
 :where(.segmented) { display: inline-flex; padding: 2px; gap: 2px; background: var(--ds-socket); border-radius: var(--ds-radius-md); box-shadow: inset 0 0 0 1px var(--ds-h14); height: auto !important; }
 :where(.segmentedFull) { display: flex; width: 100%; }
 :where(.segmentedFull > .segment) { flex: 1; }
@@ -279,15 +279,15 @@
 :where(.segment:hover:not(:disabled)) { color: var(--ds-ink-hi); }
 :where(.segment[data-active]) { color: var(--ds-ink-hi); background: var(--ds-ground); box-shadow: inset 0 0 0 1px var(--ds-h22), inset 0 1px 0 rgb(255 255 255 / 0.05); }
 :where(.segment:disabled) { opacity: 0.45; cursor: not-allowed; }
-:where(.control_xs .segment) { min-height: 20px; padding: 0 8px; font-size: 11px; }
+:where(.control_xs .segment) { min-height: 20px; padding: 0 7px; font-size: var(--text-data, 12px); }
 :where(.control_md .segment), :where(.control_lg .segment) { min-height: 28px; }
 
 /* ── Fields & inputs ───────────────────────────────────────────────────── */
 :where(.field) { display: grid; gap: 4px; min-width: 0; }
 :where(.fieldLabel) { font-size: var(--text-body, 13px); font-weight: 500; color: var(--ds-ink-hi); }
 :where(.fieldRequired) { color: var(--ds-red-5); }
-:where(.fieldDescription) { font-size: var(--text-meta, 11px); color: var(--ds-ink-lo); line-height: 1.45; }
-:where(.fieldError) { font-size: var(--text-meta, 11px); color: var(--ds-red-4); }
+:where(.fieldDescription) { font-size: var(--text-meta, 12px); color: var(--ds-ink-lo); line-height: 1.45; }
+:where(.fieldError) { font-size: var(--text-meta, 12px); color: var(--ds-red-4); }
 :where(.inputWrap) { position: relative; display: flex; align-items: center; }
 :where(.input) {
   width: 100%;
@@ -352,7 +352,7 @@
 :where(.navLinkSection) { display: inline-flex; flex: none; color: var(--ds-ink-lo); }
 :where(.navLinkBody) { display: grid; gap: 1px; min-width: 0; flex: 1; }
 :where(.navLinkLabel) { font-size: var(--text-body, 13px); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:where(.navLinkDescription) { font-size: var(--text-meta, 11px); color: var(--ds-ink-lo); }
+:where(.navLinkDescription) { font-size: var(--text-meta, 12px); color: var(--ds-ink-lo); }
 
 /* ── App shell ─────────────────────────────────────────────────────────── */
 :where(.shell) { min-height: 100dvh; }

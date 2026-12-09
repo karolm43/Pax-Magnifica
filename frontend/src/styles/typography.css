@@ -14,10 +14,12 @@
  * quantity looked different in three places. Geist Sans had also leaked onto the
  * landing page as a fourth voice.
  *
- * Sizes are rem so they honour the reader's browser setting. The dense 9-12px band
- * is deliberate for a data surface, but every step in it is a NAMED ROLE — six
- * near-identical sizes chosen ad hoc is what makes hierarchy muddy, not the sizes
- * themselves.
+ * Sizes are rem so they honour the reader's browser setting. 12px (0.75rem) is the
+ * floor for every piece of UI text (user decision 2026-12-09, T-0295): the old
+ * 9-11px band is gone. The small roles keep their names but share the floor size;
+ * hierarchy among them comes from weight, tracking, case and colour, not size.
+ * Exempt: text drawn in the zoomable map world, pages/Dev* pages, text baked into
+ * an image; a kept literal carries a font-floor-exempt comment.
  */
 
 :root {
@@ -27,12 +29,12 @@
   --font-data: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* ---- Size roles (rem; 16px base) ------------------------------------ */
-  /* In-map annotations and unit counts, bounded by the tile they sit on */
-  --text-micro: 0.5625rem; /* 9  */
-  /* Field labels, rail names, badge text — always uppercase + tracked */
-  --text-label: 0.625rem; /*  10 */
-  /* Secondary metadata: timestamps, ratios, captions */
-  --text-meta: 0.6875rem; /* 11 */
+  /* Unit counts and tight badges — at the floor; set apart by bold numerals */
+  --text-micro: 0.75rem; /* 12 (floor) */
+  /* Field labels, rail names, badge text — at the floor; always uppercase + tracked */
+  --text-label: 0.75rem; /* 12 (floor) */
+  /* Secondary metadata: timestamps, ratios, captions — at the floor; low-ink colour */
+  --text-meta: 0.75rem; /*  12 (floor) */
   /* Every comparable numeral */
   --text-data: 0.75rem; /*    12 */
   /* Prose: card text, objective and law descriptions, tooltips */
