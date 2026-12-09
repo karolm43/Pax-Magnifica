@@ -6,12 +6,19 @@ Celowo ODIZOLOWANY od gry użytkownika (``python -m src.api``):
   ``saves/`` z partiami użytkownika nie jest czytany ani zapisywany,
 - każdy start = pusty stan, więc testy są powtarzalne.
 
+``--seed-saves DIR`` (T-0256): kopiuje zapisane partie wymienione w indeksach snapshotów pod ``DIR``
+(``*/index.json``) do tymczasowego katalogu zapisów, żeby sweep decyzyjnych okien mógł wczytać każdy
+snapshot przez ``POST /saves/load``. Tymczasowy katalog jest usuwany po zakończeniu, gdy seeding był
+włączony (inaczej każdy przebieg zostawiałby setki megabajtów w ``%TEMP%``).
+
 Uruchamiany automatycznie przez ``frontend/playwright.config.ts`` (``webServer``).
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -24,15 +31,95 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.api.app import create_app  # noqa: E402
 
 
+def indexed_saves(source: Path) -> set[str] | None:
+    """The save files the snapshot indexes under ``source`` name, or ``None`` when there are none.
+
+    Only these are seeded: ``POST /saves/load`` ends by listing the whole saves directory
+    (``get_saves`` reads every ``.db`` to describe it), and a fuzz folder still holds thousands of
+    unindexed files during a re-run — copying them would make every load ~10 s slower.
+    """
+    indexes = sorted(source.glob("*/index.json"))
+    if not indexes:
+        return None
+    names: set[str] = set()
+    for index in indexes:
+        try:
+            document = json.loads(index.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for entry in (document.get("keys") or {}).values():
+            for name in entry.get("files") or ():
+                names.add(str(name))
+            for variant in entry.get("variants") or ():
+                name = variant.get("file")
+                if name:
+                    names.add(str(name))
+    return names
+
+
+def seed_saves(source: Path, target: Path) -> tuple[int, int]:
+    """Copy the snapshot files under ``source`` into ``target`` (flat, names as recorded).
+
+    Returns ``(copied, skipped)``. A file already present with the same bytes is counted as
+    skipped; the same name with different bytes is a duplicate snapshot and raises ``ValueError``
+    (two indexed saves would overwrite each other in the flat saves directory).
+    """
+    if not source.is_dir():
+        raise ValueError(f"--seed-saves: not a directory: {source}")
+    wanted = indexed_saves(source)
+    copied = 0
+    skipped = 0
+    for path in sorted(source.glob("**/*.db")):
+        if wanted is not None and path.name not in wanted:
+            continue
+        destination = target / path.name
+        if destination.exists():
+            if destination.stat().st_size != path.stat().st_size or (
+                destination.read_bytes() != path.read_bytes()
+            ):
+                raise ValueError(
+                    f"--seed-saves: two different snapshots share the name {path.name!r}"
+                )
+            skipped += 1
+            continue
+        shutil.copy2(path, destination)
+        copied += 1
+    return copied, skipped
+
+
 def main() -> None:
     """Startuje świeży backend (pusty stan, zapis w pamięci) na wskazanym porcie."""
     parser = argparse.ArgumentParser(prog="scripts/e2e_server.py")
     parser.add_argument("--port", type=int, default=8100)
+    parser.add_argument(
+        "--seed-saves",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help=(
+            "copy the saved games the snapshot indexes (*/index.json) under DIR name into the "
+            "temporary saves directory"
+        ),
+    )
     args = parser.parse_args()
     saves_dir = Path(tempfile.mkdtemp(prefix="custodian-e2e-"))
-    app = create_app(saves_dir=saves_dir, bug_reports_dir=saves_dir / "bug_reports")
-    print(f"[e2e] Fresh backend on 127.0.0.1:{args.port} (saves: {saves_dir})")
-    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+    seeded = args.seed_saves is not None
+    try:
+        if args.seed_saves is not None:
+            try:
+                copied, skipped = seed_saves(args.seed_saves, saves_dir)
+            except ValueError as exc:
+                raise SystemExit(str(exc)) from exc
+            print(
+                f"[e2e] Seeded {copied} saved games from {args.seed_saves}"
+                + (f" ({skipped} already present)" if skipped else "")
+            )
+        app = create_app(saves_dir=saves_dir, bug_reports_dir=saves_dir / "bug_reports")
+        print(f"[e2e] Fresh backend on 127.0.0.1:{args.port} (saves: {saves_dir})")
+        uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+    finally:
+        if seeded:
+            shutil.rmtree(saves_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":
