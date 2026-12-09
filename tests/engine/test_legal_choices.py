@@ -1365,9 +1365,8 @@ def test_strategy_phase_offers_every_recipient(
     assert len(recipients) >= 2
     monkeypatch.setattr(strategy_phase, "next_strategy_picker", lambda _s: pid)
     monkeypatch.setattr(strategy_phase, "gives_chosen_cards", lambda _s: True)
-    monkeypatch.setattr(strategy_phase, "available_initiatives", lambda _r: [1, 2, 3])
-    monkeypatch.setattr(strategy_phase, "picked_initiatives", lambda _s: set())
-    monkeypatch.setattr(strategy_phase, "forbidden_picks", lambda _s, _p: set())
+    # The offered cards are exactly the core predicate's - the bot has no pick rule of its own.
+    monkeypatch.setattr(strategy_phase, "legal_picks", lambda _s, _r, _p: [1, 2, 3])
     monkeypatch.setattr(
         strategy_phase, "card_recipients", lambda _s, _pid: list(recipients)
     )
@@ -1379,6 +1378,44 @@ def test_strategy_phase_offers_every_recipient(
     assert offered
     assert {a.recipient for a in offered} == set(recipients)
     assert [a.recipient for a in offered][: len(recipients)] == recipients
+
+
+def test_strategy_phase_offers_the_only_unchosen_card_of_a_barred_player(
+    table: BotTable, base: GameState, pid: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PAX seed 4 (FUZZ_PAX finding 3): every card but Politics is taken and the law bars it for
+    ``pid`` - the bot must still offer that one card (core ``legal_picks`` lifts the ban when it
+    is the only unchosen card), otherwise the strategy phase stalls with no candidate at all.
+    """
+    from src.core import active_effects
+    from src.core.game_events import Duration
+
+    state = base.clone()
+    state.phase = Phase.STRATEGY
+    state.pending_window = None
+    state.pending_strategy = None
+    state.pending_offers = []
+    state.active_player_id = pid
+    state.strategy_choices = {}
+    state.strategy_kept = []
+    monkeypatch.setattr(strategy_phase, "next_strategy_picker", lambda _s: pid)
+    others = [p for p in sorted(state.players) if p != pid]
+    assert len(others) == 3
+    # Four players pick 2 cards each: pid has one, everyone else two - initiative 3 is left.
+    state.players[pid].strategy_cards = [5]
+    state.players[others[0]].strategy_cards = [1, 2]
+    state.players[others[1]].strategy_cards = [4, 6]
+    state.players[others[2]].strategy_cards = [7, 8]
+    active_effects.add_effect(
+        state, strategy_phase.REP_GOVT_BLOCK_KEY, Duration.GAME, owner=pid,
+        data={"forbidden": [3]},
+    )
+
+    candidates = _candidates(table, state, pid)
+
+    offered = [a for a in candidates if isinstance(a, act.StrategyPick)]
+    assert [(a.initiative, a.recipient) for a in offered] == [(3, None)]
+    _assert_accepted(table, state.clone(), candidates)
 
 
 # ------------------------------------------------------------------ Bounded random games

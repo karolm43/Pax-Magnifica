@@ -10,7 +10,7 @@ secondary, pas / koniec tury, okna czasowe, oferty, pokrycie trafień, faza stat
 ogłoszenia mówcy, limit ręki, okno hold-play. B5 (``legal_tactical``): aktywacja, ruch,
 produkcja, walka, Space Cannon, odwrót, pojemność, inwazja, eksploracja, karty akcji.
 
-Generator nie zna reguł: korzysta z enumeratorów ``core/`` (``available_initiatives``,
+Generator nie zna reguł: korzysta z enumeratorów ``core/`` (``legal_picks``,
 ``next_strategy_picker``, ``side_units``, ``current_voter``…) i z monitów obserwacji. Ostateczną
 legalność i tak sprawdza ``apply_action`` (Sędzia).
 """
@@ -488,8 +488,10 @@ def _primary_step(obs: Observation, ctx: EngineContext, pid: str) -> list[Action
 
 def _strategy_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     if strategy_phase.next_strategy_picker(s) == pid:
-        taken = strategy_phase.picked_initiatives(s) | strategy_phase.forbidden_picks(s, pid)
-        free = [i for i in strategy_phase.available_initiatives(ctx.registry) if i not in taken]
+        # The cards this player may choose now come from ONE core predicate (``legal_picks``:
+        # the PAX "only unchosen" exception and Public Disgrace "if able"); no rule is copied
+        # here (R65.4 - fuzz PAX seed 4 stalled on a pick this branch never offered).
+        free = strategy_phase.legal_picks(s, ctx.registry, pid)
         recipients: list[str | None] = [None]
         if strategy_phase.gives_chosen_cards(s):
             # Checks and Balances: the chosen card goes to another player - EVERY legal

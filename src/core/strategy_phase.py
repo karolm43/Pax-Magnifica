@@ -35,14 +35,87 @@ def retains_strategy_cards(state: GameState, player_id: str) -> bool:
     return active_effects.has_effect(state, player_id, STABILITY_KEY)
 
 
+def _barred_initiatives(state: GameState, player_id: str, key: str) -> set[int]:
+    """Initiatives barred by ONE source (``data["forbidden"]`` of the effect with that key)."""
+    barred: set[int] = set()
+    for effect in active_effects.effects_for(state, player_id, key):
+        barred.update(int(i) for i in effect.data.get("forbidden", []))
+    return barred
+
+
 def forbidden_picks(state: GameState, player_id: str) -> set[int]:
-    """Inicjatywy, których gracz nie może teraz wybrać (Public Disgrace / PAX Rep. Government)."""
-    forbidden: set[int] = set()
-    for effect in active_effects.effects_for(state, player_id, DISGRACE_KEY):
-        forbidden.update(int(i) for i in effect.data.get("forbidden", []))
-    for effect in active_effects.effects_for(state, player_id, REP_GOVT_BLOCK_KEY):
-        forbidden.update(int(i) for i in effect.data.get("forbidden", []))
-    return forbidden
+    """Barred initiatives, both sources merged (Public Disgrace + PAX Representative Government).
+
+    These are the RAW bans without the exceptions their card texts grant - for reading (UI,
+    tests, descriptions). What a player may really choose is ``legal_picks`` (the one rule).
+    """
+    return (
+        _barred_initiatives(state, player_id, DISGRACE_KEY)
+        | _barred_initiatives(state, player_id, REP_GOVT_BLOCK_KEY)
+    )
+
+
+def unchosen_initiatives(
+    state: GameState, registry: StaticDataRegistry, set_alias: str | None = None
+) -> list[int]:
+    """Strategy cards of the set that nobody has chosen yet (ascending)."""
+    taken = picked_initiatives(state)
+    return [i for i in available_initiatives(registry, set_alias) if i not in taken]
+
+
+def legal_picks(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    *,
+    set_alias: str | None = None,
+) -> list[int]:
+    """The cards this player MAY choose now - the one pick rule for ``core/`` and the bot (R65.4).
+
+    A ban coming from an effect is never unconditional: each card text says when the card may
+    still be taken.
+
+    - Representative Government "Against" (Absol; ``assets/data/agendas/absol.json:461``:
+      "cannot choose the Politics strategy card unless it is the only unchosen strategy card";
+      R51 51.10; R_strategy_phase/rules-reference/1-1.2): the barred card is legal ONLY while it
+      is the only unchosen card. With two free cards the ban holds - unlike the earlier rule
+      "as long as some other non-barred card is free".
+    - Public Disgrace (``assets/data/action_cards/action_cards.json:703``: "That player must
+      choose a different strategy card instead, if able"; C_action_cards 397; R53 53.7;
+      R_strategy_phase/rules-reference/1): the ban holds while ANOTHER free card the player may
+      choose exists. When there is none ("if able" fails - e.g. the other free card is barred by
+      the law), the ban lapses, so the phase never loses its last pick.
+
+    With the shipped cards at least one pick always remains: the law bars Politics and exempts it
+    when it is the only unchosen card. If every free card were barred (a law barring several
+    cards), the list would be empty - a state with no rule, flagged in ticket T-0272.
+    """
+    free = unchosen_initiatives(state, registry, set_alias)
+    barred_by_law = (
+        _barred_initiatives(state, player_id, REP_GOVT_BLOCK_KEY) if len(free) > 1 else set()
+    )
+    barred_by_disgrace = {
+        initiative
+        for initiative in _barred_initiatives(state, player_id, DISGRACE_KEY)
+        if any(other != initiative and other not in barred_by_law for other in free)
+    }
+    return [
+        initiative
+        for initiative in free
+        if initiative not in barred_by_law and initiative not in barred_by_disgrace
+    ]
+
+
+def can_pick(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    initiative: int,
+    *,
+    set_alias: str | None = None,
+) -> bool:
+    """Whether this player may choose that card now (a shadow of ``legal_picks``)."""
+    return initiative in legal_picks(state, registry, player_id, set_alias=set_alias)
 
 
 def available_initiatives(
@@ -249,8 +322,10 @@ def pick_strategy_card(
 
     Raises:
         ValueError: Gdy gracz nie istnieje (R5.6), karta spoza zestawu (R5.4),
-            karta już wybrana (R5.5), wybór poza kolejnością (R4.5) lub osiągnięto
-            limit ``Pick_Count`` (R3.5).
+            karta już wybrana (R5.5), wybór poza kolejnością (R4.5), osiągnięto
+            limit ``Pick_Count`` (R3.5) lub kartę zakazuje Public Disgrace / PAX
+            Representative Government, a inny legalny wybór istnieje (``legal_picks``;
+            R53 53.7, R51 51.10).
     """
     if player_id not in state.players:
         raise ValueError(f"Unknown player: {player_id}")
@@ -287,17 +362,18 @@ def pick_strategy_card(
     elif recipient not in (None, player_id):
         raise ValueError("Strategy cards cannot be given to another player now.")
 
-    # Public Disgrace (RULES.md 53.7): gracz musi wybrać INNĄ kartę, o ile jest dostępna.
-    forbidden = forbidden_picks(state, player_id)
-    if initiative in forbidden:
-        taken = picked_initiatives(state)
-        if any(
-            i not in taken and i not in forbidden
-            for i in available_initiatives(registry, set_alias)
-        ):
+    # Public Disgrace (RULES.md 53.7) / PAX Representative Government (R51 51.10): the ONE rule
+    # lives in ``legal_picks`` - card-text exceptions "only unchosen" and "if able" included. The
+    # bot builds its candidates from the same predicate (R65.4 - fuzz PAX seed 4 stalled there).
+    if not can_pick(state, registry, player_id, initiative, set_alias=set_alias):
+        if initiative in _barred_initiatives(state, player_id, DISGRACE_KEY):
             raise ValueError(
                 f"Public Disgrace: you must choose a different strategy card than {initiative}."
             )
+        raise ValueError(
+            f"Representative Government: you cannot choose strategy card {initiative} "
+            "unless it is the only unchosen strategy card."
+        )
 
     new_state = state.clone()
     fired = triggers.fire(

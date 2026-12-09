@@ -479,3 +479,112 @@ def test_pax_undone_pick_returns_the_exhausted_card_to_the_pool(
     assert picked.players["p1"].strategy_cards == []
     assert picked.exhausted_pool_strategy_cards == [3]
     assert 3 not in picked.players["p1"].exhausted_strategy_cards
+
+
+# =========================================================================================
+# The one pick predicate: forbidden cards and their card-text exceptions (T-0272)
+# =========================================================================================
+
+
+def _four_player_strategy_state() -> GameState:
+    """Four players: ``Pick_Count`` 2 and 8 cards, so the last pick has one unchosen card left."""
+    return GameState(
+        seating_order=["p1", "p2", "p3", "p4"],
+        speaker_id="p1",
+        active_player_id="p1",
+        players={pid: PlayerState(player_id=pid) for pid in ("p1", "p2", "p3", "p4")},
+    )
+
+
+def _bar_politics(state: GameState, player_id: str) -> GameState:
+    """PAX Representative Government „Against" bars initiative 3 for ``player_id``."""
+    from src.core import active_effects
+    from src.core.game_events import Duration
+
+    active_effects.add_effect(
+        state, strategy_phase.REP_GOVT_BLOCK_KEY, Duration.GAME, owner=player_id,
+        data={"forbidden": [3]},
+    )
+    return state
+
+
+def _bar_last_pick_by_disgrace(state: GameState, player_id: str, initiative: int) -> GameState:
+    """Public Disgrace bars the pick it just undid (R53 53.7) for ``player_id``."""
+    from src.core import active_effects
+    from src.core.game_events import Duration
+
+    active_effects.add_effect(
+        state, strategy_phase.DISGRACE_KEY, Duration.PHASE, owner=player_id,
+        data={"forbidden": [initiative]},
+    )
+    return state
+
+
+def test_forbidden_card_is_pickable_when_it_is_the_only_unchosen(
+    registry: StaticDataRegistry,
+) -> None:
+    """Representative Government (Absol; ``assets/data/agendas/absol.json:461``): "cannot choose
+    the Politics strategy card unless it is the only unchosen strategy card" (R51 51.10,
+    R_strategy_phase/rules-reference/1-1.2). The last card goes to the player it bars, so the
+    strategy phase never loses its final pick (fuzz PAX seed 4, finding 3).
+    """
+    state = _four_player_strategy_state()
+    state.players["p1"].strategy_cards = [5]
+    state.players["p2"].strategy_cards = [1, 2]
+    state.players["p3"].strategy_cards = [4, 6]
+    state.players["p4"].strategy_cards = [7, 8]
+    _bar_politics(state, "p1")
+
+    assert strategy_phase.forbidden_picks(state, "p1") == {3}
+    assert strategy_phase.legal_picks(state, registry, "p1") == [3]  # the only unchosen card
+    assert strategy_phase.can_pick(state, registry, "p1", 3)
+
+    picked = strategy_phase.pick_strategy_card(state, registry, "p1", 3)
+    assert picked.players["p1"].strategy_cards == [3, 5]
+
+
+def test_forbidden_card_is_refused_while_another_unchosen_card_is_free(
+    registry: StaticDataRegistry,
+) -> None:
+    """The "only unchosen" exception is exactly that: with initiative 8 still free next to the
+    barred Politics, card 3 stays refused and 8 is the legal pick."""
+    state = _four_player_strategy_state()
+    state.players["p1"].strategy_cards = [5]
+    state.players["p2"].strategy_cards = [1, 2]
+    state.players["p3"].strategy_cards = [4, 6]
+    state.players["p4"].strategy_cards = [7]
+    _bar_politics(state, "p1")
+
+    assert strategy_phase.legal_picks(state, registry, "p1") == [8]
+    assert not strategy_phase.can_pick(state, registry, "p1", 3)
+    with pytest.raises(ValueError, match="only unchosen strategy card"):
+        strategy_phase.pick_strategy_card(state, registry, "p1", 3)
+
+    picked = strategy_phase.pick_strategy_card(state, registry, "p1", 8)
+    assert picked.players["p1"].strategy_cards == [5, 8]
+
+
+def test_disgraced_card_stays_pickable_when_the_other_unchosen_card_is_barred(
+    registry: StaticDataRegistry,
+) -> None:
+    """Public Disgrace ("That player must choose a different strategy card instead, if able",
+    C_action_cards 397, R53 53.7) together with the law: with two unchosen cards the player is
+    NOT able to choose a different one (the other is Politics, barred), so the ban lifts and the
+    last pick exists - the phase cannot dead-end on two barred cards (T-0272).
+    """
+    state = _four_player_strategy_state()
+    state.players["p1"].strategy_cards = [5]
+    state.players["p2"].strategy_cards = [1, 2]
+    state.players["p3"].strategy_cards = [4, 6]
+    state.players["p4"].strategy_cards = [7]
+    _bar_politics(state, "p1")
+    _bar_last_pick_by_disgrace(state, "p1", 8)
+
+    # Politics is barred (it is not the only unchosen card); the disgraced card is all that is left.
+    assert strategy_phase.legal_picks(state, registry, "p1") == [8]
+    with pytest.raises(ValueError, match="only unchosen strategy card"):
+        strategy_phase.pick_strategy_card(state, registry, "p1", 3)
+
+    picked = strategy_phase.pick_strategy_card(state, registry, "p1", 8)
+    assert picked.players["p1"].strategy_cards == [5, 8]
+    assert strategy_phase.forbidden_picks(picked, "p1") == {3}  # the disgrace ban was used up
