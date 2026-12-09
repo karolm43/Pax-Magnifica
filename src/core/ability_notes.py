@@ -39,6 +39,10 @@ value (``SLEEPER_TAKEN``, mirrored by a guard test) as "this note replays only t
 the hero whose card is already purged" - no portrait scene and no ``diceGate``. An absent field (an
 old save or any ordinary note) means the ordinary route; a note never opens a hero scene by its
 component id alone.
+
+``lapsed`` (T-0268): the note is not an ability use but the DROP of a mandatory offer that can no
+longer resolve - the feed reads it as the ``offer_lapsed`` fact with the short reason in
+``detail``.
 """
 
 from __future__ import annotations
@@ -88,6 +92,23 @@ def note(
         entry["lost"] = dict(lost)
     if marker:  # routing tag: the note continues its component's own scene (T-0172)
         entry["marker"] = marker
+    state.ability_notes = [*state.ability_notes[-(_KEEP - 1):], entry]
+
+
+def lapsed(state: GameState, player_id: str, component: str, reason: str) -> None:
+    """Records that a MANDATORY offer of ``component`` was dropped unresolved (T-0268).
+
+    The engine-wide policy (user decision 2026-12-09): a mandatory offer whose condition no longer
+    holds, or whose effect a "cannot" forbids, is dropped instead of stalling the game - and the
+    player has to SEE why. The entry rides the same list and ``seq`` as an ability note, but it
+    carries ``lapsed=True`` and is read in the feed as the ``offer_lapsed`` fact, never as
+    ``ability_used`` (nothing was used).
+    """
+    state.ability_note_seq += 1
+    entry: dict[str, Any] = {
+        "seq": str(state.ability_note_seq), "player": player_id,
+        "component": component, "detail": reason, "lapsed": True,
+    }
     state.ability_notes = [*state.ability_notes[-(_KEEP - 1):], entry]
 
 

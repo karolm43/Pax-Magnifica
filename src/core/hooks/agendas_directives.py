@@ -960,8 +960,26 @@ def _rearm_inputs(
     return [planet]
 
 
+def _rearm_can_place(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    """The "For" outcome only asks a player who can actually put a mech down (T-0268).
+
+    No controlled planet in the home system: no mech, and the outcome still resolves
+    (C_agendas rearmament 1). A ban on game effects placing that player's mechs - Eidolon Maximum,
+    any other "cannot" - makes every answer impossible, and "cannot" is absolute (R_abilities
+    rules-reference/6; a persistent ability beats a one-time one, 6.1). The supply is the other
+    half: ``board_reinforcements.can_place`` also allows a mech taken off the board when the
+    reinforcements are empty (R_component_limitations), so only a truly impossible placement
+    drops the offer. Re-read when the offer would resolve, so a later effect can still take it
+    away (``triggers._mandatory_lapse_reason``).
+    """
+    registry = _registry()
+    return bool(_home_planets(state, registry, player_id)) and board_reinforcements.can_place(
+        state, player_id, "mech"
+    )
+
+
 @on_outcome("rearmament", outcome="for", decide=True, inputs=_rearm_inputs,
-            label="Rearmament Agreement")
+            condition=_rearm_can_place, label="Rearmament Agreement")
 def _rearm_for(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     params = _params(ctx)
     homes = _home_planets(state, _registry(), pid)

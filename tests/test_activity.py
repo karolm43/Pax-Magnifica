@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import battle, promissory_play, triggers, variants
+from src.core import ability_notes, battle, promissory_play, triggers, variants
 from src.core.activity import derive_activity, public_card_facts
 from src.core.event_store import EventStore
 from src.core.game_events import Duration
@@ -77,6 +77,18 @@ def test_skip_player_shows_turn_handover() -> None:
 
 def test_internal_step_without_effect_is_hidden() -> None:
     assert derive_activity("tactical:step", _state(), _state()) is None
+
+
+def test_a_lapsed_mandatory_offer_is_one_line() -> None:
+    """T-0268: a dropped mandatory offer reaches the feed as `offer_lapsed`, never as a use."""
+    before = _state()
+    after = _state()
+    ability_notes.lapsed(after, "p2", "agendas:rearmament", "its condition no longer holds")
+    entry = derive_activity("offer:accept:of7", before, after)
+    assert entry is not None
+    assert [(f.type, f.player_id, f.value, f.detail) for f in entry.facts] == [
+        ("offer_lapsed", "p2", "agendas:rearmament", "its condition no longer holds")
+    ]
 
 
 def test_internal_step_with_effect_surfaces_facts() -> None:

@@ -285,6 +285,7 @@ def _run_visible(state: GameState, pid: str, hook: Hook, context: dict[str, Any]
             int(entry.get("seq") or 0) > noted
             and entry.get("player") == pid
             and entry.get("component") == hook.covers
+            and not entry.get("lapsed")  # a dropped mandatory offer is not this ability's note
             for entry in state.ability_notes
         )
         if not own:
@@ -557,17 +558,71 @@ def _offer_has_answer(
     return offer_inputs.has_legal_answer(inputs)
 
 
+# Why a mandatory offer can no longer resolve (T-0268): the short reason the Activity feed shows.
+LAPSE_CONDITION = "its condition no longer holds"
+LAPSE_NO_ANSWER = "no legal answer is left"
+LAPSE_NO_SOURCE = "its source has left play"
+
+
+def _mandatory_lapse_reason(
+    state: GameState, registry: Any, offer: PendingOffer
+) -> str | None:
+    """Why this mandatory offer can no longer resolve, or ``None`` when it still can (T-0268).
+
+    The ONE re-check of the engine-wide policy (user decision 2026-12-09): before a mandatory
+    offer is presented or answered, its source, its hook's ``condition`` (a "cannot", an empty
+    supply, a planet list) and its form are evaluated again. ``fire`` already skips a hook whose
+    condition is false when it TRIGGERS; this is the same predicate read when it would RESOLVE
+    (R_abilities notes/1.1.2: Assault Cannon checks its condition when it would resolve), so an
+    effect resolved earlier in the window can take the offer away (Rearmament Agreement vs
+    Eidolon Maximum; two Iconoclast offers with one mech left). A source that left play is the
+    same kind of impossibility: nothing of it can resolve any more.
+
+    Ownership is asked only when a registry is bound - ``owned_sources`` documents that leaders
+    and breakthroughs need it, so without one the check would wrongly call them gone.
+    """
+    deal = offer.hook_seq == cooperative.COMPONENT_HOOK
+    hook = None if deal else rules_hooks.hook_by_seq(offer.hook_seq)
+    if hook is None and not deal:
+        return LAPSE_NO_ANSWER  # the component left play: nothing can resolve
+    owner = offer.owner_id or offer.player_id
+    if hook is not None:
+        if registry is not None and hook.source not in rules_hooks.owned_sources(state, owner):
+            return LAPSE_NO_SOURCE  # the card/relic/law left the play area
+        if hook.condition is not None and not hook.condition(state, owner, offer.ctx):
+            return LAPSE_CONDITION
+    if registry is None:
+        return None
+    return None if _offer_has_answer(state, registry, offer) else LAPSE_NO_ANSWER
+
+
+def _lapsed_component(offer: PendingOffer) -> str:
+    """Component key of a dropped offer - the Activity fact's ``value``."""
+    terms = offer.ctx.get(cooperative.DEAL)
+    if isinstance(terms, dict) and terms.get("source"):
+        return str(terms["source"])
+    hook = (
+        None if offer.hook_seq == cooperative.COMPONENT_HOOK
+        else rules_hooks.hook_by_seq(offer.hook_seq)
+    )
+    return (rules_hooks.hook_component_key(hook) if hook is not None else None) or offer.label
+
+
 def drop_unanswerable_offers(state: GameState) -> None:
-    """Mandatory offers that can no longer be answered lapse (MUTATES).
+    """Mandatory offers that can no longer be resolved lapse (MUTATES).
 
     A required choice belongs to the moment it fired, but a later effect can take away every
     option it could choose: Kan Kip Rel draws 2 action cards and must give 1 away, and discarding
     them to the hand limit left a mandatory offer with an empty card choice that nobody could
-    answer (fuzz siege seed 427). An optional offer keeps its decline, so only mandatory offers
-    are dropped; an offer without a form (a cooperative deal) has its own decline path. A TOLL
-    (``ctx[TOLL]``: Artemiris, Omniopiares) is NEVER dropped - waiving it would make the move
-    free; it must stay and be paid.
+    answer (fuzz siege seed 427). A later offer's effect can also make the effect itself
+    impossible - Rearmament Agreement's mech under Eidolon Maximum, the second Iconoclast with no
+    mech left in the reinforcements (T-0268) - and a source that left the play area can no longer
+    resolve at all; the ONE re-check lives in ``_mandatory_lapse_reason``. An optional offer keeps
+    its decline, so only mandatory offers are dropped; an offer without a form (a cooperative
+    deal) has its own decline path. A TOLL (``ctx[TOLL]``: Artemiris, Omniopiares) is NEVER
+    dropped - waiving it would make the move free; it must stay and be paid.
 
+    A dropped offer leaves one ``offer_lapsed`` note for the feed (component + player + reason).
     When nothing is dropped the state is left exactly as it was. A dropped offer moves the
     REACTION window through the answer path (``_advance_window``): a responder with no offers
     left is skipped (also several in a row), and the window closes when it is complete - never a
@@ -579,14 +634,16 @@ def drop_unanswerable_offers(state: GameState) -> None:
     kept: list[PendingOffer] = []
     dropped: list[str] = []
     for offer in state.pending_offers:
-        if (
-            not offer.mandatory
-            or offer.ctx.get(TOLL)
-            or _offer_has_answer(state, registry, offer)
-        ):
+        reason = (
+            _mandatory_lapse_reason(state, registry, offer)
+            if offer.mandatory and not offer.ctx.get(TOLL)
+            else None
+        )
+        if reason is None:
             kept.append(offer)
         else:
             dropped.append(offer.player_id)
+            ability_notes.lapsed(state, offer.player_id, _lapsed_component(offer), reason)
     if not dropped:
         return
     state.pending_offers = kept
@@ -777,18 +834,37 @@ def _drop_stale_offers(state: GameState, resolved: PendingOffer) -> None:
     """Po rozstrzygnięciu zdolności gasi oferty TEGO SAMEGO okna (zdarzenie + moment), których
     warunek już nie zachodzi (MUTUJE). Zdolności o tym samym czasie rozstrzygają się kolejno
     (R_abilities), więc wcześniejsza może unieważnić późniejszą - Nova Seed niszczy statki,
-    którymi Naalu użyłby Foresight (F_muaat nova-seed 10)."""
+    którymi Naalu użyłby Foresight (F_muaat nova-seed 10).
+
+    Mandatory offers go through the same re-check as ``drop_unanswerable_offers`` (T-0268): an
+    earlier mandatory effect can exhaust its own supply or unlock a "cannot" (two Iconoclast
+    offers, one mech left). A TOLL is never dropped on this path either - waiving a cost would
+    make the move free. The window itself is advanced by the caller's answer path
+    (``accept_offer``), never here.
+    """
+    registry = rules_hooks.bound_registry()
     kept: list[PendingOffer] = []
     for other in state.pending_offers:
-        hook = rules_hooks.hook_by_seq(other.hook_seq)
-        if (
-            (other.event, other.moment) == (resolved.event, resolved.moment)
-            and hook is not None and hook.condition is not None
-            and not other.mandatory
-            and not hook.condition(state, other.owner_id or other.player_id, other.ctx)
-        ):
-            continue
-        kept.append(other)
+        if (other.event, other.moment) != (resolved.event, resolved.moment):
+            kept.append(other)
+        elif other.ctx.get(TOLL):
+            # A cost decision is NEVER dropped, whatever its condition says: waiving it would
+            # make the move free (same invariant as ``drop_unanswerable_offers``).
+            kept.append(other)
+        elif other.mandatory:
+            reason = _mandatory_lapse_reason(state, registry, other)
+            if reason is None:
+                kept.append(other)
+            else:
+                ability_notes.lapsed(state, other.player_id, _lapsed_component(other), reason)
+        else:
+            hook = rules_hooks.hook_by_seq(other.hook_seq)
+            if (
+                hook is not None and hook.condition is not None
+                and not hook.condition(state, other.owner_id or other.player_id, other.ctx)
+            ):
+                continue
+            kept.append(other)
     state.pending_offers = kept
 
 
@@ -813,6 +889,16 @@ def accept_offer(
     _require_explored_before_control_abilities(work, offer_id)
     offer = _take_offer(work, player_id, offer_id)
     owner = offer.owner_id or offer.player_id
+    if offer.mandatory and not offer.ctx.get(TOLL):
+        # The re-check in front of the answer (T-0268): a mandatory offer whose condition no
+        # longer holds, or whose source left play, is dropped with one feed line instead of
+        # failing every answer and blocking the game. The settle of every step already drops it;
+        # this keeps the raw core call safe.
+        reason = _mandatory_lapse_reason(work, rules_hooks.bound_registry(), offer)
+        if reason is not None:
+            ability_notes.lapsed(work, offer.player_id, _lapsed_component(offer), reason)
+            _advance_window(work, player_id)
+            return work
     hook = rules_hooks.hook_by_seq(offer.hook_seq)
     if hook is None or hook.source not in rules_hooks.owned_sources(work, owner):
         raise ValueError("The source of this ability is no longer in play.")

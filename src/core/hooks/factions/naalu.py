@@ -43,6 +43,7 @@ from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, SystemState, WindowType
 from src.core.hex_grid import HexGrid
 from src.core.hooks import card_labels
+from src.core.hooks.card_helpers import place_from_reinforcements
 from src.core.production import reinforcements_left
 from src.core.reaction_cards import OpenWindow
 from src.core.registry import StaticDataRegistry
@@ -456,13 +457,22 @@ def iconoclast_inputs(
 )
 def iconoclast(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Iconoclast TE: DEPLOY: When another player gains a relic, place 1 mech on any planet you
-    control (obowiązkowo, gdy mech jest w rezerwie - F_naalu iconoclast ΩΩ 1)."""
+    control (obowiązkowo, gdy mech jest w rezerwie - F_naalu iconoclast ΩΩ 1).
+
+    The mech comes from the reinforcements ONLY: the placement goes through
+    ``card_helpers.place_from_reinforcements``, the one way cards place units, which enforces the
+    supply - and never takes a mech off the board (R_component_limitations lets only the PLAYER
+    choose that; DEPLOY has no such choice). ``_iconoclast_applies`` is re-read before the offer
+    resolves (``triggers._mandatory_lapse_reason``), so two offers with one mech left place one
+    and lapse the other instead of minting a fifth mech (T-0268).
+    """
     planet = str(ctx.get("params", {}).get("planet") or "")
     places = dict((p, pos) for pos, p in _mech_planets(state, player_id))
     if planet not in places:
         raise ValueError("Choose a planet you control.")
-    unit_ops.place_units(state, state.systems[places[planet]], planet, player_id, _MECH, 1,
-                         UnitCause.PLACED)
+    place_from_reinforcements(
+        state, state.systems[places[planet]], planet, player_id, _MECH, 1
+    )
 
 
 # -------------------------------------------------------------------------- Z'eu (agent)

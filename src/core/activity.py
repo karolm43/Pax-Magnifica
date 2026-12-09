@@ -157,6 +157,9 @@ class ActivityFact(BaseModel):
     # Destruction prevention (T-0226a): "destruction_prevented" (player_id = the owner of the
     # saved ground forces, value = planet id, position = system, delta = how many were kept,
     # units = their types when the owner picked them).
+    # T-0268: "offer_lapsed" (a MANDATORY offer whose condition no longer held, or whose effect a
+    # "cannot" forbade, was dropped instead of stalling the game: player_id = whose offer,
+    # value = the component key, detail = the short reason).
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -1589,6 +1592,16 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
             )
     for entry in after.ability_notes:  # zdolności zastosowane automatycznie (ability_notes)
         if int(entry.get("seq") or 0) > before.ability_note_seq:
+            if entry.get("lapsed"):
+                # T-0268: a mandatory offer that can no longer resolve was dropped. `value` =
+                # the component, `detail` = the short reason (never an ability use).
+                facts.append(
+                    ActivityFact(
+                        type="offer_lapsed", player_id=entry.get("player"),
+                        value=entry.get("component"), detail=entry.get("detail") or None,
+                    )
+                )
+                continue
             facts.append(
                 ActivityFact(
                     type="ability_used", player_id=entry.get("player"),

@@ -388,6 +388,111 @@ def test_settle_step_usuwa_nieodpowiadalna_decyzje_i_przesuwa_okno(
     assert settled.pending_window.current_responder == "p2"
 
 
+def _register_gated_hooks(open_: dict[str, bool]) -> int:
+    """A mandatory hook whose condition the test can flip while its offer waits (T-0268)."""
+    rules_hooks.on_event(
+        GameEvent.TURN, Moment.END, LAW, decide=True, label="Gated form",
+        condition=lambda _s, _p, _c: open_["yes"],
+        inputs=lambda _s, _r, _p, _c: _CHOICE,
+    )(lambda *_a: None)
+    return _hook_seq("Gated form")
+
+
+def test_warunek_obowiazkowej_oferty_czytany_przy_rozstrzygnieciu(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0268: an earlier effect can take a mandatory offer away (R_abilities notes/1.1.2)."""
+    state = _state()
+    open_ = {"yes": True}
+    with rules_hooks.temporary_hooks():
+        seq = _register_gated_hooks(open_)
+        state.pending_offers = [_mandatory_offer(seq, "p1"), _mandatory_offer(seq, "p2")]
+        _reaction_window(state, ["p1", "p2"])
+        open_["yes"] = False  # the supply ran out / a "cannot" now forbids the effect
+
+        triggers.drop_unanswerable_offers(state)
+
+    assert state.pending_offers == []
+    assert state.pending_window is None  # both responders lost their offer: window closed
+    lapsed = [entry for entry in state.ability_notes if entry.get("lapsed")]
+    assert [(e["player"], e["detail"]) for e in lapsed] == [
+        ("p1", triggers.LAPSE_CONDITION), ("p2", triggers.LAPSE_CONDITION)
+    ]
+    assert all(e["component"] == "agendas:spy_law" for e in lapsed)
+
+
+def test_oferta_obowiazkowa_nadal_nie_do_odrzucenia(registry: StaticDataRegistry) -> None:
+    """A resolvable mandatory offer keeps its rules: it still cannot be declined (T-0268)."""
+    state = _state()
+    with rules_hooks.temporary_hooks():
+        seq = _register_gated_hooks({"yes": True})
+        offer = _mandatory_offer(seq, "p1")
+        state.pending_offers = [offer]
+        _reaction_window(state, ["p1"])
+        with pytest.raises(ValueError, match="mandatory"):
+            triggers.decline_offer(state, "p1", offer.id)
+        # And the re-check leaves it exactly where it was.
+        before = state.model_dump_json()
+        triggers.drop_unanswerable_offers(state)
+        assert state.model_dump_json() == before
+
+
+def test_clo_nie_gasnie_po_rozstrzygnieciu_zdolnosci(registry: StaticDataRegistry) -> None:
+    """A TOLL of the same window never lapses in the stale-offer sweep (T-0268 review).
+
+    Its condition may read false right then, but waiving a cost would make the move free - the
+    "TOLL is never dropped" invariant holds on this path too.
+    """
+    state = _state()
+    open_ = {"yes": True}
+    with rules_hooks.temporary_hooks():
+        seq = _register_gated_hooks(open_)
+        toll = _mandatory_offer(seq, "p1", ctx={triggers.TOLL: "2 influence"})
+        stale = _mandatory_offer(seq, "p2")
+        state.pending_offers = [toll, stale]
+        open_["yes"] = False
+
+        triggers._drop_stale_offers(state, stale)
+
+    assert [o.id for o in state.pending_offers] == [toll.id]
+    assert triggers.unpaid_toll(state) is not None
+    assert not [entry for entry in state.ability_notes if entry.get("lapsed") and
+                entry["player"] == "p1"]
+
+
+def test_oferta_obowiazkowa_bez_zrodla_w_grze_gasnie(registry: StaticDataRegistry) -> None:
+    """A mandatory offer whose component left play lapses - it must not refuse every answer
+
+    (T-0268 review: "its source has left play" is one of the reasons of the same predicate).
+    """
+    from src.core.activity import derive_activity
+
+    state = _state()
+    gone = HookSource(rules_hooks.SOURCE_TECHNOLOGY, "not_in_play")
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, gone, decide=True, label="Gone form",
+            inputs=lambda _s, _r, _p, _c: _CHOICE,
+        )(lambda *_a: None)
+        offer = _mandatory_offer(_hook_seq("Gone form"), "p1")
+        state.pending_offers = [offer]
+        _reaction_window(state, ["p1"])
+
+        after = triggers.accept_offer(state, "p1", offer.id, {"x": "a"})
+
+    assert after.pending_offers == []  # no raise, no undeclinable offer
+    assert after.pending_window is None
+    lapsed = [entry for entry in after.ability_notes if entry.get("lapsed")]
+    assert [(e["player"], e["component"], e["detail"]) for e in lapsed] == [
+        ("p1", "technologies:not_in_play", triggers.LAPSE_NO_SOURCE)
+    ]
+    entry = derive_activity(f"offer:accept:{offer.id}", state, after)
+    assert entry is not None
+    assert [(f.type, f.detail) for f in entry.facts] == [
+        ("offer_lapsed", triggers.LAPSE_NO_SOURCE)
+    ]
+
+
 def test_formularz_umowy_liczy_wlasciciela(registry: StaticDataRegistry) -> None:
     """A deal answers the OWNER's form (RULES.md 54.15), exactly like ``offers.offer_view``."""
     state = _state()

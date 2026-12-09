@@ -638,6 +638,53 @@ def test_rearmament_against_ignores_players_without_mechs(registry: StaticDataRe
     )
 
 
+def _rearm_homes(
+    registry: StaticDataRegistry, factions: dict[str, str]
+) -> tuple[GameState, dict[str, list[str]]]:
+    """3 players, each with its faction's home system controlled (nothing else on the map)."""
+    state = _state(registry, ["rearmament"])
+    homes: dict[str, list[str]] = {}
+    for index, (pid, faction) in enumerate(sorted(factions.items())):
+        state.players[pid].faction = faction
+        home = registry.factions[faction]
+        position = f"20{index + 1}"
+        state.systems[position] = SystemState(
+            position=position, system_id=home.home_system or "",
+            planet_owners={p: pid for p in home.home_planets},
+        )
+        state.players[pid].home_position = position
+        homes[pid] = list(home.home_planets)
+    return state, homes
+
+
+@ruling(
+    "C_agendas/rearmament-agreement/1",
+    "R_abilities/rules-reference/6",
+    "R_abilities/rules-reference/6.1",
+)
+def test_rearmament_nie_pyta_gracza_ktoremu_eidolon_maximum_zakazuje_mecha(
+    registry: StaticDataRegistry,
+) -> None:
+    """Eidolon Maximum: game effects cannot place that player's mechs, so Rearmament "For" never
+    asks them - and the other players still place theirs (T-0268, fuzz seed 65)."""
+    state, homes = _rearm_homes(registry, {"p1": "naaz", "p2": "sol", "p3": "xxcha"})
+    state.players["p1"].breakthrough_unlocked = True
+    state.players["p1"].breakthrough_flipped = True  # Eidolon Maximum is the active unit
+
+    out = _resolve(registry, state, "for")
+
+    assert not any(o.player_id == "p1" for o in out.pending_offers)  # cannot => never asked
+    # p2 (Sol) has a single home planet: exactly one legal answer, applied without an offer.
+    assert out.systems["202"].planet_units[homes["p2"][0]]["p2"] == {"mech": 1}
+    # p3 (Xxcha) has two: a real choice, answered here.
+    out = _accept(out, "p3", {"planet": homes["p3"][0]})
+    assert out.systems["203"].planet_units[homes["p3"][0]]["p3"] == {"mech": 1}
+    assert not any(
+        units.get("p1", {}).get("mech")
+        for system in out.systems.values() for units in system.planet_units.values()
+    )
+
+
 # ====================================================================== Research Grant Reallocation
 
 

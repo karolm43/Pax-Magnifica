@@ -716,6 +716,20 @@ function describeFact(
         ),
       };
     }
+    case "offer_lapsed": {
+      // T-0268: a mandatory offer that can no longer resolve was dropped instead of blocking the
+      // game. One plain line: the component and the short reason from the engine.
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}<b>{resolveEffectName(fact.value ?? "")}</b> lapsed -{" "}
+            {fact.detail ?? "it could no longer be resolved"}
+          </>
+        ),
+      };
+    }
     case "tech_lost":
       return {
         key,

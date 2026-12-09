@@ -28,6 +28,7 @@ from src.core import (
     reaction_pause,
     rules_hooks,
     status_phase,
+    step_settle,
     strategic_action,
     tactical,
     timing,
@@ -653,6 +654,54 @@ def test_iconoclast_mech_gdy_inny_gracz_zdobywa_relikt(registry: StaticDataRegis
     assert offer and offer[0].mandatory  # obowiązkowo (ΩΩ 1)
     after = _accept(state, "p1", "Iconoclast", {"planet": MAALUUK})
     assert after.systems[HOME].planet_units[MAALUUK]["p1"] == {"mech": 1}
+
+
+@ruling("R_abilities/notes/1.1.2", "units:naalu_mech_te#1", "F_naalu/iconoclast-omega-omega/1")
+def test_iconoclast_druga_oferta_gasnie_gdy_zabraknie_mecha(
+    registry: StaticDataRegistry,
+) -> None:
+    """Two relic gains in one window with one mech left: the first places it, the second is
+    dropped with one Activity line instead of minting a fifth mech (T-0268).
+
+    R_abilities notes/1.1.2: a condition read when the ability would RESOLVE; the supply is the
+    cap of R_component_limitations, and only the player may take a unit off the board.
+    """
+    from src.core.activity import derive_activity
+
+    state = _state()
+    state.systems[HOME].planet_units = {MAALUUK: {"p1": {"mech": 3}}}  # one mech left
+    for relic in ("relics:shard", "relics:triad"):
+        triggers.fire(state, GameEvent.COMPONENT_GAINED, Moment.WHEN, subject="p2",
+                      ctx={"player": "p2", "component": relic})
+    assert len(_offers(state, "p1", "Iconoclast")) == 2  # two occurrences, two offers (16)
+
+    offer = _offers(state, "p1", "Iconoclast")[0]
+    after = triggers.accept_offer(state, "p1", offer.id, {"planet": MAALUUK})
+    assert after.systems[HOME].planet_units[MAALUUK]["p1"]["mech"] == 4  # never 5
+    assert not _offers(after, "p1", "Iconoclast")  # the second lapses on the same answer
+    assert after.pending_window is None
+    settled = step_settle.settle_step(after, registry, 0.0, f"offer:accept:{offer.id}")
+
+    entry = derive_activity(f"offer:accept:{offer.id}", state, settled)
+    assert entry is not None
+    lapsed = [f for f in entry.facts if f.type == "offer_lapsed"]
+    assert [(f.player_id, f.value, f.detail) for f in lapsed] == [
+        ("p1", "units:naalu_mech_te", triggers.LAPSE_CONDITION)
+    ]
+    assert not [f for f in entry.facts if f.type == "ability_used"]  # nothing was "used"
+
+
+def test_iconoclast_pusty_stan_nie_bierze_mecha_z_planety() -> None:
+    """An empty supply is refused by the placement helper - never a mech taken off the board.
+
+    The central re-check normally lapses the offer before this; if the call still happens, the
+    one card placement path (`card_helpers.place_from_reinforcements`) refuses instead of
+    substituting a mech from a system (R_component_limitations)."""
+    state = _state()
+    state.systems[HOME].planet_units = {MAALUUK: {"p1": {"mech": 4}}}  # the whole supply
+    with pytest.raises(ValueError, match="reinforcements"):
+        naalu.iconoclast(state, "p1", {"params": {"planet": MAALUUK}})
+    assert state.systems[HOME].planet_units[MAALUUK]["p1"] == {"mech": 4}
 
 
 def test_iconoclast_nie_dla_wlasnego_reliktu() -> None:
