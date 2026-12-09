@@ -64,6 +64,7 @@ import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { FoldTab } from "@/domains/navigation/FoldTab";
 import { useStepAside } from "@/domains/navigation/useTableView";
 import hud from "@/shared/ui/hudChrome.module.css";
+import { canExpedition as atEndOfTurnForExpedition } from "./expeditionButton";
 import styles from "./TurnControls.module.css";
 
 /** Rodzaj źródła akcji → rodzaj komponentu do opisu pod ⓘ (każdy wiersz ma pełną kartę). */
@@ -296,19 +297,29 @@ export function TurnControls() {
   // tookActionThisTurn (to ono odblokowuje End turn). Brak pola = jedna akcja (stare migawki).
   const hasActionLeft = active.actionsLeft != null ? active.actionsLeft > 0 : !tookAction;
   const canComponentAction = isAction && hasActionLeft && !hasPassed && !windowOpen;
-  // Ekspedycja: koniec tury (po akcji lub pasie), bez otwartego okna; wolny plaster żetonu.
-  const hasFreeExpedition = Object.values(webData?.expeditions ?? {}).some(
-    (slice) => slice.completedBy == null,
-  );
-  const canExpedition = isAction && (tookAction || hasPassed) && !windowOpen;
-  // Akcja strategiczna to TEŻ jedna z akcji tury (RULES.md 30.3) — te same warunki.
-  const canStrategicAction = canComponentAction;
   // Akcja TAKTYCZNA (RULES.md 31.7 / R_tactical_action) — aktywacja systemu. Dostępna
   // jak każda akcja tury: faza akcji, gracz jeszcze nie działał ani nie spasował, brak
   // otwartego okna. Trwająca akcja (activeSystem != null) → zamiast przycisku pokazujemy
   // wskaźnik „akcja w toku" (kroki są w panelu taktycznym). Blok A.
   const activeSystem = gameState?.activeSystem ?? null;
   const inTacticalAction = activeSystem != null;
+  // Expedition: the end of the turn - after the last action (including the second one from
+  // Fleet Logistics) or after passing, with no tactical action running and no open window; a free
+  // slice must remain. The rule lives in the engine (`expeditions.expedition_block_reason`), this
+  // is its mirror (`expeditionButton.canExpedition`) - no new flags.
+  const hasFreeExpedition = Object.values(webData?.expeditions ?? {}).some(
+    (slice) => slice.completedBy == null,
+  );
+  const canExpedition = atEndOfTurnForExpedition({
+    isAction,
+    hasPassed,
+    tookAction,
+    actionsLeft: active.actionsLeft,
+    inTacticalAction,
+    windowOpen,
+  });
+  // Akcja strategiczna to TEŻ jedna z akcji tury (RULES.md 30.3) — te same warunki.
+  const canStrategicAction = canComponentAction;
   // One gold plate in the panel: the step that moves the game on. During a tactical action that
   // step is in the tactical window, so End turn stays available but quiet (no plate, no nudge).
   const endTurnIsNext = canEndTurn && !inTacticalAction;
@@ -649,8 +660,9 @@ export function TurnControls() {
                 <IconPlayerTrackNextFilled size={16} aria-hidden="true" />
                 <span>End turn</span>
               </button>
-              {/* Ekspedycja Thunder's Edge (RULES.md 50) - NA KONIEC tury (po akcji lub pasie),
-                  jeden plaster na turę. Pod End turn; widoczna, dopóki któryś plaster jest wolny. */}
+              {/* Thunder's Edge expedition (RULES.md 50) - at the END of the turn (after the last
+                  action or after passing), one slice per turn. Under End turn; visible while any
+                  slice is still free. */}
               {hasFreeExpedition && (
                 <button
                   type="button"
@@ -661,9 +673,11 @@ export function TurnControls() {
                   title={
                     windowOpen
                       ? "Wait — every player must decide on the secondary first"
-                      : tookAction || hasPassed
-                        ? "Claim a slice of the expedition token (end of your turn, one per turn)"
-                        : "An expedition is done at the END of your turn — take an action or pass first"
+                      : inTacticalAction
+                        ? "Finish your tactical action first — an expedition is done at the end of your turn"
+                        : canExpedition
+                          ? "Claim a slice of the expedition token (end of your turn, one per turn)"
+                          : "An expedition is done at the END of your turn — after your last action or after you pass"
                   }
                 >
                   <IconCompass size={16} aria-hidden="true" />

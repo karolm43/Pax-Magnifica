@@ -411,6 +411,14 @@ def test_expedition_moment_and_one_per_turn(registry: StaticDataRegistry) -> Non
     with pytest.raises(ValueError, match="END of your turn"):
         expeditions.perform_expedition(state, registry, grid, "p1", "tradeGoods", _pay())
     state = _after_action(state)
+    # An activation is the turn's action, yet the tactical action still runs (RULES.md 31.9):
+    # the end of the turn has not come.
+    mid_tactical = state.clone()
+    mid_tactical.active_system = "000"
+    with pytest.raises(ValueError, match="tactical action"):
+        expeditions.perform_expedition(
+            mid_tactical, registry, grid, "p1", "tradeGoods", _pay()
+        )
     with pytest.raises(ValueError, match="not p2's turn"):
         expeditions.perform_expedition(
             _after_action(state, "p2"), registry, grid, "p2", "tradeGoods", _pay()

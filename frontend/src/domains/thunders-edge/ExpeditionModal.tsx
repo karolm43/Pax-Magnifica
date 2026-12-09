@@ -180,9 +180,10 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
     <AppModal floating opened={opened} onClose={onClose} title="Expedition" minimizable size="lg">
       <div className={styles.body}>
         <Hint>
-          At the <b>end of your turn</b> you may claim <b>one</b> free slice of the expedition
-          token (one per turn). Your first expedition unlocks your <b>breakthrough</b> and rolls
-          for <b>The Fracture</b>. The sixth slice brings <b>Thunder&apos;s Edge</b> into play.
+          At the <b>end of your turn</b> — after your last action or after you pass, never during
+          a tactical action — you may claim <b>one</b> free slice of the expedition token (one per
+          turn). Your first expedition unlocks your <b>breakthrough</b> and rolls for
+          <b>The Fracture</b>. The sixth slice brings <b>Thunder&apos;s Edge</b> into play.
         </Hint>
         {view && !view.canPerform && view.blockReason && (
           <Hint>

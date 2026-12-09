@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from src.core import (
+    action_budget,
     card_draw,
     control,
     economy,
@@ -57,9 +58,11 @@ def free_slices(state: GameState) -> list[str]:
 
 
 def expedition_block_reason(state: GameState, actor_id: str | None) -> str:
-    """Powód, dla którego gracz NIE może teraz wykonać ekspedycji (pusty = może).
+    """Why the player may NOT perform an expedition now (empty = they may).
 
-    Ekspedycję wykonuje się NA KONIEC własnej tury (R_expedition), w fazie akcji.
+    An expedition is performed at the END of the player's own turn (R_expedition notes/2, 5.1):
+    after the turn's last action (both, with Fleet Logistics) or after passing, and with no
+    tactical action in progress.
     """
     if not free_slices(state):
         return "All expedition slices have been claimed."
@@ -70,8 +73,21 @@ def expedition_block_reason(state: GameState, actor_id: str | None) -> str:
     player = state.players.get(actor_id)
     if player is None:
         return f"Unknown player: {actor_id}"
-    if not (player.took_action_this_turn or player.passed):
-        return "An expedition is performed at the END of your turn - take an action or pass first."
+    # The end of a tactical action is not the end of the turn (RULES.md 31.9): the activation
+    # counts as an action, so the ``actions_left`` gate alone would let this moment through.
+    if state.active_system is not None:
+        return (
+            "An expedition is performed at the END of your turn - finish your tactical action "
+            "first."
+        )
+    # ``actions_left`` is 0 after a pass too (``blocked_by_pass``) - one source of truth for the
+    # turn's actions (RULES.md 31.7, 43.1a); Fleet Logistics leaves the second action and blocks
+    # the expedition.
+    if action_budget.actions_left(state, actor_id) > 0:
+        return (
+            "An expedition is performed at the END of your turn - take your remaining actions "
+            "or pass first."
+        )
     blockers = {
         "a timing window is open": state.pending_window is not None,
         "a strategy card is still being resolved": state.pending_strategy is not None,

@@ -494,6 +494,50 @@ def test_expedition_at_the_end_of_the_turn_claims_a_slice(
     assert done.players["p1"].trade_goods == 7  # the indicated cost was paid
 
 
+@ruling("R_expedition/notes/2")
+def test_expedition_waits_for_the_end_of_a_tactical_action(
+    registry: StaticDataRegistry,
+) -> None:
+    """The last action can be a tactical one: the turn ends only when the action is closed."""
+    grid = _grid(registry)
+    activation = _after_action(_te_state(registry, grid))
+    activation.active_system = "000"  # the activation is the action, and it is still running
+    with pytest.raises(ValueError, match="tactical action"):
+        expeditions.perform_expedition(activation, registry, grid, "p1", "tradeGoods", _pay())
+    closed = activation.clone()
+    closed.active_system = None  # the tactical action is over - the end of the turn has come
+    done = expeditions.perform_expedition(closed, registry, grid, "p1", "tradeGoods", _pay())
+    assert done.expeditions.claims["tradeGoods"] == "p1"
+
+
+@ruling("R_expedition/notes/2")
+def test_expedition_between_two_fleet_logistics_actions_is_rejected(
+    registry: StaticDataRegistry,
+) -> None:
+    """Fleet Logistics gives a second action: the turn ends after it, not after the first."""
+    grid = _grid(registry)
+    state = _te_state(registry, grid)
+    state.players["p1"].technologies = ["fl"]
+    state.players["p1"].took_action_this_turn = True
+    state.players["p1"].actions_this_turn = 1  # one of the two actions is taken
+    with pytest.raises(ValueError, match="remaining actions"):
+        expeditions.perform_expedition(state, registry, grid, "p1", "tradeGoods", _pay())
+    last = state.clone()
+    last.players["p1"].actions_this_turn = 2  # the last action of the turn is taken
+    done = expeditions.perform_expedition(last, registry, grid, "p1", "tradeGoods", _pay())
+    assert done.expeditions.claims["tradeGoods"] == "p1"
+
+
+@ruling("R_expedition/notes/2")
+def test_expedition_after_passing_is_allowed(registry: StaticDataRegistry) -> None:
+    """A pass is the end of the turn's actions as well (RULES.md 31.5)."""
+    grid = _grid(registry)
+    state = _te_state(registry, grid)
+    state.players["p1"].passed = True
+    done = expeditions.perform_expedition(state, registry, grid, "p1", "tradeGoods", _pay())
+    assert done.expeditions.claims["tradeGoods"] == "p1"
+
+
 @ruling("R_expedition/notes/3")
 def test_expedition_grants_the_breakthrough_and_triggers_the_roll(
     registry: StaticDataRegistry,
