@@ -1,0 +1,232 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { Activity } from "@/api/useBoardEditor";
+import { describeActivity, type ActivityContext } from "./describeActivity";
+
+const ctx: ActivityContext = {
+  players: {
+    p1: { faction: "sol", color: "red", display_name: "Red", is_bot: false },
+    p2: { faction: "arborec", color: "green", display_name: "Green", is_bot: false },
+  },
+  systemName: (pos) => (pos === "112" ? "Mecatol Rex" : `System ${pos}`),
+  systemHint: () => "",
+};
+
+const SYSTEM = "112";
+
+type EntryOverrides = Omit<Partial<Activity>, "facts"> & { facts?: unknown };
+
+function activity(overrides: EntryOverrides): Activity {
+  return {
+    kind: "tactical",
+    action: "update",
+    actor_id: "p1",
+    target_id: null,
+    subject: null,
+    detail: null,
+    round: 3,
+    phase: "action",
+    facts: [],
+    ...overrides,
+  } as unknown as Activity;
+}
+
+function renderEntry(entry: Activity) {
+  const view = describeActivity(entry, ctx);
+  render(
+    <div>
+      <h1 data-testid="headline">{view.headline}</h1>
+      <ul>
+        {view.facts.map((fact) => (
+          <li key={fact.key}>{fact.text}</li>
+        ))}
+      </ul>
+    </div>,
+  );
+  return {
+    headline: screen.getByTestId("headline"),
+    lines: screen.queryAllByRole("listitem").map((li) => li.textContent ?? ""),
+  };
+}
+
+describe("describeActivity — public actions reach the feed (T-0274)", () => {
+  it("activation names the system", () => {
+    const { headline } = renderEntry(
+      activity({
+        action: "tactical.activate",
+        subject: SYSTEM,
+        facts: [{ type: "system_token", player_id: "p1", value: SYSTEM }],
+      }),
+    );
+    expect(headline).toHaveTextContent("Red activated Mecatol Rex");
+  });
+
+  it("activation names the ships moved in when the entry carries them", () => {
+    // The backend puts the moved ships in ``tactical.move``; a bundle (if one ever appears) reads
+    // as one sentence: "activated Mecatol Rex with 2 cruisers, 1 carrier".
+    const { headline } = renderEntry(
+      activity({
+        action: "tactical.activate",
+        subject: SYSTEM,
+        facts: [
+          { type: "moved", player_id: "p1", value: "cruiser", delta: 2, detail: SYSTEM },
+          { type: "moved", player_id: "p1", value: "carrier", delta: 1, detail: SYSTEM },
+        ],
+      }),
+    );
+    expect(headline).toHaveTextContent(
+      "Red activated Mecatol Rex with 2 cruisers, 1 carrier",
+    );
+  });
+
+  it("a move names the fleet per type, not just a count", () => {
+    const { headline } = renderEntry(
+      activity({
+        action: "tactical.move",
+        subject: "101",
+        facts: [
+          { type: "moved", player_id: "p1", value: "cruiser", delta: 2, detail: SYSTEM },
+          { type: "moved", player_id: "p1", value: "carrier", delta: 1, detail: SYSTEM },
+          { type: "move_route", player_id: "p1", route: ["101", SYSTEM] },
+        ],
+      }),
+    );
+    expect(headline).toHaveTextContent(
+      "Red moved 2 cruisers, 1 carrier from System 101 to Mecatol Rex",
+    );
+  });
+
+  it("an exploration draw names the planet and the card once", () => {
+    const { headline, lines } = renderEntry(
+      activity({
+        kind: "exploration",
+        action: "explore.draw",
+        subject: "abandonedkeel1",
+        detail: "lodor",
+        facts: [
+          {
+            type: "explore_card",
+            player_id: "p1",
+            value: "abandonedkeel1",
+            detail: "industrial",
+          },
+          { type: "card_revealed", player_id: "p1", value: "abandonedkeel1", detail: "drawn" },
+        ],
+      }),
+    );
+    expect(headline).toHaveTextContent("Red explored Lodor: Abandoned Keel");
+    // T-0274 review: the headline carries the card, so the two reveal facts are not repeated.
+    expect(lines).toHaveLength(0);
+    expect(headline.textContent).not.toMatch(/abandonedkeel1|lodor/);
+  });
+
+  it("a Distant Suns draw with no card chosen reads only the planet", () => {
+    const { headline } = renderEntry(
+      activity({
+        kind: "exploration",
+        action: "explore.draw",
+        // A pending pair: the backend names no card yet, the planet stays in ``detail``.
+        subject: null,
+        detail: "lodor",
+        facts: [],
+      }),
+    );
+    expect(headline).toHaveTextContent("Red explored Lodor");
+    expect(headline.textContent?.replace(/\s+/g, " ").trim()).toBe("Red explored Lodor");
+  });
+
+  it("an exploration resolve shows what the card gave", () => {
+    const { headline } = renderEntry(
+      activity({
+        kind: "exploration",
+        action: "explore.resolve",
+        subject: "abandonedkeel1",
+        detail: "Gained 1 trade good.",
+      }),
+    );
+    expect(headline).toHaveTextContent(
+      "Red resolved Abandoned Keel — Gained 1 trade good.",
+    );
+  });
+
+  it("research names the technology once", () => {
+    const { headline, lines } = renderEntry(
+      activity({
+        kind: "misc",
+        action: "tech.research",
+        subject: "gd",
+        facts: [{ type: "tech", player_id: "p1", value: "gd" }],
+      }),
+    );
+    expect(headline).toHaveTextContent("Red researched Gravity Drive");
+    // The headline already carries the fact, so the line is not repeated.
+    expect(lines).toHaveLength(0);
+    expect(headline.textContent).not.toMatch(/\bgd\b/);
+  });
+
+  it("a technology from a relic or agenda is gained, not researched", () => {
+    const { headline } = renderEntry(
+      activity({
+        kind: "misc",
+        action: "tech.gained",
+        subject: "gd",
+        facts: [{ type: "tech", player_id: "p1", value: "gd" }],
+      }),
+    );
+    expect(headline).toHaveTextContent("Red gained Gravity Drive");
+    expect(headline.textContent).not.toMatch(/researched/);
+  });
+
+  it("production names what came out of it", () => {
+    const { headline } = renderEntry(
+      activity({
+        action: "tactical.produce",
+        subject: SYSTEM,
+        facts: [
+          { type: "units", player_id: "p1", value: "cruiser", delta: 2 },
+          { type: "units", player_id: "p1", value: "carrier", delta: 1 },
+          // An upgrade consumes a ship in the same commit; only gains belong in the headline.
+          { type: "units", player_id: "p1", value: "destroyer", delta: -1 },
+        ],
+      }),
+    );
+    expect(headline).toHaveTextContent("Red produced 2 cruisers, 1 carrier in Mecatol Rex");
+  });
+
+  it("a score names the objective and the points", () => {
+    const { headline, lines } = renderEntry(
+      activity({
+        kind: "scoring",
+        action: "objective.score",
+        subject: "amass_wealth",
+        facts: [{ type: "vp", player_id: "p1", delta: 1 }],
+      }),
+    );
+    expect(headline).toHaveTextContent("Red scored Amass Wealth");
+    expect(lines).toContain("+1 VP");
+  });
+
+  it("a component action names the component it used", () => {
+    const { headline } = renderEntry(
+      activity({
+        action: "tactical.component",
+        subject: "sabotage1_acd2",
+        detail: "action_card",
+        facts: [{ type: "action_card", player_id: "p1", value: "sabotage1_acd2" }],
+      }),
+    );
+    expect(headline).toHaveTextContent("Red played Sabotage");
+  });
+
+  it("an unknown component id reads as a component, never as a raw id", () => {
+    const { headline } = renderEntry(
+      activity({
+        action: "tactical.component",
+        subject: "not_a_real_component",
+        detail: null,
+      }),
+    );
+    expect(headline).toHaveTextContent("Red used a component");
+    expect(headline.textContent).not.toMatch(/not_a_real_component|Not A Real Component/);
+  });
+});

@@ -240,7 +240,9 @@ def project_strict(state: GameState, viewing_player_id: str | None) -> GameState
       relikty, eksploracja) — zostaje sama długość (zaślepki ``HIDDEN_CARD``);
     * ziarno RNG (``rng_seed``) — znając je, dałoby się przewidzieć kości;
     * cudze decyzje (``pending_offers``) — zostaje kto/czy obowiązkowa, bez etykiety i kontekstu;
-    * roboczy szkic karty strategii (``pending_strategy.draft``) dla nie-właściciela.
+    * roboczy szkic karty strategii (``pending_strategy.draft``) dla nie-właściciela;
+    * parę kart Distant Suns (``exploration.current.candidates``) i oczekującą kartę -
+      widzi je tylko eksplorujący (decyzja użytkownika 2026-12-09).
 
     ``viewing_player_id=None`` = obserwator (żadnej ręki). Czysta funkcja (kopia stanu).
     """
@@ -271,6 +273,19 @@ def project_strict(state: GameState, viewing_player_id: str | None) -> GameState
         # The "when" marker is public table state (the window already passed), not a hidden
         # choice: dropping it made playability offer Coup d'Etat after its window had closed.
         pending.draft = {k: v for k, v in pending.draft.items() if k == WHEN_FIRED_MARKER}
+    # Distant Suns (user decision 2026-12-09): during the pair choice both drawn cards are the
+    # explorer's own view. ``card_id`` is one of the candidates, so it is hidden with them; after
+    # the choice the chosen card is public (R_exploration notes/2) and the unchosen one goes to the
+    # exploration discard pile, which stays public.
+    exploration = projected.exploration
+    if (
+        exploration is not None
+        and exploration.player_id != viewing_player_id
+        and exploration.current is not None
+        and exploration.current.candidates
+    ):
+        exploration.current.card_id = HIDDEN_CARD
+        exploration.current.candidates = _hide(exploration.current.candidates)
     return projected
 
 

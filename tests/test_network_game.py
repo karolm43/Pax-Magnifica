@@ -10,7 +10,13 @@ from src.api.actor import ACTOR_HEADER
 from src.api.app import create_app
 from src.api.seats import SEAT_TOKEN_HEADER
 from src.core.event_store import EventStore
-from src.core.game_state import GameState, Phase, PlayerState
+from src.core.game_state import (
+    ExplorationState,
+    ExploreCurrent,
+    GameState,
+    Phase,
+    PlayerState,
+)
 from src.core.registry import StaticDataRegistry
 from src.core.visibility import HIDDEN_CARD, project_strict
 from tests.setup_helpers import ApiClientFactory, enter_client
@@ -162,6 +168,31 @@ def test_nothing_leaks_to_other_player(client: TestClient, path: str) -> None:
     assert P2_SECRET not in res.text
     assert DECK_CARD not in res.text
     assert "12345" not in res.text or path.startswith("/history")
+
+
+def test_exploration_pair_stays_with_the_explorer(client: TestClient) -> None:
+    """User decision 2026-12-09: the Distant Suns pair is visible only to the exploring seat."""
+    service = client.app.state.service  # type: ignore[attr-defined]
+    state = service.current_state().clone()
+    state.exploration = ExplorationState(
+        player_id="p1",
+        position="101",
+        current=ExploreCurrent(
+            planet="lodor",
+            deck="industrial",
+            card_id="aw1",
+            candidates=["aw1", "aw2"],
+        ),
+    )
+    service.replace_state(state, label="test:distant-suns")
+    tokens = _tokens(client)
+    watcher = client.get("/exploration", headers=_as(tokens["p2"]))
+    assert watcher.status_code == 200, watcher.text
+    view = watcher.json()
+    assert view["active"] is True and view["current"] is None
+    assert '"aw1"' not in watcher.text and '"aw2"' not in watcher.text
+    mine = client.get("/exploration", headers=_as(tokens["p1"])).json()
+    assert [c["cardId"] for c in mine["current"]["candidates"]] == ["aw1", "aw2"]
 
 
 def test_own_hand_is_visible(client: TestClient) -> None:

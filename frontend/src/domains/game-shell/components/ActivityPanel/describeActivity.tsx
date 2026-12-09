@@ -42,7 +42,10 @@ import {
   resolveUnitName,
 } from "../GameEventPanel/eventFormatting";
 import { getLeaderById } from "@/entities/lookup/leaders";
-import { getRelicCopyData } from "@/entities/lookup/relics";
+import { getAbility } from "@/entities/lookup/abilities";
+import { getRelicData, getRelicCopyData } from "@/entities/lookup/relics";
+import { getActionCard } from "@/entities/lookup/actionCards";
+import { getTechData } from "@/entities/lookup/tech";
 import { getAgenda } from "@/entities/lookup/agendas";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 import { promissoryNotes } from "@/entities/data/promissoryNotes";
@@ -149,6 +152,54 @@ function strategyCardName(ctx: ActivityContext, initiative: string | null) {
 function exploreCardName(id: string | null): string {
   if (!id) return "an exploration card";
   return getExploration(id)?.name ?? prettifyId(id);
+}
+
+/** "2 cruisers, 1 carrier" - counts by unit type from a set of facts (T-0274). */
+function unitList(facts: ActivityFact[], types: readonly string[]): string | null {
+  const counts = new Map<string, number>();
+  for (const fact of facts) {
+    const n = fact.delta ?? 0;
+    if (!fact.value || n <= 0 || !types.includes(fact.type)) continue;
+    counts.set(fact.value, (counts.get(fact.value) ?? 0) + n);
+  }
+  if (counts.size === 0) return null;
+  return [...counts.entries()]
+    .map(([unit, n]) => {
+      const name = resolveUnitName(unit).toLowerCase();
+      return `${n} ${name}${n > 1 && !name.endsWith("s") ? "s" : ""}`;
+    })
+    .join(", ");
+}
+
+/**
+ * Name of the component a component action used. ``kind`` comes from the fact that named it
+ * (``action_card`` / ``technology`` / ``relic``); without one, try every public lookup so a raw
+ * id never reaches the feed (T-0274).
+ */
+function componentName(id: string, kind: string | null): ReactNode {
+  if (kind === "action_card") {
+    return <Named kind="actionCard" id={id} name={resolveCardName("CARD_PLAY_ACTION_CARD", id)} />;
+  }
+  if (kind === "technology") {
+    return <Named kind="tech" id={id} name={resolveTechName(id)} />;
+  }
+  if (kind === "relic") {
+    return <b>{getRelicData(id)?.name ?? resolveCardName("CARD_PLAY_RELIC", id)}</b>;
+  }
+  const leader = getLeaderById(id);
+  if (leader) return <Named kind="leader" id={id} name={leader.name} />;
+  const ability = getAbility(id);
+  if (ability) return <b>{ability.name}</b>;
+  if (getActionCard(id)) {
+    return <Named kind="actionCard" id={id} name={resolveCardName("CARD_PLAY_ACTION_CARD", id)} />;
+  }
+  const tech = getTechData(id);
+  if (tech) return <Named kind="tech" id={id} name={tech.name} />;
+  const breakthrough = getBreakthroughData(id);
+  if (breakthrough) return <b>{breakthrough.name}</b>;
+  if (getRelicData(id)) return <b>{resolveCardName("CARD_PLAY_RELIC", id)}</b>;
+  // No static entry for this id: say "a component" rather than print a raw id (T-0274 review).
+  return <i>a component</i>;
 }
 
 function phaseLabel(phase: string | null): string {
@@ -324,19 +375,24 @@ function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
         </>
       );
     }
-    case "tactical.activate":
+    case "tactical.activate": {
+      // T-0274: when the entry carries the ships moved in, name them ("with 2 cruisers").
+      const fleet = unitList(a.facts, ["moved"]);
       return (
         <>
           {actor} activated {sysNode}
+          {fleet && <> with {fleet}</>}
         </>
       );
+    }
     case "tactical.move": {
       const moved = a.facts.filter((f) => f.type === "moved");
       const total = moved.reduce((sum, f) => sum + (f.delta ?? 0), 0);
+      const fleet = unitList(a.facts, ["moved"]);
       const to = moved[0]?.detail;
       return (
         <>
-          {actor} moved {total > 0 ? `${total} ship${total === 1 ? "" : "s"}` : "ships"} from{" "}
+          {actor} moved {fleet ?? `${total} ship${total === 1 ? "" : "s"}`} from{" "}
           {sysNode}
           {to && (
             <>
@@ -347,12 +403,15 @@ function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
         </>
       );
     }
-    case "tactical.produce":
+    case "tactical.produce": {
+      // T-0274: what came out of the production, not just that it happened.
+      const produced = unitList(a.facts, ["units"]);
       return (
         <>
-          {actor} produced units in {sysNode}
+          {actor} produced {produced ? <>{produced} </> : "units "}in {sysNode}
         </>
       );
+    }
     case "tactical.end":
       return <>{actor} finished the tactical action</>;
     case "tactical.capture":
@@ -362,17 +421,18 @@ function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
           {a.detail ? <Named kind="planet" id={a.detail} name={resolvePlanetName(a.detail)} /> : <i>a planet</i>}
         </>
       );
-    case "tactical.component":
+    case "tactical.component": {
+      // T-0274: name the component (from the fact that named it, or a public lookup).
+      if (!a.subject || a.subject === "other") {
+        return <>{actor} used a component</>;
+      }
       return (
         <>
-          {actor} used a component
-          {a.subject && a.subject !== "other" && (
-            <>
-              : <i>{prettifyId(a.subject)}</i>
-            </>
-          )}
+          {actor} {a.detail === "action_card" ? "played" : "used"}{" "}
+          {componentName(a.subject, a.detail)}
         </>
       );
+    }
     case "component.use":
       // Lider / zdolność frakcji / przełom jako akcja komponentu (RULES.md 61.3).
       return (
@@ -399,6 +459,27 @@ function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
       return (
         <>
           {actor} exhausted <Named kind="tech" id={a.subject ?? ""} name={resolveTechName(a.subject ?? "")} />
+        </>
+      );
+    case "tech.research":
+      // T-0274: a research the label did not name reads "researched Gravity Drive".
+      return (
+        <>
+          {actor} researched <Named kind="tech" id={a.subject ?? ""} name={resolveTechName(a.subject ?? "")} />
+        </>
+      );
+    case "tech.gained":
+      // T-0274 review: a technology from a relic / agenda / note is gained, never "researched".
+      return (
+        <>
+          {actor} gained <Named kind="tech" id={a.subject ?? ""} name={resolveTechName(a.subject ?? "")} />
+        </>
+      );
+    case "tech.ability":
+      // A technology's own ability used outside an action (Psychoarchaeology) - the card is public.
+      return (
+        <>
+          {actor} used <Named kind="tech" id={a.subject ?? ""} name={resolveTechName(a.subject ?? "")} />
         </>
       );
     case "leader.state":
@@ -608,16 +689,39 @@ function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
       return <>Scoring finished</>;
     case "scoring.redistribute":
       return <>{actor} redistributed command tokens</>;
-    case "explore.draw":
+    case "explore.draw": {
+      // T-0274: the drawn card is the subject, the planet (or "frontier") the detail. A pending
+      // Distant Suns pair names no card yet (the choice is the player's), and older entries keep
+      // the planet in the subject with no detail.
+      const place =
+        a.detail === "frontier" ? (
+          <>a frontier token</>
+        ) : a.detail ? (
+          <Named kind="planet" id={a.detail} name={resolvePlanetName(a.detail)} />
+        ) : null;
+      if (place) {
+        return (
+          <>
+            {actor} explored {place}
+            {a.subject && (
+              <>: <Named kind="explore" id={a.subject} name={exploreCardName(a.subject)} /></>
+            )}
+          </>
+        );
+      }
       return (
         <>
-          {actor} explored <Named kind="planet" id={a.subject ?? ""} name={resolvePlanetName(a.subject ?? "")} />
+          {actor} explored{" "}
+          <Named kind="planet" id={a.subject ?? ""} name={resolvePlanetName(a.subject ?? "")} />
         </>
       );
+    }
     case "explore.resolve":
+      // T-0274: what the card gave, straight from the engine's resolve log.
       return (
         <>
           {actor} resolved <Named kind="explore" id={a.subject ?? ""} name={exploreCardName(a.subject)} />
+          {a.detail && <> — {a.detail}</>}
         </>
       );
     case "godmode.edit":
@@ -686,6 +790,12 @@ function describeFact(
         ),
       };
     case "tech":
+      if (
+        (a.action === "tech.research" || a.action === "tech.gained") &&
+        fact.value === a.subject
+      ) {
+        return null;
+      }
       return {
         key,
         tone: "info",
@@ -849,6 +959,8 @@ function describeFact(
       };
     }
     case "action_card": {
+      // The component action headline already names the card it played (T-0274).
+      if (a.action === "tactical.component" && fact.value === a.subject) return null;
       const card = <Named kind="actionCard" id={fact.value ?? ""} name={resolveCardName("CARD_PLAY_ACTION_CARD", fact.value ?? "")} />;
       return {
         key,
@@ -920,6 +1032,8 @@ function describeFact(
       };
     }
     case "explore_card":
+      // The draw's own headline already names the card (T-0274); other entries still list it.
+      if (a.action === "explore.draw" && fact.value === a.subject) return null;
       return {
         key,
         tone: "card",
@@ -931,6 +1045,8 @@ function describeFact(
         ),
       };
     case "card_revealed":
+      // On a draw the headline names the card; the banner still carries the reveal fact.
+      if (a.action === "explore.draw" && fact.value === a.subject) return null;
       return {
         key,
         tone: "card",

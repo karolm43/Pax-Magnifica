@@ -304,7 +304,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "tactical": ("display", 1),
         },
         "_parse_tactical": {
-            "tactical": ("display", 9),
+            "tactical": ("display", 10),
         },
     },
     "src/core/actor.py": {

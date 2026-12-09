@@ -24,6 +24,7 @@ from src.api.schemas_exploration import (
     ExploreParamView,
     ExploreQueueItem,
 )
+from src.api.seats import current_identity
 from src.api.web_data import entity_key_map
 from src.core import actor as actor_rules
 from src.core import exploration
@@ -47,14 +48,17 @@ def _card_view(
     )
 
 
-def _build(ctx: AppContext, state: GameState) -> ExplorationResponse:
+def _build(
+    ctx: AppContext, state: GameState, *, hide_pending_pair: bool = False
+) -> ExplorationResponse:
     ex = state.exploration
     if ex is None:
         return ExplorationResponse(active=False)
     registry = ctx.registry
     keys = entity_key_map(state)
     current: ExploreCurrentView | None = None
-    if ex.current is not None:
+    # Distant Suns (user decision 2026-12-09): while the pair is pending, only the explorer sees it.
+    if ex.current is not None and not (hide_pending_pair and ex.current.candidates):
         current = ExploreCurrentView(
             planet=ex.current.planet,
             card=_card_view(registry, ex.current.card_id, ex.current.deck),
@@ -103,8 +107,18 @@ def _build(ctx: AppContext, state: GameState) -> ExplorationResponse:
 
 @router.get("/exploration", response_model=ExplorationResponse, response_model_by_alias=True)
 async def get_exploration(ctx: AppContext = Depends(get_ctx)) -> ExplorationResponse:
-    """Stan okna eksploracji (kolejka planet, ujawniona karta, opcje, historia)."""
-    return _build(ctx, ctx.service.current_state())
+    """Stan okna eksploracji (kolejka planet, ujawniona karta, opcje, historia).
+
+    A network player who is not the explorer never sees a pending Distant Suns pair (user decision
+    2026-12-09); the host/operator and the explorer see the full window.
+    """
+    state = ctx.service.current_state()
+    who = current_identity.get()
+    ex = state.exploration
+    hide = (
+        not who.sees_everything and ex is not None and ex.player_id != who.player_id
+    )
+    return _build(ctx, state, hide_pending_pair=hide)
 
 
 @router.post("/exploration/draw", response_model=StateEnvelope)

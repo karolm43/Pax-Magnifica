@@ -125,7 +125,8 @@ class ActivityFact(BaseModel):
     # trade goods for one payment - Xander Alexin Victori III) - RULES.md 62.25. "rider" also
     # for the Keleres Rider note (value = the note id).
     # "card_revealed" (``core.card_reveal``: a card the engine revealed face up and resolved itself:
-    # player_id = who revealed, value = card id, detail = outcome "relic_fragment" / "discarded")
+    # player_id = who revealed, value = card id, detail = outcome "relic_fragment" / "discarded";
+    # also the exploration card a draw revealed - R_exploration/notes/2: detail "drawn")
     # + "card_reveal_source" (value = "<kind>:<id>" of the component).
     # Deepwrought (RULES.md 62.26): "ocean_card" (value = card, detail "gained" / "discarded"),
     # "coexisting" (player_id starts coexisting on planet ``value`` in system ``position``),
@@ -375,6 +376,10 @@ def _parse_tactical(parts: list[str], active: str | None) -> _Parsed | None:
         return "tactical", "tactical.component", active, None, arg, None
     if head == "tech-exhaust" and arg:
         return "tactical", "tech.exhaust", active, None, arg, None
+    if head == "technology" and len(parts) > 2 and parts[1] == "ability":
+        # A technology ability used outside an action (Psychoarchaeology). The card is public
+        # (R_technology), so the feed names it instead of guessing from the state diff (T-0274).
+        return "tactical", "tech.ability", active, None, parts[2], None
     if head == "leader" and len(parts) > 2:
         return "tactical", "leader.state", active, None, arg, parts[2]
     if head == "component-use" and len(parts) > 2:
@@ -1887,11 +1892,14 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
     for card in after.decks.agenda_discard[len(before.decks.agenda_discard) :]:
         facts.append(ActivityFact(type="agenda", value=card))
 
-    # Karta eksploracji właśnie ujawniona (jawna dla wszystkich).
+    # Karta eksploracji właśnie ujawniona (jawna dla wszystkich). The same moment also reaches the
+    # card-reveal banner: R_exploration/notes/2 - the card is revealed to every player before it is
+    # resolved. Distant Suns draws two and the player picks first, so no card is announced while the
+    # pair is pending; the chosen one is announced when the player commits (T-0274).
     exploring = after.exploration
     cur = exploring.current if exploring else None
     prev = before.exploration.current if before.exploration else None
-    if exploring is not None and cur is not None and cur != prev:
+    if exploring is not None and cur is not None and cur != prev and not cur.candidates:
         facts.append(
             ActivityFact(
                 type="explore_card",
@@ -1900,6 +1908,15 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
                 detail=cur.deck,
             )
         )
+        if cur.card_id:
+            facts.append(
+                ActivityFact(
+                    type="card_revealed",
+                    player_id=exploring.player_id,
+                    value=cur.card_id,
+                    detail="drawn",
+                )
+            )
 
     # Cards the engine revealed face up and resolved itself (``core.card_reveal``): each card with
     # its fate, so nobody has to guess (Archaeological Expedition). A fragment gained that way is
@@ -1942,6 +1959,72 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
     return facts
 
 
+# Labels that really research a technology: the Technology strategy card's multi-step primary
+# (``strategy:primary-step:<player>``). Anything else that adds a technology (a relic, an agenda,
+# a promissory note) is a gain, not a research (T-0274 review).
+_RESEARCH_LABELS: tuple[str, ...] = ("strategy:primary-step",)
+
+
+def _gained_tech(facts: list[ActivityFact]) -> ActivityFact | None:
+    """The single technology this commit added, or ``None`` (T-0274).
+
+    No technology or several at once (setup, an agenda) means there is no single one to name.
+    """
+    gained = [f for f in facts if f.type == "tech" and f.value]
+    if len(gained) != 1:
+        return None
+    return gained[0]
+
+
+def _unlabelled_entry(
+    facts: list[ActivityFact], actor: str | None, base: dict[str, Any], label: str
+) -> Activity | None:
+    """Entry for a commit whose label says nothing: facts only, unless one technology arrived."""
+    if not facts:
+        return None
+    tech = _gained_tech(facts)
+    if tech is not None:
+        # Only a real research route says "researched"; a relic/agenda/promissory technology is a
+        # gain, and it belongs to the player who gained it (T-0274 review).
+        researched = label.startswith(_RESEARCH_LABELS) and (
+            actor is None or tech.player_id == actor
+        )
+        return Activity(
+            kind="misc",
+            action="tech.research" if researched else "tech.gained",
+            actor_id=tech.player_id,
+            subject=tech.value,
+            facts=facts,
+            **base,
+        )
+    return Activity(
+        kind="misc",
+        action="update",
+        actor_id=actor,
+        facts=facts,
+        **base,
+    )
+
+
+def _component_action_name(facts: list[ActivityFact]) -> tuple[str, str] | None:
+    """Which component a ``component-action`` really used, read from its own public facts.
+
+    Returns ``(component id, kind)`` - kind "action_card", "technology" or "relic" - or ``None``
+    when no public fact names one. A hidden hand never appears: ``action_card`` facts only describe
+    cards that already lie face up on the discard pile (R_action_cards).
+    """
+    for fact in facts:
+        if fact.type == "action_card" and fact.value:
+            return fact.value, "action_card"
+    for fact in facts:
+        if fact.type == "tech_exhausted" and fact.value:
+            return fact.value, "technology"
+    for fact in facts:
+        if fact.type == "relic" and fact.value and fact.detail == "exhausted":
+            return fact.value, "relic"
+    return None
+
+
 def derive_activity(label: str, before: GameState | None, after: GameState) -> Activity | None:
     """Tłumaczy commit (etykieta + stany przed/po) na wpis feedu albo ``None``.
 
@@ -1961,40 +2044,52 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
         return named
 
     if _is_quiet(label):
-        if not facts:
-            return None
-        return Activity(
-            kind="misc",
-            action="update",
-            actor_id=_active(before, after),
-            facts=facts,
-            **base,  # type: ignore[arg-type]
-        )
+        return _unlabelled_entry(facts, _active(before, after), base, label)
 
     parsed = _parse(label, before, after)
     if parsed is None:
-        if not facts:
-            return None
-        return Activity(
-            kind="misc",
-            action="update",
-            actor_id=_active(before, after),
-            facts=facts,
-            **base,  # type: ignore[arg-type]
-        )
+        return _unlabelled_entry(facts, _active(before, after), base, label)
     kind, action, actor, target, subject, detail = parsed
     facts = [*facts, *_movement_facts(action, subject, actor, before, after)]
+    if action == "tech.ability":
+        # Whoever exhausted the technology used it (a non-active player may have an ability too),
+        # so the fact names the real user instead of the active player (T-0274 review).
+        user = next(
+            (
+                f.player_id for f in facts
+                if f.type == "tech_exhausted" and f.value == subject and f.player_id
+            ),
+            None,
+        )
+        if user is not None:
+            actor = user
     if action == "strategy.secondary" and subject is None:
         # Numer karty (inicjatywa) siedzi w kontekście okna secondary — do nazwy w feedzie.
         window = (before.pending_window if before is not None else None) or after.pending_window
         if window is not None and window.context.get("initiative") is not None:
             subject = str(window.context["initiative"])
+    if action == "explore.draw":
+        # Subject = the drawn card, the planet (or "frontier") in ``detail`` (T-0274): a watcher
+        # reads "explored Lodor: Mirage Hunt" instead of only the planet.
+        exploring = after.exploration
+        cur = exploring.current if exploring is not None else None
+        if cur is not None and exploring is not None:
+            actor = exploring.player_id
+            detail = cur.planet or "frontier"
+            subject = cur.card_id if cur.card_id and not cur.candidates else None
     if action == "explore.resolve" and after.exploration and after.exploration.log:
         # Rozstrzygnięta karta eksploracji jest jawna: id karty + skrót skutku z logu okna.
+        # ``detail`` = the summary only; the raw option id from the label is not prose.
         last = after.exploration.log[-1]
         subject = str(last.get("cardId") or "") or subject
-        detail = str(last.get("summary") or "") or detail
+        detail = str(last.get("summary") or "") or None
         actor = after.exploration.player_id
+    if action == "tactical.component" and subject in (None, "", "other"):
+        # The route sends "other" when the client did not say what it played; the public trace of
+        # the effect names it (T-0274). Never the hand: only already-public facts carry an id.
+        named_component = _component_action_name(facts)
+        if named_component is not None:
+            subject, detail = named_component
     return Activity(
         kind=kind,
         action=action,

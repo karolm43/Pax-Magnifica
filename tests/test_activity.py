@@ -32,6 +32,7 @@ from src.core.game_state import (
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import bound_registry
+from tests.rulings import ruling
 from tests.setup_helpers import ApiClientFactory
 
 
@@ -100,6 +101,80 @@ def test_internal_step_with_effect_surfaces_facts() -> None:
     assert entry.kind == "misc"
     assert [(f.type, f.player_id, f.value) for f in entry.facts] == [
         ("tech", "p1", "neural_motivator")
+    ]
+
+
+def test_research_names_the_technology() -> None:
+    """T-0274: a research committed by a quiet step still reads "researched Gravity Drive"."""
+    before = _state()
+    after = _state()
+    after.players["p1"].technologies = ["gd"]
+    entry = derive_activity("strategy:primary-step:p1", before, after)
+    assert entry is not None
+    assert (entry.kind, entry.action, entry.actor_id, entry.subject) == (
+        "misc", "tech.research", "p1", "gd"
+    )
+    # The entry keeps the commit's own round/phase (T-0274 review).
+    assert (entry.round, entry.phase) == (after.round_number, after.phase.value)
+
+
+def test_a_technology_from_another_route_is_gained_not_researched() -> None:
+    """T-0274 review: a relic/agenda/note technology is gained; only a research route says so."""
+    before = _state()
+    after = _state()
+    after.players["p2"].technologies = ["gd"]
+    entry = derive_activity("relic:thecrownofemphidia", before, after)
+    assert entry is not None
+    assert (entry.action, entry.actor_id, entry.subject) == ("tech.gained", "p2", "gd")
+
+
+def test_technology_ability_names_the_technology() -> None:
+    """T-0274: using a technology's ability outside an action names that technology."""
+    entry = derive_activity("technology:ability:pa", _state(), _state())
+    assert entry is not None
+    assert (entry.action, entry.actor_id, entry.subject) == ("tech.ability", "p1", "pa")
+
+
+def test_technology_ability_belongs_to_the_player_who_exhausted_it() -> None:
+    """T-0274 review: the fact's player, not the active player, is the one who used it."""
+    before = _state()
+    after = _state()
+    after.players["p2"].exhausted_technologies = ["pa"]
+    entry = derive_activity("technology:ability:pa", before, after)
+    assert entry is not None
+    assert (entry.action, entry.actor_id, entry.subject) == ("tech.ability", "p2", "pa")
+
+
+def test_component_action_names_the_played_action_card() -> None:
+    """T-0274: ``component-action:other`` resolves the component from its public facts."""
+    before = _state()
+    before.players["p1"].private.action_cards = ["sabotage", "secret_card"]
+    after = before.clone()
+    after.players["p1"].private.action_cards = ["secret_card"]
+    after.decks.action_card_discard = ["sabotage"]
+    entry = derive_activity("component-action:other", before, after)
+    assert entry is not None
+    assert (entry.action, entry.subject, entry.detail) == (
+        "tactical.component", "sabotage", "action_card"
+    )
+    assert "secret_card" not in entry.model_dump_json()
+
+
+def test_a_drawn_action_card_never_appears_in_the_feed() -> None:
+    """R_action_cards/notes/3: a drawn card is hidden; only the count is public."""
+    from src.core import card_draw
+
+    before = _state()
+    before.decks.action_card_deck = ["sabotage", "direct_hit"]
+    after = before.clone()
+    card_draw.draw_action_cards(after, "p1", 1)
+    entry = derive_activity("decks:draw", before, after)
+    assert entry is not None
+    dumped = entry.model_dump_json()
+    assert "sabotage" not in dumped
+    assert "direct_hit" not in dumped
+    assert [(f.type, f.player_id, f.value, f.delta) for f in entry.facts] == [
+        ("hand", "p1", "action_cards", 1)
     ]
 
 
@@ -584,6 +659,82 @@ def test_revealed_exploration_card_is_listed() -> None:
     assert entry is not None
     fact = next(f for f in entry.facts if f.type == "explore_card")
     assert (fact.value, fact.detail, fact.player_id) == ("cultural_card", "cultural", "p1")
+
+
+@ruling("R_exploration/notes/2")
+def test_exploration_draw_names_the_card_and_reveals_it_to_watchers() -> None:
+    """R_exploration/notes/2: before resolving, every exploration card is revealed to all players.
+
+    The draw entry carries the card as its subject (the planet in ``detail``) and a
+    ``card_revealed`` fact, which is what feeds the card-reveal banner on every client.
+    """
+    from src.core.game_state import ExplorationState, ExploreCurrent
+    from src.core.visibility import project_strict
+
+    before = _state()
+    after = before.clone()
+    after.exploration = ExplorationState(
+        player_id="p1",
+        position="101",
+        current=ExploreCurrent(planet="lodor", deck="industrial", card_id="abandonedkeel1"),
+    )
+    entry = derive_activity("exploration:draw:lodor", before, after)
+    assert entry is not None
+    assert (entry.action, entry.subject, entry.detail, entry.actor_id) == (
+        "explore.draw", "abandonedkeel1", "lodor", "p1"
+    )
+    revealed = [f for f in entry.facts if f.type == "card_revealed"]
+    assert [(f.player_id, f.value, f.detail) for f in revealed] == [
+        ("p1", "abandonedkeel1", "drawn")
+    ]
+    # A watcher's projection yields the same public entry: nothing about the card is redacted.
+    watcher = derive_activity(
+        "exploration:draw:lodor",
+        project_strict(before, "p2"),
+        project_strict(after, "p2"),
+    )
+    assert watcher is not None
+    assert watcher.model_dump_json() == entry.model_dump_json()
+
+
+@ruling("R_exploration/notes/2")
+def test_distant_suns_draw_names_no_card_until_the_player_chooses() -> None:
+    """The pair is the explorer's own look: the entry names the planet, never one of the cards.
+
+    What the OTHER players may see in the pending pair (``ExploreCurrent.candidates``) is an open
+    rules question - ``## Question`` in T-0274 - so this pins only the entry's shape.
+    """
+    from src.core.game_state import ExplorationState, ExploreCurrent
+
+    before = _state()
+    after = before.clone()
+    after.exploration = ExplorationState(
+        player_id="p1",
+        position="101",
+        current=ExploreCurrent(
+            planet="lodor", deck="industrial", card_id="abandonedkeel1",
+            candidates=["abandonedkeel1", "abandonedkeel2"],
+        ),
+    )
+    entry = derive_activity("exploration:draw:lodor", before, after)
+    assert entry is not None
+    assert (entry.subject, entry.detail) == (None, "lodor")
+    # No fact names either drawn card while the pair is pending (the choice is the player's); the
+    # raw state's ``candidates`` visibility is the open question in ``## Question``.
+    assert not [f for f in entry.facts if f.type in ("explore_card", "card_revealed")]
+    # The card the player commits to is revealed right then (R_exploration/notes/2).
+    chosen = after.clone()
+    assert chosen.exploration is not None
+    chosen.exploration.current = ExploreCurrent(
+        planet="lodor", deck="industrial", card_id="abandonedkeel2"
+    )
+    picked = derive_activity("exploration:choose:abandonedkeel2", after, chosen)
+    assert picked is not None
+    named = [f for f in picked.facts if f.type in ("explore_card", "card_revealed")]
+    assert [(f.type, f.value) for f in named] == [
+        ("explore_card", "abandonedkeel2"),
+        ("card_revealed", "abandonedkeel2"),
+    ]
 
 
 def test_explore_resolve_names_card_and_summary() -> None:

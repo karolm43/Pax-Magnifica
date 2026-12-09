@@ -10,7 +10,12 @@ from __future__ import annotations
 import pytest
 
 from src.core import strategic_action
-from src.core.game_state import GameState, PlayerState
+from src.core.game_state import (
+    ExplorationState,
+    ExploreCurrent,
+    GameState,
+    PlayerState,
+)
 from src.core.visibility import (
     HIDDEN_CARD,
     WHEN_FIRED_MARKER,
@@ -177,6 +182,60 @@ def test_fill_hidden_round_trips_the_projected_counts() -> None:
     result = fill_hidden(projected, hands=hands, decks={}, rng_seed=3)
 
     assert project_counts(result.players["p2"].private) == counts
+
+
+def _exploration_state(candidates: list[str], card_id: str) -> GameState:
+    state = GameState(
+        players={
+            "p1": PlayerState(player_id="p1"),
+            "p2": PlayerState(player_id="p2"),
+        },
+    )
+    state.exploration = ExplorationState(
+        player_id="p1",
+        position="101",
+        current=ExploreCurrent(
+            planet="lodor", deck="industrial", card_id=card_id, candidates=candidates
+        ),
+    )
+    return state
+
+
+def test_distant_suns_pair_is_only_the_explorers_view() -> None:
+    """User decision 2026-12-09: during the choice both drawn cards are the explorer's alone.
+
+    ``card_id`` is one of the candidates while the pair is pending, so it is hidden with them. Once
+    the player commits, the chosen card is public (R_exploration notes/2) and the unchosen one sits
+    in the exploration discard pile, which stays public.
+    """
+    state = _exploration_state(
+        ["abandonedkeel1", "abandonedkeel2"], card_id="abandonedkeel1"
+    )
+
+    own = project_strict(state, "p1")
+    assert own.exploration is not None and own.exploration.current is not None
+    assert own.exploration.current.card_id == "abandonedkeel1"
+    assert own.exploration.current.candidates == ["abandonedkeel1", "abandonedkeel2"]
+
+    watcher = project_strict(state, "p2")
+    assert watcher.exploration is not None and watcher.exploration.current is not None
+    assert watcher.exploration.current.card_id == HIDDEN_CARD
+    assert watcher.exploration.current.candidates == [HIDDEN_CARD, HIDDEN_CARD]
+    assert "abandonedkeel1" not in watcher.model_dump_json()
+    # The projection never mutates the game state.
+    assert state.exploration is not None and state.exploration.current is not None
+    assert state.exploration.current.card_id == "abandonedkeel1"
+
+    # The player picks the second card: it is public, the other one lands in the public discard.
+    committed = state.clone()
+    assert committed.exploration is not None and committed.exploration.current is not None
+    committed.exploration.current.candidates = []
+    committed.exploration.current.card_id = "abandonedkeel2"
+    committed.decks.exploration_discard["industrial"] = ["abandonedkeel1"]
+    after = project_strict(committed, "p2")
+    assert after.exploration is not None and after.exploration.current is not None
+    assert after.exploration.current.card_id == "abandonedkeel2"
+    assert after.decks.exploration_discard == {"industrial": ["abandonedkeel1"]}
 
 
 
