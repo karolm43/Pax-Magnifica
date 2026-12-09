@@ -1271,6 +1271,85 @@ def test_loss_plans_add_cheap_and_capacity_protecting_variants(
     assert len(extended) >= len(legacy)
 
 
+def test_granted_sustain_plan_covers_two_hits_in_combat(
+    table: BotTable, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One ship with component-granted Sustain Damage takes the first hit, dies to the second.
+
+    Rulings: a granted sustain cancels one hit and damages the ship (``R_sustain_damage``
+    rules-reference/4, ``C_relics`` metali-void-shielding/1: that ship is then open to a Direct
+    Hit), and one ship may use it per hit-production event (notes/5). Core is the referee
+    (``battle.plan_losses``), so every emitted plan must be accepted end to end.
+    """
+    from src.api.demo_map import build_demo_grid
+    from src.core import battle
+    from tests.test_relics import _combat_state, _fixed_dice
+
+    registry = table.registry
+    grid = build_demo_grid(registry)
+    monkeypatch.setattr(battle, "roll_dice", _fixed_dice(9))
+    state = _combat_state(registry, ["metalivoidshielding"])
+    state.systems["101"].space_units["p1"] = {"carrier": 1}
+    state = battle.roll_round(state, grid, registry)
+    # The defender assigns first; its single hit goes to one of its two carriers.
+    if state.pending_window is not None and state.pending_window.current_responder == "p2":
+        state = battle.assign_combat_hits(
+            state, grid, registry, "p2", sustain={}, destroy={"carrier": 1},
+            destroy_damaged={},
+        )
+    combat = state.active_combat
+    assert combat is not None and combat.pending_hits.get("p1") == 2
+    ctx = act.EngineContext(registry=registry, grid=grid)
+
+    candidates = legal_actions(observe(state, ctx, "p1"), ctx)
+
+    assigns = [a for a in candidates if isinstance(a, act.BattleAssign)]
+    assert any(
+        a.sustain == {"carrier": 1} and a.destroy_damaged == {"carrier": 1} and not a.destroy
+        for a in assigns
+    ), assigns
+    for action in assigns:
+        apply_and_settle(state, ctx, action)
+
+
+def test_granted_sustain_plan_covers_two_space_cannon_hits(table: BotTable) -> None:
+    """The same plan for Space Cannon hits (``R_sustain_damage`` notes/1, ``R_space_cannon``).
+
+    The targeted player assigns two Space Cannon hits to one ship that only has Sustain Damage
+    granted by Metali Void Shielding; the engine must offer "sustain + destroy the damaged ship"
+    instead of a plan that covers one hit.
+    """
+    from src.core import space_cannon
+    from tests.test_space_cannon import _grid as sc_grid
+    from tests.test_space_cannon import _state as sc_state
+
+    registry = table.registry
+    state = sc_state(pds={"p2": 2}, ships={"p1": {"carrier": 1}})
+    state.players["p1"].relics = ["metalivoidshielding"]
+    opened = space_cannon.open_offense(state, sc_grid(), registry)
+    fired = None
+    for seed in range(1, 500):
+        candidate = opened.clone()
+        candidate.rng_seed = seed
+        shot = space_cannon.fire_offense(candidate, sc_grid(), registry, "p2", "p1")
+        pending = space_cannon.pending_hits(shot)
+        if pending is not None and pending.hits == 2:
+            fired = shot
+            break
+    assert fired is not None, "no seed produced two Space Cannon hits"
+    ctx = act.EngineContext(registry=registry, grid=sc_grid())
+
+    candidates = legal_actions(observe(fired, ctx, "p1"), ctx)
+
+    assigns = [a for a in candidates if isinstance(a, tac.SpaceCannonAssign)]
+    assert any(
+        a.sustain == {"carrier": 1} and a.destroy_damaged == {"carrier": 1} and not a.destroy
+        for a in assigns
+    ), assigns
+    for action in assigns:
+        apply_and_settle(fired, ctx, action)
+
+
 # ------------------------------------------------------------------ Strategy phase: recipients
 
 

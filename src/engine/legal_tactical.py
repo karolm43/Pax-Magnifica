@@ -148,11 +148,11 @@ def loss_plans(
     plans: list[LossPlan] = []
     for use_sustain in (True, False):
         plan = _loss_plan(pool, required, cancels, wanted, target_count, use_sustain, weakest)
-        if plan not in plans:
+        if plan is not None and plan not in plans:
             plans.append(plan)
     for order in (cheapest, capacity_last):
         plan = _loss_plan(pool, required, cancels, wanted, target_count, True, order)
-        if plan not in plans:
+        if plan is not None and plan not in plans:
             plans.append(plan)
     return plans
 
@@ -165,23 +165,39 @@ def _loss_plan(
     target_count: int | None,
     use_sustain: bool,
     order: Callable[[CombatUnit], tuple[Any, ...]],
-) -> LossPlan:
+) -> LossPlan | None:
+    """One coverage plan, or ``None`` when the pool cannot cover every required hit.
+
+    An incomplete plan is never legal (``battle.plan_losses`` demands an exact coverage total),
+    so it is not offered as a candidate at all - the runner would only have to reject it.
+    """
     sustain: dict[str, int] = {}
     destroy: dict[str, int] = {}
     destroy_damaged: dict[str, int] = {}
     left = required
+    # Sustain Damage granted by a component (Metali Void Shielding, C_relics/metali-void-shielding):
+    # one ship of the whole assignment may use it, and the planner must respect that same cap
+    # (``battle.plan_losses``: at most 1 granted use per assignment).
+    granted_left = 1
 
     def cancel_with_sustain(group: list[battle.CombatUnit], stop_at: int) -> None:
-        nonlocal left
+        nonlocal left, granted_left
         for unit in group:
             if left <= stop_at:
                 return
-            can = unit.sustain or unit.champion_sustain
+            # ``sustainable`` already counts printed Sustain Damage, the champion's and the
+            # granted one - no second predicate may be introduced here (T-0266).
             room = unit.sustainable - sustain.get(unit.base_type, 0)
-            if can and room > 0 and cancels > 0:
+            if not unit.sustain:
+                # The champion's own use is not a granted one; the granted use is shared by the
+                # assignment (core rejects a second one).
+                room = min(room, (1 if unit.champion_sustain else 0) + granted_left)
+            if room > 0 and cancels > 0:
                 uses = min(room, -(-(left - stop_at) // cancels))
                 sustain[unit.base_type] = sustain.get(unit.base_type, 0) + uses
                 left -= uses * cancels
+                if not unit.sustain:
+                    granted_left -= max(0, uses - (1 if unit.champion_sustain else 0))
 
     def destroy_units(group: list[battle.CombatUnit], stop_at: int) -> None:
         nonlocal left
@@ -217,6 +233,8 @@ def _loss_plan(
     if use_sustain:
         cancel_with_sustain(weakest, 0)
     destroy_units(weakest, 0)
+    if left > 0:
+        return None
     return sustain, destroy, destroy_damaged
 
 
