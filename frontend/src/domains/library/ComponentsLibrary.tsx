@@ -8,8 +8,8 @@
  * `GeneralTechCatalog` (zakładka General w grze), karty strategii =
  * `StrategyCardDetailsCard`, jednostki = `UnitDetailsCard`.
  */
-import { useMemo, useState, type ReactNode } from "react";
-import { PaxIcon, TextInput, ToggleChip } from "@/ds";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Alert, Button, PaxIcon, Text, TextInput, ToggleChip } from "@/ds";
 import { AppModal } from "@/shared/ui/AppModal";
 import { useContentSetVariantData } from "@/api/useContentSetVariantData";
 import { useFactions, type FactionInfo } from "@/api/useNewGame";
@@ -34,8 +34,15 @@ import {
   publicObjectivePool,
   relicPool,
   secretObjectivePool,
+  type PoolEntry,
   type PoolGroup,
 } from "@/domains/cards/model/cardPoolBrowser";
+import {
+  fetchLabIndex,
+  loadLab,
+  openLabGame,
+  type LabIndex,
+} from "./labApi";
 import { GeneralTechCatalog } from "@/domains/game-shell/components/GeneralTechCatalog";
 import { StrategyCardDetailsCard } from "@/domains/cards/components/StrategyCardDetailsCard";
 import { UnitDetailsCard } from "@/domains/cards/components/UnitDetailsCard";
@@ -122,6 +129,86 @@ function filterGroups(groups: PoolGroup[], query: string): PoolGroup[] {
       [e.name, e.text, e.meta ?? ""].some((part) => part.toLowerCase().includes(q)),
     ),
   }));
+}
+
+/**
+ * The card's lab component key (`"<category>:<id>"`): the pool's own variant category (the same
+ * pair `PaxCardMark` reads) plus the card alias. `null` when the pool names no category.
+ */
+function labComponentKey(entry: PoolEntry): string | null {
+  return entry.paxCategory ? `${entry.paxCategory}:${entry.alias}` : null;
+}
+
+/**
+ * The card lab index, fetched once each time the library opens. A missing lab (no folder built)
+ * or a failed request leaves it `null`: no buttons, the library looks exactly as it does today.
+ */
+function useLabIndex(): LabIndex | null {
+  const [index, setIndex] = useState<LabIndex | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchLabIndex()
+      .then((loaded) => {
+        if (live) setIndex(loaded);
+      })
+      .catch((error: unknown) => {
+        // No lab (or no server): no buttons, no error UI - the library stays a plain catalogue.
+        console.warn("Card lab index unavailable:", error);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return index;
+}
+
+/** "Try it" on one card: load that card's save, then open the table as the seat that must act. */
+function LabAction({
+  componentKey,
+  label,
+  onClose,
+  onError,
+}: {
+  componentKey: string;
+  label: string;
+  onClose: () => void;
+  /** Why the load failed (the server's own message: 403 non-host, 404, 409 network, 422). */
+  onError: (message: string | null) => void;
+}) {
+  const [loading, setLoading] = useState(false);
+  return (
+    <Button
+      size="xs"
+      variant="light"
+      loading={loading}
+      aria-label={label}
+      onClick={() => {
+        setLoading(true);
+        onError(null);
+        void loadLab(componentKey)
+          .then(({ seat }) => {
+            onClose();
+            openLabGame(seat);
+          })
+          .catch((error: unknown) => {
+            // Keep the library open and say what the server refused (not just the console).
+            setLoading(false);
+            onError(error instanceof Error ? error.message : String(error));
+          });
+      }}
+    >
+      Try it
+    </Button>
+  );
+}
+
+/** A card the lab has no save for: a quiet line, so the gap is visible without an empty slot. */
+function LabHint() {
+  return (
+    <Text size="xs" c="dimmed">
+      No scenario yet
+    </Text>
+  );
 }
 
 function SectionHead({ title, hint }: { title: string; hint: string }) {
@@ -225,19 +312,57 @@ function FactionsSection({ pax }: { pax: boolean }) {
   );
 }
 
+/**
+ * One deck of the library. A deck the card lab covers shows, per card, either a "Try it" (that
+ * component has a saved game) or a quiet "no scenario yet" line (no flow scenario yet). A deck
+ * with no lab saves at all keeps its old look: no action row, and no hint under every card.
+ */
 function DeckSection({
   id,
   title,
   pax,
+  labIndex,
+  onClose,
+  onLabError,
 }: {
   id: DeckSectionId;
   title: string;
   pax: boolean;
+  labIndex: LabIndex | null;
+  onClose: () => void;
+  onLabError: (message: string | null) => void;
 }) {
   const groups = useMemo(() => DECKS[id](), [id, pax]);
   const [query, setQuery] = useState("");
   const visible = filterGroups(groups, query);
   const shown = cardCount(visible);
+  const deckCovered = useMemo(
+    () =>
+      labIndex !== null &&
+      groups.some((group) =>
+        group.entries.some((entry) => {
+          const key = labComponentKey(entry);
+          return key !== null && key in labIndex;
+        }),
+      ),
+    [groups, labIndex],
+  );
+  const renderActions = useMemo(() => {
+    if (!labIndex || !deckCovered) return undefined;
+    return (entry: PoolEntry) => {
+      const componentKey = labComponentKey(entry);
+      return componentKey && labIndex[componentKey] ? (
+        <LabAction
+          componentKey={componentKey}
+          label={`Try it: ${entry.name}`}
+          onClose={onClose}
+          onError={onLabError}
+        />
+      ) : (
+        <LabHint />
+      );
+    };
+  }, [deckCovered, labIndex, onClose, onLabError]);
   return (
     <>
       <SectionHead
@@ -254,7 +379,7 @@ function DeckSection({
       {shown === 0 ? (
         <p className={styles.empty}>No cards match “{query}”.</p>
       ) : (
-        <CardPoolBrowser groups={visible} />
+        <CardPoolBrowser groups={visible} renderActions={renderActions} />
       )}
     </>
   );
@@ -264,10 +389,16 @@ function SectionBody({
   id,
   label,
   pax,
+  labIndex,
+  onClose,
+  onLabError,
 }: {
   id: SectionId;
   label: string;
   pax: boolean;
+  labIndex: LabIndex | null;
+  onClose: () => void;
+  onLabError: (message: string | null) => void;
 }): ReactNode {
   switch (id) {
     case "factions":
@@ -319,7 +450,17 @@ function SectionBody({
         </>
       );
     default:
-      return <DeckSection key={id} id={id} title={label} pax={pax} />;
+      return (
+        <DeckSection
+          key={id}
+          id={id}
+          title={label}
+          pax={pax}
+          labIndex={labIndex}
+          onClose={onClose}
+          onLabError={onLabError}
+        />
+      );
   }
 }
 
@@ -338,6 +479,10 @@ function LibraryWindow({ onClose }: { onClose: () => void }) {
     () => useSettingsStore.getState().settings.paxDefault,
   );
   const { loading } = useContentSetVariantData(pax);
+  // The card lab index: one request per open, so a fresh `tests.lab_build` shows up next time.
+  const labIndex = useLabIndex();
+  // Why the last "Try it" failed (the server's message); cleared by the next attempt.
+  const [labError, setLabError] = useState<string | null>(null);
   const counts = useMemo(() => {
     const result: Partial<Record<SectionId, number>> = {};
     for (const id of Object.keys(DECKS) as DeckSectionId[]) {
@@ -390,6 +535,16 @@ function LibraryWindow({ onClose }: { onClose: () => void }) {
           ))}
         </nav>
         <div className={styles.content}>
+          {labError && (
+            <Alert
+              color="red"
+              title="Cannot open that scenario"
+              withCloseButton
+              onClose={() => setLabError(null)}
+            >
+              {labError}
+            </Alert>
+          )}
           {loading && (
             // Keep the section mounted while the payload lands: the selected faction and an
             // open component detail survive the toggle (user report 2026-12-07).
@@ -397,7 +552,14 @@ function LibraryWindow({ onClose }: { onClose: () => void }) {
               Loading PAX components…
             </p>
           )}
-          <SectionBody id={section} label={label} pax={pax} />
+          <SectionBody
+            id={section}
+            label={label}
+            pax={pax}
+            labIndex={labIndex}
+            onClose={onClose}
+            onLabError={setLabError}
+          />
         </div>
       </div>
     </AppModal>

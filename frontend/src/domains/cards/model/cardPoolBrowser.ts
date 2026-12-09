@@ -292,6 +292,8 @@ export function genericPromissoryPool(): PoolGroup[] {
       meta: note.playArea ? "Play area" : undefined,
       flavor: lookupCardLore("promissoryNote", note.alias) ?? undefined,
       source: note.source,
+      // The library's lab key (`"<category>:<id>"`) and the PAX mark both read this category.
+      paxCategory: "promissory_notes" as const,
     }))
     .sort(byName);
   return entries.length > 0

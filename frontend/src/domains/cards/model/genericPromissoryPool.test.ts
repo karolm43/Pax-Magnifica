@@ -15,6 +15,8 @@ describe("genericPromissoryPool (biblioteka komponentów)", () => {
     for (const entry of group.entries) {
       expect(entry.text).not.toContain("<color>");
       expect(entry.text).toContain("[color]");
+      // The Components library builds a card lab key (`"<category>:<id>"`) from this field.
+      expect(entry.paxCategory).toBe("promissory_notes");
     }
   });
 });
