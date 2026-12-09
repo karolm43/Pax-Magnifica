@@ -1,105 +1,48 @@
-# Handoff 2026-12-09 (after the night audit)
+# Handoff 2026-12-09 (audit fix batch)
 
-Three workstreams. **0. Night audit + cleanup - done and committed (2026-12-09); next session starts at its
-"Fix plan".** 1. PAX block - closed and committed. 2. Trailer block (second chat) - its files stay untouched.
+> **Director 2026-12-09, later:** the audit fix batch is committed and green - see `# 0.` below. The trailer is
+> committed (`f0ce2fc5`) and paused. Testing tools shipped (user decision 2026-12-09): card lab T-0281/T-0282,
+> bug report -> regression case T-0283, text-vs-code review T-0284/T-0285 (T-0285 runs overnight with T-0257).
 
-# 0. Night audit + component cleanup - start here
+Other workstreams: PAX block (closed, committed) below; trailer block (second chat) - its files stay untouched.
 
-Committed 2026-12-09 (5 code commits + 1 docs commit). T-0252..T-0263 are `done` except T-0257 (`blocked`, waits
-for the user). Read in this order: this section, `docs/audit/2026-12-09/SUMMARY.md` (matrix + top 15), then only
-the report a fix ticket needs. Do not re-read the night chat.
+# 0. Audit fix batch - committed; overnight fuzz next (2026-12-09)
 
-## Tickets and state
+## Stan
+Batch T-0266..T-0287 is committed and green. Only the overnight run is left, orchestrator only: T-0257, then T-0285.
 
-| Ticket | What | Status |
-|---|---|---|
-| T-0252 | fuzz harness `--dump-windows` / `--deal-rotation`, official run, `FUZZ_OFFICIAL.md` | review |
-| T-0253 | PAX fuzz run, `FUZZ_PAX.md` | review |
-| T-0254 | `src/audit/compliance_sweep.py`, `COMPLIANCE_*.md` | review |
-| T-0255 | `src/audit/action_card_windows.py`, `ACTION_CARD_WINDOWS.md` | review |
-| T-0256 | `npm run e2e:windows` screenshot sweep, gallery, `WINDOWS.md` (final re-run cut by user) | review |
-| T-0257 | greedy full games - 6 official 6p games finished, rest cut by user | blocked |
-| T-0258 | flow scenarios dump windows (`CUSTODIAN_DUMP_WINDOWS`), `FLOW_WINDOWS.md` | review |
-| T-0259 | `SUMMARY.md` | review |
-| T-0260 | `assets/excluded_components.json` + catalog filter (user exclusions) | review |
-| T-0261 | compliance audit counts only what factions/decks use | review |
-| T-0262 | Ghemina homebrew source fix; Keleres I.I.H.Q. already replaced by TE breakthrough | review |
-| T-0263 | `scripts/window_sheets.py` - 26 contact sheets for a cheap visual review | review |
+## Zrobione
+- Harness `5a79f21d`; T-0266..T-0277 as 10 per-ticket commits + T-0279 gate `bbc4786f`.
+- Then T-0284 `cfec80b8`, T-0281 `fe4a6616`, T-0273 `f93f0eda`, T-0283 `64a561e9`, T-0282 `87db9fa6`,
+  T-0276 `c990b24f` (also lands T-0273's per-step commodity settle), T-0280 `871cd394`.
+- QA: non-engine 9465 passed / 112 skipped, legal choices 56, ruff+mypy+tsc+eslint clean, vitest 2378 full
+  (pre-T-0276; the T-0276 folders 702), e2e 11/12 (`network-game.e2e.ts:196` flaky, passes alone), seed 15 clean.
 
-QA at close (orchestrator, 2026-12-09): `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine` -> 9366
-passed, 112 skipped; `uv run ruff check src tests` clean. Every ticket's own QA was run by the orchestrator except
-the 5-11 min fuzz tests (run by the builders). **Restart the server** before manual play (T-0260 changes the catalog).
+## Do zrobienia
+- T-0257: corpus ONCE with nothing else on the CPU - `uv run python -m tests.engine.fuzz --corpus --jobs 8` -
+  then greedy full games to 10 VP: PAX, 3/4p, rotation.
+- T-0285 after it (both CPU-bound): review on DeepSeek from `fuzz_reports/text_vs_code/`; if missing, regenerate
+  with `uv run python -m src.audit.text_vs_code --content all`.
+- Restart the backend before manual testing: new routes `/lab`, `/bug-report`, the `phase_started` fact, auto advance.
 
-## Commits (done 2026-12-09)
+## Decyzje
+- Corpus runs once per batch, orchestrator only, never in parallel with other CPU work.
+- T-0282 ships as is (user decision): the "Try it" button exists only on deck cards, and today's lab has only
+  faction-component saves, so no button shows yet; faction chips have no button until the follow-up ticket.
 
-Fuzz + flow window dumps (T-0252/53/58), compliance sweep (T-0254/61), action-card windows (T-0255), screenshot
-sweep + sheets (T-0256/63), exclusions + Ghemina source (T-0260/62 in one commit - shared `registry.py`), then the
-docs. Trailer files and the trailer `orchestrator.md` permission hunk were left for the trailer chat.
+## Otwarte pytania
+- Director tickets needed: "Try it" on faction-component chips + deck-card `@covers` lab scenarios.
+- Director ticket needed: `fuzz_mixed_seed16.json` stalls on a production step in round 8.
+- Director ticket needed: `src/core/actor.py:481` stale blocking reason "speaker is advancing the next phase";
+  the agenda coach-hint target is orphaned.
+- R51/R46 do not state the 2026-12-09 commodity decision (rules-doc bug).
+- `docs/PROGRESS.md` is 136 KB - archive the oldest blocks.
+- Next free ticket: **T-0288** (highest present is T-0287).
 
-## What the audit verified, and what it did not
-
-| Area | Covered | Result |
-|---|---|---|
-| Components (official 899 rows, PAX 916) | every catalog entry, static | after cleanup: official **0 broken**; PAX **3**: Xxcha agent Ggrocuto Rinn (no channel), Fires of the Gashlai and Gift of Prescience (hand window never opens) - verify on a live PAX game, may be audit false positives. ~18 % work but have no flow scenario test (list in `COMPLIANCE_*.md` "Untested"). |
-| Action cards (142 per set) | every card classified from engine facts | 0 unreachable. Slip (can be lost to a fast opponent): `abs`, `stability`. HOLD-only and blocked by a die roll: `bunker`, `emergency`, `f_prototype`, `fire_team`, `ghost_squad`, `mb1-4`, `parley`, `reveal_prototype`, `s_retreat1-4`, `waylay`. Scramble's AFB branch has no pause at all. |
-| Random games | 80 official + 96 PAX, every faction, every action card and relic dealt | 90 % clean; ~65 % of implemented effects fired at least once (never-fired lists in `FUZZ_*.md`). |
-| Decision windows | 104 kinds, 464 saves, opened in the real UI at 1920 and 1366 | all load, no JS errors; unreached: `pendingOffers=deal`, `pendingOffers=pools`. |
-| Full games to 10 VP | 6 official 6-player greedy games | all finished with a winner; PAX, 3/4 players and faction rotation **not run** (~48 min per 6p game). |
-| Not covered | exact rule correctness in edge cases (user's rulings audit, other chat), two humans over the network, non-decision screens (menu, lobby, setup), taste (needs the visual review below) | - |
-
-Cleanup done (user decision 2026-12-09, in `assets/excluded_components.json`): Galactic Events (separate mode),
-F.S.S. Orlando, Nekro c4r/c4y techs (other mode), old Naalu mech/Omega/agent (Naalu uses the TE versions), generic
-Keleres Rider, I.I.H.Q. as a technology (TE breakthrough `keleresbt` replaces it). Void Tether is the token of the
-Empyrean breakthrough and works. Ghemina (Discordant Stars) no longer leaks into official.
-
-## Fix plan, in order (one ticket each; `rulings` agent first for every rules ticket)
-
-1. **Stalls** (a game cannot continue) - each has a `--replay-file` command in `FUZZ_*.md`:
-   a. granted Sustain Damage: hit planner ignores it, `COMBAT_ASSIGN_HITS` deadlock, 6/80 official games
-      (`src/engine/legal_tactical.py:179` vs `src/core/battle_units.py:632`; also Space Cannon). Check whether a
-      human hits the same wall in the UI (`battle.py:1863` "Cover exactly N hits") - likely yes.
-   b. Rearmament Agreement mandatory offer vs Naaz-Rokha Eidolon Maximum: cannot accept, cannot decline.
-   c. Elimination leaves `active_player_id` / windows on the removed player (`src/core/elimination.py:245-284`).
-   d. PAX agenda COUNTED: speaker's `agenda_confirm` rejected "not enough command tokens" while holding 6.
-   e. PAX strategy pick: one card left unpicked, no candidate - first decide engine bug vs bot generator.
-2. **Illegal state**: PAX commodities above the commodity value after it drops (3 games); 2 command tokens vanish
-   (1 game); mandatory offers are never re-checked at answer time (`triggers.py:787`, `:819-829`).
-3. **Windows** (design tickets, Opus `designer`, one window each): the collapsed "Decisions" pill covers the
-   reaction/Sabotage banner buttons at 1366 (7 screens); Imperial Arbiter window 149 px below a 1366x768 screen;
-   technology names clipped in the research overlay; strategy-primary dialog without accessible name (136 screens);
-   reaction/Sabotage banners with no visible title; text under 12 px almost everywhere (design-system font scale -
-   one decision, not per window).
-4. **Action-card decision with the user**: "Wait!" button for everyone vs more protective pauses
-   (`ACTION_CARD_WINDOWS.md`); the slips and the die-roll-blocked list above are the input.
-5. **PAX verify**: Ggrocuto Rinn, Fires of the Gashlai, Gift of Prescience on a live PAX game.
-6. **Visual review** (orchestrator, Opus, a fresh session, ask `/usage` first; skip above ~60 %): look at
-   `fuzz_reports/windows/sheets/sheet_01..26.png` (one crop per window kind, index in `sheets/index.md`); the
-   action-card windows (reaction pause, Sabotage/held play) are on sheets 05-10 and 16-24. Write design tickets
-   from what is ugly or confusing.
-7. **T-0257**: user decision 2026-12-09 - re-run the sized greedy command from `GREEDY_GAMES.md` overnight on
-   DeepSeek, after the fixes of points 1-2 are committed.
-9. **User reports 2026-12-09**: Thunder's Edge expeditions can be done at any moment of the turn (user: should be
-   at the end); the hand bar is not shown during combat (user wants it). Both get tickets after `rulings`/`explore`.
-8. Small: one flows save references `absol_dynamiscore` (Absol source not enabled, load 422) - find which flow
-   scenario uses it; frontend `units.ts` mirror still says `base` for Ghemina units.
-
-## Do not test the same thing twice
-
-The night left tools, not just reports. A later session re-runs only what its change touches:
-
-| Changed | Re-run | Time |
-|---|---|---|
-| any component, hook, effect input | `uv run python -m src.audit.compliance_sweep --write`; `uv run python -m src.audit.action_card_windows --write` if timing/reactions changed | 1-2 min |
-| a stall/invariant fix | only its `--replay-file fuzz_reports/<content>/fuzz_*.json` command from `FUZZ_*.md`, then `uv run python -m tests.engine.fuzz --corpus` (all recorded seeds) | minutes |
-| a decision window (frontend) | `npm run e2e:windows` with `AUDIT_ONLY=<key>` for the touched keys, then `uv run python scripts/window_sheets.py` | seconds-minutes |
-| a flow scenario / new interactive card | `CUSTODIAN_DUMP_WINDOWS=fuzz_reports/windows uv run pytest -q -n 4 tests/factions` + `uv run python -m tests.window_dump` | ~3 min |
-| before a release only | the full night plan (`docs/handoff/NIGHT_AUDIT.md`) | night |
-
-Baselines to compare against: `docs/audit/2026-12-09/*.md` (counts), `fuzz_reports/windows/*/index.json` (window
-kinds reached), `tests/engine/fuzz_seeds.json` (every failing seed is now a regression seed). `fuzz_reports/` is
-git-ignored: if it is lost, re-create it with the commands above; the reports in `docs/audit/` stay.
-A fixed finding is closed by its replay turning green and the regenerated report count dropping - never by
-re-running the whole audit.
+## Pliki
+Committed: `docs/tickets/T-0266..T-0287`, `docs/tickets/QUEUE.md`, `docs/PROGRESS.md` - per-file detail from
+`git log --name-only` on those commits. Uncommitted and not this session's: `.opencode/agents/reviewer.md`,
+`docs/tickets/{T-0285-…,T-0286-…}.md`, `QUEUE.md`, this file.
 
 # 1. PAX block - closed (`7b133a2f`)
 

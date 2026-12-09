@@ -1566,3 +1566,52 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   longer shows `Cannot access attribute "reconfigure"`. Output is unchanged, also when piped on Windows.
 - QA: ruff, mypy, `tests/test_text_vs_code.py` (8 passed), `python -m tests.rulings arborec` and pyright (0 errors)
   green; reviewer APPROVE.
+
+## 2026-12-09, block 40: commodity cap, automatic phases, card lab, bug cases, PAX compliance (T-0273, T-0276, T-0280-T-0284)
+
+- T-0273: a player never holds more commodities than their current commodity value, whatever drops it - a
+  repealed law, Dynamis Core lost, a station changing hands, or Law's Order blanking a law for one turn. The
+  excess returns to the supply at once and does not come back when the value rises again. One call,
+  `economy.settle_commodities` at the end of every step's rule path, caps all players; the feed shows the
+  returned commodities as a negative fact.
+- T-0276: phases advance by themselves once nothing is pending. Every player sees a short notice ("Action phase
+  begins") and the Activity feed gets a `phase_started` line ("Status phase begins", "Round 3 begins"); the
+  "Next phase" / "End agenda phase" / "New round" buttons are gone and only God-Mode keeps "Skip phase".
+  Start/end-of-phase abilities still get their chance first, status-phase scoring waits for the Crown of
+  Emphidia offer, and a phase cannot finish while a card waits for Sabotage.
+- T-0280: Ggrocuto Rinn, Fires of the Gashlai and Gift of Prescience all reach the player - the sweep was blind
+  to a `now` channel and to a note that works while held, not played. `src/audit/compliance_sweep.py` now asks
+  the engine for those channels and no longer calls a dead hand window a broken card when the note applies
+  itself; `src/core/` is untouched. PAX report 0 broken (ok 560, untested 177), official 0 broken (ok 568,
+  untested 158).
+- T-0281: `uv run python -m tests.lab_build` saves every component that has an API flow scenario at the exact
+  moment it becomes usable - 217 of 226 keys, 9 without a scenario - and `GET /lab` / `POST /lab/load` list and
+  load them. A load is host-only and refused with 409 in a network game; the build refuses to clear a folder it
+  did not create (so `saves/` is safe).
+- T-0282: the components library shows "Try it" only on cards that have a lab save (a muted "No scenario yet"
+  in a deck the lab covers), loads it, closes the library and opens the table as the returned seat; a failed
+  load shows the server's own message in an alert and leaves the library open. Deck cards keep their old look
+  until deck-card scenarios exist (user decision 2026-12-09: faction components get their own ticket).
+- T-0283: "Report bug" now records the last 20 history steps, a report can be listed (`GET /bug-report`) and
+  loaded straight back into the game (`POST /bug-report/{id}/load`, host only, 409 in a network game), and
+  `python scripts/bug_case.py <report> <slug>` promotes it to a permanent fixture under
+  `tests/fixtures/bug_cases/`, replayed by `tests/bug_cases/`. A report holds the state only, so a loaded
+  report stands on the demo map.
+- T-0284: `python -m src.audit.text_vs_code` writes one review packet per faction and per card type (835
+  official / 855 PAX components with code, 45 groups): the card text, the Python that implements it, the
+  inlined id mentions, the tests that name it and the rulings that apply. Material only, no verdicts - T-0285
+  runs the overnight read.
+- QA on the final tree: backend non-engine 9465 passed / 112 skipped; bot `test_legal_choices.py` 56 passed;
+  vitest `game-shell`, `StrategyCardPicker`, `agenda` and `tutorial` 702 passed, `library` and `cards` 34
+  passed; `ruff check src tests`, `mypy src tests`, `tsc -p tsconfig.app.json` and `eslint src` clean;
+  `compliance_sweep --write` 0 broken in both content sets.
+- Commits: T-0273 `f93f0eda`, T-0276 `c990b24f`, T-0281 `fe4a6616`, T-0282 `87db9fa6`, T-0283 `64a561e9`,
+  T-0284 `cfec80b8`, T-0280 `871cd394`. One ticket and one commit each; the intermediate commits were not QA'd
+  one by one.
+- Open, each needs a director ticket: "Try it" for faction components (`FactionSummary` chips have no action
+  slot) plus deck-card `@covers` scenarios to fill the lab past today's 217 keys; fuzz `mixed` seed 16 no
+  longer breaches the commodity cap but stalls on a production step in round 8 (`p3 (keleresa) produce:
+  producing units`); `src/core/actor.py` still holds a stale "speaker is advancing to the next phase" wait
+  reason although nobody clicks any more.
+- Next: T-0257 (greedy full games) and T-0285 (text-vs-code overnight review). Restart the server before manual
+  testing: the `/lab` and `/bug-report` routes and the `phase_started` fact are new.

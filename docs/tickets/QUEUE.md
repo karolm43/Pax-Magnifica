@@ -3,11 +3,17 @@
 | Ticket | Owner | Depends on | Owns (files) | Status |
 |---|---|---|---|---|
 | T-0279 cleanup, per-ticket commits of the audit fix batch, one QA + corpus gate | orchestrator | - | git only; no code | done |
-| T-0273 commodity cap on every value drop | builder | T-0279 | `src/core/economy.py`, `src/core/hooks/agendas_pax.py`, `src/core/activity.py` (append), `tests/test_economy.py` | open |
-| T-0276 automatic phase advance with a notice | builder | T-0279 | `src/core/phase_flow.py`, `src/core/turn_flow.py`, `src/core/status_phase.py`, `src/core/agenda_phase.py`, `src/engine/legal.py`, `docs/rules/R31.md`, `frontend/src/domains/game-shell/components/TurnControls/**` | open |
-| T-0280 PAX: last 3 "broken" components reach the player | builder | T-0279 | `tests/factions/test_flows_{xxcha,muaat,naalu}.py`, `src/audit/compliance_sweep.py`, the 3 components' hook files | open |
+| T-0273 commodity cap on every value drop | builder | T-0279 | `src/core/economy.py`, `src/core/hooks/agendas_pax.py`, `src/core/activity.py` (append), `tests/test_economy.py` | done |
+| T-0276 automatic phase advance with a notice | builder | T-0279 | `src/core/phase_flow.py`, `src/core/turn_flow.py`, `src/core/status_phase.py`, `src/core/agenda_phase.py`, `src/engine/legal.py`, `docs/rules/R31.md`, `frontend/src/domains/game-shell/components/TurnControls/**` | done |
+| T-0280 PAX: last 3 "broken" components reach the player | builder | T-0279 | `tests/factions/test_flows_{xxcha,muaat,naalu}.py`, `src/audit/compliance_sweep.py`, the 3 components' hook files | done |
+| T-0281 card lab backend (lab saves from flow scenarios, `/lab` routes) | builder | T-0279 | `tests/factions/flow_harness.py`, `+tests/lab_build.py`, `+src/api/routers/lab.py`, `src/api/context.py`, `src/api/app.py`, `src/api/__main__.py`, `+tests/test_lab.py` | done |
+| T-0282 card lab "Try it" button in the Components library | builder | T-0281 | `frontend/src/domains/library/**` | done |
+| T-0283 bug report -> load + regression fixture | builder | T-0281 (`load_state_file`) | `src/api/bug_reports.py`, `src/api/routers/bug_report.py`, `+scripts/bug_case.py`, `+tests/bug_cases/**`, `+tests/fixtures/bug_cases/**`, `+bug_reports/README.md`, `+tests/test_bug_report_cases.py` | done |
+| T-0284 text-vs-code review packets | builder | T-0279 | `+src/audit/text_vs_code.py`, `+tests/test_text_vs_code.py` | done |
+| T-0285 overnight text-vs-code review (DeepSeek, suspects only) | orchestrator | T-0284 | `+docs/audit/text_vs_code/**` | open |
+| T-0286 reviewer gets an open shell (runs QA itself) | orchestrator | - | `.opencode/agents/reviewer.md` (applied by the user) | done |
 | T-0287 stdout reconfigure clean for mypy + Pylance | builder | - | `src/audit/text_vs_code.py`, `tests/rulings.py`, `scripts/kiro_memories.py` | done |
-| T-0257 overnight: fuzz corpus ONCE (`--corpus --jobs 8`) + greedy full games to 10 VP (PAX, 3/4p, rotation) | orchestrator | T-0273, T-0276 committed | runs only | blocked |
+| T-0257 overnight: fuzz corpus ONCE (`--corpus --jobs 8`) + greedy full games to 10 VP (PAX, 3/4p, rotation) | orchestrator | T-0273, T-0276 committed | runs only | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
