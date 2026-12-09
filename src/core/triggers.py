@@ -692,14 +692,69 @@ def drop_all_offers(state: GameState) -> None:
 
 
 def drop_player_offers(state: GameState, player_id: str) -> None:
-    """Porzuca oferty jednego gracza (gracz wyeliminowany, R_elimination)."""
+    """Porzuca oferty jednego gracza (gracz wyeliminowany, R_elimination).
+
+    The player also leaves every open window queue (``drop_player_windows``): a window that
+    still waits for a player who is no longer part of the game can never be answered. The
+    player was active in their own combat - the queue must move on to the next responder.
+    """
     state.pending_offers = [o for o in state.pending_offers if o.player_id != player_id]
     state.declined_offers = [o for o in state.declined_offers if o.player_id != player_id]
+    drop_player_windows(state, player_id)
+
+
+def _drop_from_queue(window: TimingWindow, player_id: str) -> bool:
+    """Removes every entry of ``player_id`` from the queue (MUTATES); did the window wait for
+    them? ``cursor`` is the number of entries before the responder, so it re-counts the kept
+    prefix - the next kept player after it becomes the responder, or the window completes."""
+    waiting = window.current_responder == player_id
+    window.cursor = len([pid for pid in window.queue[: window.cursor] if pid != player_id])
+    window.queue = [pid for pid in window.queue if pid != player_id]
+    return waiting
+
+
+def drop_player_windows(state: GameState, player_id: str) -> None:
+    """Removes a player who left the game from every open window queue (MUTATES).
+
+    R_elimination 1: the removed player is no longer part of the game, so a queue may not wait
+    for them. A REACTION window moves on through the answer path (``_settle_queue``: responders
+    without offers are skipped, a complete window closes); any other window that was waiting for
+    them and has nobody left is closed, because its own layer would never run again.
+    """
+    window = state.pending_window
+    waiting = window is not None and _drop_from_queue(window, player_id)
+    if state.suspended_window is not None:
+        _drop_from_queue(state.suspended_window, player_id)
+    if window is None:
+        return
+    if window.window_type is WindowType.REACTION:
+        _settle_queue(state)
+    elif waiting and window.is_complete:
+        timing.set_pending_window(state, None)
 
 
 def offers_for(state: GameState, player_id: str) -> list[PendingOffer]:
     """Oferty czekające na decyzję gracza."""
     return [o for o in state.pending_offers if o.player_id == player_id]
+
+
+def _settle_queue(state: GameState) -> None:
+    """Skips REACTION responders with no offers; a complete queue closes the window (MUTATES)."""
+    window = state.pending_window
+    if window is None or window.window_type is not WindowType.REACTION:
+        return
+    # Gracz, którego oferty wygasły po zdolności poprzednika (Nova Seed -> Foresight), nie
+    # dostaje tury w kolejce - nie ma na co odpowiadać.
+    while (
+        not window.is_complete
+        and window.current_responder is not None
+        and not offers_for(state, window.current_responder)
+    ):
+        window.responded = [*window.responded, window.current_responder]
+        window.cursor += 1
+    if window.is_complete:
+        timing.set_pending_window(state, None)
+        state.declined_offers = []  # everybody declined in a row: the window is over (8.3)
 
 
 def _advance_window(state: GameState, player_id: str, *, resolved: bool = False) -> None:
@@ -729,18 +784,7 @@ def _advance_window(state: GameState, player_id: str, *, resolved: bool = False)
         return  # gracz ma jeszcze oferty i nie czeka na kolejną turę w kolejce (repeat_offer)
     window.responded = [*window.responded, player_id]
     window.cursor += 1
-    # Gracz, którego oferty wygasły po zdolności poprzednika (Nova Seed -> Foresight), nie
-    # dostaje tury w kolejce - nie ma na co odpowiadać.
-    while (
-        not window.is_complete
-        and window.current_responder is not None
-        and not offers_for(state, window.current_responder)
-    ):
-        window.responded = [*window.responded, window.current_responder]
-        window.cursor += 1
-    if window.is_complete:
-        timing.set_pending_window(state, None)
-        state.declined_offers = []  # everybody declined in a row: the window is over (8.3)
+    _settle_queue(state)
 
 
 def add_offer(state: GameState, offer: PendingOffer) -> None:

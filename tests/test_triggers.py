@@ -538,6 +538,62 @@ def test_oferta_wymaga_wciaz_posiadanego_zrodla() -> None:
             triggers.accept_offer(state, "p1", offer.id)
 
 
+# ------------------------------------------- eliminacja w otwartym oknie (T-0269)
+
+
+def _waiting_offer(player_id: str, seq: int) -> PendingOffer:
+    return PendingOffer(
+        id=f"of-{player_id}", player_id=player_id, event="turn", moment="end",
+        hook_seq=seq, label="Test offer",
+    )
+
+
+def test_eliminowany_gracz_znika_z_kolejki_okna() -> None:
+    """The removed responder cannot answer any more: the queue moves on (R_elimination 1)."""
+    state = _state()
+    state.pending_offers = [_waiting_offer("p1", 1), _waiting_offer("p3", 2)]
+    _reaction_window(state, ["p1", "p2", "p3"])
+    state.pending_window.responded = ["p1"]  # type: ignore[union-attr]
+    state.pending_window.cursor = 1  # type: ignore[union-attr]
+    assert state.pending_window is not None
+    assert state.pending_window.current_responder == "p2"
+
+    triggers.drop_player_offers(state, "p2")
+
+    assert state.pending_window is not None
+    assert state.pending_window.queue == ["p1", "p3"]
+    assert state.pending_window.cursor == 1  # p1's answer still counts from before the cursor
+    assert state.pending_window.current_responder == "p3"
+
+
+def test_okno_bez_odpowiadajacego_zamyka_sie_po_eliminacji() -> None:
+    """A window waiting only for the removed player is over - its layer would never run again."""
+    state = _state()
+    _reaction_window(state, ["p2"])
+    triggers.drop_player_offers(state, "p2")
+    assert state.pending_window is None
+
+
+def test_gracz_ktory_juz_odpowiedzial_nie_zamyka_okna_po_eliminacji() -> None:
+    """Removing an answered player is bookkeeping: the next responder still has the floor."""
+    state = _state()
+    state.pending_offers = [_waiting_offer("p2", 1), _waiting_offer("p3", 2)]
+    _reaction_window(state, ["p2", "p3"])
+    state.pending_window.cursor = 1  # type: ignore[union-attr]
+    state.pending_window.responded = ["p2"]  # type: ignore[union-attr]
+    triggers.drop_player_offers(state, "p2")
+    assert state.pending_window is not None
+    assert state.pending_window.current_responder == "p3"
+
+    state = _state()
+    state.pending_window = TimingWindow(window_type=WindowType.SPACE_CANNON, queue=["p2", "p3"])
+    state.pending_window.cursor = 1
+    state.pending_window.responded = ["p2"]
+    triggers.drop_player_offers(state, "p2")
+    assert state.pending_window is not None  # an answered COMBAT window keeps its layer
+    assert state.pending_window.current_responder == "p3"
+
+
 # ------------------------------------------------------------------------------ efekty trwałe
 
 

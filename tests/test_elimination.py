@@ -206,3 +206,82 @@ def test_purged_home_system_still_allows_elimination(registry: StaticDataRegistr
     assert not elimination.meets_conditions(state, registry, "p1")
     state.purged_systems = ["101"]
     assert elimination.meets_conditions(state, registry, "p1")
+
+
+@ruling(
+    "R_elimination/rules-reference/1",
+    "R_space_combat/rules-reference/3.1",
+    "R_space_combat/rules-reference/10",
+)
+def test_active_player_eliminated_in_space_combat_hands_the_turn_on(
+    registry: StaticDataRegistry,
+) -> None:
+    """A player who loses their last units in their own combat leaves the game at once; the
+    combat is over and their turn passes on through the normal end-turn path (fuzz seed 15:
+    ``active player 'p3' is not a player``)."""
+    from src.core import battle, step_settle
+    from src.core.game_state import ActiveCombat, CombatStep, TimingWindow, WindowType
+
+    state = _state()
+    state.players["p1"].took_action_this_turn = True
+    state.active_combat = ActiveCombat(
+        kind="space", position="000", attacker="p1", defender="p2",
+        step=CombatStep.DONE, winner="p2", round=1,
+    )
+    # The winning-combat window still names the player who is about to leave the game.
+    state.pending_window = TimingWindow(
+        window_type=WindowType.REACTION, queue=["p1", "p2"], cursor=0,
+        context={"event": "combat_won", "moment": "after"},
+    )
+
+    before = state.clone()
+    assert battle.eliminate_in_combat(state, registry, "p1", "p2")
+    assert "p1" not in state.players
+    # The elimination is visible on the step that made it (the existing Activity fact).
+    entry = derive_activity("battle:assign", before, state)
+    assert entry is not None
+    facts = [(f.type, f.player_id) for f in entry.facts]
+    assert ("eliminated", "p1") in facts
+    # Nobody is left to answer the window: it does not wait for the removed player.
+    assert state.pending_window is None or "p1" not in state.pending_window.queue
+
+    after = step_settle.settle_step(state, registry, 0.0, "battle:assign")
+    assert after.active_player_id in after.players
+    assert after.active_player_id != "p1"
+    # The turn was handed over by the ONE end-turn path, not by writing the id.
+    assert after.turn_end_window is not None
+    assert after.turn_end_window.ended_player == "p1"
+    assert after.turn_end_window.next_player == after.active_player_id
+
+
+@ruling("R_elimination/rules-reference/1")
+def test_non_active_player_eliminated_mid_window_the_window_continues(
+    registry: StaticDataRegistry,
+) -> None:
+    """A responder who leaves the game cannot answer: the queue moves on to the next player."""
+    from src.core.game_state import PendingOffer, TimingWindow, WindowType
+
+    state = _state()
+    # p2 loses every planet and its home system is on the map: it meets the conditions.
+    state.players["p2"].controlled_planets = []
+    state.players["p2"].home_position = "104"
+    del state.systems["104"].planet_owners["mollprimus"]
+    state.systems["104"].planet_units = {}
+    state.pending_offers = [
+        PendingOffer(id="of-p2", player_id="p2", event="turn", moment="end", hook_seq=1,
+                     label="Test offer"),
+        PendingOffer(id="of-p3", player_id="p3", event="turn", moment="end", hook_seq=2,
+                     label="Test offer"),
+    ]
+    state.pending_window = TimingWindow(
+        window_type=WindowType.REACTION, queue=["p2", "p3"], cursor=0,
+        context={"event": "turn", "moment": "end"},
+    )
+
+    elimination.eliminate(state, registry, "p2")  # p1 stays active: no turn hand-off here
+
+    assert "p2" not in state.players
+    assert [o.player_id for o in state.pending_offers] == ["p3"]
+    assert state.pending_window is not None
+    assert state.pending_window.current_responder == "p3"
+

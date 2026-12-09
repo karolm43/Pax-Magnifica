@@ -22,6 +22,12 @@ eliminacji (walka, inwazja, efekty kart) dzieją się w czyjejś turze. ⚠ ZAŁ
 w fazie agendy/statusu (efekt agendy) nie jest sprawdzana do końca następnej tury.
 Niezrobione elementy frakcyjne (Mahact, Naalu „0”, jeńcy) - ``tests/rulings_status.json``.
 
+A player eliminated DURING their own turn (losing the last units in their own combat, where
+``battle.eliminate_in_combat`` removes them at once) loses the rest of that turn: ``settle``
+hands the turn over through ``turn_flow.end_turn`` - the ONE end-turn path - as soon as nothing
+blocks it (combat, window, invasion), and open windows stop waiting for them
+(``triggers.drop_player_windows``).
+
 Funkcje MUTUJĄ przekazany stan (klon wołającego).
 """
 
@@ -310,18 +316,35 @@ def settle(state: GameState, registry: StaticDataRegistry | None) -> GameState:
     owns its participants (a kill inside combat is checked by ``battle`` itself). The active
     player of the action phase loses the rest of their turn: ``turn_flow.end_turn`` (forced)
     eliminates them and hands the turn on; while a window is open it is retried after it.
+
+    A player eliminated DURING their own combat (``battle.eliminate_in_combat``) is already gone
+    from ``players`` here: their turn is ended through the same ``turn_flow.end_turn`` path as a
+    normal end of turn, once the combat is DONE and no window/invasion is open (the end-turn
+    validators decide). The next settle retries while something still blocks it (user decision
+    2026-12-09: never by writing ``active_player_id``).
     """
     if registry is None or len(state.players) <= 1:
-        return state
-    if state.active_combat is not None or state.invasion is not None:
-        return state
-    victims = [pid for pid in sorted(state.players) if meets_conditions(state, registry, pid)]
-    if not victims:
         return state
     from src.core import turn_flow  # local: turn_flow imports this module lazily too
     from src.core.game_state import Phase
 
-    work = state.clone()
+    dead = _dead_active(state)
+    busy = state.active_combat is not None or state.invasion is not None
+    if dead is None and busy:
+        return state
+    # The combat engine owns its participants - no condition check while it runs.
+    victims = (
+        [] if busy
+        else [pid for pid in sorted(state.players) if meets_conditions(state, registry, pid)]
+    )
+    if dead is None and not victims:
+        return state
+    ended = _hand_off_dead_turn(state, registry, dead)
+    work = state.clone() if ended is None else ended
+    if work.active_combat is not None or work.invasion is not None:
+        return work if ended is not None else state
+    if not victims:
+        return work if ended is not None else state
     active = work.active_player_id
     if work.phase is Phase.ACTION and active in victims:
         try:
@@ -334,4 +357,41 @@ def settle(state: GameState, registry: StaticDataRegistry | None) -> GameState:
     if work.active_player_id not in work.players:
         work.active_player_id = work.speaker_id or next(iter(work.seating_order), None)
     return work
+
+
+def _dead_active(state: GameState) -> str | None:
+    """The action phase's active player was eliminated during their own turn, or ``None``.
+
+    ``eliminated_players`` is the trace telling an elimination apart from a state that never
+    had an active player (a scenario, God-Mode): only an eliminated player gets a turn hand-off.
+    """
+    from src.core.game_state import Phase
+
+    active = state.active_player_id
+    if state.phase is not Phase.ACTION or active is None or active in state.players:
+        return None
+    if not any(e.player_id == active for e in state.eliminated_players):
+        return None
+    return active
+
+
+def _hand_off_dead_turn(
+    state: GameState, registry: StaticDataRegistry, active: str | None
+) -> GameState | None:
+    """Ends the turn of an active player who was eliminated during it (input not mutated).
+
+    Their turn goes on exactly like a normal end of turn - ``turn_flow.end_turn``, the ONE place
+    that hands a turn over. The player is already out of ``players`` (``battle`` removes them
+    mid-combat), so ``end_turn`` starts from the top of the initiative order.
+    Returns the new state when the turn was handed over; ``ValueError`` (combat still running, an
+    open window, a pending primary) leaves it for the next settle.
+    """
+    from src.core import turn_flow  # local: turn_flow imports this module lazily too
+
+    if active is None:
+        return None
+    try:
+        return turn_flow.end_turn(state, active, registry=registry, forced=True)
+    except ValueError:
+        return None
 
