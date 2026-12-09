@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+from src.core import variants
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json, covers
+from tests.test_pax_ruling_coverage import pax_ruling
 
 
 @pytest.fixture(scope="module")
@@ -149,3 +151,47 @@ def test_mindsieve_w_oknie_secondary(registry: StaticDataRegistry) -> None:
     assert flow.me in state["pending_window"]["context"]["no_cost"].split(",")
     owner = state["players"][flow.other]
     assert note in owner["private"]["promissory_notes"] + owner["promissory_notes_in_play"]
+
+
+# ------------------------------------------ PAX promissory note: Gift of Prescience (T-0280)
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+def _finish_status_phase(flow: Flow) -> None:
+    """Score objectives in initiative order, then the harness's redistribute steps (T-0276)."""
+    for _ in range(6):
+        if (flow.state().get("status") or {}).get("step") != "SCORE_OBJECTIVES":
+            break
+        flow.post("/status/finish-scoring", {"player_id": flow.state()["active_player_id"]})
+    flow.finish_status()
+
+
+@pax_ruling(
+    "C_promissory_notes/gift-of-prescience/3",
+    "C_promissory_notes/gift-of-prescience/5",
+    "C_promissory_notes/gift-of-prescience/7",
+)
+@covers("promissory_notes:gift")
+def test_pax_gift_of_prescience_is_placed_on_receipt(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Gift: received in the action phase, the non-Naalu holder places it faceup in their
+    play area at once and gets the "0" token; the note returns to the Naalu player at the end of
+    the status phase (docs/rules_pax/C_promissory_notes.md)."""
+    flow = Flow(pax_registry, "naalu", other="sol", pax=True)
+    # Neighbours (my ship in the rival's home system) so the note can be given away in a deal.
+    flow.space(_state(flow)["players"][flow.other]["home_position"], flow.me, {"destroyer": 1})
+    flow.transact({"promissory_note": "gift"})
+    state = _state(flow)
+    assert "gift" in state["players"][flow.other]["promissory_notes_in_play"]
+    assert "gift" not in state["players"][flow.other]["private"]["promissory_notes"]
+    token = [e for e in state["active_effects"] if e["key"] == "initiative.zero_token"]
+    assert token and token[-1]["owner"] == flow.other  # received mid-action: placed at once
+    flow.to_status()
+    flow.decline_all()  # the status phase's opening window before scoring
+    _finish_status_phase(flow)
+    assert "gift" in _state(flow)["players"][flow.me]["private"]["promissory_notes"]

@@ -31,20 +31,20 @@ Guard descriptions: `tests/test_timing_reach.py` - every window reaches the play
 ## Report inputs
 
 * `timing_catalog`: **668** components with a window, **361** reactions / gain effects.
-* `timing_reach`: dead hooks **0**, dead hand cards **2**, dead effects **1**.
+* `timing_reach`: dead hooks **0**, dead hand cards **0**, dead effects **0**.
 * `rules_hooks`: **761** component keys reach the engine, **759** of them through `covered_components`.
 * reachable universe: **859** of **887** catalog components are used by a faction or a deck; **25** not used, **3** token/marker duplicates.
 * excluded from the game by `assets/excluded_components.json` (T-0260): **9** entries - `galactic_events:*`, `leaders:naaluagent`, `leaders:orlandohero`, `promissory_notes:rider`, `technologies:iihq`, `technologies:nekroc4r`, `technologies:nekroc4y`, `units:naalu_mech`, `units:naalu_mech_omega` (reasons in the file).
 * `pax_coverage`: unique PAX cards by status - `coded` 238, `official` 4 (same count as `docs/PAX_COVERAGE.md`).
-* `tests/test_pax_ruling_coverage.py`: **1122** in-force corpus points, **52** cited by `@pax_ruling`; statuses `covered-by-flow` 26, `todo` 1066 (`tests/pax_rulings_status.json`).
+* `tests/test_pax_ruling_coverage.py`: **1122** in-force corpus points, **61** cited by `@pax_ruling`; statuses `covered-by-flow` 26, `todo` 1057 (`tests/pax_rulings_status.json`).
 
 ## Summary
 
 | Severity | Components |
 |---|---:|
-| broken | 3 |
+| broken | 0 |
 | untested | 177 |
-| ok | 557 |
+| ok | 560 |
 | via-unit | 8 |
 | inline | 85 |
 | off-deck | 13 |
@@ -64,31 +64,20 @@ Guard descriptions: `tests/test_timing_reach.py` - every window reaches the play
 | breakthroughs | 0 | 0 | 31 | 0 | 31 |
 | explores | 0 | 80 | 0 | 0 | 80 |
 | genericcards | 0 | 5 | 0 | 5 | 10 |
-| leaders | 1 | 0 | 96 | 3 | 100 |
+| leaders | 0 | 0 | 97 | 3 | 100 |
 | planets | 0 | 19 | 0 | 0 | 19 |
-| promissory_notes | 2 | 0 | 32 | 5 | 39 |
+| promissory_notes | 0 | 0 | 34 | 5 | 39 |
 | public_objectives | 0 | 0 | 0 | 40 | 40 |
 | relics | 0 | 12 | 17 | 0 | 29 |
 | secret_objectives | 0 | 0 | 0 | 40 | 40 |
 | technologies | 0 | 12 | 84 | 4 | 100 |
 | units | 0 | 8 | 69 | 11 | 88 |
 
-## Broken (3)
+## Broken (0)
 
 Has card text with a game effect, but no engine code, a window that never reaches the player, or no channel at all. Worst first: these are the fix tickets.
 
-### leaders (1)
-
-| Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | PAX | Why / text |
-|---|---|---|:---:|:---:|---|:---:|:---:|---|---|---|
-| `xxchaagent` | Ggrocuto Rinn | pok | ✔ | ✔ | — | none | ✔ | test · gap 0 / req 0 | `coded` | effect with a window and no channel · [agent] You may exhaust this card to ready any planet. Then, you may remove 1 of any player's g… |
-
-### promissory_notes (2)
-
-| Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | PAX | Why / text |
-|---|---|---|:---:|:---:|---|:---:|:---:|---|---|---|
-| `fires` | Fires of the Gashlai | base | ✔ | — | technology.research/when | auto+hand+mod | ✔ | test · gap 0 / req 0 | `coded` | hand window never opened · When you research the war sun unit upgrade technology: Ignore all of that technology's prerequi… |
-| `gift` | Gift of Prescience | base | ✔ | — | — | auto | ✔ | test · gap 0 / req 0 | `coded` | hand window never opened · When you receive this card and you are not the Naalu player, place it faceup in your play area.… |
+None.
 
 ## Covered through a unit hook or upgrade technology (8)
 

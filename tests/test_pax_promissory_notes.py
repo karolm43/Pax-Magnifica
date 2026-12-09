@@ -766,6 +766,21 @@ def test_fires_ignores_prerequisites_and_returns(
     assert "fires" not in state.players["p1"].private.promissory_notes
 
 
+def test_gaining_the_war_sun_upgrade_does_not_use_fires(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """C_promissory_notes/fires-of-the-gashlai/1: only a real research uses the note."""
+    rules_hooks.bind_registry(pax_registry)
+    state = _state()
+    _faction(state, "muaat")
+    _hold(state, "fires")
+    from src.core import technology
+
+    technology.grant_technology(state, "p1", "ws")  # a gain, not a research (F_jol_nar: no RA)
+    assert "ws" in state.players["p1"].technologies
+    assert "fires" in state.players["p1"].private.promissory_notes  # still held
+
+
 def test_gift_places_in_play_and_the_token(pax_registry: StaticDataRegistry) -> None:
     rules_hooks.bind_registry(pax_registry)
     state = _state()

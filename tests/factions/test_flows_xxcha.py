@@ -227,6 +227,7 @@ def test_pax_ggrocuto_readies_any_planet(pax_registry: StaticDataRegistry) -> No
     planet = flow.planets(position)[0]
     flow.ground(position, planet, flow.me, {"infantry": 1})
     flow.player(lambda p: p.update(exhausted_planets=[planet]))
+    assert f"{flow.me}:xxchaagent" in flow.available()  # the "At any time" window is open
     assert flow.playable()["xxchaagent"]["playable"], flow.playable()["xxchaagent"]["reason"]
     flow.use("leader", "xxchaagent", {"planet": f"{position}|{planet}|none"})
     assert planet not in flow.state()["players"][flow.me]["exhausted_planets"]

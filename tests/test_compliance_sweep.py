@@ -13,6 +13,7 @@ from collections.abc import Mapping
 import pytest
 
 from src.audit import compliance_sweep as sweep_module
+from src.audit import timing_reach
 from src.core import variants
 from src.core.components import ComponentCategory
 from src.core.registry import StaticDataRegistry
@@ -114,15 +115,33 @@ def test_broken_rows_are_specific(sweeps: Sweeps, content_set: str) -> None:
         assert row.key in universe, row.key
 
 
-def test_a_faction_referenced_gap_is_broken(sweeps: Sweeps) -> None:
-    """Pick the example from the output, never from a stored list of "known broken" ids."""
+def test_pax_shapes_the_static_window_analysis_could_not_see_are_ok(sweeps: Sweeps) -> None:
+    """T-0280: a PAX window use and two notes without a hand play still reach the player.
+
+    Ggrocuto Rinn's PAX text starts with "At any time:" - a ``window_use`` registered for the
+    version in play, which ``timing_reach`` did not list as a channel. Fires of the Gashlai runs
+    while the holder keeps the note and Gift of Prescience is placed faceup in the play area on
+    receipt (``docs/rules_pax/C_promissory_notes.md``), so neither is played from the hand. All
+    three were reported broken; the sweep now reads the engine's own gate instead of the official
+    registration tables.
+    """
     registry, sweep = sweeps[variants.PAX]
     faction_keys = _faction_keys(registry)
-    examples = [row for row in sweep.of(sweep_module.BROKEN) if row.key in faction_keys]
-    assert examples
-    for row in examples:
-        assert row.reason
-        assert (not row.effect) or row.dead or (not row.channels), row.key
+    expected = {
+        "leaders:xxchaagent": ("now",),  # "At any time: You may exhaust this card…"
+        "promissory_notes:fires": ("auto", "mod"),  # free-ignore hook + return on research
+        "promissory_notes:gift": ("auto",),  # placed in play on receipt, phase-end hooks
+    }
+    for key, channels in expected.items():
+        row = _row(sweep, key)
+        assert row.key in faction_keys, key
+        assert set(channels) <= set(row.channels), (key, row.channels)
+        assert row.effect and not row.dead, (key, row.reason)
+        assert row.severity != sweep_module.BROKEN, (key, row.reason)
+        assert key not in sweep.dead_effects, key
+        assert not any(entry.partition(" @ ")[0] == key for entry in sweep.dead_hand), key
+    # The PAX content set has no component left that the sweep calls broken (the ticket's goal).
+    assert sweep.severity[sweep_module.BROKEN] == 0
 
 
 @pytest.mark.parametrize("content_set", variants.CONTENT_SETS)
@@ -246,6 +265,56 @@ def test_an_effect_without_a_channel_is_broken() -> None:
     )
     assert severity == sweep_module.BROKEN
     assert "no channel" in reason
+
+
+def test_a_dead_window_is_broken() -> None:
+    """The dead-window branch of the classifier: a channel does not excuse a dead hand window."""
+    component = sweep_module._Component(
+        "action_cards:audit_probe",
+        ComponentCategory.ACTION_CARD,
+        "audit_probe",
+        "Probe",
+        "audit",
+        "When you do a thing: do the thing.",
+    )
+    severity, reason = sweep_module._classify(
+        component=component,
+        category=ComponentCategory.ACTION_CARD,
+        implemented=True,
+        inline=False,
+        via_unit=None,
+        dead="hand window never opened",
+        channels=("mod",),
+        tested=True,
+        agenda_deck=frozenset(),
+    )
+    assert severity == sweep_module.BROKEN, "a mod@ channel alone must not excuse a dead window"
+    assert reason == "hand window never opened"
+
+
+def test_only_a_held_or_placed_note_excuses_a_dead_hand_window() -> None:
+    """``_apply_reach`` is narrow (T-0280): ``mod@`` on a non-note stays dead, and a note without
+    its own held/placed mechanism stays dead too."""
+    registry = StaticDataRegistry()
+    reach = timing_reach.Reach()
+    reach.channels["action_cards:audit_probe"].append("mod@audit.point")
+    reach.dead_hand.append("action_cards:audit_probe @ ('turn', 'end')")
+    reach.channels["promissory_notes:audit_probe"].append("mod@audit.point")
+    reach.dead_hand.append("promissory_notes:audit_probe @ ('turn', 'end')")
+    sweep_module._apply_reach(registry, reach)
+    assert "action_cards:audit_probe @ ('turn', 'end')" in reach.dead_hand
+    assert "promissory_notes:audit_probe @ ('turn', 'end')" in reach.dead_hand
+
+
+def test_a_pax_note_without_a_hand_play_is_excused(sweeps: Sweeps) -> None:
+    """The positive side of the same predicate: the PAX Gift/Fires dead windows are dropped."""
+    registry, _ = sweeps[variants.PAX]
+    reach = timing_reach.Reach()
+    for key in ("promissory_notes:fires", "promissory_notes:gift"):
+        reach.channels[key].extend(("auto@phase/end", "hand@turn/end"))
+        reach.dead_hand.append(f"{key} @ ('turn', 'end')")
+    sweep_module._apply_reach(registry, reach)
+    assert reach.dead_hand == []
 
 
 # ------------------------------------------------------------- reachable universe (T-0261)

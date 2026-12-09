@@ -21,7 +21,9 @@ Every cell comes from an existing source; the guard readers are reused, not copi
   ``covers`` counts;
 * the player inputs - ``rules_hooks.inputs_for`` (plus the technology ability of
   ``register_ability``);
-* the UI channel and the dead-window lists - ``timing_reach.analyse`` (RULES.md 54.8);
+* the UI channel and the dead-window lists - ``timing_reach.analyse`` (RULES.md 54.8), plus the
+  two PAX shapes the static analysis cannot see (a ``window_use`` of the version in play and a
+  note the engine applies without a hand play - :func:`_apply_reach`, T-0280);
 * the flow scenario and the faction component kinds - ``tests.factions.test_flow_coverage``;
 * the ruling test and the ``gap`` / ``requires`` counts - ``tests.test_ruling_coverage``
   (its ``marked_ids`` / ``statuses``) with the contract of ``tests/rulings.py``. A status is
@@ -687,6 +689,85 @@ def _action_channel(registry: StaticDataRegistry, category: ComponentCategory, c
     return faction_components.is_action(registry, kind, cid)
 
 
+def _window_use_keys(registry: StaticDataRegistry) -> tuple[str, ...]:
+    """Keys a ``window_use`` makes usable in the player's own window - the ``now`` channel.
+
+    ``timing_reach`` walks the official ``faction_components._WINDOW_USES`` only, so a window use
+    registered for the version in play (PAX Ggrocuto Rinn: "At any time: You may exhaust this card
+    to ready any planet") never showed a channel. The gate is the engine's own
+    (``faction_components._active_keys``), never a second reading of the card text (T-0280).
+    """
+    return tuple(
+        faction_components._active_keys(
+            set(faction_components._WINDOW_USES),
+            set(faction_components._VARIANT_WINDOW_USES),
+            registry,
+        )
+    )
+
+
+def _note_templates(registry: StaticDataRegistry) -> frozenset[str]:
+    """Promissory-note templates in play (the version the content set puts in the game)."""
+    return frozenset(promissory_play._templates(registry))
+
+
+def _note_applies_itself(
+    registry: StaticDataRegistry, reach: timing_reach.Reach, key: str
+) -> bool:
+    """Is this promissory note applied by the engine without a hand play (T-0280)?
+
+    Deliberately narrow, because a ``mod@`` channel alone must never excuse a dead hand window:
+
+    * only a promissory note (an action card or a relic with a dead hand window stays broken);
+    * it must already reach the player on a channel other than ``hand@`` (auto / offer / mod);
+    * and that channel must come from the note's own held/placed mechanism: the note is placed
+      faceup in the play area when received (``promissory_play.place_on_receive`` - PAX Gift of
+      Prescience) or a hook is registered on the note's own source, i.e. it runs while the holder
+      keeps the note (PAX Fires of the Gashlai, ``docs/rules_pax/C_promissory_notes.md``).
+    """
+    category, _, template = key.partition(":")
+    if category != ComponentCategory.PROMISSORY_NOTE.value or not template:
+        return False
+    if not any(
+        not channel.startswith("hand@") for channel in reach.channels.get(key, ())
+    ):
+        return False
+    if template not in _note_templates(registry):
+        return False
+    rules_hooks.effect_for(key)  # loads the hook pack (the variant registrations)
+    if promissory_play._placed_on_receive(registry, template):
+        return True
+    return any(
+        hook.covers == key and rules_hooks.variant_active_for(hook, registry)
+        for hook in rules_hooks.all_hooks()
+    )
+
+
+def _apply_reach(registry: StaticDataRegistry, reach: timing_reach.Reach) -> None:
+    """Adds the two PAX channels the static analysis cannot see (T-0280).
+
+    Both were reported as dead in a PAX game although the player gets the effect:
+
+    * a ``window_use`` of the version in play is the ``now`` channel (see
+      :func:`_window_use_keys`), so a dead effect that has it is not dead;
+    * a promissory note the engine applies without a hand play (see
+      :func:`_note_applies_itself`) - Gift of Prescience is placed faceup in the play area when
+      received, Fires of the Gashlai runs while the holder keeps the note
+      (``docs/rules_pax/C_promissory_notes.md``) - so an unopened hand window is not a dead card.
+    """
+    window_uses = _window_use_keys(registry)
+    for key in window_uses:
+        if "now" not in reach.channels[key]:
+            reach.channels[key].append("now")
+    now = frozenset(window_uses)
+    reach.dead_effects[:] = [key for key in reach.dead_effects if key not in now]
+    reach.dead_hand[:] = [
+        entry
+        for entry in reach.dead_hand
+        if not _note_applies_itself(registry, reach, entry.partition(" @ ")[0])
+    ]
+
+
 def _dead_reasons(reach: timing_reach.Reach) -> dict[str, str]:
     """``component key -> why its window is dead`` (the lists of ``timing_reach``)."""
     reasons: dict[str, str] = {}
@@ -815,6 +896,7 @@ def collect(registry: StaticDataRegistry) -> Sweep:
         entries = timing_catalog.collect(registry)
         timed = {entry.key for entry in entries if entry.kind in ("timed", "gain")}
         reach = timing_reach.analyse(registry, timed)
+        _apply_reach(registry, reach)
         dead = _dead_reasons(reach)
         pax_statuses: Counter[str] = Counter()
         rows: list[Row] = []

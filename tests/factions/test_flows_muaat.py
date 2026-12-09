@@ -7,6 +7,7 @@ import pytest
 from src.core import variants
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json, covers
+from tests.test_pax_ruling_coverage import pax_ruling
 
 
 @pytest.fixture(scope="module")
@@ -295,3 +296,44 @@ def test_pax_ember_colossus_answers_the_flagship_ability(
         "mech": 1, "infantry": 1}
     notes = [n for n in flow.state()["ability_notes"] if n["component"] == "units:muaat_mech"]
     assert notes, "the Activity feed names the Colossus"
+
+
+# --------------------------------------- PAX promissory note: Fires of the Gashlai (T-0280)
+
+TECHNOLOGY_CARD = 7
+
+
+@pax_ruling(
+    "C_promissory_notes/fires-of-the-gashlai/1",
+    "C_promissory_notes/fires-of-the-gashlai/2",
+    "C_promissory_notes/fires-of-the-gashlai/3",
+    "C_promissory_notes/fires-of-the-gashlai/4",
+)
+@covers("promissory_notes:fires")
+def test_pax_fires_of_the_gashlai_runs_while_the_note_is_held(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Fires: the holder never plays it from the hand - the free-ignore hook runs while the
+    note is held, a real research of the war sun upgrade ignores every missing prerequisite, and
+    the note returns afterwards with an Activity entry (docs/rules_pax/C_promissory_notes.md)."""
+    flow = Flow(pax_registry, "muaat", other="sol", pax=True)
+    note = flow.give_note("fires", flow.other)
+
+    def cards(s: Json) -> None:
+        s["players"][flow.other]["strategy_cards"] = [TECHNOLOGY_CARD]
+        s["players"][flow.me]["strategy_cards"] = [1]
+
+    flow.edit(cards, active=flow.other)
+    # War Sun needs 3 red prerequisites: the technology is unresearchable without the note.
+    assert "ws" not in flow.state()["players"][flow.other]["technologies"]
+    row = flow.notes_playable(flow.other)[note]
+    assert not row["playable"], row  # no manual play action: the hook runs while held
+    flow.post("/strategy/play", {"player_id": flow.other, "initiative": TECHNOLOGY_CARD})
+    flow.post("/strategy/primary-step", {"player_id": flow.other, "payload": {"tech": "ws"}})
+    state = flow.state()
+    assert "ws" in state["players"][flow.other]["technologies"]
+    assert note in state["players"][flow.me]["private"]["promissory_notes"]  # back to Muaat
+    assert note not in state["players"][flow.other]["private"]["promissory_notes"]
+    notes = [n for n in state["ability_notes"] if n["component"] == "promissory_notes:fires"]
+    assert notes, "the Activity feed names Fires of the Gashlai"
+    assert "ignored the war sun upgrade's prerequisites" in notes[-1]["detail"]
