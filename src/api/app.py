@@ -57,6 +57,7 @@ from src.api.routers import (
     history,
     hold,
     invasion,
+    lab,
     offers,
     planet_ability,
     player_undo,
@@ -136,6 +137,7 @@ def create_app(
     host_token: str | None = None,
     saves_dir: Path | None = None,
     bug_reports_dir: Path | None = None,
+    lab_dir: Path | None = None,
     bots: bool = False,
     bot_override: BotOverride | None = None,
     bot_config: BotConfig | None = None,
@@ -154,6 +156,8 @@ def create_app(
         host_token: Stały token hosta (domyślnie losowy; ``seats.host_token`` po starcie).
         saves_dir: Katalog zapisów (nowa gra = nowy plik, „Load game"); ``None`` = wyłączone.
         bug_reports_dir: Katalog zgłoszeń „Report bug" (na dysku hosta); ``None`` = wyłączone.
+        lab_dir: Card lab (T-0281): saves frozen at the "component is usable" moment plus their
+            ``index.json``; default ``fuzz_reports/lab`` (git-ignored).
         bots: Boty grają same (``api/bot_runner``, RULES.md 65.7); testy sterują botami ręcznie.
         bot_override: Boty grają wybranym algorytmem (``--bot greedy``): każdy poziom trudności,
             tryb ``process``, parametry z linii poleceń. Plik konfiguracji zostaje bez zmian.
@@ -283,11 +287,13 @@ def create_app(
         r"(^|/)(action-card|reaction-settings|god-mode|undo|redo|history|game/new|map/load|state|pause"
         r"|resume|faction-component/play|boosts/settings|boosts/watch)(/|$)"
     )
-    # Route'y, które NIE zmieniają stanu gry (czat, zgłoszenie błędu, lobby, miejsca, zapisy):
-    # nigdy nie są blokowane przez okno hold-play (H10 — allowlista dotąd je odcinała na cały
-    # czas Sabotage). To jawna lista nie-growych ścieżek; resztę nadal gate'uje ``_held_allowed``.
+    # Routes that are NOT a move in the game (chat, bug report, lobby, seats, saves, lab): never
+    # blocked by an open hold-play window (H10 - the allowlist used to cut them off for the whole
+    # Sabotage). Loading a save (the lab included, T-0281) replaces the WHOLE game file, like
+    # "Load game" - a table operation, not a player's move inside an open window. The rest is
+    # still gated by ``_held_allowed``.
     _never_blocked = re.compile(
-        r"^/(chat|bug-report|lobby|network|saves)(/|$)"
+        r"^/(chat|bug-report|lobby|network|saves|lab)(/|$)"
     )
 
     @app.middleware("http")
@@ -423,6 +429,7 @@ def create_app(
         restore_grid=lambda s: _restore_grid(s) or build_demo_grid(reg),
         bug_reports_dir=bug_reports_dir,
         bot_config=bot_config,
+        lab_dir=lab_dir,
     )
     app.state.ctx = ctx
     # UDP lobby discovery (RULES.md 44.5b): only when a port was given (never in tests).
@@ -495,6 +502,7 @@ def create_app(
     app.include_router(technology.router)
     app.include_router(network_routes.router)
     app.include_router(bug_report.router)
+    app.include_router(lab.router)
     app.include_router(audio.router)
 
     # Rewalidacja socketów po zmianie rejestru miejsc (RULES.md 44.2). Ten middleware jest

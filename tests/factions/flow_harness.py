@@ -15,12 +15,24 @@ time the scenario shows a decision-window key (T-0258): the night-audit screensh
 opens the windows random fuzz games rarely reach. The key and the save format come from the
 fuzzer (``tests/engine/fuzz.py``, ``--dump-windows``); see ``tests/window_dump.py``. Unset, the
 harness behaves exactly as before.
+
+With ``CUSTODIAN_LAB_DIR=<dir>`` set, the FIRST player-facing helper call of a scenario
+(``offers``, ``available``, ``playable``, ``play_note``) also leaves one saved game per
+``@covers`` key - the game frozen at the moment the scenario starts looking for that component
+(T-0281). ``python -m tests.lab_build`` runs the flow suite with this variable set and indexes
+the saves; ``GET /lab`` / ``POST /lab/load`` then open the "card is usable" table in the UI.
+Unset, the harness behaves exactly as before.
 """
 
 from __future__ import annotations
 
+import importlib
+import json
+import os
 from collections.abc import Callable
-from typing import Any
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
 
 from src.api.app import create_app
 from src.core.event_store import EventStore
@@ -29,11 +41,17 @@ from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
 from tests.setup_helpers import close_client, enter_client, finish_setup
-from tests.window_dump import FlowWindows, root_from_env
+from tests.window_dump import FlowWindows, current_node, node_digest, node_slug, root_from_env
 
 Json = dict[str, Any]
 
 COVERS_ATTR = "__flow_covers__"
+
+LAB_ENV_VAR = "CUSTODIAN_LAB_DIR"
+"""T-0281: set to a directory -> one "ready to play" save per ``@covers`` key of a scenario."""
+
+LAB_META_DIR = "_entries"
+"""Sidecars of the lab saves (one per scenario); ``tests.lab_build`` merges them into the index."""
 
 # Fixed setup seed: the map, the speaker, the deck orders and the secret deal are the same on
 # every run, so a scenario only depends on what the test sets up itself (T-0029). A test whose
@@ -49,6 +67,38 @@ def covers(*component_keys: str) -> Callable[[Callable[..., Any]], Callable[...,
         return fn
 
     return decorate
+
+
+def lab_root_from_env() -> Path | None:
+    """Lab directory from :data:`LAB_ENV_VAR`; a relative path is resolved against the repo.
+
+    Only a real directory name enables the lab: empty and ``0`` keep the harness off.
+    """
+    raw = os.environ.get(LAB_ENV_VAR, "").strip()
+    if not raw or raw == "0":
+        return None
+    path = Path(raw)
+    return path if path.is_absolute() else Path(__file__).resolve().parents[2] / path
+
+
+def lab_tag(node: str) -> str:
+    """File-name tag of a scenario: the test tail plus a digest of the full node id."""
+    tail = node.partition("::")[2] or node
+    return f"{node_slug(tail)}-{node_digest(node)}"
+
+
+def covered_keys_of(node: str) -> tuple[str, ...]:
+    """``@covers`` keys of the test named by the pytest node id (``()`` outside a flow test)."""
+    path, _, rest = node.partition("::")
+    if not rest or not path.endswith(".py"):
+        return ()
+    name = rest.split("::")[0].partition("[")[0]
+    module = path[:-3].replace("\\", ".").replace("/", ".")
+    try:
+        loaded = importlib.import_module(module)
+    except ImportError:
+        return ()
+    return tuple(getattr(getattr(loaded, name, None), COVERS_ATTR, ()))
 
 
 class Flow:
@@ -69,6 +119,11 @@ class Flow:
         # ``CUSTODIAN_DUMP_WINDOWS`` (T-0258): one sink per scenario, off unless a dir is set.
         root = root_from_env()
         self._windows = FlowWindows(root) if root is not None else None
+        # ``CUSTODIAN_LAB_DIR`` (T-0281): one "ready to play" save per ``@covers`` key, written
+        # the first time the scenario looks at what the player can use (``_lab_snapshot``).
+        self._lab = lab_root_from_env()
+        self._lab_tag = lab_tag(current_node())
+        self._lab_written: set[str] = set()
         self._steps = 0
         # One portal per Flow instead of one per request: ``TestClient`` without ``with`` starts
         # a thread, an event loop and a socket pair on every call, which occasionally deadlocks
@@ -143,6 +198,55 @@ class Flow:
             # The failure goes to ``<dir>/flows/dump_errors.json`` (the merge writes the report),
             # so a scenario stays exactly as green with dumping on as it is with dumping off.
             self._windows.record_error(step=self._steps, error=f"{type(exc).__name__}: {exc}")
+
+    def _lab_snapshot(self, seat: str | None = None) -> None:
+        """T-0281: leaves one "ready to play" save per ``@covers`` key not saved yet.
+
+        Called from the player-facing helpers (``offers``, ``available``, ``playable``,
+        ``play_note``) - the moment the scenario starts looking for the component. ``seat`` = the
+        player who must act now (default ``self.me``). Does nothing (and reads no state) unless
+        ``CUSTODIAN_LAB_DIR`` named a directory, so an ordinary flow run is unchanged.
+        """
+        lab = self._lab
+        if lab is None:
+            return
+        node = current_node()
+        keys = [key for key in covered_keys_of(node) if key not in self._lab_written]
+        if not keys:
+            return
+        try:
+            from tests.engine.driver import BotTable
+            from tests.engine.fuzz import write_window_save
+
+            state = GameState.model_validate(self.state())
+            meta = dict(self.app.state.ctx.map_meta())
+            lab.mkdir(parents=True, exist_ok=True)
+            entries: list[Json] = []
+            for key in keys:
+                category, _, component = key.partition(":")
+                name = f"{category}__{component}__{self._lab_tag}.db"
+                # ``write_window_save`` reads the map off the table only when no ``meta`` is
+                # given; a flow owns the app instead of a ``BotTable``, so a minimal holder
+                # reuses that path (``_snapshot`` does the same for window snapshots).
+                write_window_save(
+                    lab / name, state, cast(BotTable, SimpleNamespace(app=self.app)),
+                    label=f"lab:{key}", meta=meta,
+                )
+                entries.append({
+                    "key": key, "file": name, "test": node, "seat": seat or self.me,
+                    "content": state.decks.content_set, "name": name.removesuffix(".db"),
+                })
+            folder = lab / LAB_META_DIR
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"{self._lab_tag}.json").write_text(
+                json.dumps({"entries": entries}, ensure_ascii=False, indent=1) + "\n",
+                encoding="utf-8",
+            )
+        except Exception as exc:  # noqa: BLE001 - a diagnostic may not kill the scenario it audits
+            # Not marked as written: the next player-facing helper call retries this scenario.
+            print(f"[lab] {type(exc).__name__}: {exc}")
+            return
+        self._lab_written.update(keys)
 
     def state(self) -> Json:
         return self.client.get("/state").json()["state"]  # type: ignore[no-any-return]
@@ -304,6 +408,7 @@ class Flow:
     # ---------------------------------------------------------------- co widzi gracz
 
     def offers(self, pid: str | None = None) -> list[Json]:
+        self._lab_snapshot(pid)  # T-0281: the open offers ARE the "card is usable" moment
         return self.client.get(  # type: ignore[no-any-return]
             "/offers", params={"player_id": pid or self.me}
         ).json()["offers"]
@@ -346,10 +451,12 @@ class Flow:
                     self.post("/offers/decline", {"actor_id": pid, "offer_id": offer["id"]})
 
     def available(self) -> set[str]:
+        self._lab_snapshot()  # T-0281: "Available now" is the card becoming usable
         rows = self.client.get("/faction-component/available-now").json()["components"]
         return {f"{r['player_id']}:{r['component_id']}" for r in rows}
 
     def playable(self, pid: str | None = None) -> dict[str, Json]:
+        self._lab_snapshot(pid)  # T-0281: the card a player may play right now
         rows = self.client.get(
             "/faction-component/playable", params={"player_id": pid or self.me}
         ).json()["components"]
@@ -367,6 +474,7 @@ class Flow:
         return {r["note_id"]: r for r in rows}
 
     def play_note(self, pid: str, note: str, params: Json | None = None) -> Any:
+        self._lab_snapshot(pid)  # T-0281: the note is in ``pid``'s hand and legal to play now
         return self.post("/promissory/play", {
             "player_id": pid, "note_id": note, "params": params or {},
         })

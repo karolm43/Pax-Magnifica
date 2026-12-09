@@ -34,6 +34,7 @@ from fastapi import FastAPI
 
 from src.api.app import create_app
 from src.api.bot_runner import BotChoiceError, BotOverride, bot_override_from_cli
+from src.api.context import DEFAULT_LAB_DIR
 from src.api.lobby_discovery import DISCOVERY_PORT
 from src.api.saves import SaveManager
 from src.core import game_clock
@@ -45,6 +46,8 @@ SAVES_DIR = Path("saves")
 BUG_REPORTS_DIR = Path("bug_reports")
 """Zgłoszenia „Report bug" od wszystkich graczy (także z sieci) lądują na dysku hosta."""
 
+LAB_DIR = DEFAULT_LAB_DIR
+"""Card lab (T-0281): "component is usable" saves plus their ``index.json`` (git-ignored)."""
 
 
 def _port_in_use(host: str, port: int) -> bool:
@@ -208,6 +211,7 @@ def build_server_app(
         host_token=os.environ.get("CUSTODIAN_HOST_TOKEN"),
         saves_dir=SAVES_DIR,
         bug_reports_dir=BUG_REPORTS_DIR,
+        lab_dir=LAB_DIR,
         bots=not args.no_bots,
         bot_override=bot_override,
         discovery_port=DISCOVERY_PORT,

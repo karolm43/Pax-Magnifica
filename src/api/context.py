@@ -52,6 +52,9 @@ SEATS_META_KEY = "seats"
 MAP_META_KEY = "map"
 """Klucz metadanej partii: rozstawione kafelki (``HexGrid.to_placements``)."""
 
+DEFAULT_LAB_DIR = Path("fuzz_reports/lab")
+"""Card lab (T-0281): saves frozen at the "component is usable" moment, git-ignored."""
+
 
 class AppContext:
     """Współdzielone zależności warstwy API (jedna instancja na aplikację)."""
@@ -67,6 +70,7 @@ class AppContext:
         restore_grid: Callable[[EventStore], HexGrid] | None = None,
         bug_reports_dir: Path | None = None,
         bot_config: BotConfig | None = None,
+        lab_dir: Path | None = None,
     ) -> None:
         self.service = service
         # The bot settings of THIS server process: the file's ``BotConfig``, or the command
@@ -79,6 +83,8 @@ class AppContext:
         self.saves = saves
         # Katalog zgłoszeń „Report bug" na dysku hosta; ``None`` = wyłączone (testy, pamięć).
         self.bug_reports_dir = bug_reports_dir
+        # Card lab (T-0281): katalog zapisów „karta jest używalna" + ``index.json``.
+        self.lab_dir = lab_dir if lab_dir is not None else DEFAULT_LAB_DIR
         self._restore_grid = restore_grid
         self.save_name: str | None = None
         self.manager = manager
@@ -225,16 +231,25 @@ class AppContext:
         """
         if self.saves is None:
             raise ValueError("Saves are not enabled on this server.")
-        path = self.saves.path(name)
-        store = EventStore(path)
+        self.load_state_file(self.saves.path(name))
+
+    def load_state_file(self, path: Path) -> None:
+        """Wczytuje zapis z DOWOLNEJ ścieżki (normalny zapis, zapis labu, T-0281).
+
+        Ta sama ścieżka migracji co „Load game": stan, historia, mapa i miejsca graczy.
+        Tryb sieciowy (lobby) zostaje taki, jaki jest teraz. Raises: ``ValueError``.
+        """
+        store: EventStore | None = None
         try:
+            store = EventStore(path)
             store.current()  # nieczytelny zapis → błąd, bieżąca partia zostaje
         except Exception as exc:
-            store.close()
-            raise ValueError(f"Cannot load {name}: {exc}") from exc
+            if store is not None:
+                store.close()
+            raise ValueError(f"Cannot load {path.name}: {exc}") from exc
         network = self.seats.network
         self.service.swap_store(store).close()
-        self.save_name = name
+        self.save_name = path.name
         if self._restore_grid is not None:
             self._grid = self._restore_grid(store)
             self._grid_cache = None
