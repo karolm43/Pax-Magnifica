@@ -339,7 +339,9 @@ def test_pax_magnifica_production_window_through_api(pax_registry: StaticDataReg
         else:
             flow.accept("Pax Magnifica: use PRODUCTION", {"position": "none"}, pid=player)
     flow.post("/agenda/continue", {"player_id": speaker})
-    assert flow.state()["agenda"]["step"] == "COMPLETE"
+    # T-0276: the phase is COMPLETE, so it closes by itself and the new round begins.
+    state = flow.state()
+    assert state["phase"] == "STRATEGY" and state["agenda"] is None
 
 
 def test_pax_covert_legislation_votes_on_the_hidden_agenda_through_api(

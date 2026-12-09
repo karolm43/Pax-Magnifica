@@ -68,10 +68,10 @@ describe("coachHint", () => {
     expect(hint({ inCombat: true, activeSystem: "26" }).chapter).toBe("combat");
   });
 
-  it("speaker is told to advance when everyone is done", () => {
-    expect(hint({ myTurn: false, isSpeaker: true, canAdvancePhase: true }).title).toBe(
-      "Next phase",
-    );
+  it("everyone is told the phase ends by itself when the game is done", () => {
+    const done = hint({ myTurn: false, isSpeaker: true, canAdvancePhase: true });
+    expect(done.title).toBe("The phase is ending");
+    expect(done.lines.join(" ")).toContain("starts by itself");
   });
 
   it("status, agenda, setup and the end of the game", () => {
@@ -103,7 +103,7 @@ describe("coachHint", () => {
     expect(tokens.lines.join(" ")).toContain("Confirm");
     expect(tokens.targetId).toBe("status-tokens");
 
-    // The speaker is answered by the "can advance" hint above; the others read that they wait.
+    // T-0276: the phase advances by itself, so the same hint is shown to the table.
     const speaker = hint({
       phase: "status.scoring",
       statusStep: "COMPLETE",
@@ -111,8 +111,9 @@ describe("coachHint", () => {
       canAdvancePhase: true,
       myTurn: false,
     });
-    expect(speaker.title).toBe("Next phase");
-    expect(speaker.targetId).toBe("next-phase");
+    expect(speaker.title).toBe("The phase is ending");
+    expect(speaker.targetId).toBe("phase-panel");
+    expect(speaker.lines.join(" ")).toContain("starts by itself");
     const watcher = hint({ phase: "status.scoring", statusStep: "COMPLETE", isSpeaker: false });
     expect(watcher.act).toBe(false);
   });
@@ -150,7 +151,7 @@ describe("coachHint", () => {
     expect(resolved.lines.join(" ")).toContain("Next agenda");
     expect(resolved.lines.join(" ")).toContain("Ready planets and finish");
 
-    // The speaker ends the phase with the Council's own button, not a "Next phase".
+    // T-0276: the agenda phase ends by itself - no Council button, no "Next round" in the panel.
     const ended = hint({
       phase: "agenda.voting",
       agendaStep: "COMPLETE",
@@ -158,11 +159,13 @@ describe("coachHint", () => {
       canAdvancePhase: true,
       myTurn: false,
     });
-    expect(ended.title).toBe("End the agenda phase");
-    expect(ended.lines.join(" ")).toContain("End agenda phase");
+    expect(ended.title).toBe("The agenda phase is ending");
+    expect(ended.lines.join(" ")).toContain("starts by itself");
     expect(ended.targetId).toBe("agenda-action");
-    // On the turn panel the same step is "Next round".
-    expect(hint({ phase: "agenda.voting", agendaStep: null, isSpeaker: true, canAdvancePhase: true, myTurn: false }).lines.join(" ")).toContain("Next round");
+    expect(
+      hint({ phase: "agenda.voting", agendaStep: null, isSpeaker: true, canAdvancePhase: true, myTurn: false })
+        .lines.join(" "),
+    ).toContain("starts by itself");
   });
 
   it("every hint points at an existing chapter", () => {
@@ -185,7 +188,7 @@ describe("coachHint", () => {
     expect(hint({ activeSystem: "26", tacticalStep: "PRODUCTION" }).targetId).toBe("tactical-action");
     expect(hint({ inCombat: true }).targetId).toBe("battle");
     expect(hint({ windowOpen: true, myDecision: true }).targetId).toBe("secondary-decision");
-    expect(hint({ myTurn: false, isSpeaker: true, canAdvancePhase: true }).targetId).toBe("next-phase");
+    expect(hint({ myTurn: false, isSpeaker: true, canAdvancePhase: true }).targetId).toBe("phase-panel");
     expect(hint({}).targetId).toBe("turn-controls");
     expect(hint({ tookAction: true }).targetId).toBe("end-turn");
     expect(hint({ myTurn: false }).targetId).toBe("event-log");

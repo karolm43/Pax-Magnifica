@@ -268,19 +268,10 @@ export function Ballot({
     case "COMPLETE":
       return (
         <SpeakerStep
-          action={
-            mine
-              ? {
-                  label: (
-                    <>
-                      End agenda phase <IconChevronsRight size={16} aria-hidden="true" />
-                    </>
-                  ),
-                  disabled: busy || !canAdvance,
-                  why: canAdvance ? null : "The table still has open decisions.",
-                  onClick: () => run(() => api.nextPhase()),
-                }
-              : null
+          note={
+            canAdvance
+              ? "Both agendas are resolved and every planet is readied. The agenda phase ends by itself — a new round begins."
+              : "The table still has open decisions — the agenda phase ends once they are resolved."
           }
         />
       );

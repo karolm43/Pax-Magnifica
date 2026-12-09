@@ -151,26 +151,26 @@ export function coachHint(c: CoachContext): CoachHint {
       targetId: TUTORIAL_TARGETS.secondaryDecision,
     };
   }
-  if (c.isSpeaker && c.canAdvancePhase) {
-    // The agenda phase ends with "Next round" in the turn panel (and "End agenda phase" in the Council).
+  if (c.canAdvancePhase) {
+    // T-0276: the phase advances by itself; there is no speaker button to press any more.
     if (c.phase.startsWith("agenda")) {
       return {
-        title: "End the agenda phase",
+        title: "The agenda phase is ending",
         lines: [
           "Both agendas are resolved and every planet is readied.",
-          "As the speaker, press End agenda phase in the Council or Next round in the turn panel.",
+          "Nothing is pending - the next round starts by itself.",
         ],
         chapter: "agenda",
-        act: true,
+        act: false,
         targetId: TUTORIAL_TARGETS.agendaAction,
       };
     }
     return {
-      title: "Next phase",
-      lines: ["Everyone is done. As the speaker, press Next phase."],
+      title: "The phase is ending",
+      lines: ["Everyone is done - the next phase starts by itself."],
       chapter: "round",
-      act: true,
-      targetId: TUTORIAL_TARGETS.nextPhase,
+      act: false,
+      targetId: TUTORIAL_TARGETS.phasePanel,
     };
   }
   if (!c.myTurn && c.turnName && c.phase !== "status.scoring" && !c.phase.startsWith("agenda")) {

@@ -179,7 +179,7 @@ describe("live guides", () => {
     expect(currentStepOf(statusGuide, progress, tokens)?.step.short).toBe("Split tokens, Confirm");
     progress = nextProgress(progress, statusWorld({ statusStep: "COMPLETE" }), [statusGuide]);
     const complete = statusWorld({ statusStep: "COMPLETE" });
-    expect(currentStepOf(statusGuide, progress, complete)?.step.short).toBe("Speaker: Next phase");
+    expect(currentStepOf(statusGuide, progress, complete)?.step.short).toBe("Phase ends by itself");
 
     const agendaGuide = GUIDES.find((g) => g.id === "agenda")!;
     const agendaWorld = (patch: Partial<GuideWorld>): GuideWorld => ({

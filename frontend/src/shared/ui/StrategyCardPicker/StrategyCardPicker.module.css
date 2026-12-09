@@ -150,14 +150,7 @@
   line-height: var(--ds-lh-sm);
 }
 
-/* Speaker call to action once every card is picked. */
-.metaItem[data-speaker-cta] {
-  padding: 6px 14px;
-  border-radius: var(--ds-radius-md);
-  background: rgb(var(--ti-gold-rgb) / 0.14);
-  border: 1px solid rgb(var(--ti-gold-rgb) / 0.6);
-  box-shadow: 0 0 18px rgb(var(--ti-gold-rgb) / 0.25);
-}
+/* Once every card is picked the banner says the Action Phase begins by itself (T-0276). */
 
 .metaLabel {
   color: var(--ds-ink-lo);
@@ -253,25 +246,6 @@
 .pickSeatNow {
   font-style: italic;
   opacity: 0.85;
-}
-
-.nextPhaseBtn {
-  margin-left: var(--ds-space-sm);
-  animation: nextPhasePulse 2.4s ease-in-out infinite;
-}
-
-.nextPhaseBtn:disabled {
-  animation: none;
-}
-
-@keyframes nextPhasePulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgb(var(--ds-cta-rgb) / 0.5);
-  }
-  50% {
-    box-shadow: 0 0 0 5px rgb(var(--ds-cta-rgb) / 0);
-  }
 }
 
 /* Testing tool (God-Mode): quiet, also on the banner. */
@@ -739,10 +713,6 @@
   .root[data-intro],
   .root[data-intro] .header,
   .root[data-intro] .card {
-    animation: none;
-  }
-
-  .nextPhaseBtn {
     animation: none;
   }
 }

@@ -728,9 +728,8 @@ def _complete_strategy_three_players(client: TestClient) -> None:
 
 
 def test_phase_next_rejects_non_speaker(client: TestClient) -> None:
-    """RULES.md 31.4: przejście fazy ogłasza MÓWCA. /phase/next z player_id != speaker
-    jest odrzucane (422), a faza zostaje bez zmian — kolejne wywołanie przez mówcę
-    nadal przechodzi STRATEGY→ACTION (dowód, że stan nie został zmieniony)."""
+    """RULES.md 31.4: a transition is spoken by the SPEAKER; /phase/next with another player_id
+    is refused (422 with "speaker"), even though the phase now advances by itself (T-0276)."""
     _complete_strategy_three_players(client)
     state = client.get("/state").json()["state"]
     speaker = state["speaker_id"]
@@ -738,27 +737,43 @@ def test_phase_next_rejects_non_speaker(client: TestClient) -> None:
     resp = client.post("/phase/next", json={"player_id": other})
     assert resp.status_code == 422
     assert "speaker" in resp.json()["detail"].lower()
-    # Faza nie zmieniona: prawidłowe wywołanie mówcy wciąż przechodzi do akcji.
-    ok = client.post("/phase/next", json={"player_id": speaker})
-    assert ok.status_code == 200
-    assert ok.json()["state"]["phase"] == "ACTION"
 
 
-def test_phase_next_accepts_speaker(client: TestClient) -> None:
-    """RULES.md 31.4: /phase/next z player_id == speaker przechodzi STRATEGY→ACTION."""
+def test_strategy_completion_advances_to_action_by_itself(client: TestClient) -> None:
+    """T-0276: the last strategy pick closes the strategy phase - nobody clicks "Next phase"."""
     _complete_strategy_three_players(client)
-    speaker = client.get("/state").json()["state"]["speaker_id"]
+    state = client.get("/state").json()["state"]
+    assert state["phase"] == "ACTION"
+
+
+def _patch_to_ready_status(client: TestClient) -> str:
+    """God-Mode: a legacy status phase with no steps, everyone finished, the speaker active."""
+    state = client.get("/state").json()["state"]
+    speaker = state["speaker_id"]
+    players = {pid: {**p, "passed": True} for pid, p in state["players"].items()}
+    client.post(
+        "/god-mode/patch",
+        json={"phase": "STATUS", "players": players, "active_player_id": speaker},
+    )
+    return speaker
+
+
+def test_phase_next_still_works_for_a_ready_state(client: TestClient) -> None:
+    """T-0276: /phase/next stays for back-compat/God-Mode - it advances a ready phase as before."""
+    _complete_strategy_three_players(client)
+    speaker = _patch_to_ready_status(client)
     resp = client.post("/phase/next", json={"player_id": speaker})
     assert resp.status_code == 200
-    assert resp.json()["state"]["phase"] == "ACTION"
+    assert resp.json()["state"]["phase"] == "AGENDA"
 
 
 def test_phase_next_without_player_id_backward_compatible(client: TestClient) -> None:
-    """Bez player_id (legacy) /phase/next nie waliduje mówcy — działa jak dotąd."""
+    """T-0276: without player_id (legacy) /phase/next still advances a ready phase."""
     _complete_strategy_three_players(client)
+    _patch_to_ready_status(client)
     resp = client.post("/phase/next")
     assert resp.status_code == 200
-    assert resp.json()["state"]["phase"] == "ACTION"
+    assert resp.json()["state"]["phase"] == "AGENDA"
 
 
 def test_phase_step_marks_player_and_advances_in_status(client: TestClient) -> None:

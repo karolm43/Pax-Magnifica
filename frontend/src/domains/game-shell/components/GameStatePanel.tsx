@@ -1161,8 +1161,7 @@ function PhaseControls({
   /** Powód blokady pasa (tooltip), gdy ``canPass`` === false. */
   passBlockReason?: string | null;
 }) {
-  const { endTurn, passTurn, nextPlayer, phaseStep, nextPhase, nextRound } =
-    useBoardEditor();
+  const { endTurn, passTurn, nextPlayer, phaseStep } = useBoardEditor();
   const [busy, setBusy] = useState(false);
   // Potwierdzenie pasa (pas ≠ koniec tury — RULES.md 31.5).
   const [confirmingPass, setConfirmingPass] = useState(false);
@@ -1196,12 +1195,7 @@ function PhaseControls({
   // End turn możliwy dopiero po akcji lub pasie i gdy nie trwa okno czasowe.
   const canEndTurn = isAction && (tookAction || hasPassed) && !windowOpen;
   const nudgeEndTurn = canEndTurn;
-  // „Next phase" widzi ZAWSZE mówca; gdy przejście nie jest dozwolone, klik zwróci
-  // 422 i panel komunikatów to pokaże (DECYZJA 2026-11). Bez twardego ukrywania.
-  const isSpeaker =
-    gameState.speaker != null && activePlayer?.color === gameState.speaker;
-  const showNextPhase = isSpeaker;
-
+  // T-0276: the phase advances by itself - no "Next phase" button (see TurnControls).
   return (
     <div className={styles.controls}>
       {/* Faza akcji: główna akcja to „Zakończ turę" (duży, wyróżniony). Pas już
@@ -1335,31 +1329,8 @@ function PhaseControls({
           </button>
         </>
       )}
-      {/* Drobne sterowanie fazami (operator) — osobny, cichszy rząd. Przejście
-          fazy ogłasza MÓWCA i tylko gdy wolno (``showNextPhase``). Po agendzie
-          mówca startuje nową rundę. */}
-      <div className={styles.controlsMinor}>
-        {!isAgenda && showNextPhase && (
-          <button
-            type="button"
-            className={buttonClass("subtle", "xs", styles.ctlBtn)}
-            disabled={busy || (statusInSteps && gameState.canAdvancePhase !== true)}
-            onClick={() => void run(nextPhase)}
-          >
-            Next phase
-          </button>
-        )}
-        {isAgenda && isSpeaker && (
-          <button
-            type="button"
-            className={buttonClass("subtle", "xs", styles.ctlBtn)}
-            disabled={busy || (agendaInSteps && gameState.canAdvancePhase !== true)}
-            onClick={() => void run(agendaInSteps ? nextPhase : nextRound)}
-          >
-            New round
-          </button>
-        )}
-      </div>
+      {/* T-0276: the phase advances by itself once nothing is pending - no operator
+          "Next phase"/"New round" buttons here. God-Mode keeps "Skip phase" elsewhere. */}
     </div>
   );
 }

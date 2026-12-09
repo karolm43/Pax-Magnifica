@@ -43,9 +43,9 @@ export const status: Guide = {
       done: (w) => w.statusStep !== "REDISTRIBUTE" || w.statusTokensDone,
     },
     {
-      text: "Everyone is ready: the speaker presses Next phase in the turn panel.",
-      short: "Speaker: Next phase",
-      targets: () => [region(T.nextPhase), region(T.statusPanel)],
+      text: "Everyone is ready: the phase ends by itself once nothing is pending - no button to press.",
+      short: "Phase ends by itself",
+      targets: () => [region(T.statusPanel)],
       when: (w) => w.statusStep === "COMPLETE",
       done: (w) => !w.phase.startsWith("status"),
     },

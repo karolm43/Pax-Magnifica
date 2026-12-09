@@ -42,7 +42,6 @@ export type StrategyPicker = {
    * or a host without a seat: always). Watchers see the table but cannot pick for others.
    */
   mayPick: boolean;
-  speakerPlayer: PlayerData | undefined;
   /** Cards per player (``null`` when unknown — 3..8 players expected). */
   pickCount: number | null;
   /** Every player already holds ``pickCount`` cards (RULES.md 13). */
@@ -59,10 +58,7 @@ export type StrategyPicker = {
   busy: boolean;
   /** Settings -> Testing: God-Mode vents (skip phase) are available. */
   godMode: boolean;
-  /** The Speaker (or host without a seat) may advance to the Action Phase. */
-  canAdvance: boolean;
   pick: (initiative: number) => void;
-  advance: () => void;
   skip: () => void;
   setSpeaker: (playerId: string) => void;
   isSpeaker: (player: PlayerData) => boolean;
@@ -74,7 +70,7 @@ export function useStrategyPicker(): StrategyPicker {
   const { data: gameState } = useGameState(gameId);
   const { data: cards } = useStrategyCards();
   const gameData = useGameData();
-  const { pickStrategyCard, nextPhase, skipPhase, setSpeaker } = useBoardEditor();
+  const { pickStrategyCard, skipPhase, setSpeaker } = useBoardEditor();
   const godMode = useSettingsStore((s) => s.settings.skipPhases);
   const canActAs = useCanActAs();
 
@@ -148,7 +144,6 @@ export function useStrategyPicker(): StrategyPicker {
     );
   };
 
-  const advance = () => void run(nextPhase);
   const skip = () => void run(skipPhase);
 
   return {
@@ -157,7 +152,6 @@ export function useStrategyPicker(): StrategyPicker {
     pickerPlayer,
     pickerId,
     mayPick,
-    speakerPlayer,
     pickCount,
     allPicked,
     pickOrder: orderedPlayers,
@@ -167,13 +161,7 @@ export function useStrategyPicker(): StrategyPicker {
     setRecipient,
     busy,
     godMode,
-    // Only the Speaker (or a host without a seat / local mode) starts the
-    // Action Phase, mirroring the backend's actor check.
-    canAdvance: speakerPlayer?.discordId
-      ? canActAs(speakerPlayer.discordId)
-      : false,
     pick,
-    advance,
     skip,
     setSpeaker: (playerId: string) => void run(() => setSpeaker(playerId)),
     isSpeaker,

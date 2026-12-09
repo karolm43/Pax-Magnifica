@@ -6,7 +6,6 @@ import {
   IconHandStop,
   IconPlayerPlayFilled,
   IconPlayerTrackNextFilled,
-  IconChevronsRight,
   IconInfoCircle,
   IconCards,
   IconSparkles,
@@ -145,10 +144,8 @@ export function TurnControls() {
     forgeRelic,
     nextPlayer,
     phaseStep,
-    nextPhase,
     skipPhase,
     skipPlayer,
-    nextRound,
     activateSystem,
   } = useBoardEditor();
   // God-Mode (Settings → Testing): pokaż przycisk przeskoku fazy.
@@ -256,13 +253,7 @@ export function TurnControls() {
   // Zainicjowana faza agendy (RULES.md 51) prowadzi okno Rady (AgendaOverlay): pasy i
   // przewijanie graczy znikają, koniec fazy odblokowuje się po obu agendach.
   const agendaInSteps = isAgenda && gameState?.agendaPhase != null;
-  const isSpeaker =
-    gameState?.speaker != null && active.color === gameState.speaker;
-  // „Next phase" widzi ZAWSZE mówca (w każdej głównej fazie). Gdy przejście nie jest
-  // jeszcze dozwolone (np. nie wszyscy wybrali/spasowali), klik zwróci 422 i panel
-  // pokaże komunikat — zgodnie z decyzją „komunikat przy niedozwolonej akcji"
-  // (2026-11, uwaga użytkownika). Brak twardego ukrywania przycisku.
-  const showNextPhase = isAgenda || isSpeaker;
+  // Faza przechodzi SAMA, gdy nic nie czeka (T-0276): panele nie mają już przycisku „Next phase".
   // Czytelna etykieta fazy w nagłówku pulpitu.
   const phaseLabel = phase.startsWith("agenda")
     ? "Agenda phase"
@@ -323,7 +314,6 @@ export function TurnControls() {
   // One gold plate in the panel: the step that moves the game on. During a tactical action that
   // step is in the tactical window, so End turn stays available but quiet (no plate, no nudge).
   const endTurnIsNext = canEndTurn && !inTacticalAction;
-  const phaseIsNext = showNextPhase && !canEndTurn && gameState?.canAdvancePhase === true;
 
   let turnHint: { ok: boolean; text: string } | null = null;
   if (isAction) {
@@ -392,40 +382,8 @@ export function TurnControls() {
     void fn().finally(() => setBusy(false));
   };
 
-  // Przejście fazy OGŁASZA MÓWCA, i to tylko gdy wolno (``showNextPhase``): akcja/status po
-  // komplecie pasów/kroków; strategia po pełnym wyborze. PO AGENDZIE = nowa runda (runda +1, reset
-  // pasów, TG na niewybranych kartach) — wołamy /round/next zamiast /phase/next.
-  const nextPhaseButton = (
-    <button
-      type="button"
-      {...tutorialTarget(TUTORIAL_TARGETS.nextPhase)}
-      className={
-        phaseIsNext
-          ? buttonClass("primary", "lg", styles.row)
-          : buttonClass("subtle", "xs", styles.tool)
-      }
-      disabled={
-        busy || ((statusInSteps || agendaInSteps) && gameState?.canAdvancePhase !== true)
-      }
-      onClick={() => run(isAgenda && !agendaInSteps ? nextRound : nextPhase)}
-      title={
-        agendaInSteps
-          ? gameState?.canAdvancePhase
-            ? "End the agenda phase and start the next round"
-            : "Resolve both agendas in the Galactic Council first"
-          : isAgenda
-            ? "End the agenda phase and start the next round"
-            : statusInSteps
-              ? gameState?.canAdvancePhase
-                ? "Return the Strategy Cards and finish the status phase"
-                : "Finish the status steps first (score objectives, redistribute tokens)"
-              : "Advance to the next phase"
-      }
-    >
-      {phaseIsNext && <IconChevronsRight size={16} aria-hidden="true" />}
-      {isAgenda ? "Next round" : "Next phase"}
-    </button>
-  );
+  // Przejście fazy jest AUTOMATYCZNE (T-0276): gracz nie ma przycisku „Next phase"
+  // (wcześniej widział go mówca). God-Mode zachowuje swój „Skip phase" niżej.
 
   return (
     <>
@@ -751,15 +709,12 @@ export function TurnControls() {
             </button>
           )}
 
-          {/* The phase is complete and the speaker ends it: the step that moves the game on. */}
-          {phaseIsNext && nextPhaseButton}
+          {/* The phase ends by itself when nothing is pending (T-0276) - no button here. */}
         </div>
 
         {/* Host and testing tools: one quiet row under a line, never as loud as a game action. */}
-        {((showNextPhase && !phaseIsNext) || skipPhasesEnabled) && (
+        {skipPhasesEnabled && (
           <div className={styles.tools} role="group" aria-label="Host and testing tools">
-            {!phaseIsNext && showNextPhase && nextPhaseButton}
-
             {/* God-Mode (testy): przeskok fazy z pominięciem bram/okien/wyboru kart. */}
             {skipPhasesEnabled && (
               <button

@@ -161,6 +161,9 @@ class ActivityFact(BaseModel):
     # T-0268: "offer_lapsed" (a MANDATORY offer whose condition no longer held, or whose effect a
     # "cannot" forbade, was dropped instead of stalling the game: player_id = whose offer,
     # value = the component key, detail = the short reason).
+    # T-0276: "phase_started" (an automatic phase transition inside the closing commit - the
+    # speaker no longer clicks "Next phase": value = the new phase, detail = the round when the
+    # round also changed, so "Action phase begins" / "Round 3 begins").
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -276,6 +279,9 @@ _GODMODE_PREFIXES = (
     "planet:",
     "player:",
 )
+
+# Labels whose own activity entry IS the phase/round start; no extra fact (T-0276).
+_PHASE_FLOW_LABELS = ("phase:next", "phase:skip", "round:next")
 
 # Effect key PAX Confusing Legal Text writes for its role clause (``core.agenda_tally``).
 _ROLE_EFFECT = "action_cards:confusing_role"
@@ -596,6 +602,25 @@ def _parse(label: str, before: GameState | None, after: GameState) -> _Parsed | 
         if parsed is not None:
             return parsed
     return None
+
+
+def _phase_change_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """A phase (or round) change that happened inside a commit of its own (T-0276).
+
+    Automatic advance runs inside ``step_settle`` after the closing action, so the feed must read
+    the change from the state diff, not from the commit label. ``value`` = the new phase;
+    ``detail`` = the round when the round also changed (rendered as "Round 3 begins").
+    """
+    if before.phase is after.phase and before.round_number == after.round_number:
+        return []
+    round_changed = before.round_number != after.round_number
+    return [
+        ActivityFact(
+            type="phase_started",
+            value=after.phase.value,
+            detail=str(after.round_number) if round_changed else None,
+        )
+    ]
 
 
 def _facts(before: GameState | None, after: GameState) -> list[ActivityFact]:
@@ -2038,6 +2063,12 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
         if not facts:
             return None
         return Activity(kind="godmode", action="godmode.edit", facts=facts, **base)  # type: ignore[arg-type]
+
+    # T-0276: an automatic phase transition happens INSIDE the commit that closed the phase
+    # (``step_settle``), so no ``phase:next`` label reaches the feed. Add the change as a fact
+    # here; the dedicated flow labels already carry it as their own ``phase.start`` entry.
+    if before is not None and label not in _PHASE_FLOW_LABELS:
+        facts = [*facts, *_phase_change_facts(before, after)]
 
     named = _combat_named(label, label.split(":"), before, after, facts)
     if named is not None:

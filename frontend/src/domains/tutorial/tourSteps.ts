@@ -449,9 +449,9 @@ export const TOUR_CHAPTERS: TourChapter[] = [
       },
       {
         id: "next",
-        target: [T.nextPhase, T.phasePanel],
-        title: "The speaker moves on",
-        body: "Cards ready, units are repaired and the speaker returns the Strategy Cards. A new round starts, or the agenda phase once the Custodians token is gone.",
+        target: [T.phasePanel],
+        title: "The phase moves on by itself",
+        body: "Cards ready and units are repaired. Nobody clicks a button: once nothing is pending the next phase (or a new round) begins by itself, with an info notice.",
       },
     ],
   },

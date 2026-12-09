@@ -330,10 +330,9 @@ describe("the sentence of a step", () => {
     expect(stepSentence(make({ step: "RESOLVED" }), waiting)).toBe(
       "Waiting for Sol to continue.",
     );
-    expect(stepSentence(make({ step: "COMPLETE" }), speaking)).toBe("End the agenda phase.");
-    expect(stepSentence(make({ step: "COMPLETE" }), waiting)).toBe(
-      "Waiting for Sol to end the agenda phase.",
-    );
+    const complete = "The agenda phase ends by itself — a new round begins.";
+    expect(stepSentence(make({ step: "COMPLETE" }), speaking)).toBe(complete);
+    expect(stepSentence(make({ step: "COMPLETE" }), waiting)).toBe(complete);
   });
 
   it("says the reaction window is open only where the engine blocks the step", () => {

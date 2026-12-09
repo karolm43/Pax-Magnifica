@@ -569,16 +569,16 @@ def test_pool_exhaustion_through_the_api_blocks_the_strategic_action(
             while flow.resolve_fleet_pool():
                 pass
             flow.post("/agenda/continue", {"player_id": speaker})
-        assert flow.state()["agenda"]["step"] == "COMPLETE"
+        # T-0276: the last /agenda/continue ends the phase by itself - the new round begins.
+        state = flow.state()
+        assert state["phase"] == "STRATEGY" and state["round_number"] == 2
         # The "Against" of Clandestine Operations exhausted Politics (initiative 3) in the pool.
-        assert flow.state()["exhausted_pool_strategy_cards"] == [3]
-        flow.post("/round/next")
-        assert flow.state()["phase"] == "STRATEGY"
+        assert state["exhausted_pool_strategy_cards"] == [3]
         # First pick: the exhausted card, which the strategy phase may still choose (84.1d).
         for initiative in (3, 8, 4, 5, 6, 7):
             picker = flow.state()["active_player_id"]
             flow.post("/strategy/pick", {"player_id": picker, "initiative": initiative})
-        flow.post("/phase/next", {"player_id": speaker})
+        # The last pick auto-advances to the action phase (T-0276).
         assert flow.state()["phase"] == "ACTION"
         holder = flow.state()["active_player_id"]
         resp = flow.post("/strategy/play", {"player_id": holder, "initiative": 3}, ok=False)

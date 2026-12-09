@@ -3,7 +3,6 @@ import { useParams } from "react-router-dom";
 import {
   IconAlertTriangle,
   IconCheck,
-  IconChevronsRight,
   IconHourglass,
   IconTrophy,
 } from "@tabler/icons-react";
@@ -293,15 +292,10 @@ export function StatusPhasePanel() {
         {!winner && status.step === "COMPLETE" && (
           <div className={styles.section}>
             <p className={styles.note}>
-              Cards are readied and units repaired. The speaker returns the Strategy Cards with{" "}
-              <b>Next phase</b>
-              {status.custodiansRemoved ? " — the agenda phase follows." : " — a new round follows."}
+              Cards are readied and units repaired. The phase ends by itself —{" "}
+              {status.custodiansRemoved ? "the agenda phase follows." : "a new round follows."}
             </p>
             <ExcessNotice status={status} nameOf={nameOf} />
-            <p className={styles.hint}>
-              <IconChevronsRight size={14} aria-hidden="true" />
-              <span>Use “Next phase” in the turn panel.</span>
-            </p>
           </div>
         )}
       </div>

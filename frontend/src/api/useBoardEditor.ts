@@ -495,11 +495,6 @@ export function useBoardEditor() {
     await refresh();
   }, [refresh]);
 
-  const nextRound = useCallback(async () => {
-    await post("/round/next", {});
-    await refresh();
-  }, [refresh]);
-
   const pickStrategyCard = useCallback(
     async (playerId: string, initiative: number, recipient?: string) => {
       await post("/strategy/pick", {
@@ -1249,7 +1244,6 @@ export function useBoardEditor() {
     nextPhase,
     skipPhase,
     skipPlayer,
-    nextRound,
     pickStrategyCard,
     playStrategyCard,
     setSpeaker,

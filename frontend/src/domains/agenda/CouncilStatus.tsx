@@ -34,7 +34,7 @@ function councilHelp(agenda: AgendaPhaseData): MicroHelp {
       "The outcome with the most votes resolves. On a tie, or without any vote, the speaker decides.",
       "After the count, players may still play action cards that react to it: drag them from your hand.",
       "Laws with a For or Elect outcome stay in play; everything else is discarded.",
-      "Both agendas are resolved and every planet has been readied. The speaker ends the phase and a new round begins with the strategy phase.",
+      "Both agendas are resolved and every planet has been readied. The agenda phase then ends by itself and a new round begins with the strategy phase.",
     ],
     chapter: "agenda",
   };

@@ -4,18 +4,30 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import turn_flow
+from src.core import agenda_phase, phase_flow, rules_hooks, status_phase, step_settle, turn_flow
 from src.core.game_state import (
     ActiveCombat,
+    AgendaPhaseState,
+    AgendaStep,
+    BonusTurn,
     CombatStep,
+    ExplorationState,
     GameState,
+    HeldPlay,
+    InvasionState,
+    PendingOffer,
     Phase,
     PlayerState,
+    ReactionPause,
+    StatusPhaseState,
+    StatusStep,
     SystemState,
     TacticalStep,
+    TimingWindow,
     TurnEndWindow,
     WindowType,
 )
+from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 
 
@@ -590,3 +602,226 @@ def test_end_turn_opens_capacity_window_and_keeps_turn(registry: StaticDataRegis
     assert out.pending_window.window_type is WindowType.CAPACITY
     assert out.active_player_id == "p1"
     assert out.tactical_step is TacticalStep.PRODUCTION
+
+
+# --- Automatic phase advance (T-0276, user decision 2026-12-09) -----------------------------
+
+
+def _free_action() -> GameState:
+    """A finished action phase: everyone passed, the last turn handed to the speaker."""
+    return GameState(
+        phase=Phase.ACTION,
+        speaker_id="p1",
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", strategy_cards=[1], passed=True),
+            "p2": PlayerState(player_id="p2", strategy_cards=[2], passed=True),
+            "p3": PlayerState(player_id="p3", strategy_cards=[3], passed=True),
+        },
+        turn_end_window=TurnEndWindow(ended_player="p3", next_player=None),
+    )
+
+
+def _free_status(custodians_removed: bool = False) -> GameState:
+    state = GameState(
+        phase=Phase.STATUS,
+        speaker_id="p1",
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", strategy_cards=[1, 2], passed=True),
+            "p2": PlayerState(player_id="p2", strategy_cards=[3, 4], passed=True),
+        },
+        status=StatusPhaseState(step=StatusStep.COMPLETE),
+    )
+    state.custodians_removed = custodians_removed
+    return state
+
+
+def _free_agenda() -> GameState:
+    return GameState(
+        phase=Phase.AGENDA,
+        speaker_id="p1",
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", strategy_cards=[1, 2], passed=True),
+            "p2": PlayerState(player_id="p2", strategy_cards=[3, 4], passed=True),
+        },
+        agenda=AgendaPhaseState(step=AgendaStep.COMPLETE),
+    )
+
+
+def test_strategy_phase_advances_to_action_by_itself(registry: StaticDataRegistry) -> None:
+    state = GameState(
+        phase=Phase.STRATEGY,
+        speaker_id="p1",
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", strategy_cards=[1, 2]),
+            "p2": PlayerState(player_id="p2", strategy_cards=[3, 4]),
+        },
+    )
+    out = step_settle.settle_step(state, registry, 100.0, "test")
+    assert out.phase is Phase.ACTION
+
+
+def test_action_phase_advances_to_status_by_itself(registry: StaticDataRegistry) -> None:
+    out = step_settle.settle_step(_free_action(), registry, 100.0, "test")
+    assert out.phase is Phase.STATUS
+
+
+def test_status_phase_starts_a_new_round_by_itself(registry: StaticDataRegistry) -> None:
+    out = step_settle.settle_step(_free_status(), registry, 100.0, "test")
+    assert out.phase is Phase.STRATEGY and out.round_number == 2
+
+
+def test_status_phase_goes_to_agenda_by_itself(registry: StaticDataRegistry) -> None:
+    out = step_settle.settle_step(_free_status(custodians_removed=True), registry, 100.0, "test")
+    assert out.phase is Phase.AGENDA
+
+
+def test_agenda_phase_starts_a_new_round_by_itself(registry: StaticDataRegistry) -> None:
+    out = step_settle.settle_step(_free_agenda(), registry, 100.0, "test")
+    assert out.phase is Phase.STRATEGY and out.round_number == 2
+
+
+def test_agenda_without_steps_advances_like_next_round(registry: StaticDataRegistry) -> None:
+    """A legacy/God-Mode agenda state (no agenda steps) ends with the round transition, not a
+    bare phase wrap: trade goods/card reset + round +1, like ``/round/next`` (T-0276 review)."""
+    state = GameState(
+        phase=Phase.AGENDA,
+        speaker_id="p1",
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", strategy_cards=[1, 2], passed=True),
+            "p2": PlayerState(player_id="p2", strategy_cards=[3, 4], passed=True),
+        },
+    )
+    out = step_settle.settle_step(state, registry, 100.0, "test")
+    assert out.phase is Phase.STRATEGY and out.round_number == 2
+    assert all(not p.strategy_cards for p in out.players.values())
+
+
+def test_action_to_status_waits_for_the_last_turn_to_end(registry: StaticDataRegistry) -> None:
+    state = _free_action()
+    state.turn_end_window = None  # everyone passed, but the turn was never handed over
+    assert phase_flow.ready_to_auto_advance(state) is False
+    assert step_settle.settle_step(state, registry, 100.0, "test").phase is Phase.ACTION
+    state.turn_end_window = TurnEndWindow(ended_player="p3", next_player=None)
+    assert step_settle.settle_step(state, registry, 100.0, "test").phase is Phase.STATUS
+
+
+def _open_gate(state: GameState, gate: str) -> None:
+    """Sets ONE auto-advance gate on a finished action phase."""
+    if gate == "pending_window":
+        state.pending_window = TimingWindow(window_type=WindowType.FLEET_POOL)
+    elif gate == "pending_offers":
+        state.pending_offers = [
+            PendingOffer(id="offer", player_id="p2", event="e", moment="when", hook_seq=1)
+        ]
+    elif gate == "hand_limit":
+        state.players["p2"].private.action_cards = [f"card{i}" for i in range(9)]
+    elif gate == "reaction_pause":
+        state.reaction_pause = ReactionPause(
+            key="k", event="e", moment="when", label="L", opened_at=0.0, eligible=["p2"]
+        )
+    elif gate == "held_play":
+        state.held_play = HeldPlay(player_id="p2", card_id="sabo1", opened_at=0.0)
+    elif gate == "active_combat":
+        state.active_combat = ActiveCombat(
+            kind="space", position="101", attacker="p1", defender="p2"
+        )
+    elif gate == "invasion":
+        state.invasion = InvasionState(position="101", attacker="p1")
+    elif gate == "exploration":
+        state.exploration = ExplorationState(player_id="p1", position="101")
+    elif gate == "tactical_step":
+        state.tactical_step = TacticalStep.MOVEMENT
+    elif gate == "bonus_turn":
+        state.bonus_turn = BonusTurn(player="p1")
+    elif gate == "winner":
+        state.winner_id = "p1"
+    else:  # pragma: no cover - a typo in the parameter list must not pass silently
+        raise AssertionError(f"Unknown gate {gate}")
+
+
+@pytest.mark.parametrize(
+    "gate",
+    [
+        "pending_window",
+        "pending_offers",
+        "hand_limit",
+        "reaction_pause",
+        "held_play",
+        "active_combat",
+        "invasion",
+        "exploration",
+        "tactical_step",
+        "bonus_turn",
+        "winner",
+    ],
+)
+def test_every_gate_holds_the_automatic_transition(
+    gate: str, registry: StaticDataRegistry
+) -> None:
+    rules_hooks.bind_registry(registry)
+    assert phase_flow.ready_to_auto_advance(_free_action()) is True
+    state = _free_action()
+    _open_gate(state, gate)
+    assert phase_flow.ready_to_auto_advance(state) is False
+
+
+def test_auto_advance_starts_right_after_the_gate_closes(registry: StaticDataRegistry) -> None:
+    state = _free_action()
+    state.pending_offers = [
+        PendingOffer(id="offer", player_id="p2", event="e", moment="when", hook_seq=1)
+    ]
+    assert step_settle.settle_step(state, registry, 100.0, "test").phase is Phase.ACTION
+    state.pending_offers = []
+    assert step_settle.settle_step(state, registry, 100.0, "test").phase is Phase.STATUS
+
+
+def test_one_transition_per_settle(registry: StaticDataRegistry) -> None:
+    """The new phase's start-of-phase windows open first; a settle never takes two phases."""
+    state = _free_status()
+    out = step_settle.settle_step(state, registry, 100.0, "test")
+    # STATUS -> STRATEGY (a new round), then the strategy pick must happen before any further
+    # transition - even though the round itself is fresh, no second phase is entered.
+    assert out.phase is Phase.STRATEGY
+    assert out.round_number == 2
+
+
+def test_finish_status_refuses_while_a_card_waits_for_sabotage(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _free_status()
+    state.held_play = HeldPlay(player_id="p2", card_id="sabo1", opened_at=0.0)
+    with pytest.raises(ValueError, match="Sabotage"):
+        status_phase.finish_status(state, registry)
+
+
+def test_finish_agenda_refuses_while_a_card_waits_for_sabotage(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _free_agenda()
+    state.held_play = HeldPlay(player_id="p2", card_id="sabo1", opened_at=0.0)
+    with pytest.raises(ValueError, match="Sabotage"):
+        agenda_phase.finish_agenda(state, registry)
+
+
+def test_status_scoring_waits_for_start_of_status_offers(registry: StaticDataRegistry) -> None:
+    """T-0276 (Crown of Emphidia): a start-of-status offer resolves before objectives are scored."""
+    state = GameState(
+        phase=Phase.STATUS,
+        speaker_id="p1",
+        active_player_id="p1",
+        players={"p1": PlayerState(player_id="p1")},
+        status=StatusPhaseState(),
+    )
+    state.pending_offers = [
+        PendingOffer(id="offer", player_id="p1", event="phase", moment="start", hook_seq=1)
+    ]
+    with pytest.raises(ValueError):
+        status_phase.finish_scoring(state, registry, "p1")
+    with pytest.raises(ValueError):
+        status_phase.score_objective(state, registry, HexGrid(), "p1", "public", "target")
+

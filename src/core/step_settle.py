@@ -18,6 +18,7 @@ from src.core import (
     control,
     cooperative,
     destruction,
+    economy,
     elimination,
     game_clock,
     game_end,
@@ -79,52 +80,83 @@ def settle_step(
     # the game (Kan Kip Rel's drawn cards discarded; triggers.drop_unanswerable_offers).
     triggers.drop_unanswerable_offers(after)
     if not label.startswith(LIMITS_EXEMPT_LABELS):
-        unit_ops.sweep_intruders(after)  # Sundered: Ahk Creuxx (RULES.md 62.28)
-        # Space stations: ships are what controls a station, and a station is granted AFTER the
-        # intruders of a step are gone (R_space_stations notes 2-4, RULES.md 23).
-        control.sync_station_control(after, registry)
-        # Blokada doku przechwytującego oddaje właścicielowi jego jednostki od razu (RULES.md 61.5).
-        after = capture.release_blockaded(after)
-        # Nadwyżka po DOWOLNYM efekcie otwiera okno usunięcia (RULES.md 42).
-        after = limits.enforce_limits(after, registry)
-        # Elimination is immediate in every phase (R_elimination 1, RULES.md 66.2).
-        after = elimination.settle(after, registry)
-        # A paused destruction whose offer went away without an answer (its owner eliminated,
-        # a phase skip) is applied here: no "after an answer" path would ever come
-        # (``core/destruction.settle``, T-0226 parts b/c/d).
-        released = destruction.settle(after, registry)
-        if released is not after:
-            after = limits.enforce_limits(released, registry)
-            leaders.refresh_unlocks(after, registry)
-            reaction_pause.sync(after, registry, now)
-        oceans.sync(after)  # Oceanbound: coexisting planets vs ocean cards (RULES.md 62.26)
-        leaders.refresh_unlocks(after, registry)
-        reaction_pause.sync(after, registry, now)
-        # Walka wstrzymana po Sustain Damage rusza, gdy nie ma pauzy (RULES.md 54.10); dalszy
-        # przebieg (koniec walki, Salvage) może otworzyć kolejną pauzę i zmienić limity.
-        resumed = battle.release_sustain_hold(after, registry)
-        if resumed is not after:
-            after = limits.enforce_limits(resumed, registry)
-            leaders.refresh_unlocks(after, registry)
-            reaction_pause.sync(after, registry, now)
-        # Optional auto-assignment of combat hits (RULES.md 54.14): the normal assignment path, so
-        # SUSTAIN DAMAGE windows and the protective pause behave as after a manual assignment.
-        assigned = combat_auto_assign.settle(after, registry)
-        if assigned is not after:
-            after = limits.enforce_limits(assigned, registry)
-            leaders.refresh_unlocks(after, registry)
-            reaction_pause.sync(after, registry, now)
-            resumed = battle.release_sustain_hold(after, registry)
-            if resumed is not after:
-                after = limits.enforce_limits(resumed, registry)
-                reaction_pause.sync(after, registry, now)
-        # A combat parked on player decisions (TRIGGERS) goes on once nothing is pending: the
-        # offer that parked it can lapse or be set aside without an answer (T-0028).
-        parked = battle.resume_parked(after, registry)
-        if parked is not after:
-            after = limits.enforce_limits(parked, registry)
-            leaders.refresh_unlocks(after, registry)
-            reaction_pause.sync(after, registry, now)
+        after = _apply_rules(after, registry, now)
+        after = _auto_advance(after, registry, now)
     if before is not None:
         chronicle_log.record_step(before, after, label)
     return game_clock.settle(after, now)
+
+
+def _apply_rules(after: GameState, registry: StaticDataRegistry, now: float) -> GameState:
+    """The post-step rules of a committed move (limits, elimination, pauses, combat). MUTATES."""
+    unit_ops.sweep_intruders(after)  # Sundered: Ahk Creuxx (RULES.md 62.28)
+    # Space stations: ships are what controls a station, and a station is granted AFTER the
+    # intruders of a step are gone (R_space_stations notes 2-4, RULES.md 23).
+    control.sync_station_control(after, registry)
+    # Blokada doku przechwytującego oddaje właścicielowi jego jednostki od razu (RULES.md 61.5).
+    after = capture.release_blockaded(after)
+    # Nadwyżka po DOWOLNYM efekcie otwiera okno usunięcia (RULES.md 42).
+    after = limits.enforce_limits(after, registry)
+    # Elimination is immediate in every phase (R_elimination 1, RULES.md 66.2).
+    after = elimination.settle(after, registry)
+    # A paused destruction whose offer went away without an answer (its owner eliminated,
+    # a phase skip) is applied here: no "after an answer" path would ever come
+    # (``core/destruction.settle``, T-0226 parts b/c/d).
+    released = destruction.settle(after, registry)
+    if released is not after:
+        after = limits.enforce_limits(released, registry)
+        leaders.refresh_unlocks(after, registry)
+        reaction_pause.sync(after, registry, now)
+    oceans.sync(after)  # Oceanbound: coexisting planets vs ocean cards (RULES.md 62.26)
+    leaders.refresh_unlocks(after, registry)
+    reaction_pause.sync(after, registry, now)
+    # Walka wstrzymana po Sustain Damage rusza, gdy nie ma pauzy (RULES.md 54.10); dalszy
+    # przebieg (koniec walki, Salvage) może otworzyć kolejną pauzę i zmienić limity.
+    resumed = battle.release_sustain_hold(after, registry)
+    if resumed is not after:
+        after = limits.enforce_limits(resumed, registry)
+        leaders.refresh_unlocks(after, registry)
+        reaction_pause.sync(after, registry, now)
+    # Optional auto-assignment of combat hits (RULES.md 54.14): the normal assignment path, so
+    # SUSTAIN DAMAGE windows and the protective pause behave as after a manual assignment.
+    assigned = combat_auto_assign.settle(after, registry)
+    if assigned is not after:
+        after = limits.enforce_limits(assigned, registry)
+        leaders.refresh_unlocks(after, registry)
+        reaction_pause.sync(after, registry, now)
+        resumed = battle.release_sustain_hold(after, registry)
+        if resumed is not after:
+            after = limits.enforce_limits(resumed, registry)
+            reaction_pause.sync(after, registry, now)
+    # A combat parked on player decisions (TRIGGERS) goes on once nothing is pending: the
+    # offer that parked it can lapse or be set aside without an answer (T-0028).
+    parked = battle.resume_parked(after, registry)
+    if parked is not after:
+        after = limits.enforce_limits(parked, registry)
+        leaders.refresh_unlocks(after, registry)
+        reaction_pause.sync(after, registry, now)
+    # The commodity value is a maximum (R_commodities/rules-reference/2): a value lowered by
+    # any earlier effect in this step - a law repealed or blanked (Law's Order), a relic or a
+    # station lost - returns the excess at once and does NOT restore it when the value rises
+    # again (C_relics/dynamis-core/1; user decision 2026-12-09). One row for every player.
+    economy.settle_commodities(after)
+    return after
+
+
+def _auto_advance(after: GameState, registry: StaticDataRegistry, now: float) -> GameState:
+    """Automatic phase advance (user decision 2026-12-09): at most ONE transition per settle.
+
+    When nothing is pending the phase closes by itself, exactly as if the speaker announced it
+    (``phase_flow.auto_advance``). The new phase's start-of-phase windows and offers open FIRST
+    (``_apply_rules``) and the next transition waits for them to be answered - so a settle never
+    takes two phases at once (rulings conflict 3).
+    """
+    from src.core import phase_flow  # local: phase_flow pulls the whole flow graph
+
+    if not phase_flow.ready_to_auto_advance(after):
+        return after
+    advanced = phase_flow.auto_advance(after, registry)
+    # Same tail a committed transition used to get through ``settle_step``: a start-of-phase
+    # offer whose options a trigger already took away lapses instead of blocking the table.
+    triggers.drop_unanswerable_offers(advanced)
+    return _apply_rules(advanced, registry, now)

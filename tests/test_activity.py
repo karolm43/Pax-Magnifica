@@ -8,7 +8,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import ability_notes, battle, economy, promissory_play, triggers, variants
+from src.core import (
+    ability_notes,
+    battle,
+    economy,
+    promissory_play,
+    step_settle,
+    triggers,
+    variants,
+)
 from src.core.activity import derive_activity, public_card_facts
 from src.core.event_store import EventStore
 from src.core.game_events import Duration
@@ -26,8 +34,11 @@ from src.core.game_state import (
     Phase,
     PlayerState,
     PlotCard,
+    StatusPhaseState,
+    StatusStep,
     SystemState,
     TacticalStep,
+    TurnEndWindow,
 )
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
@@ -2612,3 +2623,69 @@ def test_pax_claire_gibson_landing_reaches_the_feed(
         ("p1", "leaders:solcommander", "102", "rigelii", {"infantry": 1}),
     ]
     assert not state.systems["102"].space_units["p1"].get("infantry")
+
+
+# --- T-0276: an automatic transition is a feed fact of the commit that closed the phase ---------
+
+
+def _closed_action() -> GameState:
+    """Everyone passed and the last turn was handed to the speaker (auto ACTION -> STATUS)."""
+    return GameState(
+        phase=Phase.ACTION,
+        speaker_id="p1",
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", strategy_cards=[1, 2], passed=True),
+            "p2": PlayerState(player_id="p2", strategy_cards=[3, 4], passed=True),
+        },
+        turn_end_window=TurnEndWindow(ended_player="p2", next_player=None),
+    )
+
+
+def _closed_status() -> GameState:
+    """Status steps 1-7 done (auto STATUS -> a new round)."""
+    return GameState(
+        phase=Phase.STATUS,
+        speaker_id="p1",
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", strategy_cards=[1, 2], passed=True),
+            "p2": PlayerState(player_id="p2", strategy_cards=[3, 4], passed=True),
+        },
+        status=StatusPhaseState(step=StatusStep.COMPLETE),
+    )
+
+
+def test_automatic_phase_advance_is_a_feed_fact(registry: StaticDataRegistry) -> None:
+    """T-0276: the transition happens inside the closing commit, so the entry carries the fact."""
+    before = _closed_action()
+    after = step_settle.settle_step(before, registry, 100.0, "turn:end", before=before)
+    assert after.phase is Phase.STATUS
+    entry = derive_activity("turn:end", before, after)
+    assert entry is not None
+    fact = next(f for f in entry.facts if f.type == "phase_started")
+    assert (fact.value, fact.detail) == ("STATUS", None)
+
+
+def test_automatic_new_round_is_a_feed_fact(registry: StaticDataRegistry) -> None:
+    """A new round renders as "Round N begins" (``detail`` = the round)."""
+    before = _closed_status()
+    after = step_settle.settle_step(
+        before, registry, 100.0, "status:redistribute:p2", before=before
+    )
+    assert after.phase is Phase.STRATEGY and after.round_number == before.round_number + 1
+    entry = derive_activity("status:redistribute:p2", before, after)
+    assert entry is not None
+    fact = next(f for f in entry.facts if f.type == "phase_started")
+    assert (fact.value, fact.detail) == ("STRATEGY", str(after.round_number))
+
+
+def test_phase_next_keeps_its_own_entry_and_no_duplicate_fact() -> None:
+    """The dedicated flow labels already say "phase begins" - no extra fact."""
+    before = _closed_action()
+    after = before.clone()
+    after.phase = Phase.STATUS
+    entry = derive_activity("phase:next", before, after)
+    assert entry is not None and entry.action == "phase.start"
+    assert not any(f.type == "phase_started" for f in entry.facts)
+

@@ -3,7 +3,7 @@
  *
  * - ``layout="fan"``   — the floating "cards on the table" over the map
  *   (``StrategyCardTable``): full card art in an arc, hover tooltips, pick order
- *   in the banner, next-phase call to action.
+ *   in the banner, all-cards-picked banner.
  * - ``layout="panel"`` — the compact list inside the player tab
  *   (``GameStatePanel`` full variant): picking banner, same cards, Speaker
  *   override chips.
@@ -217,38 +217,16 @@ export function StrategyCardPicker({
   );
 }
 
-/** Banner row: next-phase call to action / God-Mode skip (fan layout). */
+/** Banner row: all cards picked (the Action Phase begins itself, T-0276) / God-Mode skip. */
 function FanBannerMeta({ picker }: { picker: StrategyPicker }) {
   if (!picker.allPicked && !picker.godMode) return null;
   return (
     <div className={styles.meta}>
-      {picker.allPicked && picker.canAdvance && (
-        <span className={styles.metaItem} data-speaker-cta="true">
-          <IconCrown size={16} className={styles.speakerCrown} aria-hidden="true" />
-          <b className={styles.metaName}>
-            All cards picked — click Next phase to begin the Action Phase
-          </b>
-          <button
-            type="button"
-            className={buttonClass("primary", "lg", styles.nextPhaseBtn)}
-            disabled={picker.busy}
-            onClick={picker.advance}
-          >
-            Next phase
-          </button>
-        </span>
-      )}
-      {picker.allPicked && !picker.canAdvance && (
+      {picker.allPicked && (
         <span className={styles.metaItem}>
           <IconCrown size={15} className={styles.speakerCrown} aria-hidden="true" />
           <span className={styles.metaLabel}>
-            All cards picked — waiting for{" "}
-            <b className={styles.metaName}>
-              {picker.speakerPlayer
-                ? getPlayerFactionDisplayName(picker.speakerPlayer)
-                : "Speaker"}
-            </b>{" "}
-            (Speaker) to start the Action Phase
+            All cards picked — the Action Phase begins
           </span>
         </span>
       )}

@@ -85,7 +85,7 @@ describe("StrategyCardTable - kto wybrał jaką kartę", () => {
     expect(screen.queryByText("Now picking:")).toBeNull();
   });
 
-  it("shows Next phase only to the Speaker when all cards are picked", () => {
+  it("announces the Action Phase by itself once all cards are picked (no Next phase button)", () => {
     mockState.players = [
       { discordId: "p-red", color: "red", faction: "sol", displayName: "Federation of Sol", scs: [1] },
       { discordId: "p-blue", color: "blue", faction: "hacan", displayName: "Emirates of Hacan", scs: [2] },
@@ -98,8 +98,8 @@ describe("StrategyCardTable - kto wybrał jaką kartę", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("button", { name: "Next phase" })).toBeInTheDocument();
-    expect(screen.getByText(/click Next phase to begin the Action Phase/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next phase" })).toBeNull();
+    expect(screen.getByText(/the Action Phase begins/i)).toBeInTheDocument();
 
     mockState.canActAsPlayerId = "p-blue";
     rerender(
@@ -109,6 +109,6 @@ describe("StrategyCardTable - kto wybrał jaką kartę", () => {
     );
 
     expect(screen.queryByRole("button", { name: "Next phase" })).toBeNull();
-    expect(screen.getByText(/waiting for/i)).toBeInTheDocument();
+    expect(screen.getByText(/the Action Phase begins/i)).toBeInTheDocument();
   });
 });

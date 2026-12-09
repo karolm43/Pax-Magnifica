@@ -51,7 +51,6 @@ export const TUTORIAL_TARGETS = {
   component: "component",
   transaction: "transaction",
   endTurn: "end-turn",
-  nextPhase: "next-phase",
   reactions: "reactions",
   tacticalNext: "tactical-next",
   tacticalUndo: "tactical-undo",
@@ -124,7 +123,6 @@ const inside = (id: TutorialTargetId, selector: string) => `[${TUTORIAL_ATTR}="$
 /** Targets that can be told from the marks their component has anyway. */
 export const TARGET_SELECTORS: Partial<Record<TutorialTargetId, string>> = {
   "strategy-card-choice": inside("strategy-cards", '[role="list"][aria-label="Strategy cards"] button'),
-  "next-phase": `${inside("strategy-cards", "[data-speaker-cta] button")}, [${TUTORIAL_ATTR}="next-phase"]`,
   reactions: inside("turn-controls", 'button[aria-label^="Reaction settings"]'),
   "secondary-answer": inside("secondary-answer", "button"),
   "battle-roll": inside("battle", '[aria-label$=": combat roll"] button'),

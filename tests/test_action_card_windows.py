@@ -59,7 +59,7 @@ def _hold_steps(flow: Flow, player_id: str) -> Json:
 
 
 def _finish_status_steps(flow: Flow) -> None:
-    """Score and redistribute, stopping right before the speaker clicks "Next phase"."""
+    """Score and redistribute; the last step ends the status phase by itself (T-0276)."""
     flow.to_status()
     state = flow.state()
     for player_id in state["seating_order"]:
@@ -437,11 +437,9 @@ def test_status_return_card_slips_when_the_round_changes(
             lambda p: p["private"].__setitem__("action_cards", ["stability"]), flow.other
         )
         _finish_status_steps(flow)
-        row = _row(flow, flow.other, "stability")
-        assert row["playable"] is True and row["hold_seq"] is None
-
-        flow.post("/phase/next", {"player_id": flow.state()["speaker_id"]})
-
+        # T-0276: the last redistribute already closed the status phase and started the next
+        # round, so the card has slipped by the time the helper returns.
+        assert flow.state()["phase"] == "STRATEGY"
         row = _row(flow, flow.other, "stability")
         assert row["playable"] is False and row["hold_seq"] is None
         body = _hold_steps(flow, flow.other)

@@ -160,14 +160,11 @@ def test_status_flow_via_endpoints(client: TestClient) -> None:
                   "strategic": 4 if pid == "p1" else 3},
         )
         assert resp.status_code == 200
-    assert _web(client)["gameState"]["canAdvancePhase"] is True
-
-    # Krok 8: karty wracają, bez Custodians — nowa runda od fazy strategii.
-    resp = client.post("/phase/next", json={"player_id": speaker})
-    assert resp.status_code == 200
-    state = resp.json()["state"]
+    # T-0276: the phase advances by itself once the last step is done - no speaker click.
+    state = client.get("/state").json()["state"]
     assert state["phase"] == "STRATEGY" and state["round_number"] == 2
     assert state["status"] is None
+    assert client.post("/phase/next", json={"player_id": speaker}).status_code == 422
 
 
 def test_status_goes_to_agenda_when_custodians_removed(client: TestClient) -> None:
@@ -182,8 +179,9 @@ def test_status_goes_to_agenda_when_custodians_removed(client: TestClient) -> No
             json={"player_id": pid, "tactical": 4, "fleet": 3,
                   "strategic": 4 if pid == "p1" else 3},
         )
-    speaker = client.get("/state").json()["state"]["speaker_id"]
-    state = client.post("/phase/next", json={"player_id": speaker}).json()["state"]
+    state = client.get("/state").json()["state"]
+    # T-0276: the status phase ends by itself after the last redistribute - the agenda phase
+    # follows in the same round, before any speaker click.
     assert state["phase"] == "AGENDA" and state["round_number"] == 1
     # Karty strategii wróciły do puli, a koniec agendy nie psuje nowej rundy.
     assert client.post("/round/next").status_code == 200

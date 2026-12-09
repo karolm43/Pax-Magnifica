@@ -665,8 +665,12 @@ class Flow:
         assert self.state()["phase"] == "STATUS"
 
     def finish_status(self) -> None:
-        """Prawdziwe kroki statusu: koniec punktacji, rozdział żetonów (cała pula na taktyczne),
-        „Next phase” - koniec fazy statusu (okna „at the end of the status phase”)."""
+        """Prawdziwe kroki statusu: koniec punktacji, rozdział żetonów (cała pula na taktyczne).
+
+        T-0276: the last redistribute ends the status phase by itself (the speaker no longer
+        clicks "Next phase"), so the windows "at the end of the status phase" open in that final
+        settle.
+        """
         for pid in self.state()["seating_order"]:
             self.post("/status/finish-scoring", {"player_id": pid}, ok=False)
         state = self.state()
@@ -678,4 +682,3 @@ class Flow:
                 "tactical": p["tactical_cc"] + int(unassigned.get(pid, 0)),
                 "fleet": p["fleet_cc"], "strategic": p["strategic_cc"],
             })
-        self.post("/phase/next", {"player_id": state["speaker_id"]})

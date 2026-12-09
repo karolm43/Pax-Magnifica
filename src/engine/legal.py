@@ -503,16 +503,14 @@ def _strategy_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
             for recipient in recipients
         ]
         return picks[:_MAX_PICK_VARIANTS]
-    if pid == s.speaker_id and turn_flow.can_advance_phase(s):
-        return [act.PhaseNext(player_id=pid)]
+    # No PhaseNext: the phase advances by itself once nothing is pending (T-0276). A bot only
+    # has a move when it can pick a card; otherwise it waits.
     return []
 
 
 def _action_phase(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[Action]:
     s = obs.view
     pid = obs.player_id
-    if pid == s.speaker_id and turn_flow.can_advance_phase(s):
-        return [act.PhaseNext(player_id=pid)]
     if s.active_player_id != pid:
         return []
     if s.turn_ended_early:
@@ -595,8 +593,6 @@ def _claims(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
 def _status_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     status = s.status
     if status is None:  # faza statusu bez kroków (stan z God-Mode)
-        if pid == s.speaker_id and turn_flow.can_advance_phase(s):
-            return [act.PhaseNext(player_id=pid)]
         return [act.PhaseStep(player_id=pid)] if s.active_player_id == pid else []
     if status.step is StatusStep.SCORE_OBJECTIVES:
         if s.active_player_id == pid and pid not in status.done:
@@ -619,8 +615,7 @@ def _status_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
                 player.tactical_cc, player.fleet_cc, player.strategic_cc, gained, fleet_min
             )
         ]
-    if pid == s.speaker_id and turn_flow.can_advance_phase(s):
-        return [act.PhaseNext(player_id=pid)]
+    # A finished status phase advances by itself (T-0276): nothing left to offer the speaker.
     return []
 
 
@@ -722,6 +717,5 @@ def _agenda_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
         if hand_limit.players_over_limit(s):
             return []
         return [act.AgendaContinue(player_id=pid)]
-    if turn_flow.can_advance_phase(s):
-        return [act.PhaseNext(player_id=pid)]
+    # A finished agenda phase advances by itself (T-0276).
     return []

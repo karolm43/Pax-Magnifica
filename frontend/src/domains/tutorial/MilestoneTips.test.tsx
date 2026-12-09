@@ -186,7 +186,7 @@ describe("MilestoneTips (live guide)", () => {
 
     world = { ...idle, phase: "status.scoring", statusStep: "COMPLETE", myTurn: false };
     rerender(<MilestoneTips />);
-    expect(screen.getByText(/the speaker presses Next phase/).closest("li")).toHaveAttribute(
+    expect(screen.getByText(/ends by itself once nothing is pending/).closest("li")).toHaveAttribute(
       "data-current",
     );
   });

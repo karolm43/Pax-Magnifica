@@ -795,3 +795,21 @@ export function phaseSweep(
     subtitle: round !== undefined ? `Round ${round}` : null,
   };
 }
+
+/**
+ * The info notice for a phase change (T-0276): "Action phase begins" / "Round N begins".
+ * `null` = no main-phase change. Same detection as the sweep band, so the notice and the
+ * animation never disagree.
+ */
+export function phaseNotice(
+  prev: { phase: string; round: number | undefined },
+  next: { phase: string; round: number | undefined },
+): string | null {
+  const sweep = phaseSweep(prev, next);
+  if (!sweep) return null;
+  if (sweep.variant === "round" && next.round !== undefined) {
+    return `Round ${next.round} begins`;
+  }
+  const label = PHASE_LABEL[next.phase];
+  return label ? `${label} begins` : null;
+}

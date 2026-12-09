@@ -1612,6 +1612,8 @@ def finish_agenda(state: GameState, registry: StaticDataRegistry) -> GameState:
     """Mówca ogłasza koniec fazy agendy: nowa runda od fazy strategii."""
     del registry
     _require_agenda(state, AgendaStep.COMPLETE)
+    if state.held_play is not None:  # a played card waits for Sabotage (RULES.md 53.6)
+        raise ValueError("A played card is waiting for a possible Sabotage - wait for it.")
     turn_flow.require_no_open_decisions(state)
     work = state.clone()
     return turn_flow.next_round(work)

@@ -777,6 +777,17 @@ function describeFact(
           </>
         ),
       };
+    case "phase_started":
+      // T-0276: automatic phase advance. ``detail`` = the round when a new round began.
+      return {
+        key,
+        tone: "info",
+        text: fact.detail ? (
+          <>Round {fact.detail} begins</>
+        ) : (
+          <>{phaseLabel(fact.value)} phase begins</>
+        ),
+      };
     case "tg":
       return {
         key,

@@ -87,6 +87,28 @@ def _require_status(state: GameState, step: StatusStep) -> StatusPhaseState:
     return state.status
 
 
+# Events whose offers belong to the status phase's OPENING (start-of-status abilities such as
+# PAX Crown of Emphidia on PHASE/START, and the step announcements). Those resolve before step 1.
+_STATUS_OPENING_EVENTS = (GameEvent.PHASE.value, GameEvent.STATUS_STEP.value)
+
+
+def _require_start_of_status_resolved(state: GameState) -> None:
+    """The status phase's opening window must be answered before step 1 scoring starts.
+
+    R_abilities: windows resolve in order - an "at the start of the status phase" ability (Crown
+    of Emphidia) comes before "score objectives". Offers raised DURING scoring (Magmus, Pillage)
+    are not opening offers and do not block the same player's second objective (T-0276).
+
+    Raises:
+        ValueError: An opening offer is still waiting.
+    """
+    waiting = [o for o in state.pending_offers if o.event in _STATUS_OPENING_EVENTS]
+    if waiting:
+        raise ValueError(
+            f"Waiting for {waiting[0].player_id} to resolve {waiting[0].label} first."
+        )
+
+
 def _initiative(state: GameState) -> list[str]:
     """Kolejność graczy wg inicjatywy kart (jak w akcji); bez karty → na końcu."""
     return turn_flow.initiative_order(state)
@@ -147,6 +169,11 @@ def score_objective(
         )
     if player_id in status.done:
         raise ValueError("You have already finished scoring.")
+    # Start-of-status-phase abilities (PAX Crown of Emphidia: purge for 1 VP) are offered when
+    # the status phase opens and resolve BEFORE any objective is scored. Scoring may not jump
+    # ahead of them (T-0276; R_abilities "windows resolve in order"). Offers raised DURING
+    # scoring (Magmus, Pillage) keep their own order - they do not close this gate.
+    _require_start_of_status_resolved(state)
     if kind == "public":
         if player_id in status.scored_public:
             raise ValueError("You have already scored a public objective this phase.")
@@ -221,6 +248,7 @@ def relic_instead_of_score(
         raise ValueError("You have already finished scoring.")
     if player_id in status.scored_public:
         raise ValueError("You have already scored a public objective this phase.")
+    _require_start_of_status_resolved(state)
     new_state = state.clone()
     assert new_state.status is not None
     draw_relic_instead(new_state, registry, player_id)
@@ -247,6 +275,7 @@ def finish_scoring(
         # The last scorer already finished and steps 2-5 ran (or the action-card deal waits for
         # its owner). A repeated POST must not reveal another objective or stack a second deal.
         raise ValueError("You have already finished scoring.")
+    _require_start_of_status_resolved(state)
     new_state = state.clone()
     assert new_state.status is not None
     new_state.status.done.append(current)
@@ -585,6 +614,8 @@ def finish_status(state: GameState, registry: StaticDataRegistry) -> GameState:
         ValueError: Gdy faza statusu nie ukończyła kroków 1–7 albo wybór kart jest niepełny.
     """
     _require_status(state, StatusStep.COMPLETE)
+    if state.held_play is not None:  # a played card waits for Sabotage (RULES.md 53.6)
+        raise ValueError("A played card is waiting for a possible Sabotage - wait for it.")
     # Limit rund (decyzja projektowa): po rundzie ``max_rounds`` gra się kończy, wygrywa
     # lider VP (remis → pierwszy w inicjatywie). ⚠️ ZAŁOŻENIE: faza agendy tej rundy pomijana.
     if state.max_rounds > 0 and state.round_number >= state.max_rounds:

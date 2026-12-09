@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ActivityEntry, ActivityFact } from "@/api/useBoardEditor";
-import { momentsForEntry, phaseSweep } from "./keyMoments";
+import { momentsForEntry, phaseNotice, phaseSweep } from "./keyMoments";
 
 const fact = (f: Partial<ActivityFact> & { type: string }): ActivityFact => ({
   player_id: null,
@@ -284,5 +284,27 @@ describe("phaseSweep", () => {
       fact({ type: "ability_used", player_id: "p1", value: "technologies:parasite-obs", position: "101" }),
     ]);
     expect(momentsForEntry(e, isHero)).toEqual([]);
+  });
+});
+
+describe("phaseNotice (T-0276)", () => {
+  it("announces a plain phase change", () => {
+    expect(phaseNotice({ phase: "strategy", round: 3 }, { phase: "action", round: 3 })).toBe(
+      "Action Phase begins",
+    );
+    expect(phaseNotice({ phase: "action", round: 3 }, { phase: "status", round: 3 })).toBe(
+      "Status Phase begins",
+    );
+  });
+
+  it("announces a new round as 'Round N begins'", () => {
+    expect(phaseNotice({ phase: "agenda", round: 2 }, { phase: "strategy", round: 3 })).toBe(
+      "Round 3 begins",
+    );
+  });
+
+  it("stays silent when the main phase does not change", () => {
+    expect(phaseNotice({ phase: "action", round: 2 }, { phase: "action", round: 2 })).toBeNull();
+    expect(phaseNotice({ phase: "agenda", round: 9 }, { phase: "finished", round: 9 })).toBeNull();
   });
 });

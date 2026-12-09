@@ -296,6 +296,6 @@ export function stepSentence(
       }
       return actsNow ? "The outcome is in effect. Continue when everyone has made their choices." : wait("to continue");
     case "COMPLETE":
-      return actsNow ? "End the agenda phase." : wait("to end the agenda phase");
+      return "The agenda phase ends by itself — a new round begins.";
   }
 }

@@ -196,14 +196,12 @@ describe("AgendaOverlay - the six steps, as the acting player and as a waiting o
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("shows the engine's refusal when the speaker ends the phase too early", async () => {
-    show({ step: "COMPLETE", card: null, outcomes: [] });
+  it("COMPLETE: a table with open decisions waits instead of ending", () => {
+    show({ step: "COMPLETE", card: null, outcomes: [] }, { canAdvancePhase: false });
     actAs("p1");
     window();
-    mocks.api.nextPhase.mockRejectedValueOnce(new Error("The table still has open decisions."));
-    fireEvent.click(screen.getByRole("button", { name: /End agenda phase/ }));
-    await settle();
-    expect(screen.getByRole("alert")).toHaveTextContent("The table still has open decisions.");
+    expect(screen.queryByRole("button", { name: /End agenda phase/ })).toBeNull();
+    expect(screen.getByText(/still has open decisions/i)).toBeTruthy();
   });
 
   it("gives the vote bar the same breakdown as text", () => {
@@ -269,23 +267,17 @@ describe("AgendaOverlay - the six steps, as the acting player and as a waiting o
     expect(screen.getByRole("status", { name: "Council status" })).toHaveTextContent("Waiting for Sol to continue.");
   });
 
-  it("COMPLETE: the speaker ends the phase once everyone is ready", async () => {
+  it("COMPLETE: the phase ends by itself - no button, the table sees the notice", () => {
     show({ step: "COMPLETE", card: null, outcomes: [] });
     actAs("p1");
     window();
-    fireEvent.click(screen.getByRole("button", { name: /End agenda phase/ }));
-    await settle();
-    expect(mocks.api.nextPhase).toHaveBeenCalled();
-
-    show({ step: "COMPLETE", card: null, outcomes: [] }, { canAdvancePhase: false });
-    actAs("p1");
-    window();
-    expect(screen.getByRole("button", { name: /End agenda phase/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /End agenda phase/ })).toBeNull();
+    expect(screen.getByText(/Both agendas are resolved and every planet is readied/i)).toBeTruthy();
 
     actAs("p2");
     window();
     expect(screen.getByRole("status", { name: "Council status" })).toHaveTextContent(
-      "Waiting for Sol to end the agenda phase.",
+      "The agenda phase ends by itself — a new round begins.",
     );
   });
 });
