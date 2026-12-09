@@ -1,7 +1,7 @@
 ---
 id: T-0290
 title: Rules summaries state the commodity cap decision of 2026-12-09
-status: open
+status: done
 owner: scribe
 scope: rules
 created: 2026-12-09
@@ -52,3 +52,41 @@ git diff --stat
 ## Out of scope
 
 - Code and tests. `docs/rules_tirules/**` and `docs/rules_pax/**` (authority files, not ours to edit).
+
+## Result
+
+Docs only, no code touched. Function names checked against the source before citing them:
+`economy.settle_commodities(state)`, `economy.cap_commodities(state, player_id)` and the capped add
+`economy._add_capped` in `src/core/economy.py`; the one call site of the settle is
+`step_settle._apply_rules` (`src/core/step_settle.py:142`) at the end of every role.
+
+- `docs/rules/R51.md:154-161` — Economic Equality: the excess returns again on any later drop of the pinned
+  value (a one-turn Law's Order blank included) and is NOT restored when the value rises; one central
+  `economy.settle_commodities(state)` caps every player every step, `economy.cap_commodities` is only its
+  per-player primitive (user decision 2026-12-09, T-0273).
+- `docs/rules/R46.md:13` — (X5): the commodity value is a maximum at every moment, not only when the player
+  replenishes; the central settle returns the excess at once and the commodities do not come back when the
+  value rises again.
+- `docs/rules/R59.md:11` — Dynamis Core loss: `economy.cap_commodities` plus the standing per-step
+  `economy.settle_commodities`; the commodities are not restored when the +2 is gained again.
+- `docs/rules/R02.md:190-195` — NOT changed: it already states the faction field is the commodity value =
+  MAXIMUM and that current commodities start at 0, so it does not contradict the decision.
+
+QA:
+
+```
+$ uv run pytest -q tests/test_tickets.py tests/test_ruling_coverage.py
+................                                                         [100%]
+16 passed in 5.98s
+
+$ git diff --stat
+ docs/rules/R46.md                              | 2 +-
+ docs/rules/R51.md                              | 7 ++++++-
+ docs/rules/R59.md                              | 2 +-
+ docs/tickets/T-0257-greedy-full-games-audit.md | 4 ++--
+ 4 files changed, 10 insertions(+), 5 deletions(-)
+```
+
+The `T-0257` hunk in `git diff --stat` belongs to a parallel session and is not part of this ticket.
+Skipped: code QA (no code changed), anti-vacuity (documentation only).
+
