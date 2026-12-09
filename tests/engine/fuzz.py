@@ -33,14 +33,27 @@ Manual runs (large sample)::
 with the PAX content set, so PAX decks, errata, relics, agendas, mechs and notes go through the
 same invariants as the official set. Without it the official run is exactly the old one.
 
+Two night-audit flags:
+
+- ``--dump-windows DIR`` saves one loadable game (the format ``POST /saves/load`` reads) the
+  first time each decision-window key appears in a game, at most two seeds per key, and writes
+  ``DIR/<content>/index.json`` (key -> files, the seat that must decide, step, round, phase).
+  The key is built from the web-data fields the frontend dispatches on (``pendingWindow``,
+  ``reactionPause``, ``activeCombat``, ``pendingOffers``...), so T-0256 can open each window.
+- ``--deal-rotation`` deals every seat a small slice of the action-card deck and one relic,
+  rotated by the seed: over the run every action card and relic sits in some hand at least once.
+
 Small set in pytest: ``tests/engine/test_fuzz_games.py``.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import random
+import re
 import sys
 import time
 import traceback
@@ -55,20 +68,24 @@ from src.arena.match import arena_registry
 from src.core import (
     actor,
     capture,
+    card_draw,
     command_tokens,
     economy,
     faction_support,
     limits,
     objectives,
     production,
+    relics,
     rules_hooks,
     timing,
     variants,
     visibility,
 )
+from src.core import offers as offer_rules
 from src.core.actor import ActorError
 from src.core.custodians import SCORE_KEY as CUSTODIANS_KEY
-from src.core.game_state import GameState, Phase, PlayerPrivateState
+from src.core.event_store import EventStore, SnapshotDraft
+from src.core.game_state import GameState, Phase, PlayerPrivateState, TacticalStep
 from src.core.map_string import random_map_string
 from src.core.registry import StaticDataRegistry
 from src.core.setup_service import variant_mentor
@@ -407,9 +424,541 @@ class GameResult:
     params: dict[str, Any] = field(default_factory=dict)
     resolved: dict[str, Any] = field(default_factory=dict)
     usage: list[str] = field(default_factory=list)  # components used in this game (--components)
+    # ``--dump-windows``: key -> the saved-game entry (see ``WindowDump``); ``--deal-rotation``:
+    # what the rotation dealt, so a test (and the report) can prove the coverage.
+    windows: dict[str, dict[str, Any]] = field(default_factory=dict)
+    dealt_cards: dict[str, list[str]] = field(default_factory=dict)
+    dealt_relics: dict[str, list[str]] = field(default_factory=dict)
     failure: str | None = None
     failure_file: str | None = None
     seconds: float = 0.0
+
+
+# --- Decision windows (--dump-windows) -------------------------------------------------------
+
+# Every web-data field that opens a decision window in the frontend. The window KEY is the primary
+# surface of a state (the window the player faces first) plus the open timing ``WindowType`` and
+# the kind of an active reaction pause, so two states that show the same window share a key.
+# ``GameMapPage`` mounts one overlay per entry; ``DecisionCenter``/``OffersModal`` dispatch the
+# offer forms on their inputs and deal.
+WINDOW_SURFACES: tuple[str, ...] = (
+    "setup",  # GameSetupOverlay (secret objectives, Custodians)
+    "heldPlay",  # HeldPlayBanner: a played card waits for Sabotage
+    "reactionPause",  # ReactionPauseBanner: fixed-length pause in a key reaction window
+    "pendingWindow",  # TimingWindowPanel / SecondaryDecisionModal / battle + capacity modals
+    "activeCombat",  # BattleOverlay (AFB, roll, assign, retreat, close)
+    "activeInvasion",  # InvasionOverlay (bombard, commit, defense, establish)
+    "activeExploration",  # ExplorationOverlay
+    "productionGrant",  # ProductionOverlay, opened by a card outside the production step
+    "tacticalStep",  # ProductionOverlay on the production step of a tactical action
+    "pendingStrategy",  # StrategyPrimaryStepModal (multi-step primary ability)
+    "pendingOffers",  # DecisionCenter offers (research overlay, deal, pools, hyperlane, form)
+    "status",  # status phase steps (score objectives, redistribute)
+    "agendaPhase",  # AgendaOverlay (reveal, vote, tiebreak, counted, resolved)
+    "thundersEdge",  # The Fracture ingress / Thunder's Edge placement
+    "transactionTables",  # TransactionOfferPrompt (a table invite)
+    # Picking a strategy card: the frontend dispatches on ``gameState.phase`` ("strategy") plus
+    # ``strategyPickCount`` (``frontend/src/domains/tutorial/gameNeed.ts``), not on a field of
+    # its own; the key names the web-data field ``phase``.
+    "phase",
+)
+"""Web-data decision surfaces, in the order the night report lists them (``--dump-windows``)."""
+
+WINDOW_COPIES = 2
+"""How many seeds per decision-window key the run keeps (the first two, by seed)."""
+
+_OFFER_RESEARCH = "research"
+_OFFER_DEAL = "deal"
+_OFFER_POOLS = "pools"
+_OFFER_HYPERLANE = "hyperlane"
+_OFFER_GENERIC = "generic"
+_HYPERLANE_LAW = "agendas:absol_hyperlane"  # frontend ``HyperlaneConsent.HYPERLANE_LAW``
+_POOL_INPUT_KEYS = frozenset({"t", "f", "s"})  # Predictive Intelligence, ``OffersModal.POOL_KEYS``
+
+
+def _offer_kinds(state: GameState, registry: StaticDataRegistry) -> list[str]:
+    """Decision-card kinds the frontend would show for the pending offers.
+
+    Mirrors ``OffersModal.OfferCard``: a research input replaces the form with the full research
+    overlay; otherwise the same dock renders a deal subtitle, the token-pool layout or the
+    hyperlane consent hint; everything else is the plain form.
+    """
+    # No try/except here: ``offer_view`` is exactly what ``GET /offers`` calls, so an exception
+    # is a real engine/API crash (the endpoint would 500) and MUST fail the game as a finding -
+    # swallowing it would silently mis-key the window instead.
+    kinds: set[str] = set()
+    for offer in state.pending_offers:
+        view = offer_rules.offer_view(state, registry, offer)
+        inputs = [entry for entry in view.get("inputs", []) if isinstance(entry, dict)]
+        if any(entry.get("kind") == "research" for entry in inputs):
+            kinds.add(_OFFER_RESEARCH)
+            continue
+        own: set[str] = set()
+        if view.get("deal"):
+            own.add(_OFFER_DEAL)
+        if _POOL_INPUT_KEYS <= {
+            str(entry.get("key")) for entry in inputs if entry.get("kind") == "number"
+        }:
+            own.add(_OFFER_POOLS)
+        if view.get("source") == _HYPERLANE_LAW and view.get("systems"):
+            own.add(_OFFER_HYPERLANE)
+        kinds.update(own or {_OFFER_GENERIC})
+    return sorted(kinds)
+
+
+def _primary_surface(
+    state: GameState, registry: StaticDataRegistry | None
+) -> str | None:
+    """The window the player faces FIRST in this state (the engine's urgency order).
+
+    Follows the ``core.actor.describe_wait_reasons`` chain: setup, the fixed-length windows
+    (Sabotage, protective pause), a one-shot production grant, the timing window, the offers,
+    combat, exploration, invasion, the strategy primary; then the phase/turn the actor names last
+    (tactical production step, status, agenda) and the surfaces ``actor`` has no reason for
+    (Thunder's Edge, transaction table, strategy pick).
+    """
+    if state.setup is not None:
+        return f"setup={state.setup.stage.value}"
+    if state.held_play is not None:
+        return "heldPlay"
+    if state.reaction_pause is not None:
+        pause = state.reaction_pause
+        return f"reactionPause={pause.event}.{pause.moment}"
+    # ``core.actor.describe_wait_reasons`` asks about a one-shot production grant BEFORE the
+    # window / offers / combat chain (actor.py:277-278): the grantee must produce first.
+    if state.production_grant is not None:
+        return "productionGrant"
+    if state.pending_window is not None:
+        return f"pendingWindow={state.pending_window.window_type.value}"
+    if state.pending_offers:
+        kinds = _offer_kinds(state, registry) if registry is not None else [_OFFER_GENERIC]
+        return f"pendingOffers={'+'.join(kinds)}"
+    if state.active_combat is not None:
+        combat = state.active_combat
+        return f"activeCombat={combat.kind}.{combat.step.value}"
+    # Exploration before invasion, exactly the elif chain in actor.py:284-289.
+    if state.exploration is not None:
+        return "activeExploration"
+    if state.invasion is not None:
+        return f"activeInvasion={state.invasion.phase.value}"
+    if state.pending_strategy is not None:
+        return f"pendingStrategy={state.pending_strategy.step}"
+    # The rest are not separate waits in ``actor``: they are the phase/turn the actor names
+    # last (``_phase_waits``), so they come after every explicit blocker above.
+    if state.tactical_step is TacticalStep.PRODUCTION:
+        return "tacticalStep=PRODUCTION"
+    if state.status is not None:
+        return f"status={state.status.step.value}"
+    if state.agenda is not None:
+        return f"agendaPhase={state.agenda.step.value}"
+    if state.fracture.pending:
+        return "thundersEdge=ingress"
+    if state.expeditions.pending_placement is not None:
+        return "thundersEdge=placement"
+    if state.transaction_tables:
+        return "transactionTables"
+    if state.phase is Phase.STRATEGY:
+        # Picking a strategy card: web-data ``gameState.phase`` is "strategy" and
+        # ``strategyPickCount`` says how many picks are owed (``gameNeed.ts``); there is no
+        # dedicated field, so the key names ``phase``.
+        return "phase=strategy"
+    return None
+
+
+def _window_segments(
+    state: GameState, registry: StaticDataRegistry | None
+) -> list[str]:
+    """``field=value`` segments naming the decision window this state shows (sorted, stable).
+
+    The key is the SORTED join of the PRIMARY surface (the window the player faces first) plus,
+    when they are open, the timing ``WindowType`` and the kind of the protective reaction pause -
+    the two extra discriminators the frontend uses on top of the surface (T-0252). Combining
+    every surface of a state would make a new key out of the same window on a different
+    background (e.g. an offer while production is open).
+    """
+    primary = _primary_surface(state, registry)
+    if primary is None:
+        return []
+    segments = {primary}
+    if state.pending_window is not None:
+        segments.add(f"pendingWindow={state.pending_window.window_type.value}")
+    if state.reaction_pause is not None:
+        pause = state.reaction_pause
+        segments.add(f"reactionPause={pause.event}.{pause.moment}")
+    if state.held_play is not None:
+        segments.add("heldPlay")
+    return sorted(segments)
+
+
+@dataclass(frozen=True)
+class DecisionWindow:
+    """One decision a player faces now: the window key and who the game waits on."""
+
+    key: str
+    seats: tuple[str, ...]
+    segment: dict[str, str] = field(default_factory=dict)
+
+
+def decision_window(
+    state: GameState, registry: StaticDataRegistry | None = None
+) -> DecisionWindow | None:
+    """The open decision window of ``state`` (``None`` = nothing to decide, or game over).
+
+    The key is the SORTED, ``|``-joined list of ``_window_segments``: the primary
+    ``WINDOW_SURFACES`` discriminator of the state - the same one the frontend dispatches on -
+    plus, when open, the ``WindowType`` and the kind of the reaction pause. ``seats`` = the
+    players the game is blocked on (``core.actor``); the first one is the seat T-0256 should
+    open the table as.
+    """
+    if state.winner_id is not None:
+        return None
+    segments = _window_segments(state, registry)
+    if not segments:
+        return None
+    reasons = actor.describe_wait_reasons(state, registry)
+    seats = [r.player_id for r in reasons if r.blocking] or [r.player_id for r in reasons]
+    if not seats:
+        fallback = state.active_player_id or state.speaker_id
+        seats = [fallback] if fallback else []
+    return DecisionWindow(
+        key="|".join(segments),
+        seats=tuple(seats),
+        segment={
+            entry.partition("=")[0]: entry.partition("=")[2] for entry in segments
+        },
+    )
+
+
+def window_stem(key: str) -> str:
+    """Filename stem for a window key: readable slug + short digest (keys are not file names).
+
+    The digest keeps two keys that differ only in characters a filesystem rejects apart.
+    """
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", key).strip("-")[:80] or "window"
+    digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:8]
+    return f"{slug}-{digest}"
+
+
+def write_window_save(
+    path: Path,
+    state: GameState,
+    table: BotTable,
+    *,
+    label: str,
+    meta: dict[str, str] | None = None,
+) -> Path:
+    """Writes ``state`` as a normal save (``EventStore``) that ``POST /saves/load`` reads.
+
+    One snapshot + the game's map and seat meta (``AppContext.map_meta``) is enough to open the
+    table in the UI; the Undo history of the fuzz game is not needed for a screenshot. ``meta``
+    lets the caller reuse an already computed ``map_meta`` chunk.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    store = EventStore(path)
+    try:
+        store.commit_many(
+            [SnapshotDraft(state, label)],
+            meta=meta if meta is not None else dict(table.app.state.ctx.map_meta()),
+        )
+    finally:
+        store.close()
+    return path
+
+
+def _claim_slot(folder: Path, stem: str) -> Path | None:
+    """Claims one of the :data:`WINDOW_COPIES` slots of a key atomically (``O_EXCL``).
+
+    ``os.open`` with ``O_CREAT|O_EXCL`` is atomic on every supported filesystem, so two workers
+    can never both take the same slot and a key never grows past two files. The claim file is
+    removed after the save is renamed into place (or by the merge).
+    """
+    for slot in range(1, WINDOW_COPIES + 1):
+        claim = folder / f"{stem}.slot{slot}.claim"
+        try:
+            handle = os.open(claim, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            continue
+        os.close(handle)
+        return claim
+    return None
+
+
+@dataclass
+class WindowDump:
+    """``--dump-windows``: one loadable save per decision-window key (at most two seeds).
+
+    A worker writes its own files (``<dir>/<content>/<stem>__seed<N>.db``) and keeps the index
+    entries in the ``GameResult``; :func:`write_window_index` (the parent process) merges them,
+    keeps the first :data:`WINDOW_COPIES` verified saves per key and deletes the rest.
+    """
+
+    directory: Path
+    content: str
+    seed: int
+    scenario: str
+    factions: list[str]
+    entries: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    def maybe(self, state: GameState, table: BotTable, step: int) -> None:
+        """Saves the game the first time ``state`` shows a new decision-window key."""
+        window = decision_window(state, table.registry)
+        if window is None or window.key in self.entries:
+            return
+        folder = self.directory / self.content
+        folder.mkdir(parents=True, exist_ok=True)
+        stem = window_stem(window.key)
+        claim = _claim_slot(folder, stem)
+        if claim is None:
+            return  # two seeds already own this key (another worker, or an earlier game)
+        # Content and scenario are part of the name: the corpus holds the same seed number in
+        # several scenarios and content sets (11 mixed + 11 agenda, a PAX seed 11), so
+        # ``<stem>__seed<N>`` alone would collide.
+        name = f"{stem}__{self.content}-{self.scenario}-seed{self.seed}.db"
+        staged = folder / f".{name}.{os.getpid()}.tmp"
+        try:
+            meta = dict(table.app.state.ctx.map_meta())
+            write_window_save(
+                staged, state, table, label=f"fuzz:window:{window.key}", meta=meta
+            )
+            os.replace(staged, folder / name)  # atomic: a reader never sees a partial save
+        finally:
+            staged.unlink(missing_ok=True)
+            claim.unlink(missing_ok=True)
+        self.entries[window.key] = {
+            "file": name,
+            "content": self.content,
+            "seed": self.seed,
+            "scenario": self.scenario,
+            "factions": list(self.factions),
+            "seat": window.seats[0] if window.seats else None,
+            "seats": list(window.seats),
+            "step": step,
+            "round": state.round_number,
+            "phase": state.phase.value,
+            "segments": window.segment,
+        }
+
+
+def save_opens(path: Path) -> bool:
+    """Whether ``path`` is a save ``POST /saves/load`` can read (``EventStore.current()``)."""
+    try:
+        store = EventStore(path)
+        try:
+            return store.current() is not None
+        finally:
+            store.close()
+    except Exception:  # noqa: BLE001 - a broken file is a missing snapshot, never a crash
+        return False
+
+
+def _write_one_index(folder: Path, content: str, found: dict[str, list[dict[str, Any]]]) -> Path:
+    """Writes one content folder's ``index.json`` from its entries (keeps 2 verified saves)."""
+    keys: dict[str, Any] = {}
+    for key in sorted(found):
+        unique: dict[str, dict[str, Any]] = {}
+        for entry in found[key]:
+            unique.setdefault(str(entry["file"]), entry)
+        ordered = sorted(unique.values(), key=lambda e: (int(e["seed"]), str(e["file"])))
+        verified = [
+            entry for entry in ordered
+            if (folder / str(entry["file"])).is_file()
+            and save_opens(folder / str(entry["file"]))
+        ]
+        kept = verified[:WINDOW_COPIES]
+        for entry in ordered:
+            if entry not in kept:
+                (folder / str(entry["file"])).unlink(missing_ok=True)
+        if not kept:
+            continue
+        first = kept[0]
+        keys[key] = {
+            "files": [entry["file"] for entry in kept],
+            "seat": first.get("seat"),
+            "seats": first.get("seats", []),
+            "step": first.get("step"),
+            "round": first.get("round"),
+            "phase": first.get("phase"),
+            "segments": first.get("segments", {}),
+            "variants": kept,
+        }
+    for claim in folder.glob("*.claim"):
+        claim.unlink(missing_ok=True)
+    path = folder / "index.json"
+    path.write_text(
+        json.dumps(
+            {
+                "_comment": "One saved game per decision-window key (tests/engine/fuzz.py "
+                            "--dump-windows); load with POST /saves/load.",
+                "content": content,
+                "keys": keys,
+            },
+            ensure_ascii=False,
+            indent=1,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def write_window_index(
+    directory: Path, content: str, results: Iterable[GameResult]
+) -> Path:
+    """Merges the workers' window entries into one ``index.json`` per content folder written.
+
+    A ``--replay-file`` game can belong to a different content set than the command line, so the
+    entries (each carrying its own ``content``) are grouped by the folder they were actually
+    written to; ``content`` is only the default and the index the caller always gets back (even
+    when it stayed empty). For every key the first :data:`WINDOW_COPIES` seeds whose file is a
+    readable save are kept; every other file and every ``*.claim`` is removed.
+    """
+    folder = directory / content
+    folder.mkdir(parents=True, exist_ok=True)
+    grouped: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    for result in results:
+        for key, entry in result.windows.items():
+            entry_content = str(entry.get("content") or content)
+            grouped.setdefault(entry_content, {}).setdefault(key, []).append(entry)
+    grouped.setdefault(content, {})
+    written: dict[str, Path] = {}
+    for entry_content, found in grouped.items():
+        entry_folder = directory / entry_content
+        entry_folder.mkdir(parents=True, exist_ok=True)
+        written[entry_content] = _write_one_index(entry_folder, entry_content, found)
+    return written[content]
+
+
+# --- Deal rotation (--deal-rotation) ---------------------------------------------------------
+
+DEAL_SLICE = 3
+"""Action cards dealt to every seat per game with ``--deal-rotation`` (rotated with the seed).
+
+Three keeps a starting hand under the hand limit (7) and covers the ~80-card deck in
+``ceil(deck / 3)`` consecutive seeds: seed ``N`` starts its deal at card ``(N - 1) * 3``.
+"""
+
+
+_RELIC_SOURCE = "fuzz:deal-rotation"
+_ROTATION_WAIT_SECONDS = 10.0  # the same clock jump as ``tests/engine/driver.py`` waits for
+_ROTATION_MAX_STEPS = 400
+
+
+def _pending_decision(state: GameState) -> bool:
+    """Whether some player is still expected to answer (offer, timing window, fixed window)."""
+    return bool(
+        state.pending_offers
+        or state.pending_window is not None
+        or state.reaction_pause is not None
+        or state.held_play is not None
+    )
+
+
+def _resolve_dealt_windows(table: BotTable, report: Report) -> None:
+    """Lets the bots answer the offers/windows a dealt relic opened, through the normal API.
+
+    A relic gain fires ``COMPONENT_GAINED`` and can open an offer (Naalu's Iconoclast: DEPLOY)
+    or a reaction window. A real game resolves that before the next gain; batching the gains
+    used to open five offers while the mech supply was still full - a state no real game can
+    reach. ``BotTable.step`` is the normal path (catalog, HTTP, after-step probe).
+    """
+    for _ in range(_ROTATION_MAX_STEPS):
+        state = table.state
+        if not _pending_decision(state):
+            return
+        if table.step(report):
+            continue
+        if state.reaction_pause is not None or state.held_play is not None:
+            table.clock[0] += _ROTATION_WAIT_SECONDS
+            continue
+        raise RuntimeError(
+            "deal rotation: the window opened by a dealt relic cannot be resolved: "
+            + actor.format_wait_reasons(state, table.registry)
+        )
+    raise RuntimeError("deal rotation: the window opened by a dealt relic did not close")
+
+
+def _rotate_relic_deck(state: GameState, offset: int) -> None:
+    """Rotates the relic deck, keeping ``decks.relic_copy_queue`` aligned with the slots.
+
+    ``core.relics.ensure_relic_deck`` numbers the copies of a repeated relic in DECK order and
+    ``_take_copy_number`` pops them in draw order, so reordering the list alone would give a
+    deck slot the wrong physical copy number (PAX Shard of the Throne, T-0245). No core function
+    exposes a rotation, so the queue is rotated with the deck here.
+    """
+    decks = state.decks
+    deck = list(decks.relic_deck)
+    if not deck:
+        return
+    offset %= len(deck)
+    if offset == 0:
+        return
+    cursors: dict[str, int] = {}
+    numbers: list[int | None] = []
+    for card in deck:
+        queue = decks.relic_copy_queue.get(card)
+        index = cursors.get(card, 0)
+        if queue is not None and index < len(queue):
+            numbers.append(queue[index])
+            cursors[card] = index + 1
+        else:
+            numbers.append(None)
+    order = list(range(offset, len(deck))) + list(range(offset))
+    rotated: list[str] = []
+    queues: dict[str, list[int]] = {}
+    for index in order:
+        card = deck[index]
+        rotated.append(card)
+        number = numbers[index]
+        if number is not None:
+            queues.setdefault(card, []).append(number)
+    decks.relic_deck = rotated
+    decks.relic_copy_queue = queues
+
+
+def rotate_deals(
+    table: BotTable, registry: StaticDataRegistry, seed: int, report: Report
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Deals every seat a slice of the action-card deck and one relic, rotated by ``seed``.
+
+    A random game uses only a few cards, so most components never sit in a hand. Cards: the
+    deck is re-ordered through ``core.card_draw.seed_action_deck`` (the setup writer) and drawn
+    with ``core.card_draw.draw_action_cards``. Relics: the deck is rotated with
+    :func:`_rotate_relic_deck`, then ONE relic per seat is gained with ``core.relics.draw_relic``
+    and its offers/windows are resolved through the driver (:func:`_resolve_dealt_windows`)
+    before the next gain, so the game never sees two batched gains. Nothing is written to a
+    hand directly, so card conservation keeps holding. Mutates the server state via ``table``;
+    returns what was dealt ``(cards, relics)`` per player.
+    """
+    players = [pid for pid in table.state.seating_order if pid in table.state.players]
+    players = players or list(table.state.players)
+    dealt_cards: dict[str, list[str]] = {}
+    state = table.state.clone()
+    if players and state.decks.action_card_deck:
+        deck = sorted(state.decks.action_card_deck)
+        offset = ((seed - 1) * DEAL_SLICE) % len(deck)
+        card_draw.seed_action_deck(state, deck[offset:] + deck[:offset])
+        for pid in players:
+            before = len(state.players[pid].private.action_cards)
+            card_draw.draw_action_cards(state, pid, DEAL_SLICE)
+            dealt_cards[pid] = list(state.players[pid].private.action_cards[before:])
+        table.inject(state)
+    dealt_relics: dict[str, list[str]] = {}
+    state = table.state.clone()
+    if players and state.decks.relic_deck:
+        # Slide by one relic per seed (each seat draws the next top card): after ``len(deck)``
+        # games every relic sat in some hand, even when the seat count changes per game.
+        _rotate_relic_deck(state, (seed - 1) % len(state.decks.relic_deck))
+        table.inject(state)
+    for pid in players:
+        state = table.state.clone()
+        if not state.decks.relic_deck:
+            break
+        relic = relics.draw_relic(state, registry, pid, source=_RELIC_SOURCE)
+        table.inject(state)
+        _resolve_dealt_windows(table, report)
+        dealt_relics[pid] = [relic] if relic else []
+    return dealt_cards, dealt_relics
 
 
 def playable_factions(registry: StaticDataRegistry) -> list[str]:
@@ -885,6 +1434,7 @@ class _Probe:
         heavy_every: int = 1,
         illegal: float = 0.0,
         rng: random.Random | None = None,
+        windows: WindowDump | None = None,
     ) -> None:
         self.table_ref = table_ref
         self.history: deque[dict[str, Any]] = deque(maxlen=_HISTORY)
@@ -895,10 +1445,13 @@ class _Probe:
         self.invariants: Invariants | None = None
         self.illegal_stats: Counter[str] = Counter()
         self.start_state: GameState | None = None
+        self.windows = windows
 
     def start(self, state: GameState) -> None:
         self.start_state = state
         self.invariants = Invariants(state, self.table_ref[0].registry)
+        if self.windows is not None and self.table_ref:
+            self.windows.maybe(state, self.table_ref[0], 0)
 
     def __call__(self, action: Action) -> None:
         table = self.table_ref[0]
@@ -922,6 +1475,9 @@ class _Probe:
             problems.extend(probe_illegal(table, self.rng, self.illegal_stats))
         if problems:
             raise AssertionError("; ".join(problems))
+        # Only green states are worth screenshotting; a broken one is a failure bundle instead.
+        if self.windows is not None:
+            self.windows.maybe(state, table, self.steps)
 
 
 # --- Partia ----------------------------------------------------------------------------------
@@ -962,18 +1518,24 @@ def run_game(
     illegal: float = 0.0,
     faction: str | None = None,
     components: bool = False,
+    dump_windows: Path | None = None,
+    deal_rotation: bool = False,
 ) -> GameResult:
     """One random game; every exception/mismatch/stall is stored as ``failure``.
 
     ``faction`` forces one seat (faction fuzzing), ``components`` counts which registered effects
     and hooks fired (``--components``). ``content_set`` selects the registry the game is created
-    on: the caller's ``registry`` must be the one for that content set (``arena_registry``)."""
+    on: the caller's ``registry`` must be the one for that content set (``arena_registry``).
+    ``dump_windows`` saves the game the first time a decision-window key appears (T-0252);
+    ``deal_rotation`` deals every seat action cards and a relic so the whole deck is used over the
+    run (both are test-side only, never bot logic)."""
     preset = SCENARIOS[scenario]
     # The arguments as passed: replaying with them (same seed) draws the same random stream.
     params: dict[str, Any] = {
         "scenario": scenario, "rounds": rounds, "until_vp": until_vp, "max_steps": max_steps,
         "factions": factions, "all_factions": all_factions, "web_data_every": web_data_every,
         "illegal": illegal, "faction": faction, "components": components,
+        "deal_rotation": deal_rotation,
     }
     if rounds is not None and rounds < 1:
         raise ValueError(f"rounds must be >= 1 (got {rounds}): 0 would end the game instantly")
@@ -1029,9 +1591,17 @@ def run_game(
     )
     started = time.perf_counter()
     table_ref: list[BotTable] = []
+    dump = (
+        WindowDump(
+            directory=dump_windows, content=content_label(content_set), seed=seed,
+            scenario=scenario, factions=factions,
+        )
+        if dump_windows is not None
+        else None
+    )
     probe = _Probe(
         table_ref, heavy_every=web_data_every, illegal=illegal,
-        rng=random.Random(seed * 7919 + 1),
+        rng=random.Random(seed * 7919 + 1), windows=dump,
     )
     policy = scenario_policy(preset, rng, _StateCache(table_ref))
 
@@ -1067,6 +1637,15 @@ def run_game(
         )
         table_ref.append(table)
         probe.start(table.state)
+        if deal_rotation:
+            # The rotation deals through the table and resolves each gain's offers/windows, so
+            # the game never sees batched gains a real game cannot reach.
+            result.dealt_cards, result.dealt_relics = rotate_deals(
+                table, registry, seed, report
+            )
+            # A dealt relic is not a component that "fired": baseline the usage counters after
+            # the harness deal (and the steps that resolved it).
+            used_before = set(_USAGE)
         if preset.siege:
             # Play setup first (starting fleets, tokens, objectives), then place the siege board.
             table.run(
@@ -1090,6 +1669,8 @@ def run_game(
     result.first_rejected_examples = report.first_rejected_examples
     result.rejections = len(report.rejections)
     result.usage = sorted(set(_USAGE) - used_before)
+    if dump is not None:
+        result.windows = dump.entries
     if table_ref:
         result.rounds = table_ref[0].state.round_number
         if result.failure is not None:
@@ -1227,7 +1808,9 @@ def record_failures(
 _WORKER_REGISTRY: StaticDataRegistry | None = None
 # ``run_game`` arguments that change the random stream or the rules of a game (stored in the
 # corpus and in failure bundles; ``rounds`` is stored separately, resolved).
-_REPLAY_KEYS = ("until_vp", "all_factions", "faction", "illegal", "max_steps")
+_REPLAY_KEYS = (
+    "until_vp", "all_factions", "faction", "illegal", "max_steps", "deal_rotation",
+)
 
 
 def _worker_init(content_set: str) -> None:
@@ -1262,7 +1845,8 @@ def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
         "out_dir": args.out, "all_factions": args.all_factions,
         "web_data_every": args.web_data_every, "illegal": args.illegal,
         "until_vp": args.until_vp, "components": args.components,
-        "content_set": content_set,
+        "content_set": content_set, "dump_windows": args.dump_windows,
+        "deal_rotation": args.deal_rotation,
     }
     if args.replay_file is not None:
         doc = json.loads(args.replay_file.read_text(encoding="utf-8"))
@@ -1384,7 +1968,36 @@ def main(argv: list[str] | None = None) -> int:
         "--coverage-gate", action="store_true",
         help="every ACTION_KINDS must appear or be listed in FUZZ_NOT_YET_COVERED",
     )
+    parser.add_argument(
+        "--dump-windows", type=Path, default=None, metavar="DIR",
+        help="save one loadable game per decision-window key (at most 2 seeds) into "
+             "DIR/<content>/ plus index.json",
+    )
+    parser.add_argument(
+        "--deal-rotation", action="store_true",
+        help="deal every seat a slice of the action-card deck and one relic, rotated by the seed",
+    )
+    parser.add_argument(
+        "--clear-windows", action="store_true",
+        help="replace the snapshot files already in DIR/<content> (refused otherwise)",
+    )
     args = parser.parse_args(argv)
+    if args.dump_windows is not None:
+        # A stale file that no index points at would still be copied by a consumer; refuse
+        # instead of silently mixing two runs, unless the caller says to replace the folder.
+        target = Path(args.dump_windows) / content_label(content_set_of(args.content))
+        stale = (
+            sorted([*target.glob("*.db"), *target.glob("*.claim"), *target.glob("index.json")])
+            if target.is_dir()
+            else []
+        )
+        if stale and not args.clear_windows:
+            parser.error(
+                f"--dump-windows target {target} already holds {len(stale)} file(s) from an "
+                "earlier run; pass --clear-windows to replace that content folder"
+            )
+        for path in stale:
+            path.unlink()
     if args.faction and args.faction != "all":
         if args.faction not in faction_support.implemented_factions():
             parser.error(f"unknown or unimplemented faction: {args.faction}")
@@ -1454,6 +2067,29 @@ def main(argv: list[str] | None = None) -> int:
         seeds_txt = ", ".join(f"{r.seed}/{r.scenario}" for r in items[:8])
         print(f"\n[{len(items)}x] {sig}\n   seeds: {seeds_txt}\n   file: {items[0].failure_file}")
         print(f"   first: {items[0].failure.splitlines()[-1] if items[0].failure else ''}")
+    if args.dump_windows is not None:
+        content = content_label(content_set_of(args.content))
+        index = write_window_index(args.dump_windows, content, results)
+        saved = sum(len(entry["files"]) for entry in json.loads(
+            index.read_text(encoding="utf-8"))["keys"].values())
+        print(f"\nwindows: {saved} saved game(s) -> {index}")
+        # A replay-file game can belong to another content set: report only the indexes THIS
+        # merge wrote (never another run's folder, e.g. the flow scenarios' ``flows``).
+        written = {
+            content,
+            *(
+                str(entry.get("content") or content)
+                for res in results
+                for entry in res.windows.values()
+            ),
+        }
+        for other_content in sorted(written - {content}):
+            other = Path(args.dump_windows) / other_content / "index.json"
+            if not other.is_file():
+                continue
+            count = sum(len(entry["files"]) for entry in json.loads(
+                other.read_text(encoding="utf-8"))["keys"].values())
+            print(f"windows: {count} saved game(s) -> {other}")
     if args.record:
         added = record_failures(results, args.rounds)
         print(f"\nrecorded {added} new seed(s) in {SEED_CORPUS}")

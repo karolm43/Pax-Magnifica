@@ -9,6 +9,12 @@ zagrywalność notki/akcji i skutek po użyciu.
 Każdy scenariusz oznacza ``@covers("<kategoria>:<id>", ...)`` komponenty, których dostępność
 sprawdza. ``test_flow_coverage.py`` wymaga scenariusza dla KAŻDEGO interaktywnego komponentu
 każdej zaimplementowanej frakcji (oferta, użycie w oknie, ACTION, notka) - także przyszłych.
+
+With ``CUSTODIAN_DUMP_WINDOWS=<dir>`` set, every step also leaves a saved game behind the first
+time the scenario shows a decision-window key (T-0258): the night-audit screenshot sweep (T-0256)
+opens the windows random fuzz games rarely reach. The key and the save format come from the
+fuzzer (``tests/engine/fuzz.py``, ``--dump-windows``); see ``tests/window_dump.py``. Unset, the
+harness behaves exactly as before.
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
 from tests.setup_helpers import close_client, enter_client, finish_setup
+from tests.window_dump import FlowWindows, root_from_env
 
 Json = dict[str, Any]
 
@@ -59,14 +66,17 @@ class Flow:
         # Sterowany zegar serwera: okna reakcji trwają stały czas (RULES.md 54.11), więc scenariusz
         # „przeczekuje” je przesunięciem czasu zamiast prawdziwego czekania.
         self.clock = [1_000_000.0]
+        # ``CUSTODIAN_DUMP_WINDOWS`` (T-0258): one sink per scenario, off unless a dir is set.
+        root = root_from_env()
+        self._windows = FlowWindows(root) if root is not None else None
+        self._steps = 0
         # One portal per Flow instead of one per request: ``TestClient`` without ``with`` starts
         # a thread, an event loop and a socket pair on every call, which occasionally deadlocks
         # under xdist (T-0090). The root conftest closes whatever a test leaves open.
-        self.client = enter_client(
-            create_app(
-                registry=registry, store=EventStore(":memory:"), now=lambda: self.clock[0]
-            )
+        self.app = create_app(
+            registry=registry, store=EventStore(":memory:"), now=lambda: self.clock[0]
         )
+        self.client = enter_client(self.app)
         self._closed = False
         seats = [{"faction_id": faction}, {"faction_id": other}]
         if third:
@@ -76,7 +86,11 @@ class Flow:
             json={"players": seats, "seed": FLOW_SEED, **({"pax": True} if pax else {})},
         )
         assert resp.status_code == 200, resp.text
+        self._steps += 1
+        self._snapshot()  # the setup window is open here (step 1)
         finish_setup(self.client)
+        self._steps += 1
+        self._snapshot()  # after the setup sequence (step 2)
         state = self.state()
         order = state["seating_order"]
         self.me = next(p for p in order if state["players"][p]["faction"] == faction)
@@ -96,6 +110,7 @@ class Flow:
         self.edit(to_action, phase="ACTION", active=self.me)
         resp = self.client.post("/god-mode/patch", json={"rng_seed": 7})  # powtarzalne kości
         assert resp.status_code == 200, resp.text
+        self._steps += 1
 
     def close(self) -> None:
         """Close the single portal the flow has kept open (idempotent)."""
@@ -111,6 +126,23 @@ class Flow:
         self.close()
 
     # ------------------------------------------------------------------- stan i God-Mode
+
+    def _snapshot(self) -> None:
+        """T-0258: saves the game the first time this scenario shows a decision-window key.
+
+        Does nothing (and reads no state) unless ``CUSTODIAN_DUMP_WINDOWS`` named a directory.
+        """
+        if self._windows is None:
+            return
+        try:
+            self._windows.snapshot(
+                GameState.model_validate(self.state()), self.app.state.ctx.registry,
+                step=self._steps, app=self.app,
+            )
+        except Exception as exc:  # noqa: BLE001 - a diagnostic may not kill the scenario it audits
+            # The failure goes to ``<dir>/flows/dump_errors.json`` (the merge writes the report),
+            # so a scenario stays exactly as green with dumping on as it is with dumping off.
+            self._windows.record_error(step=self._steps, error=f"{type(exc).__name__}: {exc}")
 
     def state(self) -> Json:
         return self.client.get("/state").json()["state"]  # type: ignore[no-any-return]
@@ -130,6 +162,8 @@ class Flow:
             body["active_player_id"] = active
         resp = self.client.post("/god-mode/patch", json=body)
         assert resp.status_code == 200, resp.text
+        self._steps += 1
+        self._snapshot()
 
     def player(self, fn: Callable[[Json], None], pid: str | None = None) -> None:
         self.edit(lambda s: fn(s["players"][pid or self.me]))
@@ -174,6 +208,8 @@ class Flow:
             decks["relic_deck_seeded"] = True
         resp = self.client.put("/state", json=data)
         assert resp.status_code == 200, resp.text
+        self._steps += 1
+        self._snapshot()
 
     def plain_pair(self) -> tuple[str, str]:
         """Dwa sąsiednie zwykłe systemy (bez domów i anomalii)."""
@@ -202,6 +238,7 @@ class Flow:
         """Pauza ochronna w kluczowym oknie: nikt nie reaguje, upływa stały czas okna (54.11)."""
         pause = self.state().get("reaction_pause")
         while pause:
+            self._snapshot()  # the pause itself is the decision window
             self.clock[0] += float(pause["seconds"]) + 1
             resp = self.client.post("/reaction-pause/release", json={"actor_id": self.me})
             assert resp.status_code == 200, resp.text
@@ -211,6 +248,7 @@ class Flow:
         """Okno Sabotage: nikt nie anuluje karty, upływa stały czas okna (54.11)."""
         held = self.state().get("held_play")
         if held:
+            self._snapshot()  # the held play is the decision window
             self.clock[0] += float(held["seconds"]) + 1
             resp = self.client.post("/action-card/held/release", json={"actor_id": self.me})
             assert resp.status_code == 200, resp.text
@@ -221,6 +259,8 @@ class Flow:
         resp = self.client.post(path, json=body if body is not None else {})
         if ok:
             assert resp.status_code == 200, f"{path}: {resp.text}"
+        self._steps += 1
+        self._snapshot()
         return resp
 
     def transact(

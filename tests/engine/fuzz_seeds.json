@@ -18,28 +18,36 @@
    "scenario": "mixed",
    "rounds": 4,
    "note": "station commodity value: effective value vs raw sheet field (fixed)",
-   "params": {"faction": "bastion"}
+   "params": {
+    "faction": "bastion"
+   }
   },
   {
    "seed": 11,
    "scenario": "mixed",
    "rounds": 4,
    "note": "retreat with mandatory cargo: catalog lacked cargo/tokenPool (fixed)",
-   "params": {"faction": "jolnar"}
+   "params": {
+    "faction": "jolnar"
+   }
   },
   {
    "seed": 16,
    "scenario": "mixed",
    "rounds": 4,
    "note": "Keleres variant seated with its mentor - mentor-safe lineup (fixed)",
-   "params": {"faction": "letnev"}
+   "params": {
+    "faction": "letnev"
+   }
   },
   {
    "seed": 33,
    "scenario": "mixed",
    "rounds": 4,
    "note": "station commodity value: effective value vs raw sheet field (fixed)",
-   "params": {"faction": "arborec"}
+   "params": {
+    "faction": "arborec"
+   }
   },
   {
    "seed": 9,
@@ -82,6 +90,239 @@
    "rounds": 4,
    "content": "pax",
    "note": "Covert Legislation opened the ballot with no outcomes and stalled the agenda tiebreak (fixed)"
+  },
+  {
+   "seed": 11,
+   "scenario": "agenda",
+   "rounds": 9,
+   "note": "stalled: round 3, phase ACTION, active p3, window window_type=<WindowType.COMBAT_ASSIGN_HITS: 'COMBAT_ASSIGN_HITS'> queue=['p2'] cursor=0 responded=[] context={",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "jolnar",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 35,
+   "scenario": "late",
+   "rounds": 9,
+   "note": "stalled: round 4, phase ACTION, active p1, window window_type=<WindowType.COMBAT_ASSIGN_HITS: 'COMBAT_ASSIGN_HITS'> queue=['p2', 'p1'] cursor=1 responded=['p2']",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "bastion",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 58,
+   "scenario": "mixed",
+   "rounds": 9,
+   "note": "stalled: round 6, phase ACTION, active p1, window window_type=<WindowType.COMBAT_ASSIGN_HITS: 'COMBAT_ASSIGN_HITS'> queue=['p1'] cursor=0 responded=[] context={",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "sardakk",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 63,
+   "scenario": "late",
+   "rounds": 9,
+   "note": "AssertionError: p5 has 5 mech in play, limit 4",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "yin",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 79,
+   "scenario": "mixed",
+   "rounds": 9,
+   "note": "stalled: round 1, phase ACTION, active p3, window window_type=<WindowType.COMBAT_ASSIGN_HITS: 'COMBAT_ASSIGN_HITS'> queue=['p3'] cursor=0 responded=[] context={",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "l1z1x",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 80,
+   "scenario": "combat",
+   "rounds": 9,
+   "note": "stalled: round 1, phase ACTION, active p1, window window_type=<WindowType.COMBAT_ASSIGN_HITS: 'COMBAT_ASSIGN_HITS'> queue=['p2'] cursor=0 responded=[] context={",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "letnev",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 5,
+   "scenario": "cards",
+   "rounds": 9,
+   "note": "stalled: round 8, phase ACTION, active p1, window window_type=<WindowType.COMBAT_ASSIGN_HITS: 'COMBAT_ASSIGN_HITS'> queue=['p1'] cursor=0 responded=[] context={",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "crimson",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 8,
+   "scenario": "random",
+   "rounds": 9,
+   "note": "stalled: round 5, phase ACTION, active p4, window window_type=<WindowType.COMBAT_ASSIGN_HITS: 'COMBAT_ASSIGN_HITS'> queue=['p4'] cursor=0 responded=[] context={",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "firmament",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 12,
+   "scenario": "cards",
+   "rounds": 9,
+   "note": "stalled: round 7, phase ACTION, active p4, window window_type=<WindowType.COMBAT_ASSIGN_HITS: 'COMBAT_ASSIGN_HITS'> queue=['p3'] cursor=0 responded=[] context={",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "keleresa",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 13,
+   "scenario": "siege",
+   "rounds": 9,
+   "note": "stalled: round 1, phase ACTION, active p4, window window_type=<WindowType.SPACE_CANNON: 'SPACE_CANNON'> queue=['p3'] cursor=0 responded=[] context={'position': ",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "keleresm",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 15,
+   "scenario": "random",
+   "rounds": 9,
+   "note": "AssertionError: active player 'p3' is not a player",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "l1z1x",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 40,
+   "scenario": "cards",
+   "rounds": 9,
+   "note": "stalled: round 1, phase ACTION, active p6, window window_type=<WindowType.COMBAT_ASSIGN_HITS: 'COMBAT_ASSIGN_HITS'> queue=['p6'] cursor=0 responded=[] context={",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "firmament",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 53,
+   "scenario": "agenda",
+   "rounds": 9,
+   "note": "stalled: round 4, phase ACTION, active p3, window window_type=<WindowType.COMBAT_ASSIGN_HITS: 'COMBAT_ASSIGN_HITS'> queue=['p4', 'p3'] cursor=0 responded=[] con",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "naaz",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 65,
+   "scenario": "mixed",
+   "rounds": 9,
+   "note": "stalled: round 7, phase AGENDA, active p1, window window_type=<WindowType.REACTION: 'REACTION'> queue=['p1', 'p2', 'p4', 'p5'] cursor=2 responded=['p1', 'p2'] c",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "arborec",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 4,
+   "scenario": "agenda",
+   "rounds": 9,
+   "note": "stalled: round 4, phase STRATEGY, active p4, window None, strategy None, status None, agenda None, held None, last rejections ['invasion_bombard: Bombardment ha",
+   "content": "pax",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "cabal",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 32,
+   "scenario": "agenda",
+   "rounds": 9,
+   "note": "stalled: round 8, phase AGENDA, active p3, window None, strategy None, status None, agenda step=<AgendaStep.COUNTED: 'COUNTED'> agenda_number=1 agenda_id='seed_",
+   "content": "pax",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "yssaril",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 45,
+   "scenario": "combat",
+   "rounds": 9,
+   "note": "AssertionError: p3 command tokens 14 != 16 at start",
+   "content": "pax",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "keleresm",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 60,
+   "scenario": "agenda",
+   "rounds": 9,
+   "note": "AssertionError: p1.commodities 3 > value 2; p2.commodities 3 > value 2",
+   "content": "pax",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "titans",
+    "deal_rotation": true
+   }
+  },
+  {
+   "seed": 78,
+   "scenario": "random",
+   "rounds": 9,
+   "note": "AssertionError: p1.commodities 3 > value 2",
+   "content": "pax",
+   "params": {
+    "until_vp": 10,
+    "illegal": 0.1,
+    "faction": "keleresx",
+    "deal_rotation": true
+   }
   }
  ]
 }
