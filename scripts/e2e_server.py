@@ -29,6 +29,7 @@ import uvicorn
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.api.app import create_app  # noqa: E402
+from src.core.registry import StaticDataRegistry  # noqa: E402
 
 
 def indexed_saves(source: Path) -> set[str] | None:
@@ -101,6 +102,20 @@ def main() -> None:
             "temporary saves directory"
         ),
     )
+    parser.add_argument(
+        "--bots",
+        action="store_true",
+        help="run the bot loop, so BOT seats play on their own (the trailer's bot shots, T-0278)",
+    )
+    parser.add_argument(
+        "--bot-workers",
+        type=int,
+        default=2,
+        help=(
+            "bot worker processes with --bots (default 2, not every core: the trailer records the "
+            "screen with ffmpeg at the same time)"
+        ),
+    )
     args = parser.parse_args()
     saves_dir = Path(tempfile.mkdtemp(prefix="custodian-e2e-"))
     seeded = args.seed_saves is not None
@@ -114,7 +129,19 @@ def main() -> None:
                 f"[e2e] Seeded {copied} saved games from {args.seed_saves}"
                 + (f" ({skipped} already present)" if skipped else "")
             )
-        app = create_app(saves_dir=saves_dir, bug_reports_dir=saves_dir / "bug_reports")
+        registry = StaticDataRegistry()
+        bot_config = (
+            registry.engine_config.bot.model_copy(update={"workers": max(1, args.bot_workers)})
+            if args.bots
+            else None
+        )
+        app = create_app(
+            registry=registry,
+            saves_dir=saves_dir,
+            bug_reports_dir=saves_dir / "bug_reports",
+            bots=args.bots,
+            bot_config=bot_config,
+        )
         print(f"[e2e] Fresh backend on 127.0.0.1:{args.port} (saves: {saves_dir})")
         uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
     finally:

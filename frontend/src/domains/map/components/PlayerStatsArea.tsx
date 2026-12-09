@@ -194,7 +194,9 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
   const hasArmadaBonus = playerHasArmada(playerData);
 
   return (
-    <>
+    // `display: contents` keeps every child positioned against the map; the wrapper only marks
+    // the seat's stat area as board HUD, which the trailer's cinema view hides (cleanView.css).
+    <div data-board-hud style={{ display: "contents" }}>
       <PlayerStatsHex
         hexagons={hexagons}
         svgBounds={svgBounds}
@@ -461,6 +463,6 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
           )}
         </div>
       )}
-    </>
+    </div>
   );
 });

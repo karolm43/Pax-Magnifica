@@ -1492,3 +1492,24 @@ One commit for four tickets that share files (activity, literal guard, coverage 
 - T-0257 (greedy full games) stays `blocked`: 6 official 6-player games finished with a winner; PAX, 3/4
   players and faction rotation were cut by the user.
 - Next: the stall fix tickets from the fix plan in the handoff, `rulings` first. Nothing here is committed.
+
+## 2026-12-09, block 37: trailer recorded live on the GPU, script v3, bots and PAX shots (T-0264, T-0265, T-0278)
+
+- New binding rules for the trailer (`docs/trailer/RULES.md`, user decision): real-time capture of the live
+  window, a 3:00-4:30 showcase with AI bots and PAX 1.0 as their own acts, title cards instead of subtitles,
+  editable in DaVinci Resolve. Frame stepping (T-0251) and the CDP screencast are retired.
+- Recorder `frontend/trailer/live/gpuCapture.ts`: ffmpeg `gfxcapture` + AMF at 2560x1440, 60 fps; a take
+  costs its own length plus setup (shot 20: 45 s against 3.5-34 min before). Measured fixes: BT.709 limited
+  range tagged right, a heartbeat pixel (a still window sends no frames), MKV first, a progress watchdog.
+- Cameras in the page: map push-ins on the compositor ending on the real `zoomLevel` (a per-frame zoom tween
+  ran at 8 fps), `focusOn`/`pinOnScreen` for interface shots.
+- 25 clips recorded and reviewed: galaxy, six portraits, battle, five heroes, Orchestra, Stellar Converter,
+  council, victory, bot setup, PAX switch, four PAX library takes, opening cards L1/L2. The bots-live take (41)
+  survived a killed encoder but shows strategy-card windows instead of fleets; redo is the next step. Seats are named, so
+  no "Player p1/p6" leaks; battle and council frames lose their helper UI.
+- Script v3 (4:13) and the music arc approved by the user; arc render and beat map in `frontend/trailer/`.
+- `scripts/e2e_server.py --bots --bot-workers N` for bot tables.
+- QA: `tsc -p tsconfig.node.json` and `tsc -p tsconfig.app.json`, `eslint trailer`, `ruff`/`mypy
+  scripts/e2e_server.py` clean; vitest `src/domains/effects src/domains/map` 231 passed; `tests/test_tickets.py`
+  6 passed. Backend suite not run (only `scripts/e2e_server.py` changed, behind a new flag).
+- Next: `docs/handoff/TRAILER.md` (missing gameplay shots, title cards, SFX, the DaVinci timeline).

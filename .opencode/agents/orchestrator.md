@@ -76,6 +76,9 @@ permissions:
   - action: subagent
     resource: "briefer"
     effect: allow
+  - action: edit
+    resource: "frontend/trailer/**"
+    effect: allow
 ---
 
 # Role

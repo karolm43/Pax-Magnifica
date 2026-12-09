@@ -1,10 +1,11 @@
 /**
- * Trailer capture (T-0247): renders every row of `trailer/shots.ts` as a 1920x1080 30 fps mp4 in
- * `trailer-out/` at the repo root, ready for the DaVinci Resolve timeline.
+ * Dev-page trailer capture (T-0247): renders every `fx`/`unit` row of `trailer/shots.ts` as a
+ * 1920x1080 30 fps mp4 in `trailer-out/` at the repo root, ready for the DaVinci Resolve timeline.
+ * Live game shots are recorded by `live.trailer.ts` (T-0250) and are skipped here.
  *
  *   cd frontend
- *   npm run trailer:capture               # every shot
- *   $env:SHOT="20"; npm run trailer:capture   # only Nova Seed
+ *   npm run trailer:capture               # every dev-page shot
+ *   $env:SHOT="21"; npm run trailer:capture   # only Benediction
  *
  * How it works: the dev pages can freeze an animation at `?at=<ms>` (see `DevFxPage.tsx`), and
  * `&clean=1` hides their dev chrome and gives the stage the whole 1920x1080 window. The harness
@@ -22,20 +23,21 @@ import { test, expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { FPS, TRAILER_SHOTS, frameCount, frameMs, shotFileName, shotUrl, type TrailerShot } from "./shots";
-
-/** `trailer-out/` at the repo root: `frontend/trailer/` + two levels up. */
-const OUT_DIR = fileURLToPath(new URL("../../trailer-out/", import.meta.url));
-
-/** Where the PNG frames of one shot wait for ffmpeg (deleted after encoding). */
-function frameDir(shot: TrailerShot): string {
-  return join(OUT_DIR, ".frames", shotFileName(shot).replace(/\.mp4$/, ""));
-}
+import {
+  FPS,
+  TRAILER_SHOTS,
+  frameCount,
+  frameMs,
+  isDevShot,
+  shotFileName,
+  shotUrl,
+  type DevShot,
+} from "./shots";
+import { frameDir, OUT_DIR } from "./paths";
 
 /** The ready signal of the page: `/dev/fx` puts the frozen time in `data-frozen`, `/dev/units` a flag. */
-function readySelector(shot: TrailerShot, at: number): string {
-  return shot.stage === "fx" ? `[data-frozen="${at}"]` : "[data-frozen]";
+function readySelector(shot: DevShot, at: number): string {
+  return shot.kind === "fx" ? `[data-frozen="${at}"]` : "[data-frozen]";
 }
 
 /**
@@ -66,7 +68,7 @@ async function seedRandom(page: Page, seed: number): Promise<void> {
 }
 
 /** The seed of a shot: the number and slug, so two shots never share a random run by accident. */
-function shotSeed(shot: TrailerShot): number {
+function shotSeed(shot: DevShot): number {
   let hash = 2166136261 ^ shot.number;
   for (const char of shot.slug) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
   return hash >>> 0;
@@ -77,8 +79,8 @@ function ffmpeg(args: string[]): void {
 }
 
 /** Screenshot every frame of one shot and encode it; returns the written mp4 path. */
-async function renderShot(page: Page, shot: TrailerShot): Promise<string> {
-  const dir = frameDir(shot);
+async function renderShot(page: Page, shot: DevShot): Promise<string> {
+  const dir = frameDir(shotFileName(shot).replace(/\.mp4$/, ""));
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const count = frameCount(shot);
@@ -102,7 +104,7 @@ async function renderShot(page: Page, shot: TrailerShot): Promise<string> {
       }
     }
     // The recipe's own length, so a change in the tables cannot silently shorten a clip.
-    if (shot.stage === "fx") {
+    if (shot.kind === "fx") {
       const duration = await page.getByRole("region", { name: "Stage" }).getAttribute("data-duration");
       expect(
         Number(duration),
@@ -135,21 +137,24 @@ async function renderShot(page: Page, shot: TrailerShot): Promise<string> {
   return output;
 }
 
-// `SHOT=20` renders one shot only; without it every shot of the trailer except the flagged ones.
+// `SHOT=20` renders one shot only; without it every dev-page shot except the flagged ones.
+// Live shots are selected by `KIND=live` (see `playwright.trailer.config.ts`).
 const only = process.env.SHOT?.trim();
-const shots = TRAILER_SHOTS.filter(
+const shots = TRAILER_SHOTS.filter(isDevShot).filter(
   (shot) => (!shot.skip || only === String(shot.number)) && (!only || String(shot.number) === only),
 );
 
 if (!only) {
-  for (const shot of TRAILER_SHOTS.filter((row) => row.skip)) {
+  for (const shot of TRAILER_SHOTS.filter(isDevShot).filter((row) => row.skip)) {
     console.log(`[trailer] skipped ${shotFileName(shot)}: ${shot.skip}`);
   }
 }
 
 if (shots.length === 0) {
   throw new Error(
-    `trailer: SHOT="${only}" matches no shot (have ${TRAILER_SHOTS.map((shot) => shot.number).join(", ")})`,
+    `trailer: SHOT="${only}" matches no dev-page shot (have ${TRAILER_SHOTS.filter(isDevShot)
+      .map((shot) => shot.number)
+      .join(", ")})`,
   );
 }
 

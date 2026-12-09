@@ -92,6 +92,11 @@ describe("BoardEffectsZone", () => {
     expect(screen.getByText("None in play")).toBeInTheDocument();
   });
 
+  it("the tray is board HUD, hidden by the trailer's cinema view", () => {
+    renderZone();
+    expect(screen.getByRole("region", { name: "Active effects" })).toHaveAttribute("data-board-hud");
+  });
+
   it("każdy efekt to żeton na tacy", () => {
     effectsRef.current = ["A", "B", "C", "D"].map((name, i) => effect({ id: `e${i}`, name }));
     renderZone();

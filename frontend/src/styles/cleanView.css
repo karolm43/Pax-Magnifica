@@ -11,3 +11,14 @@ html[data-clean-view] [data-chrome] * {
   visibility: hidden !important;
   pointer-events: none !important;
 }
+
+/*
+ * Cinema view (trailer capture only, set by frontend/trailer): on top of the clean view, the
+ * board's own HUD - seat stat areas, the laws and effects trays (`data-board-hud`) - is hidden,
+ * leaving the galaxy alone in frame. No control in the app sets `data-cinema`.
+ */
+html[data-cinema] [data-board-hud],
+html[data-cinema] [data-board-hud] * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}

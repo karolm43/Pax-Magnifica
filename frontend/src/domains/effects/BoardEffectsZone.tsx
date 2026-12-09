@@ -222,6 +222,7 @@ function BoardTray({
   return (
     <section
       className={styles.zone}
+      data-board-hud
       aria-label={ariaLabel}
       style={{ left: anchor.x + minX, top: anchor.y, width, height }}
     >
