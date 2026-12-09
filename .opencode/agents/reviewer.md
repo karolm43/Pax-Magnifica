@@ -1,14 +1,54 @@
 ---
 description: Reviews a diff against this repo's own rules (AGENTS.md) — central points, actor guard, hardcoded card data, HOOK-CANDIDATE asymmetry, missing tests. Reports findings, does not fix them.
 mode: subagent
-model: opencode-go/deepseek-v4.1-flash#high
+model: opencode/subq-savant-1.4-free#high
 color: "#8fd6a0"
 permissions:
   - action: edit
     resource: "*"
     effect: deny
+  # Read-only: shell is limited to inspection and targeted checks.
   - action: shell
     resource: "*"
+    effect: deny
+  - action: shell
+    resource: "git status *"
+    effect: allow
+  - action: shell
+    resource: "git diff *"
+    effect: allow
+  - action: shell
+    resource: "git log *"
+    effect: allow
+  - action: shell
+    resource: "git show *"
+    effect: allow
+  - action: shell
+    resource: "graphify *"
+    effect: allow
+  - action: shell
+    resource: "rg *"
+    effect: allow
+  - action: shell
+    resource: "uv run pytest *"
+    effect: allow
+  - action: shell
+    resource: "uv run ruff check *"
+    effect: allow
+  - action: shell
+    resource: "uv run mypy *"
+    effect: allow
+  - action: shell
+    resource: "uv run python -m tests.rulings *"
+    effect: allow
+  - action: shell
+    resource: "npx tsc *"
+    effect: allow
+  - action: shell
+    resource: "npx eslint *"
+    effect: allow
+  - action: shell
+    resource: "npx vitest *"
     effect: allow
   - action: subagent
     resource: "*"
@@ -52,9 +92,14 @@ the real source.
 9. **God-Mode leakage.** `core/board_edit.*` and `/god-mode/patch` bypass
    validation by design. Nothing in `src/engine/` may call them.
 10. **Determinism.** No `time.time()` in `core/`; `now` is injected.
+11. **Ticket & anti-vacuity.** Verify the diff matches the ticket's `## Done when` and `## Out of scope`, and that `## Result` includes a real `### Anti-vacuity` run (new test failing before the fix, green after) when behaviour changed.
 
 ## Output
 
-Findings in severity order, each with file, line and a one-sentence reason.
-Then a short "not checked" list for anything you could not verify. If the change
-is clean, say so in one line and list what you inspected — do not invent findings.
+Start with a clear verdict line:
+- `VERDICT: APPROVE` (zero `BLOCKER` or `SHOULD_FIX` findings), or
+- `VERDICT: CHANGES_REQUESTED`
+
+Then list findings grouped by severity (`BLOCKER`, `SHOULD_FIX`, `NIT`), each with `file:line` and a one-sentence reason.
+End with a short "Not checked" list for anything you could not verify. If the change
+is clean, output `VERDICT: APPROVE` and list what you inspected — do not invent findings.

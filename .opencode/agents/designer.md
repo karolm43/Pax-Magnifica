@@ -16,21 +16,37 @@ permissions:
   - action: shell
     resource: "*"
     effect: allow
+  # Shares the working tree with parallel builders: no mutating git commands.
   - action: shell
-    resource: "git status"
-    effect: allow
+    resource: "git add *"
+    effect: deny
   - action: shell
-    resource: "git diff*"
-    effect: allow
+    resource: "git commit *"
+    effect: deny
   - action: shell
-    resource: "npx tsc*"
-    effect: allow
+    resource: "git push *"
+    effect: deny
   - action: shell
-    resource: "npx vitest*"
-    effect: allow
+    resource: "git stash *"
+    effect: deny
   - action: shell
-    resource: "npx eslint*"
-    effect: allow
+    resource: "git checkout *"
+    effect: deny
+  - action: shell
+    resource: "git switch *"
+    effect: deny
+  - action: shell
+    resource: "git restore *"
+    effect: deny
+  - action: shell
+    resource: "git reset *"
+    effect: deny
+  - action: shell
+    resource: "git clean *"
+    effect: deny
+  - action: shell
+    resource: "git apply *"
+    effect: deny
   - action: subagent
     resource: "*"
     effect: deny

@@ -7,17 +7,48 @@ permissions:
   - action: edit
     resource: "*"
     effect: allow
+  - action: edit
+    resource: ".opencode/**"
+    effect: deny
   - action: shell
     resource: "*"
     effect: allow
+  # Parallel builders share one working tree: no git command may touch other lanes' changes.
+  - action: shell
+    resource: "git add *"
+    effect: deny
+  - action: shell
+    resource: "git commit *"
+    effect: deny
+  - action: shell
+    resource: "git push *"
+    effect: deny
+  - action: shell
+    resource: "git stash *"
+    effect: deny
+  - action: shell
+    resource: "git checkout *"
+    effect: deny
+  - action: shell
+    resource: "git switch *"
+    effect: deny
+  - action: shell
+    resource: "git restore *"
+    effect: deny
+  - action: shell
+    resource: "git reset *"
+    effect: deny
+  - action: shell
+    resource: "git clean *"
+    effect: deny
+  - action: shell
+    resource: "git apply *"
+    effect: deny
   - action: subagent
     resource: "*"
     effect: deny
   - action: subagent
     resource: "explore"
-    effect: allow
-  - action: subagent
-    resource: "rulings"
     effect: allow
 ---
 
@@ -32,11 +63,10 @@ you do not widen scope.
 1. Read the ticket path you were given. It is the spec.
 2. Read the parts of `AGENTS.md` that the ticket touches: layers, central points,
    QA commands, commit discipline.
-3. Read the ticket's `## Context`: the rules section, the existing files, the
-   guards. Do not re-read the whole repo.
-4. If something is missing — an unsourced rule, two possible components, an
-   ambiguous acceptance criterion — set the ticket to `blocked`, write the exact
-   question into it, and stop. Do not guess.
+3. Read the ticket's `## Context`: the rules section, the rulings cited, the existing `file:line` anchors, and the guards. Do not re-read the whole repo; only invoke `explore` if a symbol listed in `## Context` moved.
+4. If something is missing — an unsourced rule, conflicting rulings, two possible components, an
+   ambiguous acceptance criterion — set `status: blocked`, write `## Question` with the exact
+   question into the ticket, and stop. Do not guess.
 
 Then set `status: in-progress` in the ticket frontmatter and start.
 
@@ -77,7 +107,10 @@ a source.
 - **Anti-vacuity check (user decision 2026-12-07, mandatory).** For every fix or new
   behaviour, prove the new test actually tests it: temporarily revert or disable
   the production change, run the new test(s) and capture the failure, then restore
-  the change and run them green again. Record both runs in `## Result` under
+  the change and run them green again. Revert **only by editing your own file**
+  with the edit tool (comment out or undo your hunk, then put it back). Never use
+  `git stash`, `git checkout`, `git restore` or `git reset`: other builders work
+  in the same tree and those commands would wipe their uncommitted changes. Record both runs in `## Result` under
   `### Anti-vacuity` (test name, the failing assertion line, then the green run).
   A test that stays green without the change is not a test - rewrite it. Pure
   refactors with unchanged behaviour say so instead.

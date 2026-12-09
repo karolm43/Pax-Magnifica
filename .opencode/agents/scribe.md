@@ -5,17 +5,42 @@ model: opencode-go/deepseek-v4.1-flash#high
 color: "#f0c07c"
 permissions:
   - action: edit
+    resource: "*"
+    effect: deny
+  - action: edit
     resource: "docs/**"
     effect: allow
   - action: edit
     resource: "src/**"
     effect: allow
-  - action: edit
-    resource: "*"
-    effect: deny
   - action: shell
     resource: "git *"
     effect: allow
+  # Read-only git only: the orchestrator owns staging, commits and pushes.
+  - action: shell
+    resource: "git add *"
+    effect: deny
+  - action: shell
+    resource: "git commit *"
+    effect: deny
+  - action: shell
+    resource: "git push *"
+    effect: deny
+  - action: shell
+    resource: "git stash *"
+    effect: deny
+  - action: shell
+    resource: "git checkout *"
+    effect: deny
+  - action: shell
+    resource: "git restore *"
+    effect: deny
+  - action: shell
+    resource: "git reset *"
+    effect: deny
+  - action: shell
+    resource: "git clean *"
+    effect: deny
   - action: subagent
     resource: "*"
     effect: deny

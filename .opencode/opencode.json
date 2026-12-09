@@ -1,7 +1,13 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "model": "claude-agent/opus",
-  "default_agent": "orchestrator",
+  "default_agent": "director",
+  "permissions": [
+    { "action": "*", "resource": "*", "effect": "allow" },
+    { "action": "read", "resource": "*.env", "effect": "ask" },
+    { "action": "read", "resource": "*.env.*", "effect": "ask" },
+    { "action": "read", "resource": "*.env.example", "effect": "allow" }
+  ],
   "experimental": {
     "subagent_depth": 2
   },

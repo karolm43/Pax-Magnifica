@@ -1,9 +1,9 @@
 # Tickets
 
-One ticket = one work block = one commit-sized change. The orchestrator
-(Opus 5.5) writes tickets, the `builder` (DeepSeek V4.1 Flash) implements them,
-the orchestrator verifies and closes them. `designer` (Opus 5.5) takes frontend
-design and animation tickets.
+One ticket = one work block = one commit-sized change. `director` (Opus High)
+writes tickets and queues them in `docs/tickets/QUEUE.md`; `orchestrator` (Opus
+Medium) drives them through `builder` (DeepSeek V4.1 Flash) or `designer` (Opus
+Medium), verifies via `reviewer` (SubQ Savant) and targeted QA, and closes them.
 
 ## Files
 
@@ -63,14 +63,16 @@ A finished ticket appends `## Result` (changed files, QA outcome, skipped checks
 
 ## Lifecycle
 
-1. Orchestrator creates `open` and gives `builder` the path plus a short brief.
-2. Builder sets `in-progress`, implements, runs QA, sets `review`, writes
-   `## Result`.
-3. Orchestrator reads the diff and re-runs the QA. Clean → `done`; not clean →
-   back to the same builder with the exact failure. Ambiguity → `blocked` with a
-   `## Question`, never `review` with the question in prose.
-4. `scribe` writes the `docs/PROGRESS.md` entry and the English commit message.
-5. The orchestrator commits the explicit files. Never `git add .`, never
+1. `director` creates `open` tickets and lists them in `docs/tickets/QUEUE.md`.
+2. `orchestrator` gives `builder` (or `designer`) the ticket path plus a short brief.
+3. Worker sets `in-progress`, implements, runs QA, sets `review`, writes
+   `## Result` (with `### Anti-vacuity` when behavior changed).
+4. `orchestrator` runs `reviewer` (`subq-savant-1.4-free`) and re-runs the targeted QA.
+   Clean (`APPROVE`) → `done`; not clean → back to the same worker with the exact
+   failure (max 2 rework rounds). Ambiguity → `blocked` with `## Question`, never
+   `review` with the question in prose.
+5. `scribe` writes the `docs/PROGRESS.md` entry and the English commit message.
+6. `orchestrator` commits the explicit files. Never `git add .`, never
    `git push` without the user's consent.
 
 ## Rules of thumb
