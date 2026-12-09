@@ -1,3 +1,16 @@
+## Active Queue
+
+| Ticket | Owner | Depends on | Owns (files) | Status |
+|---|---|---|---|---|
+| T-0279 cleanup, per-ticket commits of the audit fix batch, one QA + corpus gate | orchestrator | - | git only; no code | done |
+| T-0273 commodity cap on every value drop | builder | T-0279 | `src/core/economy.py`, `src/core/hooks/agendas_pax.py`, `src/core/activity.py` (append), `tests/test_economy.py` | open |
+| T-0276 automatic phase advance with a notice | builder | T-0279 | `src/core/phase_flow.py`, `src/core/turn_flow.py`, `src/core/status_phase.py`, `src/core/agenda_phase.py`, `src/engine/legal.py`, `docs/rules/R31.md`, `frontend/src/domains/game-shell/components/TurnControls/**` | open |
+| T-0280 PAX: last 3 "broken" components reach the player | builder | T-0279 | `tests/factions/test_flows_{xxcha,muaat,naalu}.py`, `src/audit/compliance_sweep.py`, the 3 components' hook files | open |
+| T-0257 overnight: fuzz corpus ONCE (`--corpus --jobs 8`) + greedy full games to 10 VP (PAX, 3/4p, rotation) | orchestrator | T-0273, T-0276 committed | runs only | blocked |
+
+Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
+is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
+
 # Night queue — PAX card batches (2026-12-05 → 06)
 
 ## Night 2026-12-08 -> 09 - full audit, official + PAX (find and record only, no fixes)

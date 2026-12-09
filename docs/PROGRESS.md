@@ -1513,3 +1513,48 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   scripts/e2e_server.py` clean; vitest `src/domains/effects src/domains/map` 231 passed; `tests/test_tickets.py`
   6 passed. Backend suite not run (only `scripts/e2e_server.py` changed, behind a new flag).
 - Next: `docs/handoff/TRAILER.md` (missing gameplay shots, title cards, SFX, the DaVinci timeline).
+
+## 2026-12-09, block 38: audit fix batch (T-0266-T-0272, T-0274, T-0275, T-0277, T-0279)
+
+- Ten findings from `docs/audit/2026-12-09/` fixed, one ticket and one commit each. What changes at the table:
+- T-0266: a bot ship whose Sustain Damage was granted by Metali Void Shielding assigns its hits - one ship takes the
+  first and dies to the second - instead of stalling in `COMBAT_ASSIGN_HITS` / the Space Cannon hit window.
+- T-0267: a Thunder's Edge expedition is claimed only at the end of the turn (no action left - one, or two with
+  Fleet Logistics - or passed, and no tactical action open). The button no longer works mid-movement or between the
+  two Fleet Logistics actions; the frontend gate mirrors `expeditions.expedition_block_reason`, core decides.
+- T-0268: a mandatory offer that can no longer be resolved is dropped with the reason in the Activity feed instead
+  of rejecting every answer - Rearmament Agreement "For" while Eidolon Maximum forbids the mech, a second Naalu
+  Iconoclast offer with one mech left in reinforcements.
+- T-0269: an active player eliminated mid-turn no longer stays named by the game: combat ends, open windows stop
+  waiting for them, their turn ends and the next unpassed player in initiative order becomes active.
+- T-0270: the bottom hand dock stays as it was through space combat, ground combat and invasion - same fan, cards
+  still dragged to play; the other fullscreen overlays keep hiding it.
+- T-0271: Seed of an Empire (PAX) "Against" gives the fewest-VP player one token per pool, and a token that does not
+  fit (fleet pool cap, empty reinforcements) is simply not gained - no tokens spent and lost (seed 45), no stall
+  with "Not enough command tokens" (seed 32).
+- T-0272: a player barred from a strategy card picks the only unchosen one, so the strategy phase never stalls. Public
+  Disgrace keeps its "if able" wording and the PAX Representative Government law its "only unchosen"; `legal_picks`
+  is now the single predicate, the bot builds its candidates from it.
+- T-0274: the Activity feed shows what others did in public - the activated system and the fleet sent into it, the
+  explored planet with the card it revealed (also in the existing reveal banner), the researched technology, the
+  component action, the production. Hands, drawn action cards, unscored secrets and traded notes stay hidden; the
+  Distant Suns pair is visible only to the explorer until the choice.
+- T-0275: a small fading label next to the system in the acting player's colour ("Red - explored Lodor: Mirage Hunt",
+  "Red - produced 2 infantry"); own actions get none, it never blocks a click. The feed stays the full history.
+- T-0277: no production change - the PAX Crown of Emphidia offer already came at the start of the status phase
+  (T-0185). Two tests now pin PAX start against official end of the status phase.
+- QA on the final tree, before the first ticket commit: backend non-engine 9399 passed / 112 skipped; bot legal
+  choices 56 passed; `ruff check src tests` and `mypy src tests` clean (an earlier mypy run found 5 annotation errors
+  in the new tests, fixed); `src.audit` OK; ticket format 6 passed; frontend `tsc` and `eslint src` clean, vitest
+  348 files / 2378 passed, `npm run build` OK; `npm run e2e` 11 of 12 - `network-game.e2e.ts:196` fails under load
+  and passes 3/3 alone; seed 15 replay for T-0269 OK, 1109 steps, round 9. `tests/test_offers.py::test_infantry_ii_*`
+  (red on clean HEAD before) passed this run.
+- Commits: harness `5a79f21d`, then T-0277 `5ba70e12`, T-0266 `06fbf761`, T-0272 `cd31530d`, T-0271 `aa78bacb`,
+  T-0268 `1cedbe0d`, T-0269 `5a1ff6e3`, T-0267 `abca8643`, T-0270 `f3706f44`, T-0274 `53791953`, T-0275 `1720e284`.
+  Intermediate commits were not QA'd one by one.
+- Fuzz corpus not run here - each failing audit seed keeps its own green replay, the corpus moves to the overnight
+  run. Restart the server before manual testing: new activity facts and the revised strategy-pick rule.
+- Next: T-0273 (commodity cap on every change) and T-0276 (automatic phase advance), then T-0257 overnight - fuzz
+  corpus plus the greedy full games (PAX, 3/4 players and faction rotation were cut by the user 2026-12-09).
+- Open from T-0277: if the Tomb purge was seen at the END of a real status phase, look at `turn_flow.next_phase`,
+  which announces STATUS step 1 before firing `PHASE/START` - the relic hook is not the cause. Needs a reproduction.
