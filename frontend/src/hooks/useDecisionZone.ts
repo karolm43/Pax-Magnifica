@@ -21,6 +21,16 @@ export const DECISION_ZONE = { "data-decision-zone": "" } as const;
 /** Okno fazy jest zawsze też oknem decyzji. */
 export const PHASE_WINDOW = { "data-phase-window": "", "data-decision-zone": "" } as const;
 
+/**
+ * Okno pełnoekranowe, które NIE zwija doku ręki (walka, inwazja - decyzja użytkownika 2026-12-09):
+ * ręka wygląda i działa tam jak w reszcie gry, więc karty akcji można zagrać w oknie walki.
+ * Rozwijane w JSX razem z `data-fullscreen-overlay`: `{...KEEPS_HAND}`.
+ */
+export const KEEPS_HAND_ATTRIBUTE = "data-keeps-hand";
+export const KEEPS_HAND = { "data-keeps-hand": "" } as const;
+/** Okna pełnoekranowe, które zasłaniają dok: każde BEZ znacznika `KEEPS_HAND`. */
+export const HAND_COVERING_OVERLAY_SELECTOR = `${FULLSCREEN_OVERLAY_SELECTOR}:not([${KEEPS_HAND_ATTRIBUTE}])`;
+
 /** Czy w dokumencie jest element pasujący do selektora (śledzi montowanie i atrybuty). */
 export function useDomPresence(selector: string): boolean {
   const [present, setPresent] = useState(false);
@@ -32,7 +42,12 @@ export function useDomPresence(selector: string): boolean {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["data-decision-zone", "data-phase-window", "data-fullscreen-overlay"],
+      attributeFilter: [
+        "data-decision-zone",
+        "data-phase-window",
+        "data-fullscreen-overlay",
+        "data-keeps-hand",
+      ],
     });
     return () => observer.disconnect();
   }, [selector]);

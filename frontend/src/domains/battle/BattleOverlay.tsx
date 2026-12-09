@@ -8,6 +8,7 @@ import {
   } from "react";
 import { createPortal } from "react-dom";
 import { FullscreenWindow, buttonClass } from "@/ds";
+import { KEEPS_HAND } from "@/hooks/useDecisionZone";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -504,8 +505,10 @@ function Battlefield({
     <FullscreenWindow
       className={styles.overlay}
       {...tutorialTarget("battle")}
-      // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
+      // Okno pełnoekranowe, ale ręka zostaje jak w reszcie gry (decyzja użytkownika 2026-12-09):
+      // karty akcji reagujące w walce są pod ręką i można je stąd zagrać. Dok nie zwija się.
       data-fullscreen-overlay=""
+      {...KEEPS_HAND}
       data-kind={view.kind ?? undefined}
       data-nebula={view.nebula || undefined}
       data-flying={flight ? "" : undefined}
