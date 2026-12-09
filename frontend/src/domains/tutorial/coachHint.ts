@@ -162,7 +162,8 @@ export function coachHint(c: CoachContext): CoachHint {
         ],
         chapter: "agenda",
         act: false,
-        targetId: TUTORIAL_TARGETS.agendaAction,
+        // T-0289: the speaker's buttons (`agenda-action`) are gone at COMPLETE - pulse the card.
+        targetId: TUTORIAL_TARGETS.agendaCard,
       };
     }
     return {
@@ -285,12 +286,12 @@ export function coachHint(c: CoachContext): CoachHint {
       };
     }
     if (c.statusStep === "COMPLETE") {
-      // The speaker's Next phase is answered above (`canAdvancePhase`); here only the others.
+      // T-0276/T-0289: no button to press - the phase advances by itself once nothing is pending.
       return {
         title: "Status phase: done",
         lines: [
-          "Cards are readied and units repaired; the speaker returns the Strategy Cards.",
-          "The speaker presses Next phase: a new round, or the agenda phase.",
+          "Cards are readied and units repaired; the Strategy Cards are returned.",
+          "Nothing is pending - a new round, or the agenda phase, starts by itself.",
         ],
         chapter: "status",
         act: false,
@@ -426,10 +427,12 @@ export function coachHint(c: CoachContext): CoachHint {
           };
     }
     if (c.agendaStep === "COMPLETE") {
-      // The speaker's End agenda phase is answered above (`canAdvancePhase`); here only the others.
+      // T-0276/T-0289: the phase advances by itself - nobody ends it by hand.
       return {
         title: "The agenda phase is over",
-        lines: ["The speaker ends the phase and a new round begins with the strategy phase."],
+        lines: [
+          "Both agendas are resolved - the next round starts by itself, with the strategy phase.",
+        ],
         chapter: "agenda",
         act: false,
         targetId: TUTORIAL_TARGETS.agendaCard,

@@ -468,17 +468,15 @@ def _phase_waits(state: GameState, waits: _Waits) -> None:
 
     active = state.active_player_id
     if turn_flow.can_advance_phase(state):
-        # Everyone passed; the last passer still holds the turn (a pass does not hand it on) and
-        # MAY end it, but the speaker can advance without that - so it is not blocking.
-        last = state.players.get(active) if active else None
-        if (
-            state.phase is Phase.ACTION
-            and last is not None
-            and last.passed
-            and state.turn_end_window is None
-        ):
-            waits.add(active, "turn", "may still end the turn", blocking=False)
-        waits.add(state.speaker_id, "speaker", "advancing to the next phase (speaker)")
+        # The phase ends by itself once nothing is pending (T-0276): the speaker has no "Next
+        # phase" click left, so this branch never names the speaker (T-0289).
+        # In ACTION one thing is still owed: a pass does not hand the turn on, so the last passer
+        # holds it and must end it - auto-advance waits for ``turn_is_over``
+        # (``phase_flow.ready_to_auto_advance``), so that wait BLOCKS.
+        if state.phase is Phase.ACTION and not turn_flow.turn_is_over(state):
+            last = state.players.get(active) if active else None
+            if last is not None and last.passed:
+                waits.add(active, "turn", "ending the turn")
         return
     if state.phase is Phase.STATUS and state.status is not None:
         if state.status.step is StatusStep.SCORE_OBJECTIVES:

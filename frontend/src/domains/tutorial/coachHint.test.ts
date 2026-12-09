@@ -161,11 +161,33 @@ describe("coachHint", () => {
     });
     expect(ended.title).toBe("The agenda phase is ending");
     expect(ended.lines.join(" ")).toContain("starts by itself");
-    expect(ended.targetId).toBe("agenda-action");
+    // T-0289: the speaker's buttons are gone at COMPLETE, so "Show me" pulses the agenda card.
+    expect(ended.targetId).toBe("agenda-card");
     expect(
       hint({ phase: "agenda.voting", agendaStep: null, isSpeaker: true, canAdvancePhase: true, myTurn: false })
         .lines.join(" "),
     ).toContain("starts by itself");
+  });
+
+  it("no hint at the end of a phase tells anyone to press a button (T-0289)", () => {
+    const ends = [
+      hint({ myTurn: false, isSpeaker: true, canAdvancePhase: true }),
+      hint({ phase: "agenda.voting", canAdvancePhase: true, isSpeaker: true, myTurn: false }),
+      hint({ phase: "status.scoring", statusStep: "COMPLETE", isSpeaker: true }),
+      hint({ phase: "status.scoring", statusStep: "COMPLETE", isSpeaker: false }),
+      hint({ phase: "agenda.voting", agendaStep: "COMPLETE", isSpeaker: true }),
+      hint({ phase: "agenda.voting", agendaStep: "COMPLETE", isSpeaker: false }),
+    ];
+    for (const h of ends) {
+      const text = [h.title, ...h.lines].join(" ");
+      expect(text).not.toMatch(/press/i);
+      expect(text.toLowerCase()).not.toContain("ends the phase");
+      expect(text.toLowerCase()).not.toContain("end agenda phase");
+      expect(h.act).toBe(false);
+    }
+    // The status and agenda "done" hints say the change happens on its own.
+    expect(ends[2].lines.join(" ")).toContain("by itself");
+    expect(ends[4].lines.join(" ")).toContain("by itself");
   });
 
   it("every hint points at an existing chapter", () => {

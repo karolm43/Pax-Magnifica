@@ -126,19 +126,31 @@ def test_turn_and_its_variants() -> None:
     assert actor.describe_wait_reasons(picking)[0].summary == "picking a strategy card"
 
 
-def test_speaker_when_everyone_passed_or_nobody_is_active() -> None:
+def test_last_passer_ends_the_turn_and_the_speaker_has_no_button() -> None:
+    """T-0289: the phase ends by itself (T-0276), so the table waits for the last passer's own
+    "End turn" - never for the speaker "advancing to the next phase"."""
     state = _state()
     for player in state.players.values():
         player.passed = True
-    last, speaker = actor.describe_wait_reasons(state)
-    # A pass does not hand on the turn: the last passer may still end it, not required.
-    assert (last.player_id, last.summary, last.blocking) == ("p1", "may still end the turn", False)
-    assert (speaker.player_id, speaker.reason_code, speaker.blocking) == ("p2", "speaker", True)
-    assert actor.awaiting(state) == [("p2", "speaker")]
+    # A pass does not hand on the turn: the last passer holds it and must end it before the
+    # phase can advance (``phase_flow.ready_to_auto_advance`` waits for ``turn_is_over``).
+    [last] = actor.describe_wait_reasons(state)
+    assert (last.player_id, last.reason_code, last.summary, last.blocking) == (
+        "p1",
+        "turn",
+        "ending the turn",
+        True,
+    )
+    assert actor.awaiting(state) == [("p1", "turn")]
     from src.core.game_state import TurnEndWindow
 
     state.turn_end_window = TurnEndWindow(ended_player="p1", ended_passed=True)
-    assert _brief(state) == [("p2", "speaker")]
+    # The turn is over: this branch adds nothing any more (the old "advancing to the next phase
+    # (speaker)" is gone). What is left is the general "nobody holds a move" fallback at
+    # ``actor.py:298`` - out of this ticket's scope (``test_actor_rules.py`` pins it too).
+    assert [r.summary for r in actor.describe_wait_reasons(state)] == [
+        "advancing the game (speaker)"
+    ]
     assert _brief(_state(active_player_id=None)) == [("p2", "speaker")]
 
 
