@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import battle, space_cannon, timing, turn_flow
+from src.core import battle, economy, rules_hooks, space_cannon, timing, turn_flow
 from src.core.components import ComponentCategory
 from src.core.game_state import (
     ActiveEffect,
@@ -595,6 +595,36 @@ def test_a_mandatory_production_grant_offers_no_skip(registry: StaticDataRegistr
     )
     optional_candidates = legal_actions(observe(optional, ctx, "p1"), ctx)
     assert optional_candidates[0].kind == "production_skip"  # "you may" - the safe default
+
+
+def test_a_mandatory_grant_payable_only_with_commodities_stays_answerable(
+    registry: StaticDataRegistry,
+) -> None:
+    """Sling Relay opened thanks to commodities-as-trade-goods must stay answerable in its grant
+    window: the legal generator used to check the budget without the opt-in, so a mandatory
+    grant with no ready planet and no trade goods had no answer at all (fuzz PAX mixed seed 16,
+    RULES.md 43.1a - the same payment rule as the ACTION's own spend form)."""
+    rules_hooks.bind_registry(registry)
+    state = _state_with_dock_on_jord(exhausted=True)  # nothing ready to pay with
+    player = state.players["p1"]
+    player.faction = "keleresa"  # Xander Alexin Victori III, a ready agent, lends commodities
+    player.commodities = 1
+    state.production_grant = ProductionGrant(
+        player_id="p1", position="000", units=1, free=True, ships_only=True,
+        source="Sling Relay", mandatory=True,
+    )
+    assert economy.spendable_trade_goods(state, "p1") == 0  # no opt-in: no trade goods
+    assert economy.lendable_commodities(state, "p1") == 1
+    ctx = act.EngineContext(registry=registry, grid=_production_grid())
+
+    candidates = legal_actions(observe(state, ctx, "p1"), ctx)
+
+    produces = [c for c in candidates if c.kind == "tactical_produce"]
+    assert produces  # the mandatory grant has an answer...
+    assert all(c.commodities_as_trade_goods for c in produces)  # ...only with the opt-in
+    after = act.apply_action(state, ctx, produces[0])
+    assert after.production_grant is None
+    assert after.players["p1"].commodities == 0  # the commodity paid the ship
 
 
 def test_agenda_continue_waits_for_a_foreign_discard() -> None:

@@ -36,6 +36,7 @@ from src.core import (
     planet_stats,
     production,
     rules_hooks,
+    spend_scope,
     status_phase,
     strategic_action,
     tactical,
@@ -795,6 +796,46 @@ def test_component_action_reads_its_component_and_follows_the_text(
     assert done.players["p1"].took_action_this_turn
     assert "sr" in done.players["p1"].exhausted_technologies
     assert done.production_grant is not None and done.production_grant.position == "101"
+
+
+@ruling("R_component_action/rules-reference/2", "R_commodities/rules-reference/7")
+def test_sling_relay_activation_and_its_production_share_the_commodity_opt_in(
+    registry: StaticDataRegistry,
+) -> None:
+    """A Keleres player with no ready planet and no trade goods: Xander's commodity pays for the
+    ACTION's spend form and for the production it opens (RULES.md 62.25, 43.1a: one payment
+    rule - the grant window must accept the same opt-in the activation used)."""
+    state = _action_state()
+    state.players["p1"].faction = "keleresa"  # Xander Alexin Victori III is a ready agent
+    player = state.players["p1"]
+    player.technologies = ["sr"]
+    player.commodities = 1
+    player.trade_goods = 0
+    state.systems["101"] = SystemState(
+        position="101", system_id="20",
+        planet_owners={"pl": "p1"}, planet_units={"pl": {"p1": {"spacedock": 1}}},
+    )
+
+    info = technology_abilities.form(state, registry, "p1", "sr")
+    flag = next(item for item in info["inputs"] if item["key"] == spend_scope.FLAG)
+    assert [o["value"] for o in flag["options"]] == ["yes"]  # required: nothing else can pay
+    done = component_action.play_component_action(
+        state, "p1", "sr",
+        params={"system": "101", spend_scope.FLAG: spend_scope.YES},
+    )
+    grant = done.production_grant
+    assert grant is not None and grant.position == "101"
+    assert done.players["p1"].commodities == 1  # opting in pays nothing by itself
+
+    orders = [production.ProductionOrder("destroyer", 1)]
+    with pytest.raises(ValueError, match="Not enough resources"):
+        production.validate_production(done, _grid(), registry, "p1", orders)
+    with spend_scope.commodities_as_trade_goods("p1"):
+        paid = production.produce(
+            done, _grid(), registry, "p1", orders, production.Spend(trade_goods=1)
+        )
+    assert paid.production_grant is None
+    assert (paid.players["p1"].commodities, paid.players["p1"].trade_goods) == (0, 0)
 
 
 @ruling("R_component_action/rules-reference/3")

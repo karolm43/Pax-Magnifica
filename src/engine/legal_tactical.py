@@ -42,6 +42,7 @@ from src.core import (
     retreat,
     rules_hooks,
     space_cannon,
+    spend_scope,
     tactical,
 )
 from src.core.battle_units import CombatUnit
@@ -1017,20 +1018,52 @@ def production_orders(s: GameState, ctx: EngineContext, pid: str) -> list[Action
         if order in allowed or not _production_allowed(s, ctx, pid, order):
             continue
         allowed.append(order)
+    result = _production_actions(s, ctx, pid, allowed, bundles, commodities=False)
+    grant = production.active_grant(s, pid)
+    if not result and grant is not None and grant.mandatory:
+        # The ACTION's own spend form opened this grant (Sling Relay paid with a leader's
+        # "spend commodities as trade goods"): the ship was affordable only because that
+        # payment counted a commodity as a trade good. The grant window must offer the same
+        # opt-in, otherwise the mandatory production has no answer at all (RULES.md 43.1a -
+        # one payment rule; fuzz PAX mixed seed 16). The answer carries the flag, and
+        # ``actions_tactical._produce`` resolves the payment inside that same ``spend_scope``.
+        opted = [
+            order
+            for order in orders
+            if order not in allowed
+            and _production_allowed(s, ctx, pid, order, commodities=True)
+        ]
+        result = _production_actions(s, ctx, pid, opted, bundles, commodities=True)
+    return result
+
+
+def _production_actions(
+    s: GameState,
+    ctx: EngineContext,
+    pid: str,
+    allowed: list[tuple[tac.ProduceItem, ...]],
+    bundles: list[tuple[tac.ProduceItem, ...]],
+    *,
+    commodities: bool,
+) -> list[Action]:
+    """Production answers for the validated orders; ``commodities`` = the payment's opt-in."""
     result: list[Action] = []
     for order in _capped_orders(allowed, bundles):
-        action = tac.TacticalProduce(player_id=pid, orders=order)
+        action = tac.TacticalProduce(
+            player_id=pid, orders=order, commodities_as_trade_goods=commodities
+        )
         if action not in result:
             result.append(action)
     if allowed:
         # Jawna płatność (``spend`` w ``/tactical/produce``): jeden wariant dla pierwszej pozycji.
         order = allowed[0]
-        spend = _explicit_spend(s, ctx, pid, order)
+        spend = _explicit_spend(s, ctx, pid, order, commodities=commodities)
         if spend is not None:
             planets, trade_goods = spend
             action = tac.TacticalProduce(
                 player_id=pid, orders=order, spend_planets=planets,
                 spend_trade_goods=trade_goods,
+                commodities_as_trade_goods=commodities,
             )
             if action not in result:
                 result.append(action)
@@ -1051,9 +1084,14 @@ def _capped_orders(
 
 
 def _explicit_spend(
-    s: GameState, ctx: EngineContext, pid: str, order: tuple[tac.ProduceItem, ...]
+    s: GameState, ctx: EngineContext, pid: str, order: tuple[tac.ProduceItem, ...],
+    *, commodities: bool = False,
 ) -> tuple[tuple[str, ...], int] | None:
-    """Najtańsza jawna płatność za ``order`` (planety od najcenniejszej + TG); ``None`` = brak."""
+    """Najtańsza jawna płatność za ``order`` (planety od najcenniejszej + TG); ``None`` = brak.
+
+    ``commodities`` resolves the payment with the ``commodities as trade goods`` opt-in, so a
+    commodity covers the part no planet does (RULES.md 62.25, one ``spend_scope``).
+    """
     cost = production.order_cost(
         s,
         ctx.registry,
@@ -1078,14 +1116,15 @@ def _explicit_spend(
         spent += value
     worth = max(1, payment.trade_good_value(s, pid))
     trade_goods = -(-max(0, needed - spent) // worth)
-    if trade_goods > economy.spendable_trade_goods(s, pid):
-        return None
-    try:
-        really = payment.validate_payment(
-            s, ctx.registry, pid, "resources", planets, trade_goods
-        )
-    except ValueError:
-        return None
+    with spend_scope.commodities_as_trade_goods(pid, commodities):
+        if trade_goods > economy.spendable_trade_goods(s, pid):
+            return None
+        try:
+            really = payment.validate_payment(
+                s, ctx.registry, pid, "resources", planets, trade_goods
+            )
+        except ValueError:
+            return None
     if really < needed:
         return None
     return tuple(planets), trade_goods
@@ -1159,9 +1198,14 @@ def _with_board_sources(
 
 
 def _production_allowed(
-    s: GameState, ctx: EngineContext, pid: str, orders: tuple[tac.ProduceItem, ...]
+    s: GameState, ctx: EngineContext, pid: str, orders: tuple[tac.ProduceItem, ...],
+    *, commodities: bool = False,
 ) -> bool:
-    """Would ``production.produce`` accept these orders (limit, zones, budget, reinforcements)?"""
+    """Would ``production.produce`` accept these orders (limit, zones, budget, reinforcements)?
+
+    ``commodities`` validates the budget with the ``commodities as trade goods`` opt-in, the
+    same ``spend_scope`` the payment endpoint resolves (RULES.md 62.25).
+    """
     wanted: dict[str, int] = {}
     for item in orders:
         wanted[item.base_type] = wanted.get(item.base_type, 0) + item.count
@@ -1172,18 +1216,19 @@ def _production_allowed(
         if given < need:
             return False
     try:
-        production.validate_production(
-            s,
-            ctx.grid,
-            ctx.registry,
-            pid,
-            [
-                production.ProductionOrder(
-                    base_type=item.base_type, count=item.count, zone=item.zone
-                )
-                for item in orders
-            ],
-        )
+        with spend_scope.commodities_as_trade_goods(pid, commodities):
+            production.validate_production(
+                s,
+                ctx.grid,
+                ctx.registry,
+                pid,
+                [
+                    production.ProductionOrder(
+                        base_type=item.base_type, count=item.count, zone=item.zone
+                    )
+                    for item in orders
+                ],
+            )
     except ValueError:
         return False
     return True

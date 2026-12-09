@@ -1,7 +1,7 @@
 ---
 id: T-0288
 title: A Sling Relay production paid with commodities as trade goods can always be finished (fuzz seed 16 stall)
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-09
@@ -77,3 +77,95 @@ uv run mypy src/engine/legal.py src/engine/legal_tactical.py src/core/hooks/tech
 - The fuzz corpus (orchestrator runs it once per batch). Other grants (Integrated Economy, Freelancers) unless
   the trace shows the same cause - then list them in `## Result`, do not fix them here.
 - Frontend production window.
+
+## Result
+
+### Cause (traced, not guessed)
+
+Replaying `fuzz_reports/pax/fuzz_mixed_seed16.json` on today's HEAD passes seed 16 (`1563` steps, round 9,
+`0 failed`); the stored stall bundle `fuzz_reports/replay_pax/fuzz_mixed_seed16.json` was written at 15:55,
+before T-0273 (commodity cap, 16:56) and T-0276 (automatic phase advance, 17:41), so the whole-game replay no
+longer reaches that state. The stall itself is still fully reproducible one step at a time from the bundle's
+`state`, which is what step 1 asked for:
+
+- The state has `production_grant = {p3, position 308, units 1, source Sling Relay, free, ships_only,
+  mandatory}`, `p3` = keleresa with `trade_goods 0`, `commodities 1`; every planet that has resources is
+  exhausted (`ylirk` and `cealdri` are 0-resource), so `production.available_budget` = 0.
+- Which check said "affordable": `sling_relay_pax` (and the official `sling_relay`) is registered through
+  `rules_hooks.register_effect`/`register_effect_inputs`, which wrap it in `spend_forms.wrap_effect` /
+  `wrap_inputs` (`src/core/rules_hooks.py:893,898,912,917`). `spend_forms.build` (`src/core/spend_forms.py:69-82`)
+  saw the strict form empty and the `potential()` form offering the dock system, marked the toggle `required`,
+  and `wrap_effect` ran the effect inside `spend_scope.commodities_as_trade_goods` - so
+  `production.producible_ships` -> `validate_production` -> `available_budget` counted p3's commodity as a
+  trade good (Keleres Xander permit, `economy.commodity_lender`) and opened the grant. Verified: with the
+  registry bound, `component_action.play_component_action(..., {"commodities_as_trade_goods": "yes",
+  "system": "308"})` sets the grant on the stored state.
+- Which answer the bot then lacked: the grant window goes to `legal.py:198-206` -> `lt.production_orders`,
+  whose `_production_allowed` called `production.validate_production` **outside** the scope, so
+  `economy.spendable_trade_goods` was 0 and every order was rejected; it also built `TacticalProduce`
+  without `commodities_as_trade_goods` (the action and `actions_tactical._produce` already support it).
+  Traced on the stored state: `production_orders` returned `[]`; `legal_actions` returned 0 candidates; the
+  grant is mandatory, so `legal.py` offers no `production_skip` -> no legal answer (the stall).
+
+### Fix (one central place)
+
+`src/engine/legal_tactical.py` - `production_orders`: when a **mandatory** grant has no plain answer, the
+generator retries the same orders inside `spend_scope.commodities_as_trade_goods(pid)` and emits the answers
+with `commodities_as_trade_goods=True`; `_production_allowed`/`_explicit_spend` validate under that same
+scope. Named central point: `spend_scope.commodities_as_trade_goods` (RULES 43.1a **payment**) - the opt-in
+the ACTION's own wrapped form used is the opt-in the grant window now offers; no second affordability rule,
+no hardcoded numbers, no faction check. The human path needs no engine change: the production overlay's
+`CommoditiesSwitch` sends `request.spend.commoditiesAsTradeGoods` to `POST /tactical/produce`, which already
+wraps `production.produce` in the same scope (`src/api/routers/tactical.py:271-274`).
+
+### Changed files
+
+- `src/engine/legal_tactical.py` (fix)
+- `tests/engine/test_legal_windows.py` (new test, bot path)
+- `tests/rulings_general/test_rulings_economy.py` (new test, activation -> human payment path)
+- this ticket
+
+Nothing outside `## Steps` was touched; the parallel builder's changes (QUEUE, handoff, other tickets,
+frontend CSS, `tests/factions/test_flow_coverage.py`) were left alone.
+
+### QA (run in this session, real output)
+
+```
+uv run pytest -q tests/engine/test_legal_windows.py tests/engine/test_legal_choices.py tests/rulings_general/test_rulings_economy.py tests/test_technologies_actions.py tests/test_pax_tech_generic_b.py
+  281 passed in 347.10s (0:05:47)
+uv run ruff check src/core src/engine tests
+  All checks passed!
+uv run mypy src/engine/legal.py src/engine/legal_tactical.py src/core/hooks/technologies_actions.py src/core/hooks/technologies_pax.py tests/engine/test_legal_windows.py tests/rulings_general/test_rulings_economy.py
+  Success: no issues found in 6 source files
+```
+
+Skipped: none. No core hook file changed (`technologies_actions.py` / `technologies_pax.py` untouched); the
+only core action was reading the existing wrapped-form registration.
+
+### Anti-vacuity
+
+Test: `tests/engine/test_legal_windows.py::test_a_mandatory_grant_payable_only_with_commodities_stays_answerable`.
+
+- Without the fix (`if False and not result and grant is not None and grant.mandatory:` - the retry block
+  disabled in my own file, restored right after):
+  `FAILED ... assert produces` at `tests/engine/test_legal_windows.py:623`
+  (`E assert []`), i.e. the mandatory grant has 0 legal answers again.
+- Restored: `1 passed, 44 deselected in 1.26s`.
+- The one-step trace on the stored stall state agrees: `production_orders` 0 candidates before, 2 after
+  (`tactical_produce` destroyer with `commodities_as_trade_goods: True`, both accepted and closing the grant).
+- `test_sling_relay_activation_and_its_production_share_the_commodity_opt_in` guards the pre-existing human
+  path (activation form `required` toggle -> `production.produce` pays the commodity inside the scope); it is
+  green with the fix and does not depend on it - recorded as a guard, not as this fix's proof.
+
+### Replay
+
+`uv run python -m tests.engine.fuzz --replay-file fuzz_reports/pax/fuzz_mixed_seed16.json --out fuzz_reports/replay_pax`
+-> `OK seed=16 mixed players=5 round=9 steps=1563 682.4s`, `1 games, 1563 steps, 0 failed` (passes round 8).
+This single replay was the only fuzz run; no corpus, no other seeds. The stored 15:55 stall bundle stays as
+the one-step repro above (it is stale against HEAD, so it no longer replays the same game).
+
+### Open questions
+
+- None. Same cause, not fixed here (out of scope): a **non**-grant tactical PRODUCTION also never tries the
+  commodities opt-in, but there the bot can close with `production_skip`, so it does not stall; mention only.
+
