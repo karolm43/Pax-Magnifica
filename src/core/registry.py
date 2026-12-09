@@ -23,7 +23,13 @@ from pydantic import BaseModel
 
 from src import config
 from src.core import rules_hooks, variants
-from src.core.component_loader import LoadReport, load_components
+from src.core.component_loader import (
+    Exclusion,
+    LoadReport,
+    excluded_key,
+    load_components,
+    load_exclusions,
+)
 from src.core.components import ComponentCatalog, ComponentCategory, build_timing_specs
 from src.core.effects_registry import EffectRegistry
 from src.core.models import (
@@ -81,6 +87,19 @@ def _iter_dir_entries(directory: Path) -> Iterable[dict[str, object]]:
         yield from _load_json_entries(path)
 
 
+def _without_excluded[TModel](
+    table: dict[str, TModel],
+    category: ComponentCategory,
+    exclusions: Sequence[Exclusion],
+) -> dict[str, TModel]:
+    """Kopia słownika bez wpisów wykluczonych przez użytkownika (T-0260)."""
+    return {
+        component_id: model
+        for component_id, model in table.items()
+        if not excluded_key(f"{category.value}:{component_id}", exclusions)
+    }
+
+
 @dataclass(frozen=True)
 class RegistryReport:
     """Raport spójności po załadowaniu danych."""
@@ -117,6 +136,7 @@ class StaticDataRegistry:
         variant_ids: Sequence[str] = (),
         *,
         content_set: str | None = None,
+        excluded: Sequence[Exclusion] | None = None,
     ) -> None:
         self._enabled: set[str] = set(
             enabled_sources
@@ -126,6 +146,13 @@ class StaticDataRegistry:
         # Nieznane identyfikatory źródeł to błąd konfiguracji — przerywamy przed _load().
         validate_enabled_sources(self._enabled, known_source_ids())
         self._skipped: dict[str, int] = {}
+
+        # Komponenty wyłączone z gry (``assets/excluded_components.json``, decyzja użytkownika
+        # 2026-12-09, T-0260). Czytane RAZ na rejestr i stosowane na obu zestawach treści;
+        # ``excluded=()`` daje rejestr bez filtra (diagnostyka/test listy).
+        self.exclusions: tuple[Exclusion, ...] = (
+            load_exclusions() if excluded is None else tuple(excluded)
+        )
 
         # Zestaw treści gry (core/variants.py, docs/WARIANTY.md): oficjalny = czyste dane
         # aktywnych źródeł; PAX 1.0 = lista kart z ``assets/config/pax.json`` nałożona na nie.
@@ -200,6 +227,9 @@ class StaticDataRegistry:
 
         Gdy podano ``label``, kolizje ``id`` między aktywnymi wpisami są tylko
         raportowane w ``legacy_id_collisions`` (D9); wygrywa ostatni wpis jak dotąd.
+        Wykluczenia użytkownika stosuje ``_drop_excluded`` PO przełomach i liderach: przełom
+        rozpoznaje technologię frakcyjną po nazwie (Keleres ``iihq`` -> ``executiveorder``),
+        więc wpis musi być wczytany w chwili podmiany (T-0260).
         """
         result: dict[str, TModel] = {}
         collided: set[str] = set()
@@ -271,12 +301,16 @@ class StaticDataRegistry:
 
         self._apply_thunders_edge_breakthrough_techs()
         self._apply_leader_replacements()
+        # Wykluczenia DOPIERO teraz: przełom TE rozpoznaje technologię frakcyjną po nazwie,
+        # więc ``technologies:iihq`` musi istnieć w chwili podmiany na ``executiveorder``
+        # (Keleres, T-0260). Po podmianie żadna frakcja już go nie używa - wpis znika.
+        self._drop_excluded()
 
         # Katalog_Komponentów: nowe kategorie przez czysty loader (filtr po source,
         # deterministyczny wybór przy kolizji id — D9). Specyfikacje czasowe budujemy
         # z kart akcji, zdolności frakcji i liderów (R8.2).
         tables, self.load_report = load_components(
-            self._enabled, variant_plan=self.variant_plan
+            self._enabled, variant_plan=self.variant_plan, exclusions=self.exclusions
         )
         self.variant_replaced.update(self.load_report.variant_replaced)
         self.variant_entries.update(self.load_report.variant_entries)
@@ -415,6 +449,40 @@ class StaticDataRegistry:
             self.factions[faction_id] = faction.model_copy(
                 update={"leaders": [replacements.get(lid, lid) for lid in faction.leaders]}
             )
+
+    def _drop_excluded(self) -> None:
+        """Usuwa komponenty wykluczone przez użytkownika z kolekcji rejestru (T-0260).
+
+        Wołane PO ``_apply_thunders_edge_breakthrough_techs`` i ``_apply_leader_replacements``:
+        przełom rozpoznaje technologię frakcyjną po nazwie równej nazwie przełomu, więc
+        ``technologies:iihq`` musi być jeszcze wczytane, gdy ``keleresbt`` je zastępuje.
+        Dopiero potem wpis znika — tak samo jak wpis nieaktywnego źródła (nie trafia do
+        katalogu, ofert ani UI; ``load_components`` filtruje własne kategorie osobno).
+        """
+        self.units = _without_excluded(
+            self.units, ComponentCategory.UNIT, self.exclusions
+        )
+        self.planets = _without_excluded(
+            self.planets, ComponentCategory.PLANET, self.exclusions
+        )
+        self.factions = _without_excluded(
+            self.factions, ComponentCategory.FACTION, self.exclusions
+        )
+        self.strategy_cards = _without_excluded(
+            self.strategy_cards, ComponentCategory.STRATEGY_CARD, self.exclusions
+        )
+        self.leaders = _without_excluded(
+            self.leaders, ComponentCategory.LEADER, self.exclusions
+        )
+        self.abilities = _without_excluded(
+            self.abilities, ComponentCategory.ABILITY, self.exclusions
+        )
+        self.technologies = _without_excluded(
+            self.technologies, ComponentCategory.TECHNOLOGY, self.exclusions
+        )
+        self.breakthroughs = _without_excluded(
+            self.breakthroughs, ComponentCategory.BREAKTHROUGH, self.exclusions
+        )
 
     @staticmethod
     def _load_engine_config() -> EngineConfig:

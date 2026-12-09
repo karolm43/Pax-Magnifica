@@ -42,6 +42,8 @@ from src.core import (
     technology,
     technology_abilities,
 )
+from src.core.component_loader import excluded_key
+from src.core.components import ComponentCategory
 from src.core.game_state import (
     AgendaPhaseState,
     GameState,
@@ -151,7 +153,19 @@ def _render_report(rows: list[Row]) -> str:
 
 
 def _all_ids() -> list[str]:
-    return deck_card_ids(StaticDataRegistry(), "technology")
+    """Technology deck ids, minus the components the user excluded from the game (T-0260).
+
+    The deck is data and may still list an old card (``assets/data/decks/pok.json``); the
+    exclusion list decides what is in play, so the smoke run cannot demand a missing card.
+    """
+    registry = StaticDataRegistry()
+    return [
+        tech_id
+        for tech_id in deck_card_ids(registry, "technology")
+        if not excluded_key(
+            f"{ComponentCategory.TECHNOLOGY.value}:{tech_id}", registry.exclusions
+        )
+    ]
 
 
 def _action_state(registry: StaticDataRegistry, tech: TechnologyDef) -> GameState:
@@ -471,6 +485,8 @@ def test_technology_smoke(registry: StaticDataRegistry, tech_id: str) -> None:
 
 
 def test_technology_deck_is_complete() -> None:
+    # The pok technology deck lists 86 cards; one is excluded from the game (T-0260) and
+    # ``_all_ids`` drops it, so the in-play deck is one short.
     ids = _all_ids()
-    assert len(ids) == 86
+    assert len(ids) == 85
     assert len(set(ids)) == len(ids)

@@ -17,6 +17,7 @@ from __future__ import annotations
 import pytest
 
 from src.audit.diffs import load_expected_gaps
+from src.core.component_loader import EXCLUDED_ALL
 from src.core.components import CATEGORY_SPECS, ComponentCategory
 from src.core.registry import StaticDataRegistry
 
@@ -35,10 +36,19 @@ def test_kazda_kategoria_niepusta_poza_wyjatkami(registry: StaticDataRegistry) -
     # Kategorie, dla których potwierdzono (w ``audit/expected_gaps.json``) brak
     # wpisów z aktywnego źródła — tylko one mogą być puste.
     gap_categories = {category for category, _source in load_expected_gaps()}
+    # Cała kategoria wykluczona przez użytkownika (``assets/excluded_components.json``, T-0260)
+    # jest pusta Z ZAMIAREM: to decyzja o grze, nie brak danych.
+    excluded_categories = {
+        exclusion.category.value
+        for exclusion in registry.exclusions
+        if exclusion.id == EXCLUDED_ALL
+    }
     empty = [
         category.value
         for category in CATEGORY_SPECS
-        if not registry.catalog.all(category) and category.value not in gap_categories
+        if not registry.catalog.all(category)
+        and category.value not in gap_categories
+        and category.value not in excluded_categories
     ]
     assert empty == [], f"Puste kategorie bez potwierdzonego wyjątku: {empty}"
 

@@ -38,6 +38,7 @@ from src.core import (
     setup_service,
     spend_scope,
     tactical,
+    technology,
     triggers,
     turn_flow,
 )
@@ -1480,3 +1481,22 @@ def test_iihq_sasiedzi_przy_mecatol(registry: StaticDataRegistry) -> None:
     without.systems[near] = SystemState(position=near, system_id="46",
                                         space_units={"p2": {"destroyer": 1}})
     assert "p2" not in neighbors.neighbors_by_player(without, _bind(without, registry))["p1"]
+
+
+def test_iihq_tylko_przelom_nie_technologia(registry: StaticDataRegistry) -> None:
+    """Thunder's Edge: I.I.H.Q. Modernization is the breakthrough, not a faction technology.
+
+    The Codex III technology is replaced at load time (``registry`` keeps it only for a game
+    without Thunder's Edge), so no Keleres variant can see it in the technology tree, while the
+    breakthrough still grants Custodia Vigilia to each variant.
+    """
+    for variant in VARIANTS:
+        state = _state(registry, variant)
+        assert registry.factions[variant].faction_tech == ["executiveorder", "asn"]
+        assert "iihq" not in technology.tech_pool(state, registry, "p1")
+        assert all(row["id"] != "iihq"
+                   for row in technology.tree_view(state, registry, "p1"))
+        assert registry.breakthrough_for_faction(variant).id == "keleresbt"  # type: ignore[union-attr]
+        gained = state.clone()
+        breakthrough.unlock_breakthrough(gained, registry, "p1")
+        assert gained.offboard_planets == {CV: "p1"}

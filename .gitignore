@@ -57,6 +57,8 @@ assets/*
 
 # ...ale wersjonuj konfiguracje i dane potrzebne silnikowi:
 !assets/enabled_sources.json
+# Komponenty wyłączone z gry (decyzja użytkownika 2026-12-09, T-0260) — lista czytana przez loader.
+!assets/excluded_components.json
 # Katalog konfiguracji silnika: wersjonujemy TYLKO nasz engine_config.json
 # oraz Rejestr_Efektow (effects_status.json: id komponentu -> status efektu,
 # D12 ze spec local-ti4-data-foundation). Reszta plików w assets/config/ to

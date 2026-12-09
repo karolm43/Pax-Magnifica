@@ -191,6 +191,19 @@ def _category_names(registry: Any, category: str) -> dict[str, str]:
 
 def section_components(registry: Any, stem: str) -> dict[str, list[str]]:
     """``{section: [component keys]}`` of a card file (empty list = matches no card)."""
+    from src.core.component_loader import category_excluded
+    from src.core.components import ComponentCategory
+
+    exclusions = getattr(registry, "exclusions", ())
+    if all(
+        category_excluded(ComponentCategory(category), exclusions)
+        for category in CARD_FILES[stem]
+    ):
+        # The whole category is excluded from the game (``assets/excluded_components.json``,
+        # T-0260): its sections match no card because the cards are knowingly out of play, so
+        # they are NOT "unmatched" - nothing of this file becomes a new requirement. The IDs
+        # stay known (``general_rulings``), so existing ``@ruling`` tests and statuses stay valid.
+        return {}
     by_key: dict[str, list[str]] = {}
     for category in CARD_FILES[stem]:
         for component_id, name in _category_names(registry, category).items():

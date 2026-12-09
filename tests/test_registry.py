@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
+from src import config
 from src.core.registry import StaticDataRegistry
 
 
@@ -191,3 +194,23 @@ def test_keleres_all_variants_have_te_breakthrough() -> None:
         assert breakthrough.id == "keleresbt"
     assert registry.breakthrough_for_faction("sol") is not None
     assert registry.breakthrough_for_faction(None) is None
+
+
+def test_homebrew_ghemina_carriers_not_in_the_official_catalog() -> None:
+    """Discordant Stars' Combat Transport I/II belong to `ds`, not `base` (upstream mislabel).
+
+    Both entries in ``assets/data/units/ds.json`` carried ``source: base`` and loaded into the
+    official catalog, although faction ``ghemina`` exists only under ``ds``. The corrected label
+    makes the loader skip them, so no Discordant Stars unit leaks into the official catalog.
+    """
+    registry = StaticDataRegistry()
+    for unit_id in ("ghemina_carrier", "ghemina_carrier2"):
+        assert unit_id not in registry.units
+    raw = json.loads((config.UNITS_DATA_DIR / "ds.json").read_text(encoding="utf-8"))
+    sources = {
+        entry["id"]: entry["source"]
+        for entry in raw
+        if entry.get("id") in ("ghemina_carrier", "ghemina_carrier2")
+    }
+    assert sources == {"ghemina_carrier": "ds", "ghemina_carrier2": "ds"}
+

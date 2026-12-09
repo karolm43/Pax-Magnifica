@@ -88,6 +88,11 @@ SOURCES_PATH: Path = DATA_DIR / "sources" / "sources.json"
 # Manifest aktywnych źródeł (edytowalny bez dotykania kodu)
 ENABLED_SOURCES_PATH: Path = ASSETS_DIR / "enabled_sources.json"
 
+# Komponenty wyłączone z gry (decyzja użytkownika 2026-12-09, ticket T-0260): lista
+# ``{category, id | "*", reason}``. Czytana raz przez loader; wykluczony wpis nie
+# wchodzi do rejestru na żadnym zestawie treści.
+EXCLUDED_COMPONENTS_PATH: Path = ASSETS_DIR / "excluded_components.json"
+
 # Konfiguracja silnika (limity rąk TI4 + zbiór poziomów trudności bota).
 # Edytowalna bez dotykania kodu; czytana przez StaticDataRegistry. Zasada projektu:
 # limity rąk to reguły TI4 (źródło: docs/RULES.md 36), a nie wartości z pamięci;

@@ -1,0 +1,47 @@
+[
+    {
+        "category": "galactic_events",
+        "id": "*",
+        "reason": "Galactic Events are a separate Thunder's Edge mode; this game does not play it (user decision 2026-12-09)."
+    },
+    {
+        "category": "leaders",
+        "id": "naaluagent",
+        "reason": "Old Naalu agent; the newest version naaluagent-te is the one in play."
+    },
+    {
+        "category": "leaders",
+        "id": "orlandohero",
+        "reason": "F.S.S. Orlando belongs to another mode; the Bastion faction uses bastionhero."
+    },
+    {
+        "category": "promissory_notes",
+        "id": "rider",
+        "reason": "Generic Keleres Rider; replaced by riderm / riderx / ridera."
+    },
+    {
+        "category": "technologies",
+        "id": "iihq",
+        "reason": "Replaced by breakthrough keleresbt (Thunder's Edge is always enabled)."
+    },
+    {
+        "category": "technologies",
+        "id": "nekroc4r",
+        "reason": "A card of another mode; Nekro plays only vax and vay."
+    },
+    {
+        "category": "technologies",
+        "id": "nekroc4y",
+        "reason": "A card of another mode; Nekro plays only vax and vay."
+    },
+    {
+        "category": "units",
+        "id": "naalu_mech",
+        "reason": "Old Naalu mech; replaced by naalu_mech_omega and then naalu_mech_te."
+    },
+    {
+        "category": "units",
+        "id": "naalu_mech_omega",
+        "reason": "Old Naalu mech; replaced by naalu_mech_te."
+    }
+]

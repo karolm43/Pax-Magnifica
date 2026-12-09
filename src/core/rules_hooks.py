@@ -1342,12 +1342,17 @@ def covered_components(registry: Any = None) -> frozenset[str]:
     replaced, uncoded component is NOT covered (R67 §67.8 point 7), and an official
     ``declare_data_driven`` cannot mark a PAX component implemented by accident.
 
+    A component the user excluded from the game (``assets/excluded_components.json``, T-0260)
+    is never covered: its hook still exists, but the card is not in this game, so the report
+    must not count it as implemented and the ``covers`` guard must not demand it.
+
     The raw key is kept next to its gate key (``unlocks:<leader>`` stays, ``leaders:<leader>``
     is added), so callers of both inventions keep working (T-0098 review finding 8).
     """
     _ensure_loaded()
     official = {h.covers for h in _REGISTRY if h.covers is not None and h.variant is None}
     official |= set(_EFFECTS) | _DATA_DRIVEN
+    official = {key for key in official if not _excluded_component(key)}
     if registry is None:
         return frozenset(official)
     covered: set[str] = set()
@@ -1356,7 +1361,14 @@ def covered_components(registry: Any = None) -> frozenset[str]:
             covered.add(key)  # the raw key (``unlocks:<leader>``, ``galactic_events:...``)
             covered.add(gate_key(key))  # and the component key it is gated as
     covered |= _variant_covered(registry)
-    return frozenset(covered)
+    return frozenset(key for key in covered if not _excluded_component(key))
+
+
+def _excluded_component(key: str) -> bool:
+    """Is this component ``"<kategoria>:<id>"`` excluded from the game (T-0260)?"""
+    from src.core.component_loader import excluded_key, load_exclusions
+
+    return excluded_key(key, load_exclusions())
 
 
 def _variant_covered(registry: Any) -> set[str]:

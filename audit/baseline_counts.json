@@ -26,15 +26,13 @@
     "codex3": 6,
     "pok": 74
   },
-  "galactic_events": {
-    "thunders_edge": 20
-  },
+  "galactic_events": {},
   "genericcards": {
     "thunders_edge": 10
   },
   "promissory_notes": {
     "base": 21,
-    "codex3": 4,
+    "codex3": 3,
     "pok": 9,
     "thunders_edge": 6
   },

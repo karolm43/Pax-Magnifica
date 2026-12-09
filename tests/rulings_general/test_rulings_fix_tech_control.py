@@ -320,9 +320,12 @@ def test_nova_seed_home_system_supernova_still_scores(registry: StaticDataRegist
 def test_another_event_keeps_the_home_system_requirement(
     registry: StaticDataRegistry,
 ) -> None:
-    assert registry.catalog.get(
-        ComponentCategory.GALACTIC_EVENT, "dangerous_wilds"
-    ) is not None  # exists in the catalog
+    # Galactic Events are excluded from the game (assets/excluded_components.json, T-0260),
+    # so the card is not in the catalog; the engine still enforces an event a host sets in
+    # ``GameState.galactic_event`` - the requirement stays for a different event.
+    assert (
+        registry.catalog.get(ComponentCategory.GALACTIC_EVENT, "dangerous_wilds") is None
+    )
     assert objectives.controls_home_planets(
         _home_state("dangerous_wilds"), registry, "p1"
     ) is False

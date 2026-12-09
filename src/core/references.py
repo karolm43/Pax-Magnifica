@@ -158,6 +158,37 @@ def _exists(
     return registry.catalog.get(category, identifier) is not None
 
 
+# Kategorie, których identyfikatory żyją w słownikach rejestru (``_exists`` z ``category=None``).
+_LEGACY_CATEGORIES: tuple[ComponentCategory, ...] = (
+    ComponentCategory.TECHNOLOGY,
+    ComponentCategory.UNIT,
+    ComponentCategory.LEADER,
+    ComponentCategory.ABILITY,
+)
+
+
+def _excluded(
+    registry: RegistryLike, category: ComponentCategory | None, identifier: str
+) -> bool:
+    """Czy cel referencji jest wykluczony z gry (``assets/excluded_components.json``, T-0260)?
+
+    Wykluczony komponent nie jest brakiem danych: właściciel referencji (np. talia technologii
+    z ``pok``) nadal go wymienia, ale rozgrywka go nie zawiera — tak samo jak wpis nieaktywnego
+    źródła. Sprawdzamy to PO podmianach (rejestr ma już ``keleres`` bez ``iihq``).
+    """
+    from src.core.component_loader import excluded_key
+
+    exclusions = getattr(registry, "exclusions", ())
+    if not exclusions:
+        return False
+    if category is not None:
+        return excluded_key(f"{category.value}:{identifier}", exclusions)
+    return any(
+        excluded_key(f"{legacy.value}:{identifier}", exclusions)
+        for legacy in _LEGACY_CATEGORIES
+    )
+
+
 def _check_identifier(
     registry: RegistryLike,
     kind: str,
@@ -166,9 +197,11 @@ def _check_identifier(
     identifier: str,
     report: ReferenceReport,
 ) -> None:
-    """Rozstrzyga pojedynczą referencję: szablon, OK, przeciek albo brak."""
+    """Rozstrzyga pojedynczą referencję: szablon, wykluczenie, OK, przeciek albo brak."""
     if _is_template(identifier):
         report.templates.append(TemplateReference(kind, owner_id, identifier))
+        return
+    if _excluded(registry, category, identifier):
         return
     if _exists(registry, category, identifier):
         return
