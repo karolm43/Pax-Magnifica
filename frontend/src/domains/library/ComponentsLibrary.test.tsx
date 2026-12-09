@@ -39,9 +39,9 @@ const FACTIONS: FactionInfo[] = [
     starting_tech_options: [],
     starting_tech_amount: 0,
     starting_tech: [],
-    abilities: [],
+    abilities: ["versatile", "orbital_drop"],
     faction_tech: [],
-    leaders: ["solagent"],
+    leaders: ["solagent", "solcommander"],
     units: [],
     promissory_notes: [],
     commodities: 4,
@@ -420,5 +420,87 @@ describe("ComponentsLibrary card lab", () => {
     );
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(lab.openLabGame).toHaveBeenCalledWith("p1");
+  });
+});
+
+/** A faction chip's `PaxTagged` wrapper, marked with its `category:id` identity. */
+function factionChip(category: string, id: string): HTMLElement {
+  const chip = document.querySelector(`[data-detail="${category}:${id}"]`);
+  if (!chip) throw new Error(`no faction chip for ${category}:${id}`);
+  return chip as HTMLElement;
+}
+
+describe("ComponentsLibrary faction card lab", () => {
+  it("shows Try it only on faction components with a save and loads that save", async () => {
+    lab.fetchLabIndex.mockResolvedValue({
+      "abilities:versatile": [
+        { ...FLANK_SPEED_SAVE, file: "abilities__versatile.db" },
+      ],
+      "leaders:solagent": [
+        { ...FLANK_SPEED_SAVE, file: "leaders__solagent.db" },
+      ],
+    });
+    lab.loadLab.mockResolvedValue({ seat: "p1", content: "official" });
+    mockFetch();
+    const onClose = vi.fn();
+    renderLibrary(onClose);
+
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("option", { name: /Federation of Sol/ }),
+    );
+    await screen.findByRole("button", { name: /Versatile/ });
+
+    // The lab has a save for one ability and one leader: their chips get the button...
+    expect(
+      within(factionChip("abilities", "versatile")).getByRole("button", {
+        name: /try it/i,
+      }),
+    ).toBeVisible();
+    expect(
+      within(factionChip("leaders", "solagent")).getByRole("button", {
+        name: /try it/i,
+      }),
+    ).toBeVisible();
+    // ...their neighbours in the same rows have no save and no button.
+    expect(
+      within(factionChip("abilities", "orbital_drop")).queryByRole("button", {
+        name: /try it/i,
+      }),
+    ).toBeNull();
+    expect(
+      within(factionChip("leaders", "solcommander")).queryByRole("button", {
+        name: /try it/i,
+      }),
+    ).toBeNull();
+
+    await user.click(
+      within(factionChip("abilities", "versatile")).getByRole("button", {
+        name: /try it/i,
+      }),
+    );
+
+    await waitFor(() =>
+      expect(lab.loadLab).toHaveBeenCalledWith("abilities:versatile"),
+    );
+    expect(lab.openLabGame).toHaveBeenCalledWith("p1");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("shows no Try it on faction components when the lab has no saves", async () => {
+    lab.fetchLabIndex.mockResolvedValue({});
+    mockFetch();
+    renderLibrary();
+
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("option", { name: /Federation of Sol/ }),
+    );
+    expect(
+      await screen.findByRole("button", { name: /Versatile/ }),
+    ).toBeVisible();
+
+    expect(screen.queryByRole("button", { name: /try it/i })).toBeNull();
+    expect(screen.queryByText("No scenario yet")).toBeNull();
   });
 });

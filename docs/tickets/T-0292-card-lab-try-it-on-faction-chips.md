@@ -1,7 +1,7 @@
 ---
 id: T-0292
 title: Card lab - "Try it" on faction components in the Components library
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-09
@@ -65,3 +65,62 @@ npx vitest --run src/domains/library src/domains/setup
 ## Out of scope
 
 - Backend and the lab build. Deck cards (T-0282, T-0293). Visual polish beyond the design-system default.
+
+## Result
+
+### Changed files
+
+- `frontend/src/domains/setup/FactionSummary.tsx` â€” optional `componentAction?: (category, id) => ReactNode`
+  prop, forwarded to `SummaryBody`. `PaxTagged` takes an `action` slot and renders it under the chip in a
+  design-system `Stack`; with no action the output is byte-for-byte the previous markup (no wrapper). `FactionUnit`
+  forwards the slot for `units`. Applied to abilities, breakthrough, faction technologies, faction units,
+  leaders and promissory notes.
+- `frontend/src/domains/library/ComponentsLibrary.tsx` â€” `FactionsSection` now receives `labIndex`/`onClose`/
+  `onLabError` and builds a `componentAction` that returns `LabAction` only when `"<category>:<id>"` is in the
+  index, `null` otherwise (no "No scenario yet" hint on faction chips).
+- `frontend/src/domains/library/ComponentsLibrary.test.tsx` â€” fixture gained two abilities and two leaders;
+  new tests: button only on the two indexed chips, click calls `loadLab("abilities:versatile")` + closes + opens
+  the game; empty index renders no button and no hint.
+- `frontend/src/domains/setup/FactionSummary.test.tsx` â€” without the prop, no "Try it" button renders.
+
+### Key verification (`fuzz_reports/lab/index.json`, read only)
+
+One key per category, all `"<category>:<id>"` and ids matching the faction record fields:
+
+| category | count | sample key |
+| --- | --- | --- |
+| abilities | 30 | `abilities:aetherpassage` |
+| breakthroughs | 20 | `breakthroughs:arborecbt` |
+| leaders | 81 | `leaders:arborecagent` (`leaders:solagent`) |
+| promissory_notes | 33 | `promissory_notes:acq` |
+| technologies | 29 | `technologies:ah` |
+| units | 24 | `units:arborec_flagship` (`units:sol_mech`) |
+
+Units and leaders use the same id form the faction records carry (e.g. `sol_mech`, `solagent`), so
+`category:id` resolves without translation.
+
+### QA
+
+Run in `frontend/`, this session:
+
+- `npx tsc --noEmit -p tsconfig.app.json` â†’ `TypeScript: No errors found`
+- `npx eslint src/domains/library src/domains/setup` â†’ `ESLint: No issues found`
+- `npx vitest --run src/domains/library src/domains/setup` â†’ `PASS (83) FAIL (0)`
+
+Skipped: backend QA and the lab build (out of scope; `fuzz_reports/lab/index.json` already exists).
+
+### Anti-vacuity
+
+Temporarily disabled the new action rendering in `FactionSummary.tsx` (`{action && false ? â€¦`) and re-ran:
+
+- `npx vitest --run src/domains/library/ComponentsLibrary.test.tsx -t "shows Try it only on faction components with a save"` â†’ **FAIL**:
+  `TestingLibraryElementError: Unable to find an accessible element with the role "button" and name /try it/i`
+  at `ComponentsLibrary.test.tsx:456` (the first `within(factionChip("abilities","versatile")).getByRole`).
+- Restored the change, full run again â†’ `PASS (83) FAIL (0)`.
+
+Note: the `FactionSummary.test.tsx` "no Try it without the prop" case is a guard (it passes with and without the
+feature); the real behaviour is covered by the library test above.
+
+### Open questions
+
+None.

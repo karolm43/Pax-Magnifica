@@ -159,3 +159,14 @@ describe("FactionSummary in a PAX setup", () => {
     expect(screen.queryByText("PAX only ability.")).toBeNull();
   });
 });
+
+describe("FactionSummary without a component action", () => {
+  it("renders no Try it button (the setup wizard adds none)", () => {
+    renderSummary(false);
+
+    expect(
+      screen.getByRole("button", { name: /Evelyn DeLouis/ }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: /try it/i })).toBeNull();
+  });
+});

@@ -125,10 +125,13 @@ function Section({
 function PaxTagged({
   category,
   id,
+  action,
   children,
 }: {
   category: VariantCategory;
   id: string;
+  /** The card lab's action under the chip (the library); absent in the setup wizard. */
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -136,7 +139,14 @@ function PaxTagged({
       className={styles.paxTagged}
       {...(isDetailCategory(category) ? { "data-detail": `${category}:${id}` } : {})}
     >
-      {children}
+      {action ? (
+        <Stack gap={4} align="center">
+          {children}
+          {action}
+        </Stack>
+      ) : (
+        children
+      )}
       <PaxCardMark category={category} id={id} className={styles.paxTag} />
     </span>
   );
@@ -172,8 +182,9 @@ type DetailControl = {
 /** Pojedyncza jednostka frakcyjna: sprite (neutralny kolor) + podgląd `UnitDetailsCard`. */
 function FactionUnit({
   unitId,
+  action,
   ...detail
-}: { unitId: string } & DetailControl) {
+}: { unitId: string; action?: React.ReactNode } & DetailControl) {
   const disclosure = useDisclosure(false);
   const opened = detail.opened ?? disclosure.opened;
   const setOpened = detail.onOpenChange ?? disclosure.setOpened;
@@ -184,7 +195,7 @@ function FactionUnit({
   const label = cleanUnitName(unitData.name || unitData.baseType);
 
   return (
-    <PaxTagged category="units" id={unitId}>
+    <PaxTagged category="units" id={unitId} action={action}>
     <SmoothPopover
       opened={opened}
       onChange={setOpened}
@@ -440,6 +451,11 @@ export interface FactionSummaryProps {
    * parent owns the popover; outside clicks do not dismiss it). Off in the setup wizard.
    */
   keepDetailsOpen?: boolean;
+  /**
+   * Components library: the action under a component chip (the card lab's "Try it"), keyed by
+   * the component's `category` and `id`. Absent in the setup wizard: no action is rendered.
+   */
+  componentAction?: (category: string, id: string) => React.ReactNode;
 }
 
 /**
@@ -455,6 +471,7 @@ export function FactionSummary({
   onActiveFactionChange,
   pax = false,
   keepDetailsOpen = false,
+  componentAction,
 }: FactionSummaryProps) {
   // Id frakcji pochodnej aktualnie oglądanej (np. "obsidian") albo null.
   const [derivedId, setDerivedId] = useState<string | null>(null);
@@ -523,6 +540,7 @@ export function FactionSummary({
             faction={shownDerived}
             pax={pax}
             keepDetailsOpen={keepDetailsOpen}
+            componentAction={componentAction}
           />
         )}
       </div>
@@ -541,6 +559,7 @@ export function FactionSummary({
         onViewDerived={() => setDerivedId(derivedFactionId)}
         pax={pax}
         keepDetailsOpen={keepDetailsOpen}
+        componentAction={componentAction}
       />
       {footer && <div className={styles.footer}>{footer}</div>}
     </div>
@@ -556,6 +575,7 @@ function SummaryBody({
   onViewDerived,
   pax = false,
   keepDetailsOpen = false,
+  componentAction,
 }: {
   faction: FactionInfo;
   startingTech?: FactionSummaryProps["startingTech"];
@@ -564,6 +584,7 @@ function SummaryBody({
   onViewDerived?: () => void;
   pax?: boolean;
   keepDetailsOpen?: boolean;
+  componentAction?: FactionSummaryProps["componentAction"];
 }) {
   // The component detail the library keeps open across a content-set change, keyed by the
   // component's identity (the official id both versions share). Only the library controls it;
@@ -731,7 +752,12 @@ function SummaryBody({
           <Section title="Faction abilities">
             <div className={styles.chipRow}>
               {faction.abilities.map((id) => (
-                <PaxTagged key={id} category="abilities" id={id}>
+                <PaxTagged
+                  key={id}
+                  category="abilities"
+                  id={id}
+                  action={componentAction?.("abilities", id)}
+                >
                   <Ability id={id} {...detailControl("abilities", id)} />
                 </PaxTagged>
               ))}
@@ -742,7 +768,11 @@ function SummaryBody({
         {faction.breakthrough && (
           <Section title="Breakthrough">
             <div className={styles.chipRow}>
-              <PaxTagged category="breakthroughs" id={faction.breakthrough}>
+              <PaxTagged
+                category="breakthroughs"
+                id={faction.breakthrough}
+                action={componentAction?.("breakthroughs", faction.breakthrough)}
+              >
                 <Breakthrough breakthroughId={faction.breakthrough} unlocked />
               </PaxTagged>
             </div>
@@ -770,7 +800,12 @@ function SummaryBody({
           <Section title="Faction technologies">
             <div className={styles.chipRow}>
               {faction.faction_tech.map((id) => (
-                <PaxTagged key={id} category="technologies" id={id}>
+                <PaxTagged
+                  key={id}
+                  category="technologies"
+                  id={id}
+                  action={componentAction?.("technologies", id)}
+                >
                   <Tech techId={id} unresearched {...detailControl("technologies", id)} />
                 </PaxTagged>
               ))}
@@ -785,6 +820,7 @@ function SummaryBody({
                 <FactionUnit
                   key={id}
                   unitId={id}
+                  action={componentAction?.("units", id)}
                   {...detailControl("units", id)}
                 />
               ))}
@@ -817,18 +853,23 @@ function SummaryBody({
                   | "commander"
                   | "hero";
                 return (
-                  <PaxTagged key={id} category="leaders" id={id}>
-                  <LeaderChip
+                  <PaxTagged
+                    key={id}
+                    category="leaders"
                     id={id}
-                    type={type}
-                    exhausted={false}
-                    // W podglądzie frakcji (setup) pokazujemy WSZYSTKICH liderów jako
-                    // odblokowanych. Blokada ma sens dopiero w grze (commander/hero
-                    // odblokowuje się warunkami) — tutaj ma być widoczna pełna karta.
-                    locked={false}
-                    active={false}
-                    {...detailControl("leaders", id)}
-                  />
+                    action={componentAction?.("leaders", id)}
+                  >
+                    <LeaderChip
+                      id={id}
+                      type={type}
+                      exhausted={false}
+                      // W podglądzie frakcji (setup) pokazujemy WSZYSTKICH liderów jako
+                      // odblokowanych. Blokada ma sens dopiero w grze (commander/hero
+                      // odblokowuje się warunkami) — tutaj ma być widoczna pełna karta.
+                      locked={false}
+                      active={false}
+                      {...detailControl("leaders", id)}
+                    />
                   </PaxTagged>
                 );
               })}
@@ -840,7 +881,12 @@ function SummaryBody({
           <Section title="Faction promissory note">
             <div className={styles.chipRow}>
               {faction.promissory_notes.map((id) => (
-                <PaxTagged key={id} category="promissory_notes" id={id}>
+                <PaxTagged
+                  key={id}
+                  category="promissory_notes"
+                  id={id}
+                  action={componentAction?.("promissory_notes", id)}
+                >
                   <PromissoryNote promissoryNoteId={id} />
                 </PaxTagged>
               ))}

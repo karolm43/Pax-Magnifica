@@ -221,10 +221,38 @@ function SectionHead({ title, hint }: { title: string; hint: string }) {
 }
 
 /** Frakcje: lista wg dodatków (jak w kreatorze) + pełny opis frakcji obok. */
-function FactionsSection({ pax }: { pax: boolean }) {
+function FactionsSection({
+  pax,
+  labIndex,
+  onClose,
+  onLabError,
+}: {
+  pax: boolean;
+  labIndex: LabIndex | null;
+  onClose: () => void;
+  onLabError: (message: string | null) => void;
+}) {
   const { data: factions = [], isLoading, isError } = useFactions();
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  // A faction component the lab has a save for: its "Try it" goes under the chip. No save means
+  // no action (and no "no scenario yet" hint): the faction preview stays as quiet as it is today.
+  const componentAction = useMemo(() => {
+    if (!labIndex) return undefined;
+    return (category: string, id: string) => {
+      const componentKey = `${category}:${id}`;
+      if (!(componentKey in labIndex)) return null;
+      return (
+        <LabAction
+          componentKey={componentKey}
+          label={`Try it: ${id}`}
+          onClose={onClose}
+          onError={onLabError}
+        />
+      );
+    };
+  }, [labIndex, onClose, onLabError]);
 
   // PAX may change a faction's own record (name, component lists). The variant payload is a
   // dependency so the list picks it up the moment the content set is applied.
@@ -306,7 +334,13 @@ function FactionsSection({ pax }: { pax: boolean }) {
         </div>
       </div>
       <div className={styles.factionDetail} key={selected?.id ?? "none"}>
-        <FactionSummary faction={selected} variantSwitch={variantSwitch} pax={pax} keepDetailsOpen />
+        <FactionSummary
+          faction={selected}
+          variantSwitch={variantSwitch}
+          pax={pax}
+          keepDetailsOpen
+          componentAction={componentAction}
+        />
       </div>
     </div>
   );
@@ -408,7 +442,12 @@ function SectionBody({
             title="Factions"
             hint="Every playable faction: abilities, technologies, leaders, units, promissory note and starting setup."
           />
-          <FactionsSection pax={pax} />
+          <FactionsSection
+            pax={pax}
+            labIndex={labIndex}
+            onClose={onClose}
+            onLabError={onLabError}
+          />
         </>
       );
     case "strategy":
