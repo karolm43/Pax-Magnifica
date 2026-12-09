@@ -26,6 +26,7 @@ Preview a checklist: ``uv run python -m tests.rulings xxcha`` or ``... tests.rul
 
 from __future__ import annotations
 
+import io
 import re
 import sys
 import unicodedata
@@ -246,7 +247,8 @@ def main(argv: list[str]) -> int:
     from src.core import rules_hooks
     from src.core.registry import StaticDataRegistry
 
-    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     if len(argv) != 1 or argv[0] in ("-h", "--help"):
         print(_USAGE, end="")
         return 0 if argv[:1] in (["-h"], ["--help"]) else 2

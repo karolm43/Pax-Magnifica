@@ -1558,3 +1558,11 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   corpus plus the greedy full games (PAX, 3/4 players and faction rotation were cut by the user 2026-12-09).
 - Open from T-0277: if the Tomb purge was seen at the END of a real status phase, look at `turn_flow.next_phase`,
   which announces STATUS step 1 before firing `PHASE/START` - the relic hook is not the cause. Needs a reproduction.
+
+## 2026-12-09, block 39: stdout UTF-8 guard both mypy and Pylance accept (T-0287)
+
+- The three CLIs (`src/audit/text_vs_code.py`, `tests/rulings.py`, `scripts/kiro_memories.py`) now switch stdout to
+  UTF-8 behind `isinstance(sys.stdout, io.TextIOWrapper)` instead of `hasattr` or `# type: ignore`; Pylance no
+  longer shows `Cannot access attribute "reconfigure"`. Output is unchanged, also when piped on Windows.
+- QA: ruff, mypy, `tests/test_text_vs_code.py` (8 passed), `python -m tests.rulings arborec` and pyright (0 errors)
+  green; reviewer APPROVE.

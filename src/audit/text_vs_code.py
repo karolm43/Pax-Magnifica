@@ -48,6 +48,7 @@ from __future__ import annotations
 import argparse
 import ast
 import inspect
+import io
 import json
 import re
 import sys
@@ -845,7 +846,7 @@ def main(argv: list[str] | None = None) -> int:
         help="content set to build packets for (default: all)",
     )
     args = parser.parse_args(argv)
-    if hasattr(sys.stdout, "reconfigure"):
+    if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
     contents = (
         variants.CONTENT_SETS if args.content == "all" else (_content_set(args.content),)

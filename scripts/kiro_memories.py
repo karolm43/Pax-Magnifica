@@ -12,6 +12,7 @@ Użycie (z katalogu repo):
 
 from __future__ import annotations
 
+import io
 import sqlite3
 import sys
 from pathlib import Path
@@ -34,7 +35,8 @@ def _rows(where: str = "", params: tuple[str, ...] = ()) -> list[tuple[str, ...]
 
 def main(argv: list[str]) -> None:
     # Konsola Windows (cp1250) nie zna wszystkich znaków z treści (→, ł w złym kodowaniu).
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     cmd, args = (argv[0], argv[1:]) if argv else ("list", [])
     if cmd == "list":
         for title, kind, summary, *_ in _rows():

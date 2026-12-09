@@ -6,6 +6,7 @@
 | T-0273 commodity cap on every value drop | builder | T-0279 | `src/core/economy.py`, `src/core/hooks/agendas_pax.py`, `src/core/activity.py` (append), `tests/test_economy.py` | open |
 | T-0276 automatic phase advance with a notice | builder | T-0279 | `src/core/phase_flow.py`, `src/core/turn_flow.py`, `src/core/status_phase.py`, `src/core/agenda_phase.py`, `src/engine/legal.py`, `docs/rules/R31.md`, `frontend/src/domains/game-shell/components/TurnControls/**` | open |
 | T-0280 PAX: last 3 "broken" components reach the player | builder | T-0279 | `tests/factions/test_flows_{xxcha,muaat,naalu}.py`, `src/audit/compliance_sweep.py`, the 3 components' hook files | open |
+| T-0287 stdout reconfigure clean for mypy + Pylance | builder | - | `src/audit/text_vs_code.py`, `tests/rulings.py`, `scripts/kiro_memories.py` | done |
 | T-0257 overnight: fuzz corpus ONCE (`--corpus --jobs 8`) + greedy full games to 10 VP (PAX, 3/4p, rotation) | orchestrator | T-0273, T-0276 committed | runs only | blocked |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
