@@ -1,0 +1,208 @@
+---
+id: T-0255
+title: Night audit - can a human actually play every action card before its window slips away
+status: done
+owner: builder
+scope: backend
+created: 2026-12-08
+---
+
+## Goal
+
+The user fears that an action card cannot be played comfortably because its window closes before a human can
+react (the opponent clicks on and the moment is gone), but does not want every game to stop for everyone. Before
+deciding how to fix it, we need facts: for every action card (official and PAX), does the game give the holder a
+real chance to play it, and if not, where exactly does the window slip. This ticket measures; it changes no game
+behaviour.
+
+## Context
+
+- Rules of our windows: `docs/rules/R54.md` §54.9 (visible windows, closure, "Window closed" message) and
+  `docs/rules/R53.md` lines 150-160 and 320-330 (HOLD rewind: "the game does not wait for reactions",
+  `MAX_REWIND_STEPS = 8`, no rewind past a dice roll or a deck change).
+- Engine: `src/core/timing.py` (`open_window`, `respond_current`, `require_no_open_window`), REACTION queue only
+  when an engine offer exists (`src/core/triggers.py:371-393`, `_advance_window:648`), protective pauses only at
+  `PAUSE_POINTS` (`src/core/reaction_pause.py:46-57`), auto-pass (`src/core/reaction_window.py:208-232`),
+  hand-card playability (`src/core/action_cards.py:142-192`), window providers (`@window_provider`,
+  `src/core/reactions_combat.py` and the other `reactions_*` modules), `src/audit/timing_reach.py`.
+- Frontend side (read only): `frontend/src/domains/offers/HandReactionPrompts.tsx` ("Window open now" / "Window
+  closed"), `MoreTimeButton` (`reactionWindowParts.tsx`).
+- Cards come from `registry.catalog`, filtered by content set; never hardcode ids or texts.
+- Never touch or stage trailer files of the parallel session (`frontend/trailer/**`, `docs/trailer/**`).
+
+## Steps
+
+1. `+src/audit/action_card_windows.py` - for every action card of `official` and `pax`: its timing text, the
+   window provider(s) that make it playable, and one class:
+   - **waits** - a protective pause or a REACTION queue that includes the holder covers the moment;
+   - **holder-gated** - the step after the window needs the holder's own input, so it stays open until they act;
+   - **rewind** - only HOLD rewind covers it (say whether a dice roll or deck change can block the rewind);
+   - **slips** - none of the above: another player's next legal move closes it;
+   - **unreachable** - no provider ever makes it playable (cross-check `timing_reach.dead_hand`).
+   CLI `--write` writes the report of step 3.
+2. `+tests/test_action_card_windows.py` - real API scenarios (the `tests/factions/test_flows_*` helpers), one
+   per class that occurs: the holder has the card, the *other* player makes the fastest legal next move, and the
+   test asserts what the class claims (card still playable / closed / rewind available). Pick the example cards
+   from the audit output, not from memory. Plus: every action card of both sets is classified exactly once.
+3. `+docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md` - generated: counts per class and content set, then the
+   **slips**, **rewind-blocked-by-dice** and **unreachable** tables (card, timing text, the move that closes
+   the window, `file:line` of the provider), then the rest.
+
+## Done when
+
+- `uv run python -m src.audit.action_card_windows --write` regenerates the report.
+- Each class that occurs has a passing scenario test proving the classification on a real game.
+- No behaviour change anywhere in `src/core/`, `src/api/`, `src/engine/`, `frontend/`.
+
+## QA
+
+```bash
+uv run pytest -q tests/test_action_card_windows.py tests/test_timing_reach.py
+uv run ruff check src/audit/action_card_windows.py tests/test_action_card_windows.py
+uv run mypy src/audit/action_card_windows.py tests/test_action_card_windows.py
+uv run pytest -q tests/test_tickets.py
+```
+
+## Out of scope
+
+- Any fix or new pause, wait button or setting: that is a design decision for the user after this report.
+- Trailer files of the parallel session.
+
+## Result
+
+Status: review. Measurement only - no change in `src/core/`, `src/api/`, `src/engine/`, `frontend/`.
+
+### Changed files
+
+- `+src/audit/action_card_windows.py` - AST provider scan (`file:line` per window point), the
+  closing-step rule table, the class of every action card of both content sets, and the
+  `--write` renderer for the report. Cross-checks `timing_reach.dead_hand`; no card data or ids
+  hardcoded (windows come from `reaction_cards.spec_for`).
+- `+tests/test_action_card_windows.py` - classification guards (every card once, every point has a
+  rule, providers exist, representative cards keep their class) plus one real API scenario per class
+  that occurs: waits (Sabotage hold window), holder-gated (`nav_suite`), rewind (`counterstroke`),
+  slips (`abs` deck change, `stability` phase/round change).
+- `+docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md` - generated by `--write`: counts per class and set,
+  then slips, rewind-blocked-by-dice, unreachable, rewind, holder-gated, waits.
+- This ticket.
+
+### QA
+
+- `uv run pytest -q tests/test_action_card_windows.py tests/test_timing_reach.py` -> `22 passed in
+  37.75s`.
+- `uv run ruff check src/audit/action_card_windows.py tests/test_action_card_windows.py` -> no issues.
+- `uv run mypy src/audit/action_card_windows.py tests/test_action_card_windows.py` -> no issues.
+- `uv run pytest -q tests/test_tickets.py` -> `6 passed in 0.43s`.
+- `uv run python -m src.audit.action_card_windows --write` -> rewrote the report.
+
+Result (both sets): waits 42 / 41, holder-gated 60 / 60, rewind 38 / 39, slips 2 / 2,
+unreachable 0 / 0 (official / PAX). Slips: `abs` (deck change), `stability` (phase/round change).
+
+### Anti-vacuity
+
+Each probe was a temporary local edit, reverted before the final QA; `git status` shows no change in
+`src/core/`, `src/api/`, `src/engine/`.
+
+1. `action_card_windows._point_class` forced to `waits` -> `test_scenario_cards_have_the_claimed_class`
+   failed at `tests/test_action_card_windows.py:121` (`assert 'waits' == 'holder-gated'`); restored ->
+   all 12 pass.
+2. `reaction_cards.is_rewindable` forced to `False` (HOLD disabled) ->
+   `test_window_for_the_rival_closes_and_rewind_offers_it` failed at
+   `tests/test_action_card_windows.py:212` (`assert (False is True)`); restored -> green.
+3. `hold_rewind.is_irreversible_step` forced to `None` (irreversible steps allowed) -> both slips
+   tests failed at `tests/test_action_card_windows.py:245` and `:266` (`assert (True is False)`);
+   restored -> green.
+4. `card_hold.eligible_players` forced to `[]` (hold window disabled) -> `test_sabotage_hold_window_waits`
+   failed at `tests/test_action_card_windows.py:145` (`assert False is True`); restored -> green.
+5. `reactions_tactical.after_activation` forced to `[]` (window provider disabled) ->
+   `test_activation_window_stays_open_for_the_holder` failed at
+   `tests/test_action_card_windows.py:170` (`assert (False is True)`); restored -> green.
+
+### Open questions / measurement choices
+
+- One class per card = the strongest mechanism among its points (pause/hold/queue > holder-gated >
+  rewind > slips). A card with several windows (e.g. `emergency` at combat round start AND the
+  announce-retreats step) is classified by the best chance it gets; the report still names the point.
+- "REACTION queue that includes the holder" is read as an engine timing window that holds the game
+  while it is answered: combat assignment (`sh*`, `mjets*`, `crashlanding`), announce retreats
+  (`rout`, `emergency`) and the Space Cannon hits window (`scramble`). For `scramble` the queue's
+  responder is the target, not the holder, but the window still holds the game for the holder - the
+  orchestrator may want that stricter. No other card is covered by somebody else's queue alone.
+- `abs` and `stability` are `slips`: HOLD can reach neither once the other player clicks (deck change
+  / phase-round change). No fix was made; that is the design decision the report feeds.
+
+### Skipped checks
+
+- Full backend suite and `tests/engine/` were not run (out of scope, untouched); frontend QA not run
+  (no frontend file touched). `tests/test_reaction_pause.py` / `tests/test_hold_rewind.py` were not
+  run as files, but the hold window and rewind were exercised through the real API scenarios above.
+
+### Attempt 2 - engine-fact method (review)
+
+Supersedes the counts and the anti-vacuity list above.
+
+What changed, per reviewer point:
+
+1. `pause` is no longer a table gate: `pause_coverage()` reads `reaction_pause.PAUSE_POINTS`
+   (keys plus the covered WHEN moments). `PAUSE_POINTS_ALL` is gone. The blocking flags are gone
+   too: each `PointRule` declares a `block` kind (`roll` / `draw` / `phase`) and
+   `irreversible_reasons()` probes `hold_rewind.is_irreversible_step` for each kind; a test fails
+   when a kind is no longer irreversible. The Method text now separates derived facts (pause,
+   kinds, provider lines, phase filter, target pin, engine window) from declared facts (closing
+   step + default gate).
+2. Per-card subject logic: `spec.subject` and the engine window decide the queue cases.
+   Combat assignment / announce retreats ask the holder only when the subject is `self`
+   (Shields Holding, Courageous to the End, Crash Landing, Rout -> waits; the rival's assign is
+   refused by `COMBAT_ASSIGN_HITS`). Space Cannon / Bombardment / Defense windows ask only the
+   target: `condition_pins_target` reads the card condition source (Maneuvering Jets compares
+   `ctx["target"]` with the player -> holder-gated; Scramble Frequency does not -> rewind).
+   Emergency Repairs is rewind (the shooters' queue is not the holder's) and is blocked by the
+   shot's die. The report notes that Scramble's ANTI-FIGHTER BARRAGE branch never opens
+   (`reactions_invasion.py:799-800`).
+3. `courageous` and `crashlanding` are no longer in the dice table: the assignment queue asks the
+   holder. `fire_team` stays dice-blocked (the opponent assigns after the holder's roll).
+4. No card-text keywords for a class decision: the phase filter comes from
+   `game_events.classify_window` and the provider context (`abs` -> agenda -> deck block;
+   investments/summit -> strategy).
+5. Provider column: decorator line (not `def`), helper calls followed
+   (`invasion_windows` -> `_defense_windows`), and only providers whose module/phase can yield the
+   card (Maneuvering Jets lists only `reactions_invasion`; Shields Holding only
+   `reactions_combat`).
+6. `_RANK` includes `unreachable`; an unknown point or gate is reported as `unreachable` (a test
+   checks every rule gate is known). The `holder` gate is documented in `GATES`.
+7. New scenarios: a protective pause (agenda reveal + Veto; the first vote is refused by the
+   pause) and a holder-gated assignment (Shields Holding; the rival's assign is refused by the
+   assignment queue). The activation test sends the rival's moves with `X-Actor-Id` and asserts
+   the turn gate names the rival and allows only the holder. `analyse_all` restores the bound
+   registry.
+
+New counts (official / PAX): waits 37 / 35, holder-gated 66 / 66, rewind 37 / 39, slips 2 / 2,
+unreachable 0 / 0. The report was regenerated.
+
+QA: `uv run pytest -q tests/test_action_card_windows.py tests/test_timing_reach.py` -> 30 passed
+in 87.42s; `ruff` -> no issues; `mypy` -> no issues; `tests/test_tickets.py` -> 6 passed in 0.63s.
+
+Anti-vacuity (temporary local edits, all restored; no core change in the final diff):
+
+1. `_selected` returned every provider (home/phase filter off) ->
+   `test_provider_attribution_follows_the_card_module` failed at
+   `tests/test_action_card_windows.py:184` (`assert False`, Maneuvering Jets listed the combat
+   provider).
+2. `hold_rewind.is_irreversible_step` no longer treated dice as irreversible ->
+   `test_block_kinds_are_irreversible_in_hold_rewind` failed at
+   `tests/test_action_card_windows.py:147` (`{'roll': None, ...}`).
+3. `reaction_pause.eligible_players` returned `[]` (protective pause disabled) ->
+   `test_protective_pause_holds_the_agenda_reveal` failed at
+   `tests/test_action_card_windows.py:278` (`pause is None`).
+4. `battle.assign_combat_hits`'s responder check skipped -> the assignment scenario failed at
+   `tests/test_action_card_windows.py:367` (the detail was the deeper
+   "out-of-order response" from `timing.respond_current`), showing the queue is enforced twice.
+
+Open questions:
+
+- `emergency` and `scramble` are the cards the stricter reading would move: the Space Cannon
+  queue is the shooters, not the holder; the report follows the review and calls both `rewind`
+  unless the card condition pins the holder as the target.
+- The per-point `block` kind is still declared in the table (the engine probe proves the kind
+  exists, not that this specific step produces it). A per-step emitter check would need a
+  hand-written map of event -> engine function as well.

@@ -1466,3 +1466,29 @@ One commit for four tickets that share files (activity, literal guard, coverage 
 - QA (full, once at the end): backend non-engine 9281 passed / 112 skipped; `tests/engine/test_legal_windows.py` +
   `test_fuzz_games.py` 58 passed; `ruff check src tests` and `mypy src tests` clean; `src.audit` OK; card-text sync OK;
   frontend `tsc`, `eslint src`, `vitest` 2343 passed, `npm run build` OK. Every ticket reviewed by `reviewer` (Subq).
+
+## 2026-12-09, block 36: TI4 + PAX night audit, reusable audit tools and catalog cleanup (T-0252-T-0263)
+
+- The night left tools, not only reports. Fuzz gained `--dump-windows` and `--deal-rotation` (T-0252/T-0253):
+  80 official and 96 PAX games with every faction, action card and relic dealt, the failing seeds pinned in
+  `tests/engine/fuzz_seeds.json`. `src/audit/compliance_sweep.py` (T-0254, T-0261) checks all 899 official and
+  916 PAX component rows for an effect that exists and reaches the player; `src/audit/action_card_windows.py`
+  (T-0255) classifies the 142 action cards of each set by the window they need. `npm run e2e:windows` (T-0256)
+  opens the 464 recorded decision windows in the real UI at 1920 and 1366, `scripts/window_sheets.py` (T-0263)
+  cuts 26 contact sheets from its gallery, and flow scenarios dump their windows too (`CUSTODIAN_DUMP_WINDOWS`,
+  `tests/window_dump.py`, T-0258). Section 0 of the handoff lists what a change re-runs.
+- Catalog cleanup (T-0260, T-0262, user decision 2026-12-09): `assets/excluded_components.json` keeps Galactic
+  Events, F.S.S. Orlando, the Nekro c4r/c4y techs, the old Naalu mech/Omega/agent, the generic Keleres Rider and
+  I.I.H.Q. as a technology out of the game; Ghemina no longer leaks into official. Restart the server.
+- Headline findings (`docs/audit/2026-12-09/SUMMARY.md`, top 15): 5 stalls - granted Sustain Damage deadlocks
+  hit assignment (6/80 official games), a mandatory Rearmament Agreement offer on Naaz-Rokha Eidolon Maximum,
+  elimination leaving `active_player_id` on the removed player, PAX agenda COUNTED refusing the speaker's
+  confirm, PAX strategy pick with one card unpicked. Illegal state: PAX commodities above a dropped commodity
+  value (3 games), 2 command tokens unaccounted, mandatory offers never re-checked at answer time. Windows:
+  19 of 20 galactic events have no engine effect, two action-card slips (`abs`, `stability`), text under 12 px
+  in 870 of 928 screens, the strategy-primary dialog without an accessible name.
+- QA: `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine` -> 9366 passed, 112 skipped;
+  `uv run ruff check src tests` clean.
+- T-0257 (greedy full games) stays `blocked`: 6 official 6-player games finished with a winner; PAX, 3/4
+  players and faction rotation were cut by the user.
+- Next: the stall fix tickets from the fix plan in the handoff, `rulings` first. Nothing here is committed.

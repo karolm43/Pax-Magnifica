@@ -1,5 +1,21 @@
 # Night queue — PAX card batches (2026-12-05 → 06)
 
+## Night 2026-12-08 -> 09 - full audit, official + PAX (find and record only, no fixes)
+
+Plan and run order: `docs/handoff/NIGHT_AUDIT.md` (one new orchestrator session coordinates DeepSeek workers by
+dependency, no clock slots). Reports go to `docs/audit/2026-12-09/`, artefacts to `fuzz_reports/` (git-ignored).
+
+| Ticket | Depends on | Owns |
+|---|---|---|
+| T-0252 official fuzz + window snapshots | - | `tests/engine/fuzz.py`, `tests/engine/test_fuzz_games.py` |
+| T-0254 component compliance sweep | - | `+src/audit/compliance_sweep.py`, `+tests/test_compliance_sweep.py` |
+| T-0255 action-card window reach | - | `+src/audit/action_card_windows.py`, `+tests/test_action_card_windows.py` |
+| T-0253 PAX fuzz + window snapshots | T-0252 | runs only |
+| T-0258 flow-scenario window snapshots | T-0252 | `tests/factions/flow_harness.py`, `+tests/test_flow_window_dump.py` |
+| T-0257 greedy full games to 10 VP | after T-0253 (CPU) | runs only |
+| T-0256 window screenshot sweep | T-0252, T-0253, T-0258 | `scripts/e2e_server.py`, `+frontend/e2e/audit/**`, `frontend/package.json` |
+| T-0259 summary matrix (scribe) | all above | `SUMMARY.md` |
+
 ## Night 2026-12-08 - PAX phases 3+4 (engine fixes from the rulings), then phase 5
 
 Run by a fresh Opus orchestrator session from `docs/handoff/ACTIVE.md`. Four lanes own disjoint files; at most
