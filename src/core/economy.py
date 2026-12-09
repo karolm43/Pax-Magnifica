@@ -129,10 +129,11 @@ def refund_spent(
 ) -> None:
     """Refunds ``amount`` of a payment of ``spent`` trade goods, ``commodities`` of which were
     commodities (RULES.md 62.25): trade goods come back first, a commodity never comes back as a
-    trade good."""
+    trade good. A refund is capped like every other commodity write: the value may have dropped
+    since the payment (``R_commodities/rules-reference/2``)."""
     back = min(amount, spent - commodities)
     refund_trade_goods(state, player_id, back)
-    _player(state, player_id).commodities += amount - back
+    _add_capped(state, player_id, amount - back)
 
 
 def commodity_lender(state: GameState, player_id: str) -> str | None:
@@ -229,10 +230,34 @@ def cap_commodities(state: GameState, player_id: str) -> None:
     player.commodities = min(player.commodities, commodity_value(state, player_id))
 
 
+def settle_commodities(state: GameState) -> None:
+    """Returns EVERY player's excess commodities to the supply (mutates).
+
+    The commodity value is a maximum (``R_commodities/rules-reference/2``). Whenever it drops -
+    a law repealed or blanked for a turn (Law's Order), Dynamis Core lost, a station changing
+    hands - the excess returns at once (``C_relics/dynamis-core/1``) and is NOT restored when the
+    value rises again (user decision 2026-12-09). ``step_settle`` calls this after every step, the
+    ONE post-action path for the whole engine (RULES.md 43.1a, 65.1).
+    """
+    for player_id in list(state.players):
+        cap_commodities(state, player_id)
+
+
 def commodity_gap(state: GameState, player_id: str) -> int:
     """Ile commodities brakuje graczowi do commodity value (nie można mieć więcej)."""
     player = _player(state, player_id)
     return max(0, commodity_value(state, player_id) - player.commodities)
+
+
+def _add_capped(state: GameState, player_id: str, amount: int) -> int:
+    """Adds ``amount`` commodities, never above the value; returns what really arrived.
+
+    The ONE capped commodity write (refund, gain). No event: ``gain_commodities`` announces its
+    own gain; a refund is not a gain (``refund_trade_goods``).
+    """
+    gained = min(amount, commodity_gap(state, player_id))
+    _player(state, player_id).commodities += gained
+    return gained
 
 
 def gain_commodities(state: GameState, player_id: str, amount: int) -> int:
@@ -243,8 +268,7 @@ def gain_commodities(state: GameState, player_id: str, amount: int) -> int:
     """
     if amount < 0:
         raise ValueError("The amount of commodities to gain cannot be negative.")
-    gained = min(amount, commodity_gap(state, player_id))
-    _player(state, player_id).commodities += gained
+    gained = _add_capped(state, player_id, amount)
     _announce_gain(state, player_id, gained)
     return gained
 

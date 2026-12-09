@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import ability_notes, battle, promissory_play, triggers, variants
+from src.core import ability_notes, battle, economy, promissory_play, triggers, variants
 from src.core.activity import derive_activity, public_card_facts
 from src.core.event_store import EventStore
 from src.core.game_events import Duration
@@ -542,6 +542,24 @@ def test_station_commodity_conversion_in_feed() -> None:
     facts = {(f.type, f.player_id): f.delta for f in entry.facts}
     assert facts[("tg", "p1")] == 3
     assert facts[("commodities", "p1")] == -3
+
+
+def test_commodities_returned_by_the_value_cap_in_feed() -> None:
+    """The excess a lower commodity value returns is visible (T-0273).
+
+    The cap returns the excess in the step that lowered the value; the before/after diff has to
+    show that loss, otherwise the feed hides a real effect of the law/relic change.
+    """
+    before = _state()
+    before.players["p1"].commodity_value = 2
+    before.players["p1"].commodities = 3
+    after = before.clone()
+    economy.settle_commodities(after)
+    assert after.players["p1"].commodities == 2
+    entry = derive_activity("turn:start:p2", before, after)
+    assert entry is not None
+    facts = {(f.type, f.player_id): f.delta for f in entry.facts}
+    assert facts[("commodities", "p1")] == -1
 
 
 def test_godmode_without_effect_is_hidden() -> None:

@@ -80,3 +80,29 @@ def test_failed_give_to_player_does_not_burn_trade_goods() -> None:
     p1, p2 = state.players["p1"], state.players["p2"]
     assert (p1.trade_goods, p1.commodities) == (5, 1)
     assert (p2.trade_goods, p2.commodities) == (0, 0)
+
+
+def test_settle_commodities_returns_every_players_excess() -> None:
+    """The value is a maximum: a drop returns the excess for EVERY player (T-0273).
+
+    R_commodities/rules-reference/2, C_relics/dynamis-core/1; user decision 2026-12-09.
+    """
+    state = _state()
+    state.players["p1"].commodities = 5  # value 3
+    state.players["p2"].commodities = 4  # value 2
+    economy.settle_commodities(state)
+    assert state.players["p1"].commodities == 3
+    assert state.players["p2"].commodities == 2
+
+
+def test_refund_never_exceeds_the_current_commodity_value() -> None:
+    """A refund returns the paid commodities only up to the CURRENT value (T-0273).
+
+    The payment was legal when the value was higher; a Law's Order blank or a lost relic may
+    have lowered it before the refund (R_commodities/rules-reference/2).
+    """
+    state = _state(trade_goods=0, commodities=0)
+    state.players["p1"].commodity_value = 2
+    economy.refund_spent(state, "p1", 3, spent=3, commodities=3)
+    assert state.players["p1"].trade_goods == 0  # no TG part: all three were commodities
+    assert state.players["p1"].commodities == 2  # capped, not 3

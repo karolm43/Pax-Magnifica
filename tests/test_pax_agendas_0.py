@@ -655,6 +655,7 @@ def test_economic_equality_for(
     )
 
 
+@pax_ruling("C_agendas/economic-equality/2")
 def test_economic_equality_returns_commodities_above_the_pinned_value(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -674,6 +675,42 @@ def test_economic_equality_returns_commodities_above_the_pinned_value(
         state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
         assert economy.commodity_value(state, "p2") == 3  # pinned by the law
     assert state.players["p2"].commodities == 3  # the excess went back to the supply
+
+
+@pax_ruling("C_agendas/economic-equality/2", "C_agendas/economic-equality/3")
+def test_laws_order_blank_returns_the_excess_and_it_is_not_restored(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Law's Order blanks the pinned value for one turn: the excess returns at once and the
+    un-blank at the end of the turn does not give it back (user decision 2026-12-09).
+
+    The commodity value is a maximum (`R_commodities/rules-reference/2`); a temporary drop counts
+    like any other (`C_relics/dynamis-core/1`). Fuzz PAX seeds 16/60/78 got here with the value
+    blanked or un-blanked between two commits.
+    """
+    from src.core import step_settle
+    from src.core.game_events import GameEvent, Moment
+    from src.core.hooks.factions import keleres
+
+    state = _setup_equality(GameState(), pax_registry)
+    state.decks.agenda_laws["economic_equality"] = "for"  # the law is in play
+    state.players["p1"].commodity_value = 2  # the faction sheet
+    state.players["p1"].commodities = 3  # replenished to the pinned 3
+    state.players["p3"].trade_goods = 1  # pays for Law's Order
+    with BoundRegistry(pax_registry):
+        assert economy.commodity_value(state, "p1") == 3
+        keleres.laws_order(state, "p3", {"params": {"pay": "trade_good"}})
+        assert rules_hooks.laws_blank(state)
+        assert economy.commodity_value(state, "p1") == 2  # the law is blank this turn
+    settled = step_settle.settle_step(state, pax_registry, 0.0, "turn:start:p3")
+    assert settled.players["p1"].commodities == 2  # the excess returned at once
+    with BoundRegistry(pax_registry):
+        triggers.fire(settled, GameEvent.TURN, Moment.END, subject="p3",
+                      ctx={"player": "p3"})
+        assert not rules_hooks.laws_blank(settled)
+        assert economy.commodity_value(settled, "p1") == 3  # the law is back in effect
+    after = step_settle.settle_step(settled, pax_registry, 0.0, "turn:end:p3")
+    assert after.players["p1"].commodities == 2  # NOT restored
 
 
 def test_commodity_value_is_set_by_the_law(pax_registry: StaticDataRegistry) -> None:

@@ -28,9 +28,15 @@ def _grid() -> HexGrid:
 
 def _state() -> GameState:
     """p1 (aktywny) sąsiaduje z p2 (ten sam system); p3 jest daleko (brak obecności)."""
-    p1 = PlayerState(player_id="p1", color="red", trade_goods=3, commodities=2)
+    # ``commodity_value`` is the maximum (R_commodities/rules-reference/2): the post-step settle
+    # returns any excess, so a hand-built state holds commodities AT or BELOW its value (T-0273).
+    p1 = PlayerState(
+        player_id="p1", color="red", trade_goods=3, commodities=2, commodity_value=2
+    )
     p1.private.promissory_notes = ["red_ceasefire"]
-    p2 = PlayerState(player_id="p2", color="blue", trade_goods=1, commodities=2)
+    p2 = PlayerState(
+        player_id="p2", color="blue", trade_goods=1, commodities=2, commodity_value=2
+    )
     p2.relic_fragments = ["crf1"]
     p2.private.promissory_notes = ["blue_sftt", "blue_ps"]
     p3 = PlayerState(player_id="p3", color="green")
