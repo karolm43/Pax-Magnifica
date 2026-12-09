@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, Literal, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -1325,6 +1325,58 @@ def test_emphidia_purges_for_a_point_with_the_tomb(registry: StaticDataRegistry)
     assert relics_events._controls_tomb(state, "p1", {})
     relics_events.emphidia_tomb(state, "p1", {})
     assert state.players["p1"].victory_points == 1 and "emphidia" in state.decks.purged
+
+
+def _tomb_status_state(registry: StaticDataRegistry) -> GameState:
+    """p1 holds the relic and controls a planet with the Tomb of Emphidia; phase is STATUS."""
+    state = _state(registry, ["emphidia"])
+    state.phase = Phase.STATUS
+    # ``StaticDataRegistry.content_set`` is a plain ``str`` (validated once in the registry), while
+    # the decks field is the Literal the hooks branch on - same cast as ``core/new_game.py``.
+    state.decks.content_set = cast(
+        "Literal['official', 'pax-1.0']", registry.content_set
+    )
+    _position, planet = _first_planet(state)
+    state.planet_attachments[planet] = ["toe"]
+    return state
+
+
+def _tomb_offers(state: GameState, moment: Moment) -> list[Any]:
+    """Crown of Emphidia offers for p1 in one status-phase window (``Moment``)."""
+    triggers.fire(
+        state, GameEvent.PHASE, moment, subject="p1",
+        ctx={"player": "p1", "phase": "status"},
+    )
+    return [offer for offer in state.pending_offers if "Crown of Emphidia" in offer.label]
+
+
+def test_pax_emphidia_offers_the_tomb_purge_at_the_start_of_the_status_phase(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX card (assets/data/relics/absol.json): "At the start of the status phase, ..."."""
+    state = _tomb_status_state(pax_registry)
+    with bound_registry(pax_registry):
+        offers = _tomb_offers(state, Moment.START)
+        assert [offer.player_id for offer in offers] == ["p1"]
+        accepted = triggers.accept_offer(state, "p1", offers[0].id, {})
+        # The END of the status phase makes no second offer under the PAX text.
+        assert _tomb_offers(_tomb_status_state(pax_registry), Moment.END) == []
+    assert accepted.players["p1"].victory_points == 1
+    assert "emphidia" in accepted.decks.purged
+
+
+def test_official_emphidia_offers_the_tomb_purge_at_the_end_of_the_status_phase(
+    registry: StaticDataRegistry,
+) -> None:
+    """Official card (assets/data/relics/pok.json): "At the end of the status phase, ..."."""
+    state = _tomb_status_state(registry)
+    with bound_registry(registry):
+        assert _tomb_offers(_tomb_status_state(registry), Moment.START) == []
+        offers = _tomb_offers(state, Moment.END)
+        assert [offer.player_id for offer in offers] == ["p1"]
+        accepted = triggers.accept_offer(state, "p1", offers[0].id, {})
+    assert accepted.players["p1"].victory_points == 1
+    assert "emphidia" in accepted.decks.purged
 
 
 def test_neuraloop_replaces_the_revealed_objective(registry: StaticDataRegistry) -> None:
