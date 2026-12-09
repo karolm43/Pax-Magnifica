@@ -1,8 +1,8 @@
 ---
 id: T-0257
 title: Night audit - full games to 10 VP between greedy bots, official and PAX
-status: blocked
-owner: builder
+status: open
+owner: orchestrator
 scope: backend
 created: 2026-12-08
 ---
@@ -81,6 +81,14 @@ after the stop.
   per content set" only fits one 6-player base seed; the full 3/4/6-player run with faction
   rotation needs many hours per content set. Should the audit be re-scoped (fewer players/seeds)
   or run overnight again?
+
+### Attempt 2 (2026-12-09 evening, orchestrator)
+
+- Fuzz corpus `uv run python -m tests.engine.fuzz --corpus --jobs 8`: 31/31 games OK, 0 failed (30 in the
+  corpus run, whose host shell died before the summary; seed 78 `random` keleresx deal-rotation re-run alone:
+  OK, round 9, 1301 steps). Logs: `fuzz_reports/corpus_2026-12-09/run.log` (UTF-16), `seed78.log`.
+- Greedy PAX 3p/4p started, then stopped by user decision 2026-12-09: no more fuzz/greedy runs until every
+  open fix ticket (T-0288, T-0289, T-0292, T-0293) is committed. No match finished; nothing to report yet.
 
 ### Anti-vacuity
 

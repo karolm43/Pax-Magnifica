@@ -13,7 +13,7 @@
 | T-0285 overnight text-vs-code review (DeepSeek, suspects only) | orchestrator | T-0284 | `+docs/audit/text_vs_code/**` | open |
 | T-0286 reviewer gets an open shell (runs QA itself) | orchestrator | - | `.opencode/agents/reviewer.md` (applied by the user) | done |
 | T-0287 stdout reconfigure clean for mypy + Pylance | builder | - | `src/audit/text_vs_code.py`, `tests/rulings.py`, `scripts/kiro_memories.py` | done |
-| T-0257 overnight: fuzz corpus ONCE (`--corpus --jobs 8`) + greedy full games to 10 VP (PAX, 3/4p, rotation) | orchestrator | T-0273, T-0276 committed | runs only | open |
+| T-0257 overnight: fuzz corpus ONCE (`--corpus --jobs 8`) + greedy full games to 10 VP (PAX, 3/4p, rotation) | orchestrator | T-0288, T-0289, T-0292, T-0293 committed (user decision 2026-12-09; corpus 31/31 OK already) | runs only | open |
 | T-0288 Sling Relay grant paid with commodities as TG can always be finished (fuzz seed 16 stall) | builder | after T-0257/T-0285 (CPU) | `src/engine/legal.py`, `src/engine/legal_tactical.py`, `src/core/hooks/technologies_actions.py`, `src/core/hooks/technologies_pax.py`, `tests/engine/test_legal_windows.py`, `tests/rulings_general/test_rulings_economy.py` | open |
 | T-0289 no "speaker advancing the phase" wait / tutorial line after auto advance | builder | after T-0257/T-0285 (CPU) | `src/core/actor.py`, `tests/test_wait_reasons.py`, `frontend/src/domains/tutorial/coachHint.ts`, `frontend/src/domains/tutorial/coachHint.test.ts` | open |
 | T-0290 rules summaries state the 2026-12-09 commodity cap decision | scribe | - | `docs/rules/R51.md`, `docs/rules/R46.md`, `docs/rules/R59.md`, `docs/rules/R02.md` | done |
