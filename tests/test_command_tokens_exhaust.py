@@ -6,6 +6,7 @@ import pytest
 
 from src.core import command_tokens, exhaust
 from src.core.game_state import GameState, PlayerState
+from tests.rulings import ruling
 
 
 def _state() -> GameState:
@@ -46,13 +47,34 @@ def test_za_malo_zetonow_w_puli_to_blad_i_brak_zmiany() -> None:
     assert _counts(state) == (3, 3, 2, 4)
 
 
-def test_zdobycie_z_rezerwy_do_pul_jest_atomowe() -> None:
+def test_gain_from_reinforcements_takes_only_what_it_places() -> None:
     state = _state()
-    command_tokens.gain_from_reinforcements(state, "p1", {"tactical": 1, "fleet": 2})
+    gained = command_tokens.gain_from_reinforcements(
+        state, "p1", {"tactical": 1, "fleet": 2}
+    )
+    assert gained == {"tactical": 1, "fleet": 2}
     assert _counts(state) == (4, 5, 2, 1)
-    with pytest.raises(ValueError, match="reinforcements"):
-        command_tokens.gain_from_reinforcements(state, "p1", {"tactical": 5})
-    assert _counts(state) == (4, 5, 2, 1)
+    # Only the tokens that the reinforcements can supply are gained: nothing is taken twice
+    # and the total never moves (R_command_tokens 3.1).
+    gained = command_tokens.gain_from_reinforcements(state, "p1", {"tactical": 5})
+    assert gained == {"tactical": 1}
+    assert _counts(state) == (5, 5, 2, 0)
+    assert command_tokens.sheet_total(state, "p1") + command_tokens.reinforcements(
+        state, "p1"
+    ) == 12
+
+
+@ruling("R_command_tokens/rules-reference/3", "R_command_tokens/rules-reference/3.1")
+def test_a_command_token_the_reinforcements_lack_is_not_gained() -> None:
+    """One token in the reinforcements: one is gained, the other two are simply not gained."""
+    state = _state()
+    state.players["p1"].cc_reinf = 1
+    gained = command_tokens.gain_from_reinforcements(
+        state, "p1", {"tactical": 1, "fleet": 1, "strategic": 1}
+    )
+    assert gained == {"tactical": 1}
+    assert _counts(state) == (4, 3, 2, 0)  # no token vanishes and none is taken twice
+    assert command_tokens.sheet_total(state, "p1") + state.players["p1"].cc_reinf == 9
 
 
 def test_nieznana_pula_i_ujemne_ilosci_sa_bledem() -> None:

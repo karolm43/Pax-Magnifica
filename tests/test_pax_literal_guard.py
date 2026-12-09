@@ -737,7 +737,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "_seed_apply": {
             "seed_empire": ("display", 1),
-            "tactical": ("display", 2),
+            "tactical": ("display", 1),
         },
         "archived_secret": {
             "secret": ("registration", 3),

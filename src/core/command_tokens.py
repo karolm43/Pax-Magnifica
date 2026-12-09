@@ -403,7 +403,11 @@ def pool_choice_inputs(
 def apply_pool_choice(
     state: GameState, player_id: str, amount: int, picks: list[Any]
 ) -> None:
-    """Validate the "pools" answer and move ``amount`` tokens from reinforcements to the pools."""
+    """Validate the "pools" answer and move the tokens from the reinforcements to the pools.
+
+    ``amount`` tokens were asked for; a token that can no longer be placed (empty reinforcements,
+    the fleet cap) is not gained, like any gain from reinforcements (R_command_tokens 3.1).
+    """
     from collections import Counter
 
     if amount <= 0:
@@ -413,18 +417,50 @@ def apply_pool_choice(
     gain_from_reinforcements(state, player_id, dict(Counter(picks)))
 
 
-def gain_from_reinforcements(state: GameState, player_id: str, pools: dict[str, int]) -> None:
-    """Przenosi żetony z rezerwy do wskazanych pul (``{"tactical": n, ...}``).
+def _fleet_room(state: GameState, player_id: str) -> int:
+    """How many more of the player's own tokens the fleet pool may take (Fleet Regulations)."""
+    cap = fleet_token_cap(state, player_id)
+    if cap is None:
+        return 1 << 62  # no cap in play
+    return max(0, cap - fleet_pool_count(state, player_id))
+
+
+def gain_from_reinforcements(
+    state: GameState, player_id: str, pools: dict[str, int]
+) -> dict[str, int]:
+    """Moves command tokens from the reinforcements into ``pools`` (``{"tactical": n, ...}``).
+
+    Each token leaves the reinforcements only when it is really placed in its pool, so a token
+    that cannot be placed is simply not gained (R_command_tokens 3, 3.1): an empty reinforcement
+    pool ends the gain, and a fleet pool at the Fleet Regulations cap skips only its fleet token.
+    The pools are filled in the order given by ``pools`` (the caller's clause order), so with
+    fewer tokens than asked the first pools in that order are served. No token is ever deducted
+    twice, and the total (pools + reinforcements) never changes.
+
+    Returns:
+        The amounts actually gained, per pool (a pool that could not take its tokens is absent).
 
     Raises:
-        ValueError: Nieznana pula albo łączna ilość większa niż rezerwa (stan bez zmian).
+        ValueError: Unknown pool or a negative amount (state unchanged).
     """
     for pool in pools:
         _attr(pool)
-    total = sum(pools.values())
-    take_from_reinforcements(state, player_id, total)
+    for amount in pools.values():
+        if amount < 0:
+            raise ValueError("The number of command tokens cannot be negative.")
+    player = _player(state, player_id)
+    gained: dict[str, int] = {}
     for pool, amount in pools.items():
-        add_to_pool(state, player_id, pool, amount)
+        room = amount
+        if pool == "fleet":
+            room = min(room, _fleet_room(state, player_id))
+        take = min(room, player.cc_reinf)
+        if take <= 0:
+            continue
+        take_from_reinforcements(state, player_id, take)
+        add_to_pool(state, player_id, pool, take)
+        gained[pool] = take
+    return gained
 
 
 def set_pools(state: GameState, player_id: str, pools: dict[str, int]) -> None:

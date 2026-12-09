@@ -318,8 +318,13 @@ def test_fleet_regulations_cap(registry: StaticDataRegistry) -> None:
     state.players["p1"].fleet_cc = 6
     out = _resolve(registry, state, "for")
     assert command_tokens.pool_count(out, "p1", "fleet") == 4
-    with pytest.raises(ValueError, match="Fleet Regulations"):
-        command_tokens.gain_from_reinforcements(out, "p1", {"fleet": 1})
+    # A fleet token that the cap does not allow is not gained: nothing leaves the reinforcements
+    # (T-0271: the gain used to fail instead, and a caller's fallback could deduct a token twice).
+    before = command_tokens.reinforcements(out, "p1")
+    gained = command_tokens.gain_from_reinforcements(out, "p1", {"fleet": 1})
+    assert gained == {}
+    assert command_tokens.pool_count(out, "p1", "fleet") == 4
+    assert command_tokens.reinforcements(out, "p1") == before
 
 
 def test_checks_and_balances_against_limits_ready(registry: StaticDataRegistry) -> None:

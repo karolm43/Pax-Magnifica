@@ -101,6 +101,10 @@ tokens, with no tokens on systems and none in a foreign fleet pool, while the ga
 Two tokens are unaccounted for - either an effect removed them without returning them, or they
 were moved somewhere the invariant does not count.
 
+> **Correction (T-0271):** the two tokens vanished in the Seed of an Empire "Against" resolution:
+> the gain took all three tokens from the reinforcements first, the fleet token hit the Fleet
+> Regulations cap, and its fallback took two more - no effect removed a token elsewhere.
+
 ### 3. Strategy-pick stall with one strategy card left (1 game)
 
 | | |
@@ -134,6 +138,11 @@ the speaker must confirm, but the only offered action is rejected with "Not enou
 in your reinforcements." p3 has 7 tactical + 3 fleet + 0 strategic + 6 reinforcements = 16 tokens,
 so the rejection is either a spending requirement the state cannot see, or a wrong check. This is
 a different facet of the token accounting of finding 2, on a different seed.
+
+> **Correction (T-0271):** the rejected check is on the tie-break winner p2, not on the speaker p3:
+> p2's fleet pool already holds 4 tokens at the Fleet Regulations cap and p2 has 3 tokens in the
+> reinforcements, so the Seed of an Empire "Against" gain took three, failed on the fleet token and
+> its fallback failed on the empty reserve. p3's token count is not the failing one.
 
 ### 5. Generator quality: the default candidate is often illegal (1897 rejected candidates)
 

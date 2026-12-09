@@ -1148,6 +1148,55 @@ def test_seed_of_an_empire_against(
     )
 
 
+def test_seed_of_an_empire_against_fleet_pool_at_its_cap(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Fleet Regulations at the cap: only the tactic and strategy tokens are gained, none lost.
+
+    The seed-32 failure (T-0271): the old gain took all three tokens first and then failed on
+    the fleet cap, and its fallback took two more on top - two tokens vanished and the confirm
+    was rejected.
+    """
+
+    def setup(state: GameState, reg: StaticDataRegistry) -> GameState:
+        out = _setup_seed_against(state, reg)
+        out.decks.agenda_laws["regulations"] = "for"
+        p3 = out.players["p3"]
+        p3.tactical_cc, p3.fleet_cc, p3.strategic_cc, p3.cc_reinf = 5, 4, 4, 3  # the seed 32 shape
+        return out
+
+    def tokens(run: PaxRun, pid: str) -> tuple[int, int, int, int]:
+        p = run.after.players[pid]
+        return p.tactical_cc, p.fleet_cc, p.strategic_cc, p.cc_reinf
+
+    def expect_official(run: PaxRun) -> None:
+        assert run.after.players["p3"].victory_points == 2
+        assert tokens(run, "p3") == (5, 4, 4, 3)  # the official Against gains no token
+
+    def expect_pax(run: PaxRun) -> None:
+        assert tokens(run, "p3") == (6, 4, 5, 1)  # tactic + strategy, fleet skipped at the cap
+        assert sum(tokens(run, "p3")) == 16  # every token accounted for
+        assert not run.after.pending_offers
+        # The Activity feed shows the two tokens that were really gained, and no fleet token.
+        assert sorted((f.value, f.delta) for f in run.facts if f.type == "cc") == [
+            ("strategic_cc", 1),
+            ("tactical_cc", 1),
+        ]
+
+    run_pax_case(
+        _case(
+            "agendas:seed_empire",
+            setup=setup,
+            act=_resolve(_against_votes),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=lambda run: run.after.players["p3"].tactical_cc,
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
 # --- Public Execution --------------------------------------------------------------------------
 
 

@@ -926,14 +926,12 @@ def _seed_apply(state: GameState, outcome: str, winner: str) -> None:
         return
     objectives.award_points(state, winner, 1, source="agendas:seed_empire")
     card_draw.draw_action_cards(state, winner, _SEED_CARDS)
-    pools = {"tactical": 1, "fleet": 1, "strategic": 1}
-    if command_tokens.reinforcements(state, winner) < sum(pools.values()):
-        return
-    try:
-        command_tokens.gain_from_reinforcements(state, winner, pools)
-    except ValueError:
-        # Fleet Regulations can refuse the fleet token; the other two still land.
-        command_tokens.gain_from_reinforcements(state, winner, {"tactical": 1, "strategic": 1})
+    # One token from the reinforcements to each pool; a token that cannot be placed (Fleet
+    # Regulations at its cap, empty reinforcements) is not gained and nothing is taken for it
+    # (R_command_tokens 3.1, C_agendas Shared Research [A]). The pools are filled in card order.
+    command_tokens.gain_from_reinforcements(
+        state, winner, {"tactical": 1, "fleet": 1, "strategic": 1}
+    )
 
 
 @on_outcome("seed_empire", once=True, variant=PAX, label="Seed of an Empire")
