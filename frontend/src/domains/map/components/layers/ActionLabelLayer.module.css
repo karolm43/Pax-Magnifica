@@ -1,0 +1,80 @@
+/* T-0275: quiet labels of other players' map actions. Inside the map content (follows zoom and
+   scroll), above the hero board effects (9050), below the route box (9100) and the players'
+   hands (9080). Never takes the pointer. */
+.layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 9060;
+  pointer-events: none;
+}
+
+/* A point on the board (top edge of the hex); the label is centred on it. */
+.anchor {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Small pill: the player's colour as the left bar and a faint tint, text in ink. The map zoom is
+   taken back so the label has one screen size; it fades in, holds, fades out on its own. */
+.label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35em;
+  max-width: 18rem;
+  padding: 0.2rem 0.55rem 0.2rem 0.45rem;
+  border-left: 3px solid var(--who);
+  border-radius: var(--ds-radius-md);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--who) 22%, transparent), transparent 70%),
+    rgb(12 12 13 / 0.82);
+  box-shadow: var(--ds-shadow-xs);
+  font-family: var(--ds-font-text);
+  font-size: var(--ds-fz-sm);
+  line-height: var(--ds-lh-xs);
+  color: var(--ds-ink-hi);
+  white-space: nowrap;
+  /* scale first in the list: the -50% shift is scaled too, so the pill stays centred */
+  transform: scale(var(--label-scale, 1)) translate(-50%, -50%);
+  transform-origin: 0 0;
+  animation: labelLife var(--label-ms, 4500ms) var(--ds-ease-out) both;
+}
+
+.who {
+  font-weight: 600;
+  color: color-mix(in srgb, var(--who) 55%, var(--ds-ink-hi));
+}
+
+.what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ds-ink);
+}
+
+/* Fade in over ~0.25 s, hold, fade out over the last ~0.7 s. Opacity only: nothing slides. */
+@keyframes labelLife {
+  0% {
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  84% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: no fade - the label simply appears and is removed when its time is up. */
+@media (prefers-reduced-motion: reduce) {
+  .label {
+    animation: none;
+  }
+}

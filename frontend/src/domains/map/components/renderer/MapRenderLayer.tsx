@@ -15,6 +15,7 @@ import { MoveUnitPicker } from "@/domains/movement/MoveUnitPicker";
 import { WormholeLinkLayer } from "../layers/WormholeLinkLayer";
 import { PickTargetsLayer } from "../layers/PickTargetsLayer";
 import { HeroBoardFxLayer } from "../layers/HeroBoardFxLayer";
+import { ActionLabelLayer } from "../layers/ActionLabelLayer";
 import { BoardEffectsZone, BoardLawsZone } from "@/domains/effects/BoardEffectsZone";
 import { isMobileDevice } from "@/utils/isTouchDevice";
 
@@ -80,6 +81,8 @@ export function MapRenderLayer({
         <ExpeditionLayer contentSize={contentSize} />
         {/* Efekt bohatera na planszy po jego scenie (RULES.md 64.4). */}
         <HeroBoardFxLayer tiles={tilesList} contentSize={contentSize} />
+        {/* Quiet label beside the system where another player just acted (T-0275). */}
+        <ActionLabelLayer tiles={tilesList} contentSize={contentSize} mapZoom={mapZoom} />
         {/* Taca efektów trwałych po prawej, między polami graczy 2 i 3 (RULES.md 54). */}
         <BoardEffectsZone gameData={gameData} tiles={tilesList} />
         {/* Lustrzana taca praw w grze po lewej. */}
