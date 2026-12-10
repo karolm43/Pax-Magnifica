@@ -1,0 +1,5 @@
+# pax/technologies_4 - text vs code (T-0285, batch 8)
+
+| key | verdict | text clause | code (file:line) | note |
+| --- | --- | --- | --- | --- |
+| `technologies:x89c4` | match | "After you destroy 1 or more of another player's ground forces on a planet during a tactical action, you may exhaust this card to destroy all of that player's remaining ground forces on that planet." / "When 1 or more of your ground forces on a planet would be destroyed, you may exhaust this card; half of those ground forces, rounded up, are not destroyed." | `src/core/hooks/technologies_pax.py:1517`, `:1540`, `:1567`, `:1594` | Clause 1: optional, the victim must be another player, the unit must be one of its `ship_roles.ground_types` on a planet, and the player must be the active player with the planet in the active system and a tactical step running; the effect exhausts and destroys every remaining ground type of that player on the planet. Clause 2: a `UNITS_WOULD_BE_DESTROYED`/WHEN replace hook exhausts and calls `destruction.prevent`, which is where the ceil(half) arithmetic and the survivor form live (not quoted; the docstring states "half (rounded up)"). |

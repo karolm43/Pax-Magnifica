@@ -1,0 +1,5 @@
+# pax/keleresa - text vs code (T-0285, batch 6)
+
+| key | verdict | text clause | code (file:line) | note |
+| --- | --- | --- | --- | --- |
+| `promissory_notes:ridera` | match | "You cannot vote on this agenda. Predict aloud an outcome of this agenda. If your prediction is correct, draw 1 action card and gain 2 trade goods. Then, return this card to the Keleres player." | `src/core/hooks/factions/keleres.py:1004` `rider`: stores the prediction, `promissory_notes.place_in_play`, `agenda_phase.block_voter`; `keleres.py:1018-1032` `settle`: `card_draw.draw_action_cards(..., RIDER_ACTION_CARDS)` + `economy.gain_trade_goods(..., RIDER_TRADE_GOODS)` then `_return_rider`; `keleres.py:1034`/`1037` return on void/stale | No vote by `block_voter`; the payout lines and constants are not quoted in the packet, read in the cited file to confirm: `RIDER_ACTION_CARDS = 1`, `RIDER_TRADE_GOODS = 2` (`keleres.py:125-126`), settled after the agenda effect (`agenda_riders.register`, ruling 2). Rulings 1, 3, 4 (other riders, cannot-vote/action-card players) are in the play flow, not quoted here. |

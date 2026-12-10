@@ -1,0 +1,16 @@
+# official/action_cards_6 - text vs code (T-0285, batch 1)
+
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| `action_cards:s_retreat1` | match | "Move all of your ships from the active system into an adjacent system that does not contain another player's ships; the space combat ends in a draw. Then, place a command token from your reinforcements in that system." | `src/core/hooks/reactions_combat.py:547` | `retreat_in_place(..., carry_all=True)` moves the whole fleet, `battle.end_combat_as_draw`, token placement with a pool fallback when reinforcements are empty (ruling); the "adjacent / no other player's ships" filter is in `_skilled_destinations` (not quoted). |
+| `action_cards:s_retreat2` | match | "Move all of your ships ... the space combat ends in a draw." | `src/core/hooks/reactions_combat.py:547` | same shared effect as `s_retreat1`. |
+| `action_cards:s_retreat3` | match | "Move all of your ships ... the space combat ends in a draw." | `src/core/hooks/reactions_combat.py:547` | same shared effect as `s_retreat1`. |
+| `action_cards:s_retreat4` | match | "Move all of your ships ... the space combat ends in a draw." | `src/core/hooks/reactions_combat.py:547` | same shared effect as `s_retreat1`. |
+| `action_cards:sabo1` | match | "Cancel that action card." | `src/core/hooks/reactions_sabotage.py:58` | `card_hold.cancel_in_place(state)` cancels the held card and rolls back the action-budget entry. |
+| `action_cards:sabo2` | match | "Cancel that action card." | `src/core/hooks/reactions_sabotage.py:58` | same shared `_cancel` effect. |
+| `action_cards:sabo3` | match | "Cancel that action card." | `src/core/hooks/reactions_sabotage.py:58` | same shared `_cancel` effect. |
+| `action_cards:sabo4` | match | "Cancel that action card." | `src/core/hooks/reactions_sabotage.py:58` | same shared `_cancel` effect. |
+| `action_cards:salvage` | match | "Your opponent gives you all of their commodities." | `src/core/hooks/reactions_combat.py:1624` | `economy.give_to_player(state, opponent, player_id, commodities=loser.commodities)` - the whole amount, no partial. |
+| `action_cards:sanction` | unclear | "each player that voted for that outcome returns 1 command token from their fleet supply to their reinforcements." | `src/core/hooks/reactions_agenda.py:630` | only the generic rider effect is quoted; the reward `_sanction_reward` (wired at `:579`) is not quoted, so the token return cannot be checked. |
+| `action_cards:scramble` | missing | "That player rerolls all of their dice." | `src/core/hooks/reactions_invasion.py:791` | code covers Space Cannon Offense / Defense / Bombardment only; its own docstring states the gap: "⚠ BRAK: Anti-Fighter Barrage rozstrzyga się w silniku bez pauzy (straty od razu), więc nie ma kiedy go przerzucić" ("no window to reroll an Anti-Fighter Barrage roll"). |
+| `action_cards:scuttle` | match | "Choose 1 or 2 of your non-fighter ships on the game board and return them to your reinforcements; gain trade goods equal to the combined cost of those ships." | `src/core/hooks/action_cards_units.py:258` | 1..2 non-fighter ships removed from the board and `economy.gain_trade_goods(..., int(gained))` with the summed `unit_cost`. |

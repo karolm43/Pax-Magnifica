@@ -1,7 +1,7 @@
 ---
 id: T-0285
 title: Overnight text-vs-code review - DeepSeek reads every packet and lists suspected mismatches
-status: open
+status: done
 owner: orchestrator
 scope: docs
 created: 2026-12-09
@@ -57,3 +57,37 @@ uv run pytest -q tests/test_tickets.py
 ## Out of scope
 
 - Fixing anything: `director` turns confirmed suspects into tickets.
+
+## Result
+
+- **Files written.** 180 result tables: 81 under `docs/audit/text_vs_code/official/`, 99 under
+  `docs/audit/text_vs_code/pax/`. `docs/audit/text_vs_code/SUMMARY.md` written in step 2 (English, deduped,
+  spot-check and hit rate included). No file in `src/` or `tests/` changed.
+- **Counts.** 2241 rows: official 721 match / 4 mismatch / 1 missing / 312 unclear; pax 705 / 10 / 2 / 486.
+  798 `unclear` rows are explained by the packet gaps in SUMMARY section 6. The pax set is the PAX content set:
+  576 components are identical to official, 259 changed, 368 only.
+- **Suspects.** 17 `mismatch`/`missing` rows dedupe to 11 distinct components: `action_cards:scramble`,
+  `action_cards:fire_team`, `action_cards:f_researched`, `agendas:arbiter` (PAX-changed), `abilities:the_tribuni`
+  (5 rows, 3 of them ruling-section duplicates), `abilities:incursion`, `units:deepwrought_mech`,
+  `leaders:nekrohero`, `leaders:nomadhero`, `abilities:reclamation`, `units:absol_naaz_mech_space`. No generic
+  technology, promissory note or PAX-only component produced a suspect.
+- **Spot-check hit rate: 3 of 5 real (2 of them already marked ⚠ in code), 2 false.** Real: `scramble` (AFB has
+  no pause), `nomadhero` (`⚠ ASSUMPTION`, RULES.md 62.21), `reclamation` (user decision, below). False:
+  `nekrohero` (`optional=True` only for the no-tech case, `nekro.py:904-905` raises otherwise), `fire_team` (the
+  form needs at least 1 die; zero dice would be a no-op). Seven identical components had conflicting reads
+  between the official and pax packets; they are listed separately in the summary as a low-confidence signal.
+- **User decision 2026-12-09 (for `director` to turn into a fix ticket).** `abilities:reclamation` (Winnu) places
+  **both** structures - 1 PDS and 1 space dock - not one alone. `src/core/hooks/factions/winnu.py:219` also offers
+  each single-structure option when both are placeable, so the code is wrong there. Undecided sub-case: only one
+  structure placeable (for example no PDS left in reinforcements) does not follow from the decision and still
+  needs an answer.
+- **QA.**
+  `uv run python -m src.audit.text_vs_code --content all` was run by the orchestrator before dispatch and produced
+  the 180 packets (not re-run by this docs pass).
+  `uv run pytest -q tests/test_tickets.py` -> `6 passed in 0.40s`.
+- **Skipped.** Full backend QA (docs-only change); the generator was not re-run (no `src/` change); no
+  `docs/PROGRESS.md` entry (orchestrator/`scribe` owns the block).
+
+### Anti-vacuity
+
+Not applicable: documentation only, no test or production change to revert.

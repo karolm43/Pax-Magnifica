@@ -1,0 +1,5 @@
+# pax/sardakk_2 - text vs code (T-0285, batch 8)
+
+| key | verdict | text clause | code (file:line) | note |
+| --- | --- | --- | --- | --- |
+| `units:sardakk_mech` | match | "After space combat, if you have ships in this system, this unit does not count against your ships' capacity, but does after invasion. After this unit uses SUSTAIN DAMAGE or is destroyed during Ground Combat, it produces 1 hit. If you are the active player, apply +1 to combat rolls of 1 infantry in this system." | `src/core/hooks/factions/sardakk.py:1238`, `:1260`, `:1294`, `:1323`, `:1342` | Capacity: `_FOUGHT` marks the system at space-combat end and `_valkyrie_capacity_exempt` requires a mech, the owner's ships and `not state.invasion_resolved` / not `TacticalStep.PRODUCTION`. Hits: sustain and destruction in ground combat both call `battle.add_combat_hits` with `_pax_hit_count` = `card_amounts.card_amount(..., "hits") * ctx.get("count", 1)` (`sardakk.py:1287`, not quoted in the packet). Bonus: `valkyrie_infantry_bonus` requires `state.active_player_id == player_id`, `base_type == "infantry"` and at least one Valkyrie in the system, amount from the card. |
