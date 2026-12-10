@@ -244,6 +244,7 @@
 }
 
 .pickSeatNow {
+  font-size: max(var(--text-data), 0.8333em);
   font-style: italic;
   opacity: 0.85;
 }

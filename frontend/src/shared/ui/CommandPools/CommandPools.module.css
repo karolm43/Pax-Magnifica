@@ -16,7 +16,7 @@
   letter-spacing: var(--ds-label-track);
 }
 .pool small {
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 .wrap {

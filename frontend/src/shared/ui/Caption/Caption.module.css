@@ -21,11 +21,11 @@
 }
 
 .xs {
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: var(--weight-title);
 }
 
 .sm {
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: var(--weight-title);
 }

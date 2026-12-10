@@ -177,7 +177,7 @@
 .chronicleLabel {
   margin: 0 0 1.4em;
   font-family: "Handel Gothic", "Ambroise Firmin", var(--ds-font-display), sans-serif;
-  font-size: 0.7em;
+  font-size: max(var(--text-data), 0.7em);
   letter-spacing: 0.4em;
   text-indent: 0.4em;
   text-transform: uppercase;
@@ -379,14 +379,14 @@
   margin: 5px 0 0;
   font-family: Georgia, "Times New Roman", serif;
   font-style: italic;
-  font-size: clamp(0.62rem, 0.78vw, 0.8rem);
+  font-size: clamp(0.75rem, 0.78vw, 0.8rem);
   line-height: 1.35;
   color: rgb(246 234 208 / 0.85);
 }
 
 .cardAuthor {
   margin-top: 2px;
-  font-size: 0.9em;
+  font-size: max(var(--text-data), 0.9em);
   font-style: normal;
   color: color-mix(in oklab, var(--accent, #fca22b) 75%, white);
 }
@@ -416,7 +416,7 @@
 
 .cardControl {
   margin: 2px 0 0;
-  font-size: clamp(0.65rem, 0.8vw, 0.8rem);
+  font-size: clamp(0.75rem, 0.8vw, 0.8rem);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: rgb(246 234 208 / 0.6);

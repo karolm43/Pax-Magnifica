@@ -225,7 +225,7 @@
 .sectionTitle {
   margin: 0;
   padding-bottom: 4px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -360,7 +360,7 @@
   padding: 0 6px;
   border: 1px solid rgb(252 162 43 / 0.55);
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: rgb(252 162 43);
@@ -539,7 +539,7 @@
 }
 
 .fieldLabel {
-  font-size: 11px;
+  font-size: var(--text-data);
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--ds-ink-lo);
@@ -631,7 +631,7 @@
   border-radius: 7px;
   background: rgb(0 0 0 / 0.75);
   color: var(--ds-ink-hi);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   line-height: 14px;
   text-align: center;
@@ -830,7 +830,7 @@
   border-radius: var(--ds-radius-sm);
   background: transparent;
   color: var(--ds-ink);
-  font-size: 11px;
+  font-size: var(--text-data);
   cursor: pointer;
 }
 

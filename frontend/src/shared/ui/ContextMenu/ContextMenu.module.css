@@ -25,7 +25,7 @@
   margin-bottom: 2px;
   border-bottom: 1px solid var(--ds-h10);
   font-family: var(--ds-label-font, inherit);
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   font-weight: var(--weight-rail, 600);
   letter-spacing: var(--ds-label-track, 0.06em);
   text-transform: uppercase;

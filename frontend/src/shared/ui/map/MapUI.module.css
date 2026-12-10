@@ -105,7 +105,7 @@
 }
 
 .hudRoundLabel {
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: var(--weight-title);
   letter-spacing: 0.22em;
   text-transform: uppercase;

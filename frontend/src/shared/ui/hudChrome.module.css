@@ -196,7 +196,7 @@
 
 :where(.plateTitle) {
   font-family: var(--ds-label-font);
-  font-size: var(--text-label, 11px);
+  font-size: var(--text-label, 12px);
   font-weight: var(--weight-rail);
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;

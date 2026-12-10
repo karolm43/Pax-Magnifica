@@ -423,7 +423,8 @@ export function FactionLore({ faction }: { faction: FactionInfo }) {
         21,
         Math.max(14, Math.min(window.innerWidth * 0.0115, window.innerHeight * 0.021)),
       );
-      const min = 10.5;
+      // 12 px floor (T-0297): a longer lore scrolls in `.loreSlot` instead of shrinking further.
+      const min = 12;
       const fits = (size: number) => {
         article.style.fontSize = `${size}px`;
         // Tylko wysokość: scrim (.lore::before) wystaje poza article, więc test

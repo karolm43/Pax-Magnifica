@@ -10,6 +10,7 @@
 }
 
 .source > small {
+  font-size: max(var(--text-data), 0.8333em);
   color: var(--ds-ink-lo);
   line-height: 1.4;
 }
@@ -38,6 +39,7 @@
 }
 
 .option small {
+  font-size: max(var(--text-data), 0.8333em);
   color: var(--ds-ink-lo);
 }
 

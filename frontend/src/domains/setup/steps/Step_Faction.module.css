@@ -137,7 +137,7 @@
 }
 
 .playerTabHead {
-  font-size: 11px;
+  font-size: var(--text-data);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--ds-ink-lo);
@@ -478,7 +478,7 @@
   top: 0;
   z-index: 1;
   padding: 4px 6px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
@@ -498,7 +498,7 @@
   height: 18px;
   padding: 0 4px;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   line-height: 1;
 }

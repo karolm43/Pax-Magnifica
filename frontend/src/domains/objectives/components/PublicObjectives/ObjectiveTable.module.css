@@ -249,7 +249,7 @@
   background: rgb(var(--ds-sig-ok));
   box-shadow: 0 0 0 2px var(--seat-well, var(--panel-field-flat));
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   line-height: 1;
 }
@@ -277,7 +277,7 @@
   color: rgb(var(--ds-sig-warn));
   background: rgb(var(--ds-sig-warn) / 0.12);
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;

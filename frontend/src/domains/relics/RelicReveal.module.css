@@ -409,7 +409,7 @@
 }
 
 .placeholderKind {
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.3em;
   text-transform: uppercase;
   color: rgb(var(--gold));

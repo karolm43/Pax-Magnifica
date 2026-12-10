@@ -48,6 +48,7 @@
 }
 
 .label small {
+  font-size: max(var(--text-data), 0.8333em);
   opacity: 0.7;
   text-transform: none;
 }

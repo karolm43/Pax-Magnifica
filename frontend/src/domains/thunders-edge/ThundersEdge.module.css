@@ -65,7 +65,7 @@
 }
 
 .sliceText small {
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -74,7 +74,7 @@
   align-items: center;
   gap: 6px;
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -155,6 +155,7 @@
 }
 
 .rollText small {
+  font-size: max(var(--text-data), 0.8333em);
   color: var(--ds-ink-lo);
 }
 

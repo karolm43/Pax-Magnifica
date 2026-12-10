@@ -86,7 +86,7 @@
   padding: 3px 12px;
   border: 1px solid rgb(246 234 208 / 0.25);
   border-radius: 999px;
-  font-size: 0.72rem;
+  font-size: var(--text-data);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: rgb(246 234 208 / 0.5);
@@ -136,7 +136,7 @@
 }
 
 .rosterState {
-  font-size: 0.72rem;
+  font-size: var(--text-data);
   letter-spacing: 0.06em;
   color: rgb(246 234 208 / 0.65);
 }
@@ -338,7 +338,7 @@
 
 .cardText {
   flex: 1;
-  font-size: clamp(0.66rem, 0.9vw, 0.8rem);
+  font-size: clamp(0.75rem, 0.9vw, 0.8rem);
   line-height: 1.35;
   overflow: hidden;
 }

@@ -212,7 +212,7 @@
 .panel h4,
 .queue h4 {
   margin: 14px 0 6px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -284,7 +284,7 @@
   display: flex;
   gap: 12px;
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -365,7 +365,7 @@
 
 .producerText small {
   color: var(--ds-ink-lo);
-  font-size: 11.5px;
+  font-size: var(--text-data);
 }
 
 .producerVal {
@@ -451,7 +451,7 @@
 }
 
 .unitInfo small {
-  font-size: 11.5px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -464,7 +464,7 @@
   top: 8px;
   right: 10px;
   padding: 1px 8px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   color: #bbf7d0;
   border-radius: 999px;
@@ -474,7 +474,7 @@
 
 .why {
   grid-area: why;
-  font-size: 11.5px;
+  font-size: var(--text-data);
   color: #fca5a5;
 }
 
@@ -547,7 +547,7 @@
 }
 
 .planetSlot small {
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ds-ink-lo);
@@ -583,7 +583,7 @@
 }
 
 .tgRow small {
-  font-size: 11.5px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -655,7 +655,7 @@
 }
 
 .chip small {
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -711,7 +711,7 @@
   justify-self: start;
   margin-top: 2px;
   padding: 1px 8px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   color: #fecaca;
   border-radius: 999px;
@@ -721,7 +721,7 @@
 
 .producerNote {
   margin: 8px 0 0;
-  font-size: 11.5px;
+  font-size: var(--text-data);
   line-height: 1.4;
   color: var(--ds-ink-lo);
 }
@@ -764,7 +764,7 @@
 
 .costLabel {
   grid-area: label;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -837,7 +837,7 @@
 
 .costLine i {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -917,7 +917,7 @@
 
 /* Koszt przed zniżką - przekreślony obok obniżonego. */
 .oldCost {
-  font-size: 0.85em;
+  font-size: max(var(--text-data), 0.85em);
   color: var(--ds-ink-lo);
   text-decoration-color: #f87171;
   text-decoration-thickness: 2px;
@@ -944,6 +944,7 @@
 }
 .boardSources small {
   width: 100%;
+  font-size: max(var(--text-data), 0.8333em);
   opacity: 0.8;
 }
 .sourceChip {
@@ -1006,7 +1007,7 @@
 }
 
 .ieMeter small {
-  font-size: 11.5px;
+  font-size: var(--text-data);
   color: #86efac;
 }
 
@@ -1121,7 +1122,7 @@
 }
 
 .ieName small {
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -1144,12 +1145,12 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: var(--text-data);
   color: var(--ds-ink);
 }
 
 .ieMuted {
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -1235,7 +1236,7 @@
 
 .noteLabel small {
   display: block;
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 

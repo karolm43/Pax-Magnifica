@@ -10,7 +10,7 @@
   background: rgb(var(--ds-sig-relic) / 0.12);
   box-shadow: 0 0 10px rgb(var(--ds-sig-relic) / 0.12);
   font-family: var(--ds-font-display);
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.08em;
   white-space: nowrap;
   color: rgb(var(--ds-sig-relic));

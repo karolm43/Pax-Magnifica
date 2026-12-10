@@ -220,7 +220,7 @@
 .honors {
   margin-left: 6px;
   padding: 1px 8px;
-  font-size: 0.7rem;
+  font-size: var(--text-data);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--metal);

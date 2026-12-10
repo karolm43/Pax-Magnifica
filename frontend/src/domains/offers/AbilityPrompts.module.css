@@ -104,7 +104,7 @@
 .optionalCount {
   min-width: 16px;
   padding: 0 5px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   text-align: center;
   color: var(--ds-ink-hi);
@@ -134,7 +134,7 @@
 }
 
 .barTitle {
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ds-ink-lo);
@@ -181,7 +181,7 @@
 }
 
 .kind {
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -320,6 +320,7 @@
 }
 
 .chip ul[data-windows] li small {
+  font-size: max(var(--text-data), 0.8333em);
   color: var(--ds-ink-lo, #94a3b8);
 }
 

@@ -248,7 +248,7 @@
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   border-radius: 999px;
   color: var(--ds-ink-lo);
@@ -302,7 +302,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: var(--text-data);
   text-transform: capitalize;
   color: var(--ds-ink-lo);
 }

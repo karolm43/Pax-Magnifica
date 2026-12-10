@@ -344,7 +344,7 @@
   margin: 0;
   font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
   font-style: normal;
-  font-size: clamp(0.72rem, min(0.82vw, 1.45vh), 0.92rem);
+  font-size: clamp(0.75rem, min(0.82vw, 1.45vh), 0.92rem);
   letter-spacing: 0.05em;
   color: var(--accent, #fca22b);
   animation: headIn 0.8s cubic-bezier(0.33, 0, 0.2, 1) var(--t-author-delay, 2.8s) both;
@@ -555,7 +555,7 @@
 }
 
 .sizeSmall {
-  font-size: 0.82em;
+  font-size: max(var(--text-data), 0.82em);
 }
 
 .loreTools {
@@ -574,7 +574,7 @@
   border: 0;
   font-family: "Handel Gothic", "Ambroise Firmin", var(--ds-font-display), sans-serif;
   font-weight: 700;
-  font-size: 0.8em;
+  font-size: max(var(--text-data), 0.8em);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #ffe6b0;

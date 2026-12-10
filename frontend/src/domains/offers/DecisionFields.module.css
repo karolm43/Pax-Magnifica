@@ -34,7 +34,7 @@
 
 /* The question: a heading, clearly not an option. */
 .label {
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -48,7 +48,7 @@
   gap: 4px;
   margin-left: auto;
   padding: 1px 8px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   border-radius: 999px;
   color: var(--ds-ink-hi);
@@ -64,7 +64,7 @@
 .hint {
   flex-basis: 100%;
   margin: 0;
-  font-size: 11px;
+  font-size: var(--text-data);
   line-height: 1.35;
   color: var(--ds-ink-lo);
 }
@@ -99,7 +99,7 @@
   display: block;
   margin-top: 2px;
   overflow-wrap: anywhere;
-  font-size: 11px;
+  font-size: var(--text-data);
   line-height: 1.3;
   color: var(--ds-ink);
 }
@@ -252,7 +252,7 @@
 
 .optText small {
   display: block;
-  font-size: 11px;
+  font-size: var(--text-data);
   overflow-wrap: anywhere;
   color: var(--ds-ink-lo);
 }
@@ -279,7 +279,7 @@
   right: -4px;
   bottom: -4px;
   padding: 0 4px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-style: normal;
   font-weight: 800;
   border-radius: 999px;
@@ -333,7 +333,7 @@
 
 .quick button {
   padding: 2px 10px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 600;
   border-radius: 999px;
   color: var(--ds-ink);
@@ -362,7 +362,7 @@
   place-items: center;
   width: 16px;
   height: 16px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   border-radius: 4px;
   border: 1px solid var(--ds-h28);
@@ -544,7 +544,7 @@
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   border-radius: 999px;
   color: var(--ds-ink-hi);
@@ -569,7 +569,7 @@
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-style: normal;
   font-weight: 700;
   border-radius: 999px;
@@ -629,7 +629,7 @@
 }
 
 .declineOr {
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -670,7 +670,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
