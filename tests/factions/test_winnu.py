@@ -108,9 +108,19 @@ def _reclamation_values(
 
 
 @ruling("R_reinforcements/notes/1")
+def test_reclamation_stawia_obie_struktury_bez_wyboru(registry: StaticDataRegistry) -> None:
+    """Card text "1 PDS and 1 space dock" (R62 62.7, user decision 2026-12-09): while both can
+    be placed the only option is the pair - no "PDS only" / "dock only" alternatives."""
+    state = _state()
+    state.systems["000"].planet_owners = {"mr": "p1"}
+    ctx = {"player": "p1", "gained": ["mr"]}
+    assert _reclamation_values(state, registry, ctx) == ["pds+spacedock"]
+
+
+@ruling("R_reinforcements/notes/1")
 def test_reclamation_pusta_rezerwa_bierze_dok_z_planszy(registry: StaticDataRegistry) -> None:
     """F_winnu / R_component_limitations: bez doków w rezerwie dok zdejmuje się z systemu bez
-    własnego żetonu dowodzenia i stawia na Mecatol Rex."""
+    własnego żetonu dowodzenia i stawia RAZEM z PDS na Mecatol Rex (jedna opcja, nie wybór)."""
     from src.core import production
 
     state = _state()
@@ -122,7 +132,7 @@ def test_reclamation_pusta_rezerwa_bierze_dok_z_planszy(registry: StaticDataRegi
     state.systems["101"].planet_units = {home: {"p1": {"spacedock": cap}}}
     ctx = {"player": "p1", "gained": ["mr"]}
     values = _reclamation_values(state, registry, ctx)
-    assert f"spacedock<{home}" in values and f"pds+spacedock<{home}" in values
+    assert values == [f"pds+spacedock<{home}"]  # the pair only, the dock moved from the board
     winnu.reclamation(state, "p1", {**ctx, "params": {"place": f"pds+spacedock<{home}"}})
     assert state.systems["000"].planet_units["mr"]["p1"] == {"pds": 1, "spacedock": 1}
     note = [n for n in state.ability_notes if n["component"] == "abilities:reclamation"][-1]
@@ -132,7 +142,46 @@ def test_reclamation_pusta_rezerwa_bierze_dok_z_planszy(registry: StaticDataRegi
     state.systems["000"].planet_units["mr"]["p1"] = {}
     state.systems["101"].planet_units[home]["p1"]["spacedock"] = cap
     values = _reclamation_values(state, registry, ctx)
-    assert values == ["pds"]
+    assert values == ["pds"]  # without a source the dock is not placed; the PDS alone still is
+
+
+@ruling("R_reinforcements/notes/1")
+def test_reclamation_bez_pds_w_rezerwie_bierze_pds_z_planszy(
+    registry: StaticDataRegistry,
+) -> None:
+    """Mirror case: the PDS missing from the reinforcements comes from a system without the Winnu
+    command token, and the available space dock is placed in the same option."""
+    from src.core import production
+
+    state = _state()
+    home = registry.systems["20"].planets[0]
+    state.systems["000"].planet_owners = {"mr": "p1"}
+    state.systems["101"].planet_owners = {home: "p1"}
+    cap = production.reinforcements_left(state, "p1", "pds")
+    assert cap is not None
+    state.systems["101"].planet_units = {home: {"p1": {"pds": cap}}}
+    ctx = {"player": "p1", "gained": ["mr"]}
+    assert _reclamation_values(state, registry, ctx) == [f"pds<{home}+spacedock"]
+
+
+@ruling("R_reinforcements/notes/1")
+def test_reclamation_bez_zadnej_struktury_bez_oferty(registry: StaticDataRegistry) -> None:
+    """Both reinforcements empty with no system to take from: neither structure can be placed, so
+    Reclamation skips the offer entirely (the hook condition) instead of showing a partial form."""
+    from src.core import production
+
+    state = _state()
+    state.systems["000"].planet_owners = {"mr": "p1"}
+    pds_left = production.reinforcements_left(state, "p1", "pds")
+    dock_left = production.reinforcements_left(state, "p1", "spacedock")
+    assert pds_left is not None and dock_left is not None
+    state.systems["101"].planet_units = {
+        "home": {"p1": {"pds": pds_left, "spacedock": dock_left}}
+    }
+    state.systems["101"].command_tokens = ["p1"]  # own token: nothing may be taken from there
+    ctx = {"player": "p1", "gained": ["mr"]}
+    assert not winnu._gained_mecatol(state, "p1", ctx)
+    assert _reclamation_values(state, registry, ctx) == []
 
 
 def test_hegemonic_trade_policy_zamienia_wartosci(registry: StaticDataRegistry) -> None:

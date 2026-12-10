@@ -206,17 +206,27 @@ def _gained_mecatol(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
 def reclamation_inputs(
     state: GameState, registry: Any, player_id: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
+    """Reclamation places BOTH structures, so it is never a choice of one (user 2026-12-09).
+
+    Options pair the PDS with the space dock, each with its sources: a structure missing from
+    the reinforcements is moved from a system without a Winnu command token. When only one of
+    them can be placed, that one is the only option (the other still is not placed on its own);
+    when neither can be placed the hook condition skips the offer entirely, and the decline
+    (``always=True``) is the only other answer.
+    """
     planet = next(p for p in ctx.get("gained") or [] if p in MECATOL_PLANETS)
     able = _structure_options(state, player_id, planet)
     per = {s: _variants(state, registry, player_id, planet, s) for s in able}
-    options: list[dict[str, Any]] = []
     if len(able) == len(_STRUCTURES):
-        options += [
+        options = [
             oi.option(f"{pv}+{dv}", f"{pl} and {dl}")
             for pv, pl in per["pds"]
             for dv, dl in per["spacedock"]
         ]
-    options += [oi.option(v, label) for s in able for v, label in per[s]]
+    elif able:
+        options = [oi.option(v, label) for v, label in per[able[0]]]
+    else:
+        options = []
     return [oi.choice("place", "Place on Mecatol Rex", options, always=True)]
 
 
