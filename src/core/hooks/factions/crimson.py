@@ -262,8 +262,10 @@ def _activated_breach(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
 def incursion_inputs(
     state: GameState, _registry_: Any, _decider_: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
+    """"That breach" is singular: one chip, on the MAP (R62.md:451). ``always`` - it is a "may",
+    so even a single breach gets its form."""
     chips = _breach_chips(state, str(ctx.get("position")))
-    return [oi.multi("breaches", "Breaches to flip", chips, 1, len(chips))]
+    return [oi.choice("breaches", "Breach to flip", chips, always=True)]
 
 
 @on_event(
@@ -274,17 +276,19 @@ def incursion_inputs(
 def incursion_flip(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Incursion: When you activate a system that contains a breach, you may flip that breach.
 
+    ONE breach per activation ("that breach", text singular); with several breaches in the system
+    the player picks which chip flips. Only the status-phase removal is "any or all" (R62.md:451).
     Offered in the activation window, where the active player resolves first, so it comes before
     every other player's "after a system is activated" ability."""
     position = str(ctx.get("position"))
-    picked = list(dict.fromkeys(str(v) for v in _params(ctx).get("breaches") or ()))
+    raw = _params(ctx).get("breaches")
+    picked = [raw] if isinstance(raw, str) else list(raw or ())
     allowed = {o["value"] for o in _breach_chips(state, position)}
-    if not picked or not set(picked) <= allowed:
-        raise ValueError("Choose the breaches of the active system to flip.")
-    for value in picked:  # the sides BEFORE the flips: each token flips once
-        breaches.flip(state, position, value.partition(":")[0])
+    if len(picked) != 1 or str(picked[0]) not in allowed:
+        raise ValueError("Choose one breach of the active system to flip.")
+    breaches.flip(state, position, str(picked[0]).partition(":")[0])
     ability_notes.note(state, player_id, f"abilities:{INCURSION}",
-                       f"flips {len(picked)} breach(es) in system {position}")
+                       f"flips the breach in system {position}")
 
 
 _BREACH_RULE = declare_rule_source("breach_removal")

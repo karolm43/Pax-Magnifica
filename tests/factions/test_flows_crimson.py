@@ -65,8 +65,9 @@ def test_incursion_flip_and_removal(registry: StaticDataRegistry) -> None:
     _set_breaches(flow, position, inactive=1)
     flow.activate(position)
     offer = flow.offer("Incursion")
+    assert offer["inputs"][0]["kind"] == "choice"
     assert [o["value"] for o in offer["inputs"][0]["options"]] == ["inactive:0"]
-    flow.accept("Incursion", {"breaches": ["inactive:0"]})
+    flow.accept("Incursion", {"breaches": "inactive:0"})
     assert _breaches(flow, position) == (1, 0)
     assert any(
         f["type"] == "breach_flipped" and f["value"] == "active" and f["position"] == position

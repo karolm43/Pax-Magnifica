@@ -335,16 +335,34 @@ def test_incursion_flips_the_breach_of_the_activated_system(registry: StaticData
     assert not _offers(_activate(state, VEFUT), "p1", "Incursion")
     state.systems[VEFUT].breaches_inactive = 1
     assert not _offers(_activate(state, VEFUT, "p2"), "p1", "Incursion")  # "you activate"
-    after = _accept(_activate(state, VEFUT), "p1", "Incursion", {"breaches": ["inactive:0"]})
+    # One breach: the form still asks ("may"), with that single chip.
+    work = _activate(state, VEFUT)
+    offer = _offers(work, "p1", "Incursion")[0]
+    inputs = _inputs(work, offer)
+    assert inputs[0]["kind"] == "choice" and inputs[0]["always"]
+    assert _options(inputs, "breaches") == ["inactive:0"]
+    after = _accept(work, "p1", "Incursion", {"breaches": "inactive:0"})
     assert breaches.has_active(after, VEFUT)
-    back = _accept(_activate(after, VEFUT), "p1", "Incursion", {"breaches": ["active:0"]})
+    back = _accept(_activate(after, VEFUT), "p1", "Incursion", {"breaches": "active:0"})
     assert not breaches.has_active(back, VEFUT)
-    # Several breaches: exactly the chosen ones flip.
+    # Several breaches: ONE pick ("that breach"); the ones not picked stay as they were.
     state.systems[VEFUT].breaches_active, state.systems[VEFUT].breaches_inactive = 1, 2
-    mixed = _accept(_activate(state, VEFUT), "p1", "Incursion",
-                    {"breaches": ["active:0", "inactive:0"]})
+    work = _activate(state, VEFUT)
+    offer = _offers(work, "p1", "Incursion")[0]
+    inputs = _inputs(work, offer)
+    assert inputs[0]["kind"] == "choice"
+    assert _options(inputs, "breaches") == ["active:0", "inactive:0", "inactive:1"]
+    mixed = _accept(work, "p1", "Incursion", {"breaches": "active:0"})
     system = mixed.systems[VEFUT]
-    assert (system.breaches_active, system.breaches_inactive) == (1, 2)
+    assert (system.breaches_active, system.breaches_inactive) == (0, 3)
+    # One breach per activation: a payload naming two breaches is rejected by the effect...
+    two = {"position": VEFUT, "params": {"breaches": ["active:0", "inactive:0"]}}
+    with pytest.raises(ValueError, match="one breach"):
+        crimson.incursion_flip(state.clone(), "p1", two)
+    # ... and cannot come out of the form at all.
+    with pytest.raises(ValueError):
+        _accept(_activate(state, VEFUT), "p1", "Incursion",
+                {"breaches": ["active:0", "inactive:0"]})
 
 
 def _status_end(state: GameState) -> GameState:

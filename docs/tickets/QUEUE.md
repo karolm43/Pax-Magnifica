@@ -30,11 +30,17 @@
 | T-0302 Ahk-Syl Siven + Darktalon Treilla purged at the end of the round | builder | T-0300 | `src/core/hooks/factions/nomad.py`, `src/core/hooks/factions/letnev.py`, `tests/factions/test_nomad.py`, `tests/factions/test_flows_nomad.py`, `tests/factions/test_letnev.py`, `tests/test_activity.py` | open |
 | T-0303 Reclamation places both structures | builder | T-0300 | `src/core/hooks/factions/winnu.py`, `tests/factions/test_winnu.py` | done |
 | T-0304 board source includes structures in space areas | builder | T-0300 | `src/core/strategy_cards/common.py`, `tests/rulings_general/test_rulings_economy.py` | blocked (deferred by user 2026-12-10: needs a space-area pick in `Construction.tsx` first) |
-| T-0305 Incursion flips one breach | builder | T-0300 | `src/core/hooks/factions/crimson.py`, `tests/factions/test_crimson.py`, `tests/factions/test_flows_crimson.py` | open |
+| T-0305 Incursion flips one breach | builder | T-0300 | `src/core/hooks/factions/crimson.py`, `tests/factions/test_crimson.py`, `tests/factions/test_flows_crimson.py` | done |
 | T-0306 tutorial copy: phases advance by themselves | builder | T-0298 (same folder) | `frontend/src/domains/tutorial/tutorialContent.ts`, `frontend/src/domains/tutorial/guides/agenda.ts`, `frontend/src/domains/tutorial/guides/status.ts`, `+frontend/src/domains/tutorial/phaseCopy.test.ts` | open |
 | T-0307 protective pause for Ancient Burial Sites (agenda start) + Political Stability (strategy-card return) | builder | T-0300, T-0301 (same audit/flow files) | `src/core/reaction_pause.py`, `src/core/agenda_phase.py`, `src/core/status_phase.py`, `tests/test_reaction_pause.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md` (regenerated), `docs/rules/R54.md`, `docs/rules/R53.md` | open |
 | T-0308 window sweep keys the deal and pools offers (fuzz key fix + Predictive Intelligence flow) | builder | - | `tests/engine/fuzz.py`, `tests/engine/test_fuzz_games.py`, `+tests/factions/test_flows_generic_tech.py` | open |
-| T-0294 re-run the decision-window screenshot sweep on today's code + eye review of every sheet | orchestrator | T-0292, T-0299, T-0301..T-0308 committed; nothing else on the CPU | runs only; `+docs/audit/2026-12-09/WINDOWS_REVIEW.md` | open |
+| T-0309 window-reach audit for every non-action-card component (find and record only) | builder | - | `+src/audit/component_windows.py`, `+tests/test_component_windows.py`, `+docs/audit/2026-12-10/COMPONENT_WINDOWS.md` | open |
+| T-0310 rules summaries: start-of-round window before AFB, pauses before rolls, one pause length 10 s | scribe | T-0300, T-0307 (same R53/R54) | `docs/rules/R53.md`, `docs/rules/R54.md`, `docs/rules/R43.md`, `docs/rules_pax/C_action_cards.md` | open |
+| T-0311 start-of-combat-round cards offered before AFB / before Announce Retreats | builder | T-0301, T-0310 | `src/core/battle.py`, `src/core/hooks/reactions_combat.py`, `tests/test_reactions_combat.py`, `tests/rulings_general/test_rulings_ac_combat_move.py` | open |
+| T-0312 protective pause before combat and invasion rolls (16 action cards) | builder | T-0307, T-0309, T-0311 | `src/core/reaction_pause.py`, `src/core/invasion.py`, `src/core/invasion_bombard.py`, `tests/test_reaction_pause.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md`, `docs/audit/2026-12-10/COMPONENT_WINDOWS.md` (both regenerated) | open |
+| T-0313 PAX Ghost Squad also reacts to the holder's own commit | builder | T-0301, T-0310, T-0312 | `src/core/hooks/reactions_invasion.py`, `tests/test_pax_action_cards.py` | open |
+| T-0314 new games default to 10 s reaction windows | builder | - | `frontend/src/state/appStore.ts`, `frontend/src/domains/settings/components/SettingsModal.tsx`, their tests | open |
+| T-0294 re-run the decision-window screenshot sweep on today's code + eye review of every sheet | orchestrator | T-0292, T-0299, T-0301..T-0314 committed; nothing else on the CPU | runs only; `+docs/audit/2026-12-09/WINDOWS_REVIEW.md` | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
@@ -53,6 +59,10 @@ User decisions 2026-12-10: trailer stopped; Sundered without X-89 stays a known 
 after T-0301 (shared audit + flow files) and its pytest runs must not overlap a Playwright check; T-0308 owns only
 test files and may run any time the CPU is free (its index rebuild runs `tests/factions` with `-n 4`, never during a
 Playwright check or another pytest batch). T-0294 rebuilds the flows index itself before the sweep.
+Window chain (user decisions 2026-12-10: start-of-round window by the ruling; pause before die-roll windows; 10 s
+with bluff auto-pass + Pass; audit the other components): T-0309 and T-0314 may start at once (new files / frontend
+only). Serial chain: T-0300 -> T-0301 -> T-0307 -> T-0310 -> T-0311 -> T-0312 -> T-0313. T-0312 regenerates both
+window audit reports; its fuzz smoke (`tests/engine/test_fuzz_games.py`) runs alone on the CPU.
 
 # Night queue — PAX card batches (2026-12-05 → 06)
 
