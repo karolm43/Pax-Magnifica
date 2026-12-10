@@ -64,7 +64,13 @@ still sees. It finds and records only.
 1. The morning run is already kept for comparison (director, 2026-12-09): `fuzz_reports/windows/shots_2026-12-09_0857/`
    and `fuzz_reports/windows/sheets_2026-12-09_0857/` (git-ignored). Delete any partial `fuzz_reports/windows/shots/`
    left by the one-window checks of T-0296/T-0297 before the full run.
-2. Run `cd frontend && npm run e2e:windows`; then `uv run python scripts/window_sheets.py`.
+2. Rebuild the flows index first, so the new flow scenarios (T-0293, T-0301..T-0305, T-0307) and the
+   `pendingOffers=deal` / `pendingOffers=pools` keys (T-0308, user decision 2026-12-10) are photographed:
+   `$env:CUSTODIAN_DUMP_WINDOWS = "fuzz_reports/windows"; uv run pytest -q -n 4 tests/factions;
+   uv run python -m tests.window_dump fuzz_reports/windows; Remove-Item Env:CUSTODIAN_DUMP_WINDOWS`. Check that
+   `fuzz_reports/windows/flows/index.json` has both `pendingOffers=deal` and `pendingOffers=pools`; record their
+   shots in `WINDOWS_REVIEW.md` as items 13 (deal card) and 14 (pools card), judged by eye like the rest.
+   Then run `cd frontend && npm run e2e:windows`; then `uv run python scripts/window_sheets.py`.
 3. Look at every new sheet (all of them, not a sample). For each of items 1-12 in `## Context` record: still
    present / gone / not reached, with the key and the source screenshot path from `sheets/index.md`. Record every
    new visual problem the same way (overlap, text on text, cut content, a window with no visible way forward, a

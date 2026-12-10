@@ -61,6 +61,10 @@ Run the sized greedy audit in a later session?
 User decision 2026-12-09: yes, as a night run on DeepSeek, but only after the stall and illegal-state fixes of
 the audit fix plan are committed. Stays `blocked` until then.
 
+User decision 2026-12-09 (later): the fuzz corpus and the greedy games wait until every open fix is done,
+including the decision-window findings of the screenshot sweep (`docs/audit/2026-12-09/WINDOWS.md`, T-0256 /
+T-0263). It is the last item of the queue: the greedy games start only after those fixes are committed.
+
 ## Result
 
 Stopped by user decision on 2026-12-09 (the night had run too long); no new games were started

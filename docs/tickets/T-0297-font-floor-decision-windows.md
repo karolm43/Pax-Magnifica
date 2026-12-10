@@ -39,8 +39,17 @@ nothing overflows or gets clipped because the text grew.
     `primitives/Module/Module.module.css:146,166`; `PaxDlcTile.module.css:111,125`; `PaxBadge.module.css:13`;
     `ActiveTechs/ActiveTechs.module.css:10`; `CommandPools/CommandPools.module.css:19`; `map/MapUI.module.css:108`;
     `Stepper/Stepper.module.css:86`
+  - `frontend/src/shared/ui/ExtraDicePicker/ExtraDicePicker.module.css` - bare `<small>` in a 12 px row renders at
+    the browser default `font-size: smaller` (~10 px, "Plasma Scoring: 1 unit may roll ..." in combat). Found by
+    T-0296's sidecars; T-0296 did not own `shared/ui`.
+  - `ActiveTechs.module.css:10` (faction name / "Attacker" / "Defender" in combat and invasion) and
+    `PlanetCardCore.module.css:251,305` ("x res · y inf" in invasion) show up in the combat/invasion sidecars too -
+    re-run `activeCombat|activeInvasion` after fixing them.
   - Also look for `em`/`rem` sizes that compute under 12 px (the sweep measured 11.52 px setup progress
     "Secrets", 11.67 px "picking..." in the strategy picker, 9 px card-cost badges) and inline `fontSize` in `.tsx`.
+- Pattern T-0296 used for a bare `<small>` or a `... small` rule without a size:
+  `font-size: max(var(--text-data), 0.8333em);` (12 px floor, larger contexts keep their size). Reuse it here so
+  the T-0299 guard sees one shape.
 - Known clipping in the morning shots (`fuzz_reports/windows/shots_2026-12-09_0857/`, sheets 11-15, 18, 20-22, 25,
   26): technology names cut in their chips (`AI Development Algorithm` 156 px in 151 px), strategy-primary rule
   text cut at 35 px, hand-card names "Coup...", seat names in the Politics speaker picker. Bigger text must not
@@ -56,7 +65,8 @@ nothing overflows or gets clipped because the text grew.
    with weight / tracking / case / colour. Exempt text gets the marker.
 2. Fix the layout where the bigger text no longer fits (padding, min-width, wrapping, card-cost badge size).
 3. Run the one-window check for `tacticalStep=PRODUCTION`, `productionGrant`, `pendingStrategy`, `pendingOffers`,
-   `pendingWindow=CAPACITY`, `pendingWindow=FLEET_POOL`, `setup=`, `thundersEdge`; `no-tiny-font` must pass in
+   `pendingWindow=CAPACITY`, `pendingWindow=FLEET_POOL`, `setup=`, `thundersEdge`, plus `activeCombat` and
+   `activeInvasion` for the shared parts above; `no-tiny-font` must pass in
    these windows (an offender in a file another ticket owns is listed, not fixed) and `no-clipped-text` must not
    get worse than the morning sidecars.
 
@@ -74,7 +84,7 @@ npx tsc --noEmit -p tsconfig.app.json
 npx eslint src/domains/production src/domains/technology src/domains/offers src/domains/strategy src/domains/setup src/domains/map src/domains/objectives src/domains/thunders-edge src/domains/relics src/domains/victory src/domains/cards src/shared/ui
 npx vitest --run src/domains/production src/domains/technology src/domains/offers src/domains/strategy src/domains/setup src/domains/map src/shared/ui
 npm run build
-npx playwright test -c e2e/audit/playwright.audit.config.ts --grep "PRODUCTION|productionGrant|pendingStrategy|pendingOffers|CAPACITY|FLEET_POOL|setup=|thundersEdge"
+npx playwright test -c e2e/audit/playwright.audit.config.ts --grep "PRODUCTION|productionGrant|pendingStrategy|pendingOffers|CAPACITY|FLEET_POOL|setup=|thundersEdge|activeCombat|activeInvasion"
 ```
 
 ## Out of scope

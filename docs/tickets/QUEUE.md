@@ -10,7 +10,7 @@
 | T-0282 card lab "Try it" button in the Components library | builder | T-0281 | `frontend/src/domains/library/**` | done |
 | T-0283 bug report -> load + regression fixture | builder | T-0281 (`load_state_file`) | `src/api/bug_reports.py`, `src/api/routers/bug_report.py`, `+scripts/bug_case.py`, `+tests/bug_cases/**`, `+tests/fixtures/bug_cases/**`, `+bug_reports/README.md`, `+tests/test_bug_report_cases.py` | done |
 | T-0284 text-vs-code review packets | builder | T-0279 | `+src/audit/text_vs_code.py`, `+tests/test_text_vs_code.py` | done |
-| T-0285 overnight text-vs-code review (DeepSeek, suspects only) | orchestrator | T-0284 | `+docs/audit/text_vs_code/**` | open |
+| T-0285 overnight text-vs-code review (DeepSeek, suspects only) | orchestrator | T-0284 | `+docs/audit/text_vs_code/**` | done |
 | T-0286 reviewer gets an open shell (runs QA itself) | orchestrator | - | `.opencode/agents/reviewer.md` (applied by the user) | done |
 | T-0287 stdout reconfigure clean for mypy + Pylance | builder | - | `src/audit/text_vs_code.py`, `tests/rulings.py`, `scripts/kiro_memories.py` | done |
 | T-0257 overnight: fuzz corpus ONCE (`--corpus --jobs 8`) + greedy full games to 10 VP (PAX, 3/4p, rotation) | orchestrator | T-0288, T-0289, T-0292, T-0293, T-0294 and its window-fix follow-ups committed (user decision 2026-12-09; corpus 31/31 OK already) | runs only | open |
@@ -21,11 +21,20 @@
 | T-0292 card lab "Try it" on faction components | builder | - | `frontend/src/domains/setup/FactionSummary.tsx`, `frontend/src/domains/setup/FactionSummary.test.tsx`, `frontend/src/domains/library/ComponentsLibrary.tsx`, `frontend/src/domains/library/ComponentsLibrary.test.tsx` | done |
 | T-0293 card lab: flow scenarios for 14 official action cards | builder | after T-0257/T-0285 (CPU; runs the lab build) | `tests/factions/test_flow_coverage.py`, `+tests/factions/test_flows_action_cards.py` | done |
 | T-0295 12 px floor: raise the small type roles + design-system literals | designer | - | `frontend/src/styles/typography.css`, `frontend/src/ds/**` | done |
-| T-0296 12 px floor: combat, invasion, movement, exploration, game shell | designer | T-0295 | `frontend/src/domains/{battle,invasion,movement,exploration,game-shell}/**` (styles + inline sizes only) | open |
+| T-0296 12 px floor: combat, invasion, movement, exploration, game shell | designer | T-0295 | `frontend/src/domains/{battle,invasion,movement,exploration,game-shell}/**` (styles + inline sizes only) | review (commit) |
 | T-0297 12 px floor: production, technology, offers, strategy, setup, map windows, shared UI | designer | T-0295 | `frontend/src/domains/{production,technology,offers,strategy,setup,map,objectives,thunders-edge,relics,victory,cards}/**`, `frontend/src/shared/ui/**` (styles + inline sizes only) | open |
 | T-0298 12 px floor: player board, main menu, chat, chronicle, search, tutorial | designer | T-0295, T-0292 | `frontend/src/domains/{player,chat,chronicle,clock,search,tabs,network,tutorial}/**`, `frontend/src/domains/library/ComponentsLibrary.module.css`, `frontend/src/pages/**` (styles + inline sizes only) | open |
-| T-0299 guard: test fails on UI text under 12 px | builder | T-0296, T-0297, T-0298 | `+frontend/src/styles/fontFloor.test.ts` | open |
-| T-0294 re-run the decision-window screenshot sweep on today's code + eye review of every sheet | orchestrator | T-0292, T-0299 committed; nothing else on the CPU | runs only; `+docs/audit/2026-12-09/WINDOWS_REVIEW.md` | open |
+| T-0299 guard: test fails on UI text under 12 px (extend the existing 11 px guard) | builder | T-0296, T-0297, T-0298 | `frontend/src/styles/minFontSize.test.ts`, `frontend/src/styles/typography.css` (one base `small` rule) | open |
+| T-0300 rules summaries: Reclamation both, end-of-round hero purge, Incursion one breach, Scramble on AFB, board sources in space | scribe | - | `docs/rules/R62.md`, `docs/rules/R53.md`, `docs/rules/R63.md` | open |
+| T-0301 Scramble Frequency after an Anti-Fighter Barrage roll | builder | T-0300 | `src/core/battle.py`, `src/core/hooks/reactions_combat.py`, `src/core/hooks/reactions_invasion.py`, `src/audit/action_card_windows.py`, `tests/test_reactions_combat.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py` | open |
+| T-0302 Ahk-Syl Siven + Darktalon Treilla purged at the end of the round | builder | T-0300 | `src/core/hooks/factions/nomad.py`, `src/core/hooks/factions/letnev.py`, `tests/factions/test_nomad.py`, `tests/factions/test_flows_nomad.py`, `tests/factions/test_letnev.py`, `tests/test_activity.py` | open |
+| T-0303 Reclamation places both structures | builder | T-0300 | `src/core/hooks/factions/winnu.py`, `tests/factions/test_winnu.py` | open |
+| T-0304 board source includes structures in space areas | builder | T-0300 | `src/core/strategy_cards/common.py`, `tests/rulings_general/test_rulings_economy.py` | open |
+| T-0305 Incursion flips one breach | builder | T-0300 | `src/core/hooks/factions/crimson.py`, `tests/factions/test_crimson.py`, `tests/factions/test_flows_crimson.py` | open |
+| T-0306 tutorial copy: phases advance by themselves | builder | T-0298 (same folder) | `frontend/src/domains/tutorial/tutorialContent.ts`, `frontend/src/domains/tutorial/guides/agenda.ts`, `frontend/src/domains/tutorial/guides/status.ts`, `+frontend/src/domains/tutorial/phaseCopy.test.ts` | open |
+| T-0307 protective pause for Ancient Burial Sites (agenda start) + Political Stability (strategy-card return) | builder | T-0300, T-0301 (same audit/flow files) | `src/core/reaction_pause.py`, `src/core/agenda_phase.py`, `src/core/status_phase.py`, `tests/test_reaction_pause.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md` (regenerated), `docs/rules/R54.md`, `docs/rules/R53.md` | open |
+| T-0308 window sweep keys the deal and pools offers (fuzz key fix + Predictive Intelligence flow) | builder | - | `tests/engine/fuzz.py`, `tests/engine/test_fuzz_games.py`, `+tests/factions/test_flows_generic_tech.py` | open |
+| T-0294 re-run the decision-window screenshot sweep on today's code + eye review of every sheet | orchestrator | T-0292, T-0299, T-0301..T-0308 committed; nothing else on the CPU | runs only; `+docs/audit/2026-12-09/WINDOWS_REVIEW.md` | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
@@ -35,6 +44,15 @@ Font floor (user decision 2026-12-09, 12 px everywhere): T-0295 first; then T-02
 parallel (disjoint folders), but their Playwright one-window checks share ports :8100/:5273 and
 `fuzz_reports/windows/shots/`, so only one check runs at a time. Then T-0299, then T-0294 (full re-shoot + eye
 review), then the window-fix tickets written from its report, and only then T-0257.
+Text-vs-code fixes (user decisions 2026-12-09): first commit T-0285 (status `review`, 181 files under
+`docs/audit/text_vs_code/**`) and T-0296 (status `review`, 27 CSS files). T-0300 (rules) before T-0301..T-0305;
+those five own disjoint files and may run in parallel with each other and with the designer font tickets, but their
+pytest runs must not overlap a Playwright one-window check or the T-0294 sweep. T-0304 QA runs `test_winnu.py`,
+so commit T-0303 first or re-run it after. T-0306 waits for T-0298 (same `tutorial/` folder).
+User decisions 2026-12-10: trailer stopped; Sundered without X-89 stays a known gap; T-0307 (action-card slips) runs
+after T-0301 (shared audit + flow files) and its pytest runs must not overlap a Playwright check; T-0308 owns only
+test files and may run any time the CPU is free (its index rebuild runs `tests/factions` with `-n 4`, never during a
+Playwright check or another pytest batch). T-0294 rebuilds the flows index itself before the sweep.
 
 # Night queue — PAX card batches (2026-12-05 → 06)
 

@@ -6,39 +6,46 @@
 
 Other workstreams: PAX block (closed, committed) below; trailer block (second chat) - its files stay untouched.
 
-# 0. Audit fix batch - committed; overnight fuzz next (2026-12-09)
+# 0. Audit fix batch - only T-0285 output and T-0296 font sizes uncommitted (2026-12-09)
 
 ## Stan
-Batch T-0266..T-0287 is committed and green. Only the overnight run is left, orchestrator only: T-0257, then T-0285.
+T-0266..T-0295 committed and green (corpus 31/31, seed 78 only alone); nothing runs - greedy games wait for every fix ticket.
 
 ## Zrobione
-- Harness `5a79f21d`; T-0266..T-0277 as 10 per-ticket commits + T-0279 gate `bbc4786f`.
-- Then T-0284 `cfec80b8`, T-0281 `fe4a6616`, T-0273 `f93f0eda`, T-0283 `64a561e9`, T-0282 `87db9fa6`,
-  T-0276 `c990b24f` (also lands T-0273's per-step commodity settle), T-0280 `871cd394`.
-- QA: non-engine 9465 passed / 112 skipped, legal choices 56, ruff+mypy+tsc+eslint clean, vitest 2378 full
-  (pre-T-0276; the T-0276 folders 702), e2e 11/12 (`network-game.e2e.ts:196` flaky, passes alone), seed 15 clean.
+- Committed: T-0288 `e9c5656`, T-0289 `26aed5d`, T-0290 `4b41e13`, T-0291 `5ad78b6` (PROGRESS 138 -> 17 KB, archive now LF), T-0292 `44e4901`, T-0293 `34bb5767`, T-0295 `fd4d6bc` (guard `ds/fontFloor.test.ts`), plan `cb1aeec`.
+- Uncommitted: untracked `docs/audit/text_vs_code/**` (180 tables + `SUMMARY.md`, T-0285 `status: review` with `## Result`, QUEUE still `open`); 27 files in `frontend/src/domains/{battle,invasion,movement,exploration,game-shell}/**` = T-0296 (101 sizes, `## Progress`, no `## Result`, `status: open`).
 
 ## Do zrobienia
-- T-0257: corpus ONCE with nothing else on the CPU - `uv run python -m tests.engine.fuzz --corpus --jobs 8` -
-  then greedy full games to 10 VP: PAX, 3/4p, rotation.
-- T-0285 after it (both CPU-bound): review on DeepSeek from `fuzz_reports/text_vs_code/`; if missing, regenerate
-  with `uv run python -m src.audit.text_vs_code --content all`.
-- Restart the backend before manual testing: new routes `/lab`, `/bug-report`, the `phase_started` fact, auto advance.
+- T-0285: reviewer + eyeball SUMMARY, `done`, commit the 181 files with the ticket.
+- T-0296: clear its two side-effects (`.unitTag` clipping `BattleOverlay.module.css:858`, bare `<small>` `HeldPlayBanner.module.css:48` + 20 `... small` rules), re-run tsc/eslint/vitest/build/audit, `## Result`, commit.
+- Then T-0297 -> T-0298 (designer, serial; `/usage` 14%) -> T-0299 (guard; `styles/minFontSize.test.ts` still 11 px); in parallel T-0300 -> T-0301..T-0305; T-0306 after T-0298 -> T-0294 -> window-fix tickets -> T-0257 PAX 3/4p.
 
 ## Decyzje
-- Corpus runs once per batch, orchestrator only, never in parallel with other CPU work.
-- T-0282 ships as is (user decision): the "Try it" button exists only on deck cards, and today's lab has only
-  faction-component saves, so no button shows yet; faction chips have no button until the follow-up ticket.
+- 12 px floor everywhere, exempt zoomable map world / Dev pages / text in images (user): T-0295 -> T-0296..98 -> T-0299 -> T-0294.
+- No fuzz or greedy until every fix ticket is committed (user 2026-12-09), window fixes included; T-0257 is last in QUEUE.
+- `docs/audit/text_vs_code/pax/` = PAX content set, 576 of 855 components identical to official - not PAX bugs; T-0294 fixes follow its `## Context`. Next free ticket: **T-0300**.
 
-## Otwarte pytania
-- Director 2026-12-09: the open questions are now tickets T-0288..T-0293 (queued in `QUEUE.md` after
-  T-0257/T-0285): seed 16 Sling Relay stall, stale speaker wait + coach copy, commodity decision in R51/R46/R59,
-  PROGRESS archive, "Try it" on faction chips, 14 official action-card lab scenarios.
-- Next free ticket: **T-0294**.
+## Director 2026-12-09 (evening) - T-0285 suspects resolved into tickets
+- T-0296 actually has its `## Result` (status `review`, verified: 0 sub-12 px left in its folders) - commit it with T-0285.
+- User decisions: Reclamation = both structures; a missing one comes from the board (system without own command token), else skipped. Card text beats our summaries. No known gaps left (Scramble on AFB, hero purge at round end).
+- Tickets: T-0300 rules (scribe) -> T-0301 Scramble on AFB, T-0302 hero purge at round end (Nomad + official Letnev), T-0303 Reclamation, T-0304 board sources in space areas, T-0305 Incursion one breach (director reading of "that breach"), T-0306 tutorial copy (after T-0298). T-0297 got ExtraDicePicker `<small>`; T-0299 now extends `styles/minFontSize.test.ts` instead of a third guard.
+- Verified FALSE (no ticket): fire_team, nekrohero, f_researched (user decision 2026-11-14, `R62.md:42`), arbiter, the_tribuni, deepwrought_mech, absol_naaz_mech_space; PAX objective thresholds match the card text (one shared constant; the "6 differ" note was wrong). Crown of Thalnos law: removed in PoK.
+- Not a gap by decision: no Scramble window on a roll with no hits (T-0300 records it). `core/actor.py:298` speaker fallback stays. 798 `unclear` rows = packet gaps; improving `src/audit/text_vs_code.py` unqueued. Next free ticket: **T-0307**.
+
+## Director 2026-12-10 - user decisions
+- Trailer: stopped for now (user 2026-12-10); do not touch `frontend/trailer/**`, `docs/trailer/**`.
+- Sundered `unit_ops.destroy_intruders` without X-89 / Metali Void Shielding: stays a known gap, no ticket (user 2026-12-10).
+- Action-card slips `abs` + `stability` (`docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md:48-64`): fix (user 2026-12-10).
+- Window sweep must also photograph `pendingOffers=deal` and `pendingOffers=pools` (`WINDOWS.md:424-430`) (user 2026-12-10).
+- Tickets: T-0307 (protective pause at agenda start + strategy-card return; after T-0300/T-0301), T-0308 (fuzz key:
+  `_POOL_INPUT_KEYS` used `t/f/s` instead of `tactical/fleet/strategic`, offer class masked by `pendingWindow`; new
+  Predictive Intelligence flow). T-0294 now rebuilds the flows index first. Next free ticket: **T-0309**.
+- Open question (from `rulings`, not asked yet): Political Stability holder's initiative next round - engine uses the
+  lowest kept card (`initiative_zero.py:40-45`), `R_initiative_order.md:13` says only cards chosen in the strategy
+  phase count. No source settles it.
 
 ## Pliki
-Committed: `docs/tickets/T-0266..T-0293`, `docs/tickets/QUEUE.md`, `docs/PROGRESS.md`,
-`.opencode/agents/reviewer.md` (T-0286) - per-file detail from `git log --name-only` on those commits.
+`docs/audit/text_vs_code/**`, tickets T-0257/T-0285/T-0296, the 27 files above; committed detail via `git log --name-only`.
 
 # 1. PAX block - closed (`7b133a2f`)
 
