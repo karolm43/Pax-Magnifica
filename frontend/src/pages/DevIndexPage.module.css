@@ -88,7 +88,7 @@
 .id {
   flex: none;
   font-family: ui-monospace, "IBM Plex Mono", monospace;
-  font-size: 11px;
+  font-size: 11px; /* font-floor-exempt: dev page, not player UI */
   color: var(--ds-ink-lo);
 }
 

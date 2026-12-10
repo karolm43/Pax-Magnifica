@@ -201,14 +201,14 @@
 }
 
 .kind {
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--gold);
 }
 
 .place {
-  font-size: 11px;
+  font-size: var(--text-data);
   opacity: 0.65;
 }
 
@@ -244,7 +244,7 @@
 
 .epigraph figcaption {
   margin-top: 3px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-style: normal;
   letter-spacing: 0.08em;
   color: var(--gold);
@@ -260,7 +260,7 @@
   background: none;
   color: var(--gold);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.04em;
   text-decoration: underline dotted;
   cursor: pointer;
@@ -310,7 +310,7 @@
 .colophon {
   margin: 0;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   opacity: 0.45;

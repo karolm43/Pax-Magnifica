@@ -23,7 +23,7 @@
 | T-0295 12 px floor: raise the small type roles + design-system literals | designer | - | `frontend/src/styles/typography.css`, `frontend/src/ds/**` | done |
 | T-0296 12 px floor: combat, invasion, movement, exploration, game shell | designer | T-0295 | `frontend/src/domains/{battle,invasion,movement,exploration,game-shell}/**` (styles + inline sizes only) | done |
 | T-0297 12 px floor: production, technology, offers, strategy, setup, map windows, shared UI | designer | T-0295 | `frontend/src/domains/{production,technology,offers,strategy,setup,map,objectives,thunders-edge,relics,victory,cards}/**`, `frontend/src/shared/ui/**` (styles + inline sizes only) | open |
-| T-0298 12 px floor: player board, main menu, chat, chronicle, search, tutorial | designer | T-0295, T-0292 | `frontend/src/domains/{player,chat,chronicle,clock,search,tabs,network,tutorial}/**`, `frontend/src/domains/library/ComponentsLibrary.module.css`, `frontend/src/pages/**` (styles + inline sizes only) | open |
+| T-0298 12 px floor: player board, main menu, chat, chronicle, search, tutorial | designer | T-0295, T-0292 | `frontend/src/domains/{player,chat,chronicle,clock,search,tabs,network,tutorial}/**`, `frontend/src/domains/library/ComponentsLibrary.module.css`, `frontend/src/pages/**` (styles + inline sizes only) | done |
 | T-0299 guard: test fails on UI text under 12 px (extend the existing 11 px guard) | builder | T-0296, T-0297, T-0298 | `frontend/src/styles/minFontSize.test.ts`, `frontend/src/styles/typography.css` (one base `small` rule) | open |
 | T-0300 rules summaries: Reclamation both, end-of-round hero purge, Incursion one breach, Scramble on AFB, board sources in space | scribe | - | `docs/rules/R62.md`, `docs/rules/R53.md`, `docs/rules/R63.md` | done |
 | T-0301 Scramble Frequency after an Anti-Fighter Barrage roll | builder | T-0300 | `src/core/battle.py`, `src/core/hooks/reactions_combat.py`, `src/core/hooks/reactions_invasion.py`, `src/audit/action_card_windows.py`, `tests/test_reactions_combat.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py` | open |
@@ -40,7 +40,11 @@
 | T-0312 protective pause before combat and invasion rolls (16 action cards) | builder | T-0307, T-0309, T-0311 | `src/core/reaction_pause.py`, `src/core/invasion.py`, `src/core/invasion_bombard.py`, `tests/test_reaction_pause.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md`, `docs/audit/2026-12-10/COMPONENT_WINDOWS.md` (both regenerated) | open |
 | T-0313 PAX Ghost Squad also reacts to the holder's own commit | builder | T-0301, T-0310, T-0312 | `src/core/hooks/reactions_invasion.py`, `tests/test_pax_action_cards.py` | open |
 | T-0314 new games default to 10 s reaction windows | builder | - | `frontend/src/state/appStore.ts`, `frontend/src/domains/settings/components/SettingsModal.tsx`, their tests | done |
-| T-0294 re-run the decision-window screenshot sweep on today's code + eye review of every sheet | orchestrator | T-0292, T-0299, T-0301..T-0314 committed; nothing else on the CPU | runs only; `+docs/audit/2026-12-09/WINDOWS_REVIEW.md` | open |
+| T-0315 rules summaries: ordered plays in a pause (54.17), Parley all committed, Political Stability initiative | scribe | T-0310 (same R53/R54) | `docs/rules/R54.md`, `docs/rules/R53.md` | open |
+| T-0316 plays during a protective pause are queued and resolved in rule order | builder | T-0312, T-0313, T-0315 | `src/core/game_state.py`, `+src/core/queued_plays.py`, `src/core/action_cards.py`, `src/core/promissory_play.py`, `src/core/faction_components.py`, `src/core/reaction_pause.py`, `src/core/step_settle.py`, `src/core/visibility.py`, `src/api/web_game.py`, `src/engine/legal*.py`, `+tests/test_queued_plays.py`, `tests/test_reaction_pause.py`, `tests/factions/test_flows_action_cards.py` | open |
+| T-0317 hand + reaction banner show a queued play | builder | T-0316, T-0298, T-0299 | `frontend/src/domains/game-shell/components/BottomHandDock/**`, `frontend/src/entities/data/types.ts` | open |
+| T-0318 Parley returns all committed units; Political Stability initiative test | builder | T-0312, T-0315 | `src/core/invasion.py`, `tests/rulings_general/test_rulings_ac_meta_rules.py`, `tests/rulings_general/test_rulings_ac_agenda_riders.py` | open |
+| T-0294 re-run the decision-window screenshot sweep on today's code + eye review of every sheet | orchestrator | T-0292, T-0299, T-0301..T-0318 committed; nothing else on the CPU | runs only; `+docs/audit/2026-12-09/WINDOWS_REVIEW.md` | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
@@ -63,6 +67,9 @@ Window chain (user decisions 2026-12-10: start-of-round window by the ruling; pa
 with bluff auto-pass + Pass; audit the other components): T-0309 and T-0314 may start at once (new files / frontend
 only). Serial chain: T-0300 -> T-0301 -> T-0307 -> T-0310 -> T-0311 -> T-0312 -> T-0313. T-0312 regenerates both
 window audit reports; its fuzz smoke (`tests/engine/test_fuzz_games.py`) runs alone on the CPU.
+Then (user decisions 2026-12-10, later): T-0310 -> T-0315 (rules); T-0312 -> T-0318 (Parley, `invasion.py`);
+T-0313 + T-0315 -> T-0316 (queued plays, large; full non-engine suite + fuzz smoke alone on the CPU) -> T-0317 (UI).
+T-0318 and T-0316 own disjoint files and may run in parallel, but not their pytest batches.
 
 # Night queue — PAX card batches (2026-12-05 → 06)
 

@@ -15,7 +15,7 @@
 
 /* Quiet small-caps faction designation next to the player name */
 .factionName {
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: var(--weight-title);
   letter-spacing: var(--track-rail);
   text-transform: uppercase;

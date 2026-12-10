@@ -214,7 +214,7 @@
   border: 1px solid rgb(252 162 43 / 0.55);
   border-radius: 999px;
   font-family: var(--ds-font-display);
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.14em;
   color: rgb(252 162 43);
   -webkit-text-fill-color: currentColor;
@@ -245,7 +245,7 @@
 .dlcTitle {
   margin: 0;
   font-family: var(--ds-font-display);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -284,7 +284,7 @@
   padding-bottom: 6px;
   border-bottom: 1px solid var(--ds-h10);
   font-family: var(--ds-font-display);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -335,7 +335,7 @@
 }
 
 .saveMeta {
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -348,7 +348,7 @@
   background: rgb(252 162 43 / 0.1);
   color: rgb(255 211 74);
   font-family: var(--ds-font-display);
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   cursor: pointer;
@@ -441,7 +441,7 @@
 }
 
 .profileSub {
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -460,7 +460,7 @@
   justify-content: space-between;
   gap: var(--ds-space-md);
   padding: var(--ds-space-sm) clamp(28px, 4vw, 72px) var(--ds-space-md);
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.06em;
   color: var(--ds-ink-lo);
   text-shadow: 0 1px 6px rgb(0 0 0 / 0.8);

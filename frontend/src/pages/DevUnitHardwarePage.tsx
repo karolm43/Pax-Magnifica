@@ -249,7 +249,7 @@ function RelicLineup() {
         {RELIC_LINEUP.map(({ unitType, color, label }) => (
           <div key={`${unitType}-${color}`} style={{ display: "grid", justifyItems: "center", gap: 8 }}>
             <Unit unitType={unitType} colorAlias={color} />
-            <span style={{ ...caption, fontSize: 11 }}>{label}</span>
+            <span style={{ ...caption, fontSize: 11 /* font-floor-exempt: dev page, not player UI */ }}>{label}</span>
           </div>
         ))}
       </div>

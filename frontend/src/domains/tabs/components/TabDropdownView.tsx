@@ -112,7 +112,7 @@ export function TabDropdownView({
                 {tabLabelEditing.getDisplayName(mapId)}
               </span>
             </Group>
-            <span aria-hidden style={{ fontSize: 11, opacity: 0.7 }}>▾</span>
+            <span aria-hidden style={{ fontSize: 12, opacity: 0.7 }}>▾</span>
           </Group>
         </UnstyledButton>
       </Popover.Target>

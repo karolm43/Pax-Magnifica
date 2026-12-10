@@ -63,7 +63,7 @@
   padding: 0 4px;
   color: rgb(var(--search-hit-rgb));
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: var(--weight-data);
   white-space: nowrap;
 }
@@ -79,7 +79,7 @@
   padding: 1px 5px;
   color: var(--mantine-color-gray-5);
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: var(--text-data);
   text-align: center;
   background: var(--trough-bg);
   border: 1px solid var(--panel-hairline);
@@ -137,7 +137,7 @@
 .kind {
   color: var(--mantine-color-gray-5);
   font-family: var(--font-display);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: var(--weight-rail);
   letter-spacing: var(--track-label);
   text-transform: uppercase;
@@ -161,7 +161,7 @@
   overflow: hidden;
   color: var(--mantine-color-gray-5);
   font-family: var(--font-text);
-  font-size: 11px;
+  font-size: var(--text-data);
   white-space: nowrap;
   text-overflow: ellipsis;
 }

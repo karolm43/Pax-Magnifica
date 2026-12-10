@@ -98,7 +98,7 @@
 
 .subtitle {
   display: block;
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ti-gold);
@@ -108,7 +108,7 @@
 .count {
   flex: none;
   padding: 0 5px;
-  font-size: 11.5px;
+  font-size: var(--text-data);
   line-height: 18px;
   color: var(--ds-ink-lo);
   border: 1px solid color-mix(in srgb, var(--pc) 60%, transparent);
@@ -177,7 +177,7 @@
   z-index: 2;
   padding: 0 7px;
   font-family: var(--ds-font-text);
-  font-size: 11.5px;
+  font-size: var(--text-data);
   font-weight: 600;
   line-height: 18px;
   white-space: nowrap;
@@ -238,7 +238,7 @@
 
 .keywords li {
   font-family: var(--ds-font-text);
-  font-size: 11.5px;
+  font-size: var(--text-data);
   font-weight: 700;
   line-height: 1.45;
   letter-spacing: 0.03em;
@@ -294,14 +294,14 @@
 
 .stat dd i {
   font-family: var(--ds-font-text);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-style: normal;
   color: var(--ds-ink-lo);
 }
 
 .stat dt {
   font-family: var(--ds-font-text);
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0;
   color: var(--ds-ink);
 }
@@ -320,7 +320,7 @@
 }
 
 .upgrade span {
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;

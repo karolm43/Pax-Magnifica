@@ -63,7 +63,7 @@
 
 .item small {
   flex: none;
-  font-size: 11px;
+  font-size: 11px; /* font-floor-exempt: dev page, not player UI */
   color: var(--ds-ink-lo);
 }
 

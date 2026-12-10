@@ -102,7 +102,7 @@ function Chip({
         display: "inline-flex",
         alignItems: "center",
         gap: 5,
-        fontSize: 11,
+        fontSize: 11 /* font-floor-exempt: dev page, not player UI */,
         fontWeight: 600,
         letterSpacing: "0.06em",
         textTransform: "uppercase",

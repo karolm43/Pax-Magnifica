@@ -63,7 +63,7 @@
   border-radius: 9px;
   background: var(--ds-accent);
   color: var(--ds-white);
-  font: 700 11px/18px var(--ds-font-data);
+  font: 700 var(--text-data)/18px var(--ds-font-data);
   text-align: center;
 }
 
@@ -170,7 +170,7 @@
 
 .time {
   color: var(--ds-ink-lo);
-  font: 11px var(--ds-font-data);
+  font: var(--text-data) var(--ds-font-data);
 }
 
 .whisperTo {
@@ -178,7 +178,7 @@
   align-items: center;
   gap: 4px;
   color: rgb(var(--ds-sig-law));
-  font-size: 11px;
+  font-size: var(--text-data);
 }
 
 .line[data-hidden] .whisperTo {
@@ -254,7 +254,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: var(--text-data);
   color: rgb(var(--ds-sig-law));
 }
 

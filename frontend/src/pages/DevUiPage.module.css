@@ -38,7 +38,7 @@
 
 .badge {
   display: inline-block;
-  font-size: 11px;
+  font-size: 11px; /* font-floor-exempt: dev page, not player UI */
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -108,7 +108,7 @@
 
 .sectionTitle {
   font-family: var(--ds-font-display);
-  font-size: 11px;
+  font-size: 11px; /* font-floor-exempt: dev page, not player UI */
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -137,7 +137,7 @@
 }
 
 .tileLabel {
-  font-size: 11px;
+  font-size: 11px; /* font-floor-exempt: dev page, not player UI */
   color: var(--ds-ink-lo);
   font-family: var(--ds-font-data);
 }

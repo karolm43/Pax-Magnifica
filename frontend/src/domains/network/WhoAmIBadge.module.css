@@ -53,7 +53,7 @@
 .sub {
   display: inline-flex;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.06em;
   color: rgb(246 234 208 / 0.65);
 }
