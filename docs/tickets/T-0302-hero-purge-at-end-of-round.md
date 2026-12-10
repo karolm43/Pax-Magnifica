@@ -182,3 +182,32 @@ Anti-vacuity: disabled the new `_hero_area_facts` clause (`f.type == "effect"` -
 `test_nomad_time_warp_obszar_i_trade_goods_na_agencie` failed at
 `tests/test_activity.py:1421: AssertionError: assert set() == {('p1','101','time_warp'), …}`;
 restored, it passes.
+
+### Follow-up — rulings guard + bounty investigation
+
+- `tests/rulings_general/test_rulings_leaders.py` guard fixed (test-only, approved): a hero with
+  `usage_cost(...) is None` and an ACTION is accepted only when `leaders._deferred_purge(registry,
+  id)` holds — i.e. the card text defers the purge to the end of the round AND the round-end hook
+  declares `purges_leader`. `ATTACH THIS CARD` (Titans) is unchanged; every other hero still must
+  have no ACTION. `nomadhero` did not trip it only because the loop failed on `letnevhero` first
+  (registry order) — both report `cost=None, deferred=True`; the same condition covers both.
+
+```text
+uv run pytest -q tests/rulings_general/test_rulings_leaders.py tests/factions/test_letnev.py tests/factions/test_nomad.py
+=> 95 passed in 4.37s
+
+uv run ruff check tests/rulings_general/test_rulings_leaders.py
+=> All checks passed!
+
+uv run mypy tests/rulings_general/test_rulings_leaders.py
+=> Success: no issues found in 1 source file
+```
+
+- **`test_set_player_hand_endpoint_populates_hand` / "Unknown action card: bounty" — cause: the
+  uncommitted T-0307 change.** `bounty` exists only as an `alias` in `assets/data/action_cards/acd2.json`
+  (source `action_deck_2`, not in `enabled_sources.json`), so `action_cards.playability` rejects it;
+  `git log -S bounty` shows only the original hand-endpoint test commit (0b104e9d) and asset syncs,
+  and `05355a21..HEAD` touched no settle/playability file. T-0307 adds `PHASE/START` to
+  `reaction_pause.PAUSE_POINTS`, so the hand-set settle now opens the strategy-phase pause and
+  `auto_passers` validates the new hand; a runtime probe with those two T-0307 entries removed
+  returns 200, confirming the cause. (Test also predates the card leaving the enabled catalogue.)

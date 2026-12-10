@@ -459,7 +459,12 @@ def test_a_hero_is_purged_after_its_abilities_are_resolved(
         if leader.type != "hero" or leaders.usage_cost(registry, leader.id) is not None:
             continue
         text = f"{leader.ability_window or ''} {leader.ability_text or ''}".upper()
-        assert "ACTION" not in text or "ATTACH THIS CARD" in text, leader.id
+        if "ACTION" not in text or "ATTACH THIS CARD" in text:
+            continue  # a passive hero, or the Titans card that attaches to Elysium instead
+        # A purge printed for a later moment ("At the end of that game round, purge this card",
+        # Darktalon Treilla / Ahk-Syl Siven) is not paid on use: the card stays in play and the
+        # declared round-end hook (`purges_leader`) purges it then - RULES.md 62.2 / 62.21.
+        assert leaders._deferred_purge(registry, leader.id), leader.id  # noqa: SLF001
 
 
 @ruling("R_leaders/rules-reference/9.1")
