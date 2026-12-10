@@ -1,7 +1,7 @@
 ---
 id: T-0304
 title: A structure missing from reinforcements can also be taken from a space area
-status: open
+status: blocked
 owner: builder
 scope: backend
 created: 2026-12-09
@@ -55,3 +55,38 @@ uv run mypy src/core/strategy_cards/common.py
 
 - `src/core/hooks/factions/winnu.py` (T-0303); frontend (if a space-area source cannot be clicked on the map, list
   it in `## Result` for a follow-up); `docs/rules/**` (T-0300).
+
+## Question
+
+The backend change cannot land on its own: the Construction prompt's `board_sources` values are picked by
+clicking a planet on the map, so a space-area source would be listed but never selectable - and listing it
+turns the prompt into a dead end.
+
+- `frontend/src/domains/strategy/cards/Construction.tsx:83-97` calls `useMapPick("planet", sources)`; the map
+  routes a hex click only to `"system"` targets (`frontend/src/domains/map/components/MapTile.tsx:172`) and a
+  planet click only to `"planet"` targets (`.../PlanetCirclesLayer.tsx:166`), so a value that is not a planet id
+  never comes back to `StructurePicker`.
+- `Construction.tsx:54-56` (`pickReady`) demands a non-null `source` whenever `board_sources[<structure>]` is
+  non-empty, and `:134` labels it through `getPlanetData(value.source)` (undefined for a space value). With the
+  only legal source in a space area (Titans/Ral Nel PDS in space - `docs/rules/R62.md:473`; a Saar floating dock),
+  the placeable planet makes the secondary mandatory (`strategy_cards/construction.py:129-131`) while "Follow"
+  stays disabled for ever.
+- Contract today: `board_sources` values are planet ids (`tests/test_strategy_construction_warfare.py:160`).
+- Also outside this ticket: `src/core/hooks/factions/winnu.py:183` (`_planet_name`) and
+  `src/core/hooks/reactions_agenda.py:1354` (`_planet_label`) would render a space value as a raw id (the offer
+  chips themselves stay pickable - the value is passed through to `place_structure`).
+
+Hiding the space source from the UI dict instead does not work either: `board_sources` would be empty, `pickReady`
+would pass, and `place_structure` would then reject the submission ("No ... in your reinforcements").
+
+Which way should T-0304 go?
+
+1. (recommended) `frontend/src/domains/strategy/cards/Construction.tsx` gains the space-area source: a hex click
+   (`useMapTargets` with `systems`) for values that are a space area, the `(space)` label in the hint, and a
+   frontend test; `winnu.py:183` / `reactions_agenda.py:1354` label the space source (`(space)` like
+   `board_reinforcements.source_label`). Then this ticket's backend + test land in the same block.
+2. Backend + test only, `board_structure_sources` returns space sources (planet values unchanged, space value e.g.
+   `space@<position>`), with the Construction dead end and the raw labels accepted until a follow-up designer
+   ticket. Say so explicitly if this is the wanted trade-off.
+
+User decision 2026-12-10: deferred. The ticket stays blocked and does not block the rest of the queue.
