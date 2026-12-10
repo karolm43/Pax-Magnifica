@@ -77,7 +77,7 @@ export const agenda: Guide = {
       done: (w) => w.agendaStep !== "COUNTED",
     },
     {
-      text: "The outcome is in effect: a law with For or Elect stays in play. The speaker continues, then ends the phase.",
+      text: "The outcome is in effect: a law with For or Elect stays in play. The phase ends by itself once nothing is pending.",
       short: "The result",
       targets: () => [region(T.agendaLaws), region(T.agendaCard), region(T.agendaAction)],
       when: (w) => w.agendaStep === "RESOLVED" || w.agendaStep === "COMPLETE",

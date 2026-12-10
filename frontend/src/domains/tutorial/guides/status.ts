@@ -3,7 +3,8 @@ import { region, type Guide } from "./types";
 
 /**
  * Status phase (RULES.md 41.2): scoring goes player by player in initiative order, then everyone
- * splits all command tokens, and the speaker returns the cards with "Next phase".
+ * splits all command tokens, and once nothing is pending the phase ends by itself (T-0276: no
+ * speaker button, the Strategy Cards go back to the table on their own).
  */
 export const status: Guide = {
   id: "status",

@@ -149,7 +149,7 @@ export const CHAPTERS: Chapter[] = [
       "3. Status phase: score objectives, gain new command tokens, and ready your cards.",
       "4. Agenda phase (after the Custodians token is taken): the Galactic Council votes on new laws.",
     ],
-    hint: "The speaker (shown on the turn panel) picks first in the strategy phase and advances the game to the next phase when everyone is done.",
+    hint: "The speaker (shown on the turn panel) picks first in the strategy phase. Nobody ends a phase by hand: once everyone is done, the next phase starts by itself.",
   },
   {
     id: "strategy",
@@ -226,8 +226,9 @@ export const CHAPTERS: Chapter[] = [
     points: [
       "Score objectives: at most one public and one secret objective that you qualify for right now. Then press Done scoring, or Score nothing.",
       "The game reveals a new public objective and deals an action card to each player.",
-      "Command tokens are removed from the board. You gain new tokens and may redistribute all of them between your tactic, fleet, and strategy pools; press Confirm.",      "Exhausted planets and cards ready, damaged units are repaired, and the speaker returns the Strategy Cards with Next phase.",
-      "The speaker's Next phase starts a new round, or the agenda phase once the Custodians token is gone.",
+      "Command tokens are removed from the board. You gain new tokens and may redistribute all of them between your tactic, fleet, and strategy pools; press Confirm.",
+      "Exhausted planets and cards ready, damaged units are repaired, and the Strategy Cards go back to the table.",
+      "The next round then starts by itself, or the agenda phase once the Custodians token is gone.",
     ],
     hint: "The status window shows only the choices you need to make: what to score and where to place your tokens.",
     tours: ["status"],
