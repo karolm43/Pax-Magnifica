@@ -83,7 +83,9 @@ FLAGSHIP_II = "nomad_flagship2"
 MECH = "nomad_mech"
 BREAKTHROUGH = "nomadbt"
 
-TIME_WARP = f"leaders:{HERO}:time_warp"  # effect: the flagship leaves command-token systems
+# The card's own effect IS its in-play marker (near the game board until the round ends): the
+# gate in ``leaders._use_reason`` reads the same key (PAX Darktalon, RULES.md 62.21).
+TIME_WARP = leaders.in_play_key(HERO)  # effect: the flagship leaves command-token systems
 CAVALRY_KEY = f"promissory_notes:{CAVALRY}:ship"  # effect: 1 ship with the flagship's values
 _FLAGSHIP = "flagship"
 _MECH = "mech"
@@ -513,7 +515,8 @@ def time_warp(
     your flagship and units it transports can move out of systems that contain your command tokens
     during this game round. At the end of that game round, purge this card.
 
-    ⚠️ ASSUMPTION (RULES.md 62.21): purged on use, the effect lasts to the end of the round."""
+    The card stays in play until the round ends (its effect is the marker) and the round-end hook
+    purges it then (RULES.md 62.21, user decision 2026-12-09: the card text beats our summary)."""
     areas: dict[str, str] = {}
     for position, system in sorted(state.systems.items()):
         if player_id in system.command_tokens:
@@ -533,6 +536,24 @@ def time_warp(
 def time_warp_move(_state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> bool:
     """Only the flagship (and the units it transports - the move passes it as the carrier)."""
     return ctx.get("base_type") == _FLAGSHIP
+
+
+def _time_warp_in_play(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> bool:
+    return active_effects.has_effect(state, player_id, TIME_WARP)
+
+
+@on_event(
+    GameEvent.ROUND, Moment.END, HookSource(SOURCE_LEADER, HERO),
+    condition=_time_warp_in_play, covers=f"leaders:{HERO}", purges_leader=HERO,
+    label="Ahk-Syl Siven: end of round",
+)
+def time_warp_end(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Ahk-Syl Siven — Probability Matrix: Time Warp: At the end of that game round, purge this
+    card (it stayed near the game board; the effect itself was its in-play marker)."""
+    if HERO in leaders.leaders_of(_registry(), state.players[player_id]):
+        leaders.purge(state, player_id, HERO)
 
 
 # ================================================================================= The Cavalry

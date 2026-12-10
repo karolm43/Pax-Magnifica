@@ -133,12 +133,19 @@ def test_hero_bez_limitu_floty_do_konca_rundy(registry: StaticDataRegistry) -> N
     state.players["p1"].leader_states = {"letnevhero": "unlocked"}
     after, implemented = faction_components.play(state, registry, "p1", "leader", "letnevhero")
     assert implemented is True
-    assert leaders.state_of(after, registry, "p1", "letnevhero") == leaders.PURGED
+    # The card stays near the game board until the round ends - not purged on use.
+    assert leaders.state_of(after, registry, "p1", "letnevhero") == leaders.UNLOCKED
+    with pytest.raises(ValueError, match="in play until the end of the round"):
+        faction_components.play(after, registry, "p1", "leader", "letnevhero")
     after.systems["102"].space_units["p1"] = {"dreadnought": 12}
     report = fleet_pool.fleet_report(after, "102", "p1", registry)
     assert report.excess == 0 and report.unlimited is True
     # Pula zostaje prawdziwą liczbą żetonów (UI rysuje po kratce na żeton - bez 10**6).
     assert report.pool == after.players["p1"].fleet_cc + 2  # + Armada
+    # At the end of the game round the card is purged (RULES.md 62.2).
+    triggers.fire(after, GameEvent.ROUND, Moment.END, ctx={"round": after.round_number})
+    assert leaders.state_of(after, registry, "p1", "letnevhero") == leaders.PURGED
+    assert fleet_pool.fleet_report(after, "102", "p1", registry).unlimited is False
 
 
 # ----------------------------------------------------------------- Munitions + War Funding

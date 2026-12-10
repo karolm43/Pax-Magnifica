@@ -1378,6 +1378,11 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_war_funding_condition": {
             "war_funding": ("registration", 1),
         },
+        # T-0302: the official round-end purge hook keys the hero PAX replaces (the registration
+        # is gated by ``rules_hooks.variant_active``, class "registration").
+        "darktalon_treilla_end": {
+            "letnevhero": ("registration", 5),
+        },
         "dark_matter_affinity": {
             "letnevhero": ("registration", 1),
         },

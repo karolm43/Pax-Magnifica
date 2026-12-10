@@ -1,7 +1,7 @@
 ---
 id: T-0302
 title: Heroes that say "at the end of that game round, purge this card" stay in play until then
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-09
@@ -71,3 +71,114 @@ uv run python -m src.audit
 ## Out of scope
 
 - `src/core/leaders.py` (the central mechanism already works); `docs/rules/**` (T-0300).
+
+## Result
+
+Changed files:
+
+- `src/core/hooks/factions/nomad.py` — `TIME_WARP` is now `leaders.in_play_key(HERO)` (the card's own
+  effect is its in-play marker, as PAX Darktalon); `time_warp` docstring drops the assumption; new
+  `time_warp_end` on `ROUND/END` declares `purges_leader=HERO` and purges the card.
+- `src/core/hooks/factions/letnev.py` — new official `darktalon_treilla_end` on `ROUND/END` declares
+  `purges_leader=HERO` and purges the card (the PAX hook is unchanged).
+- `tests/factions/test_nomad.py` — after use the card is unlocked/in play, a second use raises
+  `ValueError`, `ROUND/END` purges it.
+- `tests/factions/test_flows_nomad.py` — use leaves `nomadhero` unlocked with effect
+  `leaders:nomadhero` in play; a second use is not playable; the effect reaches the feed.
+- `tests/factions/test_letnev.py` — same three checks for Darktalon Treilla.
+- `tests/test_activity.py` — appended `test_heroes_are_purged_at_the_end_of_the_round_in_the_feed`
+  (both heroes unlocked after their ACTIONs, `ROUND/END` produces `leader`/`purged` facts).
+- `docs/rules/R62.md` — removed the two now-false "⚠ Status: for the official card the purge is
+  still paid as the cost of the ACTION …" sentences (lines 30 and 316).
+- **Scope extension approved by orchestrator 2026-12-10** (test-only): `tests/test_pax_leaders_a.py`
+  (`test_darktalon_shares…` now requires a ROUND/END purge hook active in BOTH content sets, and
+  asserts the official registry defers the purge too) and `tests/test_pax_literal_guard.py` (one
+  allowlist row for the new official `letnevhero` hook).
+
+Step 3 of `## Steps` (other leaders with the same clause): none reachable. `memephilosopher.json`,
+`admins.json`, `ds.json`, `keleresplus.json`, `blue_reverie.json`, `gamma_leaders.json` are not in
+`assets/enabled_sources.json` and none of their ids is selected by `assets/config/pax.json`; no hook
+exists for them under `src/core/hooks/`.
+
+### QA
+
+```text
+uv run pytest -q tests/factions/test_nomad.py tests/factions/test_flows_nomad.py tests/factions/test_letnev.py tests/factions/test_flows_letnev.py tests/factions/test_rulings_letnev.py tests/test_pax_leaders_a.py tests/test_activity.py tests/test_leaders.py
+=> 285 passed in 23.42s
+
+uv run ruff check src/core/hooks/factions/nomad.py src/core/hooks/factions/letnev.py
+=> All checks passed!
+
+uv run mypy src/core/hooks/factions/nomad.py src/core/hooks/factions/letnev.py
+=> Success: no issues found in 2 source files
+
+uv run python -m src.audit
+=> Wynik: OK (same warnings or clean)
+```
+
+Extra (approved scope extension): `uv run pytest -q tests/test_pax_leaders_a.py
+tests/test_pax_literal_guard.py` => 44 passed in 9.68s; `uv run pytest -q tests/test_tickets.py`
+=> 6 passed.
+
+### Anti-vacuity
+
+Disabled the production change by setting `purges_leader=None` on both new hooks (which restores the
+old purge-on-use through `leaders.usage_cost`):
+
+```text
+tests/factions/test_nomad.py::test_time_warp_flagowiec_wychodzi_z_zetonem
+  tests/factions/test_nomad.py:642: AssertionError: assert 'purged' == 'unlocked'
+tests/factions/test_letnev.py::test_hero_bez_limitu_floty_do_konca_rundy
+  tests/factions/test_letnev.py:137: AssertionError: assert 'purged' == 'unlocked'
+tests/test_activity.py::test_heroes_are_purged_at_the_end_of_the_round_in_the_feed
+  tests/test_activity.py:2719: AssertionError: assert 'purged' == 'unlocked'
+```
+
+Restored `purges_leader=HERO`; the same three tests pass (`2 passed` and `1 passed`).
+
+### Attempt 2 — reviewer CHANGES_REQUESTED
+
+- **SHOULD_FIX 1 (activity).** `src/core/activity.py` `_hero_area_facts` now treats a new
+  `effect` fact whose key is a hero leader key (`leaders:<hero>`) as the use, next to the existing
+  `leader … purged` / `attached` triggers. Nomad's Time Warp areas are emitted on the ACTION entry
+  again (the effect is its in-play marker); the round-end purge entry carries no areas. Heroes that
+  purge/attach on use behave exactly as before.
+- **SHOULD_FIX 2 (test).** `tests/test_activity.py::test_nomad_time_warp_obszar_i_trade_goods_na_agencie`
+  now runs the real ACTION (`faction_components.play`, real registry and state: flagship system 101
+  + a command-token system 102) and asserts the use entry carries
+  `("p1","101","time_warp")` and `("p1","102","time_warp_token")`; the synthetic
+  `leader_states=purged` / `leaders:nomadhero:time_warp` fake is gone.
+- **NIT 1.** `letnev.py`: `_pax_hero_ready` removed; both the official and PAX round-end hooks use
+  the single `_hero_in_play` helper.
+- **NIT 2 — follow-up (not small).** With the effect fact at use and `leader … purged` at round end,
+  `keyMoments.ts` (`playerMoments`) emits a second hero KeyMoment for Nomad/Letnev at the round end.
+  `momentsForEntry` sees one entry at a time and the stage queue (`KeyMomentStage.tsx:777-786`) has no
+  per-hero memory, so suppressing the duplicate needs cross-entry state + a vitest — left as a
+  follow-up ticket. Frontend untouched.
+- **R62.md** is recorded as an approved scope deviation (removing the two status sentences above).
+
+QA / anti-vacuity, attempt 2:
+
+```text
+uv run pytest -q tests/factions/test_nomad.py tests/factions/test_flows_nomad.py tests/factions/test_letnev.py tests/factions/test_flows_letnev.py tests/factions/test_rulings_letnev.py tests/test_pax_leaders_a.py tests/test_activity.py tests/test_leaders.py
+=> 285 passed in 25.74s
+
+uv run pytest -q tests/test_activity.py tests/test_pax_leaders_a.py tests/test_pax_literal_guard.py
+=> 170 passed in 15.02s
+
+uv run ruff check src/core/activity.py src/core/hooks/factions/nomad.py src/core/hooks/factions/letnev.py tests/test_activity.py tests/factions/test_nomad.py tests/factions/test_flows_nomad.py tests/factions/test_letnev.py tests/test_pax_leaders_a.py tests/test_pax_literal_guard.py
+=> All checks passed!
+
+uv run mypy src/core/activity.py src/core/hooks/factions/nomad.py src/core/hooks/factions/letnev.py
+=> Success: no issues found in 3 source files
+
+uv run python -m src.audit
+=> Wynik: OK (same warnings or clean)
+```
+
+Frontend QA skipped: no frontend file changed (NIT 2 is the follow-up above).
+
+Anti-vacuity: disabled the new `_hero_area_facts` clause (`f.type == "effect"` -> `"never"`) and
+`test_nomad_time_warp_obszar_i_trade_goods_na_agencie` failed at
+`tests/test_activity.py:1421: AssertionError: assert set() == {('p1','101','time_warp'), …}`;
+restored, it passes.

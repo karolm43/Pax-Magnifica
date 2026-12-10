@@ -774,11 +774,19 @@ def _hero_area_facts(
     before: GameState, after: GameState, facts: list[ActivityFact]
 ) -> list[ActivityFact]:
     """Gdzie na planszy zadziałał bohater (RULES.md 64.4): systemy, w których zmieniła się liczba
-    jednostek graczy albo zniknął żeton dowodzenia - tylko we wpisie z purge / dołączeniem
-    bohatera, żeby efekt animacji trafił w miejsce zdolności (Sol, Argent, L1Z1X, Saar...)."""
+    jednostek graczy albo zniknął żeton dowodzenia - tylko we wpisie z użyciem bohatera (purge,
+    dołączenie albo nowy efekt ``leaders:<bohater>`` — karta trwająca do końca rundy, np. Time
+    Warp), żeby efekt animacji trafił w miejsce zdolności (Sol, Argent, L1Z1X, Saar...)."""
     used = any(
         (f.type == "leader" and f.detail == "purged" and _is_hero_card(f.value))
         or (f.type == "attached" and _is_hero_card(f.value))
+        # A hero whose purge waits for the end of the round has no purge fact on its ACTION:
+        # its own new effect is the use (and the marker), so the use entry names the areas.
+        or (
+            f.type == "effect"
+            and (f.value or "").startswith("leaders:")
+            and _is_hero_card(f.value)
+        )
         for f in facts
     )
     if not used:

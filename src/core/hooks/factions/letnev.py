@@ -744,6 +744,22 @@ def hero_no_fleet_limit(_state: GameState, _player_id: str, _ctx: Mapping[str, A
     return True
 
 
+def _hero_in_play(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    return active_effects.has_effect(state, player_id, HERO_EFFECT)
+
+
+@on_event(
+    GameEvent.ROUND, Moment.END, HookSource(SOURCE_LEADER, HERO),
+    condition=_hero_in_play, covers=f"leaders:{HERO}", purges_leader=HERO,
+    label="Darktalon Treilla: end of round",
+)
+def darktalon_treilla_end(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Darktalon Treilla: At the end of that game round, purge this card (it stayed near the game
+    board; the effect itself was its in-play marker - RULES.md 62.2)."""
+    if HERO in leaders.leaders_of(_registry(), state.players[player_id]):
+        leaders.purge(state, player_id, HERO)
+
+
 # ----------------------------------------------------------- Darktalon Treilla PAX (T-0117)
 
 _PAX_HERO_TOKENS = 2
@@ -769,16 +785,12 @@ def hero_no_fleet_limit_pax(
     return True
 
 
-def _pax_hero_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
-    return active_effects.has_effect(state, player_id, HERO_EFFECT)
-
-
 _PAX_HERO_REFUND = f"leaders:{HERO}:pax_refund"
 
 
 @on_event(
     GameEvent.ROUND, Moment.END, HookSource(SOURCE_LEADER, HERO),
-    condition=_pax_hero_ready, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM,
+    condition=_hero_in_play, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM,
     purges_leader=HERO,
     label="Darktalon Treilla: end of round",
 )
@@ -836,7 +848,7 @@ def _pax_hero_pool_inputs(
 
 @on_event(
     GameEvent.ROUND, Moment.END, HookSource(SOURCE_LEADER, HERO),
-    condition=_pax_hero_ready, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM,
+    condition=_hero_in_play, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM,
     inputs=_pax_hero_pool_inputs, decide=True, label="Darktalon Treilla: gain 2 tokens",
 )
 def darktalon_treilla_pax_tokens(

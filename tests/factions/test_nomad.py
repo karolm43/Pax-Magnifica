@@ -627,6 +627,8 @@ def _hero_used(state: GameState, registry: StaticDataRegistry) -> GameState:
 @ruling("leaders:nomadhero#1", "leaders:nomadhero#2", "leaders:nomadhero#3",
         "F_nomad/ahksyl-siven-probability-matrix/2")
 def test_time_warp_flagowiec_wychodzi_z_zetonem(registry: StaticDataRegistry) -> None:
+    from src.core import faction_components
+
     state = _state(registry)
     state.systems[HOME].command_tokens = ["p1"]
     state.systems[HOME].planet_units = {"arcturus": {"p1": {"infantry": 2}}}
@@ -636,9 +638,12 @@ def test_time_warp_flagowiec_wychodzi_z_zetonem(registry: StaticDataRegistry) ->
     ok, _ = movement.can_move(state, grid, registry, HOME, "flagship", "p1")
     assert not ok
     after = _hero_used(state, registry)
-    assert after.players["p1"].leader_states.get(nomad.HERO) == "purged"
+    # The card lies near the game board (its effect is the marker) until the round ends.
+    assert after.players["p1"].leader_states.get(nomad.HERO) == "unlocked"
     effect = next(e for e in after.active_effects if e.key == nomad.TIME_WARP)
     assert effect.scope == Duration.ROUND.value and effect.data["areas"][HOME] == "time_warp"
+    with pytest.raises(ValueError, match="in play until the end of the round"):
+        faction_components.play(after, registry, "p1", "leader", nomad.HERO)
     after.active_system = EMPTY
     after.tactical_step = TacticalStep.MOVEMENT
     assert movement.can_move(after, grid, registry, HOME, "flagship", "p1")[0]
@@ -648,6 +653,9 @@ def test_time_warp_flagowiec_wychodzi_z_zetonem(registry: StaticDataRegistry) ->
     assert moved.systems[EMPTY].space_units["p1"] == {"flagship": 1, "infantry": 2}
     with pytest.raises(ValueError):
         movement.move_fleet(after, grid, registry, HOME, {"carrier": 1}, cargo, "p1")
+    # At the end of the game round the card is purged (RULES.md 62.21).
+    triggers.fire(moved, GameEvent.ROUND, Moment.END, ctx={"round": moved.round_number})
+    assert moved.players["p1"].leader_states[nomad.HERO] == "purged"
 
 
 @ruling("leaders:nomadhero#unlock")

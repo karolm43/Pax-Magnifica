@@ -132,10 +132,12 @@ def test_time_warp_akcja_bohatera(registry: StaticDataRegistry) -> None:
     assert flow.playable()["nomadhero"]["playable"]
     flow.use("leader", "nomadhero")
     state = flow.state()
-    assert state["players"][flow.me]["leader_states"]["nomadhero"] == "purged"
-    effect = next(e for e in state["active_effects"] if e["key"] == "leaders:nomadhero:time_warp")
+    # The card lies near the game board until the round ends (RULES.md 62.21).
+    assert state["players"][flow.me]["leader_states"]["nomadhero"] == "unlocked"
+    effect = next(e for e in state["active_effects"] if e["key"] == "leaders:nomadhero")
     assert effect["scope"] == "round" and effect["data"]["areas"][flow.home] == "time_warp"
-    assert any(f["type"] == "area" and f["detail"] == "time_warp" and f["value"] == flow.home
+    assert not flow.playable()["nomadhero"]["playable"]  # already in play this round
+    assert any(f["type"] == "effect" and f["value"] == "leaders:nomadhero"
                for f in _facts(flow))
 
 

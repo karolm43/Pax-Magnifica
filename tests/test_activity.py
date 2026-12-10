@@ -1378,17 +1378,43 @@ def test_void_tether_na_granicy_w_feedzie() -> None:
 
 
 def test_nomad_time_warp_obszar_i_trade_goods_na_agencie() -> None:
-    """Time Warp names its systems in the effect data (RULES.md 62.21); Artuno's trade goods on
-    the card are a ``leader_tg`` fact."""
-    from src.core import active_effects
-    from src.core.game_events import Duration
+    """Time Warp names its systems on the ACTION entry - its own effect is the in-play marker and
+    the use, and the round-end purge adds no areas (RULES.md 62.21); Artuno's trade goods on the
+    card are a ``leader_tg`` fact."""
+    from src.core import faction_components, rules_hooks
 
-    before = _state()
-    before.players["p1"].leader_states["nomadhero"] = "unlocked"
-    after = _state()
-    after.players["p1"].leader_states["nomadhero"] = "purged"
-    active_effects.add_effect(after, "leaders:nomadhero:time_warp", Duration.ROUND, owner="p1",
-                              data={"areas": {"101": "time_warp", "102": "time_warp_token"}})
+    registry = StaticDataRegistry()
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(registry)
+    try:
+        state = GameState(
+            round_number=2,
+            phase=Phase.ACTION,
+            active_player_id="p1",
+            seating_order=["p1", "p2"],
+            players={
+                "p1": PlayerState(player_id="p1", faction="nomad", color="green"),
+                "p2": PlayerState(player_id="p2", faction="sol", color="blue"),
+            },
+            systems={
+                # 101: the flagship's system also holds a Nomad command token (the flagship wins
+                # the label); 102: only a command token - the other Time Warp area.
+                "101": SystemState(
+                    position="101", system_id="53",
+                    command_tokens=["p1"], space_units={"p1": {"flagship": 1}},
+                ),
+                "102": SystemState(
+                    position="102", system_id="46", command_tokens=["p1"],
+                ),
+            },
+        )
+        state.players["p1"].leader_states = {"nomadhero": "unlocked"}
+        before = state.clone()
+        after, _implemented = faction_components.play(
+            state, registry, "p1", "leader", "nomadhero"
+        )
+    finally:
+        rules_hooks.bind_registry(previous)
     entry = derive_activity("component-use:leader:nomadhero:p1", before, after)
     assert entry is not None
     areas = {(f.player_id, f.value, f.detail) for f in entry.facts if f.type == "area"}
@@ -2688,4 +2714,45 @@ def test_phase_next_keeps_its_own_entry_and_no_duplicate_fact() -> None:
     entry = derive_activity("phase:next", before, after)
     assert entry is not None and entry.action == "phase.start"
     assert not any(f.type == "phase_started" for f in entry.facts)
+
+
+def test_heroes_are_purged_at_the_end_of_the_round_in_the_feed() -> None:
+    """T-0302: Darktalon Treilla and Ahk-Syl Siven stay near the board for the whole game round
+    and the round-end purge reaches the Activity feed (RULES.md 62.2, 62.21)."""
+    from src.core import faction_components, leaders, rules_hooks
+    from src.core.game_events import GameEvent, Moment
+
+    registry = StaticDataRegistry()
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(registry)
+    try:
+        state = GameState(
+            round_number=1,
+            phase=Phase.ACTION,
+            active_player_id="p1",
+            seating_order=["p1", "p2"],
+            players={
+                "p1": PlayerState(player_id="p1", color="green", faction="nomad"),
+                "p2": PlayerState(player_id="p2", color="red", faction="letnev"),
+            },
+        )
+        state.players["p1"].leader_states = {"nomadhero": leaders.UNLOCKED}
+        state.players["p2"].leader_states = {"letnevhero": leaders.UNLOCKED}
+        played, _ = faction_components.play(state, registry, "p1", "leader", "nomadhero")
+        played.active_player_id = "p2"  # each ACTION is its owner's turn action
+        played, _ = faction_components.play(played, registry, "p2", "leader", "letnevhero")
+        # Both cards are in play until the round ends: not purged by the ACTION itself.
+        assert played.players["p1"].leader_states["nomadhero"] == leaders.UNLOCKED
+        assert played.players["p2"].leader_states["letnevhero"] == leaders.UNLOCKED
+        after = played.clone()
+        triggers.fire(after, GameEvent.ROUND, Moment.END, ctx={"round": after.round_number})
+    finally:
+        rules_hooks.bind_registry(previous)
+    entry = derive_activity("round:next", played, after)
+    assert entry is not None
+    purged = {
+        (fact.player_id, fact.value) for fact in entry.facts
+        if fact.type == "leader" and fact.detail == leaders.PURGED
+    }
+    assert purged == {("p1", "nomadhero"), ("p2", "letnevhero")}
 
