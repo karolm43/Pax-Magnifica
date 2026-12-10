@@ -352,7 +352,7 @@ def _to_agenda(flow: Flow, deck: list[str]) -> str:
     """Status -> agenda phase with a fixed agenda deck; returns the speaker."""
     flow.post("/god-mode/patch", {"custodians_removed": True})
     flow.to_status()
-    flow.finish_status()
+    flow.finish_status()  # T-0307: lets the new return/agenda-start pauses elapse
     service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
     state = GameState.model_validate(service.current_state())
     state.decks.agenda_deck = list(deck)
@@ -384,6 +384,83 @@ def test_distinguished_councilor_casts_five_more_votes(
         _play(flow, flow.me, "distinguished")
         after = int(flow.state()["agenda"]["votes"][flow.me]["votes"])
         assert after == before + 5
+    finally:
+        flow.close()
+
+
+# ------------------------------------------------ the agenda start and the strategy return (T-0307)
+
+
+@covers("action_cards:abs")
+def test_ancient_burial_sites_plays_in_the_agenda_start_pause(
+    registry: StaticDataRegistry,
+) -> None:
+    """abs: the agenda phase starts with a pause; the holder exhausts cultural planets."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        flow.post("/god-mode/patch", {"custodians_removed": True})
+        flow.to_status()
+        speaker = flow.state()["speaker_id"]
+        holder = flow.me if flow.me != speaker else flow.other
+        # The pause opens on the step that ENTERS the agenda phase, so the card is dealt first.
+        _give(flow, holder, "abs")
+        flow.finish_status(stop_at="phase/start")  # the return pauses elapse, this one waits
+
+        state = flow.state()
+        assert state["phase"] == "AGENDA"
+        pause = state["reaction_pause"]
+        assert pause is not None and (pause["event"], pause["moment"]) == ("phase", "start")
+        _usable(flow, holder, "abs")
+
+        system_id = next(
+            system_id for system_id in sorted(registry.systems)
+            if len(registry.systems[system_id].planets) == 1
+            and exploration.planet_traits(
+                registry, registry.systems[system_id].planets[0]
+            ) == ["cultural"]
+        )
+        position = flow.plain_pair()[0]
+        flow.set_tile(position, system_id)
+        planet = flow.planets(position)[0]
+        flow.ground(position, planet, flow.other, {"infantry": 1})
+
+        _play(flow, holder, "abs", {"player": flow.other})
+        state = flow.state()
+        assert planet in state["players"][flow.other]["exhausted_planets"]
+        assert "abs" not in _hand(flow, holder)
+    finally:
+        flow.close()
+
+
+@covers("action_cards:stability")
+def test_political_stability_plays_in_the_strategy_return_pause(
+    registry: StaticDataRegistry,
+) -> None:
+    """stability: the last status step pauses; the holder keeps the strategy cards for a round."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        flow.to_status()
+        flow.finish_status(stop_at="strategy.cards_returned/when")  # the card's window stays open
+        state = flow.state()
+        # T-0307: the round does not change until the pause is over.
+        assert state["phase"] == "STATUS"
+        pause = state["reaction_pause"]
+        assert pause is not None and pause["event"] == "strategy.cards_returned"
+        holder = str(pause["subject"])
+        kept = sorted(flow.state()["players"][holder]["strategy_cards"])
+        assert kept
+
+        _give(flow, holder, "stability")
+        _usable(flow, holder, "stability")
+        _play(flow, holder, "stability")
+        state = flow.state()
+        assert "action_cards:stability" in _effects(state)
+        assert state["phase"] == "STATUS"  # still waiting for the pause
+
+        flow.pass_reactions()  # the pause and the next phase start elapse
+        state = flow.state()
+        assert state["phase"] == "STRATEGY" and state["round_number"] == 2
+        assert sorted(state["players"][holder]["strategy_cards"]) == kept
     finally:
         flow.close()
 

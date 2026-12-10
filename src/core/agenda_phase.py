@@ -1342,6 +1342,7 @@ def reveal_agenda(state: GameState, registry: StaticDataRegistry, player_id: str
     Raises:
         ValueError: Gdy to nie krok ujawniania, ``player_id`` to nie mówca albo talia jest pusta.
     """
+    timing.require_no_reaction_pause(state)  # protective pause (RULES.md 54.10)
     _require_agenda(state, AgendaStep.REVEAL)
     _require_speaker(state, player_id)
     return _open_top_agenda(state.clone(), registry, player_id)

@@ -616,6 +616,9 @@ def finish_status(state: GameState, registry: StaticDataRegistry) -> GameState:
     _require_status(state, StatusStep.COMPLETE)
     if state.held_play is not None:  # a played card waits for Sabotage (RULES.md 53.6)
         raise ValueError("A played card is waiting for a possible Sabotage - wait for it.")
+    # Political Stability ("when you would return your strategy card(s)"): the return and the
+    # round change are one step, so the protective pause must pass first.
+    timing.require_no_reaction_pause(state)  # protective pause (RULES.md 54.10)
     # Limit rund (decyzja projektowa): po rundzie ``max_rounds`` gra się kończy, wygrywa
     # lider VP (remis → pierwszy w inicjatywie). ⚠️ ZAŁOŻENIE: faza agendy tej rundy pomijana.
     if state.max_rounds > 0 and state.round_number >= state.max_rounds:

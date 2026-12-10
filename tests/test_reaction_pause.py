@@ -6,12 +6,20 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import agenda_phase, battle, reaction_pause, strategic_action
+from src.core import (
+    agenda_phase,
+    battle,
+    reaction_pause,
+    status_phase,
+    step_settle,
+    strategic_action,
+)
 from src.core.event_store import EventStore
-from src.core.game_state import ActiveCombat, CombatStep, DecksState, GameState
+from src.core.game_state import ActiveCombat, CombatStep, DecksState, GameState, Phase
 from src.core.registry import StaticDataRegistry
 from tests.test_hold_rewind import _action_state
-from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
+from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed, _state
+from tests.test_turn_flow import _free_status
 
 
 @pytest.fixture(scope="module")
@@ -178,3 +186,79 @@ def test_api_czas_mija_wg_zegara_serwera(registry: StaticDataRegistry) -> None:
     ok = client.post("/agenda/abstain", json=body)
     assert ok.status_code == 200, ok.text
     assert service.current_state().reaction_pause is None
+
+
+# --- T-0307: start of the agenda phase (Ancient Burial Sites) and the strategy-card return -------
+
+
+def _agenda_start(registry: StaticDataRegistry, *hand: str) -> GameState:
+    """Agenda phase before the first agenda is revealed (``AgendaStep.REVEAL``), p1's hand."""
+    state = _state(registry, [LAW, DIRECTIVE])
+    state.players["p1"].private.action_cards = list(hand)
+    return state
+
+
+def test_pauza_startu_agendy_blokuje_pierwsze_ujawnienie(registry: StaticDataRegistry) -> None:
+    """Ancient Burial Sites ("at the start of the agenda phase"): the speaker's reveal waits."""
+    state = _agenda_start(registry, "abs")
+    state.reaction_window_seconds = 5
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == ("phase", "start")
+    assert pause.label == "At the start of the agenda phase"  # English banner text (54.10)
+    assert pause.eligible == ["p1"]  # the only player with an action card in hand
+    with pytest.raises(ValueError, match="react"):
+        agenda_phase.reveal_agenda(state, registry, "p2")
+
+    state = reaction_pause.pass_pause(state, "p1")
+    assert state.reaction_pause is not None  # a pass does not shorten the pause (54.11)
+    with pytest.raises(ValueError, match="react"):
+        agenda_phase.reveal_agenda(state, registry, "p2")
+
+    state = reaction_pause.release(state, now=105.0)
+    assert state.reaction_pause is None
+    revealed = agenda_phase.reveal_agenda(state, registry, "p2")
+    assert revealed.agenda is not None and revealed.agenda.agenda_id == LAW
+
+
+def test_pauza_zwrotu_kart_strategii_blokuje_zmiane_rundy(
+    registry: StaticDataRegistry,
+) -> None:
+    """Political Stability: the last status step waits, the round does not change."""
+    state = _free_status()
+    state.players["p2"].private.action_cards = ["stability"]
+    state.reaction_window_seconds = 4
+
+    settled = step_settle.settle_step(state, registry, 100.0, "test")
+
+    pause = settled.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == (
+        "strategy.cards_returned", "when"
+    )
+    assert pause.label == "When strategy cards are returned"
+    assert pause.subject == "p2"
+    assert pause.eligible == ["p2"]  # "you would return": the holder of the cards
+    # The automatic advance waits for the pause (phase_flow.ready_to_auto_advance).
+    assert settled.phase is Phase.STATUS and settled.round_number == 1
+    with pytest.raises(ValueError, match="react"):
+        status_phase.finish_status(settled, registry)
+
+    released = reaction_pause.release(settled, now=104.0)
+    assert released.reaction_pause is None
+    advanced = step_settle.settle_step(released, registry, 104.0, "test")
+    assert advanced.phase is Phase.STRATEGY and advanced.round_number == 2
+
+
+def test_bez_abs_i_stability_nowa_pauza_sie_nie_otwiera(registry: StaticDataRegistry) -> None:
+    """Neither card is in the game (no deck, no hand): both new points stay silent."""
+    agenda = _agenda_start(registry, "salvage")
+    reaction_pause.sync(agenda, registry, now=100.0)
+    assert agenda.reaction_pause is None
+    revealed = agenda_phase.reveal_agenda(agenda, registry, "p2")
+    assert revealed.agenda is not None and revealed.agenda.agenda_id == LAW
+
+    status = _free_status()
+    status.players["p2"].private.action_cards = ["salvage"]
+    settled = step_settle.settle_step(status, registry, 100.0, "test")
+    assert settled.reaction_pause is None
+    assert settled.phase is Phase.STRATEGY and settled.round_number == 2

@@ -17,7 +17,11 @@ Kluczowe okna (decyzja użytkownika 2026-11-15):
   uprawnieni: także gracze z notką w ręce (RULES.md 61.2);
 * koniec fazy strategii (Gift of Prescience, notka Naalu - decyzja użytkownika 2026-11-22) -
   blokuje przejście do fazy akcji („Next phase”). Uprawnieni: każdy gracz poza właścicielem
-  notki, który ma w ręce choć jedną notkę (liczba jest jawna).
+  notki, który ma w ręce choć jedną notkę (liczba jest jawna);
+* start fazy agendy (Ancient Burial Sites) - blocks the speaker's first agenda reveal
+  (user decision 2026-12-10: the reveal used to slip the card);
+* strategy cards about to be returned (Political Stability) - blocks the round change of the
+  last status step (user decision 2026-12-10: the return used to slip the card).
 
 **Filtr jawny (43.4 pkt 5).** Pauza otwiera się tylko, gdy na okno może zareagować karta spoza
 stosu odrzuconych (``timing_view.live_relations``) i ktoś, kto mógłby być właściwą stroną okna
@@ -54,6 +58,12 @@ PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
     ),
     (_E.PHASE, _M.END): ((_E.PHASE, _M.END),),
     (_E.COMMODITIES_REPLENISHED, _M.WHEN): ((_E.COMMODITIES_REPLENISHED, _M.WHEN),),
+    # Start of a phase (agenda: Ancient Burial Sites; also the strategy-phase start window):
+    # the move that starts the phase must wait, so the card is not overtaken by it.
+    (_E.PHASE, _M.START): ((_E.PHASE, _M.START),),
+    # "When you would return your strategy card(s)" (Political Stability): the status step
+    # returns the cards and changes the round in one move, so the pause must come first.
+    (_E.STRATEGY_CARDS_RETURNED, _M.WHEN): ((_E.STRATEGY_CARDS_RETURNED, _M.WHEN),),
 }
 
 # Klucze kontekstu, które NIE rozróżniają okna (kilka statków z Sustain Damage = jedna pauza).

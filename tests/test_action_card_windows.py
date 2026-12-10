@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from src.audit import action_card_windows as audit
-from src.core import rules_hooks, variants
+from src.core import exploration, rules_hooks, variants
 from src.core.components import ComponentCategory
 from src.core.reaction_cards import SELF
 from src.core.reaction_pause import PAUSE_POINTS
@@ -29,7 +29,9 @@ WAITS_CARD = "sabo1"  # Sabotage: the hold-play window waits (timed)
 PAUSE_CARD = "veto"  # "When an agenda is revealed": the protective pause waits (54.10)
 HOLDER_CARD = "nav_suite"  # "After you activate a system": the active player's own first move
 REWIND_CARD = "counterstroke"  # "After ANOTHER player activates a system": the rival's move
-SLIPS_CARD = "abs"  # "At the start of the agenda phase": the reveal draws the deck
+AGENDA_START_CARD = "abs"  # "At the start of the agenda phase": the start pause waits (54.10)
+STRATEGY_START_CARD = "investments"  # "At the start of the strategy phase": NOT gated (T-0307)
+RETURN_CARD = "stability"  # "When you would return ...": the strategy-return pause waits (54.10)
 ASSIGN_CARD = "sh1"  # "Before you assign hits": the assignment queue asks the holder
 
 
@@ -51,6 +53,27 @@ def _row(flow: Flow, player_id: str, card_id: str) -> Json:
     return next(row for row in _cards(flow, player_id) if row["card_id"] == card_id)
 
 
+def _effects(state: Json) -> set[str]:
+    return {str(effect["key"]) for effect in state["active_effects"]}
+
+
+def _give(flow: Flow, player_id: str, card_id: str) -> None:
+    """God-Mode: the action card is in the player's hand (nothing is settled)."""
+    flow.player(
+        lambda player: player["private"]["action_cards"].append(card_id), player_id
+    )
+
+
+def _play(flow: Flow, player_id: str, card_id: str, params: Json | None = None) -> None:
+    """Play the card through the player route, then release a possible hold window."""
+    response = flow.post("/action-card/play", {
+        "player_id": player_id, "card_id": card_id, "actor_id": player_id,
+        "params": params or {},
+    })
+    flow.finish_hold()
+    assert response.json()["implemented"] is True, response.text
+
+
 def _hold_steps(flow: Flow, player_id: str) -> Json:
     body: Json = flow.client.get(
         "/hold/candidates", params={"player_id": player_id}
@@ -58,32 +81,21 @@ def _hold_steps(flow: Flow, player_id: str) -> Json:
     return body
 
 
-def _finish_status_steps(flow: Flow) -> None:
-    """Score and redistribute; the last step ends the status phase by itself (T-0276)."""
+def _finish_status_steps(flow: Flow, *, stop_at: str | None = None) -> None:
+    """Score and redistribute; the last step ends the status phase by itself (T-0276).
+
+    ``stop_at`` = the protective pause to leave open (T-0307: the strategy-card return or the
+    next phase's start); by default the harness lets every pause elapse (54.11).
+    """
     flow.to_status()
-    state = flow.state()
-    for player_id in state["seating_order"]:
-        flow.post("/status/finish-scoring", {"player_id": player_id}, ok=False)
-    state = flow.state()
-    unassigned = (state.get("status") or {}).get("unassigned_cc", {})
-    for player_id in state["seating_order"]:
-        player = state["players"][player_id]
-        flow.post(
-            "/status/redistribute",
-            {
-                "player_id": player_id,
-                "tactical": player["tactical_cc"] + int(unassigned.get(player_id, 0)),
-                "fleet": player["fleet_cc"],
-                "strategic": player["strategic_cc"],
-            },
-        )
+    flow.finish_status(stop_at=stop_at)
 
 
 def _agenda_phase(flow: Flow) -> Json:
     """Enter the agenda phase (needs the Custodians token off Mecatol Rex)."""
     flow.post("/god-mode/patch", {"custodians_removed": True})
     flow.to_status()
-    flow.finish_status()
+    flow.finish_status()  # T-0307: releases the return and the agenda-start pauses
     state = flow.state()
     assert state["phase"] == "AGENDA"
     return state
@@ -135,10 +147,18 @@ def test_pause_points_come_from_reaction_pause() -> None:
     assert audit.pause_coverage() == expected
     for point in expected:
         rule = audit.RULES.get(point) or audit.PointRule("other", "probe")
+        phase = audit.GATED_BY_PHASE.get(point, "")  # the pause is gated in this phase
         klass, _closes, _block = audit._point_class(  # noqa: SLF001
-            point, rule, SELF, audit.PLAIN, "", False
+            point, rule, SELF, audit.PLAIN, phase, False
         )
         assert klass == audit.WAITS, point
+    # T-0307 review: (PHASE, START) is gated only for the agenda phase. The strategy-phase start
+    # (Manipulate Investments, Summit) is NOT gated yet - its window keeps the real class.
+    assert set(audit.GATED_BY_PHASE) <= expected
+    klass, closes, _block = audit._point_class(  # noqa: SLF001
+        ("phase", "start"), audit.RULES[("phase", "start")], SELF, audit.PLAIN, "strategy", False
+    )
+    assert klass == audit.REWIND and closes == "the first strategy pick"
 
 
 def test_block_kinds_are_irreversible_in_hold_rewind() -> None:
@@ -212,10 +232,16 @@ def test_scenario_cards_have_the_claimed_class(registry: StaticDataRegistry) -> 
     assert rows[PAUSE_CARD].klass == audit.WAITS
     assert rows[HOLDER_CARD].klass == audit.HOLDER_GATED
     assert rows[REWIND_CARD].klass == audit.REWIND
-    assert rows[SLIPS_CARD].klass == audit.SLIPS
-    assert rows[SLIPS_CARD].rewindable  # it IS rewindable in general - the deck change blocks it
-    assert rows["stability"].klass == audit.SLIPS
-    assert rows["stability"].rewindable  # rewindable in general - the phase change blocks it
+    # T-0307: both former slips now wait for the protective pause (54.10).
+    assert rows[AGENDA_START_CARD].klass == audit.WAITS
+    assert rows[AGENDA_START_CARD].rewindable  # rewindable in general - the deck change blocks it
+    assert rows[RETURN_CARD].klass == audit.WAITS
+    assert rows[RETURN_CARD].rewindable  # rewindable in general - the phase change blocks it
+    # The same pause point opens at the strategy-phase start, but nothing waits for it there:
+    # ``pick_strategy_card`` has no gate yet (T-0307 review, open follow-up for the director).
+    assert rows[STRATEGY_START_CARD].klass == audit.REWIND
+    assert rows[STRATEGY_START_CARD].closes == "the first strategy pick"
+    assert rows["summit"].klass == audit.REWIND
     # The engine windows decide the per-card class (review of T-0255).
     assert rows["sh1"].klass == audit.WAITS  # the combat assignment queue asks the holder
     assert rows["courageous"].klass == audit.WAITS  # same queue, destroyed ship still assigning
@@ -230,6 +256,16 @@ def test_scenario_cards_have_the_claimed_class(registry: StaticDataRegistry) -> 
     assert rows["fire_team"].block == audit.ROLL
     assert rows["bunker"].klass == audit.REWIND
     assert rows["bunker"].block == audit.ROLL
+
+
+@pytest.mark.parametrize("content_set", [variants.OFFICIAL, variants.PAX])
+def test_no_action_card_window_slips(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry, content_set: str
+) -> None:
+    """T-0307: the last two slipping windows (``abs``, ``stability``) wait for the pause."""
+    target = registry if content_set == variants.OFFICIAL else pax_registry
+    slips = [(row.card_id, row.closes) for row in audit.analyse(target) if row.klass == audit.SLIPS]
+    assert slips == []
 
 
 # ----------------------------------------------------------------------------- real API games
@@ -404,44 +440,76 @@ def test_window_for_the_rival_closes_and_rewind_offers_it(
         assert step["stepsBack"] == 1
 
 
-def test_agenda_start_card_slips_when_the_first_agenda_is_revealed(
-    registry: StaticDataRegistry,
-) -> None:
-    """slips: the first agenda reveal draws the deck; no window and no rewind are left."""
+def test_agenda_start_card_waits_for_the_start_pause(registry: StaticDataRegistry) -> None:
+    """waits (pause, 54.10): the start of the agenda phase pauses; the reveal is refused."""
     with Flow(registry, "sol", "letnev") as flow:
-        state = _agenda_phase(flow)
-        speaker = state["speaker_id"]
+        flow.post("/god-mode/patch", {"custodians_removed": True})
+        speaker = flow.state()["speaker_id"]
         holder = flow.me if flow.me != speaker else flow.other
-        flow.player(
-            lambda p: p["private"].__setitem__("action_cards", [SLIPS_CARD]), holder
-        )
+        # The pause opens on the step that ENTERS the agenda phase, so the card is dealt first.
+        _give(flow, holder, AGENDA_START_CARD)
+        # The return-strategy-cards pauses come first (every player drew a card in step 3); the
+        # harness lets them elapse and waits for the agenda-start pause of this card.
+        _finish_status_steps(flow, stop_at="phase/start")
+        state = flow.state()
+        assert state["phase"] == "AGENDA"
+        pause = state["reaction_pause"]
+        assert pause is not None and (pause["event"], pause["moment"]) == ("phase", "start")
 
-        row = _row(flow, holder, SLIPS_CARD)
+        row = _row(flow, holder, AGENDA_START_CARD)
         assert row["playable"] is True and row["hold_seq"] is None
 
-        flow.post("/agenda/reveal", {"player_id": speaker})
+        # The speaker's fastest legal move (the first reveal) is refused by the pause.
+        refused = flow.client.post("/agenda/reveal", json={"player_id": speaker})
+        assert refused.status_code == 422
+        assert "Players may react now" in refused.json()["detail"]
 
-        row = _row(flow, holder, SLIPS_CARD)
-        assert row["playable"] is False and row["hold_seq"] is None
-        body = _hold_steps(flow, holder)
-        assert body["steps"] == []
-        assert "deck" in (body["limitReason"] or "").casefold()
-
-
-def test_status_return_card_slips_when_the_round_changes(
-    registry: StaticDataRegistry,
-) -> None:
-    """slips: the status step returns the cards and starts the next round in one step."""
-    with Flow(registry, "sol", "letnev") as flow:
-        flow.player(
-            lambda p: p["private"].__setitem__("action_cards", ["stability"]), flow.other
+        # The card's effect lands while the pause is open: the target's cultural planets exhaust.
+        system_id = next(
+            system_id for system_id in sorted(registry.systems)
+            if len(registry.systems[system_id].planets) == 1
+            and exploration.planet_traits(
+                registry, registry.systems[system_id].planets[0]
+            ) == ["cultural"]
         )
-        _finish_status_steps(flow)
-        # T-0276: the last redistribute already closed the status phase and started the next
-        # round, so the card has slipped by the time the helper returns.
-        assert flow.state()["phase"] == "STRATEGY"
-        row = _row(flow, flow.other, "stability")
-        assert row["playable"] is False and row["hold_seq"] is None
-        body = _hold_steps(flow, flow.other)
-        assert body["steps"] == []
-        assert "phase" in (body["limitReason"] or "").casefold()
+        position = flow.plain_pair()[0]
+        flow.set_tile(position, system_id)
+        planet = flow.planets(position)[0]
+        flow.ground(position, planet, flow.other, {"infantry": 1})
+        _play(flow, holder, AGENDA_START_CARD, {"player": flow.other})
+        assert planet in flow.state()["players"][flow.other]["exhausted_planets"]
+
+        if flow.state().get("reaction_pause") is not None:
+            flow.release_pause()  # a Sabotage window may have let the pause expire already
+        revealed = flow.client.post("/agenda/reveal", json={"player_id": speaker})
+        assert revealed.status_code == 200, revealed.text
+        assert revealed.json()["state"]["agenda"]["agenda_id"] is not None
+
+
+def test_status_return_card_waits_for_the_return_pause(registry: StaticDataRegistry) -> None:
+    """waits (pause, 54.10): the last status step pauses; the round changes only afterwards."""
+    with Flow(registry, "sol", "letnev") as flow:
+        _finish_status_steps(flow, stop_at="strategy.cards_returned/when")
+        state = flow.state()
+        # T-0307: the automatic advance waits for the pause instead of closing the round.
+        assert state["phase"] == "STATUS"
+        pause = state["reaction_pause"]
+        assert pause is not None and pause["event"] == "strategy.cards_returned"
+        holder = pause["subject"]
+
+        _give(flow, holder, RETURN_CARD)
+        row = _row(flow, holder, RETURN_CARD)
+        assert row["playable"] is True and row["hold_seq"] is None
+
+        _play(flow, holder, RETURN_CARD)
+        state = flow.state()
+        assert "action_cards:stability" in _effects(state)
+        assert state["phase"] == "STATUS"  # still waiting: the pause is open
+
+        kept = sorted(state["players"][holder]["strategy_cards"])
+        assert kept
+        flow.pass_reactions()  # the pause(s) and the next phase start elapse
+
+        state = flow.state()
+        assert state["phase"] == "STRATEGY" and state["round_number"] == 2
+        assert sorted(state["players"][holder]["strategy_cards"]) == kept

@@ -340,13 +340,17 @@ class Flow:
 
     def pass_reactions(self) -> None:
         """Pauza ochronna w kluczowym oknie: nikt nie reaguje, upływa stały czas okna (54.11)."""
-        pause = self.state().get("reaction_pause")
-        while pause:
-            self._snapshot()  # the pause itself is the decision window
-            self.clock[0] += float(pause["seconds"]) + 1
-            resp = self.client.post("/reaction-pause/release", json={"actor_id": self.me})
-            assert resp.status_code == 200, resp.text
-            pause = self.state().get("reaction_pause")
+        while self.state().get("reaction_pause"):
+            self.release_pause()
+
+    def release_pause(self) -> None:
+        """Let ONE protective pause elapse (server clock, 54.11) and leave it in the snapshot."""
+        pause = self.state()["reaction_pause"]
+        assert pause is not None, "no reaction pause to release"
+        self._snapshot()  # the pause itself is the decision window
+        self.clock[0] += float(pause["seconds"]) + 1
+        resp = self.client.post("/reaction-pause/release", json={"actor_id": self.me})
+        assert resp.status_code == 200, resp.text
 
     def finish_hold(self) -> None:
         """Okno Sabotage: nikt nie anuluje karty, upływa stały czas okna (54.11)."""
@@ -664,12 +668,21 @@ class Flow:
         self.post("/phase/skip")
         assert self.state()["phase"] == "STATUS"
 
-    def finish_status(self) -> None:
+    def finish_status(self, *, stop_at: str | None = None) -> None:
         """Prawdziwe kroki statusu: koniec punktacji, rozdział żetonów (cała pula na taktyczne).
 
         T-0276: the last redistribute ends the status phase by itself (the speaker no longer
         clicks "Next phase"), so the windows "at the end of the status phase" open in that final
-        settle.
+        settle. T-0307: that settle also opens the protective pause of the strategy-card return
+        (and the next phase's start pause). Finishing the status phase means everybody is done
+        with those windows, so they elapse here - pass ``stop_at`` to leave ONE of them open for
+        the scenario, as ``"<event>/<moment>"`` (``"strategy.cards_returned/when"`` = Political
+        Stability's window, ``"phase/start"`` = the start of the next phase, e.g. Ancient Burial
+        Sites). Pauses of other windows are released first, so the scenario sees exactly the
+        window it plays in; a ``stop_at`` that never opens is an assertion failure.
+
+        Raises:
+            AssertionError: The pause named by ``stop_at`` never opened.
         """
         for pid in self.state()["seating_order"]:
             self.post("/status/finish-scoring", {"player_id": pid}, ok=False)
@@ -682,3 +695,14 @@ class Flow:
                 "tactical": p["tactical_cc"] + int(unassigned.get(pid, 0)),
                 "fleet": p["fleet_cc"], "strategic": p["strategic_cc"],
             })
+        if stop_at is None:
+            self.pass_reactions()
+            return
+        for _ in range(2 * len(state["seating_order"]) + 2):  # one return window per holder + 1
+            pause = self.state().get("reaction_pause")
+            if pause is None:
+                raise AssertionError(f"no pause of {stop_at!r} after the status phase")
+            if f"{pause['event']}/{pause['moment']}" == stop_at:
+                return
+            self.release_pause()
+        raise AssertionError(f"did not reach the pause of {stop_at!r}")

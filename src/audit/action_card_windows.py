@@ -230,6 +230,23 @@ def pause_coverage() -> frozenset[Point]:
     )
 
 
+# Pause points whose pause is GATED only in one phase (T-0307 review). ``(PHASE, START)`` opens
+# at every phase start, but only the agenda phase has a step that waits for it
+# (``agenda_phase.reveal_agenda``). The strategy-phase start (``manipulate_investments``,
+# ``summit``) is NOT gated yet - ``strategy_phase.pick_strategy_card`` has no pause gate, so the
+# first pick still closes the window (open follow-up for the director). The map is the engine
+# fact the classifier reads; the report follows it.
+GATED_BY_PHASE: dict[Point, str] = {("phase", "start"): "agenda"}
+
+
+def pause_gated(point: Point, provider_phase: str) -> bool:
+    """Is the pause of ``point`` backed by a step that waits, in this engine window?"""
+    if point not in pause_coverage():
+        return False
+    phase = GATED_BY_PHASE.get(point)
+    return phase is None or phase == provider_phase
+
+
 def irreversible_reasons() -> dict[str, str | None]:
     """Probe ``hold_rewind.is_irreversible_step`` for each declared kind.
 
@@ -435,7 +452,7 @@ def _point_class(
     pins_target: bool,
 ) -> tuple[str, str, str | None]:
     """``(class, closing move, block kind)`` for one window point in one engine context."""
-    if point in pause_coverage():
+    if pause_gated(point, provider_phase):
         return WAITS, "protective pause (54.10)", None
     if point == HOLD_POINT:
         return WAITS, "Sabotage hold-play window (53.6)", None
@@ -729,16 +746,23 @@ def render_markdown(data: dict[str, list[Window]]) -> str:
         "change).",
         "",
     ]
+    slip_rows = _class_rows(official, SLIPS) + _class_rows(pax, SLIPS)
     lines += _table(
         ("card", "set", "timing text", "what closes it", "provider"),
-        _class_rows(official, SLIPS) + _class_rows(pax, SLIPS),
+        slip_rows,
     )
+    if slip_rows:
+        # Data-driven: the rows above say what closes each window, so the note never goes stale.
+        lines += [
+            f"`{card}` ({content}): {closes}."
+            for card, content, _timing, closes, _providers in slip_rows
+        ]
+        lines += [
+            "Each is playable in the window NOW; once the other player clicks, HOLD can no longer",
+            "reach the snapshot.",
+            "",
+        ]
     lines += [
-        "`abs`: the first agenda reveal draws the agenda deck in the same step (deck change).",
-        "`stability`: `status_phase.finish_status` returns the cards and starts the next round in",
-        "the same step (phase/round change). Both are playable in the window NOW; once the other",
-        "player clicks, HOLD can no longer reach the snapshot.",
-        "",
         "## Rewind blocked by a die roll",
         "",
         "Hold-rewind is the only cover and a die roll on the way back blocks it: the card can only",

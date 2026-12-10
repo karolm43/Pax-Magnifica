@@ -19,8 +19,32 @@ def registry() -> StaticDataRegistry:
 
 
 @pytest.fixture
-def client(api_client: ApiClientFactory, registry: StaticDataRegistry) -> TestClient:
-    return api_client(create_app(registry=registry, store=EventStore(":memory:")))
+def clock() -> list[float]:
+    """Server clock of ``client``: a pause ends by this clock, not by the client (54.11)."""
+    return [1_000_000.0]
+
+
+@pytest.fixture
+def client(
+    api_client: ApiClientFactory, registry: StaticDataRegistry, clock: list[float]
+) -> TestClient:
+    return api_client(
+        create_app(registry=registry, store=EventStore(":memory:"), now=lambda: clock[0])
+    )
+
+
+def _pass_pauses(client: TestClient, clock: list[float]) -> None:
+    """Let every open protective pause elapse.
+
+    T-0307: the last status step opens the strategy-card-return pause (and the next phase its
+    start pause), so the automatic advance runs only after those windows are over.
+    """
+    pause = client.get("/state").json()["state"].get("reaction_pause")
+    while pause:
+        clock[0] += float(pause["seconds"]) + 1
+        released = client.post("/reaction-pause/release", json={"actor_id": "p1"})
+        assert released.status_code == 200, released.text
+        pause = client.get("/state").json()["state"].get("reaction_pause")
 
 
 def _web(client: TestClient) -> dict[str, Any]:
@@ -90,7 +114,7 @@ def test_new_game_exposes_objectives_in_web_data(client: TestClient) -> None:
     assert set(data["scoreBreakdowns"]) == {p["faction"] for p in data["playerData"]}
 
 
-def test_status_flow_via_endpoints(client: TestClient) -> None:
+def test_status_flow_via_endpoints(client: TestClient, clock: list[float]) -> None:
     _new_game_in_status(client)
     game_state = _web(client)["gameState"]
     assert game_state["status"]["step"] == "SCORE_OBJECTIVES"
@@ -160,6 +184,7 @@ def test_status_flow_via_endpoints(client: TestClient) -> None:
                   "strategic": 4 if pid == "p1" else 3},
         )
         assert resp.status_code == 200
+    _pass_pauses(client, clock)  # T-0307: the strategy-return pause comes first
     # T-0276: the phase advances by itself once the last step is done - no speaker click.
     state = client.get("/state").json()["state"]
     assert state["phase"] == "STRATEGY" and state["round_number"] == 2
@@ -167,7 +192,9 @@ def test_status_flow_via_endpoints(client: TestClient) -> None:
     assert client.post("/phase/next", json={"player_id": speaker}).status_code == 422
 
 
-def test_status_goes_to_agenda_when_custodians_removed(client: TestClient) -> None:
+def test_status_goes_to_agenda_when_custodians_removed(
+    client: TestClient, clock: list[float]
+) -> None:
     _new_game_in_status(client)
     client.post("/god-mode/patch", json={"custodians_removed": True})
     for pid in ("p1", "p2", "p3"):
@@ -179,6 +206,7 @@ def test_status_goes_to_agenda_when_custodians_removed(client: TestClient) -> No
             json={"player_id": pid, "tactical": 4, "fleet": 3,
                   "strategic": 4 if pid == "p1" else 3},
         )
+    _pass_pauses(client, clock)  # T-0307: the return and agenda-start pauses come first
     state = client.get("/state").json()["state"]
     # T-0276: the status phase ends by itself after the last redistribute - the agenda phase
     # follows in the same round, before any speaker click.
