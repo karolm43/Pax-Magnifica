@@ -39,7 +39,7 @@
 | T-0311 start-of-combat-round cards offered before AFB / before Announce Retreats | builder | T-0301, T-0310 | `src/core/battle.py`, `src/core/hooks/reactions_combat.py`, `tests/test_reactions_combat.py`, `tests/rulings_general/test_rulings_ac_combat_move.py` | open |
 | T-0312 protective pause before combat and invasion rolls (16 action cards) | builder | T-0307, T-0309, T-0311 | `src/core/reaction_pause.py`, `src/core/invasion.py`, `src/core/invasion_bombard.py`, `tests/test_reaction_pause.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md`, `docs/audit/2026-12-10/COMPONENT_WINDOWS.md` (both regenerated) | open |
 | T-0313 PAX Ghost Squad also reacts to the holder's own commit | builder | T-0301, T-0310, T-0312 | `src/core/hooks/reactions_invasion.py`, `tests/test_pax_action_cards.py` | open |
-| T-0314 new games default to 10 s reaction windows | builder | - | `frontend/src/state/appStore.ts`, `frontend/src/domains/settings/components/SettingsModal.tsx`, their tests | open |
+| T-0314 new games default to 10 s reaction windows | builder | - | `frontend/src/state/appStore.ts`, `frontend/src/domains/settings/components/SettingsModal.tsx`, their tests | done |
 | T-0294 re-run the decision-window screenshot sweep on today's code + eye review of every sheet | orchestrator | T-0292, T-0299, T-0301..T-0314 committed; nothing else on the CPU | runs only; `+docs/audit/2026-12-09/WINDOWS_REVIEW.md` | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`

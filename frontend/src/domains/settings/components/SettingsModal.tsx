@@ -245,7 +245,7 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
                 value={settings.reactionWindowSeconds}
                 onChange={(value) =>
                   handlers.updateSettings({
-                    reactionWindowSeconds: clampInt(value, 2, 60, 20),
+                    reactionWindowSeconds: clampInt(value, 2, 60, 10),
                   })
                 }
               />
