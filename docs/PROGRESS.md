@@ -183,3 +183,35 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   reason although nobody clicks any more.
 - Next: T-0257 (greedy full games) and T-0285 (text-vs-code overnight review). Restart the server before manual
   testing: the `/lab` and `/bug-report` routes and the `phase_started` fact are new.
+
+## 2026-12-10, block 41: text-vs-code verdicts, 12 px font floor, cards follow their text (T-0285, T-0296-T-0308, T-0314)
+
+- T-0285 `a497249e`: the overnight read of the text-vs-code packets produced 180 verdict tables and a ranked
+  SUMMARY. The suspects it named became T-0300..T-0305.
+- T-0296 `a5804f40`, T-0297 `ddae6ea7`, T-0298 `eecdde87`: 12 px font floor across combat, invasion, movement,
+  exploration and the game shell; decision windows, production, tech, offers, strategy, setup, map and shared UI;
+  player board, menu, chat, chronicle, search and tutorial. The window audit over 530 screenshots reports no tiny
+  font (444 in the morning); the only new "clip" is the intended two-line collapse of the Circlet of the Void
+  decision text.
+- T-0300 `5c5c70ea`: rules summaries follow the card text - Reclamation places both structures, the end-of-round
+  hero purge happens at round end, Incursion flips one breach, Scramble applies on an AFB roll, board sources stay
+  in their space area.
+- T-0301 `10728a85`: Scramble Frequency rerolls an AFB roll that has hits. Strike Wing Alpha II infantry settle
+  from the final dice when hit assignment starts (`F_argent` strike-wing/2, `F_nekro` 6.2).
+- T-0302 `b7e55efa`, `e7ac2ff8`: Ahk-Syl Siven and Darktalon Treilla stay in play until the round ends and are
+  purged with it; the Time Warp board areas are kept on the use entry.
+- T-0303 `2584d87b`: Reclamation places both structures. T-0305 `be554810`: Incursion flips one breach (map pick).
+- T-0306 `d3f9d1e8`: tutorial copy says phases advance by themselves.
+- T-0307 `903b2a8f`: protective pause before agenda start and strategy-card return (Ancient Burial Sites, Political
+  Stability); `flow_harness` lets those pauses elapse by default.
+- T-0308 `d4b2e637`: window sweep keys deal and pools offers; Predictive Intelligence flow added.
+- T-0314 `05355a21`: new games default to 10 s reaction windows, with a one-shot migration of stored 4/5/20 values.
+- T-0304 `1985b5a7`: deferred by the user - the fix needs a space-area pick in Construction first.
+- QA at the end: non-engine suite 9522 passed, 2 failed (the bounty test and the T-0309 WIP test, both since
+  fixed); targeted suites per ticket green; `tsc -p tsconfig.app.json`, `eslint`, vitest and `npm run build` green.
+- Open: T-0309 component window audit in review; strategy-phase start is not gated (Manipulate Investments,
+  Summit); Raid Formation on a Scramble reroll has no ruling; a second hero `KeyMoment` at the round-end purge
+  (`keyMoments.ts:331-340`); non-official Action Deck 2 cards leaked into tests (bounty, `sabotage1_acd2`,
+  DevUiPage ids, amendment fixture), so `test_set_player_hand_endpoint_populates_hand` fails until fixed;
+  Predictive Intelligence has no card-lab save (the flow-coverage guard rejects generic tech keys). See
+  `docs/handoff/ACTIVE.md`.
