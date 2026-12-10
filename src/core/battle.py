@@ -1082,10 +1082,12 @@ def _destroy_space_infantry(
     state: GameState, registry: StaticDataRegistry, combat: ActiveCombat, roller: str,
     victim: str, kills: int,
 ) -> int:
-    """Strike Wing Alpha II: niszczy piechotę ``victim`` w PRZESTRZENI aktywnego systemu na końcu
-    kroku rzutu AFB (przed Sustain Damage i przypisaniem; anulowanie trafień tego nie cofa -
-    F_argent). Ostatnie siły naziemne gracza spełniającego resztę warunków = natychmiastowa
-    eliminacja (F_argent, R_elimination). Zwraca liczbę zniszczonych."""
+    """Strike Wing Alpha II: destroys ``victim``'s infantry in the SPACE area of the active system.
+
+    Used when the AFB step ends (``_afb_infantry``) so the FINAL dice count (a Scramble Frequency
+    reroll changes the number) and cancelling hits never brings them back (F_argent
+    strike-wing-alpha). A player who loses their last ground forces and meets the other
+    conditions is eliminated at once (F_argent, R_elimination). Returns the number destroyed."""
     system = state.systems.get(combat.position)
     infantry = _units_map(system, "space", victim).get("infantry", 0)
     destroyed = min(kills, infantry)
@@ -1115,6 +1117,52 @@ def eliminate_in_combat(
     elimination.eliminate(state, registry, victim)
     _combat(state).effects.append({"kind": "eliminated", "player": victim, "by": by})
     return True
+
+
+def _afb_infantry(
+    state: GameState, registry: StaticDataRegistry, rollers: list[str] | None = None
+) -> None:
+    """Strike Wing Alpha II: infantry losses from the FINAL AFB dice (MUTATES ``state``).
+
+    A roll's dice are final once its reaction window closes - the start of its Assign Hits action
+    (``assign_combat_hits``/``sustain_one`` call this for the side being assigned) or the end of
+    the AFB step when nothing was assigned. The destruction therefore lands before the assigned
+    losses and before any Technological Singularity gain of that Assign Hits step (F_nekro
+    technological-singularity/6.2); a Scramble Frequency reroll in the window sets the count
+    (F_argent strike-wing-alpha/2). The ``afb_infantry`` effect entry keeps the sides still to
+    settle, so a resumed ``_apply_afb`` cannot repeat it.
+    """
+    combat = _combat(state)
+    if not combat.afb_assign and combat.step is not CombatStep.AFB:
+        return
+    pending = next(
+        (
+            effect for effect in combat.effects
+            if effect.get("kind") == _AFB_INFANTRY and effect.get("pending")
+        ),
+        None,
+    )
+    if pending is None:
+        return
+    remaining = [str(pid) for pid in pending.get("pending") or []]
+    settling = remaining if rollers is None else [pid for pid in remaining if pid in rollers]
+    killed: dict[str, int] = dict(pending.get("killed") or {})
+    for pid in settling:
+        opponent = combat.defender if pid == combat.attacker else combat.attacker
+        kills = _afb_infantry_kills(state, pid, combat.afb.get(pid, []))
+        if kills and opponent in state.players:
+            gone = _destroy_space_infantry(state, registry, combat, pid, opponent, kills)
+            if gone:
+                killed[opponent] = killed.get(opponent, 0) + gone
+    if not settling:
+        return
+    pending["killed"] = killed
+    pending["pending"] = [pid for pid in remaining if pid not in settling]
+    log_entry = next((e for e in reversed(combat.log) if e.get("phase") == "AFB"), None)
+    if log_entry is not None:
+        losses = log_entry.setdefault("losses", {})
+        for victim, count in killed.items():
+            losses.setdefault(victim, {})["infantry"] = int(count)
 
 
 def _settle_assigned(state: GameState, registry: StaticDataRegistry, player_id: str) -> None:
@@ -1216,6 +1264,111 @@ _RESUME_ASSIGN_X89 = "assign_x89"  # po ofertach X-89: otwórz przypisanie bez p
 _RESUME_RETREAT = "retreat"  # po decyzjach ze strat (Brother Milor): krok Retreat albo koniec rundy
 
 
+def afb_hits_pending(state: GameState, roller_id: str) -> bool:
+    """Whether ``roller_id``'s Anti-Fighter Barrage hits still wait for assignment.
+
+    That is the moment Scramble Frequency may reroll the roll: the AFB hits are assigned in the
+    ASSIGN step and the window lasts until the opponent assigns them. A roll with no hits never
+    opens the window (user decision 2026-12-09, same as Space Cannon / Bombardment).
+    """
+    combat = state.active_combat
+    if combat is None or combat.step is not CombatStep.ASSIGN or not combat.afb_assign:
+        return False
+    if roller_id not in (combat.attacker, combat.defender):
+        return False
+    if not any(entry.get("dice") for entry in combat.afb.get(roller_id, [])):
+        return False
+    opponent = combat.defender if roller_id == combat.attacker else combat.attacker
+    # Neutral units are assigned by the engine itself (``_auto_assign_neutral``): no window.
+    return opponent in state.players and combat.pending_hits.get(opponent, 0) > 0
+
+
+def _afb_hit_split(
+    state: GameState, combat: ActiveCombat, roller_id: str, hits: int
+) -> tuple[dict[str, int], dict[str, int], dict[str, dict[str, Any]]]:
+    """Where one player's AFB hits land: ``(pending hits, action-card hits, hit targets)``.
+
+    Waylay (``combat.afb_all_ships``) produces the hits against every ship; otherwise only the
+    opponent's fighters take them and the surplus is lost (W4). The first two maps are keyed by
+    the player who assigns the hits (the opponent); ``hit targets`` lists only the hits that must
+    go to fighters.
+    """
+    opponent = combat.defender if roller_id == combat.attacker else combat.attacker
+    if hits <= 0:
+        return {}, {}, {}
+    if rules_hooks.permits(rules_hooks.POINT_COMBAT_AFB_ALL_SHIPS, state, roller_id):
+        # Waylay is an action card: units immune to action cards cannot take these hits
+        # (PAX Tyrant's Lament, ``core/unit_immunity``).
+        return {opponent: hits}, {opponent: hits}, {}
+    fighters = _units_map(
+        state.systems.get(combat.position), _zone(combat.kind, combat.planet), opponent
+    ).get(_FIGHTER, 0)
+    landed = min(hits, fighters)  # nadwyżka przepada (W4)
+    if not landed:
+        return {}, {}, {}
+    return {opponent: landed}, {}, {
+        opponent: {"types": [_FIGHTER], "count": landed, "label": "Anti-Fighter Barrage"}
+    }
+
+
+def reroll_afb(
+    state: GameState, registry: StaticDataRegistry, roller_id: str
+) -> GameState:
+    """Scramble Frequency on ANTI-FIGHTER BARRAGE: that player rerolls all of their AFB dice.
+
+    The number of dice stays the same; hits are recomputed from the new dice with the same
+    modifiers (plus ``roll_vs``) and routed the same way (Waylay still sends them at every ship).
+    A reroll that leaves nothing to assign ends the AFB step here, as an AFB roll with no hits
+    does.
+
+    MUTATES ``state`` (the caller's clone). Returns the state to continue with: ``state`` itself,
+    or the advanced state when the AFB step is over.
+
+    Raises:
+        ValueError: No Anti-Fighter Barrage roll of ``roller_id`` waits for assignment.
+    """
+    combat = _combat(state)
+    if not afb_hits_pending(state, roller_id):
+        raise ValueError("There is no Anti-Fighter Barrage roll to reroll.")
+    opponent = combat.defender if roller_id == combat.attacker else combat.attacker
+    from src.core import space_cannon  # lokalnie: space_cannon importuje battle
+
+    fresh, _ = space_cannon.reroll_entries(state, combat.afb[roller_id], roller=roller_id)
+    combat = _combat(state)
+    combat.afb = {**combat.afb, roller_id: fresh}
+    hits_by = {
+        pid: sum(int(entry.get("hits", 0)) for entry in combat.afb.get(pid, []))
+        for pid in (combat.attacker, combat.defender)
+    }
+    log_entry = next((e for e in reversed(combat.log) if e.get("phase") == "AFB"), None)
+    if log_entry is not None:
+        log_entry["rolls"] = combat.afb
+        log_entry["hits"] = hits_by
+        log_entry["rerolled"] = True
+    pending, card, targets = _afb_hit_split(state, combat, roller_id, hits_by[roller_id])
+    # Replace only this roll's share of the assigner's hits (the other side's hits wait under
+    # the other key).
+    combat.pending_hits.pop(opponent, None)
+    combat.card_hits.pop(opponent, None)
+    combat.hit_targets.pop(opponent, None)
+    combat.pending_hits.update(pending)
+    combat.card_hits.update(card)
+    combat.hit_targets.update(targets)
+    window = state.pending_window
+    if (
+        not pending
+        and window is not None
+        and window.window_type is WindowType.COMBAT_ASSIGN_HITS
+    ):
+        triggers._drop_from_queue(window, opponent)
+        if window.is_complete:
+            timing.set_pending_window(state, None)
+            from src.core.state_grid import grid_from_state  # lokalnie: unika cyklu importów
+
+            return _after_losses(state, grid_from_state(state, registry), registry)
+    return state
+
+
 def _apply_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -> GameState:
     """Skutki rzutów AFB zapisanych w ``combat.afb`` (MUTUJE ``state`` - klon wołającego)."""
     new_state = state
@@ -1226,21 +1379,15 @@ def _apply_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) ->
         for pid in (combat.attacker, combat.defender)
     }
     losses: dict[str, dict[str, int]] = {}
-    waylay_hits: dict[str, int] = {}  # trafienia przeciw WSZYSTKIM statkom (karta Waylay)
-    fighter_hits: dict[str, int] = {}  # zwykłe trafienia AFB - tylko myśliwce
-    zone = _zone(combat.kind, combat.planet)
     if not any(e.get("kind") == _AFB_INFANTRY for e in combat.effects):
-        # Strike Wing Alpha II: koniec kroku rzutu - piechota ginie przed przypisaniem (F_argent).
-        killed: dict[str, int] = {}
-        for pid, opponent in (
-            (combat.attacker, combat.defender), (combat.defender, combat.attacker)
-        ):
-            kills = _afb_infantry_kills(new_state, pid, afb.get(pid, []))
-            if kills and opponent in new_state.players:
-                gone = _destroy_space_infantry(new_state, registry, combat, pid, opponent, kills)
-                if gone:
-                    killed[opponent] = gone
-        combat.effects.append({"kind": _AFB_INFANTRY, "killed": killed})
+        # Strike Wing Alpha II: infantry die from the FINAL dice of the AFB roll, once its
+        # reaction window closes and before the hits are assigned (F_argent strike-wing-alpha/2,
+        # F_nekro technological-singularity/6.2). Each side settles when it becomes final
+        # (``assign_combat_hits``); ``_after_losses`` settles whatever is left at the step end.
+        combat.effects.append({
+            "kind": _AFB_INFANTRY, "killed": {},
+            "pending": [combat.attacker, combat.defender],
+        })
     if _raid_formation(new_state, grid, registry, hits_by):
         combat.step = CombatStep.TRIGGERS
         combat.resume = _RESUME_AFB
@@ -1252,26 +1399,14 @@ def _apply_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) ->
                 losses.setdefault(str(victim), {})["infantry"] = int(n)
         if entry.get("kind") == AFB_RAID and entry.get("damaged"):
             raid[str(entry["target"])] = {str(k): int(v) for k, v in entry["damaged"].items()}
-    for pid, opponent in (
-        (combat.attacker, combat.defender),
-        (combat.defender, combat.attacker),
-    ):
-        if hits_by[pid] > 0 and rules_hooks.permits(
-            rules_hooks.POINT_COMBAT_AFB_ALL_SHIPS, new_state, pid
-        ):
-            waylay_hits[opponent] = hits_by[pid]
-            # Waylay is an action card: units immune to action cards cannot take these hits
-            # (PAX Tyrant's Lament, ``core/unit_immunity``).
-            combat.card_hits[opponent] = combat.card_hits.get(opponent, 0) + hits_by[pid]
-            continue
-        fighters = _units_map(new_state.systems.get(combat.position), zone, opponent).get(
-            _FIGHTER, 0
-        )
-        landed = min(hits_by[pid], fighters)  # nadwyżka przepada (W4)
-        if landed:
-            # Trafienia AFB przypisuje właściciel myśliwców w kroku ASSIGN (wybór + „Auto”),
-            # więc przed przypisaniem można je anulować (Shields Holding, Tellurian - 62.18).
-            fighter_hits[opponent] = landed
+    pending_hits: dict[str, int] = {}
+    hit_targets: dict[str, dict[str, Any]] = {}
+    for pid in (combat.attacker, combat.defender):
+        pending, card, targets = _afb_hit_split(new_state, combat, pid, hits_by[pid])
+        pending_hits.update(pending)
+        for hit_player, amount in card.items():
+            combat.card_hits[hit_player] = combat.card_hits.get(hit_player, 0) + amount
+        hit_targets.update(targets)
     log_entry: dict[str, Any] = {
         "round": combat.round, "phase": "AFB", "rolls": afb, "hits": hits_by,
         "losses": losses, "sustained": {},
@@ -1279,16 +1414,13 @@ def _apply_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) ->
     if raid:
         log_entry["raidDamaged"] = raid  # Raid Formation: statki uszkodzone (nie Sustain Damage)
     combat.log.append(log_entry)
-    if waylay_hits or fighter_hits:
+    if pending_hits:
         # Przeciwnik sam przypisuje trafienia AFB w kroku ASSIGN: Waylay - dowolne statki
         # (Sustain Damage), zwykłe AFB - tylko myśliwce (wymagany cel ``hit_targets``). Po nim
         # ``_after_losses`` kończy krok AFB (``afb_assign``).
         combat.afb_assign = True
-        combat.pending_hits = {**fighter_hits, **waylay_hits}
-        for opponent, landed in fighter_hits.items():
-            combat.hit_targets[opponent] = {
-                "types": [_FIGHTER], "count": landed, "label": "Anti-Fighter Barrage",
-            }
+        combat.pending_hits = pending_hits
+        combat.hit_targets.update(hit_targets)
         for pid in combat.pending_hits:
             if pid == NEUTRAL_PLAYER_ID:
                 _auto_assign_neutral(new_state, grid, registry, pid)
@@ -2060,18 +2192,26 @@ def assign_combat_hits(
             f"It is now {window.current_responder}'s turn to assign hits, not {player_id}."
         )
 
-    units = {u.base_type: u for u in assign_units(state, grid, registry, player_id)}
-    required = required_hits(state, grid, registry, player_id)
+    new_state = state.clone()
+    combat = _combat(new_state)
+    # AFB: the roll this player is about to assign has its dice final now (the reaction window is
+    # closing), so Strike Wing Alpha II's infantry die here - before the assigned losses and
+    # before their Singularity trigger (F_argent strike-wing-alpha/2,
+    # F_nekro technological-singularity/6.2).
+    roller = combat.defender if player_id == combat.attacker else combat.attacker
+    _afb_infantry(new_state, registry, [roller])
+
+    units = {u.base_type: u for u in assign_units(new_state, grid, registry, player_id)}
+    required = required_hits(new_state, grid, registry, player_id)
     plan = plan_losses(
-        units, sustain, destroy, destroy_damaged, required, sustain_cancels(state, player_id)
+        units, sustain, destroy, destroy_damaged, required,
+        sustain_cancels(new_state, player_id),
     )
     _check_card_hits(
-        state, player_id, units, (sustain, destroy, destroy_damaged)
+        new_state, player_id, units, (sustain, destroy, destroy_damaged)
     )
     _check_hit_targets(combat, player_id, units, (sustain, destroy, destroy_damaged), required)
 
-    new_state = state.clone()
-    combat = _combat(new_state)
     combat.hit_targets = {p: t for p, t in combat.hit_targets.items() if p != player_id}
     zone = _zone(combat.kind, combat.planet)
     if player_id in combat.stepwise_assign:
@@ -2203,8 +2343,11 @@ def _finish_assign(
         )
     entry = combat.log[-1] if combat.log else None
     if entry is not None:
+        # Merge: the same AFB entry may already hold the roll-step losses (Strike Wing Alpha II
+        # infantry, settled when the dice became final).
         entry["losses"][player] = {
-            base_type: lost["count"] for base_type, lost in losses.items() if lost["count"]
+            **entry["losses"].get(player, {}),
+            **{base_type: lost["count"] for base_type, lost in losses.items() if lost["count"]},
         }
         entry["sustained"][player] = _merged(
             entry["sustained"].get(player, {}),
@@ -2379,16 +2522,20 @@ def sustain_one(
         raise ValueError(
             f"It is now {window.current_responder}'s turn to assign hits, not {player_id}."
         )
+    new_state = state.clone()
+    combat = _combat(new_state)
+    roller = combat.defender if player_id == combat.attacker else combat.attacker
+    _afb_infantry(new_state, registry, [roller])  # the roll is final once assignment starts
     if combat.hit_targets.get(player_id):
         raise ValueError("These hits must go to particular units - assign them all at once.")
-    units = {u.base_type: u for u in assign_units(state, grid, registry, player_id)}
-    required = required_hits(state, grid, registry, player_id)
+    units = {u.base_type: u for u in assign_units(new_state, grid, registry, player_id)}
+    required = required_hits(new_state, grid, registry, player_id)
     if required <= 0:
         raise ValueError("There are no hits left to cover - confirm the assignment.")
-    cancels = sustain_cancels(state, player_id)
+    cancels = sustain_cancels(new_state, player_id)
     cancelled = min(cancels, required)
     if (
-        unit_immunity.immune_to_action_card(state, player_id, base_type)
+        unit_immunity.immune_to_action_card(new_state, player_id, base_type)
         and combat.pending_hits.get(player_id, 0)
         - combat.card_hits.get(player_id, 0) < cancelled
     ):
@@ -2397,8 +2544,6 @@ def sustain_one(
         )
     plan = plan_losses(units, {base_type: 1}, {}, {}, cancelled, cancels)
 
-    new_state = state.clone()
-    combat = _combat(new_state)
     zone = _zone(combat.kind, combat.planet)
     if player_id not in combat.stepwise_assign:
         triggers.fire(
@@ -2516,6 +2661,10 @@ def _after_losses(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
     """Koniec rundy (W9): zwycięzca/remis albo kolejna runda (bez AFB)."""
     new_state = state.clone()
     combat = _combat(new_state)
+    if combat.step is CombatStep.AFB or combat.afb_assign:
+        # The AFB step is over: no reroll of its dice can happen any more, so Strike Wing Alpha
+        # II's infantry losses follow the final dice (F_argent strike-wing-alpha/2).
+        _afb_infantry(new_state, registry)
     if combat.start_assign:
         # Straty z trafień startu walki (Ambush) przypisane - start walki biegnie dalej (AFB/runda),
         # bez zdarzeń końca rundy (to nie runda walki).

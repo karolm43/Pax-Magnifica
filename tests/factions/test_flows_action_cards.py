@@ -230,6 +230,64 @@ def test_maneuvering_jets_cancels_one_space_cannon_hit(
         flow.close()
 
 
+# ------------------------------------- another player's ANTI-FIGHTER BARRAGE (scramble)
+
+
+def _afb_dice(seed: int, counter: int, count: int) -> list[int]:
+    """The dice ``core/dice.py`` produces from ``(seed, counter)`` - a repeatable roll."""
+    rng = random.Random(f"{seed}:{counter}")
+    return [rng.randint(1, 10) for _ in range(count)]
+
+
+def _seeded_afb(flow: Flow, *, dice: int) -> list[int]:
+    """God-Mode the RNG seed so the AFB roll hits and the Scramble reroll gives other dice."""
+    counter = int(flow.state()["rng_counter"])
+    for seed in range(1, 2000):
+        first = _afb_dice(seed, counter, dice)
+        fresh = _afb_dice(seed, counter + 1, dice)
+        hits = sum(1 for die in first if die >= 9)
+        if hits and sum(1 for die in fresh if die >= 9) != hits:
+            response = flow.client.post("/god-mode/patch", json={"rng_seed": seed})
+            assert response.status_code == 200, response.text
+            return fresh
+    raise AssertionError("no seed produced a hitting AFB roll with a changed reroll")
+
+
+@covers("action_cards:scramble")
+def test_scramble_frequency_rerolls_an_anti_fighter_barrage(
+    registry: StaticDataRegistry,
+) -> None:
+    """Scramble Frequency: the opponent rerolls all AFB dice before the hits are assigned."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        flow.player(lambda p: p.update(fleet_cc=20))
+        flow.player(lambda p: p.update(fleet_cc=20), flow.other)
+        position = flow.space_combat(
+            {"destroyer": 8}, {"carrier": 1, "dreadnought": 1, "fighter": 4}
+        )
+
+        _give(flow, flow.other, "scramble")
+        fresh = _seeded_afb(flow, dice=16)  # 8 destroyers x 2 dice
+        flow.post("/tactical/battle/afb")
+        combat = flow.state()["active_combat"]
+        assert combat is not None and combat["afb_assign"], combat
+        before = [die for entry in combat["afb"][flow.me] for die in entry["dice"]]
+        assert sum(1 for die in before if die >= 9) > 0  # the roll the card answers
+        _usable(flow, flow.other, "scramble")  # “another player makes … a roll”
+        _play(flow, flow.other, "scramble")
+        state = flow.state()
+        combat = state["active_combat"]
+        after = [die for entry in combat["afb"][flow.me] for die in entry["dice"]]
+        assert after == fresh and after != before
+        hits = sum(1 for die in after if die >= 9)
+        assert combat["pending_hits"][flow.other] == min(hits, 4)
+        assert state["table_roll"]["kind"] == "scramble_frequency"
+        assert state["table_roll"]["dice"] == after  # the physical d10 on the stage
+        assert state["systems"][position]["space_units"][flow.other]["fighter"] == 4
+    finally:
+        flow.close()
+
+
 # ------------------------------------ another player's landing / card (parley, sabo1)
 
 

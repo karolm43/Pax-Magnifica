@@ -27,6 +27,7 @@ from typing import Any
 
 from src.core import (
     active_effects,
+    battle,
     board_graph,
     board_reinforcements,
     combat_bombardment,
@@ -85,6 +86,7 @@ _MJETS = ("mjets1", "mjets2", "mjets3", "mjets4")
 KIND_OFFENSE = "offense"
 KIND_DEFENSE = "defense"
 KIND_BOMBARDMENT = "bombardment"
+KIND_AFB = "afb"
 
 
 # ----------------------------------------------------------------------------- pomocnicze
@@ -790,22 +792,30 @@ for _card in _MJETS:
 
 @register_effect("action_cards:scramble")
 def scramble(
-    state: GameState, _registry: StaticDataRegistry, _player_id: str, params: Mapping[str, Any]
+    state: GameState, registry: StaticDataRegistry, _player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """Scramble Frequency: That player rerolls all of their dice (po rzucie Bombardment,
-    Space Cannon albo Anti-Fighter Barrage).
+    """Scramble Frequency: That player rerolls all of their dice (after a Bombardment,
+    Space Cannon, or Anti-Fighter Barrage roll).
 
-    Okno trwa, dopóki trafienia rzutu czekają na przypisanie strat (po przypisaniu rzut jest
-    rozstrzygnięty). ⚠ BRAK: Anti-Fighter Barrage rozstrzyga się w silniku bez pauzy (straty od
-    razu), więc nie ma kiedy go przerzucić; rzut bez trafień też nie zatrzymuje silnika.
+    The window lasts while the roll's hits wait for assignment (after assigning the roll is
+    settled). Anti-Fighter Barrage: the roller's AFB dice are rerolled before the opponent assigns
+    the hits (``battle.reroll_afb``).
     """
-    kind = _window_ctx(params).get("scramble")
+    ctx = _window_ctx(params)
+    kind = ctx.get("scramble")
     if kind == KIND_OFFENSE:
         space_cannon.reroll_pending(state)
     elif kind == KIND_DEFENSE:
         invasion.reroll_pending_defense(state)
     elif kind == KIND_BOMBARDMENT:
         invasion.reroll_pending_bombardment(state)
+    elif kind == KIND_AFB:
+        roller = str(ctx.get("player") or "")
+        if not roller:
+            raise ValueError("There is no Anti-Fighter Barrage roll to reroll.")
+        advanced = battle.reroll_afb(state, registry, roller)
+        if advanced is not state:
+            state.adopt(advanced)  # the reroll left nothing to assign: the AFB step went on
     else:
         raise ValueError("There is no roll to reroll right now.")
 

@@ -186,9 +186,9 @@ def test_provider_attribution_follows_the_card_module(registry: StaticDataRegist
     # Shields Holding is the combat assignment card: not the Space Cannon provider.
     assert rows["sh1"].providers
     assert all("reactions_combat" in where for where in rows["sh1"].providers)
-    # The Defense windows come from the helper of invasion_windows (decorator line 158).
-    assert any("reactions_invasion.py:158" in where for where in rows["mjets1"].providers)
-    assert any("reactions_invasion.py:158" in where for where in rows["scramble"].providers)
+    # The Defense windows come from the helper of invasion_windows (decorator line 160).
+    assert any("reactions_invasion.py:160" in where for where in rows["mjets1"].providers)
+    assert any("reactions_invasion.py:160" in where for where in rows["scramble"].providers)
 
 
 def test_analyse_all_restores_the_bound_registry(registry: StaticDataRegistry) -> None:

@@ -311,6 +311,17 @@ def combat_windows(state: GameState) -> list[OpenWindow]:
         out.extend(sustain_windows())
     elif step is CombatStep.ASSIGN and combat.sustained_ships:
         out.extend(sustain_windows())  # walka naziemna: tylko statek-siła naziemna (Maximum)
+    if space and step is CombatStep.ASSIGN and combat.afb_assign:
+        # Scramble Frequency after an ANTI-FIGHTER BARRAGE roll: each side whose roll produced
+        # hits that are still to be assigned is the "another player" of that window (R53 53.5.d).
+        for pid in _players(combat):
+            if battle.afb_hits_pending(state, pid):
+                out.append(
+                    OpenWindow(
+                        GameEvent.UNIT_ABILITY_USED, Moment.AFTER,
+                        _ctx(combat, pid, ability="afb", scramble="afb"),
+                    )
+                )
     if space and step in _LIVE_STEPS:
         for lost in combat.destroyed_ships:
             out.append(

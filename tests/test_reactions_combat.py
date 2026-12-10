@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -26,6 +26,7 @@ from src.core.game_state import (
     PlayerState,
     SystemState,
     TacticalStep,
+    WindowType,
 )
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
@@ -936,6 +937,302 @@ def test_waylay_po_stronie_bez_afb_niezagrywalny(
     )
     assert state.active_combat is not None and state.active_combat.step is CombatStep.AFB
     assert not _can(state, registry, "p1", "waylay")  # p1 nie ma AFB
+
+
+# ------------------------------------------------- Scramble Frequency: ANTI-FIGHTER BARRAGE
+
+
+def _afb_rolled(
+    grid: HexGrid,
+    registry: StaticDataRegistry,
+    seed: int,
+    *,
+    fighters: int,
+    hand1: list[str] | None = None,
+    hand2: list[str] | None = None,
+    waylay: bool = False,
+) -> GameState:
+    """p1's AFB roll resolved; p2 owns ``fighters`` fighters that take the still-unassigned hits."""
+    state = _state(
+        {"destroyer": 8}, {"dreadnought": 6, "fighter": 1},
+        hand1=hand1 or [], hand2=hand2 or [], seed=seed,
+    )
+    state.systems["000"].space_units["p2"]["fighter"] = fighters
+    state = _start(state, grid, registry)
+    assert state.active_combat is not None and state.active_combat.step is CombatStep.AFB
+    if waylay:
+        state = _play(state, registry, "p1", "waylay")
+    return battle.resolve_afb(state, grid, registry)
+
+
+def _seek_seed(
+    make: Callable[[int], GameState], ok: Callable[[GameState], bool], limit: int = 400
+) -> GameState:
+    """First seed whose resolved run satisfies ``ok`` (the dice are deterministic per seed)."""
+    for seed in range(1, limit):
+        try:
+            state = make(seed)
+        except ValueError:
+            continue
+        if ok(state):
+            return state
+    raise AssertionError("no seed produced the expected AFB outcome")
+
+
+def _seek_afb(
+    grid: HexGrid,
+    registry: StaticDataRegistry,
+    ok: Callable[[GameState], bool],
+    *,
+    fighters: int = 4,
+    hand1: list[str] | None = None,
+    hand2: list[str] | None = None,
+    waylay: bool = False,
+    limit: int = 400,
+) -> GameState:
+    """First seed whose AFB run satisfies ``ok`` (the dice are deterministic per seed)."""
+    return _seek_seed(
+        lambda seed: _afb_rolled(
+            grid, registry, seed,
+            fighters=fighters, hand1=hand1, hand2=hand2, waylay=waylay,
+        ),
+        ok,
+        limit,
+    )
+
+
+def _afb_hits(state: GameState) -> int:
+    combat = state.active_combat
+    assert combat is not None
+    return sum(int(entry.get("hits", 0)) for entry in combat.afb.get("p1", []))
+
+
+def test_scramble_przerzuca_afb_przed_przypisaniem(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    def has_hits(state: GameState) -> bool:
+        combat = state.active_combat
+        return (
+            combat is not None
+            and combat.afb_assign
+            and combat.pending_hits.get("p2", 0) > 0
+        )
+
+    state = _seek_afb(grid, registry, has_hits, hand1=["scramble"], hand2=["scramble"])
+    combat = state.active_combat
+    assert combat is not None
+    dice_before = [d for entry in combat.afb["p1"] for d in entry["dice"]]
+    assert _can(state, registry, "p2", "scramble")  # „another player makes … a roll”
+    assert not _can(state, registry, "p1", "scramble")  # the roller cannot play it
+    new = _play(state, registry, "p2", "scramble")
+    assert new.rng_counter == state.rng_counter + 1  # one reroll from the same RNG
+    assert new.table_roll_seq == state.table_roll_seq + 1
+    assert new.table_roll is not None and new.table_roll["kind"] == "scramble_frequency"
+    after = new.active_combat
+    assert after is not None
+    log = after.log[-1]
+    assert log["phase"] == "AFB" and log["rerolled"] is True
+    fresh = [d for entry in after.afb["p1"] for d in entry["dice"]]
+    assert len(fresh) == len(dice_before)
+    assert new.table_roll["dice"] == fresh  # the reroll is the physical d10 on the stage
+    hits = _afb_hits(new)
+    assert log["hits"]["p1"] == hits
+    assert after.pending_hits.get("p2", 0) == min(hits, 4)
+    if hits:
+        assert after.hit_targets["p2"]["count"] == min(hits, 4)
+    else:
+        assert not after.afb_assign  # nothing left to assign: the AFB step went on
+
+
+def test_scramble_bez_trafien_afb_nie_ma_okna(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    def no_hits(state: GameState) -> bool:
+        combat = state.active_combat
+        return combat is not None and not combat.afb_assign and _afb_hits(state) == 0
+
+    state = _seek_afb(grid, registry, no_hits, hand2=["scramble"])
+    row = _row(state, registry, "p2", "scramble")
+    assert not row["playable"]
+    assert "no open window" in str(row["reason"]).lower()
+
+
+def test_scramble_afb_bez_trafien_po_przerzucie_konczy_przypisanie(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    def zero_after_play(state: GameState) -> bool:
+        try:
+            new = _play(state, registry, "p2", "scramble")
+        except ValueError:
+            return False
+        return _afb_hits(new) == 0
+
+    state = _seek_afb(grid, registry, zero_after_play, hand2=["scramble"])
+    combat = state.active_combat
+    assert combat is not None and combat.pending_hits.get("p2", 0) > 0
+    new = _play(state, registry, "p2", "scramble")
+    after = new.active_combat
+    assert after is not None
+    assert after.pending_hits.get("p2", 0) == 0
+    assert not after.afb_assign
+    assert after.step in (CombatStep.ANNOUNCE, CombatStep.ROLL)
+    assert new.pending_window is None or (
+        new.pending_window.window_type is not WindowType.COMBAT_ASSIGN_HITS
+    )
+
+
+def test_scramble_afb_waylay_kieruje_przerzut_na_wszystkie_statki(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    def has_hits(state: GameState) -> bool:
+        combat = state.active_combat
+        return combat is not None and combat.pending_hits.get("p2", 0) > 0
+
+    state = _seek_afb(
+        grid, registry, has_hits, fighters=4, hand1=["waylay"], hand2=["scramble"],
+        waylay=True,
+    )
+    combat = state.active_combat
+    assert combat is not None
+    hits_before = _afb_hits(state)
+    assert combat.pending_hits["p2"] == hits_before  # Waylay: every ship, not only fighters
+    assert "p2" not in combat.hit_targets
+    assert combat.card_hits["p2"] == hits_before
+    new = _play(state, registry, "p2", "scramble")
+    after = new.active_combat
+    assert after is not None
+    hits = _afb_hits(new)
+    assert after.pending_hits.get("p2", 0) == hits
+    assert after.card_hits.get("p2", 0) == hits
+    assert "p2" not in after.hit_targets
+
+
+# ------------------------------------- Strike Wing Alpha II: the FINAL dice decide the infantry
+
+
+def _swa_rolled(
+    grid: HexGrid,
+    registry: StaticDataRegistry,
+    seed: int,
+    *,
+    hand1: list[str] | None = None,
+    hand2: list[str] | None = None,
+) -> GameState:
+    """Argent p1 (Strike Wing Alpha II) rolls AFB against p2's fighter and 3 space infantry."""
+    state = _state(
+        {"destroyer": 1}, {"carrier": 1, "fighter": 1, "infantry": 3},
+        hand1=hand1 or [], hand2=hand2 or [], seed=seed,
+    )
+    state.players["p1"].faction = "argent"
+    state.players["p1"].technologies = ["swa2"]
+    state = _start(state, grid, registry)
+    assert state.active_combat is not None and state.active_combat.step is CombatStep.AFB
+    return battle.resolve_afb(state, grid, registry)
+
+
+def _afb_infantry_dice_kills(state: GameState) -> int:
+    """Infantry the FINAL AFB dice destroy (F_argent strike-wing-alpha: each result of 9-10)."""
+    combat = state.active_combat
+    assert combat is not None
+    return sum(
+        battle._afb_infantry_kills(state, pid, combat.afb.get(pid, []))
+        for pid in (combat.attacker, combat.defender)
+    )
+
+
+def test_scramble_afb_przelicza_piechote_strike_wing(
+    grid: HexGrid, registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Scramble reroll sets how many infantry Strike Wing Alpha II destroys (F_argent),
+    and the losses are on the board when the Assign Hits action starts (F_nekro 6.2)."""
+    def changes_kills(state: GameState) -> bool:
+        combat = state.active_combat
+        if (
+            combat is None
+            or not combat.afb_assign
+            or combat.pending_hits.get("p2", 0) <= 0
+        ):
+            return False
+        before = _afb_infantry_dice_kills(state)
+        try:
+            new = _play(state, registry, "p2", "scramble")
+        except ValueError:
+            return False
+        after = new.active_combat
+        fresh_kills = _afb_infantry_dice_kills(new)
+        return (
+            after is not None
+            and after.afb_assign  # hits still to assign, so the step did not end yet
+            and fresh_kills != before
+            and fresh_kills > 0  # the new dice destroy infantry: the order is observable
+        )
+
+    state = _seek_seed(
+        lambda seed: _swa_rolled(
+            grid, registry, seed, hand1=["scramble"], hand2=["scramble"]
+        ),
+        changes_kills,
+    )
+    combat = state.active_combat
+    assert combat is not None
+    dice_before = [d for entry in combat.afb["p1"] for d in entry["dice"]]
+    new = _play(state, registry, "p2", "scramble")
+    after = new.active_combat
+    assert after is not None
+    fresh = [d for entry in after.afb["p1"] for d in entry["dice"]]
+    assert fresh != dice_before
+    expected = _afb_infantry_dice_kills(new)
+    assert expected != _afb_infantry_dice_kills(state)
+    # Still in the reaction window: the infantry wait for the (now final) dice.
+    assert new.systems["000"].space_units["p2"]["infantry"] == 3
+
+    # ORDER: when the assigner starts assigning, the SWA2 losses are already on the board.
+    seen: list[int] = []
+    real_sustain = battle.apply_sustain
+
+    def spy(state_arg: GameState, *args: Any, **kwargs: Any) -> Any:
+        seen.append(state_arg.systems["000"].space_units["p2"].get("infantry", 0))
+        return real_sustain(state_arg, *args, **kwargs)
+
+    monkeypatch.setattr(battle, "apply_sustain", spy)
+    required = battle.required_hits(new, grid, registry, "p2")
+    done = battle.assign_combat_hits(
+        new, grid, registry, "p2", sustain={}, destroy={"fighter": required}, destroy_damaged={}
+    )
+    assert seen and seen[0] == 3 - expected  # settled before the assigned losses
+    assert done.systems["000"].space_units["p2"].get("infantry", 0) == 3 - expected
+    if expected:
+        log = done.active_combat.log[-1]  # type: ignore[union-attr]
+        assert log["losses"]["p2"]["infantry"] == expected
+        assert log["losses"]["p2"]["fighter"] == required  # one AFB entry, both losses
+        note = next(n for n in done.ability_notes if n["component"] == "technologies:swa2")
+        assert note["detail"] == f"destroyed {expected} infantry"  # Activity feed
+
+
+def test_scramble_afb_anulowanie_trafien_nie_cofa_piechoty(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """Cancelling AFB hits (Shields Holding) cannot bring Strike Wing infantry back (F_argent)."""
+    def has_kills(state: GameState) -> bool:
+        combat = state.active_combat
+        return (
+            combat is not None
+            and combat.afb_assign
+            and _afb_infantry_dice_kills(state) > 0
+        )
+
+    state = _seek_seed(
+        lambda seed: _swa_rolled(grid, registry, seed, hand2=["sh2"]), has_kills
+    )
+    killed = _afb_infantry_dice_kills(state)
+    assert _can(state, registry, "p2", "sh2")
+    new = _play(state, registry, "p2", "sh2", {"count": 1})
+    assert new.active_combat is not None and new.active_combat.pending_hits["p2"] == 0
+    done = battle.assign_combat_hits(
+        new, grid, registry, "p2", sustain={}, destroy={}, destroy_damaged={}
+    )
+    assert done.systems["000"].space_units["p2"].get("infantry", 0) == 3 - killed
+    assert done.systems["000"].space_units["p2"]["fighter"] == 1  # the hit was cancelled
 
 
 # ------------------------------------------------- Shields Holding: rulingi C_action_cards
