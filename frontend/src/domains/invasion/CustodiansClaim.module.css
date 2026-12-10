@@ -32,7 +32,7 @@
 }
 
 .text small {
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo, #94a3b8);
 }
 

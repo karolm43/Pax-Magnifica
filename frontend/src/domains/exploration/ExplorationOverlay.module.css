@@ -97,7 +97,7 @@
 
 h4 {
   margin: 0 0 8px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -207,7 +207,7 @@ h4 {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -284,7 +284,7 @@ h4 {
 
 .reason {
   padding-left: 4px;
-  font-size: 11.5px;
+  font-size: var(--text-data);
   color: #fca5a5;
 }
 
@@ -323,6 +323,7 @@ h4 {
 }
 
 .log small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   color: var(--ds-ink-lo);
 }
 

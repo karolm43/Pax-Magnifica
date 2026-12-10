@@ -140,7 +140,7 @@
   width: 100%;
   height: 100%;
   font-family: var(--ds-label-font);
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
   text-align: center;
@@ -370,7 +370,7 @@
 
 .actionPhase {
   font-family: var(--ds-label-font);
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
   color: var(--ds-ink-lo);
@@ -412,7 +412,7 @@
   flex-direction: column;
   gap: 5px;
   padding: 9px 2px;
-  font-size: 11.5px;
+  font-size: var(--text-data);
   letter-spacing: 0;
 }
 
@@ -518,7 +518,7 @@
   margin: 0;
   padding: 8px 4px 0;
   border-top: 1px solid var(--ds-h10);
-  font-size: 11px;
+  font-size: var(--text-data);
   line-height: 1.4;
   color: var(--ds-ink-lo);
   /* Kluczowe dla stabilnej szerokości panelu: zawijaj długie zdania. */
@@ -635,7 +635,7 @@
 .compItemTag {
   flex: none;
   font-family: var(--ds-label-font);
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
   color: var(--ds-ink-lo);

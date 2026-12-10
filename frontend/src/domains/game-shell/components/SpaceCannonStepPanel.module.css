@@ -19,7 +19,7 @@
 
 .title {
   font-family: var(--ds-label-font);
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
   color: var(--ds-ink-lo);
@@ -31,7 +31,7 @@
   align-items: center;
   gap: 5px;
   padding: 3px 9px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 600;
   color: var(--ds-ink);
   background: rgba(255, 255, 255, 0.04);
@@ -82,7 +82,7 @@
   align-items: center;
   gap: 5px;
   padding: 3px 8px 3px 4px;
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
   border: 1px solid var(--ds-h10);
   border-radius: 999px;
@@ -125,7 +125,7 @@
 }
 
 .turnWho small {
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ds-ink-lo);
@@ -142,7 +142,7 @@
 .expected {
   flex: none;
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
   white-space: nowrap;
 }
@@ -158,7 +158,7 @@
   margin: 0;
   padding-bottom: 3px;
   font-family: var(--ds-label-font);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 600;
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
@@ -189,7 +189,7 @@
 }
 
 .stat small {
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ds-ink-lo);
@@ -210,7 +210,7 @@
 
 .shooterHead {
   padding: 0 6px;
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ds-ink-lo);
@@ -272,7 +272,7 @@
   display: inline-block;
   margin-left: 6px;
   padding: 0 6px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -318,7 +318,7 @@
 
 .targetHead small {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ds-ink-lo);
@@ -350,7 +350,7 @@
   flex: none;
   padding: 1px 8px;
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   color: var(--ds-ink-lo);
   border: 1px solid var(--ds-h14);
@@ -400,11 +400,12 @@
 }
 
 .rollLabel {
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink);
 }
 
 .rollLabel small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   color: var(--ds-ink-lo);
 }
 
@@ -419,7 +420,7 @@
   display: inline-block;
   margin-left: 6px;
   padding: 1px 6px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   border-radius: 999px;
   color: var(--ds-ink);
@@ -439,7 +440,7 @@
 /* Wynik po modyfikatorze obok surowego rzutu ("6→5"). */
 .dieMod {
   margin-left: 2px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 600;
   opacity: 0.9;
 }
@@ -457,6 +458,7 @@
 }
 
 .plasma > small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   color: var(--ds-ink-lo);
   line-height: 1.4;
 }
@@ -477,6 +479,7 @@
 }
 
 .plasmaOption small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   color: var(--ds-ink-lo);
 }
 
@@ -548,7 +551,7 @@
 .counter {
   flex: none;
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   color: var(--ds-ink-lo);
 }
@@ -585,7 +588,7 @@
 
 .shipCount {
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink);
 }
 
@@ -631,7 +634,7 @@
   display: grid;
   gap: 4px;
   padding: 6px 8px;
-  font-size: 11px;
+  font-size: var(--text-data);
   line-height: 1.4;
   color: var(--ds-ink);
   border: 1px solid var(--ds-h10);

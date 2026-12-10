@@ -4,7 +4,7 @@
   padding: 0 4px;
   border-radius: 8px;
   background: rgba(var(--gd-cyan), 0.25);
-  font-size: 11px;
+  font-size: var(--text-data);
   text-align: center;
 }
 
@@ -38,12 +38,13 @@
 }
 
 .itemText small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   color: var(--ds-ink-lo);
 }
 
 .text {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--text-data);
   line-height: 1.4;
   color: var(--ds-ink-lo);
 }
@@ -62,7 +63,7 @@
 .note {
   flex-basis: 100%;
   color: var(--ds-ink-lo);
-  font-size: 11px;
+  font-size: var(--text-data);
 }
 
 .waiting {

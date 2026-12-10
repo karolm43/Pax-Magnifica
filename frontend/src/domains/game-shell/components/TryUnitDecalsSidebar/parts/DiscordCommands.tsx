@@ -10,7 +10,7 @@ type Props = {
 function CommandRow({ command }: { command: string }) {
   return (
     <Group gap="xs" wrap="nowrap">
-      <Code style={{ flex: 1, fontSize: 11 }} p="xs" bg="dark.8">
+      <Code style={{ flex: 1, fontSize: 12 }} p="xs" bg="dark.8">
         {command}
       </Code>
       <ActionIcon

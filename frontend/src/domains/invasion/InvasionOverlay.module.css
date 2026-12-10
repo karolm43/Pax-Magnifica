@@ -104,7 +104,7 @@
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 600;
   letter-spacing: 0.03em;
   color: var(--ds-ink-lo);
@@ -118,7 +118,7 @@
   place-items: center;
   width: 16px;
   height: 16px;
-  font-size: 11px;
+  font-size: var(--text-data);
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
 }
@@ -248,7 +248,7 @@
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   border-radius: 999px;
   color: var(--ds-ink-lo);
@@ -291,7 +291,7 @@
 .side h4,
 .orbit h4 {
   margin: 0 0 6px;
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--ds-ink-lo);
@@ -318,7 +318,7 @@
 
 .chip {
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: var(--text-data);
   border-radius: 6px;
   color: var(--ds-ink);
   background: rgba(255, 255, 255, 0.07);
@@ -544,6 +544,7 @@ button.token {
 }
 
 .rollLabel small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   color: var(--ds-ink-lo);
 }
 
@@ -561,7 +562,7 @@ button.token {
   min-width: 22px;
   padding: 0 3px;
   height: 22px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-style: normal;
   font-weight: 700;
   border-radius: 5px;
@@ -616,6 +617,7 @@ button.token {
 }
 
 .assignTitle small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   color: var(--ds-ink-lo);
 }
 
@@ -671,7 +673,7 @@ button.token {
 }
 
 .bombardName small {
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -714,7 +716,7 @@ button.token {
 }
 
 .cargoChip small {
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -1493,7 +1495,7 @@ button.token {
   display: inline-block;
   margin-left: 6px;
   padding: 1px 6px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   border-radius: 999px;
   color: var(--ds-ink);
@@ -1511,7 +1513,7 @@ button.token {
 }
 
 .dieMod {
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 600;
   opacity: 0.9;
 }
@@ -1527,6 +1529,7 @@ button.token {
 }
 
 .plasma small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   color: var(--ds-ink-lo);
 }
 

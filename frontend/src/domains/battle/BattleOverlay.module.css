@@ -128,7 +128,7 @@
 
 .versus i {
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.24em;
   text-transform: uppercase;
   color: var(--ds-ink-lo);
@@ -273,7 +273,7 @@
 
 .victor {
   padding: 1px 7px;
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.1em;
   color: #1c1405;
   background: #d6b25e;
@@ -855,10 +855,11 @@
 .unitTag {
   position: relative;
   z-index: 2;
-  max-width: max(var(--slot), 118px);
+  /* 129px = the old 118px at 11px scaled to the 12px floor (T-0296): same names fit whole. */
+  max-width: max(var(--slot), 129px);
   overflow: hidden;
   padding: 1px 7px 2px;
-  font-size: clamp(11px, calc(var(--slot) * 0.075), 14px);
+  font-size: clamp(12px, calc(var(--slot) * 0.075), 14px);
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: 0.03em;
@@ -874,7 +875,7 @@
 
 .unitTag b {
   display: block;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.22em;
   text-transform: uppercase;
@@ -1362,7 +1363,7 @@
 
   .roster th {
     padding: 2px 8px;
-    font-size: 11px;
+    font-size: var(--text-data);
   }
 
   .roster td {
@@ -1933,7 +1934,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -1957,7 +1958,7 @@
 .hitPill {
   padding: 1px 8px;
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   color: var(--ds-ink-lo);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -1986,6 +1987,7 @@
 }
 
 .diceUnit small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   font-family: var(--font-data);
   color: var(--ds-ink-lo);
 }
@@ -2042,7 +2044,7 @@
 }
 
 .noDice {
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-lo);
 }
 
@@ -2803,7 +2805,7 @@
 /* Plakietka stanu odwrotu w nagłówku floty. */
 .retreatTag {
   padding: 1px 7px;
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.1em;
   color: #1c1405;
   background: #f2b84b;
@@ -2888,7 +2890,7 @@
 }
 
 .retreatTargets {
-  font-size: 11px !important;
+  font-size: var(--text-data) !important;
   color: var(--ds-ink-lo) !important;
 }
 
@@ -2909,7 +2911,7 @@
   gap: 6px;
   margin: 0;
   padding: 6px 10px;
-  font-size: 11px;
+  font-size: var(--text-data);
   color: #fde7b0;
   background: rgba(242, 184, 75, 0.1);
   border: 1px solid rgba(242, 184, 75, 0.35);
@@ -3996,7 +3998,7 @@
 .holdHint {
   display: block;
   margin-top: 5px;
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.04em;
   text-align: center;
   color: var(--ds-ink-lo, #94a3b8);
@@ -4086,7 +4088,7 @@
 }
 
 .roundStamp small {
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.32em;
   text-transform: uppercase;
@@ -4366,7 +4368,7 @@
   color: #fcd34d;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  font-size: 11px;
+  font-size: var(--text-data);
 }
 
 @media (prefers-reduced-motion: reduce) {

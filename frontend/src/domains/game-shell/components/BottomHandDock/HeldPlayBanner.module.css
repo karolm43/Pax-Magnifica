@@ -46,6 +46,8 @@
 }
 
 .text small {
+  /* Without a size <small> falls to the UA "smaller" (10.8 px): font floor, T-0296. */
+  font-size: var(--text-data);
   opacity: 0.65;
 }
 

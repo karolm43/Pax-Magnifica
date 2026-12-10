@@ -10,7 +10,7 @@
   border-radius: 12px;
   background: transparent;
   color: var(--ds-ink-lo);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
@@ -61,7 +61,7 @@
 
 .rowText small {
   color: var(--ds-ink-lo);
-  font-size: 11px;
+  font-size: var(--text-data);
   line-height: 1.35;
 }
 
@@ -98,7 +98,7 @@
 
 .note {
   margin: 6px 0 0;
-  font-size: 11px;
+  font-size: var(--text-data);
   line-height: 1.45;
   color: var(--ds-ink-lo);
 }
@@ -112,7 +112,7 @@
 .error {
   margin: 6px 0 0;
   color: rgb(var(--gd-red));
-  font-size: 11px;
+  font-size: var(--text-data);
 }
 
 /* "Pre-pass cancelled" notices (RULES.md 54.13). */

@@ -71,7 +71,7 @@
 }
 
 .seq {
-  font-size: 11px;
+  font-size: var(--text-data);
   opacity: 0.5;
   font-variant-numeric: tabular-nums;
 }

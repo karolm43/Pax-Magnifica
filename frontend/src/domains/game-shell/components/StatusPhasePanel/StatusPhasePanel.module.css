@@ -103,7 +103,7 @@
   height: 21px;
   border-radius: 50%;
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: var(--text-data);
   background: var(--ds-socket);
   box-shadow: inset 0 0 0 1px var(--ds-h22);
 }
@@ -392,6 +392,7 @@
   box-shadow: inset 3px 0 0 rgb(var(--ds-sig-stage1));
 }
 .tipCard small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   text-transform: uppercase;
   letter-spacing: var(--ds-label-track);
   color: var(--ds-ink-lo);

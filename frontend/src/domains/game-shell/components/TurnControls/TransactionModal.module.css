@@ -63,7 +63,7 @@
 
 .pick small {
   font-family: var(--ds-label-font);
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
   color: var(--ds-ink-lo);
@@ -82,7 +82,7 @@
   gap: 8px;
   margin: 0;
   font-family: var(--ds-label-font);
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   font-weight: 700;
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
@@ -90,6 +90,7 @@
 }
 
 .sideTitle small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   font-weight: 500;
   color: var(--ds-ink-lo);
 }
@@ -118,7 +119,7 @@
 }
 
 .stepperLabel small {
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   font-weight: 500;
   color: var(--ds-ink-lo);
 }
@@ -173,6 +174,7 @@
 }
 
 .groupLabel small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   font-weight: 500;
   color: var(--ds-ink-lo);
 }
@@ -312,13 +314,14 @@ button.tradeCard:hover {
 }
 
 .tradeCardHead small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   margin-left: auto;
   color: var(--ds-ink-lo);
   text-transform: capitalize;
 }
 
 .tradeCardText {
-  font-size: var(--text-micro, 11px);
+  font-size: var(--text-micro, 12px);
   line-height: 1.4;
   color: var(--ds-ink-lo);
 }
@@ -393,7 +396,7 @@ button.tradeCard:hover {
 .summaryTitle {
   margin: 0;
   font-family: var(--ds-label-font);
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   font-weight: 700;
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
@@ -439,6 +442,7 @@ button.tradeCard:hover {
 }
 
 .dealToggle small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   flex-basis: 100%;
   font-weight: 400;
   color: var(--ds-ink);
@@ -455,7 +459,7 @@ button.tradeCard:hover {
   gap: 3px;
   margin-left: auto;
   padding: 1px 7px;
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   color: var(--ds-ink-hi);
   background: rgb(var(--ds-sig-ok) / 0.3);
   border-radius: 999px;
@@ -491,7 +495,7 @@ button.tradeCard:hover {
 .seatHead > small {
   width: 100%;
   font-family: var(--ds-label-font);
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   font-weight: 700;
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
@@ -500,7 +504,7 @@ button.tradeCard:hover {
 
 .notReady {
   margin-left: auto;
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   color: var(--ds-ink-lo);
 }
 
@@ -545,7 +549,7 @@ button.tradeCard:hover {
   margin: 0;
   text-align: center;
   font-family: var(--ds-label-font);
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   font-weight: 700;
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
@@ -590,7 +594,7 @@ button.tradeCard:hover {
 .mapPickButton {
   margin-left: 4px;
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink-hi);
   border: 1px solid var(--ds-edge-accent, var(--ds-h22));
   border-radius: 999px;

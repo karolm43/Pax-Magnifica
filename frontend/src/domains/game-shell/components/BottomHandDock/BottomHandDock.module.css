@@ -111,7 +111,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   opacity: 0.8;
@@ -181,7 +181,7 @@
   min-width: 18px;
   padding: 0 5px;
   font-family: var(--font-data);
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   text-align: center;
   color: var(--ds-ink-hi);
   background: rgba(var(--hk), 0.2);
@@ -276,7 +276,7 @@
 }
 
 .techGroupLabel {
-  font-size: 11px;
+  font-size: var(--text-data);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ds-ink-lo);
@@ -377,7 +377,7 @@
 
 /* One line of the name; the full name is the button's accessible name and tooltip. */
 .cardName {
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: var(--weight-title);
   line-height: 1.2;
   color: var(--ds-ink-hi);
@@ -394,7 +394,7 @@
   gap: 3px;
   min-width: 0;
   font-family: var(--ds-label-font);
-  font-size: var(--text-micro, 10px);
+  font-size: var(--text-micro, 12px);
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
   color: rgb(var(--hk));

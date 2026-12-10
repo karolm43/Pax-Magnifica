@@ -145,7 +145,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -154,7 +154,7 @@
 
 .link {
   padding: 0;
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 700;
   color: #fcd34d;
   cursor: pointer;
@@ -215,7 +215,7 @@
 }
 
 .alt small {
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: 400;
   color: var(--ds-ink, #cbd5e1);
 }
@@ -227,14 +227,14 @@
 
 .hint {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--text-data);
   color: var(--ds-ink, #cbd5e1);
 }
 
 .rift {
   margin: 0;
   padding: 4px 8px;
-  font-size: 11px;
+  font-size: var(--text-data);
   color: #e9d5ff;
   border-radius: 8px;
   border: 1px solid rgba(192, 132, 252, 0.55);
@@ -258,7 +258,7 @@
 }
 
 .nodeHead {
-  font-size: 11px;
+  font-size: var(--text-data);
   color: #fcd34d;
 }
 

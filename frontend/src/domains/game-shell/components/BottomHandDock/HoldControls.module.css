@@ -130,7 +130,7 @@
 
 .stepHead small {
   opacity: 0.55;
-  font-size: 11px;
+  font-size: var(--text-data);
 }
 
 .cards {

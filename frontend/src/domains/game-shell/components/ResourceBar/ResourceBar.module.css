@@ -55,7 +55,7 @@
 
 .group > small {
   font-family: var(--ds-label-font);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: var(--weight-rail);
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
@@ -121,7 +121,7 @@
   margin-right: 6px;
   font-style: normal;
   font-family: var(--ds-label-font);
-  font-size: 11px;
+  font-size: var(--text-data);
   font-weight: var(--weight-rail);
   color: var(--ds-ink-lo);
 }

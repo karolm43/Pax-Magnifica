@@ -44,5 +44,6 @@
 }
 
 .head small {
+  font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   opacity: 0.75;
 }
