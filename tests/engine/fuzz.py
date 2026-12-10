@@ -473,7 +473,9 @@ _OFFER_POOLS = "pools"
 _OFFER_HYPERLANE = "hyperlane"
 _OFFER_GENERIC = "generic"
 _HYPERLANE_LAW = "agendas:absol_hyperlane"  # frontend ``HyperlaneConsent.HYPERLANE_LAW``
-_POOL_INPUT_KEYS = frozenset({"t", "f", "s"})  # Predictive Intelligence, ``OffersModal.POOL_KEYS``
+# Predictive Intelligence: the VALUES of ``OffersModal.POOL_KEYS`` (t -> "tactical", ...); the
+# offer inputs are keyed that way by ``technologies_actions.predictive_intelligence_inputs``.
+_POOL_INPUT_KEYS = frozenset({"tactical", "fleet", "strategic"})
 
 
 def _offer_kinds(state: GameState, registry: StaticDataRegistry) -> list[str]:
@@ -574,7 +576,10 @@ def _window_segments(
     when they are open, the timing ``WindowType`` and the kind of the protective reaction pause -
     the two extra discriminators the frontend uses on top of the surface (T-0252). Combining
     every surface of a state would make a new key out of the same window on a different
-    background (e.g. an offer while production is open).
+    background (e.g. an offer while production is open). A pending offer that is not the primary
+    surface (a deal or the token pools behind its REACTION window) keeps the OFFER CLASS as one
+    more segment, so the sweep can photograph the deal / pools card, not just the timing window;
+    a plain form offer adds nothing, which keeps the old keys stable (T-0308).
     """
     primary = _primary_surface(state, registry)
     if primary is None:
@@ -587,6 +592,10 @@ def _window_segments(
         segments.add(f"reactionPause={pause.event}.{pause.moment}")
     if state.held_play is not None:
         segments.add("heldPlay")
+    if state.pending_offers and not primary.startswith("pendingOffers="):
+        kinds = _offer_kinds(state, registry) if registry is not None else [_OFFER_GENERIC]
+        if any(kind != _OFFER_GENERIC for kind in kinds):
+            segments.add(f"pendingOffers={'+'.join(kinds)}")
     return sorted(segments)
 
 
@@ -606,9 +615,10 @@ def decision_window(
 
     The key is the SORTED, ``|``-joined list of ``_window_segments``: the primary
     ``WINDOW_SURFACES`` discriminator of the state - the same one the frontend dispatches on -
-    plus, when open, the ``WindowType`` and the kind of the reaction pause. ``seats`` = the
-    players the game is blocked on (``core.actor``); the first one is the seat T-0256 should
-    open the table as.
+    plus, when open, the ``WindowType``, the kind of the reaction pause and the class of a
+    pending offer that is not the primary surface (deal / pools; plain form offers add nothing).
+    ``seats`` = the players the game is blocked on (``core.actor``); the first one is the seat
+    T-0256 should open the table as.
     """
     if state.winner_id is not None:
         return None

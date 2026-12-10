@@ -17,13 +17,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import actor, variants
+from src.core import actor, cooperative, rules_hooks, triggers, variants
 from src.core.event_store import EventStore, SnapshotDraft
 from src.core.game_state import (
     ActiveCombat,
     ExplorationState,
     GameState,
     InvasionState,
+    PendingOffer,
     ProductionGrant,
 )
 from src.core.registry import StaticDataRegistry
@@ -219,6 +220,101 @@ def test_window_key_follows_the_actor_urgency_order(registry: StaticDataRegistry
     assert first.reason_code == "explore"
     assert window is not None
     assert "activeExploration" in window.segment, window.key
+
+
+def test_window_key_names_a_deal_behind_its_reaction_window(
+    registry: StaticDataRegistry,
+) -> None:
+    """A requested cooperative effect keeps its class behind the REACTION window (T-0308).
+
+    ``cooperative.request`` adds the deal offer through ``triggers.add_offer``, which opens a
+    REACTION ``pending_window``: the window is the primary surface, so before T-0308 the key
+    lost the deal card and the sweep never photographed it.
+    """
+    table = BotTable(registry, ["sol", "hacan", "xxcha"])
+    state = table.state.clone()
+    pid = next(iter(state.players))
+    other = next(p for p in state.players if p != pid)
+    state.setup = None
+    state.pending_offers = []
+    state.pending_window = None
+    offer = PendingOffer(
+        id="of-deal",
+        player_id=pid,
+        event="boost",
+        moment="request",
+        hook_seq=cooperative.COMPONENT_HOOK,
+        label="Deal",
+        ctx={cooperative.DEAL: {
+            "boost": "aetherpassage", "requester": other, "owner": pid,
+            "source": "technologies:pi", "trade_goods": 1, "commodities": 0,
+            "debt_tokens": 0, "accepted": False, "at": 1.0,
+        }},
+    )
+    triggers.add_offer(state, offer)
+
+    window = decision_window(state, registry)
+
+    assert window is not None, "the deal offer opens a decision window"
+    assert window.segment.get("pendingOffers") == "deal", window.key
+    assert window.segment.get("pendingWindow") == "REACTION", window.key
+
+
+def test_window_key_names_the_predictive_intelligence_pools_offer(
+    registry: StaticDataRegistry,
+) -> None:
+    """The token-pool offer is keyed ``pendingOffers=pools`` (T-0308).
+
+    The offer inputs are keyed by the VALUES of ``OffersModal.POOL_KEYS`` (tactical / fleet /
+    strategic), not the letters, and its REACTION window would otherwise be the only surface.
+    """
+    hook = next(
+        h for h in rules_hooks.all_hooks()
+        if h.covers == "technologies:pi" and h.inputs is not None
+    )
+    table = BotTable(registry, ["sol", "hacan", "xxcha"])
+    state = table.state.clone()
+    pid = next(iter(state.players))
+    state.setup = None
+    state.pending_offers = []
+    state.pending_window = None
+    offer = PendingOffer(
+        id="of-pools",
+        player_id=pid,
+        event="turn",
+        moment="end",
+        hook_seq=hook.seq,
+        label=hook.label,
+        ctx={"player": pid},
+    )
+    triggers.add_offer(state, offer)
+
+    window = decision_window(state, registry)
+
+    assert window is not None, "the pools offer opens a decision window"
+    assert window.segment.get("pendingOffers") == "pools", window.key
+
+
+def test_window_key_of_a_plain_offer_is_unchanged_behind_a_reaction_window(
+    registry: StaticDataRegistry,
+) -> None:
+    """A generic form offer adds no segment: windows without deal / pools keep the old key."""
+    table = BotTable(registry, ["sol", "hacan", "xxcha"])
+    state = table.state.clone()
+    pid = next(iter(state.players))
+    state.setup = None
+    state.pending_offers = []
+    state.pending_window = None
+    triggers.add_offer(state, PendingOffer(
+        id="of-plain", player_id=pid, event="turn", moment="end", hook_seq=-2,
+        label="Test offer",
+    ))
+
+    window = decision_window(state, registry)
+
+    assert window is not None
+    assert window.key == "pendingWindow=REACTION", window.key
+    assert "pendingOffers" not in window.segment, window.key
 
 
 def test_dump_windows_writes_a_loadable_snapshot(
