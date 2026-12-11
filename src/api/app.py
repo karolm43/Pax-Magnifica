@@ -523,6 +523,9 @@ def create_app(
         local = _is_local(websocket.headers.get("x-forwarded-for"), websocket.client)
         identity = seats.resolve(token, local=local)
         if identity is None:
+            # Accept first: a close before accept is an HTTP handshake failure
+            # (the browser then sees 1006, not the 4401 backoff code).
+            await websocket.accept()
             await websocket.close(code=4401)
             return
         await manager.connect(
