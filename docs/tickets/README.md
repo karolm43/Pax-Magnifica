@@ -61,6 +61,12 @@ A finished ticket appends `## Result` (changed files, QA outcome, skipped checks
 `status: done`. There is exactly one `## Result` per ticket; a rework round goes under it as
 `### Attempt 2 — <reason>`.
 
+## Release gate
+
+Run `uv run python -m src.audit.gate --write`; the director writes fix tickets from the red
+rows of `docs/audit/GATE.md`; slow rows (D, E, F) are refreshed by their own runs (T-0257,
+T-0294, the user's game).
+
 ## Lifecycle
 
 1. `director` creates `open` tickets and lists them in `docs/tickets/QUEUE.md`.

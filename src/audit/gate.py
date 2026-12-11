@@ -1,0 +1,519 @@
+"""Release gate scoreboard (T-0321): six readiness rows in one generated table.
+
+One command shows how far the application is from "tested, every card matches
+its text and can be played": rows A-F, official and PAX side by side, each with
+a target of zero, the date it was last measured, and - for a red row - its top
+offenders (capped at 20). The director writes the next fix tickets from the red
+rows of ``docs/audit/GATE.md``.
+
+Rows:
+A Content - disabled-source action-card aliases outside ``assets/``
+  (:func:`src.audit.card_sources.find_leaks` minus ``ALLOWED``).
+B Card does what the text says - compliance sweep ``broken`` / ``untested``.
+C Playable before the window closes - ``slips`` / ``unreachable`` window classes.
+D Game never stalls - existing fuzz/arena artefacts only; the gate never starts
+  a fuzz, arena or Playwright run.
+E Decision windows look right, F Human playtest - manual rows from
+  ``docs/audit/gate_manual.json`` (``null`` = not run).
+
+The "generated on" date is injected into :func:`render_markdown` so tests are
+deterministic; audit modules may read files and mtimes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections import Counter
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+
+from src.audit import action_card_windows, component_windows
+from src.audit.card_sources import ALLOWED, find_leaks
+from src.audit.compliance_sweep import BROKEN, UNTESTED, Sweep
+from src.audit.compliance_sweep import collect as sweep_collect
+from src.core import variants
+from src.core.registry import StaticDataRegistry
+
+ROOT = Path(__file__).resolve().parents[2]
+GATE_MD = ROOT / "docs/audit/GATE.md"
+MANUAL_JSON = ROOT / "docs/audit/gate_manual.json"
+MAX_OFFENDERS = 20
+_FUZZ_SOURCE = (
+    "fuzz_reports/official, fuzz_reports/pax, fuzz_reports/greedy "
+    "(existing artefacts only)"
+)
+
+_BAD_WINDOW_CLASSES = ("slips", "unreachable")
+
+
+@dataclass(frozen=True)
+class Row:
+    """One gate row (A-F): official / PAX numbers, target, date, red flag, offenders."""
+
+    letter: str
+    title: str
+    official: str
+    pax: str
+    target: str
+    source: str
+    measured: str | None
+    red: bool
+    offenders: tuple[str, ...] = ()
+    offender_total: int = 0
+    not_run: bool = False
+
+
+@dataclass(frozen=True)
+class Gate:
+    """The six gate rows, always A-F in order."""
+
+    rows: tuple[Row, ...]
+
+
+def _capped(offenders: list[str]) -> tuple[tuple[str, ...], int]:
+    return tuple(offenders[:MAX_OFFENDERS]), len(offenders)
+
+
+def _cell(text: str) -> str:
+    return " ".join(text.split()).replace("|", r"\|")
+
+
+def _snip(text: str, limit: int = 120) -> str:
+    flat = " ".join(text.split())
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
+
+
+# ------------------------------------------------------------------------------------- row A
+
+
+def _content_row(root: Path) -> Row:
+    """A: disabled-only action-card aliases outside ``assets/``, minus ``ALLOWED``."""
+    leaks = [leak for leak in find_leaks(root) if (leak.path, leak.alias) not in ALLOWED]
+    offenders, total = _capped([f"{leak.path}:{leak.line} {leak.alias}" for leak in leaks])
+    count = str(len(leaks))
+    return Row(
+        letter="A",
+        title="Content",
+        official=count,
+        pax=count,
+        target="0",
+        source="src/audit/card_sources.find_leaks minus ALLOWED (single whole-tree count)",
+        measured=None,
+        red=bool(leaks),
+        offenders=offenders,
+        offender_total=total,
+    )
+
+
+# ------------------------------------------------------------------------------------- row B
+
+
+def _compliance_row(sweeps: dict[str, Sweep]) -> Row:
+    """B: compliance ``broken`` and ``untested`` counts per content set."""
+
+    def numbers(sweep: Sweep) -> tuple[int, int]:
+        return len(sweep.of(BROKEN)), len(sweep.of(UNTESTED))
+
+    def offenders(sweep: Sweep) -> list[str]:
+        return [
+            f"{row.component_id} - {row.severity}"
+            for severity in (BROKEN, UNTESTED)
+            for row in sweep.of(severity)
+        ]
+
+    per_set = {
+        content_set: numbers(sweeps[content_set]) for content_set in variants.CONTENT_SETS
+    }
+    all_offenders = [
+        text
+        for content_set in variants.CONTENT_SETS
+        for text in offenders(sweeps[content_set])
+    ]
+    capped, total = _capped(all_offenders)
+    official_broken, official_untested = per_set[variants.OFFICIAL]
+    pax_broken, pax_untested = per_set[variants.PAX]
+    return Row(
+        letter="B",
+        title="Card does what the text says",
+        official=f"broken {official_broken}, untested {official_untested}",
+        pax=f"broken {pax_broken}, untested {pax_untested}",
+        target="0 broken, 0 untested",
+        source="src/audit/compliance_sweep.collect(registry) per content set",
+        measured=None,
+        red=any(broken or untested for broken, untested in per_set.values()),
+        offenders=capped,
+        offender_total=total,
+    )
+
+
+def _collect_sweeps() -> dict[str, Sweep]:
+    official = StaticDataRegistry(content_set=variants.OFFICIAL)
+    return {
+        content_set: sweep_collect(
+            official
+            if content_set == variants.OFFICIAL
+            else StaticDataRegistry(content_set=content_set)
+        )
+        for content_set in variants.CONTENT_SETS
+    }
+
+
+# ------------------------------------------------------------------------------------- row C
+
+
+def _windows_row(
+    action_windows: dict[str, list[action_card_windows.Window]],
+    component_w: dict[str, list[component_windows.Window]],
+) -> Row:
+    """C: ``slips`` + ``unreachable`` counts, counted inline from ``analyse_all()``."""
+
+    def counts(rows: list[Any]) -> Counter[str]:
+        return Counter(row.klass for row in rows if row.klass in _BAD_WINDOW_CLASSES)
+
+    per_set: dict[str, Counter[str]] = {}
+    offenders: list[str] = []
+    for content_set in variants.CONTENT_SETS:
+        label = "official" if content_set == variants.OFFICIAL else "PAX"
+        combined: Counter[str] = Counter()
+        for rows in (action_windows[content_set], component_w[content_set]):
+            combined.update(counts(rows))
+            for row in rows:
+                if row.klass in _BAD_WINDOW_CLASSES:
+                    ident = getattr(row, "card_id", None) or getattr(row, "component_id", "")
+                    offenders.append(f"{label} {ident} - {row.klass}")
+        per_set[content_set] = combined
+    capped, total = _capped(offenders)
+    return Row(
+        letter="C",
+        title="Playable before the window closes",
+        official=(
+            f"slips {per_set[variants.OFFICIAL]['slips']}, "
+            f"unreachable {per_set[variants.OFFICIAL]['unreachable']}"
+        ),
+        pax=(
+            f"slips {per_set[variants.PAX]['slips']}, "
+            f"unreachable {per_set[variants.PAX]['unreachable']}"
+        ),
+        target="0 slips, 0 unreachable",
+        source="src/audit/action_card_windows.analyse_all + component_windows.analyse_all",
+        measured=None,
+        red=bool(offenders),
+        offenders=capped,
+        offender_total=total,
+    )
+
+
+# ------------------------------------------------------------------------------------- row D
+
+
+@dataclass
+class _SetStats:
+    games: int = 0
+    failures: int = 0
+    stalls: int = 0
+
+
+def _players(data: dict[str, Any]) -> int:
+    factions = data.get("factions")
+    if isinstance(factions, list) and factions:
+        return len(factions)
+    resolved = data.get("resolved")
+    if isinstance(resolved, dict):
+        controls = resolved.get("controls")
+        if isinstance(controls, list) and controls:
+            return len(controls)
+    summary = data.get("summary")
+    if isinstance(summary, dict):
+        players = summary.get("players")
+        if isinstance(players, int):
+            return players
+    return 0
+
+
+def _fuzz_row(fuzz_dir: Path) -> Row:
+    """D: existing fuzz/arena artefacts only - this row never runs a game."""
+    stats: dict[str, _SetStats] = {variants.OFFICIAL: _SetStats(), variants.PAX: _SetStats()}
+    offenders: list[str] = []
+    newest: str | None = None
+    artefacts = 0
+    has_full_pax = False
+    has_mid_game = False
+
+    def note_mtime(path: Path) -> None:
+        nonlocal newest, artefacts
+        artefacts += 1
+        try:
+            day = datetime.fromtimestamp(path.stat().st_mtime).date().isoformat()
+        except OSError:
+            return
+        if newest is None or day > newest:
+            newest = day
+
+    def add_arena(data: dict[str, Any], path: Path, fallback_set: str) -> None:
+        nonlocal has_full_pax, has_mid_game
+        summary = data.get("summary")
+        if not isinstance(summary, dict):
+            return
+        matches = summary.get("matches")
+        invalid = summary.get("invalid")
+        valid = summary.get("valid")
+        if not isinstance(matches, int):
+            return
+        invalid = invalid if isinstance(invalid, int) else 0
+        valid = valid if isinstance(valid, int) else matches - invalid
+        sections = data.get("content_sets")
+        attributed: list[tuple[str, int, int]] = []
+        if isinstance(sections, list):
+            for section in sections:
+                if isinstance(section, dict) and isinstance(section.get("matches"), int):
+                    sec_invalid = section.get("invalid")
+                    attributed.append(
+                        (
+                            str(section.get("content_set", fallback_set)),
+                            section["matches"],
+                            sec_invalid if isinstance(sec_invalid, int) else 0,
+                        )
+                    )
+        if not attributed:
+            content = str(summary.get("content", ""))
+            attributed = [(variants.PAX if "pax" in content else fallback_set, matches, invalid)]
+        for content_set_value, sec_matches, sec_invalid in attributed:
+            key = variants.PAX if content_set_value == variants.PAX else variants.OFFICIAL
+            stats[key].games += sec_matches
+            stats[key].failures += sec_invalid
+            sec_valid = sec_matches - sec_invalid
+            if key == variants.PAX and sec_valid > 0:
+                has_full_pax = True
+        players = _players(data)
+        if 3 <= players <= 4:
+            has_mid_game = True
+        if invalid:
+            offenders.append(f"{path.name} - arena invalid {invalid}")
+
+    json_paths: list[Path] = []
+    for dirname in ("official", "pax"):
+        base = fuzz_dir / dirname
+        if base.is_dir():
+            json_paths.extend(sorted(path for path in base.rglob("*.json")))
+            for extra in sorted(base.rglob("*")):
+                if extra.is_file() and extra.suffix != ".json":
+                    note_mtime(extra)
+    greedy = fuzz_dir / "greedy"
+    if greedy.is_dir():
+        json_paths.extend(sorted(path for path in greedy.rglob("*.json")))
+        for extra in sorted(greedy.rglob("*")):
+            if extra.is_file() and extra.suffix != ".json":
+                note_mtime(extra)
+
+    for path in json_paths:
+        note_mtime(path)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        if data.get("kind") == "arena_report" or isinstance(data.get("summary"), dict):
+            fallback = variants.PAX if "pax" in path.parts else variants.OFFICIAL
+            add_arena(data, path, fallback)
+            continue
+        folder = path.parent.name
+        key = (
+            variants.PAX
+            if folder == "pax" or str(data.get("content_set", "")) == variants.PAX
+            else variants.OFFICIAL
+        )
+        stats[key].games += 1
+        players = _players(data)
+        if 3 <= players <= 4:
+            has_mid_game = True
+        failure = data.get("failure")
+        if failure:
+            stats[key].failures += 1
+            text = str(failure)
+            if "stall" in text.lower():
+                stats[key].stalls += 1
+            seed = data.get("seed")
+            set_label = "official" if key == variants.OFFICIAL else "PAX"
+            offenders.append(f"{set_label} seed {seed} ({path.name}) - {_snip(text)}")
+        elif key == variants.PAX:
+            has_full_pax = True
+
+    def display(key: str) -> str:
+        item = stats[key]
+        return f"{item.games} games, {item.failures} failures, {item.stalls} stalls"
+
+    if artefacts == 0:
+        return Row(
+            letter="D",
+            title="Game never stalls",
+            official="not run",
+            pax="not run",
+            target="0 failures; at least one full PAX game and one 3-4 player game",
+            source=_FUZZ_SOURCE,
+            measured=None,
+            red=True,
+            not_run=True,
+        )
+    coverage: list[str] = []
+    if not has_full_pax:
+        coverage.append("no full PAX game on record")
+    if not has_mid_game:
+        coverage.append("no 3-4 player game on record")
+    capped, total = _capped([*offenders, *coverage])
+    return Row(
+        letter="D",
+        title="Game never stalls",
+        official=display(variants.OFFICIAL),
+        pax=display(variants.PAX),
+        target="0 failures; at least one full PAX game and one 3-4 player game",
+        source=_FUZZ_SOURCE,
+        measured=newest,
+        red=bool(offenders or coverage),
+        offenders=capped,
+        offender_total=total,
+    )
+
+
+# ------------------------------------------------------------------------------------- rows E/F
+
+
+def _manual_entry(root: Path, key: str) -> dict[str, Any] | None:
+    path = root / "docs/audit/gate_manual.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    entry = data.get(key)
+    return entry if isinstance(entry, dict) else None
+
+
+def _manual_row(root: Path, letter: str, title: str, key: str) -> Row:
+    entry = _manual_entry(root, key)
+    source = f"docs/audit/gate_manual.json ({key})"
+    target = "0 open findings"
+    open_findings = entry.get("open_findings") if entry is not None else None
+    if entry is None or not isinstance(open_findings, int):
+        return Row(
+            letter=letter,
+            title=title,
+            official="not run",
+            pax="not run",
+            target=target,
+            source=source,
+            measured=None,
+            red=True,
+            not_run=True,
+        )
+    day = entry.get("date")
+    report = entry.get("report")
+    offenders: tuple[str, ...] = ()
+    if open_findings > 0:
+        where = f"{report} - " if isinstance(report, str) and report else ""
+        offenders = (f"{where}{open_findings} open findings",)
+    display = f"{open_findings} open findings"
+    return Row(
+        letter=letter,
+        title=title,
+        official=display,
+        pax=display,
+        target=target,
+        source=source,
+        measured=str(day) if day else None,
+        red=open_findings > 0,
+        offenders=offenders,
+        offender_total=len(offenders),
+    )
+
+
+# ------------------------------------------------------------------------------------- collect
+
+
+def collect(root: Path, fuzz_dir: Path) -> Gate:
+    """Measure all six rows. Pure data collection: reads artefacts, runs no games."""
+    return Gate(
+        rows=(
+            _content_row(root),
+            _compliance_row(_collect_sweeps()),
+            _windows_row(action_card_windows.analyse_all(), component_windows.analyse_all()),
+            _fuzz_row(fuzz_dir),
+            _manual_row(root, "E", "Decision windows look right", "windows"),
+            _manual_row(root, "F", "Human playtest", "playtest"),
+        )
+    )
+
+
+def render_markdown(gate: Gate, generated_on: date) -> str:
+    """Render the scoreboard. Deterministic for a given gate and ``generated_on``."""
+    lines = [
+        "# Release gate",
+        "",
+        f"Generated on {generated_on.isoformat()} by `uv run python -m src.audit.gate --write`.",
+        "Regenerate instead of editing: `uv run python -m src.audit.gate --write`.",
+        "The gate reads existing artefacts only - it never starts a fuzz, arena or "
+        "Playwright run. Slow rows (D, E, F) are refreshed by their own runs.",
+        "A red row lists its top offenders below the table (capped at 20).",
+        "",
+        "| Row | Official | PAX | Target | Source | Measured | State |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for row in gate.rows:
+        measured = "not run" if row.not_run else (row.measured or generated_on.isoformat())
+        state = "not run" if row.not_run else ("RED" if row.red else "GREEN")
+        lines.append(
+            "| "
+            + " | ".join(
+                _cell(value)
+                for value in (
+                    f"{row.letter} {row.title}",
+                    row.official,
+                    row.pax,
+                    row.target,
+                    row.source,
+                    measured,
+                    state,
+                )
+            )
+            + " |"
+        )
+    lines.append("")
+    for row in gate.rows:
+        if not row.red or not row.offenders:
+            continue
+        lines.append(f"## {row.letter} {row.title} - top offenders")
+        lines.append("")
+        lines.extend(f"- {_cell(offender)}" for offender in row.offenders)
+        if row.offender_total > len(row.offenders):
+            lines.append(f"- … and {row.offender_total - len(row.offenders)} more")
+        lines.append("")
+    return "\n".join(lines) + ("\n" if not lines[-1] else "")
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI: prints the scoreboard, or writes ``docs/audit/GATE.md`` with ``--write``."""
+    parser = argparse.ArgumentParser(description="Release gate scoreboard (T-0321).")
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help="write docs/audit/GATE.md instead of printing",
+    )
+    args = parser.parse_args(argv)
+    gate = collect(ROOT, ROOT / "fuzz_reports")
+    text = render_markdown(gate, date.today())
+    if args.write:
+        GATE_MD.parent.mkdir(parents=True, exist_ok=True)
+        GATE_MD.write_text(text, encoding="utf-8", newline="\n")
+        print(f"Wrote {GATE_MD}")
+        return 0
+    print(text, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
