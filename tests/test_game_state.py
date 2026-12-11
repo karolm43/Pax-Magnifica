@@ -15,6 +15,10 @@ def test_gamestate_defaults() -> None:
     assert state.players == {}
 
 
+def test_fresh_gamestate_reaction_window_default_is_10_seconds() -> None:
+    assert GameState().reaction_window_seconds == 10
+
+
 def test_gamestate_json_roundtrip() -> None:
     state = GameState(
         round_number=3,

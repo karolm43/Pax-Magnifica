@@ -27,9 +27,9 @@ def _agenda(registry: StaticDataRegistry) -> GameState:
 # --- defaults -------------------------------------------------------------------------------------
 
 
-def test_default_window_is_20_seconds() -> None:
-    assert reaction_window.DEFAULT_SECONDS == 20
-    assert GameState().reaction_window_seconds == 20
+def test_default_window_is_10_seconds() -> None:
+    assert reaction_window.DEFAULT_SECONDS == 10
+    assert GameState().reaction_window_seconds == 10
     assert reaction_window.configure(GameState(), 60).reaction_window_seconds == 60
 
 

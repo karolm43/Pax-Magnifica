@@ -1872,7 +1872,7 @@ class GameState(BaseModel):
     reaction_pause: ReactionPause | None = None
     reaction_pause_seen: list[str] = Field(default_factory=list)
     # Stała długość okien reakcji w s (pauza ochronna, okno Sabotage); ustawia host (RULES 54.11).
-    reaction_window_seconds: int = 20
+    reaction_window_seconds: int = 10
     # Separate, shorter pause after a strategy card is announced (user decision 2026-12-05):
     # the game waits only briefly because Coup d'Etat can still be played.
     strategy_reaction_seconds: int = 8

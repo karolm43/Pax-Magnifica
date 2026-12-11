@@ -93,7 +93,7 @@ def test_ogloszona_akcja_strategiczna_pauza_dla_innych(registry: StaticDataRegis
 
 
 def test_pauza_karty_strategii_domyslnie_8_s(registry: StaticDataRegistry) -> None:
-    """The new state field defaults to 8 s, independently of the general window (20 s)."""
+    """The new state field defaults to 8 s, independently of the general window (10 s)."""
     state = strategic_action.play_strategy_card(_action_state(["coup"]), registry, "p1", 1)
     state.players["p1"].private.action_cards = ["salvage"]
     reaction_pause.sync(state, registry, now=100.0)

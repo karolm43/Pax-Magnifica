@@ -34,7 +34,7 @@ from src.core.components import ComponentCategory
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 
-DEFAULT_SECONDS = 20  # user decision 2026-11-27 (was 5)
+DEFAULT_SECONDS = 10  # user decision 2026-12-10 (was 20 by 2026-11-27, before that 5)
 # A strategic action declaration gets its own shorter pause (user decision 2026-12-05): the card
 # is already public and Coup d'Etat is the only common answer, so 20 s would stall every turn.
 DEFAULT_STRATEGY_SECONDS = 8
