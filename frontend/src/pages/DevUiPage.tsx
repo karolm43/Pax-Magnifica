@@ -1293,14 +1293,14 @@ export function DevUiPage() {
                 />
                 <HandCard
                   tab="actions"
-                  id="ancient_trade_routes"
+                  id="economic_initiative"
                   play={{ playable: true, reason: null }}
                   onDragChange={() => {}}
                   onPlay={() => alert("Play")}
                 />
                 <HandCard
                   tab="actions"
-                  id="unexpected_strategy"
+                  id="unexpected"
                   play={{ playable: false, reason: "It is not your turn" }}
                   onDragChange={() => {}}
                   onPlay={() => {}}

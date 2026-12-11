@@ -1132,14 +1132,14 @@ def test_set_player_hand_endpoint_populates_hand(client: TestClient) -> None:
         "/player/hand/set",
         json={
             "player_id": "p1",
-            "action_cards": ["blitz", "bounty", "coup"],
+            "action_cards": ["blitz", "sabo1", "coup"],
             "secret_objectives": ["btv", "ctr"],
             "promissory_notes": ["ms", "convoys"],
         },
     )
     assert resp.status_code == 200
     hand = client.get("/api/game/g/hand", params={"player": "p1"}).json()
-    assert hand["actionCards"] == ["blitz", "bounty", "coup"]
+    assert hand["actionCards"] == ["blitz", "sabo1", "coup"]
     assert hand["secretObjectives"] == ["btv", "ctr"]
     assert hand["promissoryNotes"] == ["ms", "convoys"]
     # Edycja jest w historii — Undo przywraca rękę sprzed edycji.

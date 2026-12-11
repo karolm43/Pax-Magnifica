@@ -17,9 +17,9 @@ from src.core.components import (
 )
 
 _ACTION: dict[str, Any] = {
-    "alias": "amendment", "name": "Amendment", "phase": "Action",
+    "alias": "synthetic_card", "name": "Synthetic Card", "phase": "Action",
     "window": "At the end of the status phase", "text": "Tekst.",
-    "automationID": "amendment", "flavorText": "Flaw", "extra": 1, "source": "base",
+    "automationID": "synthetic_card", "flavorText": "Flaw", "extra": 1, "source": "base",
 }
 
 
@@ -27,11 +27,11 @@ def test_action_card_zachowuje_pola_i_raw() -> None:
     spec = CATEGORY_SPECS[ComponentCategory.ACTION_CARD]
     card = build_component(_ACTION, spec)
     assert isinstance(card, ActionCardDef)
-    assert card.id == "amendment"
+    assert card.id == "synthetic_card"
     assert card.window == "At the end of the status phase"
     assert card.texts == {"text": "Tekst."}
     assert card.flavor_text == "Flaw"
-    assert card.automation_id == "amendment"
+    assert card.automation_id == "synthetic_card"
     assert card.raw == _ACTION
 
 
@@ -73,7 +73,7 @@ def test_catalog_get_all_counts() -> None:
     assert catalog.get(ComponentCategory.ACTION_CARD, "b") is b
     assert catalog.get(ComponentCategory.ACTION_CARD, "nope") is None
     assert catalog.get(ComponentCategory.AGENDA, "b") is None
-    assert set(catalog.all(ComponentCategory.ACTION_CARD)) == {"amendment", "b"}
+    assert set(catalog.all(ComponentCategory.ACTION_CARD)) == {"synthetic_card", "b"}
     assert catalog.all(ComponentCategory.AGENDA) == {}
     assert catalog.counts() == {ComponentCategory.ACTION_CARD: {"base": 1, "pok": 1}}
 
@@ -227,7 +227,7 @@ def test_effect_status_i_rules_topics_wpiete_w_katalog() -> None:
     # Status efektu pochodzi z wpiętego rejestru.
     assert catalog.effect_status(ref) is EffectStatus.MANUAL
     # Brak wpisu → domyślny NOT_IMPLEMENTED.
-    other = ComponentRef(ComponentCategory.ACTION_CARD, "amendment")
+    other = ComponentRef(ComponentCategory.ACTION_CARD, "synthetic_card")
     assert catalog.effect_status(other) is EffectStatus.NOT_IMPLEMENTED
 
     # Tematy reguł: trafienie po nazwie karty + temat kategorialny kart akcji.

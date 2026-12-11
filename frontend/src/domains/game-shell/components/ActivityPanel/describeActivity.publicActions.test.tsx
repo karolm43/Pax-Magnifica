@@ -210,9 +210,9 @@ describe("describeActivity — public actions reach the feed (T-0274)", () => {
     const { headline } = renderEntry(
       activity({
         action: "tactical.component",
-        subject: "sabotage1_acd2",
+        subject: "sabo1",
         detail: "action_card",
-        facts: [{ type: "action_card", player_id: "p1", value: "sabotage1_acd2" }],
+        facts: [{ type: "action_card", player_id: "p1", value: "sabo1" }],
       }),
     );
     expect(headline).toHaveTextContent("Red played Sabotage");
