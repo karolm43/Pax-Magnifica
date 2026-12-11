@@ -80,7 +80,7 @@
 | T-0349 WebSocket rejects an unknown token AFTER accept, so 4401 really reaches the client (BLOCKER from Opus review of T-0341) | builder | - (parallel-safe: `src/api/app.py` ws route only) | `src/api/app.py` (`ws_state`), `tests/test_ws_revalidate.py` | open |
 | T-0350 gate row D counts failure dumps as dumps; row B offenders labelled official/pax | builder | - (parallel-safe) | `src/audit/gate.py`, `tests/test_gate.py`, `docs/audit/GATE.md` | open |
 | T-0351 review nits: round-change TG fallback, board-source label fallback, guard gaps documented | builder | never parallel with T-0324 (same `strategy_phase.py`) | `src/core/strategy_phase.py`, `src/core/hooks/card_labels.py`, `src/audit/card_sources.py` (docstring), `tests/test_strategy_phase.py`, `tests/test_strategy_construction_warfare.py` | open |
-| T-0352 text-vs-code v2 SUMMARY lists the 110 v1-unclear keys never re-reviewed; superseded rows not "match" | scribe | - (docs only) | `docs/audit/text_vs_code_v2/SUMMARY.md`, `docs/audit/text_vs_code_v2/official/technologies_2.md` | open |
+| T-0352 text-vs-code v2 SUMMARY lists the 110 v1-unclear keys never re-reviewed; superseded rows not "match" | scribe | - (docs only) | `docs/audit/text_vs_code_v2/SUMMARY.md`, `docs/audit/text_vs_code_v2/official/technologies_2.md` | done |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
@@ -187,6 +187,9 @@ Run order:
 5. CPU alone, in order: T-0294 (window sweep + Ember/Opus eye review) -> T-0345 (agent playtest) ->
    T-0257 (fuzz corpus + greedy games). Director tickets their findings; repeat 5 until the gate rows
    A-E and `playtest_agent` are 0.
+Follow-ups for the director (orchestrator, 2026-12-11): `src/audit/text_vs_code_results.py` has no
+`superseded` verdict, so regenerating `docs/audit/text_vs_code_v2/SUMMARY.md` after T-0352 flags
+`technologies:md_base` / `md_c1` as malformed - ticket the generator change before anyone regenerates it.
 
 ## Parked (user decision 2026-12-11)
 
