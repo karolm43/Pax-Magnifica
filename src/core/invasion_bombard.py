@@ -18,6 +18,7 @@ from src.core import (
     extra_dice,
     galvanize,
     rules_hooks,
+    timing,
     triggers,
     unit_abilities,
 )
@@ -384,6 +385,9 @@ def bombard(
     Raises:
         ValueError: Zły podkrok, już bombardowano, nielegalna planeta, nie użyto wszystkich.
     """
+    # The bombardment roll closes the start-of-invasion window (Bunker): the defender
+    # must get the protective pause first (RULES.md 54.10, T-0312).
+    timing.require_no_reaction_pause(state)  # protective pause (RULES.md 54.10)
     invasion = _phase(state, InvasionPhase.BOMBARDMENT, "Bombardment")
     if invasion.bombarded:
         raise ValueError("Bombardment has already been resolved in this invasion.")

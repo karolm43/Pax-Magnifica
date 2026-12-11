@@ -227,7 +227,7 @@ def test_pax_sula_mentarion_takes_note_and_card(pax_registry: StaticDataRegistry
     flow.player(lambda p: p.update(strategic_cc=1), flow.other)
 
     def cards(p: Json) -> None:
-        p["private"]["action_cards"] = ["direct_hit"]
+        p["private"]["action_cards"] = ["dh1"]  # a real card id (Direct Hit)
 
     flow.player(cards, flow.other)
     flow.space_combat({"dreadnought": 3}, {"destroyer": 1})

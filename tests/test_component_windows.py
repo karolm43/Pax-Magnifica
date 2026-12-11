@@ -171,8 +171,9 @@ def test_scenario_components_have_the_claimed_class(registry: StaticDataRegistry
     assert rows["promissory_notes:gift"].klass == audit.WAITS  # phase/end pause
     assert rows["promissory_notes:scepter"].klass == audit.SLIPS  # strategy start, no pause
     assert rows["promissory_notes:stymie"].klass == audit.SLIPS  # no HOLD net
-    assert rows["promissory_notes:ragh"].klass == audit.SLIPS
-    assert rows["promissory_notes:ragh"].block == audit.ROLL
+    # T-0312: "after you commit units" waits for the units-committed pause (54.10).
+    assert rows["promissory_notes:ragh"].klass == audit.WAITS
+    assert rows["promissory_notes:ragh"].block is None
     assert rows["promissory_notes:malevolency"].klass == audit.HOLDER_GATED
     assert rows["promissory_notes:ce"].klass == audit.HOLDER_GATED
     assert rows["promissory_notes:<color>_cf"].klass == audit.HOLDER_GATED

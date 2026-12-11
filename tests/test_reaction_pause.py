@@ -9,6 +9,8 @@ from src.api.app import create_app
 from src.core import (
     agenda_phase,
     battle,
+    board_graph,
+    invasion,
     reaction_pause,
     reaction_window,
     status_phase,
@@ -17,9 +19,17 @@ from src.core import (
 )
 from src.core.event_store import EventStore
 from src.core.game_state import ActiveCombat, CombatStep, DecksState, GameState, Phase
+from src.core.hex_grid import HexGrid
+from src.core.invasion import BombardAssignment
 from src.core.registry import StaticDataRegistry
 from tests.test_hold_rewind import _action_state
 from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed, _state
+from tests.test_reactions_combat import _assign_state
+from tests.test_reactions_combat import _state as _combat_state
+from tests.test_reactions_invasion import _PL1, _PL2, _begin
+from tests.test_reactions_invasion import _grid as _invasion_grid
+from tests.test_reactions_invasion import _hand as _inv_hand
+from tests.test_reactions_invasion import _state as _inv_state
 from tests.test_turn_flow import _free_status
 
 
@@ -407,3 +417,324 @@ def test_quick_wylaczony_jawnie_zachowuje_pelne_okno(registry: StaticDataRegistr
         reaction_pause.release(state, now=105.0)
     released = reaction_pause.release(state, now=106.0)
     assert released.reaction_pause is None
+
+
+# --- T-0312: protective pauses on the steps a die roll closes (54.10) -----------------------------
+# Every case: (a) a party holding an action card -> the pause opens and the closing step raises;
+# (b) after a pass (quick windows) or the expiry the step works; (c) nobody holds a card that
+# can react (empty hands and deck) -> no pause at all. Full-length pauses (quick off, 5 s) are
+# used except the grouped round-1 case, which proves the quick pass-close on the new default.
+
+
+def _combat_grid() -> HexGrid:
+    grid = HexGrid()
+    tiles = (("000", "18"), ("101", "20"), ("102", "21"), ("103", "22"), ("104", "23"))
+    for position, tile in tiles:
+        grid.place_system(position, tile, anomalies=set())
+    grid.build_edges()
+    return grid
+
+
+def _bind(grid: HexGrid) -> None:
+    board_graph.bind_grid_provider(lambda: grid)
+
+
+def _full_length(state: GameState) -> GameState:
+    """Deterministic full-length pause for the T-0312 cases: 5 s, quick closing off."""
+    state.quick_reaction_windows = False
+    state.reaction_window_seconds = 5
+    return state
+
+
+def _assert_no_pause_without_cards(state: GameState, registry: StaticDataRegistry) -> None:
+    """(c) Empty hands and deck: the public filter opens no pause on the same window."""
+    bare = state.clone()
+    bare.reaction_pause = None
+    bare.reaction_pause_seen = []
+    bare.decks.action_card_deck = []
+    for player in bare.players.values():
+        player.private.action_cards = []
+    reaction_pause.sync(bare, registry, now=100.0)
+    assert bare.reaction_pause is None
+
+
+def _destroy_assign(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry, pid: str,
+    base_type: str = "dreadnought",
+) -> GameState:
+    required = battle.required_hits(state, grid, registry, pid)
+    return battle.assign_combat_hits(
+        state, grid, registry, pid, sustain={}, destroy={base_type: required},
+        destroy_damaged={},
+    )
+
+
+def test_pauza_startu_rundy_r1_jedna_grupa_przed_afb(registry: StaticDataRegistry) -> None:
+    """Round 1 with AFB: COMBAT/START + COMBAT_ROUND/START + COMBAT_ROLL/BEFORE = ONE pause."""
+    grid = _combat_grid()
+    _bind(grid)
+    started = battle.start_combat(
+        _combat_state({"destroyer": 1}, {"fighter": 1}, hand1=["mb1"]), grid, registry
+    )
+    assert started.active_combat is not None and started.active_combat.step is CombatStep.AFB
+    _assert_no_pause_without_cards(started, registry)
+
+    reaction_pause.sync(started, registry, now=100.0)  # quick windows are ON (T-0332 default)
+    pause = started.reaction_pause
+    assert pause is not None and pause.label == "Start of the combat round"
+    assert pause.eligible == ["p1"]
+    grouped = [key for key in started.reaction_pause_seen if "combat.round_start" in key]
+    assert len(grouped) == 1  # exactly one pause for the whole grouped start
+    with pytest.raises(ValueError, match="react"):
+        battle.resolve_afb(started, grid, registry)
+
+    passed = reaction_pause.pass_pause(started, "p1")  # sole manual pass closes (quick, 54.12)
+    assert passed.reaction_pause is None
+    reaction_pause.sync(passed, registry, now=100.0)
+    assert passed.reaction_pause is None  # the same grouped window does not pause twice
+    resolved = battle.resolve_afb(passed, grid, registry)
+    assert resolved.active_combat is not None and resolved.active_combat.step is not CombatStep.AFB
+
+
+def test_pauza_startu_drugiej_rundy_blokuje_pierwszy_krok(registry: StaticDataRegistry) -> None:
+    """COMBAT_ROUND/START in round 2: the round's first step waits for the pause."""
+    grid = _combat_grid()
+    _bind(grid)
+    state = None
+    for seed in range(1, 300):  # a round 1 both cruiser fleets survive (hits < 3 a side)
+        candidate = _full_length(_combat_state(
+            {"cruiser": 3}, {"cruiser": 3}, hand1=["mb1"], seed=seed,
+        ))
+        candidate = battle.start_combat(candidate, grid, registry)
+        rolled = battle.roll_round(candidate, grid, registry)
+        combat = rolled.active_combat
+        if (
+            combat is not None
+            and combat.step is CombatStep.ASSIGN
+            and 0 < combat.pending_hits.get("p1", 0) < 3
+            and 0 < combat.pending_hits.get("p2", 0) < 3
+        ):
+            state = rolled
+            break
+    assert state is not None
+    _assert_no_pause_without_cards(state, registry)
+    state = _destroy_assign(state, grid, registry, "p2", "cruiser")  # defender assigns first
+    state = _destroy_assign(state, grid, registry, "p1", "cruiser")
+    combat = state.active_combat
+    assert combat is not None and combat.round == 2 and combat.step in (
+        CombatStep.ROLL, CombatStep.ANNOUNCE,
+    )
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.label == "Start of the combat round"
+    with pytest.raises(ValueError, match="react"):
+        if combat.step is CombatStep.ANNOUNCE:
+            battle.announce_retreat(state, grid, "p1", announce=False)
+        else:
+            battle.roll_round(state, grid, registry)
+
+    released = reaction_pause.release(state, now=105.0)
+    assert released.reaction_pause is None
+    if combat.step is CombatStep.ANNOUNCE:
+        battle.announce_retreat(released, grid, "p1", announce=False)
+    else:
+        battle.roll_round(released, grid, registry)
+
+
+def test_pauza_po_rzucie_walki_blokuje_przypisanie_trafien(registry: StaticDataRegistry) -> None:
+    """COMBAT_ROLL/AFTER (Fire Team): hits wait while the after-the-roll pause is open."""
+    grid = _combat_grid()
+    _bind(grid)
+    state = _full_length(_assign_state(grid, registry, [], ["fire_team"]))
+    assert state.active_combat is not None and state.active_combat.step is CombatStep.ASSIGN
+    _assert_no_pause_without_cards(state, registry)
+
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.label == "After the combat roll"
+    assert pause.eligible == ["p2"]
+    with pytest.raises(ValueError, match="react"):
+        _destroy_assign(state, grid, registry, "p2")
+
+    released = reaction_pause.release(state, now=105.0)
+    _destroy_assign(released, grid, registry, "p2")
+
+
+def test_pauza_po_rzucie_afb_blokuje_przypisanie_scramble(registry: StaticDataRegistry) -> None:
+    """Scramble Frequency after AFB: the AFB hits wait for the after-the-roll pause."""
+    grid = _combat_grid()
+    _bind(grid)
+    state = None
+    for seed in range(1, 500):
+        candidate = _full_length(_combat_state(
+            {"destroyer": 1}, {"fighter": 2}, hand2=["scramble"], seed=seed,
+        ))
+        candidate = battle.start_combat(candidate, grid, registry)
+        rolled = battle.resolve_afb(candidate, grid, registry)
+        combat = rolled.active_combat
+        if combat is not None and combat.afb_assign and combat.pending_hits.get("p2", 0) > 0:
+            state = rolled
+            break
+    assert state is not None
+    _assert_no_pause_without_cards(state, registry)
+
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.label == "After the combat roll"
+    assert pause.eligible == ["p2"]
+    combat = state.active_combat
+    assert combat is not None
+    pending = combat.pending_hits["p2"]
+    with pytest.raises(ValueError, match="react"):
+        battle.assign_combat_hits(
+            state, grid, registry, "p2", sustain={}, destroy={"fighter": pending},
+            destroy_damaged={},
+        )
+
+    released = reaction_pause.release(state, now=105.0)
+    battle.assign_combat_hits(
+        released, grid, registry, "p2", sustain={}, destroy={"fighter": pending},
+        destroy_damaged={},
+    )
+
+
+def test_pauza_konca_walki_blokuje_zamkniecie(registry: StaticDataRegistry) -> None:
+    """COMBAT_ROUND/END at DONE (Emergency Repairs): closing the combat waits."""
+    state = _combat_state({"cruiser": 1}, {"cruiser": 1}, hand1=["emergency"])
+    state.active_combat = ActiveCombat(
+        kind="space", position="000", attacker="p1", defender="p2",
+        step=CombatStep.DONE, outcome="draw",
+    )
+    state = _full_length(state)
+    _assert_no_pause_without_cards(state, registry)
+
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.label == "End of combat"
+    assert pause.eligible == ["p1"]
+    with pytest.raises(ValueError, match="react"):
+        battle.close_combat(state)
+
+    released = reaction_pause.release(state, now=105.0)
+    battle.close_combat(released)
+
+
+def test_pauza_startu_inwazji_blokuje_bombardowanie_i_ladowanie(
+    registry: StaticDataRegistry,
+) -> None:
+    """INVASION/START (Bunker): the bombardment roll and the first commit wait."""
+    grid = _invasion_grid()
+    _bind(grid)
+    bombard_state = _begin(
+        _inv_state(
+            {"p1": {"dreadnought": 1, "infantry": 1}},
+            {_PL1: {"p2": {"infantry": 2}}},
+            {_PL1: "p2"},
+        ),
+        grid, registry,
+    )
+    _inv_hand(bombard_state, "p2", "bunker")
+    assert bombard_state.invasion is not None
+    assert bombard_state.invasion.phase.value == "BOMBARDMENT"
+    _assert_no_pause_without_cards(bombard_state, registry)
+
+    reaction_pause.sync(_full_length(bombard_state), registry, now=100.0)
+    pause = bombard_state.reaction_pause
+    assert pause is not None and pause.label == "Start of the invasion"
+    assert pause.eligible == ["p2"]
+    with pytest.raises(ValueError, match="react"):
+        invasion.bombard(
+            bombard_state, grid, registry, [BombardAssignment("dreadnought", _PL1, 1)]
+        )
+    released = reaction_pause.release(bombard_state, now=105.0)
+    invasion.bombard(
+        released, grid, registry, [BombardAssignment("dreadnought", _PL1, 1)]
+    )
+
+    # The same pause ALSO stops the commit in a fresh COMMIT-phase invasion.
+    commit_state = _begin(
+        _inv_state(
+            {"p1": {"cruiser": 1, "infantry": 2}},
+            {_PL1: {"p2": {"infantry": 2}}},
+            {_PL1: "p2"},
+        ),
+        grid, registry,
+    )
+    _inv_hand(commit_state, "p2", "bunker")
+    assert commit_state.invasion is not None
+    assert commit_state.invasion.phase.value == "COMMIT"
+    reaction_pause.sync(_full_length(commit_state), registry, now=100.0)
+    assert commit_state.reaction_pause is not None
+    with pytest.raises(ValueError, match="react"):
+        invasion.commit_ground_forces(commit_state, registry, {_PL1: {"infantry": 1}})
+    released_commit = reaction_pause.release(commit_state, now=105.0)
+    invasion.commit_ground_forces(released_commit, registry, {_PL1: {"infantry": 1}})
+
+
+def test_pauza_po_zasunieciu_sil_blokuje_przejscie_dalej(registry: StaticDataRegistry) -> None:
+    """UNITS_COMMITTED/AFTER (Parley): advancing past the commit waits for the pause."""
+    grid = _invasion_grid()
+    _bind(grid)
+    state = _begin(
+        _inv_state(
+            {"p1": {"cruiser": 1, "infantry": 2}},
+            {_PL1: {"p2": {"infantry": 2}}},
+            {_PL1: "p2"},
+        ),
+        grid, registry,
+    )
+    _inv_hand(state, "p2", "parley")
+    landed = _full_length(invasion.commit_ground_forces(state, registry, {_PL1: {"infantry": 1}}))
+    _assert_no_pause_without_cards(landed, registry)
+
+    reaction_pause.sync(landed, registry, now=100.0)
+    pause = landed.reaction_pause
+    assert pause is not None and pause.label == "After units are committed"
+    assert pause.eligible == ["p2"]
+    with pytest.raises(ValueError, match="react"):
+        invasion.advance(landed, grid, registry)
+
+    released = reaction_pause.release(landed, now=105.0)
+    advanced = invasion.advance(released, grid, registry)  # into Space Cannon Defense / combat
+    assert advanced.invasion is not None
+
+
+def test_pauza_startu_inwazji_blokuje_commit_z_planet_i_deploy(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0312 attempt 2: the component commit paths wait out the start-of-invasion pause too."""
+    grid = _invasion_grid()
+    _bind(grid)
+
+    def fresh_commit() -> GameState:
+        state = _begin(
+            _inv_state(
+                {"p1": {"cruiser": 1, "infantry": 1}},
+                {_PL1: {"p2": {"infantry": 2}}, _PL2: {"p1": {"infantry": 1}}},
+                {_PL1: "p2", _PL2: "p1"},
+            ),
+            grid, registry,
+        )
+        _inv_hand(state, "p2", "bunker")
+        assert state.invasion is not None and state.invasion.phase.value == "COMMIT"
+        reaction_pause.sync(_full_length(state), registry, now=100.0)
+        assert state.reaction_pause is not None
+        return state
+
+    # Commit straight from another planet (G'hom Sek'kus path).
+    paused = fresh_commit()
+    with pytest.raises(ValueError, match="react"):
+        invasion.apply_commit_from_planets(
+            paused.clone(), registry, [("000", _PL2, "infantry", _PL1)]
+        )
+    released = reaction_pause.release(paused, now=105.0)
+    invasion.apply_commit_from_planets(released, registry, [("000", _PL2, "infantry", _PL1)])
+    assert released.systems["000"].planet_units[_PL1]["p1"]["infantry"] == 1
+
+    # Deploy from reinforcements (Revenant path).
+    paused = fresh_commit()
+    with pytest.raises(ValueError, match="react"):
+        invasion.apply_deploy_commit(paused, registry, _PL1, "mech")
+    released = reaction_pause.release(paused, now=105.0)
+    invasion.apply_deploy_commit(released, registry, _PL1, "mech")
+    assert released.systems["000"].planet_units[_PL1]["p1"] == {"mech": 1}

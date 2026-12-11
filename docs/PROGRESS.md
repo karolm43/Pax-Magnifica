@@ -553,3 +553,25 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   substring matching over the stack could hide a genuine error containing those codes
   (`ECONNREFUSED` still surfaces by design).
 - Frontend dev-config only — no backend restart needed for normal play.
+
+## 2026-12-11, block 65: protective pauses before combat and invasion die rolls (T-0312)
+
+- Protective pauses now open before every die-roll-closed window: start of combat
+  round (round 1: `COMBAT/START` + `COMBAT_ROUND/START` + before-AFB as ONE grouped
+  pause), after combat roll (Fire Team; Scramble only in its AFB branch), end of
+  last combat round (Emergency Repairs), start of invasion (Bunker) and after units
+  committed (Parley, Ghost Squad), with English banner labels.
+- New `require_no_reaction_pause` gates in invasion bombard/commit paths/advance
+  (combat steps already gated). Regenerated `ACTION_CARD_WINDOWS` slips 0
+  (16 cards/set waits) and `COMPONENT_WINDOWS` slips down to 13/12, rewind 0.
+- Attempt 2: Mentak flow fixture fixed to real `dh1` id (the pause correctly
+  surfaces unknown ids — fixture was wrong, pause not weakened), redundant
+  `_enter` Space Cannon gate removed (advance already gates), `KIND_AFB` constant
+  instead of literal, gate tests for `apply_commit_from_planets`/`apply_deploy_commit`.
+- Re-review APPROVE; QA: `reaction_pause` batch 75 + combat/invasion/flows batch
+  353 + `component_windows` 20 + `legal_windows` 45, fuzz smoke green in Attempt 1
+  (71 passed, rerun after worker crash), ruff/mypy/audit clean.
+- Follow-up nits: ticket main Result still lists the `_enter` gate (Attempt 2
+  section corrects it, stale `:964` ref); deploy-gate anti-vacuity inferred, not rerun.
+- Restart the backend before manual play (new pause gates).
+- Next: T-0333/T-0338 (`reaction_pause` free now); T-0313 depends on this ticket.

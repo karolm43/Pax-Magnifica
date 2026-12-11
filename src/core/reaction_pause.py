@@ -21,7 +21,12 @@ Kluczowe okna (decyzja użytkownika 2026-11-15):
 * start fazy agendy (Ancient Burial Sites) - blocks the speaker's first agenda reveal
   (user decision 2026-12-10: the reveal used to slip the card);
 * strategy cards about to be returned (Political Stability) - blocks the round change of the
-  last status step (user decision 2026-12-10: the return used to slip the card).
+  last status step (user decision 2026-12-10: the return used to slip the card);
+* the steps a die roll closes (user decision 2026-12-10, T-0312): start of a combat round
+  (in round 1 of a space combat ONE pause groups the start of combat, the start of the round
+  and "before AFB"), after a combat roll (Fire Team; Scramble Frequency after AFB), the end of
+  the last combat round (Emergency Repairs), the start of an invasion (Bunker) and after units
+  are committed (Parley, Ghost Squad) - the closing step waits while the pause is open.
 
 **Filtr jawny (43.4 pkt 5).** Pauza otwiera się tylko, gdy na okno może zareagować karta spoza
 stosu odrzuconych (``timing_view.live_relations``) i ktoś, kto mógłby być właściwą stroną okna
@@ -38,6 +43,7 @@ import json
 from src.core import reaction_cards, reaction_prefs, reaction_window, timing, timing_view
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, ReactionPause
+from src.core.hooks.reactions_invasion import KIND_AFB
 from src.core.reaction_cards import ANY, OTHER, SELF, OpenWindow
 from src.core.registry import StaticDataRegistry
 
@@ -45,6 +51,15 @@ _SEEN_LIMIT = 32  # tyle ostatnich kluczy okien pamiętamy (to samo okno nie pau
 
 _E, _M = GameEvent, Moment
 Point = tuple[GameEvent, Moment]
+
+# Round 1 of a space combat: the start of combat, the start of the round and "before AFB" are
+# ONE window for the players (T-0312) - one pause, one canonical key (``window_key`` below);
+# every member counts the other members' cards toward the eligible players.
+_GROUPED_ROUND_START: tuple[Point, ...] = (
+    (_E.COMBAT, _M.START),
+    (_E.COMBAT_ROUND, _M.START),
+    (_E.COMBAT_ROLL, _M.BEFORE),
+)
 
 # Okno-klucz pauzy -> okna, których karty liczą się do uprawnionych (when i after tej chwili).
 PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
@@ -64,6 +79,32 @@ PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
     # "When you would return your strategy card(s)" (Political Stability): the status step
     # returns the cards and changes the round in one move, so the pause must come first.
     (_E.STRATEGY_CARDS_RETURNED, _M.WHEN): ((_E.STRATEGY_CARDS_RETURNED, _M.WHEN),),
+    # T-0312, RULES.md 54.10: the steps a die roll (or the invasion's first landing/advance)
+    # would close before another player could react. Combat steps already gate on the pause
+    # (``battle.*``); the invasion gates were added with this ticket.
+    (_E.COMBAT, _M.START): _GROUPED_ROUND_START,
+    (_E.COMBAT_ROUND, _M.START): _GROUPED_ROUND_START,
+    (_E.COMBAT_ROLL, _M.BEFORE): _GROUPED_ROUND_START,
+    (_E.COMBAT_ROLL, _M.AFTER): ((_E.COMBAT_ROLL, _M.AFTER),),
+    # Scramble Frequency after an AFB roll only (``_key_windows`` filters on the context):
+    # the same point also carries the Bombardment / Space Cannon branches, which are not
+    # pause points of this ticket.
+    (_E.UNIT_ABILITY_USED, _M.AFTER): ((_E.UNIT_ABILITY_USED, _M.AFTER),),
+    (_E.COMBAT_ROUND, _M.END): ((_E.COMBAT_ROUND, _M.END),),
+    (_E.INVASION, _M.START): ((_E.INVASION, _M.START),),
+    (_E.UNITS_COMMITTED, _M.AFTER): ((_E.UNITS_COMMITTED, _M.AFTER),),
+}
+
+# English banner labels for the T-0312 points (the older points keep ``timing_view`` labels).
+_PAUSE_LABELS: dict[Point, str] = {
+    (_E.COMBAT, _M.START): "Start of the combat round",
+    (_E.COMBAT_ROUND, _M.START): "Start of the combat round",
+    (_E.COMBAT_ROLL, _M.BEFORE): "Start of the combat round",
+    (_E.COMBAT_ROLL, _M.AFTER): "After the combat roll",
+    (_E.UNIT_ABILITY_USED, _M.AFTER): "After the combat roll",
+    (_E.COMBAT_ROUND, _M.END): "End of combat",
+    (_E.INVASION, _M.START): "Start of the invasion",
+    (_E.UNITS_COMMITTED, _M.AFTER): "After units are committed",
 }
 
 # Klucze kontekstu, które NIE rozróżniają okna (kilka statków z Sustain Damage = jedna pauza).
@@ -89,6 +130,20 @@ def _strategy_context(window: OpenWindow) -> tuple[int | None, str | None]:
 
 def window_key(state: GameState, window: OpenWindow) -> str:
     """Klucz okna pauzy: runda gry + zdarzenie + kontekst (bez szczegółów pojedynczego statku)."""
+    if (window.event, window.moment) in _GROUPED_ROUND_START:
+        # ONE pause for the whole grouped start (T-0312): the members differ in subject
+        # (attacker vs the AFB side) and in ``kind`` (space vs afb), so the key names only
+        # the combat itself - the grouped windows stay one pause while any of them is open.
+        combat = state.active_combat
+        parts = {
+            "position": window.ctx.get("position"),
+            "round": window.ctx.get("round"),
+            "attacker": window.ctx.get("attacker"),
+            "defender": window.ctx.get("defender"),
+            "planet": window.ctx.get("planet") or (combat.planet if combat is not None else None),
+        }
+        data = json.dumps(parts, sort_keys=True, default=str)
+        return f"{state.round_number}|combat.round_start|{data}"
     ctx = {k: v for k, v in window.ctx.items() if k not in _KEY_IGNORED}
     data = json.dumps(ctx, sort_keys=True, default=str)
     return f"{state.round_number}|{window.event.value}|{window.moment.value}|{data}"
@@ -175,10 +230,19 @@ def window_live(state: GameState, window: OpenWindow) -> bool:
 
 
 def _key_windows(state: GameState) -> list[OpenWindow]:
-    return [
-        w for w in reaction_cards.open_windows(state)
-        if w.public and (w.event, w.moment) in PAUSE_POINTS
-    ]
+    windows: list[OpenWindow] = []
+    for w in reaction_cards.open_windows(state):
+        if not w.public or (w.event, w.moment) not in PAUSE_POINTS:
+            continue
+        # Scramble Frequency pauses only its AFB branch (T-0312): the same point carries the
+        # Bombardment and Space Cannon rolls, which this ticket does not pause.
+        if (
+            (w.event, w.moment) == (_E.UNIT_ABILITY_USED, _M.AFTER)
+            and w.ctx.get("scramble") != KIND_AFB
+        ):
+            continue
+        windows.append(w)
+    return windows
 
 
 def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
@@ -216,7 +280,10 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
             key=key,
             event=window.event.value,
             moment=window.moment.value,
-            label=timing_view.label(window.event, window.moment, window.ctx),
+            label=_PAUSE_LABELS.get(
+                (window.event, window.moment),
+                timing_view.label(window.event, window.moment, window.ctx),
+            ),
             subject=window.subject,
             strategy_card=strategy_card,
             played_by=played_by,

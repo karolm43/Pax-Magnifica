@@ -140,6 +140,34 @@ def test_morale_boost_modifies_this_combat_rounds_rolls(
         flow.close()
 
 
+@covers("action_cards:mb1")
+def test_morale_boost_plays_in_the_pause_before_round_one_afb(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0312: round 1 pauses before AFB (54.10); Morale Boost plays inside that pause."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        _give(flow, flow.me, "mb1")  # dealt before combat starts, so the pause opens for it
+        flow.space_combat({"destroyer": 2}, {"cruiser": 1})  # AFB-capable: combat waits at AFB
+        state = flow.state()
+        pause = state["reaction_pause"]
+        assert pause is not None and pause["label"] == "Start of the combat round", pause
+        assert flow.battle()["step"] == "AFB"
+
+        blocked = flow.client.post("/tactical/battle/afb", json={})
+        assert blocked.status_code == 422 and "react" in blocked.json()["detail"]
+
+        _usable(flow, flow.me, "mb1")
+        _play(flow, flow.me, "mb1")
+        assert "action_cards:mb1" in _effects(flow.state())
+
+        flow.pass_reactions()  # the pause elapses; the AFB roll may go ahead now
+        flow.post("/tactical/battle/afb")
+        assert flow.battle()["step"] != "AFB"
+    finally:
+        flow.close()
+
+
 @covers("action_cards:s_retreat1")
 def test_skilled_retreat_moves_the_fleet_and_ends_the_combat_in_a_draw(
     registry: StaticDataRegistry,
@@ -310,6 +338,33 @@ def test_parley_returns_the_committed_units_to_space(
         assert _infantry(flow, home, flow.me, target) == 0
         assert _infantry(flow, home, flow.me) == 1
         assert flow.me not in state["systems"][home]["planet_units"][target]
+    finally:
+        flow.close()
+
+
+@covers("action_cards:parley")
+def test_parley_plays_in_the_pause_after_a_commit(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0312: after units are committed the game pauses (54.10); Parley plays inside it."""
+    flow = Flow(registry, "hacan", other="sol")  # Hacan's home has two planets (the helper's setup)
+    try:
+        target = flow.invade_own_home(attackers=1)
+        home = str(flow.state()["players"][flow.me]["home_position"])
+        _give(flow, flow.other, "parley")
+        flow.post("/tactical/invasion/commit", {"commits": [
+            {"planet": target, "baseType": "infantry", "count": 1},
+        ]})
+        pause = flow.state()["reaction_pause"]
+        assert pause is not None and pause["label"] == "After units are committed", pause
+
+        blocked = flow.client.post("/tactical/invasion/next", json={})
+        assert blocked.status_code == 422 and "react" in blocked.json()["detail"]
+
+        _usable(flow, flow.other, "parley")
+        _play(flow, flow.other, "parley", {"planet": target})
+        assert _infantry(flow, home, flow.me, target) == 0
+        assert _infantry(flow, home, flow.me) == 1
     finally:
         flow.close()
 

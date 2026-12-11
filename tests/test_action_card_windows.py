@@ -248,14 +248,17 @@ def test_scenario_cards_have_the_claimed_class(registry: StaticDataRegistry) -> 
     assert rows["crashlanding"].klass == audit.WAITS  # same queue
     assert rows["rout"].klass == audit.WAITS  # the announce-retreats queue starts with them
     assert rows["mjets1"].klass == audit.HOLDER_GATED  # Space Cannon target assigns the hits
-    assert rows["blitz"].klass == audit.HOLDER_GATED  # the attacker's own next step
+    # T-0312: the start-of-invasion pause (54.10) is stronger than the attacker's own step.
+    assert rows["blitz"].klass == audit.WAITS
+    assert rows["disable"].klass == audit.WAITS
     assert rows["scramble"].klass == audit.REWIND  # any other player may force the reroll
-    assert rows["emergency"].klass == audit.REWIND
-    assert rows["emergency"].block == audit.ROLL
-    assert rows["fire_team"].klass == audit.REWIND
-    assert rows["fire_team"].block == audit.ROLL
-    assert rows["bunker"].klass == audit.REWIND
-    assert rows["bunker"].block == audit.ROLL
+    # T-0312: the windows a die roll used to close now wait for the protective pause (54.10).
+    assert rows["emergency"].klass == audit.WAITS
+    assert rows["emergency"].block is None
+    assert rows["fire_team"].klass == audit.WAITS
+    assert rows["fire_team"].block is None
+    assert rows["bunker"].klass == audit.WAITS
+    assert rows["bunker"].block is None
 
 
 @pytest.mark.parametrize("content_set", [variants.OFFICIAL, variants.PAX])
@@ -376,6 +379,7 @@ def test_assignment_window_waits_for_the_holder(registry: StaticDataRegistry) ->
         flow.space_combat({"cruiser": 2}, {"carrier": 2})
         flow.decline_all()
         flow.fight(stop=lambda: flow.battle().get("step") == "ASSIGN")
+        flow.pass_reactions()  # T-0312: the after-the-roll pause (54.10) elapses first
         battle = flow.battle()
         assigning = battle.get("assigning")
         holder = flow.other if assigning == "letnev" else flow.me

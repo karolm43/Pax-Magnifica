@@ -26,6 +26,7 @@ from src.core import (
     rules_hooks,
     space_cannon,
     spend_scope,
+    timing,
     triggers,
     unit_ops,
 )
@@ -286,6 +287,8 @@ def commit_ground_forces(
     Raises:
         ValueError: Zły podkrok, planeta spoza systemu, to nie siła naziemna, brak jednostek.
     """
+    # Committing closes the start-of-invasion window (Bunker) - wait out its pause (54.10).
+    timing.require_no_reaction_pause(state)  # protective pause (RULES.md 54.10)
     inv = _phase(state, InvasionPhase.COMMIT, "Commit Ground Forces")
     _require_tactical_commit(inv)
     planets = set(system_planets(state, registry, inv.position))
@@ -388,6 +391,8 @@ def apply_commit_from_planets(
     moves: list[tuple[str, str, str, str]],
 ) -> None:
     """Jak :func:`commit_from_planets`, ale MUTUJE ``new_state`` (efekty komponentów na klonie)."""
+    # Committing closes the start-of-invasion window (Bunker) - wait out its pause (54.10).
+    timing.require_no_reaction_pause(new_state)  # protective pause (RULES.md 54.10)
     inv = _phase(new_state, InvasionPhase.COMMIT, "Commit Ground Forces")
     _require_tactical_commit(inv)
     planets = set(system_planets(new_state, registry, inv.position))
@@ -465,6 +470,8 @@ def apply_deploy_commit(
 ) -> None:
     """Commits 1 ``base_type`` from reinforcements to ``planet`` (DEPLOY - Revenant, RULES.md
     62.28): the third commit path, with the same events and checks (MUTATES ``state``)."""
+    # Committing closes the start-of-invasion window (Bunker) - wait out its pause (54.10).
+    timing.require_no_reaction_pause(state)  # protective pause (RULES.md 54.10)
     if planet not in deploy_planets(state, registry):
         raise ValueError("Choose a planet of the active system you can commit ground forces to.")
     inv = _inv(state)
@@ -948,6 +955,9 @@ def advance(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -> Ga
         ValueError: Gdy bieżący podkrok jest nierozstrzygnięty (oczekujące straty, trwa walka,
             niewykorzystane Space Cannon Defense, planeta czeka na walkę).
     """
+    # Advancing closes the window it leaves (start of invasion / after units are
+    # committed) - wait out its protective pause (RULES.md 54.10, T-0312).
+    timing.require_no_reaction_pause(state)  # protective pause (RULES.md 54.10)
     triggers.require_tolls_paid(state)  # Omniopiares (RULES.md 62.25)
     _require_commit_decisions(state)
     inv = _inv(state)

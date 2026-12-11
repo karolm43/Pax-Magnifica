@@ -452,7 +452,13 @@ def _point_class(
     pins_target: bool,
 ) -> tuple[str, str, str | None]:
     """``(class, closing move, block kind)`` for one window point in one engine context."""
-    if pause_gated(point, provider_phase):
+    # T-0312: the (UNIT_ABILITY_USED, AFTER) pause is scoped to Scramble Frequency's AFB
+    # branch (``reaction_pause._key_windows`` filters on ``scramble == "afb"``); the
+    # Bombardment / Space Cannon branches share the point but do not pause, so in a
+    # target-assign context the pause does not hold the window.
+    if pause_gated(point, provider_phase) and not (
+        point == ("unit.ability_used", "after") and context == TARGET_ASSIGN
+    ):
         return WAITS, "protective pause (54.10)", None
     if point == HOLD_POINT:
         return WAITS, "Sabotage hold-play window (53.6)", None
@@ -860,12 +866,14 @@ def render_markdown(data: dict[str, list[Window]]) -> str:
         "",
         "* `scramble` (Scramble Frequency): the ANTI-FIGHTER BARRAGE branch opens after that",
         "  player's AFB roll with hits and before the hits are assigned (`battle.reroll_afb`,",
-        "  `battle.afb_hits_pending`), next to its BOMBARDMENT / SPACE CANNON windows. The card's",
-        "  condition does not pin the holder as the target, so a third player can also play it:",
-        "  classified as `rewind`.",
+        "  `battle.afb_hits_pending`), next to its BOMBARDMENT / SPACE CANNON windows. The AFB",
+        "  branch waits for the protective pause (54.10, T-0312); the other branches share the",
+        "  point but do not pause, and the card's condition does not pin the holder as the",
+        "  target, so a third player can also play it: classified as `rewind` overall.",
         "* `emergency` (Emergency Repairs) at the Space Cannon Offense step is not held by the",
-        "  shooters' queue (the queue is the shooters, only the target assigns); it is `rewind`,",
-        "  blocked by the shot's die roll, like its combat-round windows.",
+        "  shooters' queue (the queue is the shooters, only the target assigns) nor by a pause;",
+        "  that branch alone is `rewind`, blocked by the shot's die roll - but the card waits",
+        "  overall, because its combat-round windows pause (54.10, T-0312).",
         "",
     ]
     return "\n".join(lines).rstrip() + "\n"
