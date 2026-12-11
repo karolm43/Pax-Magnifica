@@ -2,8 +2,8 @@
 
 One ticket = one work block = one commit-sized change. `director` (Opus High)
 writes tickets and queues them in `docs/tickets/QUEUE.md`; `orchestrator` (Opus
-Medium) drives them through `builder` (DeepSeek V4.1 Flash) or `designer` (Opus
-Medium), verifies via `reviewer` (SubQ Savant) and targeted QA, and closes them.
+Medium) drives them through `builder` (Muse Ember `#high`) or `designer` (Opus
+Medium), verifies via `reviewer` (SubQ Savant `#high`) and targeted QA, and closes them.
 
 ## Files
 

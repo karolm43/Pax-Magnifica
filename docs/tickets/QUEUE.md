@@ -57,12 +57,14 @@
 | T-0328 second text-vs-code review on v2 packets (Muse Ember workers) | orchestrator | T-0326, T-0327 | `+docs/audit/text_vs_code_v2/**` | open |
 | T-0329 source-leak guard: generic words allowed by alias, not file by file | builder | T-0320 (same file) | `src/audit/card_sources.py`, `tests/test_card_source_guard.py` | done |
 | T-0330 backend default reaction window 10 s | builder | - (before T-0316: same `game_state.py`) | `src/core/game_state.py`, tests asserting the old default | done |
-| T-0331 route almost all delegated work to Muse Ember #high / SubQ by default | scribe | - | `AGENTS.md`, `.opencode/agents/{builder,explore,rulings,scribe,briefer}.md` (user-applied), `docs/tickets/README.md` | open |
+| T-0331 route almost all delegated work to Muse Ember #high / SubQ by default | scribe | - | `AGENTS.md`, `.opencode/agents/{builder,explore,rulings,scribe,briefer}.md` (user-applied), `docs/tickets/README.md` | done |
 | T-0332 quick reaction windows everywhere: pause closes when all answered | builder | T-0330 committed (same `game_state.py` default block, currently uncommitted) | `src/core/game_state.py`, `src/core/reaction_window.py`, `tests/test_reaction_pause.py` | open |
 | T-0333 grouped pass record published to Activity when a reaction pause closes | builder | T-0332 | `src/core/activity.py` (append), `src/core/reaction_pause.py`, `src/core/reaction_window.py`, `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`, `tests/test_activity.py` (append) | open |
-| T-0334 neutral waiting surface during a reaction pause (no eligible-name list) | designer | T-0333 | `frontend/src/domains/game-shell/components/**` (ReactionPauseBanner, reactionWindowParts, waitReasons/TurnStatusChip), their tests | open |
+| T-0334 neutral waiting surface during a reaction pause (no eligible-name list) | designer | T-0333, T-0337 (canonical Reactions label) | `frontend/src/domains/game-shell/components/**` (ReactionPauseBanner, reactionWindowParts, waitReasons/TurnStatusChip, BottomHandDock/ReactionQuickPass), their tests | open |
 | T-0335 R54 54.17: WHEN plays before AFTER plays in the queued order | scribe | - (blocks coding T-0316) | `docs/rules/R54.md` | open |
 | T-0336 sabotage/3 status notes match ruling + params-before-hold test | builder | - | `tests/rulings_status.json`, `tests/rulings_general/test_rulings_ac_meta_rules.py` | open |
+| T-0337 tidy the Reactions panel: sections, explained durations, hidden states shown | designer | - (parallel-safe vs T-0332/T-0333/T-0336) | `frontend/src/domains/game-shell/components/TurnControls/**` (ReactionSettings, CooperativeSettings, their tests) | open |
+| T-0338 bluff-hash timing for every engine auto-pass (bots, toggles, counter cancel) | builder | T-0332 | `src/core/reaction_pause.py`, `src/core/card_hold.py`, `src/api/routers/reaction_settings.py`, `tests/test_reaction_bluff.py`, `tests/test_reaction_pacing.py` | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
@@ -126,6 +128,12 @@ blocks coding T-0316 (warning already added to T-0316 Context). T-0336 corrects 
 sabotage/3 status notes. A6 closed (user decision 2026-12-11): one pending queued play per player
 at a time — a second card only in a later pause after the first resolved and others reacted;
 recorded in T-0316 and T-0335.
+
+Reactions panel + bluff (user decision 2026-12-11): the existing Reactions panel IS our Skips
+analog (partial vs TI Online) — tidy it in place, no new panel/settings (T-0337, presentation
+only; the in-banner quick-pass label alignment rides T-0334). Deterministic bluff hash applies
+wherever timing could leak: pause/hold opens already schedule it; T-0338 adds autonomous-bot
+answers, mid-window host quick/jitter toggles and counter-cancel holds. Manual passes stay instant.
 
 ## Parked (user decision 2026-12-11)
 

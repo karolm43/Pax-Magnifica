@@ -370,3 +370,18 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   reviewer run), ruff/mypy clean; reviewer APPROVE.
 - Follow-up (non-blocking reviewer nit): no end-to-end `render_without_fuzz_reports` test (the
   branch is covered only).
+
+## 2026-12-11, block 54: delegated work defaults to Muse Ember / SubQ Savant (T-0331)
+
+- Almost all delegated work now defaults to Muse Ember
+  (`opencode-go/muse-ember-1.1-free#high`; builder/explore/rulings/scribe/briefer) or SubQ Savant
+  (alternate + reviewer); DeepSeek is out of the default path, designer stays Opus Medium
+  (user decision 2026-12-11).
+- `AGENTS.md` harness + compaction wording updated and README harness lines synced; `AGENTS.md` is
+  gitignored (`.gitignore:134`, deliberate AI-control-file policy), so its edit is local-disk only —
+  the durable committed copy is `docs/tickets/README.md`.
+- The five `.opencode/agents/*.md` line-4 model replacements (builder/explore/rulings/scribe/briefer
+  -> `model: opencode-go/muse-ember-1.1-free#high`) are user-applied per T-0286 precedent and listed
+  exactly in the ticket `## Result`; reviewer/director/orchestrator/designer unchanged.
+- QA: reviewer APPROVE; `rg deepseek` hits only the 5 pending agent files, `test_tickets` 6 passed,
+  diff-check clean.
