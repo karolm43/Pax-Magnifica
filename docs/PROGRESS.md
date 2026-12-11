@@ -215,3 +215,12 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   DevUiPage ids, amendment fixture), so `test_set_player_hand_endpoint_populates_hand` fails until fixed;
   Predictive Intelligence has no card-lab save (the flow-coverage guard rejects generic tech keys). See
   `docs/handoff/ACTIVE.md`.
+
+## 2026-12-11, block 42: trade goods on unchosen strategy cards land in Step 2 (T-0322)
+
+- Rules summary R13 now states that trade goods land on unchosen strategy cards in Step 2, after the last
+  pick (citing `R_strategy_phase.md:16`), not at round change. Docs-only change.
+- QA: 16 passed (`test_ruling_coverage` + `test_tickets`); reviewer APPROVE.
+- Follow-ups (non-blocking reviewer nits): stale AsyncTI4 attribution in the R13 header (lines 6-8) and the
+  2-player second-pick parenthetical missing in R13:60.
+- Next: the code follows in T-0323.

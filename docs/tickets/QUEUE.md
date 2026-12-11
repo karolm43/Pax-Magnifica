@@ -29,7 +29,7 @@
 | T-0301 Scramble Frequency after an Anti-Fighter Barrage roll | builder | T-0300 | `src/core/battle.py`, `src/core/hooks/reactions_combat.py`, `src/core/hooks/reactions_invasion.py`, `src/audit/action_card_windows.py`, `tests/test_reactions_combat.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py` | done (open for director: Raid Formation on a Scramble reroll, no ruling) |
 | T-0302 Ahk-Syl Siven + Darktalon Treilla purged at the end of the round | builder | T-0300 | `src/core/hooks/factions/nomad.py`, `src/core/hooks/factions/letnev.py`, `tests/factions/test_nomad.py`, `tests/factions/test_flows_nomad.py`, `tests/factions/test_letnev.py`, `tests/test_activity.py` | done (follow-up: second hero KeyMoment at the round-end purge, `keyMoments.ts:331-340`) |
 | T-0303 Reclamation places both structures | builder | T-0300 | `src/core/hooks/factions/winnu.py`, `tests/factions/test_winnu.py` | done |
-| T-0304 board source includes structures in space areas | builder | T-0300 | `src/core/strategy_cards/common.py`, `tests/rulings_general/test_rulings_economy.py` | blocked (deferred by user 2026-12-10: needs a space-area pick in `Construction.tsx` first) |
+| T-0304 board source includes structures in space areas | builder | T-0325 (unblocked by user 2026-12-11) | `src/core/strategy_cards/common.py`, `src/core/hooks/card_labels.py`, `src/core/hooks/factions/winnu.py`, `tests/rulings_general/test_rulings_economy.py`, `tests/test_strategy_construction_warfare.py` | open |
 | T-0305 Incursion flips one breach | builder | T-0300 | `src/core/hooks/factions/crimson.py`, `tests/factions/test_crimson.py`, `tests/factions/test_flows_crimson.py` | done |
 | T-0306 tutorial copy: phases advance by themselves | builder | T-0298 (same folder) | `frontend/src/domains/tutorial/tutorialContent.ts`, `frontend/src/domains/tutorial/guides/agenda.ts`, `frontend/src/domains/tutorial/guides/status.ts`, `+frontend/src/domains/tutorial/phaseCopy.test.ts` | done |
 | T-0307 protective pause for Ancient Burial Sites (agenda start) + Political Stability (strategy-card return) | builder | T-0300, T-0301 (same audit/flow files) | `src/core/reaction_pause.py`, `src/core/agenda_phase.py`, `src/core/status_phase.py`, `tests/test_reaction_pause.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md` (regenerated), `docs/rules/R54.md`, `docs/rules/R53.md` | done (follow-up for director: strategy-phase start not gated - Manipulate Investments, Summit) |
@@ -45,6 +45,13 @@
 | T-0317 hand + reaction banner show a queued play | builder | T-0316, T-0298, T-0299 | `frontend/src/domains/game-shell/components/BottomHandDock/**`, `frontend/src/entities/data/types.ts` | open |
 | T-0318 Parley returns all committed units; Political Stability initiative test | builder | T-0312, T-0315 | `src/core/invasion.py`, `tests/rulings_general/test_rulings_ac_meta_rules.py`, `tests/rulings_general/test_rulings_ac_agenda_riders.py` | open |
 | T-0294 re-run the decision-window screenshot sweep on today's code + eye review of every sheet | orchestrator | T-0292, T-0299, T-0301..T-0318 committed; nothing else on the CPU | runs only; `+docs/audit/2026-12-09/WINDOWS_REVIEW.md` | open |
+| T-0319 replace the 4 non-official action-card aliases + source-leak guard | builder | - (FIRST, before T-0299 / T-0310) | `+src/audit/card_sources.py`, `+tests/test_card_source_guard.py`, `tests/test_web_data.py`, `tests/test_components.py`, `frontend/src/pages/DevUiPage.tsx`, `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.publicActions.test.tsx` | open |
+| T-0320 frontend action-card mirror generated from the enabled sources | builder | T-0319 | `+scripts/gen_frontend_action_cards.py`, `+tests/test_frontend_action_cards_sync.py`, `frontend/src/entities/data/actionCards.ts`, `scripts/sync_card_texts.py`, `src/audit/card_sources.py` (remove one exclusion) | open |
+| T-0321 release gate scoreboard `docs/audit/GATE.md` | builder | T-0319 | `+src/audit/gate.py`, `+tests/test_gate.py`, `+docs/audit/GATE.md`, `+docs/audit/gate_manual.json`, `AGENTS.md`, `docs/tickets/README.md` | open |
+| T-0322 rules: +1 TG on unchosen strategy cards in Step 2 (ruling), not at round change | scribe | - | `docs/rules/R13.md` | done |
+| T-0323 +1 TG on unchosen cards when the last card is chosen | builder | T-0322 | `src/core/strategy_phase.py`, `src/core/phase_flow.py`, `tests/test_strategy_phase.py` | open |
+| T-0324 first strategy pick waits for the strategy-start pause (Summit, Manipulate Investments) | builder | T-0323 (`strategy_phase.py`), T-0312, T-0315, T-0316 (shared pause/audit/flow/R53/R54 files) | `src/core/strategy_phase.py`, `src/audit/action_card_windows.py`, `tests/test_reaction_pause.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md`, `docs/audit/2026-12-10/COMPONENT_WINDOWS.md` (regenerated), `docs/rules/R54.md`, `docs/rules/R53.md` | open |
+| T-0325 Construction window picks a space-area source on the map | builder | - | `frontend/src/domains/strategy/cards/Construction.tsx`, `+frontend/src/domains/strategy/cards/Construction.test.tsx` | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
@@ -70,6 +77,29 @@ window audit reports; its fuzz smoke (`tests/engine/test_fuzz_games.py`) runs al
 Then (user decisions 2026-12-10, later): T-0310 -> T-0315 (rules); T-0312 -> T-0318 (Parley, `invasion.py`);
 T-0313 + T-0315 -> T-0316 (queued plays, large; full non-engine suite + fuzz smoke alone on the CPU) -> T-0317 (UI).
 T-0318 and T-0316 own disjoint files and may run in parallel, but not their pytest batches.
+User decisions 2026-12-11 (run order, overrides the chains above): T-0319 FIRST (makes
+`test_set_player_hand_endpoint_populates_hand` green); then T-0320 and T-0321 (disjoint edits; T-0321 only imports
+`src/audit/card_sources.py`, T-0320 edits it - run T-0321's pytest after T-0320 is committed or re-run it); only
+then T-0299 and the window chain T-0310 -> ... -> T-0318, T-0294, T-0257. After T-0321 the orchestrator runs
+`uv run python -m src.audit.gate --write` and commits `docs/audit/GATE.md`; the director writes the next fix
+tickets from its red rows. Homebrew asset files stay in `assets/` (user decision 2026-12-11).
+Also 2026-12-11: T-0322 -> T-0323 and T-0325 -> T-0304 are independent of the window chain and may run any time
+after T-0319 (disjoint files; their pytest batches must not overlap another batch or a Playwright check). T-0324 runs
+after T-0316 (last of the window chain, shared pause/audit/flow/rules files) and after T-0323 (same
+`strategy_phase.py`).
+
+## Parked (user decision 2026-12-11)
+
+Not part of the "tested, cards match their text, playable" goal. Do NOT pick these up until the user un-parks them;
+their ticket status stays as it is (`open` / `review`) so no history is lost.
+
+| Ticket | Why parked |
+|---|---|
+| T-0148, T-0149, T-0150, T-0151, T-0152 animations | polish, after the release gate is green |
+| T-0250, T-0264, T-0278 trailer | trailer stopped by the user 2026-12-10 |
+| T-0248 online beta (Cloudflare Tunnel, Supabase) | after the release gate is green |
+
+Not parked: T-0087 (player-facing error messages) - runs before the user's manual playtest (gate row F).
 
 # Night queue — PAX card batches (2026-12-05 → 06)
 
