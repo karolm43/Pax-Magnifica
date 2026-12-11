@@ -12,7 +12,10 @@ A Content - disabled-source action-card aliases outside ``assets/``
 B Card does what the text says - compliance sweep ``broken`` / ``untested``.
 C Playable before the window closes - ``slips`` / ``unreachable`` window classes.
 D Game never stalls - existing fuzz/arena artefacts only; the gate never starts
-  a fuzz, arena or Playwright run.
+  a fuzz, arena or Playwright run. Fuzz JSONs are failure dumps (the runner
+  writes one only on failure), never games; games played/failed come only from
+  arena/run-summary artefacts, and a dump older than the newest such artefact
+  in its folder is stale and ignored (without one it counts as undated).
 E Decision windows look right, F Human playtest - manual rows from
   ``docs/audit/gate_manual.json`` (``null`` = not run).
 
@@ -118,9 +121,9 @@ def _compliance_row(sweeps: dict[str, Sweep]) -> Row:
     def numbers(sweep: Sweep) -> tuple[int, int]:
         return len(sweep.of(BROKEN)), len(sweep.of(UNTESTED))
 
-    def offenders(sweep: Sweep) -> list[str]:
+    def offenders(sweep: Sweep, label: str) -> list[str]:
         return [
-            f"{row.component_id} - {row.severity}"
+            f"{label} {row.component_id} - {row.severity}"
             for severity in (BROKEN, UNTESTED)
             for row in sweep.of(severity)
         ]
@@ -131,7 +134,10 @@ def _compliance_row(sweeps: dict[str, Sweep]) -> Row:
     all_offenders = [
         text
         for content_set in variants.CONTENT_SETS
-        for text in offenders(sweeps[content_set])
+        for text in offenders(
+            sweeps[content_set],
+            "official" if content_set == variants.OFFICIAL else "PAX",
+        )
     ]
     capped, total = _capped(all_offenders)
     official_broken, official_untested = per_set[variants.OFFICIAL]
@@ -212,12 +218,25 @@ def _windows_row(
 
 @dataclass
 class _SetStats:
+    """Per-set row D counters: arena games/failures plus dated and undated dumps."""
+
     games: int = 0
     failures: int = 0
-    stalls: int = 0
+    arena_seen: bool = False
+    dumps: int = 0
+    dump_stalls: int = 0
+    undated_dumps: int = 0
+    undated_stalls: int = 0
 
 
 def _players(data: dict[str, Any]) -> int:
+    # Arena reports carry an authoritative player count in the summary; their
+    # top-level ``factions`` list is standings rows, not seats of one game.
+    summary = data.get("summary")
+    if isinstance(summary, dict):
+        players = summary.get("players")
+        if isinstance(players, int):
+            return players
     factions = data.get("factions")
     if isinstance(factions, list) and factions:
         return len(factions)
@@ -226,12 +245,15 @@ def _players(data: dict[str, Any]) -> int:
         controls = resolved.get("controls")
         if isinstance(controls, list) and controls:
             return len(controls)
-    summary = data.get("summary")
-    if isinstance(summary, dict):
-        players = summary.get("players")
-        if isinstance(players, int):
-            return players
     return 0
+
+
+def _is_run_artefact(data: dict[str, Any]) -> bool:
+    """Arena / run-summary JSON: the only artefacts that report games played."""
+    if data.get("kind") == "arena_report":
+        return True
+    summary = data.get("summary")
+    return isinstance(summary, dict) and isinstance(summary.get("matches"), int)
 
 
 def _fuzz_row(fuzz_dir: Path) -> Row:
@@ -283,6 +305,7 @@ def _fuzz_row(fuzz_dir: Path) -> Row:
             attributed = [(variants.PAX if "pax" in content else fallback_set, matches, invalid)]
         for content_set_value, sec_matches, sec_invalid in attributed:
             key = variants.PAX if content_set_value == variants.PAX else variants.OFFICIAL
+            stats[key].arena_seen = True
             stats[key].games += sec_matches
             stats[key].failures += sec_invalid
             sec_valid = sec_matches - sec_invalid
@@ -309,17 +332,48 @@ def _fuzz_row(fuzz_dir: Path) -> Row:
             if extra.is_file() and extra.suffix != ".json":
                 note_mtime(extra)
 
+    def mtime_of(path: Path) -> float | None:
+        try:
+            return path.stat().st_mtime
+        except OSError:
+            return None
+
+    # First pass: parse every JSON once and find, per folder, the newest
+    # arena/run-summary artefact. A failure dump older than that artefact is
+    # stale (superseded by a later run) and is ignored below.
+    parsed: list[tuple[Path, dict[str, Any] | None, float | None]] = []
+    newest_run: dict[Path, float] = {}
     for path in json_paths:
         note_mtime(path)
+        stamp = mtime_of(path)
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            continue
+            data = None
         if not isinstance(data, dict):
+            parsed.append((path, None, stamp))
             continue
-        if data.get("kind") == "arena_report" or isinstance(data.get("summary"), dict):
+        parsed.append((path, data, stamp))
+        if stamp is not None and _is_run_artefact(data):
+            folder_stamp = newest_run.get(path.parent)
+            if folder_stamp is None or stamp > folder_stamp:
+                newest_run[path.parent] = stamp
+
+    for path, data, stamp in parsed:
+        if data is None:
+            continue
+        if _is_run_artefact(data):
             fallback = variants.PAX if "pax" in path.parts else variants.OFFICIAL
             add_arena(data, path, fallback)
+            continue
+        failure = data.get("failure")
+        if not failure:
+            # The fuzz runner writes a file only on failure, so a JSON without
+            # a failure is neither a dump nor a record of games played.
+            continue
+        run_stamp = newest_run.get(path.parent)
+        undated = run_stamp is None or stamp is None
+        if not undated and run_stamp is not None and stamp is not None and stamp < run_stamp:
             continue
         folder = path.parent.name
         key = (
@@ -327,25 +381,34 @@ def _fuzz_row(fuzz_dir: Path) -> Row:
             if folder == "pax" or str(data.get("content_set", "")) == variants.PAX
             else variants.OFFICIAL
         )
-        stats[key].games += 1
-        players = _players(data)
-        if 3 <= players <= 4:
-            has_mid_game = True
-        failure = data.get("failure")
-        if failure:
-            stats[key].failures += 1
-            text = str(failure)
-            if "stall" in text.lower():
-                stats[key].stalls += 1
-            seed = data.get("seed")
-            set_label = "official" if key == variants.OFFICIAL else "PAX"
-            offenders.append(f"{set_label} seed {seed} ({path.name}) - {_snip(text)}")
-        elif key == variants.PAX:
-            has_full_pax = True
+        text = str(failure)
+        stalled = "stall" in text.lower()
+        if undated:
+            stats[key].undated_dumps += 1
+            if stalled:
+                stats[key].undated_stalls += 1
+        else:
+            stats[key].dumps += 1
+            if stalled:
+                stats[key].dump_stalls += 1
+        seed = data.get("seed")
+        set_label = "official" if key == variants.OFFICIAL else "PAX"
+        offenders.append(f"{set_label} seed {seed} ({path.name}) - {_snip(text)}")
 
     def display(key: str) -> str:
         item = stats[key]
-        return f"{item.games} games, {item.failures} failures, {item.stalls} stalls"
+        parts: list[str] = []
+        if item.arena_seen:
+            parts.append(f"{item.games} games, {item.failures} failures")
+        if item.dumps:
+            parts.append(f"{item.dumps} failure dumps ({item.dump_stalls} stalls)")
+        if item.undated_dumps:
+            parts.append(
+                f"{item.undated_dumps} undated failure dumps ({item.undated_stalls} stalls)"
+            )
+        if not parts:
+            parts.append("0 failure dumps (0 stalls)")
+        return "; ".join(parts)
 
     if artefacts == 0:
         return Row(

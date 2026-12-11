@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
 
@@ -11,6 +12,9 @@ import pytest
 
 from src.audit import gate
 from src.audit.card_sources import Leak
+from src.audit.compliance_sweep import BROKEN, UNTESTED, Sweep
+from src.audit.compliance_sweep import Row as SweepRow
+from src.core import variants
 
 REPO: Path = Path(__file__).resolve().parent.parent
 
@@ -37,6 +41,9 @@ def test_row_b_and_c_shapes(real_gate: gate.Gate) -> None:
     assert "untested" in row_b.official and "untested" in row_b.pax
     assert len(row_b.offenders) <= gate.MAX_OFFENDERS
     assert all(" - " in offender for offender in row_b.offenders)
+    assert all(
+        offender.startswith(("official ", "PAX ")) for offender in row_b.offenders
+    )
     row_c = real_gate.rows[2]
     assert "slips" in row_c.official and "unreachable" in row_c.pax
     assert len(row_c.offenders) <= gate.MAX_OFFENDERS
@@ -61,13 +68,31 @@ def test_missing_fuzz_dir_is_not_run(tmp_path: Path) -> None:
     assert row.pax == "not run"
 
 
-def _write_bundle(directory: Path, name: str, payload: dict[str, object]) -> Path:
+def _write_bundle(
+    directory: Path,
+    name: str,
+    payload: dict[str, object],
+    when: datetime | None = None,
+) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / name
     path.write_text(json.dumps(payload), encoding="utf-8")
-    stamp = datetime(2026, 12, 1, 12, 0, 0).timestamp()
+    stamp = (when or datetime(2026, 12, 1, 12, 0, 0)).timestamp()
     os.utime(path, (stamp, stamp))
     return path
+
+
+def _arena_payload(players: int, content: str, matches: int = 2) -> dict[str, object]:
+    return {
+        "kind": "arena_report",
+        "summary": {
+            "matches": matches,
+            "invalid": 0,
+            "valid": matches,
+            "players": players,
+            "content": content,
+        },
+    }
 
 
 def test_fixture_fuzz_bundle_one_failure_is_red(tmp_path: Path) -> None:
@@ -88,7 +113,11 @@ def test_fixture_fuzz_bundle_one_failure_is_red(tmp_path: Path) -> None:
 
     assert not row.not_run
     assert row.red
-    assert row.official == "1 games, 1 failures, 1 stalls"
+    # A lone fuzz JSON is a failure dump, never a played game; with no
+    # arena/run-summary artefact in the folder it stays undated.
+    assert row.official == "1 undated failure dumps (1 stalls)"
+    assert "failure dumps" in row.official
+    assert "games" not in row.official
     assert row.measured == "2026-12-01"
     assert any("seed 7" in offender for offender in row.offenders)
 
@@ -97,20 +126,131 @@ def test_fixture_fuzz_bundles_covering_targets_is_green(tmp_path: Path) -> None:
     fuzz_dir = tmp_path / "fuzz_reports"
     _write_bundle(
         fuzz_dir / "pax",
-        "fuzz_mixed_seed3.json",
-        {
-            "seed": 3,
-            "scenario": "mixed",
-            "content_set": "pax-1.0",
-            "factions": ["a", "b", "c"],
-            "failure": None,
-        },
+        "arena_report.json",
+        _arena_payload(players=3, content="pax", matches=1),
     )
 
     row = gate._fuzz_row(fuzz_dir)
 
     assert not row.red
-    assert row.pax == "1 games, 0 failures, 0 stalls"
+    assert row.pax == "1 games, 0 failures"
+    assert row.official == "0 failure dumps (0 stalls)"
+
+
+def test_stale_dump_older_than_run_summary_is_ignored(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    _write_bundle(
+        fuzz_dir / "official",
+        "fuzz_cards_seed7.json",
+        {
+            "seed": 7,
+            "scenario": "cards",
+            "content_set": "official",
+            "factions": ["a", "b", "c", "d"],
+            "failure": "stalled: round 2",
+        },
+        when=datetime(2026, 12, 1, 12, 0, 0),
+    )
+    _write_bundle(
+        fuzz_dir / "official",
+        "arena_report.json",
+        _arena_payload(players=4, content="official"),
+        when=datetime(2026, 12, 2, 12, 0, 0),
+    )
+
+    row = gate._fuzz_row(fuzz_dir)
+
+    assert row.official == "2 games, 0 failures"
+    assert "failure dumps" not in row.official
+    assert not any("seed 7" in offender for offender in row.offenders)
+
+
+def test_dump_newer_than_run_summary_is_current(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    _write_bundle(
+        fuzz_dir / "official",
+        "arena_report.json",
+        _arena_payload(players=4, content="official"),
+        when=datetime(2026, 12, 1, 12, 0, 0),
+    )
+    _write_bundle(
+        fuzz_dir / "official",
+        "fuzz_cards_seed7.json",
+        {
+            "seed": 7,
+            "scenario": "cards",
+            "content_set": "official",
+            "factions": ["a", "b", "c", "d"],
+            "failure": "stalled: round 2",
+        },
+        when=datetime(2026, 12, 2, 12, 0, 0),
+    )
+
+    row = gate._fuzz_row(fuzz_dir)
+
+    assert row.red
+    assert row.official == "2 games, 0 failures; 1 failure dumps (1 stalls)"
+    assert "undated" not in row.official
+    assert any("seed 7" in offender for offender in row.offenders)
+
+
+def _sweep_row(component_id: str, severity: str) -> SweepRow:
+    return SweepRow(
+        key="",
+        category="",
+        component_id=component_id,
+        name="",
+        source="",
+        body="",
+        effect=False,
+        inputs=False,
+        provider="",
+        channels=(),
+        action=False,
+        dead=False,
+        flow=False,
+        rulings_tested=False,
+        gaps=0,
+        requires=0,
+        pax_status=None,
+        severity=severity,
+        reason="",
+    )
+
+
+def _fake_sweep(content_set: str, rows: tuple[SweepRow, ...]) -> Sweep:
+    return Sweep(
+        content_set=content_set,
+        rows=rows,
+        severity=Counter(row.severity for row in rows),
+        by_category={},
+        reachable=0,
+        dead_hooks=(),
+        dead_hand=(),
+        dead_effects=(),
+        windows=0,
+        timed_windows=0,
+        engine_keys=0,
+        coverage_keys=0,
+        pax_statuses=Counter(),
+        pax_cards=Counter(),
+        pax_points=0,
+        pax_points_cited=0,
+        pax_point_statuses=Counter(),
+    )
+
+
+def test_row_b_offenders_carry_content_set_prefix() -> None:
+    row = gate._compliance_row(
+        {
+            variants.OFFICIAL: _fake_sweep(
+                variants.OFFICIAL, (_sweep_row("blitz", UNTESTED),)
+            ),
+            variants.PAX: _fake_sweep(variants.PAX, (_sweep_row("paxonly", BROKEN),)),
+        }
+    )
+
+    assert row.offenders == ("official blitz - untested", "PAX paxonly - broken")
 
 
 def test_planted_leak_tree_turns_row_a_red(tmp_path: Path) -> None:
