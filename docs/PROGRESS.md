@@ -237,3 +237,13 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Follow-ups (non-blocking reviewer nits): R53:312 Sabotage window still says default 4 s (pre-existing) and
   the historical 20 s parenthetical at R54:74.
 - Next: the code follows in T-0311, T-0312 and T-0313.
+
+## 2026-12-11, block 44: Construction picks a space-area structure source by clicking its system (T-0325)
+
+- The Construction window now picks a structure source in a space area by clicking its system on the
+  map (value `<position>|space`, hint `<system name> (space)`, Follow enabled); planet sources are
+  unchanged. The backend offer was already in T-0304.
+- Files: `Construction.tsx`; new `Construction.test.tsx` (space-only, planet, mixed).
+- QA: `tsc` and `eslint` clean, vitest 13 passed / 0 failed; reviewer APPROVE.
+- Follow-ups (non-blocking reviewer nits): `systemNameOf` duplicates the `systemDisplayName` lookup
+  (`Construction.tsx:92-96`), and the anti-vacuity line numbers in the ticket Result are one line stale.

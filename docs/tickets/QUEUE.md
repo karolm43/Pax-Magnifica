@@ -51,7 +51,7 @@
 | T-0322 rules: +1 TG on unchosen strategy cards in Step 2 (ruling), not at round change | scribe | - | `docs/rules/R13.md` | done |
 | T-0323 +1 TG on unchosen cards when the last card is chosen | builder | T-0322 | `src/core/strategy_phase.py`, `src/core/phase_flow.py`, `tests/test_strategy_phase.py` | open |
 | T-0324 first strategy pick waits for the strategy-start pause (Summit, Manipulate Investments) | builder | T-0323 (`strategy_phase.py`), T-0312, T-0315, T-0316 (shared pause/audit/flow/R53/R54 files) | `src/core/strategy_phase.py`, `src/audit/action_card_windows.py`, `tests/test_reaction_pause.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md`, `docs/audit/2026-12-10/COMPONENT_WINDOWS.md` (regenerated), `docs/rules/R54.md`, `docs/rules/R53.md` | open |
-| T-0325 Construction window picks a space-area source on the map | builder | - | `frontend/src/domains/strategy/cards/Construction.tsx`, `+frontend/src/domains/strategy/cards/Construction.test.tsx` | open |
+| T-0325 Construction window picks a space-area source on the map | builder | - | `frontend/src/domains/strategy/cards/Construction.tsx`, `+frontend/src/domains/strategy/cards/Construction.test.tsx` | done |
 | T-0326 text-vs-code packets v2: only unclear/conflicting components, self-contained blocks | builder | - | `src/audit/text_vs_code.py`, `tests/test_text_vs_code.py` | open |
 | T-0327 text-vs-code summary generated from the result tables | builder | - | `+src/audit/text_vs_code_results.py`, `+tests/test_text_vs_code_results.py` | open |
 | T-0328 second text-vs-code review on v2 packets (Muse Ember workers) | orchestrator | T-0326, T-0327 | `+docs/audit/text_vs_code_v2/**` | open |

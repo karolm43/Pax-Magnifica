@@ -6,9 +6,11 @@ import {
   IconHammer,
   IconTarget,
 } from "@tabler/icons-react";
-import { useMapPick } from "../mapPick";
+import { useMapTargets } from "../mapPick";
 import { Button } from "@/ds";
 import { getPlanetData } from "@/entities/lookup/planets";
+import { getTileById } from "@/entities/lookup/systems";
+import { useGameData } from "@/state/useGameContext";
 import { ConfirmButton, Hint, PromptShell, Section } from "../PromptParts";
 import styles from "../StrategyPrompt.module.css";
 import type { StrategyPrompt } from "../strategyPrompt";
@@ -48,6 +50,15 @@ function boardSourcesOf(prompt: StrategyPrompt): Record<string, string[]> {
   return raw && typeof raw === "object" ? (raw as Record<string, string[]>) : {};
 }
 
+/*
+ * Źródło z planszy (T-0325/T-0304): planeta = gołe id planety; obszar przestrzeni =
+ * "<pozycja>|space" (ten sam format co `core.board_reinforcements.board_sources`).
+ */
+const SPACE_SOURCE_SUFFIX = "|space";
+const isSpaceSource = (source: string): boolean => source.endsWith(SPACE_SOURCE_SUFFIX);
+const spaceSourcePosition = (source: string): string =>
+  source.slice(0, -SPACE_SOURCE_SUFFIX.length);
+
 type Pick = { planet: string; structure: string; source?: string };
 
 /** Wybór gotowy do wysłania: przy pustej rezerwie musi też mieć planetę źródłową. */
@@ -57,8 +68,9 @@ function pickReady(pick: Pick | null, sources: Record<string, string[]>): boolea
 
 /**
  * Wybór planety NA MAPIE (podświetlone legalne planety) i rodzaju struktury w doku.
- * Gdy rezerwa tej struktury jest pusta, drugi klik NA MAPIE wskazuje planetę, z której
- * gracz ją zdejmuje (system bez jego żetonu dowodzenia). Wspólny dla primary i secondary.
+ * Gdy rezerwa tej struktury jest pusta, drugi klik NA MAPIE wskazuje planetę albo system
+ * (źródło w przestrzeni), z którego gracz ją zdejmuje (system bez jego żetonu dowodzenia).
+ * Wspólny dla primary i secondary.
  */
 function StructurePicker({
   placeable,
@@ -75,23 +87,50 @@ function StructurePicker({
   busy: boolean;
   hue: string;
 }) {
+  const gameData = useGameData();
+  // Nazwa systemu dla pozycji - ten sam trop co mapa/produkcja: pozycja -> tile -> nazwa.
+  const systemNameOf = (position: string): string => {
+    const systemId = gameData?.tiles?.[position]?.systemId;
+    const name = systemId ? getTileById(systemId)?.name : undefined;
+    return name && name !== "None" ? name : position;
+  };
+  const sourceLabel = (source: string): string =>
+    isSpaceSource(source)
+      ? `${systemNameOf(spaceSourcePosition(source))} (space)`
+      : (getPlanetData(source)?.name ?? source);
   const planets = Object.keys(placeable);
   const sources = value
     ? (boardSources[sourceKey(value.structure)] ?? []).filter((p) => p !== value.planet)
     : [];
+  const planetSources = sources.filter((s) => !isSpaceSource(s));
+  const spaceSystems = [...new Set(sources.filter(isSpaceSource).map(spaceSourcePosition))];
   const pickingSource = value != null && sources.length > 0;
-  useMapPick(
-    "planet",
-    pickingSource ? sources : planets,
-    (id) => {
+  useMapTargets(
+    pickingSource
+      ? { planets: planetSources, systems: spaceSystems }
+      : { planets },
+    (id, kind) => {
       // Ponowny klik w wybrane miejsce odznacza je (jak w każdym wyborze na mapie).
-      if (pickingSource && value) onChange({ ...value, source: value.source === id ? undefined : id });
-      else if (value?.planet === id) onChange(null);
-      else onChange({ planet: id, structure: placeable[id]?.[0] ?? "pds" });
+      if (pickingSource && value) {
+        // Klik w heks wybiera źródło w przestrzeni - z powrotem do wartości "<pozycja>|space".
+        const source = kind === "system" ? `${id}${SPACE_SOURCE_SUFFIX}` : id;
+        onChange({ ...value, source: value.source === source ? undefined : source });
+      } else if (kind === "planet") {
+        if (value?.planet === id) onChange(null);
+        else onChange({ planet: id, structure: placeable[id]?.[0] ?? "pds" });
+      }
     },
     {
       hue,
-      selected: (pickingSource ? value?.source : value?.planet) ?? null,
+      // Mapa zna cele jako id planety / pozycję heksa, więc zaznaczenie źródła w przestrzeni
+      // też idzie pozycją, nie pełną wartością "<pozycja>|space".
+      selected: pickingSource
+        ? value?.source == null
+          ? null
+          : isSpaceSource(value.source)
+            ? spaceSourcePosition(value.source)
+            : value.source
+        : (value?.planet ?? null),
       enabled: !busy,
     },
   );
@@ -127,11 +166,18 @@ function StructurePicker({
           <Hint>
             <IconTarget size={14} aria-hidden="true" /> No{" "}
             {STRUCTURE_LABEL[sourceKey(value.structure)] ?? value.structure}{" "}
-            left in your reinforcements - <b>click a highlighted planet</b> to move one from there
-            (a system without your command token).
+            left in your reinforcements -{" "}
+            {spaceSystems.length > 0 && planetSources.length > 0 ? (
+              <b>click a highlighted planet or system</b>
+            ) : spaceSystems.length > 0 ? (
+              <b>click a highlighted system</b>
+            ) : (
+              <b>click a highlighted planet</b>
+            )}{" "}
+            to move one from there (a system without your command token).
             {value.source != null && (
               <>
-                {" "}Moving from <b>{getPlanetData(value.source)?.name ?? value.source}</b>.
+                {" "}Moving from <b>{sourceLabel(value.source)}</b>.
               </>
             )}
           </Hint>
