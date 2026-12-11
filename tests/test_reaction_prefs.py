@@ -182,9 +182,13 @@ def test_quick_bez_reakcji_pauza_sie_nie_otwiera(registry: StaticDataRegistry) -
 
     quick = revealed()
     quick.quick_reaction_windows = True
+    # Explicit: instant close intended; the T-0332 default jitter (8.0) would keep
+    # the pause until closes_after instead of not opening it at all.
+    quick.reaction_jitter_seconds = 0.0
     reaction_pause.sync(quick, registry, now=100.0)
     assert quick.reaction_pause is None  # wszyscy pasują od razu
     slow = revealed()
+    slow.quick_reaction_windows = False  # explicit: quick defaults ON since T-0332
     reaction_pause.sync(slow, registry, now=100.0)
     assert slow.reaction_pause is not None  # bez „Quick windows” okno trwa stały czas (54.11)
 
@@ -216,6 +220,9 @@ def test_quick_karta_bez_sabotage_u_innych_od_razu(registry: StaticDataRegistry)
     state = _state([card], ["salvage"])
     _own(state, planets)
     state.quick_reaction_windows = True
+    # Explicit: resolves at once intended; the T-0332 default jitter (8.0) would
+    # keep the Sabotage window open until closes_after.
+    state.reaction_jitter_seconds = 0.0
     assert _play(state, registry, card).held_play is None
 
 

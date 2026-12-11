@@ -1877,10 +1877,14 @@ class GameState(BaseModel):
     # the game waits only briefly because Coup d'Etat can still be played.
     strategy_reaction_seconds: int = 8
     # „Quick windows” hosta (RULES.md 54.12): okno kończy się, gdy wszyscy uprawnieni spasowali.
-    quick_reaction_windows: bool = False
+    # Default ON for every game (UI, bot, arena, API alike; T-0332) — the API/UI new-game
+    # options (``quick_reaction_windows`` / ``reaction_bluff_seconds``) only override it.
+    quick_reaction_windows: bool = True
     # „Bluff jitter” (``reaction_window.quick_settle``): przy „Quick windows” okno, w którym
     # wszyscy spasowali, zamyka się po 50-100% tego czasu (s) zamiast natychmiast; 0 = wyłączone.
-    reaction_jitter_seconds: float = 0.0
+    # The 8.0 default mirrors ``reaction_window.DEFAULT_BLUFF_SECONDS`` (literal here: that
+    # module imports this one, so importing it back would be circular).
+    reaction_jitter_seconds: float = 8.0
     # Notable moves by players (RULES.md 54.13, ``reaction_prefs.note_change``): the last few,
     # with a running sequence number. "Unless something changes" pre-passes compare against it.
     situation_seq: int = 0

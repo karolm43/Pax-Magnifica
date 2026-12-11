@@ -10,6 +10,7 @@ from src.core import (
     agenda_phase,
     battle,
     reaction_pause,
+    reaction_window,
     status_phase,
     step_settle,
     strategic_action,
@@ -173,6 +174,8 @@ def test_api_czas_mija_wg_zegara_serwera(registry: StaticDataRegistry) -> None:
     service = app.state.service
     state = _agenda(registry)
     state.reaction_window_seconds = 5
+    # Full-length expiry under test here; quick closing is covered in the T-0332 section.
+    state.quick_reaction_windows = False
     service.replace_state(state, label="agenda:reveal")
     assert service.current_state().reaction_pause is not None
     voter = agenda_phase.current_voter(service.current_state())
@@ -202,6 +205,8 @@ def test_pauza_startu_agendy_blokuje_pierwsze_ujawnienie(registry: StaticDataReg
     """Ancient Burial Sites ("at the start of the agenda phase"): the speaker's reveal waits."""
     state = _agenda_start(registry, "abs")
     state.reaction_window_seconds = 5
+    # Full-length pause under test here; the new quick default is covered in the T-0332 section.
+    state.quick_reaction_windows = False
     reaction_pause.sync(state, registry, now=100.0)
     pause = state.reaction_pause
     assert pause is not None and (pause.event, pause.moment) == ("phase", "start")
@@ -262,3 +267,143 @@ def test_bez_abs_i_stability_nowa_pauza_sie_nie_otwiera(registry: StaticDataRegi
     settled = step_settle.settle_step(status, registry, 100.0, "test")
     assert settled.reaction_pause is None
     assert settled.phase is Phase.STRATEGY and settled.round_number == 2
+
+
+# --- T-0332: quick reaction windows + bluff are the engine defaults -------------------------------
+# A game created without UI options (bot / arena / API) must get both defaults from GameState,
+# so these tests deliberately do NOT set quick_reaction_windows / reaction_jitter_seconds
+# (except the explicit-off case). UI mapping verified in code: useNewGame sends
+# ``quick_reaction_windows: true`` + ``reaction_bluff_seconds: 8``; the API schema field
+# ``reaction_bluff_seconds`` reaches ``reaction_window.configure_jitter``, which sets the
+# ``reaction_jitter_seconds`` state field — so the state defaults are the canonical place.
+
+
+def test_domyslnie_quick_z_bluffem_8_s() -> None:
+    """New games default to quick windows with an 8 s bluff range (no UI options needed)."""
+    state = GameState()
+    assert state.quick_reaction_windows is True
+    assert state.reaction_jitter_seconds == 8.0
+    assert state.reaction_jitter_seconds == reaction_window.DEFAULT_BLUFF_SECONDS
+    assert reaction_window.bluffing(state)
+
+
+def test_stary_zapis_bez_pol_quick_dostaje_domyslne() -> None:
+    """An old save (no quick/jitter fields) loads with the quick + bluff defaults."""
+    import json
+
+    from src.core import save_migrations
+
+    raw = GameState().model_dump(mode="json")
+    raw.pop("quick_reaction_windows")
+    raw.pop("reaction_jitter_seconds")
+    loaded = save_migrations.load_state(
+        json.dumps(raw), save_migrations.CURRENT_SAVE_VERSION
+    )
+    assert loaded.quick_reaction_windows is True
+    assert loaded.reaction_jitter_seconds == reaction_window.DEFAULT_BLUFF_SECONDS
+
+
+def test_wszystkie_reczne_pasy_zamykaja_przed_seconds(registry: StaticDataRegistry) -> None:
+    """Last manual answer closes at the private bluff moment, well before the full window.
+
+    p3 is engine-auto-passed at open (salvage does not fit), so the close lands at p3's
+    scheduled bluff moment — never at 0.0 s and never at the public ``seconds``.
+    """
+    state = _agenda(registry)
+    state.rng_seed = 42
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.passed == ["p3"]
+    assert pause.closes_after is None  # p1 has not answered yet
+    state = reaction_pause.pass_pause(state, "p1")  # last answer is manual
+    pause = state.reaction_pause
+    assert pause is not None  # bluff: does not vanish at the click
+    assert pause.closes_after == pause.auto_pass_at["p3"]
+    assert 0.0 < pause.closes_after < pause.seconds
+    with pytest.raises(ValueError, match="still open"):
+        reaction_pause.release(state, now=100.0 + pause.closes_after - 0.1)
+    released = reaction_pause.release(state, now=100.0 + pause.closes_after)
+    assert released.reaction_pause is None
+
+
+def test_sami_recznie_pasujacy_zamykaja_od_raza(registry: StaticDataRegistry) -> None:
+    """Sole eligible player passing manually closes at once (their own choice reveals nothing)."""
+    state = _agenda_start(registry, "abs")
+    state.reaction_window_seconds = 5
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None and state.reaction_pause.passed == []
+    state = reaction_pause.pass_pause(state, "p1")
+    assert state.reaction_pause is None  # closed long before the 5 s deadline
+
+
+def test_wszyscy_auto_pasowani_zamykaja_w_closes_after_nie_przy_otwarciu(
+    registry: StaticDataRegistry,
+) -> None:
+    """All engine-auto-passed: close at the latest bluff moment, never instantly at open.
+
+    p1 holds a playable rider and p3 a non-fitting card; both have "Skip all reactions", so
+    the engine passes for both at open. The close moment is the latest scheduled bluff
+    moment (``closes_after``) — a timing that does not depend on who held what.
+    """
+    state = _agenda(registry)
+    state.rng_seed = 42
+    for pid in ("p1", "p3"):
+        state.players[pid].private.auto_pass_reactions = True
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None  # not closed at open: an instant close would leak empty hands
+    assert pause.passed == pause.eligible == ["p1", "p3"]
+    assert set(pause.auto_pass_at) == {"p1", "p3"}
+    assert all(t >= reaction_window.BLUFF_MIN_FRACTION * 8.0 for t in pause.auto_pass_at.values())
+    assert pause.closes_after == max(pause.auto_pass_at.values())
+    assert 0.0 < pause.closes_after < pause.seconds  # public length unchanged, close is private
+    assert not reaction_pause.expired(pause, 100.0)  # not expired at the open moment
+    # +0.01: 100.0 + 7.91 lands a hair below the limit in binary floating point.
+    assert reaction_pause.expired(pause, 100.0 + pause.closes_after + 0.01)
+    released = reaction_pause.release(state, now=100.0 + pause.closes_after + 0.01)
+    assert released.reaction_pause is None
+
+
+def test_jeden_nieodpowiadajacy_trzyma_okno_do_deadline(registry: StaticDataRegistry) -> None:
+    """One unanswered eligible player holds the window to its full deadline."""
+    state = _agenda(registry)
+    state.reaction_window_seconds = 6
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.passed == ["p3"]  # p1 silent
+    assert pause.closes_after is None
+    with pytest.raises(ValueError, match="still open"):
+        reaction_pause.release(state, now=105.0)
+    released = reaction_pause.release(state, now=106.0)
+    assert released.reaction_pause is None
+
+
+def test_more_time_nadal_przedluza_okno(registry: StaticDataRegistry) -> None:
+    """"More time" extends an unanswered window past its original deadline."""
+    state = _agenda(registry)
+    state.reaction_window_seconds = 6
+    reaction_pause.sync(state, registry, now=100.0)
+    state = reaction_pause.ask_for_time(state, "p1")
+    pause = state.reaction_pause
+    assert pause is not None and pause.seconds == 6 + reaction_window.WAIT_EXTENSION_SECONDS
+    with pytest.raises(ValueError, match="still open"):
+        reaction_pause.release(state, now=106.0)  # original deadline no longer closes it
+    released = reaction_pause.release(state, now=116.0)
+    assert released.reaction_pause is None
+
+
+def test_quick_wylaczony_jawnie_zachowuje_pelne_okno(registry: StaticDataRegistry) -> None:
+    """Explicit quick-off keeps today's full-length behaviour (passes do not shorten it)."""
+    state = _agenda(registry)
+    state.quick_reaction_windows = False
+    state.reaction_window_seconds = 6
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.passed == ["p3"]
+    assert pause.auto_pass_at == {} and pause.closes_after is None  # no bluff scheduling
+    state = reaction_pause.pass_pause(state, "p1")
+    assert state.reaction_pause is not None  # everyone passed, window still runs full length
+    with pytest.raises(ValueError, match="still open"):
+        reaction_pause.release(state, now=105.0)
+    released = reaction_pause.release(state, now=106.0)
+    assert released.reaction_pause is None

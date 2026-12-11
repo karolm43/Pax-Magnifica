@@ -483,3 +483,29 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   mismatch/missing lists; v2 found no new mismatches. One packet artefact flagged in-row
   (`agendas_18` schematics PAX text merge).
 - QA: packets regenerated 273/191, pytest `test_text_vs_code` + `test_tickets` 23 passed.
+
+## 2026-12-11, block 61: quick reaction windows on by default for every game (T-0332)
+
+- Quick reaction windows are now the default for every game: `GameState`
+  `quick_reaction_windows=True`, `reaction_jitter_seconds=8.0` canonical literal
+  mirroring `DEFAULT_BLUFF_SECONDS` (a back-import would be circular). UI-created
+  games are unchanged (they already opt in via `configure_jitter`); bot/arena/API
+  games now get quick close + bluff auto-pass too.
+- All-auto-passed pauses close at `closes_after` (the latest bluff moment), never
+  instantly at open; a manual last answer closes immediately; no close path depends
+  on holding a playable card (no hand leak).
+- Attempt 2 pinned the old defaults in the fallout tests (`test_reaction_pacing`
+  jitter=0, `test_reaction_prefs` jitter pins, `test_card_hold` `quick=False` x2 +
+  pacing `jitter_ignored` pin) and corrected R54:68,75,77 to the new defaults
+  (historical decision dates kept).
+- Re-review APPROVE; QA 72 passed (`reaction_pause`/`legal_windows`/`tickets`) +
+  95 (`pacing`/`prefs`/`card_hold`/`bluff`/`window`) + ruling coverage 10,
+  ruff/mypy clean.
+- Follow-up nits: `test_reaction_pause.py:53` comment "passes don't shorten" is
+  stale under the new defaults (the test pinned at :219 was missed there); R54:55
+  "Passes shorten nothing" should be scoped "Without Quick windows" like :75;
+  `game_state.py:1884` comment says bluff 50-100% but `BLUFF_MIN_FRACTION` is 0.25
+  (pre-existing).
+- Restart the backend before manual play (default behaviour change).
+- Next: T-0312 can start (shared `test_reaction_pause.py` now free);
+  T-0333/T-0338 follow.

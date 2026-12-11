@@ -271,6 +271,9 @@ def test_api_successful_post_resets_afk() -> None:
 def test_quick_without_jitter_closes_immediately(registry: StaticDataRegistry) -> None:
     state = _agenda(registry, [])
     state.quick_reaction_windows = True
+    # Explicit: without this pin the T-0332 default jitter (8.0) keeps the window
+    # until its bluff moment instead of closing at once.
+    state.reaction_jitter_seconds = 0.0
     state.players["p1"].private.auto_pass_reactions = True
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is None
@@ -294,6 +297,7 @@ def test_quick_with_jitter_shortens_instead_of_closing(registry: StaticDataRegis
 
 def test_jitter_ignored_without_quick(registry: StaticDataRegistry) -> None:
     state = _agenda(registry, [])
+    state.quick_reaction_windows = False  # explicit: quick defaults ON since T-0332
     state.reaction_jitter_seconds = 2.0
     state.players["p1"].private.auto_pass_reactions = True
     reaction_pause.sync(state, registry, now=100.0)

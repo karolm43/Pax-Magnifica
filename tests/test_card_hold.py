@@ -168,6 +168,10 @@ def test_pasy_nie_skracaja_okna_a_silnik_pasuje_za_graczy_bez_sabotage(
     card, planets = _industrial(registry)
     state = _state([card], ["sabo1"])
     _own(state, planets)
+    # Full-length window (54.11) under test; quick defaults ON since T-0332, and a
+    # jitter pin alone would not restore "passes do not shorten" (quick-settle would
+    # still close at closes_after once everyone passed).
+    state.quick_reaction_windows = False
     state.players["p3"].private.action_cards = ["fs1"]
     held = _play(state, registry, card)
     assert held.held_play is not None and held.held_play.eligible == ["p2", "p3"]
@@ -362,6 +366,8 @@ def test_api_web_data_pokazuje_held_a_pas_nie_skraca(registry: StaticDataRegistr
     card, planets = _industrial(registry)
     state = _state([card], ["sabo1"])
     _own(state, planets)
+    # "Pas nie skraca" under test; quick defaults ON since T-0332 (see the pin above).
+    state.quick_reaction_windows = False
     client = _client(state, [NOW])
     client.post("/action-card/play", json={"actor_id": "p1", "player_id": "p1", "card_id": card})
     from src.api.web_game import _held_play
