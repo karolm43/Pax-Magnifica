@@ -1,5 +1,5 @@
 import { configDefaults } from "vitest/config";
-import { defineConfig, type Plugin } from "vite";
+import { createLogger, defineConfig, type Logger, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { resolve } from "path";
 
@@ -18,6 +18,49 @@ const ReactCompilerConfig = {
  */
 const backend = process.env.CUSTODIAN_BACKEND ?? "http://127.0.0.1:8000";
 
+/*
+ * T-0340: silence expected WebSocket teardown noise in the dev console. When a browser
+ * socket closes (tab close/refresh, HMR reload, backend restart) Vite's built-in proxy
+ * handlers log full `ws proxy error:` / `ws proxy socket error:` stack traces for
+ * ECONNABORTED / ECONNRESET / EPIPE. The WS is only a push notification (state lives in
+ * the backend and is re-fetched on reconnect), so these are benign.
+ *
+ * This must filter at the logger level, not in the proxy `configure` hook: Vite installs
+ * its own proxy `error` (and socket `error`) listeners that call `logger.error`, and an
+ * extra user listener cannot suppress them (EventEmitter invokes every listener).
+ * verified against Vite 7.3.7 (`server/middlewares/proxy.ts`): `opts.configure(proxy, opts)`
+ * runs first, then Vite attaches its own logging listeners. Dropping only the three
+ * teardown codes on ws-proxy messages keeps real failures (e.g. ECONNREFUSED when the
+ * backend is down) visible.
+ */
+const PROXY_TEARDOWN_CODES = ["ECONNABORTED", "ECONNRESET", "EPIPE"] as const;
+const baseLogger = createLogger();
+const devLogger: Logger = {
+  ...baseLogger,
+  get hasWarned() {
+    return baseLogger.hasWarned;
+  },
+  set hasWarned(value) {
+    baseLogger.hasWarned = value;
+  },
+  error(msg, options) {
+    if (/ws proxy (socket )?error/.test(msg)) {
+      const err = options?.error;
+      const code = (err as { code?: unknown } | undefined)?.code;
+      const haystack = [
+        msg,
+        typeof code === "string" ? code : "",
+        err?.message ?? "",
+        err?.stack ?? "",
+      ].join("\n");
+      if (PROXY_TEARDOWN_CODES.some((teardownCode) => haystack.includes(teardownCode))) {
+        return;
+      }
+    }
+    baseLogger.error(msg, options);
+  },
+};
+
 const includeReactWhole: Plugin = {
   name: "include-react-whole",
   enforce: "post",
@@ -35,6 +78,8 @@ const includeReactWhole: Plugin = {
  * automatycznej memoizacji. Wymuszenie w dev: REACT_COMPILER=1 npm run dev.
  */
 export default defineConfig(({ command }) => ({
+  // T-0340: filter expected ws-proxy teardown stack traces (see devLogger above).
+  customLogger: devLogger,
   plugins: [
     react(
       command === "build" || process.env.REACT_COMPILER === "1"

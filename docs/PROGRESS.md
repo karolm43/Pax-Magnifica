@@ -536,3 +536,20 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   retry, open-reset, unmount cancel). Reviewer APPROVE (nit: `event?.code` optional chaining
   though `CloseEvent` is always supplied — harmless). QA: tsc/eslint clean, vitest network
   folder 37 passed.
+
+## 2026-12-11, block 64: Vite dev ws-proxy teardown noise silenced (T-0340)
+
+- `frontend/vite.config.ts` gains a `customLogger` wrapper that filters only ws proxy
+  error/socket error messages whose code/message/stack contains `ECONNABORTED`/`ECONNRESET`/
+  `EPIPE` (logger level, because Vite 7.3.7 attaches its own proxy error listeners after user
+  configure hooks, so a configure listener could not suppress them); proxy target/rewrite/ws/xfwd
+  unchanged, real failures (`ECONNREFUSED`) still surface.
+- Verified by a live dev-server probe (real config + synthetic WS backend + abrupt terminate:
+  baseline 10 teardown lines -> 0 with the fix, backend-down `ECONNREFUSED` still surfaces,
+  filter-disabled anti-vacuity back to 10); the literal browser tab-close check was substituted
+  by the probe, recorded in the ticket. Reviewer APPROVE; QA tsc (app+node) clean, build OK,
+  eslint `vite.config` clean.
+- Follow-up nits: unconditional `customLogger` makes `--logLevel`/`--clearScreen` flags ignored;
+  substring matching over the stack could hide a genuine error containing those codes
+  (`ECONNREFUSED` still surfaces by design).
+- Frontend dev-config only — no backend restart needed for normal play.
