@@ -563,6 +563,9 @@ def play(
             new_state, GameEvent.COMPONENT_ACTION, Moment.AFTER, subject=player_id,
             ctx={"player": player_id, "component": note_id},
         )
+    from src.core import reaction_window  # local: this module is imported by the window stack
+
+    reaction_window.note_pause_played(new_state, player_id)  # T-0333
     return new_state, effect is not None
 
 

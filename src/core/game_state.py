@@ -1572,6 +1572,11 @@ class ReactionPause(BaseModel):
     # Kto nie reaguje (pas ręczny albo auto-pas silnika, RULES.md 54.11) - PRYWATNE: projekcja
     # zostawia tylko patrzącego, bo lista zdradzałaby, kto ma kartę.
     passed: list[str] = Field(default_factory=list)
+    # Eligible players who PLAYED a card while this pause was open (T-0333): the settled-close
+    # grouped pass record never lists them (their play has its own feed entry), in either
+    # order (pass-then-play or play-then-pass). Window-scoped: lives and dies with the pause.
+    # PRIVATE like ``passed`` — the projection redacts it; only the close record reads it.
+    played: list[str] = Field(default_factory=list)
     # Stała długość okna w s (RULES.md 54.11): ustawienie hosta w chwili otwarcia + „More time”.
     seconds: float = 20.0
     extended_by: list[str] = Field(default_factory=list)

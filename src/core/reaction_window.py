@@ -27,7 +27,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 from collections.abc import Iterable
-from typing import Protocol
+from typing import Any, Protocol
 
 from src.core import bot_seat, reaction_prefs
 from src.core.components import ComponentCategory
@@ -321,6 +321,71 @@ def quick_settle(state: GameState, window: TimedWindow, key: str) -> bool:
     return False
 
 
+def note_pause_played(state: GameState, player_id: str) -> None:
+    """Marks ``player_id`` as having played a card while the reaction pause is open (T-0333).
+
+    Called by the central card-play entry points (`action_cards.play_action_card`,
+    `promissory_play.play`) on their successful result state. The mark lives only on the
+    pause object, so a play in an earlier window never affects a later one, and nothing is
+    published while the window is open (the pause projection redacts it like ``passed``).
+    At the settled close, ``record_pause_passed`` excludes marked players whether their
+    pass was recorded before or after the play.
+    """
+    pause = state.reaction_pause
+    if pause is None or player_id not in pause.eligible:
+        return
+    if player_id not in pause.played:
+        pause.played = [*pause.played, player_id]
+
+
+def record_pause_passed(
+    state: GameState,
+    *,
+    label: str,
+    passed: Iterable[str],
+    eligible: Iterable[str],
+    played: Iterable[str] = (),
+) -> None:
+    """Records a settled reaction-pause close for the Activity feed (T-0333; MUTATES ``state``).
+
+    Called exactly once per pause, at the moment its close sites drop the pause (manual pass
+    quick-close, expiry/release, quick settle, or the window passing in
+    ``reaction_pause.sync``). The entry rides ``ability_notes`` like the T-0268 lapsed notes:
+    public from the close on, sequenced so ``core.activity`` reads it once, in the closing
+    commit. It names only WHO passed in ``pause.label``'s window - never how the pass arose
+    (engine auto-pass, a declared skip and a manual pass are one undifferentiated list, so
+    nothing about a hand leaks) - and only players in ``passed`` who did not play a card in
+    this window (``played``, marked by :func:`note_pause_played` in either order): their
+    play already has its own feed entry.
+
+    Published order is the pause's ``eligible`` (seating) order, NEVER ``passed`` order:
+    ``passed`` lists engine auto-passers first (written at window open) and manual passes
+    appended later, so its order encodes how each pass arose — publishing it would let an
+    observer infer who held a playable reaction (T-0333 attempt 3).
+    """
+    eligible_list = list(eligible)
+    played_set = set(played)
+    passed_set = {
+        pid for pid in passed if pid in set(eligible_list) and pid not in played_set
+    }
+    passers = [pid for pid in eligible_list if pid in passed_set]
+    if not passers:
+        return
+    state.ability_note_seq += 1
+    entry: dict[str, Any] = {
+        "seq": str(state.ability_note_seq),
+        "player": passers[0],
+        "component": "reactions:passed",
+        "detail": label,
+        "reactions_passed": True,
+        "label": label,
+        "passed": passers,
+    }
+    # Cap mirrors ``ability_notes._KEEP`` (30): duplicated here rather than importing the
+    # private constant — the notes list shape is the shared seq-watermark mechanism anyway.
+    state.ability_notes = [*state.ability_notes[-29:], entry]
+
+
 def record_timeout(state: GameState, window: TimedWindow) -> None:
     """Okno zakończone upływem czasu: cisi uprawnieni dostają strajk AFK (MUTUJE ``state``).
 
@@ -421,6 +486,10 @@ def settle_quick(state: GameState, registry: StaticDataRegistry) -> GameState:
         pause = result.reaction_pause
         assert pause is not None
         if quick_settle(result, pause, pause.key):
+            record_pause_passed(
+                result, label=pause.label, passed=pause.passed,
+                eligible=pause.eligible, played=pause.played,
+            )
             result.reaction_pause = None
     held = result.held_play
     if held is not None and closes_early(result, held):

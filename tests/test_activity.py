@@ -2756,3 +2756,222 @@ def test_heroes_are_purged_at_the_end_of_the_round_in_the_feed() -> None:
     }
     assert purged == {("p1", "nomadhero"), ("p2", "letnevhero")}
 
+
+# --- T-0333: a grouped pass record at the settled close of a reaction pause ----------------------
+
+
+def _pause_state(passed: list[str], eligible: list[str]) -> GameState:
+    """A state with an open reaction pause (``passed`` = who is recorded as passed so far)."""
+    from src.core.game_state import ReactionPause
+
+    state = _state()
+    state.players["p3"] = PlayerState(player_id="p3", faction="ghost", color="white")
+    state.seating_order = ["p1", "p2", "p3"]
+    state.reaction_pause = ReactionPause(
+        key="2|agenda.revealed|after|{}",
+        event="agenda.revealed",
+        moment="after",
+        label="After the agenda is revealed",
+        opened_at=100.0,
+        seconds=5.0,
+        eligible=list(eligible),
+        passed=list(passed),
+    )
+    return state
+
+
+def test_reactions_passed_grouped_only_at_close_and_no_auto_manual_split() -> None:
+    """T-0333: nothing while the window is open; at release ONE grouped ``reactions.passed``
+    entry names every passer the same way - engine auto-pass and manual pass alike."""
+    from src.core import reaction_pause
+
+    # p1 was engine-auto-passed at open, p2 passes manually below; p3 never answered.
+    opened = _pause_state(["p1"], ["p1", "p2", "p3"])
+    still_open = reaction_pause.pass_pause(opened, "p2")
+    assert still_open.reaction_pause is not None  # quick windows off in the synthetic state
+    open_entry = derive_activity("reaction-pause:pass:p2", opened, still_open)
+    assert open_entry is None or not any(
+        f.type == "reactions_passed" for f in open_entry.facts
+    )
+
+    closed = reaction_pause.release(still_open, now=105.0)
+    assert closed.reaction_pause is None
+    entry = derive_activity("reaction-pause:release", still_open, closed)
+    assert entry is not None
+    assert (entry.kind, entry.action) == ("turn", "reactions.passed")
+    assert entry.subject == "After the agenda is revealed"
+    facts = [f for f in entry.facts if f.type == "reactions_passed"]
+    assert [(f.player_id, f.detail) for f in facts] == [
+        ("p1", "After the agenda is revealed"),
+        ("p2", "After the agenda is revealed"),
+    ]
+    # No hand leak: the two passes are indistinguishable in the facts - same type, same
+    # fields, no marker of how the pass arose.
+    shapes = [
+        {k: v for k, v in f.model_dump().items() if k != "player_id"} for f in facts
+    ]
+    assert shapes[0] == shapes[1]
+    assert "auto" not in entry.model_dump_json().lower()
+    # Exactly once: the next commit finds no new trace (the seq watermark has moved past it).
+    following = derive_activity("reaction-pause:release", closed, closed.clone())
+    assert following is None or not any(
+        f.type == "reactions_passed" for f in following.facts
+    )
+
+
+def test_reactions_passed_excludes_a_player_who_played_a_card() -> None:
+    """T-0333 (real play path, attempt 2): a player who passes and THEN plays a real action
+    card in a later commit while the pause is open — and the play-then-pass ordering — is
+    excluded from the grouped record at expiry; the other (auto-)passer stays listed."""
+    from src.core import action_cards, reaction_pause
+    from tests.test_reaction_pause import _agenda
+
+    registry = StaticDataRegistry()
+    rider_params = {"outcome": "for", "tactical": 1, "fleet": 0, "strategic": 2}
+
+    def opened_agenda() -> GameState:
+        state = _agenda(registry)  # p1 holds a playable rider, p3 a non-fitting card
+        state.quick_reaction_windows = False  # expiry close, not quick settle
+        state.reaction_window_seconds = 5
+        reaction_pause.sync(state, registry, now=100.0)
+        assert state.reaction_pause is not None
+        assert state.reaction_pause.eligible == ["p1", "p3"]
+        assert state.reaction_pause.passed == ["p3"]  # engine auto-pass at open
+        return state
+
+    # Pass (commit 1) then play the rider (commit 2) while the window is still open.
+    opened = opened_agenda()
+    passed_then_played = reaction_pause.pass_pause(opened, "p1")
+    assert passed_then_played.reaction_pause is not None
+    assert passed_then_played.reaction_pause.passed == ["p3", "p1"]
+    play_entry = derive_activity("reaction-pause:pass:p1", opened, passed_then_played)
+    assert play_entry is None or not any(
+        f.type == "reactions_passed" for f in play_entry.facts
+    )
+    played_state, implemented = action_cards.play_action_card(
+        passed_then_played, registry, "p1", "lead_rider", rider_params
+    )
+    assert implemented
+    assert played_state.players["p1"].private.action_cards == []  # the rider really left
+    assert "lead_rider" in played_state.decks.action_card_discard
+    reaction_pause.sync(played_state, registry, now=101.0)  # the commit's settle keeps it open
+    pause = played_state.reaction_pause
+    assert pause is not None and pause.played == ["p1"] and "p1" in pause.passed
+    closed = reaction_pause.release(played_state, now=105.0)
+    entry = derive_activity("reaction-pause:release", played_state, closed)
+    assert entry is not None and entry.action == "reactions.passed"
+    assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p3"]
+
+    # Play first, then pass: the same exclusion (either ordering within the window).
+    opened = opened_agenda()
+    played_first, implemented = action_cards.play_action_card(
+        opened, registry, "p1", "lead_rider", rider_params
+    )
+    assert implemented
+    passed_after = reaction_pause.pass_pause(played_first, "p1")
+    assert passed_after.reaction_pause is not None
+    assert "p1" in passed_after.reaction_pause.passed
+    assert passed_after.reaction_pause.played == ["p1"]
+    closed = reaction_pause.release(passed_after, now=105.0)
+    entry = derive_activity("reaction-pause:release", passed_after, closed)
+    assert entry is not None
+    assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p3"]
+
+
+def test_reactions_passed_quick_settle_at_closes_after_not_before() -> None:
+    """T-0333 + T-0332: with bluff quick windows the grouped record lands at the private
+    ``closes_after`` release - never at the moment everyone has passed, never while open."""
+    from src.core import reaction_pause, reaction_window
+
+    state = _pause_state(["p1"], ["p1", "p2"])
+    state.quick_reaction_windows = True
+    state.reaction_jitter_seconds = 8.0
+    state.reaction_pause.auto_pass_at = {"p1": 3.0}  # type: ignore[union-attr]
+    passed = reaction_pause.pass_pause(state, "p2")  # last answer: closes_after = 3.0
+    pause = passed.reaction_pause
+    assert pause is not None and pause.closes_after == 3.0
+    open_entry = derive_activity("reaction-pause:pass:p2", state, passed)
+    assert open_entry is None or not any(
+        f.type == "reactions_passed" for f in open_entry.facts
+    )
+
+    closed = reaction_pause.release(passed, now=103.0)
+    entry = derive_activity("reaction-pause:release", passed, closed)
+    assert entry is not None and entry.action == "reactions.passed"
+    assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p1", "p2"]
+    # The same close through the settings path (``settle_quick``, no bluff) records once too.
+    quick_state = _pause_state(["p1", "p2"], ["p1", "p2"])
+    quick_state.quick_reaction_windows = True
+    quick_state.reaction_jitter_seconds = 0.0
+    settled = reaction_window.settle_quick(quick_state.clone(), StaticDataRegistry())
+    assert settled.reaction_pause is None
+    entry = derive_activity("reaction-settings:auto-pass", quick_state, settled)
+    assert entry is not None
+    assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p1", "p2"]
+
+
+def test_reactions_passed_when_sync_opens_and_quick_closes_in_one_commit() -> None:
+    """T-0333: a pause that opens and quick-settles inside ``sync`` (all engine-auto-passed,
+    no bluff) still leaves exactly one grouped fact - riding the opening commit's entry."""
+    from src.core import reaction_pause
+    from tests.test_reaction_pause import _agenda
+
+    registry = StaticDataRegistry()
+    base = _agenda(registry)
+    for pid in ("p1", "p3"):
+        base.players[pid].private.auto_pass_reactions = True
+    base.quick_reaction_windows = True
+    base.reaction_jitter_seconds = 0.0
+    before = base.clone()
+    after = base.clone()
+    reaction_pause.sync(after, registry, now=100.0)
+    assert after.reaction_pause is None  # opened and settled inside the same sync
+    entry = derive_activity("agenda:reveal", before, after)
+    assert entry is not None
+    facts = [f for f in entry.facts if f.type == "reactions_passed"]
+    assert {f.player_id for f in facts} == {"p1", "p3"}
+    assert all(f.detail == facts[0].detail and f.detail for f in facts)
+
+
+def test_reactions_passed_published_in_seating_not_pass_order() -> None:
+    """T-0333 attempt 3: ``passed`` order encodes how each pass arose (auto-passers are
+    written at window open, manual passes appended later), so publishing it would leak who
+    held a playable reaction. The grouped record always follows the pause's eligible
+    (seating) order — for a mixed auto/manual window and for any manual permutation."""
+    from src.core import reaction_pause
+    from tests.test_reaction_pause import _agenda
+
+    registry = StaticDataRegistry()
+
+    # Seating [p1, p3]: p3 is engine-auto-passed at open (salvage does not fit), p1 passes
+    # manually afterwards — internal passed order is [p3, p1], published must be [p1, p3].
+    state = _agenda(registry)
+    state.quick_reaction_windows = False
+    state.reaction_window_seconds = 5
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    assert state.reaction_pause.eligible == ["p1", "p3"]
+    assert state.reaction_pause.passed == ["p3"]  # auto-pass written first, at open
+    passed = reaction_pause.pass_pause(state, "p1")  # manual pass appended later
+    assert passed.reaction_pause is not None and passed.reaction_pause.passed == ["p3", "p1"]
+    closed = reaction_pause.release(passed, now=105.0)
+    entry = derive_activity("reaction-pause:release", passed, closed)
+    assert entry is not None
+    assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p1", "p3"]
+
+    # All-manual passes in exact reverse seating order publish seating order too.
+    synthetic = _pause_state([], ["p1", "p2", "p3"])
+    synthetic.quick_reaction_windows = False
+    for pid in ("p3", "p2", "p1"):
+        synthetic = reaction_pause.pass_pause(synthetic, pid)
+        assert synthetic.reaction_pause is not None
+    assert synthetic.reaction_pause.passed == ["p3", "p2", "p1"]
+    closed = reaction_pause.release(synthetic, now=105.0)
+    entry = derive_activity("reaction-pause:release", synthetic, closed)
+    assert entry is not None
+    assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == [
+        "p1",
+        "p2",
+        "p3",
+    ]
+

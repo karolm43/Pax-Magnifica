@@ -150,6 +150,13 @@ def test_projekcja_zostawia_tylko_wlasny_pas_i_liczbe_prosb(registry: StaticData
     other = visibility.project_strict(state, "p1").reaction_pause
     assert mine is not None and mine.passed == ["p3"] and mine.extended_by == [""]
     assert other is not None and other.passed == [] and other.extended_by == ["p1"]
+    # T-0333: the window-scoped played-card list is redacted the same way (own id only).
+    assert state.reaction_pause is not None
+    state.reaction_pause.played = ["p1", "p3"]
+    mine_played = visibility.project_strict(state, "p3").reaction_pause
+    other_played = visibility.project_strict(state, "p1").reaction_pause
+    assert mine_played is not None and mine_played.played == ["p3"]
+    assert other_played is not None and other_played.played == ["p1"]
 
 
 # --- API, middleware, feed ---------------------------------------------------------------------

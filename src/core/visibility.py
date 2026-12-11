@@ -162,6 +162,11 @@ def redact_reaction_windows(state: GameState, viewer_id: str | None) -> None:
     Silnik pasuje sam za graczy bez pasującej karty, więc lista pasów zdradzałaby, kto ma kartę.
     Długość okna (``seconds``) zostaje jawna - jest taka sama niezależnie od rąk.
     """
+    pause = state.reaction_pause
+    if pause is not None:
+        # T-0333: who played a card in the open pause is pause-internal like ``passed``
+        # (the play itself is public, but the window-scoped list stays private until close).
+        pause.played = [pid for pid in pause.played if pid == viewer_id]
     for window in (state.reaction_pause, state.held_play):
         if window is None:
             continue

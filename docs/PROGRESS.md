@@ -592,3 +592,28 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   changes); stale line refs in the ticket Context.
 - Restart the backend before manual play (invasion window change).
 - Next: T-0316 queued plays unblocked (T-0312 + T-0313 + T-0315 all done).
+
+## 2026-12-11, block 67: grouped reaction-pass record published to Activity on pause close (T-0333)
+
+- When a reaction pause closes, Activity gains one grouped `reactions.passed` record
+  naming who passed in that window (label + passer ids), emitted exactly once at every
+  settled close site (manual / expiry / quick-settle at `closes_after`); zero-passer
+  windows publish nothing (seq not consumed).
+- Players who played an action or promissory card during the window are excluded
+  (window-scoped played set on `ReactionPause`, marked centrally on successful plays
+  incl. before `card_hold.begin`, redacted in visibility).
+- Published order is the pause eligible/seating order, NEVER pass order — Attempt 3
+  fixed an order leak where auto-pass prepend vs manual append would reveal who held
+  a playable reaction; no auto/manual marker anywhere, nothing shown while open.
+- Frontend renders grouped `<names> passed · <label>` via the existing name helper;
+  `R54:57` updated to state post-close publication.
+- Re-review APPROVE; QA targeted-only per CPU load (backend 180 passed incl. real
+  pass-then-play exercise + seating-order regression, frontend vitest ActivityPanel 93,
+  tsc/eslint/ruff/mypy clean).
+- Follow-up nits: `R54` sentence "never a player who played" is stronger than engine
+  coverage (faction-component uses unmarked — deferred question for T-0316, accepted
+  literal reading); no all-played-window test (seq-not-consumed verified by reading);
+  `_KEEP` cap duplicated in `reaction_window` (acknowledged comment).
+- Restart the backend before manual play (Activity/pause change).
+- Next: T-0316 queued plays can start (`reaction_pause`/`game_state` free after commit);
+  T-0334 depends on this ticket (done).

@@ -164,6 +164,10 @@ class ActivityFact(BaseModel):
     # T-0276: "phase_started" (an automatic phase transition inside the closing commit - the
     # speaker no longer clicks "Next phase": value = the new phase, detail = the round when the
     # round also changed, so "Action phase begins" / "Round 3 begins").
+    # T-0333: "reactions_passed" (one per passer in the grouped fact; player_id = who passed,
+    # detail = the closed pause's label). Recorded by ``reaction_window.record_pause_passed``
+    # at the settled close of a reaction pause only - never while the window is open, and
+    # never distinguishing an engine auto-pass from a manual pass.
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -1630,6 +1634,19 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
             )
     for entry in after.ability_notes:  # zdolności zastosowane automatycznie (ability_notes)
         if int(entry.get("seq") or 0) > before.ability_note_seq:
+            if entry.get("reactions_passed"):
+                # T-0333: a settled reaction-pause close - one grouped ``reactions_passed``
+                # fact per passer (detail = the pause label), recorded at the close sites in
+                # ``reaction_pause``/``reaction_window``; never an ability use, never per-pass.
+                label = entry.get("label") or entry.get("detail") or None
+                for pid in entry.get("passed") or []:
+                    facts.append(
+                        ActivityFact(
+                            type="reactions_passed", player_id=str(pid),
+                            detail=str(label) if label else None,
+                        )
+                    )
+                continue
             if entry.get("lapsed"):
                 # T-0268: a mandatory offer that can no longer resolve was dropped. `value` =
                 # the component, `detail` = the short reason (never an ability use).
@@ -2081,6 +2098,26 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
     named = _combat_named(label, label.split(":"), before, after, facts)
     if named is not None:
         return named
+
+    # T-0333: a reaction pause settled-closed inside this commit (manual pass, expiry, quick
+    # settle at ``closes_after``, or the window passing in ``sync``). The grouped facts ride
+    # this commit - as their own ``reactions.passed`` entry when the commit's label says
+    # nothing else, or as fact lines under the closing commit's own entry otherwise. A player
+    # who played a card in this same commit is dropped: their play entry already tells it.
+    passed_facts = [f for f in facts if f.type == "reactions_passed"]
+    if passed_facts:
+        played = {f.player_id for f in facts if f.type == "action_card" and f.player_id}
+        facts = [f for f in facts if f.type != "reactions_passed"]
+        passed_facts = [f for f in passed_facts if f.player_id not in played]
+        facts = [*passed_facts, *facts]
+        if passed_facts and (_is_quiet(label) or _parse(label, before, after) is None):
+            return Activity(
+                kind="turn",
+                action="reactions.passed",
+                subject=passed_facts[0].detail,
+                facts=facts,
+                **base,  # type: ignore[arg-type]
+            )
 
     if _is_quiet(label):
         return _unlabelled_entry(facts, _active(before, after), base, label)

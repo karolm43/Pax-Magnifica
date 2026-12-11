@@ -108,6 +108,7 @@ const ACTION_GLYPH: Record<string, Glyph> = {
   "reactions.wait": IconHourglass,
   "reactions.window": IconHourglass,
   "reactions.quick": IconHourglass,
+  "reactions.passed": IconHourglass,
   "boost.request": IconBolt,
   "tactical.activate": IconHexagon,
   "objective.score": IconTarget,
@@ -218,6 +219,31 @@ function name(ctx: ActivityContext, id: string | null): ReactNode {
       size={14}
       known={{ name: playerName(ctx, id), faction: p.faction, color: p.color }}
     />
+  );
+}
+
+/**
+ * Grouped passers of a closed reaction pause (T-0333): "<names> passed" plus the pause
+ * label. One fact per passer carries the same ``detail`` (the label); the first fact of a
+ * group renders the whole line, the rest are suppressed by the caller. Names go through
+ * the same ``name`` helper as every neighbouring entry; nothing says how a pass arose.
+ */
+function reactionsPassedLine(
+  ctx: ActivityContext,
+  playerIds: string[],
+  label: string | null | undefined,
+): ReactNode {
+  return (
+    <>
+      {playerIds.map((pid, i) => (
+        <span key={pid}>
+          {i > 0 ? ", " : ""}
+          {name(ctx, pid)}
+        </span>
+      ))}{" "}
+      passed
+      {label ? <> · {label}</> : null}
+    </>
   );
 }
 
@@ -348,6 +374,18 @@ function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
       return a.subject === "on"
         ? <>Quick windows on: a reaction window ends once everyone has passed</>
         : <>Quick windows off: reaction windows last their full time</>;
+    case "reactions.passed": {
+      // T-0333: the settled close of a reaction pause, grouped in one entry. The label is
+      // the pause's own text (the entry's subject); pass facts of another label in the same
+      // commit still render as their own grouped fact line below.
+      const group = a.facts.filter(
+        (f) => f.type === "reactions_passed" && (!a.subject || f.detail === a.subject),
+      );
+      const ids = group
+        .map((f) => f.player_id)
+        .filter((pid): pid is string => !!pid);
+      return reactionsPassedLine(ctx, ids, a.subject);
+    }
     case "setup.faction":
       return <>{prettifyId(a.subject ?? "")} joined the table</>;
     case "strategy.pick":
@@ -754,6 +792,25 @@ function describeFact(
   const key = `${fact.type}-${fact.player_id}-${fact.value ?? fact.delta}-${index}`;
   const delta = fact.delta ?? 0;
   switch (fact.type) {
+    case "reactions_passed": {
+      // T-0333: one grouped line per pause label. The dedicated ``reactions.passed``
+      // headline already says it for its own label; a fact riding another entry (or a
+      // second pause closed in the same commit) renders here - once, on its first fact.
+      if (a.action === "reactions.passed" && fact.detail === a.subject) return null;
+      const group = a.facts.filter(
+        (f) => f.type === "reactions_passed" && f.detail === fact.detail,
+      );
+      const first = group.find((f) => f.player_id);
+      if (!first || first !== fact) return null;
+      const ids = group
+        .map((f) => f.player_id)
+        .filter((pid): pid is string => !!pid);
+      return {
+        key,
+        tone: "info",
+        text: reactionsPassedLine(ctx, ids, fact.detail),
+      };
+    }
     case "vp":
       return {
         key,

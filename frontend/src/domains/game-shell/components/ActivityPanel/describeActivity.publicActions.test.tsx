@@ -218,6 +218,67 @@ describe("describeActivity — public actions reach the feed (T-0274)", () => {
     expect(headline).toHaveTextContent("Red played Sabotage");
   });
 
+  it("a settled reaction pause renders one grouped pass line with the window label", () => {
+    // T-0333: one reactions_passed fact per passer, all carrying the pause label; the
+    // dedicated entry's headline groups them and no per-pass lines repeat below.
+    const { headline, lines } = renderEntry(
+      activity({
+        kind: "turn",
+        action: "reactions.passed",
+        subject: "After the agenda is revealed",
+        facts: [
+          { type: "reactions_passed", player_id: "p1", detail: "After the agenda is revealed" },
+          { type: "reactions_passed", player_id: "p2", detail: "After the agenda is revealed" },
+        ],
+      }),
+    );
+    expect(headline).toHaveTextContent("Red");
+    expect(headline).toHaveTextContent("Green");
+    expect(headline).toHaveTextContent("passed");
+    expect(headline).toHaveTextContent("After the agenda is revealed");
+    expect(lines).toHaveLength(0);
+    expect(headline.textContent).not.toMatch(/auto|manual/i);
+  });
+
+  it("a single passer renders one name with no comma", () => {
+    const { headline, lines } = renderEntry(
+      activity({
+        kind: "turn",
+        action: "reactions.passed",
+        subject: "After the agenda is revealed",
+        facts: [
+          { type: "reactions_passed", player_id: "p2", detail: "After the agenda is revealed" },
+        ],
+      }),
+    );
+    expect(headline.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "Green passed · After the agenda is revealed",
+    );
+    expect(headline.textContent).not.toContain(",");
+    expect(lines).toHaveLength(0);
+  });
+
+  it("a grouped pass fact riding another entry renders as one line, not per passer", () => {
+    const { headline, lines } = renderEntry(
+      activity({
+        action: "tactical.activate",
+        subject: SYSTEM,
+        facts: [
+          { type: "system_token", player_id: "p1", value: SYSTEM },
+          { type: "reactions_passed", player_id: "p1", detail: "At the start of the agenda phase" },
+          { type: "reactions_passed", player_id: "p2", detail: "At the start of the agenda phase" },
+        ],
+      }),
+    );
+    expect(headline).toHaveTextContent("Red activated Mecatol Rex");
+    const grouped = lines.filter((line) => line.includes("passed"));
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]).toContain("Red");
+    expect(grouped[0]).toContain("Green");
+    expect(grouped[0]).toContain("At the start of the agenda phase");
+    expect(grouped[0]).not.toMatch(/auto|manual/i);
+  });
+
   it("an unknown component id reads as a component, never as a raw id", () => {
     const { headline } = renderEntry(
       activity({

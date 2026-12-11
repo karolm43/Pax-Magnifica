@@ -256,6 +256,10 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
     if pause is not None:
         if any(window_key(state, w) == pause.key for w in windows):
             return
+        reaction_window.record_pause_passed(
+            state, label=pause.label, passed=pause.passed,
+            eligible=pause.eligible, played=pause.played,
+        )
         state.reaction_pause = None  # okno minęło (np. Coup zakończył turę, Veto zmieniło agendę)
     for window in windows:
         key = window_key(state, window)
@@ -303,6 +307,13 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
         )
         reaction_prefs.window_opened(state, eligible)
         if reaction_window.quick_settle(state, state.reaction_pause, key):
+            reaction_window.record_pause_passed(
+                state,
+                label=state.reaction_pause.label,
+                passed=state.reaction_pause.passed,
+                eligible=state.reaction_pause.eligible,
+                played=state.reaction_pause.played,
+            )
             state.reaction_pause = None  # „Quick windows”: nikt nie reaguje - bez pauzy (54.12)
         return
 
@@ -343,6 +354,13 @@ def pass_pause(state: GameState, player_id: str) -> GameState:
     assert new_state.reaction_pause is not None
     new_state.reaction_pause.passed = [*pause.passed, player_id]
     if reaction_window.quick_settle(new_state, new_state.reaction_pause, pause.key):
+        reaction_window.record_pause_passed(
+            new_state,
+            label=new_state.reaction_pause.label,
+            passed=new_state.reaction_pause.passed,
+            eligible=new_state.reaction_pause.eligible,
+            played=new_state.reaction_pause.played,
+        )
         new_state.reaction_pause = None  # „Quick windows”: wszyscy spasowali (54.12)
     return new_state
 
@@ -373,6 +391,10 @@ def release(state: GameState, now: float) -> GameState:
     if not expired(pause, now):
         raise ValueError("The reaction window is still open.")
     new_state = state.clone()
+    reaction_window.record_pause_passed(
+        new_state, label=pause.label, passed=pause.passed,
+        eligible=pause.eligible, played=pause.played,
+    )
     new_state.reaction_pause = None
     # Upływ czasu bez reakcji uprawnionego = strajk AFK (po kilku silnik pasuje za niego).
     reaction_window.record_timeout(new_state, pause)

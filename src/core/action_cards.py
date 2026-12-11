@@ -25,6 +25,7 @@ from src.core import (
     promissory_play,
     reaction_cards,
     reaction_prefs,
+    reaction_window,
     rules_hooks,
     triggers,
 )
@@ -199,17 +200,25 @@ def _play_reaction_card(
         run_reaction(probe, registry, player_id, card_id, params, window_dict)
         if new_state.held_play is not None and card_hold.is_sabotage(card_id):
             # Sabotage na czekającą kartę czeka na Instinct Training (F_xxcha, RULES.md 62.9).
+            # T-0333: mark BEFORE begin_counter — validation (the probe) already passed, and
+            # begin_* may settle-close the pause internally before returning.
+            reaction_window.note_pause_played(new_state, player_id)
             countered = card_hold.begin_counter(
                 new_state, registry, player_id, card_id, params, eligible, now=now,
                 window=window_dict,
             )
+            reaction_window.note_pause_played(countered, player_id)  # T-0333
             return countered, True
+        # T-0333: mark before begin (probe validated; begin may settle-close the pause).
+        reaction_window.note_pause_played(new_state, player_id)
         held = card_hold.begin(
             new_state, registry, player_id, card_id, params, eligible, now=now, is_action=False,
             window=window_dict,
         )
+        reaction_window.note_pause_played(held, player_id)  # T-0333
         return held, rules_hooks.effect_for(effect_key(card_id)) is not None
     implemented = run_reaction(new_state, registry, player_id, card_id, params, window_dict)
+    reaction_window.note_pause_played(new_state, player_id)  # T-0333
     return new_state, implemented
 
 
@@ -340,9 +349,13 @@ def play_action_card(
         # Walidacja parametrów na kopii (błąd = zero zmian); efekt dopiero przy zwolnieniu.
         probe = new_state.clone()
         _run_action(probe, registry, player_id, card_id, params or {})
+        # T-0333: mark before begin (probe validated; begin may settle-close the pause).
+        reaction_window.note_pause_played(new_state, player_id)
         held = card_hold.begin(
             new_state, registry, player_id, card_id, params or {}, eligible, now=now, is_action=True
         )
+        reaction_window.note_pause_played(held, player_id)  # T-0333
         return held, rules_hooks.effect_for(effect_key(card_id)) is not None
     implemented = _run_action(new_state, registry, player_id, card_id, params or {})
+    reaction_window.note_pause_played(new_state, player_id)  # T-0333
     return new_state, implemented
