@@ -41,7 +41,7 @@
 | T-0313 PAX Ghost Squad also reacts to the holder's own commit | builder | T-0301, T-0310, T-0312 | `src/core/hooks/reactions_invasion.py`, `tests/test_pax_action_cards.py` | done |
 | T-0314 new games default to 10 s reaction windows | builder | - | `frontend/src/state/appStore.ts`, `frontend/src/domains/settings/components/SettingsModal.tsx`, their tests | done |
 | T-0315 rules summaries: ordered plays in a pause (54.17), Parley all committed, Political Stability initiative | scribe | T-0310 (same R53/R54) | `docs/rules/R54.md`, `docs/rules/R53.md` | done |
-| T-0316 plays during a protective pause are queued and resolved in rule order | builder | T-0312, T-0313, T-0315 | `src/core/game_state.py`, `+src/core/queued_plays.py`, `src/core/action_cards.py`, `src/core/promissory_play.py`, `src/core/faction_components.py`, `src/core/reaction_pause.py`, `src/core/step_settle.py`, `src/core/visibility.py`, `src/api/web_game.py`, `src/engine/legal*.py`, `+tests/test_queued_plays.py`, `tests/test_reaction_pause.py`, `tests/factions/test_flows_action_cards.py` | done |
+| T-0316 plays during a protective pause are queued and resolved in rule order (committed `2e02ccdf`; Opus review fixes -> T-0353) | builder | T-0312, T-0313, T-0315 | `src/core/game_state.py`, `+src/core/queued_plays.py`, `src/core/action_cards.py`, `src/core/card_draw.py`, `src/core/card_hold.py`, `src/core/hand_limit.py`, `src/core/transaction.py`, `src/core/promissory_play.py`, `src/core/faction_components.py`, `src/core/reaction_pause.py`, `src/core/step_settle.py`, `src/core/visibility.py`, `src/core/activity.py`, `src/api/web_game.py`, `src/api/routers/{promissory,faction_components,action_cards}.py`, `src/engine/legal*.py`, `+tests/test_queued_plays.py`, `tests/test_reaction_pause.py`, `tests/test_action_card_windows.py`, `tests/test_activity.py`, `tests/factions/test_flows_action_cards.py` | done |
 | T-0317 hand + reaction banner show a queued play | builder | T-0316, T-0298, T-0299 | `frontend/src/domains/game-shell/components/BottomHandDock/**`, `frontend/src/entities/data/types.ts` | open |
 | T-0318 Parley returns all committed units; Political Stability initiative test | builder | T-0312, T-0315 | `src/core/invasion.py`, `tests/rulings_general/test_rulings_ac_meta_rules.py`, `tests/rulings_general/test_rulings_ac_agenda_riders.py` | open |
 | T-0294 re-run the decision-window screenshot sweep on today's code + eye review of every sheet | orchestrator | T-0292, T-0299, T-0301..T-0318 committed; nothing else on the CPU | runs only; `+docs/audit/2026-12-09/WINDOWS_REVIEW.md` | open |
@@ -70,11 +70,17 @@
 | T-0341 back off WebSocket reconnect on permanent seat rejection (4401) | builder | - (parallel-safe vs T-0340: disjoint files) | `frontend/src/domains/network/useBackendPush.ts`, `frontend/src/domains/network/useBackendPush.test.ts` | done |
 | T-0342 full app review: read-only report over gate rows, unchecked text, PAX todo and UI readability | orchestrator | - (explicit Muse Ember model override until T-0339 lands) | `+docs/audit/full_app_review_2026-12-11/**`, `docs/audit/GATE.md` (regenerated) | open |
 | T-0343 fix dev-only ~1s lag after every action (socket liveness / dev render parity) | builder | T-0341 (same `useBackendPush.ts` onclose logic) | `frontend/src/domains/network/useBackendPush.ts`, `frontend/src/domains/network/useBackendPush.test.ts`, `src/api/__main__.py`, `packaging/launcher.py`, `frontend/vite.config.ts` (cause-2 branch only) | open |
+| T-0087 player-facing error messages (no raw ids, humanizer register) | builder | the serial chain T-0316..T-0338 committed (touches many `src/core/` messages) | `src/core/**` message strings only, `src/api/routers/**` `detail=` strings, tests asserting those texts | open |
 | T-0344 agent playtest harness (full bot games in the real UI, one shot per state change) | builder | - (parallel-safe: new files + one `package.json` script) | `+frontend/e2e/audit/playtest.audit.ts`, `+frontend/e2e/audit/playwright.playtest.config.ts`, `frontend/package.json` (script line), `+scripts/playtest_sheets.py`, `+tests/test_playtest_sheets.py` | open |
 | T-0345 agent playtest run: 4 games, Ember reads every sheet, Opus verifies + 10% sample | orchestrator | T-0344, and AFTER every open code ticket above is committed (shots must show final code); CPU alone | runs only; `+docs/audit/playtest_2026-12-11/**`, `docs/audit/gate_manual.json` (`playtest_agent`), `docs/audit/GATE.md` | open |
-| T-0346 grouped pass record never reveals who held a playable card (BLOCKER from Opus review of T-0333) | builder | T-0316 committed (same `game_state.py`, `faction_components.py`, `test_activity.py`) | `src/core/reaction_window.py`, `src/core/reaction_pause.py`, `src/core/activity.py`, `src/core/faction_components.py`, `src/core/game_state.py` (comment), `tests/test_activity.py`, `tests/rulings_status.json` (one note) | open |
-| T-0348 combat pauses: one per moment, planet in keys, DONE group, round-1 pause survives Ambush (Opus review of T-0312) | builder | T-0316 committed; BEFORE T-0324 (same `tests/test_reaction_pause.py`) and after T-0346 (pytest batches serial) | `src/core/reaction_pause.py`, `src/core/timing_view.py`, `src/core/battle.py`, `src/core/hooks/reactions_combat.py`, `src/core/hooks/reactions_invasion.py` (docstring), `tests/test_reaction_pause.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md` (regenerated) | open |
-| T-0347 Reactions panel copy matches quick windows default | builder | - (parallel-safe) | `frontend/src/domains/game-shell/components/TurnControls/ReactionSettings.tsx`, `ReactionSettings.test.tsx` | open |
+| T-0346 grouped pass record never reveals who held a playable card (BLOCKER from Opus review of T-0333) | builder (Opus reviewer) | T-0353 committed (same `activity.py`, `faction_components.py`, `test_activity.py`) | `src/core/reaction_window.py`, `src/core/reaction_pause.py`, `src/core/activity.py`, `src/core/faction_components.py`, `src/core/game_state.py` (comment), `tests/test_activity.py`, `tests/rulings_status.json` (one note) | open |
+| T-0348 combat pauses: one per moment, planet in keys, DONE group, round-1 pause survives Ambush (Opus review of T-0312) | builder (Opus reviewer) | T-0353 and T-0346 committed; BEFORE T-0324 (same `tests/test_reaction_pause.py`) and after T-0346 (pytest batches serial) | `src/core/reaction_pause.py`, `src/core/timing_view.py`, `src/core/battle.py`, `src/core/hooks/reactions_combat.py`, `src/core/hooks/reactions_invasion.py` (docstring), `tests/test_reaction_pause.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md` (regenerated) | open |
+| T-0347 Reactions panel copy matches quick windows default | builder | - (parallel-safe) | `frontend/src/domains/game-shell/components/TurnControls/ReactionSettings.tsx`, `ReactionSettings.test.tsx` | done |
+| T-0353 queued plays (T-0316) review fixes: nothing leaks before resolution (2 BLOCKERS: Activity/history at queue time, Salvage Yard borrow) + INSTEAD as WHEN | builder (Opus reviewer) | T-0316 committed (`2e02ccdf`); FIRST in the backend chain | `src/core/queued_plays.py`, `src/core/action_cards.py`, `src/core/card_draw.py`, `src/core/card_hold.py`, `src/core/faction_components.py`, `src/core/reaction_pause.py`, `src/core/activity.py`, `src/api/routers/{promissory,faction_components,action_cards}.py`, `tests/test_queued_plays.py`, `tests/test_action_card_windows.py`, `tests/test_activity.py`, `tests/factions/test_flows_action_cards.py`, `docs/rules/R54.md` (one bullet) | open |
+| T-0349 WebSocket rejects an unknown token AFTER accept, so 4401 really reaches the client (BLOCKER from Opus review of T-0341) | builder | - (parallel-safe: `src/api/app.py` ws route only) | `src/api/app.py` (`ws_state`), `tests/test_ws_revalidate.py` | open |
+| T-0350 gate row D counts failure dumps as dumps; row B offenders labelled official/pax | builder | - (parallel-safe) | `src/audit/gate.py`, `tests/test_gate.py`, `docs/audit/GATE.md` | open |
+| T-0351 review nits: round-change TG fallback, board-source label fallback, guard gaps documented | builder | never parallel with T-0324 (same `strategy_phase.py`) | `src/core/strategy_phase.py`, `src/core/hooks/card_labels.py`, `src/audit/card_sources.py` (docstring), `tests/test_strategy_phase.py`, `tests/test_strategy_construction_warfare.py` | open |
+| T-0352 text-vs-code v2 SUMMARY lists the 110 v1-unclear keys never re-reviewed; superseded rows not "match" | scribe | - (docs only) | `docs/audit/text_vs_code_v2/SUMMARY.md`, `docs/audit/text_vs_code_v2/official/technologies_2.md` | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
@@ -157,6 +163,30 @@ senses (gate B `broken 0`, text-vs-code v2 273/273 match) - B `untested` 157/175
 `the_tribuni`/`arbiter` still unchecked, PAX rulings 1,057 `todo`, and gate rows D/E/F stale or not run
 are exactly what T-0342 must close out with evidence. Banner hand-timing copy evidence folded into
 T-0334 Context (2026-12-11).
+
+Close-out plan (user decisions 2026-12-11 evening): "everything closed and checked except trailer and
+animations"; Opus may be used freely (no limit questions) - use `claude-agent/opus#high` as the
+`reviewer` for every backend ticket of the window chain and for the screenshot verification steps;
+Muse Ember stays the builder and the first-pass screenshot reader. Beta T-0248 stays parked. Row F of
+the gate stays the user's own game; the agent playtest writes its own `playtest_agent` key (T-0345).
+Director Opus review of the day's Ember commits (2026-12-11): OK - T-0311, T-0313, T-0319, T-0320,
+T-0323, T-0304/T-0325, T-0326/T-0327, T-0329, T-0330, T-0332, T-0334, T-0336, T-0340; fixes ticketed -
+T-0333 -> T-0346 (blocker: pass record leaks holders), T-0312 -> T-0348, T-0341 -> T-0349 (blocker:
+4401 never reaches the browser), T-0321 -> T-0350, T-0337 -> T-0347, nits -> T-0351, T-0328 summary ->
+T-0352; T-0316 (committed `2e02ccdf` by a parallel session during the review) NOT MERGEABLE as a
+privacy contract -> T-0353. T-0328 sample: 8/8 rows truly match.
+Run order:
+1. Now, in parallel (disjoint files; pytest batches one at a time, never during Playwright):
+   T-0342 (read-only report, Ember workers), T-0349, T-0350, T-0352, T-0347, T-0344, T-0299,
+   T-0343, T-0318, T-0317 (frontend; T-0316's `queuedPlays` contract is committed and T-0353 keeps it).
+2. Serial backend chain (shared pause/activity/strategy files): T-0353 -> T-0346 -> T-0348 ->
+   T-0324 -> T-0351 -> T-0338. Every ticket of this chain gets the Opus reviewer.
+3. T-0087 (player-facing errors, touches many core files) after the chain.
+4. Director writes fix tickets from T-0342's REPORT (rows B/C, PAX todo, assumptions) - they run
+   here, before the photo runs.
+5. CPU alone, in order: T-0294 (window sweep + Ember/Opus eye review) -> T-0345 (agent playtest) ->
+   T-0257 (fuzz corpus + greedy games). Director tickets their findings; repeat 5 until the gate rows
+   A-E and `playtest_agent` are 0.
 
 ## Parked (user decision 2026-12-11)
 

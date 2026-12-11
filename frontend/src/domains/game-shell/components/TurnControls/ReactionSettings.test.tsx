@@ -127,6 +127,25 @@ describe("ReactionSettings (RULES.md 54.11-54.12)", () => {
     expect(screen.getByText(/told us not to ask about/)).toBeInTheDocument();
   });
 
+  it("How it works copy matches the quick windows setting", async () => {
+    const { rerender } = render(<ReactionSettings player={player()} quickWindows />);
+    fireEvent.click(screen.getByRole("button", { name: "Reaction settings" }));
+    await screen.findByRole("dialog", { name: "Reaction settings" });
+    expect(
+      screen.getByText(
+        /A window ends early once everyone has answered, at a hidden random moment, so nobody can tell what anyone holds\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Every window runs its full time/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/The host turned on/)).not.toBeInTheDocument();
+    rerender(<ReactionSettings player={player()} quickWindows={false} />);
+    expect(
+      screen.getByText(/Every window runs its full time, so nobody can tell what anyone holds\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/A window ends early/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/The host turned on/)).not.toBeInTheDocument();
+  });
+
   it("muted component chip: shows its span and clicking asks again", async () => {
     render(
       <ReactionSettings

@@ -333,9 +333,9 @@ export function ReactionSettings({
           <div className={styles.section}>
             <h4 className={styles.title}>How it works</h4>
             <p className={styles.note}>
-              Windows last the same time for everyone, so nobody can tell what you chose.
-              {quickWindows &&
-                " The host turned on Quick windows: once everyone has passed, a window ends a few seconds later, at a random moment."}
+              {quickWindows === false
+                ? "Every window runs its full time, so nobody can tell what anyone holds."
+                : "A window ends early once everyone has answered, at a hidden random moment, so nobody can tell what anyone holds."}
             </p>
           </div>
           {prefs.passes.all && (
