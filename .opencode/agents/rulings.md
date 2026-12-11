@@ -1,7 +1,7 @@
 ---
 description: Checks consistency between RULES sections, the rulings in docs/rules_tirules and tests/rulings_status.json for one faction or mechanic. Reports gaps; never guesses rules from memory.
 mode: subagent
-model: opencode-go/deepseek-v4.1-flash#high
+model: opencode-go/muse-ember-1.1-free#high
 color: "#c99ef0"
 permissions:
   - action: edit

@@ -1,7 +1,7 @@
 ---
 description: Communication agent. Writes docs/PROGRESS.md entries, English commit messages, English docstrings and comments, PL↔EN translations and PR descriptions. Never changes executable logic.
 mode: subagent
-model: opencode-go/deepseek-v4.1-flash#high
+model: opencode-go/muse-ember-1.1-free#high
 color: "#f0c07c"
 permissions:
   - action: edit
