@@ -1,0 +1,136 @@
+"""T-0344: chronological playtest contact sheets from sidecars + tiny PNGs.
+
+Eight fake shots (seq 1..8) must tile into 2 sheets of 6 + 2 in time order, captions must
+carry seq/phase/activity, a sidecar with console errors must be marked (red caption in the
+HTML, an explicit suffix in the caption text), and `index.md` must list every shot.
+Rendering is skipped (`render=False`): the grouping/index logic is the unit under test here,
+the browser rasterize is the `window_sheets` helper's own covered path.
+"""
+
+from __future__ import annotations
+
+import json
+import struct
+from pathlib import Path
+
+from scripts.playtest_sheets import (
+    ERROR_COLOUR,
+    build_sheets,
+    caption_for,
+    collect_game,
+    sheet_html,
+)
+
+GAME = "official-4p"
+ERROR_SEQ = 3
+
+
+def _tiny_png(path: Path, width: int = 32, height: int = 18) -> None:
+    """A header-only PNG: `_png_size` reads the IHDR, nothing decodes the pixels."""
+    header = (
+        b"\x89PNG\r\n\x1a\n"
+        + struct.pack(">I", 13)
+        + b"IHDR"
+        + struct.pack(">II", width, height)
+    )
+    path.write_bytes(header)
+
+
+def _write_shot(root: Path, seq: int) -> None:
+    folder = root / GAME
+    folder.mkdir(parents=True, exist_ok=True)
+    sidecar = {
+        "seq": seq,
+        "game": GAME,
+        "seed": 340_401,
+        "phase": "action" if seq % 2 else "strategy",
+        "round": 1 + seq // 4,
+        "activeSeat": f"seat-{seq}",
+        "lastActivity": {"kind": "note", "text": f"did thing {seq}"},
+        "consoleErrors": ["console: boom"] if seq == ERROR_SEQ else [],
+        "viewport": {"width": 1920, "height": 1080},
+    }
+    (folder / f"{seq:06d}.json").write_text(json.dumps(sidecar), encoding="utf-8")
+    _tiny_png(folder / f"{seq:06d}.png")
+
+
+def test_eight_shots_make_two_chronological_sheets(tmp_path: Path) -> None:
+    for seq in range(1, 9):
+        _write_shot(tmp_path, seq)
+
+    shots = collect_game(tmp_path, GAME)
+    assert [shot.seq for shot in shots] == list(range(1, 9))
+
+    built = build_sheets(tmp_path, render=False)
+    assert [path.name for path in built[GAME]] == ["sheet_001.png", "sheet_002.png"]
+
+    index = (tmp_path / GAME / "sheets" / "index.md").read_text(encoding="utf-8")
+    assert "000001..000006" in index
+    assert "000007..000008" in index
+    for seq in range(1, 9):
+        assert f"{seq:06d}.png" in index
+        assert f"{seq:06d}.json" in index
+    # Captions contain " | " separators: in the markdown table they must be escaped.
+    assert "000001 \\| action" in index
+    assert "000001 | action" not in index
+
+
+def test_captions_carry_seq_phase_and_mark_errors(tmp_path: Path) -> None:
+    for seq in range(1, 9):
+        _write_shot(tmp_path, seq)
+    shots = {shot.seq: shot for shot in collect_game(tmp_path, GAME)}
+
+    clean = shots[1].caption
+    assert clean.startswith("000001 | action round 1 | seat-1 | did thing 1")
+    assert "CONSOLE ERRORS" not in clean
+    assert not shots[1].has_errors
+
+    flagged = shots[ERROR_SEQ]
+    assert flagged.has_errors
+    assert flagged.error_count == 1
+    assert flagged.caption.startswith("000003 | action round 1 | seat-3 | did thing 3")
+    assert "CONSOLE ERRORS (1)" in flagged.caption
+
+    first_sheet = sheet_html(1, 2, GAME, [shots[seq] for seq in range(1, 7)])
+    assert ERROR_COLOUR in first_sheet  # the red caption
+    second_sheet = sheet_html(2, 2, GAME, [shots[7], shots[8]])
+    assert ERROR_COLOUR not in second_sheet
+    assert "000007" in second_sheet and "000008" in second_sheet
+
+
+def test_stall_json_is_not_a_shot_but_end_screen_is(tmp_path: Path) -> None:
+    _write_shot(tmp_path, 1)
+    _write_shot(tmp_path, 2)
+    folder = tmp_path / GAME
+
+    # The end-screen shot of seq 2: its own sidecar (own errors) + png.
+    end_sidecar = json.loads((folder / "000002.json").read_text(encoding="utf-8"))
+    end_sidecar["endScreen"] = True
+    end_sidecar["winnerId"] = "seat-2"
+    end_sidecar["consoleErrors"] = ["console: late error"]
+    (folder / "000002__end.json").write_text(json.dumps(end_sidecar), encoding="utf-8")
+    _tiny_png(folder / "000002__end.png")
+
+    # A stall marker carries `seq` in its body but is NOT a shot (no phantom tile).
+    stall = {"seq": 2, "lastShot": "000002.png", "shots": 2, "game": GAME, "seed": 340_401}
+    (folder / "STALL.json").write_text(json.dumps(stall), encoding="utf-8")
+
+    shots = collect_game(tmp_path, GAME)
+    assert [(shot.seq, shot.is_end) for shot in shots] == [(1, False), (2, False), (2, True)]
+    assert shots[-1].png_path.name == "000002__end.png"
+    assert shots[-1].json_path.name == "000002__end.json"
+    assert "END SCREEN" in shots[-1].caption
+    assert shots[-1].has_errors  # the end sidecar's own errors, not seq 2's (empty) ones
+
+    built = build_sheets(tmp_path, render=False)
+    assert [path.name for path in built[GAME]] == ["sheet_001.png"]
+    index = (folder / "sheets" / "index.md").read_text(encoding="utf-8")
+    assert "000002__end.png" in index
+    assert "STALL" not in index
+    assert ERROR_COLOUR in sheet_html(1, 1, GAME, shots)
+
+
+def test_caption_for_without_activity_or_errors() -> None:
+    assert caption_for({"seq": 42, "phase": "agenda", "round": 2}, ()) == (
+        "000042 | agenda round 2 | - | -"
+    )

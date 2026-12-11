@@ -14,6 +14,7 @@
     "e2e": "playwright test",
     "e2e:ui": "playwright test --ui",
     "e2e:windows": "playwright test -c e2e/audit/playwright.audit.config.ts && node e2e/audit/gallery.mjs",
+    "e2e:playtest": "playwright test -c e2e/audit/playwright.playtest.config.ts",
     "fx:geometry": "node scripts/fx-geometry.mjs",
     "fx:sheets": "node scripts/fx-sheets.mjs",
     "trailer:capture": "playwright test -c trailer/playwright.trailer.config.ts"
