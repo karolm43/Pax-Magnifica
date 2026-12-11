@@ -35,7 +35,7 @@
 | T-0307 protective pause for Ancient Burial Sites (agenda start) + Political Stability (strategy-card return) | builder | T-0300, T-0301 (same audit/flow files) | `src/core/reaction_pause.py`, `src/core/agenda_phase.py`, `src/core/status_phase.py`, `tests/test_reaction_pause.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md` (regenerated), `docs/rules/R54.md`, `docs/rules/R53.md` | done (follow-up for director: strategy-phase start not gated - Manipulate Investments, Summit) |
 | T-0308 window sweep keys the deal and pools offers (fuzz key fix + Predictive Intelligence flow) | builder | - | `tests/engine/fuzz.py`, `tests/engine/test_fuzz_games.py`, `+tests/factions/test_flows_generic_tech.py` | done |
 | T-0309 window-reach audit for every non-action-card component (find and record only) | builder | - | `+src/audit/component_windows.py`, `+tests/test_component_windows.py`, `+docs/audit/2026-12-10/COMPONENT_WINDOWS.md` | done |
-| T-0310 rules summaries: start-of-round window before AFB, pauses before rolls, one pause length 10 s | scribe | T-0300, T-0307 (same R53/R54) | `docs/rules/R53.md`, `docs/rules/R54.md`, `docs/rules/R43.md`, `docs/rules_pax/C_action_cards.md` | open |
+| T-0310 rules summaries: start-of-round window before AFB, pauses before rolls, one pause length 10 s | scribe | T-0300, T-0307 (same R53/R54) | `docs/rules/R53.md`, `docs/rules/R54.md`, `docs/rules/R43.md`, `docs/rules_pax/C_action_cards.md` | done |
 | T-0311 start-of-combat-round cards offered before AFB / before Announce Retreats | builder | T-0301, T-0310 | `src/core/battle.py`, `src/core/hooks/reactions_combat.py`, `tests/test_reactions_combat.py`, `tests/rulings_general/test_rulings_ac_combat_move.py` | open |
 | T-0312 protective pause before combat and invasion rolls (16 action cards) | builder | T-0307, T-0309, T-0311 | `src/core/reaction_pause.py`, `src/core/invasion.py`, `src/core/invasion_bombard.py`, `tests/test_reaction_pause.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md`, `docs/audit/2026-12-10/COMPONENT_WINDOWS.md` (both regenerated) | open |
 | T-0313 PAX Ghost Squad also reacts to the holder's own commit | builder | T-0301, T-0310, T-0312 | `src/core/hooks/reactions_invasion.py`, `tests/test_pax_action_cards.py` | open |
@@ -52,6 +52,9 @@
 | T-0323 +1 TG on unchosen cards when the last card is chosen | builder | T-0322 | `src/core/strategy_phase.py`, `src/core/phase_flow.py`, `tests/test_strategy_phase.py` | open |
 | T-0324 first strategy pick waits for the strategy-start pause (Summit, Manipulate Investments) | builder | T-0323 (`strategy_phase.py`), T-0312, T-0315, T-0316 (shared pause/audit/flow/R53/R54 files) | `src/core/strategy_phase.py`, `src/audit/action_card_windows.py`, `tests/test_reaction_pause.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md`, `docs/audit/2026-12-10/COMPONENT_WINDOWS.md` (regenerated), `docs/rules/R54.md`, `docs/rules/R53.md` | open |
 | T-0325 Construction window picks a space-area source on the map | builder | - | `frontend/src/domains/strategy/cards/Construction.tsx`, `+frontend/src/domains/strategy/cards/Construction.test.tsx` | open |
+| T-0326 text-vs-code packets v2: only unclear/conflicting components, self-contained blocks | builder | - | `src/audit/text_vs_code.py`, `tests/test_text_vs_code.py` | open |
+| T-0327 text-vs-code summary generated from the result tables | builder | - | `+src/audit/text_vs_code_results.py`, `+tests/test_text_vs_code_results.py` | open |
+| T-0328 second text-vs-code review on v2 packets (Muse Ember workers) | orchestrator | T-0326, T-0327 | `+docs/audit/text_vs_code_v2/**` | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
@@ -87,6 +90,9 @@ Also 2026-12-11: T-0322 -> T-0323 and T-0325 -> T-0304 are independent of the wi
 after T-0319 (disjoint files; their pytest batches must not overlap another batch or a Playwright check). T-0324 runs
 after T-0316 (last of the window chain, shared pause/audit/flow/rules files) and after T-0323 (same
 `strategy_phase.py`).
+Text-vs-code v2 (user decision 2026-12-11, narrowed second pass with Muse Ember): T-0326 and T-0327 own disjoint
+files and may run in parallel with anything (audit-only); T-0328 runs after both, read-only workers, not during a
+fuzz/Playwright run. Its suspects go to the director, never straight to a fix.
 
 ## Parked (user decision 2026-12-11)
 

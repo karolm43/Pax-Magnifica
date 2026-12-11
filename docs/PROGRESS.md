@@ -224,3 +224,16 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Follow-ups (non-blocking reviewer nits): stale AsyncTI4 attribution in the R13 header (lines 6-8) and the
   2-player second-pick parenthetical missing in R13:60.
 - Next: the code follows in T-0323.
+
+## 2026-12-11, block 43: combat-round window and one 10 s pause in the rules summaries (T-0310)
+
+- Rules summary R53 now states the start-of-combat-round window by the ruling: in round 1 one window before
+  AFB, in later rounds before Announce Retreats, and in ground combat before the roll (citing
+  `R_space_combat.md`). Docs-only change.
+- R54 54.10 lists the windows a die roll closes with their cards: those windows get the protective pause.
+- One pause default of 10 s (54.10/54.11), with R43 aligned.
+- PAX Ghost Squad reacts to any player's commit, including the holder's own (`C_action_cards.md`).
+- QA: 16 passed, `rulings C_action_cards` and `src.audit` OK; reviewer APPROVE.
+- Follow-ups (non-blocking reviewer nits): R53:312 Sabotage window still says default 4 s (pre-existing) and
+  the historical 20 s parenthetical at R54:74.
+- Next: the code follows in T-0311, T-0312 and T-0313.

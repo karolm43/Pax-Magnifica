@@ -101,6 +101,8 @@ The four copies (`bsp_direct_hit1` to `bsp_direct_hit4`) carry one effect.
   src: card action_cards/bsp_ghost_squad; ticket T-0115
 - [C] "From any planet ... to any other planet" is read literally: the moved ground forces may come from several planets the player controls in the active system, and each of them differs from the destination.
   src: card action_cards/bsp_ghost_squad; ticket T-0204
+- [C] The card reacts to any player's commit of ground forces, the card holder's own commit included ("a player" may be used on the player resolving it).
+  src: card action_cards/bsp_ghost_squad; tirules R_abilities.md#Notes; ticket T-0310
 
 ## Hack Election
 
