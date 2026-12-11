@@ -10093,3 +10093,184 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   `test_fuzz_games.py` 58 passed; `ruff check src tests` and `mypy src tests` clean; `src.audit` OK; card-text sync OK;
   frontend `tsc`, `eslint src`, `vitest` 2343 passed, `npm run build` OK. Every ticket reviewed by `reviewer` (Subq).
 
+## 2026-12-09, block 36: TI4 + PAX night audit, reusable audit tools and catalog cleanup (T-0252-T-0263)
+
+- The night left tools, not only reports. Fuzz gained `--dump-windows` and `--deal-rotation` (T-0252/T-0253):
+  80 official and 96 PAX games with every faction, action card and relic dealt, the failing seeds pinned in
+  `tests/engine/fuzz_seeds.json`. `src/audit/compliance_sweep.py` (T-0254, T-0261) checks all 899 official and
+  916 PAX component rows for an effect that exists and reaches the player; `src/audit/action_card_windows.py`
+  (T-0255) classifies the 142 action cards of each set by the window they need. `npm run e2e:windows` (T-0256)
+  opens the 464 recorded decision windows in the real UI at 1920 and 1366, `scripts/window_sheets.py` (T-0263)
+  cuts 26 contact sheets from its gallery, and flow scenarios dump their windows too (`CUSTODIAN_DUMP_WINDOWS`,
+  `tests/window_dump.py`, T-0258). Section 0 of the handoff lists what a change re-runs.
+- Catalog cleanup (T-0260, T-0262, user decision 2026-12-09): `assets/excluded_components.json` keeps Galactic
+  Events, F.S.S. Orlando, the Nekro c4r/c4y techs, the old Naalu mech/Omega/agent, the generic Keleres Rider and
+  I.I.H.Q. as a technology out of the game; Ghemina no longer leaks into official. Restart the server.
+- Headline findings (`docs/audit/2026-12-09/SUMMARY.md`, top 15): 5 stalls - granted Sustain Damage deadlocks
+  hit assignment (6/80 official games), a mandatory Rearmament Agreement offer on Naaz-Rokha Eidolon Maximum,
+  elimination leaving `active_player_id` on the removed player, PAX agenda COUNTED refusing the speaker's
+  confirm, PAX strategy pick with one card unpicked. Illegal state: PAX commodities above a dropped commodity
+  value (3 games), 2 command tokens unaccounted, mandatory offers never re-checked at answer time. Windows:
+  19 of 20 galactic events have no engine effect, two action-card slips (`abs`, `stability`), text under 12 px
+  in 870 of 928 screens, the strategy-primary dialog without an accessible name.
+- QA: `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine` -> 9366 passed, 112 skipped;
+  `uv run ruff check src tests` clean.
+- T-0257 (greedy full games) stays `blocked`: 6 official 6-player games finished with a winner; PAX, 3/4
+  players and faction rotation were cut by the user.
+- Next: the stall fix tickets from the fix plan in the handoff, `rulings` first. Nothing here is committed.
+
+## 2026-12-09, block 37: trailer recorded live on the GPU, script v3, bots and PAX shots (T-0264, T-0265, T-0278)
+
+- New binding rules for the trailer (`docs/trailer/RULES.md`, user decision): real-time capture of the live
+  window, a 3:00-4:30 showcase with AI bots and PAX 1.0 as their own acts, title cards instead of subtitles,
+  editable in DaVinci Resolve. Frame stepping (T-0251) and the CDP screencast are retired.
+- Recorder `frontend/trailer/live/gpuCapture.ts`: ffmpeg `gfxcapture` + AMF at 2560x1440, 60 fps; a take
+  costs its own length plus setup (shot 20: 45 s against 3.5-34 min before). Measured fixes: BT.709 limited
+  range tagged right, a heartbeat pixel (a still window sends no frames), MKV first, a progress watchdog.
+- Cameras in the page: map push-ins on the compositor ending on the real `zoomLevel` (a per-frame zoom tween
+  ran at 8 fps), `focusOn`/`pinOnScreen` for interface shots.
+- 25 clips recorded and reviewed: galaxy, six portraits, battle, five heroes, Orchestra, Stellar Converter,
+  council, victory, bot setup, PAX switch, four PAX library takes, opening cards L1/L2. The bots-live take (41)
+  survived a killed encoder but shows strategy-card windows instead of fleets; redo is the next step. Seats are named, so
+  no "Player p1/p6" leaks; battle and council frames lose their helper UI.
+- Script v3 (4:13) and the music arc approved by the user; arc render and beat map in `frontend/trailer/`.
+- `scripts/e2e_server.py --bots --bot-workers N` for bot tables.
+- QA: `tsc -p tsconfig.node.json` and `tsc -p tsconfig.app.json`, `eslint trailer`, `ruff`/`mypy
+  scripts/e2e_server.py` clean; vitest `src/domains/effects src/domains/map` 231 passed; `tests/test_tickets.py`
+  6 passed. Backend suite not run (only `scripts/e2e_server.py` changed, behind a new flag).
+- Next: `docs/handoff/TRAILER.md` (missing gameplay shots, title cards, SFX, the DaVinci timeline).
+
+## 2026-12-09, block 38: audit fix batch (T-0266-T-0272, T-0274, T-0275, T-0277, T-0279)
+
+- Ten findings from `docs/audit/2026-12-09/` fixed, one ticket and one commit each. What changes at the table:
+- T-0266: a bot ship whose Sustain Damage was granted by Metali Void Shielding assigns its hits - one ship takes the
+  first and dies to the second - instead of stalling in `COMBAT_ASSIGN_HITS` / the Space Cannon hit window.
+- T-0267: a Thunder's Edge expedition is claimed only at the end of the turn (no action left - one, or two with
+  Fleet Logistics - or passed, and no tactical action open). The button no longer works mid-movement or between the
+  two Fleet Logistics actions; the frontend gate mirrors `expeditions.expedition_block_reason`, core decides.
+- T-0268: a mandatory offer that can no longer be resolved is dropped with the reason in the Activity feed instead
+  of rejecting every answer - Rearmament Agreement "For" while Eidolon Maximum forbids the mech, a second Naalu
+  Iconoclast offer with one mech left in reinforcements.
+- T-0269: an active player eliminated mid-turn no longer stays named by the game: combat ends, open windows stop
+  waiting for them, their turn ends and the next unpassed player in initiative order becomes active.
+- T-0270: the bottom hand dock stays as it was through space combat, ground combat and invasion - same fan, cards
+  still dragged to play; the other fullscreen overlays keep hiding it.
+- T-0271: Seed of an Empire (PAX) "Against" gives the fewest-VP player one token per pool, and a token that does not
+  fit (fleet pool cap, empty reinforcements) is simply not gained - no tokens spent and lost (seed 45), no stall
+  with "Not enough command tokens" (seed 32).
+- T-0272: a player barred from a strategy card picks the only unchosen one, so the strategy phase never stalls. Public
+  Disgrace keeps its "if able" wording and the PAX Representative Government law its "only unchosen"; `legal_picks`
+  is now the single predicate, the bot builds its candidates from it.
+- T-0274: the Activity feed shows what others did in public - the activated system and the fleet sent into it, the
+  explored planet with the card it revealed (also in the existing reveal banner), the researched technology, the
+  component action, the production. Hands, drawn action cards, unscored secrets and traded notes stay hidden; the
+  Distant Suns pair is visible only to the explorer until the choice.
+- T-0275: a small fading label next to the system in the acting player's colour ("Red - explored Lodor: Mirage Hunt",
+  "Red - produced 2 infantry"); own actions get none, it never blocks a click. The feed stays the full history.
+- T-0277: no production change - the PAX Crown of Emphidia offer already came at the start of the status phase
+  (T-0185). Two tests now pin PAX start against official end of the status phase.
+- QA on the final tree, before the first ticket commit: backend non-engine 9399 passed / 112 skipped; bot legal
+  choices 56 passed; `ruff check src tests` and `mypy src tests` clean (an earlier mypy run found 5 annotation errors
+  in the new tests, fixed); `src.audit` OK; ticket format 6 passed; frontend `tsc` and `eslint src` clean, vitest
+  348 files / 2378 passed, `npm run build` OK; `npm run e2e` 11 of 12 - `network-game.e2e.ts:196` fails under load
+  and passes 3/3 alone; seed 15 replay for T-0269 OK, 1109 steps, round 9. `tests/test_offers.py::test_infantry_ii_*`
+  (red on clean HEAD before) passed this run.
+- Commits: harness `5a79f21d`, then T-0277 `5ba70e12`, T-0266 `06fbf761`, T-0272 `cd31530d`, T-0271 `aa78bacb`,
+  T-0268 `1cedbe0d`, T-0269 `5a1ff6e3`, T-0267 `abca8643`, T-0270 `f3706f44`, T-0274 `53791953`, T-0275 `1720e284`.
+  Intermediate commits were not QA'd one by one.
+- Fuzz corpus not run here - each failing audit seed keeps its own green replay, the corpus moves to the overnight
+  run. Restart the server before manual testing: new activity facts and the revised strategy-pick rule.
+- Next: T-0273 (commodity cap on every change) and T-0276 (automatic phase advance), then T-0257 overnight - fuzz
+  corpus plus the greedy full games (PAX, 3/4 players and faction rotation were cut by the user 2026-12-09).
+- Open from T-0277: if the Tomb purge was seen at the END of a real status phase, look at `turn_flow.next_phase`,
+  which announces STATUS step 1 before firing `PHASE/START` - the relic hook is not the cause. Needs a reproduction.
+
+## 2026-12-09, block 39: stdout UTF-8 guard both mypy and Pylance accept (T-0287)
+
+- The three CLIs (`src/audit/text_vs_code.py`, `tests/rulings.py`, `scripts/kiro_memories.py`) now switch stdout to
+  UTF-8 behind `isinstance(sys.stdout, io.TextIOWrapper)` instead of `hasattr` or `# type: ignore`; Pylance no
+  longer shows `Cannot access attribute "reconfigure"`. Output is unchanged, also when piped on Windows.
+- QA: ruff, mypy, `tests/test_text_vs_code.py` (8 passed), `python -m tests.rulings arborec` and pyright (0 errors)
+  green; reviewer APPROVE.
+
+## 2026-12-09, block 40: commodity cap, automatic phases, card lab, bug cases, PAX compliance (T-0273, T-0276, T-0280-T-0284)
+
+- T-0273: a player never holds more commodities than their current commodity value, whatever drops it - a
+  repealed law, Dynamis Core lost, a station changing hands, or Law's Order blanking a law for one turn. The
+  excess returns to the supply at once and does not come back when the value rises again. One call,
+  `economy.settle_commodities` at the end of every step's rule path, caps all players; the feed shows the
+  returned commodities as a negative fact.
+- T-0276: phases advance by themselves once nothing is pending. Every player sees a short notice ("Action phase
+  begins") and the Activity feed gets a `phase_started` line ("Status phase begins", "Round 3 begins"); the
+  "Next phase" / "End agenda phase" / "New round" buttons are gone and only God-Mode keeps "Skip phase".
+  Start/end-of-phase abilities still get their chance first, status-phase scoring waits for the Crown of
+  Emphidia offer, and a phase cannot finish while a card waits for Sabotage.
+- T-0280: Ggrocuto Rinn, Fires of the Gashlai and Gift of Prescience all reach the player - the sweep was blind
+  to a `now` channel and to a note that works while held, not played. `src/audit/compliance_sweep.py` now asks
+  the engine for those channels and no longer calls a dead hand window a broken card when the note applies
+  itself; `src/core/` is untouched. PAX report 0 broken (ok 560, untested 177), official 0 broken (ok 568,
+  untested 158).
+- T-0281: `uv run python -m tests.lab_build` saves every component that has an API flow scenario at the exact
+  moment it becomes usable - 217 of 226 keys, 9 without a scenario - and `GET /lab` / `POST /lab/load` list and
+  load them. A load is host-only and refused with 409 in a network game; the build refuses to clear a folder it
+  did not create (so `saves/` is safe).
+- T-0282: the components library shows "Try it" only on cards that have a lab save (a muted "No scenario yet"
+  in a deck the lab covers), loads it, closes the library and opens the table as the returned seat; a failed
+  load shows the server's own message in an alert and leaves the library open. Deck cards keep their old look
+  until deck-card scenarios exist (user decision 2026-12-09: faction components get their own ticket).
+- T-0283: "Report bug" now records the last 20 history steps, a report can be listed (`GET /bug-report`) and
+  loaded straight back into the game (`POST /bug-report/{id}/load`, host only, 409 in a network game), and
+  `python scripts/bug_case.py <report> <slug>` promotes it to a permanent fixture under
+  `tests/fixtures/bug_cases/`, replayed by `tests/bug_cases/`. A report holds the state only, so a loaded
+  report stands on the demo map.
+- T-0284: `python -m src.audit.text_vs_code` writes one review packet per faction and per card type (835
+  official / 855 PAX components with code, 45 groups): the card text, the Python that implements it, the
+  inlined id mentions, the tests that name it and the rulings that apply. Material only, no verdicts - T-0285
+  runs the overnight read.
+- QA on the final tree: backend non-engine 9465 passed / 112 skipped; bot `test_legal_choices.py` 56 passed;
+  vitest `game-shell`, `StrategyCardPicker`, `agenda` and `tutorial` 702 passed, `library` and `cards` 34
+  passed; `ruff check src tests`, `mypy src tests`, `tsc -p tsconfig.app.json` and `eslint src` clean;
+  `compliance_sweep --write` 0 broken in both content sets.
+- Commits: T-0273 `f93f0eda`, T-0276 `c990b24f`, T-0281 `fe4a6616`, T-0282 `87db9fa6`, T-0283 `64a561e9`,
+  T-0284 `cfec80b8`, T-0280 `871cd394`. One ticket and one commit each; the intermediate commits were not QA'd
+  one by one.
+- Open, each needs a director ticket: "Try it" for faction components (`FactionSummary` chips have no action
+  slot) plus deck-card `@covers` scenarios to fill the lab past today's 217 keys; fuzz `mixed` seed 16 no
+  longer breaches the commodity cap but stalls on a production step in round 8 (`p3 (keleresa) produce:
+  producing units`); `src/core/actor.py` still holds a stale "speaker is advancing to the next phase" wait
+  reason although nobody clicks any more.
+- Next: T-0257 (greedy full games) and T-0285 (text-vs-code overnight review). Restart the server before manual
+  testing: the `/lab` and `/bug-report` routes and the `phase_started` fact are new.
+
+## 2026-12-10, block 41: text-vs-code verdicts, 12 px font floor, cards follow their text (T-0285, T-0296-T-0308, T-0314)
+
+- T-0285 `a497249e`: the overnight read of the text-vs-code packets produced 180 verdict tables and a ranked
+  SUMMARY. The suspects it named became T-0300..T-0305.
+- T-0296 `a5804f40`, T-0297 `ddae6ea7`, T-0298 `eecdde87`: 12 px font floor across combat, invasion, movement,
+  exploration and the game shell; decision windows, production, tech, offers, strategy, setup, map and shared UI;
+  player board, menu, chat, chronicle, search and tutorial. The window audit over 530 screenshots reports no tiny
+  font (444 in the morning); the only new "clip" is the intended two-line collapse of the Circlet of the Void
+  decision text.
+- T-0300 `5c5c70ea`: rules summaries follow the card text - Reclamation places both structures, the end-of-round
+  hero purge happens at round end, Incursion flips one breach, Scramble applies on an AFB roll, board sources stay
+  in their space area.
+- T-0301 `10728a85`: Scramble Frequency rerolls an AFB roll that has hits. Strike Wing Alpha II infantry settle
+  from the final dice when hit assignment starts (`F_argent` strike-wing/2, `F_nekro` 6.2).
+- T-0302 `b7e55efa`, `e7ac2ff8`: Ahk-Syl Siven and Darktalon Treilla stay in play until the round ends and are
+  purged with it; the Time Warp board areas are kept on the use entry.
+- T-0303 `2584d87b`: Reclamation places both structures. T-0305 `be554810`: Incursion flips one breach (map pick).
+- T-0306 `d3f9d1e8`: tutorial copy says phases advance by themselves.
+- T-0307 `903b2a8f`: protective pause before agenda start and strategy-card return (Ancient Burial Sites, Political
+  Stability); `flow_harness` lets those pauses elapse by default.
+- T-0308 `d4b2e637`: window sweep keys deal and pools offers; Predictive Intelligence flow added.
+- T-0314 `05355a21`: new games default to 10 s reaction windows, with a one-shot migration of stored 4/5/20 values.
+- T-0304 `1985b5a7`: deferred by the user - the fix needs a space-area pick in Construction first.
+- QA at the end: non-engine suite 9522 passed, 2 failed (the bounty test and the T-0309 WIP test, both since
+  fixed); targeted suites per ticket green; `tsc -p tsconfig.app.json`, `eslint`, vitest and `npm run build` green.
+- Open: T-0309 component window audit in review; strategy-phase start is not gated (Manipulate Investments,
+  Summit); Raid Formation on a Scramble reroll has no ruling; a second hero `KeyMoment` at the round-end purge
+  (`keyMoments.ts:331-340`); non-official Action Deck 2 cards leaked into tests (bounty, `sabotage1_acd2`,
+  DevUiPage ids, amendment fixture), so `test_set_player_hand_endpoint_populates_hand` fails until fixed;
+  Predictive Intelligence has no card-lab save (the flow-coverage guard rejects generic tech keys). See
+  `docs/handoff/ACTIVE.md`.
+
