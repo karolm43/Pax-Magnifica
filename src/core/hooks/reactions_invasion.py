@@ -747,9 +747,11 @@ def parley(
 ) -> None:
     """Parley: Return the committed units to the space area.
 
-    Źródło: C_action_cards (Parley) - dotyczy sił tylko JEDNEJ planety; zwrócone siły nie mogą
-    w tej akcji lądować na inną planetę. ⚠ ZAŁOŻENIE: „committed units” = ostatnie zaangażowanie
-    na wskazaną planetę; limit pojemności po powrocie do przestrzeni sprawdza krok akcji.
+    Source: C_action_cards (Parley) - applies to the forces of only ONE planet; returned forces
+    cannot land on another planet during this action. User decision 2026-12-10
+    (docs/rules/R53.md 53.5.d): "committed units" = every unit committed to that planet during
+    this invasion that is still there, not only the last batch; the capacity check after
+    returning to space is done by the action step.
     """
     inv = _require_invasion(state)
     planet = params.get("planet")

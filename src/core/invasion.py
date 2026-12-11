@@ -1018,26 +1018,28 @@ def advance(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -> Ga
 
 
 def parley_return(state: GameState, planet: str) -> dict[str, int]:
-    """Parley: zwraca siły zaangażowane OSTATNIO na ``planet`` do przestrzeni aktywnego systemu.
+    """Parley: return every unit committed to ``planet`` during this invasion to the space
+    area of the active system.
 
-    Źródło: C_action_cards (Parley) - dotyczy sił tylko JEDNEJ planety, a zwrócone jednostki
-    nie mogą w tej akcji lądować na inną planetę (``parley_locked``). ⚠ ZAŁOŻENIE: „zaangażowane
-    jednostki” = ostatnie zaangażowanie na tę planetę (``last_commit``), bez tych, które
-    zdążyły zniknąć. Zwraca ``{base_type: liczba}`` faktycznie zwróconych.
+    Source: C_action_cards (Parley) - applies to the forces of only ONE planet, and the
+    returned units cannot land on another planet during this action (``parley_locked``).
+    User decision 2026-12-10: "committed units" = all units committed to that planet during
+    this invasion (``committed``) that are still there, not only the last batch. Returns
+    ``{base_type: number}`` actually returned.
 
     Raises:
-        ValueError: Zły podkrok albo brak świeżo zaangażowanych sił na planecie.
+        ValueError: Wrong substep, or no units committed to the planet this invasion.
     """
     inv = _phase(state, InvasionPhase.COMMIT, "Commit Ground Forces")
-    latest = inv.last_commit.get(planet)
-    if not latest:
-        raise ValueError(f"No units were just committed to {planet}.")
+    committed = inv.committed.get(planet)
+    if not committed:
+        raise ValueError(f"No units were committed to {planet}.")
     system = _system(state)
     returned: dict[str, int] = {}
     # Quantum Dissemination (F_yin Ω): bez statków z pojemnością w systemie piechota schodzi z
     # planszy; z nimi wraca do przestrzeni (limit pojemności sprawdzany później).
     to_board = not inv.source or _has_capacity_ship(state, system, inv.attacker)
-    for base_type, count in sorted(latest.items()):
+    for base_type, count in sorted(committed.items()):
         here = _ground_in_zone(system, planet, inv.attacker).get(base_type, 0)
         move = min(count, here)
         if move <= 0:
@@ -1056,9 +1058,10 @@ def parley_return(state: GameState, planet: str) -> dict[str, int]:
         inv.parley_locked[base_type] = inv.parley_locked.get(base_type, 0) + move
     if not returned:
         raise ValueError(f"The committed units are no longer on {planet}.")
-    if not inv.committed.get(planet):
-        inv.committed.pop(planet, None)
-    del inv.last_commit[planet]
+    # Every committed unit still on the planet was returned; units destroyed meanwhile are
+    # not returned and no longer count as committed to this planet.
+    inv.committed.pop(planet, None)
+    inv.last_commit.pop(planet, None)
     return returned
 
 

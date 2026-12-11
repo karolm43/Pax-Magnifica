@@ -449,6 +449,29 @@ def test_parley_covers_one_planet_and_locks_the_returned_units(
         invasion.commit_ground_forces(new, registry, {landing._PL1: {"infantry": free + 1}})
 
 
+@ruling("C_action_cards/parley/1", "C_action_cards/parley/2")
+def test_parley_returns_every_batch_committed_to_the_planet(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """User decision 2026-12-10 (R53 53.5.d): "committed units" = all units committed to that
+    planet during this invasion that are still there, not only the last batch."""
+    state = landing._commit_state(grid, registry)
+    state = invasion.commit_ground_forces(state, registry, {landing._PL1: {"infantry": 2}})
+    state = invasion.commit_ground_forces(state, registry, {landing._PL1: {"infantry": 1}})
+    assert state.invasion is not None
+    assert state.invasion.committed == {landing._PL1: {"infantry": 3}}
+    assert state.invasion.last_commit == {landing._PL1: {"infantry": 1}}
+    # One of the committed infantry was destroyed meanwhile: only two remain on the planet.
+    state.systems["000"].planet_units[landing._PL1]["p1"] = {"infantry": 2}
+    new = landing._play(state, registry, "p2", "parley", {"planet": landing._PL1})
+    assert new.invasion is not None
+    assert new.systems["000"].space_units["p1"]["infantry"] == 2
+    assert not new.systems["000"].planet_units[landing._PL1].get("p1")
+    assert new.invasion.committed == {}
+    assert new.invasion.last_commit == {}
+    assert new.invasion.parley_locked == {"infantry": 2}
+
+
 # =========================================================================== Public Disgrace
 
 

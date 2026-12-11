@@ -14,12 +14,14 @@ import pytest
 from src.core import (
     action_cards,
     agenda_phase,
+    initiative_zero,
     production,
     promissory_play,
     rules_hooks,
     strategy_phase,
     technology,
     triggers,
+    turn_flow,
 )
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
@@ -940,6 +942,30 @@ def test_stability_waits_for_every_other_status_step(registry: StaticDataRegistr
         assert _playable(_status(step), registry, "p1", "stability") is (
             step is StatusStep.COMPLETE
         ), step
+
+
+def test_stability_holder_acts_at_the_lowest_kept_card_initiative(
+    registry: StaticDataRegistry,
+) -> None:
+    """User decision 2026-12-10 (R53 53.7): the holder's initiative is their lowest kept card;
+    the Naalu "0" token still wins over it."""
+    state = _status()
+    state.players["p1"].strategy_cards = [2, 6]
+    state.players["p2"].strategy_cards = [1, 5]  # non-overlapping with p1's kept cards
+    state = _play(state, registry, "p1", "stability")
+    state = strategy_phase.close_round_cards(state, registry)
+    assert state.players["p1"].strategy_cards == [2, 6]
+    # The other players pick in the next strategy phase; p3 gets initiative 3.
+    state.players["p2"].strategy_cards = [4, 5]
+    state.players["p3"].strategy_cards = [3, 8]
+    state.phase = Phase.ACTION
+    assert initiative_zero.initiative(state, "p1") == 2
+    assert turn_flow.turn_order(state) == ["p1", "p3", "p2"]
+    # The Naalu "0" token (initiative 0) still beats the lowest kept card.
+    initiative_zero.place(state, "p3")
+    assert initiative_zero.initiative(state, "p3") == 0
+    assert initiative_zero.initiative(state, "p1") == 2
+    assert turn_flow.turn_order(state) == ["p3", "p1", "p2"]
 
 
 @ruling("C_action_cards/political-stability/4.1")
