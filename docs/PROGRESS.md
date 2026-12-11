@@ -303,3 +303,16 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   ruff/mypy clean; reviewer APPROVE.
 - Follow-up (non-blocking reviewer nit): `common.py:118` Polish docstring first line still says planets only.
 - Next: restart the backend before manual play (backend source/placement change).
+
+## 2026-12-11, block 49: text-vs-code summary generated from result tables (T-0327)
+
+- New generator `src/audit/text_vs_code_results.py` (+ tests) turns the v1/v2 result tables into counts per
+  verdict/set, ranked mismatch/missing suspects, the unclear `need:` list, official-vs-PAX conflicts and a
+  `--keys-out` file for `text_vs_code --v2 --keys`.
+- Reproduces the committed v1 counts: official 721/4/1/315 and PAX 705/10/2/488 (user decision option A
+  2026-12-11: the hand-written `SUMMARY.md` unclear column was off by 3+2).
+- QA: 7 passed, ruff/mypy clean; reviewer APPROVE (independently recounted both parsers).
+- Follow-ups (non-blocking reviewer nits): `unclear_keys` includes 248 display-name/ruling labels (the keys
+  file is a superset, harmless today); mojibake tolerance untested; `The Tribunii` dedupes separately from
+  `abilities:the_tribuni`.
+- Next: T-0328 v2 review run (also needs T-0326).
