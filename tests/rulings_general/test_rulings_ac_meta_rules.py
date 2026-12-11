@@ -106,6 +106,41 @@ def test_canceled_card_costs_nothing(registry: StaticDataRegistry) -> None:
     assert not done.pending_offers
 
 
+@ruling("C_action_cards/sabotage/3", "C_action_cards/sabotage/3.1", "C_action_cards/sabotage/3.2")
+def test_targets_and_variable_cost_are_fixed_before_the_sabotage_hold(
+    registry: StaticDataRegistry,
+) -> None:
+    # 3.1: the target is announced (and validated) before the Sabotage hold opens.
+    state = hold._state(["spy"], ["sabo1", "fs1"])
+    held = _held(state, registry, "p1", "spy", player="p2")
+    assert held.held_play is not None and held.held_play.params == {"player": "p2"}
+    assert held.players["p2"].private.action_cards == ["sabo1", "fs1"]  # effect still waiting
+    with pytest.raises(ValueError, match="another player"):
+        action_cards.play_action_card(
+            state, registry, "p1", "spy", {"player": "p1"}, now=hold.NOW
+        )
+    assert state.held_play is None  # an invalid target never opens a hold
+
+    # 3.2: the value of a variable cost is announced before the hold too. Impersonation
+    # spends at least 3 influence; here the player announces (and stores) 4 trade goods.
+    cost_state = eco._state(["impersonation"], trade_goods=5)
+    cost_state.decks.action_card_deck = ["filler"]
+    cost_state.decks.secret_objective_deck = ["s1"]
+    cost_state.players["p2"].private.action_cards = ["sabo1"]
+    held_cost = _held(cost_state, registry, "p1", "impersonation", trade_goods=4)
+    assert held_cost.held_play is not None and held_cost.held_play.params == {"trade_goods": 4}
+    assert held_cost.players["p1"].trade_goods == 5  # nothing paid until the window closes
+    assert held_cost.players["p1"].private.secret_objectives == []
+    with pytest.raises(ValueError, match="at least 3 influence"):
+        action_cards.play_action_card(
+            cost_state, registry, "p1", "impersonation", {"trade_goods": 2}, now=hold.NOW
+        )
+    assert cost_state.held_play is None  # an underpaid variable cost never opens a hold
+    done = _release(held_cost, registry)
+    assert done.players["p1"].private.secret_objectives == ["s1"]  # the stored params run
+    assert done.players["p1"].trade_goods == 1  # exactly the announced 4 are paid on release
+
+
 @ruling("C_action_cards/sabotage/4")
 def test_cards_are_drawn_only_after_the_window(registry: StaticDataRegistry) -> None:
     state = hold._state(["spy"], ["sabo1", "fs1"])

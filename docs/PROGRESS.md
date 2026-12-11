@@ -432,3 +432,20 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   APPROVE; QA rulings `R_abilities` preview, 16 passed, `src.audit` OK.
 - Follow-up nits: citation `:14` is a ruling ID (`rules-reference/14`) not file line 14 - mixed
   notation; Veto example mechanically assumes Veto queued before rider.
+
+## 2026-12-11, block 58: sabotage/3 status notes matched to ruling (T-0336)
+
+- `tests/rulings_status.json`: sabotage/3, 3.1 and 3.2 notes now match
+  `C_action_cards.md:473-475` — targets and variable cost are announced/validated before
+  the Sabotage hold and stored in `HeldPlay` params, technology is announced later.
+  The stale entries were removed as they are now covered by an `@ruling` test, like
+  sabotage/4 and sabotage/5.
+- New test in `test_rulings_ac_meta_rules.py` locks params-at-hold-start and paid/run
+  from stored params on release (Spy target, Impersonation cost 4). No engine change —
+  the code already agreed; the anti-vacuity scratch check was verified and restored.
+  Reviewer APPROVE (anti-vacuity reproduced independently by monkeypatch); QA 80 passed,
+  ruff/mypy clean.
+- Follow-up nits: `assert held_play is None` is trivially true due to the pure clone (the
+  raised error is the real guard); plagiarize/3 still carries the same stale "before
+  deciding targets..." sentence contradicting its ruling — out of this ticket's scope,
+  candidate for its own ticket.

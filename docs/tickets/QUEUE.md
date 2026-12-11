@@ -62,7 +62,7 @@
 | T-0333 grouped pass record published to Activity when a reaction pause closes | builder | T-0332 | `src/core/activity.py` (append), `src/core/reaction_pause.py`, `src/core/reaction_window.py`, `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`, `tests/test_activity.py` (append) | open |
 | T-0334 neutral waiting surface during a reaction pause (no eligible-name list) | designer | T-0333, T-0337 (canonical Reactions label) | `frontend/src/domains/game-shell/components/**` (ReactionPauseBanner, reactionWindowParts, waitReasons/TurnStatusChip, BottomHandDock/ReactionQuickPass), their tests | open |
 | T-0335 R54 54.17: WHEN plays before AFTER plays in the queued order | scribe | - (blocks coding T-0316) | `docs/rules/R54.md` | done |
-| T-0336 sabotage/3 status notes match ruling + params-before-hold test | builder | - | `tests/rulings_status.json`, `tests/rulings_general/test_rulings_ac_meta_rules.py` | open |
+| T-0336 sabotage/3 status notes match ruling + params-before-hold test | builder | - | `tests/rulings_status.json`, `tests/rulings_general/test_rulings_ac_meta_rules.py` | done |
 | T-0337 tidy the Reactions panel: sections, explained durations, hidden states shown | designer | - (parallel-safe vs T-0332/T-0333/T-0336) | `frontend/src/domains/game-shell/components/TurnControls/**` (ReactionSettings, CooperativeSettings, their tests) | open |
 | T-0338 bluff-hash timing for every engine auto-pass (bots, toggles, counter cancel) | builder | T-0332 | `src/core/reaction_pause.py`, `src/core/card_hold.py`, `src/api/routers/reaction_settings.py`, `tests/test_reaction_bluff.py`, `tests/test_reaction_pacing.py` | open |
 
