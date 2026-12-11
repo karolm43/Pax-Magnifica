@@ -72,17 +72,21 @@ const includeReactWhole: Plugin = {
 };
 
 /*
- * React Compiler (Babel) TYLKO w buildzie produkcyjnym. W dev i w Vitest każdy z ~900 modułów
- * szedłby przez Babel — to najdroższa część pierwszego ładowania strony i testów. Kompilator
- * jedynie memoizuje (bez zmiany zachowania), więc dev bez niego działa tak samo, tylko bez
- * automatycznej memoizacji. Wymuszenie w dev: REACT_COMPILER=1 npm run dev.
+ * React Compiler (Babel) is on in dev and build (T-0343): measured in dev, first DOM
+ * commit after an action dropped from ~840 ms to ~600 ms with it (single sample;
+ * attempt-2 medians in the ticket). It costs Babel time on first load/HMR instead
+ * (the old reason to keep it build-only). REACT_COMPILER=0 opts out in dev only —
+ * `vite build` always compiles; =1 forces it on even under Vitest, which otherwise
+ * stays compiler-free (mode "test") to keep suites fast.
  */
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, mode }) => ({
   // T-0340: filter expected ws-proxy teardown stack traces (see devLogger above).
   customLogger: devLogger,
   plugins: [
     react(
-      command === "build" || process.env.REACT_COMPILER === "1"
+      command === "build" ||
+        process.env.REACT_COMPILER === "1" ||
+        (process.env.REACT_COMPILER !== "0" && mode !== "test")
         ? { babel: { plugins: [["babel-plugin-react-compiler", ReactCompilerConfig]] } }
         : {},
     ),

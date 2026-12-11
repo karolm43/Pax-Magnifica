@@ -164,10 +164,16 @@ if (import.meta.env.DEV) {
 const root = ReactDOM.createRoot(
   document.getElementById("root") as HTMLElement,
 );
+const app = (
+  <QueryClientProvider client={queryClient}>
+    <RouterProvider router={router} />
+  </QueryClientProvider>
+);
+// StrictMode stays on by default: it is the only dev check for impure renders and
+// effect-cleanup bugs, which the React Compiler relies on. T-0343 attempt 1 removed
+// it on a single compiler-only sample (597 ms vs 421 ms median without); attempt 2
+// re-measured 5 runs per arm (numbers in the ticket). VITE_STRICT_MODE=0 opts out in
+// dev if the user wants the faster render; production is unaffected either way.
 root.render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
-  </React.StrictMode>,
+  import.meta.env.VITE_STRICT_MODE === "0" ? app : <React.StrictMode>{app}</React.StrictMode>,
 );
