@@ -102,7 +102,10 @@ describe("ReactionSettings (RULES.md 54.11-54.12)", () => {
 
   it("przycisk pokazuje aktywną deklarację", () => {
     expect(reactionSummary(prefs({ passes: { all: "always" } }))).toBe("Auto-pass");
-    expect(reactionSummary(prefs({ passes: { all: "round" } }))).toBe("Passing: this round");
+    expect(reactionSummary(prefs({ passes: { all: "round" } }))).toBe("Passing: This round");
+    expect(reactionSummary(prefs({ passes: { all: "turn" } }))).toBe("Passing: This turn");
+    expect(reactionSummary(prefs({ passes: { all: "combat" } }))).toBe("Passing: This combat");
+    expect(reactionSummary(prefs({ passes: { all: "agenda" } }))).toBe("Passing: This agenda");
     expect(reactionSummary(prefs({ passes: { agenda: "agenda", combat: "turn" } }))).toBe(
       "Passing 2",
     );
@@ -111,6 +114,44 @@ describe("ReactionSettings (RULES.md 54.11-54.12)", () => {
     expect(screen.getByRole("button", { name: "Reaction settings: Auto-pass" })).toHaveTextContent(
       "Auto-pass",
     );
+  });
+
+  it("grouped sections with headings and a duration explanation", async () => {
+    render(<ReactionSettings player={player()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reaction settings" }));
+    await screen.findByRole("dialog", { name: "Reaction settings" });
+    for (const name of ["Pass in advance", "When to ask me", "Combat", "Never asked about", "How it works"]) {
+      expect(screen.getByRole("heading", { name })).toBeInTheDocument();
+    }
+    expect(screen.getByText(/A pass lapses at the moment you picked/)).toBeInTheDocument();
+    expect(screen.getByText(/told us not to ask about/)).toBeInTheDocument();
+  });
+
+  it("muted component chip: shows its span and clicking asks again", async () => {
+    render(
+      <ReactionSettings
+        player={player({
+          mutedComponents: { "leaders:naaluagent": "round" },
+          windowComponents: [{ key: "leaders:naaluagent", name: "Chosen Component" }],
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reaction settings" }));
+    const chip = await screen.findByRole("button", { name: "Ask again about Chosen Component" });
+    expect(chip).toHaveTextContent("This round");
+    fireEvent.click(chip);
+    expect(post).toHaveBeenCalledWith("p1", {
+      mute_components: { "leaders:naaluagent": null },
+    });
+  });
+
+  it("AFK line shown when afk, hidden otherwise", async () => {
+    const { rerender } = render(<ReactionSettings player={player({ afk: true })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reaction settings" }));
+    await screen.findByRole("dialog", { name: "Reaction settings" });
+    expect(screen.getByText(/AFK:/)).toBeInTheDocument();
+    rerender(<ReactionSettings player={player({ afk: false })} />);
+    expect(screen.queryByText(/AFK:/)).not.toBeInTheDocument();
   });
 
   it("unless something changes: the next declaration is conditional (54.13)", async () => {

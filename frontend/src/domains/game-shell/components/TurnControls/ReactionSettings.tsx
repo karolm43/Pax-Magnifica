@@ -10,6 +10,7 @@ import type {
 } from "@/entities/data/types";
 import { postReactionPrefs, type ReactionPrefsChange } from "@/api/useActionCard";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
+import { resolveEffectName } from "../GameEventPanel/eventFormatting";
 import { CooperativeSettings } from "./CooperativeSettings";
 import styles from "./ReactionSettings.module.css";
 
@@ -84,10 +85,19 @@ function durations(category: ReactionCategory) {
 
 const EMPTY: ReactionPrefsData = { passes: {}, onlyInvolved: false, mutedCards: [], mutedOffers: [] };
 
+/** Duration words, identical to the row labels in `durations()` above. */
+const DURATION_LABELS: Record<PassDuration, string> = {
+  combat: "This combat",
+  turn: "This turn",
+  round: "This round",
+  agenda: "This agenda",
+  always: "Always",
+};
+
 /** Krótki opis stanu na przycisku (żeby gracz nie zapomniał, że coś włączył). */
 export function reactionSummary(prefs: ReactionPrefsData): string | null {
   const all = prefs.passes.all;
-  if (all) return all === "always" ? "Auto-pass" : `Passing: this ${all}`;
+  if (all) return all === "always" ? "Auto-pass" : `Passing: ${DURATION_LABELS[all]}`;
   const count = Object.keys(prefs.passes).length;
   if (count > 0) return `Passing ${count}`;
   if (prefs.onlyInvolved) return "Only mine";
@@ -167,10 +177,16 @@ export function ReactionSettings({
               </button>
             </div>
           )}
+          <div className={styles.section}>
           <h4 className={styles.title}>Pass in advance</h4>
           <p className={styles.note}>
             The game already passes for you when you have nothing to play. Here you can also
             pass when you do.
+          </p>
+          <p className={styles.note}>
+            A pass lapses at the moment you picked: “This combat” ends with the combat, a wider
+            pass ends with the turn, agenda or round, and “Always” lasts until you turn it off
+            here.
           </p>
           <div className={styles.rows}>
             {ROWS.map((row) => (
@@ -210,7 +226,10 @@ export function ReactionSettings({
               description="A pass you set next is cancelled as soon as another player plays a card, uses an agent, retreats or adds hits - the game asks you again."
             />
           </div>
+          </div>
 
+          <div className={styles.section}>
+          <h4 className={styles.title}>When to ask me</h4>
           <div className={styles.switchRow}>
             <Switch
               checked={prefs.onlyInvolved}
@@ -220,7 +239,16 @@ export function ReactionSettings({
               description="Skip windows about other players: their combats, their Strategy Cards, cards played on someone else. Agendas always concern you."
             />
           </div>
+          {prefs.afk && (
+            <p className={styles.note}>
+              AFK: you have not answered the last reaction windows, so the game passes for you
+              until you act.
+            </p>
+          )}
+          </div>
 
+          <div className={styles.section}>
+          <h4 className={styles.title}>Combat</h4>
           <div className={styles.row}>
             <div className={styles.rowText}>
               <b>Combat hits</b>
@@ -236,14 +264,21 @@ export function ReactionSettings({
               onChange={(value) => change({ auto_hits: value })}
             />
           </div>
+          </div>
 
           {opened && (
             <CooperativeSettings player={player} inCombat={inCombat} othersTurn={othersTurn} />
           )}
 
-          {(prefs.mutedCards.length > 0 || prefs.mutedOffers.length > 0) && (
-            <>
-              <h4 className={styles.title}>Never asked about</h4>
+          <div className={styles.section}>
+            <h4 className={styles.title}>Never asked about</h4>
+            <p className={styles.note}>
+              Cards, offers and components you told us not to ask about - use “Never ask” on a
+              decision or a card prompt to add one here. Click a chip to be asked again.
+            </p>
+            {(prefs.mutedCards.length > 0 ||
+              prefs.mutedOffers.length > 0 ||
+              Object.keys(prefs.mutedComponents ?? {}).length > 0) && (
               <div className={styles.chips}>
                 {prefs.mutedCards.map((name) => (
                   <button
@@ -271,16 +306,38 @@ export function ReactionSettings({
                     <IconX size={12} aria-hidden />
                   </button>
                 ))}
+                {Object.entries(prefs.mutedComponents ?? {}).map(([key, until]) => {
+                  const name =
+                    prefs.windowComponents?.find((c) => c.key === key)?.name ??
+                    resolveEffectName(key);
+                  return (
+                    <button
+                      key={`component:${key}`}
+                      type="button"
+                      className={styles.chip}
+                      disabled={busy}
+                      aria-label={`Ask again about ${name}`}
+                      onClick={() => change({ mute_components: { [key]: null } })}
+                    >
+                      <span>
+                        {name} · {DURATION_LABELS[until]}
+                      </span>
+                      <IconX size={12} aria-hidden />
+                    </button>
+                  );
+                })}
               </div>
-            </>
-          )}
+            )}
+          </div>
 
-          <p className={styles.note}>
-            Use “Never ask” on a decision or a card prompt to add it here. Windows last the same
-            time for everyone, so nobody can tell what you chose.
-            {quickWindows &&
-              " The host turned on Quick windows: once everyone has passed, a window ends a few seconds later, at a random moment."}
-          </p>
+          <div className={styles.section}>
+            <h4 className={styles.title}>How it works</h4>
+            <p className={styles.note}>
+              Windows last the same time for everyone, so nobody can tell what you chose.
+              {quickWindows &&
+                " The host turned on Quick windows: once everyone has passed, a window ends a few seconds later, at a random moment."}
+            </p>
+          </div>
           {prefs.passes.all && (
             <p className={styles.warn}>You may miss a chance to react. Turn it off any time.</p>
           )}

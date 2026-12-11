@@ -449,3 +449,22 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   raised error is the real guard); plagiarize/3 still carries the same stale "before
   deciding targets..." sentence contradicting its ruling — out of this ticket's scope,
   candidate for its own ticket.
+
+## 2026-12-11, block 59: Reactions popover tidied (T-0337)
+
+- Presentation-only tidy of the Reactions popover (executed by builder on Muse Ember #high
+  as designer substitute per user decision 2026-12-11, style-checked by reviewer): headed
+  sections Pass in advance (with duration-lapses explanation) / When to ask me / Combat /
+  Agents & abilities / Never asked about / How it works; trigger summary humanised to row
+  labels. CSS and `CooperativeSettings` unchanged, existing classes/ds components reused.
+- Muted components are now listed under Never asked about with duration labels and removable
+  via the same `postReactionPrefs` `mute_components` null endpoint as the in-banner quick
+  pass (no backend added); the AFK line renders when the projected boolean `afk` is true
+  (no strike count is projected — deviation disclosed in the ticket).
+- QA: tsc/eslint clean, vitest TurnControls 27 passed; reviewer APPROVE.
+- Follow-up nits: `DURATION_LABELS` duplicates literals in `durations()` (two sources can
+  drift — canonical-label goal); section wrappers use div instead of the section+aria-label
+  pattern from `CooperativeSettings`; mixed indentation in new wrappers; chip aria-label
+  hides mute duration; AFK test queries by text not role; ticket AFK wording should say
+  boolean.
+- Frontend-only change — no backend restart needed for this ticket.
