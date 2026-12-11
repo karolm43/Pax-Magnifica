@@ -187,6 +187,40 @@ def test_construction_board_source_blocked_by_own_command_token(
         )
 
 
+def test_construction_empty_pool_takes_floating_dock_from_space(
+    registry: StaticDataRegistry,
+) -> None:
+    """R_component_limitations: with an empty pool the ONLY board source is a Saar Floating
+    Factory standing in a space area (no command token there) - offered as
+    ``"<position>|space"`` and removed from space when placed elsewhere."""
+    state = _state(4)
+    state.players["p1"].faction = "saar"
+    cap = production.reinforcements_left(
+        GameState(players={"p1": PlayerState(player_id="p1", faction="saar")}),
+        "p1", "spacedock",
+    )
+    assert cap is not None and cap >= 3
+    state.systems["101"].planet_owners["b"] = "p1"  # the target planet
+    state.systems["101"].command_tokens.append("p1")  # jord/space docks there are no source
+    state.systems["101"].space_units = {"p1": {"spacedock": cap - 2}}
+    state.systems["102"].space_units = {"p1": {"spacedock": 1}}  # the floating dock in space
+    # The dock on Jord (101) + the rest make the pool empty; only "102|space" is a legal source.
+    state = strategic_action.play_strategy_card(state, registry, "p1", 4)
+    state = strategic_action.submit_primary_step(
+        state, registry, "p1", {"option": "structure"}
+    )
+    prompt = strategic_action.step_options(state, registry, "p1")
+    assert prompt is not None
+    assert prompt["options"]["board_sources"]["spacedock"] == ["102|space"]
+    state = strategic_action.submit_primary_step(
+        state, registry, "p1",
+        {"planet": "b", "structure": "spacedock", "source": "102|space"},
+    )
+    assert not state.systems["102"].space_units.get("p1", {}).get("spacedock")
+    # Placed for the Saar it floats: it lands in the space area of the target system.
+    assert state.systems["101"].space_units["p1"]["spacedock"] == cap - 1
+
+
 def test_construction_production_option_uses_one_dock_then_places(
     registry: StaticDataRegistry,
 ) -> None:

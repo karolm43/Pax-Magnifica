@@ -991,6 +991,75 @@ def test_a_unit_taken_from_the_board_is_placed_undamaged() -> None:
     assert damage.damaged_count(state.systems["101"], "pl", "p1", "cruiser") == 0
 
 
+@ruling("R_component_limitations/rules-reference/4.1")
+def test_a_structure_in_a_space_area_is_a_board_source(
+    registry: StaticDataRegistry,
+) -> None:
+    """A structure standing in a space area (Ral Nel PDS in space) is a board source under the
+    same command-token rule as planets: offered as ``"<position>|space"``, removed from space
+    when placed, and labelled ``"<system> (space)"`` - never the raw value."""
+    from src.core.hooks import card_labels
+    from src.core.hooks.factions.winnu import _variants
+    from src.core.strategy_cards.common import board_structure_sources, place_structure
+
+    cap = production.reinforcements_left(
+        GameState(players={"p1": PlayerState(player_id="p1")}), "p1", "pds"
+    )
+    assert cap is not None and cap >= 2
+    state = GameState(
+        players={"p1": PlayerState(player_id="p1")},
+        systems={
+            "000": SystemState(
+                position="000", system_id="18",
+                planet_owners={"home": "p1"},
+                planet_units={"home": {"p1": {"pds": cap - 1}}},
+                space_units={"p1": {"pds": 1}},
+            ),
+            "101": SystemState(
+                position="101", system_id="20",
+                planet_owners={"target": "p1"},
+                planet_units={"target": {}},
+            ),
+        },
+    )
+    assert board_reinforcements.needs_board_source(state, "p1", "pds")
+    assert board_structure_sources(state, "p1", "pds", "target") == ["000|space", "home"]
+    label = card_labels.describe_planet(state, registry, "000|space")
+    assert label.endswith("(space)") and "|" not in label
+    assert any(
+        "(space)" in text and "|" not in text
+        for _, text in _variants(state, registry, "p1", "target", "pds")
+    )
+    place_structure(state, "p1", "target", "pds", source="000|space")
+    assert not state.systems["000"].space_units.get("p1", {}).get("pds")
+    assert state.systems["101"].planet_units["target"]["p1"] == {"pds": 1}
+
+    # The same space structure in a system with the player's command token is not offered.
+    blocked = GameState(
+        players={"p1": PlayerState(player_id="p1")},
+        systems={
+            "000": SystemState(
+                position="000", system_id="18",
+                planet_owners={"home": "p1"},
+                planet_units={"home": {"p1": {"pds": cap}}},
+            ),
+            "101": SystemState(
+                position="101", system_id="20",
+                planet_owners={"target": "p1"},
+                planet_units={"target": {}},
+            ),
+            "102": SystemState(
+                position="102", system_id="21",
+                space_units={"p1": {"pds": 1}},
+                command_tokens=["p1"],
+            ),
+        },
+    )
+    assert "102|space" not in board_structure_sources(blocked, "p1", "pds", "target")
+    with pytest.raises(ValueError, match="choose one on the board"):
+        place_structure(blocked, "p1", "target", "pds", source="102|space")
+
+
 # =========================================================================== cost and deploy
 
 

@@ -290,3 +290,16 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   (context-aware scan proposed); the guard matches the alias, not `automationID`; a few `ALLOWED`
   reason strings are boilerplate-off.
 - Next: T-0320 trims the frontend mirror and removes the exclusion; T-0321 release gate.
+
+## 2026-12-11, block 48: board structure sources include structures in space areas (T-0304)
+
+- `board_structure_sources` now also offers `<position>|space` for structures in space areas (Ral Nel
+  PDS/dock in space, Saar Floating Factory) under the same command-token rule as planets;
+  `place_structure`/`_place_mech_instead` remove from the space zone via the central `take_from_board`.
+- Labels render `<system> (space)` through the single `board_reinforcements.source_label`
+  (`card_labels` + Winnu `_planet_name`; `reactions_agenda`/`action_card_inputs` needed no change,
+  shared `describe_planet` route). Together with T-0325, space sources work end to end in Construction.
+- QA: 197 passed (`rulings_economy`, `winnu`, `strategy_construction_warfare`, `ralnel`, `saar`),
+  ruff/mypy clean; reviewer APPROVE.
+- Follow-up (non-blocking reviewer nit): `common.py:118` Polish docstring first line still says planets only.
+- Next: restart the backend before manual play (backend source/placement change).

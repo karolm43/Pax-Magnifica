@@ -1,7 +1,7 @@
 ---
 id: T-0304
 title: A structure missing from reinforcements can also be taken from a space area
-status: blocked
+status: done
 owner: builder
 scope: backend
 created: 2026-12-09
@@ -10,83 +10,108 @@ created: 2026-12-09
 ## Goal
 
 When a player must place a PDS or space dock and has none left, they may take one from any system without their
-command token - including a structure that sits in a space area (Ral Nel PDS in space, a space dock in space),
-not only from planets.
+command token - including a structure that sits in a space area (Ral Nel PDS or space dock in space, Saar Floating
+Factory), not only from planets. Offer chips and the Construction window name it "<system> (space)".
 
 ## Context
 
-- Rules: `docs/rules/R63.md:20` (after T-0300); ruling `docs/rules_tirules/R_component_limitations.md:18`
-  ("remove a unit from any system that does not contain one of their command tokens"); our own Ral Nel summary
-  already relies on a board PDS in a space area (`docs/rules/R62.md:473`).
-- Code: generic helper `src/core/board_reinforcements.py:26-65` (`needs_board_source`, `board_sources` with the
-  command-token filter `:44`, `take_from_board` `:65`); structures wrapper
-  `src/core/strategy_cards/common.py:115-129` (`board_structure_sources`) drops the `"space"` zone at `:129`;
-  `structure_problem(..., allow_board=True)` `:151-194` (empty-pool branch `:189-193`); `place_structure`
-  `:243-284`.
-- Users of the wrapper: Construction (`docs/rules/R30.md:204-208`), Reclamation/Reclaimer
-  (`src/core/hooks/factions/winnu.py:163-185`), production sources. Value format for a source today:
-  `<structure><<planet>`; a space-area source needs an unambiguous value (e.g. `<structure><space@<position>`) -
-  check how the frontend map click resolves a source (`ProductionOrder.sources`, Construction form) before
-  choosing it, and keep planet values unchanged.
-- Tests: `tests/rulings_general/test_rulings_economy.py:923,976` (`rules-reference/4.1`, `notes/7`, `notes/8`).
+- Rules: `docs/rules/R63.md:14-21` (board sources: planets and space areas alike, value `"<position>|<zone>"`);
+  ruling `docs/rules_tirules/R_component_limitations.md:18` ("remove a unit from any system that does not contain
+  one of their command tokens"); Ral Nel `docs/rules/R62.md:472-473`; Saar floating dock `docs/rules/R62.md:194-201`.
+- Decision history: blocked 2026-12-10 because a space value could not be picked in the Construction window
+  (`Construction.tsx` used `useMapPick("planet", …)` only). User decision 2026-12-11: frontend pick first (T-0325),
+  then this backend block.
+- Value format (existing, `src/core/board_reinforcements.py:14,46-50`, label `source_label` `:105-116`): space
+  sources are `"<position>|space"`. Planet sources of `board_structure_sources` stay bare planet ids (contract
+  `tests/test_strategy_construction_warfare.py:160`). Do not invent `space@…`.
+- Code: `src/core/strategy_cards/common.py:115-129` `board_structure_sources` drops `"space"` at `:129`;
+  `structure_problem(..., allow_board=True)` `:151-194` (empty-pool branch `:189-193`); `place_structure` `:243-284`
+  resolves a source with `planet_position(state, source)` `:274` and removes from that planet `:276-279` - it must
+  also accept `"<position>|space"` and remove from the space area. Generic helper:
+  `src/core/board_reinforcements.py:26-65` (`board_sources` command-token filter `:44`, `take_from_board` `:65`).
+- Labels that would show a raw `"pos|space"`: `src/core/hooks/factions/winnu.py:109-110` `_planet_name`;
+  `src/core/hooks/reactions_agenda.py:1345-1356` via `_planet_label`
+  (`src/core/hooks/action_card_inputs.py:122-127` -> `card_labels.planet_name` `src/core/hooks/card_labels.py:16-29`).
+  Fix both through `board_reinforcements.source_label` for space values (one helper, no copy).
+- Tests: `tests/rulings_general/test_rulings_economy.py:923,976` (`rules-reference/4.1`, `notes/7`, `notes/8`),
+  `tests/test_strategy_construction_warfare.py:144,168`.
 
 ## Steps
 
-1. `src/core/strategy_cards/common.py` - `board_structure_sources` also lists structures in space areas of systems
-   without the player's command token; the value format distinguishes space from planets; `place_structure`
-   removes from the right zone.
-2. `tests/rulings_general/test_rulings_economy.py` - a PDS in a space area (no command token) is a valid source; the
-   same with the player's command token in that system is not.
+1. `src/core/strategy_cards/common.py` - `board_structure_sources` also lists `"<position>|space"` for structures
+   in space areas of systems without the player's command token; `place_structure` removes from the right zone.
+2. `src/core/hooks/card_labels.py` (or the single label helper the two callers share) and
+   `src/core/hooks/factions/winnu.py` - a space value renders as "<system> (space)".
+3. `tests/rulings_general/test_rulings_economy.py` - a PDS in a space area (no command token) is a valid source and
+   is removed from space; the same with the player's command token there is not offered.
+4. `tests/test_strategy_construction_warfare.py` - Construction with an empty pool and only a Saar floating dock in
+   space: the source is offered as `"<position>|space"` and placing works.
 
 ## Done when
 
-- A structure in a space area is offered as a board source under the same command-token rule as planets.
-- Existing Construction / Reclamation / production source tests stay green.
+- A structure in a space area is offered as a board source under the same command-token rule as planets, placed
+  correctly, and labelled "(space)".
+- Existing Construction / Reclamation / production source tests stay green; the frontend from T-0325 submits the
+  value unchanged.
+- Anti-vacuity: restoring the `"space"` filter at `common.py:129` fails the new tests.
 
 ## QA
 
 ```bash
-uv run pytest -q tests/rulings_general/test_rulings_economy.py tests/factions/test_winnu.py tests/test_strategy_construction_warfare.py
-uv run ruff check src/core/strategy_cards/common.py
-uv run mypy src/core/strategy_cards/common.py
+uv run pytest -q tests/rulings_general/test_rulings_economy.py tests/factions/test_winnu.py tests/test_strategy_construction_warfare.py tests/factions/test_ralnel.py tests/factions/test_saar.py
+uv run ruff check src/core/strategy_cards/common.py src/core/hooks/card_labels.py src/core/hooks/factions/winnu.py
+uv run mypy src/core/strategy_cards/common.py src/core/hooks/card_labels.py src/core/hooks/factions/winnu.py
 ```
 
 ## Out of scope
 
-- `src/core/hooks/factions/winnu.py` (T-0303); frontend (if a space-area source cannot be clicked on the map, list
-  it in `## Result` for a follow-up); `docs/rules/**` (T-0300).
+- Frontend (T-0325), `docs/rules/**`, production overlay sources (already handle space).
 
-## Question
+## Result
 
-The backend change cannot land on its own: the Construction prompt's `board_sources` values are picked by
-clicking a planet on the map, so a space-area source would be listed but never selectable - and listing it
-turns the prompt into a dead end.
+- **Offer** (`src/core/strategy_cards/common.py`): `board_structure_sources` no longer drops
+  `"space"` - planet sources stay bare planet ids (existing contract), a structure in a space
+  area is offered as `"<position>|space"`, under the same `board_sources` command-token rule;
+  the target planet is still excluded. `place_structure` (and `_place_mech_instead`) remove the
+  structure through the new `_take_board_structure` helper, which routes both bare planet ids
+  and `"<position>|space"` through the central `board_reinforcements.take_from_board`, so the
+  piece leaves the right zone (planet or space area).
+- **Label**: `card_labels.planet_name(registry, planet_id, state=None)` and
+  `card_labels.describe_planet` route a `"<position>|<zone>"` board source through the single
+  `board_reinforcements.source_label` helper - a space area renders `"<system> (space)"`, never
+  the raw value. Winnu `_planet_name(registry, planet, state=None)` delegates to
+  `card_labels.planet_name`, and `_variants` passes `state`, so Reclamation/Reclaimer options
+  read "moved from <system> (space)". The shared-helper route through `describe_planet` also
+  covers the `reactions_agenda` Construction Rider path (`_planet_label` ->
+  `describe_planet`), so **no change was needed in `reactions_agenda.py` /
+  `action_card_inputs.py`**.
+- **Tests**: `tests/rulings_general/test_rulings_economy.py` -
+  `test_a_structure_in_a_space_area_is_a_board_source` (PDS in space with an empty pool is
+  offered as `"000|space"`, labelled "(space)" via both `describe_planet` and Winnu
+  `_variants`, and removed from space on placement; the same structure in a system with the
+  player's command token is not offered and is refused by `place_structure`).
+  `tests/test_strategy_construction_warfare.py` -
+  `test_construction_empty_pool_takes_floating_dock_from_space` (Construction, empty Saar pool,
+  only source is the floating dock in space: `board_sources == ["102|space"]`, placing works
+  and the dock leaves the 102 space area).
+- **QA** (exact commands from `## QA`, run in this session):
+  - `uv run pytest -q tests/rulings_general/test_rulings_economy.py tests/factions/test_winnu.py tests/test_strategy_construction_warfare.py tests/factions/test_ralnel.py tests/factions/test_saar.py` -> **197 passed**.
+  - `uv run ruff check src/core/strategy_cards/common.py src/core/hooks/card_labels.py src/core/hooks/factions/winnu.py` -> **All checks passed!**
+  - `uv run mypy src/core/strategy_cards/common.py src/core/hooks/card_labels.py src/core/hooks/factions/winnu.py` -> **Success: no issues found in 3 source files**.
+  - Skipped: none of the ticket QA commands. Broader suites (full backend/frontend) were not run - out of ticket scope.
 
-- `frontend/src/domains/strategy/cards/Construction.tsx:83-97` calls `useMapPick("planet", sources)`; the map
-  routes a hex click only to `"system"` targets (`frontend/src/domains/map/components/MapTile.tsx:172`) and a
-  planet click only to `"planet"` targets (`.../PlanetCirclesLayer.tsx:166`), so a value that is not a planet id
-  never comes back to `StructurePicker`.
-- `Construction.tsx:54-56` (`pickReady`) demands a non-null `source` whenever `board_sources[<structure>]` is
-  non-empty, and `:134` labels it through `getPlanetData(value.source)` (undefined for a space value). With the
-  only legal source in a space area (Titans/Ral Nel PDS in space - `docs/rules/R62.md:473`; a Saar floating dock),
-  the placeable planet makes the secondary mandatory (`strategy_cards/construction.py:129-131`) while "Follow"
-  stays disabled for ever.
-- Contract today: `board_sources` values are planet ids (`tests/test_strategy_construction_warfare.py:160`).
-- Also outside this ticket: `src/core/hooks/factions/winnu.py:183` (`_planet_name`) and
-  `src/core/hooks/reactions_agenda.py:1354` (`_planet_label`) would render a space value as a raw id (the offer
-  chips themselves stay pickable - the value is passed through to `place_structure`).
+### Anti-vacuity
 
-Hiding the space source from the UI dict instead does not work either: `board_sources` would be empty, `pickReady`
-would pass, and `place_structure` would then reject the submission ("No ... in your reinforcements").
+Restored the `"space"` filter in `board_structure_sources` (skip space zones) by editing
+`src/core/strategy_cards/common.py` only, then ran the two new tests - both failed:
 
-Which way should T-0304 go?
+- `test_a_structure_in_a_space_area_is_a_board_source`:
+  `tests/rulings_general/test_rulings_economy.py:1026` -
+  `assert board_structure_sources(state, "p1", "pds", "target") == ["000|space", "home"]`
+  failed with `At index 0 diff: 'home' != '000|space'`.
+- `test_construction_empty_pool_takes_floating_dock_from_space`:
+  `tests/test_strategy_construction_warfare.py:214` -
+  `assert prompt["options"]["board_sources"]["spacedock"] == ["102|space"]`
+  failed with `assert [] == ['102|space']`.
 
-1. (recommended) `frontend/src/domains/strategy/cards/Construction.tsx` gains the space-area source: a hex click
-   (`useMapTargets` with `systems`) for values that are a space area, the `(space)` label in the hint, and a
-   frontend test; `winnu.py:183` / `reactions_agenda.py:1354` label the space source (`(space)` like
-   `board_reinforcements.source_label`). Then this ticket's backend + test land in the same block.
-2. Backend + test only, `board_structure_sources` returns space sources (planet values unchanged, space value e.g.
-   `space@<position>`), with the Construction dead end and the raw labels accepted until a follow-up designer
-   ticket. Say so explicitly if this is the wanted trade-off.
-
-User decision 2026-12-10: deferred. The ticket stays blocked and does not block the rest of the queue.
+Then restored the production change; the full QA pytest command above is green (197 passed).

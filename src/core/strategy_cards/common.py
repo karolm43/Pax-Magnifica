@@ -118,15 +118,20 @@ def board_structure_sources(
     """Planety, z których gracz może ZDJĄĆ swoją strukturę, by postawić ją gdzie indziej.
 
     R_component_limitations / R_reinforcements: gdy w rezerwie nie ma jednostki tego typu, gracz
-    może zdjąć ją z systemu BEZ swojego żetonu dowodzenia i od razu postawić. Bez planety docelowej.
-    Reguła żyje w ``core.board_reinforcements`` (jedno miejsce); tu tylko widok „planety”.
+    może zdjąć ją z systemu BEZ swojego żetonu dowodzenia i od razu postawić. Without the target
+    planet. The rule lives in ``core.board_reinforcements`` (one place); planet sources stay bare
+    planet ids, while a structure standing in a space area (Ral Nel PDS / space dock, Saar
+    Floating Factory) is offered as ``"<position>|space"``.
     """
     from src.core import board_reinforcements  # lokalnie: unika cyklu importów
 
-    zones = [
-        s.partition("|")[2] for s in board_reinforcements.board_sources(state, player_id, structure)
-    ]
-    return sorted(z for z in zones if z not in ("space", target_planet))
+    sources: list[str] = []
+    for source in board_reinforcements.board_sources(state, player_id, structure):
+        position, _, zone = source.partition("|")
+        if zone == target_planet:
+            continue
+        sources.append(source if zone == "space" else zone)
+    return sorted(sources)
 
 
 def structure_board_sources(state: GameState, player_id: str) -> dict[str, list[str]]:
@@ -240,6 +245,19 @@ def placeable_structures(
     return result
 
 
+def _take_board_structure(state: GameState, player_id: str, structure: str, source: str) -> None:
+    """Remove 1 structure from a board ``source`` (bare planet id or ``"<position>|space"``)."""
+    from src.core import board_reinforcements  # lokalnie: unika cyklu importów
+
+    if "|" in source:
+        board_source = source
+    else:
+        source_position = planet_position(state, source)
+        assert source_position is not None
+        board_source = f"{source_position}|{source}"
+    board_reinforcements.take_from_board(state, player_id, structure, board_source)
+
+
 def place_structure(
     state: GameState,
     player_id: str,
@@ -271,12 +289,7 @@ def place_structure(
                 "(from a system without your command token)."
             )
         assert source is not None
-        source_position = planet_position(state, source)
-        assert source_position is not None
-        unit_ops.remove_units(
-            state, state.systems[source_position], source, player_id, structure, 1,
-            UnitCause.REMOVED,
-        )
+        _take_board_structure(state, player_id, structure, source)
     position = planet_position(state, planet_id)
     assert position is not None
     unit_ops.place_units(
@@ -296,11 +309,7 @@ def _place_mech_instead(
                 "(from a system without your command token)."
             )
         assert source is not None
-        source_position = planet_position(state, source)
-        assert source_position is not None
-        unit_ops.remove_units(
-            state, state.systems[source_position], source, player_id, "pds", 1, UnitCause.REMOVED
-        )
+        _take_board_structure(state, player_id, "pds", source)
     position = planet_position(state, planet_id)
     assert position is not None
     system = state.systems[position]

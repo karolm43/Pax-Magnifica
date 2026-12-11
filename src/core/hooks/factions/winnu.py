@@ -106,8 +106,10 @@ def _name(registry: Any, state: GameState, player_id: str) -> str:
     return faction.name if faction is not None else player_id
 
 
-def _planet_name(registry: Any, planet: str) -> str:
-    return registry.planets[planet].name if planet in registry.planets else planet
+def _planet_name(registry: Any, planet: str, state: GameState | None = None) -> str:
+    # A board source ("<position>|space") renders through the one ``source_label`` helper
+    # (via ``card_labels.planet_name``), never as the raw value.
+    return card_labels.planet_name(registry, planet, state)
 
 
 def _mecatol(state: GameState) -> tuple[str, str] | None:
@@ -180,7 +182,7 @@ def _variants(
     if not needs_board_source(state, player_id, structure):
         return [(structure, f"1 {name}")]
     return [
-        (f"{structure}<{src}", f"1 {name} moved from {_planet_name(registry, src)}")
+        (f"{structure}<{src}", f"1 {name} moved from {_planet_name(registry, src, state)}")
         for src in board_structure_sources(state, player_id, structure, planet)
     ]
 

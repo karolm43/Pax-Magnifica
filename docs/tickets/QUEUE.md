@@ -29,7 +29,7 @@
 | T-0301 Scramble Frequency after an Anti-Fighter Barrage roll | builder | T-0300 | `src/core/battle.py`, `src/core/hooks/reactions_combat.py`, `src/core/hooks/reactions_invasion.py`, `src/audit/action_card_windows.py`, `tests/test_reactions_combat.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py` | done (open for director: Raid Formation on a Scramble reroll, no ruling) |
 | T-0302 Ahk-Syl Siven + Darktalon Treilla purged at the end of the round | builder | T-0300 | `src/core/hooks/factions/nomad.py`, `src/core/hooks/factions/letnev.py`, `tests/factions/test_nomad.py`, `tests/factions/test_flows_nomad.py`, `tests/factions/test_letnev.py`, `tests/test_activity.py` | done (follow-up: second hero KeyMoment at the round-end purge, `keyMoments.ts:331-340`) |
 | T-0303 Reclamation places both structures | builder | T-0300 | `src/core/hooks/factions/winnu.py`, `tests/factions/test_winnu.py` | done |
-| T-0304 board source includes structures in space areas | builder | T-0325 (unblocked by user 2026-12-11) | `src/core/strategy_cards/common.py`, `src/core/hooks/card_labels.py`, `src/core/hooks/factions/winnu.py`, `tests/rulings_general/test_rulings_economy.py`, `tests/test_strategy_construction_warfare.py` | open |
+| T-0304 board source includes structures in space areas | builder | T-0325 (unblocked by user 2026-12-11) | `src/core/strategy_cards/common.py`, `src/core/hooks/card_labels.py`, `src/core/hooks/factions/winnu.py`, `tests/rulings_general/test_rulings_economy.py`, `tests/test_strategy_construction_warfare.py` | done |
 | T-0305 Incursion flips one breach | builder | T-0300 | `src/core/hooks/factions/crimson.py`, `tests/factions/test_crimson.py`, `tests/factions/test_flows_crimson.py` | done |
 | T-0306 tutorial copy: phases advance by themselves | builder | T-0298 (same folder) | `frontend/src/domains/tutorial/tutorialContent.ts`, `frontend/src/domains/tutorial/guides/agenda.ts`, `frontend/src/domains/tutorial/guides/status.ts`, `+frontend/src/domains/tutorial/phaseCopy.test.ts` | done |
 | T-0307 protective pause for Ancient Burial Sites (agenda start) + Political Stability (strategy-card return) | builder | T-0300, T-0301 (same audit/flow files) | `src/core/reaction_pause.py`, `src/core/agenda_phase.py`, `src/core/status_phase.py`, `tests/test_reaction_pause.py`, `tests/test_action_card_windows.py`, `tests/factions/test_flows_action_cards.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md` (regenerated), `docs/rules/R54.md`, `docs/rules/R53.md` | done (follow-up for director: strategy-phase start not gated - Manipulate Investments, Summit) |
@@ -55,6 +55,8 @@
 | T-0326 text-vs-code packets v2: only unclear/conflicting components, self-contained blocks | builder | - | `src/audit/text_vs_code.py`, `tests/test_text_vs_code.py` | open |
 | T-0327 text-vs-code summary generated from the result tables | builder | - | `+src/audit/text_vs_code_results.py`, `+tests/test_text_vs_code_results.py` | open |
 | T-0328 second text-vs-code review on v2 packets (Muse Ember workers) | orchestrator | T-0326, T-0327 | `+docs/audit/text_vs_code_v2/**` | open |
+| T-0329 source-leak guard: generic words allowed by alias, not file by file | builder | T-0320 (same file) | `src/audit/card_sources.py`, `tests/test_card_source_guard.py` | open |
+| T-0330 backend default reaction window 10 s | builder | - (before T-0316: same `game_state.py`) | `src/core/game_state.py`, tests asserting the old default | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
@@ -93,6 +95,9 @@ after T-0316 (last of the window chain, shared pause/audit/flow/rules files) and
 Text-vs-code v2 (user decision 2026-12-11, narrowed second pass with Muse Ember): T-0326 and T-0327 own disjoint
 files and may run in parallel with anything (audit-only); T-0328 runs after both, read-only workers, not during a
 fuzz/Playwright run. Its suspects go to the director, never straight to a fix.
+Director review 2026-12-11 of T-0319/T-0322/T-0310/T-0325/T-0315/T-0323: all accepted; targeted QA green except the
+source-leak guard, which fails on the word `audit` in the uncommitted T-0326/T-0327 files. Do NOT add per-file
+`ALLOWED` entries for them: run T-0329 right after T-0320, then commit T-0326/T-0327. T-0330 before T-0316.
 
 ## Parked (user decision 2026-12-11)
 

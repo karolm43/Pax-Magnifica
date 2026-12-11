@@ -13,12 +13,25 @@ from src.core.models import TechnologyDef
 from src.core.registry import StaticDataRegistry
 
 
-def planet_name(registry: StaticDataRegistry, planet_id: str) -> str:
+def planet_name(
+    registry: StaticDataRegistry, planet_id: str, state: GameState | None = None
+) -> str:
     """Nazwa planety z rejestru (id, gdy nieznana).
 
     A relic pseudo-planet (``relic:<id>``, The Triad) is named by its relic card - payment
     windows must never show the raw id (``relic_planets``).
+
+    A board source (``"<position>|<zone>"``) is named by the ONE source label in
+    ``board_reinforcements.source_label`` - a space area reads ``"<system> (space)"``. Without
+    ``state`` only the position is known, so a space source falls back to ``"<position> (space)"``.
     """
+    if "|" in planet_id:
+        if state is not None:
+            from src.core import board_reinforcements  # lokalnie: unika cyklu importów
+
+            return board_reinforcements.source_label(state, registry, planet_id)
+        position, _, zone = planet_id.partition("|")
+        return f"{position} (space)" if zone == "space" else zone
     planet = registry.planets.get(planet_id)
     if planet is not None:
         return planet.name
@@ -55,6 +68,9 @@ def describe_planet(
     with_system: bool = True,
 ) -> str:
     """Planeta: ``Nazwa · 1 resource / 6 influence · cechy · system 000 [→ skutek]``."""
+    if "|" in planet_id:  # a board source (e.g. a structure in a space area)
+        label = planet_name(registry, planet_id, state)
+        return f"{label} → {effect}" if effect else label
     parts = [planet_name(registry, planet_id)]
     stats_text = planet_stats_text(state, registry, planet_id)
     if stats_text:
