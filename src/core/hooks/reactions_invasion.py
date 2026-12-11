@@ -57,6 +57,7 @@ from src.core.hooks.action_card_inputs import (
     _planet_label,
 )
 from src.core.reaction_cards import (
+    ANY,
     OTHER,
     SELF,
     OpenWindow,
@@ -712,10 +713,13 @@ def ghost_squad_pax(
     ghost_squad(state, registry, player_id, params)
 
 
+# PAX text says "a player commits", which may be the resolving player themself
+# (R_abilities.md:65), so the PAX window accepts ANY committer; the official
+# "another player" declaration above keeps OTHER.
 declare_reaction(
     "ghost_squad",
     points=_COMMITTED,
-    subject=OTHER,
+    subject=ANY,
     condition=_ghost_pax_ready,
     variant=_GHOST_PAX,
 )

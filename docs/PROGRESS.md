@@ -575,3 +575,20 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   section corrects it, stale `:964` ref); deploy-gate anti-vacuity inferred, not rerun.
 - Restart the backend before manual play (new pause gates).
 - Next: T-0333/T-0338 (`reaction_pause` free now); T-0313 depends on this ticket.
+
+## 2026-12-11, block 66: PAX Ghost Squad reacts to the holder's own commit (T-0313)
+
+- PAX Ghost Squad (`bsp_ghost_squad`) now triggers on ANY player's commit, including the
+  holder's own: declaration subject OTHER -> ANY in `reactions_invasion` (variant
+  BLACK_SPECTRUM mechanism; `R_abilities.md:65` "a player" may be the resolving player).
+  Official `ghost_squad` keeps OTHER and still refuses its holder's own commit.
+- New test proves PAX place+move resolves after the holder's own commit and official refuses
+  the same state; `@pax_ruling C_action_cards/ghost-squad/9` closes the previously red
+  PAX ruling-coverage guard.
+- QA: 172 passed (PAX action cards + invasion reactions + combat-move rulings + PAX ruling
+  coverage), ruff/mypy/audit clean; reviewer APPROVE.
+- Follow-up nits: the official-refusal half does not pin that the `_ghost_ready` condition
+  itself is true (the refusal could pass for the wrong reason after future condition
+  changes); stale line refs in the ticket Context.
+- Restart the backend before manual play (invasion window change).
+- Next: T-0316 queued plays unblocked (T-0312 + T-0313 + T-0315 all done).

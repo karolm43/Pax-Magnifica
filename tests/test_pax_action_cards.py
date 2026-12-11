@@ -1011,6 +1011,60 @@ def test_pax_construction_rider_space_dock_gives_no_production(
     assert not [o for o in after.pending_offers if o.label == "Minister of Industry"]
 
 
+def _ghost_self_commit(state: GameState) -> GameState:
+    """Turn the ghost setup so the holder p1 is the attacker who committed to their own pl1."""
+    state.systems["000"].planet_units["pl1"] = {"p1": {"infantry": 2}}
+    if state.invasion is not None:
+        state.invasion.attacker = "p1"
+        state.invasion.last_commit = {"pl1": {"infantry": 2}}
+    state.active_player_id = "p1"
+    return state
+
+
+@pax_ruling("C_action_cards/ghost-squad/9")
+def test_ghost_squad_pax_reacts_to_own_commit(
+    pax_registry: StaticDataRegistry, registry: StaticDataRegistry
+) -> None:
+    """PAX "a player commits" includes the holder's own commit; official refuses it."""
+    params = {
+        "units": [{"planet": "pl2", "base_type": "infantry"}],
+        "to_planet": "pl1",
+    }
+    pax_state = _ghost_self_commit(_ghost_setup(_tactical_state(1), pax_registry))
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        row = next(
+            r for r in action_cards.playability(pax_state, pax_registry, "p1")
+            if r["card_id"] == "ghost_squad"
+        )
+        assert row["playable"], row
+        pax_new, implemented = action_cards.play_action_card(
+            pax_state, pax_registry, "p1", "ghost_squad", dict(params)
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert implemented
+    units = pax_new.systems["000"].planet_units
+    # 2 committed on pl1 + 1 placed by the card + 1 moved from pl2.
+    assert units["pl1"]["p1"] == {"infantry": 4}
+    assert "infantry" not in units["pl2"].get("p1", {})
+
+    official_state = _ghost_self_commit(_ghost_setup(_tactical_state(1), registry))
+    rules_hooks.bind_registry(registry)
+    try:
+        row = next(
+            r for r in action_cards.playability(official_state, registry, "p1")
+            if r["card_id"] == "ghost_squad"
+        )
+        assert not row["playable"], row
+        with pytest.raises(ValueError):
+            action_cards.play_action_card(
+                official_state, registry, "p1", "ghost_squad", dict(params)
+            )
+    finally:
+        rules_hooks.bind_registry(None)
+
+
 def test_ghost_squad_pax_needs_no_second_planet(pax_registry: StaticDataRegistry) -> None:
     """The place clause alone makes the card playable on a single controlled planet."""
     state = _ghost_setup(_tactical_state(1), pax_registry)
