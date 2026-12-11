@@ -9,6 +9,7 @@ import pytest
 
 from src.core import (
     action_cards,
+    active_effects,
     battle,
     board_graph,
     command_tokens,
@@ -166,19 +167,56 @@ def _assign_state(
 # ------------------------------------------------------------------------- okna
 
 
-def test_okno_startu_rundy_tylko_w_kroku_rzutu(grid: HexGrid, registry: StaticDataRegistry) -> None:
-    state = _start(_state({"cruiser": 1}, {"cruiser": 1}), grid, registry)
+@ruling("R_space_combat/rules-reference/2.1", "R_space_combat/rules-reference/8")
+def test_okno_startu_rundy_na_pierwszym_kroku_rundy(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """Start rundy = pierwszy krok rundy, otwarty dopóki krok nie zostanie podjęty (T-0311):
+    AFB w rundzie 1, pierwsza odpowiedź Announce (bez AFB / rundy 2+), sam rzut, gdy kolejka
+    odwrotów jest pusta; po decline'ach okno już nie wraca w kroku ROLL."""
+
+    def round_start_open(s: GameState) -> bool:
+        return any(
+            w.event is GameEvent.COMBAT_ROUND and w.moment is Moment.START
+            for w in reaction_cards.open_windows(s)
+        )
+
+    # Runda 1 z AFB: okno przed rzutem AFB, razem ze startem walki.
+    afb_state = _start(_state({"destroyer": 1}, {"fighter": 1}), grid, registry)
+    assert afb_state.active_combat is not None and afb_state.active_combat.step is CombatStep.AFB
+    assert round_start_open(afb_state)
     assert any(
-        w.event is GameEvent.COMBAT_ROUND and w.moment is Moment.START
-        for w in reaction_cards.open_windows(state)
+        w.event is GameEvent.COMBAT and w.moment is Moment.START
+        for w in reaction_cards.open_windows(afb_state)
     )
-    assert state.active_combat is not None
+    resolved = battle.resolve_afb(afb_state, grid, registry)
+    assert not round_start_open(resolved)  # AFB rzucone: pierwszy krok podjęty
+    # Runda 1 bez AFB i bez kolejki odwrotów: okno w kroku ROLL (do rzutu).
+    state = _start(_state({"cruiser": 1}, {"cruiser": 1}), grid, registry)
+    assert state.active_combat is not None and state.active_combat.step is CombatStep.ROLL
+    assert round_start_open(state)
+    # Runda 1 z kolejką odwrotów: okno przed pierwszą odpowiedzią Announce...
+    announce_state = _start(
+        _state({"cruiser": 1}, {"cruiser": 1}, presence={"101": {"p1": {"destroyer": 1}}}),
+        grid, registry,
+    )
+    assert announce_state.active_combat is not None
+    assert announce_state.active_combat.step is CombatStep.ANNOUNCE
+    assert round_start_open(announce_state)
+    # ...a po decline'ie (pierwszy krok podjęty) nie wraca w kroku ROLL.
+    declined = battle.announce_retreat(announce_state, grid, "p1", announce=False)
+    assert declined.active_combat is not None
+    assert declined.active_combat.step is CombatStep.ROLL
+    assert not round_start_open(declined)
+    # Walka naziemna: okno przed rzutem.
+    ground = _start(
+        _state({}, {}, ground=({"infantry": 2}, {"infantry": 2})), grid, registry, planet="pl"
+    )
+    assert ground.active_combat is not None and ground.active_combat.step is CombatStep.ROLL
+    assert round_start_open(ground)
     state.active_combat.step = CombatStep.DONE
     # Po ostatniej rundzie zostaje tylko „end of a combat round” (Emergency Repairs), nie start.
-    assert not any(
-        w.event is GameEvent.COMBAT_ROUND and w.moment is Moment.START
-        for w in reaction_cards.open_windows(state)
-    )
+    assert not round_start_open(state)
     outside = reaction_cards.open_windows(_state({"cruiser": 1}, {"cruiser": 1}))
     assert not any(w.event in (GameEvent.COMBAT, GameEvent.COMBAT_ROUND) for w in outside)
 
@@ -211,11 +249,43 @@ def test_morale_boost_nie_dziala_na_afb_i_poza_walka(
 ) -> None:
     state = _start(_state({"destroyer": 1}, {"fighter": 1}, hand1=["mb1"]), grid, registry)
     assert state.active_combat is not None and state.active_combat.step is CombatStep.AFB
-    assert not _can(state, registry, "p1", "mb1")  # krok AFB to jeszcze nie start rundy rzutów
+    # Krok AFB to pierwszy krok rundy 1: okno startu rundy jest otwarte PRZED rzutem AFB
+    # (T-0311) - sama karta nadal nie działa na rzuty AFB (poniżej i morale-boost/3).
+    assert _can(state, registry, "p1", "mb1")
     outside = _state({"cruiser": 1}, {"cruiser": 1}, hand1=["mb1"])
     assert not _can(outside, registry, "p1", "mb1")
     with pytest.raises(ValueError, match="no open window"):
         action_cards.play_action_card(outside, registry, "p1", "mb1")
+
+
+@ruling("R_space_combat/rules-reference/2.1", "C_action_cards/morale-boost/3")
+def test_morale_boost_zagrany_przed_afb_dziala_na_rzuty_rundy(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """Morale Boost zagrane w oknie przed AFB (T-0311): rzutów AFB nie zmienia (morale-boost/3),
+    ale +1 obowiązuje rzuty tej rundy (efekt przeżywa koniec kroku AFB)."""
+    state = _afb_state(grid, registry, ["mb1"])
+    assert state.active_combat is not None and state.active_combat.step is CombatStep.AFB
+    played = _play(state, registry, "p1", "mb1")
+    plain_afb = battle.resolve_afb(state, grid, registry)
+    boosted_afb = battle.resolve_afb(played, grid, registry)
+    plain_combat, boosted_combat = plain_afb.active_combat, boosted_afb.active_combat
+    assert plain_combat is not None and boosted_combat is not None
+    assert boosted_combat.log[0]["hits"] == plain_combat.log[0]["hits"]  # AFB bez zmian
+    assert boosted_combat.log[0]["rolls"] == plain_combat.log[0]["rolls"]
+    # Zwykłe AFB: trafienia tylko w myśliwce (p2 ma 1) - przypisuje je właściciel.
+    need = battle.required_hits(boosted_afb, grid, registry, "p2")
+    assigned = battle.assign_combat_hits(
+        boosted_afb, grid, registry, "p2", sustain={}, destroy={"fighter": need},
+        destroy_damaged={},
+    )
+    combat = assigned.active_combat
+    assert combat is not None and combat.step is CombatStep.ROLL
+    assert battle.side_units(assigned, grid, registry, "p1")[0].modifier == 1
+    rolled = battle.roll_round(assigned, grid, registry)
+    rolled_combat = rolled.active_combat
+    assert rolled_combat is not None
+    assert all(e["modifier"] == 1 for e in rolled_combat.rolls["p1"])
 
 
 # ------------------------------------------------------------------------- Fighter Prototype
@@ -240,6 +310,93 @@ def test_fighter_prototype_daje_plus_dwa_tylko_myśliwcom_w_pierwszej_rundzie(
 def test_fighter_prototype_wymaga_myśliwców(grid: HexGrid, registry: StaticDataRegistry) -> None:
     state = _start(_state({"cruiser": 1}, {"cruiser": 1}, hand1=["f_prototype"]), grid, registry)
     assert not _can(state, registry, "p1", "f_prototype")
+
+
+@ruling("R_space_combat/rules-reference/2.1")
+def test_fighter_prototype_zagrany_przed_afb_dziala_po_afb(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """Fighter Prototype zagrane przed AFB (T-0311) nie ginie z myśliwcami: AFB p2 (niszczyciele)
+    faktycznie zabija myśliwce p1, a +2 obowiązuje te, które przeżyły, w rzutach rundy."""
+    state: GameState | None = None
+    for seed in range(1, 200):
+        probe_state = _start(
+            _state(
+                {"fighter": 4, "cruiser": 1}, {"destroyer": 2, "cruiser": 1},
+                hand1=["f_prototype"], seed=seed,
+            ),
+            grid, registry,
+        )
+        assert probe_state.active_combat is not None
+        assert probe_state.active_combat.step is CombatStep.AFB
+        probe = battle.resolve_afb(probe_state, grid, registry)
+        probe_combat = probe.active_combat
+        # AFB p2 trafia w myśliwce p1: ginie 1-3 z 4 (przynajmniej jeden przeżywa rundę).
+        if probe_combat is not None and 1 <= probe_combat.pending_hits.get("p1", 0) <= 3:
+            state = probe_state
+            break
+    assert state is not None
+    played = _play(state, registry, "p1", "f_prototype")
+    resolved = battle.resolve_afb(played, grid, registry)
+    need = battle.required_hits(resolved, grid, registry, "p1")  # AFB trafia tylko w myśliwce
+    assert 1 <= need <= 3
+    assigned = battle.assign_combat_hits(
+        resolved, grid, registry, "p1", sustain={}, destroy={"fighter": need},
+        destroy_damaged={},
+    )
+    combat = assigned.active_combat
+    assert combat is not None and combat.step is CombatStep.ROLL
+    by_type = {u.base_type: u for u in battle.side_units(assigned, grid, registry, "p1")}
+    assert by_type["fighter"].count == 4 - need > 0  # AFB faktycznie zabrał myśliwce
+    assert by_type["fighter"].modifier == 2  # a bonus działa na ocalałe
+    rolled = battle.roll_round(assigned, grid, registry)
+    rolled_combat = rolled.active_combat
+    assert rolled_combat is not None
+    fighter_rolls = [e for e in rolled_combat.rolls["p1"] if e["baseType"] == "fighter"]
+    assert fighter_rolls and all(e["modifier"] == 2 for e in fighter_rolls)
+
+
+@ruling("R_space_combat/rules-reference/3.1", "C_action_cards/morale-boost/3")
+def test_morale_boost_i_fighter_prototype_wygasaja_gdy_afb_konczy_walke(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """Gdy krok AFB kończy walkę (T-0311 attempt 2), efekty rundy zagrane przed AFB wygasają na
+    końcu walki - nie wyciekają do następnej (druga kopia Morale Boost znów jest zagrywalna)."""
+    state: GameState | None = None
+    for seed in range(1, 200):
+        probe_state = _start(
+            _state(
+                {"destroyer": 2, "carrier": 1, "fighter": 2}, {"fighter": 2},
+                hand1=["mb1", "mb2", "f_prototype"], seed=seed,
+            ),
+            grid, registry,
+        )
+        assert probe_state.active_combat is not None
+        assert probe_state.active_combat.step is CombatStep.AFB
+        probe = battle.resolve_afb(probe_state, grid, registry)
+        probe_combat = probe.active_combat
+        if probe_combat is not None and probe_combat.log[0]["hits"].get("p1", 0) >= 2:
+            state = probe_state
+            break
+    assert state is not None
+    played = _play(_play(state, registry, "p1", "mb1"), registry, "p1", "f_prototype")
+    resolved = battle.resolve_afb(played, grid, registry)
+    need = battle.required_hits(resolved, grid, registry, "p2")  # oba myśliwce p2 giną od AFB
+    assert need == 2
+    done = battle.assign_combat_hits(
+        resolved, grid, registry, "p2", sustain={}, destroy={"fighter": need},
+        destroy_damaged={},
+    )
+    combat = done.active_combat
+    assert combat is not None and combat.step is CombatStep.DONE and combat.winner == "p1"
+    assert not active_effects.has_effect(done, "p1", "action_cards:mb1")
+    assert not active_effects.has_effect(done, "p1", "action_cards:f_prototype")
+    # Następna walka: druga kopia Morale Boost jest znów zagrywalna, bez przecieku +1/+2.
+    done.systems["000"].space_units["p2"] = {"cruiser": 1}
+    following = _start(done, grid, registry)
+    assert _can(following, registry, "p1", "mb2")
+    by_type = {u.base_type: u for u in battle.side_units(following, grid, registry, "p1")}
+    assert by_type["destroyer"].modifier == 0 and by_type["fighter"].modifier == 0
 
 
 # ------------------------------------------------------------------------- Emergency Repairs
@@ -324,6 +481,62 @@ def test_skilled_retreat_bledy_i_blokady(grid: HexGrid, registry: StaticDataRegi
         )
     with pytest.raises(ValueError, match="Choose an adjacent system"):
         action_cards.play_action_card(open_state, registry, "p1", "s_retreat1", {})
+
+
+@ruling("R_space_combat/rules-reference/8", "R_space_combat/rules-reference/4")
+def test_skilled_retreat_i_morale_w_rundzie_2_przed_announce_retreats(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """Rundy 2+ zaczynają się od Announce Retreats (R_space_combat 8): okno startu rundy jest
+    otwarte przed pierwszą odpowiedzią, więc Skilled Retreat i Morale Boost da się zagrać
+    w rundzie 2, zanim ktoś ogłosi odwrót (T-0311)."""
+    state: GameState | None = None
+    for seed in range(1, 200):
+        current = _start(
+            _state(
+                {"cruiser": 2}, {"cruiser": 2}, hand1=["mb1", "s_retreat1"],
+                presence={"101": {"p1": {"destroyer": 1}}}, seed=seed,
+            ),
+            grid, registry,
+        )
+        combat = current.active_combat
+        assert combat is not None and combat.step is CombatStep.ANNOUNCE
+        current = battle.announce_retreat(current, grid, "p1", announce=False)
+        current = battle.roll_round(current, grid, registry)
+        for pid in ("p2", "p1"):
+            combat = current.active_combat
+            if combat is not None and combat.step is CombatStep.ASSIGN and (
+                combat.pending_hits.get(pid, 0) > 0
+            ):
+                current = _destroy_all_required(current, grid, registry, pid)
+        combat = current.active_combat
+        if combat is not None and combat.round == 2 and combat.step is CombatStep.ANNOUNCE:
+            state = current
+            break
+    assert state is not None
+    assert _can(state, registry, "p1", "s_retreat1")
+    assert _can(state, registry, "p1", "mb1")
+    new = _play(state, registry, "p1", "s_retreat1", {"destination": "101"})
+    combat = new.active_combat
+    assert combat is not None and combat.step is CombatStep.DONE and combat.outcome == "draw"
+
+
+@ruling("C_action_cards/skilled-retreat/1", "C_action_cards/skilled-retreat/2")
+def test_morale_boost_wygasa_przy_remisie_skilled_retreat(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """Skilled Retreat kończy walkę remisem bez fazy końca rundy (T-0311 attempt 2): efekty
+    Duration.COMBAT_ROUND sedzącej strony wygasają w ``end_combat_as_draw``, bez przecieku."""
+    state = _start(
+        _state({"cruiser": 1}, {"cruiser": 1}, hand1=["s_retreat1"], hand2=["mb3"]),
+        grid, registry,
+    )
+    boosted = _play(state, registry, "p2", "mb3")
+    assert active_effects.has_effect(boosted, "p2", "action_cards:mb3")
+    drawn = _play(boosted, registry, "p1", "s_retreat1", {"destination": "101"})
+    combat = drawn.active_combat
+    assert combat is not None and combat.step is CombatStep.DONE and combat.outcome == "draw"
+    assert not active_effects.has_effect(drawn, "p2", "action_cards:mb3")
 
 
 # ------------------------------------------------------------------------- Reveal Prototype

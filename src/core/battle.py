@@ -16,6 +16,7 @@ from typing import Any
 
 from src.core import (
     ability_notes,
+    active_effects,
     board_graph,
     capacity,
     chronicle,
@@ -48,7 +49,7 @@ from src.core.battle_units import sustain_cancels as sustain_cancels
 from src.core.battle_units import sustain_denied as sustain_denied
 from src.core.damage import damaged_count, forget_sustain_spent, set_damaged
 from src.core.dice import count_hits, roll_dice
-from src.core.game_events import GameEvent, Moment
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
     ActiveCombat,
     CombatStep,
@@ -188,6 +189,10 @@ def start_combat(
 
 # The Roll Dice step of a combat round (``COMBAT_STEP`` ctx ``step``; The Thundarian 62.21).
 ROLL_DICE_STEP = "roll_dice"
+# Trace left in ``combat.effects`` when a round's Announce Retreats queue opens: the
+# start-of-round window (``hooks/reactions_combat.combat_windows``) stays open only until the
+# queue opens and its first answer is given (T-0311).
+ANNOUNCE_OPENED = "announce_opened"
 _RESUME_ROLL = "roll"  # after "start of the Roll Dice step" decisions: back to step ROLL
 
 # Zdolność Assault Cannon (``hooks/technologies_combat``) - osobny etap startu walki.
@@ -2718,16 +2723,47 @@ def _after_losses(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
             return new_state
         combat.step = CombatStep.RETREAT
         return new_state
+    if not is_roll_round:
+        # End of the AFB step is NOT the end of the combat round (R_space_combat: AFB is step 1
+        # of round 1): while both sides live, no COMBAT_ROUND/END fires here - it expired the
+        # start-of-round effects played before AFB (Morale Boost, Fighter Prototype, T-0311)
+        # before the round's dice. Waylay's effect is scoped to the AFB step alone, so it ends
+        # explicitly instead (``hooks/reactions_combat`` registers ``action_cards:waylay``; the
+        # card key is named here like the dh1-dh4 keys below).
+        active_effects.remove_by_key(new_state, "action_cards:waylay")
+        alive = [
+            pid
+            for pid in (combat.attacker, combat.defender)
+            if side_units(new_state, grid, registry, pid)
+        ]
+        if len(alive) <= 1:
+            # ...but when the AFB step ends the COMBAT, the round really ends here: fire
+            # COMBAT_ROUND/END (phase "afb", as before T-0311) so Duration.COMBAT_ROUND effects
+            # expire through the central mechanism (``triggers.EXPIRY``) instead of leaking
+            # into the next combat (attempt-2 review finding).
+            triggers.fire(
+                new_state, GameEvent.COMBAT_ROUND, Moment.END,
+                ctx={
+                    "kind": combat.kind, "round": combat.round, "position": combat.position,
+                    "planet": combat.planet or "", "attacker": combat.attacker,
+                    "defender": combat.defender, "phase": "afb", "sustained": {},
+                },
+            )
+            if new_state.pending_offers:
+                combat.resume = f"round_end:{combat.step.value}"
+                combat.step = CombatStep.TRIGGERS
+                return new_state
+        return _finish_round(new_state, grid, registry)
     triggers.fire(
         new_state, GameEvent.COMBAT_ROUND, Moment.END,
         ctx={
             "kind": combat.kind, "round": combat.round, "position": combat.position,
             "planet": combat.planet or "", "attacker": combat.attacker,
             "defender": combat.defender,
-            # „phase": runda rzutów (po przypisaniu strat) vs krok AFB; „sustained": kto ile razy
-            # użył Sustain Damage w TEJ rundzie (Duranium Armor nie naprawia takich jednostek).
-            "phase": "combat" if is_roll_round else "afb",
-            "sustained": last.get("sustained", {}) if is_roll_round else {},
+            # „sustained": kto ile razy użył Sustain Damage w TEJ rundzie (Duranium Armor nie
+            # naprawia takich jednostek).
+            "phase": "combat",
+            "sustained": last.get("sustained", {}),
         },
     )
     # Decyzje graczy z hooków końca rundy (np. Duranium Armor): walka czeka w kroku TRIGGERS.
@@ -2933,6 +2969,11 @@ def end_combat_as_draw(state: GameState) -> None:
     # begins - so their offers lapse instead of blocking the game with a choice nobody can make
     # (fuzz mixed seed 12: Gravleash Maneuvers with no ship left to choose).
     triggers.drop_offers(state, GameEvent.COMBAT_ROUND, Moment.START)
+    # No COMBAT_ROUND/END fires on this path (the round never ends normally), so the combat's
+    # Duration.COMBAT_ROUND effects expire here through the central ``expire`` - the same
+    # mechanism ``triggers.EXPIRY`` uses - instead of leaking into the next combat (T-0311
+    # attempt 2; the combat-round END hooks do not run, as before).
+    active_effects.expire(state, Duration.COMBAT_ROUND)
     chronicle.record_battle(state, combat)
     triggers.fire(
         state, GameEvent.COMBAT, Moment.END,
@@ -2994,6 +3035,7 @@ def _open_round(state: GameState, grid: HexGrid) -> None:
         combat.step = CombatStep.ROLL
         return
     combat.step = CombatStep.ANNOUNCE
+    combat.effects.append({"kind": ANNOUNCE_OPENED, "round": combat.round})
     opened = timing.open_window(
         state,
         WindowType.COMBAT_RETREAT,

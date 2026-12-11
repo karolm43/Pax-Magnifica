@@ -7,7 +7,9 @@ z tekstu okna albo ``declare_reaction`` (warunek), efekt = ``register_effect``, 
 Okna walki (stabilne pauzy silnika - walka stoi i czeka na gracza):
 
 * **start walki** - runda 1, nic jeszcze nie rzucono (kroki AFB / ANNOUNCE / ROLL);
-* **start rundy** - krok ROLL (rzut tej rundy jeszcze się nie odbył);
+* **start rundy** - pierwszy krok rundy, dopóki nie został podjęty: AFB (runda 1, razem ze
+  startem walki i Waylay), pierwsza odpowiedź w Announce Retreats (rundy 2+ i runda 1 bez AFB),
+  albo sam rzut (pusta kolejka odwrotów, walka naziemna) - R_space_combat 2.1 i 8 (T-0311);
 * **start kroku Announce Retreats** - okno ``COMBAT_RETREAT`` bez żadnej odpowiedzi;
 * **odwrót ogłoszony** - ``ActiveCombat.retreating`` niepuste (kroki ROLL / ASSIGN / RETREAT);
 * **przed przypisaniem trafień** - krok ASSIGN, gracz ma trafienia do pokrycia;
@@ -261,8 +263,42 @@ def combat_windows(state: GameState) -> list[OpenWindow]:
         step in (CombatStep.AFB, CombatStep.ANNOUNCE, CombatStep.ROLL) or at_start
     ):
         out.append(OpenWindow(GameEvent.COMBAT, Moment.START, _ctx(combat, combat.attacker)))
-    if step is CombatStep.ROLL or (
-        step is CombatStep.TRIGGERS and combat.resume == "round_start"
+    # Start of a combat round = the FIRST step of the round, open until that step is taken
+    # (R_space_combat 2.1 + 8, T-0311): in round 1 of a space combat together with COMBAT/START
+    # and the Waylay window, before AFB (also when nobody has AFB: before Announce Retreats);
+    # in rounds 2+ before the first retreat answer; ground combat: before the roll. "Taken"
+    # traces: an AFB log entry of this round, and the ``announce_opened`` trace
+    # ``battle._open_round`` leaves when the Announce queue opens (a decline leaves none).
+    afb_rolled = any(
+        e.get("phase") == "AFB" and e.get("round") == combat.round for e in combat.log
+    )
+    announce_opened = any(
+        e.get("kind") == battle.ANNOUNCE_OPENED and e.get("round") == combat.round
+        for e in combat.effects
+    )
+    announce_window = state.pending_window
+    at_announce_start = (
+        space
+        and step is CombatStep.ANNOUNCE
+        and announce_window is not None
+        and announce_window.window_type is WindowType.COMBAT_RETREAT
+        and announce_window.cursor == 0
+    )
+    if (
+        (step is CombatStep.AFB and not afb_rolled)
+        or (at_announce_start and not afb_rolled)
+        or (step is CombatStep.ROLL and not afb_rolled and not announce_opened)
+        or (
+            step is CombatStep.TRIGGERS
+            and combat.resume == "round_start"
+            and not afb_rolled
+        )
+        or (
+            combat.round == 1
+            and not started
+            and step is CombatStep.TRIGGERS
+            and combat.resume in ("start", "start_assault")
+        )
     ):
         out.append(
             OpenWindow(GameEvent.COMBAT_ROUND, Moment.START, _ctx(combat, combat.attacker))
@@ -271,14 +307,7 @@ def combat_windows(state: GameState) -> list[OpenWindow]:
         # "At the end of a combat" (Raise the Standard, RULES.md 62.27): while the finished combat
         # is still on the table.
         out.append(OpenWindow(GameEvent.COMBAT, Moment.END, _ctx(combat, combat.attacker)))
-    window = state.pending_window
-    if (
-        space
-        and step is CombatStep.ANNOUNCE
-        and window is not None
-        and window.window_type is WindowType.COMBAT_RETREAT
-        and window.cursor == 0
-    ):
+    if at_announce_start:
         out.append(
             OpenWindow(
                 GameEvent.COMBAT_STEP, Moment.START,
@@ -491,8 +520,8 @@ def emergency_repairs(
 ) -> None:
     """Emergency Repairs: Repair all of your units that have SUSTAIN DAMAGE in the active system.
 
-    Okna: początek rundy walki (krok ROLL), koniec ostatniej rundy (krok DONE) i krok Space Cannon
-    Offense (RULES.md 53.5.c).
+    Okna: początek rundy walki (pierwszy krok rundy, T-0311), koniec ostatniej rundy (krok DONE)
+    i krok Space Cannon Offense (RULES.md 53.5.c).
     """
     raw = params.get(reaction_cards.WINDOW_KEY)
     ctx = raw.get("ctx", {}) if isinstance(raw, Mapping) else {}
@@ -1781,7 +1810,8 @@ def waylay(
 ) -> None:
     """Waylay: Hits from this roll are produced against all ships (not just fighters).
 
-    Efekt trwa do końca kroku AFB (zdarzenie końca rundy); trafienia przypisuje przeciwnik.
+    Efekt trwa do końca kroku AFB (``battle._after_losses`` go zdejmuje; koniec kroku AFB nie jest
+    końcem rundy, T-0311); trafienia przypisuje przeciwnik.
     """
     active_effects.add_effect(state, "action_cards:waylay", Duration.COMBAT_ROUND, owner=player_id)
 

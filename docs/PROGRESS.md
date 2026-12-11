@@ -385,3 +385,22 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   exactly in the ticket `## Result`; reviewer/director/orchestrator/designer unchanged.
 - QA: reviewer APPROVE; `rg deepseek` hits only the 5 pending agent files, `test_tickets` 6 passed,
   diff-check clean.
+
+## 2026-12-11, block 55: start-of-combat-round cards at the real round start (T-0311)
+
+- Morale Boost, Fighter Prototype, Skilled Retreat, Emergency Repairs, Reveal Prototype and Waylay
+  are now offered at the real start of each combat round: round 1 of space combat in one window
+  before AFB (with `COMBAT/START` + Waylay), rounds 2+ before Announce Retreats, ground combat
+  before the roll; the window closes when the first step is taken.
+- Attempt 2 fixed a reviewer-found leak: when the AFB step ends the combat, `COMBAT_ROUND/END`
+  now fires (`phase=afb`) so `Duration.COMBAT_ROUND` effects expire centrally instead of leaking
+  into the next combat, and the draw path expires round effects too. Regression tests cover
+  AFB-ends-combat expiry, Skilled-draw expiry and the Fighter Prototype bonus applying to AFB
+  survivors. Re-review APPROVE; QA 155 passed + legal_windows 45 + yin/mentak 44, ruff/mypy
+  clean, audit OK.
+- Follow-up nits for the director: pre-existing combat-end paths `battle.py:749` (Thundarian
+  resume) and `:2694` still skip `COMBAT_ROUND/END` (same leak class, not introduced here);
+  Devotion timing-list note inconsistency in the ticket Result (Devotion checks `phase=='combat'`
+  so it never ran at the AFB-end END).
+- Restart the backend before manual play (battle window change).
+- Next: T-0312, protective pauses before rolls.
