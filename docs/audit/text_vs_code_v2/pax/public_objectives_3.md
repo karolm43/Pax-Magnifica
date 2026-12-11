@@ -1,0 +1,6 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| public_objectives:golden_age | match | "Spend 20 resources" | src/core/objective_progress.py:149-157 | TEXT_AMOUNT_OBJECTIVES member (src/core/card_amounts.py:26), threshold read from card text (20) at :157; progress _p_resources at :1632 |
+| public_objectives:lead | match | "Spend a total of 4 tokens from your tactic and/or strategy pools" | src/core/objective_progress.py:149-157 | TEXT_AMOUNT_OBJECTIVES member (src/core/card_amounts.py:26), threshold read from card text (4) at :157; progress _p_command_tokens at :1637 |
+| public_objectives:make_history | match | "Have units in 3 non-home systems that contain legendary planets or anomalies" | src/core/objective_progress.py:1565-1567 | _TEXT_AMOUNT_THRESHOLD bound to the card-text number (3) at :1719-1722; progress _pax_legendary_or_anomaly at :1037-1049; official THRESHOLDS value 2 at :64 not used in PAX (logic_for :277-282) |
+| public_objectives:manipulate_law | match | "Spend 20 influence" | src/core/objective_progress.py:149-157 | TEXT_AMOUNT_OBJECTIVES member (src/core/card_amounts.py:26), threshold read from card text (20) at :157; progress _p_influence at :1633 |

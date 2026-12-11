@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| planets:custodiavigilia | match | "While you control Mecatol Rex, it gains SPACE CANNON 5 and PRODUCTION 3. Gain 2 command tokens when another player gains a victory point using the second clause of \"Imperial.\"" | src/core/hooks/planets_legendary.py:72 | "_FAVOUR_COMMAND_TOKENS = 2  # \"Gain 2 command tokens\""; amount at :733-734 "return min(_FAVOUR_COMMAND_TOKENS, command_tokens.reinforcements(state, player_id))"; other-player condition at :737-739; SPACE CANNON 5 data at assets/planets/custodiavigilia.json:26-27 and production parsed from text at src/core/legendary_planets.py:89-93 |

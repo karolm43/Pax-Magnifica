@@ -54,7 +54,7 @@
 | T-0325 Construction window picks a space-area source on the map | builder | - | `frontend/src/domains/strategy/cards/Construction.tsx`, `+frontend/src/domains/strategy/cards/Construction.test.tsx` | done |
 | T-0326 text-vs-code packets v2: only unclear/conflicting components, self-contained blocks | builder | - | `src/audit/text_vs_code.py`, `tests/test_text_vs_code.py` | done |
 | T-0327 text-vs-code summary generated from the result tables | builder | - | `+src/audit/text_vs_code_results.py`, `+tests/test_text_vs_code_results.py` | done |
-| T-0328 second text-vs-code review on v2 packets (Muse Ember workers) | orchestrator | T-0326, T-0327 | `+docs/audit/text_vs_code_v2/**` | open |
+| T-0328 second text-vs-code review on v2 packets (Muse Ember workers) | orchestrator | T-0326, T-0327 | `+docs/audit/text_vs_code_v2/**` | done |
 | T-0329 source-leak guard: generic words allowed by alias, not file by file | builder | T-0320 (same file) | `src/audit/card_sources.py`, `tests/test_card_source_guard.py` | done |
 | T-0330 backend default reaction window 10 s | builder | - (before T-0316: same `game_state.py`) | `src/core/game_state.py`, tests asserting the old default | done |
 | T-0331 route almost all delegated work to Muse Ember #high / SubQ by default | scribe | - | `AGENTS.md`, `.opencode/agents/{builder,explore,rulings,scribe,briefer}.md` (user-applied), `docs/tickets/README.md` | done |

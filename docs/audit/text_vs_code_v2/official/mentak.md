@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| breakthroughs:mentakbt | match | "Corsair [Cost 2, Combat 6, Move 3, Capacity 2] If the active system contains another player's non-fighter ships, this unit can move through systems that contain other players' ships" | src/core/hooks/factions/mentak.py:1148 | corsair_passage checks active system for another player's non-fighter ships at :1157-1162; stats from data variant mentak_cruiser3 at assets/data/units/te_units.json:354-358 (moveValue 3, capacityValue 2, cost 2, combatHitsOn 6); breakthrough declared data-driven at :1141 |

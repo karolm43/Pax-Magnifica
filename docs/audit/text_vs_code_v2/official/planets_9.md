@@ -1,0 +1,5 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| planets:ordinian | match | "You may exhaust this card when you pass to draw 1 action card and gain 1 command token" | src/core/hooks/planets_legendary.py:665 | _hyperion draws at :669 "card_draw.draw_action_card(state, pid)" and gains 1 token at :671 "command_tokens.gain_from_reinforcements(state, pid, {pool: 1})"; registered for both ordinian ids at :674-680 |
+| planets:ordinianc4 | match | "You may exhaust this card when you pass to draw 1 action card and gain 1 command token" | src/core/hooks/planets_legendary.py:665 | Same _hyperion for ordinianc4 at :674-675; draw at :669, gain 1 token at :671 |
+| planets:phantasm | match | "You may exhaust this card at the end of your turn to place up to 2 fighters from your reinforcements in any system that contains 1 or more of your ships" | src/core/hooks/planets_legendary.py:69 | "_FIGHTERS_MAX = 2  # \"up to 2 fighters\""; phantasm registered to _academy at :222-228; count 1..2 validated at :216-217 |

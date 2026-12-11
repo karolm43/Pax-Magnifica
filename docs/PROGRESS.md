@@ -468,3 +468,18 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   hides mute duration; AFK test queries by text not role; ticket AFK wording should say
   boolean.
 - Frontend-only change — no backend restart needed for this ticket.
+
+## 2026-12-11, block 60: second text-vs-code review on narrowed v2 packets (T-0328)
+
+- Review run by Muse Ember workers in read-only waves (official explores 68, official action
+  cards/technologies 56 rows, official rest 75, PAX agendas 26, PAX rest incl. objectives/ffac2 46,
+  naaz leftover 1 + `ion` row fix). Final generated SUMMARY: official 201 match, PAX 72 match,
+  total 273, 0 mismatch/missing/unclear, 0 malformed.
+- Inventory: 191/191 packet files have a result file (one missing `explores:ion` row appended
+  after the check). Orchestrator spot-check appended to SUMMARY: match 8/8 (5 random, seed
+  20261211, + 3 priority signals `ffac2`/`command_armada`/`absol_naaz_mech_space`);
+  mismatch/missing: none exist, so no sample is possible.
+- Unclear v1 803 -> v2 0, no depth-3 follow-up needed. Suspects for the director remain the v1
+  mismatch/missing lists; v2 found no new mismatches. One packet artefact flagged in-row
+  (`agendas_18` schematics PAX text merge).
+- QA: packets regenerated 273/191, pytest `test_text_vs_code` + `test_tickets` 23 passed.

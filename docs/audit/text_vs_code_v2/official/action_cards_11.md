@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| action_cards:plagiarize | match | "Spend 5 influence and choose a non-faction technology owned by 1 of your neighbors; gain that technology" | src/core/hooks/action_cards_economy.py:53 "_PLAGIARIZE_COST = 5"; effect at :177 validates tech in targets.plagiarize_options, pays influence, then "technology.grant_technology(state, player_id, tech_id)" | Options from card_targets_economy.py:135: non-faction, in the player's own tech pool (faction unit-upgrade excluded per ruling), owned by a neighbor, not already owned; grant ignores prerequisites (ruling) |

@@ -1,0 +1,4 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| technologies:sdn2 | match | "if the number of planets you gained is equal to or greater than the number of your dreadnoughts in this system, you may spend 1 token from your strategy pool to ready 1 of your technologies" | src/core/hooks/factions/l1z1x.py:533 | condition requires gained non-empty and len(gained) >= dreadnoughts at :533, a readyable technology and a spendable strategy token at :535-539; hook variant=BLACK_SPECTRUM at :578-582 |
+| units:l1z1x_dreadnought2 | match | "This unit cannot be destroyed by Direct Hit action cards" | src/core/hooks/factions/l1z1x.py:481-483 | declare_data_driven for the unit in both official and BLACK_SPECTRUM at :481-483; the after-invasion ability hook covers technologies:sdn2 variant=BLACK_SPECTRUM at :578-582 |

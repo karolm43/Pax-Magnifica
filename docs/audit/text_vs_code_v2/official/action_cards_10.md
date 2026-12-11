@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| action_cards:piratefleet | match | "Spend 3 resources to place 1 neutral carrier, 1 neutral cruiser, 1 neutral destroyer, and 2 neutral fighters in a non-home system that contains no non-neutral ships" | src/core/hooks/action_cards_board.py:49 "_PIRATE_FLEET_COST = 3"; :51-56 _PIRATE_FLEET = carrier 1, cruiser 1, destroyer 1, fighter 2; effect at :335 validates paid >= cost then places each via _place_neutral | Position restricted by pirate_targets at :310 to board_graph.non_home_systems without non-neutral ships |

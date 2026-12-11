@@ -1,0 +1,4 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| abilities:propagation | match | "You cannot research technology Gain 3 command tokens instead" | src/core/hooks/factions/nekro.py:90 | "_PROPAGATION_TOKENS = 3  # \"Gain 3 command tokens instead.\""; count capped by reinforcements at :413 "return min(_PROPAGATION_TOKENS, command_tokens.reinforcements(state, player_id))"; research replaced permit at :404-411 |
+| breakthroughs:nekrobt | match | "you may instead place one of your \"Z\" assimilator tokens on that player's faction sheet. Your flagship gains the text abilities of that faction's flagship in addition to its own" | src/core/hooks/factions/nekro.py:258 | gain_inputs_for offers Z options at :289-293 "oi.option(f\"{Z_PREFIX}{o}\", f\"Valefar Assimilator Z: {_name(state, o)}'s faction sheet\"...)"; token choices built at :291-293 within the gain-technology choice flow at :258 |

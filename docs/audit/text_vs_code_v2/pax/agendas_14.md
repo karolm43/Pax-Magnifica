@@ -1,0 +1,5 @@
+# pax/agendas_14 - text vs code v2 (T-0328)
+
+| key | verdict | text clause | code (file:line) | note |
+| --- | --- | --- | --- | --- |
+| agendas:prophecy | match | "The elected player gains this card. The owner of this card may ignore the prerequisites on fighter unit upgrade technologies and applies +1 to the results of their fighter's combat rolls. Hits produced by their fighters must be applied to non-fighter ships, if able. When the owner of this card uses PRODUCTION, they return this card to the common play area unless they produce 2 or more fighters. If this card is in the common play area, a player may take it if they produce 4 or more fighters when using PRODUCTION." | `src/core/hooks/agendas_pax_1.py:1319` | Owner recorded as the law value (`:1319-1322`); +1 fighter combat rolls (`:1332-1334`), fighter-upgrade prerequisites ignored (`:1344-1357`), fighter hits forced to non-fighters (`:1367-1374`). Return unless 2+ fighters (`:109`, `:1391-1396`); take from the common area at 4+ fighters (`:110`, `:1399-1420`). |

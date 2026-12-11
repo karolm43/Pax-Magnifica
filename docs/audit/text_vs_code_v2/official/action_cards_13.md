@@ -1,0 +1,4 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| action_cards:rally | match | "Place 2 command tokens from your reinforcements in your fleet pool" | src/core/hooks/reactions_tactical.py:144 "_RALLY_TOKENS = 2"; effect at :484 "amount = min(_RALLY_TOKENS, command_tokens.reinforcements(state, player_id))" then gain_from_reinforcements fleet pool | With fewer than 2 in reinforcements it places what is available (minimum 1, documented assumption in effect docstring) |
+| action_cards:reflective | match | "Produce 2 hits against your opponent's ships in the active system" | src/core/hooks/reactions_combat.py:105 "_REFLECTIVE_HITS = 2"; effect at :1557 "battle.add_combat_hits(state, opponent, _REFLECTIVE_HITS, by_action_card=True)" | Consumes one Sustain Damage use first (_consume_sustain); add_combat_hits handles the sustain-hold assign window per rulings |

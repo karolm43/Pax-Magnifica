@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| action_cards:mercenarycontract | match | "Spend 2 trade goods to place 2 neutral infantry on any non-home planet that contains no units; if that planet was owned by another player, they return its planet card to the planet card deck" | src/core/hooks/action_cards_board.py:47 "_MERCENARY_COST = 2"; :48 "_MERCENARY_INFANTRY = 2"; effect at :282 spends _MERCENARY_COST, clears previous control via control.set_planet_control(..., None) and purges attachments, then _place_neutral infantry _MERCENARY_INFANTRY | Targets from mercenary_targets at :258: non-home system, empty planet, not owned by the player (ruling), not demilitarized, requires 2 spendable trade goods |

@@ -1,0 +1,4 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| abilities:galvanize | match | "Galvanized units roll 1 additional die for combat rolls and unit abilities. They place a galvanize token beneath it if it does not have one" | src/core/hooks/factions/bastion.py:174 | Register at :174 returns "galvanize.SUPPLY" at :181; central galvanize module states at src/core/galvanize.py:13-14 "every player's galvanized units roll it" and supply 7 at :26 |
+| abilities:liberate | match | "Ready that planet if it contains a number of your infantry equal to or greater than that planet's resource value; otherwise, place 1 infantry on that planet" | src/core/hooks/factions/bastion.py:222 | "if infantry >= resources:" readies at :224 "exhaust.ready_planets(state, player_id, [planet])"; otherwise places 1 at :231 "unit_ops.place_units(state, system, planet, player_id, _INFANTRY, 1, UnitCause.PLACED)" |

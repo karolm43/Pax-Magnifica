@@ -1,0 +1,4 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| abilities:hubris | match | "During setup, purge your \"Alliance\" promissory note. Other players cannot give you their \"Alliance\" promissory notes" | src/core/hooks/factions/mahact.py:445 | Purge at setup at :423-435 "promissory_notes.purge_from_hand(state, player_id, note)"; cannot-receive Alliance at :440-445 "return frozenset({ALLIANCE})" |
+| leaders:mahactcommander | match | "you can activate systems that contain your command tokens. If you do, return both command tokens to your reinforcements and end your turn" | src/core/tactical.py:249 | Permit hook returns True at src/core/hooks/factions/mahact.py:794-802; own-token activation spends to reinforcements and removes board token at tactical.py:249-250, then ends turn at :261-263 |

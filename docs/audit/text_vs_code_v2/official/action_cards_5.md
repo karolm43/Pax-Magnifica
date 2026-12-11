@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| action_cards:f_researched | match | "Spend 4 trade goods to research 1 technology" | src/core/hooks/action_cards_economy.py:49 "_FOCUSED_COST = 4"; effect at :155 "research_offer.begin(state, player_id, _FOCUSED_RESEARCH, _FOCUSED_COST, trade_goods_only=True)" | Technology chosen after playing in the research window from focused_research_options (researchable techs, prerequisites still required); effective need can be lowered by potential_discount (Doctor Sucaban discount before payment) per user decision 2026-11-14 documented in docs/rules/R62.md section 62.3; base cost is 4 trade goods only |

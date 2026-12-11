@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| attachments:dmz | match | "Return all structures on this planet to your reinforcements. Then, return all ground forces on this planet to the space area. Attach: Units cannot be committed to, produced on, or placed on this planet" | src/core/exploration.py:949 | Text from assets/data/explores/explores.json:71 (packet catalog carries no text); official branch moves ground forces to space at :976-983 and removes other units at :986-988; placement/production ban via planet_stats.is_demilitarized at src/core/planet_stats.py:52-54, enforced e.g. in production at src/core/production.py:1275 |

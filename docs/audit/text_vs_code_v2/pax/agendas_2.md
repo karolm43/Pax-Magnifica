@@ -1,0 +1,5 @@
+# pax/agendas_2 - text vs code v2 (T-0328)
+
+| key | verdict | text clause | code (file:line) | note |
+| --- | --- | --- | --- | --- |
+| agendas:arms_reduction | match | "For: Each player destroys all of their dreadnoughts and half of their cruisers (rounding up). Players gain 2 trade goods for each dreadnought and 1 trade good for each cruiser destroyed this way. The player who cast the most votes For adds 1 command token from their reinforcements to their strategy pool. Against: The player who cast the most votes Against may research 1 unit upgrade technology, then place 1 dreadnought or 2 cruisers in a system that contains only their units." | `src/core/hooks/agendas_pax_1.py:508` | For: cruisers to destroy is `math.ceil(.../2)` (`:485-486`), TG rates 2 and 1 (`:103-104`, applied `:515`), top "For" voter gains 1 strategic token (`:520-527`). Against: top "Against" voter gets the unit-upgrade research offer (`:596-606`), then the placement step with `_ARMS_PLACE` 1 dreadnought / 2 cruisers (`:113`, `:633-642`) restricted to systems holding only their units (`:532-543`). |

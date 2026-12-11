@@ -1,0 +1,5 @@
+# pax/agendas_12 - text vs code v2 (T-0328)
+
+| key | verdict | text clause | code (file:line) | note |
+| --- | --- | --- | --- | --- |
+| agendas:minister_policy | match | "The elected player gains this card. The owner of this card may use the secondary ability of the Politics strategy card without spending a command token. During the draw action cards step of the status phase, instead of players drawing randomly, the owner of this card looks at a number of action cards from the top of the deck equal to the number of players plus 1, adds 2 to their hand, then gives one to each other player. Players that are able to draw more than 1 action card may then draw additional cards, as normal." | `src/core/hooks/agendas_pax_2.py:464` | Free Politics secondary permit for the owner (`:102-111`, `:151-166`); pool size is players + 1 from the top of the deck (`:464-479`); the owner draws the pool, gives exactly 1 to each other player and keeps the remaining 2 (`:552-589`); extra draws above 1 are then granted per player (`:590-601`). |

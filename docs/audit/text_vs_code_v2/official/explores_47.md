@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+| --- | --- | --- | --- | --- |
+| explores:lf3 | match | "You may gain 1 commodity, or you may spend 1 trade good or 1 commodity to place 1 mech from your reinforcements on this planet." | src/core/exploration.py:767 "economy.gain_commodities(state, ex.player_id, 1)"; src/core/exploration.py:704 "Spend 1 trade good: {label}"; src/core/exploration.py:711 "Spend 1 commodity: {label}"; src/core/exploration.py:779 "board_reinforcements.place_unit(" | Gain option adds exactly 1 commodity; the mech options spend exactly 1 trade good or 1 commodity and place 1 mech on this planet. |

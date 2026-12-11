@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| action_cards:courageous | match | "Roll 2 dice. For each result equal to or greater than that ship's combat value, your opponent must choose and destroy 1 of their ships" | src/core/hooks/reactions_combat.py:106 "_COURAGEOUS_DICE = 2"; effect at :908 "results = [rng.randint(1, DIE_SIDES) for _ in range(_COURAGEOUS_DICE)]; hits = count_hits(results, hits_on)" | hits_on is the destroyed ship's combat value from combat.destroyed_ships; plain rng rolls mean no combat modifiers apply (ruling); opponent picks via COURAGEOUS_PICK decision unless there is nothing to choose |

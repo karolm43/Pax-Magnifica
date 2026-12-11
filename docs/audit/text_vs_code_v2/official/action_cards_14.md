@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| action_cards:reveal_prototype | match | "Spend 4 resources to research a unit upgrade technology of the same type as 1 of your units that is participating in this combat" | src/core/hooks/reactions_combat.py:104 "_REVEAL_COST = 4"; effect at :701 "research_offer.begin(state, player_id, _REVEAL_DECISION, _REVEAL_COST, allowed=options)" | Options from _prototype_options at :671: unit upgrades whose base types intersect the player's participating units; _can_pay at :686 requires at least 4 available (ruling: cannot play with less than 4 resources); prerequisites still required via research window |

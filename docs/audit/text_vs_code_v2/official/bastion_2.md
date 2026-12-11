@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| technologies:proxima | match | "Cancel 1 hit produced by BOMBARDMENT rolls made against your ground forces for each of your galvanized units present. At the start of a round of ground combat you may resolve BOMBARDMENT 8 (x3) against your opponent's ground forces; if you do, make an identical roll against your own ground forces" | src/core/hooks/factions/bastion.py:104 | "_PROXIMA_HITS_ON, _PROXIMA_DICE = 8, 3  # \"BOMBARDMENT 8 (x3)\""; cancel hook at :408 returns _proxima_cancels at :417; own-forces identical roll at :472-478 uses same dice and _PROXIMA_HITS_ON |

@@ -1,0 +1,4 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| attachments:titanshero | match | "(the catalog carries no text for this component)" | src/core/hooks/factions/titans.py:656 | Data effect: assets/data/attachments/attachments.json:105-109 resourcesModifier 3, influenceModifier 3, spaceCannonHitsOn 5, spaceCannonDieCount 3; Geoform attaches at :656 "exploration.attach_to_planet(state, ELYSIUM, HERO)" |
+| attachments:tombofemphidia | match | "(the catalog carries no text for this component)" | src/core/hooks/relics_events.py:134 | Data effect: assets/data/attachments/attachments.json:125 "\"influenceModifier\": 1"; applied by planet_stats at src/core/planet_stats.py:151; controlling the Tomb enables Crown of Emphidia purge for 1 VP at :133-134 "objectives.award_points(state, player_id, 1, source=\"relics:emphidia\")" |

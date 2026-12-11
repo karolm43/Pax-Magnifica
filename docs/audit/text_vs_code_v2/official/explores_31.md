@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+| --- | --- | --- | --- | --- |
+| explores:hrf3 | match | "ACTION: Purge 3 of your hazardous relic fragments to gain 1 relic." | src/core/relic_forge.py:28 "ACTION:\s*Purge\s+(\d+)\s+of\s+your\s+(\w+)\s+relic fragments?\s+to\s+gain\s+(\d+)\s+relic"; src/core/relic_forge.py:149 "You must purge exactly {rule.needed} {rule.kind} relic fragments."; src/core/relic_forge.py:174 "for _ in range(rule.relics):" | Count 3, kind hazardous and 1 relic are parsed from the card text; exactly that many same-type fragments (wildcard Unknown allowed per its own text) are purged and that many relics drawn. |

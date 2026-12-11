@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+| --- | --- | --- | --- | --- |
+| explores:cm3 | match | "If you have at least 1 mech on this planet, or if you remove 1 infantry from this planet, gain 1 trade good." | src/core/exploration.py:575 "mechs > 0 and not reason_pool"; src/core/exploration.py:613 "_remove_unit(state, _system(state, ex), cur.planet, ex.player_id, "infantry")"; src/core/exploration.py:637 "economy.gain_trade_goods(state, ex.player_id, 1)" | The mech option requires a mech present; the infantry option removes exactly 1 infantry; either path then gains exactly 1 trade good. |

@@ -1,0 +1,3 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| units:deepwrought_mech | match | "When another player activates this system, if this unit is coexisting, you may move it and any of your infantry on its planet to a planet you control in your home system" | src/core/hooks/factions/deepwrought.py:968 | Ready requires another activator and coexisting mech planets: "ctx.get(\"player\") != player_id and bool(mech_planets(state, player_id, position))" at :971-972; transfer of mech and infantry to home destination at :1035-1038 "unit_ops.transfer_units(state, system, planet, target, destination, player_id, base_type, count)" |

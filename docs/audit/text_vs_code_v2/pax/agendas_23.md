@@ -1,0 +1,5 @@
+# pax/agendas_23 - text vs code v2 (T-0328)
+
+| key | verdict | text clause | code (file:line) | note |
+| --- | --- | --- | --- | --- |
+| agendas:wormhole_research | match | "For: Players with ships in systems that contain 1 or more wormholes may research a technology with no more than 1 prerequisite per type of wormhole in those systems. The player who cast the most votes For may gain any 1 non-faction technology researched this way. Against: In systems that contain their ships and wormholes, each player who voted For destroys 1 non-fighter ship for each alpha or beta wormhole. Each player who voted Against or abstained removes 1 command token from their command sheet and returns it to their reinforcements." | `src/core/hooks/agendas_pax_5.py:764` | Research cap is 1 prerequisite per wormhole type present in the player's ship systems, read from the text (`:564-588`, `:591-602`); the top "For" voter may then gain 1 non-faction technology researched this way (`:639-704`). Against: each "For" voter destroys 1 non-fighter ship per alpha/beta wormhole (`:784-859`) and each "Against" voter or abstainer returns the text's 1 sheet token (`:862-897`). |

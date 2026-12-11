@@ -1,0 +1,4 @@
+| key | verdict | text clause | code (file:line) | note |
+|---|---|---|---|---|
+| planets:faunus | match | "You may exhaust this card when you pass to gain control of a non-home, non-legendary planet that contains no units and has no attachments" | src/core/hooks/planets_legendary.py:460 | _faunus_targets excludes homes, legendaries, own, attached at :468-473 and planets with units at :475-477; control granted at :512 "control.set_planet_control(state, position, planet, pid, registry)" |
+| planets:garbozia | match | "You may exhaust this card when you pass to place 1 action card from the discard pile faceup on this card; you can purge cards on this card to play them as if they were in your hand" | src/core/hooks/planets_legendary.py:538 | _salvage validates discard pile at :541-543 and places on card at :544 "card_draw.place_on_legendary_card(state, planet, card_id)"; play-from-yard in src/core/card_draw.py:289-300 borrow_salvage_yard_card |
