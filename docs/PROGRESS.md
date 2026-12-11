@@ -523,3 +523,16 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   still says "via DeepSeek builders"); the ticket closed done on that basis. Reviewer SubQ
   `#high`, director Opus `#high`, orchestrator/designer Opus `#medium` unchanged.
 - QA: `rg ^model:` shows all five workers on `muse-ember-1.1-free#high`, `test_tickets` 6 passed.
+
+## 2026-12-11, block 63: WebSocket reconnect backs off on permanent seat rejection (T-0341)
+
+- Frontend-only, in `useBackendPush`: the reconnect now reads the close code. A permanent seat
+  rejection (4401: token rotation / kick / new lobby) backs off 10s -> 20s -> 40s -> 60s cap,
+  repeating — never a hard stop, so a re-issued seat token still recovers without a reload.
+  Transient closes keep the fast 2s retry; a successful `onopen` resets the backoff and still
+  invalidates active queries for resync; unmount cancels pending retries (closed-flag semantics
+  unchanged). HTTP polling fallback untouched.
+- Tests prove the boundary timings (1999/2000 ms transient, the capped 4401 sequence with no 2s
+  retry, open-reset, unmount cancel). Reviewer APPROVE (nit: `event?.code` optional chaining
+  though `CloseEvent` is always supplied — harmless). QA: tsc/eslint clean, vitest network
+  folder 37 passed.

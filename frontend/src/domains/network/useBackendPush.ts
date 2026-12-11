@@ -21,6 +21,12 @@ import {
 
 const DEBOUNCE_MS = 25;
 const RECONNECT_MS = 2000;
+// 4401 = permanent seat rejection (token rotation / kick / new lobby): back off
+// instead of hammering the upgrade every 2 s, but never stop - a re-issued
+// token must still recover without a page reload (polling covers the gap).
+const PERMANENT_CLOSE_CODE = 4401;
+const PERMANENT_BASE_MS = 10_000;
+const PERMANENT_MAX_MS = 60_000;
 const STATIC_QUERY_KEYS = new Set([
   "factions",
   "faction",
@@ -44,6 +50,7 @@ export function useBackendPush(enabled: boolean): void {
     let closed = false;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let permanentDelayMs = PERMANENT_BASE_MS;
     let batchStartAt = 0;
 
     const refresh = (event: MessageEvent) => {
@@ -79,17 +86,23 @@ export function useBackendPush(enabled: boolean): void {
       const current = new WebSocket(backendSocketUrl());
       socket = current;
       current.onopen = () => {
+        permanentDelayMs = PERMANENT_BASE_MS;
         setStatus("open");
         setPresenceSocket(current);
         // Anything that changed while we were disconnected.
         void queryClient.invalidateQueries({ refetchType: "active" });
       };
       current.onmessage = refresh;
-      current.onclose = () => {
+      current.onclose = (event) => {
         if (closed) return;
         setStatus("closed");
         setPresenceSocket(null);
-        reconnectTimer = setTimeout(connect, RECONNECT_MS);
+        let delayMs = RECONNECT_MS;
+        if (event?.code === PERMANENT_CLOSE_CODE) {
+          delayMs = permanentDelayMs;
+          permanentDelayMs = Math.min(permanentDelayMs * 2, PERMANENT_MAX_MS);
+        }
+        reconnectTimer = setTimeout(connect, delayMs);
       };
     };
     connect();

@@ -10,7 +10,7 @@ class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
   constructor(public readonly url: string) {
     FakeWebSocket.instances.push(this);
   }
@@ -28,6 +28,18 @@ describe("useBackendPush", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
+
+  const renderPush = () => {
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+    const rendered = renderHook(() => useBackendPush(true), { wrapper });
+    return { client, ...rendered };
+  };
+
+  const closeSocket = (index: number, code: number) => {
+    FakeWebSocket.instances[index].onclose?.({ code } as CloseEvent);
+  };
 
   it("skips static catalog queries and keeps dynamic game queries", () => {
     const queryFor = (key: unknown[]) => ({ queryKey: key }) as unknown as Query;
@@ -84,12 +96,89 @@ describe("useBackendPush", () => {
     expect(usePresenceStore.getState().hands.p2.pointer).toEqual(pointer);
     expect(invalidateSpy).not.toHaveBeenCalled();
 
-    socket.onclose?.();
+    socket.onclose?.({ code: 1006 } as CloseEvent);
     expect(usePresenceStore.getState()).toEqual({ hands: {}, socket: null });
     vi.advanceTimersByTime(2000);
     FakeWebSocket.instances[1].onopen?.();
     expect(usePresenceStore.getState().socket).toBe(FakeWebSocket.instances[1]);
     unmount();
     expect(usePresenceStore.getState().socket).toBeNull();
+  });
+
+  it("retries a transient close after 2 s, not before", () => {
+    renderPush();
+    closeSocket(0, 1006);
+    vi.advanceTimersByTime(1999);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
+  it("backs off exponentially (capped) on 4401 and never retries every 2 s", () => {
+    renderPush();
+    // 10 s -> 20 s -> 40 s -> 60 s (cap) -> 60 s ...
+    closeSocket(0, 4401);
+    vi.advanceTimersByTime(2000);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    vi.advanceTimersByTime(8000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+
+    closeSocket(1, 4401);
+    vi.advanceTimersByTime(10_000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    vi.advanceTimersByTime(10_000);
+    expect(FakeWebSocket.instances).toHaveLength(3);
+
+    closeSocket(2, 4401);
+    vi.advanceTimersByTime(39_999);
+    expect(FakeWebSocket.instances).toHaveLength(3);
+    vi.advanceTimersByTime(1);
+    expect(FakeWebSocket.instances).toHaveLength(4);
+
+    closeSocket(3, 4401);
+    vi.advanceTimersByTime(59_999);
+    expect(FakeWebSocket.instances).toHaveLength(4);
+    vi.advanceTimersByTime(1);
+    expect(FakeWebSocket.instances).toHaveLength(5);
+
+    closeSocket(4, 4401);
+    vi.advanceTimersByTime(59_999);
+    expect(FakeWebSocket.instances).toHaveLength(5);
+    vi.advanceTimersByTime(1);
+    expect(FakeWebSocket.instances).toHaveLength(6);
+  });
+
+  it("resets the 4401 backoff on a successful open (and still resyncs on open)", () => {
+    const { client } = renderPush();
+    const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+
+    closeSocket(0, 4401);
+    vi.advanceTimersByTime(10_000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    // Second consecutive 4401 would wait 20 s if the backoff were not reset.
+    closeSocket(1, 4401);
+    vi.advanceTimersByTime(19_999);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(FakeWebSocket.instances).toHaveLength(3);
+
+    FakeWebSocket.instances[2].onopen?.();
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ refetchType: "active" }),
+    );
+
+    closeSocket(2, 4401);
+    vi.advanceTimersByTime(9999);
+    expect(FakeWebSocket.instances).toHaveLength(3);
+    vi.advanceTimersByTime(1);
+    expect(FakeWebSocket.instances).toHaveLength(4);
+  });
+
+  it("unmount cancels a pending backed-off retry", () => {
+    const { unmount } = renderPush();
+    closeSocket(0, 4401);
+    unmount();
+    vi.advanceTimersByTime(180_000);
+    expect(FakeWebSocket.instances).toHaveLength(1);
   });
 });
