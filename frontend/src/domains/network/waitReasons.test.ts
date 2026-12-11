@@ -23,12 +23,33 @@ describe("waitStatus", () => {
     expect(waitText(status, nameOf)).toBe("Your move - taking a turn");
   });
 
-  it("groups other players sharing a reason", () => {
+  it("a reaction pause the viewer only waits for shows the neutral label, no eligible names (T-0334)", () => {
     const status = waitStatus(react, "p1");
+    expect(status.mine).toBe(false);
     expect(status.groups).toEqual([
-      { summary: "may react: an agenda is revealed", playerIds: ["p2", "p3"] },
+      { summary: "Reaction window: an agenda is revealed", playerIds: [] },
     ]);
-    expect(waitText(status, nameOf)).toBe("Waiting for - Hacan, Arborec: may react: an agenda is revealed");
+    const text = waitText(status, nameOf);
+    expect(text).toBe("Waiting for - Reaction window: an agenda is revealed");
+    expect(text).not.toContain("Hacan");
+    expect(text).not.toContain("Arborec");
+  });
+
+  it("a non-pause wait still names the decider", () => {
+    const status = waitStatus(
+      [reason("p2", "taking a turn"), reason("p3", "taking a turn")],
+      "p1",
+    );
+    expect(status.groups).toEqual([
+      { summary: "taking a turn", playerIds: ["p2", "p3"] },
+    ]);
+    expect(waitText(status, nameOf)).toBe("Waiting for - Hacan, Arborec: taking a turn");
+  });
+
+  it("the deciding viewer keeps their own move wording in a reaction window", () => {
+    const status = waitStatus(react, "p2");
+    expect(status.mine).toBe(true);
+    expect(waitText(status, nameOf)).toBe("Your move - may react: an agenda is revealed");
   });
 
   it("ignores players who only answer later", () => {
@@ -43,9 +64,15 @@ describe("waitStatus", () => {
     expect(waitText(status, nameOf)).toBe("Waiting for - Hacan: following Strategy Card 7 (Technology)");
   });
 
-  it("a reaction window I passed in is no longer my move", () => {
+  it("a reaction window I passed in is no longer my move, and names nobody", () => {
     expect(waitStatus(react, "p2").mine).toBe(true);
-    expect(waitStatus(react, "p2", { passed: true }).mine).toBe(false);
+    const passed = waitStatus(react, "p2", { passed: true });
+    expect(passed.mine).toBe(false);
+    const text = waitText(passed, nameOf);
+    expect(text).toBe("Waiting for - Reaction window: an agenda is revealed");
+    expect(text).not.toContain("Hacan");
+    expect(text).not.toContain("Arborec");
+    expect(text).not.toContain("Sol");
   });
 
   it("host test mode: every decision is mine, still named per player", () => {

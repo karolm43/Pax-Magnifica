@@ -4,9 +4,10 @@ import { postReactionPrefs } from "@/api/useActionCard";
 import { buttonClass } from "@/ds";
 
 /*
- * Jedno kliknięcie zamiast pytania w każdym oknie (RULES.md 54.12): „Pass this combat”,
- * „Pass <agent> this round” i „Auto-pass uninvolved”. Wszystko to prywatne preferencje gracza
- * (silnik używa ich tylko do auto-pasu), więc okno trwa tyle samo i nic nie zdradza o ręce.
+ * One click instead of being asked in every window (RULES.md 54.12): "Pass this combat",
+ * "Pass <agent> this round" and "Ask me only when it concerns me" (the canonical Reactions
+ * panel label, T-0337). All of these are private player preferences (the engine uses them only
+ * to pass for the player), so the window lasts the same and reveals nothing about their hand.
  */
 export function ReactionQuickPass({
   me,
@@ -74,7 +75,7 @@ export function ReactionQuickPass({
         title="Skip windows that don't involve you (no units or planets there, not a target)."
         onClick={() => run({ only_involved: !(prefs?.onlyInvolved === true) }, false)}
       >
-        Auto-pass uninvolved{prefs?.onlyInvolved ? ": on" : ""}
+        Ask me only when it concerns me{prefs?.onlyInvolved ? ": on" : ""}
       </button>
     </span>
   );

@@ -617,3 +617,24 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Restart the backend before manual play (Activity/pause change).
 - Next: T-0316 queued plays can start (`reaction_pause`/`game_state` free after commit);
   T-0334 depends on this ticket (done).
+
+## 2026-12-11, block 68: neutral waiting surface during reaction pauses (T-0334)
+
+- Waiting viewers no longer see eligible-name lists during reaction pauses: 'may react'
+  chips and the battle flow now show a nameless `Reaction window: <label>` group via the
+  shared `waitStatus` in `waitReasons.ts`; the deciding player, own-passed state and
+  non-pause waits (which still name the decider) are unchanged, and the battle overlay
+  own-passed compensation is preserved.
+- Stale hand-dependent copy removed (`reactionWindowParts` no longer says the engine
+  passes when no card can react; banner comment neutral); `ReactionQuickPass` shortcut
+  wording aligned to the T-0337 canonical 'Ask me only when it concerns me'
+  (`aria-pressed` unchanged). Executed by builder on Muse Ember #high as designer
+  substitute (user decision 2026-12-11), strict style reuse — existing classes/components,
+  no CSS, new components or backend changes.
+- QA: tsc/eslint clean, vitest game-shell 450 + waitReasons/battleStatus 19 passed;
+  reviewer APPROVE.
+- Follow-up nits: `HeldPlayBanner.tsx:14-18` stale 'Silnik sam pasuje...' comment
+  (comment-only, out of steps); `waitReasons.ts:48` regex-coupling to the backend
+  'may react:' prefix; held_play summary left with no subject ('Waiting for - may
+  respond...'); battleStatus test lacks an explicit no-names assertion.
+- Frontend-only change — no backend restart needed for this ticket.

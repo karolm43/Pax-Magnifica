@@ -15,11 +15,11 @@ import { buttonClass } from "@/ds";
 import styles from "./HeldPlayBanner.module.css";
 
 /**
- * Pauza ochronna (RULES.md 54.10–54.11): w kluczowym oknie (ogłoszona akcja strategiczna,
- * ujawniona agenda, wygrana walka, Sustain Damage) gra czeka STAŁY czas ustawiony przez hosta, żeby
- * gracze zdążyli zagrać kartę z ręki (Coup d'Etat, Veto, ridery, Salvage, Direct Hit…). Silnik sam
- * pasuje za graczy bez pasującej karty, więc o decyzję jest proszony tylko ten, kto ma co zagrać.
- * Pasy są prywatne — baner nie pokazuje, ilu graczy spasowało (to zdradzałoby, kto ma kartę).
+ * Protective pause (RULES.md 54.10–54.11): in a key window (announced strategy action, revealed
+ * agenda, won combat, Sustain Damage) the game waits a fixed host-set time so players can play a
+ * card from their hand (Coup d'Etat, Veto, riders, Salvage, Direct Hit…). Passes are private —
+ * the banner never shows how many players passed or who is still to act; a waiting viewer only
+ * sees the window label, the countdown, and their own standing.
  */
 export function ReactionPauseBanner({
   viewerId,

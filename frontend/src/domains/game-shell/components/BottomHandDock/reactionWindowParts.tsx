@@ -5,12 +5,14 @@ import type { GameState } from "@/entities/data/types";
 export const MORE_TIME_SECONDS = 10;
 
 /**
- * Tekst dla gracza, który nie decyduje w oknie (spasował sam albo silnik spasował za niego).
- * Nie zdradza, ilu graczy spasowało — pasy są prywatne (RULES.md 54.11).
+ * Copy for a viewer who is not deciding in the window: their own passed state (when eligible
+ * and already passed) or a neutral waiting line. Never states why anyone passed, and never
+ * reveals how many players passed — passes are private (RULES.md 54.11). The window label and
+ * countdown are shown by the banner itself.
  */
 export function waitingText(eligible: boolean, extensions: number): string {
   const base = eligible
-    ? "You've passed (the engine passes for you when no card in your hand can react here). The window will close on its own."
+    ? "You've passed. The window will close on its own."
     : "Waiting for reactions...";
   return extensions > 0 ? `${base} Someone asked for more time.` : base;
 }
@@ -24,8 +26,8 @@ export function bluffProbe(state: GameState | null | undefined): boolean {
 }
 
 /**
- * „More time”: +10 s raz na okno. Dostępne dla każdego uprawnionego (także tego, za kogo silnik
- * spasował), więc prośba nic nie mówi o ręce. Inni widzą tylko, że ktoś poprosił.
+ * "More time": +10s once per window. Available to every eligible player (also one who already
+ * passed), so asking says nothing about their hand. Others only see that someone asked.
  */
 export function MoreTimeButton({ asked, onAsk }: { asked: boolean; onAsk: () => void }) {
   return (

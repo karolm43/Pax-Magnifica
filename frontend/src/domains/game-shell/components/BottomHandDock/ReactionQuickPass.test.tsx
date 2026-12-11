@@ -46,9 +46,27 @@ describe("ReactionQuickPass (RULES.md 54.12)", () => {
     expect(prefs).toHaveBeenCalledWith("p1", { mute_components: { "leaders:naaluagent": "round" } });
   });
 
-  it("toggles auto-pass uninvolved", () => {
+  it("toggles the canonical only-when-it-concerns-me shortcut (T-0337 wording, T-0334)", () => {
     render(<ReactionQuickPass me={me()} category={null} inCombat={false} onPassed={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /Auto-pass uninvolved/ }));
+    const button = screen.getByRole("button", { name: "Ask me only when it concerns me" });
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: /Auto-pass uninvolved/ })).toBeNull();
+    fireEvent.click(button);
     expect(prefs).toHaveBeenCalledWith("p1", { only_involved: true });
+  });
+
+  it("shows the pressed state in the canonical shortcut label", () => {
+    render(
+      <ReactionQuickPass
+        me={me({ onlyInvolved: true })}
+        category={null}
+        inCombat={false}
+        onPassed={vi.fn()}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Ask me only when it concerns me: on" });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(button);
+    expect(prefs).toHaveBeenCalledWith("p1", { only_involved: false });
   });
 });

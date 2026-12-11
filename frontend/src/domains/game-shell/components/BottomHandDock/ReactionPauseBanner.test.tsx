@@ -74,18 +74,24 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
     expect(banner).toHaveTextContent("Waiting for reactions");
     expect(banner).toHaveTextContent("Someone asked for more time");
     expect(banner).not.toHaveTextContent("passed");
+    // Neutral waiting surface (T-0334): no eligible player is listed as still to act.
+    expect(banner).not.toHaveTextContent("p1");
+    expect(banner).not.toHaveTextContent("p3");
+    expect(screen.getByLabelText("Seconds left")).toHaveTextContent("10s");
   });
 
-  it("za gracza bez karty silnik spasował: bez Pass i bez rozwijania ręki, ale z More time", () => {
+  it("gracz, który spasował: bez Pass i bez rozwijania ręki, ale z More time i bez mechanizmu w tekście", () => {
     pauseRef.current = pause({ passed: ["p3"] });
     const onNeedHand = vi.fn();
     show("p3", onNeedHand);
     expect(onNeedHand).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Pass" })).toBeNull();
     expect(screen.getByRole("button", { name: "+10s" })).toBeEnabled();
-    expect(screen.getByRole("status", { name: "Reaction window" })).toHaveTextContent(
-      "You've passed",
-    );
+    const banner = screen.getByRole("status", { name: "Reaction window" });
+    expect(banner).toHaveTextContent("You've passed");
+    expect(banner).not.toHaveTextContent("no card in your hand");
+    expect(banner).not.toHaveTextContent("engine passes for you");
+    expect(screen.getByLabelText("Seconds left")).toHaveTextContent("10s");
   });
 
   it("More time raz na okno", () => {
