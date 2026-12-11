@@ -48,6 +48,9 @@ export function ReactionPauseBanner({
   const eligible = Boolean(pause && viewerId && pause.eligible.includes(viewerId));
   const passed = Boolean(pause && viewerId && pause.passed.includes(viewerId));
   const deciding = eligible && !passed;
+  // The viewer's own queued play (RULES.md 54.17): web-data carries only the viewer's entries,
+  // so a non-empty list means THIS viewer queued a card/note/component in this pause.
+  const hasQueued = (gameState?.queuedPlays?.length ?? 0) > 0;
   const gameData = useGameData();
   const me = gameData?.playerData?.find((p) => p.discordId === viewerId);
   const strategy =
@@ -101,9 +104,11 @@ export function ReactionPauseBanner({
           </b>
         )}
         <small>
-          {deciding
-            ? "You can react: play a card from your hand now, or pass."
-            : waitingText(eligible, pause.extensions ?? 0)}
+          {hasQueued
+            ? "Your card is queued - cards resolve in turn order after this pause."
+            : deciding
+              ? "You can react: play a card from your hand now, or pass."
+              : waitingText(eligible, pause.extensions ?? 0)}
         </small>
       </div>
       <div className={styles.side}>

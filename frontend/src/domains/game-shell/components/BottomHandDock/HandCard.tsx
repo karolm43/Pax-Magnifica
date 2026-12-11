@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import {
   IconCards,
+  IconClock,
   IconCpu,
   IconDiamond,
   IconHourglassHigh,
@@ -201,13 +202,14 @@ function PublicObjectiveDetails({ id, stage }: { id: string; stage: "public1" | 
 }
 
 /** What a tile can do right now: one quiet glyph + tag line, no animation. */
-type CardState = "playable" | "reaction" | "locked" | "discard" | "passive";
+type CardState = "playable" | "reaction" | "locked" | "discard" | "passive" | "queued";
 
 const STATE_ICON: Partial<Record<CardState, typeof IconCards>> = {
   playable: IconPlayerPlayFilled,
   reaction: IconHourglassHigh,
   locked: IconLock,
   discard: IconTrash,
+  queued: IconClock,
 };
 
 const STATE_LABEL: Record<CardState, string> = {
@@ -216,6 +218,7 @@ const STATE_LABEL: Record<CardState, string> = {
   locked: "Not now",
   discard: "Discard",
   passive: "Passive",
+  queued: "Queued",
 };
 
 /**
@@ -232,6 +235,7 @@ export function HandCard({
   frontier,
   reaction,
   discardable,
+  queued,
   onDragChange,
   onPlay,
 }: {
@@ -249,6 +253,8 @@ export function HandCard({
   passive?: boolean;
   /** Okno reakcji tej karty jest otwarte TERAZ (RULES.md 54.8) - static amber marker (the actionable row is in DecisionCenter). */
   reaction?: boolean;
+  /** Karta/notka zgłoszona w pauzie ochronnej czeka w kolejce (RULES.md 54.17): nie da się jej zagrać drugi raz. */
+  queued?: boolean;
   /** Brak = tylko podgląd (zakładka Player): karty nie da się podnieść. */
   onDragChange?: (cardId: string | null) => void;
   /** Zagranie / odrzucenie KLIKIEM (przycisk w podglądzie) - druga droga obok przeciągnięcia. */
@@ -257,24 +263,30 @@ export function HandCard({
   const [open, setOpen] = useState(false);
   const { name, tag, ownerRgb } = useCardLabel(tab, id, relicTag, frontier);
   const playableTab = PLAYABLE_TABS.has(tab);
+  // A queued play stays in hand but is reserved (RULES.md 54.17): never draggable, never playable twice.
   const canDrag =
+    !queued &&
     onDragChange !== undefined &&
     (discardable === true || (playableTab && play?.playable === true));
   const locked =
-    !discardable && playableTab && !passive && play !== undefined && !play.playable;
+    !queued && !discardable && playableTab && !passive && play !== undefined && !play.playable;
   // ONE visible state per tile (quiet glyph before the tag line); the reason is in the tooltip.
-  const state: CardState | undefined = discardable
-    ? "discard"
-    : canDrag
-      ? reaction
-        ? "reaction"
-        : "playable"
-      : locked
-        ? "locked"
-        : passive
-          ? "passive"
-          : undefined;
-  const hint = discardable
+  const state: CardState | undefined = queued
+    ? "queued"
+    : discardable
+      ? "discard"
+      : canDrag
+        ? reaction
+          ? "reaction"
+          : "playable"
+        : locked
+          ? "locked"
+          : passive
+            ? "passive"
+            : undefined;
+  const hint = queued
+    ? `${name} - queued: it resolves in turn order after this pause`
+    : discardable
     ? `${name} - drag onto the discard pile or click and choose Discard (hand limit)`
     : canDrag
     ? reaction
@@ -294,7 +306,11 @@ export function HandCard({
     "148, 163, 184";
   const StateIcon = state ? STATE_ICON[state] : undefined;
   const tagText =
-    state === "reaction" ? STATE_LABEL.reaction : (tag ?? (state ? STATE_LABEL[state] : undefined));
+    state === "queued"
+      ? STATE_LABEL.queued
+      : state === "reaction"
+        ? STATE_LABEL.reaction
+        : (tag ?? (state ? STATE_LABEL[state] : undefined));
   return (
     // Wrapper (nie sam <button>) jest elementem przeciąganym: Firefox nie przeciąga przycisków.
     <div
@@ -328,10 +344,11 @@ export function HandCard({
           data-discard={discardable || undefined}
           data-reaction={(canDrag && reaction) || undefined}
           data-locked={locked || undefined}
+          data-queued={state === "queued" || undefined}
           onClick={() => setOpen((v) => !v)}
-          // The full name is the accessible name (the tile clamps it to 2 lines); the state
-          // and its reason are the description (tooltip).
-          aria-label={name}
+          // The full name is the accessible name (the tile clamps it to 2 lines); a queued
+          // tile names its state in the accessible name too, the reason stays the description.
+          aria-label={state === "queued" ? `${name} (queued)` : name}
           aria-expanded={open}
           title={hint}
         >
@@ -356,8 +373,14 @@ export function HandCard({
       </SmoothPopover.Target>
       <SmoothPopover.Dropdown p={0}>
         <CardDetails tab={tab} id={id} frontier={frontier} />
-        {(canDrag || (locked && play?.reason)) && (
+        {(canDrag || state === "queued" || (locked && play?.reason)) && (
           <div className={styles.cardFooter}>
+            {state === "queued" && (
+              <p className={styles.cardLockReason}>
+                <IconClock size={12} aria-hidden="true" />
+                <span>Queued - it resolves in turn order after this pause.</span>
+              </p>
+            )}
             {locked && play?.reason && (
               <p className={styles.cardLockReason}>
                 <IconLock size={12} aria-hidden="true" />

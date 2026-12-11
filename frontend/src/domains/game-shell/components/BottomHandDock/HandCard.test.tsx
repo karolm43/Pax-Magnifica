@@ -51,6 +51,55 @@ describe("HandCard (hand dock card tile)", () => {
     expect(block(".card[data-locked]")).toMatch(/opacity/);
   });
 
+  it("queued (RULES.md 54.17): marked Queued, not draggable, no Play button, name includes queued", () => {
+    const onPlay = vi.fn();
+    render(
+      <HandCard
+        tab="actions"
+        id={CARD}
+        queued
+        play={{ playable: true, reason: null }}
+        onDragChange={() => {}}
+        onPlay={onPlay}
+      />,
+    );
+    const card = screen.getByRole("button", { name: /Sabotage.*queued/i });
+    expect(card).toHaveAttribute("data-state", "queued");
+    expect(card).toHaveAttribute("data-queued", "true");
+    expect(card).toHaveTextContent("Queued");
+    expect(card.closest("[draggable]")).toHaveAttribute("draggable", "false");
+    expect(card).toHaveAccessibleDescription(/queued.*resolves in turn order after this pause/i);
+    fireEvent.click(card);
+    expect(screen.getByText(/Queued - it resolves in turn order after this pause/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Play Sabotage" })).toBeNull();
+    expect(onPlay).not.toHaveBeenCalled();
+    expect(block(".card[data-queued]")).toMatch(/dashed/);
+  });
+
+  it("queued note tile: same Queued state on the Notes tab", () => {
+    render(
+      <HandCard tab="notes" id="acq" queued onDragChange={() => {}} onPlay={() => {}} />,
+    );
+    const card = screen.getByRole("button", { name: /queued/i });
+    expect(card).toHaveAttribute("data-state", "queued");
+    expect(card.closest("[draggable]")).toHaveAttribute("draggable", "false");
+  });
+
+  it("not queued: no Queued marker (another player's queue never reaches this hand)", () => {
+    render(
+      <HandCard
+        tab="actions"
+        id={CARD}
+        play={{ playable: true, reason: null }}
+        onDragChange={() => {}}
+      />,
+    );
+    const card = screen.getByRole("button", { name: "Sabotage" });
+    expect(card).not.toHaveAttribute("data-queued");
+    expect(card).not.toHaveTextContent("Queued");
+    expect(card.closest("[draggable]")).toHaveAttribute("draggable", "true");
+  });
+
   it("whole card tile: full card-back art, name clamped to 1 line (full name stays accessible)", () => {
     expect(block(".cardArt")).toMatch(/width:\s*100%/);
     expect(block(".cardName")).toMatch(/-webkit-line-clamp:\s*1/);

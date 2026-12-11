@@ -1,14 +1,17 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactionPauseData } from "@/entities/data/types";
+import type { QueuedPlayData, ReactionPauseData } from "@/entities/data/types";
 import { ReactionPauseBanner } from "./ReactionPauseBanner";
 
 const pauseRef: { current: ReactionPauseData | null } = { current: null };
+const queuedRef: { current: QueuedPlayData[] } = { current: [] };
 const post = vi.fn<(action: string, actor: string) => void>();
 
 vi.mock("@/api/useGameState", () => ({
-  useGameState: () => ({ data: { reactionPause: pauseRef.current } }),
+  useGameState: () => ({
+    data: { reactionPause: pauseRef.current, queuedPlays: queuedRef.current },
+  }),
 }));
 vi.mock("@/api/useActionCard", () => ({
   postReactionPause: (action: string, actor: string) => {
@@ -43,6 +46,7 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
   beforeEach(() => {
     post.mockReset();
     pauseRef.current = null;
+    queuedRef.current = [];
   });
 
   it("bez pauzy nic nie pokazuje", () => {
@@ -118,6 +122,26 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
     expect(banner).toHaveTextContent("Gain 3 command tokens");
     // Another player may follow the secondary ability; the owner may not.
     expect(banner).toHaveTextContent("Secondary — you may follow:");
+  });
+
+  it("queued play (54.17): the viewer who queued sees the queued line instead of the react prompt", () => {
+    pauseRef.current = pause({ passed: ["p1"] });
+    queuedRef.current = [{ kind: "action_card", id: "sabo1", name: "Sabotage" }];
+    show("p1");
+    const banner = screen.getByRole("status", { name: "Reaction window" });
+    expect(banner).toHaveTextContent(
+      "Your card is queued - cards resolve in turn order after this pause.",
+    );
+    expect(banner).not.toHaveTextContent("You can react");
+  });
+
+  it("no queued play: no queued line (others see nothing - backend sends them an empty queue)", () => {
+    pauseRef.current = pause();
+    queuedRef.current = [];
+    show("p2");
+    const banner = screen.getByRole("status", { name: "Reaction window" });
+    expect(banner).not.toHaveTextContent("queued");
+    expect(banner).toHaveTextContent("Waiting for reactions");
   });
 
   it("właściciel karty strategii nie widzi „you may follow”", () => {

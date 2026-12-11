@@ -612,6 +612,13 @@ export type GameState = {
   heldPlay?: HeldPlayData | null;
   /** Pauza ochronna w kluczowym oknie reakcji (RULES.md 54.10) — null, gdy brak. */
   reactionPause?: ReactionPauseData | null;
+  /**
+   * The viewer's OWN plays queued during a protective reaction pause (RULES.md 54.17,
+   * backend T-0316): cards/notes/components submitted in the pause wait in the hand (reserved,
+   * not yet resolved) and resolve in turn order after it ends. Private: other players' entries
+   * never reach web-data, so this is empty for everyone else.
+   */
+  queuedPlays?: QueuedPlayData[];
   /** Stała długość okien reakcji w s ustawiona przez hosta (RULES.md 54.11). */
   reactionWindowSeconds?: number;
   /** Separate, shorter pause after a strategy card is played (user decision 2026-12-05). */
@@ -1071,6 +1078,16 @@ export type HeldPlayData = {
   frozen?: boolean;
   /** Sabotage na tę kartę czekające na Instinct Training (RULES.md 62.9). */
   counter?: { playerId: string; playerColor?: string; cardId: string; cardName: string } | null;
+};
+
+/** One of the viewer's plays queued during a protective reaction pause (RULES.md 54.17). */
+export type QueuedPlayData = {
+  /** Backend kind: "action_card" | "promissory" | "component". */
+  kind: string;
+  /** Action card id / promissory note id / "<kind>:<component>" for a faction component. */
+  id: string;
+  /** Display name resolved by the backend (card name / note text / component description). */
+  name: string;
 };
 
 /** Pauza w kluczowym oknie (Coup, agenda, koniec bitwy, Sustain Damage) — gracze mogą reagować. */

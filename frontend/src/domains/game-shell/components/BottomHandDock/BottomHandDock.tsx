@@ -37,6 +37,8 @@ import {
   type TileKind,
 } from "./HandCard";
 import { UndoControls } from "./UndoControls";
+import { useGameState } from "@/api/useGameState";
+import { isTileQueued, queuedTileKeys } from "./queuedPlays";
 import { ReactionPauseBanner } from "./ReactionPauseBanner";
 import { HeldPlayBanner } from "./HeldPlayBanner";
 import { ClaimableObjectivesBanner } from "./ClaimableObjectivesBanner";
@@ -244,6 +246,13 @@ export function BottomHandDock() {
     () => new Set(reactions.map((r) => `${r.tab}:${r.id}`)),
     [reactions],
   );
+  // The viewer's own plays queued during a protective reaction pause (RULES.md 54.17): the tile
+  // stays in hand, marked "Queued" and not draggable, until it resolves after the pause.
+  const { data: gameState } = useGameState(gameId);
+  const queuedKeys = useMemo(
+    () => queuedTileKeys(gameState?.queuedPlays),
+    [gameState?.queuedPlays],
+  );
   // Karta, której okno minęło ostatnim krokiem (Public Disgrace): zagranie przez hold-rewind.
   const holdSeq =
     playingCard && playingCard.tab === "actions" && !playingCard.frontier
@@ -439,6 +448,7 @@ export function BottomHandDock() {
                   tab={tab as CardTab}
                   id={id}
                   frontier={frontier}
+                  queued={isTileQueued(queuedKeys, tab, id)}
                   reaction={!frontier && reactionIds.has(`${tab}:${id}`)}
                   discardable={mustDiscard > 0 && tab === "actions" && !frontier}
                   play={

@@ -461,6 +461,19 @@
   filter: none;
 }
 
+/* A play queued during a protective pause (RULES.md 54.17): reserved in hand, not draggable,
+   resolves in turn order after the pause. Dashed edge marks it apart from playable/locked. */
+.card[data-queued] {
+  border-style: dashed;
+  border-color: rgba(var(--hk), 0.85);
+  cursor: default;
+}
+
+.card[data-queued] .cardTag {
+  color: rgb(var(--hk));
+  filter: none;
+}
+
 /* Strefa upuszczenia nad dokiem - widoczna tylko w trakcie przeciągania karty. */
 /* Strefa zrzutu: prawie cały ekran nad dokiem (łatwo trafić), ale delikatna — cienka przerywana
    ramka i lekki odcień; plansza zostaje czytelna pod spodem (prośba użytkownika). */
