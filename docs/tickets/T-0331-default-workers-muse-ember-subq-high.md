@@ -103,3 +103,11 @@ git diff --check -- AGENTS.md .opencode/agents docs/tickets/README.md
 - Anti-vacuity: not applicable — docs-only change, no behaviour or test added.
 - No commit made (orchestrator commits); nothing outside `AGENTS.md`,
   `docs/tickets/README.md` and this ticket was touched.
+- Follow-up (T-0339, 2026-12-11): the user's hand edit landed the Muse Ember line in `builder.md`
+  correctly (`#high`) but with a `#hig` typo (missing final `h`) in `explore.md`, `rulings.md` and
+  `scribe.md`, while `briefer.md` still said `deepseek-v4.1-flash#high`. The scribe's retry via T-0339
+  was refused by the harness (`Permission denied: edit` under `.opencode/agents/`), so T-0339 is
+  `blocked` with the exact five line replacements (plus the `orchestrator.md` description wording) in
+  its `## Question` for the user to apply. The `#hig` typo in explore/rulings/scribe was fixed by an
+  external edit during that attempt, as was briefer's DeepSeek line; only the `orchestrator.md`
+  description wording remains to be applied via T-0339.

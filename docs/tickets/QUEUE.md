@@ -65,6 +65,11 @@
 | T-0336 sabotage/3 status notes match ruling + params-before-hold test | builder | - | `tests/rulings_status.json`, `tests/rulings_general/test_rulings_ac_meta_rules.py` | done |
 | T-0337 tidy the Reactions panel: sections, explained durations, hidden states shown | designer | - (parallel-safe vs T-0332/T-0333/T-0336) | `frontend/src/domains/game-shell/components/TurnControls/**` (ReactionSettings, CooperativeSettings, their tests) | done |
 | T-0338 bluff-hash timing for every engine auto-pass (bots, toggles, counter cancel) | builder | T-0332 | `src/core/reaction_pause.py`, `src/core/card_hold.py`, `src/api/routers/reaction_settings.py`, `tests/test_reaction_bluff.py`, `tests/test_reaction_pacing.py` | open |
+| T-0339 agent definition files actually route delegated work to Muse Ember | scribe | - | `.opencode/agents/{explore,rulings,builder,scribe,briefer}.md`, `.opencode/agents/orchestrator.md` (description only), `docs/tickets/T-0331-*.md` (Result note) | done |
+| T-0340 silence expected ECONNABORTED teardown noise in the Vite ws proxy | builder | - (parallel-safe vs T-0341: disjoint files) | `frontend/vite.config.ts` | open |
+| T-0341 back off WebSocket reconnect on permanent seat rejection (4401) | builder | - (parallel-safe vs T-0340: disjoint files) | `frontend/src/domains/network/useBackendPush.ts`, `frontend/src/domains/network/useBackendPush.test.ts` | open |
+| T-0342 full app review: read-only report over gate rows, unchecked text, PAX todo and UI readability | orchestrator | - (explicit Muse Ember model override until T-0339 lands) | `+docs/audit/full_app_review_2026-12-11/**`, `docs/audit/GATE.md` (regenerated) | open |
+| T-0343 fix dev-only ~1s lag after every action (socket liveness / dev render parity) | builder | T-0341 (same `useBackendPush.ts` onclose logic) | `frontend/src/domains/network/useBackendPush.ts`, `frontend/src/domains/network/useBackendPush.test.ts`, `src/api/__main__.py`, `packaging/launcher.py`, `frontend/vite.config.ts` (cause-2 branch only) | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
@@ -134,6 +139,19 @@ analog (partial vs TI Online) — tidy it in place, no new panel/settings (T-033
 only; the in-banner quick-pass label alignment rides T-0334). Deterministic bluff hash applies
 wherever timing could leak: pause/hold opens already schedule it; T-0338 adds autonomous-bot
 answers, mid-window host quick/jitter toggles and counter-cancel holds. Manual passes stay instant.
+
+Full app review (user decisions 2026-12-11): T-0342 runs read-only NOW on Muse Ember workers
+(explicit model override until T-0339 lands - the `.opencode/agents/` files still say DeepSeek despite
+T-0331 `done`) and changes no code; fix tickets are written by the director from its report and queue
+BEHIND the open window chain (T-0312/T-0313/T-0316-T-0318/T-0324/T-0333/T-0334/T-0338/T-0299/T-0294/
+T-0087). The seven no-source assumptions (6 PAX bullets + Summit 0 tokens) are listed in the report,
+never decided there. Answers to the user's two questions: the vite `write ECONNABORTED` is benign
+dev-proxy noise on socket teardown (state resyncs via reconnect + 2 s polling; T-0340 silences the
+log, T-0341 backs off the 4401 reconnect loop); "code matches card text" is proven only in the narrow
+senses (gate B `broken 0`, text-vs-code v2 273/273 match) - B `untested` 157/175, v1's 798 unclear with
+`the_tribuni`/`arbiter` still unchecked, PAX rulings 1,057 `todo`, and gate rows D/E/F stale or not run
+are exactly what T-0342 must close out with evidence. Banner hand-timing copy evidence folded into
+T-0334 Context (2026-12-11).
 
 ## Parked (user decision 2026-12-11)
 

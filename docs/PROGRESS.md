@@ -509,3 +509,17 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Restart the backend before manual play (default behaviour change).
 - Next: T-0312 can start (shared `test_reaction_pause.py` now free);
   T-0333/T-0338 follow.
+
+## 2026-12-11, block 62: agent model definitions on Muse Ember #high (T-0339)
+
+- All five worker definitions — builder, explore, rulings, scribe, briefer — now route to
+  `muse-ember-1.1-free#high` on disk and committed (`6b8af0b6` builder/explore/rulings/scribe;
+  `4501d71` briefer): explore's `#low` gone, the `#hig` typo from hand edits fixed, briefer's
+  DeepSeek line replaced.
+- The harness refuses agent edits under `.opencode/agents/` (permission denied, T-0286/T-0331
+  precedent), so the user applied the model lines and the orchestrator committed them; scribe's
+  attempt recorded the exact replacements and the T-0331 follow-up note.
+- User decision 2026-12-11: `.opencode/agents/orchestrator.md` is NOT changed (its description
+  still says "via DeepSeek builders"); the ticket closed done on that basis. Reviewer SubQ
+  `#high`, director Opus `#high`, orchestrator/designer Opus `#medium` unchanged.
+- QA: `rg ^model:` shows all five workers on `muse-ember-1.1-free#high`, `test_tickets` 6 passed.
