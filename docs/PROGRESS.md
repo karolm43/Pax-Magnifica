@@ -247,3 +247,16 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: `tsc` and `eslint` clean, vitest 13 passed / 0 failed; reviewer APPROVE.
 - Follow-ups (non-blocking reviewer nits): `systemNameOf` duplicates the `systemDisplayName` lookup
   (`Construction.tsx:92-96`), and the anti-vacuity line numbers in the ticket Result are one line stale.
+
+## 2026-12-11, block 45: ordered plays in a pause, Parley returns all committed, Political Stability initiative (T-0315)
+
+- R54 new 54.17: plays made during a protective pause are queued privately and resolved after the pause in
+  rule order (citing `R_abilities.md:36-37,69-74`), with a new protective pause after each resolves; a play
+  that is illegal or whose window is gone returns to hand.
+- R53 Parley now returns ALL units committed to that planet during this invasion; the ⚠ is dropped (user
+  decision 2026-12-10).
+- R53 Political Stability: the holder's initiative is the lowest kept card (user decision).
+- Docs-only change. QA: 16 passed, `src.audit` OK; reviewer APPROVE.
+- Follow-up (non-blocking reviewer nit): the Parley entry lacks an inline citation; the section preamble
+  lists it.
+- Next: the code follows in T-0316 and T-0318 (T-0318 also needs T-0312).
