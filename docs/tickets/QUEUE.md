@@ -46,7 +46,7 @@
 | T-0318 Parley returns all committed units; Political Stability initiative test | builder | T-0312, T-0315 | `src/core/invasion.py`, `tests/rulings_general/test_rulings_ac_meta_rules.py`, `tests/rulings_general/test_rulings_ac_agenda_riders.py` | open |
 | T-0294 re-run the decision-window screenshot sweep on today's code + eye review of every sheet | orchestrator | T-0292, T-0299, T-0301..T-0318 committed; nothing else on the CPU | runs only; `+docs/audit/2026-12-09/WINDOWS_REVIEW.md` | open |
 | T-0319 replace the 4 non-official action-card aliases + source-leak guard | builder | - (FIRST, before T-0299 / T-0310) | `+src/audit/card_sources.py`, `+tests/test_card_source_guard.py`, `tests/test_web_data.py`, `tests/test_components.py`, `frontend/src/pages/DevUiPage.tsx`, `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.publicActions.test.tsx` | done |
-| T-0320 frontend action-card mirror generated from the enabled sources | builder | T-0319 | `+scripts/gen_frontend_action_cards.py`, `+tests/test_frontend_action_cards_sync.py`, `frontend/src/entities/data/actionCards.ts`, `scripts/sync_card_texts.py`, `src/audit/card_sources.py` (remove one exclusion) | open |
+| T-0320 frontend action-card mirror generated from the enabled sources | builder | T-0319 | `+scripts/gen_frontend_action_cards.py`, `+tests/test_frontend_action_cards_sync.py`, `frontend/src/entities/data/actionCards.ts`, `scripts/sync_card_texts.py`, `src/audit/card_sources.py` (remove one exclusion) | done |
 | T-0321 release gate scoreboard `docs/audit/GATE.md` | builder | T-0319 | `+src/audit/gate.py`, `+tests/test_gate.py`, `+docs/audit/GATE.md`, `+docs/audit/gate_manual.json`, `AGENTS.md`, `docs/tickets/README.md` | open |
 | T-0322 rules: +1 TG on unchosen strategy cards in Step 2 (ruling), not at round change | scribe | - | `docs/rules/R13.md` | done |
 | T-0323 +1 TG on unchosen cards when the last card is chosen | builder | T-0322 | `src/core/strategy_phase.py`, `src/core/phase_flow.py`, `tests/test_strategy_phase.py` | done |
@@ -56,7 +56,13 @@
 | T-0327 text-vs-code summary generated from the result tables | builder | - | `+src/audit/text_vs_code_results.py`, `+tests/test_text_vs_code_results.py` | done |
 | T-0328 second text-vs-code review on v2 packets (Muse Ember workers) | orchestrator | T-0326, T-0327 | `+docs/audit/text_vs_code_v2/**` | open |
 | T-0329 source-leak guard: generic words allowed by alias, not file by file | builder | T-0320 (same file) | `src/audit/card_sources.py`, `tests/test_card_source_guard.py` | open |
-| T-0330 backend default reaction window 10 s | builder | - (before T-0316: same `game_state.py`) | `src/core/game_state.py`, tests asserting the old default | open |
+| T-0330 backend default reaction window 10 s | builder | - (before T-0316: same `game_state.py`) | `src/core/game_state.py`, tests asserting the old default | done |
+| T-0331 route almost all delegated work to Muse Ember #high / SubQ by default | scribe | - | `AGENTS.md`, `.opencode/agents/{builder,explore,rulings,scribe,briefer}.md` (user-applied), `docs/tickets/README.md` | open |
+| T-0332 quick reaction windows everywhere: pause closes when all answered | builder | T-0330 committed (same `game_state.py` default block, currently uncommitted) | `src/core/game_state.py`, `src/core/reaction_window.py`, `tests/test_reaction_pause.py` | open |
+| T-0333 grouped pass record published to Activity when a reaction pause closes | builder | T-0332 | `src/core/activity.py` (append), `src/core/reaction_pause.py`, `src/core/reaction_window.py`, `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`, `tests/test_activity.py` (append) | open |
+| T-0334 neutral waiting surface during a reaction pause (no eligible-name list) | designer | T-0333 | `frontend/src/domains/game-shell/components/**` (ReactionPauseBanner, reactionWindowParts, waitReasons/TurnStatusChip), their tests | open |
+| T-0335 R54 54.17: WHEN plays before AFTER plays in the queued order | scribe | - (blocks coding T-0316) | `docs/rules/R54.md` | open |
+| T-0336 sabotage/3 status notes match ruling + params-before-hold test | builder | - | `tests/rulings_status.json`, `tests/rulings_general/test_rulings_ac_meta_rules.py` | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
@@ -98,6 +104,28 @@ fuzz/Playwright run. Its suspects go to the director, never straight to a fix.
 Director review 2026-12-11 of T-0319/T-0322/T-0310/T-0325/T-0315/T-0323: all accepted; targeted QA green except the
 source-leak guard, which fails on the word `audit` in the uncommitted T-0326/T-0327 files. Do NOT add per-file
 `ALLOWED` entries for them: run T-0329 right after T-0320, then commit T-0326/T-0327. T-0330 before T-0316.
+Model routing (user decision 2026-12-11): almost everything delegated runs on Muse Ember `#high` or
+SubQ Savant — T-0331 carries the `AGENTS.md` + agent-definition edits (the director cannot edit those
+paths; the user applies the `.opencode/agents/` lines). The Claude primaries (director, orchestrator,
+designer) are unchanged.
+No hand-information leak (user decision 2026-12-11): faster passes/windows must never reveal whether a
+player holds a playable card (no playability-based auto-pass fast path, no answer timing that depends on
+hand contents). Public actions stay fully visible — who passed, played, exhausted or scored belongs in
+the Activity feed and on the waiting surface; the user has long missed that "who did what" visibility
+while waiting. Any future skip/auto-pass preference is acceptable only if its timing is independent of
+the player's hand.
+
+Reaction-window UX (user answers 2026-12-11): hybrid pass visibility — pass answers stay private
+inside the window and are published as one grouped Activity record when it closes, never labelled
+auto/manual; and quick closing everywhere — a pause ends when the last answer lands (bluff offsets
+kept for auto-passes), not at full length. Tickets T-0332 -> T-0333 -> T-0334.
+
+Rulings check 2026-12-11 (54.x timing): phase order/interleave/comeback settled and tested;
+§54.17 and T-0316 must sort WHEN before AFTER (`R_abilities.md:14,62`) — T-0335 fixes the text and
+blocks coding T-0316 (warning already added to T-0316 Context). T-0336 corrects the stale
+sabotage/3 status notes. A6 closed (user decision 2026-12-11): one pending queued play per player
+at a time — a second card only in a later pause after the first resolved and others reacted;
+recorded in T-0316 and T-0335.
 
 ## Parked (user decision 2026-12-11)
 

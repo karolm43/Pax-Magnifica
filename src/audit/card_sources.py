@@ -22,9 +22,7 @@ from src.core.component_loader import iter_entries_with_origin
 from src.core.components import CATEGORY_SPECS, ComponentCategory
 from src.core.registry import StaticDataRegistry
 
-# The frontend mirror still holds entries from disabled decks; T-0320 trims this
-# mirror and removes the exclusion.
-EXCLUDED_FILES: tuple[str, ...] = ("frontend/src/entities/data/actionCards.ts",)
+EXCLUDED_FILES: tuple[str, ...] = ()
 
 # This module and its guard test necessarily name disabled aliases (the allowlist
 # below, the planted-leak fixtures), so the scan skips both files.
