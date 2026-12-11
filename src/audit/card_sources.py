@@ -5,6 +5,11 @@ or PAX. Action-card entries that exist solely in disabled homebrew decks are kep
 in ``assets/`` but are not part of any game the player can start, so no code, test
 or script may reference them by alias. This module derives that disabled-only set
 from the data itself and scans the tree for exact-match occurrences.
+
+Allowlist rule: an ordinary vocabulary word that happens to collide with a
+disabled-only alias is allowed once, by alias, in :data:`VOCABULARY` (with a
+reason); a card-like id is allowed only per file, in :data:`ALLOWED`, also with
+a reason. Never add a per-file entry for a vocabulary word.
 """
 
 from __future__ import annotations
@@ -47,144 +52,23 @@ class Leak(NamedTuple):
     alias: str
 
 
+# Ordinary game/UI vocabulary that happens to be the alias of a disabled-only
+# action card. Allowed once, by alias, everywhere: ``find_leaks`` skips these
+# words. A word belongs here only if it is plain vocabulary (no digit, no deck
+# suffix) -- a card-like id must stay a per-file :data:`ALLOWED` special case.
+VOCABULARY: dict[str, str] = {
+    "audit": "'audit' directory / sweep vocabulary, not an action-card reference",
+    "breakthrough": "breakthrough component-kind vocabulary, not an action-card reference",
+    "invasion": "invasion step/event vocabulary, not an action-card reference",
+    "reinforcements": "reinforcements token-origin vocabulary, not an action-card reference",
+}
+
 # (POSIX path, alias) -> reason, for occurrences that match a disabled-only alias
-# but are not action-card references (same string, different domain). Most entries
-# are generic domain vocabulary that collides with a disabled-only alias
-# ("invasion" steps, "breakthrough" component kind, "reinforcements" token origin,
-# the "audit" directory); the chronicle keys and absence assertions are the rest.
+# but are not action-card references (same string, different domain) and are not
+# generic vocabulary above: chronicle keys, absence assertions, frontend data
+# mirror ids (faction / planet / ability) and a JSDoc word. A card-like id is
+# allowed only here, per file, with a reason.
 ALLOWED: dict[tuple[str, str], str] = {
-    (
-        "frontend/src/api/boardQueries.ts",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/api/useActionCard.test.ts",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "frontend/src/api/useFactionComponents.ts",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/api/useOffers.ts",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/battle/battleStatus.ts",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/cards/components/BreakthroughCard.tsx",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/cards/components/ComponentInfo/ComponentInfo.tsx",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/exploration/useExploration.ts",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/game-shell/components/ActivityPanel/Named.tsx",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/game-shell/components/KeyMoments/KeyMomentStage.breakthrough.test.tsx",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/game-shell/components/KeyMoments/KeyMomentStage.tsx",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/game-shell/components/KeyMoments/cabalFx.test.tsx",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/game-shell/components/KeyMoments/heroBoardFx.test.ts",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/game-shell/components/KeyMoments/keyMoments.test.ts",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/game-shell/components/KeyMoments/keyMoments.ts",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/game-shell/components/SecondaryDecisionModal.tsx",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/game-shell/components/TurnControls/FactionComponentUseModal.tsx",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/game-shell/components/TurnControls/TurnControls.tsx",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/game-shell/components/TurnControls/componentActions.ts",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/invasion/InvasionOverlay.tsx",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/invasion/InvasionStepPanel.tsx",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/invasion/useInvasion.ts",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/offers/DecisionFields.test.tsx",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/offers/DecisionPickers.tsx",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/offers/DecisionPickers.tsx",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/player/components/PlayerTab/EmpirePanel.tsx",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/player/components/PlayerTab/board/productionTips.ts",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/player/components/PlayerTab/empireStats.test.ts",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/player/components/PlayerTab/empireStats.ts",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/tutorial/coachHint.test.ts",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/tutorial/guides/invasion.ts",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "frontend/src/domains/tutorial/guides/types.ts",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
     (
         "frontend/src/entities/data/abilities.ts",
         "contagion",
@@ -218,10 +102,6 @@ ALLOWED: dict[tuple[str, str], str] = {
         "syndicate",
     ): "faction id in frontend data mirrors, not an action-card reference",
     (
-        "frontend/src/entities/data/types.ts",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
         "frontend/src/entities/geometry/tilePositioning.ts",
         "pivot",
     ): "word in a JSDoc comment, not an action-card reference",
@@ -229,380 +109,16 @@ ALLOWED: dict[tuple[str, str], str] = {
         "frontend/src/entities/lore/cardLore.ts",
         "war_machinell",
     ): "absence assertion / lore-mirror key, not a hand or deck reference",
-    (
-        "frontend/src/pages/DevUiPage.tsx",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "frontend/src/shared/assets/localAssets.test.ts",
-        "audit",
-    ): "'audit' directory / sweep vocabulary, not an action-card reference",
-    (
-        "scripts/gen_lore_template.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/api/routers/production.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "src/api/web_players.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/audit/action_card_windows.py",
-        "audit",
-    ): "'audit' directory / sweep vocabulary, not an action-card reference",
-    (
-        "src/audit/action_card_windows.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "src/audit/compliance_sweep.py",
-        "audit",
-    ): "'audit' directory / sweep vocabulary, not an action-card reference",
-    (
-        "src/audit/component_windows.py",
-        "audit",
-    ): "'audit' directory / sweep vocabulary, not an action-card reference",
-    (
-        "src/audit/timing_reach.py",
-        "audit",
-    ): "'audit' directory / sweep vocabulary, not an action-card reference",
-    (
-        "src/config.py",
-        "audit",
-    ): "'audit' directory / sweep vocabulary, not an action-card reference",
-    (
-        "src/core/activity.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "src/core/actor.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
     ("src/core/chronicle.py", "betrayal"): "chronicle key, not an action-card reference",
     (
         "src/core/chronicle_feats.py",
         "tactical_retreat",
     ): "chronicle feat key, not an action-card reference",
-    (
-        "src/core/component_text.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/component_text.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "src/core/faction_components.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/fracture.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/game_events.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/game_events.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/factions/arborec.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/factions/bastion.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/factions/crimson.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/factions/deepwrought.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/factions/mahact.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/factions/naalu.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/factions/naaz.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/factions/nekro.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/factions/saar.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/factions/titans.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/factions/yssaril.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/planets_legendary.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/reactions_tactical.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/technologies_passive.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "src/core/hooks/technologies_pax.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "src/core/offer_inputs.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/retreat.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "src/core/rules_hooks.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/strategic_action.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "src/core/strategy_cards/leadership.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "src/core/strategy_cards/technology.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "src/core/tech_effects.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "src/engine/legal.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "src/engine/legal_strategy.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "tests/factions/flow_harness.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_arborec.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_deepwrought.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flow_coverage.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_absol.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_argent.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_bastion.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_crimson.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_crimson.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_deepwrought.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_deepwrought.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_firmament.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_keleres.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_l1z1x.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_mahact.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_mentak.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_naalu.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_naaz.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_naaz.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_pax_tech.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_pax_tech.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_ralnel.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_saar.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_saar.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_sardakk.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_titans.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_titans.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_winnu.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_yin.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_flows_yssaril.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_mahact.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_naalu.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_naalu.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_naaz.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_rulings_arborec.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_rulings_sol.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_rulings_titans.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_rulings_yin.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_saar.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_titans.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/factions/test_yssaril.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/rulings_general/test_rulings_ac_combat_move.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "tests/rulings_general/test_rulings_strategy_te.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "tests/test_action_cards_board.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "tests/test_action_cards_economy.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
-    (
-        "tests/test_animation_notes_a.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
     ("tests/test_chronicle.py", "betrayal"): "chronicle key, not an action-card reference",
     (
         "tests/test_chronicle_feats.py",
         "tactical_retreat",
     ): "chronicle feat key, not an action-card reference",
-    (
-        "tests/test_compliance_sweep.py",
-        "audit",
-    ): "'audit' directory / sweep vocabulary, not an action-card reference",
-    (
-        "tests/test_components_api.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
     (
         "tests/test_components_real_data.py",
         "unchart_space",
@@ -612,49 +128,9 @@ ALLOWED: dict[tuple[str, str], str] = {
         "war_machinell",
     ): "absence assertion / lore-mirror key, not a hand or deck reference",
     (
-        "tests/test_exploration.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "tests/test_flow_window_dump.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/test_offer_inputs_structure.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "tests/test_production.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "tests/test_reactions_tactical.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "tests/test_strategic_action_steps.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "tests/test_strategy_construction_warfare.py",
-        "reinforcements",
-    ): "reinforcements token-origin vocabulary, not an action-card reference",
-    (
-        "tests/test_turn_flow.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
         "tests/test_variants.py",
         "bsp_special_session",
     ): "absence assertion, not a hand or deck reference",
-    (
-        "tests/test_wait_reasons.py",
-        "invasion",
-    ): "invasion step/event vocabulary, not an action-card reference",
-    (
-        "tests/test_web_data.py",
-        "breakthrough",
-    ): "breakthrough component-kind vocabulary, not an action-card reference",
 }
 
 
@@ -785,8 +261,9 @@ def find_leaks(root: Path) -> list[Leak]:
     ``frontend/e2e/`` by quoted string literals (JSX attributes included). The
     frontend mirror in :data:`EXCLUDED_FILES`, ``frontend/trailer/**``,
     ``node_modules``, ``assets/`` and this module with its guard test are skipped.
+    Generic vocabulary in :data:`VOCABULARY` is skipped by alias everywhere.
     """
-    disabled = disabled_only_action_card_ids()
+    disabled = disabled_only_action_card_ids() - VOCABULARY.keys()
     leaks: list[Leak] = []
     for path in _python_candidates(root):
         if not _is_skipped(_relative(root, path)):

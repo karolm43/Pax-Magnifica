@@ -8,11 +8,13 @@ and alias instead of passing for weeks without testing anything.
 
 from __future__ import annotations
 
+import re
 from functools import cache
 from pathlib import Path
 
 from src.audit.card_sources import (
     ALLOWED,
+    VOCABULARY,
     Leak,
     disabled_only_action_card_ids,
     find_leaks,
@@ -46,6 +48,30 @@ def test_allowlist_is_not_stale() -> None:
     stale = sorted(set(ALLOWED) - seen)
     assert not stale, "ALLOWED entries that no longer occur (remove them):\n" + "\n".join(
         f"{path} {alias}" for path, alias in stale
+    )
+
+
+def test_vocabulary_is_not_stale() -> None:
+    """Every VOCABULARY word is still a disabled-only alias, else it is useless."""
+    disabled = disabled_only_action_card_ids()
+    stale = sorted(set(VOCABULARY) - disabled)
+    assert not stale, (
+        "VOCABULARY entries that are no longer disabled-only aliases "
+        "(remove them):\n" + "\n".join(stale)
+    )
+
+
+def test_vocabulary_words_are_not_card_like() -> None:
+    """No VOCABULARY key looks like a card id (digit or a deck suffix)."""
+    deck_suffix = re.compile(r"(_acd\d*|_ds|_pax|_bsp|_\d+)$")
+    card_like = sorted(
+        word
+        for word in VOCABULARY
+        if any(char.isdigit() for char in word) or deck_suffix.search(word)
+    )
+    assert not card_like, (
+        "VOCABULARY keys that look like card ids (digit / deck suffix such as "
+        "_acd2, _ds, 2); card-like ids belong in per-file ALLOWED:\n" + "\n".join(card_like)
     )
 
 
