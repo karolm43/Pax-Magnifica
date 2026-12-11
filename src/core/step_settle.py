@@ -26,6 +26,7 @@ from src.core import (
     limits,
     nexus,
     oceans,
+    queued_plays,
     reaction_pause,
     reaction_prefs,
     triggers,
@@ -109,7 +110,11 @@ def _apply_rules(after: GameState, registry: StaticDataRegistry, now: float) -> 
         reaction_pause.sync(after, registry, now)
     oceans.sync(after)  # Oceanbound: coexisting planets vs ocean cards (RULES.md 62.26)
     leaders.refresh_unlocks(after, registry)
-    reaction_pause.sync(after, registry, now)
+    # Queued plays of an ended protective pause resolve in rule order (RULES.md 54.17): drain
+    # resolves them one at a time, re-syncing between resolutions, and stops as soon as a pause
+    # or a Sabotage hold stands open - so a queued play can never be stranded behind the step
+    # its pause was protecting when sync quick-closes or opens nothing.
+    after = queued_plays.drain(after, registry, now)
     # Walka wstrzymana po Sustain Damage rusza, gdy nie ma pauzy (RULES.md 54.10); dalszy
     # przebieg (koniec walki, Salvage) może otworzyć kolejną pauzę i zmienić limity.
     resumed = battle.release_sustain_hold(after, registry)

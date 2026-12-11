@@ -13,7 +13,7 @@ nie przejdzie fazy (``turn_flow``). Odrzucenie emituje zwykłe „po odrzuceniu 
 
 from __future__ import annotations
 
-from src.core import card_draw, rules_hooks
+from src.core import card_draw, queued_plays, rules_hooks
 from src.core.game_state import GameState
 
 
@@ -97,6 +97,8 @@ def discard_excess(state: GameState, player_id: str, card_id: str) -> GameState:
         raise ValueError(
             "Resolve your required decision first - it may use the cards you would discard."
         )
+    if card_id in queued_plays.reserved_ids(state, player_id, queued_plays.ACTION_CARD):
+        raise ValueError("That card is queued in the current pause - it cannot be discarded.")
     if action_card_excess(state, player_id) <= 0:
         raise ValueError("You are within the action card hand limit - nothing to discard.")
     new_state = state.clone()

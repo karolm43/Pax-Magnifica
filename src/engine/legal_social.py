@@ -41,6 +41,7 @@ from src.core import (
     epilogue,
     faction_components,
     promissory_play,
+    queued_plays,
     rules_hooks,
     transaction,
     transaction_table,
@@ -71,7 +72,14 @@ def reaction_actions(scan: lc.Scan) -> list[Action]:
 
 
 def reaction_plays(scan: lc.Scan) -> list[Action]:
-    """Reaction action cards and reaction promissory notes playable right now (own hand only)."""
+    """Reaction action cards and reaction promissory notes playable right now (own hand only).
+
+    A seat with a pending queued play (RULES.md 54.17) offers nothing more: its play is already
+    submitted, a second one would only be refused by core, and the seat passes the pause instead
+    (one pending queued play per player).
+    """
+    if queued_plays.pending_for(scan.s, scan.pid) is not None:
+        return []
     return [*lt.reaction_card_plays(scan.obs, scan.ctx), *_promissory_reactions(scan)]
 
 

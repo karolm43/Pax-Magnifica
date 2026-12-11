@@ -39,6 +39,7 @@ from src.core import (
     economy,
     hand_limit,
     promissory_notes,
+    queued_plays,
     relic_fragments,
     relics,
     rules_hooks,
@@ -214,6 +215,9 @@ def _validate_extras(
     cards_allowed: bool,
 ) -> None:
     """Sprawdza relikty / karty akcji / tajne cele strony (Black Market Dealings, Arbiters)."""
+    reserved = queued_plays.reserved_ids(state, giver_id, queued_plays.ACTION_CARD)
+    if any(card in reserved for card in side.action_cards):
+        raise ValueError("A queued action card cannot be traded (RULES.md 54.17).")
     if side.action_cards and not (allowed or cards_allowed):
         raise ValueError(
             "Action cards can only be traded with the Hacan Arbiters ability "
@@ -259,6 +263,10 @@ def validate_own_side(state: GameState, giver_id: str, side: TransactionSide, wh
             f"{who} cannot give {side.commodities} commodities - has only {giver.commodities}."
         )
     note = side.promissory_note
+    if note is not None and note in queued_plays.reserved_ids(
+        state, giver_id, queued_plays.PROMISSORY
+    ):
+        raise ValueError(f"{who} cannot trade the queued promissory note '{note}'.")
     if note is not None and note not in giver.private.promissory_notes:
         raise ValueError(
             f"{who} does not hold the promissory note '{note}' in hand "

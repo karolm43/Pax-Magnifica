@@ -330,6 +330,35 @@ def _reaction_pause(state: GameState) -> dict[str, Any] | None:
     }
 
 
+def _queued_plays(state: GameState, registry: StaticDataRegistry) -> list[dict[str, Any]]:
+    """Kontrakt ``queuedPlays``: PRYWATNE kolejki zagrań z pauzy ochronnej (RULES.md 54.17).
+
+    Stan jest już projekcją - widoczne są wyłącznie wpisy patrzącego (``core/visibility``);
+    cudze wpisy (i ich liczba) nigdy nie docierają do web-data przed rozstrzygnięciem.
+    """
+    from src.core import promissory_play  # local: promissory stack imports this layer's modules
+
+    rows: list[dict[str, Any]] = []
+    for queued in state.queued_plays:
+        name = queued.item_id
+        try:
+            if queued.kind == "action_card":
+                card = registry.catalog.get(ComponentCategory.ACTION_CARD, queued.item_id)
+                name = (card.name if card is not None and card.name else queued.item_id)
+            elif queued.kind == "promissory":
+                name = promissory_play.note_text(state, registry, queued.item_id)[0]
+            elif queued.kind == "component":
+                parsed = faction_components.parse(queued.item_id)
+                if parsed is not None:
+                    name = component_text.describe_component(
+                        registry, faction_components.effect_key(*parsed)
+                    )[0] or queued.item_id
+        except (KeyError, ValueError):
+            name = queued.item_id
+        rows.append({"kind": queued.kind, "id": queued.item_id, "name": name})
+    return rows
+
+
 def _held_play(state: GameState, registry: StaticDataRegistry) -> dict[str, Any] | None:
     """Kontrakt ``heldPlay``: karta czekająca na Sabotage (lub None).
 
@@ -557,6 +586,8 @@ def _build_game_state(
         # Pauza ochronna w kluczowym oknie reakcji (RULES.md 54.10) — JAWNA (bez informacji o
         # rękach: uprawnieni to gracze z kartą akcji, co jest jawne). None, gdy brak.
         "reactionPause": _reaction_pause(state),
+        # Prywatne kolejki zagrań z pauzy ochronnej (RULES.md 54.17): tylko wpisy patrzącego.
+        "queuedPlays": _queued_plays(state, registry),
         # Długość okien reakcji ustawiona przez hosta (RULES.md 54.11).
         "reactionWindowSeconds": state.reaction_window_seconds,
         # Separate, shorter pause after a strategy card is played (2026-12-05).

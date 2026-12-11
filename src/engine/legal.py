@@ -33,6 +33,7 @@ from src.core import (
     objectives,
     offer_inputs,
     payment,
+    queued_plays,
     reaction_pause,
     rules_hooks,
     strategic_action,
@@ -192,7 +193,12 @@ def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[
     if hand_limit.action_card_excess(s, pid) > 0:
         if not any(o.mandatory and o.player_id == pid for o in s.pending_offers):
             hand = s.players[pid].private.action_cards
-            return [act.DiscardExcess(player_id=pid, card_id=card) for card in hand]
+            reserved = queued_plays.reserved_ids(s, pid, queued_plays.ACTION_CARD)
+            return [
+                act.DiscardExcess(player_id=pid, card_id=card)
+                for card in hand
+                if card not in reserved
+            ]
         # A required choice comes first and may use the very cards (Kan Kip Rel gives 1 of the 2
         # it just drew): fall through to the offer branch below.
     grant = s.production_grant

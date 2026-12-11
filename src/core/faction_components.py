@@ -24,16 +24,18 @@ from src.core import (
     exhaust,
     leaders,
     offer_inputs,
+    queued_plays,
     reaction_prefs,
     rules_hooks,
     spend_forms,
     triggers,
     variants,
 )
-from src.core.components import ComponentCategory
+from src.core.components import ComponentCategory, ComponentRef
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
+from src.core.timing_spec import TriggerKind
 
 LEADER = "leader"
 ABILITY = "ability"
@@ -566,6 +568,11 @@ def playability(
             "reason": None,
         }
         rows.append(row)
+        if component_id(kind, component) in queued_plays.reserved_ids(
+            state, player_id, queued_plays.COMPONENT
+        ):
+            row["reason"] = "Queued - it resolves after the current pause (RULES.md 54.17)."
+            continue
         if _inert(registry, key):
             # Replaced card without a PAX registration: no effect, no manual fallback (R67.8).
             row["reason"] = "Replaced by the content set: its PAX effect is not coded yet."
@@ -766,6 +773,35 @@ def run_action_effect(
     return True
 
 
+# Catalog timing trigger -> queue moment label (``queued_plays`` sorts WHEN before AFTER).
+_TRIGGER_MOMENT: dict[TriggerKind, str] = {
+    TriggerKind.WHEN: Moment.WHEN.value,
+    TriggerKind.AFTER: Moment.AFTER.value,
+    TriggerKind.BEFORE: Moment.BEFORE.value,
+    TriggerKind.AT_START: Moment.START.value,
+    TriggerKind.AT_END: Moment.END.value,
+}
+
+
+def component_moment(
+    registry: StaticDataRegistry, kind: str, component: str, fallback: str
+) -> str:
+    """The component's OWN window moment for queue ordering, from its catalog timing spec.
+
+    Faction abilities and leaders carry a timing spec built from their printed window text
+    (``when``/``after``/...); breakthroughs, faction tech and units have none. Without a usable
+    spec the caller falls back to the open pause's moment.
+    """
+    try:
+        category = ComponentCategory(_CATEGORY[kind])
+    except (KeyError, ValueError):
+        return fallback
+    spec = registry.catalog.timing_spec(ComponentRef(category, component))
+    if spec is None:
+        return fallback
+    return _TRIGGER_MOMENT.get(spec.trigger, fallback)
+
+
 def _use_in_window(
     state: GameState,
     registry: StaticDataRegistry,
@@ -828,6 +864,26 @@ def play(
     if reason is not None:
         raise ValueError(reason)
     if info["mode"] == "window":
+        pause = state.reaction_pause
+        standing = _flag(
+            _STANDING_WINDOWS, _VARIANT_STANDING_WINDOWS, registry,
+            effect_key(kind, component),
+        )
+        if pause is not None and not standing:
+            # A window use inside a protective pause is validated as today (on a clone) and then
+            # QUEUED privately (RULES.md 54.17): the window-use condition has passed, which is
+            # the targeting check this layer knows. The entry carries the COMPONENT's own moment
+            # (its catalog timing spec) when it has one, else the pause's moment.
+            _use_in_window(state.clone(), registry, player_id, kind, component, params, info)
+            new_state, _queued = queued_plays.enqueue_or_notice(
+                state, player_id, queued_plays.COMPONENT, component_id(kind, component),
+                dict(params or {}), pause.key, pause.event,
+                component_moment(registry, kind, component, pause.moment),
+            )
+            from src.core import reaction_window  # local: windows import this module
+
+            reaction_window.note_pause_played(new_state, player_id)  # T-0333
+            return new_state, bool(info["implemented"])
         new_state, implemented = _use_in_window(
             state, registry, player_id, kind, component, params, info
         )

@@ -23,6 +23,7 @@ from src.core import (
     hand_limit,
     offer_inputs,
     promissory_play,
+    queued_plays,
     reaction_cards,
     reaction_prefs,
     reaction_window,
@@ -129,6 +130,9 @@ def playability(
             "from_planet": card_draw.SALVAGE_YARD_PLANET if card_id in yard else None,
         }
         result.append(entry)
+        if card_id in queued_plays.reserved_ids(original, player_id, queued_plays.ACTION_CARD):
+            entry["reason"] = "Queued - it resolves after the current pause (RULES.md 54.17)."
+            continue
         over = hand_limit.over_limit_reason(original, player_id)
         if over is not None:  # R_action_cards: nadwyżki nie wolno „zagrać do siedmiu”
             entry["reason"] = over
@@ -175,6 +179,39 @@ def playability(
 
 
 def _play_reaction_card(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    card_id: str,
+    params: Mapping[str, Any],
+    now: float | None = None,
+) -> tuple[GameState, bool]:
+    """Zagranie karty REAKCJI w otwartym oknie - albo od razu, albo QUEUE w pauzie ochronnej.
+
+    Gdy trwa pauza ochronna (RULES.md 54.10) i karta reaguje na jedno z jej okien, zagranie jest
+    walidowane dokładnie jak dziś (pełne zagranie na klonie), ale NIE rozstrzyga się od razu:
+    trafia do prywatnej kolejki (54.17) i rozstrzygnie ją ``queued_plays.resolve_next`` po końcu
+    pauzy, w kolejności zasad. Karta zostaje w ręce (zarezerwowana); drugie zagranie tego samego
+    gracza w tej pauzie jest odrzucane z prywatną notką (jedno oczekujące na gracza).
+    """
+    ok, reason, window = reaction_cards.available(state, registry, player_id, card_id)
+    if not ok or window is None:
+        raise ValueError(reason or "There is no open window for this card right now.")
+    pause_key = queued_plays.target_pause_key(state, window.event, window.moment)
+    if pause_key is not None:
+        _probe, implemented = _play_reaction_card_resolved(
+            state.clone(), registry, player_id, card_id, params, now
+        )
+        new_state, _queued = queued_plays.enqueue_or_notice(
+            state, player_id, queued_plays.ACTION_CARD, card_id, dict(params),
+            pause_key, window.event.value, window.moment.value,
+        )
+        reaction_window.note_pause_played(new_state, player_id)  # T-0333: queued = played here
+        return new_state, implemented
+    return _play_reaction_card_resolved(state, registry, player_id, card_id, params, now)
+
+
+def _play_reaction_card_resolved(
     state: GameState,
     registry: StaticDataRegistry,
     player_id: str,

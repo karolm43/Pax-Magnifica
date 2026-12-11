@@ -638,3 +638,33 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   'may react:' prefix; held_play summary left with no subject ('Waiting for - may
   respond...'); battleStatus test lacks an explicit no-names assertion.
 - Frontend-only change — no backend restart needed for this ticket.
+
+## 2026-12-11, block 69: queued plays in a protective pause resolve in rules order (T-0316)
+
+- Plays made during a protective pause queued privately (`QueuedPlay` on `GameState`,
+  survives pause end) in new `src/core/queued_plays.py` (plus `game_state.py`,
+  `reaction_window.py`/`step_settle.py` drain): resolved after the pause in rules order —
+  WHEN before AFTER, then one-per-player-per-pass interleave (ordinal+chain state,
+  window-age primary), re-pause after each resolution. Attempt 2 drain loop fixes
+  quick-close stranding; Attempt 3 window-scoped played exclusion for the T-0333 pass record.
+- A6: one pending play per player (second refused with private notice, stays in hand);
+  illegal-at-resolution/window-gone plays return to hand with private notice. Reserved cards
+  excluded from playability/discards (incl. random/first-N `card_draw` paths)/transactions/Hold
+  (`action_cards.py`, `card_draw.py`, `hand_limit.py`, `transaction.py`, `card_hold.py`,
+  `promissory_play.py`, `faction_components.py`); bots pass with queued plays and queued cards
+  leave their legal plays (`engine/legal.py`, `legal_social.py`).
+- Queue private in visibility/web-data (`visibility.py`, `web_game.py`): own `queuedPlays`
+  kind/id/name only, seq and bookkeeping zeroed for every projected viewer incl. empty-state
+  branches (Attempt 4 seq redaction); component return notices no longer claim a hand.
+- User decision 2026-12-11 Option A recorded in the ticket: DURING/INSTEAD/no-spec faction
+  components queue sorted by the open pause moment (recorded assumption, no code change).
+- QA: re-review APPROVE; targeted only per CPU load — queued batch 366 passed/4 skipped
+  (+1 pre-existing provider-attribution line-drift failure, untouched), ruff/mypy/audit clean;
+  fuzz smoke + full non-engine suite DEFERRED until CPU is free (recorded in the ticket).
+  Tests: `test_queued_plays.py`, `test_action_card_windows.py`, `test_activity.py`,
+  `test_flows_action_cards.py`.
+- Nits: stale-pause drain docstring wording; seq-zeroing safety relies on the A6 one-entry
+  cap (`simulate.determinize` note); `_KEEP` duplication; `_window_live` private access.
+- Restart the backend before manual play (queueing/default behaviour).
+- Next in chain: T-0317 queued-plays UI, T-0338 bluff-hash (both after this commit; shared
+  `reaction_pause`/`game_state` files).

@@ -159,11 +159,54 @@ def test_morale_boost_plays_in_the_pause_before_round_one_afb(
 
         _usable(flow, flow.me, "mb1")
         _play(flow, flow.me, "mb1")
+        # T-0316: inside the pause the play is QUEUED privately (54.17), not resolved yet.
+        assert "mb1" in _hand(flow, flow.me)
+        assert "action_cards:mb1" not in _effects(flow.state())
+
+        flow.pass_reactions()  # pause elapses -> the queued Morale Boost resolves (and re-pauses)
         assert "action_cards:mb1" in _effects(flow.state())
 
-        flow.pass_reactions()  # the pause elapses; the AFB roll may go ahead now
+        flow.pass_reactions()  # the AFB roll may go ahead now
         flow.post("/tactical/battle/afb")
         assert flow.battle()["step"] != "AFB"
+    finally:
+        flow.close()
+
+
+@covers("action_cards:mb1")
+@covers("action_cards:s_retreat1")
+def test_two_plays_in_one_pause_resolve_in_rule_order(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0316: two seats queue in one pause; the rules - not click order - decide who goes first.
+
+    The defender queues Skilled Retreat first, the attacker (active player) Morale Boost second.
+    After the pause, Morale Boost resolves first (discard order proves it), a new pause opens,
+    then Skilled Retreat resolves and ends the combat in a draw.
+    """
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        _position, destination = flow.plain_pair()
+        _give(flow, flow.me, "mb1")  # attacker (active player)
+        _give(flow, flow.other, "s_retreat1")  # defender
+        flow.space_combat({"destroyer": 2}, {"cruiser": 1})  # AFB-capable: combat waits at AFB
+        state = flow.state()
+        assert state["reaction_pause"] is not None and state["reaction_pause"]["label"] == (
+            "Start of the combat round"
+        ), state["reaction_pause"]
+
+        _play(flow, flow.other, "s_retreat1", {"destination": destination})  # defender clicks first
+        assert "s_retreat1" in _hand(flow, flow.other)  # queued, still in hand
+        _play(flow, flow.me, "mb1")  # attacker queues second
+        assert "mb1" in _hand(flow, flow.me)
+        assert "action_cards:mb1" not in _effects(flow.state())
+
+        flow.pass_reactions()  # pause -> Morale Boost resolves; new pause -> Skilled Retreat
+        state = flow.state()
+        discard = state["decks"]["action_card_discard"]
+        assert discard.index("mb1") < discard.index("s_retreat1")  # rule order, not click order
+        assert state["systems"][destination]["space_units"][flow.other] == {"cruiser": 1}
+        assert state["active_combat"]["outcome"] == "draw"
     finally:
         flow.close()
 
@@ -303,6 +346,7 @@ def test_scramble_frequency_rerolls_an_anti_fighter_barrage(
         assert sum(1 for die in before if die >= 9) > 0  # the roll the card answers
         _usable(flow, flow.other, "scramble")  # “another player makes … a roll”
         _play(flow, flow.other, "scramble")
+        flow.pass_reactions()  # T-0316: the after-AFB pause elapses; the queued Scramble resolves
         state = flow.state()
         combat = state["active_combat"]
         after = [die for entry in combat["afb"][flow.me] for die in entry["dice"]]
@@ -334,6 +378,7 @@ def test_parley_returns_the_committed_units_to_space(
         ]})
         _usable(flow, flow.other, "parley")
         _play(flow, flow.other, "parley", {"planet": target})
+        flow.pass_reactions()  # T-0316: the commit pause elapses, the queued Parley resolves
         state = flow.state()
         assert _infantry(flow, home, flow.me, target) == 0
         assert _infantry(flow, home, flow.me) == 1
@@ -363,6 +408,8 @@ def test_parley_plays_in_the_pause_after_a_commit(
 
         _usable(flow, flow.other, "parley")
         _play(flow, flow.other, "parley", {"planet": target})
+        assert _infantry(flow, home, flow.me, target) == 1  # queued in the pause (54.17)
+        flow.pass_reactions()  # the pause elapses; the queued Parley resolves
         assert _infantry(flow, home, flow.me, target) == 0
         assert _infantry(flow, home, flow.me) == 1
     finally:
@@ -481,6 +528,12 @@ def test_ancient_burial_sites_plays_in_the_agenda_start_pause(
 
         _play(flow, holder, "abs", {"player": flow.other})
         state = flow.state()
+        # T-0316: queued in the pause (54.17) - nothing has happened yet.
+        assert planet not in state["players"][flow.other]["exhausted_planets"]
+        assert "abs" in _hand(flow, holder)
+
+        flow.pass_reactions()  # the pause elapses; the queued abs resolves
+        state = flow.state()
         assert planet in state["players"][flow.other]["exhausted_planets"]
         assert "abs" not in _hand(flow, holder)
     finally:
@@ -509,10 +562,17 @@ def test_political_stability_plays_in_the_strategy_return_pause(
         _usable(flow, holder, "stability")
         _play(flow, holder, "stability")
         state = flow.state()
-        assert "action_cards:stability" in _effects(state)
+        # T-0316: queued in the pause (54.17) - the effect lands only after it elapses.
+        assert "action_cards:stability" not in _effects(state)
         assert state["phase"] == "STATUS"  # still waiting for the pause
 
-        flow.pass_reactions()  # the pause and the next phase start elapse
+        flow.release_pause()  # ONE pause elapses: the queued stability resolves into its hold
+        flow.finish_hold()  # nobody Sabotages it: the effect lands
+        state = flow.state()
+        assert "action_cards:stability" in _effects(state)
+        assert state["phase"] == "STATUS"  # the round still waits for the re-opened pause
+
+        flow.pass_reactions()  # the remaining pause(s) and the next phase start elapse
         state = flow.state()
         assert state["phase"] == "STRATEGY" and state["round_number"] == 2
         assert sorted(state["players"][holder]["strategy_cards"]) == kept

@@ -29,6 +29,7 @@ from src.core import (
     component_action,
     offer_inputs,
     promissory_notes,
+    queued_plays,
     reaction_cards,
     reaction_prefs,
     rules_hooks,
@@ -460,7 +461,9 @@ def playability(
             "reaction": not is_action(registry, template),
         }
         rows.append(row)
-        if inert(registry, template):
+        if note_id in queued_plays.reserved_ids(state, player_id, queued_plays.PROMISSORY):
+            row["reason"] = "Queued - it resolves after the current pause (RULES.md 54.17)."
+        elif inert(registry, template):
             row["reason"] = REPLACED_REASON
         else:
             row["reason"] = _block_reason(
@@ -520,10 +523,57 @@ def play(
 ) -> tuple[GameState, bool]:
     """Gracz zagrywa notkę z ręki. Błąd = ``ValueError`` i ZERO zmian (klon).
 
+    Notka-reakcja zagrywana w otwartej pauzie ochronnej na jedno z jej okien jest walidowana jak
+    dziś, ale QUEUE'owana prywatnie (RULES.md 54.17): rozstrzygnie ją ``resolve_next`` po końcu
+    pauzy. Notka zostaje w ręce (zarezerwowana); drugie zagranie tego gracza w tej pauzie wraca
+    z prywatną notką i bez zmian.
+
     Returns:
         ``(nowy stan, implemented)``; bez efektu w kodzie notka jest zagrana (i zwrócona/położona
         wg tekstu), a skutek rozstrzyga operator.
     """
+    if actor_id is not None and actor_id != player_id:
+        raise ValueError(f"{actor_id} cannot play a promissory note for {player_id}.")
+    player = state.players.get(player_id)
+    if player is None:
+        raise ValueError(f"Unknown player: {player_id}")
+    if note_id not in player.private.promissory_notes:
+        raise ValueError(f"You do not hold the promissory note {note_id}.")
+    template, owner = resolve(state, registry, note_id)
+    if inert(registry, template):
+        raise ValueError(REPLACED_REASON)
+    reason = _block_reason(state, registry, player_id, note_id, template, owner)
+    if reason is not None:
+        raise ValueError(reason)
+    if not is_action(registry, template):
+        window, _ = _reaction_window(state, registry, player_id, template, owner)
+        if window is not None:
+            pause_key = queued_plays.target_pause_key(state, window.event, window.moment)
+            if pause_key is not None:
+                _probe, implemented = _play_now(
+                    state.clone(), registry, player_id, note_id, params, actor_id=actor_id
+                )
+                new_state, _queued = queued_plays.enqueue_or_notice(
+                    state, player_id, queued_plays.PROMISSORY, note_id, dict(params or {}),
+                    pause_key, window.event.value, window.moment.value,
+                )
+                from src.core import reaction_window  # local: windows import this module
+
+                reaction_window.note_pause_played(new_state, player_id)  # T-0333
+                return new_state, implemented
+    return _play_now(state, registry, player_id, note_id, params, actor_id=actor_id)
+
+
+def _play_now(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    note_id: str,
+    params: Mapping[str, Any] | None = None,
+    *,
+    actor_id: str | None = None,
+) -> tuple[GameState, bool]:
+    """The note play itself (effect + disposal); :func:`play` handles the pause queue."""
     if actor_id is not None and actor_id != player_id:
         raise ValueError(f"{actor_id} cannot play a promissory note for {player_id}.")
     player = state.players.get(player_id)

@@ -10,7 +10,7 @@ import random
 from collections import Counter
 from collections.abc import Callable
 
-from src.core import triggers
+from src.core import queued_plays, triggers
 from src.core.dice import next_rng
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
@@ -160,12 +160,20 @@ def take_skimmed(state: GameState, player_id: str, card_id: str | None) -> list[
 def discard_action_cards(state: GameState, player_id: str, count: int) -> list[str]:
     """Odrzuca ``count`` pierwszych kart akcji z ręki gracza na stos odrzuconych (mutuje).
 
+    Karty zarezerwowane przez oczekujące zagranie w pauzie ochronnej (RULES.md 54.17) są
+    POMIJANE: kandydaci są wybierani przez silnik (pierwsze N), więc gra nigdy nie odrzuca
+    karty spod własnego queued play - stos zwraca nadwyżkę z puli dostępnej.
+
     Returns:
         Odrzucone karty (kolejność z ręki).
     """
     hand = state.players[player_id].private.action_cards
-    discarded = hand[:count]
-    state.players[player_id].private.action_cards = hand[count:]
+    reserved = queued_plays.reserved_ids(state, player_id, queued_plays.ACTION_CARD)
+    pool = [card for card in hand if card not in reserved]
+    discarded = pool[:count]
+    for card in discarded:
+        hand.remove(card)
+    state.players[player_id].private.action_cards = hand
     _to_discard(state, player_id, discarded)
     _record_discards(state, player_id, discarded)
     return discarded
@@ -362,7 +370,14 @@ def take_random_action_card(state: GameState, from_id: str, to_id: str) -> str:
     hand = state.players[from_id].private.action_cards
     if not hand:
         raise ValueError(f"{from_id} has no action cards.")
-    card = hand.pop(next_rng(state).randrange(len(hand)))
+    # A card queued in a protective pause (RULES.md 54.17) is reserved: it cannot be stolen out
+    # from under its pending play.
+    reserved = queued_plays.reserved_ids(state, from_id, queued_plays.ACTION_CARD)
+    pool = [card for card in hand if card not in reserved]
+    if not pool:
+        raise ValueError(f"{from_id} has no action card that can be taken right now.")
+    card = pool[next_rng(state).randrange(len(pool))]
+    hand.remove(card)
     state.players[to_id].private.action_cards.append(card)
     return card
 
@@ -370,12 +385,15 @@ def take_random_action_card(state: GameState, from_id: str, to_id: str) -> str:
 def discard_random_action_cards(state: GameState, player_id: str, count: int) -> list[str]:
     """Discards ``count`` RANDOM action cards from the hand (all of them if fewer; mutates).
 
-    Seedable engine RNG (Undo/Redo safe) - Kyver, Blade and Key (RULES.md 62.22).
+    Seedable engine RNG (Undo/Redo safe) - Kyver, Blade and Key (RULES.md 62.22). Cards queued
+    in a protective pause (RULES.md 54.17) are reserved and never chosen: the pool may come up
+    short, and a queued card's "returned to your hand" notice stays truthful.
     """
     hand = state.players[player_id].private.action_cards
     rng = next_rng(state)
     chosen: list[str] = []
-    pool = list(hand)
+    reserved = queued_plays.reserved_ids(state, player_id, queued_plays.ACTION_CARD)
+    pool = [card for card in hand if card not in reserved]
     for _ in range(min(count, len(pool))):
         chosen.append(pool.pop(rng.randrange(len(pool))))
     if chosen:

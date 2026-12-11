@@ -481,10 +481,17 @@ def test_agenda_start_card_waits_for_the_start_pause(registry: StaticDataRegistr
         planet = flow.planets(position)[0]
         flow.ground(position, planet, flow.other, {"infantry": 1})
         _play(flow, holder, AGENDA_START_CARD, {"player": flow.other})
-        assert planet in flow.state()["players"][flow.other]["exhausted_planets"]
+        # T-0316: queued privately in the pause (54.17) - nothing has happened yet.
+        queued_state = flow.state()
+        assert planet not in queued_state["players"][flow.other]["exhausted_planets"]
+        assert AGENDA_START_CARD in queued_state["players"][holder]["private"]["action_cards"]
 
         if flow.state().get("reaction_pause") is not None:
-            flow.release_pause()  # a Sabotage window may have let the pause expire already
+            flow.release_pause()  # pause elapses; queued card resolves (a hold may follow)
+        flow.finish_hold()  # nobody Sabotages it: the effect lands
+        assert planet in flow.state()["players"][flow.other]["exhausted_planets"]
+        if flow.state().get("reaction_pause") is not None:
+            flow.release_pause()  # a fresh pause may have opened after the resolution
         revealed = flow.client.post("/agenda/reveal", json={"player_id": speaker})
         assert revealed.status_code == 200, revealed.text
         assert revealed.json()["state"]["agenda"]["agenda_id"] is not None
@@ -507,12 +514,17 @@ def test_status_return_card_waits_for_the_return_pause(registry: StaticDataRegis
 
         _play(flow, holder, RETURN_CARD)
         state = flow.state()
-        assert "action_cards:stability" in _effects(state)
+        # T-0316: queued privately in the pause (54.17) - the effect lands only after it elapses.
+        assert "action_cards:stability" not in _effects(state)
         assert state["phase"] == "STATUS"  # still waiting: the pause is open
 
         kept = sorted(state["players"][holder]["strategy_cards"])
         assert kept
-        flow.pass_reactions()  # the pause(s) and the next phase start elapse
+        flow.release_pause()  # ONE pause elapses: the queued stability resolves into its hold
+        flow.finish_hold()  # nobody Sabotages it: the effect lands
+        assert "action_cards:stability" in _effects(flow.state())
+        assert flow.state()["phase"] == "STATUS"  # the round still waits for the re-opened pause
+        flow.pass_reactions()  # the remaining pause(s) and the next phase start elapse
 
         state = flow.state()
         assert state["phase"] == "STRATEGY" and state["round_number"] == 2

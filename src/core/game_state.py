@@ -1587,6 +1587,34 @@ class ReactionPause(BaseModel):
     closes_after: float | None = None
 
 
+class QueuedPlay(BaseModel):
+    """A play submitted during a protective reaction pause, resolved after it ends (RULES.md 54.17).
+
+    Lives on ``GameState`` (NOT inside ``ReactionPause``) so it survives the pause ending: the
+    pause releases, ``queued_plays.resolve_next`` resolves one play in rule order, then a fresh
+    pause opens for the same window. The card/note stays in its owner's hand meanwhile (reserved:
+    excluded from playability, discards, hand-limit choices, transactions and Hold candidates).
+    ``item_id`` = action card id / promissory note id / ``"<kind>:<component>"`` for a faction
+    component. PRIVATE: projections keep only the owner's own entries.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    player_id: str
+    kind: str  # "action_card" | "promissory" | "component"
+    item_id: str
+    params: dict[str, Any] = Field(default_factory=dict)
+    # Key of the protective pause whose windows this play targets (``ReactionPause.key``).
+    window_key: str
+    event: str
+    moment: str
+    seq: int
+    # Per-player resolution ordinal inside the current queue chain (R_abilities interleave,
+    # RULES.md 54.17): 0 for a player's first queued play of the chain, 1 for a play queued in a
+    # later pause after their first one resolved, and so on (see ``core/queued_plays.py``).
+    ordinal: int = 0
+
+
 class SituationChange(BaseModel):
     """A notable public move that cancels "unless something changes" pre-passes (RULES.md 54.13)."""
 
@@ -1876,6 +1904,17 @@ class GameState(BaseModel):
     # okien, które już miały pauzę (ostatnie kilkanaście; to samo okno nie pauzuje ponownie).
     reaction_pause: ReactionPause | None = None
     reaction_pause_seen: list[str] = Field(default_factory=list)
+    # Plays submitted during a protective pause, resolved after it in rule order (RULES.md 54.17,
+    # ``core/queued_plays.py``). At most one pending entry per player (user decision 2026-12-11).
+    # PRIVATE like the hands: projections keep only the viewer's own entries.
+    queued_plays: list[QueuedPlay] = Field(default_factory=list)
+    queued_play_seq: int = 0
+    # Interleave bookkeeping for the queue chain (RULES.md 54.17, ``core/queued_plays.py``):
+    # the window key of the chain being drained (its oldest pending window) and, per player, how
+    # many queued plays have RESOLVED in this chain. Reset when the chain's window drains or the
+    # queue empties; a play queued afterwards starts at ordinal 0 of the new chain.
+    queued_play_chain: str = ""
+    queued_play_passes: dict[str, int] = Field(default_factory=dict)
     # Stała długość okien reakcji w s (pauza ochronna, okno Sabotage); ustawia host (RULES 54.11).
     reaction_window_seconds: int = 10
     # Separate, shorter pause after a strategy card is announced (user decision 2026-12-05):

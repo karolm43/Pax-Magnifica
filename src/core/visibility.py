@@ -103,7 +103,10 @@ def project_for_viewer(state: GameState, viewing_player_id: str) -> GameState:
     """
     # 1. Pusty stan (brak graczy) → kopia pustego stanu, bez błędu (R4.7).
     if not state.players:
-        return state.clone()
+        projected = state.clone()
+        _clear_queue_bookkeeping(projected)
+        projected.queued_plays = []
+        return projected
 
     # 2. Viewer nieobecny → błąd, bez mutacji wejścia (R4.5). Jeszcze nie
     #    klonowaliśmy mutująco, więc ``state`` pozostaje nietknięty.
@@ -148,12 +151,27 @@ def project_all_redacted(state: GameState) -> GameState:
     Pusty stan → kopia pustego stanu (R4.7).
     """
     if not state.players:
-        return state.clone()
+        projected = state.clone()
+        _clear_queue_bookkeeping(projected)
+        projected.queued_plays = []
+        return projected
     projected = state.clone()
     for player in projected.players.values():
         _redact_player(player)
     redact_reaction_windows(projected, None)
     return projected
+
+
+def _clear_queue_bookkeeping(state: GameState) -> None:
+    """Zeroes the protective-pause queue bookkeeping on a projection (MUTATES the copy).
+
+    ``queued_play_seq`` counts queued plays table-wide and ``queued_play_chain`` names the
+    window being drained - both leak that plays are queued (RULES.md 54.17, 43.4). Server-side
+    only; no projected consumer reads them.
+    """
+    state.queued_play_seq = 0
+    state.queued_play_chain = ""
+    state.queued_play_passes = {}
 
 
 def redact_reaction_windows(state: GameState, viewer_id: str | None) -> None:
@@ -185,6 +203,20 @@ def redact_reaction_windows(state: GameState, viewer_id: str | None) -> None:
         )
         for pid, queued in state.secondary_queue.items()
     }
+    # Queued plays of a protective pause (RULES.md 54.17): PRIVATE like the hands - not even the
+    # count reaches other players. The owner keeps their own entries, but each kept entry's
+    # ``seq`` is the GLOBAL enqueue counter (a second queuer would learn a play preceded them),
+    # so it is zeroed on every projected entry - resolution reads the unprojected state only,
+    # and the ``queuedPlays`` contract uses kind/id/name, never seq.
+    state.queued_plays = [q for q in state.queued_plays if q.player_id == viewer_id]
+    for queued in state.queued_plays:
+        queued.seq = 0
+    # The queue's global bookkeeping (next seq, chain window key, per-player pass counts) is
+    # server-side only: it reveals THAT plays are queued (and the window being drained), so it
+    # is cleared to defaults for EVERY projected viewer - owner included; the web contract
+    # (``queuedPlays``) reads only the owner's entries, never these fields. The host/local
+    # ``sees_everything`` route bypasses projection entirely and is unchanged.
+    _clear_queue_bookkeeping(state)
     held = state.held_play
     if held is not None and held.frozen_by != viewer_id:
         held.frozen_by = "" if held.frozen_by else None  # zatrzymanie jawne, kto - prywatne

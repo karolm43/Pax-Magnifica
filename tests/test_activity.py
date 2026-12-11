@@ -2820,10 +2820,15 @@ def test_reactions_passed_grouped_only_at_close_and_no_auto_manual_split() -> No
 
 
 def test_reactions_passed_excludes_a_player_who_played_a_card() -> None:
-    """T-0333 (real play path, attempt 2): a player who passes and THEN plays a real action
-    card in a later commit while the pause is open — and the play-then-pass ordering — is
-    excluded from the grouped record at expiry; the other (auto-)passer stays listed."""
-    from src.core import action_cards, reaction_pause
+    """T-0333 (real play path, attempt 2) + T-0316: a player who passes and THEN plays a real
+    action card in a later commit while the pause is open — and the play-then-pass ordering —
+    is excluded from the grouped record at expiry; the other (auto-)passer stays listed.
+
+    Since T-0316 the play inside the pause is QUEUED (54.17): the card stays in hand until the
+    pause ends and the settle resolves it, but the queueing already marks the player as having
+    played in this window, so the pass record still excludes them.
+    """
+    from src.core import action_cards, reaction_pause, step_settle
     from tests.test_reaction_pause import _agenda
 
     registry = StaticDataRegistry()
@@ -2852,8 +2857,10 @@ def test_reactions_passed_excludes_a_player_who_played_a_card() -> None:
         passed_then_played, registry, "p1", "lead_rider", rider_params
     )
     assert implemented
-    assert played_state.players["p1"].private.action_cards == []  # the rider really left
-    assert "lead_rider" in played_state.decks.action_card_discard
+    # T-0316: queued privately in the pause - the card has NOT left the hand yet.
+    assert played_state.players["p1"].private.action_cards == ["lead_rider"]
+    assert [q.item_id for q in played_state.queued_plays] == ["lead_rider"]
+    assert "lead_rider" not in played_state.decks.action_card_discard
     reaction_pause.sync(played_state, registry, now=101.0)  # the commit's settle keeps it open
     pause = played_state.reaction_pause
     assert pause is not None and pause.played == ["p1"] and "p1" in pause.passed
@@ -2861,6 +2868,11 @@ def test_reactions_passed_excludes_a_player_who_played_a_card() -> None:
     entry = derive_activity("reaction-pause:release", played_state, closed)
     assert entry is not None and entry.action == "reactions.passed"
     assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p3"]
+    # The release commit's settle resolves the queued rider through the normal path.
+    settled = step_settle.settle_step(closed, registry, 105.0, "reaction-pause:release")
+    assert settled.players["p1"].private.action_cards == []
+    assert "lead_rider" in settled.decks.action_card_discard
+    assert settled.queued_plays == []
 
     # Play first, then pass: the same exclusion (either ordering within the window).
     opened = opened_agenda()
@@ -2868,6 +2880,7 @@ def test_reactions_passed_excludes_a_player_who_played_a_card() -> None:
         opened, registry, "p1", "lead_rider", rider_params
     )
     assert implemented
+    assert [q.item_id for q in played_first.queued_plays] == ["lead_rider"]  # queued (T-0316)
     passed_after = reaction_pause.pass_pause(played_first, "p1")
     assert passed_after.reaction_pause is not None
     assert "p1" in passed_after.reaction_pause.passed

@@ -20,7 +20,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from src.core import action_budget, card_draw, reaction_prefs, reaction_window, rules_hooks
+from src.core import (
+    action_budget,
+    card_draw,
+    queued_plays,
+    reaction_prefs,
+    reaction_window,
+    rules_hooks,
+)
 from src.core.game_state import GameState, HeldCounter, HeldPlay
 from src.core.registry import StaticDataRegistry
 
@@ -110,7 +117,14 @@ def eligible_players(state: GameState, player_id: str, card_id: str) -> list[str
     return [
         pid
         for pid in _seating(state)
-        if pid != player_id and (bool(state.players[pid].private.action_cards) or pid in free)
+        if pid != player_id
+        and (
+            any(
+                card not in queued_plays.reserved_ids(state, pid, queued_plays.ACTION_CARD)
+                for card in state.players[pid].private.action_cards
+            )
+            or pid in free
+        )
     ]
 
 
