@@ -11,6 +11,7 @@ the catalog differs.
 from __future__ import annotations
 
 import copy
+import json
 import re
 from pathlib import Path
 
@@ -202,3 +203,257 @@ def test_review_instructions_match_t0285_verbatim() -> None:
         elif quoted:
             break
     assert tuple(quoted) == text_vs_code.REVIEW_INSTRUCTIONS
+
+
+# ---------------------------------------------------------------------------------------- v2 mode
+
+
+def _row(key: str, verdict: str) -> str:
+    return f"| `{key}` | {verdict} | clause | code | note |"
+
+
+def _write_results(root: Path, label: str, rows: list[str], name: str = "main.md") -> None:
+    directory = root / label
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / name).write_text(
+        "# results\n\n| key | verdict | text clause | code (file:line) | note |\n"
+        "| --- | --- | --- | --- | --- |\n" + "\n".join(rows) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _v2_entry(key: str, text: str, group: str = "arborec") -> text_vs_code.Entry:
+    return text_vs_code.Entry(
+        key=key,
+        name=key.partition(":")[2],
+        group=group,
+        text=text,
+        code=(),
+        inline=(),
+        tests=(),
+        rulings="",
+    )
+
+
+def _empty_index() -> text_vs_code._CoreIndex:
+    return text_vs_code._CoreIndex({}, {}, {}, {})
+
+
+def test_v2_selection_picks_unclear_and_conflict_and_skips_match(tmp_path: Path) -> None:
+    _write_results(
+        tmp_path,
+        "official",
+        [
+            _row("abilities:foo", "unclear"),
+            _row("abilities:bar", "match"),
+            _row("abilities:baz", "match"),
+            _row("abilities:qux", "match"),
+        ],
+    )
+    _write_results(
+        tmp_path,
+        "pax",
+        [
+            _row("abilities:foo", "match"),
+            _row("abilities:bar", "match"),
+            _row("abilities:baz", "mismatch"),
+            _row("abilities:qux", "mismatch"),
+        ],
+    )
+    # A rulings-only duplicate must not resurrect a decided key (appendix or its _2 shard).
+    _write_results(tmp_path, "official", [_row("abilities:bar", "unclear")], "main_rulings.md")
+    _write_results(tmp_path, "official", [_row("abilities:bar", "unclear")], "main_rulings_2.md")
+    verdicts = text_vs_code.parse_v1_results(tmp_path)
+    assert verdicts["official"]["abilities:bar"] == "match"
+    texts = {
+        "official": {
+            "abilities:foo": "Same.",
+            "abilities:bar": "Same.",
+            "abilities:baz": "Same.",
+            "abilities:qux": "Official wording.",
+        },
+        "pax": {
+            "abilities:foo": "Same.",
+            "abilities:bar": "Same.",
+            "abilities:baz": "Same.",
+            "abilities:qux": "Changed wording.",
+        },
+    }
+    selected = text_vs_code.select_v2_keys(verdicts, texts)
+    assert selected == {
+        "abilities:baz": ("conflict",),
+        "abilities:foo": ("unclear", "conflict"),
+    }
+
+
+def test_v2_read_keys_file(tmp_path: Path) -> None:
+    path = tmp_path / "keys.txt"
+    path.write_text(
+        "# follow-up\n`abilities:foo`, abilities:bar\n\nabilities:foo\n", encoding="utf-8"
+    )
+    assert text_vs_code.read_keys_file(path) == ("abilities:foo", "abilities:bar")
+
+
+def test_v2_enclosing_blocks_quote_the_full_objective_logic_call() -> None:
+    blocks = text_vs_code._enclosing_blocks(
+        "become_legend", text_vs_code._inline_hits("become_legend")
+    )
+    assert any(
+        '"become_legend": ObjectiveLogic(' in block.source
+        and "threshold=_TEXT_AMOUNT_THRESHOLD" in block.source
+        and "_pax_legendary_or_anomaly" in block.source
+        for block in blocks
+    ), [block.source[:80] for block in blocks]
+    assert any('"become_legend": 4' in block.source for block in blocks)
+    assert any("def _official_threshold" in block.source for block in blocks)
+
+
+def test_v2_flip_unit_sibling_and_set_membership_function() -> None:
+    hits = text_vs_code._inline_hits("absol_naaz_mech_space")
+    assert "naaz_mech_space" in text_vs_code._sibling_ids("absol_naaz_mech_space", hits)
+    blocks = text_vs_code._enclosing_blocks("absol_naaz_mech_space", hits)
+    assert any(
+        "FLIP_SIDE_UNIT_IDS" in block.source and "frozenset" in block.source for block in blocks
+    )
+    assert any("unit.id in FLIP_SIDE_UNIT_IDS" in block.source for block in blocks)
+
+
+def test_v2_helper_following_depth_two_not_three(tmp_path: Path) -> None:
+    core = tmp_path / "core"
+    core.mkdir()
+    (core / "a.py").write_text(
+        "from .b import helper_b\n\n\n"
+        "def root_fn(x):\n    return lvl1(x) + helper_b(x)\n\n\n"
+        "def lvl1(x):\n    return lvl2(x)\n\n\n"
+        "def lvl2(x):\n    return lvl3(x)\n\n\n"
+        "def lvl3(x):\n    return x\n",
+        encoding="utf-8",
+    )
+    (core / "b.py").write_text("def helper_b(x):\n    return x + 1\n", encoding="utf-8")
+    index = text_vs_code.build_core_index(core)
+    root_key = next(key for key in index.defs if key[1] == "root_fn")
+    root = index.defs[root_key]
+    expanded = text_vs_code._expand_helpers([root], 2, index)
+    joined = "\n".join(block.source for block in expanded)
+    assert "def lvl1" in joined
+    assert "def helper_b" in joined
+    assert "def lvl2" in joined
+    assert "def lvl3" not in joined
+    assert text_vs_code._expand_helpers([root], 0, index) == ()
+
+
+def test_v2_identical_component_once_changed_component_both_texts() -> None:
+    official = text_vs_code.Packets(
+        content="official",
+        entries=(
+            _v2_entry("abilities:foo", "Same."),
+            _v2_entry("abilities:bar", "Official bar."),
+        ),
+        no_code=(),
+    )
+    pax = text_vs_code.Packets(
+        content=variants.PAX,
+        entries=(
+            _v2_entry("abilities:foo", "Same."),
+            _v2_entry("abilities:bar", "Pax bar."),
+        ),
+        no_code=(),
+    )
+    verdicts = {
+        "official": {"abilities:foo": "unclear", "abilities:bar": "unclear"},
+        "pax": {"abilities:foo": "unclear", "abilities:bar": "unclear"},
+    }
+    items = text_vs_code.collect_v2_items(
+        {"official": official, "pax": pax}, verdicts, index=_empty_index()
+    )
+    by_key = {item.key: item for item in items}
+    assert by_key["abilities:foo"].texts == (("official", "Same."),)
+    assert "also in PAX" in by_key["abilities:foo"].note
+    assert by_key["abilities:bar"].texts == (
+        ("official", "Official bar."),
+        ("pax", "Pax bar."),
+    )
+    assert by_key["abilities:bar"].content_dir == "pax"
+
+
+def test_v2_block_never_split_and_header_counts_its_file() -> None:
+    entries = tuple(
+        _v2_entry(f"abilities:test_{i}", "Place 1 infantry on a planet you control. " * 10)
+        for i in range(6)
+    )
+    packets = text_vs_code.Packets(content="official", entries=entries, no_code=())
+    verdicts = {"official": {entry.key: "unclear" for entry in entries}}
+    items = text_vs_code.collect_v2_items(
+        {"official": packets}, verdicts, index=_empty_index()
+    )
+    files = text_vs_code.render_v2_group("official", "arborec", items, limit=3000, depth=3)
+    assert len(files) > 1, "the group must split at the size limit"
+    # No block is split: every rendered entry appears whole, exactly once, in one file.
+    for block_text in (text_vs_code._render_v2_entry(item) for item in items):
+        assert sum(block_text.strip() in text for _, text in files) == 1
+    found: list[str] = []
+    for name, text in files:
+        assert "Encoding: UTF-8" in text, name
+        assert "helpers followed to depth 3" in text, name
+        assert "need:" in text, name
+        keys = re.findall(r"^### `([^`]+)`", text, re.MULTILINE)
+        found.extend(keys)
+        header_count = int(re.search(r"\((\d+) components in this file\)", text).group(1))  # type: ignore[union-attr]
+        assert header_count == len(keys), name
+    assert sorted(found) == sorted(entry.key for entry in entries)
+
+
+def test_v2_write_packets_index_and_keys_filter(tmp_path: Path) -> None:
+    _write_results(tmp_path / "results", "official", [_row("abilities:foo", "unclear")])
+    packets = text_vs_code.Packets(
+        content="official", entries=(_v2_entry("abilities:foo", "Same."),), no_code=()
+    )
+    out_dir = tmp_path / "out"
+    index = text_vs_code.write_packets_v2(
+        out_dir,
+        contents=("official",),
+        results_dir=tmp_path / "results",
+        packets_by_content={"official": packets},
+    )
+    assert index["selected"] == 1
+    assert index["reasons"] == {"unclear": 1}
+    on_disk = json.loads((out_dir / "index.json").read_text(encoding="utf-8"))
+    assert on_disk["selected"] == 1
+    written = (out_dir / "official" / "arborec.md").read_text(encoding="utf-8")
+    assert "Encoding: UTF-8" in written
+    assert written.count("### `abilities:foo`") == 1
+
+    filtered = text_vs_code.write_packets_v2(
+        tmp_path / "out2",
+        contents=("official",),
+        only_keys=("abilities:foo", "abilities:missing"),
+        results_dir=tmp_path / "results",
+        packets_by_content={"official": packets},
+    )
+    assert filtered["selected"] == 1
+    assert filtered["reasons"] == {"keys": 1}
+    assert filtered["missing_keys"] == ["abilities:missing"]
+
+
+def test_v2_full_key_registration_line_is_collected() -> None:
+    # ``declare_superseded("technologies:md_base", ...)`` spells the full key; the bare id
+    # ``md_base`` occurs in no literal, so v1's bare-id search (and its packets) miss it.
+    hits = text_vs_code._inline_hits("technologies:md_base")
+    assert any(hit.file == "src/core/hooks/technologies_combat.py" for hit in hits)
+    blocks = text_vs_code._enclosing_blocks("md_base", hits)
+    expected = 'declare_superseded("technologies:md_base", "technologies:md_c1")'
+    assert any(expected in block.source for block in blocks)
+
+    # The builder merges full-key hits even when the entry itself carries none.
+    packet = text_vs_code.Packets(
+        content="official",
+        entries=(_v2_entry("technologies:md_base", "Magen Defense Grid."),),
+        no_code=(),
+    )
+    items = text_vs_code.collect_v2_items(
+        {"official": packet},
+        {"official": {"technologies:md_base": "unclear"}},
+        index=_empty_index(),
+    )
+    assert len(items) == 1
+    assert any(expected in block.source for block in items[0].blocks)

@@ -54,7 +54,7 @@ import re
 import sys
 import textwrap
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
@@ -73,6 +73,8 @@ TESTS = ROOT / "tests"
 TIRULES = ROOT / "docs" / "rules_tirules"
 PAX_RULES = ROOT / "docs" / "rules_pax"
 OUT_DIR = ROOT / "fuzz_reports" / "text_vs_code"
+V2_OUT_DIR = ROOT / "fuzz_reports" / "text_vs_code_v2"
+V2_RESULTS_DIR = ROOT / "docs" / "audit" / "text_vs_code"
 
 # A packet file stops at a component boundary once it would exceed this many characters.
 PACKET_LIMIT = 60_000
@@ -95,6 +97,17 @@ REVIEW_INSTRUCTIONS: tuple[str, ...] = (
     "`unclear` (cannot decide from the packet - say what is missing). Do not suggest fixes. Do not judge style.",  # noqa: E501
     "Numbers (costs, dice, ranges) must match the text exactly. Output one Markdown table:",
     "`| key | verdict | text clause | code (file:line) | note |`, then nothing else.",
+)
+
+# The T-0326 v2 instructions: every verdict cites evidence; ``unclear`` must say what is missing.
+REVIEW_INSTRUCTIONS_V2: tuple[str, ...] = (
+    "For each component: read the card text, the rulings sections, then the code. Answer ONLY from",
+    "what is in this packet. Every verdict cites evidence: `match` quotes the deciding code line,",
+    "`mismatch` quotes the text clause and the code line, `missing` quotes the clause; `unclear`",
+    "is allowed only with `need: <symbol or file:line>` naming what is missing. Verdicts: `match`,",
+    "`mismatch`, `missing`, `unclear`. Numbers (costs, dice, ranges, thresholds) must match the",
+    "text exactly. Use ASCII quotes only. Do not suggest fixes. Do not judge style. Output one",
+    "table: `| key | verdict | text clause | code (file:line) | note |`, then nothing else.",
 )
 
 # Rulings files of card categories: ``<stem>`` -> categories its ``##`` sections name.
@@ -832,6 +845,761 @@ def write_packets(content: str, out_dir: Path = OUT_DIR) -> dict[str, object]:
     return record
 
 
+# ---------------------------------------------------------------------------------------- v2 mode
+#
+# T-0326: a narrowed second pass. Only components the v1 review could not decide are rebuilt,
+# each as one self-contained block: card text (both texts when PAX changed the card), rulings,
+# the registered code, the full consuming statement of every inline constant/entry, and every
+# helper called (or passed) inside ``src/core``, followed transitively to ``--depth`` (default 2).
+# v1 stays the default and its output is byte-identical: nothing above this line changed.
+
+_V1_ROW = re.compile(
+    r"^\|\s*`?(?P<key>[A-Za-z][A-Za-z0-9_-]*:[A-Za-z0-9_.-]+)`?\s*"
+    r"\|\s*(?P<verdict>match|mismatch|missing|unclear)\b[^|]*\|"
+)
+_KEY_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9_-]*:[A-Za-z0-9_.-]+")
+
+
+def parse_v1_results(results_dir: Path = V2_RESULTS_DIR) -> dict[str, dict[str, str]]:
+    """``{content label: {component key: verdict}}`` parsed from the v1 result tables.
+
+    Files named ``*_rulings*.md`` (appendix packets and their ``_2`` shards) are skipped: they are
+    the rulings-only packets, whose rows duplicate a component row (or name no component at all).
+    A key seen twice in one content set keeps its first verdict in sorted-file order - reviewed
+    once, not per shard.
+    """
+    verdicts: dict[str, dict[str, str]] = {}
+    for label in ("official", "pax"):
+        directory = results_dir / label
+        rows: dict[str, str] = {}
+        if directory.is_dir():
+            for path in sorted(directory.glob("*.md")):
+                if "_rulings" in path.stem:
+                    continue
+                for line in path.read_text(encoding="utf-8").splitlines():
+                    match = _V1_ROW.match(line)
+                    if match is not None:
+                        rows.setdefault(match.group("key"), match.group("verdict"))
+        verdicts[label] = rows
+    return verdicts
+
+
+def read_keys_file(path: Path) -> tuple[str, ...]:
+    """Component keys of a ``--keys`` file: one (backticked) key per token, ``#`` comments."""
+    found: list[str] = []
+    seen: set[str] = set()
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        for token in _KEY_TOKEN.findall(line.split("#", 1)[0]):
+            if token not in seen:
+                seen.add(token)
+                found.append(token)
+    return tuple(found)
+
+
+def select_v2_keys(
+    verdicts: Mapping[str, Mapping[str, str]],
+    texts: Mapping[str, Mapping[str, str]],
+    only_keys: Sequence[str] | None = None,
+    contents: Sequence[str] = ("official", "pax"),
+) -> dict[str, tuple[str, ...]]:
+    """Keys to rebuild in v2, with their reasons (``unclear`` and/or ``conflict``).
+
+    A key is selected when its verdict is ``unclear`` in any of ``contents``, or when the official
+    and PAX verdicts disagree while the component text is identical in both sets (a ``conflict``).
+    With ``only_keys`` (``--keys``) exactly those keys are selected, reason ``keys``.
+    """
+    if only_keys is not None:
+        return {key: ("keys",) for key in only_keys}
+    labels = tuple(label for label in contents if label in verdicts)
+    selected: dict[str, tuple[str, ...]] = {}
+    keys = sorted({key for label in labels for key in verdicts[label]})
+    for key in keys:
+        reasons: list[str] = []
+        if any(verdicts[label].get(key) == "unclear" for label in labels):
+            reasons.append("unclear")
+        official = texts.get("official", {}).get(key)
+        pax = texts.get("pax", {}).get(key)
+        official_verdict = verdicts.get("official", {}).get(key)
+        pax_verdict = verdicts.get("pax", {}).get(key)
+        if (
+            official is not None
+            and pax is not None
+            and official.strip() == pax.strip()
+            and official_verdict is not None
+            and pax_verdict is not None
+            and official_verdict != pax_verdict
+        ):
+            reasons.append("conflict")
+        if reasons:
+            selected[key] = tuple(reasons)
+    return selected
+
+
+def _relative_or_abs(path: str | Path) -> str:
+    """Repository-relative POSIX path when under ``ROOT``, else the absolute POSIX path."""
+    resolved = Path(path).resolve()
+    try:
+        return resolved.relative_to(ROOT).as_posix()
+    except ValueError:
+        return resolved.as_posix()
+
+
+@dataclass(frozen=True)
+class _CoreIndex:
+    """Static function index of ``src/core``: definitions, imports and name aliases."""
+
+    defs: Mapping[tuple[str, str], CodeBlock]
+    by_name: Mapping[str, tuple[CodeBlock, ...]]
+    imports: Mapping[str, Mapping[str, tuple[str, str | None]]]
+    aliases: Mapping[str, Mapping[str, str]]
+
+
+def _module_display(dotted: str, base: Path | None = None) -> str | None:
+    """Display path of a dotted module (``src.core.x`` / sibling of ``base``), if it is a file."""
+    parts = [part for part in dotted.split(".") if part]
+    candidates: list[Path] = []
+    if base is not None:
+        candidates.append(base.joinpath(*parts).with_suffix(".py"))
+        candidates.append(base.joinpath(*parts) / "__init__.py")
+    candidates.append(ROOT.joinpath(*parts).with_suffix(".py"))
+    candidates.append(ROOT.joinpath(*parts) / "__init__.py")
+    for candidate in candidates:
+        if candidate.is_file():
+            return _relative_or_abs(candidate)
+    return None
+
+
+def build_core_index(root: Path = CORE) -> _CoreIndex:
+    """Index every function definition, import and module-level name alias under ``root``.
+
+    An alias is ``NAME = other_function`` at module level (``_TEXT_AMOUNT_THRESHOLD =
+    _unbound_text_threshold``): following it is what makes a passed-but-not-called helper
+    reachable. Definitions keep their decorators (the printed source starts at the first one).
+    """
+    defs: dict[tuple[str, str], CodeBlock] = {}
+    by_name: dict[str, list[CodeBlock]] = defaultdict(list)
+    imports: dict[str, dict[str, tuple[str, str | None]]] = {}
+    aliases: dict[str, dict[str, str]] = {}
+    for path in sorted(Path(root).rglob("*.py")):
+        display = _relative_or_abs(path)
+        lines = _core_lines(display) if display.startswith("src/") else tuple(
+            path.read_text(encoding="utf-8-sig").splitlines()
+        )
+        try:
+            tree = ast.parse("\n".join(lines), filename=str(path))
+        except SyntaxError:  # pragma: no cover - a core file that does not parse breaks import too
+            continue
+        file_imports: dict[str, tuple[str, str | None]] = {}
+        file_aliases: dict[str, str] = {}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                start = min([node.lineno, *(dec.lineno for dec in node.decorator_list)])
+                end = node.end_lineno or node.lineno
+                block = CodeBlock(
+                    display, start, "\n".join(lines[start - 1 : end]), f"def {node.name}"
+                )
+                if (display, node.name) not in defs:
+                    defs[(display, node.name)] = block
+                    by_name[node.name].append(block)
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    module = _module_display(alias.name)
+                    if module is not None:
+                        file_imports[alias.asname or alias.name.split(".")[0]] = (
+                            module if alias.asname else module,
+                            None,
+                        )
+            elif isinstance(node, ast.ImportFrom):
+                base = path.parent if node.level else None
+                # ``from . import x`` / ``from ..pkg import x``: the dotted part is relative too.
+                module_name = node.module or ""
+                module = _module_display(module_name, base) if module_name else None
+                for alias in node.names:
+                    sub = (
+                        _module_display(f"{module_name}.{alias.name}", base)
+                        if module_name
+                        else None
+                    )
+                    if sub is not None and alias.name != "*":
+                        file_imports[alias.asname or alias.name] = (sub, None)
+                    elif module is not None:
+                        file_imports[alias.asname or alias.name] = (module, alias.name)
+            elif isinstance(node, ast.Assign) and len(node.targets) == 1:
+                target = node.targets[0]
+                if isinstance(target, ast.Name) and isinstance(node.value, ast.Name):
+                    file_aliases[target.id] = node.value.id
+        imports[display] = file_imports
+        aliases[display] = file_aliases
+    return _CoreIndex(defs, {k: tuple(v) for k, v in by_name.items()}, imports, aliases)
+
+
+@cache
+def _core_index() -> _CoreIndex:
+    return build_core_index()
+
+
+@dataclass(frozen=True)
+class _Segment:
+    """A source segment that contains a component id: dict entry, statement or function."""
+
+    file: str
+    start: int
+    end: int
+    source: str
+    label: str
+    priority: int
+    targets: tuple[str, ...]
+
+
+@cache
+def _file_segments(file: str) -> tuple[_Segment, ...]:
+    """Candidate enclosing segments of one core file (dict entries, top statements, functions)."""
+    lines = _core_lines(file)
+    try:
+        tree = ast.parse("\n".join(lines), filename=file)
+    except SyntaxError:  # pragma: no cover - same guard as the literal index
+        return ()
+
+    def source(start: int, end: int) -> str:
+        return "\n".join(lines[start - 1 : end])
+
+    segments: list[_Segment] = []
+    parents: dict[int, tuple[str, ...]] = {}
+    for node in tree.body:
+        targets: tuple[str, ...] = ()
+        if isinstance(node, ast.Assign):
+            targets = tuple(t.id for t in node.targets if isinstance(t, ast.Name))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            targets = (node.target.id,)
+        if targets and node.end_lineno:
+            segments.append(
+                _Segment(file, node.lineno, node.end_lineno, source(node.lineno, node.end_lineno),
+                         "consuming statement", 1, targets)
+            )
+            for sub in ast.walk(node):
+                parents[id(sub)] = targets
+        elif isinstance(node, ast.Expr) and node.end_lineno:
+            # A module-level call statement (``declare_superseded("technologies:md_base", ...)``):
+            # the registration line is the deciding code, quoted whole.
+            segments.append(
+                _Segment(file, node.lineno, node.end_lineno, source(node.lineno, node.end_lineno),
+                         "consuming statement", 1, ())
+            )
+    for walked in ast.walk(tree):
+        if isinstance(walked, ast.Dict):
+            container = parents.get(id(walked), ())
+            for key_node, value_node in zip(walked.keys, walked.values, strict=True):
+                if isinstance(key_node, ast.Constant) and isinstance(key_node.value, str):
+                    end = value_node.end_lineno or value_node.lineno
+                    segments.append(
+                        _Segment(
+                            file, key_node.lineno, end, source(key_node.lineno, end),
+                            "consuming entry", 0, container,
+                        )
+                    )
+        elif isinstance(walked, ast.FunctionDef | ast.AsyncFunctionDef) and walked.end_lineno:
+            start = min([walked.lineno, *(dec.lineno for dec in walked.decorator_list)])
+            segments.append(
+                _Segment(
+                    file, start, walked.end_lineno, source(start, walked.end_lineno),
+                    "enclosing function", 2, (),
+                )
+            )
+    return tuple(segments)
+
+
+def _segments_for(file: str, line: int) -> tuple[_Segment, ...]:
+    """Segments of ``file`` containing ``line``, best (dict entry, statement, function) first."""
+    containing = [s for s in _file_segments(file) if s.start <= line <= s.end]
+    return tuple(sorted(containing, key=lambda s: (s.priority, s.end - s.start)))
+
+
+def _enclosing_blocks(component_id: str, inline: Sequence[InlineHit]) -> tuple[CodeBlock, ...]:
+    """Full consuming segments for every inline mention of ``component_id``.
+
+    A dict entry is quoted whole (the full ``ObjectiveLogic(...)`` call, not its first line);
+    a statement is quoted whole; a mention inside a function quotes that function. When the
+    segment is (or sits in) a module constant, the same-file functions that read the constant
+    are added too - the ``FLIP_SIDE_UNIT_IDS`` membership test, ``THRESHOLDS.get`` and friends.
+    """
+    blocks: list[CodeBlock] = []
+    seen: set[tuple[str, int, int]] = set()
+
+    def add(segment: _Segment, label: str) -> None:
+        key = (segment.file, segment.start, segment.end)
+        if key not in seen:
+            seen.add(key)
+            blocks.append(CodeBlock(segment.file, segment.start, segment.source, label))
+
+    for hit in inline:
+        segments = _segments_for(hit.file, hit.line)
+        if not segments:
+            blocks.append(CodeBlock(hit.file, hit.line, hit.text, "inline mention"))
+            continue
+        best = segments[0]
+        add(best, f"{best.label}: `{component_id}`")
+        for target in best.targets:
+            pattern = re.compile(rf"\b{re.escape(target)}\b")
+            for segment in _file_segments(hit.file):
+                if segment.priority == 2 and pattern.search(segment.source):
+                    add(segment, f"uses constant `{target}`")
+    return tuple(sorted(blocks, key=lambda b: (b.file, b.start_line, b.label)))
+
+
+def _sibling_ids(component_id: str, inline: Sequence[InlineHit]) -> tuple[str, ...]:
+    """Other ids sharing a set/list literal with ``component_id`` at an inline mention.
+
+    Covers the flip/legendary case: ``absol_naaz_mech_space`` sits in ``FLIP_SIDE_UNIT_IDS``
+    next to ``naaz_mech_space``, whose ship-role hook is the code that decides the clause.
+    """
+    found: list[str] = []
+    for hit in inline:
+        for segment in _segments_for(hit.file, hit.line):
+            if segment.priority != 1:
+                continue
+            try:
+                tree = ast.parse(segment.source)
+            except SyntaxError:
+                continue
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Set | ast.List | ast.Tuple):
+                    ids = [
+                        item.value
+                        for item in node.elts
+                        if isinstance(item, ast.Constant) and isinstance(item.value, str)
+                    ]
+                    if component_id in ids:
+                        for other in ids:
+                            if other != component_id and other not in found:
+                                found.append(other)
+            break
+    return tuple(found)
+
+
+def _referenced(source: str) -> list[tuple[str | None, str, bool]]:
+    """``(base, name, is_call)`` for every callable-suggesting name in a source snippet.
+
+    Snippets may be dict entries (``"x": ObjectiveLogic(progress=fn)``), which are not statements:
+    parsing is retried wrapped as a dict / tuple. A name passed as a value (``progress=_p_x``)
+    counts beside called names - the helper body is what decides the effect either way.
+    """
+    tree: ast.Module | None = None
+    for candidate in (source, "{" + source + "}", "(" + source + ")"):
+        try:
+            tree = ast.parse(candidate)
+            break
+        except SyntaxError:
+            continue
+    found: list[tuple[str | None, str, bool]] = []
+    if tree is None:  # truncated source: fall back to call-shaped tokens
+        for name in re.findall(r"\b([A-Za-z_]\w*)\s*\(", source):
+            found.append((None, name, True))
+        return found
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            if isinstance(func, ast.Name):
+                found.append((None, func.id, True))
+            elif isinstance(func, ast.Attribute):
+                base = func.value.id if isinstance(func.value, ast.Name) else None
+                found.append((base, func.attr, True))
+        elif isinstance(node, ast.Name):
+            found.append((None, node.id, False))
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            found.append((node.value.id, node.attr, False))
+    return found
+
+
+def _resolve(
+    index: _CoreIndex, caller_file: str, base: str | None, name: str, allow_unique: bool
+) -> CodeBlock | None:
+    """The function definition a referenced name resolves to, or ``None`` when ambiguous."""
+    if base is not None:
+        imported = index.imports.get(caller_file, {}).get(base)
+        if imported is not None and imported[1] is None:
+            block = index.defs.get((imported[0], name))
+            if block is not None:
+                return block
+    elif name in index.imports.get(caller_file, {}):
+        module_file, original = index.imports[caller_file][name]
+        if original is not None:
+            block = index.defs.get((module_file, original))
+            if block is not None:
+                return block
+    block = index.defs.get((caller_file, name))
+    if block is not None:
+        return block
+    for _ in range(5):  # ``NAME = other`` aliases, possibly chained
+        target = index.aliases.get(caller_file, {}).get(name)
+        if target is None:
+            break
+        block = index.defs.get((caller_file, target))
+        if block is not None:
+            return block
+        name = target
+    if allow_unique:
+        candidates = index.by_name.get(name, ())
+        if len(candidates) == 1:
+            return candidates[0]
+    return None
+
+
+def _expand_helpers(
+    roots: Sequence[CodeBlock], depth: int, index: _CoreIndex | None = None
+) -> tuple[CodeBlock, ...]:
+    """Bodies of helpers used by ``roots``, transitively to ``depth`` (each quoted once).
+
+    Depth 1 is what a root block calls or passes; depth 2 is what those helpers use. A name only
+    *called* may resolve by a unique definition anywhere in ``src/core``; a name merely
+    *referenced* must resolve in the same file or through its imports (a passed callback).
+    """
+    if depth <= 0:
+        return ()
+    index = index if index is not None else _core_index()
+    seen: set[tuple[str, int]] = {(block.file, block.start_line) for block in roots}
+    added: list[CodeBlock] = []
+    frontier: list[CodeBlock] = list(roots)
+    for level in range(1, depth + 1):
+        reached: list[CodeBlock] = []
+        for block in frontier:
+            for base, name, is_call in _referenced(block.source):
+                if name.startswith("__") or name == block.label.rpartition(" ")[2]:
+                    continue
+                target = _resolve(index, block.file, base, name, allow_unique=is_call)
+                if target is None or (target.file, target.start_line) in seen:
+                    continue
+                seen.add((target.file, target.start_line))
+                helper = CodeBlock(
+                    target.file, target.start_line, target.source,
+                    f"helper of depth {level}: `{name}`",
+                )
+                reached.append(helper)
+                added.append(helper)
+        frontier = reached
+        if not frontier:
+            break
+    return tuple(added)
+
+
+@dataclass(frozen=True)
+class V2Item:
+    """One narrowed v2 component: texts, verdicts, reasons and its self-contained code."""
+
+    key: str
+    name: str
+    group: str
+    content_dir: str
+    reasons: tuple[str, ...]
+    verdicts: Mapping[str, str]
+    note: str
+    texts: tuple[tuple[str, str], ...]
+    blocks: tuple[CodeBlock, ...]
+    inline: tuple[InlineHit, ...]
+    tests: tuple[str, ...]
+    rulings: str
+
+
+def _add_unique_roots(
+    roots: list[CodeBlock],
+    seen: set[tuple[str, int, str]],
+    blocks: Iterable[CodeBlock],
+) -> None:
+    """Appends blocks whose (file, line, source) was not collected for this component yet."""
+    for block in blocks:
+        dedup = (block.file, block.start_line, block.source)
+        if dedup not in seen:
+            seen.add(dedup)
+            roots.append(block)
+
+
+def collect_v2_items(
+    packets_by_content: Mapping[str, Packets],
+    verdicts: Mapping[str, Mapping[str, str]],
+    only_keys: Sequence[str] | None = None,
+    depth: int = 2,
+    index: _CoreIndex | None = None,
+) -> tuple[V2Item, ...]:
+    """Builds the narrowed v2 items from already-collected packets (no file writes).
+
+    A component identical in both content sets is reviewed once (official block, "also in PAX");
+    a changed one shows both texts. Roots are every registered block of the component in the
+    given sets, the full consuming segment of each inline mention, the code of sibling ids
+    sharing a set literal with it, then helpers to ``depth``.
+    """
+    contents = tuple(packets_by_content)
+    texts: dict[str, dict[str, str]] = {
+        label: {entry.key: entry.text for entry in packets.entries}
+        for label, packets in packets_by_content.items()
+    }
+    selection = select_v2_keys(verdicts, texts, only_keys, contents)
+    entries_by_key: dict[str, dict[str, Entry]] = {}
+    ids_to_keys: dict[str, list[str]] = defaultdict(list)
+    for label, packets in packets_by_content.items():
+        for entry in packets.entries:
+            entries_by_key.setdefault(entry.key, {})[label] = entry
+            ids_to_keys[entry.key.partition(":")[2]].append(entry.key)
+    items: list[V2Item] = []
+    for key in sorted(selection):
+        by_label = entries_by_key.get(key)
+        if not by_label:
+            continue
+        primary_label = "official" if "official" in by_label else next(iter(by_label))
+        primary = by_label[primary_label]
+        both = set(by_label) == {"official", "pax"} and len(contents) > 1
+        changed = both and texts["official"][key].strip() != texts["pax"][key].strip()
+        shown: tuple[tuple[str, str], ...]
+        if both and changed:
+            shown = (("official", by_label["official"].text), ("pax", by_label["pax"].text))
+            note = "PAX-changed: both texts below; verdicts may differ per content set."
+            content_dir = "pax"
+        elif both:
+            shown = ((primary_label, primary.text),)
+            note = "also in PAX (identical text and code roots merged below)"
+            content_dir = "official"
+        elif primary_label == "pax":
+            shown = (("pax", primary.text),)
+            note = "PAX-only component."
+            content_dir = "pax"
+        else:
+            shown = ((primary_label, primary.text),)
+            note = "official only in this build."
+            content_dir = "official"
+        if len(contents) == 1:
+            content_dir = contents[0] if contents[0] in ("official", "pax") else primary_label
+            shown = ((primary_label, primary.text),)
+            note = f"{primary_label} build."
+        inline: list[InlineHit] = []
+        seen_inline: set[tuple[str, int]] = set()
+
+        # Registration lines spell the full key (``declare_superseded("technologies:md_base")``),
+        # which the bare-id search inherited from v1 never sees. The full key is the more specific
+        # literal, so its hits only add evidence; v1 ``collect`` output is unchanged.
+        collected = [hit for entry in by_label.values() for hit in entry.inline]
+        for hit in (*collected, *_inline_hits(key)):
+            if (hit.file, hit.line) not in seen_inline:
+                seen_inline.add((hit.file, hit.line))
+                inline.append(hit)
+        component_id = key.partition(":")[2]
+        roots: list[CodeBlock] = []
+        seen_blocks: set[tuple[str, int, str]] = set()
+        for entry in by_label.values():
+            _add_unique_roots(roots, seen_blocks, entry.code)
+        _add_unique_roots(roots, seen_blocks, _enclosing_blocks(component_id, inline))
+        for sibling_id in _sibling_ids(component_id, inline):
+            for sibling_key in ids_to_keys.get(sibling_id, []):
+                for entry in entries_by_key.get(sibling_key, {}).values():
+                    _add_unique_roots(
+                        roots,
+                        seen_blocks,
+                        (
+                            CodeBlock(
+                                b.file, b.start_line, b.source, f"sibling id `{sibling_id}` code"
+                            )
+                            for b in entry.code
+                        ),
+                    )
+        helpers = _expand_helpers(roots, depth, index)
+        rulings_parts = [primary.rulings] if primary.rulings else []
+        for label, entry in by_label.items():
+            if label != primary_label and entry.rulings and entry.rulings != primary.rulings:
+                rulings_parts.append(f"**Rulings ({label})**\n\n{entry.rulings}")
+        items.append(
+            V2Item(
+                key=key,
+                name=primary.name,
+                group=primary.group,
+                content_dir=content_dir,
+                reasons=selection[key],
+                verdicts={
+                    label: verdicts[label][key]
+                    for label in verdicts
+                    if key in verdicts[label]
+                },
+                note=note,
+                texts=shown,
+                blocks=tuple(roots) + helpers,
+                inline=tuple(inline),
+                tests=primary.tests,
+                rulings="\n\n".join(rulings_parts),
+            )
+        )
+    return tuple(sorted(items, key=lambda item: (item.content_dir, item.group, item.key)))
+
+
+def _v2_header(content_dir: str, group: str, count: int, depth: int = 2) -> list[str]:
+    title = "official" if content_dir == "official" else "PAX 1.0"
+    return [
+        f"# Text-vs-code review packet v2 - {title} - `{group}` ({count} components in this file)",
+        "",
+        "Encoding: UTF-8 - this file is UTF-8; read it as UTF-8.",
+        "",
+        "Generated by `uv run python -m src.audit.text_vs_code --v2 --content all` (T-0326). "
+        f"One block per component, never split across files; helpers followed to depth {depth}.",
+        "",
+        "## Review instructions v2 (T-0326)",
+        "",
+        *(f"> {line}" for line in REVIEW_INSTRUCTIONS_V2),
+        "",
+        f"## Components ({count} in this file)",
+        "",
+    ]
+
+
+def _render_v2_entry(item: V2Item) -> str:
+    lines = [
+        f"### `{item.key}` - {item.name}",
+        "",
+        f"- group: `{item.group}`",
+        "- v1 verdicts: "
+        + (", ".join(f"{label}={v}" for label, v in sorted(item.verdicts.items())) or "none"),
+        f"- selected for: {', '.join(item.reasons)}",
+        f"- note: {item.note}",
+        "",
+    ]
+    for label, text in item.texts:
+        lines += [f"**Text ({label})**", ""]
+        body = text.strip()
+        if body:
+            lines.extend(f"> {line}" for line in textwrap.wrap(body, width=100))
+        else:
+            lines.append("> (the catalog carries no text for this component)")
+        lines.append("")
+    lines += [f"**Code** ({len(item.blocks)} blocks: registered, consuming segments, helpers)", ""]
+    if item.blocks:
+        for block in item.blocks:
+            lines += [
+                f"`{block.file}:{block.start_line}` - {block.label}",
+                "",
+                "```python",
+                block.source,
+                "```",
+                "",
+            ]
+    else:
+        lines.append("No code block could be collected for this component.")
+        lines.append("")
+    if item.inline:
+        lines += [f"**Id as a string literal in `src/core`** ({len(item.inline)} mentions)", ""]
+        lines.extend(f"- `{hit.file}:{hit.line}` - {_code_span(hit.text)}" for hit in item.inline)
+        lines.append("")
+    lines += [f"**Tests** ({len(item.tests)})", ""]
+    if item.tests:
+        lines.extend(f"- `{ref}`" for ref in item.tests)
+    else:
+        lines.append("- none found")
+    lines += [
+        "",
+        "**Rulings**",
+        "",
+        item.rulings or "_No ruling section names this component._",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def render_v2_group(
+    content_dir: str,
+    group: str,
+    items: Sequence[V2Item],
+    limit: int = PACKET_LIMIT,
+    depth: int = 2,
+) -> list[tuple[str, str]]:
+    """Renders one v2 group; blocks are atomic and each header counts its own file."""
+    provisional = "\n".join(_v2_header(content_dir, group, len(items), depth)) + "\n"
+    blocks = [_render_v2_entry(item) for item in items]
+    files: list[tuple[str, str]] = []
+    for name, chunk in zip(
+        _file_names(group, len(_chunk(provisional, blocks, limit))),
+        _chunk(provisional, blocks, limit),
+        strict=True,
+    ):
+        count = len(re.findall(r"^### `", chunk, re.MULTILINE))
+        header = "\n".join(_v2_header(content_dir, group, count, depth)) + "\n"
+        files.append((name, header + chunk))
+    return files
+
+
+def write_packets_v2(
+    out_dir: Path = V2_OUT_DIR,
+    *,
+    contents: Sequence[str] = ("official", "pax"),
+    only_keys: Sequence[str] | None = None,
+    depth: int = 2,
+    limit: int = PACKET_LIMIT,
+    results_dir: Path = V2_RESULTS_DIR,
+    packets_by_content: Mapping[str, Packets] | None = None,
+) -> dict[str, object]:
+    """Writes the narrowed v2 packets plus ``index.json``; returns the index record."""
+    verdicts = parse_v1_results(results_dir)
+    packets_map: dict[str, Packets] = dict(packets_by_content or {})
+    if packets_by_content is None:
+        for label in contents:
+            packets_map[label] = collect(_content_set(label))
+    items = collect_v2_items(packets_map, verdicts, only_keys, depth) if packets_map else ()
+    found = {item.key for item in items}
+    missing = [key for key in (only_keys or ()) if key not in found]
+    reasons_count: dict[str, int] = defaultdict(int)
+    for item in items:
+        for reason in item.reasons:
+            reasons_count[reason] += 1
+    grouped: dict[tuple[str, str], list[V2Item]] = defaultdict(list)
+    for item in items:
+        grouped[(item.content_dir, item.group)].append(item)
+    content_records: dict[str, dict[str, object]] = {}
+    written = 0
+    for (content_dir, group), group_items in sorted(grouped.items()):
+        files = render_v2_group(content_dir, group, group_items, limit, depth)
+        directory = out_dir / content_dir
+        directory.mkdir(parents=True, exist_ok=True)
+        for name, text in files:
+            (directory / name).write_text(text, encoding="utf-8", newline="\n")
+            written += 1
+        record = content_records.setdefault(content_dir, {"components": 0, "groups": {}})
+        record["components"] = int(str(record["components"])) + len(group_items)
+        groups_record = record["groups"]
+        assert isinstance(groups_record, dict)
+        groups_record[group] = {
+            "components": len(group_items),
+            "files": [f"{content_dir}/{name}" for name, _ in files],
+        }
+    for label in contents:
+        content_records.setdefault(label, {"components": 0, "groups": {}})
+    out_dir.mkdir(parents=True, exist_ok=True)
+    index: dict[str, object] = {
+        "generated_by": "uv run python -m src.audit.text_vs_code --v2 --content all",
+        "version": 2,
+        "selected": len(items),
+        "reasons": dict(sorted(reasons_count.items())),
+        "selections": {item.key: list(item.reasons) for item in items},
+        "missing_keys": missing,
+        "packets": written,
+        "content": content_records,
+    }
+    (out_dir / "index.json").write_text(
+        json.dumps(index, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    return index
+
+
+def _main_v2(args: argparse.Namespace) -> int:
+    only_keys = read_keys_file(args.keys) if args.keys is not None else None
+    contents = ("official", "pax") if args.content == "all" else (args.content,)
+    index = write_packets_v2(
+        contents=contents,
+        only_keys=only_keys,
+        depth=args.depth,
+        limit=args.limit if args.limit is not None else PACKET_LIMIT,
+    )
+    print(
+        f"v2: {index['selected']} components selected "
+        f"(reasons: {index['reasons']}) in {index['packets']} packet files -> {V2_OUT_DIR}"
+    )
+    if index["missing_keys"]:
+        print(f"v2: keys not found in any packet: {index['missing_keys']}")
+    print(f"Wrote {V2_OUT_DIR / 'index.json'}")
+    return 0
+
+
 def _index() -> dict[str, object]:
     return {"generated_by": "uv run python -m src.audit.text_vs_code --content all", "content": {}}
 
@@ -845,9 +1613,38 @@ def main(argv: list[str] | None = None) -> int:
         default="all",
         help="content set to build packets for (default: all)",
     )
+    parser.add_argument(
+        "--v2",
+        action="store_true",
+        help="narrowed T-0326 packets: only unclear/conflict keys, one block per component",
+    )
+    parser.add_argument(
+        "--keys",
+        type=Path,
+        default=None,
+        help="file listing component keys to rebuild (implies --v2; follow-up on `need:` rows)",
+    )
+    parser.add_argument(
+        "--depth",
+        type=int,
+        default=2,
+        help="helper-following depth for --v2 (default: 2)",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="per-file character limit for --v2 (default: PACKET_LIMIT)",
+    )
     args = parser.parse_args(argv)
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
+    if args.v2 or args.keys is not None:
+        if args.depth < 0:
+            parser.error("--depth must be >= 0")
+        if args.limit is not None and args.limit <= 0:
+            parser.error("--limit must be > 0")
+        return _main_v2(args)
     contents = (
         variants.CONTENT_SETS if args.content == "all" else (_content_set(args.content),)
     )

@@ -404,3 +404,31 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   so it never ran at the AFB-end END).
 - Restart the backend before manual play (battle window change).
 - Next: T-0312, protective pauses before rolls.
+
+## 2026-12-11, block 56: text-vs-code packets v2 (T-0326)
+
+- `src/audit/text_vs_code.py` gained `--v2` (v1 default unchanged): selects only unclear/conflict
+  components from v1 results (273 selected: unclear 268, conflict 155, in 191 packet files under
+  `fuzz_reports/text_vs_code_v2/` + `index.json`), one self-contained block per component (card text,
+  rulings, registration, effect/form bodies, `src/core` helpers to depth 2, constants with full
+  consuming calls), UTF-8 header, v2 evidence instructions (unclear only with `need:`), and
+  `--keys`/`--depth`/`--limit`.
+- Attempt 2 fixed full-key registration search (`declare_superseded`/`declare_core_rule` lines) -
+  all 11 previously empty blocks now filled, grep `No code block` = 0. Re-review APPROVE; QA v2/v1
+  runs reproduce 273/191 and v1 835/81+855/99, pytest 17 passed, ruff/mypy clean,
+  `docs/audit/text_vs_code` untouched.
+- Follow-up nits: `_resolve` unique-name fallback adds unrelated helper bodies (309 blocks,
+  pre-existing/intentional), `_chunk` evaluated twice, `declare_core_rule` roots stop at plumbing
+  for some units.
+- Next: T-0328 second review run on v2 packets for the director.
+
+## 2026-12-11, block 57: moment priority in R54 (T-0335)
+
+- R54 §54.17 now states moment priority (all WHEN plays before AFTER plays, `R_abilities.md:14/62`)
+  with phase order only within one moment, a Veto-vs-rider example, and A6 (one pending queued play
+  per player, user decision 2026-12-11); §54.12 merged agenda pause points to the inner order;
+  §54.13 `unless something changes` labelled user-decision implementation of the comeback rule.
+- Docs-only, blocks nothing now - unblocks T-0316 coding against the correct order. Reviewer
+  APPROVE; QA rulings `R_abilities` preview, 16 passed, `src.audit` OK.
+- Follow-up nits: citation `:14` is a ruling ID (`rules-reference/14`) not file line 14 - mixed
+  notation; Veto example mechanically assumes Veto queued before rider.
