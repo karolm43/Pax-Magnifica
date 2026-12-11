@@ -260,3 +260,16 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Follow-up (non-blocking reviewer nit): the Parley entry lacks an inline citation; the section preamble
   lists it.
 - Next: the code follows in T-0316 and T-0318 (T-0318 also needs T-0312).
+
+## 2026-12-11, block 46: trade goods on unchosen strategy cards land at the last pick (T-0323)
+
+- The +1 TG on each unchosen strategy card now lands in `pick_strategy_card` when the last pick completes
+  the strategy phase (Step 2, R13), marked `last_strategy_pick`; `close_round_cards` only returns cards
+  (Political Stability keep behaviour preserved).
+- Legacy `accumulate_unpicked_tg` no-ops once Step 2 has placed (no double portion at round change);
+  Disgrace undo removes/re-places the tokens.
+- Tests: 6p/4p/Manipulate-Investments stacking/undo. QA: targeted 244 passed, ruff/mypy clean, extra
+  affected-caller checks 93 passed; reviewer APPROVE. Full non-engine suite: 9532 passed, 1 failed —
+  `test_pax_ruling_coverage` ghost-squad/9, classified NOT T-0323: a new ruling point from T-0310 lacks
+  an `@pax_ruling` test/status, belongs to T-0313.
+- Next: restart the backend server before manual play (backend placement change).

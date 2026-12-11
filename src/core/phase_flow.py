@@ -65,9 +65,13 @@ def announce_next_phase(
 
 
 def announce_next_round(state: GameState, registry: StaticDataRegistry) -> GameState:
-    """Mówca rozpoczyna nową rundę: +1 TG na niewybranych kartach, zwrot kart, runda +1.
+    """Mówca rozpoczyna nową rundę: zwrot kart, runda +1.
 
-    Kolejność jak dotąd w routerze ``/round/next``: accumulate/zwrot kart → ``next_round``.
+    Trade goods na niewybranych kartach NIE są tu dokładane (T-0323): położył je
+    już Krok 2 fazy strategii, gdy ostatni wybór wpadł (R13) — druga porcja przy
+    zmianie rundy byłaby błędem.
+
+    Kolejność jak dotąd w routerze ``/round/next``: zwrot kart → ``next_round``.
     """
     state = strategy_phase.close_round_cards(state, registry)
     return turn_flow.next_round(state)
@@ -143,6 +147,7 @@ def auto_advance(state: GameState, registry: StaticDataRegistry) -> GameState:
         return state
     if state.phase is Phase.AGENDA and state.agenda is None:
         # A phase with no agenda steps (God-Mode / legacy state) ends like ``/round/next``:
-        # trade goods on unchosen cards, cards returned, round +1 - not a bare phase wrap.
+        # cards returned, round +1 (Step 2 trade goods already sit on the unchosen cards)
+        # - not a bare phase wrap.
         return announce_next_round(state, registry)
     return announce_next_phase(state, registry)

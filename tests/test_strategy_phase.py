@@ -116,15 +116,21 @@ def test_accumulate_adds_one_tg_to_unpicked(
         state = strategy_phase.pick_strategy_card(
             state, registry, player_id, initiative
         )
+    # Krok 2 (T-0323) położył TG już przy ostatnim wyborze — przed tą akumulacją.
+    for init in [1, 2, 3, 4, 5, 6]:
+        assert state.strategy_card_tg.get(init, 0) == 0
+    for init in [7, 8]:
+        assert state.strategy_card_tg[init] == 1
     acc = strategy_phase.accumulate_unpicked_tg(state, registry)
     # Wybrane karty 1..6 bez TG; niewybrane 7, 8 dostają +1.
     for init in [1, 2, 3, 4, 5, 6]:
         assert acc.strategy_card_tg.get(init, 0) == 0
     for init in [7, 8]:
         assert acc.strategy_card_tg[init] == 1
-    # Powtórna akumulacja (bez nowego wyboru) rośnie dalej.
+    # Powtórna akumulacja (bez nowego wyboru) NIE dokłada drugiej porcji: Krok 2
+    # położył TG w tej rundzie (T-0323) — ścieżka końca rundy jest tego świadoma.
     acc2 = strategy_phase.accumulate_unpicked_tg(acc, registry)
-    assert acc2.strategy_card_tg[7] == 2
+    assert acc2.strategy_card_tg[7] == 1
 
 
 def test_reset_returns_cards_to_pool_keeps_tg(
@@ -449,20 +455,31 @@ def test_pax_unchosen_exhausted_card_gets_no_trade_good(
 def test_pax_close_round_cards_skips_an_exhausted_unchosen_card(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """84.2b through the round-end path (``close_round_cards`` = ``POST /round/next``).
+    """84.2b at Step 2 (T-0323): an exhausted unchosen pool card gets no trade good,
+    and the round end (``close_round_cards`` = ``POST /round/next``) adds nothing.
 
-    The cards are still held (the status phase was skipped / Political Stability keeps them), so
-    the round end really accumulates trade goods; initiative 7 was exhausted by an agenda.
+    Initiative 7 was exhausted by an agenda before the picks; Political Stability
+    keeps p1's cards through the close, as before.
     """
     from src.core import active_effects
     from src.core.game_events import Duration
 
-    state = _picked_everything(_pax_state())
+    state = _pax_state()
+    state.exhausted_pool_strategy_cards = [7]
+    for player_id, initiative in (
+        ("p1", 1), ("p2", 2), ("p3", 3),
+        ("p1", 4), ("p2", 5), ("p3", 6),
+    ):
+        state = strategy_phase.pick_strategy_card(state, pax_registry, player_id, initiative)
+    # Step 2 landed with the last pick: 7 exhausted → nothing; 8 → +1.
+    assert state.strategy_card_tg.get(7, 0) == 0
+    assert state.strategy_card_tg[8] == 1
     active_effects.add_effect(state, strategy_phase.STABILITY_KEY, Duration.ROUND, owner="p1")
-    exhaust.exhaust_pool_strategy_card(state, 7)
     closed = strategy_phase.close_round_cards(state, pax_registry)
-    assert closed.strategy_card_tg.get(7, 0) == 0  # exhausted: no trade good
+    assert closed.strategy_card_tg.get(7, 0) == 0  # no second portion at the round change
     assert closed.strategy_card_tg[8] == 1
+    assert closed.players["p1"].strategy_cards == [1, 4]  # Political Stability kept them
+    assert closed.players["p2"].strategy_cards == []
     assert closed.exhausted_pool_strategy_cards == [7]  # readying is status step 6 only
 
 
@@ -588,3 +605,99 @@ def test_disgraced_card_stays_pickable_when_the_other_unchosen_card_is_barred(
     picked = strategy_phase.pick_strategy_card(state, registry, "p1", 8)
     assert picked.players["p1"].strategy_cards == [5, 8]
     assert strategy_phase.forbidden_picks(picked, "p1") == {3}  # the disgrace ban was used up
+
+
+# =========================================================================================
+# Step 2: trade goods on unchosen cards land with the last pick (T-0323, R13)
+# =========================================================================================
+
+
+def _n_player_state(n: int) -> GameState:
+    """``n`` players seated p1..pn, speaker p1, nobody has picked yet."""
+    ids = [f"p{i}" for i in range(1, n + 1)]
+    return GameState(
+        seating_order=ids,
+        speaker_id="p1",
+        active_player_id="p1",
+        players={pid: PlayerState(player_id=pid) for pid in ids},
+    )
+
+
+def _pick_all(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Everybody picks in turn (lowest free initiative) until the phase completes."""
+    while (picker := strategy_phase.next_strategy_picker(state)) is not None:
+        free = strategy_phase.unchosen_initiatives(state, registry)
+        state = strategy_phase.pick_strategy_card(state, registry, picker, free[0])
+    return state
+
+
+def test_step2_tg_land_on_last_pick_six_players(
+    registry: StaticDataRegistry,
+) -> None:
+    """6 players, 1 card each: the moment the last pick lands, the 2 unchosen cards
+    hold +1 TG (Step 2, R13) - visible through the whole action phase - and the
+    round change adds nothing a second time."""
+    state = _pick_all(_n_player_state(6), registry)
+    assert strategy_phase.picked_initiatives(state) == {1, 2, 3, 4, 5, 6}
+    assert state.strategy_card_tg.get(7, 0) == 1
+    assert state.strategy_card_tg.get(8, 0) == 1
+    for initiative in range(1, 7):
+        assert state.strategy_card_tg.get(initiative, 0) == 0
+    # Round change: cards return, pools stay exactly as Step 2 left them.
+    closed = strategy_phase.close_round_cards(state, registry)
+    assert closed.players["p1"].strategy_cards == []
+    assert closed.strategy_card_tg.get(7, 0) == 1
+    assert closed.strategy_card_tg.get(8, 0) == 1
+    # And the legacy round-end accumulation (status step 8 path) is a no-op too.
+    again = strategy_phase.accumulate_unpicked_tg(state, registry)
+    assert again.strategy_card_tg.get(7, 0) == 1
+    assert again.strategy_card_tg.get(8, 0) == 1
+
+
+def test_step2_no_tg_when_every_card_chosen_four_players(
+    registry: StaticDataRegistry,
+) -> None:
+    """4 players pick 2 each: all 8 cards are chosen, so Step 2 places nothing."""
+    state = _pick_all(_n_player_state(4), registry)
+    assert strategy_phase.picked_initiatives(state) == set(range(1, 9))
+    assert all(amount == 0 for amount in state.strategy_card_tg.values())
+    closed = strategy_phase.close_round_cards(state, registry)
+    assert all(amount == 0 for amount in closed.strategy_card_tg.values())
+
+
+def test_step2_tg_stack_on_manipulate_investments(
+    registry: StaticDataRegistry,
+) -> None:
+    """Manipulate Investments placed its trade goods at the start of the phase;
+    Step 2's +1 lands on top of them on the same unchosen card."""
+    state = _n_player_state(6)
+    strategy_phase.add_trade_goods_to_card(state, 7, 2)  # Manipulate Investments
+    state = _pick_all(state, registry)
+    assert state.strategy_card_tg[7] == 3  # 2 from Investments + 1 from Step 2
+    assert state.strategy_card_tg[8] == 1
+
+
+def test_step2_tg_undone_with_the_last_pick(
+    registry: StaticDataRegistry,
+) -> None:
+    """Public Disgrace can still undo the last pick: its Step 2 placement goes
+    with it, and the re-pick places +1 on the then-unchosen cards (no doubling)."""
+    state = _n_player_state(6)
+    for initiative in range(1, 6):
+        picker = strategy_phase.next_strategy_picker(state)
+        assert picker is not None
+        state = strategy_phase.pick_strategy_card(state, registry, picker, initiative)
+    last_picker = strategy_phase.next_strategy_picker(state)
+    assert last_picker == "p6"
+    state = strategy_phase.pick_strategy_card(state, registry, "p6", 6)
+    assert state.strategy_card_tg.get(7, 0) == 1 and state.strategy_card_tg.get(8, 0) == 1
+
+    strategy_phase.undo_last_pick(state)
+    assert state.strategy_card_tg.get(7, 0) == 0
+    assert state.strategy_card_tg.get(8, 0) == 0
+
+    state = strategy_phase.pick_strategy_card(state, registry, "p6", 7)
+    # Now 6 is the unchosen card alongside 8 - each holds exactly one Step 2 token.
+    assert state.strategy_card_tg.get(6, 0) == 1
+    assert state.strategy_card_tg.get(8, 0) == 1
+    assert state.strategy_card_tg.get(7, 0) == 0

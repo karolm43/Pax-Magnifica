@@ -7,7 +7,8 @@ na podstawie danych AsyncTI4 (`strategy_cards/pok.json`) i logiki bota
 z pamięci; numery/nazwy kart pochodzą z rejestru.
 
 Zakres E2 (szkielet): pula kart, wybór (transfer trade goods z karty do gracza),
-akumulacja +1 TG na niewybranych kartach na koniec fazy, oznaczenie karty jako zagranej
+akumulacja +1 TG na niewybranych kartach w kroku 2 fazy strategii (R13, T-0323:
+jak tylko ostatnia karta zostanie wybrana), oznaczenie karty jako zagranej
 (exhausted). Rozstrzyganie efektów primary/secondary (Leadership +3 CC itd.) to etap E4.
 """
 
@@ -403,9 +404,21 @@ def pick_strategy_card(
     # wybrali (picker = None), faza jest gotowa do przejścia w akcję, ale aktywny
     # NIE staje się None — wskazuje MÓWCĘ, który ogłosi tranzycję przez /phase/next
     # (RULES.md 24, 31.4; zasada "zawsze czyjaś tura").
-    new_state.active_player_id = (
-        next_strategy_picker(new_state) or new_state.speaker_id
-    )
+    picker_next = next_strategy_picker(new_state)
+    if picker_next is None:
+        # Krok 2 fazy strategii (R13; R_strategy_phase Step 2, T-0323): the pick that
+        # completes the phase has landed, so the speaker places 1 TG from the supply on
+        # each unchosen card NOW - the action-phase row already shows the real pools,
+        # and nothing is added again at the round change. The placement is marked on
+        # the pick (round + cards) so the legacy ``accumulate_unpicked_tg`` round-end
+        # path cannot place a second time, and ``undo_last_pick`` can take it back.
+        placed = _place_unpicked_tg(new_state, registry, set_alias)
+        new_state.last_strategy_pick = {
+            **new_state.last_strategy_pick,
+            "step2_tg_round": new_state.round_number,
+            "step2_tg_cards": placed,
+        }
+    new_state.active_player_id = picker_next or new_state.speaker_id
     triggers.fire(
         new_state, GameEvent.STRATEGY_CARD_CHOSEN, Moment.AFTER, subject=player_id,
         ctx={"player": player_id, "initiative": initiative},
@@ -453,6 +466,13 @@ def undo_last_pick(state: GameState) -> None:
         raise ValueError("That strategy card choice can no longer be undone.")
     if pick.get("collected"):
         raise ValueError("That strategy card choice is already final.")
+    # Undoing the pick that completed the phase also undoes its Step 2 placement
+    # (T-0323): the re-pick re-places the trade goods on the then-unchosen cards.
+    for placed_initiative in pick.get("step2_tg_cards", []):
+        placed_initiative = int(placed_initiative)
+        state.strategy_card_tg[placed_initiative] = max(
+            0, state.strategy_card_tg.get(placed_initiative, 0) - 1
+        )
     state.players[holder].strategy_cards = [i for i in cards if i != initiative]
     exhaust.return_strategy_card_to_pool(state, holder, initiative)
     state.strategy_choices[picker] = max(0, state.strategy_choices.get(picker, 0) - 1)
@@ -488,8 +508,11 @@ def accumulate_unpicked_tg(
     """Dokłada +1 trade good na każdej NIEWYBRANEJ karcie zestawu (koniec fazy).
 
     Port reguły ``StrategyCardManager.incrementTradeGoods``: dla każdego numeru karty
-    spoza zbioru wybranych licznik TG rośnie o 1. Wywoływane przy przejściu do nowej
-    rundy (karty wracają do puli, niechciane zyskują TG).
+    spoza zbioru wybranych licznik TG rośnie o 1. Od T-0323 normalnie robi to Krok 2
+    w ``pick_strategy_card`` (ostatni wybór); ta funkcja zostaje jako zabezpieczenie
+    dla stanów społych bez ``pick_strategy_card`` (ręczne/God-Mode, krok 8 statusu) —
+    gdy Krok 2 już położył TG w tej rundzie (znacznik na ``last_strategy_pick``),
+    jest no-opem, by runda nie dostała drugiej porcji.
 
     PAX 84.2b (T-0189): an unchosen card that is exhausted gets no trade good (its marker is set
     only in a PAX game - an official card is never in that state).
@@ -527,16 +550,37 @@ def accumulate_unpicked_tg(
             ) from exc
         raise
     new_state = state.clone()
-    picked = picked_initiatives(new_state)
+    pick = new_state.last_strategy_pick
+    if pick is not None and pick.get("step2_tg_round") == new_state.round_number:
+        # Step 2 already placed the trade goods when the last pick landed (T-0323);
+        # the round-end callers (status step 8 / ``/round/next``) must not add a second.
+        return new_state
+    _place_unpicked_tg(new_state, registry, set_alias)
+    return new_state
+
+
+def _place_unpicked_tg(
+    state: GameState, registry: StaticDataRegistry, set_alias: str | None = None
+) -> list[int]:
+    """Places +1 TG from the supply on each unchosen card of the set (MUTATES).
+
+    The one placement behind Step 2 (``pick_strategy_card`` when the last pick lands,
+    R13) and the ``accumulate_unpicked_tg`` fallback for states whose picks were not
+    made through ``pick_strategy_card``. Returns the initiatives that received a token.
+    A card kept through Political Stability is held, hence chosen - never unchosen.
+
+    PAX 84.2b: an unchosen card that is exhausted gets no trade good.
+    """
+    picked = picked_initiatives(state)
+    placed: list[int] = []
     for initiative in available_initiatives(registry, set_alias):
         if initiative in picked:
             continue
-        if exhaust.pool_strategy_card_exhausted(new_state, initiative):
+        if exhaust.pool_strategy_card_exhausted(state, initiative):
             continue  # PAX 84.2b: no trade good on an exhausted unchosen card
-        new_state.strategy_card_tg[initiative] = (
-            new_state.strategy_card_tg.get(initiative, 0) + 1
-        )
-    return new_state
+        state.strategy_card_tg[initiative] = state.strategy_card_tg.get(initiative, 0) + 1
+        placed.append(initiative)
+    return placed
 
 
 def add_trade_goods_to_card(state: GameState, initiative: int, amount: int) -> None:
@@ -622,17 +666,23 @@ def reset_strategy_cards(state: GameState) -> GameState:
 
 
 def close_round_cards(state: GameState, registry: StaticDataRegistry) -> GameState:
-    """Koniec rundy: TG na niewybranych kartach + zwrot kart strategii do puli.
+    """Koniec rundy: zwrot kart strategii do puli (bez akumulacji TG).
 
-    Gdy nikt już nie trzyma kart (zwrócono je w kroku 8 fazy statusu — RULES.md 41), nic
-    nie robi: akumulacja TG i reset już się odbyły. Inaczej: ``accumulate`` → ``reset``.
+    Trade goods na niewybranych kartach położył już Krok 2 fazy strategii, gdy
+    ostatni wybór wpadł (T-0323, R13) — tu nic nie dokładamy, inaczej niewybrane
+    karty dostałyby drugą porcję. ``registry`` zostaje w sygnaturze dla zgodności
+    wywołań (placement nie jest już potrzebny przy zwrocie kart).
+
+    Gdy nikt już nie trzyma kart (zwrócono je w kroku 8 fazy statusu — RULES.md 41),
+    nic nie robi. Karty zachowane Political Stability zostają u gracza jak dawniej
+    (``reset_strategy_cards`` je pomija).
     """
     if not any(
         player.strategy_cards and not retains_strategy_cards(state, player_id)
         for player_id, player in state.players.items()
     ):
         return state.clone()
-    return reset_strategy_cards(accumulate_unpicked_tg(state, registry))
+    return reset_strategy_cards(state)
 
 
 def ensure_card_fields_complete(cards: list[StrategyCardDef]) -> None:
