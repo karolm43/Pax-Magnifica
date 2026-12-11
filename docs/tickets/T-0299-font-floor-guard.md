@@ -1,7 +1,7 @@
 ---
 id: T-0299
 title: Guard - a test fails when UI text under 12 px comes back
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-09
@@ -70,3 +70,51 @@ npm run build
   director routes it to the owning ticket).
 - `frontend/src/ds/fontFloor.test.ts`.
 - Trailer files (`frontend/trailer/**`, `docs/trailer/**`).
+
+## Result
+
+Changed files (only the in-scope ones):
+
+- `frontend/src/styles/minFontSize.test.ts` — floor raised 11 → 12 px and widened: scans every
+  `.css` and every non-test `.ts`/`.tsx` under `frontend/src`; fails with `file:line` on px < 12,
+  rem < 0.75, bare em < 0.75 (in `font-size:` values, which covers `var(--text-*, <n>px)` fallbacks
+  and `clamp()` arguments there, plus `--text-*:` definitions/`clamp()` floors and the size term of
+  the `font:` shorthand before `/line-height`), `font-size: smaller|x-small|xx-small`, and inline
+  `fontSize` (bare number = px, string sizes, keywords). `font-floor-exempt` lines are skipped;
+  `max(var(--text-...), <x>em)` spans are masked as floored (paren-balanced, either argument order).
+  Asserts `--text-micro`/`--text-label`/`--text-meta` ≥ 0.75rem and the base `small` rule; includes
+  the synthetic bites case (11px / smaller / `var(--text-micro, 10px)` / shorthand / clamp / rem / em
+  samples reported, same lines with the marker not, floored shape not).
+- `frontend/src/styles/typography.css` — one base rule added:
+  `small { font-size: max(var(--text-data), 0.8333em); }` (bare `<small>` can no longer fall back
+  to the UA `smaller` default).
+- `docs/tickets/T-0299-font-floor-guard.md` — this result.
+
+### QA (inside `frontend/`)
+
+- `npx tsc --noEmit -p tsconfig.app.json` — exit 0, no output.
+- `npx eslint src/styles` — exit 0, no output.
+- `npx vitest --run src/styles src/ds` — 10 files, 44 tests passed (incl. the untouched
+  `src/ds/fontFloor.test.ts`, 4 tests).
+- `npm run build` — succeeded (`✓ built in 3m 5s`; only the pre-existing >500 kB chunk-size warning).
+- Skipped: nothing from `## QA`. No backend QA (frontend-only ticket).
+
+No left-over offender was found: the widened guard is green on the tree as-is, so there is
+nothing to route to another ticket.
+
+### Anti-vacuity (the two "bites", then reverted)
+
+1. Added `.bite-probe { font-size: 11px; }` to `typography.css` → repo-wide test failed:
+   `FAIL … has no UI text size under 12px in any stylesheet or inline style` —
+   `AssertionError: expected [ Array(1) ] to deeply equal []` with
+   `"\styles\typography.css:89 font-size 11px"` (1 failed, 5 passed). Probe removed by edit.
+2. Removed the `font-floor-exempt` marker from `frontend/src/pages/DevUiPage.module.css:41`
+   (`font-size: 11px;`) → same test failed with
+   `"\pages\DevUiPage.module.css:41 font-size 11px"` (1 failed, 5 passed). Marker restored by
+   edit; `git diff` on that file is empty (probe file fully reverted, no other builder's file changed).
+3. After both reverts: `npx vitest --run src/styles/minFontSize.test.ts` — 6 tests passed.
+   The synthetic bites case in the same file covers the checker logic directly (bad samples
+   reported, marked/floored samples pass), so a green run cannot come from a scanner that
+   silently checks nothing.
+
+Open questions: none.

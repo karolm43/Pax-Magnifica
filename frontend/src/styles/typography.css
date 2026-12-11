@@ -76,6 +76,10 @@ body {
   letter-spacing: var(--track-body);
 }
 
+/* A bare <small> would otherwise fall back to the UA default (smaller, ~10px);
+   floor it like the `... small` rules do (T-0296/T-0299). */
+small { font-size: max(var(--text-data), 0.8333em); }
+
 /* Every numeral in a mono face aligns in a column. */
 :where([style*="monospace"], .mono),
 :where(code, kbd, samp, pre) {
