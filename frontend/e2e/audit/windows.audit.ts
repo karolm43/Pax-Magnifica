@@ -10,7 +10,16 @@
  * The checks (per ticket): the window is visible and inside the viewport; nothing else covers it at
  * its centre or at its primary button (`elementFromPoint`); it has an accessible name, a visible
  * title and at least one enabled action; no text inside is clipped and no text is under 12 px; no
- * JS/console error (the shared `watchErrors` collector). Failures are FINDINGS: they are written to
+ * JS/console error (the shared `watchErrors` collector). T-0443 adds three layout checks (the
+ * 2026-12-09 window-layout rule), judged by the pure helpers in `./windowChecks`: `banner-top-slot`
+ * (a visible `[data-reaction-banner]` starts at or above `--map-viewport-top + 40px` and is not
+ * covered at its centre or its buttons; a banner portaled into a window's offered row,
+ * `data-in-row`, is position-exempt but still not-covered-checked), `stacked` (a decision dialog
+ * below another decision dialog whose header is still visible — it should be minimised to a pill;
+ * a full-screen overlay below a modal is exempt) and `no-clipped-button` (every enabled button or
+ * link inside a decision window lies fully inside the box its clipping ancestors leave visible,
+ * or the ancestor clipping the cut edge scrolls on that axis far enough to reveal it). Failures
+ * are FINDINGS: they are written to
  * the sidecar JSON (`<save>__<width>.json`), the gallery and WINDOWS.md, never hidden by a skip, and
  * never fail the run. The run fails only when the tooling is broken — `test.afterAll` asserts that
  * snapshots were generated, at least one window rendered and at least one screenshot was taken.
@@ -28,6 +37,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import { watchErrors } from "../fixtures";
+import {
+  evaluateBannerTopSlot,
+  evaluateClippedButtons,
+  evaluateStacked,
+  parseViewportTopPx,
+  type ButtonClipFact,
+  type RectLike,
+  type StackedCandidate,
+} from "./windowChecks";
 
 const BASE_URL = "http://localhost:5273";
 
@@ -139,8 +157,29 @@ type WindowInspection = {
   role: string | null;
   /** Which marker matched this root (for the report). */
   marker: string;
-  rect: { x: number; y: number; width: number; height: number };
+  rect: RectLike;
   checks: WindowCheck[];
+  /** Plain facts for the T-0443 checks, judged in Node by `./windowChecks` (see `finalizeReport`). */
+  facts?: {
+    /** This root matches a decision-dialog marker (not the banner slot / strategy table). */
+    isDecisionDialog: boolean;
+    /** This root is a full-screen overlay (exempt as the lower window of `stacked`). */
+    isFullscreenOverlay: boolean;
+    /** Other decision windows found on top of this one at its centre / primary action. */
+    stackedCandidates: StackedCandidate[];
+    /** Every enabled button inside the window with its visible (scroll-clipped) box. */
+    buttons: ButtonClipFact[];
+  };
+};
+
+/** A visible reaction / held-play banner, wherever it is mounted (even inside a full-screen window). */
+type BannerFact = {
+  label: string;
+  top: number;
+  /** Portaled into a window's offered row (`data-in-row`, e.g. the Council status row). */
+  inRow: boolean;
+  /** Elements covering the banner at its centre or one of its buttons (already labelled). */
+  coveringHits: string[];
 };
 
 type PageInspection = {
@@ -149,6 +188,10 @@ type PageInspection = {
   windows: WindowInspection[];
   /** Did an element matching the requested expected-surface marker exist? `null` = none requested. */
   expectedSeen: boolean | null;
+  /** Visible `[data-reaction-banner]` elements on the page (T-0443 `banner-top-slot`). */
+  banners?: BannerFact[];
+  /** Computed `top` of a probe using `var(--map-viewport-top)` (raw CSS, parsed in Node). */
+  viewportTopCss?: string | null;
 };
 
 type InspectArg = { minFontPx: number; marker: Marker | null };
@@ -173,6 +216,10 @@ function inspectWindows(arg: InspectArg): PageInspection {
     "[aria-label='Strategy Cards on the table']",
   ];
   const JOINED = MARKERS.join(",");
+  /* Decision dialogs proper, for the T-0443 `stacked` check: every marker root except the banner
+     slot and the strategy-card table. */
+  const DIALOG_JOINED =
+    "[data-fullscreen-overlay], [data-phase-window], [data-decision-zone], [role='dialog']";
   const ACTION =
     "button, [role='button'], a[href], input[type='button'], input[type='submit'], [draggable='true']";
   const CHROME_ACTION =
@@ -341,9 +388,12 @@ function inspectWindows(arg: InspectArg): PageInspection {
 
     /* Covered by another element at the centre and at the primary button.
        Another DECISION window on top is stacking the player is meant to answer in order, not an
-       obstruction; anything else (HUD, hand dock, a tooltip, a map bubble) is a real covering. */
+       obstruction; anything else (HUD, hand dock, a tooltip, a map bubble) is a real covering.
+       (Whether that stacking is a defect — both decision dialogs, lower header still visible —
+       is the separate T-0443 `stacked` check, judged in Node from the facts collected here.) */
     const hits: string[] = [];
     const stacked: string[] = [];
+    const stackedCandidates: StackedCandidate[] = [];
     const probe = (x: number, y: number, where: string) => {
       if (x < 0 || y < 0 || x > vw - 1 || y > vh - 1) return;
       const hit = document.elementFromPoint(x, y);
@@ -355,6 +405,13 @@ function inspectWindows(arg: InspectArg): PageInspection {
         : text(hit).slice(0, 40);
       if (covering !== null && covering !== root && !root.contains(covering)) {
         stacked.push(`${where}: "${label}"`);
+        stackedCandidates.push({
+          coveringLabel: label,
+          coveringRect: rectOf(covering),
+          coveringIsDecisionDialog: covering.matches(DIALOG_JOINED),
+          headerRect: heading ? rectOf(heading) : null,
+          headerVisible: heading ? visible(heading) : false,
+        });
         return;
       }
       hits.push(`${where}: ${hit.tagName.toLowerCase()}${label ? ` "${label}"` : ""}`);
@@ -417,10 +474,205 @@ function inspectWindows(arg: InspectArg): PageInspection {
       detail: clipped.length === 0 ? "nothing clipped" : clipped.slice(0, 5).join("; "),
     });
 
-    return { label: name, role: root.getAttribute("role"), marker, rect, checks };
+    /* T-0443 `no-clipped-button` facts: for every enabled button/action, its full rect against
+       the box left by the real clipping ancestors (viewport ∩ ancestors up to the window whose
+       overflow clips), plus per-axis revealability: only the ancestor that actually clips the
+       cut edge (the binding clipper for that edge) counts, only on that axis, and only if
+       scrolling it can bring the button fully into its own box — a `position: sticky` chain
+       between button and clipper (e.g. the status panel's sticky finish bar) never moves.
+       Judged in Node (`finalizeReport`). */
+    const intersectRects = (a: RectLike, b: RectLike): RectLike => {
+      const x = Math.max(a.x, b.x);
+      const y = Math.max(a.y, b.y);
+      return {
+        x,
+        y,
+        width: Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x),
+        height: Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y),
+      };
+    };
+    const buttons: ButtonClipFact[] = Array.from(
+      root.querySelectorAll(
+        "button, [role='button'], a[href], input[type='button'], input[type='submit']",
+      ),
+    )
+      .filter((el) => visible(el) && !disabled(el))
+      .map((el) => {
+        const buttonRect = rectOf(el);
+        /* The chain from the button up to the window, and the ancestors that actually clip. */
+        const chain: Element[] = [el];
+        let ancestor: Element | null = el.parentElement;
+        while (ancestor !== null) {
+          chain.push(ancestor);
+          if (ancestor === root) break;
+          ancestor = ancestor.parentElement;
+        }
+        type Clipper = {
+          el: Element;
+          rect: RectLike;
+          overflowX: string;
+          overflowY: string;
+        };
+        const clippers: Clipper[] = [];
+        let clipRect: RectLike = { x: 0, y: 0, width: vw, height: vh };
+        for (const anc of chain.slice(1)) {
+          const style = getComputedStyle(anc);
+          if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+          const ancRect = rectOf(anc);
+          clippers.push({ el: anc, rect: ancRect, overflowX: style.overflowX, overflowY: style.overflowY });
+          clipRect = intersectRects(clipRect, ancRect);
+        }
+        /* Can scrolling `clipper` on `axis` bring the button fully inside the clipper's box? */
+        const revealableBy = (clipper: Clipper, axis: "x" | "y"): boolean => {
+          const overflow = axis === "x" ? clipper.overflowX : clipper.overflowY;
+          if (overflow !== "auto" && overflow !== "scroll") return false;
+          const anc = clipper.el as HTMLElement;
+          const horizontal = axis === "x";
+          const scrollMax = horizontal
+            ? anc.scrollWidth - anc.clientWidth
+            : anc.scrollHeight - anc.clientHeight;
+          if (scrollMax <= EPS) return false;
+          /* A sticky element between the button and the clipper does not move when it scrolls. */
+          const clipperIndex = chain.indexOf(clipper.el);
+          for (let i = 0; i < clipperIndex; i += 1) {
+            if (getComputedStyle(chain[i]).position === "sticky") return false;
+          }
+          const offsetInContent = horizontal
+            ? buttonRect.x - clipper.rect.x + anc.scrollLeft
+            : buttonRect.y - clipper.rect.y + anc.scrollTop;
+          const size = horizontal ? buttonRect.width : buttonRect.height;
+          const visibleSize = horizontal ? anc.clientWidth : anc.clientHeight;
+          const lowestScroll = Math.max(0, offsetInContent + size - visibleSize);
+          const highestScroll = Math.min(scrollMax, offsetInContent);
+          return lowestScroll <= highestScroll + EPS;
+        };
+        /* The binding clipper for one edge: the outermost clipping ancestor whose edge is the
+           clip box's edge (the walk goes innermost → outermost, so the last match wins). */
+        const bindingClipper = (
+          axis: "x" | "y",
+          edge: "min" | "max",
+        ): Clipper | null => {
+          const axisOverflow = (c: Clipper) => (axis === "x" ? c.overflowX : c.overflowY);
+          const clipEdge =
+            axis === "x"
+              ? edge === "min"
+                ? clipRect.x
+                : clipRect.x + clipRect.width
+              : edge === "min"
+                ? clipRect.y
+                : clipRect.y + clipRect.height;
+          let binding: Clipper | null = null;
+          for (const clipper of clippers) {
+            if (axisOverflow(clipper) === "visible") continue;
+            const clipperEdge =
+              axis === "x"
+                ? edge === "min"
+                  ? clipper.rect.x
+                  : clipper.rect.x + clipper.rect.width
+                : edge === "min"
+                  ? clipper.rect.y
+                  : clipper.rect.y + clipper.rect.height;
+            if (Math.abs(clipperEdge - clipEdge) <= EPS) binding = clipper;
+          }
+          return binding;
+        };
+        const axisRevealable = (axis: "x" | "y"): boolean => {
+          const cutMin =
+            axis === "x"
+              ? buttonRect.x < clipRect.x - EPS
+              : buttonRect.y < clipRect.y - EPS;
+          const cutMax =
+            axis === "x"
+              ? buttonRect.x + buttonRect.width > clipRect.x + clipRect.width + EPS
+              : buttonRect.y + buttonRect.height > clipRect.y + clipRect.height + EPS;
+          /* Both binding clippers (when both edges are cut) must be able to reveal it. */
+          const edges: ("min" | "max")[] = [
+            ...(cutMin ? ["min" as const] : []),
+            ...(cutMax ? ["max" as const] : []),
+          ];
+          return edges.every((edge) => {
+            const clipper = bindingClipper(axis, edge);
+            return clipper !== null && revealableBy(clipper, axis);
+          });
+        };
+        return {
+          label: (el.getAttribute("aria-label") ?? text(el)).trim().slice(0, 60),
+          buttonRect,
+          clipRect,
+          revealableX: axisRevealable("x"),
+          revealableY: axisRevealable("y"),
+        };
+      });
+
+    return {
+      label: name,
+      role: root.getAttribute("role"),
+      marker,
+      rect,
+      checks,
+      facts: {
+        isDecisionDialog: root.matches(DIALOG_JOINED),
+        isFullscreenOverlay: root.matches("[data-fullscreen-overlay]"),
+        stackedCandidates,
+        buttons,
+      },
+    };
   });
 
-  return { viewport: { width: vw, height: vh }, candidates: roots.length, windows, expectedSeen };
+  /* T-0443 `banner-top-slot` facts, collected page-wide: a banner may be nested inside a
+     full-screen window (the council status row), so the outermost-roots filter above would
+     drop it. `--map-viewport-top` is measured with a probe element whose computed `top`
+     resolves the `calc()` to px. */
+  /* No `0px` fallback: an undefined `--map-viewport-top` invalidates the declaration and the
+     computed `top` is `auto`, which the Node-side parser turns into "could not resolve". */
+  const viewportTopCss: string | null = (() => {
+    const probeEl = document.createElement("div");
+    probeEl.style.cssText = "position:absolute;visibility:hidden;top:var(--map-viewport-top)";
+    document.documentElement.appendChild(probeEl);
+    const resolved = getComputedStyle(probeEl).top;
+    probeEl.remove();
+    return resolved;
+  })();
+
+  const banners: BannerFact[] = Array.from(document.querySelectorAll("[data-reaction-banner]"))
+    .filter(visible)
+    .map((banner) => {
+      const rect = banner.getBoundingClientRect();
+      const coveringHits: string[] = [];
+      const probeBanner = (x: number, y: number, where: string) => {
+        if (x < 0 || y < 0 || x > vw - 1 || y > vh - 1) return;
+        const hit = document.elementFromPoint(x, y);
+        if (hit === null || hit === banner || banner.contains(hit)) return;
+        const covering = hit.closest(JOINED);
+        const label = covering
+          ? accessibleName(covering) || text(covering).slice(0, 40)
+          : text(hit).slice(0, 40);
+        coveringHits.push(`${where}: ${hit.tagName.toLowerCase()}${label ? ` "${label}"` : ""}`);
+      };
+      probeBanner(rect.left + rect.width / 2, rect.top + rect.height / 2, "centre");
+      for (const el of Array.from(banner.querySelectorAll("button")).filter(
+        (btn) => visible(btn) && !disabled(btn),
+      )) {
+        const r = el.getBoundingClientRect();
+        const btnLabel = (el.getAttribute("aria-label") ?? text(el)).trim().slice(0, 40);
+        probeBanner(r.left + r.width / 2, r.top + r.height / 2, `button "${btnLabel}"`);
+      }
+      return {
+        label: accessibleName(banner) || text(banner).slice(0, 40),
+        top: rect.top,
+        inRow: banner.hasAttribute("data-in-row"),
+        coveringHits,
+      };
+    });
+
+  return {
+    viewport: { width: vw, height: vh },
+    candidates: roots.length,
+    windows,
+    expectedSeen,
+    banners,
+    viewportTopCss,
+  };
 }
 
 /* ---------------------------------------------------------------- expected surface ------------- */
@@ -635,12 +887,39 @@ function writeJson(file: string, value: unknown): void {
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, "utf8");
 }
 
+/**
+ * Judges the T-0443 facts `inspectWindows` collected in the browser, appending the `stacked` and
+ * `no-clipped-button` checks to each window (`banner-top-slot` is a page-level check, added in
+ * `verdict`). Runs in Node on every fresh report from `page.evaluate`, so each report is judged
+ * exactly once.
+ */
+function finalizeReport(report: PageInspection): PageInspection {
+  const viewportRect: RectLike = { x: 0, y: 0, width: report.viewport.width, height: report.viewport.height };
+  for (const window of report.windows) {
+    const facts = window.facts;
+    if (!facts) continue;
+    const stacked = evaluateStacked(
+      facts.stackedCandidates,
+      { isDecisionDialog: facts.isDecisionDialog, isFullscreenOverlay: facts.isFullscreenOverlay },
+      viewportRect,
+    );
+    window.checks.push({ name: "stacked", ok: stacked.ok, detail: stacked.detail });
+    const clippedButtons = evaluateClippedButtons(facts.buttons);
+    window.checks.push({
+      name: "no-clipped-button",
+      ok: clippedButtons.ok,
+      detail: clippedButtons.detail,
+    });
+  }
+  return report;
+}
+
 /** Waits until the visible decision windows stop moving (layout settled) or the timeout passes. */
 async function settle(page: Page, marker: Marker | null, timeoutMs = 12_000): Promise<PageInspection> {
   const deadline = Date.now() + timeoutMs;
   let previous = "";
   let stable = 0;
-  let report = await page.evaluate(inspectWindows, { minFontPx: MIN_FONT_PX, marker });
+  let report = finalizeReport(await page.evaluate(inspectWindows, { minFontPx: MIN_FONT_PX, marker }));
   while (Date.now() < deadline) {
     const current = report.windows
       .map(
@@ -657,7 +936,7 @@ async function settle(page: Page, marker: Marker | null, timeoutMs = 12_000): Pr
       previous = current;
     }
     await page.waitForTimeout(250);
-    report = await page.evaluate(inspectWindows, { minFontPx: MIN_FONT_PX, marker });
+    report = finalizeReport(await page.evaluate(inspectWindows, { minFontPx: MIN_FONT_PX, marker }));
   }
   return report;
 }
@@ -686,6 +965,19 @@ function verdict(
       name: "expected-surface",
       ok: report.expectedSeen === true,
       detail: `${expected ?? "?"} → ${described}`,
+    });
+  }
+  for (const banner of report.banners ?? []) {
+    const verdictForBanner = evaluateBannerTopSlot({
+      top: banner.top,
+      viewportTopPx: parseViewportTopPx(report.viewportTopCss),
+      inRow: banner.inRow,
+      coveringHits: banner.coveringHits,
+    });
+    checks.push({
+      name: "banner-top-slot",
+      ok: verdictForBanner.ok,
+      detail: `${banner.label || "(banner)"}: ${verdictForBanner.detail}`,
     });
   }
   for (const window of report.windows) {
