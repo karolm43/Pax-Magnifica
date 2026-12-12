@@ -28,24 +28,43 @@ from src.core import (
     board_reinforcements,
     capture,
     control,
+    economy,
+    fracture,
+    invasion,
+    leaders,
+    objective_progress,
+    objectives,
+    plots,
+    production,
     reaction_cards,
     rules_hooks,
+    space_cannon,
+    strategic_action,
+    technology,
     timing,
     triggers,
     unit_ops,
 )
+from src.core.combat import resolve_unit_variant
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     ActiveCombat,
     CombatStep,
+    EliminatedPlayer,
     GameState,
+    InvasionPhase,
+    InvasionState,
+    PendingOffer,
     Phase,
     PlayerState,
     PlotCard,
     SystemState,
+    TacticalStep,
     WindowType,
 )
+from src.core.hooks.factions import firmament as fm
 from src.core.registry import StaticDataRegistry
+from src.core.state_grid import grid_from_state
 from src.core.unit_ops import UnitCause
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
 from tests.test_pax_ruling_coverage import pax_ruling
@@ -1121,3 +1140,581 @@ def test_zero_hit_assign_window_is_pax_only(
 
     assert ("combat.hits_assigned", "before") in windows(pax_registry)
     assert ("combat.hits_assigned", "before") not in windows(registry)
+
+
+# ================================================================== T-0396: F_firmament WI-2 range
+# Headings x-neural-parasite .. x-the-reaping (file order, incl. o-planesplitter between them).
+# Scenarios adapted from tests/factions/test_firmament.py / tests/test_pax_mechs_breakthroughs.py
+# but driven on the PAX registry (an official-set proof alone is not enough for a PAX point).
+
+FM_MECATOL, FM_LODOR, FM_VEFUT, FM_TARMANN, FM_HOME, FM_JORD, FM_WELLON = (
+    "000", "101", "102", "103", "104", "105", "106",
+)
+
+
+def _fm_state(reg: StaticDataRegistry) -> GameState:
+    """p1 = Firmament (home 104), p2 = Sol (Jord 105), p3 = Hacan (Wellon 106); plots dealt."""
+    p1 = PlayerState(player_id="p1", color="purple", faction="firmament", home_position=FM_HOME,
+                     controlled_planets=["cronos", "tallin"], strategy_cards=[4])
+    p2 = PlayerState(player_id="p2", color="blue", faction="sol", home_position=FM_JORD,
+                     controlled_planets=["jord"], strategy_cards=[1])
+    p3 = PlayerState(player_id="p3", color="green", faction="hacan", home_position=FM_WELLON,
+                     controlled_planets=["wellon"], strategy_cards=[2])
+    tiles = {FM_MECATOL: "18", FM_LODOR: "26", FM_VEFUT: "20", FM_TARMANN: "22",
+             FM_HOME: "96a", FM_JORD: "01", FM_WELLON: "19"}
+    systems = {p: SystemState(position=p, system_id=tile) for p, tile in tiles.items()}
+    systems[FM_HOME].planet_owners = {"cronos": "p1", "tallin": "p1"}
+    systems[FM_HOME].planet_units = {"cronos": {"p1": {"infantry": 1, "spacedock": 1}},
+                                     "tallin": {"p1": {"infantry": 2}}}
+    systems[FM_HOME].space_units = {"p1": {"carrier": 1, "fighter": 3}}
+    systems[FM_JORD].planet_owners = {"jord": "p2"}
+    systems[FM_JORD].planet_units = {"jord": {"p2": {"infantry": 2}}}
+    systems[FM_WELLON].planet_owners = {"wellon": "p3"}
+    systems[FM_WELLON].planet_units = {"wellon": {"p3": {"infantry": 1}}}
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1", speaker_id="p1",
+        seating_order=["p1", "p2", "p3"], players={"p1": p1, "p2": p2, "p3": p3},
+        systems=systems, round_number=2, rng_seed=7,
+    )
+    for player in state.players.values():
+        player.cc_reinf = 8
+    plots.deal_hand(state, reg, "p1")
+    return state
+
+
+def _fm_offers(state: GameState, pid: str, label: str) -> list[PendingOffer]:
+    return [o for o in triggers.offers_for(state, pid) if label in o.label]
+
+
+def _fm_accept(
+    state: GameState, pid: str, label: str, params: dict[str, object] | None = None
+) -> GameState:
+    offers = _fm_offers(state, pid, label)
+    assert offers, label
+    return triggers.accept_offer(state, pid, offers[0].id, params or {})
+
+
+def _fm_place(state: GameState, plot: str, token: str, owner: str = "p1") -> GameState:
+    work = state.clone()
+    plots.place(work, owner, plot, token)
+    return work
+
+
+def _fm_flip(state: GameState, reg: StaticDataRegistry) -> GameState:
+    work = state.clone()
+    fn = rules_hooks.effect_for(f"abilities:{fm.PUPPETS}")
+    assert fn is not None
+    fn(work, reg, "p1", {})
+    return work
+
+
+def _fm_obsidian(reg: StaticDataRegistry, *placed: tuple[str, str]) -> GameState:
+    state = _fm_state(reg)
+    for plot, token in placed or ((fm.EXTRACT, "p3"),):
+        state = _fm_place(state, plot, token)
+    flipped = _fm_flip(state, reg)
+    flipped.pending_offers = []
+    flipped.pending_window = None
+    return flipped
+
+
+@pax_ruling("F_firmament/x-neural-parasite/1", "F_firmament/x-planesplitter/5")
+def test_pax_obsidian_technologies_cannot_be_researched_but_can_be_gained(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """x-neural-parasite 1 / x-planesplitter 5: cannot be researched; a "gain" effect can give
+    it."""
+    with bound_registry(pax_registry):
+        state = _fm_obsidian(pax_registry)
+        state.players["p1"].technologies = []
+        with pytest.raises(ValueError, match="cannot be researched"):
+            technology.research(state, pax_registry, "p1", fm.SPLITTER_O)
+        with pytest.raises(ValueError, match="cannot be researched"):
+            technology.research(state, pax_registry, "p1", fm.PARASITE_O)
+        researchable = {t.id for t in technology.researchable_techs(state, pax_registry, "p1")}
+        assert fm.PARASITE_O not in researchable and fm.SPLITTER_O not in researchable
+        gained = technology.gain_technology(state, pax_registry, "p1", fm.PARASITE_O)
+        assert fm.PARASITE_O in gained.players["p1"].technologies
+        gained2 = technology.gain_technology(state, pax_registry, "p1", fm.SPLITTER_O)
+        assert fm.SPLITTER_O in gained2.players["p1"].technologies
+
+
+@pax_ruling("F_firmament/o-planesplitter/1")
+def test_pax_planesplitter_firmament_puts_the_fracture_in_play_once(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """o-planesplitter 1: gain puts The Fracture in play; already in play -> no further effect."""
+    with bound_registry(pax_registry):
+        state = _fm_state(pax_registry)
+        technology.grant_technology(state, "p1", fm.SPLITTER_F)
+        assert state.fracture.in_play and state.fracture.entered_by == "p1"
+        again = _fm_state(pax_registry)
+        again.fracture.in_play = True
+        log = list(again.fracture.log)
+        technology.grant_technology(again, "p1", fm.SPLITTER_F)
+        assert again.fracture.log == log
+        assert again.fracture.entered_by is None
+
+
+@pax_ruling("F_firmament/o-planesplitter/2", "F_firmament/x-the-reaping/1")
+def test_pax_flip_to_obsidian_flips_planesplitter_and_transfers_sowing_tg(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """o-planesplitter 2 (card flips to Obsidian version) + x-the-reaping 1 (TG on The Sowing
+    transfer to The Reaping when the card flips)."""
+    with bound_registry(pax_registry):
+        state = _fm_place(_fm_state(pax_registry), fm.ASSAIL, "p2")
+        player = state.players["p1"]
+        player.technologies = [fm.SPLITTER_F, fm.PARASITE_F]
+        player.breakthrough_unlocked = True
+        player.breakthrough_tg = 2
+        done = _fm_flip(state, pax_registry)
+        obs = done.players["p1"]
+        assert obs.faction == "obsidian"
+        assert obs.technologies == [fm.SPLITTER_O, fm.PARASITE_O]
+        assert obs.breakthrough_tg == 2 and obs.breakthrough_unlocked
+        reaping = pax_registry.breakthrough_for_faction(obs.faction)
+        assert reaping is not None and reaping.id == fm.REAPING
+
+
+@pax_ruling(
+    "F_firmament/x-planesplitter/1", "F_firmament/x-planesplitter/2",
+    "F_firmament/x-planesplitter/3", "F_firmament/x-planesplitter/4",
+    "F_firmament/x-planesplitter/6",
+)
+def test_pax_planesplitter_obsidian_ingress_rules(pax_registry: StaticDataRegistry) -> None:
+    """x-planesplitter 1-4,6: moves at the start of the primary (before secondaries/Coup),
+    never into a token system or The Fracture; ground forces/structures alone qualify a system."""
+    with bound_registry(pax_registry):
+        state = _fm_obsidian(pax_registry)
+        state.players["p1"].technologies = [fm.SPLITTER_O]
+        state.systems[FM_JORD].ingress_token = True
+        state.systems[FM_VEFUT].ingress_token = True
+        state.systems[FM_LODOR].space_units["p1"] = {"destroyer": 1}
+        state.systems["frac1"] = SystemState(position="frac1", system_id="fracture1")
+        # The Obsidian has units IN the Fracture system itself: without the Fracture filter
+        # this position would be a plain candidate (own system), with it, it is excluded.
+        state.systems["frac1"].space_units["p1"] = {"destroyer": 1}
+        assert fracture.is_fracture_position("frac1")
+        # Point 6: a system with only the Obsidian's planet/structures (no ships) qualifies.
+        state.systems[FM_TARMANN].planet_owners = {"tarmann": "p1"}
+        state.systems[FM_TARMANN].planet_units = {"tarmann": {"p1": {"spacedock": 1}}}
+        targets = fm.ingress_targets(state, "p1")
+        assert "frac1" not in targets  # 3: never into The Fracture
+        assert FM_VEFUT not in targets  # 2: already holds a token
+        assert FM_MECATOL in targets  # adjacent to Lodor's destroyer
+        assert FM_TARMANN in targets  # 6: structure-only system qualifies
+        grid = grid_from_state(state, pax_registry)
+        started = strategic_action.play_strategy_card(state, pax_registry, "p1", 4, grid=grid)
+        offer = _fm_offers(started, "p1", "Planesplitter")
+        assert offer  # 1,4: offered at declaration, before secondaries / Coup d'Etat resolve
+        done = _fm_accept(started, "p1", "Planesplitter", {"from": FM_JORD, "to": FM_MECATOL})
+        assert not done.systems[FM_JORD].ingress_token and done.systems[FM_MECATOL].ingress_token
+        with pytest.raises(ValueError):
+            fracture.move_ingress(done.clone(), FM_MECATOL, FM_VEFUT)
+        with pytest.raises(ValueError, match="Fracture"):
+            fracture.move_ingress(done.clone(), FM_MECATOL, "frac1")
+
+
+@pax_ruling("F_firmament/o-heavens-eye/1", "F_firmament/o-heavens-eye/2")
+def test_pax_heavens_eye_moves_repairs_and_can_sustain_again(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """o-heavens-eye 1 (official rulings unchanged: +1 move / repair vs a token holder) and
+    2 (the repair removes damage, so SUSTAIN DAMAGE is usable again in a later round)."""
+    with bound_registry(pax_registry):
+        state = _fm_place(_fm_state(pax_registry), fm.ASSAIL, "p2")
+        state.systems[FM_HOME].space_units["p1"]["flagship"] = 1
+        state.active_system = FM_TARMANN
+        ctx = {"base_type": "flagship"}
+        assert rules_hooks.modify(rules_hooks.POINT_MOVEMENT_MOVE_VALUE, state, "p1", 1, ctx) == 1
+        state.systems[FM_TARMANN].space_units["p2"] = {"destroyer": 1}
+        assert rules_hooks.modify(rules_hooks.POINT_MOVEMENT_MOVE_VALUE, state, "p1", 1, ctx) == 2
+        state.systems[FM_TARMANN].space_units["p1"] = {"flagship": 1}
+        state.systems[FM_TARMANN].damaged_units = {"space": {"p1": {"flagship": 1}}}
+        flagship = pax_registry.units.get(fm.FLAGSHIP_F)
+        assert flagship is not None and flagship.sustain_damage
+        triggers.fire(state, GameEvent.COMBAT_ROUND, Moment.END,
+                      ctx={"phase": "combat", "position": FM_TARMANN})
+        # 2: damage removed by the repair, so the (undamaged) flagship may sustain again later.
+        damaged = state.systems[FM_TARMANN].damaged_units.get("space", {}).get("p1", {})
+        assert not damaged.get("flagship")
+
+
+@pax_ruling("F_firmament/x-heavens-hollow/1")
+def test_pax_heavens_hollow_is_the_plain_official_flagship(
+    pax_registry: StaticDataRegistry, registry: StaticDataRegistry
+) -> None:
+    """x-heavens-hollow 1: all official rulings apply unchanged - the PAX unit is the official
+    flagship (no special ability text, same stats, SUSTAIN DAMAGE, resolves for the Obsidian)."""
+    with bound_registry(pax_registry):
+        pax_unit = pax_registry.units.get(fm.FLAGSHIP_O)
+        official_unit = registry.units.get(fm.FLAGSHIP_O)
+        assert pax_unit is not None and official_unit is not None
+        assert pax_unit.__dict__ == official_unit.__dict__
+        assert not pax_unit.ability and pax_unit.sustain_damage and pax_unit.is_ship
+        resolved = resolve_unit_variant(pax_registry, "obsidian", [], "flagship")
+        assert resolved is not None and resolved.id == fm.FLAGSHIP_O
+
+
+@pax_ruling(
+    "F_firmament/o-myru-vos/1", "F_firmament/o-myru-vos/2", "F_firmament/o-myru-vos/3",
+)
+def test_pax_myru_vos_protects_only_the_moving_ship_types(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """o-myru-vos 1 (space cannon cannot hit moving ships; non-transporting ships pass foreign
+    ships), 2 (only ships that moved - a ship already in the active system can still be shot),
+    3 (protection is per ship TYPE: identical ships are interchangeable)."""
+    with bound_registry(pax_registry):
+        state = _fm_state(pax_registry)
+        state.active_player_id = "p2"
+        state.active_system = FM_TARMANN
+        # Two cruisers of the mover in the active system; only one of them will move.
+        state.systems[FM_TARMANN].space_units = {"p2": {"destroyer": 1, "cruiser": 2}}
+        triggers.fire(state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
+                      ctx={"player": "p2", "position": FM_TARMANN})
+        done = _fm_accept(state, "p1", "Myru Vos")
+        assert leaders.state_of(done, pax_registry, "p1", fm.AGENT_F) == leaders.EXHAUSTED
+        triggers.fire(done, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p2",
+                      ctx={"player": "p2", "position": FM_TARMANN, "from": FM_VEFUT,
+                           "ships": {"cruiser": 1}, "kind": "tactical"})
+        immune = {"base_type": "cruiser", "shooter": "p3"}
+        # 3: one cruiser moved -> the cruiser TYPE is immune (ships of a type are interchangeable).
+        point = rules_hooks.POINT_SPACE_CANNON_OFFENSE_IMMUNE
+        assert rules_hooks.permits(point, done, "p2", immune)
+        # 2: the destroyer (already in the system, did not move) is still shootable.
+        assert not rules_hooks.permits(rules_hooks.POINT_SPACE_CANNON_OFFENSE_IMMUNE, done, "p2",
+                                       {**immune, "base_type": "destroyer"})
+        assert space_cannon.offense_targets(done, "p3") == ["p2"]
+        assert space_cannon.offense_ships(done, "p2") == {"destroyer": 1}
+        assert set(space_cannon.combat_view(done, "p2", pax_registry)) == {"destroyer"}
+        # 1 (second clause): pass foreign ships only when not transporting units.
+        ctx = {"position": FM_VEFUT, "from": FM_LODOR, "base_type": "cruiser"}
+        assert rules_hooks.permits(rules_hooks.POINT_MOVEMENT_PASS_FOREIGN_SHIPS, done, "p2",
+                                   {**ctx, "transporting": False})
+        assert not rules_hooks.permits(rules_hooks.POINT_MOVEMENT_PASS_FOREIGN_SHIPS, done, "p2",
+                                       {**ctx, "transporting": True})
+        # Per-type, never whole-fleet: a call without a type protects nothing.
+        assert not rules_hooks.permits(point, done, "p2", {})
+
+
+@pax_ruling("F_firmament/x-vos-hollow/1")
+def test_pax_vos_hollow_is_the_official_agent(pax_registry: StaticDataRegistry) -> None:
+    """x-vos-hollow 1: all official rulings apply unchanged - exhausting Vos Hollow makes the
+    destroyed ship's opponent destroy 1 of their ships of the same type in the active system."""
+    with bound_registry(pax_registry):
+        state = _fm_obsidian(pax_registry)
+        state.systems[FM_TARMANN].space_units = {"p2": {"destroyer": 2}, "p3": {"destroyer": 1}}
+        state.active_system = FM_TARMANN
+        state.active_combat = ActiveCombat(kind="space", position=FM_TARMANN, attacker="p2",
+                                           defender="p3")
+        triggers.fire(state, GameEvent.UNIT_DESTROYED, Moment.AFTER, subject="p3",
+                      ctx={"player": "p3", "base_type": "destroyer", "zone": "space",
+                           "position": FM_TARMANN, "count": 1})
+        done = _fm_accept(state, "p1", "Vos Hollow")
+        assert done.systems[FM_TARMANN].space_units["p2"]["destroyer"] == 1
+        assert leaders.state_of(done, pax_registry, "p1", fm.AGENT_O) == leaders.EXHAUSTED
+
+
+@pax_ruling(
+    "F_firmament/o-captain-aroz/1", "F_firmament/o-captain-aroz/2",
+    "F_firmament/o-captain-aroz/3",
+)
+def test_pax_captain_aroz_counts_planets_with_ships_for_secrets_only(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """o-captain-aroz 1 (helps only secrets requiring planet control: Mechanize/Occupy gain
+    nothing), 2 (Stake Your Claim with ships in a single-planet system), 3 (only the Firmament,
+    only for secrets; the real controller keeps it for every objective)."""
+    with bound_registry(pax_registry):
+        state = _fm_place(_fm_state(pax_registry), fm.ASSAIL, "p2")
+        unlock = leaders.unlock_predicate(pax_registry, fm.COMMANDER_F)
+        assert unlock is not None and unlock(state, pax_registry, "p1")
+        state.systems[FM_JORD].space_units["p1"] = {"cruiser": 1}
+        grid = grid_from_state(state, pax_registry)
+        baseline = {key: objective_progress.progress(state, pax_registry, grid, "p1", key)
+                    for key in ("syc", "mtm", "otf")}
+        state.players["p1"].leader_states = {fm.COMMANDER_F: leaders.UNLOCKED}
+        secret = objective_progress.View(state, pax_registry, grid, "p1", secret=True)
+        public = objective_progress.View(state, pax_registry, grid, "p1")
+        assert "jord" in secret.owned and "jord" not in public.owned  # 3: secrets only
+        assert "jord" not in secret.controlled  # never spendable control
+        other = objective_progress.View(state, pax_registry, grid, "p2", secret=True)
+        assert "jord" in other.owned  # 3: the real controller still counts it
+        other_public = objective_progress.View(state, pax_registry, grid, "p2")
+        assert "jord" in other_public.owned
+        # 2: Stake Your Claim (syc) can be scored this way (0 without Aroz, 1 with it).
+        assert baseline["syc"] == 0
+        assert objective_progress.progress(state, pax_registry, grid, "p1", "syc") == 1
+        # 1: secrets that do not require controlling planets gain nothing from Aroz.
+        mtm = objective_progress.progress(state, pax_registry, grid, "p1", "mtm")
+        otf = objective_progress.progress(state, pax_registry, grid, "p1", "otf")
+        assert mtm == baseline["mtm"] and otf == baseline["otf"]
+
+
+@pax_ruling("F_firmament/x-aroz-hollow/1")
+def test_pax_aroz_hollow_is_the_official_commander(pax_registry: StaticDataRegistry) -> None:
+    """x-aroz-hollow 1: all official rulings apply unchanged - +1 to combat rolls in The
+    Fracture (and not elsewhere), unlock condition "units in The Fracture"."""
+    with bound_registry(pax_registry):
+        state = _fm_obsidian(pax_registry)
+        unlock = leaders.unlock_predicate(pax_registry, fm.COMMANDER_O)
+        assert unlock is not None and not unlock(state, pax_registry, "p1")
+        state.systems["frac1"] = SystemState(position="frac1", system_id="fracture1",
+                                             space_units={"p1": {"cruiser": 1}})
+        assert unlock(state, pax_registry, "p1")
+        state.players["p1"].leader_states[fm.COMMANDER_O] = leaders.UNLOCKED
+        mod = rules_hooks.POINT_COMBAT_ROLL_MODIFIER
+        assert rules_hooks.modify(mod, state, "p1", 0, {"position": "frac1"}) == 1
+        assert rules_hooks.modify(mod, state, "p1", 0, {"position": FM_TARMANN}) == 0
+
+
+@pax_ruling(
+    "F_firmament/o-sharsiss-the-blade-beckons/1", "F_firmament/o-sharsiss-the-blade-beckons/2",
+)
+def test_pax_sharsiss_beckons_places_plots_without_own_or_duplicate_tokens(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """o-sharsiss 1 (official effect unchanged) + 2 (never its own token; one plot never holds
+    two tokens of the same player)."""
+    with bound_registry(pax_registry):
+        state = _fm_place(_fm_state(pax_registry), fm.ASSAIL, "p2")
+        fn = rules_hooks.effect_for(f"leaders:{fm.HERO_F}")
+        assert fn is not None
+        work = state.clone()
+        fn(work, pax_registry, "p1", {
+            "plot": fm.SIPHON, "player": "p3", "extra_plot": "1", "extra_player": "p3"})
+        assert [(c.identifier, c.tokens) for c in work.players["p1"].plots] == [
+            (1, ["p2", "p3"]), (2, ["p3"])]
+        with pytest.raises(ValueError, match="two of the same"):
+            bad = state.clone()
+            fn(bad, pax_registry, "p1", {
+                "plot": fm.SIPHON, "player": "p3", "extra_plot": "new", "extra_player": "p3"})
+        with pytest.raises(ValueError, match="another player"):
+            bad2 = state.clone()
+            fn(bad2, pax_registry, "p1", {"plot": fm.SIPHON, "player": "p1"})
+        assert leaders.usage_cost(pax_registry, fm.HERO_F) == "purge"
+
+
+@pax_ruling("F_firmament/x-sharsiss-hollow-the-blade-revealed/1")
+def test_pax_sharsiss_hollow_is_the_official_hero(pax_registry: StaticDataRegistry) -> None:
+    """x-sharsiss-hollow 1: all official rulings apply unchanged - Eternity's End readies all
+    of the Obsidian's (controlled) planets and purges the card."""
+    with bound_registry(pax_registry):
+        state = _fm_obsidian(pax_registry)
+        state.players["p1"].exhausted_planets = ["cronoshollow", "tallinhollow"]
+        fn = rules_hooks.effect_for(f"leaders:{fm.HERO_O}")
+        assert fn is not None
+        work = state.clone()
+        fn(work, pax_registry, "p1", {})
+        assert work.players["p1"].exhausted_planets == []
+        assert leaders.usage_cost(pax_registry, fm.HERO_O) == "purge"
+
+
+def _fm_commit(state: GameState, reg: StaticDataRegistry, attacker: str,
+               units: dict[str, int]) -> GameState:
+    work = state.clone()
+    work.active_player_id = attacker
+    work.active_system = FM_JORD
+    work.tactical_step = TacticalStep.INVASION
+    work.systems[FM_JORD].space_units.setdefault(attacker, {}).update(units)
+    work.invasion = InvasionState(position=FM_JORD, attacker=attacker, phase=InvasionPhase.COMMIT)
+    return invasion.commit_ground_forces(work, reg, {"jord": dict(units)})
+
+
+@pax_ruling("F_firmament/o-viper-ex23/1")
+def test_pax_viper_ex23_usable_by_the_active_player(pax_registry: StaticDataRegistry) -> None:
+    """o-viper-ex23 1: the Firmament may use the ability while it is the active player, to
+    commit the mech and start coexisting (no offer without the mech on the planet)."""
+    with bound_registry(pax_registry):
+        state = _fm_state(pax_registry)
+        committed = _fm_commit(state, pax_registry, "p1", {"mech": 1})
+        done = _fm_accept(committed, "p1", "Viper EX-23", {"choice": "coexist"})
+        assert done.invasion is not None and "jord" in done.invasion.coexist_planets
+        plain = _fm_commit(state, pax_registry, "p1", {"infantry": 1})
+        plain.systems[FM_JORD].space_units["p1"] = {}
+        assert not _fm_offers(plain, "p1", "Viper EX-23")
+
+
+@pax_ruling("F_firmament/o-viper-ex23/3", "F_firmament/o-viper-ex23/4")
+def test_pax_viper_deploy_targets_exclude_homes_and_secret_scorers(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """o-viper-ex23 3 (a planet in ANY player's home system counts as home - an eliminated
+    player's home included - so only non-home planets are legal) and 4 first clause (the
+    controller must have no scored secret at placement)."""
+    with bound_registry(pax_registry):
+        state = _fm_state(pax_registry)
+        # Tar'mann (non-home) owned by p2, who has scored a secret -> excluded (point 4).
+        state.systems[FM_TARMANN].planet_owners = {"tarmann": "p2"}
+        state.players["p2"].scored_secrets = ["destroy_heretics"]
+        # Lodor (non-home) owned by p2 without... p2 has a secret, so use p3-owned-free lodor
+        # owned by p2 too excluded; give lodor to p3 (no scored secret) -> the one legal target.
+        state.systems[FM_LODOR].planet_owners = {"lodor": "p3"}
+        # An eliminated player's home system (103 is p2's planet above; make 102 the eliminated
+        # home): Vefut owned by p3 must be excluded even though that player is gone.
+        state.systems[FM_VEFUT].planet_owners = {"vefutii": "p3"}
+        state.eliminated_players = [EliminatedPlayer(
+            player_id="p9", faction="sol", home_position=FM_VEFUT)]
+        targets = fm.viper_deploy_targets(state, "p1")
+        assert targets == [(FM_LODOR, "lodor")]
+        assert (FM_TARMANN, "tarmann") not in targets  # controller scored a secret
+        assert (FM_VEFUT, "vefutii") not in targets  # eliminated player's home still counts
+        assert (FM_JORD, "jord") not in targets  # p2's home (any player)
+        assert (FM_WELLON, "wellon") not in targets  # p3's home (any player)
+        assert (FM_HOME, "cronos") not in targets  # own home
+
+
+@pax_ruling("F_firmament/o-viper-ex23/2", "F_firmament/o-viper-ex23/4")
+def test_pax_viper_deploys_at_end_of_status_once_from_reinforcements_and_stays(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """o-viper-ex23 2 (DEPLOY at the end of the status phase, from reinforcements, once, and it
+    coexists at once) and 4 second clause (a later secret score does not remove the mech)."""
+    with bound_registry(pax_registry):
+        from src.core import turn_flow
+
+        state = _fm_state(pax_registry)
+        state.decks.content_set = "pax-1.0"
+        state.systems[FM_TARMANN].planet_owners = {"tarmann": "p2"}
+        state.systems[FM_TARMANN].planet_units = {"tarmann": {"p2": {"infantry": 1}}}
+        state.players["p2"].controlled_planets.append("tarmann")
+        state.phase = Phase.STATUS
+        assert unit_ops.count_in_zone(state.systems[FM_TARMANN], "tarmann", "p1", "mech") == 0
+        mech_reinf = production.reinforcements_left(state, "p1", "mech")
+        after = turn_flow.next_round(state)
+        if _fm_offers(after, "p1", "Viper EX-23"):
+            after = _fm_accept(after, "p1", "Viper EX-23", {"planet": f"{FM_TARMANN}|tarmann"})
+        assert unit_ops.count_in_zone(after.systems[FM_TARMANN], "tarmann", "p1", "mech") == 1
+        assert after.systems[FM_TARMANN].planet_owners["tarmann"] == "p2"  # controller keeps it
+        assert "p1" in after.systems[FM_TARMANN].coexisting["tarmann"]  # coexists at once
+        assert any(n.get("component") == f"units:{fm.MECH_F}" for n in after.ability_notes)
+        # Once, from reinforcements: exactly one mech appeared and no board mech was consumed.
+        total_mechs = sum(
+            by.get("p1", {}).get("mech", 0)
+            for system in after.systems.values()
+            for by in system.planet_units.values()
+        )
+        assert total_mechs == 1
+        assert mech_reinf == 4  # a full mech reinforcement pool before the DEPLOY
+        assert production.reinforcements_left(after, "p1", "mech") == mech_reinf - 1
+        # 4, second clause: scoring a secret later (a real score_secret call, not a direct
+        # assignment) does not remove the deployed mech. p2 scores Threaten Enemies (te):
+        # 3 non-fighter ships in Mecatol (000), a system adjacent to rival home systems.
+        after.players["p2"].private.secret_objectives = ["te"]
+        after.systems[FM_MECATOL].space_units["p2"] = {"cruiser": 3}
+        after = objectives.score_secret(
+            after, pax_registry, grid_from_state(after, pax_registry), "p2", "te"
+        )
+        assert "te" in after.players["p2"].scored_secrets
+        assert unit_ops.count_in_zone(after.systems[FM_TARMANN], "tarmann", "p1", "mech") == 1
+
+
+@pax_ruling("F_firmament/x-viper-hollow/1", "F_firmament/x-viper-hollow/2")
+def test_pax_viper_hollow_takes_control_readied_when_flipped(
+    pax_registry: StaticDataRegistry, registry: StaticDataRegistry
+) -> None:
+    """x-viper-hollow 1 (official rulings unchanged: gain control of the coexisting mech's
+    planet on the flip) and 2 ("and ready it" adds no second step - the planet ends readied,
+    the former controller coexists)."""
+    with bound_registry(pax_registry):
+        for reg in (pax_registry, registry):
+            with bound_registry(reg):
+                state = _fm_place(_fm_state(reg), fm.ASSAIL, "p2")
+                state.systems[FM_LODOR].planet_owners = {"lodor": "p2"}
+                state.systems[FM_LODOR].planet_units = {
+                    "lodor": {"p2": {"infantry": 1}, "p1": {"mech": 1}}}
+                state.systems[FM_LODOR].coexisting = {"lodor": ["p1"]}
+                state.players["p2"].controlled_planets.append("lodor")
+                state.players["p2"].exhausted_planets = ["lodor"]
+                done = _fm_flip(state, reg)
+                assert done.systems[FM_LODOR].planet_owners["lodor"] == "p1"
+                assert "lodor" not in done.players["p1"].exhausted_planets  # readied (2)
+                assert "p2" in done.systems[FM_LODOR].coexisting["lodor"]
+                assert "p1" not in done.systems[FM_LODOR].coexisting["lodor"]
+
+
+def _fm_sowing_state(reg: StaticDataRegistry) -> GameState:
+    state = _fm_state(reg)
+    state.players["p1"].breakthrough_unlocked = True
+    state.players["p1"].trade_goods = 5
+    state.pending_offers = []
+    state.pending_window = None
+    return state
+
+
+@pax_ruling("F_firmament/o-the-sowing/1")
+def test_pax_sowing_supply_tg_is_mandatory_own_placement_optional(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """o-the-sowing 1: the trade good(s) from the supply are placed at the END of the status
+    phase and that clause is mandatory (it lands even when the optional placement is declined)."""
+    with bound_registry(pax_registry):
+        state = _fm_sowing_state(pax_registry)
+        state.players["p1"].scored_secrets = ["a", "b", "c"]
+        state.players["p2"].scored_secrets = ["a", "b"]
+        triggers.fire(state, GameEvent.PHASE, Moment.END, ctx={"phase": "status"})
+        offers = _fm_offers(state, "p1", "The Sowing")
+        assert offers and not offers[0].mandatory  # placing your own TG stays optional
+        # The mandatory supply clause already resolved during the end-of-status fire.
+        assert state.players["p1"].breakthrough_tg == 2  # 2 shared secrets
+        assert state.players["p1"].trade_goods == 5  # nothing of your own taken yet
+        state = triggers.decline_offer(state, "p1", offers[0].id)
+        assert state.players["p1"].breakthrough_tg == 2
+        assert state.players["p1"].trade_goods == 5
+
+
+@pax_ruling("F_firmament/o-the-sowing/2")
+def test_pax_sowing_counts_a_shared_secret_once(pax_registry: StaticDataRegistry) -> None:
+    """o-the-sowing 2: a secret objective counts once, even when two other players have scored
+    the same card."""
+    with bound_registry(pax_registry):
+        state = _fm_sowing_state(pax_registry)
+        state.players["p1"].scored_secrets = ["a"]
+        state.players["p2"].scored_secrets = ["a"]
+        state.players["p3"].scored_secrets = ["a"]
+        triggers.fire(state, GameEvent.PHASE, Moment.END, ctx={"phase": "status"})
+        assert state.players["p1"].breakthrough_tg == 1  # once, not twice
+
+
+@pax_ruling("F_firmament/o-the-sowing/3")
+def test_pax_sowing_counts_a_secret_scored_through_plots_within_plots(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """o-the-sowing 3: a foreign secret scored through Plots Within Plots counts, because the
+    Firmament has scored it."""
+    with bound_registry(pax_registry):
+        state = _fm_sowing_state(pax_registry)
+        state.players["p1"].scored_secrets = ["c"]
+        state.players["p2"].scored_secrets = ["a", "c"]
+        state.objectives.plot_scored = {"a": ["p1"]}  # exactly what a Plots score records
+        triggers.fire(state, GameEvent.PHASE, Moment.END, ctx={"phase": "status"})
+        assert state.players["p1"].breakthrough_tg == 2  # plot-scored "a" + own shared "c"
+
+
+@pax_ruling("F_firmament/x-the-reaping/2")
+def test_pax_reaping_harvest_is_two_separate_gains(
+    pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """x-the-reaping 2: the trade goods from The Reaping are gained as two separate gains, so
+    a Mentak player may use Pillage for each (counted at the central TG point)."""
+    with bound_registry(pax_registry):
+        state = _fm_obsidian(pax_registry, (fm.ASSAIL, "p2"))
+        state.players["p1"].breakthrough_unlocked = True
+        state.players["p1"].breakthrough_tg = 3
+        gains: list[int] = []
+        real = economy.gain_trade_goods
+
+        def counting(state_: GameState, pid: str, amount: int, *a: object, **k: object) -> object:
+            gains.append(amount)
+            return real(state_, pid, amount, *a, **k)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(economy, "gain_trade_goods", counting)
+        tg = state.players["p1"].trade_goods
+        triggers.fire(state, GameEvent.PHASE, Moment.START, ctx={"phase": "status"})
+        assert gains == [3, 3]  # two separate gains of the amount on the card
+        assert state.players["p1"].trade_goods == tg + 6
+        assert state.players["p1"].breakthrough_tg == 0
+
+
