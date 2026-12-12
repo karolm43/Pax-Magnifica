@@ -93,6 +93,26 @@ def deck_card_keys(registry: StaticDataRegistry) -> set[str]:
     }
 
 
+def planet_offer_keys(registry: StaticDataRegistry) -> set[str]:
+    """``planets:<planet>`` keys whose legendary ability is a player offer (T-0361).
+
+    Planet abilities live outside the faction bundles, so flow scenarios for them (the
+    Illusion / Phantasm Flight Academies in ``test_flows_planets.py``) need their own known
+    set: a planet counts when a hook covering it is optional or a decision.
+    """
+    rules_hooks.bind_registry(registry)
+    planet_keys = {f"planets:{planet_id}" for planet_id in registry.planets}
+    keys: set[str] = set()
+    for hook in rules_hooks.all_hooks():
+        if (
+            hook.covers is not None
+            and hook.covers in planet_keys
+            and (hook.optional or hook.decide)
+        ):
+            keys.add(hook.covers)
+    return keys
+
+
 def test_kazdy_interaktywny_komponent_ma_scenariusz(registry: StaticDataRegistry) -> None:
     covered = scenario_covers()
     missing = {
@@ -120,4 +140,5 @@ def test_covers_wskazuje_prawdziwe_komponenty(registry: StaticDataRegistry) -> N
         for key in interactive_components(registry, faction)
     }
     known |= deck_card_keys(registry)
+    known |= planet_offer_keys(registry)
     assert not scenario_covers() - known, sorted(scenario_covers() - known)
