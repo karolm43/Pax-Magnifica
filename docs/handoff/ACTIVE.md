@@ -1,25 +1,25 @@
 ## Stan
-HEAD `23b398c7`. T-0345 STOPPED decyzją usera 2026-12-12 ~15:20, niedokończony, status open. W drzewie untracked bilety dyrektora T-0420..T-0444 + modified `docs/tickets/QUEUE.md` — równoległa sesja dyrektora, orchestrator ich nie commitował.
+HEAD `97c9f80d`. Bloki 73-74 domknięte: T-0420..T-0445 scommitowane, drzewo czyste. Gate rows B `0b220a45`: untested 96->8 official, 121->13 PAX, broken 0. Backend zmieniony (T-0421, T-0422, T-0439, T-0441) — restart serwera przed ręczną grą.
+
 ## Zrobione
-- T-0344 `71f34d3a`: harness smoke 118 shots, 5.3 min, exit 0; 63× 422 console errors.
-- T-0294 `3825570b`: window sweep 534/534; 22 open findings, gate row E RED; dyrektor napisał fixy T-0420..T-0444 (niecommitnięte).
-- Blok 72 T-0407..T-0416 oraz T-0417 `669fee40`, T-0418 `62115cf8`, T-0419 `b8e4ce8f` domknięte wcześniej.
-- T-0345 częściowo (`npm run e2e:playtest`): official-6p 1241 shots, winner p6, runda 9, 57 min, no stall; official-4p 1204 shots, winner p2, runda 9, 54 min, no stall; pax-6p 1476 shots, runda 8+, skończony 90-min budget, brak `STALL.json`; pax-3p ~644 shots, ubity w rundzie 7.
+- Fale okien T-0433..T-0444: jeden banner top slot, okna nigdy nie nakładają się ani nie zakrywają top baru, footery battle, przycięte panele (Harrow, Space Cannon, agenda), pełne nazwy, `--z-grant-window` (T-0440), jeden primary w ESTABLISH (T-0439).
+- Flow coverage T-0428..T-0432: scenariusze API dla action cards, tech/unit upgrades, agend, planet, relic i TE w obu setach.
+- Sweep T-0443 (`frontend/e2e/audit/windows.audit.ts`): checks banner-top-slot / stacked / no-clipped-button; harness T-0445 wychodzi z setup screena i loguje nieudane requesty (smoke 126 shots, brak zamrożonych klatek).
+
 ## Do zrobienia
-- Dyrektor ticketuje fix: harness `frontend/e2e/audit/playtest.playtest.ts` i/lub logika opuszczania setup screena + błędy 422 w konsoli.
-- Potem rerun T-0345 (wszystkie 4 gry albo min. official-4p i pax-3p), sheets, batche Ember ~15 sheets, weryfikacja Opus per gra, `REPORT.md` w `docs/audit/playtest_2026-12-11/`, `gate_manual.json` klucz `playtest_agent`, gate `--write`.
-- Na końcu T-0257 LAST; dyrektor ticketuje findingi T-0294/T-0345 do gate 0.
+- T-0294: re-run sweep + eye review (checks T-0443 powinny być green po T-0434/T-0435). Visual checks odroczone przez T-0436/37/38/40/44; sweep nie ma stanu planszy z dużą liczbą żetonów.
+- T-0345: playtest — NAJPIERW wyczyść `fuzz_reports/playtest/<game>/` (986 starych sidecarów zostało w official-4p); harness z T-0445 działa.
+- T-0257 LAST, po T-0294 i T-0345. Każdy run sam na CPU.
+
 ## Decyzje
-- Routing: builder/scribe/explore = Muse Ember; reviewer = SubQ Savant; screenshot verification = Opus (`claude-agent/opus#high` przez explore).
-- Orchestrator nie pisze w `tests/` ani `docs/audit/` (permission) — delegować builder/scribe; `tests/pax_rulings_status.json` per ticket przez `git apply --cached`.
-- Restart backendu przed ręczną grą (queued plays / pause chain / legal enumeration).
+- Routing: Muse Ember na limicie -> fallback builder = SubQ Savant (`opencode/subq-savant-1.4-free#high`); bezpośredni `deepseek/...` bez salda; `opencode-go/deepseek-v4.1-flash#high` działa.
+- Edycje biletów/QUEUE tylko przez Python, `encoding="utf-8"`, bez BOM — PowerShell 5 `Set-Content` dodaje BOM i psuje `tests/test_tickets.py`.
+
 ## Otwarte pytania
-- BLOCKER visual review T-0345: official-4p (603 identyczne klatki `000005..001265`) i pax-3p (268 `000007..000619`) — viewer zostaje na setup screen "Public objectives / Begin the Strategy Phase", silnik gra dalej; screenshoty bezużyteczne. Przyczyna nieznana: harness nie klika "Begin..." dla viewera ALBO UI nie opuszcza setup screena, gdy serwer jest już za setupem (człowiek klika ręcznie, więc może harness-only). official-6p/pax-6p wyglądają normalnie.
-- Console: wielokrotne "Failed to load resource: 422 (Unprocessable Content)" (smoke 63/118 shots), 1× 404 — przyczyna nieznana. Sheets dla full run niezbudowane; review Ember/Opus nie rozpoczęty.
-- Follow-upy dyrektora w `docs/tickets/QUEUE.md`: Executive Order + PAX unable pass zostawia reveal window otwarte; R51 brak „unable pass closes the window”; stale comment `agenda_phase.py:1141`; `agenda.cannot_vote` koliduje z hook point; `battle_units._rolls_twice` HOOK-CANDIDATE; `C_leaders.md:120-121` restates dannel/7. Diplomacy `ready_planets` lista planet-cards vs „planets only on the map” — decyzja dyrektora/usera blokuje (też T-0442).
+- Follow-upy dyrektora w `docs/tickets/QUEUE.md`: per-set `@covers`; flake hacan xdist od `136a982c`/T-0381; PromptDock poza stosem floating; Trade table 632 px; wspólna pozycja pilla; bluff-probe 81x 422 `/bot/reaction-pause/release`; superseded `md_c1`/`x89` w sweepie.
+- Custodia Vigilia nieosiągalna (strict xfail, T-0431); oficjalny Assail +1 bez faktu w Activity. Właściciel: dyrektor.
+
 ## Pliki
-docs/handoff/ACTIVE.md
-docs/tickets/QUEUE.md
-docs/tickets/T-0420..T-0444-*.md
-frontend/e2e/audit/playtest.playtest.ts
-fuzz_reports/playtest/<game>/ + docs/audit/playtest_2026-12-11/
+- docs/handoff/ACTIVE.md, docs/PROGRESS.md, docs/tickets/QUEUE.md + T-0420..T-0445-*.md
+- docs/audit/GATE.md, frontend/e2e/audit/{windows.audit.ts,playtest.playtest.ts}, scripts/playtest_sheets.py
+- frontend/src/{domains,styles} (fale T-0434..T-0444), src/core/faction_components.py, src/api/web_game.py
