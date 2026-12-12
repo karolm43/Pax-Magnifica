@@ -66,7 +66,15 @@ from __future__ import annotations
 
 import json
 
-from src.core import reaction_cards, reaction_prefs, reaction_window, timing, timing_view, variants
+from src.core import (
+    bot_seat,
+    reaction_cards,
+    reaction_prefs,
+    reaction_window,
+    timing,
+    timing_view,
+    variants,
+)
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, ReactionPause
 from src.core.hooks.reactions_invasion import KIND_AFB
@@ -644,6 +652,19 @@ def pass_pause(state: GameState, player_id: str) -> GameState:
     if player_id in pause.passed:
         raise ValueError(f"{player_id} has already passed.")
     new_state = state.clone()
+    pause_on_clone = new_state.reaction_pause
+    assert pause_on_clone is not None
+    # Bluff auto-pass (54.13, T-0338): an autonomous bot seat answers through this same
+    # route a person uses, but its pass is engine-generated - schedule it at the
+    # deterministic bluff moment for (seed, window key, player) BEFORE the quick
+    # settle, so the last bot answer never closes the window at 0.0 s in a way that
+    # reveals it held a playable card. The moment depends only on seed/key/player,
+    # never on the hand: a bot auto-passed at open (nothing playable) lands at the
+    # same offset. A person's own manual pass schedules nothing and closes at once.
+    if bot_seat.autonomous(new_state.players.get(player_id)) and reaction_window.bluffing(
+        new_state
+    ):
+        reaction_window.schedule_auto_passes(new_state, pause_on_clone, [player_id], pause.key)
     answer_pause(new_state, player_id)
     return new_state
 

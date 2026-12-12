@@ -22,6 +22,7 @@ from typing import Any
 
 from src.core import (
     action_budget,
+    bot_seat,
     card_draw,
     reaction_prefs,
     reaction_window,
@@ -236,6 +237,12 @@ def begin_counter(
     current.seconds = float(reaction_window.window_seconds(new_state))
     current.eligible = list(eligible)
     current.passed = []
+    # T-0338: the counter window is a NEW window (new ``hold_key`` via the reset
+    # ``opened_at``) - drop the original window's bluff schedule and early-close
+    # moment so ``settle_quick`` for the counter never reads a stale moment from
+    # the pre-counter key. The restored window re-schedules on cancel (below).
+    current.auto_pass_at = {}
+    current.closes_after = None
     current.extended_by = []
     current.involved = _involved(new_state, player_id, params, list(eligible))
     _auto_pass(new_state, registry)
@@ -265,6 +272,47 @@ def cancel_by_component(state: GameState) -> None:
         held.counter = None
         held.eligible = list(counter.held_eligible)
         held.passed = list(counter.held_passed)
+        # T-0338: the restored passes keep their bluff moment under the NEW hold key
+        # (``hold_key`` reads the counter window's ``opened_at``) - clear the counter
+        # window's schedule and early-close moment first, so no stale moment from
+        # the counter (or pre-counter) key survives the cancel. Scheduling lands the
+        # eventual close at a deterministic bluff moment (seed/key/player only),
+        # never at 0.0 s.
+        # Attempt 2 (provenance): schedule only the restored ENGINE auto-passes -
+        # re-derived as in the settings router (autonomous bot seats answering
+        # through the engine, plus the engine's auto-passers for the restored
+        # window, re-derived with the bound registry and this hold's own involved
+        # list). A pass a person clicked in the original window gets no moment,
+        # so an all-manual restored window keeps its instant-close semantics
+        # (RULES.md 54.13). Without a bound registry only the bot-seat provenance
+        # is available - the safe side (no moment is invented for a manual pass).
+        held.auto_pass_at = {}
+        held.closes_after = None
+        engine = {pid for pid in held.passed if bot_seat.autonomous(state.players.get(pid))}
+        registry = rules_hooks.bound_registry()
+        if registry is not None:
+            restored_involved = _involved(state, held.player_id, held.params, held.eligible)
+            # As in the settings router: re-derive with ``passed`` temporarily
+            # cleared - playability otherwise reports every recorded passer as
+            # "nothing playable" (already answered), misclassifying manual
+            # passes as engine auto-passes.
+            saved_passed = held.passed
+            held.passed = []
+            try:
+                engine.update(
+                    reaction_window.auto_passers(
+                        state,
+                        registry,
+                        held.eligible,
+                        category=reaction_prefs.SABOTAGE,
+                        involved=restored_involved,
+                    )
+                )
+            finally:
+                held.passed = saved_passed
+        reaction_window.schedule_auto_passes(
+            state, held, [pid for pid in held.passed if pid in engine], hold_key(held)
+        )
         card_draw.return_table_card_to_hand(state, counter.player_id, counter.card_id)
         card_draw.discard_specific_action_cards(state, counter.player_id, [counter.card_id])
         return
@@ -358,6 +406,16 @@ def pass_hold(state: GameState, registry: StaticDataRegistry, actor_id: str) -> 
         raise ValueError(f"{actor_id} has already passed.")
     new_state = state.clone()
     assert new_state.held_play is not None
+    # Bluff auto-pass (54.13, T-0338): mirror of ``reaction_pause.pass_pause`` - an
+    # autonomous bot seat's pass is engine-generated, so schedule it at the
+    # deterministic bluff moment for (seed, hold key, player) BEFORE the quick
+    # settle. A person's own manual pass schedules nothing and resolves at once.
+    if bot_seat.autonomous(
+        new_state.players.get(actor_id)
+    ) and reaction_window.bluffing(new_state):
+        reaction_window.schedule_auto_passes(
+            new_state, new_state.held_play, [actor_id], hold_key(new_state.held_play)
+        )
     new_state.held_play.passed = [*held.passed, actor_id]
     return reaction_window.settle_quick(new_state, registry)
 

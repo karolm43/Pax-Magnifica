@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
 
+from src.api.app import create_app
 from src.core import reaction_pause, reaction_prefs, reaction_window, visibility
-from src.core.game_state import GameState, Phase, PlayerState
+from src.core.event_store import EventStore
+from src.core.game_state import ControlType, GameState, Phase, PlayerState
 from src.core.registry import StaticDataRegistry
+from tests.test_card_hold import _industrial, _own, _play, _state
 from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
 
 
@@ -76,6 +80,73 @@ def test_without_quick_windows_nothing_is_scheduled(registry: StaticDataRegistry
     assert pause is not None and pause.auto_pass_at == {} and pause.closes_after is None
 
 
+def _bot_agenda(registry: StaticDataRegistry, p1_hand: list[str]) -> GameState:
+    """Revealed agenda where only p1 is eligible; p1 is an autonomous bot seat."""
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p1": p1_hand})
+    # A rider in the deck (outside the discard) makes the agenda window live in
+    # BOTH hand scenarios - with no matching card anywhere no pause opens at all.
+    state.decks.action_card_deck = ["lead_rider"]
+    state.quick_reaction_windows = True
+    state.reaction_jitter_seconds = 8.0
+    state.rng_seed = 42
+    state.players["p1"].control_type = ControlType.BOT
+    state.players["p1"].bot_autonomy = True
+    return state
+
+
+def test_autonomous_bot_pass_lands_at_bluff_moment_regardless_of_hand(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0338 step 1: an autonomous bot answering via ``pass_pause`` is scheduled.
+
+    Same (seed, window key, player) => same closes_after whether the bot held a
+    playable card (answered itself through ``pass_pause``) or held nothing playable
+    (engine auto-passed it at open) - timing must not depend on hand contents."""
+    # Hand WITH a playable rider: the bot is asked, then answers itself.
+    playable = _bot_agenda(registry, ["lead_rider"])
+    reaction_pause.sync(playable, registry, now=100.0)
+    pause = playable.reaction_pause
+    assert pause is not None and pause.passed == []  # autonomous bot is not auto-passed
+    key = pause.key
+    expected = round(
+        min(pause.seconds, reaction_window.bluff_offset(playable, key, "p1")), 2
+    )
+    answered = reaction_pause.pass_pause(playable, "p1")
+    pause = answered.reaction_pause
+    assert pause is not None  # everyone passed - but not at 0.0 s
+    assert pause.auto_pass_at == {"p1": expected}
+    assert pause.closes_after == expected and pause.closes_after > 0.0
+    assert not reaction_pause.expired(pause, 100.0 + 1.0)
+    assert reaction_pause.expired(pause, 100.0 + pause.closes_after + 0.1)
+
+    # Hand WITHOUT a playable card: auto-passed at open, same deterministic moment.
+    empty = _bot_agenda(registry, ["salvage"])
+    reaction_pause.sync(empty, registry, now=100.0)
+    pause_empty = empty.reaction_pause
+    assert pause_empty is not None and pause_empty.passed == ["p1"]
+    assert pause_empty.key == key
+    assert pause_empty.closes_after == expected  # identical despite different hand
+
+    # A person's own manual pass schedules nothing and closes at once (unchanged).
+    human = _bot_agenda(registry, ["lead_rider"])
+    human.players["p1"].control_type = ControlType.HUMAN
+    human.players["p1"].bot_autonomy = False
+    reaction_pause.sync(human, registry, now=100.0)
+    assert reaction_pause.pass_pause(human, "p1").reaction_pause is None
+
+
+def test_autonomous_bot_bluff_schedule_is_redacted(registry: StaticDataRegistry) -> None:
+    state = _bot_agenda(registry, ["lead_rider"])
+    reaction_pause.sync(state, registry, now=100.0)
+    state = reaction_pause.pass_pause(state, "p1")
+    assert state.reaction_pause is not None and state.reaction_pause.auto_pass_at
+    for viewer in ("p1", "p2", "p3", None):
+        seen = state.clone()
+        visibility.redact_reaction_windows(seen, viewer)
+        assert seen.reaction_pause is not None
+        assert seen.reaction_pause.auto_pass_at == {} and seen.reaction_pause.closes_after is None
+
+
 def test_bluff_schedule_is_redacted(registry: StaticDataRegistry) -> None:
     state = _agenda(registry)
     reaction_pause.sync(state, registry, now=100.0)
@@ -85,6 +156,161 @@ def test_bluff_schedule_is_redacted(registry: StaticDataRegistry) -> None:
         visibility.redact_reaction_windows(seen, viewer)
         assert seen.reaction_pause is not None
         assert seen.reaction_pause.auto_pass_at == {} and seen.reaction_pause.closes_after is None
+
+
+def test_held_bluff_schedule_is_redacted(registry: StaticDataRegistry) -> None:
+    """Attempt-2 nit: the Sabotage hold's schedule is redacted exactly like the pause's."""
+    card, planets = _industrial(registry)
+    state = _state([card], ["fs1"])  # p2 engine auto-passed at open (no Sabotage)
+    _own(state, planets)
+    state.quick_reaction_windows = True
+    state.reaction_jitter_seconds = 8.0
+    state.rng_seed = 42
+    held = _play(state, registry, card)
+    assert held.held_play is not None
+    assert held.held_play.auto_pass_at and held.held_play.closes_after is not None
+    for viewer in ("p1", "p2", "p3", None):
+        seen = held.clone()
+        visibility.redact_reaction_windows(seen, viewer)
+        assert seen.held_play is not None
+        assert seen.held_play.auto_pass_at == {} and seen.held_play.closes_after is None
+
+
+# --- host toggles mid-window (T-0338 step 2) ------------------------------------------------------
+
+
+def _client(state: GameState) -> TestClient:
+    return TestClient(create_app(store=EventStore(), initial_state=state, now=lambda: 100.0))
+
+
+def test_enabling_quick_mid_window_schedules_recorded_passes(
+    registry: StaticDataRegistry,
+) -> None:
+    """Quick OFF at open: engine passes recorded with no moments. Enabling quick via
+    the API must schedule them (same keys) so the close is never at 0.0 s."""
+    state = _agenda(registry)
+    state.quick_reaction_windows = False  # bluffing off at open
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.passed == ["p3"] and pause.auto_pass_at == {}
+    client = _client(state)
+    res = client.post("/reaction-settings/quick", json={"enabled": True})
+    assert res.status_code == 200, res.text
+    current = client.app.state.service.current_state()  # type: ignore[attr-defined]
+    pause = current.reaction_pause
+    assert pause is not None and pause.passed == ["p3"]  # p1 still deciding
+    expected = round(
+        min(pause.seconds, reaction_window.bluff_offset(current, pause.key, "p3")), 2
+    )
+    assert pause.auto_pass_at == {"p3": expected}
+    # The last (manual) answer now closes at the scheduled bluff moment, not 0.0 s.
+    done = reaction_pause.pass_pause(current, "p1")
+    assert done.reaction_pause is not None
+    assert done.reaction_pause.closes_after == expected > 0.0
+
+
+def test_raising_jitter_mid_window_schedules_recorded_passes(
+    registry: StaticDataRegistry,
+) -> None:
+    """Jitter 0 at open (conscious instant opt-out), then the host raises it."""
+    state = _agenda(registry)
+    state.reaction_jitter_seconds = 0.0
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.passed == ["p3"] and pause.auto_pass_at == {}
+    client = _client(state)
+    res = client.post("/reaction-settings/jitter", json={"seconds": 8.0})
+    assert res.status_code == 200, res.text
+    current = client.app.state.service.current_state()  # type: ignore[attr-defined]
+    pause = current.reaction_pause
+    assert pause is not None
+    expected = round(
+        min(pause.seconds, reaction_window.bluff_offset(current, pause.key, "p3")), 2
+    )
+    assert pause.auto_pass_at == {"p3": expected}
+
+
+def test_enabling_quick_with_everyone_passed_does_not_close_at_zero(
+    registry: StaticDataRegistry,
+) -> None:
+    """All engine-passed while quick was off: enabling quick must not resolve the
+    window at 0.0 s; it lands at the latest deterministic bluff moment."""
+    state = _agenda(registry)
+    state.quick_reaction_windows = False
+    state.players["p1"].private.auto_pass_reactions = True  # p1 engine-passed too
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and set(pause.passed) == {"p1", "p3"} and pause.auto_pass_at == {}
+    key = pause.key
+    client = _client(state)
+    res = client.post("/reaction-settings/quick", json={"enabled": True})
+    assert res.status_code == 200, res.text
+    current = client.app.state.service.current_state()  # type: ignore[attr-defined]
+    pause = current.reaction_pause
+    assert pause is not None  # still open - not closed at 0.0 s
+    expected = max(
+        round(min(pause.seconds, reaction_window.bluff_offset(current, key, pid)), 2)
+        for pid in ("p1", "p3")
+    )
+    assert pause.closes_after == expected > 0.0
+
+
+def test_manual_only_window_closes_at_once_on_quick_toggle(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2 (provenance): passes a person clicked themselves get NO bluff
+    moment on a host toggle - an all-manual window closes at once (54.13), it
+    does not stay open for seconds with moments for the manual passers."""
+    state = _revealed(
+        registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"], "p3": ["lead_rider"]}
+    )
+    state.quick_reaction_windows = False  # bluffing off: manual passes do not close yet
+    state.reaction_jitter_seconds = 8.0
+    state.rng_seed = 42
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None and state.reaction_pause.passed == []
+    state = reaction_pause.pass_pause(state, "p1")  # human manual passes
+    state = reaction_pause.pass_pause(state, "p3")
+    pause = state.reaction_pause
+    assert pause is not None and pause.passed == ["p1", "p3"] and pause.auto_pass_at == {}
+    client = _client(state)
+    res = client.post("/reaction-settings/quick", json={"enabled": True})
+    assert res.status_code == 200, res.text
+    current = client.app.state.service.current_state()  # type: ignore[attr-defined]
+    assert current.reaction_pause is None  # closed at once - no moment was scheduled
+
+
+def test_mixed_manual_and_bot_window_schedules_only_the_bot_on_toggle(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2 (provenance): in a mixed window the host toggle schedules only
+    the engine (autonomous bot) pass; the human's manual pass gets no moment."""
+    state = _revealed(
+        registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"], "p3": ["lead_rider"]}
+    )
+    state.quick_reaction_windows = False  # bluffing off at open and at both answers
+    state.reaction_jitter_seconds = 8.0
+    state.rng_seed = 42
+    state.players["p1"].control_type = ControlType.BOT
+    state.players["p1"].bot_autonomy = True
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None and state.reaction_pause.passed == []
+    state = reaction_pause.pass_pause(state, "p1")  # autonomous bot answer (bluffing off)
+    state = reaction_pause.pass_pause(state, "p3")  # human manual pass
+    pause = state.reaction_pause
+    assert pause is not None and pause.passed == ["p1", "p3"] and pause.auto_pass_at == {}
+    key = pause.key
+    client = _client(state)
+    res = client.post("/reaction-settings/quick", json={"enabled": True})
+    assert res.status_code == 200, res.text
+    current = client.app.state.service.current_state()  # type: ignore[attr-defined]
+    pause = current.reaction_pause
+    assert pause is not None  # closes at the bot's bluff moment, not at 0.0 s
+    expected = round(
+        min(pause.seconds, reaction_window.bluff_offset(current, key, "p1")), 2
+    )
+    assert pause.auto_pass_at == {"p1": expected}  # only the bot; p3 (manual) has none
+    assert pause.closes_after == expected > 0.0
 
 
 # --- "unless something changes" ------------------------------------------------------------------
