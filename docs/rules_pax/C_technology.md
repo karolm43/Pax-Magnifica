@@ -170,7 +170,7 @@ Official rulings dropped: the PAX card has no trade-goods clause, so the rulings
   src: card technologies/bsp_pa; tirules R_technology.md#Rules Reference
 - [C] The first clause lets specialties be used without exhausting planets, even exhausted ones.
   src: card technologies/bsp_pa; ticket T-0111
-- [C] The second ability needs a ready planet with a technology specialty and an exhausted technology of the matching colour. The technology's prerequisites of that colour must not exceed the matching specialties on controlled planets, and Tiamat's two specialties count twice.
+- [C] The second ability needs a ready planet with a technology specialty and readies any technology you own of the matching colour, exhausted or already readied. The technology's prerequisites of that colour must not exceed the matching specialties on controlled planets, and Tiamat's two specialties count twice.
   src: card technologies/bsp_pa; ticket T-0111
 - [C] This counts as using specialties for SYNERGY and other effects.
   src: card technologies/bsp_pa; ticket T-0111

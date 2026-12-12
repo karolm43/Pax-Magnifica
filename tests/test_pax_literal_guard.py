@@ -2557,7 +2557,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "sdn": ("registration", 1),
         },
         "_pa_targets": {
-            "pa": ("registration", 2),
+            "pa": ("registration", 3),
         },
         "_scanlink_extra_ok": {
             "sdn": ("registration", 1),

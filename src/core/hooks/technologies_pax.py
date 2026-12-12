@@ -56,6 +56,7 @@ from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
     POINT_BOMBARDMENT_EXTRA_DICE,
     POINT_COMBAT_AFB_EXTRA_DICE,
+    POINT_COMBAT_BONUS_DICE,
     POINT_COMBAT_DIRECT_HIT_IMMUNE,
     POINT_COMBAT_EXTRA_DICE,
     POINT_COMBAT_PLANETARY_SHIELD,
@@ -647,21 +648,48 @@ def assault_cannon_round(
     )
 
 
+def _assault_round_matches(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    base_type = str(ctx.get("base_type") or "")
+    return any(
+        e.data.get("base_type") == base_type
+        for e in active_effects.effects_for(state, player_id, ASSAULT_ROUND)
+    )
+
+
+def _other_modify_sum(
+    point: str, state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> int:
+    """The MODIFY sum of every hook at ``point`` except Assault Cannon's own round effect."""
+    own = HookSource(SOURCE_EFFECT, ASSAULT_ROUND)
+    return sum(
+        int(hook.fn(state, player_id, ctx))
+        for hook in rules_hooks.hooks_at(point, state, player_id)
+        if hook.kind is HookKind.MODIFY and hook.source != own
+    )
+
+
 @register(POINT_COMBAT_EXTRA_DICE, HookSource(SOURCE_EFFECT, ASSAULT_ROUND), HookKind.MODIFY)
 def assault_round_extra_dice(
     state: GameState, player_id: str, ctx: Mapping[str, Any]
 ) -> int:
-    """Doubles the dice of the chosen type: one extra die per die it normally rolls."""
-    if ctx.get("kind") != "space":
+    """Rolls twice: one extra die per die the unit normally rolls, bonus dice included
+    (C_technology assault-cannon 6) - the unit's base dice plus any extra dice other
+    effects grant it, so the total doubles."""
+    if ctx.get("kind") != "space" or not _assault_round_matches(state, player_id, ctx):
         return 0
-    base_type = str(ctx.get("base_type") or "")
-    if not any(
-        e.data.get("base_type") == base_type
-        for e in active_effects.effects_for(state, player_id, ASSAULT_ROUND)
-    ):
+    unit = _unit(state, player_id, str(ctx.get("base_type") or ""))
+    base_dice = int((unit.combat_die_count or 1) if unit is not None else 1)
+    return base_dice + _other_modify_sum(POINT_COMBAT_EXTRA_DICE, state, player_id, ctx)
+
+
+@register(POINT_COMBAT_BONUS_DICE, HookSource(SOURCE_EFFECT, ASSAULT_ROUND), HookKind.MODIFY)
+def assault_round_bonus_dice(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> int:
+    """Bonus dice roll twice too: matching the other bonus-dice grants for the group."""
+    if ctx.get("kind") != "space" or not _assault_round_matches(state, player_id, ctx):
         return 0
-    unit = _unit(state, player_id, base_type)
-    return int((unit.combat_die_count or 1) if unit is not None else 1)
+    return _other_modify_sum(POINT_COMBAT_BONUS_DICE, state, player_id, ctx)
 
 
 # --- Gravity Drive ----------------------------------------------------------------------------
@@ -1042,8 +1070,10 @@ def _pa_targets(
             color = technology.tech_color(tech) if tech is not None else None
             if tech is None or color is None or color not in colors:
                 continue
-            if tech_id not in player.exhausted_technologies:
-                continue  # "ready 1 technology" needs an exhausted one
+            if tech_id == PSYCHOARCHAEOLOGY:
+                continue  # never itself: it is exhausted as the cost of this very ability
+            # A technology that is already readied is still offered (C_technology
+            # psychoarchaeology 5): readying it then does nothing.
             if technology.prerequisites(tech).get(color, 0) > matching[color]:
                 continue
             if not payment.can_ready_tech(state, registry, player_id, tech_id):

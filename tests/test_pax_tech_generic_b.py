@@ -18,6 +18,7 @@ import pytest
 
 from src.api import web_agenda
 from src.core import (
+    active_effects,
     agenda_phase,
     battle,
     board_graph,
@@ -25,6 +26,7 @@ from src.core import (
     destruction,
     exhaust,
     exploration,
+    movement,
     offers,
     production,
     rules_hooks,
@@ -33,7 +35,7 @@ from src.core import (
     unit_ops,
     unit_states,
 )
-from src.core.game_events import GameEvent, Moment
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
     ActiveCombat,
     AgendaPhaseState,
@@ -602,6 +604,7 @@ def test_pax_integrated_economy_adjacent_allowance_and_destination_rules(
             )
 
 
+@pax_ruling("C_technology/integrated-economy/7")
 def test_pax_integrated_economy_ground_force_needs_a_planet_you_control_there(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -745,6 +748,7 @@ def test_pax_integrated_economy_adjacent_fighter_ignores_the_destination_capacit
     assert out.systems["000"].space_units["p1"]["fighter"] == 2
 
 
+@pax_ruling("C_technology/integrated-economy/6")
 def test_pax_integrated_economy_adjacent_ship_respects_the_blockade(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1012,6 +1016,7 @@ def test_pax_scanlink_needs_two_structures(pax_registry: StaticDataRegistry) -> 
         assert exploration.extra_draw_allowed(state, "p1", "andeara") is False
 
 
+@pax_ruling("C_technology/psychoarchaeology/3")
 def test_pax_psychoarchaeology_respects_the_prerequisite_limit(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1025,6 +1030,7 @@ def test_pax_psychoarchaeology_respects_the_prerequisite_limit(
     assert _option_values(info["inputs"]) == []
 
 
+@pax_ruling("C_technology/psychoarchaeology/3")
 def test_pax_psychoarchaeology_counts_a_second_matching_specialty(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1041,6 +1047,7 @@ def test_pax_psychoarchaeology_counts_a_second_matching_specialty(
     assert _option_values(info["inputs"]) == ["tiamat|td"]
 
 
+@pax_ruling("C_technology/predictive-intelligence/3")
 def test_pax_predictive_votes_are_structures_and_ready_on_a_win(
     pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1059,6 +1066,7 @@ def test_pax_predictive_votes_are_structures_and_ready_on_a_win(
     assert "pi" not in out.players["p1"].exhausted_technologies
 
 
+@pax_ruling("C_technology/predictive-intelligence/3")
 def test_pax_predictive_stays_exhausted_on_a_losing_outcome(
     pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1084,6 +1092,7 @@ def test_pax_predictive_needs_a_structure(pax_registry: StaticDataRegistry) -> N
         assert agenda_phase.predictive_votes(state, pax_registry, "p1") == 0
 
 
+@pax_ruling("C_technology/dacxive-animators/2")
 def test_pax_dacxive_resolves_once_per_planet_in_an_action(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1108,6 +1117,7 @@ def test_pax_dacxive_resolves_once_per_planet_in_an_action(
     assert not [o for o in accepted.pending_offers if o.player_id == "p1"]
 
 
+@pax_ruling("C_technology/dacxive-animators/2")
 def test_pax_dacxive_win_clause_shares_the_planet_limit(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1906,6 +1916,7 @@ def test_pax_hyper_metabolism_ready_costs_two_influence_in_the_action_phase(
 # ================================================================================= review fixes
 
 
+@pax_ruling("C_technology/dacxive-animators/1")
 def test_pax_dacxive_ignores_another_players_infantry(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -2067,6 +2078,7 @@ def test_pax_fleet_logistics_never_moves_a_fighter(
     assert not any(value.startswith("000|fighter|") for value in _option_values(info["inputs"]))
 
 
+@pax_ruling("C_technology/scanlink-drone-network/3")
 def test_pax_scanlink_keeps_the_card_ready_with_distant_suns(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -2335,3 +2347,876 @@ def test_pax_x89_continuation_that_pauses_keeps_the_rest_of_the_queue(
     assert units["p4"]["infantry"] == 2  # the reopened plan was 1 unit: ceil(1 / 2) keeps it
     assert units.get("p3", {}).get("infantry", 0) == 0
     assert _CHAIN_LOG == ["p1", "p2", "reopened:p4", "p3"]
+
+
+# ============================================ T-0388: PAX ruling points (assault-cannon ...
+# integrated-economy). The official-set versions of several clauses live in
+# ``tests/rulings_general/test_rulings_technology.py``; these rerun them on the PAX content
+# set, because an official-set proof alone does not prove a PAX point.
+
+
+def _battle_state(
+    space: dict[str, dict[str, int]], planet: dict[str, dict[str, int]] | None = None
+) -> GameState:
+    from tests.test_battle import _state as _state
+
+    return _state(space, planet)
+
+
+def _battle_grid() -> HexGrid:
+    from tests.test_battle import _grid as _grid
+
+    return _grid()
+
+
+@pax_ruling("C_technology/assault-cannon/1")
+def test_pax_assault_cannon_destruction_is_mandatory(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """At the start of space combat with 3+ non-fighter ships the opponent MUST destroy one."""
+    state = _battle_state({"p1": {"cruiser": 3}, "p2": {"cruiser": 1, "destroyer": 1}})
+    _techs(state, "p1", "asc")
+    with bound_registry(pax_registry):
+        started = battle.start_combat(state, _battle_grid(), pax_registry)
+        offer = next(o for o in started.pending_offers if o.player_id == "p2")
+        assert offer.mandatory  # the victim has no "may" here
+        done = triggers.accept_offer(started, "p2", offer.id, {"ship": "cruiser"})
+    assert done.systems["000"].space_units["p2"] == {"destroyer": 1}
+
+
+@pax_ruling("C_technology/assault-cannon/2")
+def test_pax_assault_cannon_needs_three_ships_when_it_resolves(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Checked when it would resolve, not only at combat start: with three non-fighters the
+    mandatory offer appears, but losing a ship before answering (down to two non-fighters,
+    fighters notwithstanding) lapses it - nothing is destroyed."""
+    state = _battle_state(
+        {"p1": {"cruiser": 3, "fighter": 3}, "p2": {"cruiser": 1, "destroyer": 1}}
+    )
+    _techs(state, "p1", "asc")
+    with bound_registry(pax_registry):
+        started = battle.start_combat(state, _battle_grid(), pax_registry)
+        offer = next(o for o in started.pending_offers if o.label == "Assault Cannon")
+        assert offer.mandatory
+        # An earlier window effect destroys one cruiser before the clause resolves.
+        started.systems["000"].space_units["p1"]["cruiser"] = 2
+        done = triggers.accept_offer(started, offer.player_id, offer.id, {"ship": "destroyer"})
+    assert done.systems["000"].space_units["p2"] == {"cruiser": 1, "destroyer": 1}
+    assert not [o for o in done.pending_offers if o.label == "Assault Cannon"]
+
+
+@pax_ruling("C_technology/assault-cannon/4")
+def test_pax_assault_cannon_ship_added_at_the_start_reaches_three(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A ship added at the start of combat brings the count to three; the clause then fires."""
+    from src.core.hooks import technologies_combat as combat_hooks
+
+    state = _battle_state({"p1": {"cruiser": 2}, "p2": {"destroyer": 1}})
+    _techs(state, "p1", "asc")
+    ctx = {"kind": "space", "position": "000", "attacker": "p1", "defender": "p2"}
+    with bound_registry(pax_registry):
+        assert not combat_hooks._assault_cannon_ready(state, "p1", ctx)  # noqa: SLF001
+        state.systems["000"].space_units["p1"]["destroyer"] = 1  # a start-of-combat effect adds it
+        assert combat_hooks._assault_cannon_ready(state, "p1", ctx)  # noqa: SLF001
+        started = battle.start_combat(state, _battle_grid(), pax_registry)
+    assert started.systems["000"].space_units.get("p2", {}) == {}
+
+
+@pax_ruling("C_technology/assault-cannon/3")
+def test_pax_assault_cannon_sustain_cannot_save_the_ship(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """SUSTAIN DAMAGE cannot prevent the destroyed ship (it is destroyed, not damaged).
+
+    The victim also has a cruiser so the mandatory choose-a-ship offer stays pending
+    (a single-type victim is auto-resolved by ``start_combat``) and is asserted to exist."""
+    state = _battle_state({"p1": {"cruiser": 3}, "p2": {"dreadnought": 2, "cruiser": 1}})
+    _techs(state, "p1", "asc")
+    with bound_registry(pax_registry):
+        started = battle.start_combat(state, _battle_grid(), pax_registry)
+        offer = next(o for o in started.pending_offers if o.label == "Assault Cannon")
+        assert offer.mandatory
+        started = triggers.accept_offer(
+            started, offer.player_id, offer.id, {"ship": "dreadnought"}
+        )
+    system = started.systems["000"]
+    assert system.space_units["p2"] == {"dreadnought": 1, "cruiser": 1}
+    assert damage.damaged_count(system, "space", "p2", "dreadnought") == 0
+
+
+def _asc_round_state() -> GameState:
+    state = _battle_state(
+        {"p1": {"cruiser": 1, "destroyer": 1, "fighter": 2}, "p2": {"cruiser": 1}},
+        planet={"p1": {"infantry": 1}},
+    )
+    _techs(state, "p1", "asc")
+    return state
+
+
+def _fire_asc_round(state: GameState) -> None:
+    triggers.fire(
+        state, GameEvent.COMBAT_ROUND, Moment.START,
+        ctx={
+            "kind": "space", "round": 1, "position": "000", "planet": "",
+            "attacker": "p1", "defender": "p2",
+        },
+    )
+
+
+@pax_ruling("C_technology/assault-cannon/5")
+def test_pax_assault_cannon_round_clause_is_optional_and_typed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Optional round-start exhaust: choose one non-fighter, non-ground-force type present."""
+    with bound_registry(pax_registry):
+        declined_state = _asc_round_state()
+        _fire_asc_round(declined_state)
+        offer = next(o for o in declined_state.pending_offers if o.player_id == "p1")
+        assert not offer.mandatory  # "you may exhaust"
+        view = offers.offer_view(declined_state, pax_registry, offer)
+        values = [o["value"] for o in view["inputs"][0]["options"]]
+        assert values == ["cruiser", "destroyer"]  # no fighter, no ground force
+        declined = triggers.decline_offer(declined_state, "p1", offer.id)
+
+        accepted_state = _asc_round_state()
+        _fire_asc_round(accepted_state)
+        offer = next(o for o in accepted_state.pending_offers if o.player_id == "p1")
+        accepted = triggers.accept_offer(
+            accepted_state, "p1", offer.id, {"unit_type": "cruiser"}
+        )
+        def extra(bt: str) -> int:
+            return int(rules_hooks.modify(
+                rules_hooks.POINT_COMBAT_EXTRA_DICE, accepted, "p1", 0,
+                {"kind": "space", "position": "000", "planet": None,
+                 "defender": "p2", "base_type": bt},
+            ))
+    assert declined.players["p1"].exhausted_technologies == []  # declining costs nothing
+    assert accepted.players["p1"].exhausted_technologies == ["asc"]
+    assert extra("cruiser") == 1 and extra("destroyer") == 0  # only the chosen type rolls twice
+
+
+@pax_ruling("C_technology/assault-cannon/6")
+def test_pax_assault_cannon_rolls_bonus_dice_twice(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """All of the unit's dice roll twice, bonus dice included (agent die +1 for the group)."""
+    with bound_registry(pax_registry):
+        state = _battle_state({"p1": {"cruiser": 2}, "p2": {"cruiser": 1}})
+        _techs(state, "p1", "asc")
+        _fire_asc_round(state)
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.accept_offer(state, "p1", offer.id, {"unit_type": "cruiser"})
+        active_effects.add_effect(
+            state, "leaders:letnevagent:die", Duration.COMBAT_ROUND,
+            owner="p1", data={"base_type": "cruiser"},
+        )
+        state.active_combat = ActiveCombat(
+            kind="space", position="000", attacker="p1", defender="p2"
+        )
+        unit = next(
+            u for u in battle.assign_units(state, _battle_grid(), pax_registry, "p1")
+            if u.base_type == "cruiser"
+        )
+    # Normally 2 cruisers roll 2 dice + 1 bonus die; rolling twice makes 6.
+    assert unit.bonus_dice == 2
+    assert unit.dice_per_unit == 2
+    assert unit.total_dice == 6
+
+
+@pax_ruling("C_technology/assault-cannon/6")
+@pytest.mark.xfail(
+    strict=True,
+    reason="assault round doubling does not double the galvanized die (battle_units total_dice)",
+)
+def test_pax_assault_cannon_galvanized_die_not_doubled_yet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Finding: a galvanized unit's extra die is a die it rolls, so doubling should include it."""
+    with bound_registry(pax_registry):
+        state = _battle_state({"p1": {"cruiser": 2}, "p2": {"cruiser": 1}})
+        _techs(state, "p1", "asc")
+        unit_states.write(
+            state.systems["000"], "space", "p1", "cruiser",
+            unit_states.States(plain=1, galvanized=1),
+        )
+        _fire_asc_round(state)
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.accept_offer(state, "p1", offer.id, {"unit_type": "cruiser"})
+        state.active_combat = ActiveCombat(
+            kind="space", position="000", attacker="p1", defender="p2"
+        )
+        unit = next(
+            u for u in battle.assign_units(state, _battle_grid(), pax_registry, "p1")
+            if u.base_type == "cruiser"
+        )
+    assert unit.total_dice == 6  # (2 dice + 1 galvanized) rolled twice
+
+
+@pax_ruling("C_technology/gravity-drive/1")
+def test_pax_gravity_drive_stacks_with_flank_speed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The PAX +1 still stacks with Flank Speed's +1 for +2 to one ship."""
+    state = _battle_state({"p1": {"cruiser": 1}, "p2": {"cruiser": 1}})
+    _techs(state, "p1", "gd")
+    grid = _battle_grid()
+
+    def move_value(boost: bool) -> int | None:
+        return movement._effective_move_value(  # noqa: SLF001
+            state, grid, pax_registry, "000", "cruiser", "p1", boost=boost, tempesta=False
+        )
+
+    with bound_registry(pax_registry):
+        base = move_value(False)
+        assert base is not None
+        assert move_value(True) == base + 1
+        active_effects.add_effect(
+            state, "action_cards:fs1", Duration.TACTICAL_ACTION, owner="p1"
+        )
+        assert move_value(False) == base + 1
+        assert move_value(True) == base + 2
+
+
+@pax_ruling("C_technology/gravity-drive/2")
+def test_pax_gravity_drive_using_the_plus_one_exhausts(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Gravity Drive: using the +1 exhausts the card (the official version is free)."""
+    state = _battle_state({"p1": {"cruiser": 1}, "p2": {"cruiser": 1}})
+    _techs(state, "p1", "gd")
+    with bound_registry(pax_registry):
+        assert rules_hooks.modify(
+            rules_hooks.POINT_MOVEMENT_MOVE_VALUE, state, "p1", 0, {"boost": True}
+        ) == 1
+        state.gravity_drive_used = True
+        triggers.fire(
+            state, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p1",
+            ctx={
+                "player": "p1", "position": "101", "from": "000",
+                "route": ["000", "101"], "ships": {"cruiser": 1},
+            },
+        )
+        assert "gd" in state.players["p1"].exhausted_technologies
+        assert rules_hooks.modify(
+            rules_hooks.POINT_MOVEMENT_MOVE_VALUE, state, "p1", 0, {"boost": True}
+        ) == 0  # exhausted: the +1 is gone
+
+
+def _gravity_route_state(start_id: str, mid_id: str, end_id: str) -> GameState:
+    state = _battle_state({"p1": {"cruiser": 1}, "p2": {"cruiser": 1}})
+    state.systems["000"].system_id = start_id
+    state.systems["101"] = SystemState(position="101", system_id=mid_id)
+    state.systems["102"] = SystemState(position="102", system_id=end_id)
+    _techs(state, "p1", "gd")
+    state.players["p1"].exhausted_technologies = ["gd"]
+    state.players["p1"].trade_goods = 1
+    state.gravity_drive_used = True  # the +1 was used this tactical action
+    return state
+
+
+@pax_ruling("C_technology/gravity-drive/3")
+def test_pax_gravity_drive_ready_after_an_anomaly_route(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """1 resource readies the card only after a rift/supernova/wormhole route; asteroids no."""
+    ctx = {
+        "player": "p1", "position": "102", "from": "000",
+        "route": ["000", "101", "102"], "ships": {"cruiser": 1},
+    }
+    with bound_registry(pax_registry):
+        # Started in a gravity rift (113), ended in a supernova (43).
+        started = _gravity_route_state("113", "18", "43")
+        triggers.fire(started, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p1", ctx=ctx)
+        offer = next(o for o in started.pending_offers if o.player_id == "p1")
+        accepted = triggers.accept_offer(
+            started, "p1", offer.id, {"planets": [], "trade_goods": 1}
+        )
+        assert accepted.players["p1"].trade_goods == 0
+        assert "gd" not in accepted.players["p1"].exhausted_technologies
+
+        # Passed through a wormhole system (39) on the way.
+        passed = _gravity_route_state("18", "39", "20")
+        triggers.fire(passed, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p1", ctx=ctx)
+        assert [o for o in passed.pending_offers if o.player_id == "p1"]
+
+        # An asteroid field (115) does not count.
+        asteroid = _gravity_route_state("115", "18", "20")
+        triggers.fire(asteroid, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p1", ctx=ctx)
+        assert not [o for o in asteroid.pending_offers if o.player_id == "p1"]
+
+        # Without using the +1 this tactical action there is no ready offer either.
+        unused = _gravity_route_state("113", "18", "20")
+        unused.gravity_drive_used = False
+        triggers.fire(unused, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p1", ctx=ctx)
+        assert not [o for o in unused.pending_offers if o.player_id == "p1"]
+
+
+@pax_ruling("C_technology/transit-diodes/1", "C_technology/transit-diodes/2")
+def test_pax_transit_diodes_first_clause_sources_and_destinations(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Remove from a command-token system (planet or space, different systems) to different
+    planets; a damaged mech stays damaged when placed."""
+    state = _state(
+        {
+            "101": SystemState(
+                position="101", system_id="20", command_tokens=["p1"],
+                planet_owners={"a": "p1"},
+                planet_units={"a": {"p1": {"infantry": 2}}},
+            ),
+            "102": SystemState(
+                position="102", system_id="22", planet_owners={"b": "p1", "c": "p1"}
+            ),
+            "103": SystemState(
+                position="103", system_id="23", space_units={"p1": {"mech": 1}}
+            ),
+        },
+        techs=("td",),
+    )
+    with bound_registry(pax_registry):
+        damage.set_damaged(state.systems["103"], "space", "p1", "mech", 1)
+        triggers.fire(
+            state, GameEvent.TURN, Moment.START, subject="p1", ctx={"player": "p1"}
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        done = triggers.accept_offer(
+            state, "p1", offer.id,
+            {"moves": ["101|a|infantry>102|b", "103|space|mech>102|c"]},
+        )
+    target = done.systems["102"]
+    assert target.planet_units["b"]["p1"] == {"infantry": 1}
+    assert target.planet_units["c"]["p1"] == {"mech": 1}
+    assert damage.damaged_count(target, "c", "p1", "mech") == 1
+    assert done.systems["101"].planet_units["a"].get("p1", {}) == {"infantry": 1}
+    assert done.systems["103"].space_units.get("p1", {}) == {}
+    assert "td" in done.players["p1"].exhausted_technologies
+
+
+def _td_combat_state() -> GameState:
+    state = _battle_state(
+        {"p1": {"cruiser": 1}, "p2": {"cruiser": 1}},
+        planet={"p1": {"infantry": 2, "mech": 1, "pds": 1}, "p2": {"infantry": 1}},
+    )
+    state.systems["000"].planet_owners["pl"] = "p1"
+    extra = SystemState(position="101", system_id="20")
+    extra.planet_owners["pl2"] = "p1"
+    extra.planet_units["pl2"] = {"p1": {"pds": 1}}
+    state.systems["101"] = extra
+    state.tactical_step = TacticalStep.INVASION
+    _techs(state, "p1", "td")
+    return state
+
+
+@pax_ruling("C_technology/transit-diodes/3", "C_technology/transit-diodes/4")
+def test_pax_transit_diodes_combat_clause_moves_all_ground_forces(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Before the round's dice: ALL your ground forces in the combat (infantry and mechs on
+    the combat planet) go to one other controlled planet with a structure; the combat
+    planet itself is never offered."""
+    state = _td_combat_state()
+    with bound_registry(pax_registry):
+        started = battle.start_combat(state, _battle_grid(), pax_registry, "pl")
+        offer = next(o for o in started.pending_offers if "Transit Diodes" in o.label)
+        view = offers.offer_view(started, pax_registry, offer)
+        assert [o["value"] for o in view["inputs"][0]["options"]] == ["101|pl2"]
+        done = triggers.accept_offer(started, "p1", offer.id, {"planet": "101|pl2"})
+    left = done.systems["000"].planet_units["pl"].get("p1", {})
+    # All forces in the combat left (none remain on the combat planet).
+    assert left.get("infantry", 0) == 0 and left.get("mech", 0) == 0
+    assert done.systems["000"].planet_units["pl"]["p2"] == {"infantry": 1}
+    dest = done.systems["101"].planet_units["pl2"]["p1"]
+    assert dest["infantry"] == 2 and dest["mech"] == 1
+    assert "td" in done.players["p1"].exhausted_technologies
+
+
+@pax_ruling("C_technology/transit-diodes/5")
+def test_pax_transit_diodes_leaving_the_planet_loses_the_combat(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """When the last ground forces leave the combat planet, the emptied side loses at once."""
+    state = _td_combat_state()
+    with bound_registry(pax_registry):
+        started = battle.start_combat(state, _battle_grid(), pax_registry, "pl")
+        offer = next(o for o in started.pending_offers if "Transit Diodes" in o.label)
+        done = triggers.accept_offer(started, "p1", offer.id, {"planet": "101|pl2"})
+        assert done.systems["000"].planet_units["pl"].get("p1", {}).get("infantry", 0) == 0
+        assert done.systems["000"].planet_units["pl"].get("p1", {}).get("mech", 0) == 0
+        resumed = battle.resume_after_triggers(done, _battle_grid(), pax_registry)
+        rolled = battle.roll_round(resumed, _battle_grid(), pax_registry)
+    combat = rolled.active_combat
+    assert combat is not None and combat.winner == "p2"  # p1 emptied its side
+    assert combat.step is CombatStep.DONE
+
+
+@pax_ruling("C_technology/scanlink-drone-network/1")
+def test_pax_scanlink_needs_the_unit_on_the_planet_at_activation(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """For the activation explore the unit must be on the planet before the Movement step:
+    the offer is read from the board at activation, not after a later arrival."""
+    state = _sdn_state(1)
+    state.systems["102"].planet_units["andeara"] = {}
+    _techs(state, "p1", "sdn")
+    state.exploration = None
+    ctx = {"player": "p1", "position": "102"}
+    with bound_registry(pax_registry):
+        absent = state.clone()
+        triggers.fire(
+            absent, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p1", ctx=ctx
+        )
+        assert not [o for o in absent.pending_offers if o.player_id == "p1"]
+        # The same activation fire with the unit already on the planet offers the explore.
+        present = state.clone()
+        present.systems["102"].planet_units["andeara"]["p1"] = {"infantry": 1}
+        triggers.fire(
+            present, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p1", ctx=ctx
+        )
+    assert [o for o in present.pending_offers if o.player_id == "p1"]
+
+
+@pax_ruling("C_technology/scanlink-drone-network/2")
+def test_pax_scanlink_extra_draw_same_deck_and_planet_structures(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The extra card comes from the same deck as the first, the card is exhausted as the
+    cost, and "2+ structures" counts only structures on that planet."""
+    state = _sdn_state(1)
+    _techs(state, "p1", "sdn")  # 2 PDS on andeara
+    with bound_registry(pax_registry):
+        assert exploration.extra_draw_allowed(state, "p1", "andeara") is True
+        drawn = exploration.draw(state, pax_registry, "andeara", "industrial", extra=True)
+        current = drawn.exploration.current if drawn.exploration is not None else None
+        assert current is not None and len(current.candidates) == 2
+        assert current.deck == "industrial"
+        assert "sdn" in drawn.players["p1"].exhausted_technologies
+
+        # One structure on the planet + one in space is not "2+ structures" on the planet.
+        split = _sdn_state(1)
+        _techs(split, "p1", "sdn")
+        split.systems["102"].planet_units["andeara"]["p1"] = {"pds": 1}
+        split.systems["102"].space_units["p1"] = {"pds": 1}
+        assert exploration.extra_draw_allowed(split, "p1", "andeara") is False
+
+
+@pax_ruling("C_technology/psychoarchaeology/1")
+def test_pax_psychoarchaeology_two_specialties_skip_both_prerequisites(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A planet with two specialties (Tiamat CYBERNETIC x2) ignores both matching symbols
+    in one exhaustion; one specialty cannot skip two."""
+    from src.core import technology as technology_core
+    from tests.test_technology import _first
+    from tests.test_technology import _state as _research_state
+
+    tier2 = _first(pax_registry, "CYBERNETIC", 2)
+    with bound_registry(pax_registry):
+        two = _research_state(pax_registry, ["pa"], ["tiamat"])
+        two.players["p1"].trade_goods = 10
+        options = technology_core.specialty_skip_options(two, pax_registry, "p1")
+        assert len(options["tiamat"]) == 2  # one option per specialty
+        done = technology_core.research(two, pax_registry, "p1", tier2, ["tiamat"])
+        assert tier2 in done.players["p1"].technologies
+
+        one = _research_state(pax_registry, ["pa"], ["wellon"])
+        one.players["p1"].trade_goods = 10
+        with pytest.raises(ValueError):
+            technology_core.research(one, pax_registry, "p1", tier2, ["wellon"])
+
+
+@pax_ruling("C_technology/psychoarchaeology/2")
+def test_pax_psychoarchaeology_specialties_work_on_exhausted_planets(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The first clause uses specialties without exhausting planets, even exhausted ones."""
+    from src.core import technology as technology_core
+    from tests.test_technology import _first
+    from tests.test_technology import _state as _research_state
+
+    tier2 = _first(pax_registry, "CYBERNETIC", 2)
+    state = _research_state(pax_registry, ["pa"], ["tiamat"])
+    state.players["p1"].trade_goods = 10
+    state.players["p1"].exhausted_planets = ["tiamat"]
+    with bound_registry(pax_registry):
+        assert rules_hooks.permits(
+            rules_hooks.POINT_TECHNOLOGY_SPECIALTY_FREE, state, "p1"
+        )
+        done = technology_core.research(state, pax_registry, "p1", tier2, ["tiamat"])
+    assert tier2 in done.players["p1"].technologies
+    assert done.players["p1"].exhausted_planets == ["tiamat"]  # not exhausted a second time
+
+
+@pax_ruling("C_technology/psychoarchaeology/3")
+def test_pax_psychoarchaeology_second_clause_needs_a_ready_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The ready-a-technology ability needs a READY planet with a specialty as its cost."""
+    state = _pa_state(1)
+    _techs(state, "p1", "pa", "sdn")
+    state.players["p1"].exhausted_technologies = ["sdn"]
+    state.players["p1"].controlled_planets = ["wellon"]
+    state.players["p1"].exhausted_planets = ["wellon"]
+    with bound_registry(pax_registry):
+        info = technology_abilities.form(state, pax_registry, "p1", "pa")
+    assert _option_values(info["inputs"]) == []
+
+
+@pax_ruling("C_technology/psychoarchaeology/4")
+def test_pax_psychoarchaeology_use_counts_as_using_the_specialty(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Exhausting the specialty planet as the cost counts as using that specialty (with an
+    unlocked synergy pair on the table)."""
+    from src.core import technology as technology_core
+
+    state = _pa_state(1)
+    _techs(state, "p1", "pa", "sdn")
+    state.players["p1"].faction = "sol"
+    state.players["p1"].breakthrough_unlocked = True
+    state.players["p1"].exhausted_technologies = ["sdn"]
+    state.players["p1"].controlled_planets = ["wellon"]
+    with bound_registry(pax_registry):
+        assert set(technology_core.synergy(state, pax_registry, "p1") or ()) == {
+            "BIOTIC", "CYBERNETIC",
+        }
+        done = technology_abilities.use_free_ability(
+            state, pax_registry, "p1", "pa", {"target": "wellon|sdn"}
+        )
+    assert "wellon" in done.players["p1"].exhausted_planets  # the specialty was used
+
+
+@pax_ruling("C_technology/psychoarchaeology/5")
+def test_pax_psychoarchaeology_offers_an_already_ready_technology(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The ability is offered even when the technology is already readied; using it then
+    readies nothing (the card and planet are still exhausted as the cost)."""
+    state = _pa_state(1)
+    _techs(state, "p1", "pa", "sdn")
+    state.players["p1"].exhausted_technologies = []  # sdn is already ready
+    state.players["p1"].controlled_planets = ["wellon"]
+    state.players["p1"].trade_goods = 3
+    with bound_registry(pax_registry):
+        info = technology_abilities.form(state, pax_registry, "p1", "pa")
+        assert "wellon|sdn" in _option_values(info["inputs"])
+        done = technology_abilities.use_free_ability(
+            state, pax_registry, "p1", "pa", {"target": "wellon|sdn"}
+        )
+    assert "sdn" not in done.players["p1"].exhausted_technologies
+    assert "pa" in done.players["p1"].exhausted_technologies
+    assert "wellon" in done.players["p1"].exhausted_planets
+    assert done.players["p1"].trade_goods == 3  # paying then does nothing
+
+
+@pax_ruling("C_technology/predictive-intelligence/1")
+def test_pax_predictive_cannot_cast_extra_votes_while_exhausted(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """While exhausted the card casts no additional votes (and casting with it raises)."""
+    state = _agenda_state(1)
+    state.players["p1"].exhausted_technologies = ["pi"]
+    with bound_registry(pax_registry):
+        assert agenda_phase.predictive_ready(state, "p1", pax_registry) is False
+        assert agenda_phase.predictive_votes(state, pax_registry, "p1") == 0
+        revealed = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        revealed = agenda_phase.abstain(revealed, pax_registry, "p3")
+        with pytest.raises(ValueError, match="not ready"):
+            agenda_phase.cast_vote(
+                revealed, pax_registry, "p1", "for", [], use_predictive=True
+            )
+
+
+@pax_ruling("C_technology/predictive-intelligence/2")
+def test_pax_predictive_counts_structures_on_the_whole_board(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Your structures anywhere count (space area and planets, any system); with none,
+    there is no offer. An opponent's structures never count."""
+    state = _agenda_state(1, structures=0)
+    with bound_registry(pax_registry):
+        assert agenda_phase.predictive_ready(state, "p1", pax_registry) is False
+        # Two structures in the space area of another system.
+        state.systems["112"].space_units["p1"] = {"pds": 2}
+        assert agenda_phase.predictive_votes(state, pax_registry, "p1") == 2
+        # A structure on a planet in another system adds one; the opponent's add nothing.
+        state.systems["112"].planet_units.setdefault("accoen", {})["p1"] = {"pds": 1}
+        state.systems["102"].planet_units["wellon"]["p2"] = {"spacedock": 1}
+        assert agenda_phase.predictive_votes(state, pax_registry, "p1") == 3
+        assert agenda_phase.predictive_ready(state, "p1", pax_registry) is True
+
+
+@pax_ruling("C_technology/dacxive-animators/1")
+def test_pax_dacxive_any_infantry_destruction_counts_mech_does_not(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """"Your infantry on a planet is destroyed" is any destruction through the central
+    removal (bombardment, ground combat, card effects all funnel there); a mech loss
+    does not trigger it."""
+    with bound_registry(pax_registry):
+        infantry_state = _dxa_state(1)
+        _techs(infantry_state, "p1", "dxa")
+        infantry_state.players["p1"].actions_this_turn = 1
+        unit_ops.remove_units(
+            infantry_state, infantry_state.systems["000"], "wellon", "p1", "infantry", 1,
+            unit_ops.UnitCause.DESTROYED,
+        )
+        assert [o for o in infantry_state.pending_offers if o.player_id == "p1"]
+
+        mech_state = _dxa_state(1)
+        _techs(mech_state, "p1", "dxa")
+        mech_state.players["p1"].actions_this_turn = 1
+        mech_state.systems["000"].planet_units["wellon"]["p1"] = {"mech": 1}
+        unit_ops.remove_units(
+            mech_state, mech_state.systems["000"], "wellon", "p1", "mech", 1,
+            unit_ops.UnitCause.DESTROYED,
+        )
+        assert not [o for o in mech_state.pending_offers if o.player_id == "p1"]
+
+
+@pax_ruling("C_technology/dacxive-animators/2")
+def test_pax_dacxive_limit_is_keyed_by_planet_and_action(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Once per planet per action: another planet still offers in the same action, and the
+    same planet offers again in the next action."""
+    state = _dxa_state(1)
+    _techs(state, "p1", "dxa")
+    state.players["p1"].actions_this_turn = 1
+    other = SystemState(position="101", system_id="20")
+    other.planet_owners["pl2"] = "p2"
+    other.planet_units["pl2"] = {"p1": {"infantry": 1}}
+    state.systems["101"] = other
+    with bound_registry(pax_registry):
+        unit_ops.remove_units(
+            state, state.systems["000"], "wellon", "p1", "infantry", 1,
+            unit_ops.UnitCause.DESTROYED,
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.accept_offer(state, "p1", offer.id, {})
+        # A different planet in the same action is not spent yet.
+        unit_ops.remove_units(
+            state, state.systems["101"], "pl2", "p1", "infantry", 1,
+            unit_ops.UnitCause.DESTROYED,
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.accept_offer(state, "p1", offer.id, {})
+        # The next action on the first planet offers again.
+        state.systems["000"].planet_units["wellon"].setdefault("p1", {})["infantry"] = 1
+        state.players["p1"].actions_this_turn = 2
+        unit_ops.remove_units(
+            state, state.systems["000"], "wellon", "p1", "infantry", 1,
+            unit_ops.UnitCause.DESTROYED,
+        )
+    assert [o for o in state.pending_offers if o.player_id == "p1"]
+
+
+@pax_ruling("C_technology/dacxive-animators/3")
+def test_pax_dacxive_places_on_a_planet_you_do_not_control(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The replacement infantry may be placed on that planet even without controlling it."""
+    state = _dxa_state(1)  # wellon is owned by p2
+    _techs(state, "p1", "dxa")
+    state.players["p1"].actions_this_turn = 1
+    assert state.systems["000"].planet_owners["wellon"] == "p2"
+    assert "wellon" not in state.players["p1"].controlled_planets
+    with bound_registry(pax_registry):
+        unit_ops.remove_units(
+            state, state.systems["000"], "wellon", "p1", "infantry", 1,
+            unit_ops.UnitCause.DESTROYED,
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        done = triggers.accept_offer(state, "p1", offer.id, {})
+    assert done.systems["000"].planet_units["wellon"]["p1"]["infantry"] == 1
+    assert done.systems["000"].planet_owners["wellon"] == "p2"
+
+
+@pax_ruling("C_technology/sling-relay/1")
+def test_pax_sling_relay_paid_and_cannot_be_used_without_producing(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The produced ship must be paid for, and the ACTION cannot be used without producing
+    a unit (no legal system with nothing to pay for means no offer at all)."""
+    with bound_registry(pax_registry), _grid_bound(_grid()):
+        broke = _dock_state(1)
+        _techs(broke, "p1", "sr")
+        broke.players["p1"].trade_goods = 0
+        info = technology_abilities.form(broke, pax_registry, "p1", "sr")
+        assert _option_values(info["inputs"]) == []
+
+        state = _dock_state(1)
+        _techs(state, "p1", "sr")
+        technology_abilities.run_action_effect(
+            state, pax_registry, "p1", "sr", {"system": "000"}
+        )
+        assert state.production_grant is not None
+        with pytest.raises(ValueError, match="cannot be used without producing"):
+            production.skip_grant(state)
+        done = production.produce(
+            state, _grid(), pax_registry, "p1", [ProductionOrder("cruiser", 1)]
+        )
+    assert done.players["p1"].trade_goods == 8  # 10 - cruiser cost 2, paid normally
+    assert done.systems["000"].space_units["p1"]["cruiser"] == 1
+
+
+@pax_ruling("C_technology/sling-relay/2")
+def test_pax_sling_relay_adjacent_legality_and_blockade(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Adjacent placement needs your units or a planet you control there; the target
+    system's production rules apply (an enemy ship blockades the placement)."""
+    with bound_registry(pax_registry), _grid_bound(_grid()):
+        # Your units there: offered (already in _dock_state).
+        state = _dock_state(1)
+        _techs(state, "p1", "sr")
+        info = technology_abilities.form(state, pax_registry, "p1", "sr")
+        assert "000>101" in _option_values(info["inputs"])
+
+        # Only a planet you control there (no units): still offered.
+        state.systems["101"].space_units = {}
+        state.systems["101"].planet_owners["andeara"] = "p1"
+        info = technology_abilities.form(state, pax_registry, "p1", "sr")
+        assert "000>101" in _option_values(info["inputs"])
+
+        # Enemy ships in the target system blockade it: not offered.
+        state.systems["101"].space_units["p2"] = {"cruiser": 1}
+        info = technology_abilities.form(state, pax_registry, "p1", "sr")
+        assert "000>101" not in _option_values(info["inputs"])
+
+
+@pax_ruling("C_technology/sling-relay/3")
+def test_pax_sling_relay_adjacent_cost_is_twice_the_printed_cost(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The doubled cost is twice the printed total, with no rounding (1 -> 2, 2 -> 4, 4 -> 8)."""
+    with bound_registry(pax_registry), _grid_bound(_grid()):
+        for base_type in ("destroyer", "cruiser", "dreadnought"):
+            state = _dock_state(1)
+            _techs(state, "p1", "sr")
+            state.players["p1"].trade_goods = 20
+            printed = float(pax_registry.units[base_type].cost or 0)
+            technology_abilities.run_action_effect(
+                state, pax_registry, "p1", "sr", {"system": "000>101"}
+            )
+            done = production.produce(
+                state, _grid(), pax_registry, "p1", [ProductionOrder(base_type, 1)]
+            )
+            assert done.players["p1"].trade_goods == 20 - 2 * printed, base_type
+            assert done.systems["101"].space_units["p1"][base_type] >= 1
+
+
+@pax_ruling("C_technology/integrated-economy/1")
+def test_pax_integrated_economy_produced_units_are_paid_for(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Units produced (home and adjacent alike) are paid for at their cost."""
+    state = _ie_production_state()  # 6 TG
+    state.players["p1"].exhausted_planets = ["wellon"]  # pay from trade goods, not the planet
+    with bound_registry(pax_registry):
+        done = production.produce(
+            state, _grid(), pax_registry, "p1",
+            [ProductionOrder("destroyer", 1), ProductionOrder("cruiser", 1)],
+            adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
+        )
+    assert done.players["p1"].trade_goods == 3  # 6 - (1 + 2)
+
+
+@pax_ruling("C_technology/integrated-economy/2")
+def test_pax_integrated_economy_discount_does_not_change_the_printed_cost(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Navarch Feng produces the flagship for free, but the unit's cost stays printed (8):
+    it does not fit under an Integrated Economy limit of 2, while cheap units still do."""
+    state = _ie_production_state()
+    state.production_grant = ProductionGrant(
+        player_id="p1", position="000", units=99, free=True, max_cost=2.0,
+        source="Integrated Economy",
+    )
+    state.players["p1"].faction = "nomad"
+    state.players["p1"].leader_states = {
+        **state.players["p1"].leader_states, "nomadcommander": "unlocked",
+    }
+    state.players["p1"].trade_goods = 10
+    flagship = [ProductionOrder("flagship", 1)]
+    with bound_registry(pax_registry):
+        assert production.order_cost(state, pax_registry, "p1", flagship) == 0
+        assert production.printed_order_cost(state, pax_registry, "p1", flagship) == 8
+        with pytest.raises(ValueError, match="exceeds"):
+            production.produce(state, _grid(), pax_registry, "p1", flagship)
+        done = production.produce(
+            state, _grid(), pax_registry, "p1",
+            [ProductionOrder("infantry", 2, zone="wellon")],
+        )
+    assert done.systems["000"].planet_units["wellon"]["p1"]["infantry"] == 2
+
+
+@pax_ruling("C_technology/integrated-economy/3")
+def test_pax_integrated_economy_action_is_regular_production_for_sarween(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The ACTION is a regular PRODUCTION use, so Sarween Tools discounts it."""
+    state = _ie_production_state()
+    state.players["p1"].exhausted_planets = ["wellon"]  # pay from trade goods, not the planet
+    _techs(state, "p1", "ie", "st")
+    orders = [ProductionOrder("cruiser", 1)]
+    with bound_registry(pax_registry):
+        assert production.order_cost(state, pax_registry, "p1", orders) == 1.0  # 2 - 1 Sarween
+        done = production.produce(state, _grid(), pax_registry, "p1", orders)
+    assert done.players["p1"].trade_goods == 5  # 6 - 1 (discounted cruiser)
+
+
+@pax_ruling("C_technology/integrated-economy/4")
+def test_pax_integrated_economy_action_token_from_strategy_pool_home_only(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The token comes from the strategy pool and is gained back only in the home system."""
+    with bound_registry(pax_registry):
+        home = _ie_state(1)
+        _techs(home, "p1", "ie")
+        home.players["p1"].home_position = "000"
+        home.players["p1"].strategic_cc = 1
+        tactical_before = home.players["p1"].tactical_cc
+        technology_abilities.run_action_effect(
+            home, pax_registry, "p1", "ie",
+            {"system": "000", "pool": "tactical", "planets": [], "trade_goods": 0},
+        )
+        assert home.players["p1"].strategic_cc == 0  # spent from the strategy pool
+        assert home.players["p1"].tactical_cc == tactical_before + 1  # gained back (home)
+
+        away = _ie_state(1)
+        _techs(away, "p1", "ie")
+        away.players["p1"].home_position = "000"
+        away.systems["101"] = SystemState(
+            position="101", system_id="102", planet_units={"andeara": {"p1": {"spacedock": 1}}}
+        )
+        away.systems["101"].planet_owners["andeara"] = "p1"
+        away.players["p1"].strategic_cc = 1
+        tactical_before = away.players["p1"].tactical_cc
+        technology_abilities.run_action_effect(
+            away, pax_registry, "p1", "ie",
+            {"system": "101", "pool": "tactical", "planets": [], "trade_goods": 0},
+        )
+        assert away.players["p1"].strategic_cc == 0  # still spent
+        assert away.players["p1"].tactical_cc == tactical_before  # but not gained back
+
+
+@pax_ruling("C_technology/integrated-economy/7")
+def test_pax_integrated_economy_ship_alone_where_a_ground_force_cannot_go(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """With no controlled planet in the adjacent system, only ships may be placed there."""
+    state = _ie_production_state()  # 101 has the player's fighter but no controlled planet
+    with bound_registry(pax_registry):
+        with pytest.raises(ValueError, match="choose a planet you control there"):
+            production.produce(
+                state, _grid(), pax_registry, "p1",
+                [ProductionOrder("infantry", 1, zone="wellon")],
+                adjacent=[production.AdjacentPlacement("101", "infantry", 1, zone="andeara")],
+            )
+        done = production.produce(
+            state, _grid(), pax_registry, "p1", [ProductionOrder("destroyer", 1)],
+            adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
+        )
+    assert done.systems["101"].space_units["p1"] == {"fighter": 1, "destroyer": 1}
