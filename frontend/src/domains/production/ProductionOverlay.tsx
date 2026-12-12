@@ -376,6 +376,9 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
       data-tour-cart={queued}
       // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
       data-fullscreen-overlay=""
+      // Produkcja przyznana kartą (T-0440) - także w trakcie walki - leży na warstwie
+      // --z-grant-window: jej właściciel działa tutaj, a bitwa może wciąż wisieć pod spodem.
+      data-grant-window={grant ? "" : undefined}
       label={`Production in ${systemName}`}
       style={{ "--att-rgb": player?.rgb ?? "148 163 184" } as CSSProperties}
     >
@@ -935,6 +938,9 @@ export function ProductionOverlay() {
       <button
         type="button"
         className={buttonClass("primary", "lg", styles.returnPill)}
+        // A hidden grant window leaves this pill as the only way back in - it must stay
+        // above the battle window too (--z-grant-window), or the owner is stuck.
+        data-grant-window={view.grant ? "" : undefined}
         onClick={() => setHidden(false)}
       >
         <IconBuildingFactory2 size={16} aria-hidden="true" />

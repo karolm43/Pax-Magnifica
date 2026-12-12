@@ -50,6 +50,10 @@
   --z-hold-banner: 3070;
   --z-toast: 3100;
   --z-table-roll: 3150;
+  /* A production granted by a card during combat (T-0440): its owner acts in the production
+     window while the battle stays mounted underneath, so it sits above the battle window
+     (2900) and the hand dock (3050), yet below modals (3500) and the reaction banner (3550). */
+  --z-grant-window: 3180;
 
   /* MODALS - Settings, shortcuts and popovers (3000-3999) */
   --z-header-menu: 3300;

@@ -22,6 +22,13 @@
   animation: prodIn 0.25s ease-out both;
 }
 
+/* A production granted by a card during combat (T-0440) must be usable on top of the battle
+ * window: the grant owner acts here while the battle stays mounted underneath. The normal
+ * PRODUCTION step keeps --z-overlay-window; the reaction banner (3550) stays above this. */
+.overlay[data-grant-window] {
+  z-index: var(--z-grant-window, 3180);
+}
+
 .backdrop {
   position: absolute;
   inset: 0;
@@ -685,6 +692,12 @@
   z-index: var(--z-overlay-window, 2700);
   transform: translateX(-50%);
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
+}
+
+/* A hidden granted production leaves only this pill to reopen it - it must stay above the
+ * battle window as well, or the grant owner cannot get back to the window (T-0440). */
+.returnPill[data-grant-window] {
+  z-index: var(--z-grant-window, 3180);
 }
 
 @media (max-width: 1100px) {
