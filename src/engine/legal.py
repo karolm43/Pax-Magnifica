@@ -35,6 +35,7 @@ from src.core import (
     payment,
     queued_plays,
     reaction_pause,
+    reaction_window,
     rules_hooks,
     strategic_action,
     strategy_phase,
@@ -43,7 +44,9 @@ from src.core import (
 from src.core.game_state import (
     AgendaStep,
     GameState,
+    HeldPlay,
     Phase,
+    ReactionPause,
     SetupStage,
     StatusStep,
     TimingWindow,
@@ -175,6 +178,27 @@ def _law_token_spends(s: GameState, ctx: EngineContext, pid: str) -> list[Action
     return result
 
 
+def _release_due(window: HeldPlay | ReactionPause, now: float, state: GameState) -> bool:
+    """True when core would accept a release of ``window`` at ``now`` (attempt 9/fix 3).
+
+    The projected view redacts the bluff ``closes_after``, so the exact bound is not
+    computable from the view alone - but its public lower bound is: a bluff early-close
+    moment is at least ``BLUFF_MIN_FRACTION`` of the jitter after opening (and at most
+    ``seconds``). Offer the release only at/after that lower bound (core remains the
+    arbiter; simulations that jump their clock to the true end pass it immediately,
+    while coarse-clock drivers never enumerate inside the uncertain interval).
+    """
+    if reaction_window.expired(window, now):
+        return True
+    if not (state.quick_reaction_windows and float(state.reaction_jitter_seconds) > 0):
+        return False
+    lower = window.opened_at + min(
+        float(window.seconds),
+        reaction_window.BLUFF_MIN_FRACTION * float(state.reaction_jitter_seconds),
+    )
+    return now >= lower
+
+
 def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[Action]:
     s = obs.view
     pid = obs.player_id
@@ -189,10 +213,13 @@ def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[
             return [act.HeldRelease(player_id=pid)]
         if card_hold.can_respond(s.held_play, pid):
             return [act.HeldPass(player_id=pid)]
-        # Attempt 8/fix 2: only a seat that already ANSWERED (eligible and passed) is
-        # offered the release - never the holder or a bystander. The view redacts the
-        # bluff ``closes_after``, so expiry itself is core's call on the full state.
-        if pid in s.held_play.eligible and pid in s.held_play.passed:
+        # Attempt 9/fix 3: release only when core would accept it (see ``_release_due``)
+        # and only to a seat that already answered (eligible + passed) - never the holder.
+        if (
+            pid in s.held_play.eligible
+            and pid in s.held_play.passed
+            and _release_due(s.held_play, obs.now, s)
+        ):
             return [act.HeldRelease(player_id=pid)]
         return []
     if s.reaction_pause is not None:
@@ -216,13 +243,15 @@ def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[
             # when it opened (RULES.md 54.11, 65.9).
             if not bot_seat.autonomous(s.players[pid]):
                 return []
+            # Attempt 9/fix 3: release only when core would accept it (see
+            # ``_release_due``), and only to an eligible seat that already answered.
             acts = lsoc.reaction_actions(scan)
-            # Attempt 7/fix 1, gated attempt 8/fix 2: a seat that already answered gets
-            # no pause action - but if everyone has answered, somebody must still be able
-            # to RELEASE the pause once its (redacted) bluff ``closes_after`` has elapsed
-            # in the full state. Offer the release to eligible+passed seats only; core
-            # remains the arbiter of true expiry.
-            if not acts and pid in s.reaction_pause.eligible and pid in s.reaction_pause.passed:
+            if (
+                not acts
+                and pid in s.reaction_pause.eligible
+                and pid in s.reaction_pause.passed
+                and _release_due(s.reaction_pause, obs.now, s)
+            ):
                 return [act.ReactionPauseRelease(player_id=pid)]
             return acts
     if hand_limit.action_card_excess(s, pid) > 0:

@@ -482,9 +482,13 @@ def test_held_release_offered_only_to_an_eligible_passed_seat(
     # p2 (eligible, sabotage in hand) is offered the pass before expiry, not the release.
     p2_kinds = [a.kind for a in legal_actions(observe(state, ctx, "p2"), ctx)]
     assert "held_pass" in p2_kinds and "held_release" not in p2_kinds
-    # Once p2 has answered, the release IS offered to it (core arbitrates true expiry).
+    # Attempt 9/fix 3: even after p2 answered, no release is offered before the publicly
+    # visible expiry bound (opened_at + seconds); once the clock passes it, it appears.
     state.held_play.passed = [*state.held_play.passed, "p2"]
     p2_kinds = [a.kind for a in legal_actions(observe(state, ctx, "p2"), ctx)]
+    assert "held_release" not in p2_kinds
+    ctx_late = act.EngineContext(registry=registry, grid=_grid(), now=111.0)
+    p2_kinds = [a.kind for a in legal_actions(observe(state, ctx_late, "p2"), ctx_late)]
     assert "held_release" in p2_kinds
 
 

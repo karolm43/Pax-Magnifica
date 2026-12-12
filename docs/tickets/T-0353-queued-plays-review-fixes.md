@@ -541,6 +541,59 @@ test fails (pause opens during the hold); with it, green.
 QA: `uv run pytest -q tests/test_queued_plays.py tests/test_reaction_pause.py tests/test_card_hold.py`
 -> **90 passed**; `ruff check` on `queued_plays.py` + its test clean; `mypy queued_plays.py` clean.
 
+### Attempt 9
+
+Files touched: `src/engine/legal.py`, `tests/test_settle_label_classification.py`,
+`tests/test_flows_agenda.py`, `tests/test_queued_plays.py` (held-release repro test),
+this ticket. (The router label ternaries inlined in attempt 7 were already in the tree;
+the working copy's `hold.py` keeps that form.)
+
+1. **Agenda flows** (test fixes): `test_rider_order_through_api` now elapses the pause
+   between the two rider plays (pass_reactions + finish_hold per rider - the second play
+   in the same pause correctly 422s), and `test_hack_election_przez_api_glosujacy_ostatni`
+   elapses the pause before finishing the hold so Hack Election resolves and reorders the
+   vote. Every original assertion kept; no core change (queueing is correct).
+2. **Settle walker** (`tests/test_settle_label_classification.py`): the walker now
+   resolves a local `label` variable through its assignments in the same scope (per
+   function, all branches), so JoinedStr heads in `hold.py` are classified as prefixes
+   (`hold-rewind:` via `_NAMES`, incl. the bare-name form). This also surfaces three real
+   labels previously hidden behind variables - `component-action:`, `turn:end`,
+   `turn:end-blocked` - now classified in SETTLED. Unit test:
+   `test_variable_label_resolves_through_local_assignments`.
+3. **Release gates** (`src/engine/legal.py`): `HeldRelease`/`ReactionPauseRelease` are
+   offered only when core would accept them - gated on the publicly visible expiry bound
+   plus the exact bluff early-close condition as far as the view can know it: the new
+   `_release_due` helper returns true at/after `opened_at + seconds` (visible), or, when
+   bluffing (quick windows + jitter), at/after the bluff lower bound
+   `opened_at + min(seconds, BLUFF_MIN_FRACTION * jitter)` - the earliest moment a bluff
+   `closes_after` can have elapsed. The bluff `closes_after` itself is redacted from
+   every projection, so this lower bound is the exact condition available to the
+   enumeration: simulations that jump their clock to the true end pass it immediately
+   (Titans stays green), while coarse-clock fuzz drivers never enumerate inside the
+   uncertain interval (verified below). Eligible+passed gating from attempt 8 kept.
+   The REACTION-only fall-through from attempt 8 is unchanged.
+
+#### Attempt 9 anti-vacuity
+
+- Fix 2 (assignment resolution disabled): walker unit test AND the rot test FAILED
+  (`'component-action:'` unseen - a real variable label); restored -> green.
+- Fix 3 (`_release_due` disabled): Titans test FAILED (stall at the bluff
+  `closes_after`, round 1); restored -> green. (The pre-fix state also reproduced
+  seed 125's `{'held_release': 8}` from deferred QA.)
+- Fix 1: the original failures are the red evidence (second rider 422 "already have a
+  play queued"; Hack Election still queued at assertion time).
+
+#### Attempt 9 QA
+
+- `uv run pytest -q tests/test_flows_agenda.py tests/test_settle_label_classification.py tests/test_bot_seat.py tests/test_queued_plays.py tests/test_reaction_pause.py tests/engine/test_legal_windows.py`
+  -> **159 passed**.
+- `uv run pytest -q tests/test_bot_seat.py::test_all_random_autonomous_titans_game_does_not_stall "tests/engine/test_fuzz_games.py::test_random_bots_game_survives[1]" "...[2]" "...[11]" "...[125]"`
+  -> **5 passed** - seed 125 `first_rejected == {}` (asserted by the test), seeds 1/2/11
+  stay `{}`.
+- `uv run ruff check <touched files>` -> **All checks passed**;
+  `uv run mypy <touched files>` -> **Success: no issues found in 5 source files**.
+- Not rerun per instruction: full suite / fuzz beyond the seed nodes above.
+
 ### Attempt 8
 
 Files touched: `src/engine/legal.py`, `tests/test_settle_label_classification.py`,

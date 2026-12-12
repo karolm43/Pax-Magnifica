@@ -104,6 +104,9 @@ def test_rider_order_through_api(registry: StaticDataRegistry) -> None:
             "/action-card/play",
             {"player_id": flow.me, "card_id": card, "params": {"outcome": "for"}},
         )
+        # T-0353: each rider queues in the agenda pause (54.17) - elapse the pause so it
+        # resolves (a second play in the same pause would be refused), then its hold.
+        flow.pass_reactions()
         flow.finish_hold()  # okno Sabotage mija bez anulowania (54.11)
     _abstain_all(flow)
     flow.post("/agenda/decide", {"player_id": speaker, "outcome": "for"})
@@ -154,6 +157,9 @@ def test_hack_election_przez_api_glosujacy_ostatni(registry: StaticDataRegistry)
     row = next(r for r in body["cards"] if r["card_id"] == "hack")
     assert row["playable"], row
     flow.post("/action-card/play", {"player_id": flow.me, "card_id": "hack", "params": {}})
+    # T-0353: Hack Election queues in the agenda pause (54.17) - elapse it so it resolves
+    # (into its Sabotage hold), then let that window expire without a cancel.
+    flow.pass_reactions()
     flow.finish_hold()  # okno Sabotage: nikt nie anuluje, mija stały czas (54.11)
     agenda = _agenda(flow)
     assert agenda["voteOrder"][-1] == flow.me

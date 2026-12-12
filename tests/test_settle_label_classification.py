@@ -19,6 +19,7 @@ Walked calls: ``replace_state`` / ``start_new_save`` (label keyword), the shared
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterator
 from pathlib import Path
 
 from src.api.routers.tactical import MOVE_LABEL_PREFIX
@@ -101,6 +102,7 @@ SETTLED: set[str] = {
     "battle:retreat:",
     "battle:roll",
     "battle:start:",
+    "component-action:",
     "component-use:",
     "hold-rewind:",
     "invasion:begin",
@@ -123,6 +125,8 @@ SETTLED: set[str] = {
     "phase:skip",
     "round:next",
     "speaker:",
+    "turn:end",
+    "turn:end-blocked",
     "turn:next-player",
     "turn:pass",
     "turn:phase-step",
@@ -188,6 +192,7 @@ _NAMES = {
     "MOVE_LABEL_PREFIX": MOVE_LABEL_PREFIX,
     "reaction_prefs.PRESENCE_LABEL": PRESENCE_LABEL,
     "hold_rewind.REWIND_LABEL_PREFIX": f"{REWIND_LABEL_PREFIX}:",
+    "REWIND_LABEL_PREFIX": f"{REWIND_LABEL_PREFIX}:",
 }
 
 # Calls whose ``label`` keyword names a history step (single-snapshot commits).
@@ -198,29 +203,64 @@ _STEP_CALLS = {"commit_many", "replace_store_with"}
 _POSITIONAL_LABEL_CALLS = {"commit_state", "commit_map"}
 
 
+def _walk(scope: ast.AST, skip_nested: bool) -> Iterator[ast.AST]:
+    stack = [scope]
+    while stack:
+        node = stack.pop()
+        yield node
+        for child in ast.iter_child_nodes(node):
+            if (
+                skip_nested
+                and child is not scope
+                and isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+            ):
+                continue
+            stack.append(child)
+
+
+def _collect_labels(
+    scope: ast.AST,
+    path: Path,
+    found: set[tuple[str, bool, str]],
+    skip_nested: bool = False,
+) -> None:
+    # Attempt 9/fix 2: local ``label = ...`` assignments in THIS scope - every assigned
+    # expression (all branches) is a candidate label for a variable use.
+    assigned: dict[str, list[ast.expr]] = {}
+    for node in _walk(scope, skip_nested):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    assigned.setdefault(target.id, []).append(node.value)
+    for node in _walk(scope, skip_nested):
+        if not isinstance(node, ast.Call):
+            continue
+        name = getattr(node.func, "attr", "") or getattr(node.func, "id", "")
+        if name in _POSITIONAL_LABEL_CALLS and len(node.args) >= 3:
+            found.update(_classify(node.args[2], path, node.lineno, assigned))
+            continue
+        if name in _STEP_CALLS:
+            # ``commit_many([(state, label), ...])`` / ``replace_store_with(store, [...])``
+            for arg in node.args:
+                for label in _step_labels(arg):
+                    found.update(_classify(label, path, node.lineno, assigned))
+            continue
+        if name not in _LABEL_CALLS:
+            continue
+        for kw in node.keywords:
+            if kw.arg == "label":
+                found.update(_classify(kw.value, path, node.lineno, assigned))
+
+
 def _literal_labels() -> set[tuple[str, bool, str]]:
     """``{(text, is_prefix, where)}`` for every constant / f-string / known-name label."""
     found: set[tuple[str, bool, str]] = set()
     for path in sorted(API.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+        _collect_labels(tree, path, found, skip_nested=True)
         for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            name = getattr(node.func, "attr", "") or getattr(node.func, "id", "")
-            if name in _POSITIONAL_LABEL_CALLS and len(node.args) >= 3:
-                found.update(_classify(node.args[2], path, node.lineno))
-                continue
-            if name in _STEP_CALLS:
-                # ``commit_many([(state, label), ...])`` / ``replace_store_with(store, [...])``
-                for arg in node.args:
-                    for label in _step_labels(arg):
-                        found.update(_classify(label, path, node.lineno))
-                continue
-            if name not in _LABEL_CALLS:
-                continue
-            for kw in node.keywords:
-                if kw.arg == "label":
-                    found.update(_classify(kw.value, path, node.lineno))
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                _collect_labels(node, path, found)
     return found
 
 
@@ -240,7 +280,11 @@ def _step_labels(arg: ast.expr) -> list[ast.expr]:
 
 
 def _classify(
-    value: ast.expr, path: Path, lineno: int
+    value: ast.expr,
+    path: Path,
+    lineno: int,
+    assigned: dict[str, list[ast.expr]] | None = None,
+    _seen: frozenset[str] = frozenset(),
 ) -> set[tuple[str, bool, str]]:
     """``{(text, is_prefix, where)}`` for the literal label(s) in one expression.
 
@@ -260,7 +304,9 @@ def _classify(
             return {(text, True, where)}
         return set()
     if isinstance(value, ast.IfExp):
-        return _classify(value.body, path, lineno) | _classify(value.orelse, path, lineno)
+        return _classify(value.body, path, lineno, assigned, _seen) | _classify(
+            value.orelse, path, lineno, assigned, _seen
+        )
     if isinstance(value, ast.BinOp):
         # Attempt 8/nit: a concatenation's head is a PREFIX even when it is a plain
         # constant (``"action-card:" + card_id``); walk the right side too, but plain
@@ -268,12 +314,30 @@ def _classify(
         # prefix-classified pieces count.
         left = {
             (text, True, where)
-            for text, _is_prefix, where in _classify(value.left, path, lineno)
+            for text, _is_prefix, where in _classify(value.left, path, lineno, assigned, _seen)
         }
-        right = {item for item in _classify(value.right, path, lineno) if item[1]}
+        right = {
+            item
+            for item in _classify(value.right, path, lineno, assigned, _seen)
+            if item[1]
+        }
         return left | right
     named = _NAMES.get(ast.unparse(value))
-    return {(named, False, where)} if named is not None else set()
+    if named is not None:
+        return {(named, False, where)}
+    # Attempt 9/fix 2: a local variable (``label=label``) resolves through its assignments
+    # in the same file - every assigned expression contributes its labels.
+    if (
+        assigned is not None
+        and isinstance(value, ast.Name)
+        and value.id in assigned
+        and value.id not in _seen
+    ):
+        out: set[tuple[str, bool, str]] = set()
+        for expr in assigned[value.id]:
+            out |= _classify(expr, path, lineno, assigned, _seen | {value.id})
+        return out
+    return set()
 
 
 def test_every_literal_label_is_classified() -> None:
@@ -289,6 +353,21 @@ def test_every_literal_label_is_classified() -> None:
         elif not exempt_by_core and text not in SETTLED:
             problems.append(f"{where}: {text!r} is not classified (add it to SETTLED or EXEMPT)")
     assert not problems, "\n".join(problems)
+
+
+def test_variable_label_resolves_through_local_assignments() -> None:
+    """Attempt 9/fix 2: a ``label=label`` variable resolves through its assignments in the
+    same scope (all branches), so JoinedStr heads in hold.py are classified as prefixes."""
+    expr = ast.parse("label", mode="eval").body
+    assigned = {
+        "label": [
+            ast.parse('f"reaction-pause:pass:{pid}"', mode="eval").body,
+            ast.parse('f"{hold_rewind.REWIND_LABEL_PREFIX}:{card}"', mode="eval").body,
+        ]
+    }
+    out = _classify(expr, Path("hold.py"), 3, assigned)
+    assert ("reaction-pause:pass:", True, "hold.py:3") in out
+    assert ("hold-rewind:", True, "hold.py:3") in out
 
 
 def test_binop_head_is_a_prefix_not_a_plain_label() -> None:
