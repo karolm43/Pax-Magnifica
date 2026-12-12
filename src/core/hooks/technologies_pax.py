@@ -299,10 +299,14 @@ def neural_motivator_hand_limit(
     covers=f"technologies:{MAGEN}", variant=PAX,
 )
 def magen_space_cannon(
-    _state: GameState, _player_id: str, _ctx: Mapping[str, Any]
+    state: GameState, _player_id: str, ctx: Mapping[str, Any]
 ) -> int:
-    """Magen PAX: +1 to the owner's Space Cannon rolls against units in the same system."""
-    return 1
+    """Magen PAX: +1 to the owner's Space Cannon rolls against units in the same system.
+
+    A shooter firing from another system (a deep-space-cannon PDS next door) gets nothing
+    (C_technology magen-defense-grid 3); ``roll_cannon`` passes the shooter's own position.
+    """
+    return 1 if str(ctx.get("position") or "") == str(state.active_system or "") else 0
 
 
 @register(

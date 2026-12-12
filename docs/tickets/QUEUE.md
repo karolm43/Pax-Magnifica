@@ -129,7 +129,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0384 PAX rulings W3-RE-2 (C_relics, 40 todo) | builder | - | `tests/test_pax_relics_b.py` | open |
 | T-0385 PAX rulings W3-RE-3 (C_relics, 25 todo) | builder | - | `tests/test_pax_relic_immunity.py` | open |
 | T-0386 PAX rulings W3-RE-4 (C_relics, 29 todo) | builder | never parallel with T-0360 (same file) | `tests/test_relics.py` | open |
-| T-0387 PAX rulings W3-TE-1 (C_technology, 36 todo) | builder | - | `tests/test_pax_tech_generic_a.py` | open |
+| T-0387 PAX rulings W3-TE-1 (C_technology, 36 todo) | builder | - | `tests/test_pax_tech_generic_a.py` | done (status deletions land with T-0371/T-0386) |
 | T-0388 PAX rulings W3-TE-2 (C_technology, 37 todo) | builder | T-0354 | `tests/test_pax_tech_generic_b.py` | open |
 | T-0389 PAX rulings W3-TE-3 (C_technology, 37 todo) | builder | - | `tests/test_pax_tech_faction.py` | open |
 | T-0390 PAX rulings W3-TE-4 (C_technology, 39 todo) | builder | - | `tests/factions/test_flows_pax_tech.py` | open |
@@ -257,6 +257,7 @@ Follow-ups for the director (orchestrator, 2026-12-11): `src/audit/text_vs_code_
 `superseded` verdict, so regenerating `docs/audit/text_vs_code_v2/SUMMARY.md` after T-0352 flags
 `technologies:md_base` / `md_c1` as malformed - ticket the generator change before anyone regenerates it.
 -> ticketed as T-0406 (director 2026-12-12).
+Follow-up for the director (orchestrator, 2026-12-12): exploration archetype sweep attribution (17 explores stay `untested` in row B although tests exist; tirules sections empty so no @ruling ids) — director to ticket.
 
 ## Parked (user decision 2026-12-11)
 
