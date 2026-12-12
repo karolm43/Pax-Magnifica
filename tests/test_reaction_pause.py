@@ -19,9 +19,18 @@ from src.core import (
     status_phase,
     step_settle,
     strategic_action,
+    strategy_phase,
 )
 from src.core.event_store import EventStore
-from src.core.game_state import ActiveCombat, CombatStep, DecksState, GameState, Phase, TacticalStep
+from src.core.game_state import (
+    ActiveCombat,
+    CombatStep,
+    DecksState,
+    GameState,
+    Phase,
+    PlayerState,
+    TacticalStep,
+)
 from src.core.hex_grid import HexGrid
 from src.core.invasion import BombardAssignment
 from src.core.registry import StaticDataRegistry
@@ -237,6 +246,64 @@ def test_pauza_startu_agendy_blokuje_pierwsze_ujawnienie(registry: StaticDataReg
     assert state.reaction_pause is None
     revealed = agenda_phase.reveal_agenda(state, registry, "p2")
     assert revealed.agenda is not None and revealed.agenda.agenda_id == LAW
+
+
+# --- T-0324: start of the strategy phase (Summit, Manipulate Investments) --------------------
+
+
+def _strategy_start(*hand: str) -> GameState:
+    """Strategy phase before the first pick: speaker p1 picks first, p2 holds ``hand``."""
+    p2 = PlayerState(player_id="p2")
+    p2.private.action_cards = list(hand)
+    return GameState(
+        phase=Phase.STRATEGY,
+        seating_order=["p1", "p2", "p3"],
+        speaker_id="p1",
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1"),
+            "p2": p2,
+            "p3": PlayerState(player_id="p3"),
+        },
+    )
+
+
+def test_pauza_startu_strategii_blokuje_pierwszy_wybor(registry: StaticDataRegistry) -> None:
+    """Summit ("at the start of the strategy phase"): the speaker's first pick waits (T-0324)."""
+    state = _strategy_start("summit")
+    state.reaction_window_seconds = 5
+    # Full-length pause under test here; the new quick default is covered in the T-0332 section.
+    state.quick_reaction_windows = False
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == ("phase", "start")
+    assert pause.label == "At the start of the strategy phase"
+    assert pause.eligible == ["p2"]  # the only player with an action card in hand
+    with pytest.raises(ValueError, match="react"):
+        strategy_phase.pick_strategy_card(state, registry, "p1", 1)
+    assert not state.strategy_choices and not strategy_phase.picked_initiatives(state)
+
+    state = reaction_pause.pass_pause(state, "p2")
+    assert state.reaction_pause is not None  # a pass does not shorten the pause (54.11)
+    with pytest.raises(ValueError, match="react"):
+        strategy_phase.pick_strategy_card(state, registry, "p1", 1)
+
+    state = reaction_pause.release(state, now=105.0)
+    assert state.reaction_pause is None
+    reaction_pause.sync(state, registry, now=105.0)
+    assert state.reaction_pause is None  # the same window does not pause twice
+    picked = strategy_phase.pick_strategy_card(state, registry, "p1", 1)
+    assert picked.players["p1"].strategy_cards == [1]
+
+
+def test_bez_summit_start_strategii_bez_pauzy(registry: StaticDataRegistry) -> None:
+    """No Summit / Manipulate Investments in the game: no pause, the first pick is allowed."""
+    state = _strategy_start("salvage")  # a card whose window is not the strategy-phase start
+    state.decks = DecksState(action_card_deck=[])
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is None
+    picked = strategy_phase.pick_strategy_card(state, registry, "p1", 1)
+    assert picked.players["p1"].strategy_cards == [1]
 
 
 def test_pauza_zwrotu_kart_strategii_blokuje_zmiane_rundy(

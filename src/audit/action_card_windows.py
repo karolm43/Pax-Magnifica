@@ -230,21 +230,22 @@ def pause_coverage() -> frozenset[Point]:
     )
 
 
-# Pause points whose pause is GATED only in one phase (T-0307 review). ``(PHASE, START)`` opens
-# at every phase start, but only the agenda phase has a step that waits for it
-# (``agenda_phase.reveal_agenda``). The strategy-phase start (``manipulate_investments``,
-# ``summit``) is NOT gated yet - ``strategy_phase.pick_strategy_card`` has no pause gate, so the
-# first pick still closes the window (open follow-up for the director). The map is the engine
-# fact the classifier reads; the report follows it.
-GATED_BY_PHASE: dict[Point, str] = {("phase", "start"): "agenda"}
+# Pause points whose pause is GATED only in some phases. ``(PHASE, START)`` opens at every phase
+# start; the steps that wait for it are the speaker's first agenda reveal in the agenda phase
+# (``agenda_phase.reveal_agenda``, T-0307) and the first strategy pick in the strategy phase
+# (``strategy_phase.pick_strategy_card``, T-0324 - Summit, Manipulate Investments). The map is
+# the engine fact the classifier reads; the report follows it.
+GATED_BY_PHASE: dict[Point, frozenset[str]] = {
+    ("phase", "start"): frozenset({"agenda", "strategy"})
+}
 
 
 def pause_gated(point: Point, provider_phase: str) -> bool:
     """Is the pause of ``point`` backed by a step that waits, in this engine window?"""
     if point not in pause_coverage():
         return False
-    phase = GATED_BY_PHASE.get(point)
-    return phase is None or phase == provider_phase
+    phases = GATED_BY_PHASE.get(point)
+    return phases is None or provider_phase in phases
 
 
 def irreversible_reasons() -> dict[str, str | None]:

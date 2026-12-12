@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import random
 
-from src.core import active_effects, economy, exhaust, law_tokens, rules_hooks, triggers
+from src.core import active_effects, economy, exhaust, law_tokens, rules_hooks, timing, triggers
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.models import StrategyCardDef
@@ -328,6 +328,9 @@ def pick_strategy_card(
             Representative Government, a inny legalny wybór istnieje (``legal_picks``;
             R53 53.7, R51 51.10).
     """
+    # Protective pause at the start of the strategy phase (RULES.md 54.10; T-0324): the first
+    # pick must not close the window before Summit / Manipulate Investments can be played.
+    timing.require_no_reaction_pause(state)
     if player_id not in state.players:
         raise ValueError(f"Unknown player: {player_id}")
     if state.setup is not None:

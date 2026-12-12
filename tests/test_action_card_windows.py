@@ -30,7 +30,7 @@ PAUSE_CARD = "veto"  # "When an agenda is revealed": the protective pause waits 
 HOLDER_CARD = "nav_suite"  # "After you activate a system": the active player's own first move
 REWIND_CARD = "counterstroke"  # "After ANOTHER player activates a system": the rival's move
 AGENDA_START_CARD = "abs"  # "At the start of the agenda phase": the start pause waits (54.10)
-STRATEGY_START_CARD = "investments"  # "At the start of the strategy phase": NOT gated (T-0307)
+STRATEGY_START_CARD = "investments"  # strategy-phase start: the pause waits (T-0324)
 RETURN_CARD = "stability"  # "When you would return ...": the strategy-return pause waits (54.10)
 ASSIGN_CARD = "sh1"  # "Before you assign hits": the assignment queue asks the holder
 
@@ -147,18 +147,22 @@ def test_pause_points_come_from_reaction_pause() -> None:
     assert audit.pause_coverage() == expected
     for point in expected:
         rule = audit.RULES.get(point) or audit.PointRule("other", "probe")
-        phase = audit.GATED_BY_PHASE.get(point, "")  # the pause is gated in this phase
+        gated = audit.GATED_BY_PHASE.get(point)
+        # The pause is gated in this phase (any one of its phases proves the WAITS branch).
+        phase = next(iter(gated)) if gated else ""
         klass, _closes, _block = audit._point_class(  # noqa: SLF001
             point, rule, SELF, audit.PLAIN, phase, False
         )
         assert klass == audit.WAITS, point
-    # T-0307 review: (PHASE, START) is gated only for the agenda phase. The strategy-phase start
-    # (Manipulate Investments, Summit) is NOT gated yet - its window keeps the real class.
+    # T-0307 + T-0324: (PHASE, START) is gated in the agenda phase (the first reveal waits) and
+    # in the strategy phase (the first pick waits - Manipulate Investments, Summit).
     assert set(audit.GATED_BY_PHASE) <= expected
-    klass, closes, _block = audit._point_class(  # noqa: SLF001
-        ("phase", "start"), audit.RULES[("phase", "start")], SELF, audit.PLAIN, "strategy", False
-    )
-    assert klass == audit.REWIND and closes == "the first strategy pick"
+    assert audit.GATED_BY_PHASE[("phase", "start")] == frozenset({"agenda", "strategy"})
+    for phase in ("agenda", "strategy"):
+        klass, closes, _block = audit._point_class(  # noqa: SLF001
+            ("phase", "start"), audit.RULES[("phase", "start")], SELF, audit.PLAIN, phase, False
+        )
+        assert klass == audit.WAITS and closes == "protective pause (54.10)", phase
 
 
 def test_block_kinds_are_irreversible_in_hold_rewind() -> None:
@@ -244,11 +248,12 @@ def test_scenario_cards_have_the_claimed_class(registry: StaticDataRegistry) -> 
     assert rows[AGENDA_START_CARD].rewindable  # rewindable in general - the deck change blocks it
     assert rows[RETURN_CARD].klass == audit.WAITS
     assert rows[RETURN_CARD].rewindable  # rewindable in general - the phase change blocks it
-    # The same pause point opens at the strategy-phase start, but nothing waits for it there:
-    # ``pick_strategy_card`` has no gate yet (T-0307 review, open follow-up for the director).
-    assert rows[STRATEGY_START_CARD].klass == audit.REWIND
-    assert rows[STRATEGY_START_CARD].closes == "the first strategy pick"
-    assert rows["summit"].klass == audit.REWIND
+    # T-0324: the same pause point now waits at the strategy-phase start too - the first pick
+    # is gated by ``pick_strategy_card``, so both strategy-start cards wait.
+    assert rows[STRATEGY_START_CARD].klass == audit.WAITS
+    assert rows[STRATEGY_START_CARD].block is None
+    assert rows["summit"].klass == audit.WAITS
+    assert rows["summit"].block is None
     # The engine windows decide the per-card class (review of T-0255).
     assert rows["sh1"].klass == audit.WAITS  # the combat assignment queue asks the holder
     assert rows["courageous"].klass == audit.WAITS  # same queue, destroyed ship still assigning
@@ -502,6 +507,53 @@ def test_agenda_start_card_waits_for_the_start_pause(registry: StaticDataRegistr
         revealed = flow.client.post("/agenda/reveal", json={"player_id": speaker})
         assert revealed.status_code == 200, revealed.text
         assert revealed.json()["state"]["agenda"]["agenda_id"] is not None
+
+
+def test_strategy_start_card_waits_for_the_start_pause(registry: StaticDataRegistry) -> None:
+    """waits (pause, 54.10, T-0324): the strategy phase starts with a pause; the pick waits."""
+    with Flow(registry, "sol", "letnev") as flow:
+        speaker = flow.state()["speaker_id"]
+        holder = flow.me if flow.me != speaker else flow.other
+        # The pause opens on the step that ENTERS the strategy phase, so the card is dealt first.
+        _give(flow, holder, STRATEGY_START_CARD)
+        # The return-strategy-cards pauses come first; the harness lets them elapse and waits
+        # for the strategy-start pause of this card.
+        _finish_status_steps(flow, stop_at="phase/start")
+        state = flow.state()
+        assert state["phase"] == "STRATEGY"
+        pause = state["reaction_pause"]
+        assert pause is not None and (pause["event"], pause["moment"]) == ("phase", "start")
+
+        row = _row(flow, holder, STRATEGY_START_CARD)
+        assert row["playable"] is True and row["hold_seq"] is None
+
+        # The speaker's fastest legal move (the first strategy pick) is refused by the pause.
+        refused = flow.client.post(
+            "/strategy/pick", json={"player_id": speaker, "initiative": 1}
+        )
+        assert refused.status_code == 422, refused.text
+        assert "Players may react now" in refused.json()["detail"]
+        assert flow.state()["players"][speaker]["strategy_cards"] == []
+
+        # The card's effect lands while the pause is open (queued privately, 54.17).
+        _play(flow, holder, STRATEGY_START_CARD, {"tg_1": 2, "tg_2": 2, "tg_3": 1})
+        for _ in range(4):  # pause elapses -> queued card resolves (a hold may follow)
+            if flow.state().get("held_play") is not None:
+                flow.finish_hold()
+            elif flow.state().get("reaction_pause") is not None:
+                flow.pass_reactions()
+            else:
+                break
+        state = flow.state()
+        assert STRATEGY_START_CARD not in state["players"][holder]["private"]["action_cards"]
+        placed = state["strategy_card_tg"]
+        assert (placed.get("1"), placed.get("2"), placed.get("3")) == (2, 2, 1)
+
+        picked = flow.client.post(
+            "/strategy/pick", json={"player_id": speaker, "initiative": 1}
+        )
+        assert picked.status_code == 200, picked.text
+        assert 1 in flow.state()["players"][speaker]["strategy_cards"]
 
 
 def test_status_return_card_waits_for_the_return_pause(registry: StaticDataRegistry) -> None:

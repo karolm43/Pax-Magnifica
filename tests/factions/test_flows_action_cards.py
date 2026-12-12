@@ -602,6 +602,59 @@ def test_political_stability_plays_in_the_strategy_return_pause(
         flow.close()
 
 
+@covers("action_cards:summit")
+def test_summit_plays_in_the_strategy_start_pause(
+    registry: StaticDataRegistry,
+) -> None:
+    """summit (T-0324): the strategy phase starts with a pause; the first pick waits for it."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        flow.to_status()
+        speaker = flow.state()["speaker_id"]
+        holder = flow.me if flow.me != speaker else flow.other
+        # The pause opens on the step that ENTERS the strategy phase, so the card is dealt first.
+        _give(flow, holder, "summit")
+        flow.finish_status(stop_at="phase/start")  # the return pauses elapse, this one waits
+
+        state = flow.state()
+        assert state["phase"] == "STRATEGY"
+        pause = state["reaction_pause"]
+        assert pause is not None and (pause["event"], pause["moment"]) == ("phase", "start")
+        assert pause["label"] == "At the start of the strategy phase"
+        _usable(flow, holder, "summit")
+
+        # The speaker's first pick is refused while the pause is open (HTTP 422, no pick made).
+        refused = flow.client.post(
+            "/strategy/pick", json={"player_id": speaker, "initiative": 1}
+        )
+        assert refused.status_code == 422 and "react" in refused.json()["detail"]
+        assert flow.state()["players"][speaker]["strategy_cards"] == []
+
+        before = flow.state()["players"][holder]
+        fleet_before, reinf_before = int(before["fleet_cc"]), int(before["cc_reinf"])
+        _play(flow, holder, "summit", {"pools": ["fleet", "fleet"]})
+        for _ in range(4):  # pause elapses -> the queued Summit resolves (a hold may follow)
+            if flow.state().get("held_play") is not None:
+                flow.finish_hold()
+            elif flow.state().get("reaction_pause") is not None:
+                flow.pass_reactions()
+            else:
+                break
+        state = flow.state()
+        assert "summit" not in _hand(flow, holder)
+        assert int(state["players"][holder]["fleet_cc"]) == fleet_before + 2
+        assert int(state["players"][holder]["cc_reinf"]) == reinf_before - 2
+
+        # Only now may the speaker pick.
+        picked = flow.client.post(
+            "/strategy/pick", json={"player_id": speaker, "initiative": 1}
+        )
+        assert picked.status_code == 200, picked.text
+        assert 1 in flow.state()["players"][speaker]["strategy_cards"]
+    finally:
+        flow.close()
+
+
 # --------------------------------------------------------------------------- ACTION window cards
 
 

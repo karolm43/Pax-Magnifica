@@ -32,10 +32,10 @@ One class per component: the strongest mechanism among its channels (`unreachabl
 | breakthroughs | 16 | 1 | 0 | 0 | 0 | 17 |
 | explores | 1 | 0 | 0 | 0 | 0 | 1 |
 | leaders | 50 | 5 | 0 | 4 | 0 | 59 |
-| promissory_notes | 15 | 5 | 0 | 8 | 0 | 28 |
+| promissory_notes | 16 | 5 | 0 | 7 | 0 | 28 |
 | relics | 9 | 0 | 0 | 0 | 0 | 9 |
 | technologies | 36 | 2 | 0 | 1 | 0 | 39 |
-| **total** | 153 | 13 | 0 | 13 | 0 | 179 |
+| **total** | 154 | 13 | 0 | 12 | 0 | 179 |
 
 ### PAX
 
@@ -45,10 +45,10 @@ One class per component: the strongest mechanism among its channels (`unreachabl
 | breakthroughs | 16 | 1 | 0 | 0 | 0 | 17 |
 | explores | 1 | 0 | 0 | 0 | 0 | 1 |
 | leaders | 55 | 5 | 0 | 3 | 0 | 63 |
-| promissory_notes | 15 | 6 | 0 | 8 | 0 | 29 |
+| promissory_notes | 16 | 6 | 0 | 7 | 0 | 29 |
 | relics | 17 | 0 | 0 | 0 | 0 | 17 |
 | technologies | 45 | 2 | 0 | 1 | 0 | 48 |
-| **total** | 175 | 14 | 0 | 12 | 0 | 201 |
+| **total** | 176 | 14 | 0 | 11 | 0 | 201 |
 
 PAX rows whose text and window are identical to the official component are labelled `official (also in PAX)` in the class tables.
 
@@ -68,7 +68,6 @@ Another player's next legal move closes the window and there is no cover (no pro
 | promissory_notes:iff | official | promissory_notes | At the start of your turn during the action phase | the subject's own turn begins (their action) - no HOLD cover | hand | src/core/hooks/reactions_misc.py:121 |
 | promissory_notes:ms | official | promissory_notes | At the start of the Sol player's turn | the subject's own turn begins (their action) - no HOLD cover | hand | src/core/hooks/reactions_misc.py:121 |
 | promissory_notes:ra | official | promissory_notes | After the Jol-Nar player researches a technology that is not a faction technology | the research resolves - no HOLD cover | hand | src/core/hooks/factions/jolnar.py:341 |
-| promissory_notes:scepter | official | promissory_notes | At the start of the strategy phase | the first strategy pick - no HOLD cover | hand | src/core/hooks/reactions_misc.py:88 |
 | promissory_notes:spynet | official | promissory_notes | At the start of your turn | the subject's own turn begins (their action) - no HOLD cover | hand | src/core/hooks/reactions_misc.py:121 |
 | promissory_notes:stymie | official | promissory_notes | After another player moves ships into a system that contains 1 or more of your units | the active player continues into combat or invasion - no HOLD cover | hand | src/core/hooks/reactions_tactical.py:182 |
 | promissory_notes:blackops | official (also in PAX) | promissory_notes | When you receive this card, if you are not the Firmament | the gain resolves - no HOLD cover | hand | src/core/hooks/factions/firmament.py:1515 |
@@ -81,7 +80,6 @@ Another player's next legal move closes the window and there is no cover (no pro
 | promissory_notes:malevolency | PAX | promissory_notes | At the end of a tactical action | the holder's tactical action ends - no HOLD cover | hand | src/core/hooks/reactions_misc.py:164 |
 | promissory_notes:ra | official (also in PAX) | promissory_notes | After the Jol-Nar player researches a technology that is not a faction technology | the research resolves - no HOLD cover | hand | src/core/hooks/factions/jolnar.py:341 |
 | promissory_notes:ragh | PAX | promissory_notes | After you gain control of a planet other than Mecatol Rex that is not controlled by the S… | the new controller's turn continues - no HOLD cover | hand | src/core/hooks/reactions_tactical.py:218 |
-| promissory_notes:scepter | official (also in PAX) | promissory_notes | At the start of the strategy phase | the first strategy pick - no HOLD cover | hand | src/core/hooks/reactions_misc.py:88 |
 | promissory_notes:stymie | official (also in PAX) | promissory_notes | After another player moves ships into a system that contains 1 or more of your units | the active player continues into combat or invasion - no HOLD cover | hand | src/core/hooks/reactions_tactical.py:182 |
 
 ## Closed by a die roll
@@ -258,6 +256,7 @@ A protective pause, the Sabotage hold window, or an optional/mandatory offer (an
 | promissory_notes:ridera | official | promissory_notes | After an agenda is revealed | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
 | promissory_notes:riderm | official | promissory_notes | After an agenda is revealed | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
 | promissory_notes:riderx | official | promissory_notes | After an agenda is revealed | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
+| promissory_notes:scepter | official | promissory_notes | At the start of the strategy phase | protective pause (54.10) | hand | src/core/hooks/reactions_misc.py:88 |
 | promissory_notes:tekklar | official | promissory_notes | At the start of an invasion combat | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230 |
 | promissory_notes:war_funding | official | promissory_notes | After you and your opponent roll dice during space combat | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230 |
 | relics:dominusorb | official | relics | Before you move units during a tactical action, you may purge this card to move and trans… | an offer blocks the game until it is answered | offer | src/core/hooks/relics_events.py:140 |
@@ -421,6 +420,7 @@ A protective pause, the Sabotage hold window, or an optional/mandatory offer (an
 | promissory_notes:ridera | official (also in PAX) | promissory_notes | After an agenda is revealed | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
 | promissory_notes:riderm | official (also in PAX) | promissory_notes | After an agenda is revealed | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
 | promissory_notes:riderx | official (also in PAX) | promissory_notes | After an agenda is revealed | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
+| promissory_notes:scepter | official (also in PAX) | promissory_notes | At the start of the strategy phase | protective pause (54.10) | hand | src/core/hooks/reactions_misc.py:88 |
 | promissory_notes:spynet | PAX | promissory_notes | At the start of your turn | an offer blocks the game until it is answered | offer | src/core/hooks/promissory_pax.py:1140, src/core/hooks/promissory_pax.py:1196, src/core/hooks/reactions_misc.py:121 |
 | promissory_notes:tekklar | PAX | promissory_notes | At the start of a ground combat against a player other than the N'orr | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230 |
 | promissory_notes:war_funding | PAX | promissory_notes | After you roll dice during space combat against a player other than the Letnev | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230 |
