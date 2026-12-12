@@ -1643,3 +1643,1340 @@ def test_articles_of_war_against_offers_one_placement_per_mech_in_reinforcements
             state = triggers.accept_offer(state, "p2", offer.id, {"planet": planet})
         assert state.systems["101"].planet_units[planet]["p2"]["mech"] == 2
         assert reinforcements_left(state, "p2", "mech") == left - 2
+
+
+# =========================================================================================
+# T-0370: PAX ruling points, Minister of Exploration ... Prophecy of Ixth (+ Research /3)
+# =========================================================================================
+
+
+def _minister_state(pax_registry: StaticDataRegistry, card: str) -> GameState:
+    """A PAX state with ``card`` in play as a law owned by p1 (no agenda being voted on)."""
+    state = _agenda_state(pax_registry, card="x", owners={})
+    state.decks.agenda_laws = {card: "p1"}
+    return state
+
+
+@pax_ruling("C_agendas/minister-of-exploration/1")
+def test_minister_exploration_extra_token_from_reinforcements_owner_chooses_pool(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The extra Leadership-secondary token leaves reinforcements and goes to the chosen pool."""
+    from src.core import triggers
+    from src.core.game_events import GameEvent, Moment
+
+    def pools(state: GameState, pid: str) -> tuple[int, int, int, int]:
+        player = state.players[pid]
+        return (
+            player.tactical_cc, player.fleet_cc, player.strategic_cc, player.cc_reinf,
+        )
+
+    state = _minister_state(pax_registry, "minister_exploration")
+    with BoundRegistry(pax_registry):
+        before = pools(state, "p1")
+        triggers.fire(
+            state, GameEvent.STRATEGIC_ACTION, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "ability": "secondary", "initiative": 1},
+        )
+        offers = [o for o in state.pending_offers if o.player_id == "p1"]
+        assert offers, "the owner is offered the additional token"
+        out = triggers.accept_offer(state, "p1", offers[0].id, {"pools": ["fleet"]})
+        # reinforcements -1, the CHOSEN pool (fleet) +1, the other pools untouched
+        assert pools(out, "p1") == (before[0], before[1] + 1, before[2], before[3] - 1)
+        # a non-owner following Leadership gets no such offer ...
+        other = _minister_state(pax_registry, "minister_exploration")
+        triggers.fire(
+            other, GameEvent.STRATEGIC_ACTION, Moment.AFTER, subject="p2",
+            ctx={"player": "p2", "ability": "secondary", "initiative": 1},
+        )
+        assert not [o for o in other.pending_offers if o.player_id == "p2"]
+        # ... and neither does the owner when reinforcements are empty (nothing to take from)
+        empty = _minister_state(pax_registry, "minister_exploration")
+        empty.players["p1"].cc_reinf = 0
+        triggers.fire(
+            empty, GameEvent.STRATEGIC_ACTION, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "ability": "secondary", "initiative": 1},
+        )
+        assert not empty.pending_offers
+
+
+@pax_ruling("C_agendas/minister-of-exploration/2")
+def test_minister_exploration_explores_frontier_or_own_planet_only_when_a_target_exists(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """After a tactical action: frontier token or a planet holding the owner's units (only then)."""
+    from src.core import exploration, triggers
+    from src.core.game_events import GameEvent, Moment
+    from src.core.game_state import SystemState
+
+    def fire(state: GameState) -> None:
+        triggers.fire(
+            state, GameEvent.TACTICAL_ACTION, Moment.END, subject="p1",
+            ctx={"position": "101", "player": "p1"},
+        )
+
+    state = _minister_state(pax_registry, "minister_exploration")
+    state.phase = Phase.ACTION
+    planet = next(
+        p for p in sorted(pax_registry.planets)
+        if exploration.planet_traits(pax_registry, p, state)
+    )
+    state.systems["101"] = SystemState(
+        position="101", system_id="1",
+        planet_owners={planet: "p1"},
+        planet_units={planet: {"p1": {"infantry": 1}}},
+        space_units={"p1": {"destroyer": 1}},
+    )
+    state.systems["101"].frontier_token = True
+    with BoundRegistry(pax_registry):
+        fire(state)
+        offers = [o for o in state.pending_offers if o.player_id == "p1"]
+        assert offers, "a frontier token and an own planet both exist"
+        hook = rules_hooks.hook_by_seq(offers[0].hook_seq)
+        assert hook is not None and hook.inputs is not None
+        inputs = hook.inputs(state, pax_registry, "p1", offers[0].ctx)
+        targets = {o["value"] for item in inputs for o in item.get("options", [])}
+        assert targets == {"frontier", f"planet:{planet}"}
+        out = triggers.accept_offer(state, "p1", offers[0].id, {"target": "frontier"})
+        assert out.exploration is not None and out.exploration.player_id == "p1"
+        assert not out.systems["101"].frontier_token
+        # no frontier token and no unit of the owner in the active system: no offer at all
+        bare = _minister_state(pax_registry, "minister_exploration")
+        bare.phase = Phase.ACTION
+        fire(bare)
+        assert not bare.pending_offers
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="T-0370 finding: Minister of Industry +4 checks base_type == 'spacedock' only, "
+    "so the PAX Plenary Orbital dock (countsAs spacedock) gets no +4; fix is in "
+    "src/core/hooks/agendas_pax_2.py (queued T-0346/T-0353 file, out of scope here)",
+)
+@pax_ruling("C_agendas/minister-of-industry/1")
+def test_minister_industry_plus4_on_every_dock_including_pax_variants(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PRODUCTION +4 on every space dock of the owner, the PAX dock variants included."""
+    from src.core import production
+    from src.core.game_state import SystemState
+    from src.core.unit_catalog import is_space_dock
+
+    def per_unit(base_type: str) -> int:
+        state = _minister_state(pax_registry, "minister_industry")
+        state.phase = Phase.ACTION
+        planet = next(iter(sorted(pax_registry.planets)))
+        state.systems["101"] = SystemState(
+            position="101", system_id="1",
+            planet_owners={planet: "p1"},
+            planet_units={planet: {"p1": {base_type: 1}}},
+        )
+        with BoundRegistry(pax_registry):
+            producers = production.producers(state, pax_registry, "p1", "101")
+        mine = [p for p in producers if p.base_type == base_type]
+        assert mine, f"{base_type} must produce"
+        return mine[0].per_unit
+
+    def base_value(base_type: str) -> int:
+        state = _minister_state(pax_registry, "minister_industry")
+        state.decks.agenda_laws = {}
+        state.phase = Phase.ACTION
+        planet = next(iter(sorted(pax_registry.planets)))
+        state.systems["101"] = SystemState(
+            position="101", system_id="1",
+            planet_owners={planet: "p1"},
+            planet_units={planet: {"p1": {base_type: 1}}},
+        )
+        with BoundRegistry(pax_registry):
+            producers = production.producers(state, pax_registry, "p1", "101")
+        return [p for p in producers if p.base_type == base_type][0].per_unit
+
+    for base_type in ("spacedock", "plenaryorbital"):
+        assert is_space_dock(base_type, pax_registry)
+        assert per_unit(base_type) == base_value(base_type) + 4
+        # a non-owner dock gains nothing
+        state = _minister_state(pax_registry, "minister_industry")
+        state.decks.agenda_laws = {"minister_industry": "p1"}
+        planet = next(iter(sorted(pax_registry.planets)))
+        state.systems["101"] = SystemState(
+            position="101", system_id="1",
+            planet_owners={planet: "p2"},
+            planet_units={planet: {"p2": {base_type: 1}}},
+        )
+        with BoundRegistry(pax_registry):
+            assert production.producers(state, pax_registry, "p2", "101")[0].per_unit == (
+                base_value(base_type)
+            )
+
+
+def _peace_state(pax_registry: StaticDataRegistry) -> GameState:
+    """p1 owns Minister of Peace; p2 activates system 101, which holds p3's infantry."""
+    state = _agenda_state(
+        pax_registry, card="minister_peace", owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.phase = Phase.ACTION
+    state.active_player_id = "p2"
+    state.decks.agenda_laws = {"minister_peace": "p1"}
+    state.players["p1"].strategic_cc = 1
+    state.players["p1"].private.promissory_notes = ["p3_ps"]
+    planet = _planet_of(state, "p3")
+    state.systems["101"].planet_units = {planet: {"p3": {"infantry": 1}}}
+    state.active_system = "101"
+    return state
+
+
+def _peace_offers(state: GameState) -> list[Any]:
+    return [o for o in state.pending_offers if "Minister of Peace" in o.label]
+
+
+@pax_ruling("C_agendas/minister-of-peace/3")
+def test_minister_peace_owner_needs_no_units_any_other_players_unit_is_enough(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The owner p1 has no unit in the activated system; p3's unit alone triggers the offer."""
+    from src.core import triggers
+    from src.core.game_events import GameEvent, Moment
+
+    state = _peace_state(pax_registry)
+    # the owner truly has nothing in 101, and the active player p2 has nothing either
+    assert not state.systems["101"].space_units.get("p1")
+    assert not state.systems["101"].planet_units.get(_planet_of(state, "p3"), {}).get("p1")
+    with BoundRegistry(pax_registry):
+        triggers.fire(
+            state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
+            ctx={"position": "101", "player": "p2"},
+        )
+        offers = _peace_offers(state)
+        assert [o.player_id for o in offers] == ["p1"]
+        # only the active player's own units in the system: no offer
+        only_active = _peace_state(pax_registry)
+        planet = _planet_of(only_active, "p3")
+        only_active.systems["101"].planet_units = {planet: {"p2": {"infantry": 1}}}
+        triggers.fire(
+            only_active, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
+            ctx={"position": "101", "player": "p2"},
+        )
+        assert not _peace_offers(only_active)
+
+
+@pax_ruling("C_agendas/minister-of-peace/4")
+def test_minister_peace_offer_needs_strategy_token_and_giveable_note_and_law_stays(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """No strategy token or no giveable note -> no offer; resolving keeps the law in play."""
+    from src.core import triggers
+    from src.core.game_events import GameEvent, Moment
+
+    def fire(state: GameState) -> None:
+        triggers.fire(
+            state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
+            ctx={"position": "101", "player": "p2"},
+        )
+
+    with BoundRegistry(pax_registry):
+        no_token = _peace_state(pax_registry)
+        no_token.players["p1"].strategic_cc = 0
+        fire(no_token)
+        assert not _peace_offers(no_token)
+        no_note = _peace_state(pax_registry)
+        no_note.players["p1"].private.promissory_notes = []
+        fire(no_note)
+        assert not _peace_offers(no_note)
+        ready = _peace_state(pax_registry)
+        fire(ready)
+        offers = _peace_offers(ready)
+        assert offers
+        out = _answer_all_single(ready, pax_registry)
+        assert out.decks.agenda_laws.get("minister_peace") == "p1"  # the law stays in play
+        assert out.players["p1"].strategic_cc == 0  # the strategy token was spent
+        assert "p3_ps" in out.players["p2"].private.promissory_notes
+
+
+@pax_ruling("C_agendas/minister-of-peace/1")
+def test_minister_peace_resolution_leaves_no_after_activation_window(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Once resolved, no "after you activate" / "after another activates" window survives."""
+    from src.core import triggers
+    from src.core.game_events import GameEvent, Moment
+
+    state = _peace_state(pax_registry)
+    with BoundRegistry(pax_registry):
+        triggers.fire(
+            state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
+            ctx={"position": "101", "player": "p2"},
+        )
+        out = _answer_all_single(state, pax_registry)
+        # the tactical action is over: there is no activated system left to react to
+        assert out.active_system is None
+        assert out.tactical_step is None
+        assert out.turn_ended_early is True
+        assert not [
+            o for o in out.pending_offers if o.event == GameEvent.SYSTEM_ACTIVATED.value
+        ]
+
+
+@pax_ruling("C_agendas/minister-of-peace/2")
+def test_minister_peace_active_player_may_still_end_turn_abilities(
+    pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """"At the end of your turn" abilities still fire when the active player ends their turn."""
+    from src.core import triggers, turn_flow
+    from src.core.game_events import GameEvent, Moment
+
+    state = _peace_state(pax_registry)
+    with BoundRegistry(pax_registry):
+        triggers.fire(
+            state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
+            ctx={"position": "101", "player": "p2"},
+        )
+        out = _answer_all_single(state, pax_registry)
+        fired: list[tuple[str, str]] = []
+        real = triggers.fire
+
+        def spy(st: GameState, event: GameEvent, moment: Moment, **kw: Any) -> Any:
+            fired.append((event.value, moment.value))
+            return real(st, event, moment, **kw)
+
+        monkeypatch.setattr(triggers, "fire", spy)
+        ended = turn_flow.end_turn(out, "p2")
+        assert (GameEvent.TURN.value, Moment.END.value) in fired
+        assert ended.active_player_id != "p2"  # the turn really ended afterwards
+
+
+@pax_ruling("C_agendas/minister-of-policy/1")
+def test_minister_policy_deal_replaces_random_draw_and_extras_follow(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Players+1 pool: owner keeps 2, one to each other; a >1-draw player draws the extra."""
+    from src.core import status_phase, triggers
+    from src.core.components import ComponentCategory
+    from src.core.game_events import GameEvent, Moment
+    from src.core.game_state import StatusPhaseState, StatusStep
+
+    cards = sorted(pax_registry.catalog.all(ComponentCategory.ACTION_CARD))[:6]
+    state = _minister_state(pax_registry, "minister_policy")
+    state.phase = Phase.STATUS
+    state.decks.action_card_deck = list(cards)
+    state.decks.action_card_discard = []
+    state.status = StatusPhaseState(step=StatusStep.SCORE_OBJECTIVES)
+    state.players["p2"].technologies = ["nm"]  # Neural Motivator: draws 2 in the status phase
+    with BoundRegistry(pax_registry):
+        triggers.fire(
+            state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER,
+            ctx={"ability": status_phase.ACTION_CARD_DEAL, "step": "DRAW_ACTION_CARDS"},
+        )
+        offer = next(
+            o
+            for o in state.pending_offers
+            if o.label == "Minister of Policy: deal the action cards"
+        )
+        pool = list(state.decks.action_card_deck[:4])  # 3 players + 1
+        out = triggers.accept_offer(
+            state, "p1", offer.id, {"deal": [f"{pool[0]}>p2", f"{pool[1]}>p3"]}
+        )
+    assert set(out.players["p1"].private.action_cards) == set(pool[2:])  # owner keeps 2
+    assert out.players["p3"].private.action_cards == [pool[1]]
+    # p2: the dealt card plus its normal extra draw (the deck's fifth card), as normal
+    assert set(out.players["p2"].private.action_cards) == {pool[0], cards[4]}
+    assert out.decks.action_card_deck == cards[5:]
+
+
+@pax_ruling("C_agendas/minister-of-sciences/1")
+def test_minister_sciences_secondary_without_command_token(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The owner follows the Technology secondary without spending a command token."""
+    from src.core import strategic_action, technology
+
+    def free_tech(state: GameState) -> str:
+        for tech in technology.tech_pool(state, pax_registry, "p1").values():
+            if tech.faction or technology.UNIT_UPGRADE in tech.types:
+                continue
+            if not technology.prerequisites(tech):
+                return str(tech.id)
+        raise AssertionError("no zero-prerequisite technology")
+
+    state = _minister_state(pax_registry, "minister_sciences")
+    state.phase = Phase.ACTION
+    state.active_player_id = "p1"
+    state.players["p1"].strategic_cc = 1
+    with BoundRegistry(pax_registry):
+        assert rules_hooks.permits(
+            rules_hooks.POINT_STRATEGY_SECONDARY_FREE, state, "p1", {"initiative": 7}
+        )
+        assert not rules_hooks.permits(
+            rules_hooks.POINT_STRATEGY_SECONDARY_FREE, state, "p2", {"initiative": 7}
+        )
+        assert not rules_hooks.permits(
+            rules_hooks.POINT_STRATEGY_SECONDARY_FREE, state, "p1", {"initiative": 1}
+        )
+        state = state.clone()
+        strategic_action.begin_strategize_secondary(state, "p1", 7)
+        out = strategic_action.resolve_secondary(
+            state, pax_registry, "p1", execute=True, payload={"tech": free_tech(state)}
+        )
+        out = _answer_all_single(out, pax_registry)
+    assert out.players["p1"].strategic_cc == 1  # no command token was spent
+    assert out.players["p1"].technologies  # the research happened
+
+
+@pax_ruling("C_agendas/minister-of-sciences/2")
+def test_minister_sciences_no_resources_covers_both_technology_abilities(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """No-resources applies to the secondary (4) and to the primary's paid research (6)."""
+    from src.core.strategy_cards.base import CardContext
+    from src.core.strategy_cards.technology import research_options
+
+    state = _minister_state(pax_registry, "minister_sciences")
+    with BoundRegistry(pax_registry):
+        assert rules_hooks.permits(rules_hooks.POINT_TECHNOLOGY_SC_FREE, state, "p1")
+        assert not rules_hooks.permits(rules_hooks.POINT_TECHNOLOGY_SC_FREE, state, "p2")
+        ctx = CardContext(registry=pax_registry)
+        # the secondary's research cost (4 resources) and the primary's second research (6)
+        assert research_options(state, ctx, "p1", 4)["cost"] == 0
+        assert research_options(state, ctx, "p1", 6)["cost"] == 0
+        # a player without the law still pays both
+        assert research_options(state, ctx, "p2", 4)["cost"] == 4
+        assert research_options(state, ctx, "p2", 6)["cost"] == 6
+
+
+@pax_ruling("C_agendas/minister-of-war/1")
+def test_minister_war_action_uses_the_turn_action_and_is_once_per_round(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """ACTION exhausts the card (round marker) and consumes the turn's action."""
+    from src.core import action_budget, triggers
+    from src.core.game_events import GameEvent, Moment
+
+    state = _minister_state(pax_registry, "minister_war")
+    state.phase = Phase.ACTION
+    state.active_player_id = "p1"
+    state.players["p1"].strategic_cc = 1
+    state.systems["101"].command_tokens = ["p1"]
+    with BoundRegistry(pax_registry):
+        triggers.fire(
+            state, GameEvent.TURN, Moment.START, subject="p1", ctx={"player": "p1"}
+        )
+        offers = [o for o in state.pending_offers if o.player_id == "p1"]
+        assert offers
+        out = _answer_all_single(state, pax_registry)
+        assert "p1" not in out.systems["101"].command_tokens  # the token was lifted
+        assert out.players["p1"].strategic_cc == 0  # 1 strategy token spent
+        # the component action used this turn's action
+        assert out.players["p1"].took_action_this_turn is True
+        assert action_budget.actions_left(out, "p1") == 0
+        with pytest.raises(ValueError, match="already took an action"):
+            action_budget.require_free_action(out, "p1")
+        # exhausted for the round: a fresh turn start in the same round offers nothing
+        triggers.fire(
+            out, GameEvent.TURN, Moment.START, subject="p1", ctx={"player": "p1"}
+        )
+        assert not [o for o in out.pending_offers if o.player_id == "p1"]
+
+
+# --- Miscount Disclosed helpers (PAX) -------------------------------------------------------
+
+
+def _abstain_all(state: GameState, registry: StaticDataRegistry) -> GameState:
+    while (voter := agenda_phase.current_voter(state)) is not None:
+        state = agenda_phase.abstain(state, registry, voter)
+    return state
+
+
+def _agenda_finish(
+    state: GameState, registry: StaticDataRegistry, outcome: str | None = None
+) -> GameState:
+    state = _abstain_all(state, registry)
+    if state.agenda is not None and state.agenda.step is AgendaStep.TIEBREAK:
+        state = agenda_phase.decide_tie(
+            state, registry, "p2", outcome or state.agenda.tied[0]
+        )
+    if state.agenda is not None and state.agenda.step is AgendaStep.COUNTED:
+        state = agenda_phase.confirm_outcome(state, registry, "p2")
+    return state
+
+
+def _agenda_counted(
+    state: GameState, registry: StaticDataRegistry, outcome: str | None = None
+) -> GameState:
+    state = _abstain_all(state, registry)
+    if state.agenda is not None and state.agenda.step is AgendaStep.TIEBREAK:
+        state = agenda_phase.decide_tie(
+            state, registry, "p2", outcome or state.agenda.tied[0]
+        )
+    assert state.agenda is not None and state.agenda.step is AgendaStep.COUNTED
+    return state
+
+
+def _card_playable(state: GameState, registry: StaticDataRegistry, pid: str, card: str) -> bool:
+    from src.core import action_cards
+
+    rows = action_cards.playability(state, registry, pid)
+    row = next((r for r in rows if r["card_id"] == card), None)
+    return bool(row["playable"]) if row is not None else False
+
+
+def _play_card(
+    state: GameState, registry: StaticDataRegistry, pid: str, card: str, **params: Any
+) -> GameState:
+    from src.core import action_cards
+
+    new, implemented = action_cards.play_action_card(state, registry, pid, card, params)
+    assert implemented, card
+    return new
+
+
+def _miscount_state(
+    pax_registry: StaticDataRegistry,
+    law: str = "conscription",
+    outcome: str = "for",
+    *,
+    deck: list[str] | None = None,
+) -> GameState:
+    """Miscount with ``law`` the only law in play; a second system carries the revote planets."""
+    from src.core.game_state import SystemState
+    from tests.test_pax_agendas_0 import _planet_by_influence
+
+    used: set[str] = set()
+    first = {
+        _planet_by_influence(pax_registry, 3, used): "p1",
+        _planet_by_influence(pax_registry, 2, used): "p2",
+        _planet_by_influence(pax_registry, 1, used): "p3",
+    }
+    state = _agenda_state(pax_registry, card="miscount", owners=first)
+    state.decks.agenda_laws = {law: outcome}
+    state.decks.agenda_deck = ["miscount", *(deck or ["mutiny", "secret"])]
+    second = {
+        _planet_by_influence(pax_registry, 2, used): "p1",
+        _planet_by_influence(pax_registry, 3, used): "p2",
+        _planet_by_influence(pax_registry, 1, used): "p3",
+    }
+    state.systems["102"] = SystemState(position="102", system_id="115", planet_owners=second)
+    return state
+
+
+def _revote_planet(state: GameState, pid: str) -> str:
+    return next(p for p, o in state.systems["102"].planet_owners.items() if o == pid)
+
+
+def _miscount_to_revote(
+    pax_registry: StaticDataRegistry, law: str = "conscription", outcome: str = "for"
+) -> GameState:
+    """Elect ``law`` on Miscount Disclosed and continue into its revote."""
+    state = _miscount_state(pax_registry, law, outcome)
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid in list(state.agenda.vote_order):  # type: ignore[union-attr]
+            state = agenda_phase.cast_vote(
+                state, pax_registry, pid, law, [_planet_of(state, pid)]
+            )
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        state = agenda_phase.continue_agenda(state, pax_registry, "p2")
+    assert state.agenda is not None and state.agenda.agenda_id == law
+    return state
+
+
+@pax_ruling("C_agendas/miscount-disclosed/1")
+def test_miscount_single_law_only_outcome_speaker_decides_riders_playable(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """One law in play: only it (or abstain) may be voted; no votes -> the speaker decides."""
+    state = _miscount_state(pax_registry)
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        assert out.agenda is not None and out.agenda.outcomes == ["conscription"]
+        with pytest.raises(ValueError):
+            agenda_phase.cast_vote(out, pax_registry, "p3", "for", [_planet_of(out, "p3")])
+        out.players["p3"].private.action_cards = ["trade_rider"]
+        assert _card_playable(out, pax_registry, "p3", "trade_rider")  # riders may still be played
+        out = _play_card(out, pax_registry, "p3", "trade_rider", outcome="conscription")
+        out = _agenda_finish(out, pax_registry, "conscription")
+        assert out.agenda is not None and out.agenda.tied == []
+        # with no votes cast at all the speaker must pick the (only) law, nothing else
+        state2 = _miscount_state(pax_registry)
+        out2 = agenda_phase.reveal_agenda(state2, pax_registry, "p2")
+        out2 = _abstain_all(out2, pax_registry)
+        assert out2.agenda is not None and out2.agenda.tied == ["conscription"]
+        with pytest.raises(ValueError):
+            agenda_phase.decide_tie(out2, pax_registry, "p2", "for")
+        out2 = agenda_phase.decide_tie(out2, pax_registry, "p2", "conscription")
+        assert out2.agenda is not None and out2.agenda.pending_outcome == "conscription"
+
+
+@pax_ruling("C_agendas/miscount-disclosed/2")
+def test_miscount_elected_law_stays_in_play_during_the_revote(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The elected law remains in play (and in force) while it is being voted on again."""
+    from src.core import rules_hooks
+
+    out = _miscount_to_revote(pax_registry, "conscription")
+    assert out.decks.agenda_laws == {"conscription": "for"}
+    with BoundRegistry(pax_registry):
+        # its For effect is still active during the revote: 1 unit per 2 TG instead of per 1
+        assert rules_hooks.modify(
+            rules_hooks.POINT_PRODUCTION_UNITS_PER_COST, out, "p1", 2
+        ) == 1
+
+
+@pax_ruling("C_agendas/miscount-disclosed/3")
+def test_miscount_riders_resolve_then_riders_on_the_elected_law(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Riders on Miscount resolve after election; the law is then treated as revealed for riders."""
+    state = _miscount_state(pax_registry)
+    state.players["p3"].private.action_cards = ["trade_rider", "trade_rider"]
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        out = _play_card(out, pax_registry, "p3", "trade_rider", outcome="conscription")
+        out = _agenda_finish(out, pax_registry, "conscription")
+        assert out.players["p3"].trade_goods == 5  # the Miscount rider resolved first
+        out = agenda_phase.continue_agenda(out, pax_registry, "p2")
+        assert out.agenda is not None and out.agenda.agenda_id == "conscription"
+        assert _card_playable(out, pax_registry, "p3", "trade_rider")  # treated as revealed
+        out = _play_card(out, pax_registry, "p3", "trade_rider", outcome="against")
+        out = _agenda_finish(out, pax_registry, "against")
+        assert out.players["p3"].trade_goods == 10
+
+
+@pax_ruling("C_agendas/miscount-disclosed/4")
+def test_miscount_veto_and_quash_on_the_elected_law_discard_and_replace_it(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Veto and Quash may be played on the elected law; it is discarded and replaced."""
+    from src.core import faction_components
+
+    out = _miscount_to_revote(pax_registry, "conscription")
+    out.players["p1"].private.action_cards = ["veto"]
+    with BoundRegistry(pax_registry):
+        assert _card_playable(out, pax_registry, "p1", "veto")
+        out = _play_card(out, pax_registry, "p1", "veto")
+        assert "conscription" not in out.decks.agenda_laws
+        assert out.agenda is not None and out.agenda.agenda_id == "mutiny"  # replaced
+    # Quash (Xxcha) does the same on a PAX revote
+    out2 = _miscount_to_revote(pax_registry, "conscription")
+    out2.players["p1"].faction = "xxcha"
+    with BoundRegistry(pax_registry):
+        assert faction_components.block_reason(out2, pax_registry, "p1", "ability", "quash") is None
+        out2, implemented = faction_components.play(
+            out2, pax_registry, "p1", "ability", "quash"
+        )
+        assert implemented
+        assert "conscription" not in out2.decks.agenda_laws
+        assert out2.agenda is not None and out2.agenda.agenda_id == "mutiny"
+
+
+@pax_ruling("C_agendas/miscount-disclosed/5")
+def test_miscount_classified_without_candidates_is_discarded_and_replaced(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Classified elected, no other secret objective electable: discarded and replaced."""
+    state = _miscount_state(pax_registry, "classified", "s8", deck=["mutiny"])
+    state.objectives.revealed = ["s8"]
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid in list(out.agenda.vote_order):  # type: ignore[union-attr]
+            out = agenda_phase.cast_vote(
+                out, pax_registry, pid, "classified", [_planet_of(out, pid)]
+            )
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+        out = agenda_phase.continue_agenda(out, pax_registry, "p2")
+        assert out.agenda is not None and out.agenda.agenda_id == "classified"
+        assert out.agenda.unresolvable
+        out = agenda_phase.discard_unresolvable(out, pax_registry, "p2")
+        assert "classified" not in out.decks.agenda_laws
+        assert "classified" in out.decks.agenda_discard
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        assert out.agenda is not None and out.agenda.agenda_id == "mutiny"
+        assert out.agenda.agenda_number == 1
+
+
+@pax_ruling("C_agendas/miscount-disclosed/6")
+def test_miscount_planets_not_readied_and_revote_keeps_second_agenda_slot(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """No readying between the votes; the revote is not the second agenda (three votes possible)."""
+    state = _miscount_state(pax_registry)
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        planet = _planet_of(out, "p3")
+        for pid in list(out.agenda.vote_order):  # type: ignore[union-attr]
+            out = agenda_phase.cast_vote(
+                out, pax_registry, pid, "conscription", [_planet_of(out, pid)]
+            )
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+        out = agenda_phase.continue_agenda(out, pax_registry, "p2")
+        assert planet in out.players["p3"].exhausted_planets  # not readied between the votes
+        assert out.agenda is not None and out.agenda.agenda_number == 1
+        out = _agenda_finish(out, pax_registry, "for")
+        out = agenda_phase.continue_agenda(out, pax_registry, "p2")
+        assert out.agenda is not None and out.agenda.step is AgendaStep.REVEAL
+        assert out.agenda.agenda_number == 2  # a third agenda vote happens in this phase
+        assert planet in out.players["p3"].exhausted_planets
+
+
+@pax_ruling("C_agendas/miscount-disclosed/7")
+def test_miscount_deadly_plot_after_either_vote(pax_registry: StaticDataRegistry) -> None:
+    """Deadly Plot after the Miscount vote keeps the law; after the revote it discards it."""
+    # after the vote on Miscount Disclosed itself
+    state = _miscount_state(pax_registry)
+    state.decks.agenda_laws = {"conscription": "for", "sanctions": "for"}
+    state.players["p3"].private.action_cards = ["deadly_plot", "trade_rider"]
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        out = _play_card(out, pax_registry, "p3", "trade_rider", outcome="sanctions")
+        out = _agenda_counted(out, pax_registry, "conscription")
+        assert _card_playable(out, pax_registry, "p3", "deadly_plot")
+        out = _play_card(out, pax_registry, "p3", "deadly_plot")
+        assert out.decks.agenda_laws["conscription"] == "for"  # the law stays, no revote
+        out = agenda_phase.continue_agenda(out, pax_registry, "p2")
+        assert out.agenda is not None and out.agenda.step is AgendaStep.REVEAL
+    # after the vote on the elected law
+    out2 = _miscount_to_revote(pax_registry, "conscription")
+    out2.players["p3"].private.action_cards = ["deadly_plot"]
+    with BoundRegistry(pax_registry):
+        out2 = agenda_phase.cast_vote(
+            out2, pax_registry, "p3", "against", [_revote_planet(out2, "p3")]
+        )
+        out2 = agenda_phase.cast_vote(
+            out2, pax_registry, "p1", "for", [_revote_planet(out2, "p1")]
+        )
+        out2 = agenda_phase.cast_vote(
+            out2, pax_registry, "p2", "for", [_revote_planet(out2, "p2")]
+        )
+        assert out2.agenda is not None and out2.agenda.step is AgendaStep.COUNTED
+        assert _card_playable(out2, pax_registry, "p3", "deadly_plot")
+        out2 = _play_card(out2, pax_registry, "p3", "deadly_plot")
+        assert "conscription" not in out2.decks.agenda_laws
+        assert "conscription" in out2.decks.agenda_discard
+
+
+@pax_ruling("C_agendas/miscount-disclosed/8")
+def test_miscount_transaction_may_be_made_again_during_the_revote(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A transaction made during Miscount Disclosed does not block one during the revote."""
+    state = _miscount_state(pax_registry)
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        out.players["p1"].transacted_with = ["p3"]  # made while voting on Miscount
+        out.players["p3"].transacted_with = ["p1"]
+        for pid in list(out.agenda.vote_order):  # type: ignore[union-attr]
+            out = agenda_phase.cast_vote(
+                out, pax_registry, pid, "conscription", [_planet_of(out, pid)]
+            )
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+        out = agenda_phase.continue_agenda(out, pax_registry, "p2")
+        assert out.players["p1"].transacted_with == []  # one more transaction per pair allowed
+        assert out.players["p3"].transacted_with == []
+
+
+@pax_ruling("C_agendas/miscount-disclosed/9")
+def test_miscount_extra_votes_go_to_the_top_miscount_voter(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """1 extra vote per player in the revote goes to whoever cast the most votes on Miscount."""
+    out = _miscount_to_revote(pax_registry, "conscription")  # p1 cast 3, the most, for the law
+    with BoundRegistry(pax_registry):
+        assert agenda_phase.extra_votes(out, pax_registry, "p1", base_votes=0) == 3
+        assert agenda_phase.extra_votes(out, pax_registry, "p2", base_votes=0) == 0
+        assert agenda_phase.extra_votes(out, pax_registry, "p3", base_votes=0) == 0
+        # and the extra votes really swing the revote: p1's 2 ballot votes + 3 extra against
+        by = {pid: _revote_planet(out, pid) for pid in ("p1", "p2", "p3")}
+        out = agenda_phase.cast_vote(out, pax_registry, "p3", "against", [by["p3"]])
+        out = agenda_phase.cast_vote(out, pax_registry, "p1", "against", [by["p1"]])
+        out = agenda_phase.cast_vote(out, pax_registry, "p2", "for", [by["p2"]])
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+        assert out.decks.agenda_laws.get("conscription") != "for"
+
+
+# --- Mutiny ---------------------------------------------------------------------------------
+
+
+def _mutiny_state(
+    pax_registry: StaticDataRegistry, owners: dict[str, str]
+) -> GameState:
+    state = _agenda_state(pax_registry, card="mutiny", owners=owners)
+    state.players["p2"].strategy_cards = [3]  # Politics (exhausted by a For outcome)
+    return state
+
+
+@pax_ruling("C_agendas/mutiny/1")
+def test_mutiny_points_are_awarded_in_speaker_order(
+    pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whichever outcome resolves, VP move in speaker order (p2 speaker: p2, p3, p1)."""
+    from src.core import objectives
+
+    order: list[str] = []
+    real = objectives.award_points
+
+    def spy(st: GameState, pid: str, points: int, **kw: Any) -> None:
+        order.append(pid)
+        real(st, pid, points, **kw)
+
+    monkeypatch.setattr(objectives, "award_points", spy)
+    state = _mutiny_state(
+        pax_registry, _by_planet(_three_planets(pax_registry))
+    )
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _for_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+    # For: p1 (top For voter) took the speaker token first, so the For voters are paid in
+    # the (new) speaker order p1, p2, p3 -> p1 then p3 (p2 voted Against, gains nothing)
+    assert order == ["p1", "p3"]
+    # Against: the For voter loses its point (speaker order from p2: the only loser is p1)
+    from src.core.hooks import agendas_pax_1
+
+    losses: list[str] = []
+    real_lose = agendas_pax_1.lose_points  # type: ignore[attr-defined]
+
+    def lose_spy(st: GameState, pid: str, amount: int, **kw: Any) -> None:
+        losses.append(pid)
+        real_lose(st, pid, amount, **kw)
+
+    monkeypatch.setattr(agendas_pax_1, "lose_points", lose_spy)
+    state2 = _mutiny_state(pax_registry, _against_owners(pax_registry))
+    state2.players["p1"].victory_points = 1
+    with BoundRegistry(pax_registry):
+        state2 = agenda_phase.reveal_agenda(state2, pax_registry, "p2")
+        for pid, outcome, planets in _against_votes(state2):
+            state2 = agenda_phase.cast_vote(state2, pax_registry, pid, outcome, planets)
+        state2 = agenda_phase.confirm_outcome(state2, pax_registry, "p2")
+    assert losses == ["p1"]
+
+
+@pax_ruling("C_agendas/mutiny/2")
+def test_mutiny_unanimity_ignores_a_player_who_could_not_vote(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A player with no votes is not counted for "all players voted For"."""
+    by_player = _three_planets(pax_registry)
+    del by_player["p3"]  # p3 owns no planet: it cannot vote and must abstain
+    state = _mutiny_state(pax_registry, _by_planet(by_player))
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        assert agenda_phase.current_voter(state) == "p3"
+        state = agenda_phase.abstain(state, pax_registry, "p3")
+        state = agenda_phase.cast_vote(state, pax_registry, "p1", "for", [_planet_of(state, "p1")])
+        state = agenda_phase.cast_vote(state, pax_registry, "p2", "for", [_planet_of(state, "p2")])
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+    assert state.agenda is not None and state.agenda.resolved_outcome == "for"
+    # p1 (top For voter, new speaker) got its For point AND the unanimous point; p3 nothing
+    assert state.players["p1"].victory_points == 2
+    assert state.players["p2"].victory_points == 1
+    assert state.players["p3"].victory_points == 0
+
+
+@pax_ruling("C_agendas/mutiny/3")
+def test_mutiny_unanimous_speaker_is_the_player_who_took_the_token(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The "speaker" gaining the extra point is the top For voter, who took the token."""
+    state = _mutiny_state(pax_registry, _by_planet(_three_planets(pax_registry)))
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")  # p2 starts as speaker
+        for pid in list(state.agenda.vote_order):  # type: ignore[union-attr]
+            state = agenda_phase.cast_vote(
+                state, pax_registry, pid, "for", [_planet_of(state, pid)]
+            )
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+    assert state.speaker_id == "p1"  # p1 cast the most For votes and took the token
+    # p1: 1 for voting For + 1 as the (new) speaker; the old speaker p2 gets only its For point
+    assert state.players["p1"].victory_points == 2
+    assert state.players["p2"].victory_points == 1
+    assert state.players["p3"].victory_points == 1
+
+
+@pax_ruling("C_agendas/mutiny/4")
+def test_mutiny_other_top_against_excludes_speaker_and_empty_hand_gives_no_note(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Against, nobody For: speaker + other-top-Against gain; a note-less For voter gives none."""
+    # other top Against voter excludes the speaker (p2, who has the most Against votes here)
+    state = _mutiny_state(pax_registry, _against_owners(pax_registry))
+    with BoundRegistry(pax_registry):
+        # everyone Against (p2 speaker has 3, p1 has 2, p3 has 1)
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid in list(state.agenda.vote_order):  # type: ignore[union-attr]
+            state = agenda_phase.cast_vote(
+                state, pax_registry, pid, "against", [_planet_of(state, pid)]
+            )
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+    assert state.players["p2"].victory_points == 1  # the speaker
+    assert state.players["p1"].victory_points == 1  # the OTHER top Against voter (not p2 again)
+    assert state.players["p3"].victory_points == 0
+    # a For voter with no note in hand gives none (and still loses the point)
+    state2 = _mutiny_state(pax_registry, _against_owners(pax_registry))
+    state2.players["p1"].victory_points = 2
+    assert state2.players["p1"].private.promissory_notes == []
+    with BoundRegistry(pax_registry):
+        state2 = agenda_phase.reveal_agenda(state2, pax_registry, "p2")
+        for pid, outcome, planets in _against_votes(state2):  # p1 For, p2/p3 Against
+            state2 = agenda_phase.cast_vote(state2, pax_registry, pid, outcome, planets)
+        state2 = agenda_phase.confirm_outcome(state2, pax_registry, "p2")
+        state2 = _answer_all_single(state2, pax_registry)
+    assert state2.players["p1"].victory_points == 1  # lost 1 VP
+    assert state2.players["p2"].private.promissory_notes == []  # speaker received no note
+
+
+# --- New Constitution -----------------------------------------------------------------------
+
+
+def _constitution_state(
+    pax_registry: StaticDataRegistry, owners: dict[str, str]
+) -> GameState:
+    state = _agenda_state(pax_registry, card="constitution", owners=owners)
+    state.decks.agenda_laws = {"checks": "for", "regulations": "for"}
+    state.decks.agenda_deck = ["constitution", "regulations", "checks"]
+    return state
+
+
+@pax_ruling("C_agendas/new-constitution/1")
+def test_new_constitution_revealed_law_not_in_play_during_the_revote(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The revealed law enters play only if the revote resolves it For."""
+    state = _constitution_state(pax_registry, _by_planet(_three_planets(pax_registry)))
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _for_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        assert state.decks.agenda_laws == {}  # old laws discarded, the new one not yet in play
+        state = agenda_phase.continue_agenda(state, pax_registry, "p1")
+        assert state.agenda is not None and state.agenda.agenda_id == "checks"
+        assert "checks" not in state.decks.agenda_laws  # not a law in play during the vote
+        for pid in list(state.agenda.vote_order):
+            state = agenda_phase.abstain(state, pax_registry, pid)
+        state = agenda_phase.decide_tie(state, pax_registry, "p1", "for")
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p1")
+    assert state.decks.agenda_laws == {"checks": "for"}  # only now, after a For revote
+
+
+@pax_ruling("C_agendas/new-constitution/2")
+def test_new_constitution_other_revealed_agendas_shuffle_back(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Agendas revealed while searching for a law are shuffled back into the agenda deck."""
+    state = _agenda_state(
+        pax_registry, card="constitution", owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.decks.agenda_laws = {"checks": "for"}
+    # from the bottom: "mutiny" (a directive), then the law "checks"; "regulations" stays put
+    state.decks.agenda_deck = ["constitution", "regulations", "checks", "mutiny"]
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _for_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+    assert state.agenda is not None and state.agenda.revote_law == "checks"
+    assert "mutiny" in state.decks.agenda_deck  # shuffled back, not discarded
+    assert "checks" not in state.decks.agenda_deck  # the revealed law was taken out to be voted
+
+
+@pax_ruling("C_agendas/new-constitution/3")
+def test_new_constitution_against_giver_chooses_receiver_and_note_or_gives_none(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Against: each Against voter/abstainer picks receiver + note; an empty hand gives none."""
+    from src.core import triggers
+    from src.core.game_state import SystemState
+    from tests.test_pax_agendas_0 import _planet_by_influence
+
+    with BoundRegistry(pax_registry):
+        # A: the Against giver (p3, 5 votes from two planets) chooses receiver AND note:
+        # p2 is a For voter, p1 is the other For voter - the gift goes to p2, not p1.
+        used: set[str] = set()
+        owners_a = {
+            _planet_by_influence(pax_registry, 3, used): "p3",
+            _planet_by_influence(pax_registry, 2, used): "p1",
+            _planet_by_influence(pax_registry, 1, used): "p2",
+        }
+        state = _agenda_state(pax_registry, card="constitution", owners=owners_a)
+        extra_p3 = _planet_by_influence(pax_registry, 2, used)
+        state.systems["102"] = SystemState(
+            position="102", system_id="115", planet_owners={extra_p3: "p3"}
+        )
+        state.players["p3"].private.promissory_notes = ["red_pc"]
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        p3_planets = [_planet_of(state, "p3"), extra_p3]
+        state = agenda_phase.cast_vote(state, pax_registry, "p3", "against", p3_planets)
+        state = agenda_phase.cast_vote(
+            state, pax_registry, "p1", "for", [_planet_of(state, "p1")]
+        )
+        state = agenda_phase.cast_vote(
+            state, pax_registry, "p2", "for", [_planet_of(state, "p2")]
+        )
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        assert state.agenda is not None and state.agenda.resolved_outcome == "against"
+        offer = next(o for o in state.pending_offers if o.player_id == "p3")
+        state = triggers.accept_offer(state, "p3", offer.id, {"gift": "p2|red_pc"})
+        assert state.players["p2"].private.promissory_notes == ["red_pc"]
+        assert state.players["p1"].private.promissory_notes == []
+        assert state.players["p3"].private.promissory_notes == []
+        # B: an abstainer with a note gives it; an Against voter with an empty hand gives none.
+        # p2 (infl 3) Against, p1 (infl 2) For, p3 (infl 1) abstains holding a note.
+        state_b = _agenda_state(
+            pax_registry, card="constitution", owners=_against_owners(pax_registry)
+        )
+        state_b.players["p3"].private.promissory_notes = ["red_pc"]
+        assert state_b.players["p2"].private.promissory_notes == []
+        state_b = agenda_phase.reveal_agenda(state_b, pax_registry, "p2")
+        state_b = agenda_phase.abstain(state_b, pax_registry, "p3")
+        state_b = agenda_phase.cast_vote(
+            state_b, pax_registry, "p1", "for", [_planet_of(state_b, "p1")]
+        )
+        state_b = agenda_phase.cast_vote(
+            state_b, pax_registry, "p2", "against", [_planet_of(state_b, "p2")]
+        )
+        state_b = agenda_phase.confirm_outcome(state_b, pax_registry, "p2")
+        assert state_b.agenda is not None and state_b.agenda.resolved_outcome == "against"
+        # the empty-handed Against voter p2 was asked for nothing; the abstainer p3's single
+        # legal gift (only receiver p1, only note red_pc) is the one transfer that happened
+        assert not [o for o in state_b.pending_offers if o.player_id == "p2"]
+        if state_b.pending_offers:  # a multi-option form would wait; a single gift resolves
+            state_b = triggers.accept_offer(
+                state_b,
+                "p3",
+                next(o for o in state_b.pending_offers if o.player_id == "p3").id,
+                {"gift": "p1|red_pc"},
+            )
+        assert state_b.players["p1"].private.promissory_notes == ["red_pc"]
+        assert state_b.players["p3"].private.promissory_notes == []
+
+
+# --- Nexus Sovereignty ruling points --------------------------------------------------------
+
+
+def _nexus_grid_state(pax_registry: StaticDataRegistry) -> tuple[GameState, Any]:
+    """Alpha wormhole system 101 linked ONLY by wormhole to the nexus system 103."""
+    from src.core.game_state import SystemState
+    from src.core.hex_grid import HexGrid
+
+    grid = HexGrid()
+    for position, system_id in (("101", "39"), ("103", "82b")):  # alpha <-> Mallice Nexus
+        definition = pax_registry.systems[system_id]
+        grid.place_system(
+            position, system_id, wormholes=list(definition.wormholes),
+            anomalies=set(definition.anomalies),
+        )
+    grid.build_edges()
+    assert grid.link_kind("101", "103") == "wormhole"
+    state = _agenda_state(pax_registry, card="nexus", owners={})
+    state.phase = Phase.ACTION
+    state.agenda = None
+    state.active_player_id = "p1"
+    state.active_system = "101"
+    state.decks.agenda_laws = {"nexus": "for"}
+    state.systems["101"] = SystemState(
+        position="101", system_id="39", space_units={"p1": {"cruiser": 1}}
+    )
+    state.systems["103"] = SystemState(
+        position="103", system_id="82b", planet_owners={"mallice": "p2"},
+        planet_units={"mallice": {"p2": {"pds": 1}}}, command_tokens=["p1"],
+    )
+    return state, grid
+
+
+@pax_ruling("C_agendas/nexus-sovereignty/1")
+def test_nexus_sovereignty_does_not_affect_the_creuss_player(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The Creuss (ghost) player moves through the nexus wormholes despite the law."""
+    from src.core import movement
+
+    state, grid = _nexus_grid_state(pax_registry)
+    with BoundRegistry(pax_registry):
+        assert movement.wormhole_link_blocked(grid, state, "p1", "101", "103") is True
+        state.players["p1"].faction = "ghost"  # The Ghosts of Creuss
+        assert movement.wormhole_link_blocked(grid, state, "p1", "101", "103") is False
+        assert not rules_hooks.forbidden(
+            rules_hooks.POINT_MOVEMENT_WORMHOLES_BLOCKED, state, "p1",
+            {"position": "101", "neighbor": "103"},
+        )
+        # another player is still blocked by the same law
+        assert movement.wormhole_link_blocked(grid, state, "p2", "103", "101") is True
+
+
+@pax_ruling("C_agendas/nexus-sovereignty/2")
+def test_nexus_sovereignty_blocks_retreat_through_nexus_wormholes(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Outside the movement step (a retreat), nexus alpha/beta wormholes still have no effect."""
+    from src.core import movement, retreat
+
+    state, grid = _nexus_grid_state(pax_registry)
+    # p1 controls Mallice in the nexus (a retreat presence there), p2 has no ship in space there
+    state.systems["103"].planet_owners = {"mallice": "p1"}
+    state.systems["103"].planet_units = {"mallice": {"p1": {"infantry": 1}}}
+    with BoundRegistry(pax_registry):
+        assert "103" not in retreat.retreat_destinations(state, grid, "101", "p1")
+        assert movement.wormhole_link_blocked(grid, state, "p1", "101", "103") is True
+        state.decks.agenda_laws = {}
+        assert movement.wormhole_link_blocked(grid, state, "p1", "101", "103") is False
+        assert "103" in retreat.retreat_destinations(state, grid, "101", "p1")
+
+
+@pax_ruling("C_agendas/nexus-sovereignty/3")
+def test_nexus_sovereignty_deep_space_cannon_and_neighbours_use_wormholes(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """DSC still shoots through the wormhole in Space Cannon Offense; players stay neighbours."""
+    from src.core import neighbors, space_cannon
+
+    state, grid = _nexus_grid_state(pax_registry)
+    pds2 = next(
+        u.required_tech_id for u in pax_registry.units.values()
+        if u.base_type == "pds" and u.deep_space_cannon and u.required_tech_id and not u.faction
+    )
+    state.players["p2"].technologies = [pds2]  # p2's PDS II sits on Mallice, in the nexus
+    with BoundRegistry(pax_registry):
+        shooters = space_cannon.offense_shooters(state, grid, pax_registry, "p2")
+        assert [s.position for s in shooters if s.remote] == ["103"]
+        assert neighbors.neighbors_of("p1", state, grid) == {"p2"}
+
+
+@pax_ruling("C_agendas/nexus-sovereignty/4")
+def test_nexus_sovereignty_mallice_controller_spends_influence_at_any_time(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Mallice's controller pays 1 influence (not being active) so the active player ignores it."""
+    state = _nexus_setup("nexus", {})(GameState(), pax_registry)
+    state.phase = Phase.ACTION
+    state.active_player_id = "p2"
+    state = _law_in_play(state, "nexus")
+    with BoundRegistry(pax_registry):
+        # only Mallice's controller (p3) may pay, and paying works while p2 is active
+        assert law_tokens.can_spend_nexus(state, "p3")
+        assert not law_tokens.can_spend_nexus(state, "p1")
+        law_tokens.spend_law(state, "p3", "nexus", {"planets": ["mallice"]})
+        assert "mallice" in state.players["p3"].exhausted_planets  # 1 influence paid
+        assert law_tokens.ignores(state, "nexus", "p2")  # the ACTIVE player ignores the law
+        assert not law_tokens.ignores(state, "nexus", "p1")
+        assert not law_tokens.can_spend_nexus(state, "p3")  # Mallice is spent: no second spend
+
+
+# --- Political Censure ruling points --------------------------------------------------------
+
+
+@pax_ruling("C_agendas/political-censure/1")
+def test_political_censure_elected_player_may_play_confusing_before_resolution(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The elected player may play Confusing Legal Text before the card resolves."""
+    state = _agenda_state(
+        pax_registry, card="censure", owners=_by_planet(_three_planets(pax_registry))
+    )
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _elect_p1_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        assert state.agenda is not None and state.agenda.pending_outcome == "p1"
+        state.players["p1"].private.action_cards = ["confusing"]
+        # before resolution p1 is not the owner yet, so the ban does not apply
+        assert _card_playable(state, pax_registry, "p1", "confusing")
+        state = _play_card(state, pax_registry, "p1", "confusing", player="p2")
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        assert state.decks.agenda_laws.get("censure") == "p2"  # the text changed the election
+
+
+@pax_ruling("C_agendas/political-censure/2")
+def test_political_censure_via_miscount_moves_the_point_to_the_new_owner(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Miscount elects the card: the previous owner loses 1 VP, the new owner gains 1."""
+    state = _miscount_state(pax_registry, "censure", "p1")
+    state.players["p1"].victory_points = 1  # the point from the previous election
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid in list(state.agenda.vote_order):  # type: ignore[union-attr]
+            state = agenda_phase.cast_vote(
+                state, pax_registry, pid, "censure", [_planet_of(state, pid)]
+            )
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        state = agenda_phase.continue_agenda(state, pax_registry, "p2")
+        state = agenda_phase.cast_vote(
+            state, pax_registry, "p3", "p3", [_revote_planet(state, "p3")]
+        )
+        state = _agenda_finish(state, pax_registry, "p3")
+    assert state.decks.agenda_laws.get("censure") == "p3"
+    assert state.players["p1"].victory_points == 0  # previous owner lost the point
+    assert state.players["p3"].victory_points == 1  # new owner gained it
+
+
+@pax_ruling("C_agendas/political-censure/3")
+def test_political_censure_owner_stays_silenced_during_a_revote(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """While the law is voted on again it stays in play: the owner still cannot play actions."""
+    from src.core import action_cards
+
+    state = _miscount_state(pax_registry, "censure", "p1")
+    state.players["p1"].victory_points = 1
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid in list(state.agenda.vote_order):  # type: ignore[union-attr]
+            state = agenda_phase.cast_vote(
+                state, pax_registry, pid, "censure", [_planet_of(state, pid)]
+            )
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        state = agenda_phase.continue_agenda(state, pax_registry, "p2")
+        assert state.decks.agenda_laws.get("censure") == "p1"  # still in play during the revote
+        assert action_cards.forbidden_reason(state, "p1") is not None
+        assert action_cards.forbidden_reason(state, "p3") is None
+
+
+@pax_ruling("C_agendas/political-censure/4")
+def test_political_censure_blocks_action_cards_only_and_no_self_discard(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Action cards are blocked, strategy cards are not; the owner cannot discard it themselves."""
+    from src.core import action_cards, strategic_action
+    from src.core.hooks.agendas_common import agenda_source
+
+    state = _minister_state(pax_registry, "censure")
+    state.phase = Phase.ACTION
+    state.agenda = None
+    state.active_player_id = "p1"
+    state.players["p1"].strategy_cards = [3]
+    with BoundRegistry(pax_registry):
+        assert action_cards.forbidden_reason(state, "p1") is not None
+        started = strategic_action.play_strategy_card(state, pax_registry, "p1", 3)
+        assert started.pending_strategy is not None or started.pending_window is not None
+        # no hook of this law gives its owner an optional discard of the card itself
+        own = [h for h in rules_hooks._REGISTRY if h.source == agenda_source("censure")]  # noqa: SLF001
+        assert own and not any(h.optional for h in own)
+
+
+@pax_ruling("C_agendas/political-censure/5")
+def test_political_censure_speaker_token_gift_blocked_and_elected_speaker_passes_it(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """"Cannot take or receive": a gift does not happen; an elected speaker passes it on."""
+    # a gift/take of the token by the censured owner simply does not happen
+    state = _minister_state(pax_registry, "censure")
+    with BoundRegistry(pax_registry):
+        strategy_phase.set_speaker(state, "p1")
+        assert state.speaker_id == "p2"  # unchanged: p1 may not take or receive it
+        strategy_phase.set_speaker(state, "p3")
+        assert state.speaker_id == "p3"
+    # an elected speaker passes the token to the other top voter
+    state2 = _agenda_state(
+        pax_registry, card="censure", owners=_by_planet(_three_planets(pax_registry))
+    )
+    state2.speaker_id = "p1"
+    state2.active_player_id = "p1"
+    with BoundRegistry(pax_registry):
+        state2 = agenda_phase.reveal_agenda(state2, pax_registry, "p1")
+        for pid in ("p2", "p3", "p1"):
+            state2 = agenda_phase.cast_vote(
+                state2, pax_registry, pid, "p1", [_planet_of(state2, pid)]
+            )
+        state2 = agenda_phase.confirm_outcome(state2, pax_registry, "p1")
+    # p2 cast the most votes (2) for p1 among the others and takes the token instead
+    assert state2.speaker_id == "p2"
+
+
+# --- Prophecy of Ixth ruling points ---------------------------------------------------------
+
+
+@pax_ruling("C_agendas/prophecy-of-ixth/1")
+def test_prophecy_non_production_unit_effect_does_not_return_the_card(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Units produced without a unit using PRODUCTION do not make the owner return the card."""
+    from src.core import triggers
+    from src.core.game_events import GameEvent, Moment
+    from src.core.hooks.card_helpers import place_from_reinforcements
+
+    state = _minister_state(pax_registry, "prophecy")
+    system = state.systems["101"]
+    system.space_units = {"p1": {"carrier": 1}}
+    with BoundRegistry(pax_registry):
+        place_from_reinforcements(state, system, "space", "p1", "fighter", 1)
+        assert state.decks.agenda_laws.get("prophecy") == "p1"  # not a PRODUCTION use: stays
+        # using PRODUCTION with fewer than 2 fighters does return it (to the common area)
+        triggers.fire(
+            state, GameEvent.PRODUCTION_USED, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "units": {"fighter": 1}},
+        )
+        assert state.decks.agenda_laws.get("prophecy") == "for"
+
+
+@pax_ruling("C_agendas/prophecy-of-ixth/2")
+def test_prophecy_common_area_and_taking_it_with_four_fighters(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """In the common play area (a law with no owner) 4+ produced fighters take the card."""
+    from src.core import triggers
+    from src.core.game_events import GameEvent, Moment
+
+    state = _minister_state(pax_registry, "prophecy")
+    state.decks.agenda_laws = {"prophecy": "for"}  # common play area: in play, ownerless
+    with BoundRegistry(pax_registry):
+        triggers.fire(
+            state, GameEvent.PRODUCTION_USED, Moment.AFTER, subject="p2",
+            ctx={"player": "p2", "units": {"fighter": 3}},
+        )
+        assert not [o for o in state.pending_offers if o.player_id == "p2"]  # 3 is not enough
+        triggers.fire(
+            state, GameEvent.PRODUCTION_USED, Moment.AFTER, subject="p2",
+            ctx={"player": "p2", "units": {"fighter": 4}},
+        )
+        offers = [o for o in state.pending_offers if o.player_id == "p2"]
+        assert offers, "producing 4+ fighters offers taking the card from the common area"
+        state = triggers.accept_offer(state, "p2", offers[0].id, {})
+    assert state.decks.agenda_laws.get("prophecy") == "p2"
+
+
+@pax_ruling("C_agendas/prophecy-of-ixth/3")
+def test_prophecy_hit_redirection_only_while_owners_fighters_are_in_the_combat(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Fighter hits must go to non-fighters only while the owner's fighters are in that system."""
+    state = _minister_state(pax_registry, "prophecy")
+    state.systems["101"].space_units = {"p1": {"fighter": 2}, "p2": {"fighter": 1}}
+    with BoundRegistry(pax_registry):
+        point = rules_hooks.POINT_COMBAT_HITS_TO_NON_FIGHTERS
+        assert rules_hooks.forbidden(point, state, "p1", {"position": "101"}) == {"fighter"}
+        # a non-owner's fighters are not redirected
+        assert rules_hooks.forbidden(point, state, "p2", {"position": "101"}) == set()
+        # no owner fighters in the combat system: no redirection there...
+        assert rules_hooks.forbidden(point, state, "p1", {"position": "102"}) == set()
+        # ...and once they leave, the redirection stops
+        state.systems["101"].space_units = {"p2": {"fighter": 1}}
+        assert rules_hooks.forbidden(point, state, "p1", {"position": "101"}) == set()
+
+
+# --- Research Grant Reallocation /3 (user ruling 2026-12-12) --------------------------------
+
+
+@pax_ruling("C_agendas/research-grant-reallocation/3")
+def test_research_grant_elected_player_may_research_nothing(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The elected player may decline: they forfeit only their own free research."""
+    from src.core import triggers
+
+    state = _agenda_state(
+        pax_registry, card="grant_reallocation", owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.players["p1"].trade_goods = 3
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _elect_p1_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        exhausted_before = list(state.players["p1"].exhausted_planets)  # after the vote
+        offers = [o for o in state.pending_offers if o.player_id == "p1"]
+        assert len(offers) == 1 and "Research Grant" in offers[0].label
+        state = triggers.accept_offer(state, "p1", offers[0].id, {"research": {"tech": None}})
+    assert state.players["p1"].technologies == []  # researched nothing
+    assert state.players["p1"].trade_goods == 3  # nothing was paid
+    assert state.players["p1"].exhausted_planets == exhausted_before  # nothing was exhausted
+    assert not state.pending_offers  # no technology: nobody is offered the copy either
