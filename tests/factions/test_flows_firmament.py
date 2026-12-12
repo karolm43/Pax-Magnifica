@@ -576,15 +576,22 @@ def test_pax_enervate_performs_one_borrowed_strategic_action_per_puppet(
     flow.player(lambda p: p.update(strategy_cards=[1], exhausted_strategy_cards=[]), flow.other)
     flow.player(lambda p: p.update(strategy_cards=[8], exhausted_strategy_cards=[]), flow.third)
     flow.use("ability", "puppetsoftheblade")
+    # Enervate 4: with two puppeted players the Obsidian chooses who acts first - pick the third
+    # player (second token) through the real API, ahead of token order.
+    offer = flow.offer("who acts next")
+    assert offer["mandatory"]
+    assert [option["value"] for option in offer["inputs"][0]["options"]] == [
+        flow.other, flow.third]
+    flow.accept("who acts next", {"puppet": flow.third})
     offer = flow.offer("Enervate")
-    assert [option["value"] for option in offer["inputs"][0]["options"]] == [1]
-    flow.accept("Enervate", {"initiative": 1})
+    assert [option["value"] for option in offer["inputs"][0]["options"]] == [8]
+    flow.accept("Enervate", {"initiative": 8})
     state = flow.state()
-    assert state["pending_strategy"]["initiative"] == 1
-    assert state["players"][flow.other]["exhausted_strategy_cards"] == [1]
+    assert state["pending_strategy"]["initiative"] == 8
+    assert state["players"][flow.third]["exhausted_strategy_cards"] == [8]
+    assert state["players"][flow.other]["exhausted_strategy_cards"] == []
     flow.post("/strategy/primary-step",
-              {"player_id": flow.me, "payload": {"planets": [], "trade_goods": 0}})
-    flow.post("/strategy/primary-step", {"player_id": flow.me, "payload": {"tactical": 3}})
+              {"player_id": flow.me, "payload": {"objective": None}})
     # Everybody passes the secondary: its close starts the second puppeted player's action.
     state = flow.state()
     while (
@@ -595,9 +602,11 @@ def test_pax_enervate_performs_one_borrowed_strategic_action_per_puppet(
         responder = window["queue"][window["cursor"]]
         flow.post("/strategy/secondary", {"player_id": responder, "execute": False})
         state = flow.state()
+    # One puppeted player left: no order prompt, their card choice comes straight away.
+    assert not flow.has_offer("who acts next")
     offer = flow.offer("Enervate")
-    assert [option["value"] for option in offer["inputs"][0]["options"]] == [8]
-    flow.accept("Enervate", {"initiative": 8})
+    assert [option["value"] for option in offer["inputs"][0]["options"]] == [1]
+    flow.accept("Enervate", {"initiative": 1})
     state = flow.state()
-    assert state["players"][flow.third]["exhausted_strategy_cards"] == [8]
-    assert state["pending_strategy"]["initiative"] == 8
+    assert state["players"][flow.other]["exhausted_strategy_cards"] == [1]
+    assert state["pending_strategy"]["initiative"] == 1

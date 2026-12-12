@@ -3357,10 +3357,6 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "F_firmament/enervate/4": {
-    "status": "todo",
-    "reason": "user ruling 2026-12-12, test in T-0357"
-  },
   "F_firmament/siphon/1": {
     "status": "todo",
     "reason": "no test yet"

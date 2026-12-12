@@ -269,4 +269,4 @@ None.
 
 Not rulings: clauses and readings where the engine does not match the points above (fix tickets to follow).
 
-- Enervate: with several puppeted players, the Obsidian player chooses the order of their strategic actions (`## Enervate`, user 2026-12-12). The engine still uses the order of the plot's control tokens (T-0357).
+None.

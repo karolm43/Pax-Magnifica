@@ -18,7 +18,9 @@ Decisions recorded in the ticket's ``## Decisions for review``:
 * "When this card is revealed" resolves once per puppeted player (R62 62.30). Enervate queues
   the puppeted players and resolves one borrowed strategic action per window: the next one
   starts when the previous secondary window closes (``strategic_action.SECONDARY_CLOSED``), so
-  two primaries are never open at once.
+  two primaries are never open at once. With several puppeted players left, the Obsidian chooses
+  who acts next before each borrowed primary (F_firmament Enervate 4, user 2026-12-12); with one
+  left there is no choice to ask.
 * The puppeted player's ships destroyed by Assail are taken from systems in map order (no form
   for another player's unit removal in a plot decision).
 """
@@ -61,6 +63,7 @@ ASSAIL_REVEAL = "pax_assail_reveal"
 ASSAIL_PICK = "pax_assail_pick"  # the puppeted player's "which ships" decision
 ASSAIL_COPY = f"genericcards:{fm.ASSAIL}:flagship"  # the copied flagship text (that turn)
 ENERVATE_REVEAL = "pax_enervate_reveal"
+ENERVATE_ORDER = "pax_enervate_order"  # the Obsidian picks which puppeted player acts next
 ENERVATE_QUEUE = f"genericcards:{fm.ENERVATE}:queue"  # puppets still waiting for their action
 SIPHON_REVEAL = "pax_siphon_reveal"
 EXTRACT_REVEAL = fm.EXTRACT_REVEAL  # already fired by The Blade's Orchestra
@@ -630,25 +633,93 @@ def _enervate_queue(state: GameState, player_id: str) -> ActiveEffect | None:
     return effects[0] if effects else None
 
 
+def _enervate_candidates(state: GameState, player_id: str) -> list[str]:
+    """Queued puppeted players who still have a readied strategy card to perform."""
+    effect = _enervate_queue(state, player_id)
+    if effect is None:
+        return []
+    return [
+        puppet
+        for puppet in (str(p) for p in effect.data.get("puppets") or [])
+        if enervate_cards(state, puppet)
+    ]
+
+
+def _enervate_order_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    """At least two puppeted players are left: the Obsidian really has a choice to make."""
+    return len(_enervate_candidates(state, player_id)) >= 2
+
+
+def _enervate_order_inputs(
+    state: GameState, _registry: StaticDataRegistry, decider: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """One option per remaining puppeted player (the player decider picks who acts next)."""
+    return [oi.choice(
+        "puppet",
+        "Enervate: which puppeted player performs a strategic action next",
+        [
+            oi.option(puppet, _player_name(state, puppet))
+            for puppet in _enervate_candidates(state, decider)
+        ],
+        always=True,
+    )]
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, _src(),
+    where={"ability": ENERVATE_ORDER}, covers=f"genericcards:{fm.ENERVATE}",
+    condition=_enervate_order_ready, decide=True, inputs=_enervate_order_inputs,
+    variant=PAX, label="Enervate: who acts next",
+)
+def enervate_order(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Enervate: the Obsidian chooses the next puppeted player (F_firmament Enervate 4).
+
+    The choice is recorded in the feed, the chosen player leaves the queue, and their borrowed
+    strategic action starts (``ENERVATE_REVEAL`` asks which readied card to perform).
+    """
+    effect = _enervate_queue(state, player_id)
+    if effect is None:
+        raise ValueError("Enervate is not choosing a puppeted player.")
+    chosen = str(_params(ctx).get("puppet") or "")
+    if chosen not in _enervate_candidates(state, player_id):
+        raise ValueError("Choose a puppeted player still waiting to perform a strategic action.")
+    puppets = [str(puppet) for puppet in effect.data.get("puppets") or []]
+    active_effects.amend(
+        state, effect.id,
+        data={"puppets": [puppet for puppet in puppets if puppet != chosen], "initiative": 0},
+    )
+    ability_notes.note(
+        state, player_id, f"abilities:{fm.MARIONETTES}",
+        f"Enervate: chooses {_player_name(state, chosen)} to act next",
+    )
+    _fire(state, player_id, ENERVATE_REVEAL, chosen)
+
+
 def _enervate_advance(state: GameState, player_id: str) -> None:
     """Starts the next queued puppeted player's borrowed strategic action (MUTATES).
 
     One borrowed primary at a time: this runs at the reveal and again when a borrowed card's
-    secondary window closes (``strategic_action.SECONDARY_CLOSED``).
+    secondary window closes (``strategic_action.SECONDARY_CLOSED``). With several puppeted
+    players left the Obsidian chooses who goes next (``ENERVATE_ORDER``); with exactly one left
+    there is no choice, so its action starts at once.
     """
     effect = _enervate_queue(state, player_id)
     if effect is None:
         return
-    puppets = [str(puppet) for puppet in effect.data.get("puppets") or []]
-    for index, puppet in enumerate(puppets):
-        if not enervate_cards(state, puppet):
-            continue  # that puppeted card got exhausted meanwhile
-        active_effects.amend(
-            state, effect.id, data={"puppets": puppets[index + 1:], "initiative": 0},
-        )
-        _fire(state, player_id, ENERVATE_REVEAL, puppet)
+    candidates = _enervate_candidates(state, player_id)
+    if not candidates:
+        active_effects.remove_effect(state, effect.id)
         return
-    active_effects.remove_effect(state, effect.id)
+    if len(candidates) > 1:
+        _fire(state, player_id, ENERVATE_ORDER, "")
+        return
+    puppet = candidates[0]
+    puppets = [str(p) for p in effect.data.get("puppets") or []]
+    active_effects.amend(
+        state, effect.id,
+        data={"puppets": [p for p in puppets if p != puppet], "initiative": 0},
+    )
+    _fire(state, player_id, ENERVATE_REVEAL, puppet)
 
 
 @on_event(

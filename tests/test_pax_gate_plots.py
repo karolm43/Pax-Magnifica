@@ -28,6 +28,7 @@ from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, Phase, PlayerState, SystemState, WindowType
 from src.core.hooks.factions import firmament as fm
 from src.core.registry import StaticDataRegistry
+from tests.test_pax_ruling_coverage import pax_ruling
 
 PLOT_CARDS = (fm.ASSAIL, fm.ENERVATE, fm.EXTRACT, fm.SEETHE, fm.SIPHON)
 # Plots whose PAX clauses are coded (T-0115, Seethe T-0112): they have PAX registrations next to
@@ -314,6 +315,12 @@ def _pass_secondaries(
     return state
 
 
+def _accept_enervate_order(state: GameState, puppet: str) -> GameState:
+    """The Obsidian's Enervate order decision: which puppeted player acts next."""
+    offer = next(o for o in _offers(state, "p1", "who acts next") if o.mandatory)
+    return triggers.accept_offer(state, "p1", offer.id, {"puppet": puppet})
+
+
 def _enervate_state(registry: StaticDataRegistry) -> GameState:
     """The Obsidian with Enervate revealed for p2 (Leadership 1) and p3 (Imperial 8)."""
     state = _obsidian(registry, (fm.ENERVATE, "p2"))
@@ -325,6 +332,8 @@ def _enervate_state(registry: StaticDataRegistry) -> GameState:
         state, GameEvent.FACTION_IN_PLAY, Moment.AFTER, subject="p1",
         ctx={"player": "p1", "previous": "firmament"},
     )
+    # Two puppeted players: the Obsidian picks p2 first (token order is only the option list).
+    state = _accept_enervate_order(state, "p2")
     offer = next(o for o in _offers(state, "p1", "Enervate") if o.mandatory)
     return triggers.accept_offer(state, "p1", offer.id, {"initiative": 1})
 
@@ -369,9 +378,15 @@ def test_enervate_resolves_one_borrowed_action_per_puppeted_player(
     notes = [
         note for note in state.ability_notes
         if note.get("component") == f"abilities:{fm.MARIONETTES}"
-        and "Enervate" in str(note.get("detail") or "")
+        and "Enervate: performs" in str(note.get("detail") or "")
     ]
     assert len(notes) == 2, notes
+    # The order choice itself is a feed note too (only the two-player pick was asked).
+    choices = [
+        note["detail"] for note in state.ability_notes
+        if str(note.get("detail") or "").startswith("Enervate: chooses")
+    ]
+    assert choices == ["Enervate: chooses Blue to act next"], choices
 
 
 def test_enervate_skips_a_puppet_without_a_readied_card(pax: StaticDataRegistry) -> None:
@@ -400,6 +415,72 @@ def test_enervate_skips_a_puppet_without_a_readied_card(pax: StaticDataRegistry)
     from src.core.hooks import firmament_pax
 
     assert not any(e.key == firmament_pax.ENERVATE_QUEUE for e in state.active_effects)
+
+
+@pax_ruling("F_firmament/enervate/4")
+def test_enervate_obsidian_chooses_the_order_of_borrowed_actions(
+    pax: StaticDataRegistry,
+) -> None:
+    """F_firmament Enervate 4 (user 2026-12-12): with several puppeted players the Obsidian
+    chooses who performs a strategic action next, one at a time; the last remaining player
+    starts with no order prompt. The bot enumerates every option of the order form."""
+    from src.core import offers as core_offers
+    from src.engine.legal import offer_param_variants
+
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.ENERVATE, "p2"))
+    plots.add_token(state, "p1", 1, "p3")
+    state.players["p4"] = PlayerState(
+        player_id="p4", color="red", faction="xxtcha", home_position="102",
+        controlled_planets=[], strategy_cards=[8],
+    )
+    state.seating_order = [*state.seating_order, "p4"]
+    plots.add_token(state, "p1", 1, "p4")
+    state.players["p1"].strategy_cards = []
+    state.players["p2"].strategy_cards = [1]
+    state.players["p3"].strategy_cards = [8]
+    triggers.fire(
+        state, GameEvent.FACTION_IN_PLAY, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "previous": "firmament"},
+    )
+    # No borrowed primary starts on token order: the Obsidian must choose among all three.
+    assert state.pending_strategy is None
+    order_offer = next(o for o in _offers(state, "p1", "who acts next") if o.mandatory)
+    inputs = core_offers.offer_view(state, pax, order_offer)["inputs"]
+    assert [option["value"] for option in inputs[0]["options"]] == ["p2", "p3", "p4"]
+    # The bot answers the input: every puppeted player is one enumerated variant.
+    assert {"puppet": "p4"} in offer_param_variants(inputs, state=state, registry=pax, pid="p1")
+    # Pick the LAST token first: p4 (Imperial) performs, the others wait unexhausted.
+    state = _accept_enervate_order(state, "p4")
+    assert any(
+        note.get("detail") == "Enervate: chooses Red to act next"
+        for note in state.ability_notes
+    ), state.ability_notes
+    state = _accept_enervate(state, 8)
+    assert state.pending_strategy is not None
+    assert state.pending_strategy.initiative == 8
+    assert state.players["p4"].exhausted_strategy_cards == [8]
+    assert state.players["p2"].exhausted_strategy_cards == []
+    assert state.players["p3"].exhausted_strategy_cards == []
+    state = strategic_action.submit_primary_step(state, pax, "p1", {"objective": None})
+    state = _pass_secondaries(state, pax)
+    # p4's secondary window closed: the Obsidian chooses between the two still waiting.
+    assert state.pending_strategy is None
+    order_offer = next(o for o in _offers(state, "p1", "who acts next") if o.mandatory)
+    inputs = core_offers.offer_view(state, pax, order_offer)["inputs"]
+    assert [option["value"] for option in inputs[0]["options"]] == ["p2", "p3"]
+    state = _accept_enervate_order(state, "p3")
+    state = _accept_enervate(state, 8)
+    assert state.players["p3"].exhausted_strategy_cards == [8]
+    state = strategic_action.submit_primary_step(state, pax, "p1", {"objective": None})
+    state = _pass_secondaries(state, pax)
+    # One puppeted player left: no order prompt, p2's card choice comes straight away.
+    assert not _offers(state, "p1", "who acts next")
+    assert state.pending_strategy is None
+    state = _accept_enervate(state, 1)
+    assert state.players["p2"].exhausted_strategy_cards == [1]
+    assert state.pending_strategy is not None
+    assert state.pending_strategy.initiative == 1
 
 
 # --- Siphon ------------------------------------------------------------------------------------
