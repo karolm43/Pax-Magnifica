@@ -1,7 +1,7 @@
 ---
 id: T-0344
 title: Agent playtest harness - watch full bot games in the real UI and screenshot every state change
-status: review
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-11
@@ -242,3 +242,14 @@ E       assert [(0, False), ...e), (2, True)] == [(1, False), ...e), (2, True)]
 
 Restored `return None`; re-run green (10 passed above). Step 6 smoke remains skipped per
 instruction - same command as in the first Result.
+
+### Step 6 smoke (orchestrator, 2026-12-12, code `3825570b`, CPU alone)
+
+- `PLAYTEST_GAMES=official-4p PLAYTEST_MINUTES=5 npm run e2e:playtest`: 1 passed, exit 0, 5.3 min wall,
+  stopped by the time budget (round 1, ACTION -> STATUS).
+- 118 shots + 118 sidecars under `fuzz_reports/playtest/official-4p/`, seq 13..135 (one shot per state change,
+  some seqs merged), about 2.6 s per shot.
+- Console errors: 16 of 118 shots carry errors, 64 in total - 63x "Failed to load resource: 422 (Unprocessable
+  Content)" and 1x "404 (Not Found)". Not judged here; T-0345 reads them.
+- `uv run python scripts/playtest_sheets.py`: 20 sheets (`sheet_001..020.png`, 6 shots each, last 4) + `index.md`.
+- `git status` clean apart from this ticket (`fuzz_reports/` git-ignored).
