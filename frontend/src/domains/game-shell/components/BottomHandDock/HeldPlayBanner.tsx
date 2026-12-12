@@ -9,6 +9,7 @@ import { ReactionQuickPass } from "./ReactionQuickPass";
 import { MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
 import { useWindowCountdown } from "./useWindowCountdown";
 import { buttonClass } from "@/ds";
+import type { ReactionPlayableRow } from "./reactionPlayables";
 import styles from "./HeldPlayBanner.module.css";
 
 /**
@@ -21,6 +22,7 @@ export function HeldPlayBanner({
   viewerId,
   onNeedHand,
   playing = false,
+  playables = [],
 }: {
   /** Gracz, którego rękę widzi ten pulpit (może spasować / zagrać Sabotage). */
   viewerId: string | null;
@@ -28,6 +30,11 @@ export function HeldPlayBanner({
   onNeedHand: () => void;
   /** Gracz właśnie przeciąga kartę albo wypełnia formularz zagrania - zegar okna stoi. */
   playing?: boolean;
+  /**
+   * The viewer's own playable cards right now (T-0423, e.g. Sabotage). Named buttons next to
+   * Pass; clicking one opens the same play form as dragging the card from the hand.
+   */
+  playables?: ReactionPlayableRow[];
 }) {
   const params = useParams<{ mapid: string }>();
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
@@ -64,6 +71,9 @@ export function HeldPlayBanner({
   }, [key, deciding]);
 
   if (!held) return null;
+  // Named play buttons (T-0423): only while this viewer may still act in the window.
+  const showPlays = deciding && playables.length > 0;
+  const playableNames = playables.map((row) => row.name).join(", ");
   const mine = viewerId === held.playerId;
   // Sabotage na tę kartę czeka na Instinct Training (RULES.md 62.9): teraz anuluje się Sabotage.
   const counter = held.counter ?? null;
@@ -82,8 +92,12 @@ export function HeldPlayBanner({
         <small>
           {deciding
             ? counter
-              ? "Use Instinct Training to cancel the Sabotage, or pass."
-              : "Drag Sabotage from your hand to cancel it, or pass."
+              ? `Use Instinct Training to cancel the Sabotage, or pass.${
+                  showPlays ? ` You can play: ${playableNames}.` : ""
+                }`
+              : showPlays
+                ? `You can play: ${playableNames} - or pass.`
+                : "Drag Sabotage from your hand to cancel it, or pass."
             : waitingText(eligible, held.extensions ?? 0)}
         </small>
       </div>
@@ -91,6 +105,17 @@ export function HeldPlayBanner({
         <span className={styles.count} aria-label="Seconds left">
           {left ?? held.holdSeconds}s{frozen || playing ? " ⏸" : ""}
         </span>
+        {showPlays &&
+          playables.map((row) => (
+            <button
+              key={row.key}
+              type="button"
+              className={buttonClass("default", "sm")}
+              onClick={row.onPlay}
+            >
+              {row.label}
+            </button>
+          ))}
         {deciding && viewerId && (
           <button
             type="button"

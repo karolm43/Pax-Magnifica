@@ -25,6 +25,11 @@ import { useAfterDice } from "@/domains/dice/diceGate";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { PHASE_WINDOW_SELECTOR, useDomPresence } from "@/hooks/useDecisionZone";
 import { useBattleDecisionSlot } from "@/domains/battle/battleDecisionSlot";
+import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
+import {
+  bannerCoversPlayer,
+  type ReactionComponent,
+} from "@/domains/game-shell/components/BottomHandDock/reactionPlayables";
 import { buttonClass } from "@/ds";
 import styles from "./AbilityPrompts.module.css";
 
@@ -35,18 +40,12 @@ import styles from "./AbilityPrompts.module.css";
  * gdy tylko robią się użyteczne - gracz nie musi ich szukać w menu lidera.
  */
 
-export type AvailableNow = {
-  player_id: string;
-  kind: FactionComponentKind;
-  component_id: string;
-  name: string;
-  text: string;
-  /**
-   * Okno trwa całą fazę (Carth of Golden Sands: „During the action phase”) - zamiast karty
-   * wyskakującej przy każdej zmianie stanu mały znacznik „Ready”. Brak pola (stary backend) = karta.
-   */
-  standing?: boolean;
-};
+/**
+ * One shared available-now row shape (T-0423 attempt 2): the reaction banners build their
+ * "Use <component>" buttons from the same rows this center frames, so the type lives with
+ * the banner helper (`reactionPlayables.ts`) instead of being duplicated here.
+ */
+export type AvailableNow = ReactionComponent;
 
 const KIND_LABEL: Record<FactionComponentKind, string> = {
   leader: "Leader",
@@ -66,6 +65,28 @@ export function pruneDismissed(dismissed: Set<string>, available: AvailableNow[]
   const live = new Set(available.map(promptKey));
   const kept = [...dismissed].filter((key) => live.has(key));
   return kept.length === dismissed.size ? dismissed : new Set(kept);
+}
+
+/**
+ * Rows the center actually shows: not dismissed, mine in a network game, and not already
+ * named by an open reaction banner for that player (T-0423 attempt 2 — the banner's
+ * "Use <component>" button and this frame/chip would prompt the same decision twice).
+ * `hidesFor` decides per owner whether a banner covers them at this screen.
+ */
+export function visibleAvailableNow(
+  rows: AvailableNow[],
+  opts: {
+    dismissed: Set<string>;
+    mySeat: string | null;
+    hidesFor: (playerId: string) => boolean;
+  },
+): AvailableNow[] {
+  return rows.filter(
+    (row) =>
+      !opts.dismissed.has(promptKey(row)) &&
+      (opts.mySeat === null || row.player_id === opts.mySeat) &&
+      !opts.hidesFor(row.player_id),
+  );
 }
 
 /**
@@ -126,9 +147,15 @@ export function DecisionCenter() {
     setDismissed((cur) => pruneDismissed(cur, available));
   }, [available]);
 
-  const visible = available.filter(
-    (row) => !dismissed.has(promptKey(row)) && (mySeat === null || row.player_id === mySeat),
-  );
+  // The reaction banner exists only for the desk player (attempt 2): hide this center's
+  // duplicate frame/chip only for that same viewer while the banner decides for them;
+  // every other owner's rows keep showing here.
+  const deskPlayerId = useDeskPlayer()?.discordId ?? null;
+  const visible = visibleAvailableNow(available, {
+    dismissed,
+    mySeat,
+    hidesFor: (playerId) => bannerCoversPlayer(gameState, deskPlayerId, playerId),
+  });
   const moments = visible.filter((row) => !row.standing);
   const standing = visible.filter((row) => row.standing);
   const dismiss = (row: AvailableNow) => setDismissed((cur) => new Set(cur).add(promptKey(row)));

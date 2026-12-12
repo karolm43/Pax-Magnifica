@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { IconHourglassHigh, IconHourglassOff } from "@tabler/icons-react";
 import { usePlayerHand } from "@/domains/game-shell/components/SecretHand/usePlayerHand";
 import { postReactionPrefs, useActionCardPlayability } from "@/api/useActionCard";
@@ -8,6 +8,14 @@ import { getActionCard } from "@/entities/lookup/actionCards";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { useFactionColors } from "@/hooks/useFactionColors";
 import { readyReactions, type ReadyReaction } from "@/domains/game-shell/components/BottomHandDock/reactionReady";
+import {
+  bannerCoversPlayer,
+  dismissReactionKey,
+  pruneDismissedReactionKeys,
+  useDismissedReactionKeys,
+} from "@/domains/game-shell/components/BottomHandDock/reactionPlayables";
+import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
+import { useGameState } from "@/api/useGameState";
 import { timingPhrase } from "./handReactions";
 import { useRecentlyGone } from "./TimingWindowChips";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
@@ -45,6 +53,13 @@ export function HandReactionRows({
   // Karty wyciszone w „Reactions” (RULES.md 54.12) nie wyskakują - silnik i tak za nich pasuje.
   const muted = useGameData()?.playerData?.find((p) => p.discordId === playerId)?.reactionPrefs
     ?.mutedCards;
+  // While a reaction banner is deciding for this player, its named "Play <card>" buttons
+  // (T-0423) already offer these same cards - one prompt per decision, no duplicate frames.
+  // The banner exists only for the desk player (the dock shows that one hand), and `passed`
+  // is redacted per viewer, so other hand owners keep their frames (attempt 2).
+  const { data: gameState } = useGameState(gameId);
+  const deskPlayerId = useDeskPlayer()?.discordId ?? null;
+  const bannerDeciding = bannerCoversPlayer(gameState, deskPlayerId, playerId);
   const rows = useMemo(() => {
     const byName = new Map<string, Row>();
     for (const r of readyReactions(actions, notes)) {
@@ -70,14 +85,12 @@ export function HandReactionRows({
 
   // „Not now” wycisza kartę do końca TEGO okna: gdy przestanie być zagrywalna i wróci, znów wyskoczy.
   // Wyciszona karta nie dostaje też komunikatu o zamknięciu (gracz świadomie ją pominął).
-  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  // The dismissal set is shared with the banner buttons (reactionPlayables store), so a
+  // dismissed card does not reappear there either (T-0423 attempt 2).
+  const dismissed = new Set(useDismissedReactionKeys(playerId));
   useEffect(() => {
-    const live = new Set([...rows, ...gone].map((r) => r.key));
-    setDismissed((cur) => {
-      const kept = [...cur].filter((k) => live.has(k));
-      return kept.length === cur.size ? cur : new Set(kept);
-    });
-  }, [rows, gone]);
+    pruneDismissedReactionKeys(playerId, [...rows, ...gone].map((r) => r.key));
+  }, [rows, gone, playerId]);
   const missed = gone.filter(
     (r) =>
       !dismissed.has(r.key) &&
@@ -87,14 +100,14 @@ export function HandReactionRows({
   return (
     <>
       {rows
-        .filter((r) => !dismissed.has(r.key) && !muted?.includes(r.name))
+        .filter((r) => !bannerDeciding && !dismissed.has(r.key) && !muted?.includes(r.name))
         .map((r) => {
           const { name, when } = r;
           // Fraza okna stoi osobno pogrubiona - nie powtarzamy jej na początku tekstu.
           const text =
             when && r.text.startsWith(`${when}:`) ? r.text.slice(when.length + 1).trim() : r.text;
           const kind = r.tab === "notes" ? "Promissory note" : "Action card";
-          const notNow = () => setDismissed((cur) => new Set(cur).add(r.key));
+          const notNow = () => dismissReactionKey(playerId, r.tab, r.name);
           return (
             <DecisionFrame
               key={r.key}

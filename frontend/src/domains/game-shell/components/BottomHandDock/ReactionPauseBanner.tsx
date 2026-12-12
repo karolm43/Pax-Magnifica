@@ -12,6 +12,7 @@ import { ReactionBannerShell } from "./ReactionBannerShell";
 import { ReactionQuickPass } from "./ReactionQuickPass";
 import { useWindowCountdown } from "./useWindowCountdown";
 import { buttonClass } from "@/ds";
+import type { ReactionPlayableRow } from "./reactionPlayables";
 import styles from "./HeldPlayBanner.module.css";
 
 /**
@@ -24,11 +25,17 @@ import styles from "./HeldPlayBanner.module.css";
 export function ReactionPauseBanner({
   viewerId,
   onNeedHand,
+  playables = [],
 }: {
   /** Gracz, którego rękę widzi ten pulpit (może zagrać kartę albo spasować). */
   viewerId: string | null;
   /** Prośba o rozwinięcie ręki, gdy pauza czeka na decyzję tego gracza. */
   onNeedHand: () => void;
+  /**
+   * The viewer's own playable cards/notes/components right now (T-0423). Named buttons next
+   * to Pass; clicking one opens the same play form as dragging the card from the hand.
+   */
+  playables?: ReactionPlayableRow[];
 }) {
   const params = useParams<{ mapid: string }>();
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
@@ -65,6 +72,11 @@ export function ReactionPauseBanner({
   useEffect(() => {
     if (key && deciding) onNeedHand();
   }, [key, deciding]);
+
+  // Named play buttons (T-0423): only while this viewer may still act, and gone once a play
+  // is queued (max one pending play per player in a pause, RULES.md 54.17).
+  const showPlays = deciding && !hasQueued && playables.length > 0;
+  const playableNames = playables.map((row) => row.name).join(", ");
 
   if (!pause) return null;
 
@@ -107,7 +119,9 @@ export function ReactionPauseBanner({
           {hasQueued
             ? "Your card is queued - cards resolve in turn order after this pause."
             : deciding
-              ? "You can react: play a card from your hand now, or pass."
+              ? showPlays
+                ? `You can play: ${playableNames} - or pass.`
+                : "You can react: play a card from your hand now, or pass."
               : waitingText(eligible, pause.extensions ?? 0)}
         </small>
       </div>
@@ -115,6 +129,17 @@ export function ReactionPauseBanner({
         <span className={styles.count} aria-label="Seconds left">
           {left ?? pause.pauseSeconds}s
         </span>
+        {showPlays &&
+          playables.map((row) => (
+            <button
+              key={row.key}
+              type="button"
+              className={buttonClass("default", "sm")}
+              onClick={row.onPlay}
+            >
+              {row.label}
+            </button>
+          ))}
         {deciding && viewerId && (
           <button
             type="button"
