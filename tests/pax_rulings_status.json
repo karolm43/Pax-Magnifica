@@ -655,7 +655,7 @@
   },
   "C_agendas/minister-of-policy/2": {
     "status": "todo",
-    "reason": "no test yet; ⚠️ ASSUMPTION on a deck too short for players + 1 cards, pending the user's decision (T-0198)"
+    "reason": "user ruling 2026-12-12, test in T-0355"
   },
   "C_agendas/minister-of-sciences/1": {
     "status": "todo",
@@ -848,7 +848,7 @@
   },
   "C_agendas/research-grant-reallocation/3": {
     "status": "todo",
-    "reason": "no test yet"
+    "reason": "user ruling 2026-12-12, test in the PAX slice"
   },
   "C_agendas/research-grant-reallocation/4": {
     "status": "todo",
@@ -872,7 +872,7 @@
   },
   "C_agendas/search-warrant/5": {
     "status": "todo",
-    "reason": "no test yet; ⚠️ ASSUMPTION on several control tokens, pending the user's decision (T-0198)"
+    "reason": "user ruling 2026-12-12, test in the PAX slice"
   },
   "C_agendas/seed-of-an-empire/1": {
     "status": "todo",
@@ -1555,6 +1555,10 @@
     "status": "covered-by-flow",
     "reason": "flow: the defender splits the produced hits across two planets",
     "test": "tests.factions.test_flows_sardakk::test_pax_shval_hits_split_between_the_defenders_planets"
+  },
+  "C_leaders/sh-val-harbinger/7": {
+    "status": "todo",
+    "reason": "user ruling 2026-12-12, test in T-0356"
   },
   "C_leaders/trrakan-aun-zulok/1": {
     "status": "todo",
@@ -3232,6 +3236,10 @@
     "status": "todo",
     "reason": "no test yet"
   },
+  "C_technology/integrated-economy/7": {
+    "status": "todo",
+    "reason": "user ruling 2026-12-12, test in the PAX slice"
+  },
   "C_technology/fleet-logistics/1": {
     "status": "todo",
     "reason": "no test yet"
@@ -4024,6 +4032,10 @@
   "F_firmament/enervate/3": {
     "status": "todo",
     "reason": "no test yet"
+  },
+  "F_firmament/enervate/4": {
+    "status": "todo",
+    "reason": "user ruling 2026-12-12, test in T-0357"
   },
   "F_firmament/siphon/1": {
     "status": "todo",

@@ -386,8 +386,8 @@ Official rulings dropped: the three official rulings (the extra draw in the stat
 
 - [C] The deal replaces the random draw for every player: the owner looks at one card per player plus one, keeps two and gives one to each other player, and a player who may draw more than one card draws the extra cards as normal.
   src: card agendas/absol_minspolicy; ticket T-0124
-- [C] ⚠️ ASSUMPTION: a deck too short for players + 1 cards falls back to the normal one-card draw, with a status-log entry and an Activity note (the card text does not cover a shortage).
-  src: card agendas/absol_minspolicy; ticket T-0198
+- [C] If the action deck cannot deal players + 1 cards, shuffle the action card discard pile into the deck first, then deal.
+  src: card agendas/absol_minspolicy; user 2026-12-12
 
 ## Minister of Sciences
 
@@ -542,8 +542,8 @@ Official rulings dropped: the official fleet-pool rulings belong to a clause the
   src: card agendas/absol_grant; tirules R_technology.md#Notes; ticket T-0122
 - [U] A prerequisite skip with its own price (Inheritance Systems) may be used: the research costs nothing, and the skip's own price is paid separately (exhaust the card + 2 resources); a technology no affordable skip can reach stays locked.
   src: card agendas/absol_grant; tirules F_lizix.md#Inheritance Systems; user 2026-12-08; ticket T-0221
-- [C] ⚠️ ASSUMPTION (the card text has no "may"): the elected player may still choose to research nothing, forfeiting only their own free research. Open question for the user (T-0197).
-  src: card agendas/absol_grant; ticket T-0197
+- [C] The elected player may research nothing. They forfeit only their own free research.
+  src: card agendas/absol_grant; user 2026-12-12
 - [C] The other top voter pays 2 trade goods per prerequisite of that technology to gain it, and the offer is skipped when they already own it or cannot pay.
   src: card agendas/absol_grant; ticket T-0122
 
@@ -557,8 +557,8 @@ Official rulings dropped: the official fleet-pool rulings belong to a clause the
   src: card agendas/absol_warrant; tirules C_agendas.md#Search Warrant
 - [C] The token holder is the non-elected player with the most votes for the elected player, and nobody places a token when no other player voted for them.
   src: card agendas/absol_warrant; ticket T-0125
-- [C] ⚠️ ASSUMPTION: when several players hold a control token on this card, they are asked in initiative order from the speaker; the earliest gets first refusal and a card not taken passes to the next holder.
-  src: card agendas/absol_warrant; ticket T-0198
+- [C] When several players hold a control token on this card, they are asked in initiative order from the speaker. The first holder has first refusal, and a card they do not take passes to the next holder.
+  src: card agendas/absol_warrant; user 2026-12-12
 
 ## Seed of an Empire
 

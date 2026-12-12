@@ -222,8 +222,8 @@ Official rulings dropped: the PAX ACTION is a normal PRODUCTION use, so "no unit
   src: card technologies/bsp_ie; ticket T-0111; ticket T-0206; ticket T-0225; user 2026-12-08
 - [C] A ship cannot be placed in an adjacent system in which another player has ships (blockade), because the placement follows the production rules of the target system.
   src: card technologies/bsp_ie; tirules C_technology.md#Integrated Economy; card technologies/bsp_sr; ticket T-0206
-- ⚠️ ASSUMPTION: the card names only the system, so a produced GROUND FORCE placed in an adjacent system goes onto a planet the player controls in that system; with no controlled planet there only ships may be placed.
-  src: card technologies/bsp_ie; tirules C_technology.md#Integrated Economy; ticket T-0206 (user decision pending)
+- [C] A ground force produced into an adjacent system goes only onto a planet the player controls in that system. With no controlled planet there, only ships may be placed.
+  src: card technologies/bsp_ie; user 2026-12-12
 
 ## Fleet Logistics
 

@@ -42,8 +42,8 @@ Official rulings: no tirules heading covers this plot card, so nothing is carrie
   src: card genericcards/bsp_enervate; ticket T-0115
 - [C] "Each other player" means every player except the Obsidian, so the puppeted player may resolve the secondary of their own card.
   src: card genericcards/bsp_enervate; ticket T-0115
-- [C?] ⚠️ ASSUMPTION: with several puppeted players their strategic actions resolve one at a time, in the order of the plot's control tokens; the next puppeted player starts when the previous borrowed card's secondary ability window has closed, because two primary abilities can never be open at once.
-  src: card genericcards/bsp_enervate; rules R62.md §62.30; ticket T-0201; user decision pending
+- [C] With several puppeted players, the Obsidian player chooses the order of their strategic actions. They resolve one at a time in that order, and the next puppeted player starts when the previous borrowed card's secondary ability window has closed, because two primary abilities can never be open at once.
+  src: card genericcards/bsp_enervate; rules R62.md §62.30; user 2026-12-12
 
 ## Siphon
 
@@ -269,4 +269,4 @@ None.
 
 Not rulings: clauses and readings where the engine does not match the points above (fix tickets to follow).
 
-- Enervate: the order of several puppeted players' strategic actions (one at a time, the next after the previous card's secondary window closes) is an ⚠️ ASSUMPTION (`## Enervate`, T-0201 open question), not a reviewed ruling.
+- Enervate: with several puppeted players, the Obsidian player chooses the order of their strategic actions (`## Enervate`, user 2026-12-12). The engine still uses the order of the plot's control tokens (T-0357).
