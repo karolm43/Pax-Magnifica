@@ -262,7 +262,7 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
         if any(window_key(state, w) == pause.key for w in windows):
             return
         reaction_window.record_pause_passed(
-            state, label=pause.label, passed=pause.passed,
+            state, label=pause.label,
             eligible=pause.eligible, played=pause.played,
         )
         state.reaction_pause = None  # okno minęło (np. Coup zakończył turę, Veto zmieniło agendę)
@@ -315,7 +315,6 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
             reaction_window.record_pause_passed(
                 state,
                 label=state.reaction_pause.label,
-                passed=state.reaction_pause.passed,
                 eligible=state.reaction_pause.eligible,
                 played=state.reaction_pause.played,
             )
@@ -359,7 +358,6 @@ def answer_pause(state: GameState, player_id: str) -> None:
         reaction_window.record_pause_passed(
             state,
             label=pause.label,
-            passed=pause.passed,
             eligible=pause.eligible,
             played=pause.played,
         )
@@ -411,7 +409,7 @@ def release(state: GameState, now: float) -> GameState:
         raise ValueError("The reaction window is still open.")
     new_state = state.clone()
     reaction_window.record_pause_passed(
-        new_state, label=pause.label, passed=pause.passed,
+        new_state, label=pause.label,
         eligible=pause.eligible, played=pause.played,
     )
     new_state.reaction_pause = None

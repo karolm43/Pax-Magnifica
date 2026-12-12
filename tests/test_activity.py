@@ -2785,7 +2785,8 @@ def test_reactions_passed_grouped_only_at_close_and_no_auto_manual_split() -> No
     entry names every passer the same way - engine auto-pass and manual pass alike."""
     from src.core import reaction_pause
 
-    # p1 was engine-auto-passed at open, p2 passes manually below; p3 never answered.
+    # p1 was engine-auto-passed at open, p2 passes manually below; p3 never answered (T-0346:
+    # the timeout counts as a pass for p3 too - who is missing must never reveal a hand).
     opened = _pause_state(["p1"], ["p1", "p2", "p3"])
     still_open = reaction_pause.pass_pause(opened, "p2")
     assert still_open.reaction_pause is not None  # quick windows off in the synthetic state
@@ -2804,13 +2805,14 @@ def test_reactions_passed_grouped_only_at_close_and_no_auto_manual_split() -> No
     assert [(f.player_id, f.detail) for f in facts] == [
         ("p1", "After the agenda is revealed"),
         ("p2", "After the agenda is revealed"),
+        ("p3", "After the agenda is revealed"),
     ]
-    # No hand leak: the two passes are indistinguishable in the facts - same type, same
-    # fields, no marker of how the pass arose.
+    # No hand leak: the three passes (auto, manual, timeout) are indistinguishable in the
+    # facts - same type, same fields, no marker of how the pass arose.
     shapes = [
         {k: v for k, v in f.model_dump().items() if k != "player_id"} for f in facts
     ]
-    assert shapes[0] == shapes[1]
+    assert shapes[0] == shapes[1] == shapes[2]
     assert "auto" not in entry.model_dump_json().lower()
     # Exactly once: the next commit finds no new trace (the seq watermark has moved past it).
     following = derive_activity("reaction-pause:release", closed, closed.clone())
@@ -2830,7 +2832,8 @@ def test_reactions_passed_excludes_a_player_who_played_a_card() -> None:
     Since T-0316 the play inside the pause is QUEUED (54.17): the card stays in hand until the
     pause ends and the settle resolves it. T-0353/4b: queueing no longer marks the player as
     having played (only the actual resolution does), so the exclusion now comes from the
-    resolving settle's own ``queued_played``/``action_card`` facts in the release commit.
+    resolving settle's own ``queued_played`` fact in the release commit (T-0346 keeps that one
+    filter; direct plays are already excluded via ``pause.played`` at record time).
     """
     from src.core import action_cards, reaction_pause, step_settle
     from tests.test_reaction_pause import _agenda
@@ -3013,4 +3016,134 @@ def test_reactions_passed_published_in_seating_not_pass_order() -> None:
         "p2",
         "p3",
     ]
+
+
+def test_reactions_passed_window_passing_lists_all_non_players() -> None:
+    """T-0346(a): when the window passes (``sync`` closes a pause whose window is gone) the
+    grouped record is still ``eligible`` minus ``played`` - the silent holder (p3, never in the
+    private ``passed`` list) is listed exactly like the auto-passer (p1), and the player who
+    played (p2) is not."""
+    from src.core import reaction_pause
+
+    state = _pause_state(["p1"], ["p1", "p2", "p3"])
+    assert state.reaction_pause is not None
+    state.reaction_pause.played = ["p2"]  # p2 played a card in this window
+    # p1 auto-passed at open (in ``passed``), p3 held a playable card and never answered.
+    before = state.clone()
+    reaction_pause.sync(state, StaticDataRegistry(), now=101.0)
+    assert state.reaction_pause is None  # the window is gone: sync closed the pause
+    entry = derive_activity("reaction-pause:release", before, state)
+    assert entry is not None and entry.action == "reactions.passed"
+    assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p1", "p3"]
+
+
+def test_reactions_passed_excludes_faction_component_user() -> None:
+    """T-0346(b): a player who used a faction component in the pause (the use resolves at once
+    because its window is outside the pause's group, T-0353/7) is marked ``played`` and stays
+    out of the grouped record at expiry; the silent eligible players are listed."""
+    from src.core import faction_components, reaction_pause
+    from src.core.game_state import ReactionPause
+    from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
+
+    registry = StaticDataRegistry()
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]})
+    state.quick_reaction_windows = False
+    state.players["p1"].faction = "xxcha"  # Quash belongs to the Xxcha
+    state.players["p1"].strategic_cc = 2
+    state.reaction_pause = ReactionPause(
+        key="synthetic", event="strategy.action", moment="when", label="Strategic action",
+        subject="p1", opened_at=100.0, eligible=["p1", "p2", "p3"], seconds=5.0,
+    )
+    used, implemented = faction_components.play(state, registry, "p1", "ability", "quash")
+    assert implemented
+    assert used.queued_plays == []  # resolved at once, not queued
+    assert used.reaction_pause is not None and used.reaction_pause.played == ["p1"]
+
+    closed = reaction_pause.release(used, now=105.0)
+    entry = derive_activity("reaction-pause:release", used, closed)
+    assert entry is not None and entry.action == "reactions.passed"
+    assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p2", "p3"]
+
+
+def test_reactions_passed_excludes_promissory_note_player() -> None:
+    """T-0346(c): a player who played a promissory note in the pause (resolving at once because
+    its window is outside the pause's group) is marked ``played`` and stays out of the grouped
+    record at expiry."""
+    from src.core import reaction_pause
+    from src.core.game_state import ReactionPause
+    from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
+
+    registry = StaticDataRegistry()
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]})
+    state.quick_reaction_windows = False
+    state.players["p1"].faction = "xxcha"  # Political Favor's owner
+    state.players["p2"].private.promissory_notes = ["favor"]
+    state.reaction_pause = ReactionPause(
+        key="synthetic", event="strategy.action", moment="when", label="Strategic action",
+        subject="p1", opened_at=100.0, eligible=["p1", "p2", "p3"], seconds=5.0,
+    )
+    played, _implemented = promissory_play.play(state, registry, "p2", "favor", {})
+    assert played.queued_plays == []  # resolved at once, not queued
+    assert played.reaction_pause is not None and played.reaction_pause.played == ["p2"]
+
+    closed = reaction_pause.release(played, now=105.0)
+    entry = derive_activity("reaction-pause:release", played, closed)
+    assert entry is not None and entry.action == "reactions.passed"
+    assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p1", "p3"]
+
+
+def test_reactions_passed_record_independent_of_hands() -> None:
+    """T-0346(d) hand-independence regression: two pauses that differ only in whether a silent
+    player holds a playable card (their private ``passed`` lists differ) publish the IDENTICAL
+    grouped record - both list every eligible non-player."""
+    from src.core import reaction_pause
+    from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
+
+    def record(p3_hand: list[str]) -> tuple[list[str | None], list[str]]:
+        registry = StaticDataRegistry()
+        state = _revealed(registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"], "p3": p3_hand})
+        state.quick_reaction_windows = False
+        state.reaction_window_seconds = 5
+        reaction_pause.sync(state, registry, now=100.0)
+        assert state.reaction_pause is not None
+        assert state.reaction_pause.eligible == ["p1", "p3"]
+        private_passed = list(state.reaction_pause.passed)
+        closed = reaction_pause.release(state, now=105.0)
+        entry = derive_activity("reaction-pause:release", state, closed)
+        assert entry is not None and entry.action == "reactions.passed"
+        return (
+            [f.player_id for f in entry.facts if f.type == "reactions_passed"],
+            private_passed,
+        )
+
+    holder_record, holder_passed = record(["lead_rider"])  # p1 and p3 both hold a playable card
+    empty_record, empty_passed = record(["salvage"])  # p3's card does not fit the window
+    assert holder_passed != empty_passed  # the private lists really differ (setup is not vacuous)
+    assert holder_record == empty_record == ["p1", "p3"]
+
+
+def test_reactions_passed_keeps_passer_with_action_card_fact_in_same_commit() -> None:
+    """T-0346: an ``action_card`` fact in the closing commit does NOT drop a passer. The record
+    already excludes everyone in ``pause.played``; a card played in the same commit but outside
+    the pause (e.g. the play that opened the window) leaves its player a plain passer in this
+    pause - the old fact filter wrongly dropped them."""
+    label = "After the agenda is revealed"
+    before = _pause_state([], ["p1", "p2"])
+    before.players["p2"].private.action_cards = ["mb1"]
+    after = before.clone()
+    after.players["p2"].private.action_cards = []
+    after.decks.action_card_discard = ["mb1"]  # p2's card lies face up: its fact names p2
+    after.ability_note_seq = 1
+    after.ability_notes = [
+        {
+            "seq": "1", "player": "p1", "component": "reactions:passed", "detail": label,
+            "reactions_passed": True, "label": label, "passed": ["p1", "p2"],
+        }
+    ]
+    entry = derive_activity("reaction-pause:release", before, after)
+    assert entry is not None and entry.action == "reactions.passed"
+    assert any(
+        f.type == "action_card" and f.player_id == "p2" for f in entry.facts
+    )  # the same-commit card fact really is present (setup is not vacuous)
+    assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p1", "p2"]
 

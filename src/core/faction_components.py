@@ -839,6 +839,15 @@ def _use_in_window(
     if reason is not None:
         raise ValueError(reason)
     new_state = state.clone()
+    # T-0346: a window use that resolves now (this pause, or a standing window) counts as
+    # played in the open pause, so the grouped pass record at its close excludes the user -
+    # like an action-card/promissory play (``note_pause_played``). Marked on the clone before
+    # the effect runs (validation already passed; a failed effect discards the clone), as in
+    # ``action_cards``. The queue-validation probe in ``play`` discards its clone, so queueing
+    # still does not mark (T-0353: only actual resolution marks).
+    from src.core import reaction_window  # local: this module is imported by the window stack
+
+    reaction_window.note_pause_played(new_state, player_id)
     effect = rules_hooks.effect_for(key)
     if effect is not None:
         inputs_fn = rules_hooks.inputs_for(key)

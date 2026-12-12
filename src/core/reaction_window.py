@@ -325,11 +325,13 @@ def note_pause_played(state: GameState, player_id: str) -> None:
     """Marks ``player_id`` as having played a card while the reaction pause is open (T-0333).
 
     Called by the central card-play entry points (`action_cards.play_action_card`,
-    `promissory_play.play`) on their successful result state. The mark lives only on the
-    pause object, so a play in an earlier window never affects a later one, and nothing is
-    published while the window is open (the pause projection redacts it like ``passed``).
-    At the settled close, ``record_pause_passed`` excludes marked players whether their
-    pass was recorded before or after the play.
+    `promissory_play.play`, `faction_components._use_in_window`) on their successful result
+    state. The mark lives only on the pause object, so a play in an earlier window never
+    affects a later one, and nothing is published while the window is open (the pause
+    projection redacts it like ``passed``). At the settled close, ``record_pause_passed``
+    excludes marked players whether their pass was recorded before or after the play.
+    Queued plays do NOT mark here (T-0353): queueing is indistinguishable from a pass, and
+    only the actual resolution names the play.
     """
     pause = state.reaction_pause
     if pause is None or player_id not in pause.eligible:
@@ -342,7 +344,6 @@ def record_pause_passed(
     state: GameState,
     *,
     label: str,
-    passed: Iterable[str],
     eligible: Iterable[str],
     played: Iterable[str] = (),
 ) -> None:
@@ -352,23 +353,23 @@ def record_pause_passed(
     quick-close, expiry/release, quick settle, or the window passing in
     ``reaction_pause.sync``). The entry rides ``ability_notes`` like the T-0268 lapsed notes:
     public from the close on, sequenced so ``core.activity`` reads it once, in the closing
-    commit. It names only WHO passed in ``pause.label``'s window - never how the pass arose
-    (engine auto-pass, a declared skip and a manual pass are one undifferentiated list, so
-    nothing about a hand leaks) - and only players in ``passed`` who did not play a card in
-    this window (``played``, marked by :func:`note_pause_played` in either order): their
-    play already has its own feed entry.
+    commit. It names every eligible player who did not play in ``pause.label``'s window -
+    ``eligible`` minus ``played`` (marked by :func:`note_pause_played`): their play already
+    has its own feed entry.
+
+    Membership never depends on ``passed`` (T-0346): a timeout and a window passing count as
+    a pass for every eligible non-player, exactly like a manual pass or an engine auto-pass.
+    Reading membership off the private ``passed`` list would omit precisely the players who
+    held a playable card and never answered - publishing that would leak hand contents. The
+    private ``passed``/AFK bookkeeping is untouched.
 
     Published order is the pause's ``eligible`` (seating) order, NEVER ``passed`` order:
     ``passed`` lists engine auto-passers first (written at window open) and manual passes
     appended later, so its order encodes how each pass arose — publishing it would let an
     observer infer who held a playable reaction (T-0333 attempt 3).
     """
-    eligible_list = list(eligible)
     played_set = set(played)
-    passed_set = {
-        pid for pid in passed if pid in set(eligible_list) and pid not in played_set
-    }
-    passers = [pid for pid in eligible_list if pid in passed_set]
+    passers = [pid for pid in eligible if pid not in played_set]
     if not passers:
         return
     state.ability_note_seq += 1
@@ -487,7 +488,7 @@ def settle_quick(state: GameState, registry: StaticDataRegistry) -> GameState:
         assert pause is not None
         if quick_settle(result, pause, pause.key):
             record_pause_passed(
-                result, label=pause.label, passed=pause.passed,
+                result, label=pause.label,
                 eligible=pause.eligible, played=pause.played,
             )
             result.reaction_pause = None

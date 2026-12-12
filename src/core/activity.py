@@ -2115,15 +2115,21 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
     # T-0333: a reaction pause settled-closed inside this commit (manual pass, expiry, quick
     # settle at ``closes_after``, or the window passing in ``sync``). The grouped facts ride
     # this commit - as their own ``reactions.passed`` entry when the commit's label says
-    # nothing else, or as fact lines under the closing commit's own entry otherwise. A player
-    # who played a card in this same commit is dropped: their play entry already tells it.
+    # nothing else, or as fact lines under the closing commit's own entry otherwise. Players
+    # who played in the pause are already excluded from the record itself (T-0346: membership
+    # is ``eligible`` minus ``pause.played``, recorded by ``record_pause_passed``) - no
+    # re-derivation from this commit's facts.
     passed_facts = [f for f in facts if f.type == "reactions_passed"]
     if passed_facts:
-        # T-0353/4b: a queued play that ACTUALLY resolved in this commit counts as played
-        # (its ``queued_played`` fact); a returned one has no such fact and stays a passer.
+        # T-0353/4b + T-0346: the one exception kept - a queued play that ACTUALLY resolved
+        # in this same settle commit (its ``queued_played`` fact) resolves only AFTER the
+        # pause closed and its record was published, so ``pause.played`` could not exclude
+        # it; drop it here (its resolution entry tells the play). A returned play has no
+        # such fact and stays a passer, exactly like a manual pass. Direct plays need no
+        # ``action_card``-fact filter: the central play paths mark ``pause.played``.
         played = {
             f.player_id for f in facts
-            if f.type in ("action_card", "queued_played") and f.player_id
+            if f.type == "queued_played" and f.player_id
         }
         facts = [f for f in facts if f.type != "reactions_passed"]
         passed_facts = [f for f in passed_facts if f.player_id not in played]

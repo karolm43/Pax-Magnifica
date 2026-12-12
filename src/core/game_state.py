@@ -1939,8 +1939,8 @@ class GameState(BaseModel):
     # Default ON for every game (UI, bot, arena, API alike; T-0332) — the API/UI new-game
     # options (``quick_reaction_windows`` / ``reaction_bluff_seconds``) only override it.
     quick_reaction_windows: bool = True
-    # „Bluff jitter” (``reaction_window.quick_settle``): przy „Quick windows” okno, w którym
-    # wszyscy spasowali, zamyka się po 50-100% tego czasu (s) zamiast natychmiast; 0 = wyłączone.
+    # "Bluff jitter" (``reaction_window.quick_settle``): with "Quick windows" a window in which
+    # everyone passed closes after 25-100% of this time (s) instead of immediately; 0 = off.
     # The 8.0 default mirrors ``reaction_window.DEFAULT_BLUFF_SECONDS`` (literal here: that
     # module imports this one, so importing it back would be circular).
     reaction_jitter_seconds: float = 8.0
