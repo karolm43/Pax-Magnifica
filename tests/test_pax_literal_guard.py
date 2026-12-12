@@ -732,7 +732,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "incentive": ("registration", 1),
             "plowshares": ("registration", 1),
             "redistribution": ("display", 1),  # effect_key("redistribution", ...)
-            "secret": ("registration", 1),
+            "secret": ("registration", 6),
             "standardization": ("registration", 1),
         },
         "_seed_apply": {
@@ -977,7 +977,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "minister_antiquities": ("registration", 1),
         },
         "policy_deal": {
-            "minister_policy": ("registration", 2),
+            "minister_policy": ("registration", 1),
         },
         "arbiter_elected": {
             "arbiter": ("registration", 2),

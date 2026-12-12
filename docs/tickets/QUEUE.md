@@ -87,8 +87,8 @@
 | T-0357 Enervate: Obsidian chooses the order | builder | T-0354 | `src/core/hooks/firmament_pax.py`, `tests/test_pax_gate_plots.py` | done |
 | T-0358 sweep attribution for explores/planets | builder | - | `tests/rulings.py`, `src/audit/compliance_sweep.py`, `tests/test_exploration.py`, `tests/test_legendary_planets.py`, `tests/test_frontier_cards.py`, `tests/rulings_general/test_rulings_{exploration,legendary_planets}.py` | done |
 | T-0359 exploration archetype ruling tests | builder | T-0358 | `tests/rulings_general/test_rulings_exploration.py`, `tests/test_exploration.py` | open |
-| T-0360 leftover row-B ruling tests (blitz, probe, quantumcore, assail, 2 Absol agendas) | builder | never parallel with T-0371 / T-0386 | `tests/test_action_cards.py`, `tests/test_relics.py`, `tests/factions/test_firmament.py`, `tests/test_pax_agendas_4.py` | open |
-| T-0361 Illusion / Phantasm flow scenarios | builder | T-0358 | `+tests/factions/test_flows_planets.py`, `tests/factions/test_flow_coverage.py` | open |
+| T-0360 leftover row-B ruling tests (blitz, probe, quantumcore, assail, 2 Absol agendas) | builder | never parallel with T-0371 / T-0386 | `tests/test_action_cards.py`, `tests/test_relics.py`, `tests/factions/test_firmament.py`, `tests/test_pax_agendas_4.py` | done (test_relics/agendas_4 hunks land with T-0386/T-0371) |
+| T-0361 Illusion / Phantasm flow scenarios | builder | T-0358 | `+tests/factions/test_flows_planets.py`, `tests/factions/test_flow_coverage.py` | done |
 | T-0362 unit-upgrade techs via unit | builder | T-0358 (same sweep file) | `src/audit/compliance_sweep.py`, `tests/rulings_general/test_rulings_units.py` | open |
 | T-0363 The Tribunii halves + token test | builder | - | `src/core/hooks/factions/keleres.py`, `tests/factions/test_keleres.py` | done |
 | T-0364 text-vs-code v3: the 110 never re-reviewed keys | orchestrator | - (read-only Ember waves + Opus spot-check) | `+docs/audit/text_vs_code_v3/**` | open |
@@ -108,8 +108,8 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | Ticket | Owner | Depends on | Owns (files) | Status |
 |---|---|---|---|---|
 | T-0365 PAX rulings W3-AC-1 (C_action_cards, 38 todo) | builder | - | `tests/test_pax_action_cards.py` | done (bribery/5 todo kept: F1 xfail) |
-| T-0366 PAX rulings W3-AC-2 (C_action_cards, 6 todo) | builder | T-0365 (same file) | `tests/test_pax_action_cards.py` | open |
-| T-0367 PAX rulings W3-AG-1 (C_agendas, 34 todo) | builder | - | `tests/test_pax_agendas_0.py` | open |
+| T-0366 PAX rulings W3-AC-2 (C_action_cards, 6 todo) | builder | T-0365 (same file) | `tests/test_pax_action_cards.py` | done (tactical-bombardment/3,5 todo kept: xfail F1) |
+| T-0367 PAX rulings W3-AG-1 (C_agendas, 34 todo) | builder | - | `tests/test_pax_agendas_0.py` | done (status deletions land with T-0371/T-0386 commits) |
 | T-0368 PAX rulings W3-AG-2 (C_agendas, 36 todo) | builder | - | `tests/test_pax_agendas_1.py` | open |
 | T-0369 PAX rulings W3-AG-3 (C_agendas, 39 todo) | builder | T-0355 (same test file) | `tests/test_pax_agendas_2.py` | open |
 | T-0370 PAX rulings W3-AG-4 (C_agendas, 40 todo) | builder | T-0354 | `tests/test_pax_agendas_3.py` | open |
@@ -120,7 +120,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0375 PAX rulings W3-LE-2 (C_leaders, 38 todo) | builder | T-0356 (same test file) | `tests/test_pax_leaders_b.py` | open |
 | T-0376 PAX rulings W3-LE-3 (C_leaders, 15 todo) | builder | T-0356 | `tests/test_pax_gate_leaders.py` | open |
 | T-0377 PAX rulings W3-OB-1 (C_objectives, 40 todo) | builder | - | `tests/test_pax_objectives_public.py` | done |
-| T-0378 PAX rulings W3-OB-2 (C_objectives, 40 todo) | builder | - | `tests/test_pax_objectives_secret.py` | open |
+| T-0378 PAX rulings W3-OB-2 (C_objectives, 40 todo) | builder | - | `tests/test_pax_objectives_secret.py` | done (status deletions land with T-0371/T-0386 commits) |
 | T-0379 PAX rulings W3-OB-3 (C_objectives, 25 todo) | builder | - | `tests/test_pax_gate_objectives.py` | open |
 | T-0380 PAX rulings W3-PN-1 (C_promissory_notes, 36 todo) | builder | - | `tests/test_pax_promissory_notes.py` | done |
 | T-0381 PAX rulings W3-PN-2 (C_promissory_notes, 38 todo) | builder | - | `tests/factions/test_flows_pax_notes.py` | open |

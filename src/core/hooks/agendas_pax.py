@@ -64,6 +64,7 @@ from src.core.hooks.agendas_common import (
     covers,
     destroy_ground,
     effect_key,
+    effect_source,
     elected,
     ground_counts,
     int_map,
@@ -85,6 +86,7 @@ from src.core.ship_roles import ground_types
 from src.core.unit_ops import UnitCause
 
 PAX = variants.ABSOL
+_SECRET = "secret"
 
 # One rule source for the internal follow-up decisions (owned by every player; the condition on
 # each hook names the one who answers). The events are never fired by an official card.
@@ -143,7 +145,7 @@ def _elected_is_speaker(state: GameState, outcome: str) -> bool:
 
 
 agenda_tally.declare_top_voter(
-    "secret", [TopVoterQuery(ELECTED, exclude_elected=True)], variant=PAX
+    _SECRET, [TopVoterQuery(ELECTED, exclude_elected=True)], variant=PAX
 )
 agenda_tally.declare_top_voter(
     "standardization", [TopVoterQuery(ELECTED, exclude_elected=True)], variant=PAX
@@ -194,6 +196,22 @@ def archived_secret(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> None
     other = agenda_tally.other_top_voter_for(state, pid)
     if other is not None:
         agenda_tally.queue_notes(state, "secret", pid, [other])
+
+
+# The revealed-secret draw schedules its "return the excess" step; the official hook is off in
+# PAX (the card is replaced), so the same official step is re-registered for the Absol version
+# (mirrors the Search Warrant registration in agendas_pax_3).
+on_event(
+    GameEvent.AGENDA_OUTCOME_RESOLVED,
+    Moment.AFTER,
+    effect_source(_SECRET, "return"),
+    where={"agenda": _SECRET},
+    covers=covers(_SECRET),
+    decide=True,
+    inputs=official._return_inputs,  # noqa: SLF001 (shared over-the-limit form)
+    variant=PAX,
+    label="Archived Secret: return secret objectives over the limit",
+)(official._return_excess(_SECRET))  # noqa: SLF001 (shared over-the-limit step)
 
 
 # =========================================================================================
