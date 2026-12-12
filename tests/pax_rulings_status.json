@@ -929,66 +929,6 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_leaders/leaders/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/leaders/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/leaders/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/i48s/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/i48s/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/i48s/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/i48s/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/2ram/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/2ram/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/2ram/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/2ram/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/2ram/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/2ram/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/evelyn-delouis/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/evelyn-delouis/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_leaders/claire-gibson/1": {
     "status": "covered-by-flow",
     "reason": "flow: a carrier picks up infantry in a system with the player's own command token",
@@ -1004,39 +944,7 @@
     "reason": "flow: after the move the offer lands the transported infantry on a planet along the route",
     "test": "tests.factions.test_flows_sol::test_pax_claire_gibson_lands_on_an_intermediate_system"
   },
-  "C_leaders/claire-gibson/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/dannel-of-the-tenth/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/dannel-of-the-tenth/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/dannel-of-the-tenth/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/dannel-of-the-tenth/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/dannel-of-the-tenth/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/dannel-of-the-tenth/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_leaders/dannel-of-the-tenth/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/dannel-of-the-tenth/8": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -1044,70 +952,6 @@
     "status": "covered-by-flow",
     "reason": "flow: PAX Dannel keeps Space Cannon Defense with a defender PDS",
     "test": "tests.factions.test_flows_yin::test_pax_dannel_keeps_space_cannon_defense"
-  },
-  "C_leaders/dannel-of-the-tenth/10": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/viscount-unlenn/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/viscount-unlenn/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/viscount-unlenn/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/viscount-unlenn/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/viscount-unlenn/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/rear-admiral-farran/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/rear-admiral-farran/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/rear-admiral-farran/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/rear-admiral-farran/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/darktalon-treilla/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/darktalon-treilla/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/darktalon-treilla/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/dirzuga-rophal/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/dirzuga-rophal/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/dirzuga-rophal/3": {
-    "status": "todo",
-    "reason": "no test yet"
   },
   "C_leaders/ggrocuto-rinn/1": {
     "status": "covered-by-flow",
