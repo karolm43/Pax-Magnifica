@@ -17,10 +17,12 @@ import pytest
 
 from src.core import (
     agenda_phase,
+    neighbors,
     objective_events,
     objective_progress,
     objectives,
     rules_hooks,
+    triggers,
 )
 from src.core.game_state import (
     ActiveCombat,
@@ -33,12 +35,13 @@ from src.core.game_state import (
     StatusPhaseState,
     SystemState,
 )
-from src.core.hex_grid import HexGrid
+from src.core.hex_grid import Hex, HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
 from src.engine.actions import ObjectiveClaim
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bot_legal_moves, run_pax_case
 from tests.test_agenda_effects import _state as _agenda_state
+from tests.test_pax_ruling_coverage import pax_ruling
 
 _COLORS = ("red", "blue", "green", "yellow")
 _STATUS_IDS = (
@@ -1017,3 +1020,826 @@ def test_dp_against_outcome_through_agenda_resolve(
     agenda_phase._resolve(work, bound_pax, "against", by_speaker=True)  # noqa: SLF001
     assert "conventions" not in work.decks.agenda_laws
     assert objective_events.claimable(work, bound_pax, "p1") == []
+
+
+# --- T-0378: C_objectives erect-a-monument ... mechanize-the-military (PAX points) --------------
+# Every test below runs on the PAX content set through the real core path
+# (``objective_progress`` / ``objectives.score_public`` / payments), not a reimplementation.
+
+
+def _score_public(
+    state: GameState, registry: StaticDataRegistry, objective_id: str
+) -> GameState:
+    state.objectives.revealed = [objective_id]
+    return objectives.score_public(
+        state, registry, grid_from_state(state, registry), "p1", objective_id
+    )
+
+
+@pax_ruling("C_objectives/erect-a-monument/1")
+def test_erect_a_monument_spends_resources_in_status_tg_may_pay(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX text is 10 resources (official 8); TG pay as resources, ready planets pay too.
+
+    Resources spent earlier (planets exhausted in the action phase) no longer count: the
+    progress reads only what can still be spent at scoring in the status phase.
+    """
+    state = _state(
+        [_system("101", planets={"abyz": "p1", "centauri": "p1"})],
+        homes={"p1": "000"},
+    )
+    state.players["p1"].trade_goods = 6
+    assert _progress(state, pax_registry, "monument") == 10  # 3 + 1 resources + 6 TG
+    assert objective_progress.threshold("monument", state, pax_registry) == 10
+    spent_early = state.clone()
+    spent_early.players["p1"].exhausted_planets = ["abyz", "centauri"]
+    assert _progress(spent_early, pax_registry, "monument") == 6  # only the TG remain
+    after = _score_public(state, pax_registry, "monument")
+    assert after.players["p1"].trade_goods == 0
+    assert set(after.players["p1"].exhausted_planets) == {"abyz", "centauri"}
+    assert "p1" in after.objectives.scored["monument"]
+    assert after.players["p1"].victory_points == 1
+
+
+@pax_ruling("C_objectives/found-a-golden-age/1")
+def test_found_a_golden_age_spends_resources_in_status_tg_may_pay(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _state([_system("101", planets={"abyz": "p1"})], homes={"p1": "000"})
+    state.players["p1"].trade_goods = 17
+    # PAX goal is 20 resources: the ready planet (3) plus trade goods paying as resources.
+    assert _progress(state, pax_registry, "golden_age") == 20
+    assert objective_progress.threshold("golden_age", state, pax_registry) == 20
+    state.players["p1"].exhausted_planets = ["abyz"]  # spent in the action phase: no effect
+    assert _progress(state, pax_registry, "golden_age") == 17
+    state.players["p1"].exhausted_planets = []
+    after = _score_public(state, pax_registry, "golden_age")
+    assert after.players["p1"].trade_goods == 0
+    assert "abyz" in after.players["p1"].exhausted_planets
+    assert after.players["p1"].victory_points == 2
+
+
+@pax_ruling("C_objectives/hold-vast-reserves/1")
+def test_hold_vast_reserves_pax_spend_tg_pays_as_both(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX: 9 influence + 9 resources + 9 TG in the status phase; TG may pay as either."""
+    state = _state(
+        [_system("101", planets={"abyz": "p1", "centauri": "p1", "meer": "p1"})],
+        homes={"p1": "000"},
+    )
+    state.players["p1"].trade_goods = 30
+    # One planet pays resources OR influence (abyz 3res, centauri inf, meer inf);
+    # trade goods backfill both shortfalls on top of the 9-TG component.
+    assert objective_progress.threshold("vast_reserves", state, pax_registry) == 27
+    assert _progress(state, pax_registry, "vast_reserves") == 27
+    poor = state.clone()
+    poor.players["p1"].trade_goods = 0
+    assert _progress(poor, pax_registry, "vast_reserves") < 27
+    after = _score_public(state, pax_registry, "vast_reserves")
+    assert "p1" in after.objectives.scored["vast_reserves"]
+    assert after.players["p1"].trade_goods < 30  # the mixed payment was actually spent
+
+
+@pax_ruling("C_objectives/manipulate-galactic-law/1")
+def test_manipulate_galactic_law_spends_influence_in_status_tg_may_pay(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _state([_system("101", planets={"meer": "p1"})], homes={"p1": "000"})
+    state.players["p1"].trade_goods = 16
+    # PAX goal is 20 influence: meer (4) exhausts for influence, TG pay the rest.
+    assert _progress(state, pax_registry, "manipulate_law") == 20
+    assert objective_progress.threshold("manipulate_law", state, pax_registry) == 20
+    state.players["p1"].exhausted_planets = ["meer"]  # spent earlier: only TG can pay now
+    assert _progress(state, pax_registry, "manipulate_law") == 16
+    state.players["p1"].exhausted_planets = []
+    after = _score_public(state, pax_registry, "manipulate_law")
+    assert "meer" in after.players["p1"].exhausted_planets
+    assert after.players["p1"].trade_goods == 0
+    assert after.players["p1"].victory_points == 2
+
+
+def _magmus_token_state(objective_id: str, tactical: int, strategic: int) -> GameState:
+    """A Muaat player with Magmus unlocked, home planet controlled, tokens in both pools."""
+    state = _state(
+        [_system("000", planets={"wellon": "p1", "muaat": "p1"})],
+        homes={"p1": "000"},
+    )
+    state.objectives.revealed = [objective_id]
+    player = state.players["p1"]
+    player.faction = "muaat"
+    player.leader_states["muaatcommander"] = "unlocked"
+    player.tactical_cc = tactical
+    player.strategic_cc = strategic
+    return state
+
+
+@pax_ruling("C_objectives/galvanize-the-people/1", "C_objectives/galvanize-the-people/2")
+def test_galvanize_pax_eight_tokens_magmus_per_strategy_token(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    pax_registry = bound_pax
+    """PAX count is 8 tokens spent in the status phase.
+
+    Each of the 3 strategy-pool tokens among the 8 raises its own Magmus offer (one trade
+    good each, accepted after scoring); the 5 tactical tokens raise none.
+    """
+    state = _magmus_token_state("galvanize", tactical=5, strategic=3)
+    assert _progress(state, pax_registry, "galvanize") == 8
+    assert objective_progress.threshold("galvanize", state, pax_registry) == 8
+    # Tokens spent in the action phase do not accumulate toward the goal: pools only.
+    early = state.clone()
+    early.players["p1"].strategic_cc = 0
+    assert _progress(early, pax_registry, "galvanize") == 5
+    after = _score_public(state, pax_registry, "galvanize")
+    player = after.players["p1"]
+    assert (player.tactical_cc, player.strategic_cc) == (0, 0)
+    offers = [o for o in triggers.offers_for(after, "p1") if "Magmus" in o.label]
+    assert len(offers) == 3
+    for offer in offers:
+        after = triggers.accept_offer(after, "p1", offer.id, None)
+    assert after.players["p1"].trade_goods == 3
+
+
+@pax_ruling("C_objectives/lead-from-the-front/1", "C_objectives/lead-from-the-front/2")
+def test_lead_from_the_front_pax_four_tokens_magmus_per_strategy_token(
+    registry: StaticDataRegistry, bound_pax: StaticDataRegistry
+) -> None:
+    pax_registry = bound_pax
+    """PAX count is 4 tokens (official 3); spent in the status phase, Magmus fires per token."""
+    state = _magmus_token_state("lead", tactical=2, strategic=2)
+    assert _progress(state, pax_registry, "lead") == 4
+    assert objective_progress.threshold("lead", state, pax_registry) == 4
+    assert objective_progress.threshold("lead", state, registry) == 3
+    early = state.clone()
+    early.players["p1"].tactical_cc = 0  # spent in the action phase: gone from the pools
+    assert _progress(early, pax_registry, "lead") == 2
+    after = _score_public(state, pax_registry, "lead")
+    offers = [o for o in triggers.offers_for(after, "p1") if "Magmus" in o.label]
+    assert len(offers) == 2  # one per strategy-pool token, none for the tactical ones
+
+
+@pax_ruling("C_objectives/establish-hegemony/1")
+def test_establish_hegemony_single_planet_with_attachments(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Arcturus (4 influence) with its attachments alone reaches the PAX 12 outside home."""
+    state = _state([_system("101", planets={"arcturus": "p1"})], homes={"p1": "000"})
+    assert _progress(state, pax_registry, "eh") == 4
+    state.planet_attachments = {
+        "arcturus": ["nanoforge", "ds", "pw", "toe", "ls", "terraform"]
+    }
+    assert _progress(state, pax_registry, "eh") == 13
+    assert _progress(state, pax_registry, "eh") >= objective_progress.threshold(
+        "eh", state, pax_registry
+    )
+
+
+@pax_ruling("C_objectives/establish-hegemony/2")
+def test_establish_hegemony_archons_gift_does_not_apply(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Xxcha Archon's Gift flexes SPENDING only; Hegemony reads raw influence values.
+
+    Abyz is 3 resources / 0 influence: with the breakthrough unlocked the spend progress
+    (sway_council) uses the larger value, the control progress stays at the influence.
+    """
+    state = _state([_system("101", planets={"abyz": "p1"})], homes={"p1": "000"})
+    player = state.players["p1"]
+    player.faction = "xxcha"
+    player.breakthrough_unlocked = True
+    assert _progress(state, pax_registry, "eh") == 0
+    assert _progress(state, pax_registry, "sway_council") == 3  # flex active for spending
+
+
+@pax_ruling("C_objectives/establish-hegemony/3")
+def test_establish_hegemony_other_players_home_counts(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Only p1's own home is excluded: planets in p2's home system count (13 influence)."""
+    state = _state(
+        [
+            _system("101"),
+            _system(
+                "102",
+                planets={
+                    "faunus": "p1", "archonvail": "p1", "vorhal": "p1",
+                    "tinnes": "p1", "cealdri": "p1", "wellon": "p1",
+                },
+            ),
+        ],
+        homes={"p1": "101", "p2": "102"},
+    )
+    assert _progress(state, pax_registry, "eh") == 13
+
+
+@pax_ruling("C_objectives/hoard-raw-materials/1")
+def test_hoard_raw_materials_single_planet_with_attachments(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _state([_system("101", planets={"arcturus": "p1"})], homes={"p1": "000"})
+    assert _progress(state, pax_registry, "hrm") == 4
+    state.planet_attachments = {
+        "arcturus": ["nanoforge", "ds", "mw", "rw", "ls", "terraform"]
+    }
+    assert _progress(state, pax_registry, "hrm") == 13
+
+
+@pax_ruling("C_objectives/hoard-raw-materials/2")
+def test_hoard_raw_materials_archons_gift_does_not_apply(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Centauri is 1 resource / 3 influence: Archon's Gift must not raise the control value."""
+    state = _state([_system("101", planets={"centauri": "p1"})], homes={"p1": "000"})
+    player = state.players["p1"]
+    player.faction = "xxcha"
+    player.breakthrough_unlocked = True
+    assert _progress(state, pax_registry, "hrm") == 1
+    assert _progress(state, pax_registry, "monument") == 3  # flex active for spending
+
+
+@pax_ruling("C_objectives/hoard-raw-materials/3")
+def test_hoard_raw_materials_other_players_home_counts(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _state(
+        [
+            _system("101"),
+            _system(
+                "102",
+                planets={
+                    "semlore": "p1", "tinnes": "p1", "velnor": "p1", "meharxull": "p1",
+                    "thibah": "p1", "gral": "p1", "andeara": "p1", "industrex": "p1",
+                },
+            ),
+        ],
+        homes={"p1": "101", "p2": "102"},
+    )
+    assert _progress(state, pax_registry, "hrm") == 13
+
+
+@pax_ruling("C_objectives/gather-a-mighty-fleet/1")
+def test_gather_a_mighty_fleet_other_home_counts_own_home_excluded(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A dreadnought in another player's home counts; one in p1's own home does not."""
+    state = _state(
+        [
+            _system("000", _units("dreadnought", 1)),  # p1 home: excluded
+            _system("102", _units("dreadnought", 1)),  # p2 home: counts
+            _system("101", _units("dreadnought", 1)),
+            _system("103", _units("dreadnought", 1)),
+            _system("201", _units("dreadnought", 1)),
+            _system("202", _units("dreadnought", 1)),
+        ],
+        homes={"p1": "000", "p2": "102"},
+    )
+    assert _progress(state, pax_registry, "gamf") == 5
+
+
+@pax_ruling("C_objectives/mechanize-the-military/1")
+def test_mechanize_the_military_planet_mechs_other_home_counts(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Only mechs ON PLANETS count, and only p1's own home system is excluded."""
+    state = _state(
+        [
+            _system("000", mechs={"faunus": "p1"}),  # own home: excluded
+            _system("102", mechs={"tinnes": "p1"}),  # p2 home planet: counts
+            _system("101", mechs={"vorhal": "p1"}),
+            _system("103", mechs={"neutera": "p1"}),
+            _system("201", {"p1": {"mech": 1}}),  # a mech in SPACE: not on a planet
+        ],
+        homes={"p1": "000", "p2": "102"},
+    )
+    assert _progress(state, pax_registry, "mtm") == 3
+
+
+@pax_ruling("C_objectives/fuel-the-war-machine/1")
+def test_fuel_the_war_machine_pairwise_nonadjacent_systems(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A second dock in one system adds nothing; the three systems must be pairwise apart."""
+    adjacent = _state(
+        [
+            _system("101", {"p1": {"spacedock": 2}}),
+            _system("102", _units("spacedock", 1)),
+            _system("103", _units("spacedock", 1)),
+        ],
+        homes={"p1": "000"},
+    )
+    # 101-102 and 102-103 are adjacent, 101-103 are not: a non-adjacent pair, no triple.
+    assert _progress(adjacent, pax_registry, "fwm") == 2
+    doubled = adjacent.clone()
+    doubled.systems["101"].space_units["p1"]["spacedock"] = 1
+    assert _progress(doubled, pax_registry, "fwm") == 2  # one dock per system counts
+    spread = _state(
+        [
+            _system("101", _units("spacedock", 1)),
+            _system("103", _units("spacedock", 1)),
+            _system("105", _units("spacedock", 1)),
+        ],
+        homes={"p1": "000"},
+    )
+    assert _progress(spread, pax_registry, "fwm") >= 3
+
+
+@pax_ruling("C_objectives/foster-cohesion/1")
+def test_foster_cohesion_guild_ships_make_no_neighbours(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The Hacan Guild Ships ability does not make a player neighbours with everyone."""
+    state = _state(
+        [
+            _system("101", _units("carrier", 1)),
+            _system("501", {"p2": {"carrier": 1}}),
+        ],
+        homes={"p1": "000"},
+    )
+    state.players["p1"].faction = "hacan"
+    grid = grid_from_state(state, pax_registry)
+    assert neighbors.neighbors_by_player(state, grid)["p1"] == set()
+    assert objective_progress.progress(state, pax_registry, grid, "p1", "fc") == 0
+
+
+@pax_ruling("C_objectives/foster-cohesion/2")
+def test_foster_cohesion_alpha_beta_wormhole_neighbours(
+    pax_registry: StaticDataRegistry, bound_pax: StaticDataRegistry
+) -> None:
+    """Units/planet in an alpha system neighbour the Creuss player's beta-system presence."""
+    by_units = _state(
+        [
+            _system("101", _units("cruiser", 1), system_id="26"),  # alpha tile
+            _system("501", {"p2": {"cruiser": 1}}, system_id="25"),  # beta tile
+        ],
+        homes={"p1": "000"},
+    )
+    by_units.players["p2"].faction = "ghost"  # Creuss: Quantum Entanglement links alpha-beta
+    grid = grid_from_state(by_units, bound_pax)
+    assert neighbors.neighbors_by_player(by_units, grid)["p1"] == {"p2"}
+    by_planet = _state(
+        [
+            _system("101", planets={"lodor": "p1"}, system_id="26"),
+            _system("501", {"p2": {"cruiser": 1}}, system_id="25"),
+        ],
+        homes={"p1": "000"},
+    )
+    by_planet.players["p2"].faction = "ghost"
+    grid = grid_from_state(by_planet, bound_pax)
+    assert neighbors.neighbors_by_player(by_planet, grid)["p1"] == {"p2"}
+
+
+@pax_ruling("C_objectives/foster-cohesion/3")
+def test_foster_cohesion_eliminated_players_are_not_others(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """"All other players" excludes eliminated ones: the goal drops to the active count."""
+    state = _state(
+        [SystemState(position="000", system_id="19")],
+        players=("p1", "p2", "p3"),
+        homes={"p1": "000"},
+    )
+    state.eliminated_players = [EliminatedPlayer(player_id="p3", home_position="102")]
+    assert objective_progress.threshold("fc", state, pax_registry) == 1
+
+
+@pax_ruling("C_objectives/foster-cohesion/4")
+def test_foster_cohesion_required_pair_must_not_be_neighbours(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """All neighbours in ONE system: no pair of them is non-neighbouring, so progress < goal."""
+    together = _state(
+        [_system("101", {"p1": {"infantry": 1}, "p2": {"infantry": 1}, "p3": {"infantry": 1}})],
+        players=("p1", "p2", "p3"),
+        homes={"p1": "000"},
+    )
+    assert _progress(together, pax_registry, "fc") == 1  # capped below the goal of 2
+    assert _progress(together, pax_registry, "fc") < objective_progress.threshold(
+        "fc", together, pax_registry
+    )
+    split = _met("fc")  # p2 and p3 sit in non-adjacent systems: the pair exists
+    assert _progress(split, pax_registry, "fc") >= objective_progress.threshold(
+        "fc", split, pax_registry
+    )
+
+
+@pax_ruling("C_objectives/expand-borders/1")
+def test_expand_borders_other_home_counts_fracture_and_own_home_do_not(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX text: 7 planets outside The Fracture and YOUR home system (only your own)."""
+    state = _state(
+        [
+            _system("000", planets={"wellon": "p1"}),  # own home: excluded
+            _system("101", planets={"faunus": "p1", "tinnes": "p1", "vorhal": "p1"}),
+            _system("102", planets={"meer": "p1", "primor": "p1"}),  # p2 home: counts
+            _system("103", planets={"neutera": "p1"}),
+            _system("frac1", planets={"industrex": "p1"}),  # The Fracture: excluded
+        ],
+        homes={"p1": "000", "p2": "102"},
+    )
+    assert _progress(state, pax_registry, "expand_borders") == 6
+    assert objective_progress.threshold("expand_borders", state, pax_registry) == 7
+
+
+@pax_ruling("C_objectives/expand-borders/2")
+def test_expand_borders_offboard_custodia_vigilia_counts(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A planet card with no board position is in no system: outside Fracture and home."""
+    state = _state([_system("101", planets={"faunus": "p1"})], homes={"p1": "000"})
+    assert _progress(state, pax_registry, "expand_borders") == 1
+    state.offboard_planets = {"custodiavigilia": "p1"}
+    assert _progress(state, pax_registry, "expand_borders") == 2
+
+
+@pax_ruling("C_objectives/explore-deep-space/1")
+def test_explore_deep_space_one_unit_and_stellar_converter(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """One unit is enough; a system whose only planets were destroyed has no planets."""
+    state = _state(
+        [_system("101", _units("fighter", 1), system_id="38")], homes={"p1": "000"}
+    )
+    assert _progress(state, pax_registry, "deep_space") == 0  # abyz+fria still there
+    state.systems["101"].destroyed_planets = ["abyz"]
+    assert _progress(state, pax_registry, "deep_space") == 0  # fria remains
+    state.systems["101"].destroyed_planets = ["abyz", "fria"]
+    assert _progress(state, pax_registry, "deep_space") == 1  # the single fighter qualifies
+
+
+@pax_ruling("C_objectives/explore-deep-space/2")
+def test_explore_deep_space_fracture_system_does_not_count(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _state(
+        [
+            _system("101", _units("cruiser", 1), system_id="43"),
+            _system("102", _units("cruiser", 1), system_id="43"),
+            _system("frac1", _units("cruiser", 1), system_id="43"),
+        ],
+        homes={"p1": "000"},
+    )
+    assert _progress(state, pax_registry, "deep_space") == 2
+
+
+@pax_ruling("C_objectives/intimidate-council/1")
+def test_intimidate_council_mecatol_ships_and_ground_do_not_count(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Only SHIPS adjacent to Mecatol Rex count; its own system and ground forces do not."""
+    mecatol = _system("000", _units("cruiser", 3), system_id="18")
+    beside = _system("101", {"p1": {"infantry": 1}}, planets={"wellon": "p1"})
+    beside.planet_units = {"wellon": {"p1": {"pds": 1}}}
+    state = _state([mecatol, beside], homes={"p1": "102"})
+    assert _progress(state, pax_registry, "intimidate") == 0
+    state.systems["101"].space_units["p1"] = {"cruiser": 1}
+    assert _progress(state, pax_registry, "intimidate") == 1
+
+
+@pax_ruling("C_objectives/intimidate-council/2")
+def test_intimidate_council_fracture_system_does_not_count(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A Fracture system adjacent to Mecatol Rex is excluded even with ships (custom grid
+    puts frac1 next to Mecatol geometrically, so only the Fracture rule can exclude it)."""
+    state = _state(
+        [
+            _system("000", system_id="18"),
+            _system("101", _units("cruiser", 1)),
+            _system("frac1", _units("cruiser", 1)),
+        ],
+        homes={"p1": "102"},
+    )
+    grid = HexGrid()
+    grid.place_system("000", "18", hex_override=Hex(0, 0, 0))
+    grid.place_system("101", "19", hex_override=Hex(1, 0, -1))
+    grid.place_system("frac1", "19", hex_override=Hex(0, 1, -1))
+    grid.build_edges()
+    assert "frac1" in grid.neighbors("000")
+    assert objective_progress.progress(state, pax_registry, grid, "p1", "intimidate") == 1
+
+
+@pax_ruling("C_objectives/make-history/1")
+def test_make_history_any_unit_kind_and_shared_system(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """One unit suffices -- ship, ground force or structure; two players may share a system."""
+    shared = _system(
+        "101", {"p1": {"cruiser": 1}, "p2": {"infantry": 1}},
+        system_id="97", planets={"faunus": "p3"},
+    )
+    grid_state = _state([shared])
+    grid = grid_from_state(grid_state, pax_registry)
+    assert objective_progress.progress(grid_state, pax_registry, grid, "p1", "make_history") == 1
+    assert objective_progress.progress(grid_state, pax_registry, grid, "p2", "make_history") == 1
+    structure = _state(
+        [_system("101", system_id="97", planets={"faunus": "p1"})]
+    )
+    structure.systems["101"].planet_units = {"faunus": {"p1": {"pds": 1}}}
+    assert _progress(structure, pax_registry, "make_history") == 1
+    ground = _state([_system("101", {"p1": {"infantry": 1}}, system_id="43")])
+    assert _progress(ground, pax_registry, "make_history") == 1
+
+
+@pax_ruling("C_objectives/make-history/2")
+def test_make_history_legendary_plus_anomaly_counts_once(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Mirage in an anomaly, or Nano-Forge in one, makes that ONE system count once."""
+    mirage = _system("101", _units("cruiser", 1), system_id="43")  # supernova tile
+    mirage.added_planets = ["mirage"]
+    assert _progress(_state([mirage]), pax_registry, "make_history") == 1
+    nano = _system("101", _units("cruiser", 1), system_id="43")
+    nano.added_planets = ["wellon"]
+    state = _state([nano])
+    state.planet_attachments = {"wellon": ["nanoforge"]}
+    assert _progress(state, pax_registry, "make_history") == 1
+
+
+@pax_ruling("C_objectives/make-history/3")
+def test_make_history_dimensional_tear_is_an_anomaly(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    """A Vuil'raith Dimensional Tear (its dock) makes the system an anomaly for the card."""
+    state = _state(
+        [_system("101", {"p1": {"cruiser": 1}, "p2": {"spacedock": 1}})],
+        homes={"p1": "000"},
+    )
+    state.players["p2"].faction = "cabal"
+    grid = grid_from_state(state, bound_pax)
+    assert grid.anomalies_at("101")
+    assert _progress(state, bound_pax, "make_history") == 1
+    bare = _state([_system("101", {"p1": {"cruiser": 1}, "p2": {"spacedock": 1}})],
+                  homes={"p1": "000"})
+    assert _progress(bare, bound_pax, "make_history") == 0
+
+
+@pax_ruling("C_objectives/make-history/4")
+def test_make_history_mecatol_and_home_systems_excluded_three_needed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX: 3 systems outside EVERY home; Mecatol Rex itself never counts."""
+    state = _state(
+        [
+            _system("000", _units("cruiser", 1), system_id="18"),
+            _system("101", _units("cruiser", 1), system_id="43"),
+            _system("102", _units("cruiser", 1), system_id="43"),
+            _system("103", _units("cruiser", 1), system_id="43"),
+            _system("104", _units("cruiser", 1), system_id="43"),
+        ],
+        homes={"p1": "101", "p2": "102"},
+    )
+    state.eliminated_players = [EliminatedPlayer(player_id="p9", home_position="103")]
+    # Only 104 qualifies: Mecatol is out, and 101/102/103 are home systems (incl. eliminated).
+    assert _progress(state, pax_registry, "make_history") == 1
+    assert objective_progress.threshold("make_history", state, pax_registry) == 3
+
+
+@pax_ruling("C_objectives/make-history/5")
+def test_make_history_mecatol_counts_while_affirmation_is_for(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    """While Affirmation of Divine Right is For, Mecatol Rex is legendary and counts --
+    but the non-home requirement still applies to it."""
+    systems = [_system("000", _units("cruiser", 1), system_id="18")]
+    assert _progress(_state(systems), bound_pax, "make_history") == 0
+    for_law = _state(systems)
+    for_law.decks.agenda_laws = {"absol_affirmation": "for"}
+    assert _progress(for_law, bound_pax, "make_history") == 1
+    home = _state(systems, homes={"p2": "000"})
+    home.decks.agenda_laws = {"absol_affirmation": "for"}
+    assert _progress(home, bound_pax, "make_history") == 0
+
+
+@pax_ruling("C_objectives/learn-the-secrets-of-the-cosmos/1")
+def test_learn_secrets_around_one_system_or_apart_ground_ignored(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Three ship systems may sit around one central system or apart; ground forces do
+    not count (a mech-only system next to an anomaly earns nothing)."""
+    # Apart, on the real map: 201/202/203 ships against anomalies 101/102/103.
+    assert _progress(_met("lsc"), pax_registry, "lsc") == 3
+    # Around one system (custom grid): ship systems 101/102/103 ring the centre 000 and
+    # each touches its OWN anomaly (201/202/203) placed just beyond it.
+    grid = HexGrid()
+    grid.place_system("000", "19", hex_override=Hex(0, 0, 0))
+    grid.place_system("101", "19", hex_override=Hex(1, 0, -1))
+    grid.place_system("102", "19", hex_override=Hex(0, 1, -1))
+    grid.place_system("103", "19", hex_override=Hex(-1, 1, 0))
+    grid.place_system("201", "42", anomalies={"NEBULA"}, hex_override=Hex(2, 0, -2))
+    grid.place_system("202", "42", anomalies={"NEBULA"}, hex_override=Hex(0, 2, -2))
+    grid.place_system("203", "42", anomalies={"NEBULA"}, hex_override=Hex(-2, 2, 0))
+    grid.build_edges()
+    state = _state(
+        [
+            _system("000", system_id="19"),
+            _system("101", _units("cruiser", 1)),
+            _system("102", _units("cruiser", 1)),
+            _system("103", _units("cruiser", 1)),
+            _system("201", system_id="42"),
+            _system("202", system_id="42"),
+            _system("203", system_id="42"),
+        ],
+        homes={"p1": "000"},
+    )
+    for ship, anomaly in (("101", "201"), ("102", "202"), ("103", "203")):
+        assert grid.are_adjacent("000", ship)  # around the one central system
+        assert grid.anomalies_at(anomaly) and grid.are_adjacent(ship, anomaly)
+    around = objective_progress.progress(state, pax_registry, grid, "p1", "lsc")
+    assert around == 3
+    ground_only = state.clone()
+    ground_only.systems["101"].space_units = {}
+    ground_only.systems["101"].planet_units = {"wellon": {"p1": {"mech": 2}}}
+    assert objective_progress.progress(
+        ground_only, pax_registry, grid, "p1", "lsc"
+    ) == around - 1
+
+
+@pax_ruling("C_objectives/learn-the-secrets-of-the-cosmos/2")
+def test_learn_secrets_ships_inside_an_anomaly_irrelevant(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Ships IN an anomaly do not count unless that system also borders another anomaly."""
+    state = _state(
+        [
+            _system("101", _units("cruiser", 1), system_id="42"),
+            _system("000", system_id="19"),
+            _system("201", system_id="19"),
+        ],
+        homes={"p1": "000"},
+    )
+    assert _progress(state, pax_registry, "lsc") == 0
+    state.systems["102"] = _system("102", system_id="42")  # a second, neighbouring anomaly
+    assert _progress(state, pax_registry, "lsc") == 1
+
+
+@pax_ruling("C_objectives/learn-the-secrets-of-the-cosmos/3")
+def test_learn_secrets_dimensional_tear_is_an_anomaly(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    """A ship system next to a Dimensional Tear matches it as its anomaly."""
+    state = _state(
+        [
+            _system("101", {"p2": {"spacedock": 1}}),
+            _system("102", _units("cruiser", 1)),
+        ],
+        homes={"p1": "000"},
+    )
+    state.players["p2"].faction = "cabal"
+    grid = grid_from_state(state, bound_pax)
+    assert grid.anomalies_at("101")  # the tear itself is the anomaly
+    assert _progress(state, bound_pax, "lsc") == 1
+    bare = _state(
+        [_system("101", {"p2": {"spacedock": 1}}), _system("102", _units("cruiser", 1))],
+        homes={"p1": "000"},
+    )
+    assert _progress(bare, bound_pax, "lsc") == 0
+
+
+@pax_ruling("C_objectives/learn-the-secrets-of-the-cosmos/4")
+def test_learn_secrets_three_different_anomalies_matched(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Three ship systems against ONE anomaly match only once; distinct anomalies give 3."""
+    one = _state(
+        [
+            _system("101", system_id="42"),
+            _system("000", _units("cruiser", 1)),
+            _system("201", _units("cruiser", 1)),
+            _system("202", _units("cruiser", 1)),
+        ],
+        homes={"p1": "000"},
+    )
+    assert _progress(one, pax_registry, "lsc") == 1
+    assert _progress(_met("lsc"), pax_registry, "lsc") == 3
+
+
+@pax_ruling("C_objectives/master-the-laws-of-physics/1")
+def test_master_laws_planet_must_match_colour_and_be_controlled(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Four CYBERNETIC technologies plus a controlled CYBERNETIC-specialty planet."""
+    cyber = ("ah", "asn", "ic", "l4")
+    met = _state(
+        [_system("101", planets={"wellon": "p1"})], homes={"p1": "000"}, techs=cyber
+    )
+    assert _progress(met, pax_registry, "mlp") == 4
+    wrong_colour = _state(
+        [_system("101", planets={"meer": "p1"})], homes={"p1": "000"}, techs=cyber
+    )
+    assert _progress(wrong_colour, pax_registry, "mlp") == 3  # meer is WARFARE specialty
+    uncontrolled = _state(
+        [_system("101", planets={"wellon": "p2"})],
+        homes={"p1": "000"},
+        techs=cyber,
+    )
+    assert _progress(uncontrolled, pax_registry, "mlp") == 3
+    short = _state(
+        [_system("101", planets={"wellon": "p1"})],
+        homes={"p1": "000"},
+        techs=("ah", "asn", "ic"),
+    )
+    assert _progress(short, pax_registry, "mlp") == 3
+
+
+@pax_ruling("C_objectives/master-the-laws-of-physics/2")
+def test_master_laws_quantumcore_fills_either_colour_once(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Quantumcore is CYBERNETIC+WARFARE: it fills a place in either colour, as ONE tech."""
+    cyber = _state(
+        [_system("101", planets={"wellon": "p1"})],
+        homes={"p1": "000"},
+        techs=("ah", "asn", "ic", "absol_techquantumcore"),
+    )
+    assert len(cyber.players["p1"].technologies) == 4
+    assert _progress(cyber, pax_registry, "mlp") == 4  # 3 cyber + Quantumcore, wellon matches
+    warfare = _state(
+        [_system("101", planets={"meer": "p1"})],
+        homes={"p1": "000"},
+        techs=("ps", "md_base", "md", "absol_techquantumcore"),
+    )
+    assert len(warfare.players["p1"].technologies) == 4
+    assert _progress(warfare, pax_registry, "mlp") == 4  # 3 warfare + Quantumcore, meer matches
+    # The same four technologies do NOT also satisfy a biotic-specialty planet: the
+    # Quantumcore counts toward its two colours only, and stays a single technology.
+    both = _state(
+        [_system("101", planets={"faunus": "p1"})],
+        homes={"p1": "000"},
+        techs=("ah", "asn", "ic", "absol_techquantumcore"),
+    )
+    assert _progress(both, pax_registry, "mlp") == 3
+
+
+@pax_ruling("C_objectives/master-the-sciences/1")
+def test_master_the_sciences_readied_planets_vs_two_neighbours(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """More readied planets than the two neighbours COMBINED; exhausted planets are not
+    readied -- neither an exhausted own planet nor exhausted neighbour planets count."""
+    def board(p1_exhausted: list[str], p2_exhausted: list[str]) -> GameState:
+        state = _state(
+            [
+                _system("000", planets={
+                    "faunus": "p1", "tinnes": "p1", "vorhal": "p1", "neutera": "p1",
+                }),
+                _system("101", planets={"meer": "p2", "primor": "p2", "arbor": "p2"}),
+                _system("103", planets={"tarman": "p3"}),
+            ],
+            players=("p1", "p2", "p3"),
+            homes={"p1": "000"},
+        )
+        state.players["p1"].exhausted_planets = list(p1_exhausted)
+        state.players["p2"].exhausted_planets = list(p2_exhausted)
+        return state
+
+    # p1 readied 4; neighbours p2 readied 1 (2 exhausted), p3 readied 1: 4 - (1+1) = 2.
+    state = board([], ["primor", "arbor"])
+    grid = grid_from_state(state, pax_registry)
+    assert neighbors.neighbors_by_player(state, grid)["p1"] == {"p2", "p3"}
+    assert objective_progress.progress(state, pax_registry, grid, "p1", "master_science") == 2
+    tired = board(["neutera"], ["primor", "arbor"])
+    grid = grid_from_state(tired, pax_registry)
+    assert objective_progress.progress(tired, pax_registry, grid, "p1", "master_science") == 1
+    tied = board(["neutera", "vorhal"], [])
+    grid = grid_from_state(tied, pax_registry)
+    # p1 readied 2 vs p2 3 + p3 1 combined: not more, progress 0.
+    assert objective_progress.progress(tied, pax_registry, grid, "p1", "master_science") == 0
+
+
+@pax_ruling("C_objectives/master-the-sciences/2")
+def test_master_the_sciences_coexistence_counts_ocean_and_relic_do_not(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A coexisting player counts the planet as controlled; ocean cards and relic
+    pseudo-planets (The Triad) never count as readied planets for this card."""
+    state = _state(
+        [
+            _system("000", planets={
+                "faunus": "p1", "tinnes": "p1", "vorhal": "p1", "neutera": "p1",
+            }),
+            _system("101", planets={"meer": "p2"}),
+            _system("103", planets={"primor": "p3"}),
+        ],
+        players=("p1", "p2", "p3"),
+        homes={"p1": "000"},
+    )
+    state.systems["101"].planet_units = {
+        "meer": {"p1": {"infantry": 1}, "p2": {"infantry": 1}}
+    }
+    state.players["p1"].ocean_cards = ["abyz", "fria", "jord"]
+    state.players["p1"].relics = ["thetriad"]
+    assert objective_progress.controlled_ready_planets(
+        state, pax_registry, "p1", include_coexistence=True
+    ) == ["faunus", "meer", "neutera", "tinnes", "vorhal"]
+    # p1: 5 (incl. coexisting meer) vs p2 1 + p3 1 combined = 2 -> progress 3.
+    # Ocean cards / the Triad pseudo-planet would inflate p1 further if they counted.
+    assert _progress(state, pax_registry, "master_science") == 3
+    without = state.clone()
+    without.systems["101"].planet_units = {"meer": {"p2": {"infantry": 1}}}
+    assert objective_progress.controlled_ready_planets(
+        without, pax_registry, "p1", include_coexistence=True
+    ) == ["faunus", "neutera", "tinnes", "vorhal"]
+    assert _progress(without, pax_registry, "master_science") == 2
