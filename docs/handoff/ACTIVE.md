@@ -1,23 +1,25 @@
 ## Stan
-Sesja nocna domknęła całą close-out wave 1+2; HEAD `c7ed40c6` (= gate regen `75a0b6fa` + PROGRESS commit tuż po). Wszystkie QUEUE Active done poza: T-0294, T-0345, T-0257, T-0343 (review), T-0344 (review). RESTART backendu przed grą ręczną (queued plays T-0353, pause chain, legal enumeration zmieniły się od ostatniego manual runa).
+Blok 72 + T-0417..T-0419, T-0294, T-0344 domknięte/commitnięte (HEAD `71f34d3a`). RUNNING NOW: T-0345 krok 1 — `npm run e2e:playtest`, 4 gry (official-6p/4p, pax-6p/3p, ≤90 min/gra), CPU alone.
 ## Zrobione
-- Close-out wave 1+2 domknięta. QA w `8833dc34` (commity przed close T-0384 już w środku): full non-engine 10663 passed (`demo_tiles` wyłączone tylko w worktrees — brak gitignorowanych obrazów, w main tree pass), fuzz subset serial green (seeds 1/2/11/125 `first_rejected {}`; `deal_rotation` serialnie pass, xdist crashuje pod loadem), legal_windows 46, ruff+mypy clean (838 plików).
-- Gate `docs/audit/GATE.md` zregenerowany (`75a0b6fa`): A GREEN, B untested 96/121 broken 0, C GREEN slips/unreachable 0, D stale z dumpów 2026-12-09 (8 undated/7 stalls; 6 undated/2 stalls) do T-0257, E/F not run.
-- T-0343 kod commitnięty `988ae919`, T-0344 kod commitnięty `c980dad0` — oba status review (patrz Otwarte pytania).
+- Blok 72 T-0407..T-0416 (PAX xfail fixes + decyzje usera; `7556719a`…`467ef486`; PROGRESS `31fedc8d`).
+- T-0418 `62115cf8`, T-0419 `b8e4ce8f`, T-0417 `669fee40`: stale-todo guard, 28 stale todos usuniętych; non-engine 10698 passed, ruff+mypy clean.
+- T-0294 `3825570b`: window sweep 534/534; Ember 53 findings / Opus zweryfikował 50 real; `docs/audit/2026-12-09/WINDOWS_REVIEW.md`; gate row E RED (22 open).
+- T-0344 `71f34d3a`: harness smoke 118 shots, 5.3 min, exit 0; 63× 422 console errors.
 ## Do zrobienia
-- Kolejność następnej sesji: (1) user sprawdza badge „Live” w dev dla T-0343 (~2 min); (2) T-0294 `docs/tickets/T-0294-window-sweep-rerun-and-visual-review.md` — sweep rerun + eye review (orchestrator, CPU alone; najpierw rebuild flows index; Ember first-pass + Opus verify jeśli dostępny); (3) T-0344 step-6 smoke (`PLAYTEST_GAMES=official-4p PLAYTEST_MINUTES=5` wg Result command ticketa) tuż przed/razem z użyciem harnessu; (4) T-0345 agent playtest run; (5) dyrektor ticketuje findingi ze sweepów; (6) T-0257 fuzz corpus + greedy do 10 VP LAST. Powtarzać (2)-(5), aż gate rows A–E + `playtest_agent` = 0.
-- Follow-upy dyrektora w prozie `docs/tickets/QUEUE.md`: exploration archetype sweep attribution (17 explores nadal untested w row B mimo testów); `text_vs_code_results` superseded zrobione jako T-0406.
+- T-0345 krok 1 trwa w tle; smoke: `fuzz_reports/playtest/official-4p_smoke_2026-12-12/`. Jeśli sesja padła: sprawdź `fuzz_reports/playtest/<game>/` (shots/`STALL.json`), dograj brakujące z `PLAYTEST_GAMES`, potem `uv run python scripts/playtest_sheets.py`.
+- T-0345 kroki 2-5: batche Ember ~15 sheets; 1× Opus explore/gra (weryfikacja + 10% clean sample); `REPORT.md` w `docs/audit/playtest_2026-12-11/`; `gate_manual.json` klucz `playtest_agent`; gate `--write`.
+- Potem T-0257 (fuzz corpus + greedy do 10 VP) LAST. Dyrektor ticketuje 22 findingi T-0294 + findingi T-0345; powtarzać, aż gate rows A-E + `playtest_agent` = 0.
 ## Decyzje
-- Auto-pass przy otwarciu pauzy = odrzucony (user, R54); queued play zewnętrzny = pass (T-0353, director-approved); Sh'val planet-pick sub-case = decyzja usera (R61/C_leaders); StrictMode w dev zostaje ON (decyzja usera; opt-out `VITE_STRICT_MODE=0`).
+- Routing: builder/scribe/explore = Muse Ember; reviewer = SubQ Savant; screenshot verification = Opus (`claude-agent/opus#high` przez explore).
+- Orchestrator nie pisze w `tests/` ani `docs/audit/` (permission) — delegować do builder/scribe; hunki `tests/pax_rulings_status.json` stage'owane per ticket przez `git apply --cached`.
+- Restart backendu przed ręczną grą (zmiany queued plays / pause chain / legal enumeration).
 ## Otwarte pytania
-- T-0343 (`988ae919`, status review) czeka na 2-minutowy dev check badge'a „Live” przez usera; T-0344 (`c980dad0`, status review) — step-6 smoke nieodpalony, blokuje: odpalić wg Result command przed T-0345.
-- Znane todos za `xfail(strict)` (szczegóły: `## Result` każdego ticketa; pełna lista też PROGRESS blok 71): bribery/5 (RepGov nie gate'uje Bribery), quantumcore/2 (WARFARE prereq), dannel/7 (corpus kontra karta), tactical-bombardment/3+5 (corpus vs T-0204), colonial/4, economic/1, minister-of-industry/1 (fix: `is_space_dock` w agendas_pax_2), discretionary/2 (ASN timing), emergency/6 (discard timing reading), wormhole-research/4 (capacity check po zniszczeniu carriera), agenda-phase/1+3 (unable voter nadal w abstained), moll-terminus/6 + valkyrie/3 (Direct Hit vs mech), assault-cannon/6 (galvanized die), fleet-logistics/8 (cargo choice), space-dock-ii/1 (corpus: six, karta: 4/dock), lazax/1 (corpus vs karta), bioplasmosis/2 vs /3, spatial-conduit/1 (likely superseded [A]), t-ro/5 (premise unlimited infantry).
-- Opus był wyczerpany do 03:40 2026-12-12: reviewy oznaczone „(Opus reviewer)” w QUEUE robił substitute reviewer — opcjonalny re-review diffów łańcucha T-0353 przez Opusa w świeżej sesji, jeśli user zechce.
+- Follow-upy dyrektora (wszystkie w `docs/tickets/QUEUE.md`): Executive Order + PAX unable pass zostawia reveal window otwarte; R51 nie mówi „unable pass closes the window”; stale comment `agenda_phase.py:1141`; `agenda.cannot_vote` koliduje z hook point; `battle_units._rolls_twice` HOOK-CANDIDATE; `C_leaders.md:120-121` restates dannel/7.
+- Z T-0294: Diplomacy `ready_planets` pokazuje listę planet-cards vs reguła „planets only on the map” — decyzja dyrektora/usera blokuje.
 ## Pliki
 docs/handoff/ACTIVE.md
-docs/audit/GATE.md
 docs/PROGRESS.md
 docs/tickets/QUEUE.md
-docs/tickets/T-0294-window-sweep-rerun-and-visual-review.md
-docs/tickets/T-0316-queued-plays-resolve-in-rule-order.md
-docs/tickets/T-0345-agent-playtest-run-and-eye-review.md
+docs/audit/GATE.md
+docs/audit/2026-12-09/WINDOWS_REVIEW.md
+fuzz_reports/playtest/official-4p_smoke_2026-12-12/
