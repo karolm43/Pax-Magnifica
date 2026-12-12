@@ -80,7 +80,7 @@ export function HeldPlayBanner({
   const counter = held.counter ?? null;
 
   return (
-    <ReactionBannerShell label="Sabotage window">
+    <ReactionBannerShell label="Sabotage window" order={0}>
       <div className={styles.text}>
         <b>{mine ? "You play" : "Played"}: {held.cardName}</b>
         <span>{held.text}</span>

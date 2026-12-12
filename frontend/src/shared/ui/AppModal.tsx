@@ -30,6 +30,15 @@ export function MinimizeButton({ onClick }: { onClick: () => void }) {
 }
 
 /**
+ * Top padding of a window's frame: its own gap, but never above the bottom edge of an open
+ * reaction banner (`--banner-slot-h` is 0 without one).
+ */
+function bannerClearTop(gap: string | number): string {
+  const own = typeof gap === "number" ? `${gap}px` : gap;
+  return `max(${own}, calc(var(--banner-slot-h, 0px) + 8px))`;
+}
+
+/**
  * The app's modal frame: the ds Modal with the shared header from
  * overlays.css. The header keeps its own padding whatever the body uses, so a
  * modal can lay out a full-bleed body and a decision footer with padding={0}.
@@ -42,6 +51,7 @@ export function AppModal({
   minimizable,
   title,
   opened,
+  yOffset = "5dvh",
   ...props
 }: AppModalProps) {
   const [minimized, setMinimized] = useState(false);
@@ -60,6 +70,12 @@ export function AppModal({
     <MinimizeButton onClick={() => setMinimized(true)} />
   ) : null;
 
+  // The window starts below an open reaction banner (`--banner-slot-h`, ReactionBannerShell):
+  // the top slot is never covered (layout rule 2026-12-09, T-0434). Full-screen windows keep it.
+  const inner = props.fullScreen
+    ? slotStyles.inner
+    : { paddingTop: bannerClearTop(centered ? "var(--ds-space-md)" : yOffset), ...slotStyles.inner };
+
   return (
     <>
       <Modal
@@ -67,9 +83,14 @@ export function AppModal({
         centered={centered}
         zIndex={zIndex}
         title={title}
+        yOffset={yOffset}
         headerActions={minimizeButton}
         classNames={{ ...classNames, header: cx("overlay-modal-header", classNames.header) }}
-        styles={{ ...slotStyles, header: { padding: "14px 16px 12px", ...slotStyles.header } }}
+        styles={{
+          ...slotStyles,
+          inner,
+          header: { padding: "14px 16px 12px", ...slotStyles.header },
+        }}
         {...props}
       />
       {opened && canMinimize && minimized ? (

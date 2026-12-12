@@ -42,6 +42,7 @@ import {
   evaluateClippedButtons,
   evaluateStacked,
   parseViewportTopPx,
+  reactionBannerMarker,
   type ButtonClipFact,
   type RectLike,
   type StackedCandidate,
@@ -688,9 +689,9 @@ function markerFor(segment: string): Marker | null {
     case "setup":
       return { selector: "[role='dialog'][aria-label='Game setup']", text: null };
     case "heldPlay":
-      return { selector: "[data-reaction-banner][aria-label='Sabotage window']", text: null };
+      return { selector: reactionBannerMarker("Sabotage window"), text: null };
     case "reactionPause":
-      return { selector: "[data-reaction-banner][aria-label='Reaction window']", text: null };
+      return { selector: reactionBannerMarker("Reaction window"), text: null };
     case "activeCombat":
       return { selector: "[data-fullscreen-overlay][aria-label*='combat:']", text: null };
     case "activeInvasion":

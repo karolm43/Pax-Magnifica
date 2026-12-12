@@ -60,6 +60,18 @@ export function parseViewportTopPx(cssTop: string | null | undefined): number | 
   return Number.isFinite(value) ? value : null;
 }
 
+/**
+ * Selector for a reaction / held-play window marker (T-0434). The banner shares one fixed top
+ * slot: when only one window is live the frame is named after it and holds its row; when both are
+ * live the frame is named after both ("Sabotage and reaction windows") and each row keeps its own
+ * label. Matching the frame OR its row keeps the single-window case working and finds the window
+ * on combined keys. Labels are fixed constants ("Sabotage window", "Reaction window").
+ */
+export function reactionBannerMarker(label: string): string {
+  const quoted = `'${label}'`;
+  return `[data-reaction-banner][aria-label=${quoted}], [data-reaction-banner] [data-reaction-row][aria-label=${quoted}]`;
+}
+
 export type BannerTopSlotInput = {
   /** The banner's `getBoundingClientRect().top`. */
   top: number;

@@ -41,6 +41,7 @@ import { useGameState } from "@/api/useGameState";
 import { isTileQueued, queuedTileKeys } from "./queuedPlays";
 import { ReactionPauseBanner } from "./ReactionPauseBanner";
 import { HeldPlayBanner } from "./HeldPlayBanner";
+import { ReactionBannerStack } from "./ReactionBannerShell";
 import { ClaimableObjectivesBanner } from "./ClaimableObjectivesBanner";
 import { useDockCovered } from "./useDockCovered";
 import { useHandDockClear } from "./useHandDockClear";
@@ -571,26 +572,38 @@ export function BottomHandDock() {
       )}
     </section>
 
-    <HeldPlayBanner
-      viewerId={active.discordId ?? null}
-      playables={bannerPlayables}
-      playing={dragCard !== null || playingCard !== null}
-      onNeedHand={() => {
-        setOpen(true);
-        setTab("actions");
-      }}
-    />
+    {/* One top slot for both windows (T-0434): never two banners painted over each other. */}
+    <ReactionBannerStack
+      live={Boolean(gameState?.heldPlay || gameState?.reactionPause)}
+      label={
+        gameState?.heldPlay && gameState?.reactionPause
+          ? "Sabotage and reaction windows"
+          : gameState?.heldPlay
+            ? "Sabotage window"
+            : "Reaction window"
+      }
+    >
+      <HeldPlayBanner
+        viewerId={active.discordId ?? null}
+        playables={bannerPlayables}
+        playing={dragCard !== null || playingCard !== null}
+        onNeedHand={() => {
+          setOpen(true);
+          setTab("actions");
+        }}
+      />
+      <ReactionPauseBanner
+        viewerId={active.discordId ?? null}
+        playables={bannerPlayables}
+        onNeedHand={() => {
+          setOpen(true);
+          setTab("actions");
+        }}
+      />
+    </ReactionBannerStack>
     <ClaimableObjectivesBanner
       viewerId={active.discordId ?? null}
       objectives={hand?.claimableObjectives ?? []}
-    />
-    <ReactionPauseBanner
-      viewerId={active.discordId ?? null}
-      playables={bannerPlayables}
-      onNeedHand={() => {
-        setOpen(true);
-        setTab("actions");
-      }}
     />
 
     {/* Strefa zagrania - poza <section>, bo transform doku zmieniłby pozycję `fixed`. */}

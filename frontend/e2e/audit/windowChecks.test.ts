@@ -5,6 +5,7 @@ import {
   evaluateStacked,
   isRectInside,
   parseViewportTopPx,
+  reactionBannerMarker,
   rectsIntersect,
   type BannerTopSlotInput,
   type ButtonClipFact,
@@ -120,6 +121,45 @@ describe("evaluateBannerTopSlot", () => {
       coveringHits: [],
     });
     expect(unresolved.ok).toBe(true);
+  });
+});
+
+describe("reactionBannerMarker", () => {
+  const matches = (html: string, label: string): boolean => {
+    document.body.innerHTML = html;
+    return document.querySelector(reactionBannerMarker(label)) !== null;
+  };
+
+  it("matches a lone frame named after the window (single-banner case)", () => {
+    const frame = `<aside data-reaction-banner aria-label="Sabotage window"></aside>`;
+    expect(matches(frame, "Sabotage window")).toBe(true);
+    expect(matches(frame, "Reaction window")).toBe(false);
+  });
+
+  it("matches each row when both windows share one frame named after both", () => {
+    // BottomHandDock names the merged frame "Sabotage and reaction windows" (T-0434); the old
+    // frame-label selector missed it on combined keys (07.4, 08.3, 09.3, 26.1).
+    const html = `
+      <aside data-reaction-banner data-stack aria-label="Sabotage and reaction windows">
+        <div data-reaction-row aria-label="Sabotage window"></div>
+        <div data-reaction-row aria-label="Reaction window"></div>
+      </aside>`;
+    expect(matches(html, "Sabotage window")).toBe(true);
+    expect(matches(html, "Reaction window")).toBe(true);
+  });
+
+  it("does not match a row without the banner frame, nor the wrong label", () => {
+    expect(matches(`<div data-reaction-row aria-label="Sabotage window"></div>`, "Sabotage window")).toBe(
+      false,
+    );
+    const pauseOnly = `<aside data-reaction-banner aria-label="Reaction window"></aside>`;
+    expect(matches(pauseOnly, "Sabotage window")).toBe(false);
+    expect(matches(pauseOnly, "Reaction window")).toBe(true);
+  });
+
+  it("matches nothing when no banner is mounted", () => {
+    expect(matches("", "Sabotage window")).toBe(false);
+    expect(matches("", "Reaction window")).toBe(false);
   });
 });
 

@@ -82,7 +82,7 @@ export function ReactionPauseBanner({
   if (!pause) return null;
 
   return (
-    <ReactionBannerShell label="Reaction window">
+    <ReactionBannerShell label="Reaction window" order={1}>
       <div className={styles.text}>
         {strategy && pause.playedBy ? (
           <>
