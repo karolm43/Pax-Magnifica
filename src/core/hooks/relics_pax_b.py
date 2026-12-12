@@ -483,12 +483,31 @@ def _scepter_blocker(
     del registry
     if _own_strategy_card(state, player_id) is None:
         return "You have no strategy card to ready."
-    if state.players[player_id].strategic_cc < 1:
-        return "You need 1 command token in your strategy pool."
+    from src.core import command_tokens
+
+    # The ACTION's strategy-pool token may be paid from reinforcements through the card's own
+    # exhaust ability (C_relics scepter-of-emelpar/6), so a pool token is not the only source;
+    # the central source list already knows both routes.
+    if not command_tokens.strategy_token_sources(state, player_id):
+        return (
+            "You need 1 command token in your strategy pool (or in reinforcements "
+            "through the Scepter)."
+        )
     return None
 
 
 relic_actions.blocker("emelpar", variant=_EMELPAR)(_scepter_blocker)
+
+
+@register_effect_inputs("relics:emelpar", variant=_EMELPAR)
+def scepter_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    """The ACTION's token source (pool or reinforcements through the Scepter's own exhaust)."""
+    del registry
+    from src.core import command_tokens
+
+    return command_tokens.strategy_token_input(state, player_id)
 
 
 @register_effect("relics:emelpar", variant=_EMELPAR)
@@ -500,14 +519,17 @@ def scepter_action(
 
     The token goes through the ONE central spend (``command_tokens.spend_strategy_token``), so
     "after you spend a token from your strategy pool" effects (PAX Magmus) resolve as usual.
+    With ``token_source="scepter"`` the cost is paid from reinforcements through the card's own
+    exhaust ability before the purge (C_relics scepter-of-emelpar/6: the token cost is paid
+    before the card is purged), so no pool token is spent and Magmus does not trigger.
     """
-    del registry, params
+    del registry
     from src.core import command_tokens
 
     card = _own_strategy_card(state, player_id)
     if card is None:
         raise ValueError("You have no strategy card to ready.")
-    command_tokens.spend_strategy_token(state, player_id)
+    command_tokens.spend_strategy_token(state, player_id, source=params.get("token_source"))
     relics.purge_relic(state, player_id, "emelpar")
     exhaust.ready_strategy_card(state, player_id, card)
 

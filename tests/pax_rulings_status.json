@@ -195,149 +195,19 @@
     "reason": "tests.test_pax_promissory_notes:test_promise_of_protection_explains_why_it_is_not_playable covers this point (T-0381)",
     "test": "tests.test_pax_promissory_notes::test_promise_of_protection_explains_why_it_is_not_playable"
   },
-  "C_relics/plenary-orbital/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/8": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/9": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/10": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/11": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/12": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/13": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/14": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_relics/plenary-orbital/15": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/16": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/17": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/plenary-orbital/18": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_relic_immunity:test_siphon_cannot_take_a_relic_unit_card covers this point (T-0381)",
+    "test": "tests.test_pax_relic_immunity::test_siphon_cannot_take_a_relic_unit_card"
   },
   "C_relics/quantumcore/2": {
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_relics/scepter-of-emelpar/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/scepter-of-emelpar/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/scepter-of-emelpar/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_relics/scepter-of-emelpar/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/scepter-of-emelpar/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/scepter-of-emelpar/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/shard-of-the-throne/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/shard-of-the-throne/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/shard-of-the-throne/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/shard-of-the-throne/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/shard-of-the-throne/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/shard-of-the-throne/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/stellar-converter/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/stellar-converter/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/stellar-converter/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/stellar-converter/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/stellar-converter/5": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_tech_faction:test_scepter_of_emelpar_blocks_magmus covers this point (T-0381)",
+    "test": "tests.test_pax_tech_faction::test_scepter_of_emelpar_blocks_magmus"
   },
   "C_relics/tyrant-s-lament/1": {
     "status": "todo",

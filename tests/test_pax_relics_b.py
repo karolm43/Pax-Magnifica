@@ -66,6 +66,7 @@ from src.core.hooks import (
 from src.core.registry import StaticDataRegistry
 from src.core.unit_ops import UnitCause
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
+from tests.test_pax_ruling_coverage import pax_ruling
 
 # --- scenario helpers -------------------------------------------------------------------------
 
@@ -319,7 +320,7 @@ def _scepter_act(game: PaxGame) -> GameState:
     if not relic_actions.is_action_relic(game.registry, "emelpar"):
         return game.state  # official text has no ACTION
     new_state, _implemented = relic_cards.play_relic(
-        game.state, game.registry, "p1", "emelpar"
+        game.state, game.registry, "p1", "emelpar", {"token_source": "pool"}
     )
     return new_state
 
@@ -984,7 +985,7 @@ def test_scepter_action_fires_the_strategy_token_event(pax_registry: StaticDataR
         )(lambda s, pid, ctx: spent.append(pid))
         rules_hooks.bind_registry(pax_registry)
         try:
-            relic_cards.play_relic(state, pax_registry, "p1", "emelpar")
+            relic_cards.play_relic(state, pax_registry, "p1", "emelpar", {"token_source": "pool"})
         finally:
             rules_hooks.bind_registry(None)
     assert spent == ["p1"]
@@ -1304,6 +1305,7 @@ def test_neuraloop_purging_the_tyrant_card_removes_the_ship(
     assert "absol_tyrantslament" in state.decks.purged
 
 
+@pax_ruling("C_relics/plenary-orbital/14")
 def test_purging_the_plenary_card_removes_the_orbital(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1871,3 +1873,906 @@ def test_registration_uses_the_entry_source(
     assert hooks or key.startswith("relics:absol_"), key
     assert {hook.variant for hook in hooks} <= {source}, key
     assert variants.pax_registered(pax_registry, key)
+
+
+# --- T-0384: C_relics plenary-orbital .. stellar-converter (PAX points) ---------------------
+
+
+def _orbital_state(
+    registry: StaticDataRegistry,
+) -> tuple[GameState, str]:
+    """p1 holds the Plenary Orbital relic; its unit sits on the first 000 planet."""
+    state = _base_state(registry)
+    state.active_system = "000"
+    state.players["p1"].relics = ["absol_plenaryorbital"]
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
+    return state, planet
+
+
+@pax_ruling("C_relics/plenary-orbital/1")
+def test_plenary_immunity_opponents_only_owner_affected_normally(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Opponents' action cards and faction abilities (plots included) cannot affect it;
+    the owner's own cards and abilities reach it normally."""
+    state, _planet = _orbital_state(pax_registry)
+    with bound_registry(pax_registry):
+        assert unit_immunity.immune_to_action_card(state, "p1", "plenaryorbital", "p2")
+        assert not unit_immunity.immune_to_action_card(state, "p1", "plenaryorbital", "p1")
+        assert unit_immunity.immune_to_faction_ability(state, "p1", "plenaryorbital", "p2")
+        assert not unit_immunity.immune_to_faction_ability(state, "p1", "plenaryorbital", "p1")
+        # A plain space dock has no such immunity (control).
+        assert not unit_immunity.immune_to_action_card(state, "p1", "spacedock", "p2")
+        assert not unit_immunity.immune_to_faction_ability(state, "p1", "spacedock", "p2")
+
+
+@pax_ruling("C_relics/plenary-orbital/2")
+def test_plenary_is_a_structure_dock_placed_on_a_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """As a space dock it is a structure and a unit, placed on a planet; a planet holds
+    only one space dock."""
+    from src.core.unit_catalog import Placement, is_structure, placement_of
+
+    unit = pax_registry.units["plenaryorbital"]
+    assert unit.is_structure and unit.counts_as == "spacedock"
+    assert is_structure("plenaryorbital", pax_registry)
+    assert placement_of("plenaryorbital") is Placement.PLANET
+    state = _base_state(pax_registry)
+    state.active_system = "000"
+    state.players["p1"].relics = ["absol_plenaryorbital"]
+    planet = _planets(state, "000")[0]
+    with bound_registry(pax_registry):
+        _fire(state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, "p1")
+        state = _accept(state, "p1", "relics:absol_plenaryorbital", {"planet": planet})
+        assert state.systems["000"].planet_units[planet]["p1"]["plenaryorbital"] == 1
+        # One space dock per planet: a normal dock may not join it there.
+        assert (
+            strategy_cards.common.structure_problem(state, "p1", planet, "spacedock")
+            is not None
+        )
+
+
+@pax_ruling("C_relics/plenary-orbital/3")
+def test_plenary_is_an_additional_dock_with_its_own_stats(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A separate, additional space dock unit with its own stats; the player's existing
+    space docks are untouched by its deployment."""
+    unit = pax_registry.units["plenaryorbital"]
+    assert unit.base_type == "plenaryorbital" and unit.base_type != "spacedock"
+    assert unit.production_value == 10
+    assert unit.cost is None
+    state = _base_state(pax_registry)
+    state.active_system = "000"
+    state.players["p1"].relics = ["absol_plenaryorbital"]
+    dock_planet, deploy_planet = _planets(state, "000")[:2]
+    state.systems["000"].planet_units[dock_planet] = {"p1": {"spacedock": 1}}
+    with bound_registry(pax_registry):
+        _fire(state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, "p1")
+        state = _accept(
+            state, "p1", "relics:absol_plenaryorbital", {"planet": deploy_planet}
+        )
+    units = state.systems["000"].planet_units
+    assert units[dock_planet]["p1"]["spacedock"] == 1  # the existing dock stays
+    assert units[deploy_planet]["p1"]["plenaryorbital"] == 1  # the relic dock is added
+
+
+@pax_ruling("C_relics/plenary-orbital/4")
+def test_plenary_fighter_allowance_is_not_general_capacity(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """"Up to 8 fighters ... do not count against capacity" is a fighter allowance,
+    not a capacity value: it fills ``fighter_only`` and never ``general``."""
+    assert pax_registry.units["plenaryorbital"].capacity_value == 8
+    state, _planet = _orbital_state(pax_registry)
+    state.systems["000"].space_units["p1"] = {"cruiser": 2, "fighter": 12}
+    bare, _ = _orbital_state(pax_registry)
+    bare.players["p1"].relics = []
+    bare.systems["000"].planet_units[_planets(bare, "000")[0]] = {}
+    bare.systems["000"].space_units["p1"] = {"cruiser": 2, "fighter": 12}
+    with bound_registry(pax_registry):
+        report = capacity.capacity_report(state, pax_registry, "000", "p1")
+        baseline = capacity.capacity_report(bare, pax_registry, "000", "p1")
+    assert report.fighter_only == 8
+    assert baseline.fighter_only == 0
+    assert report.general == baseline.general
+
+
+@pax_ruling("C_relics/plenary-orbital/5")
+def test_plenary_fleet_allowance_capped_at_two_present_ships(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """"Up to 2 non-fighter ships in the system do not count against your fleet pool":
+    present ships only, fighters excluded, capped at 2 (``fleetSupplyBonus``).
+
+    Fighter exclusion, spelled out: with only fighters present the allowance is 0 (the
+    same proof as ``test_orbital_fleet_bonus_ignores_fighters`` above, where 3 fighters
+    plus 1 cruiser raise the pool by exactly 1, not 2).
+    """
+    assert pax_registry.units["plenaryorbital"].fleet_supply_bonus == 2
+    state, _planet = _orbital_state(pax_registry)
+    state.systems["000"].space_units["p1"] = {"cruiser": 4, "fighter": 5}
+    state.systems["001"].space_units["p1"] = {"cruiser": 3}
+    fighters_only, _planet = _orbital_state(pax_registry)
+    fighters_only.systems["000"].space_units["p1"] = {"fighter": 6}
+    with bound_registry(pax_registry):
+        pool = command_tokens.fleet_pool_count(state, "p1")
+        here = fleet_pool.fleet_report(state, "000", "p1", pax_registry)
+        away = fleet_pool.fleet_report(state, "001", "p1", pax_registry)
+        fighters_pool = fleet_pool.fleet_report(fighters_only, "000", "p1", pax_registry)
+    assert here.pool == pool + 2  # 4 cruisers present, allowance capped at 2
+    assert away.pool == pool  # the allowance is only for ships in the Plenary's system
+    assert fighters_pool.pool == pool  # fighters never consume the non-fighter allowance
+
+
+@pax_ruling("C_relics/plenary-orbital/6")
+def test_blockaded_plenary_produces_ground_forces_but_not_ships(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A blockaded Plenary can still produce ground forces but cannot produce ships."""
+    from src.core.production import ProductionOrder, validate_production
+
+    state, _planet = _orbital_state(pax_registry)
+    state.tactical_step = TacticalStep.MOVEMENT
+    state.players["p1"].trade_goods = 10
+    state.systems["000"].space_units["p2"] = {"destroyer": 1}  # the blockade
+    with bound_registry(pax_registry):
+        assert production.is_blockaded(state, "p1", "000")
+        with pytest.raises(ValueError, match="blockade"):
+            validate_production(
+                state, HexGrid(), pax_registry, "p1", [ProductionOrder("cruiser", 1)]
+            )
+        validate_production(
+            state, HexGrid(), pax_registry, "p1", [ProductionOrder("infantry", 1)]
+        )
+
+
+@pax_ruling("C_relics/plenary-orbital/7")
+def test_plenary_destroyed_when_enemy_ground_forces_hold_its_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Destroyed (and the relic purged) when its planet holds another player's ground
+    forces and none of its owner's; it survives while the owner has ground forces there."""
+    from src.core import coexistence
+
+    state, planet = _orbital_state(pax_registry)
+    state.systems["000"].planet_units[planet]["p2"] = {"infantry": 1}
+    with bound_registry(pax_registry):
+        destroyed = coexistence.destroy_exposed_structures(state, "000", planet)
+    assert destroyed == {"p1": {"plenaryorbital": 1}}
+    assert not state.systems["000"].planet_units[planet].get("p1", {}).get("plenaryorbital")
+    assert "absol_plenaryorbital" in state.decks.purged
+
+    held, held_planet = _orbital_state(pax_registry)
+    held.systems["000"].planet_units[held_planet]["p1"]["infantry"] = 1
+    held.systems["000"].planet_units[held_planet]["p2"] = {"infantry": 1}
+    with bound_registry(pax_registry):
+        assert coexistence.destroy_exposed_structures(held, "000", held_planet) == {}
+    assert held.systems["000"].planet_units[held_planet]["p1"]["plenaryorbital"] == 1
+    assert "absol_plenaryorbital" in held.players["p1"].relics
+
+
+@pax_ruling("C_relics/plenary-orbital/8")
+def test_plenary_cannot_be_captured(pax_registry: StaticDataRegistry) -> None:
+    """Structures are not a capturable category, so the Plenary cannot be captured."""
+    from src.core import capture
+
+    state, planet = _orbital_state(pax_registry)
+    with bound_registry(pax_registry):
+        assert not capture.capturable("plenaryorbital", state, "p1")
+        assert capture.from_board(state, "p2", "p1", "000", planet, "plenaryorbital", 1) == 0
+    assert state.systems["000"].planet_units[planet]["p1"]["plenaryorbital"] == 1
+    assert "absol_plenaryorbital" in state.players["p1"].relics
+
+
+@pax_ruling("C_relics/plenary-orbital/9")
+def test_reactor_meltdown_cannot_target_the_plenary_from_either_side(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """An opponent's Reactor Meltdown cannot target it (the card immunity), and the owner
+    cannot target it either (Meltdown cannot destroy the player's own space dock)."""
+    from src.core.hooks import action_cards_economy, card_targets_economy
+
+    state, planet = _orbital_state(pax_registry)
+    with bound_registry(pax_registry):
+        # Opponent: the dock is a candidate, but the card itself is stopped.
+        assert (planet, "p1") in card_targets_economy.meltdown_targets(
+            state, pax_registry, "p2"
+        )
+        with pytest.raises(ValueError, match="cannot be affected"):
+            action_cards_economy.reactor_meltdown(
+                state, pax_registry, "p2", {"planet": planet, "owner": "p1"}
+            )
+        # Owner: own space docks are never Meltdown targets.
+        assert (planet, "p1") not in card_targets_economy.meltdown_targets(
+            state, pax_registry, "p1"
+        )
+        with pytest.raises(ValueError):
+            action_cards_economy.reactor_meltdown(
+                state, pax_registry, "p1", {"planet": planet, "owner": "p1"}
+            )
+    assert state.systems["000"].planet_units[planet]["p1"]["plenaryorbital"] == 1
+    assert "absol_plenaryorbital" in state.players["p1"].relics
+
+
+@pax_ruling("C_relics/plenary-orbital/10")
+def test_compensated_disarmament_does_not_affect_the_plenary(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Compensated Disarmament removes ground forces; the Plenary (a structure) is
+    untouched and pays nothing."""
+    from src.core.hooks import agendas_pax
+
+    state, planet = _orbital_state(pax_registry)
+    state.players["p1"].trade_goods = 0
+    state.systems["000"].planet_units[planet]["p1"].update(
+        {"plenaryorbital": 1, "infantry": 2}
+    )
+    with bound_registry(pax_registry):
+        agendas_pax._pax_disarmament_run(state, {"planet": planet})  # noqa: SLF001
+    units = state.systems["000"].planet_units[planet]["p1"]
+    assert units.get("plenaryorbital") == 1
+    assert not units.get("infantry")
+    assert state.players["p1"].trade_goods == 2  # 1 TG per infantry removed
+    assert "absol_plenaryorbital" in state.players["p1"].relics
+
+
+@pax_ruling("C_relics/plenary-orbital/11")
+def test_plenary_has_no_cost_so_cost_counting_effects_cannot_choose_it(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """It has no cost (structures have none): the central printed-cost read is 0 and a
+    production effect that counts unit costs cannot choose it."""
+    from src.core.production import ProductionOrder, validate_production
+
+    assert pax_registry.units["plenaryorbital"].cost is None
+    state, _planet = _orbital_state(pax_registry)
+    state.players["p1"].trade_goods = 10
+    with bound_registry(pax_registry):
+        assert production.printed_order_cost(
+            state, pax_registry, "p1", [ProductionOrder("plenaryorbital", 1)]
+        ) == 0
+        assert production.printed_order_cost(
+            state, pax_registry, "p1", [ProductionOrder("cruiser", 1)]
+        ) == 2
+        with pytest.raises(ValueError):
+            validate_production(
+                state,
+                HexGrid(),
+                pax_registry,
+                "p1",
+                [ProductionOrder("plenaryorbital", 1)],
+            )
+
+
+@pax_ruling("C_relics/plenary-orbital/12")
+def test_colonial_redistribution_removes_the_plenary_and_purges_the_relic(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """An agenda that removes every unit on its planet is neither an action card nor a
+    faction ability, so it removes the Plenary and purges this relic."""
+    from src.core.hooks import agendas_pax
+
+    state, planet = _orbital_state(pax_registry)
+    state.systems["000"].planet_units[planet]["p1"].update(
+        {"plenaryorbital": 1, "infantry": 2}
+    )
+    with bound_registry(pax_registry):
+        agendas_pax._pax_redistribution_run(state, pax_registry, {"planet": planet})  # noqa: SLF001
+    assert not state.systems["000"].planet_units[planet].get("p1")
+    assert "absol_plenaryorbital" not in state.players["p1"].relics
+    assert "absol_plenaryorbital" in state.decks.purged
+
+
+@pax_ruling("C_relics/plenary-orbital/13")
+def test_owner_quantumcore_may_destroy_the_plenary(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The owner's own Quantumcore technology may destroy the Plenary to return the
+    committed ground forces to space, which purges this relic."""
+    state, planet = _orbital_state(pax_registry)
+    state.active_player_id = "p2"
+    state.tactical_step = TacticalStep.INVASION
+    state.invasion = InvasionState(
+        position="000", attacker="p2", phase=InvasionPhase.COMMIT
+    )
+    state.players["p1"].technologies = [_QC_TECH]
+    state.players["p1"].relics = ["quantumcore", "absol_plenaryorbital"]
+    state.systems["000"].space_units["p2"] = {"carrier": 1, "infantry": 2}
+    with bound_registry(pax_registry):
+        state = invasion.commit_ground_forces(
+            state, pax_registry, {planet: {"infantry": 2}}
+        )
+        state = _accept(
+            state, "p1", f"technologies:{_QC_TECH}", {"structure": f"{planet}|plenaryorbital"}
+        )
+    system = state.systems["000"]
+    assert system.space_units["p2"]["infantry"] == 2  # committed forces returned
+    assert not system.planet_units.get(planet, {}).get("p1", {}).get("plenaryorbital")
+    assert "absol_plenaryorbital" in state.decks.purged
+    assert "quantumcore" in state.decks.purged
+
+
+@pax_ruling("C_relics/plenary-orbital/16")
+def test_plenary_deploy_is_once_from_reinforcements_not_production(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """DEPLOY may be used only once, from reinforcements; it is not production and cannot
+    be repeated while the unit is on the board."""
+    from src.core.production import ProductionOrder, validate_production
+
+    state = _base_state(pax_registry)
+    state.active_system = "000"
+    state.players["p1"].relics = ["absol_plenaryorbital"]
+    planet = _planets(state, "000")[0]
+    with bound_registry(pax_registry):
+        _fire(state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, "p1")
+        state = _accept(state, "p1", "relics:absol_plenaryorbital", {"planet": planet})
+        assert state.systems["000"].planet_units[planet]["p1"]["plenaryorbital"] == 1
+        assert not relics_pax_b._orbital_can_deploy(state, "p1")  # noqa: SLF001
+        with pytest.raises(ValueError):
+            validate_production(
+                state,
+                HexGrid(),
+                pax_registry,
+                "p1",
+                [ProductionOrder("plenaryorbital", 1)],
+            )
+        # A second activation elsewhere offers no second DEPLOY.
+        state.systems["002"] = SystemState(position="002", system_id="10")
+        second = list(pax_registry.systems["10"].planets)
+        for other in second:
+            state.systems["002"].planet_owners[other] = "p1"
+        state.active_system = "002"
+        _fire(state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, "p1")
+        assert not [
+            offer
+            for offer in state.pending_offers
+            if offer.player_id == "p1" and "Plenary" in offer.label
+        ]
+
+
+@pax_ruling("C_relics/plenary-orbital/17")
+def test_plenary_may_deploy_into_a_blockaded_system_without_being_destroyed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """It may be deployed into a system containing another player's ships; it is then
+    blockaded, not destroyed (DEPLOY has no battle or empty-system condition)."""
+    state = _base_state(pax_registry)
+    state.active_system = "000"
+    state.players["p1"].relics = ["absol_plenaryorbital"]
+    planet = _planets(state, "000")[0]
+    state.systems["000"].space_units["p2"] = {"cruiser": 1}  # enemy ships present
+    with bound_registry(pax_registry):
+        _fire(state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, "p1")
+        state = _accept(state, "p1", "relics:absol_plenaryorbital", {"planet": planet})
+        assert state.systems["000"].planet_units[planet]["p1"]["plenaryorbital"] == 1
+        assert production.is_blockaded(state, "p1", "000")
+    assert "absol_plenaryorbital" in state.players["p1"].relics  # not destroyed
+
+
+@pax_ruling("C_relics/plenary-orbital/18")
+def test_plenary_production_10_is_not_reduced_by_an_exhausted_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Its PRODUCTION 10 is not reduced by the planet being exhausted."""
+    state, planet = _orbital_state(pax_registry)
+    state.players["p1"].exhausted_planets = [planet]
+    with bound_registry(pax_registry):
+        producers = production.producers(state, pax_registry, "p1", "000")
+    plenary = [p for p in producers if p.base_type == "plenaryorbital"]
+    assert plenary and plenary[0].value == 10 and plenary[0].per_unit == 10
+
+
+# --- Quantumcore (PAX points not proven in tests/test_relics.py) ----------------------------
+
+
+@pax_ruling("C_relics/quantumcore/2")
+@pytest.mark.xfail(
+    strict=True,
+    reason="the Absol Quantumcore counts only its first colour (CYBERNETIC) as a "
+    "prerequisite; the WARFARE prerequisite is not counted (T-0360 Finding; "
+    "mirrors the xfail in tests/test_relics.py)",
+)
+def test_pax_quantumcore_is_not_a_faction_technology_and_counts_both_colours(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Quantumcore 2: not a faction technology (Nekro cannot copy it nor gain it from
+    their deck), and it counts as ONE technology that is both red and yellow - one
+    prerequisite of each colour, one technology when a count matters."""
+    from collections import Counter
+
+    from src.core import technology as tech_module
+    from src.core.hooks.factions import nekro as nekro_hooks
+
+    tech = pax_registry.technologies["absol_techquantumcore"]
+    assert tech.faction is None
+    assert set(tech.types) == {"CYBERNETIC", "WARFARE"}
+    state = _base_state(pax_registry)
+    state.players["p1"].faction = "nekro"
+    state.players["p1"].technologies = [*tech_module.ASSIMILATORS, "absol_techquantumcore"]
+    sol_faction_tech = next(
+        t.id for tid, t in sorted(pax_registry.technologies.items()) if t.faction == "sol"
+    )
+    state.players["p2"].technologies = ["absol_techquantumcore", sol_faction_tech]
+    with bound_registry(pax_registry):
+        rules_hooks.ensure_loaded()
+        assimilable = nekro_hooks.assimilable_techs(state, pax_registry, "p1", ["p2"])
+        assert sol_faction_tech in assimilable
+        assert "absol_techquantumcore" not in assimilable
+        assert "absol_techquantumcore" not in nekro_hooks.gainable_techs(
+            state, pax_registry, "p1", ["p2"]
+        )
+        assert "absol_techquantumcore" not in tech_module.tech_pool(
+            state, pax_registry, "p1"
+        )
+        owner = _base_state(pax_registry)
+        owner.players["p1"].technologies = ["absol_techquantumcore"]
+        assert len(owner.players["p1"].technologies) == 1  # one technology
+        for need in (Counter({"WARFARE": 1}), Counter({"CYBERNETIC": 1})):
+            target = next(
+                t for t in pax_registry.technologies.values()
+                if tech_module.prerequisites(t) == need
+            )
+            assert tech_module.missing_prerequisites(owner, pax_registry, "p1", target) == Counter()
+
+
+# --- Scepter of Emelpar -----------------------------------------------------------------------
+
+
+def _scepter_state(registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.players["p1"].relics = ["emelpar"]
+    return state
+
+
+@pax_ruling("C_relics/scepter-of-emelpar/1")
+def test_scepter_works_for_secondary_objective_and_faction_spends(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """It may be used whenever a token would be spent from the strategy pool: a strategy
+    card secondary, a faction ability, and scoring an objective."""
+    from src.core import objective_payment
+    from src.core.hooks.factions import sol
+
+    # Objective scoring (Lead from the Front, goal 4 on the PAX set; the strategic
+    # token paid from reinforcements).
+    state = _scepter_state(pax_registry)
+    player = state.players["p1"]
+    player.tactical_cc, player.fleet_cc, player.strategic_cc, player.cc_reinf = 2, 1, 0, 3
+    with bound_registry(pax_registry):
+        paid = objective_payment.pay_for_objective(
+            state,
+            pax_registry,
+            HexGrid(),
+            "p1",
+            "lead",
+            objective_payment.ObjectivePayment(
+                tokens={"tactical": 2, "fleet": 1, "strategic": 1}, scepter=True
+            ),
+        )
+    assert paid.players["p1"].exhausted_relics == ["emelpar"]
+
+    # Faction ability (Sol Orbital Drop chooses the token source).
+    state = _scepter_state(pax_registry)
+    player = state.players["p1"]
+    player.strategic_cc, player.cc_reinf = 1, 2
+    position, planet = "000", _planets(state, "000")[0]
+    with bound_registry(pax_registry):
+        sol.orbital_drop(
+            state,
+            pax_registry,
+            "p1",
+            {"planet": f"{position}|{planet}", "token_source": "scepter"},
+        )
+    assert (player.strategic_cc, player.cc_reinf) == (1, 2)
+    assert player.exhausted_relics == ["emelpar"]
+
+    # Strategy card secondary (Trade): the secondary's token paid from reinforcements.
+    from src.core import strategic_action, timing
+    from src.core.game_state import WindowType
+
+    state = _scepter_state(pax_registry)
+    player = state.players["p1"]
+    player.strategic_cc, player.cc_reinf = 1, 2
+    with bound_registry(pax_registry):
+        state = timing.open_window(
+            state,
+            WindowType.STRATEGY_SECONDARY,
+            ["p1"],
+            context={"initiative": 5, "cost": 1},
+        )
+        after = strategic_action.resolve_secondary(
+            state, pax_registry, "p1", execute=True, payload={"scepter": True}
+        )
+    assert after.players["p1"].exhausted_relics == ["emelpar"]
+    assert after.players["p1"].strategic_cc == 1
+    assert after.players["p1"].cc_reinf == 2
+
+
+@pax_ruling("C_relics/scepter-of-emelpar/2")
+def test_scepter_without_reinforcement_tokens_means_spending_from_the_sheet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """If the player has no tokens in reinforcements, they must spend a command token
+    from their command sheet instead."""
+    state = _scepter_state(pax_registry)
+    player = state.players["p1"]
+    player.strategic_cc, player.cc_reinf = 2, 0
+    with bound_registry(pax_registry):
+        with pytest.raises(ValueError, match="command sheet"):
+            command_tokens.spend_strategy_token(state, "p1", source="scepter")
+        command_tokens.spend_strategy_token(state, "p1")
+    assert player.strategic_cc == 1
+
+
+@pax_ruling("C_relics/scepter-of-emelpar/3")
+def test_scepter_token_counts_toward_a_spend_tokens_objective(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A token spent from reinforcements this way counts toward objectives that require
+    spending command tokens."""
+    from src.core import objective_payment
+
+    state = _scepter_state(pax_registry)
+    player = state.players["p1"]
+    player.tactical_cc, player.fleet_cc, player.strategic_cc, player.cc_reinf = 2, 1, 0, 3
+    with bound_registry(pax_registry):
+        # Without the Scepter the strategic pool cannot pay - the objective is unpayable.
+        with pytest.raises(ValueError):
+            objective_payment.pay_for_objective(
+                state,
+                pax_registry,
+                HexGrid(),
+                "p1",
+                "lead",
+                objective_payment.ObjectivePayment(
+                    tokens={"tactical": 2, "fleet": 1, "strategic": 1}
+                ),
+            )
+        paid = objective_payment.pay_for_objective(
+            state,
+            pax_registry,
+            HexGrid(),
+            "p1",
+            "lead",
+            objective_payment.ObjectivePayment(
+                tokens={"tactical": 2, "fleet": 1, "strategic": 1}, scepter=True
+            ),
+        )
+    after = paid.players["p1"]
+    assert after.exhausted_relics == ["emelpar"]
+    assert (after.tactical_cc, after.strategic_cc) == (0, 0)  # the 3-token objective paid
+
+
+@pax_ruling("C_relics/scepter-of-emelpar/5")
+def test_scepter_action_spends_from_the_pool_so_magmus_triggers(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The ACTION spends a token from the strategy pool, so Magmus does trigger for it."""
+    state = _scepter_state(pax_registry)
+    player = state.players["p1"]
+    player.faction = "muaat"
+    player.leader_states = {"muaatcommander": "unlocked"}
+    player.strategy_cards = [2]
+    player.exhausted_strategy_cards = [2]
+    player.strategic_cc, player.cc_reinf = 2, 2
+    trade_before = player.trade_goods
+    with bound_registry(pax_registry):
+        after, _implemented = relic_cards.play_relic(
+            state, pax_registry, "p1", "emelpar", {"token_source": "pool"}
+        )
+        assert after.players["p1"].strategic_cc == 1  # spent from the pool
+        assert "emelpar" not in after.players["p1"].relics  # purged by the ACTION
+        offers = [o for o in after.pending_offers if "Magmus" in o.label]
+        assert offers, "Magmus must trigger for the ACTION's pool spend"
+        after = triggers.accept_offer(after, "p1", offers[0].id, {})
+    assert after.players["p1"].trade_goods == trade_before + 1
+
+
+@pax_ruling("C_relics/scepter-of-emelpar/6")
+def test_scepter_action_token_may_be_paid_from_reinforcements(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The ACTION's strategy-pool token may be paid with a reinforcement token through
+    the card's own exhaust ability (the token cost is paid before the card is purged).
+
+    Fixed locally in the PAX Scepter hook (Attempt 2): the ACTION honours
+    ``token_source="scepter"``, its blocker accepts the reinforcement route, and the
+    effect inputs offer the source choice.
+    """
+    state = _scepter_state(pax_registry)
+    player = state.players["p1"]
+    player.strategy_cards = [4]
+    player.exhausted_strategy_cards = [4]
+    player.strategic_cc, player.cc_reinf = 1, 3
+    with bound_registry(pax_registry):
+        inputs_fn = rules_hooks.inputs_for("relics:emelpar")
+        assert inputs_fn is not None
+        inputs = inputs_fn(state, pax_registry, "p1")
+        sources = [o["value"] for item in inputs if item["key"] == "token_source"
+                   for o in item["options"]]
+        assert "scepter" in sources  # the UI/bot are offered the reinforcement payment
+        after, _implemented = relic_cards.play_relic(
+            state, pax_registry, "p1", "emelpar", {"token_source": "scepter"}
+        )
+    paid = after.players["p1"]
+    assert paid.strategic_cc == 1  # pool untouched: paid from reinforcements
+    assert paid.cc_reinf == 3
+    assert "emelpar" not in paid.relics  # purged after paying
+    assert paid.exhausted_strategy_cards == []  # the strategy card readied
+
+    # Blocker leg: with NO pool token the ACTION is still playable through reinforcements.
+    state = _scepter_state(pax_registry)
+    player = state.players["p1"]
+    player.strategy_cards = [4]
+    player.exhausted_strategy_cards = [4]
+    player.strategic_cc, player.cc_reinf = 0, 3
+    with bound_registry(pax_registry):
+        after, _implemented = relic_cards.play_relic(
+            state, pax_registry, "p1", "emelpar", {"token_source": "scepter"}
+        )
+    paid = after.players["p1"]
+    assert paid.strategic_cc == 0
+    assert paid.cc_reinf == 3
+    assert "emelpar" not in paid.relics
+    assert paid.exhausted_strategy_cards == []
+
+
+# --- Shard of the Throne ----------------------------------------------------------------------
+
+
+@pax_ruling("C_relics/shard-of-the-throne/1", "C_relics/shard-of-the-throne/2")
+def test_shard_transfer_is_immediate_and_needs_a_legendary_or_home_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The transfer is immediate, with no offers before it; a player who loses neither a
+    legendary planet nor a home-system planet cannot lose the Shard."""
+    from src.core import control
+
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["shard"]
+    home_planet = _planets(state, "000")[0]  # 000 is p1's home system
+    # p2 gains a planet in a system "002" that p1 holds but is not p1's home: no loss.
+    state.systems["002"] = SystemState(position="002", system_id="18")
+    plain_planet = list(pax_registry.systems["18"].planets)[0]
+    state.systems["002"].planet_owners[plain_planet] = "p1"
+    with bound_registry(pax_registry):
+        control.set_planet_control(state, "002", plain_planet, "p2", pax_registry)
+        assert state.players["p1"].relics == ["shard"]
+        assert state.players["p1"].victory_points == 0
+        control.set_planet_control(state, "000", home_planet, "p2", pax_registry)
+    # Already moved when the call returns - no window, no pending offer, VP settled.
+    assert state.players["p1"].relics == []
+    assert state.players["p2"].relics == ["shard"]
+    assert state.players["p1"].victory_points == -1
+    assert state.players["p2"].victory_points == 1
+    assert not [o for o in state.pending_offers if "Shard" in o.label]
+
+
+@pax_ruling("C_relics/shard-of-the-throne/3")
+def test_neuraloop_purging_the_shard_costs_one_victory_point(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Neuraloop purging the Shard costs the player 1 victory point."""
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["neuraloop", "shard"]
+    state.players["p1"].victory_points = 1
+    _reveal_objectives(state, pax_registry)
+    with bound_registry(pax_registry):
+        relics_events.neuraloop(
+            state,
+            "p1",
+            {
+                "objective": state.objectives.revealed[0],
+                "params": {"relic": "relic:shard"},
+            },
+        )
+    assert "shard" in state.decks.purged
+    assert "shard" not in state.players["p1"].relics
+    assert state.players["p1"].victory_points == 0
+
+
+@pax_ruling("C_relics/shard-of-the-throne/4")
+def test_only_one_shard_copy_moves_on_a_transfer(pax_registry: StaticDataRegistry) -> None:
+    """With several copies only 1 Shard moves to the player who gained the planet; the
+    loser keeps the other copies (one VP changes hands)."""
+    state = _base_state(pax_registry)
+    state.players["p2"].relics = ["shard", "shard"]
+    with bound_registry(pax_registry):
+        relics.transfer(state, "p2", "p1", "shard")
+    assert state.players["p2"].relics == ["shard"]
+    assert state.players["p1"].relics == ["shard"]
+    assert state.players["p1"].victory_points == 1
+    assert state.players["p2"].victory_points == -1
+
+
+@pax_ruling("C_relics/shard-of-the-throne/5")
+def test_siphon_moving_the_shard_swings_one_victory_point(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Siphon moves the card: the taker gains 1 victory point and the previous holder
+    loses 1."""
+    from src.core.hooks.factions import firmament as fm
+    from tests.test_pax_action_cards import _fire_reveal, _plot_state, _tactical_state
+
+    state = _plot_state(_tactical_state(1), fm.SIPHON)
+    state.players["p2"].relics = ["shard"]
+    state.players["p2"].victory_points = 1
+    with bound_registry(pax_registry):
+        rules_hooks.ensure_loaded()
+        state = _fire_reveal(state)
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.accept_offer(state, "p1", offer.id, {"relic": "shard"})
+    assert "shard" in state.players["p1"].relics
+    assert "shard" not in state.players["p2"].relics
+    assert state.players["p1"].victory_points == 1
+    assert state.players["p2"].victory_points == 0
+
+
+@pax_ruling("C_relics/shard-of-the-throne/6")
+def test_a_nano_forge_planet_counts_as_legendary_for_the_shard_transfer(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A planet with Nano-Forge attached counts as legendary for the transfer."""
+    from src.core import control
+
+    state = _base_state(pax_registry)
+    state.systems["002"] = SystemState(position="002", system_id="18")
+    planet = list(pax_registry.systems["18"].planets)[0]
+    state.systems["002"].planet_owners[planet] = "p1"
+    state.planet_attachments[planet] = ["nanoforge"]
+    state.players["p1"].relics = ["shard"]
+    with bound_registry(pax_registry):
+        control.set_planet_control(state, "002", planet, "p2", pax_registry)
+    assert state.players["p1"].relics == []
+    assert state.players["p2"].relics == ["shard"]
+    assert state.players["p2"].victory_points == 1
+
+
+# --- Stellar Converter ------------------------------------------------------------------------
+
+
+@pax_ruling("C_relics/stellar-converter/1")
+def test_a_system_whose_only_planet_was_destroyed_has_no_planets(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A system that contains a planet destroyed by this relic, and no other planets, is
+    considered to contain no planets."""
+    from src.core.system_planets import planets_of_system
+
+    state = _converter_setup(GameState(), pax_registry)
+    planet = _converter_target(state)
+    with bound_registry(pax_registry):
+        after, _implemented = relic_cards.play_relic(
+            state, pax_registry, "p1", "stellarconverter", {"planet": planet}
+        )
+    assert planet in after.systems["002"].destroyed_planets
+    assert planets_of_system(after, pax_registry, "002") == []
+
+
+@pax_ruling("C_relics/stellar-converter/2")
+def test_stellar_converter_cannot_target_a_planet_the_player_controls(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A player cannot target a planet they control (even in the firing unit's system).
+
+    Both planets are real, otherwise-legal targets in the firing system (non-home, not
+    Mecatol Rex, listed while p2 controls them); flipping one to p1 control - and nothing
+    else - must remove exactly that planet from the target list.
+    """
+    from src.core.hooks import card_targets_economy as targets_module
+    from src.core.legendary_planets import MECATOL_PLANETS
+
+    state = _converter_setup(GameState(), pax_registry)
+    homes = targets_module.home_planet_ids(state, pax_registry)
+    system_id, eligible = next(
+        (sid, [p for p in system.planets if p not in homes and p not in MECATOL_PLANETS])
+        for sid, system in pax_registry.systems.items()
+        if len([p for p in system.planets if p not in homes and p not in MECATOL_PLANETS]) >= 2
+    )
+    own_planet, other_planet = eligible[0], eligible[1]
+    state.systems["002"] = SystemState(position="002", system_id=system_id)
+    state.systems["002"].space_units["p1"] = {"dreadnought": 1}
+    state.systems["002"].planet_owners = {own_planet: "p2", other_planet: "p2"}
+    with bound_registry(pax_registry):
+        listed = {
+            planet for planet, _pos in relics_pax_b._converter_planets(  # noqa: SLF001
+                state, pax_registry, "p1"
+            )
+        }
+        assert {own_planet, other_planet} <= listed  # both legal while p2 controls them
+        state.systems["002"].planet_owners[own_planet] = "p1"  # the only change
+        listed = {
+            planet for planet, _pos in relics_pax_b._converter_planets(  # noqa: SLF001
+                state, pax_registry, "p1"
+            )
+        }
+        assert own_planet not in listed
+        assert other_planet in listed  # the other legal planet in the same system stays
+        with pytest.raises(ValueError):
+            relic_cards.play_relic(
+                state, pax_registry, "p1", "stellarconverter", {"planet": own_planet}
+            )
+        after, implemented = relic_cards.play_relic(
+            state, pax_registry, "p1", "stellarconverter", {"planet": other_planet}
+        )
+    assert implemented
+    assert other_planet in after.systems["002"].destroyed_planets
+
+
+@pax_ruling("C_relics/stellar-converter/3")
+def test_stellar_converter_may_destroy_legendary_planets_without_a_shard_transfer(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Legendary planets are legal targets: a Nano-Forge planet holding a Shard's holder
+    may be destroyed; destruction gives no control, so the Shard does not transfer."""
+    state = _converter_setup(GameState(), pax_registry)
+    planet = _converter_target(state)
+    state.planet_attachments[planet] = ["nanoforge"]  # legendary via the attachment
+    state.players["p2"].relics = ["shard"]
+    state.players["p2"].victory_points = 1
+    with bound_registry(pax_registry):
+        after, implemented = relic_cards.play_relic(
+            state, pax_registry, "p1", "stellarconverter", {"planet": planet}
+        )
+    assert implemented
+    assert planet in after.systems["002"].destroyed_planets
+    assert after.players["p2"].relics == ["shard"]  # no transfer on destruction
+    assert after.players["p1"].victory_points == 0
+    assert after.players["p2"].victory_points == 1
+
+
+@pax_ruling("C_relics/stellar-converter/4")
+def test_stellar_converter_may_target_the_firing_units_own_system(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The target may be in the same system as the bombarding unit ("contains or is
+    adjacent to"), except a planet the player controls."""
+    state = _converter_setup(GameState(), pax_registry)
+    planet = _converter_target(state)  # p2's planet in the dreadnought's own system
+    with bound_registry(pax_registry):
+        targets = dict(
+            relics_pax_b._converter_planets(state, pax_registry, "p1")  # noqa: SLF001
+        )
+        assert targets.get(planet) == "002"  # same system as the bombardment unit
+        after, _implemented = relic_cards.play_relic(
+            state, pax_registry, "p1", "stellarconverter", {"planet": planet}
+        )
+    assert planet in after.systems["002"].destroyed_planets
+
+
+@pax_ruling("C_relics/stellar-converter/5")
+def test_stellar_converter_supernova_bonus_also_applies_to_the_tyrant(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The supernova clause gives the owner's ships +1 move when leaving or passing a
+    supernova; the Tyrant's Lament ignores supernovae anyway, and this bonus is not one
+    of the sources it ignores (a relic is not an owner technology or faction ability)."""
+    supernova = next(
+        system_id
+        for system_id, system in pax_registry.systems.items()
+        if "SUPERNOVA" in system.anomalies
+    )
+    state = GameState(
+        players={"p1": PlayerState(player_id="p1", color="red")},
+        systems={
+            "000": SystemState(position="000", system_id=supernova),
+            "001": SystemState(position="001", system_id=supernova),
+        },
+    )
+    state.players["p1"].relics = ["stellarconverter", "absol_tyrantslament"]
+    with bound_registry(pax_registry):
+        rules_hooks.ensure_loaded()
+        assert movement_paths.can_pass_supernova(state, "p1")
+        assert unit_immunity.immune_to_anomaly(state, "p1", "tyrantslament")
+        assert movement_paths.range_bonus(state, HexGrid(), ["000", "001"], "p1") == 1
+        # For the Tyrant itself the +1 still applies (the relic source is not ignored).
+        assert (
+            movement_paths.range_bonus(
+                state, HexGrid(), ["000", "001"], "p1", "tyrantslament"
+            )
+            == 1
+        )
