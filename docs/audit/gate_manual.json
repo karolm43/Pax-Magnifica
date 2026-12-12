@@ -1,4 +1,4 @@
 {
-  "windows": null,
+  "windows": {"date": "2026-12-12", "report": "docs/audit/2026-12-09/WINDOWS_REVIEW.md", "open_findings": 22},
   "playtest": null
 }

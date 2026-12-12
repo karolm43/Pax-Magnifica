@@ -1,7 +1,7 @@
 ---
 id: T-0294
 title: Re-run the decision-window screenshot sweep on today's code and review every sheet by eye
-status: open
+status: done
 owner: orchestrator
 scope: docs
 created: 2026-12-09
@@ -109,3 +109,15 @@ uv run pytest -q tests/test_tickets.py
 - Reaching `pendingOffers=deal` / `pendingOffers=pools` (never snapshotted; a separate ticket if needed).
 - The greedy games (T-0257) and any fuzz run.
 - Trailer files of the paused parallel session.
+
+## Result
+
+2026-12-12, orchestrator, code `669fee40`. Flows index rebuilt (2014 passed; `deal` and `pools` keys present);
+`npm run e2e:windows` 534/534 saves, 0 failed loads, 55.9 min; 33 sheets / 132 keys; `no-tiny-font` 0.
+Eye review: 3 Muse Ember workers read all 132 tiles (53 findings), 2 Opus workers verified every finding on the
+full-size shot (50 real, 3 false; Ember precision 94%) and re-read 8 clean tiles (2 misses).
+Items: 7 and 8 gone, 3 half gone, 12 font gone; 1, 2, 4, 5, 6, 9, 10, 11 and 12 (accessible name) still present;
+12 new findings N1-N12. Report `docs/audit/2026-12-09/WINDOWS_REVIEW.md`; `gate_manual.json` `windows`
+open_findings 22; `GATE.md` regenerated (row E RED, 22). One question for the director (Diplomacy planet cards
+vs map-only selection). Old `shots/` renamed `shots_2026-12-09_2159_partial/`, nothing deleted.
+QA: `uv run pytest -q tests/test_tickets.py tests/test_gate.py` 19 passed.
