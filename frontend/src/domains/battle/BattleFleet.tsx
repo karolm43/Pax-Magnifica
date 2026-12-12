@@ -727,6 +727,19 @@ function ShipToken({
 }
 
 /**
+ * The caption of an empty side ("Fleet withdrew to …", "Fleet destroyed"). One line, cut with an
+ * ellipsis inside its own fleet column and the full text on hover, so it never runs under the
+ * centre plate into the other side's caption (T-0436, review item 5).
+ */
+export function WipedCaption({ text }: { text: string }) {
+  return (
+    <span className={styles.wiped} title={text}>
+      {text}
+    </span>
+  );
+}
+
+/**
  * Kolumna jednej strony: nagłówek (frakcja, rola, kości, oczekiwane trafienia, pasek
  * życia), szyk bitewny (szeregi od pierwszej linii — myśliwce z przodu, okręty liniowe z
  * tyłu; wejście armady z boku) i spis jednostek z wartościami bojowymi. W kroku
@@ -1004,13 +1017,15 @@ export function BattleFleet({
         data-emerged={emerged || skipEntry || undefined}
       >
         {views.length === 0 && (
-          <span className={styles.wiped}>
-            {retreat?.state === "withdrew"
-              ? `Fleet withdrew${retreat.to ? ` to ${retreat.to}` : ""}`
-              : kind === "ground"
-                ? "Ground forces destroyed"
-                : "Fleet destroyed"}
-          </span>
+          <WipedCaption
+            text={
+              retreat?.state === "withdrew"
+                ? `Fleet withdrew${retreat.to ? ` to ${retreat.to}` : ""}`
+                : kind === "ground"
+                  ? "Ground forces destroyed"
+                  : "Fleet destroyed"
+            }
+          />
         )}
         {ranks(views).map(({ no, list: rankViews }, rank) => {
           const rankPlan = plan.ranks.get(no)!;

@@ -484,8 +484,16 @@
   animation-delay: calc(var(--sq, 0) * -1.9s + var(--ph, 0) * -0.3s);
 }
 
+/* T-0436 (review item 5): one line inside its own column, cut with an ellipsis (full text in
+   `title`) - a long "withdrew to …" no longer runs under the centre plate. */
 .wiped {
   margin: auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
   font-family: var(--font-display);
   font-size: 14px;
   letter-spacing: 0.12em;
@@ -1408,7 +1416,12 @@
   align-self: center;
   min-height: 0;
   max-height: 100%;
-  padding: 16px 14px;
+  /* T-0436: the sticky footer and the scroll cue reach across this padding on an opaque floor
+     (the bottom tone of the plate's gradient). */
+  --center-pad-x: 14px;
+  --center-pad-y: 16px;
+  --center-floor: rgb(9 12 20);
+  padding: var(--center-pad-y) var(--center-pad-x);
   overflow-y: auto;
   border: 1px solid rgba(214, 178, 94, 0.3);
   background: linear-gradient(180deg, rgba(16, 20, 33, 0.92), rgba(8, 11, 19, 0.9));
@@ -1899,7 +1912,8 @@
 
   .center {
     gap: 10px;
-    padding: 12px;
+    --center-pad-x: 12px;
+    --center-pad-y: 12px;
   }
 }
 
@@ -4479,13 +4493,99 @@
   width: 100%;
 }
 
-/* Długie podsumowanie przewija się pod przyciskiem - „Close battle" jest zawsze pod ręką. */
-.result .mainBtn {
+/* T-0436 (review item 4): "Close battle" sits in an opaque sticky footer. A long summary scrolls
+   above it and never shows through (the disabled button is see-through, the footer is not); the
+   footer spans the column's side padding and its shadow copy paints over the bottom padding, so no
+   text or unit icon peeks under or beside it.
+   The `z-index: 3` of `.closeBar`, `.actionCard[data-assign]` and `.cueDock` is local to `.center`
+   (its own stacking context: `position: relative; z-index: 2`): it only lifts these above the
+   column's own content (unit icons, dice), never against app layers from zIndexVariables.css. */
+.closeBar {
   position: sticky;
   bottom: 0;
-  z-index: 1;
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  width: calc(100% + 2 * var(--center-pad-x, 14px));
+  margin: 8px calc(-1 * var(--center-pad-x, 14px)) 0;
+  padding: 8px var(--center-pad-x, 14px) 0;
+  background: var(--center-floor);
+  box-shadow: 0 var(--center-pad-y, 16px) 0 var(--center-floor);
+}
+
+.result .mainBtn {
   width: 100%;
-  margin-top: 8px;
+}
+
+/* T-0436 (review N1): the assign-hits box stays in view - dice tools and offers above it scroll,
+   the box sticks to the column's bottom on an opaque plate. Like `.closeBar`, a shadow copy paints
+   over the bottom padding so scrolled content never shows under it (in flow it only covers the
+   gap and the hairline top of the next block, never text). */
+.actionCard[data-assign] {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: var(--center-floor);
+  box-shadow:
+    0 var(--center-pad-y, 16px) 0 var(--center-floor),
+    0 -10px 18px -8px rgb(0 0 0 / 0.7);
+}
+
+/* T-0436 (review item 6): the column scrolls - a fade and a "More below" button say so. The cue
+   hangs above the sticky footer (Close battle / assign hits) or docks at the column's bottom. */
+.cueDock {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  height: 0;
+  /* Cancels the column gap: the dock adds no height of its own. */
+  margin-top: -12px;
+}
+
+@media (max-height: 860px) {
+  .cueDock {
+    margin-top: -10px;
+  }
+}
+
+.scrollCue {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 44px;
+  padding-bottom: 6px;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, var(--center-floor) 85%);
+}
+
+.cueDock .scrollCue {
+  bottom: 0;
+  left: calc(-1 * var(--center-pad-x, 14px));
+  right: calc(-1 * var(--center-pad-x, 14px));
+}
+
+/* The look comes from ds (`buttonClass("default", "sm")`); only the place and the click-through
+   of the fade are set here. */
+.scrollCueBtn {
+  gap: 4px;
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scrollCueBtn svg {
+    animation: cueNudge 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes cueNudge {
+  50% {
+    translate: 0 2px;
+  }
 }
 
 /* Docked Decisions panel: takes no room while nothing waits. */

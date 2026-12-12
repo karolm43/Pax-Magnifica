@@ -1,5 +1,5 @@
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import {
   ExtraDicePicker,
   type ExtraDiceGroup,
@@ -8,6 +8,7 @@ import {
 import {
   IconBolt,
   IconCheck,
+  IconChevronDown,
   IconDice5,
   IconArrowBackUp,
   IconFlag,
@@ -224,6 +225,67 @@ function pickHint(note: PickNote): string {
   return `click ${howMany} highlighted ${whose}units (click again to unselect)`;
 }
 
+/** Leeway in px: a centre scrolled to within this of its end has nothing more below. */
+const MORE_BELOW_SLACK = 8;
+
+/**
+ * Whether the centre column has content below its visible part (T-0436, review item 6). Checked
+ * after every render (the content follows the battle view), on scroll and on a resize of the column.
+ */
+function useMoreBelow(ref: RefObject<HTMLDivElement | null>): [boolean, () => void] {
+  const [more, setMore] = useState(false);
+  const measure = () => {
+    const el = ref.current;
+    if (!el) return;
+    setMore(el.scrollHeight - el.scrollTop - el.clientHeight > MORE_BELOW_SLACK);
+  };
+  const measureRef = useRef(measure);
+  useEffect(() => {
+    measureRef.current = measure;
+  });
+  // After each render: a new step, decision or roll table changes the content height.
+  useEffect(() => {
+    measureRef.current();
+  });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onChange = () => measureRef.current();
+    el.addEventListener("scroll", onChange, { passive: true });
+    window.addEventListener("resize", onChange);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onChange);
+    observer?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", onChange);
+      window.removeEventListener("resize", onChange);
+      observer?.disconnect();
+    };
+  }, [ref]);
+  const scrollOn = () => {
+    const el = ref.current;
+    if (!el) return;
+    const by = Math.max(80, el.clientHeight * 0.7);
+    if (typeof el.scrollBy === "function") el.scrollBy({ top: by, behavior: "smooth" });
+    else el.scrollTop += by;
+  };
+  return [more, scrollOn];
+}
+
+/**
+ * The "more below" cue of the centre column: a fade over its lower edge and a small button that
+ * scrolls on. It rides the top edge of the sticky footer (Close battle, assign hits) or, without
+ * one, the bottom edge of the column.
+ */
+function ScrollCue({ onClick }: { onClick: () => void }) {
+  return (
+    <div className={styles.scrollCue}>
+      <button type="button" className={buttonClass("default", "sm", styles.scrollCueBtn)} onClick={onClick}>
+        <IconChevronDown size={14} aria-hidden="true" /> More below
+      </button>
+    </div>
+  );
+}
+
 /**
  * Środek pola bitwy: tor kroków, zdanie „co się dzieje / na kogo czekamy” (`battleStatus`, nigdy
  * puste), główna akcja bieżącego kroku, przypisanie strat (licznik + Auto/Clear/Confirm), ostatnia
@@ -343,9 +405,20 @@ export function BattleCenter({
   const assigning = view.assigning;
   const required = assigning ? (view.required[assigning] ?? 0) : 0;
   const ready = assigning !== null && readyProp;
+  const centerRef = useRef<HTMLDivElement>(null);
+  const [moreBelow, scrollOn] = useMoreBelow(centerRef);
+  const assignCard = step === "ASSIGN" && assigning !== null && canDecide(assigning);
+  // The sticky footer that carries the cue; without one the cue docks at the column's bottom.
+  const footer = step === "DONE" || assignCard;
+  const cue = moreBelow ? <ScrollCue onClick={scrollOn} /> : null;
 
   return (
-    <div className={styles.center} data-rolling={rolling || undefined}>
+    <div
+      ref={centerRef}
+      className={styles.center}
+      data-rolling={rolling || undefined}
+      data-more-below={moreBelow || undefined}
+    >
       <div className={styles.roundBadge}>
         <small>
           {view.kind === "ground" ? "Ground combat" : "Space combat"}
@@ -544,8 +617,11 @@ export function BattleCenter({
         </div>
       )}
 
-      {step === "ASSIGN" && assigning && canDecide(assigning) && (
-        <div className={styles.actionCard} data-assign>
+      {/* Sticky at the column's bottom (T-0436, N1): dice tools and offers above it scroll, the
+          hit count and Auto / Clear / Confirm losses stay in view. */}
+      {assignCard && assigning && (
+        <div className={styles.actionCard} data-assign role="group" aria-label="Assign hits">
+          {cue}
           <p>
             <b>{nameOf(assigning)}</b> covers <b>{required}</b> hit
             {required === 1 ? "" : "s"}. Click your{" "}
@@ -638,26 +714,30 @@ export function BattleCenter({
                 : undefined) ?? systemLabel(view.position ?? "")
             }
           />
-          <button
-            type="button"
-            className={buttonClass("primary", "lg", styles.mainBtn)}
-            disabled={busy || decisionsPending || Boolean(reactionLabel)}
-            onClick={onClose}
-            title={
-              decisionsPending
-                ? "Players still have decisions from this combat - see Decisions"
-                : "Closing the battle ends the “after the combat” timing window"
-            }
-          >
-            Close battle
-          </button>
-          {/* The status line above names the players; these are the fallback without it. */}
-          {!status && decisionsPending && (
-            <span>Waiting for decisions from this combat (see Decisions)</span>
-          )}
-          {!status && !decisionsPending && reactionLabel && (
-            <span>Players may react ({reactionLabel}) - up to 10 seconds</span>
-          )}
+          {/* Opaque sticky footer (T-0436, item 4): the summary scrolls above it, never under it. */}
+          <div className={styles.closeBar}>
+            {cue}
+            <button
+              type="button"
+              className={buttonClass("primary", "lg", styles.mainBtn)}
+              disabled={busy || decisionsPending || Boolean(reactionLabel)}
+              onClick={onClose}
+              title={
+                decisionsPending
+                  ? "Players still have decisions from this combat - see Decisions"
+                  : "Closing the battle ends the “after the combat” timing window"
+              }
+            >
+              Close battle
+            </button>
+            {/* The status line above names the players; these are the fallback without it. */}
+            {!status && decisionsPending && (
+              <span>Waiting for decisions from this combat (see Decisions)</span>
+            )}
+            {!status && !decisionsPending && reactionLabel && (
+              <span>Players may react ({reactionLabel}) - up to 10 seconds</span>
+            )}
+          </div>
         </div>
       )}
 
@@ -670,6 +750,8 @@ export function BattleCenter({
           rolling={rolling}
         />
       )}
+
+      {!footer && cue && <div className={styles.cueDock}>{cue}</div>}
     </div>
   );
 }
