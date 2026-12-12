@@ -1448,10 +1448,6 @@ def test_pax_fleet_logistics_anomaly_destination_is_not_special(
 
 
 @pax_ruling("C_technology/fleet-logistics/8")
-@pytest.mark.xfail(
-    strict=True,
-    reason="FL ACTION form/effect moves only the named ship; no cargo (fighter/ground) choice",
-)
 def test_pax_fleet_logistics_moved_ship_transports_cargo(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1467,13 +1463,100 @@ def test_pax_fleet_logistics_moved_ship_transports_cargo(
     dst = _add(state, "101", _system_id(pax_registry), [])
     dst.space_units = {"p1": {"destroyer": 1}}
     with _bound_map(pax_registry, state), bound_registry(pax_registry):
+        inputs_fn = rules_hooks.inputs_for("technologies:fl")
+        assert inputs_fn is not None
+        cargo_fields = [f for f in inputs_fn(state, pax_registry, "p1")
+                        if f.get("key") == "cargo"]
+        carrier_cargo = next(
+            f for f in cargo_fields
+            if f.get("when", {}).get("in") == ["000|carrier|101"]
+        )
+        values = {o["value"] for o in carrier_cargo["options"]}
+        assert {"000|fighter|0", "000|fighter|1", "000|infantry|0"} <= values, values
+        infantry_label = next(
+            o["label"] for o in carrier_cargo["options"] if o["value"] == "000|infantry|0"
+        )
+        assert infantry_label.endswith(f"on {pax_registry.planets[planet].name}"), (
+            infantry_label
+        )
+        assert carrier_cargo["max"] == 3, "only 3 transportable units are present"
         effect = rules_hooks.effect_for("technologies:fl")
         assert effect is not None
         effect(state, pax_registry, "p1", {
             "move": "000|carrier|101", "trade_goods": 3,
             "cargo": ["000|fighter|0", "000|fighter|1"],
         })
+    assert state.systems["101"].space_units["p1"].get("carrier", 0) == 1
     assert state.systems["101"].space_units["p1"].get("fighter", 0) == 2
+    assert state.systems["000"].space_units.get("p1", {}).get("fighter", 0) == 0
+    assert state.systems["000"].planet_units[planet]["p1"].get("infantry", 0) == 1, (
+        "the unchosen ground force stays on its planet"
+    )
+
+
+@pax_ruling("C_technology/fleet-logistics/8")
+def test_pax_fleet_logistics_moved_ship_transports_ground_forces(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Ground forces picked on a planet ride along and leave that planet."""
+    state = _base(1, p1="sol")
+    _tech(state, "p1", "fl")
+    state.players["p1"].trade_goods = 5
+    src = _add(state, "000", _system_id(pax_registry), [])
+    src.space_units = {"p1": {"carrier": 1, "fighter": 1}}
+    planet = pax_registry.systems[src.system_id].planets[0]
+    src.planet_units[planet] = {"p1": {"infantry": 1, "mech": 1}}
+    src.planet_owners[planet] = "p1"
+    dst = _add(state, "101", _system_id(pax_registry), [])
+    dst.space_units = {"p1": {"destroyer": 1}}
+    with _bound_map(pax_registry, state), bound_registry(pax_registry):
+        effect = rules_hooks.effect_for("technologies:fl")
+        assert effect is not None
+        effect(state, pax_registry, "p1", {
+            "move": "000|carrier|101", "trade_goods": 2,
+            "cargo": ["000|fighter|0", "000|infantry|0", "000|mech|0"],
+        })
+    arrived = state.systems["101"].space_units["p1"]
+    assert arrived.get("carrier", 0) == 1 and arrived.get("fighter", 0) == 1
+    assert arrived.get("infantry", 0) == 1 and arrived.get("mech", 0) == 1
+    assert state.systems["000"].planet_units.get(planet, {}).get("p1", {}).get("infantry", 0) == 0
+    assert state.systems["000"].planet_units.get(planet, {}).get("p1", {}).get("mech", 0) == 0
+
+
+@pax_ruling("C_technology/fleet-logistics/8")
+def test_pax_fleet_logistics_cargo_over_capacity_is_refused(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Cargo over the ship's capacity (or from another system) is refused whole: nothing is
+    spent, exhausted or moved."""
+    for cargo, message in (
+        # A carrier holds 6; seven units cannot ride along.
+        (["000|fighter|0", "000|fighter|1", "000|fighter|2", "000|fighter|3",
+          "000|fighter|4", "000|fighter|5", "000|infantry|0"],
+         "cannot transport that much cargo"),
+        # The picked fighter sits in the destination system, not the ship's start system.
+        (["101|fighter|0"], "Cargo must come from the moved ship's system"),
+    ):
+        state = _base(1, p1="sol")
+        _tech(state, "p1", "fl")
+        state.players["p1"].trade_goods = 5
+        src = _add(state, "000", _system_id(pax_registry), [])
+        src.space_units = {"p1": {"carrier": 1, "fighter": 6}}
+        planet = pax_registry.systems[src.system_id].planets[0]
+        src.planet_units[planet] = {"p1": {"infantry": 1}}
+        src.planet_owners[planet] = "p1"
+        dst = _add(state, "101", _system_id(pax_registry), [])
+        dst.space_units = {"p1": {"destroyer": 1, "fighter": 1}}
+        with _bound_map(pax_registry, state), bound_registry(pax_registry):
+            effect = rules_hooks.effect_for("technologies:fl")
+            assert effect is not None
+            with pytest.raises(ValueError, match=message):
+                effect(state, pax_registry, "p1", {
+                    "move": "000|carrier|101", "trade_goods": 2, "cargo": cargo,
+                })
+        assert "fl" not in state.players["p1"].exhausted_technologies
+        assert state.players["p1"].trade_goods == 5
+        assert state.systems["000"].space_units["p1"].get("carrier", 0) == 1
 
 
 def _x89_state(pax_registry: StaticDataRegistry, seed: int = 1) -> GameState:

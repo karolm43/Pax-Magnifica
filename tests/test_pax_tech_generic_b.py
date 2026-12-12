@@ -2075,7 +2075,17 @@ def test_pax_fleet_logistics_never_moves_a_fighter(
     _techs(state, "p1", "fl")
     with bound_registry(pax_registry), _grid_bound(_grid()):
         info = technology_abilities.form(state, pax_registry, "p1", "fl")
-    assert not any(value.startswith("000|fighter|") for value in _option_values(info["inputs"]))
+    # A fighter is never the moved ship - that claim is about the "move" field only.
+    move_values = _option_values(
+        [f for f in info["inputs"] if f.get("key") == "move"]
+    )
+    assert move_values, "the carrier move is offered"
+    assert not any(value.startswith("000|fighter|") for value in move_values)
+    # ...but the fighter stays valid cargo for the carrier (fleet-logistics/8).
+    cargo_values = _option_values(
+        [f for f in info["inputs"] if f.get("key") == "cargo"]
+    )
+    assert "000|fighter|0" in cargo_values
 
 
 @pax_ruling("C_technology/scanlink-drone-network/3")

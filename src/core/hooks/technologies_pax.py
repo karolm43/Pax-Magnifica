@@ -33,6 +33,7 @@ from src.core import (
     direct_move,
     exhaust,
     fleet_pool,
+    movement,
     payment,
     planet_stats,
     rules_hooks,
@@ -1494,6 +1495,143 @@ def _fl_cost(
     return (cost + 1) // 2
 
 
+# Units a ship may transport (R_transport) - the central set, no local copy.
+_FL_CARGO = movement.CARGO_BASE_TYPES
+
+
+def _fl_cargo_zones(
+    state: GameState, player_id: str, position: str
+) -> dict[str, list[str]]:
+    """Where each transportable unit in ``position`` sits, in pick order: type -> zones.
+
+    Space area first, then planets (sorted); fighters only ever sit in space. The list index
+    of a unit is its ``<position>|<type>|<index>`` cargo value.
+    """
+    system = state.systems.get(position)
+    zones: dict[str, list[str]] = {bt: [] for bt in sorted(_FL_CARGO)}
+    if system is None:
+        return zones
+    for bt in sorted(_FL_CARGO):
+        zones[bt].extend(["space"] * system.space_units.get(player_id, {}).get(bt, 0))
+    for planet in sorted(system.planet_units):
+        units = system.planet_units[planet].get(player_id, {})
+        for bt in _GROUND:
+            zones[bt].extend([planet] * units.get(bt, 0))
+    return zones
+
+
+def _fl_capacity(
+    state: GameState, registry: StaticDataRegistry, player_id: str, base_type: str
+) -> int:
+    player = state.players[player_id]
+    return movement.ship_capacity(
+        registry, player.faction, player.technologies, base_type,
+        state=state, player_id=player_id,
+    )
+
+
+def _fl_cargo_used(
+    state: GameState, registry: StaticDataRegistry, player_id: str, base_type: str
+) -> int:
+    player = state.players[player_id]
+    return movement.cargo_capacity_used(
+        registry, player.faction, player.technologies, base_type
+    )
+
+
+def _fl_cargo_options(
+    state: GameState, registry: StaticDataRegistry, player_id: str, position: str,
+    base_type: str,
+) -> tuple[list[dict[str, Any]], int]:
+    """Cargo choices for one ship, and how many of them its capacity can hold at most."""
+    capacity = _fl_capacity(state, registry, player_id, base_type)
+    if capacity <= 0:
+        return [], 0
+    zones = _fl_cargo_zones(state, player_id, position)
+    options: list[dict[str, Any]] = []
+    for bt in sorted(_FL_CARGO):
+        name = fleet_pool.unit_name(state, registry, player_id, bt)
+        for index, zone in enumerate(zones[bt]):
+            planet_name = registry.planets[zone].name if zone in registry.planets else zone
+            label = name if zone == "space" else f"{name} on {planet_name}"
+            options.append(oi.option(
+                f"{position}|{bt}|{index}",
+                label,
+                meta=oi.unit_at(
+                    state, player_id, bt, position=position,
+                    planet=None if zone == "space" else zone,
+                ),
+            ))
+    # The most picks the capacity allows, counting the cheapest cargo first.
+    picks = 0
+    used = 0
+    for cost in sorted(
+        _fl_cargo_used(state, registry, player_id, bt)
+        for bt in sorted(_FL_CARGO)
+        for _zone in zones[bt]
+    ):
+        if used + cost > capacity:
+            break
+        used += cost
+        picks += 1
+    return options, picks
+
+
+def _fl_chosen_cargo(
+    state: GameState, registry: StaticDataRegistry, player_id: str, position: str,
+    base_type: str, params: Mapping[str, Any],
+) -> tuple[dict[str, int], dict[tuple[str, str], int]]:
+    """The chosen cargo, validated: ``(per-type counts, per-(zone, type) counts)``.
+
+    Every pick must be a unit in the moved ship's start system, and the total capacity
+    they use must fit the ship (C_technology/fleet-logistics/8).
+    """
+    raw = params.get("cargo") or []
+    if not isinstance(raw, (list, tuple)):
+        raise ValueError("Choose the cargo to transport from the moved ship's system.")
+    zones = _fl_cargo_zones(state, player_id, position)
+    counts: dict[str, int] = {}
+    by_zone: dict[tuple[str, str], int] = {}
+    seen: set[str] = set()
+    for entry in raw:
+        text = str(entry)
+        if text in seen:
+            raise ValueError("Each cargo unit can be transported only once.")
+        seen.add(text)
+        pos, sep, rest = text.partition("|")
+        bt, sep2, index_text = rest.partition("|")
+        if not sep or not sep2 or "|" in index_text or pos != position:
+            raise ValueError("Cargo must come from the moved ship's system.")
+        if bt not in _FL_CARGO:
+            raise ValueError(
+                f"{fleet_pool.unit_name(state, registry, player_id, bt)} cannot be transported."
+            )
+        try:
+            index = int(index_text)
+        except ValueError:
+            raise ValueError(
+                "Choose the cargo to transport from the moved ship's system."
+            ) from None
+        if index < 0 or index >= len(zones[bt]):
+            raise ValueError(
+                f"There is no {fleet_pool.unit_name(state, registry, player_id, bt)} "
+                f"like that in the moved ship's system."
+            )
+        counts[bt] = counts.get(bt, 0) + 1
+        key = (zones[bt][index], bt)
+        by_zone[key] = by_zone.get(key, 0) + 1
+    if counts:
+        capacity = _fl_capacity(state, registry, player_id, base_type)
+        needed = sum(_fl_cargo_used(state, registry, player_id, bt) * n
+                     for bt, n in counts.items())
+        if needed > capacity:
+            raise ValueError(
+                f"{fleet_pool.unit_name(state, registry, player_id, base_type)} cannot "
+                f"transport that much cargo (needs {needed}, capacity {capacity})."
+            )
+    return counts, by_zone
+
+
 @register_effect_inputs(f"technologies:{FLEET_LOGISTICS}", variant=PAX)
 def fleet_logistics_pax_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
@@ -1515,6 +1653,23 @@ def fleet_logistics_pax_inputs(
             hint="Spend half the chosen ship's cost (rounded up).",
             when=oi.when_in("move", *values),
         )
+    # Cargo (fleet-logistics/8): one block per ship, shown only for a move of that ship;
+    # the picks are the fighters / ground forces in its start system, up to its capacity.
+    by_ship: dict[tuple[str, str], list[str]] = {}
+    for option in options:
+        meta = option.get("meta", {})
+        key = (str(meta.get("position") or ""), str(meta.get("baseType") or ""))
+        by_ship.setdefault(key, []).append(str(option["value"]))
+    for (position, base_type), values in sorted(by_ship.items()):
+        cargo_options, picks = _fl_cargo_options(
+            state, registry, player_id, position, base_type
+        )
+        if cargo_options:
+            inputs.append(oi.multi(
+                "cargo", "Cargo to transport", cargo_options, 0, picks,
+                hint="Fighters and ground forces in the ship's system, up to its capacity.",
+                when=oi.when_in("move", *values),
+            ))
     return inputs
 
 
@@ -1537,11 +1692,22 @@ def fleet_logistics_pax(
     position, _, rest = raw.partition("|")
     base_type, _, dest = rest.partition("|")
     cost = _fl_cost(state, registry, player_id, base_type)
+    # Validate (and resolve) the cargo before anything is spent: illegal cargo is refused whole.
+    cargo_counts, cargo_zones = _fl_chosen_cargo(
+        state, registry, player_id, position, base_type, params
+    )
     exhaust.exhaust_technology(state, player_id, FLEET_LOGISTICS)
     if cost:
         payment.pay_cost(state, registry, player_id, params, "resources", cost)
+    # Ground forces picked on planets are loaded into the space area first (the Benediction
+    # pattern); the ship then carries ship + cargo through the central mover.
+    origin = state.systems[position]
+    for (zone, bt), count in sorted(cargo_zones.items()):
+        if zone != "space":
+            unit_ops.transfer_units(state, origin, zone, origin, "space", player_id, bt, count)
+    moving = {base_type: 1, **cargo_counts}
     direct_move.apply_moves(
-        state, registry, player_id, {dest: {position: {base_type: 1}}}, fighters_free=True
+        state, registry, player_id, {dest: {position: moving}}, fighters_free=False
     )
 
 
