@@ -624,8 +624,12 @@
   gap: 6px;
 }
 
+/* A decline carries one short label: a compact tile, so a narrow column (the battle centre, Harrow
+   "No extra die") does not spend a full option row on it (T-0437, review N3). */
 .declineRow .tile {
   flex: 0 1 auto;
+  min-height: 40px;
+  padding: 6px 10px;
 }
 
 .declineOr {

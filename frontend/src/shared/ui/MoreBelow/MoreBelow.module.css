@@ -1,0 +1,18 @@
+/* "More below" button: the look is ds `buttonClass("default", "sm")`; here only the icon gap, the
+   click-through of the consumer's fade and a quiet nudge of the chevron. */
+.btn {
+  gap: 4px;
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn svg {
+    animation: moreBelowNudge 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes moreBelowNudge {
+  50% {
+    translate: 0 2px;
+  }
+}

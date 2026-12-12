@@ -565,7 +565,7 @@ export function ObjectiveRow({
   );
 }
 
-function ScoreStep({
+export function ScoreStep({
   scorer,
   status,
   objectivesByKey,
@@ -682,10 +682,14 @@ function ScoreStep({
         </div>
       )}
 
-      <button type="button" className={buttonClass("primary", "lg", styles.finish)} disabled={busy} onClick={onFinish} {...tutorialTarget("status-finish")}>
-        <IconCheck size={15} aria-hidden="true" />
-        <span>{scoredPublic || scoredSecret ? "Done scoring" : "Score nothing"}</span>
-      </button>
+      {/* Sticky footer of the scrolling well (T-0437, review N6): the button never sits under
+          the window's bottom edge, however many objectives the list holds. */}
+      <div className={styles.finishBar} role="group" aria-label="Finish scoring">
+        <button type="button" className={buttonClass("primary", "lg", styles.finish)} disabled={busy} onClick={onFinish} {...tutorialTarget("status-finish")}>
+          <IconCheck size={15} aria-hidden="true" />
+          <span>{scoredPublic || scoredSecret ? "Done scoring" : "Score nothing"}</span>
+        </button>
+      </div>
     </div>
   );
 }

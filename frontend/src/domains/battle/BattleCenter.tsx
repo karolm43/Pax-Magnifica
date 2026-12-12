@@ -1,5 +1,5 @@
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import {
   ExtraDicePicker,
   type ExtraDiceGroup,
@@ -8,7 +8,6 @@ import {
 import {
   IconBolt,
   IconCheck,
-  IconChevronDown,
   IconDice5,
   IconArrowBackUp,
   IconFlag,
@@ -32,6 +31,7 @@ import { RetreatCard, type RetreatCargoPick } from "./RetreatCard";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { buttonClass } from "@/ds";
 import { PaxSeal } from "@/shared/ui/PaxCardMark";
+import { MoreBelowCue, useMoreBelow } from "@/shared/ui/MoreBelow";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { useBattleDecisionSlot } from "./battleDecisionSlot";
 import styles from "./BattleOverlay.module.css";
@@ -225,65 +225,13 @@ function pickHint(note: PickNote): string {
   return `click ${howMany} highlighted ${whose}units (click again to unselect)`;
 }
 
-/** Leeway in px: a centre scrolled to within this of its end has nothing more below. */
-const MORE_BELOW_SLACK = 8;
-
 /**
- * Whether the centre column has content below its visible part (T-0436, review item 6). Checked
- * after every render (the content follows the battle view), on scroll and on a resize of the column.
- */
-function useMoreBelow(ref: RefObject<HTMLDivElement | null>): [boolean, () => void] {
-  const [more, setMore] = useState(false);
-  const measure = () => {
-    const el = ref.current;
-    if (!el) return;
-    setMore(el.scrollHeight - el.scrollTop - el.clientHeight > MORE_BELOW_SLACK);
-  };
-  const measureRef = useRef(measure);
-  useEffect(() => {
-    measureRef.current = measure;
-  });
-  // After each render: a new step, decision or roll table changes the content height.
-  useEffect(() => {
-    measureRef.current();
-  });
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const onChange = () => measureRef.current();
-    el.addEventListener("scroll", onChange, { passive: true });
-    window.addEventListener("resize", onChange);
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onChange);
-    observer?.observe(el);
-    return () => {
-      el.removeEventListener("scroll", onChange);
-      window.removeEventListener("resize", onChange);
-      observer?.disconnect();
-    };
-  }, [ref]);
-  const scrollOn = () => {
-    const el = ref.current;
-    if (!el) return;
-    const by = Math.max(80, el.clientHeight * 0.7);
-    if (typeof el.scrollBy === "function") el.scrollBy({ top: by, behavior: "smooth" });
-    else el.scrollTop += by;
-  };
-  return [more, scrollOn];
-}
-
-/**
- * The "more below" cue of the centre column: a fade over its lower edge and a small button that
- * scrolls on. It rides the top edge of the sticky footer (Close battle, assign hits) or, without
- * one, the bottom edge of the column.
+ * The "more below" cue of the centre column (T-0436, review item 6): a fade over its lower edge and
+ * the shared ds button (`shared/ui/MoreBelow`) that scrolls on. It rides the top edge of the sticky
+ * footer (Close battle, assign hits) or, without one, the bottom edge of the column.
  */
 function ScrollCue({ onClick }: { onClick: () => void }) {
-  return (
-    <div className={styles.scrollCue}>
-      <button type="button" className={buttonClass("default", "sm", styles.scrollCueBtn)} onClick={onClick}>
-        <IconChevronDown size={14} aria-hidden="true" /> More below
-      </button>
-    </div>
-  );
+  return <MoreBelowCue onClick={onClick} className={styles.scrollCue} buttonClassName={styles.scrollCueBtn} />;
 }
 
 /**

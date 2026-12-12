@@ -100,6 +100,15 @@
   text-decoration: line-through;
 }
 
+/* The viewer's own turn (GLS toggle + turn card): its natural height, never squeezed; it scrolls
+   itself into the tactical window's view when the turn opens (T-0437, review N4). */
+.turnSlot {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  scroll-margin: 8px 0;
+}
+
 /* --- Karta tury --- */
 .turn {
   display: grid;

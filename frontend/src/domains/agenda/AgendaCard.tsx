@@ -1,4 +1,6 @@
+import { useRef, type ReactNode } from "react";
 import { IconGavel, IconScale } from "@tabler/icons-react";
+import { MoreBelowCue, useMoreBelow } from "@/shared/ui/MoreBelow";
 import type { AgendaPhaseData } from "@/entities/data/types";
 import { getAgenda } from "@/entities/lookup/agendas";
 import { lookupCardLore } from "@/entities/lore/lookupLore";
@@ -17,6 +19,25 @@ const LONG_TEXT = 330;
 export function AgendaLore({ id }: { id: string }) {
   const lore = lookupCardLore("agenda", id);
   return lore ? <p className={styles.agendaLore}>{lore}</p> : null;
+}
+
+/**
+ * The rules text of the card. On a low screen a long agenda does not fit the card, so the box
+ * scrolls; a fade and a "More below" button then show that the text goes on (T-0437, review N5:
+ * the text ended at "Against: All players except the player who cast" with no cue). Same hook and
+ * button as the battle centre column (`shared/ui/MoreBelow`, T-0436).
+ */
+function AgendaTextBox({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [more, scrollOn] = useMoreBelow(ref);
+  return (
+    <div className={styles.agendaTextBox} data-more-below={more || undefined}>
+      <div ref={ref} className={styles.agendaText}>
+        {children}
+      </div>
+      {more ? <MoreBelowCue onClick={scrollOn} className={styles.agendaMore} /> : null}
+    </div>
+  );
 }
 
 export function AgendaCard({
@@ -61,11 +82,11 @@ export function AgendaCard({
         </b>
         {target ? <small>{target}</small> : null}
       </header>
-      <div className={styles.agendaText}>
+      <AgendaTextBox>
         {text1 ? <p>{text1}</p> : null}
         {text2 ? <p>{text2}</p> : null}
         <AgendaLore id={card.id} />
-      </div>
+      </AgendaTextBox>
       {stamp ? (
         <p
           className={styles.stamp}

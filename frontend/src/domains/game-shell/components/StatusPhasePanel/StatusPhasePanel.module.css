@@ -144,10 +144,13 @@
   box-shadow: inset 0 1px 0 var(--ds-h22);
 }
 .section {
+  /* Side and bottom padding as variables: the sticky `.finishBar` spans them (T-0437). */
+  --section-pad-x: 18px;
+  --section-pad-bottom: 18px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 16px 18px 18px;
+  padding: 16px var(--section-pad-x) var(--section-pad-bottom);
 }
 .note,
 .hint {
@@ -412,7 +415,19 @@
   cursor: help;
 }
 
+/* Sticky footer of the well (T-0437, N6): it sticks to the bottom of the scrolling well and
+   spans the section's padding, on an opaque floor, so the rows scroll under it, never the button. */
+.finishBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  margin: -6px calc(-1 * var(--section-pad-x)) calc(-1 * var(--section-pad-bottom));
+  padding: 10px var(--section-pad-x) 14px;
+  background: var(--ds-ground);
+  box-shadow: 0 -1px 0 var(--ds-h10), 0 -10px 14px -6px rgb(0 0 0 / 0.45);
+}
 .finish {
-  align-self: flex-end;
   min-width: 170px;
 }

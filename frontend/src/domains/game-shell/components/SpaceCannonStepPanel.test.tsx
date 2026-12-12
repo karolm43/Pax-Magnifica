@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SpaceCannonStepPanel } from "./SpaceCannonStepPanel";
 
@@ -42,7 +42,12 @@ const mocks = vi.hoisted(() => {
     // PAX: the backend says the official GLS exhaust must not be offered.
     glsExhaustAvailable: false as boolean,
   } satisfies Side;
-  return { side, editor: {} };
+  return {
+    side,
+    editor: {},
+    me: { network: false } as { network: boolean },
+    desk: { faction: "sol", color: "red" } as { faction: string; color: string },
+  };
 });
 
 vi.mock("react-router-dom", () => ({ useParams: () => ({ mapid: "g" }) }));
@@ -100,10 +105,10 @@ vi.mock("@/state/appStore", () => ({
   ),
 }));
 vi.mock("@/domains/network/useNetworkMe", () => ({
-  useNetworkMe: () => ({ data: { network: false } }),
+  useNetworkMe: () => ({ data: mocks.me }),
 }));
 vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
-  useDeskPlayer: () => ({ faction: "sol", color: "red" }),
+  useDeskPlayer: () => mocks.desk,
 }));
 vi.mock("@/domains/dice/HoldRollButton", () => ({
   HoldRollButton: ({ children }: { children?: React.ReactNode }) => (
@@ -171,5 +176,59 @@ describe("SpaceCannonStepPanel Graviton Laser System toggle", () => {
     mocks.side.glsExhaustAvailable = true;
     render(<SpaceCannonStepPanel />);
     expect(glsToggle()).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+/**
+ * T-0437 (docs/audit/2026-12-09/WINDOWS_REVIEW.md N4): on a short tactical window the turn card
+ * sat under the fold, a sliver under "Your Space Cannon". The viewer's turn is one group that
+ * scrolls itself into view when it opens.
+ */
+describe("SpaceCannonStepPanel turn card stays in view", () => {
+  it("scrolls the viewer's turn group into view when the turn opens", () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      value: scrollIntoView,
+      configurable: true,
+    });
+    try {
+      render(<SpaceCannonStepPanel />);
+      const turn = screen.getByRole("group", { name: "Your Space Cannon turn: SOL" });
+      // The whole turn card is inside the group, Fire included.
+      expect(
+        within(turn).getByRole("button", { name: /Fire Space Cannon/ }),
+      ).toBeInTheDocument();
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView.mock.contexts[0]).toBe(turn);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+    } finally {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  it("still scrolls when the turn becomes this seat's after the panel opened", () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      value: scrollIntoView,
+      configurable: true,
+    });
+    // Network game, the desk seat not known as Sol yet: no turn card, nothing to scroll to.
+    mocks.me = { network: true };
+    mocks.desk = { faction: "letnev", color: "blue" };
+    try {
+      const { rerender } = render(<SpaceCannonStepPanel />);
+      expect(screen.queryByRole("group", { name: /Your Space Cannon turn/ })).toBeNull();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      // The seat resolves to Sol: same shooter, but now it is ours.
+      mocks.desk = { faction: "sol", color: "red" };
+      rerender(<SpaceCannonStepPanel />);
+      const turn = screen.getByRole("group", { name: "Your Space Cannon turn: SOL" });
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView.mock.contexts[0]).toBe(turn);
+    } finally {
+      mocks.me = { network: false };
+      mocks.desk = { faction: "sol", color: "red" };
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 });

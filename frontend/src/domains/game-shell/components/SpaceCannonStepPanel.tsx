@@ -305,6 +305,8 @@ export function SpaceCannonStepPanel() {
   const throwDice = useDiceStage((s) => s.throwDice);
   const { data: me } = useNetworkMe();
   const desk = useDeskPlayer();
+  // Network game: only the shooter's own seat fires; locally the operator plays every seat.
+  const isMine = (faction: string) => !me?.network || desk?.faction === faction;
   // Who plans the losses of a targeted hit group: its owner, or the SPEAKER for neutral ships
   // (R_neutral_units notes/10.1). Network game: only that seat sees the panel; others wait.
   const decideHits = useHitDecider();
@@ -393,6 +395,20 @@ export function SpaceCannonStepPanel() {
     }
   };
 
+  // The turn card is the move to make, but on a short window the tactical panel's scroll leaves
+  // it under the fold (T-0437, review N4: only a sliver under "Your Space Cannon" showed). When a
+  // shooter's turn opens here, scroll the window just enough to bring the card into view.
+  // Keyed on the shooter AND on whether this seat owns the turn: a late flip of `mine` (the desk
+  // seat or network state arriving after the panel) still mounts the card and scrolls to it.
+  const turnRef = useRef<HTMLDivElement | null>(null);
+  const turnKey = panel?.isOpen && !panel.pending ? (panel.current ?? "") : "";
+  const turnMine = turnKey !== "" && isMine(turnKey);
+  useEffect(() => {
+    const el = turnRef.current;
+    if (!turnMine || !el || typeof el.scrollIntoView !== "function") return;
+    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [turnKey, turnMine]);
+
   if (!panel) return <span className={styles.note}>Loading Space Cannon…</span>;
 
   const nameOf = (key: string) => lookup(key).name;
@@ -406,8 +422,7 @@ export function SpaceCannonStepPanel() {
     );
   };
   const current = panel.sides.find((s) => s.faction === panel.current);
-  // Network game: only the shooter's own seat fires; locally the operator plays every seat.
-  const mine = current !== undefined && (!me?.network || desk?.faction === current.faction);
+  const mine = current !== undefined && isMine(current.faction);
   // The backend decides whether the OFFICIAL GLS exhaust is legal (it is off when the content
   // set replaced the technology): the panel must not offer a move that would be rejected.
   const glsAvailable = current?.glsExhaustAvailable === true;
@@ -532,7 +547,12 @@ export function SpaceCannonStepPanel() {
       ) : (
         current &&
         mine && (
-          <>
+          <div
+            ref={turnRef}
+            className={styles.turnSlot}
+            role="group"
+            aria-label={`Your Space Cannon turn: ${nameOf(current.faction)}`}
+          >
             {glsAvailable && (
               <ToggleChip
                 size="xs"
@@ -561,7 +581,7 @@ export function SpaceCannonStepPanel() {
               }
               onPass={() => void run(() => spaceCannonPass(current.faction))}
             />
-          </>
+          </div>
         )
       )}
 
