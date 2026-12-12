@@ -25,6 +25,7 @@ const PLAYERS: Shortcut[] = [
   { description: "Previous / next player", keys: ["[", "]"] },
   { description: "Objectives & points", keys: ["g"] },
   { description: "Back to the map", keys: ["b", "Home"] },
+  { description: "My home system", keys: ["m"] },
 ];
 
 const MAP: Shortcut[] = [
@@ -40,6 +41,10 @@ const MAP: Shortcut[] = [
 ];
 
 const TOOLS: Shortcut[] = [
+  { description: "End turn", keys: ["Shift E"] },
+  { description: "Activity panel", keys: ["l"] },
+  { description: "Chat", keys: ["c"] },
+  { description: "Transaction window", keys: ["r"] },
   { description: "Search the board", keys: ["/", "Ctrl F"] },
   { description: "Next / previous match", keys: ["Enter", "Shift Enter"] },
   { description: "Close panel / selection", keys: ["Esc"] },

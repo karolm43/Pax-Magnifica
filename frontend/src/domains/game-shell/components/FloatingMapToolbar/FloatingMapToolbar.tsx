@@ -12,6 +12,7 @@ import { assetUrl } from "@/shared/assets/resolveAsset";
 import type { PlayerHandData } from "@/shared/types/playerHand";
 import zoomClasses from "@/shared/ui/map/ZoomControls.module.css";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import { useAppStore } from "@/state/appStore";
 import classes from "./FloatingMapToolbar.module.css";
 
 type FloatingPanel = "events" | "cards";
@@ -155,7 +156,16 @@ export function FloatingMapToolbar({
   isDragging = false,
   renderControls,
 }: Props) {
-  const [openPanel, setOpenPanel] = useState<FloatingPanel | null>(null);
+  /* The Activity panel open state lives in the app store (T-0425) so the L
+     shortcut and this button toggle the same panel; the hand stays local. */
+  const activityPanelOpen = useAppStore((s) => s.activityPanelOpen);
+  const setActivityPanelOpen = useAppStore((s) => s.setActivityPanelOpen);
+  const [cardsOpen, setCardsOpen] = useState(false);
+  const openPanel: FloatingPanel | null = activityPanelOpen
+    ? "events"
+    : cardsOpen
+      ? "cards"
+      : null;
   /* The panel keeps rendering what was last open while it animates out, so
      closing the hand doesn't flash the events log on its way out. */
   const [lastPanel, setLastPanel] = useState<FloatingPanel>("events");
@@ -167,15 +177,34 @@ export function FloatingMapToolbar({
   const handPanelId = useId();
 
   const togglePanel = (panel: FloatingPanel) => {
-    setOpenPanel((current) => (current === panel ? null : panel));
-    setLastPanel(panel);
+    if (panel === "events") {
+      setActivityPanelOpen(!activityPanelOpen);
+      if (!activityPanelOpen) setCardsOpen(false);
+    } else {
+      setCardsOpen((current) => !current);
+      if (!cardsOpen) setActivityPanelOpen(false);
+    }
   };
 
-  useEscapeLayer(ESCAPE_PRIORITY.hud, () => setOpenPanel(null), openPanel !== null);
+  const closePanels = () => {
+    setActivityPanelOpen(false);
+    setCardsOpen(false);
+  };
+
+  useEscapeLayer(ESCAPE_PRIORITY.hud, closePanels, openPanel !== null);
+
+  useEffect(() => {
+    if (openPanel) setLastPanel(openPanel);
+  }, [openPanel]);
+
+  /* Opening Activity (e.g. via L) replaces the hand panel, as the button does. */
+  useEffect(() => {
+    if (activityPanelOpen) setCardsOpen(false);
+  }, [activityPanelOpen]);
 
   useEffect(() => {
     if (canViewSecretHand) return;
-    setOpenPanel((current) => (current === "cards" ? null : current));
+    setCardsOpen(false);
   }, [canViewSecretHand]);
 
   const noTransition = isDragging ? classes.noTransition : undefined;
@@ -253,10 +282,7 @@ export function FloatingMapToolbar({
           >
             {renderedPanel === "cards" ? (
               <>
-                <PanelHeader
-                  title="Your cards"
-                  onClose={() => setOpenPanel(null)}
-                />
+                <PanelHeader title="Your cards" onClose={closePanels} />
                 <SecretHand
                   handData={handData}
                   isLoading={isLoading}
@@ -265,7 +291,7 @@ export function FloatingMapToolbar({
               </>
             ) : (
               <>
-                <PanelHeader title="Activity & History" onClose={() => setOpenPanel(null)} />
+                <PanelHeader title="Activity & History" onClose={closePanels} />
                 <div className={classes.panelBody}>
                   <EventsHub />
                 </div>

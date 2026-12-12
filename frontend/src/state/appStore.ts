@@ -333,6 +333,32 @@ type AppStore = {
   agendaHidden: boolean;
   setAgendaHidden: (hidden: boolean) => void;
 
+  /*
+   * Panels toggled by keyboard shortcuts (T-0425): Activity (L), chat (C) and
+   * the transaction window (R). The components read/write these fields instead
+   * of local state, so the keys and the buttons always agree.
+   */
+  activityPanelOpen: boolean;
+  toggleActivityPanel: () => void;
+  setActivityPanelOpen: (open: boolean) => void;
+  chatOpen: boolean;
+  toggleChat: () => void;
+  setChatOpen: (open: boolean) => void;
+  transactionOpen: boolean;
+  setTransactionOpen: (open: boolean) => void;
+  toggleTransaction: () => void;
+  /** TurnControls reports whether its Transaction button is currently enabled. */
+  transactionAvailable: boolean;
+  setTransactionAvailable: (available: boolean) => void;
+  /**
+   * Shift+E end turn (T-0425): TurnControls registers a handler that runs the
+   * button's own `run(() => endTurn())` path. Registered only while the End
+   * turn button is enabled, so the shortcut is a no-op otherwise.
+   */
+  endTurnHandler: (() => void) | null;
+  setEndTurnHandler: (handler: (() => void) | null) => void;
+  requestEndTurn: () => void;
+
   dragLoadTarget: { position: string; asyncId: string } | null;
   setDragLoadTarget: (
     target: { position: string; asyncId: string } | null,
@@ -478,7 +504,7 @@ export type EffectMove = {
   lines: { from: string; to: string; count: number }[];
 };
 
-export const useAppStore = create<AppStore>((set) => {
+export const useAppStore = create<AppStore>((set, get) => {
   let zoomIndex = getInitialZoomIndex();
   let zoomFitToScreen = localStorage.getItem("zoomFitToScreen") === "true";
 
@@ -589,6 +615,22 @@ export const useAppStore = create<AppStore>((set) => {
     setProductionHidden: (hidden: boolean) => set({ productionHidden: hidden }),
     agendaHidden: false,
     setAgendaHidden: (hidden: boolean) => set({ agendaHidden: hidden }),
+
+    activityPanelOpen: false,
+    toggleActivityPanel: () => set((s) => ({ activityPanelOpen: !s.activityPanelOpen })),
+    setActivityPanelOpen: (open: boolean) => set({ activityPanelOpen: open }),
+    chatOpen: false,
+    toggleChat: () => set((s) => ({ chatOpen: !s.chatOpen })),
+    setChatOpen: (open: boolean) => set({ chatOpen: open }),
+    transactionOpen: false,
+    setTransactionOpen: (open: boolean) => set({ transactionOpen: open }),
+    toggleTransaction: () =>
+      set((s) => (s.transactionAvailable ? { transactionOpen: !s.transactionOpen } : {})),
+    transactionAvailable: false,
+    setTransactionAvailable: (available: boolean) => set({ transactionAvailable: available }),
+    endTurnHandler: null,
+    setEndTurnHandler: (handler: (() => void) | null) => set({ endTurnHandler: handler }),
+    requestEndTurn: () => get().endTurnHandler?.(),
 
     dragLoadTarget: null,
     setDragLoadTarget: (target) => set({ dragLoadTarget: target }),

@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { vi } from "vitest";
 import type { ChatMessage } from "@/api/useBoardEditor";
+import { useAppStore } from "@/state/appStore";
 import { ChatPanel } from "./ChatPanel";
 
 const sendChat = vi.fn(() => Promise.resolve());
@@ -27,6 +28,7 @@ vi.mock("@/state/useGameContext", () => ({
 describe("ChatPanel - czat i szepty (RULES.md 47.6)", () => {
   beforeEach(() => {
     localStorage.clear();
+    useAppStore.setState({ chatOpen: false });
     sendChat.mockClear();
     messages = [
       { seq: 1, sender: "p2", to: null, whisper: false, text: "hello all", at: 0 },
@@ -53,6 +55,20 @@ describe("ChatPanel - czat i szepty (RULES.md 47.6)", () => {
     // Otwarcie = przeczytane; minimalizacja wraca do ikonki bez licznika.
     fireEvent.click(within(panel).getByRole("button", { name: "Minimize chat" }));
     expect(screen.getByRole("button", { name: "Open chat" })).toBeTruthy();
+  });
+
+  it("C toggles without stealing focus; opening from the button still focuses", () => {
+    render(<ChatPanel />);
+
+    // The C shortcut flips the store directly (T-0425): no focus steal, so the
+    // next C is not swallowed by the typing guard.
+    act(() => useAppStore.getState().toggleChat());
+    expect(screen.getByRole("region", { name: "Chat" })).toBeTruthy();
+    expect(document.activeElement).not.toBe(screen.getByRole("textbox", { name: "Message" }));
+
+    act(() => useAppStore.getState().toggleChat());
+    fireEvent.click(screen.getByRole("button", { name: /Open chat/ }));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message" }));
   });
 
   it("szept: wybór gracza chipem i wysłanie Enterem", async () => {

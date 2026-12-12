@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useParams } from "react-router-dom";
 import {
@@ -178,6 +178,12 @@ export function TurnControls() {
   const toggleActivateMode = useAppStore((s) => s.toggleActivateMode);
   const activateRequest = useAppStore((s) => s.activateRequest);
   const clearActivateRequest = useAppStore((s) => s.clearActivateRequest);
+  // Transaction window open state in the app store (T-0425) so the R shortcut
+  // toggles the same modal the Transaction buttons open.
+  const transactionOpen = useAppStore((s) => s.transactionOpen);
+  const setTransactionOpen = useAppStore((s) => s.setTransactionOpen);
+  const setTransactionAvailable = useAppStore((s) => s.setTransactionAvailable);
+  const setEndTurnHandler = useAppStore((s) => s.setEndTurnHandler);
   // Krok potwierdzenia pasa: pas jest „jak akcja" i NIE kończy tury — gracz łatwo
   // to przeoczy, więc najpierw pytamy „na pewno?", a po pasie wołamy o oddanie tury.
   const [confirmingPass, setConfirmingPass] = useState(false);
@@ -195,8 +201,8 @@ export function TurnControls() {
     id: string;
     name: string;
   } | null>(null);
-  // Okno transakcji (RULES.md 47): wymiana z sąsiadem + żetony obietnic.
-  const [transactionOpen, setTransactionOpen] = useState(false);
+  // Transaction window (RULES.md 47): trade with a neighbor + promise tokens.
+  // Its open state lives in the app store (T-0425) - see the selectors above.
   // Ekspedycja Thunder's Edge (RULES.md 50): zajęcie plastra na koniec tury.
   const [expeditionOpen, setExpeditionOpen] = useState(false);
 
@@ -224,24 +230,63 @@ export function TurnControls() {
     toggleActivateMode,
   ]);
 
-  if (!active) return null;
+  const run = useCallback(
+    (fn: () => Promise<void>) => {
+      if (busy) return;
+      setBusy(true);
+      void fn().finally(() => setBusy(false));
+    },
+    [busy],
+  );
 
+  // Turn state the early return below would otherwise hide from the shortcut
+  // effects (T-0425). The single `canEndTurn` feeds both the End turn button
+  // and Shift+E, so the shortcut follows exactly the button's legality.
   const phase = gameState?.phase ?? "unknown";
-  const isStrategy = phase === "strategy";
-  // Pass / End turn mają sens tylko w fazie akcji i dla GRACZA, którego jest TURA
-  // (nie dla mówcy-fallbacku między turami). Używamy ``activeTurnPlayer`` (czyja
-  // tura, nie gaśnie przy passed), nie ``active.active`` — ten ostatni gaśnie dla
-  // spasowanego gracza, przez co przyciski znikały, gdy gracz zagrał kartę i
-  // spasował, a okno secondary wciąż trwało (RULES.md 31.4/31.6).
+  // Pass / End turn make sense only in the action phase and for the player whose
+  // turn it IS (not for the speaker fallback between turns). We use
+  // ``activeTurnPlayer`` (whose turn, survives a pass), not ``active.active`` -
+  // the latter goes dark for a passed player, which hid the buttons when the
+  // player played a card and passed while a secondary window was still open
+  // (RULES.md 31.4/31.6).
   const isTurnPlayer =
+    active != null &&
     gameState?.activeTurnPlayer != null &&
     active.color === gameState.activeTurnPlayer;
-  const isAction =
-    phase === "action" && (isTurnPlayer || active.active === true);
-  // Dopóki trwa OTWARTE OKNO czasowe (np. secondary karty strategii), aktywny gracz
-  // NIE może zakończyć tury — wszyscy inni muszą najpierw zdecydować (RULES.md 31.6).
-  // Blokada w UI (czytelna) + twarda walidacja w backendzie (end_turn → 422).
+  const isAction = phase === "action" && (isTurnPlayer || active?.active === true);
+  // While an OPEN timing window lasts (e.g. a strategy card's secondary), the
+  // active player may NOT end the turn - everyone else decides first
+  // (RULES.md 31.6). UI block (readable) + hard backend validation (end_turn -> 422).
   const windowOpen = gameState?.pendingWindow != null;
+  // Puppets on a String: a passed player's extra action - still passed, yet acting.
+  const bonusAction = active?.bonusAction === true;
+  const hasPassed = active?.passed === true && !bonusAction;
+  const tookAction = active?.tookActionThisTurn === true;
+  const canEndTurn = isAction && (tookAction || hasPassed) && !windowOpen;
+  // R is allowed only while a Transaction button is rendered and enabled.
+  const transactionAvailable =
+    active != null && !busy && (isAction || phase.startsWith("agenda"));
+
+  useEffect(() => {
+    setEndTurnHandler(canEndTurn ? () => run(() => endTurn()) : null);
+    return () => setEndTurnHandler(null);
+  }, [canEndTurn, run, endTurn, setEndTurnHandler]);
+
+  useEffect(() => {
+    setTransactionAvailable(transactionAvailable);
+  }, [transactionAvailable, setTransactionAvailable]);
+
+  useEffect(
+    () => () => {
+      setTransactionAvailable(false);
+      setTransactionOpen(false);
+    },
+    [setTransactionAvailable, setTransactionOpen],
+  );
+
+  if (!active) return null;
+
+  const isStrategy = phase === "strategy";
   // Status: „Next player" kończy krok gracza (/turn/phase-step). Agenda: „Pass"
   // kończy część gracza (/turn/phase-step), „Next player" tylko przewija (/turn/
   // next-player). „Next phase" u mówcy pojawia się wg ``canAdvancePhase``.
@@ -269,16 +314,6 @@ export function TurnControls() {
   const played = myCards.some((c) => c.exhausted);
   const canPass = !hasCard || played;
   const activeName = getPlayerFactionDisplayName(active);
-  // Czy gracz JUŻ spasował w tej fazie akcji. Pas ≠ koniec tury (RULES.md 31.5):
-  // po pasie trzeba jeszcze oddać turę przez End turn.
-  // Puppets on a String: a passed player's extra action - still passed, yet acting.
-  const bonusAction = active.bonusAction === true;
-  const hasPassed = active.passed === true && !bonusAction;
-  // Czy gracz wykonał AKCJĘ w tej turze (strategiczna/taktyczna/komponentu —
-  // RULES.md 31.7). End turn jest możliwy dopiero po akcji LUB pasie.
-  const tookAction = active.tookActionThisTurn === true;
-  // End turn wolno dać, gdy gracz zrobił akcję albo spasował, i nie trwa okno.
-  const canEndTurn = isAction && (tookAction || hasPassed) && !windowOpen;
 
   // Jedna zwięzła podpowiedź (najważniejsza w danym stanie) zamiast stosu chipów.
   // ``ok`` = zielony wariant („zrób następny krok"), inaczej ostrzegawczy.
@@ -376,11 +411,7 @@ export function TurnControls() {
     forgeShown.some((opt) => opt.reason === null && opt.fragments.length > 0) ||
     (freeAbilities ?? []).some((ability) => ability.usable);
 
-  const run = (fn: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
-    void fn().finally(() => setBusy(false));
-  };
+  // `run` lives above the early return: the T-0425 shortcuts need it there.
 
   // Przejście fazy jest AUTOMATYCZNE (T-0276): gracz nie ma przycisku „Next phase"
   // (wcześniej widział go mówca). God-Mode zachowuje swój „Skip phase" niżej.

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useGameData } from "@/state/useGameContext";
 import { useIsTabActive } from "@/hooks/useIsTabActive";
+import { DECISION_ZONE_SELECTOR } from "@/hooks/useDecisionZone";
 import { filterPlayersWithAssignedFaction } from "@/entities/game/playerUtils";
 import {
   backToMap,
@@ -22,6 +23,16 @@ export type KeyboardShortcutsProps = {
   handleZoomOut: () => void;
   /** Dopasowanie planszy do okna (klawisz „0"). */
   handleZoomFit?: () => void;
+  /** Activity panel toggle (klawisz „l", T-0425). */
+  toggleActivityPanel?: () => void;
+  /** Chat toggle (klawisz „c", T-0425). */
+  toggleChat?: () => void;
+  /** Transaction window toggle (klawisz „r", T-0425); gated by the caller. */
+  toggleTransaction?: () => void;
+  /** End turn (Shift+E, T-0425); the caller no-ops while the button is disabled. */
+  requestEndTurn?: () => void;
+  /** Centre on my home system (klawisz „m", T-0425). */
+  jumpToMyHome?: () => void;
 };
 
 function isTypingTarget(target: EventTarget | null) {
@@ -64,6 +75,11 @@ export function useKeyboardShortcuts({
   handleZoomIn,
   handleZoomOut,
   handleZoomFit,
+  toggleActivityPanel,
+  toggleChat,
+  toggleTransaction,
+  requestEndTurn,
+  jumpToMyHome,
 }: KeyboardShortcutsProps) {
   const enhancedData = useGameData();
   const isTabActive = useIsTabActive();
@@ -93,12 +109,20 @@ export function useKeyboardShortcuts({
       "]": () => stepArea(factions, 1),
       h: toggleCleanView,
       "?": openShortcutsHelp,
+      ...(toggleActivityPanel ? { l: toggleActivityPanel } : {}),
+      ...(toggleChat ? { c: toggleChat } : {}),
+      ...(toggleTransaction ? { r: toggleTransaction } : {}),
+      ...(jumpToMyHome ? { m: jumpToMyHome } : {}),
     };
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || isTypingTarget(event.target)) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (isModalOpen()) return;
+      // An open decision window owns the keyboard (T-0425 review): the new
+      // panel and end-turn keys back off so Shift+E cannot end the turn mid-offer.
+      const decisionZoneOpen =
+        document.querySelector(DECISION_ZONE_SELECTOR) !== null;
 
       const seat = seatDigit(event);
       if (seat !== null) {
@@ -111,11 +135,35 @@ export function useKeyboardShortcuts({
         return;
       }
 
+      // Shift+E ends the turn (T-0425); plain „e" stays free. Checked before
+      // the lookup so the lowered key can never swallow it.
+      if (event.shiftKey && event.key.toLowerCase() === "e") {
+        if (!requestEndTurn || decisionZoneOpen) return;
+        event.preventDefault();
+        if (!event.repeat) requestEndTurn();
+        return;
+      }
+
       const action = keyActions[event.key] ?? keyActions[event.key.toLowerCase()];
       if (!action) return;
+      const panelAction =
+        action === toggleActivityPanel ||
+        action === toggleChat ||
+        action === toggleTransaction ||
+        action === jumpToMyHome;
+      if (decisionZoneOpen && panelAction) return;
       event.preventDefault();
-      // Held down, these two would flicker to and fro.
-      if (event.repeat && (action === toggleCleanView || action === jumpToObjectives)) return;
+      // Held down, toggles would flicker to and fro.
+      if (
+        event.repeat &&
+        (action === toggleCleanView ||
+          action === jumpToObjectives ||
+          action === toggleActivityPanel ||
+          action === toggleChat ||
+          action === toggleTransaction ||
+          action === jumpToMyHome)
+      )
+        return;
       action();
     }
 
@@ -133,5 +181,10 @@ export function useKeyboardShortcuts({
     handleZoomIn,
     handleZoomOut,
     handleZoomFit,
+    toggleActivityPanel,
+    toggleChat,
+    toggleTransaction,
+    requestEndTurn,
+    jumpToMyHome,
   ]);
 }

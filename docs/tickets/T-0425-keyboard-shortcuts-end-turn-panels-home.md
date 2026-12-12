@@ -1,7 +1,7 @@
 ---
 id: T-0425
 title: Keyboard shortcuts - Shift+E end turn, L Activity, C chat, R transaction, M my home system
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-12
@@ -59,3 +59,60 @@ npx vitest --run src/hooks src/domains/map src/domains/chat src/domains/game-she
 ## Out of scope
 
 - Bot pause/speed (not chosen by the user), map lenses, technology overlay hotkey.
+
+## Result
+
+Status: review. Shortcuts Shift+E (end turn), L (Activity), C (chat), R (transaction), M (my home system) are wired and listed in the "?" help.
+
+### Changed files
+
+- `frontend/src/state/appStore.ts` - `activityPanelOpen`, `chatOpen`, `transactionOpen` (+ setters/toggles), `transactionAvailable`, `endTurnHandler` / `requestEndTurn`.
+- `frontend/src/hooks/useKeyboardShortcuts.ts` - five optional callbacks, Shift+E branch (no repeat), repeat guard for the new toggles.
+- `frontend/src/hooks/useKeyboardShortcuts.test.ts` (new) - keys fire, plain E stays free, Shift+E no repeat, typing/modal guards, store gating.
+- `frontend/src/domains/map/components/hooks/useMapKeyboardShortcuts.ts` - wires the store toggles plus `M` centring on the viewer's homeworld tile via `findSearchHits`/`jumpToSearchHit`.
+- `frontend/src/domains/chat/ChatPanel.tsx` - chat open state from the store.
+- `frontend/src/domains/game-shell/components/TurnControls/TurnControls.tsx` - transaction window state from the store; `run` lifted above the early return; registers the end-turn handler only while the End turn button is enabled (same `run(() => endTurn())` path, no new API calls) and reports whether a Transaction button is available.
+- `frontend/src/domains/game-shell/components/FloatingMapToolbar/FloatingMapToolbar.tsx` - Activity panel open state from the store (hand stays local).
+- `frontend/src/domains/game-shell/components/KeyboardShortcutsModal/KeyboardShortcutsModal.tsx` - lists the five shortcuts.
+
+### QA (frontend/)
+
+- `npx tsc --noEmit -p tsconfig.app.json` - no errors.
+- `npx eslint src/hooks src/domains/map src/domains/chat src/domains/game-shell/components/TurnControls src/state src/domains/game-shell/components/KeyboardShortcutsModal src/domains/game-shell/components/FloatingMapToolbar` - no issues (exit 0).
+- `npx vitest --run src/hooks src/domains/map src/domains/chat src/domains/game-shell/components/TurnControls src/state` - 300 passed, 0 failed (the new file alone: 7 passed).
+
+### Anti-vacuity
+
+1. Disabled the Shift+E branch in `useKeyboardShortcuts.ts` (commented out) and ran `npx vitest --run src/hooks/useKeyboardShortcuts.test.ts`:
+   `Shift+E requests the end turn exactly once (held key does not repeat)` failed -
+   `AssertionError: expected "spy" to be called 1 times, but got 0 times` at `useKeyboardShortcuts.test.ts:78`.
+   Restored the branch: 7 passed, 0 failed.
+2. Made `toggleTransaction` in `appStore.ts` always toggle (dropped the `transactionAvailable` gate):
+   `R toggles the transaction window only while its button is available` failed -
+   `AssertionError: expected true to be false` at `useKeyboardShortcuts.test.ts:138`.
+   Restored the gate: 7 passed, 0 failed.
+
+### Skipped checks
+
+- `npm run build` - not required: no assets or Vite config changed (only TS module imports, covered by `tsc`).
+- Live-game / e2e check of the five keys - needs running backend and frontend servers; covered by the hook tests instead.
+
+### Open questions
+
+- None.
+
+### Attempt 2 (review: CHANGES_REQUESTED)
+
+Status stays `review`. T-0434 is committed (`829361a7`); BottomHandDock/, AppModal.tsx and zIndexVariables.css were not touched.
+
+Fixes:
+1. SHOULD_FIX - decision windows own the keyboard: `useKeyboardShortcuts.ts` now checks `DECISION_ZONE_SELECTOR` (from `useDecisionZone`) and makes Shift+E and the new L/C/R/M keys back off while a `data-decision-zone` element is open (existing map keys keep working). New test mounts a `role="group"` + `data-decision-zone` element and asserts the new keys stay silent while `o` still fires.
+2. SHOULD_FIX - C no longer steals focus: `ChatPanel.tsx` focuses its input only when the panel was opened from its button (a `pendingFocus` ref) or when the whisper target changes; the store toggle used by C only opens/closes. New test in `ChatPanel.test.tsx`.
+3. NITs - `canEndTurn`/`isAction`/`windowOpen`/`hasPassed`/`tookAction`/`bonusAction` are declared once before the early return and reused by both the button and the shortcut effect; dropped the dead `planets` fallback in `useMapKeyboardShortcuts.ts` (extracted `homeSystemPosition` with its own test); added M to the repeat guard; translated the two Polish comments in `TurnControls.tsx`; removed the misleading `MODAL_ATTR` from the test; removed the redundant `setLastPanel` in `FloatingMapToolbar.tsx`; reset `transactionOpen` on TurnControls unmount.
+
+QA (frontend/):
+- `npx tsc --noEmit -p tsconfig.app.json` - no errors.
+- `npx eslint <changed>` - no issues (exit 0).
+- `npx vitest --run src/hooks src/domains/map src/domains/chat src/domains/game-shell/components/TurnControls src/state` - 304 passed, 0 failed.
+
+Anti-vacuity (fix 1): with both decision-zone guards removed, `the new keys stay silent while a decision window owns the keyboard` failed - `AssertionError: expected "spy" to not be called at all, but actually been called 1 times` at `useKeyboardShortcuts.test.ts:149`. Restored: 8 passed in that file. Also re-checked fix 2: with the old `if (open) focus()` effect, `C toggles without stealing focus; opening from the button still focuses` failed at `ChatPanel.test.tsx:67` (`expected <input> not to be <input>`); restored: 4 passed.

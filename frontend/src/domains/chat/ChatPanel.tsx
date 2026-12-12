@@ -7,6 +7,7 @@ import { humanHandOwners } from "@/domains/offers/handReactions";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { PANEL_DRAG_TOOLTIP } from "@/shared/ui/panelDragTooltip";
 import { useGameData } from "@/state/useGameContext";
+import { useAppStore } from "@/state/appStore";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { PlayerTag } from "@/shared/ui/PlayerTag/PlayerTag";
 import { playerName, playerRgb } from "@/domains/strategy/PlayerChip";
@@ -83,7 +84,9 @@ export function ChatPanel() {
   const { data: messages = [] } = useChat(me);
   const { sendChat } = useBoardEditor();
   const drag = useDraggablePanel("panel:chat");
-  const [open, setOpen] = useState(false);
+  /* Open state in the app store (T-0425) so the C shortcut toggles this panel. */
+  const open = useAppStore((s) => s.chatOpen);
+  const setOpen = useAppStore((s) => s.setChatOpen);
   const [text, setText] = useState("");
   const [to, setTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -116,8 +119,19 @@ export function ChatPanel() {
     if (list) list.scrollTop = list.scrollHeight;
   }, [open, lastSeq, seen]);
 
+  // Focus the input only when the panel was opened from its button, or when the
+  // whisper target changes. The C shortcut only toggles: stealing focus would
+  // swallow the next C as typing and the panel could never be closed by key
+  // (T-0425 review).
+  const pendingFocus = useRef(false);
+  const lastTo = useRef(to);
   useEffect(() => {
-    if (open) inputRef.current?.focus();
+    if (!open) return;
+    const toChanged = to !== lastTo.current;
+    lastTo.current = to;
+    if (!pendingFocus.current && !toChanged) return;
+    pendingFocus.current = false;
+    inputRef.current?.focus();
   }, [open, to]);
 
   if (players.length === 0) return null;
@@ -148,7 +162,10 @@ export function ChatPanel() {
         className={styles.launcher}
         data-chrome
         data-alert={whisperForMe || undefined}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          pendingFocus.current = true;
+          setOpen(true);
+        }}
         aria-label={unread.length ? `Open chat (${unread.length} unread)` : "Open chat"}
         title="Chat"
         {...tutorialTarget(TUTORIAL_TARGETS.chat)}
