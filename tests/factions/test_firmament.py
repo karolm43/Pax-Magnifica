@@ -47,6 +47,7 @@ from src.core.state_grid import grid_from_state
 from tests.factions.completeness import missing_components
 from tests.pax_kit import bound_registry
 from tests.rulings import ruling
+from tests.test_pax_ruling_coverage import pax_ruling
 
 # Mecatol 18 (000), Lodor 26 (101), Vefut II 20 (102), Tar'mann 22 (103), Firmament home 96a (104),
 # Jord 01 (105, p2), Wellon 19 (106, p3). Ring 1: 101..106 neighbours in a row, all touch 000.
@@ -534,6 +535,101 @@ def test_assail_adds_one_to_rolls_against_the_puppet(registry: StaticDataRegistr
         assert rules_hooks.roll_vs(state, "p1", "p2", kind) == 1
     assert rules_hooks.roll_vs(state, "p1", "p3", "combat") == 0
     assert rules_hooks.roll_vs(state, "p2", "p1", "combat") == 0
+
+
+@pax_ruling("F_firmament/assail/1")
+def test_pax_assail_cannot_name_a_relic_unit(pax_registry: StaticDataRegistry) -> None:
+    """Assail 1: plots count as faction abilities, so the Tyrant's Lament (an untyped relic
+    unit immune to them) has no ship type for the Obsidian to name."""
+    from src.core.hooks import firmament_pax
+    from tests.test_pax_action_cards import _fire_reveal, _plot_state, _tactical_state
+
+    state = _plot_state(_tactical_state(1), fm.ASSAIL)
+    state.players["p2"].relics = ["absol_tyrantslament"]  # the unit's card, as in a real game
+    state.systems["000"] = SystemState(
+        position="000", system_id="18",
+        space_units={"p2": {"cruiser": 2, "tyrantslament": 1}},
+    )
+    with bound_registry(pax_registry):
+        rules_hooks.ensure_loaded()
+        assert firmament_pax.assail_ship_types(state, "p2", "p1") == ["cruiser"]
+        state = _fire_reveal(state)
+        form = firmament_pax._assail_inputs(  # noqa: SLF001
+            state, pax_registry, "p1", {"puppet": "p2"}
+        )
+        assert [o["value"] for o in form[0]["options"]] == ["cruiser"]
+
+
+@pax_ruling("F_firmament/assail/2")
+def test_pax_assail_puppet_picks_which_ships_are_destroyed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Assail 2: the Obsidian only names the ship type; the puppeted player destroys the
+    ships and picks WHICH copies die (half of the type, rounded up)."""
+    from tests.test_pax_action_cards import _fire_reveal, _plot_state, _tactical_state
+
+    state = _plot_state(_tactical_state(1), fm.ASSAIL)
+    state.systems["000"] = SystemState(
+        position="000", system_id="18", space_units={"p2": {"cruiser": 2}},
+    )
+    state.systems["101"] = SystemState(
+        position="101", system_id="20", space_units={"p2": {"cruiser": 1}},
+    )
+    with bound_registry(pax_registry):
+        rules_hooks.ensure_loaded()
+        state = _fire_reveal(state)
+        type_offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.accept_offer(state, "p1", type_offer.id, {"ship_type": "cruiser"})
+        pick = next(o for o in state.pending_offers if o.player_id == "p2")
+        assert pick.mandatory  # the puppeted player must choose the copies
+        hook = rules_hooks.hook_by_seq(pick.hook_seq)
+        assert hook is not None and hook.inputs is not None
+        form = hook.inputs(state, pax_registry, "p2", pick.ctx)
+        options = [o["value"] for o in form[0]["options"]]
+        assert len(options) == 3
+        # 2 of the 3 cruisers die (half rounded up); the puppet picks one cruiser in 000
+        # and the one in 101, sparing the other 000 cruiser.
+        in_000 = next(v for v in options if v.startswith("000|"))
+        in_101 = next(v for v in options if v.startswith("101|"))
+        state = triggers.accept_offer(state, "p2", pick.id, {"ships": [in_000, in_101]})
+    assert state.systems["000"].space_units["p2"] == {"cruiser": 1}
+    assert "cruiser" not in state.systems["101"].space_units.get("p2", {})
+
+
+@pax_ruling("F_firmament/assail/3")
+def test_pax_assail_copies_a_puppet_flagship_ability(pax_registry: StaticDataRegistry) -> None:
+    """Assail 3: at the start of the Obsidian's turn their flagship may copy 1 puppeted
+    flagship's text ability until the end of that turn ("you" = the Obsidian); a puppeted
+    flagship without an ability gives nothing and is never offered."""
+    from src.core import active_effects
+    from src.core.game_events import Duration
+    from src.core.hooks import firmament_pax
+    from tests.test_pax_action_cards import _fire_reveal, _plot_state, _tactical_state
+
+    with bound_registry(pax_registry):
+        rules_hooks.ensure_loaded()
+        # Saar's flagship prints no ability: nothing to copy.
+        state = _plot_state(_tactical_state(1), fm.ASSAIL)
+        state.players["p2"].faction = "saar"
+        state = _fire_reveal(state)  # the Orchestra reveals Assail; p2 is puppeted
+        assert not firmament_pax._assail_copy_ready(  # noqa: SLF001
+            state, "p1", {"player": "p1"}
+        )
+        form = firmament_pax._assail_copy_inputs(state, pax_registry, "p1", {})
+        assert form[0]["options"] == []
+        # Sol's flagship has a text ability: it is offered and copied for this turn only.
+        state = _plot_state(_tactical_state(1), fm.ASSAIL)
+        state.players["p2"].faction = "sol"
+        state = _fire_reveal(state)
+        form = firmament_pax._assail_copy_inputs(state, pax_registry, "p1", {})
+        assert [o["value"] for o in form[0]["options"]] == ["p2"]
+        firmament_pax.assail_copy(state, "p1", {"params": {"puppet": "p2"}})
+        (effect,) = active_effects.effects_for(state, "p1", firmament_pax.ASSAIL_COPY)
+        assert effect.scope == Duration.TURN.value
+        assert effect.data["unit"] == "sol_flagship"
+        # The borrowed text acts for the Obsidian's flagship, not for the puppet.
+        assert firmament_pax.assail_copied_flagship(state, "p1") == ["sol_flagship"]
+        assert firmament_pax.assail_copied_flagship(state, "p2") == []
 
 
 def test_extract_gains_a_technology_on_reveal_and_later(registry: StaticDataRegistry) -> None:

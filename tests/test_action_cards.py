@@ -537,3 +537,113 @@ def test_endpoint_zagrywalnosci(registry: StaticDataRegistry) -> None:
     assert resp.status_code == 200
     assert resp.json() == {"cards": [], "discard": 0, "handLimit": 7}
     assert client.get("/action-card/playable?player_id=zzz").status_code == 422
+
+
+# --- Blitz (T-0360): no ruling ID exists (the Blitz section of tirules C_action_cards
+# is empty), so this asserts every clause of the card text itself: window at the start
+# of an invasion, the attacker's non-fighter ships without BOMBARDMENT gain
+# BOMBARDMENT 6, ships with their own BOMBARDMENT keep it, fighters gain nothing, and
+# the grant ends with the invasion.
+
+
+def test_blitz_grants_bombardment_6_until_the_end_of_the_invasion(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.core import active_effects, invasion
+    from tests.test_reactions_invasion import (
+        _PL1,
+        _blitz_state,
+        _grid,
+        _no_window,
+        _play,
+        _row,
+    )
+
+    grid = _grid()
+    state = _blitz_state(grid, registry, {"cruiser": 2, "fighter": 3, "dreadnought": 1})
+    assert state.invasion is not None
+    # Only the attacker may play it, and only at the start of the invasion.
+    assert _row(state, registry, "p1", "blitz")["playable"]
+    assert not _row(state, registry, "p2", "blitz")["playable"]
+    # (A cruiser-only invasion is still in COMMIT, where landing passes the window.)
+    cruiser_state = _blitz_state(grid, registry, {"cruiser": 1})
+    landed = invasion.commit_ground_forces(cruiser_state, registry, {_PL1: {"infantry": 1}})
+    _no_window(landed, registry, "p1", "blitz")  # the start-of-invasion window has passed
+    # The dreadnought already bombards on its own value; fighters never do.
+    base = {g.base_type: g.hits_on for g in invasion.bombard_groups(state, registry)}
+    assert "cruiser" not in base and "fighter" not in base and "dreadnought" in base
+    # Without a non-fighter ship lacking BOMBARDMENT it cannot be played at all.
+    fighters_only = _blitz_state(grid, registry, {"fighter": 2})
+    assert not _row(fighters_only, registry, "p1", "blitz")["playable"]
+
+    played = _play(state, registry, "p1", "blitz")
+    groups = {
+        g.base_type: (g.count, g.hits_on) for g in invasion.bombard_groups(played, registry)
+    }
+    assert groups["cruiser"] == (2, 6)  # BOMBARDMENT 6 granted
+    assert groups["dreadnought"] == (1, base["dreadnought"])  # its own value is unchanged
+    assert "fighter" not in groups
+    assert active_effects.has_effect(played, "p1", "action_cards:blitz")
+
+    closed = invasion.clear_invasion(played)  # the grant lasts until the end of the invasion
+    assert closed.invasion is None
+    assert not active_effects.has_effect(closed, "p1", "action_cards:blitz")
+
+
+# --- Exploration Probe (T-0360): no ruling ID exists (the Exploration Probe section of
+# tirules C_action_cards is empty), so this asserts every clause of the card text: a
+# frontier token in or adjacent to a system with 1+ of your ships may be explored;
+# other tokens may not, and with no ships there is nothing to explore.
+
+
+def test_exploration_probe_explores_only_tokens_by_your_ships(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.api.demo_map import build_demo_grid
+    from src.core import board_graph
+    from src.core.hooks import card_targets_economy as targets
+
+    grid = build_demo_grid(registry)
+    assert grid.are_adjacent("101", "102")
+    assert not grid.are_adjacent("101", "105")
+    previous = board_graph.grid_provider()
+    board_graph.bind_grid_provider(lambda: grid)
+    try:
+        systems = {
+            pos: SystemState(position=pos, system_id=grid.system_id_at(pos))
+            for pos in ("101", "102", "103", "105")
+        }
+        systems["101"].space_units = {"p1": {"cruiser": 1}}
+        systems["101"].frontier_token = True  # in the system with the ship
+        systems["102"].frontier_token = True  # adjacent to it
+        systems["105"].frontier_token = True  # too far away
+        state = GameState(
+            phase=Phase.ACTION,
+            active_player_id="p1",
+            players={
+                "p1": PlayerState(player_id="p1", color="red"),
+                "p2": PlayerState(player_id="p2", color="blue"),
+            },
+            systems=systems,
+        )
+        state.players["p1"].private.action_cards = ["probe"]
+        assert sorted(targets.probe_systems(state, registry, "p1")) == ["101", "102"]
+
+        with pytest.raises(ValueError, match="frontier token"):
+            action_cards.play_action_card(state, registry, "p1", "probe", {"position": "105"})
+
+        new, implemented = action_cards.play_action_card(
+            state, registry, "p1", "probe", {"position": "102"}
+        )
+        assert implemented
+        assert new.systems["102"].frontier_token is False  # the token was explored
+        assert new.exploration is not None and new.exploration.current is not None
+        assert new.exploration.current.deck == "frontier"
+        assert new.players["p1"].private.action_cards == []
+        assert new.decks.action_card_discard == ["probe"]
+
+        shipless = state.clone()
+        shipless.systems["101"].space_units = {}
+        assert targets.probe_systems(shipless, registry, "p1") == []
+    finally:
+        board_graph.bind_grid_provider(previous)
