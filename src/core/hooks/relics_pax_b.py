@@ -77,6 +77,7 @@ from src.core.rules_hooks import (
     POINT_SPACE_CANNON_GRANTED,
     POINT_STRATEGY_TOKEN_FROM_REINFORCEMENTS,
     POINT_TACTICAL_ACTIVATE_OWN_TOKEN_NORMAL,
+    POINT_TECHNOLOGY_VIRTUAL_PREREQUISITES,
     POINT_TRANSACTION_TRADABLE_RELICS,
     POINT_UNIT_IMMUNITY,
     SOURCE_EFFECT,
@@ -1036,6 +1037,32 @@ def quantumcore_gained_pax(state: GameState, player_id: str, _ctx: Mapping[str, 
 
 def _tech_src() -> HookSource:
     return HookSource(SOURCE_TECHNOLOGY, _QUANTUMCORE_TECH)
+
+
+@register(
+    POINT_TECHNOLOGY_VIRTUAL_PREREQUISITES, _tech_src(), HookKind.MODIFY,
+    covers=f"technologies:{_QUANTUMCORE_TECH}", variant=_QUANTUMCORE_TECH_SOURCE,
+)
+def quantumcore_virtual_prerequisite(
+    _state: GameState, _player_id: str, ctx: Mapping[str, Any]
+) -> int:
+    """Quantumcore (PAX): one technology that is both red and yellow (C_relics/quantumcore/2).
+
+    ``technology.owned_colors`` counts the technology once, under ``tech_color`` (its first
+    printed colour); this supplies each remaining printed colour of its ``types`` as a virtual
+    prerequisite, so a later research sees one prerequisite of each colour while generic
+    technology counts (``owned_colors``, objectives) still see ONE technology.
+    """
+    registry = rules_hooks.bound_registry()
+    tech = registry.technologies.get(_QUANTUMCORE_TECH) if registry is not None else None
+    if tech is None:
+        return 0
+    color = ctx.get("color")
+    if color not in technology.COLORS or color not in tech.types:
+        return 0
+    if color == technology.tech_color(tech):
+        return 0  # already counted by owned_colors
+    return 1
 
 
 def _movable_structures() -> list[str]:

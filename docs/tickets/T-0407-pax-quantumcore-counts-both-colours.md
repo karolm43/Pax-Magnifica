@@ -1,7 +1,7 @@
 ---
 id: T-0407
 title: PAX Quantumcore counts as one red and one yellow prerequisite
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-12
@@ -54,3 +54,36 @@ uv run mypy src/core/hooks/relics_pax_b.py src/core/technology.py
 ## Out of scope
 
 - `tech_color` semantics for other multi-type techs; frontend.
+
+## Result
+
+- Changed files:
+  - `src/core/hooks/relics_pax_b.py`: registered `quantumcore_virtual_prerequisite` — a MODIFY hook at
+    `technology.virtual_prerequisites` on the Quantumcore technology source (`_tech_src()`, variant
+    `_QUANTUMCORE_TECH_SOURCE`, covers `technologies:absol_techquantumcore`). While the player owns the
+    technology it returns 1 for each printed colour in its `types` that `tech_color` does not already
+    count (WARFARE); the first colour (CYBERNETIC) stays counted once via `owned_colors`, so the technology
+    counts as ONE in generic counts and gives one prerequisite of each colour. `src/core/technology.py`
+    was not touched (the hook point already existed).
+  - `tests/test_pax_relics_b.py`, `tests/test_relics.py`: removed both strict `xfail` markers; added to
+    both Quantumcore/2 tests: `owned_cards == ["absol_techquantumcore"]` and
+    `sum(owned_colors(...).values()) == 1` (one technology when a count matters), plus the Done-when
+    assertion (Quantumcore + one red technology meets a 2-WARFARE prerequisite).
+  - This ticket file (status + Result). Step 3 done on orchestrator request after review approval:
+    the `"C_relics/quantumcore/2"` todo entry was deleted from `tests/pax_rulings_status.json` (only that
+    entry; `uv run pytest -q tests/test_pax_ruling_coverage.py tests/test_pax_relics_b.py tests/test_relics.py`
+    → `255 passed`).
+- QA (exact commands from `## QA`, all green):
+  - `uv run pytest -q tests/test_pax_relics_b.py tests/test_relics.py tests/test_technology.py tests/test_ruling_coverage.py`
+    → `279 passed in 11.17s`
+  - `uv run ruff check src/core/hooks/relics_pax_b.py src/core/technology.py` → `Ruff: No issues found`
+  - `uv run mypy src/core/hooks/relics_pax_b.py src/core/technology.py` → `mypy: No issues found`
+- Skipped: full suite and frontend (out of scope per ticket).
+
+### Anti-vacuity
+
+Temporarily disabled the production hunk by editing `quantumcore_virtual_prerequisite` to `return 0`
+(the TEMP anti-vacuity line), ran the two flipped tests: both FAILED — e.g.
+`test_pax_quantumcore_is_no_faction_technology`: `AssertionError: assert Counter({'WARFARE': 1}) == Counter()`
+at `tests/test_relics.py:1389` (`2 failed in 1.87s`). Restored `return 1`; the same two tests then passed
+(`2 passed`), and the full QA pytest run above is green (279 passed).

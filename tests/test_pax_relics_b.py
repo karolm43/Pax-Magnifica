@@ -2270,12 +2270,6 @@ def test_plenary_production_10_is_not_reduced_by_an_exhausted_planet(
 
 
 @pax_ruling("C_relics/quantumcore/2")
-@pytest.mark.xfail(
-    strict=True,
-    reason="the Absol Quantumcore counts only its first colour (CYBERNETIC) as a "
-    "prerequisite; the WARFARE prerequisite is not counted (T-0360 Finding; "
-    "mirrors the xfail in tests/test_relics.py)",
-)
 def test_pax_quantumcore_is_not_a_faction_technology_and_counts_both_colours(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -2311,12 +2305,30 @@ def test_pax_quantumcore_is_not_a_faction_technology_and_counts_both_colours(
         owner = _base_state(pax_registry)
         owner.players["p1"].technologies = ["absol_techquantumcore"]
         assert len(owner.players["p1"].technologies) == 1  # one technology
+        # One technology when a count matters: owned cards and the generic colour count
+        # (the total behind ``owned_colors``) still see a single technology.
+        assert tech_module.owned_cards(owner, "p1") == ["absol_techquantumcore"]
+        assert sum(tech_module.owned_colors(owner, pax_registry, "p1").values()) == 1
         for need in (Counter({"WARFARE": 1}), Counter({"CYBERNETIC": 1})):
             target = next(
                 t for t in pax_registry.technologies.values()
                 if tech_module.prerequisites(t) == need
             )
             assert tech_module.missing_prerequisites(owner, pax_registry, "p1", target) == Counter()
+        # Quantumcore plus one red technology meets a 2-red prerequisite.
+        red_only = next(
+            t
+            for t in pax_registry.technologies.values()
+            if tech_module.tech_color(t) == "WARFARE"
+            and tech_module.prerequisites(t) == Counter({"WARFARE": 1})
+        )
+        two_red = next(
+            t
+            for t in pax_registry.technologies.values()
+            if tech_module.prerequisites(t) == Counter({"WARFARE": 2})
+        )
+        owner.players["p1"].technologies = ["absol_techquantumcore", red_only.id]
+        assert tech_module.missing_prerequisites(owner, pax_registry, "p1", two_red) == Counter()
 
 
 # --- Scepter of Emelpar -----------------------------------------------------------------------

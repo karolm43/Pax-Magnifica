@@ -200,10 +200,6 @@
     "reason": "tests.test_pax_relic_immunity:test_siphon_cannot_take_a_relic_unit_card covers this point (T-0381)",
     "test": "tests.test_pax_relic_immunity::test_siphon_cannot_take_a_relic_unit_card"
   },
-  "C_relics/quantumcore/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_relics/scepter-of-emelpar/4": {
     "status": "covered-by-flow",
     "reason": "tests.test_pax_tech_faction:test_scepter_of_emelpar_blocks_magmus covers this point (T-0381)",

@@ -1340,11 +1340,6 @@ def test_pax_quantumcore_siphon_taker_gains_relic_and_technology(
 
 
 @pax_ruling("C_relics/quantumcore/2")
-@pytest.mark.xfail(
-    strict=True,
-    reason="the Absol Quantumcore counts only its first colour (CYBERNETIC) as a "
-    "prerequisite; the WARFARE prerequisite is not counted (T-0360 Finding)",
-)
 def test_pax_quantumcore_is_no_faction_technology(pax_registry: StaticDataRegistry) -> None:
     """Quantumcore 2: not a faction technology - the Nekro cannot copy it with a Valefar
     Assimilator nor gain it from their deck - and it counts as ONE technology that is both
@@ -1382,12 +1377,30 @@ def test_pax_quantumcore_is_no_faction_technology(pax_registry: StaticDataRegist
         owner = _state(pax_registry, [])
         owner.players["p1"].technologies = ["absol_techquantumcore"]
         assert len(owner.players["p1"].technologies) == 1
+        # One technology when a count matters: owned cards and the generic colour count
+        # (the total behind ``owned_colors``) still see a single technology.
+        assert technology.owned_cards(owner, "p1") == ["absol_techquantumcore"]
+        assert sum(technology.owned_colors(owner, pax_registry, "p1").values()) == 1
         for need in (Counter({"WARFARE": 1}), Counter({"CYBERNETIC": 1})):
             target = next(
                 t for t in pax_registry.technologies.values()
                 if technology.prerequisites(t) == need
             )
             assert technology.missing_prerequisites(owner, pax_registry, "p1", target) == Counter()
+        # Quantumcore plus one red technology meets a 2-red prerequisite.
+        red_only = next(
+            t
+            for t in pax_registry.technologies.values()
+            if technology.tech_color(t) == "WARFARE"
+            and technology.prerequisites(t) == Counter({"WARFARE": 1})
+        )
+        two_red = next(
+            t
+            for t in pax_registry.technologies.values()
+            if technology.prerequisites(t) == Counter({"WARFARE": 2})
+        )
+        owner.players["p1"].technologies = ["absol_techquantumcore", red_only.id]
+        assert technology.missing_prerequisites(owner, pax_registry, "p1", two_red) == Counter()
 
 
 @pax_ruling("C_relics/quantumcore/3", "C_relics/quantumcore/5")
