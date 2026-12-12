@@ -70,9 +70,10 @@ from src.core.registry import StaticDataRegistry
 AGENDAS_PER_PHASE = 2
 # PAX Emergency Session (R67 §67.8, T-0126): the card is not an agenda. It waits in the common
 # play area (one effect per copy) and grants one additional agenda after the phase's own
-# agendas; several copies stack, one agenda each. It is discarded with its last agenda
-# (``data["granted"]``), and a copy whose agenda the Pax Magnifica "Against" skipped stays in
-# the common play area for the NEXT agenda phase (Absol FAQ 8, R51 §51.11).
+# agendas; several copies stack, one agenda each. A copy is discarded as soon as the additional
+# agenda it granted has resolved (C_agendas/emergency-session/6, T-0416), and a copy whose
+# agenda the Pax Magnifica "Against" skipped stays in the common play area for the NEXT agenda
+# phase (Absol FAQ 8, R51 §51.11).
 EMERGENCY_SESSION_KEY = "agenda:emergency_session"
 EMERGENCY_SESSION_TYPE = "agenda phase"
 # PAX Pax Magnifica, Bellum Gloriosum "Against": after its outcome the phase jumps to the Ready
@@ -189,7 +190,20 @@ def agendas_this_phase(state: GameState) -> int:
     if is_executive(state):
         return 1
     extra = sum(1 for e in state.active_effects if e.key == EMERGENCY_SESSION_KEY)
-    return AGENDAS_PER_PHASE + extra
+    if state.agenda is None:
+        return AGENDAS_PER_PHASE + extra
+    if state.agenda.step is AgendaStep.COMPLETE:
+        # The phase resolved exactly ``agenda_number`` agendas. Copies still in play at
+        # COMPLETE are Pax Magnifica "Against" leftovers kept for the NEXT phase - they are
+        # not part of this phase's total (T-0416 attempt 2).
+        return state.agenda.agenda_number
+    # A copy whose extra agenda already resolved has left play (T-0416), so it no longer
+    # shows up in ``extra``; the phase total must still count it until the phase ends. The
+    # extras already resolved are the agenda slots past the phase's own two that are done:
+    # while a slot is open (REVEAL/VOTE/.../RESOLVED) that is ``number - 3`` (slot 3 open =
+    # none resolved yet).
+    resolved_extra = max(0, state.agenda.agenda_number - AGENDAS_PER_PHASE - 1)
+    return AGENDAS_PER_PHASE + extra + resolved_extra
 
 
 def skip_to_ready_planets(state: GameState) -> None:
@@ -208,7 +222,8 @@ def _skips_to_ready(state: GameState) -> bool:
 def _place_emergency_session(work: GameState, card: str) -> None:
     """The revealed Emergency Session goes to the common play area (phase-long marker, MUTATES).
 
-    ``data["granted"]`` turns True once the additional agenda it grants has resolved.
+    The copy leaves play again (discarded) as soon as the additional agenda it grants has
+    resolved (C_agendas/emergency-session/6).
     """
     active_effects.add_effect(
         work, EMERGENCY_SESSION_KEY, Duration.PHASE, data={"card": card, "granted": False}
@@ -225,24 +240,36 @@ def _place_emergency_session(work: GameState, card: str) -> None:
     )
 
 
-def _grant_emergency_session(work: GameState) -> None:
-    """One copy's additional agenda just ended: mark the copy spent (MUTATES).
+def _discard_spent_emergency_session(work: GameState) -> None:
+    """One copy's additional agenda just resolved: discard that copy at once (MUTATES).
 
-    One copy grants exactly one agenda, so the oldest copy without ``granted`` is the one spent.
+    One copy grants exactly one agenda, so the oldest copy without ``granted`` is the one whose
+    agenda resolved (C_agendas/emergency-session/6, T-0416). The discard goes through the same
+    central helper as the phase-end discard in ``_end_emergency_sessions``.
     """
-    for effect in work.active_effects:
+    for effect in list(work.active_effects):
         if effect.key == EMERGENCY_SESSION_KEY and not effect.data.get("granted"):
-            active_effects.amend(work, effect.id, data={"granted": True})
+            card = str(effect.data.get("card") or "")
+            active_effects.remove_effect(work, effect.id)
+            if card:
+                card_draw.discard_agenda(work, card)
+                if work.agenda is not None:
+                    work.agenda.history.append(
+                        {"number": work.agenda.agenda_number, "agenda": card, "discarded": True}
+                    )
             return
 
 
 def _end_emergency_sessions(work: GameState, *, keep_skipped: bool) -> None:
-    """Ends the Emergency Sessions of the phase: "Then discard this card" (MUTATES).
+    """Ends the Emergency Sessions left at the phase end: "Then discard this card" (MUTATES).
 
-    A copy that granted its agenda is discarded with it. ``keep_skipped`` (the Pax Magnifica
-    "Against" jumped straight to Ready Planets) leaves the copies whose agenda never resolved in
-    the common play area: they grant their agenda in the NEXT agenda phase (Absol FAQ 8), so they
-    outlive the phase as a ``while in play`` effect and that phase discards them once it ran it.
+    A copy whose extra agenda resolved was already discarded at that moment
+    (``_discard_spent_emergency_session``); what is left here is a copy whose ``granted`` flag a
+    legacy/hand-built state left on, or one whose agenda never resolved. ``keep_skipped`` (the
+    Pax Magnifica "Against" jumped straight to Ready Planets) leaves copies whose agenda never
+    resolved in the common play area: they grant their agenda in the NEXT agenda phase (Absol
+    FAQ 8), so they outlive the phase as a ``while in play`` effect and that phase discards
+    them once it ran it.
     """
     held = [e for e in work.active_effects if e.key == EMERGENCY_SESSION_KEY]
     gone: list[ActiveEffect] = []
@@ -1581,11 +1608,17 @@ def continue_after_wormhole(
         return _open_card(work, registry, player_id, revote)
     if is_executive(work):
         return _end_executive(work)
+    # Whether another agenda follows must be decided before a spent copy leaves play: once it
+    # is discarded it no longer counts among the copies in play for this slot.
+    has_next_agenda = (
+        agenda.agenda_number < agendas_this_phase(work) and not _skips_to_ready(work)
+    )
     if agenda.agenda_number > AGENDAS_PER_PHASE:
-        # The additional agenda of an Emergency Session just resolved (R51 §51.11): its copy is
-        # spent and is discarded with it at the end of the phase.
-        _grant_emergency_session(work)
-    if agenda.agenda_number < agendas_this_phase(work) and not _skips_to_ready(work):
+        # The additional agenda of an Emergency Session just resolved (R51 §51.11): its copy
+        # is discarded right now, not at the end of the phase
+        # (C_agendas/emergency-session/6, T-0416).
+        _discard_spent_emergency_session(work)
+    if has_next_agenda:
         work.agenda.agenda_number += 1
         _clear_round_of_voting(work)
         work.agenda.step = AgendaStep.REVEAL

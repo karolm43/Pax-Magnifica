@@ -1798,15 +1798,30 @@ def test_ag6_emergency_session_not_an_agenda_stacks_and_discards(
         _ag6_abstain_resolve(flow, current_speaker())
         flow.post("/agenda/continue", {"player_id": current_speaker()})
         flow.post("/agenda/reveal", {"player_id": current_speaker()})
-        # Agenda 3 is the first extra (absol_emergency1's): resolving it spends that copy
-        # (marked granted; the physical discard lands at the phase end with the others).
+        # Agenda 3 is the first extra (absol_emergency1's): as soon as it has resolved, that
+        # copy is discarded (C_agendas/emergency-session/6) while the second copy is still
+        # in play waiting for its own extra agenda (T-0416).
         _ag6_abstain_resolve(flow, current_speaker())
         flow.post("/agenda/continue", {"player_id": current_speaker()})
-        effects = {
-            str(e["data"]["card"]): bool(e["data"].get("granted"))
-            for e in _ag6_emergency_effects(flow)
-        }
-        assert effects == {"absol_emergency1": True, "absol_emergency2": False}, effects
+        state = flow.state()
+        assert "absol_emergency1" in state["decks"]["agenda_discard"], state["decks"]
+        assert "absol_emergency2" not in state["decks"]["agenda_discard"], state["decks"]
+        assert [str(e["data"]["card"]) for e in _ag6_emergency_effects(flow)] == [
+            "absol_emergency2"
+        ]
+        assert {"number": 3, "agenda": "absol_emergency1", "discarded": True} in state[
+            "agenda"
+        ]["history"]
+        # The phase still owes the second copy's agenda, and the discard reached the feed now.
+        assert state["agenda"]["agenda_number"] == 4
+        payload = flow.client.get("/api/public/game/test/web-data").json()["gameState"][
+            "agendaPhase"
+        ]
+        assert payload["totalAgendas"] == 4
+        assert any(
+            fact["type"] == "agenda" and fact["value"] == "absol_emergency1"
+            for fact in _history_facts(flow)
+        ), _history_facts(flow)
         flow.post("/agenda/reveal", {"player_id": current_speaker()})
         _ag6_abstain_resolve(flow, current_speaker())
         flow.post("/agenda/continue", {"player_id": current_speaker()})
@@ -1911,6 +1926,105 @@ def test_ag6_pax_against_skips_emergency_and_production_order(
             "absol_emergency1"
         ]
         assert "absol_emergency1" not in state["decks"]["agenda_discard"]
+    finally:
+        flow.close()
+
+
+@pax_ruling(
+    "C_agendas/emergency-session/2",
+    "C_agendas/emergency-session/6",
+    "C_agendas/pax-magnifica-bellum-gloriosum/1",
+    "C_agendas/pax-magnifica-bellum-gloriosum/2",
+    "C_agendas/pax-magnifica-bellum-gloriosum/5",
+)
+def test_ag6_pax_against_on_extra_agenda_keeps_second_copy(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Against on the FIRST extra agenda (T-0416 attempt 2): that agenda resolved, so its
+    copy (absol_emergency1) is already discarded, the phase jumps to Ready Planets, and the
+    second copy - whose agenda never ran - stays in play for the next phase. At COMPLETE the
+    phase total is the 3 agendas actually resolved, not 2 + copies still in play."""
+    from src.core import agenda_phase
+    from tests.pax_kit import bound_registry
+
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(
+            flow,
+            ["absol_emergency1", "absol_emergency2", "mutiny", "mutiny", "absol_pax", "mutiny"],
+        )
+        _ag6_home_dock(flow)
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        assert flow.state()["agenda"]["agenda_id"] == "mutiny"
+
+        def current_speaker() -> str:
+            return str(flow.state()["speaker_id"])
+
+        # The phase's own two agendas resolve; the extras are still owed.
+        _ag6_abstain_resolve(flow, speaker)
+        flow.post("/agenda/continue", {"player_id": current_speaker()})
+        flow.post("/agenda/reveal", {"player_id": current_speaker()})
+        _ag6_abstain_resolve(flow, current_speaker())
+        flow.post("/agenda/continue", {"player_id": current_speaker()})
+        flow.post("/agenda/reveal", {"player_id": current_speaker()})
+        # Agenda 3 (the first extra) is Pax Magnifica; "Against" skips the rest of the phase.
+        assert flow.state()["agenda"]["agenda_id"] == "absol_pax"
+        vote_order = list(flow.state()["agenda"]["vote_order"])
+        _close_vote(flow, current_speaker(), {flow.me: "against"})
+        flow.pass_reactions()
+        seen: list[str] = []
+        for _ in range(6):
+            pid = next(
+                (p for p in (flow.me, flow.other)
+                 if flow.has_offer("Pax Magnifica: use PRODUCTION", p)),
+                "",
+            )
+            if not pid:
+                break
+            seen.append(pid)
+            if pid == flow.me:
+                flow.accept(
+                    "Pax Magnifica: use PRODUCTION", {"position": flow.home}, pid=pid
+                )
+                flow.post("/tactical/production/skip-grant", {})
+            else:
+                flow.accept(
+                    "Pax Magnifica: use PRODUCTION", {"position": "none"}, pid=pid
+                )
+            flow.pass_reactions()
+        assert seen == vote_order, (seen, vote_order)
+        # Mid-phase the scheduled total is still 4 (2 own + 2 granted agendas).
+        payload = flow.client.get("/api/public/game/test/web-data").json()["gameState"][
+            "agendaPhase"
+        ]
+        assert payload["agendaNumber"] == 3 and payload["totalAgendas"] == 4, payload
+        # The API commit auto-advances past COMPLETE, so capture that landing state with a
+        # direct core continue on a clone: 3 agendas resolved, copy 2 kept for next phase.
+        # (web-data's totalAgendas is exactly agendas_this_phase(state).)
+        service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+        speaker_now = current_speaker()
+        with bound_registry(pax_registry):
+            completed = agenda_phase.continue_agenda(
+                service.current_state().clone(), pax_registry, speaker_now
+            )
+        assert completed.agenda is not None
+        assert completed.agenda.step.value == "COMPLETE", completed.agenda.step
+        assert agenda_phase.agendas_this_phase(completed) == 3
+        assert "absol_emergency1" in completed.decks.agenda_discard
+        assert "absol_emergency2" not in completed.decks.agenda_discard
+        kept = [
+            e for e in completed.active_effects if e.key == agenda_phase.EMERGENCY_SESSION_KEY
+        ]
+        assert [e.data["card"] for e in kept] == ["absol_emergency2"]
+        flow.post("/agenda/continue", {"player_id": speaker_now})
+        flow.pass_reactions()
+        state = flow.state()
+        # Copy 1's granted agenda resolved: discarded. Copy 2 never ran: kept for next phase.
+        assert "absol_emergency1" in state["decks"]["agenda_discard"], state["decks"]
+        assert "absol_emergency2" not in state["decks"]["agenda_discard"], state["decks"]
+        assert [str(e["data"]["card"]) for e in _ag6_emergency_effects(flow)] == [
+            "absol_emergency2"
+        ]
     finally:
         flow.close()
 
