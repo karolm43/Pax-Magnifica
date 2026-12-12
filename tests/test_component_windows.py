@@ -21,8 +21,11 @@ import pytest
 
 from src.audit import action_card_windows as cards
 from src.audit import component_windows as audit
-from src.core import rules_hooks, variants
+from src.core import agenda_phase, rules_hooks, variants
 from src.core.component_loader import excluded_key, load_exclusions
+from src.core.game_events import GameEvent, Moment
+from src.core.hooks.factions import mahact, winnu
+from src.core.hooks.reactions_agenda import agenda_windows
 from src.core.reaction_cards import SELF
 from src.core.reaction_pause import PAUSE_POINTS
 from src.core.registry import StaticDataRegistry
@@ -44,6 +47,12 @@ def _rows(target: StaticDataRegistry) -> dict[str, audit.Window]:
 
 def _row(flow: Flow, player_id: str, note: str) -> Json:
     return flow.notes_playable(player_id)[note]
+
+
+def _service_state(flow: Flow) -> Any:
+    """The live backend state behind a Flow (for probing hook windows directly)."""
+    service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+    return service.current_state().clone()
 
 
 def _hold(flow: Flow, player_id: str) -> Json:
@@ -163,6 +172,35 @@ def test_hold_rewind_never_covers_a_component(
     assert not [row for row in audit.analyse(target) if row.klass == audit.REWIND]
 
 
+@pytest.mark.parametrize("content_set", [variants.OFFICIAL, variants.PAX])
+def test_declared_points_have_a_rule_and_match_the_hooks_window(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry, content_set: str
+) -> None:
+    """T-0402: GR/HTP windows the text classifier misses are declared, with a rule each."""
+    target = registry if content_set == variants.OFFICIAL else pax_registry
+    rows = _rows(target)
+    assert audit.DECLARED_POINTS == {
+        "technologies:gr": ("agenda.votes_cast", "when"),
+        "technologies:htp": ("production.used", "when"),
+    }
+    for key, point in audit.DECLARED_POINTS.items():
+        assert point in audit.RULES, key
+        assert rows[key].points == (point,), key
+        assert rows[key].klass != audit.UNREACHABLE, key
+
+
+def test_pax_fires_is_not_a_decision_window(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0402/T-0280: Fires runs while held (auto/mod), so no hand window to audit."""
+    assert "promissory_notes:fires" not in audit.universe(pax_registry)
+    assert "promissory_notes:fires" not in _rows(pax_registry)
+    reach = audit._reach(pax_registry)  # noqa: SLF001 - the audit's own reach reading
+    channels = {item.split("@")[0] for item in reach.channels["promissory_notes:fires"]}
+    assert {"auto", "mod"} <= channels
+    assert "promissory_notes:fires" in audit._dead_keys(reach)  # noqa: SLF001
+
+
 def test_scenario_components_have_the_claimed_class(registry: StaticDataRegistry) -> None:
     rows = _rows(registry)
     assert rows["abilities:munitions"].klass == audit.WAITS  # offer
@@ -182,8 +220,20 @@ def test_scenario_components_have_the_claimed_class(registry: StaticDataRegistry
     assert rows["leaders:hacancommander"].klass == audit.SLIPS
     assert rows["leaders:titansagent"].klass == audit.SLIPS
     assert rows["technologies:pa"].klass == audit.HOLDER_GATED  # standing phase
-    assert rows["technologies:htp"].klass == audit.UNREACHABLE  # no classified window
-    assert rows["technologies:gr"].klass == audit.UNREACHABLE
+    # T-0402: the official HTP text classifies to no window, so its point is declared
+    # (production.used/when, the holder's own production order gates it).
+    assert rows["technologies:htp"].klass == audit.HOLDER_GATED
+    assert rows["technologies:htp"].points == (("production.used", "when"),)
+    # T-0402: GR's point is declared (agenda.votes_cast/when); it waits only while a
+    # protective pause covers that point (T-0398 owns the agenda-votes pause).
+    assert rows["technologies:gr"].points == (("agenda.votes_cast", "when"),)
+    gr_expected = (
+        audit.WAITS
+        if ("agenda.votes_cast", "when") in audit.pause_coverage()
+        else audit.SLIPS
+    )
+    assert rows["technologies:gr"].klass == gr_expected
+    assert "casts votes" in rows["technologies:gr"].closes
 
 
 _DETERMINISM_SCRIPT = (
@@ -241,6 +291,70 @@ def test_an_optional_offer_blocks_the_next_step(registry: StaticDataRegistry) ->
         flow.decline_all()
         played = flow.post("/tactical/battle/roll")
         assert played.status_code == 200
+
+
+def test_gr_hook_window_is_the_declared_votes_cast_point(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0402: GR is usable exactly while the provider's votes_cast/when window is open."""
+    with Flow(registry, "mahact") as flow:
+        flow.player(lambda p: p["technologies"].append("gr"))
+        flow.post("/god-mode/patch", {"custodians_removed": True})
+        flow.to_status()
+        flow.finish_status()
+        service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+        state = service.current_state().clone()
+        assert state.phase.value == "AGENDA"
+        state.decks.agenda_deck = ["regulations"]
+        state.decks.agenda_deck_seeded = True
+        service.replace_state(state, label="test")
+        flow.post("/agenda/reveal", {"player_id": state.speaker_id})
+        if flow.state()["agenda"]["vote_order"][0] == flow.me:
+            flow.post("/agenda/abstain", {"player_id": flow.me})
+
+        assert flow.playable()["gr"]["playable"]
+        live = _service_state(flow)
+        voter = agenda_phase.current_voter(live)
+        assert voter == flow.other
+        # The hook's own window check passes now, and the provider's open window for
+        # this voter is the declared point.
+        assert mahact._gr_window(live, registry, flow.me) is None  # noqa: SLF001
+        opened = [
+            window for window in agenda_windows(live)
+            if (window.event, window.moment)
+            == (GameEvent.AGENDA_VOTES_CAST, Moment.WHEN)
+        ]
+        assert opened and opened[0].ctx["player"] == voter
+        assert audit.DECLARED_POINTS["technologies:gr"] == (
+            GameEvent.AGENDA_VOTES_CAST.value,
+            Moment.WHEN.value,
+        )
+
+
+def test_htp_hook_window_is_the_declared_production_point(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0402: official HTP is usable exactly while the holder is the producing player."""
+    with Flow(registry, "winnu") as flow:
+        flow.player(lambda p: p["technologies"].append("htp"))
+        position, _ = flow.plain_pair()
+        flow.set_tile(position, "27")  # New Albion + Starpoint
+        flow.ground(position, "newalbion", flow.me, {"spacedock": 1})
+        flow.space(position, flow.me, {"carrier": 1})
+        flow.activate(position)
+        flow.to_step("PRODUCTION")
+
+        live = _service_state(flow)
+        assert winnu._producing(live, flow.me) == flow.me  # noqa: SLF001
+        assert audit.DECLARED_POINTS["technologies:htp"] == (
+            GameEvent.PRODUCTION_USED.value,
+            Moment.WHEN.value,
+        )
+        played = flow.post("/technology/ability", {
+            "actor_id": flow.me, "tech_id": "htp", "params": {"planet": "newalbion"},
+        })
+        assert played.status_code == 200
+        assert "htp" in flow.state()["players"][flow.me]["exhausted_technologies"]
 
 
 def test_note_window_slips_while_an_action_card_is_rewound(

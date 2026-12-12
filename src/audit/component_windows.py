@@ -52,6 +52,7 @@ from typing import Any
 
 from src.audit import action_card_windows as cards
 from src.audit import timing_catalog, timing_reach
+from src.audit.compliance_sweep import _note_applies_itself  # noqa: SLF001 - shared T-0280 gate
 from src.core import faction_components, promissory_play, reaction_cards, rules_hooks, variants
 from src.core.game_events import GameEvent, Moment, event_point
 from src.core.registry import StaticDataRegistry
@@ -127,6 +128,22 @@ EXTRA_RULES: dict[Point, PointRule] = {
     ),
 }
 RULES: dict[Point, PointRule] = {**cards.RULES, **EXTRA_RULES}
+
+# Declared window points the text classifier misses because the trigger phrase is not at
+# the start of the card text (T-0402). Each entry is the point the component's own hook
+# checks: Genetic Recombination's window_use requires open voting with a current voter
+# (``factions/mahact.py`` ``_gr_window``) - the provider opens
+# ``agenda.votes_cast/when`` while that voter is about to cast
+# (``hooks/reactions_agenda.py`` ``agenda_windows``; no provider opens the ``before``
+# moment, which only GR's own effect fires). Hegemonic Trade Policy's ability requires
+# the holder to be the producing player before production is used
+# (``factions/winnu.py`` ``_producing``). The official HTP text ("Exhaust this card when
+# ... use PRODUCTION") classifies to no window; the PAX text starts with "When" and
+# already carries this point as its declared window.
+DECLARED_POINTS: dict[str, Point] = {
+    "technologies:gr": ("agenda.votes_cast", "when"),
+    "technologies:htp": ("production.used", "when"),
+}
 
 _EVENT_POINTS: dict[str, Point] = {
     event_point(event, moment): (event.value, moment.value)
@@ -335,12 +352,19 @@ def universe(registry: StaticDataRegistry) -> dict[str, timing_catalog.Entry]:
         and not rules_hooks._excluded_component(entry.key)
     }
     wanted: set[str] = set()
+    dead = _dead_keys(reach)
     for key in entries:
         names = {
             item.split("@")[0]
             for item in reach.channels.get(key, [])
             if item.split("@")[0] in DECISIONS
         }
+        if names == {"hand"} and key in dead and _note_applies_itself(registry, reach, key):
+            # A held note whose own mechanism applies it without a hand play (the
+            # shared T-0280 gate in compliance_sweep, e.g. Fires of the Gashlai
+            # under PAX) is never played from the hand: its dead hand window is a
+            # false positive, not a player decision, so it stays out of the universe.
+            continue
         if names and _active_decision(registry, key, names):
             wanted.add(key)
     ordered = sorted(wanted, key=lambda key: (entries[key].kind, key))
@@ -375,7 +399,7 @@ def _note_subject(entry: timing_catalog.Entry) -> str:
 
 def _point(entry: timing_catalog.Entry) -> Point | None:
     if entry.window is None:
-        return None
+        return DECLARED_POINTS.get(entry.key)
     return entry.window.event.value, entry.window.moment.value
 
 
@@ -852,8 +876,10 @@ def render_markdown(
         "* **engine window** of a `now` / `button` use: the component's declared window "
         "(`timing_catalog.classify_window`).",
         "",
-        "Declared in this module (`EXTRA_RULES`, checked by the tests): the closing step and "
-        "gate of points the action-card table does not cover. A point without a rule, a "
+        "Declared in this module (`EXTRA_RULES` and `DECLARED_POINTS`, checked by the "
+        "tests): the closing step and gate of points the action-card table does not cover, "
+        "and the window of a component whose trigger phrase the classifier misses. A point "
+        "without a rule, a "
         "window the data does not name, or a replaced/inert note with no active registration "
         "is reported as `unreachable`, never silently classified.",
         "",
@@ -988,16 +1014,18 @@ def render_markdown(
         "* `technologies:it` (Instinct Training) is a `window_use(holds=True)`: its window "
         "is the Sabotage hold-play window, so it waits.",
         "* `technologies:htp` (Hegemonic Trade Policy) and `technologies:gr` (Genetic "
-        "Recombination) have a player-decision channel but no window `classify_window` "
-        "recognises; the text names Production / \"before a player casts votes\". They are "
-        "`unreachable` until the data or the classifier names that point (or a pause).",
+        "Recombination) carry their window as a declared point (`DECLARED_POINTS`, T-0402): "
+        "the classifier misses them because the trigger phrase is not at the start of the "
+        "card text. HTP's point is `production.used/when`, gated by the holder's own "
+        "production order; GR's point is `agenda.votes_cast/when`, closed by the voter "
+        "casting votes.",
         "* A note whose window is opened by a generic provider (e.g. Stymie at "
         "`tactical.ships_moved/after`) has no HOLD net: the window is gone after the active "
         "player's next step and `promissory_play.play` has no rewind path.",
-        "* `promissory_notes:fires` is in `timing_reach.dead_hand`, but its PAX effect is a "
-        "MODIFY that runs while the holder keeps the note (T-0280); it is never played from "
-        "the hand, so the `unreachable` row describes a window the card does not have. Treat "
-        "it as a false positive.",
+        "* `promissory_notes:fires` (PAX) is excluded from the universe (T-0402): its only "
+        "decision channel is a dead hand window, but its effect is a MODIFY that runs while "
+        "the holder keeps the note (T-0280, `auto`/`mod` channels) - it is never played from "
+        "the hand, so there is no player-decision window to audit.",
         "",
     ]
     return "\n".join(lines).rstrip() + "\n"
