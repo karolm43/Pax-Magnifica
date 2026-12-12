@@ -96,6 +96,7 @@ def test_trade_convoys_akcja_i_zwrot(registry: StaticDataRegistry) -> None:
     flow = Flow(registry, "hacan")
     note = flow.give_note("convoys", flow.other)
     flow.other_turn()
+    flow.pass_reactions()  # T-0353: elapse the turn-start protective pause first
     row = flow.notes_playable(flow.other)[note]
     assert row["playable"], row["reason"]
     flow.play_note(flow.other, note)

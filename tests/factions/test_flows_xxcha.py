@@ -116,6 +116,7 @@ def test_instinct_training_anuluje_karte_rywala(registry: StaticDataRegistry) ->
     flow = Flow(registry, "xxcha")
     flow.player(_instinct)
     flow.other_turn()
+    flow.pass_reactions()  # T-0353: elapse the turn-start protective pause first
     flow.player(lambda p: p["private"].update(action_cards=[_CARD]), flow.other)
     flow.post("/action-card/play", {"player_id": flow.other, "card_id": _CARD, "params": {}})
     held = flow.state()["held_play"]

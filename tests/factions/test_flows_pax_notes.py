@@ -216,9 +216,10 @@ def test_pax_spy_net_owner_shows_and_holder_picks(
 ) -> None:
     flow = Flow(pax_registry, "yssaril", other="sol", pax=True)
     note = _give(flow, "spynet")
-    mine = ["sabotage", "bribery", "salvage"]
+    mine = ["sabo1", "bribery", "salvage"]
     flow.player(lambda p: p["private"].update(action_cards=list(mine)))
     flow.other_turn()
+    flow.pass_reactions()  # T-0353: elapse the turn-start protective pause first
     playable, reason = _playable(flow, note)
     assert playable, reason
     flow.play_note(flow.other, note)
@@ -238,25 +239,26 @@ def test_pax_spy_net_shows_two_copies_of_one_action_card(
     """Two copies in the Yssaril hand are two showable cards (C_notes: Spy Net)."""
     flow = Flow(pax_registry, "yssaril", other="sol", pax=True)
     note = _give(flow, "spynet")
-    mine = ["sabotage", "sabotage", "bribery"]
+    mine = ["sabo1", "sabo1", "bribery"]
     flow.player(lambda p: p["private"].update(action_cards=list(mine)))
     flow.other_turn()
+    flow.pass_reactions()  # T-0353: elapse the turn-start protective pause first
     playable, reason = _playable(flow, note)
     assert playable, reason
     flow.play_note(flow.other, note)
     show = flow.offer("show 2", flow.me)
     field = next(item for item in show["inputs"] if item["key"] == "cards")
-    ids = [str(o["id"]) for o in field["options"] if o["value"] == "sabotage"]
+    ids = [str(o["id"]) for o in field["options"] if o["value"] == "sabo1"]
     values = {str(o["id"]): str(o["value"]) for o in field["options"]}
-    assert ids == ["sabotage#1", "sabotage#2"]  # a unique option id per copy
+    assert ids == ["sabo1#1", "sabo1#2"]  # a unique option id per copy
     flow.accept("show 2", {"cards": [values[i] for i in ids]}, pid=flow.me)
     pick = flow.offer("take 1", flow.other)
     option = pick["inputs"][0]["options"][0]
     flow.accept("take 1", {"card": option["value"]}, pid=flow.other)
     state = flow.state()
-    assert state["players"][flow.other]["private"]["action_cards"].count("sabotage") == 1
+    assert state["players"][flow.other]["private"]["action_cards"].count("sabo1") == 1
     assert state["players"][flow.me]["private"]["action_cards"] == ["bribery"]
-    assert state["decks"]["action_card_discard"].count("sabotage") == 1
+    assert state["decks"]["action_card_discard"].count("sabo1") == 1
     assert note in state["players"][flow.me]["private"]["promissory_notes"]
 
 
@@ -347,6 +349,7 @@ def test_pax_ragh_moves_the_dock_onto_the_gained_planet(
     dock_field = next(item for item in form["inputs"] if item["key"] == "dock")
     assert dock in [str(o["value"]) for o in dock_field["options"]]  # the holder picks the dock
     flow.play_note(flow.other, note, {"dock": dock})
+    flow.pass_reactions()  # T-0353: queued in the pause; elapse it to resolve
     state = flow.state()
     gained = state["systems"][_home(flow, flow.third)]["planet_units"][target]
     assert "spacedock" in gained[flow.other]
@@ -917,6 +920,7 @@ def test_pax_malevolency_at_the_end_of_any_players_tactical_action(
     playable, reason = _playable(flow, note)
     assert playable, reason
     flow.play_note(flow.other, note, {"player": flow.me, "planets": [], "trade_goods": 1})
+    flow.pass_reactions()  # T-0353: elapse any pause the play queued in
     assert note in flow.state()["players"][flow.me]["private"]["promissory_notes"]
 
 

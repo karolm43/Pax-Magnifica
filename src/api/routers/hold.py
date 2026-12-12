@@ -128,15 +128,18 @@ async def post_hold_play(
             queued_plays.ACTION_CARD, request.card_id,
         )
     )
-    if queued:
-        label = f"reaction-pause:pass:{request.player_id}"
-    else:
-        label = (
-            f"{hold_rewind.REWIND_LABEL_PREFIX}:{request.card_id}:{request.seq}"
-            if rewinding
-            else f"action-card:{request.card_id}"
-        )
-    ctx.service.replace_state(new_state, label=label, branch_from=request.seq)
+    ctx.service.replace_state(
+        new_state,
+        label=(
+            f"reaction-pause:pass:{request.player_id}" if queued
+            else (
+                f"{hold_rewind.REWIND_LABEL_PREFIX}:{request.card_id}:{request.seq}"
+                if rewinding
+                else f"action-card:{request.card_id}"
+            )
+        ),
+        branch_from=request.seq,
+    )
     await ctx.service.broadcast()
     await ctx.broadcast_map()
     return PlayActionCardResponse(envelope=ctx.service.envelope(), implemented=implemented)

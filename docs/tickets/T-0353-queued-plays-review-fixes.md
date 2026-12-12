@@ -594,6 +594,83 @@ the working copy's `hold.py` keeps that form.)
   `uv run mypy <touched files>` -> **Success: no issues found in 5 source files**.
 - Not rerun per instruction: full suite / fuzz beyond the seed nodes above.
 
+### Attempt 10
+
+Files touched: `src/engine/legal.py`, `src/core/action_cards.py`,
+`tests/factions/test_flows_yssaril.py`, `tests/factions/test_flows_empyrean.py`,
+`tests/factions/test_flows_xxcha.py`, `tests/factions/test_flows_mentak.py`,
+`tests/factions/test_flows_pax_notes.py`, `tests/factions/test_flows_ghost.py`,
+`tests/factions/test_flows_hacan.py`, `tests/test_pax_literal_guard.py`, this ticket.
+
+1. **Flow cadence** (test fixes; core behaviour correct throughout - the TURN/START
+   protective pause opens at turn start and ACTION plays/notes are pause-gated until it
+   elapses; the harness `post()` only elapses pauses for non-REACTING paths, and direct
+   `notes_playable` GETs never elapse anything):
+   - `test_spy_net_na_poczatku_tury_rywala`, `test_deepgloom_pozycza_stall_tactics`,
+     `test_dark_pact_zagranie_i_pelne_commodities`, `test_blood_pact_zagranie_i_zwrot`,
+     `test_watcher_anuluje_karte_rywala`, `test_instinct_training_anuluje_karte_rywala`,
+     `test_promise_of_protection_blokuje_pillage_i_wraca`,
+     `test_creuss_iff_na_poczatku_tury_rywala`, `test_trade_convoys_akcja_i_zwrot`
+     (found in the sweep): `pass_reactions()` right after turn start, before the
+     playable/play asserts.
+   - `test_pax_spy_net_owner_shows_and_holder_picks`,
+     `test_pax_spy_net_shows_two_copies_of_one_action_card`: same elapse, plus the fixture
+     hand used the non-existent card id `"sabotage"` (no such card in the PAX catalog;
+     the turn-start pause's playability scan now surfaces it as
+     "That action card is not known") - fixture changed to `sabo1` copies and the
+     assertions updated to match. Test-data fix, not core.
+   - `test_pax_ragh_moves_the_dock_onto_the_gained_planet`,
+     `test_pax_malevolency_at_the_end_of_any_players_tactical_action`:
+     `pass_reactions()` after `play_note` (the note queued in its pause; elapse to resolve).
+   - `test_pax_promise_of_protection_takes_the_holders_ship_from_the_board`: dropped the
+     `_advance_to_round_start` call - it overshoots to ROLL in this setup (the defender
+     has no retreat), where the round-start window depends on the `announce_opened`
+     trace; the window is already open at combat start (ANNOUNCE), where the test now
+     checks playable and plays.
+   - `test_research_agreement_po_badaniu_jolnar` already passes unchanged (its cadence
+     elapses the research pause via subsequent posts).
+2. **Literal guard** (`tests/test_pax_literal_guard.py`): `_ambuscade_condition_pax`
+   count 2 -> 1 (the PAX clause moved into the shared `ambuscade_pax_blocked` helper),
+   and classified `ambuscade_pax_blocked: ambuscade x1`. Verified against the code and
+   by the guard going green.
+3. **Fuzz seeds** (`src/engine/legal.py`, `src/core/action_cards.py`):
+   - Diagnosis via `run_game` (seeds 125/11/1/2, rounds=2): seed 11/1/2 clean; seed 125
+     showed `{'action_card_play': 1}` - Coup offered during the strategic-action pause
+     but rejected: the queue-validation probe in `_play_reaction_card` ran the full
+     effect on a clone with the pause still open, and Coup's strategy-pick replacement
+     is pause-gated (`require_no_reaction_pause`), so the probe failed instead of
+     queueing. Fix (core): the probe clone now clears that pause (and forgets its key,
+     so moment windows stay live), mirroring resolution-time legality. Seed 125 green;
+     seeds 1/2/11 stay `first_rejected == {}`.
+   - Release offers: already gated on the bluff lower bound from attempt 9
+     (`_release_due` + eligible/passed); no further legal change was needed for the
+     seeds - the remaining seed-125 rejection was the Coup probe above, not a release.
+   - `deal_rotation` (serial, `--timeout=600`): both tests **pass** (224s and 318s) -
+     they are simply slow; the xdist crash is load-related (per-test timeout under
+     parallel CPU contention), evidenced by the serial passes at the same code.
+
+#### Attempt 10 anti-vacuity
+
+- Fix 3 (probe pause-clear removed): seed 125 FAILED with exactly
+  `{'action_card_play': 1}` (Coup rejected "Players may react now"); restored -> green,
+  triply verified (helper script, fuzz node, QA run).
+- Fix 1/2: the original failures are the red evidence (playable rows gated by the
+  turn-start pause; literal-guard counts); the cadence/count fixes turn them green with
+  no core change (fix 3 excepted, above).
+
+#### Attempt 10 QA
+
+- 12 named flow tests + `tests/factions -k flows` sweep -> **468 passed, 3 xfailed**;
+  `test_flows_keleres.py` -> **15 passed**.
+- Targeted list (flow files touched + literal guard + queued/reaction/legal_windows +
+  titans + seed 125) -> **255 passed**.
+- `uv run ruff check <touched files>` -> **All checks passed**;
+  `uv run mypy <touched files>` -> **Success: no issues found in 13 source files**;
+  the four additionally edited flow files separately -> **Success: 4 files**.
+- `deal_rotation` serially: **2 passed** (224s / 318s at `--timeout=600`) - load-related
+  xdist timeout, not a stall.
+- Not rerun per instruction: full suite / fuzz beyond the named seeds.
+
 ### Attempt 8
 
 Files touched: `src/engine/legal.py`, `tests/test_settle_label_classification.py`,

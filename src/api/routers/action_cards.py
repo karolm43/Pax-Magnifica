@@ -152,11 +152,11 @@ async def post_play_action_card(
     queued = queued_plays.queue_outcome(
         before, new_state, request.player_id, queued_plays.ACTION_CARD, request.card_id
     )
-    label = (
+    envelope = await commit_state(
+        ctx, new_state,
         f"reaction-pause:pass:{request.player_id}" if queued
-        else f"action-card:{request.card_id}" + (":held" if held else "")
+        else f"action-card:{request.card_id}" + (":held" if held else ""),
     )
-    envelope = await commit_state(ctx, new_state, label)
     return PlayActionCardResponse(envelope=envelope, implemented=implemented, held=held)
 
 

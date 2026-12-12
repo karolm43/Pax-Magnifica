@@ -34,6 +34,7 @@ def test_research_agreement_po_badaniu_jolnar(registry: StaticDataRegistry) -> N
     row = flow.notes_playable(flow.other)[note]
     assert row["playable"], row["reason"]
     flow.play_note(flow.other, note, {"technology": "pa"})
+    flow.pass_reactions()  # T-0399: queued in the research pause; elapse it to resolve
     assert "pa" in flow.state()["players"][flow.other]["technologies"]
 
 

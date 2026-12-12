@@ -163,6 +163,7 @@ def test_dark_pact_zagranie_i_pelne_commodities(registry: StaticDataRegistry) ->
     flow = Flow(registry, "empyrean")
     note = flow.give_note("dark_pact", flow.other)
     _other_turn(flow)
+    flow.pass_reactions()  # T-0353: elapse the turn-start protective pause first
     flow.play_note(flow.other, note)
     other = flow.state()["players"][flow.other]
     assert note in other["promissory_notes_in_play"]
@@ -183,6 +184,7 @@ def test_blood_pact_zagranie_i_zwrot(registry: StaticDataRegistry) -> None:
     flow = Flow(registry, "empyrean")
     note = flow.give_note("blood_pact", flow.other)
     _other_turn(flow)
+    flow.pass_reactions()  # T-0353: elapse the turn-start protective pause first
     flow.play_note(flow.other, note)
     state = flow.state()
     assert note in state["players"][flow.other]["promissory_notes_in_play"]
@@ -212,6 +214,7 @@ def test_dynamo_naprawia_po_sustain_damage(registry: StaticDataRegistry) -> None
 def test_watcher_anuluje_karte_rywala(registry: StaticDataRegistry) -> None:
     flow = Flow(registry, "empyrean")
     _other_turn(flow)
+    flow.pass_reactions()  # T-0353: elapse the turn-start protective pause first
     flow.ground(flow.home, "thedark", flow.me, {"mech": 1})
     flow.space(flow.neighbor_of(flow.home), flow.other, {"cruiser": 1})
     flow.player(lambda p: p["private"].update(action_cards=["industrial_initiative"]), flow.other)

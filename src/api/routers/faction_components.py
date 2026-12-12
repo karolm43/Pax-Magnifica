@@ -171,13 +171,13 @@ async def post_play(
         before, new_state, request.player_id, queued_plays.COMPONENT,
         faction_components.component_id(request.kind, request.component_id),
     )
-    if queued:
-        label = f"reaction-pause:pass:{request.player_id}"
-    else:
-        # Gracz w etykiecie: komponenty z oknem użycia (Quash, Instinct Training) używa też gracz
-        # nieaktywny (feed Activity, RULES.md 62.9).
-        label = f"component-use:{request.kind}:{request.component_id}:{request.player_id}"
-    envelope = await commit_state(ctx, new_state, label)
+    # Gracz w etykiecie: komponenty z oknem użycia (Quash, Instinct Training) używa też gracz
+    # nieaktywny (feed Activity, RULES.md 62.9).
+    envelope = await commit_state(
+        ctx, new_state,
+        f"reaction-pause:pass:{request.player_id}" if queued
+        else f"component-use:{request.kind}:{request.component_id}:{request.player_id}",
+    )
     return PlayFactionComponentResponse(envelope=envelope, implemented=implemented)
 
 

@@ -76,6 +76,7 @@ def test_promise_of_protection_blokuje_pillage_i_wraca(registry: StaticDataRegis
     flow = Flow(registry, "mentak")
     note = flow.give_note("pop", flow.other)
     flow.other_turn()
+    flow.pass_reactions()  # T-0353: elapse the turn-start protective pause first
     row = flow.notes_playable(flow.other)[note]
     assert row["playable"], row["reason"]
     flow.play_note(flow.other, note)

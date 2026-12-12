@@ -204,6 +204,7 @@ def test_creuss_iff_na_poczatku_tury_rywala(registry: StaticDataRegistry) -> Non
     flow = Flow(registry, "ghost")
     note = flow.give_note("iff", flow.other)
     flow.other_turn()  # Creuss ends the turn - the rival's turn starts
+    flow.pass_reactions()  # T-0353: elapse the turn-start protective pause first
     row = flow.notes_playable(flow.other)[note]
     assert row["playable"], row["reason"]
     flow.play_note(flow.other, note, {"token": ALPHA, "position": flow.other_home})

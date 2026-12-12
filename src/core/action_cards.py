@@ -236,6 +236,14 @@ def _play_reaction_card(
     pause_key = queued_plays.target_pause_key(state, window.event, window.moment)
     if pause_key is not None:
         probe_base = _borrowed(state, player_id, card_id) if from_yard else state.clone()
+        # Attempt 10/fix 3: validate as at RESOLUTION time (pause closed, key forgotten
+        # so moment windows stay live) - effects whose steps are pause-gated (e.g. Coup
+        # replacing the strategy pick) must queue, not fail the probe with a 422.
+        if probe_base.reaction_pause is not None and probe_base.reaction_pause.key == pause_key:
+            probe_base.reaction_pause = None
+            probe_base.reaction_pause_seen = [
+                k for k in probe_base.reaction_pause_seen if k != pause_key
+            ]
         _probe, implemented = _play_reaction_card_resolved(
             probe_base, registry, player_id, card_id, params, now
         )

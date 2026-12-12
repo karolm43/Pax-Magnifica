@@ -107,9 +107,9 @@ async def post_play(
     queued = queued_plays.queue_outcome(
         before, new_state, request.player_id, queued_plays.PROMISSORY, request.note_id
     )
-    label = (
+    envelope = await commit_state(
+        ctx, new_state,
         f"reaction-pause:pass:{request.player_id}" if queued
-        else f"promissory:{request.player_id}:{request.note_id}"
+        else f"promissory:{request.player_id}:{request.note_id}",
     )
-    envelope = await commit_state(ctx, new_state, label)
     return PlayPromissoryResponse(envelope=envelope, implemented=implemented)

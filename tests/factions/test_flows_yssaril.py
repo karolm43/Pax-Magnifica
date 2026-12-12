@@ -161,6 +161,7 @@ def test_spy_net_na_poczatku_tury_rywala(registry: StaticDataRegistry) -> None:
     _give(flow, flow.me, mine)
     note = flow.give_note("spynet", flow.other)
     flow.other_turn()  # the rival's turn starts: the "start of your turn" window
+    flow.pass_reactions()  # T-0353: elapse the turn-start protective pause first
     assert flow.notes_playable(flow.other)[note]["playable"]
     flow.play_note(flow.other, note)
     pick = flow.offer("Spy Net", flow.other)
@@ -180,6 +181,7 @@ def test_deepgloom_pozycza_stall_tactics(registry: StaticDataRegistry) -> None:
     card = _cards(registry, 1)
     _give(flow, flow.other, card)
     flow.other_turn()
+    flow.pass_reactions()  # T-0353: elapse the turn-start protective pause first
     assert flow.playable(flow.other)["stall_tactics"]["playable"]
     flow.use("ability", "stall_tactics", {"card": card[0]}, pid=flow.other)
     assert _hand(flow, flow.other) == []
