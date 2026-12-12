@@ -139,7 +139,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0394 PAX rulings W3-UN-3 (C_units, 4 todo) | builder | T-0392 (same file) | `tests/test_pax_unit_upgrades.py` | open |
 | T-0395 PAX rulings W3-FI-1 (F_firmament, 40 todo) | builder | T-0357 (same test file) | `tests/test_pax_gate_plots.py` | done (status edits land with T-0371) |
 | T-0396 PAX rulings W3-FI-2 (F_firmament, 34 todo) | builder | - | `tests/test_pax_capture.py` | done (status deletions land with T-0371) |
-| T-0397 PAX rulings W3-AB-1 (R_absol_rules, 19 todo) | builder | - | `+tests/rulings_general/test_rulings_pax_absol_rules.py` | open |
+| T-0397 PAX rulings W3-AB-1 (R_absol_rules, 19 todo) | builder | - | `+tests/rulings_general/test_rulings_pax_absol_rules.py` | done (agenda-phase/1+3 todo kept: abstained xfail) |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
