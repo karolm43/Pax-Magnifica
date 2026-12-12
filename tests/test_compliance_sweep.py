@@ -506,7 +506,7 @@ def test_a_ruling_status_is_not_a_test(sweeps: Sweeps) -> None:
     """`na` / `gap` / `requires` suppresses the guard, but never makes a component ok."""
     _, sweep = sweeps[variants.OFFICIAL]
     assert sweep_module.ruling_statuses()
-    for key in ("technologies:x89", "action_cards:counterstroke"):
+    for key in ("technologies:x89", "technologies:md_c1"):
         row = _row(sweep, key)
         assert not row.rulings_tested, key
         assert row.severity == sweep_module.UNTESTED, (key, row.severity)

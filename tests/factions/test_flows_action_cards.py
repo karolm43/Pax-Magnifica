@@ -15,8 +15,9 @@ from typing import Any
 
 import pytest
 
-from src.core import exploration
+from src.core import exploration, variants
 from src.core.game_state import GameState
+from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, covers
 
@@ -24,6 +25,11 @@ from tests.factions.flow_harness import Flow, covers
 @pytest.fixture(scope="module")
 def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    return StaticDataRegistry(content_set=variants.PAX)
 
 
 def _give(flow: Flow, pid: str, card: str) -> None:
@@ -76,6 +82,16 @@ def _units(flow: Flow, position: str, pid: str, planet: str = "") -> dict[str, i
 
 def _infantry(flow: Flow, position: str, pid: str, planet: str = "") -> int:
     return int(_units(flow, position, pid, planet).get("infantry", 0))
+
+
+def _assert_activity(flow: Flow, card: str) -> None:
+    """The play reached the Activity feed as a public ``action_card`` fact for ``card``."""
+    entries = flow.client.get("/history/activity").json()["entries"]
+    facts = [fact for entry in entries for fact in entry["activity"]["facts"]]
+    assert any(
+        fact["type"] in {"action_card", "action_card_discarded"} and fact["value"] == card
+        for fact in facts
+    ), facts
 
 
 # --------------------------------------------------------- a system activated (fs1, upgrade)
@@ -243,8 +259,8 @@ def test_skilled_retreat_moves_the_fleet_and_ends_the_combat_in_a_draw(
 # ------------------------------------------------ Space Cannon hits (dh1, mjets1)
 
 
-def _pds_shot(flow: Flow) -> str:
-    """Opponent's PDS fires at my dreadnought: Space Cannon Offense with one pending hit.
+def _pds_shot(flow: Flow, mine: dict[str, int] | None = None) -> str:
+    """Opponent's PDS fires at my ``mine`` units (default: a dreadnought): one pending hit.
 
     Returns the active system. The card under test is given by the scenario afterwards, at the
     moment that matters (assign hits / after SUSTAIN DAMAGE).
@@ -252,7 +268,7 @@ def _pds_shot(flow: Flow) -> str:
     position = flow.plain_pair()[0]
     flow.set_tile(position, "19")  # a tile with a planet to hold the PDS (Wellon)
     flow.ground(position, "wellon", flow.other, {"pds": 1})
-    flow.space(position, flow.me, {"dreadnought": 1})
+    flow.space(position, flow.me, mine or {"dreadnought": 1})
     flow.activate(position)
     flow.to_step("SPACE_CANNON")
     state = flow.state()
@@ -783,6 +799,500 @@ def test_industrial_initiative_gains_a_trade_good_per_industrial_planet(
         assert after == before + 1
         assert planet in _controlled_planets(flow, flow.me)
         assert not _hand(flow, flow.me)
+    finally:
+        flow.close()
+
+
+# --------------------------------------------------- ACTION cards without a window (T-0429)
+
+
+@covers("action_cards:cripple")
+def test_cripple_defenses_destroys_each_pds_on_the_chosen_planet(
+    registry: StaticDataRegistry,
+) -> None:
+    """Cripple Defenses (ACTION): every PDS on the chosen planet is destroyed."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position = flow.plain_pair()[0]
+        flow.set_tile(position, "19")
+        flow.ground(position, "wellon", flow.other, {"pds": 2, "infantry": 1})
+        _give(flow, flow.me, "cripple")
+        _usable(flow, flow.me, "cripple")
+        _play(flow, flow.me, "cripple", {"planet": "wellon"})
+        assert _units(flow, position, flow.other, "wellon") == {"infantry": 1}
+        _assert_activity(flow, "cripple")
+    finally:
+        flow.close()
+
+
+@covers("action_cards:insub")
+def test_insubordination_returns_another_players_tactic_token(
+    registry: StaticDataRegistry,
+) -> None:
+    """Insubordination (ACTION): one tactic-pool token of another player returns to their pool."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        flow.player(lambda p: p.update(tactical_cc=3, cc_reinf=0), flow.other)
+        before = flow.state()["players"][flow.other]
+        _give(flow, flow.me, "insub")
+        _usable(flow, flow.me, "insub")
+        _play(flow, flow.me, "insub", {"player": flow.other})
+        after = flow.state()["players"][flow.other]
+        assert int(after["tactical_cc"]) == int(before["tactical_cc"]) - 1
+        assert int(after["cc_reinf"]) == int(before["cc_reinf"]) + 1
+        _assert_activity(flow, "insub")
+    finally:
+        flow.close()
+
+
+@covers("action_cards:unexpected")
+def test_unexpected_action_removes_my_board_token(
+    registry: StaticDataRegistry,
+) -> None:
+    """Unexpected Action (ACTION): my command token leaves the board back to reinforcements."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position = flow.plain_pair()[0]
+        flow.edit(lambda s: s["systems"][position].update(command_tokens=[flow.me]))
+        before = int(flow.state()["players"][flow.me]["cc_reinf"])
+        _give(flow, flow.me, "unexpected")
+        _usable(flow, flow.me, "unexpected")
+        _play(flow, flow.me, "unexpected", {"position": position})
+        state = flow.state()
+        assert state["systems"][position]["command_tokens"] == []
+        assert int(state["players"][flow.me]["cc_reinf"]) == before + 1
+        _assert_activity(flow, "unexpected")
+    finally:
+        flow.close()
+
+
+@covers("action_cards:scuttle")
+def test_scuttle_returns_ships_and_pays_their_cost(
+    registry: StaticDataRegistry,
+) -> None:
+    """Scuttle (ACTION): chosen non-fighter ships return; TG gained equal their combined cost."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position = flow.plain_pair()[0]
+        flow.space(position, flow.me, {"destroyer": 1, "cruiser": 1})
+        flow.player(lambda p: p.update(trade_goods=0))
+        _give(flow, flow.me, "scuttle")
+        _usable(flow, flow.me, "scuttle")
+        ships = [
+            {"position": position, "base_type": "destroyer"},
+            {"position": position, "base_type": "cruiser"},
+        ]
+        _play(flow, flow.me, "scuttle", {"ships": ships})
+        state = flow.state()
+        assert _units(flow, position, flow.me) == {}
+        # Destroyer I cost 1 + Cruiser I cost 2 (assets `units`), per the card text.
+        assert int(state["players"][flow.me]["trade_goods"]) == 3
+        _assert_activity(flow, "scuttle")
+    finally:
+        flow.close()
+
+
+@covers(
+    "action_cards:piratecontract1",
+    "action_cards:piratecontract2",
+    "action_cards:piratecontract3",
+    "action_cards:piratecontract4",
+)
+@pytest.mark.parametrize(
+    "card", ["piratecontract1", "piratecontract2", "piratecontract3", "piratecontract4"]
+)
+def test_pirate_contract_places_a_neutral_destroyer(
+    registry: StaticDataRegistry, card: str
+) -> None:
+    """Pirate Contract (ACTION, 4 copies): a neutral destroyer in an empty non-home system."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position = flow.plain_pair()[0]
+        _give(flow, flow.me, card)
+        _usable(flow, flow.me, card)
+        _play(flow, flow.me, card, {"position": position})
+        assert _units(flow, position, NEUTRAL_PLAYER_ID) == {"destroyer": 1}
+        _assert_activity(flow, card)
+    finally:
+        flow.close()
+
+
+@covers("action_cards:piratefleet")
+def test_pirate_fleet_places_the_neutral_fleet_for_three_resources(
+    registry: StaticDataRegistry,
+) -> None:
+    """Pirate Fleet (ACTION): spend 3 resources to place the whole neutral fleet."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position = flow.plain_pair()[0]
+        flow.player(lambda p: p.update(trade_goods=5))
+        _give(flow, flow.me, "piratefleet")
+        _usable(flow, flow.me, "piratefleet")
+        _play(flow, flow.me, "piratefleet", {"position": position, "trade_goods": 3})
+        state = flow.state()
+        assert _units(flow, position, NEUTRAL_PLAYER_ID) == {
+            "carrier": 1, "cruiser": 1, "destroyer": 1, "fighter": 2,
+        }
+        assert int(state["players"][flow.me]["trade_goods"]) == 2
+        _assert_activity(flow, "piratefleet")
+    finally:
+        flow.close()
+
+
+@covers("action_cards:seize")
+def test_seize_artifact_takes_a_fragment_from_a_neighbor(
+    registry: StaticDataRegistry,
+) -> None:
+    """Seize Artifact (ACTION): a neighbor's relic fragment of my choice becomes mine."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position = flow.plain_pair()[0]
+        # Co-presence in one system makes the two players neighbors (R_neighbors).
+        flow.space(position, flow.me, {"cruiser": 1})
+        flow.space(position, flow.other, {"cruiser": 1})
+        flow.player(lambda p: p.update(relic_fragments=["crf1", "hrf1"]), flow.other)
+        _give(flow, flow.me, "seize")
+        _usable(flow, flow.me, "seize")
+        _play(flow, flow.me, "seize", {"player": flow.other, "fragment": "hrf1"})
+        state = flow.state()
+        assert state["players"][flow.me]["relic_fragments"] == ["hrf1"]
+        assert state["players"][flow.other]["relic_fragments"] == ["crf1"]
+        _assert_activity(flow, "seize")
+    finally:
+        flow.close()
+
+
+@covers("action_cards:probe")
+def test_exploration_probe_explores_a_frontier_token_by_my_ships(
+    registry: StaticDataRegistry,
+) -> None:
+    """Exploration Probe (ACTION): the frontier token next to my ship is explored."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position, destination = flow.plain_pair()
+        flow.space(position, flow.me, {"cruiser": 1})
+        flow.edit(lambda s: s["systems"][destination].update(frontier_token=True))
+        _give(flow, flow.me, "probe")
+        _usable(flow, flow.me, "probe")
+        _play(flow, flow.me, "probe", {"position": destination})
+        state = flow.state()
+        assert state["systems"][destination]["frontier_token"] is False
+        assert state["exploration"] is not None
+        assert state["exploration"]["current"]["deck"] == "frontier"
+        _assert_activity(flow, "probe")
+    finally:
+        flow.close()
+
+
+# --------------------------------------- after a system is activated (rally, counterstroke, fsb)
+
+
+@covers("action_cards:rally")
+def test_rally_places_two_tokens_in_my_fleet_pool(
+    registry: StaticDataRegistry,
+) -> None:
+    """Rally: after I activate a system with another player's ships, 2 tokens to my fleet pool."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position = flow.plain_pair()[0]
+        flow.space(position, flow.other, {"cruiser": 1})
+        flow.activate(position)
+        before = flow.state()["players"][flow.me]
+        _give(flow, flow.me, "rally")
+        _usable(flow, flow.me, "rally")
+        _play(flow, flow.me, "rally")
+        after = flow.state()["players"][flow.me]
+        assert int(after["fleet_cc"]) == int(before["fleet_cc"]) + 2
+        assert int(after["cc_reinf"]) == int(before["cc_reinf"]) - 2
+        _assert_activity(flow, "rally")
+    finally:
+        flow.close()
+
+
+@covers("action_cards:counterstroke")
+def test_counterstroke_returns_my_token_to_my_tactic_pool(
+    registry: StaticDataRegistry,
+) -> None:
+    """Counterstroke: another player activates a system with my token; it returns to my pool."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position = flow.plain_pair()[0]
+        flow.edit(lambda s: s["systems"][position].update(command_tokens=[flow.me]))
+        flow.edit(active=flow.other)
+        _give(flow, flow.me, "counterstroke")
+        before = int(flow.state()["players"][flow.me]["tactical_cc"])
+        flow.activate(position)
+        _usable(flow, flow.me, "counterstroke")
+        _play(flow, flow.me, "counterstroke")
+        state = flow.state()
+        assert flow.me not in state["systems"][position]["command_tokens"]
+        assert int(state["players"][flow.me]["tactical_cc"]) == before + 1
+        _assert_activity(flow, "counterstroke")
+    finally:
+        flow.close()
+
+
+@covers("action_cards:fsb")
+def test_forward_supply_base_pays_me_and_a_chosen_player(
+    registry: StaticDataRegistry,
+) -> None:
+    """Forward Supply Base: another player activates a system with my units; TG to me and them."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position = flow.plain_pair()[0]
+        flow.space(position, flow.me, {"cruiser": 1})
+        flow.player(lambda p: p.update(trade_goods=0))
+        flow.player(lambda p: p.update(trade_goods=0), flow.other)
+        flow.edit(active=flow.other)
+        _give(flow, flow.me, "fsb")
+        flow.activate(position)
+        _usable(flow, flow.me, "fsb")
+        _play(flow, flow.me, "fsb", {"player": flow.other})
+        state = flow.state()
+        assert int(state["players"][flow.me]["trade_goods"]) == 3
+        assert int(state["players"][flow.other]["trade_goods"]) == 1
+        _assert_activity(flow, "fsb")
+    finally:
+        flow.close()
+
+
+# ------------------------------------------------- invasion start and combat rounds (T-0429)
+
+
+@covers("action_cards:blitz")
+def test_blitz_grants_bombardment_at_the_start_of_the_invasion(
+    registry: StaticDataRegistry,
+) -> None:
+    """Blitz: at the start of my invasion my ships without BOMBARDMENT gain it (phase reopens)."""
+    flow = Flow(registry, "hacan", other="sol")
+    try:
+        flow.invade_own_home(attackers=1)  # a carrier in space: no BOMBARDMENT of its own
+        _give(flow, flow.me, "blitz")
+        _usable(flow, flow.me, "blitz")
+        _play(flow, flow.me, "blitz")
+        state = flow.state()
+        assert "action_cards:blitz" in _effects(state)
+        assert state["invasion"]["phase"] == "BOMBARDMENT", state["invasion"]
+        _assert_activity(flow, "blitz")
+    finally:
+        flow.close()
+
+
+@covers("action_cards:f_prototype")
+def test_fighter_prototype_adds_a_round_effect_for_my_fighters(
+    registry: StaticDataRegistry,
+) -> None:
+    """Fighter Prototype: at the start of round 1, a lasting effect for this combat round."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        _give(flow, flow.me, "f_prototype")  # dealt before combat, so the pause opens for it
+        flow.space_combat({"destroyer": 1, "carrier": 1, "fighter": 2}, {"cruiser": 1})
+        state = flow.state()
+        assert state["reaction_pause"] is not None and state["reaction_pause"]["label"] == (
+            "Start of combat"
+        ), state["reaction_pause"]
+        _usable(flow, flow.me, "f_prototype")
+        _play(flow, flow.me, "f_prototype")
+        flow.pass_reactions()
+        state = flow.state()
+        assert "action_cards:f_prototype" in _effects(state)
+        assert "f_prototype" in state["decks"]["action_card_discard"]
+        _assert_activity(flow, "f_prototype")
+    finally:
+        flow.close()
+
+
+@covers("action_cards:salvage")
+def test_salvage_after_winning_takes_the_losers_commodities(
+    registry: StaticDataRegistry,
+) -> None:
+    """Salvage (official): after I win the space combat, the loser gives me their commodities."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        flow.player(lambda p: p.update(commodities=4, trade_goods=0), flow.other)
+        flow.player(lambda p: p.update(trade_goods=0))
+        flow.space_combat({"dreadnought": 2}, {"destroyer": 1})
+        flow.fight()
+        state = flow.state()
+        assert state["active_combat"]["outcome"] == "winner", state["active_combat"]
+        assert state["active_combat"]["winner"] == flow.me, state["active_combat"]
+        # The loser holds whatever commodities survived to the play (faction clamp at setup).
+        loser_commodities = int(state["players"][flow.other]["commodities"])
+        my_tg_before = int(state["players"][flow.me]["trade_goods"])
+        assert loser_commodities > 0
+        _give(flow, flow.me, "salvage")
+        _usable(flow, flow.me, "salvage")
+        _play(flow, flow.me, "salvage")
+        state = flow.state()
+        assert int(state["players"][flow.other]["commodities"]) == 0
+        assert int(state["players"][flow.me]["trade_goods"]) == my_tg_before + loser_commodities
+        _assert_activity(flow, "salvage")
+    finally:
+        flow.close()
+
+
+@covers("action_cards:crashlanding")
+def test_crash_landing_lands_an_infantry_from_orbit(
+    registry: StaticDataRegistry,
+) -> None:
+    """Crash Landing: the trigger (1 pending hit vs my only ship) fires, 1 infantry lands, then
+    the hit is resolved and destroys the carrier."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position = _pds_shot(flow, {"carrier": 1, "infantry": 2})
+        # Trigger state, before the card: one pending hit that covers my only ship (the carrier).
+        pending = flow.client.get("/tactical/space-cannon").json()["pending"]
+        assert pending is not None and pending["hits"] == 1, pending
+        assert pending["target"] == flow.state()["players"][flow.me]["faction"], pending
+        assert _units(flow, position, flow.me) == {"carrier": 1, "infantry": 2}
+
+        _give(flow, flow.me, "crashlanding")
+        _usable(flow, flow.me, "crashlanding")
+        _play(flow, flow.me, "crashlanding", {"unit": "infantry", "planet": "wellon"})
+        assert _infantry(flow, position, flow.me, "wellon") == 1
+        assert _infantry(flow, position, flow.me) == 1
+        # The hit is still pending assignment - the card plays in the "when destroyed" window.
+        pending = flow.client.get("/tactical/space-cannon").json()["pending"]
+        assert pending is not None and pending["hits"] == 1, pending
+
+        my_faction = flow.state()["players"][flow.me]["faction"]
+        flow.post("/tactical/space-cannon/assign", {
+            "faction": my_faction,
+            "losses": [{"baseType": "carrier", "count": 1}],
+        })
+        assert flow.client.get("/tactical/space-cannon").json()["pending"] is None
+        assert _units(flow, position, flow.me).get("carrier", 0) == 0
+        assert _infantry(flow, position, flow.me, "wellon") == 1
+        _assert_activity(flow, "crashlanding")
+    finally:
+        flow.close()
+
+
+# ------------------------------------------------------- transactions and strategy (T-0429)
+
+
+@covers("action_cards:blackmarketdealing")
+def test_black_market_dealings_permits_extra_items_in_a_negotiation(
+    registry: StaticDataRegistry,
+) -> None:
+    """Black Market Dealings: at the table it permits an action card as a transaction item -
+    the offered `spy` actually changes hands when both sides ready up."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        _give(flow, flow.me, "blackmarketdealing")
+        _give(flow, flow.me, "spy")  # the extra item offered below
+        position = flow.plain_pair()[0]  # co-presence: neighbors, so a full deal is on the table
+        flow.space(position, flow.me, {"cruiser": 1})
+        flow.space(position, flow.other, {"cruiser": 1})
+        pair = {"player_id": flow.me, "partner_id": flow.other}
+        back = {"player_id": flow.other, "partner_id": flow.me}
+        flow.post("/transactions/table/open", pair)
+        _usable(flow, flow.me, "blackmarketdealing")
+        _play(flow, flow.me, "blackmarketdealing")
+        assert "action_cards:blackmarketdealing" in _effects(flow.state())
+
+        flow.post("/transactions/table/side", {**pair, "side": {"action_cards": ["spy"]}})
+        flow.post("/transactions/table/side", {**back, "side": {}})
+        flow.post("/transactions/table/ready", pair)
+        flow.post("/transactions/table/ready", back)
+        state = flow.state()
+        assert state["transaction_tables"] == []
+        assert "spy" in _hand(flow, flow.other) and "spy" not in _hand(flow, flow.me)
+        # The card covers one transaction: its effect is consumed by the resolved deal.
+        assert "action_cards:blackmarketdealing" not in _effects(state)
+        _assert_activity(flow, "blackmarketdealing")
+    finally:
+        flow.close()
+
+
+@covers("action_cards:lieinwait")
+def test_lie_in_wait_takes_a_card_from_each_transacting_neighbor(
+    registry: StaticDataRegistry,
+) -> None:
+    """Lie in Wait: after 2 neighbors transact, I take 1 action card from each of them."""
+    flow = Flow(registry, "sol", other="letnev", third="hacan")
+    try:
+        position = flow.plain_pair()[0]
+        for pid in (flow.me, flow.other, flow.third):  # co-presence: all mutual neighbors
+            flow.space(position, pid, {"cruiser": 1})
+        flow.player(lambda p: p.update(trade_goods=2), flow.other)
+        flow.player(lambda p: p.update(trade_goods=2), flow.third)
+        _give(flow, flow.other, "spy")
+        _give(flow, flow.third, "plague")
+        flow.edit(active=flow.other)  # a transaction needs the active player at the table
+        pair = {"player_id": flow.other, "partner_id": flow.third}
+        back = {"player_id": flow.third, "partner_id": flow.other}
+        flow.post("/transactions/table/open", pair)
+        flow.post("/transactions/table/side", {**pair, "side": {"trade_goods": 1}})
+        flow.post("/transactions/table/side", {**back, "side": {"trade_goods": 1}})
+        flow.post("/transactions/table/ready", pair)
+        flow.post("/transactions/table/ready", back)
+        assert flow.state()["transaction_tables"] == []
+
+        _give(flow, flow.me, "lieinwait")
+        _usable(flow, flow.me, "lieinwait")
+        _play(flow, flow.me, "lieinwait", {
+            f"card_{flow.other}": "spy", f"card_{flow.third}": "plague",
+        })
+        assert "spy" in _hand(flow, flow.me) and "plague" in _hand(flow, flow.me)
+        assert "spy" not in _hand(flow, flow.other)
+        assert "plague" not in _hand(flow, flow.third)
+        _assert_activity(flow, "lieinwait")
+    finally:
+        flow.close()
+
+
+@covers("action_cards:overrule")
+def test_overrule_performs_a_primary_without_exhausting_the_card(
+    registry: StaticDataRegistry,
+) -> None:
+    """Overrule (ACTION): perform Leadership's primary; the strategy card stays readied."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        before = flow.state()["players"][flow.me]
+        _give(flow, flow.me, "overrule")
+        _usable(flow, flow.me, "overrule")
+        _play(flow, flow.me, "overrule", {"initiative": 1})
+        state = flow.state()
+        pending = state["pending_strategy"]
+        assert pending is not None and pending["initiative"] == 1, pending
+        assert pending["owner_id"] == flow.me, pending
+
+        flow.post("/strategy/primary-step", {"player_id": flow.me, "payload": {}})
+        flow.post("/strategy/primary-step", {"player_id": flow.me, "payload": {"tactical": 3}})
+        state = flow.state()
+        assert int(state["players"][flow.me]["tactical_cc"]) == int(before["tactical_cc"]) + 3
+        assert state["pending_strategy"] is None
+        assert state["players"][flow.me]["exhausted_strategy_cards"] == before[
+            "exhausted_strategy_cards"
+        ]
+        _assert_activity(flow, "overrule")
+    finally:
+        flow.close()
+
+
+# ---------------------------------------------------------------- PAX-only copies (T-0429)
+
+
+@covers("action_cards:dh2", "action_cards:dh3", "action_cards:dh4")
+@pytest.mark.parametrize("card", ["dh2", "dh3", "dh4"])
+def test_pax_direct_hit_copies_destroy_the_sustaining_ship(
+    pax_registry: StaticDataRegistry, card: str
+) -> None:
+    """Direct Hit copies 2-4 (PAX deck): the sustaining ship is destroyed, as with dh1."""
+    flow = Flow(pax_registry, "sol", other="letnev", pax=True)
+    try:
+        position = _pds_shot(flow)
+        my_faction = flow.state()["players"][flow.me]["faction"]
+        flow.post("/tactical/space-cannon/assign", {
+            "faction": my_faction,
+            "sustain": [{"baseType": "dreadnought", "count": 1}],
+        })
+        _give(flow, flow.other, card)
+        _usable(flow, flow.other, card)
+        _play(flow, flow.other, card, {"ship": "dreadnought"})
+        assert not flow.state()["systems"][position]["space_units"].get(flow.me)
+        _assert_activity(flow, card)
     finally:
         flow.close()
 
