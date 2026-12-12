@@ -432,7 +432,7 @@ second queuer learned a play preceded them, violating "not even a count" through
 
 - `uv run pytest -q tests/test_queued_plays.py tests/test_visibility.py tests/test_reaction_window.py tests/test_activity.py tests/test_reaction_pause.py tests/test_tickets.py`
   -> **206 passed** (re-run after the status flip to `blocked`; `test_tickets.py` green with
-  `## Question` present).
+  the question section present).
 - `uv run ruff check src/core/visibility.py src/core/queued_plays.py src/core/game_state.py`
   -> **All checks passed**.
 - `uv run mypy src/core/visibility.py src/core/queued_plays.py src/core/game_state.py`
@@ -447,41 +447,84 @@ second queuer learned a play preceded them, violating "not even a count" through
   second queuer's entry exposed the global counter). Restored; green.
 - Component wording: temporary `if False:` on the COMPONENT branch ->
   `test_component_return_notice_never_claims_a_hand` **failed** (notice lacked
-  "did not resolve … available again"). Restored; green.
+  "did not resolve ... available again"). Restored; green.
 
 #### End state of this attempt
 
-The faction-component moment fallback (attempt 2, nit b) was the one open decision
-(README:94-95): status was set to `blocked` with the question below. The user answered
-Option A on 2026-12-11 (see ## User decision), the re-review approved Attempt 4, and the
-orchestrator closes the ticket `done` with the fallback as the recorded assumption.
-Attempt-4 code (seq redaction, empty-state clearing, component notice) is complete as-is
-under that answer.
+The faction-component moment fallback (attempt 2, nit b) was the one open decision (answered by
+the user 2026-12-11, see the director review below). Attempt-4 code (seq redaction, empty-state
+clearing, component notice) stays.
 
-## User decision (2026-12-11)
+### Director review 2026-12-11 (Opus) - fixes moved to T-0353
 
-**Faction-component queue moment for components without a WHEN/AFTER catalog timing spec**
-(`src/core/faction_components.py`, `component_moment` + the queue branch in `play`): a
-non-standing window use during a protective pause is queued and sorted by moment. Components
-with a catalog timing spec (faction abilities, leaders) use their OWN printed moment
-(WHEN/AFTER/BEFORE/AT_START/AT_END). Breakthroughs, faction tech and faction units have no
-catalog spec, and DURING/INSTEAD triggers have no queue moment - for those, the entry
-currently falls back to the OPEN PAUSE's moment (recorded ⚠️ ASSUMPTION in Attempt 2).
-Behaviour is unchanged in this attempt; awaiting the user's decision:
+The code was committed as `2e02ccdf` by a parallel orchestrator session during this review. The
+findings below are executed by **T-0353** (do not reopen this ticket); kept here for history.
 
-- **A) Accept the fallback as the recorded assumption:** no-spec / DURING / INSTEAD components
-  queue during a pause and sort by the open pause's moment (current behaviour, no code change;
-  the ticket then closes `done`).
-- **B) Queue only WHEN/AFTER-spec components:** components whose catalog spec defines a
-  WHEN/AFTER moment queue as today; DURING/INSTEAD/no-spec window uses during a pause resolve
-  immediately as before this ticket (not queued). Requires a small follow-up change in
-  `faction_components.play` (gate the queue branch on `component_moment` having a real
-  WHEN/AFTER spec) plus its tests.
+User decision 2026-12-11 on the old question: **option A + INSTEAD as WHEN** - every window use
+during a protective pause is queued (as 54.17 says: "every player plays as today ... queued
+privately"); `TriggerKind.INSTEAD` maps to the `when` moment (`R_abilities.md:31`: replacing an
+event is typical of "when"); components with no spec or a DURING trigger keep the open pause's
+moment (54.12(d): the engine does not know their moment). Record this in `docs/rules/R54.md`
+54.17 as a user decision (one bullet) in the same attempt.
 
-Which option (A or B)?
+Opus review findings to fix in attempt 5 (all are required; numbers are the reviewer's):
 
-Resolved 2026-12-11 (user decision): **Option A** — accept the fallback as the
-recorded assumption. No-spec / DURING / INSTEAD faction components queue during
-a protective pause and sort by the open pause's moment (current behaviour, no
-code change). The orchestrator closes the ticket once the Attempt-4 re-review
-approves.
+1. BLOCKER - queued promissory notes and component uses are announced at queue time: routers
+   commit under the play label (`src/api/routers/promissory.py:105` `promissory:<pid>:<note>`,
+   `src/api/routers/faction_components.py:166` `component-use:...`), and `derive_activity`
+   (`src/core/activity.py:395-402`) builds "Alice played X" from the label alone; action cards leak
+   through `GET /history` labels (`src/api/routers/action_cards.py:141`, `src/api/routers/history.py:46`).
+   Fix: when the core result is a queued play (not a resolution), the router commits under a
+   quiet label (e.g. `reaction-pause:queue`, add it to the quiet-label list in `activity.py`); the
+   resolving commit (inside the drain of the `reaction-pause:release` settle) must produce the
+   named play entry (fact) for each resolved play. Tests through the API for all three kinds:
+   another player's Activity and `/history` show nothing at queue time and the named entry at
+   resolution.
+2. BLOCKER - Salvage Yard: `play_action_card` borrows (`src/core/action_cards.py:373`,
+   `card_draw.borrow_salvage_yard_card` `src/core/card_draw.py:306-317`) before queueing, so the
+   public yard/hand count change at queue time and an illegal return leaves the card in hand.
+   Fix: enqueue from the un-borrowed state with a `from_yard` flag on the entry; borrow only at
+   resolution; a returned yard play stays in the yard. Test.
+3. Sabotage eligibility depends on hidden info: `card_hold.eligible_players`
+   (`src/core/card_hold.py:117-127`) drops a player whose only cards are reserved. Revert that
+   exclusion - eligibility from the public hand count as before; the reserved card is already
+   unplayable via `playability`.
+4. Returned play visible: (a) `resolve_next` drops the window key from `reaction_pause_seen`
+   before trying (`src/core/queued_plays.py:279`); on `ValueError` (`:282-288`) put it back so no
+   second pause opens for nothing; (b) queueing marks `played` (`action_cards.py:209`) so the
+   grouped pass record omits the player even when the play later returns. Mark `played` only on
+   actual resolution (coordinate with T-0346, which makes the record = eligible minus played).
+   Also do not call `note_pause_played` on the refused-second-play path (nit 10).
+5. New pause opens during the Sabotage hold: `drain` calls `reaction_pause.sync` right after
+   `resolve_next` (`queued_plays.py:326-327`) and `sync` ignores `held_play`. Skip `sync` while
+   `held_play` is set; when the hold releases, drop the window key again so the post-resolution
+   pause opens after the effect lands. Rewrite `test_sabotage_still_answers_a_resolved_queued_card`
+   to prove the order: hold -> effect -> new pause.
+6. Random steal/discard: revert the reserved-card exclusions in `take_random_action_card` and
+   `discard_random_action_cards` (`card_draw.py:375-379`, `:395-396`) - they leak the
+   reservation; the queued play then fails its re-check and gets the existing truthful notice.
+   (Same reasoning applies to the first-N discard of attempt 3 - revert it too unless a ruling
+   says otherwise; keep player-chosen discards/hand limit excluding reserved cards, since that is
+   the owner's own choice.)
+7. Component queueing scope: `faction_components.py:872` queues any non-standing window use during
+   any pause. Queue only when the use's window is one of the open pause's `PAUSE_POINTS` group;
+   otherwise resolve as today.
+8. Performance: `drain` clones the state on every settle even with an empty queue
+   (`queued_plays.py:323`); early-return to the plain `sync` when `queued_plays` is empty.
+9. Tests: core tests use `_end_pause` (`tests/test_queued_plays.py:79-85`), not `drain` /
+   `step_settle`. Move them onto the real settle path and add: promissory + component plays via
+   the API (finding 1), a returned play seen from another player's Activity and pause list
+   (finding 4), the pause/hold order (finding 5), Salvage Yard (finding 2), a bot seat in a real
+   drain cycle.
+10. Run the deferred QA this time: fuzz smoke (`tests/engine/test_legal_windows.py`,
+    `tests/engine/test_fuzz_games.py`) and the full non-engine suite, alone on the CPU.
+
+11. Known red at HEAD since T-0313 (line drift), fix here because this ticket already edits the file:
+    `tests/test_action_card_windows.py:210-211` hard-code `reactions_invasion.py:160`; derive the
+    expected line from the provider function itself (`inspect.getsourcelines` of the
+    `invasion_windows` helper / its decorator) instead of a literal.
+
+Extra files owned by attempt 5 (beyond the list in `## Context`): `src/api/routers/promissory.py`,
+`src/api/routers/faction_components.py`, `src/api/routers/action_cards.py`, `src/core/activity.py`,
+`src/core/reaction_pause.py`, `docs/rules/R54.md` (one decision bullet),
+`tests/test_action_card_windows.py`.

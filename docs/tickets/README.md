@@ -4,6 +4,9 @@ One ticket = one work block = one commit-sized change. `director` (Opus High)
 writes tickets and queues them in `docs/tickets/QUEUE.md`; `orchestrator` (Opus
 Medium) drives them through `builder` (Muse Ember `#high`) or `designer` (Opus
 Medium), verifies via `reviewer` (SubQ Savant `#high`) and targeted QA, and closes them.
+Code review never runs on Opus (user decision 2026-12-12): no `model` override to `claude-agent/opus*`
+for `reviewer`; if SubQ Savant is unavailable, use a fresh Muse Ember `reviewer`. Exception: screenshot
+eye review (T-0294, T-0345) may use Ember and Opus.
 
 ## Files
 

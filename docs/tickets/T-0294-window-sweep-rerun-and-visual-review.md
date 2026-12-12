@@ -71,7 +71,13 @@ still sees. It finds and records only.
    `fuzz_reports/windows/flows/index.json` has both `pendingOffers=deal` and `pendingOffers=pools`; record their
    shots in `WINDOWS_REVIEW.md` as items 13 (deal card) and 14 (pools card), judged by eye like the rest.
    Then run `cd frontend && npm run e2e:windows`; then `uv run python scripts/window_sheets.py`.
-3. Look at every new sheet (all of them, not a sample). For each of items 1-12 in `## Context` record: still
+3. Eye review split (user decision 2026-12-11): every sheet is read by a Muse Ember worker (`explore`, model
+   `opencode-go/muse-ember-1.1-free#high`, batches of ~15 sheets); one Opus worker (`explore`, model
+   `claude-agent/opus#high`) verifies every Ember finding against the full-size shot and re-reads a random 10% of
+   the sheets Ember judged clean; record Ember's hit and miss rate in `WINDOWS_REVIEW.md`. Afterwards write
+   `docs/audit/gate_manual.json` key `windows` = `{"date", "report": "docs/audit/2026-12-09/WINDOWS_REVIEW.md",
+   "open_findings": <confirmed count>}` and regenerate `uv run python -m src.audit.gate --write`.
+   Look at every new sheet (all of them, not a sample). For each of items 1-12 in `## Context` record: still
    present / gone / not reached, with the key and the source screenshot path from `sheets/index.md`. Record every
    new visual problem the same way (overlap, text on text, cut content, a window with no visible way forward, a
    decision that seems impossible to finish).
@@ -84,7 +90,8 @@ still sees. It finds and records only.
 
 - All saves of the three indexes were photographed on today's code; a failed load is listed, not skipped.
 - `WINDOWS_REVIEW.md` gives a status for each of items 1-12 and a key + screenshot path for every finding.
-- No change in `src/`, `frontend/src/`, `tests/` or `scripts/`.
+- No change in `src/`, `frontend/src/`, `tests/` or `scripts/`; `docs/audit/gate_manual.json` (`windows`) and
+  `docs/audit/GATE.md` are updated.
 
 ## QA
 

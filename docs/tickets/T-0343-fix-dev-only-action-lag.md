@@ -1,7 +1,7 @@
 ---
 id: T-0343
 title: Fix dev-only ~1s lag after every action (push socket liveness / dev render parity)
-status: review
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-11
@@ -195,3 +195,5 @@ with the opt-out), i.e. the ~1 s beat is largely gone without sacrificing the de
 QA (attempt 2): `npx tsc --noEmit -p tsconfig.app.json` clean; `npx eslint src/domains/network
 vite.config.ts src/main.tsx` clean; `npx vitest --run src/domains/network` 39 passed;
 `npm run build` passes (3m08s); `uv run pytest -q tests/test_tickets.py` 6 passed.
+
+User check 2026-12-12: the dev badge shows "Live" all the time; closed `done` (code `988ae919`). StrictMode stays on (user decision).
