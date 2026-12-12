@@ -55,7 +55,9 @@ Severity and the review buckets (Step 1 of the ticket):
 * **untested** - it works, but no API flow scenario and no ``@ruling`` test names it;
 * **ok** - it works and a test names it;
 * **via-unit** - a unit ability the engine implements through a unit-source hook or through the
-  upgrade technology of the unit (the unit key itself has no channel): listed, not broken;
+  upgrade technology of the unit (the unit key itself has no channel), or the inverse: a generic
+  unit-upgrade technology whose printed attributes live on its upgraded II unit (T-0362): listed,
+  not broken;
 * **inline** - the component id is a string literal in a ``src/core`` rule module (the effect is
   implemented inline) but there is no coverage key: HOOK-CANDIDATE, listed for review;
 * **off-deck** - a catalog agenda the content set does not put in its agenda deck: not playable,
@@ -294,6 +296,19 @@ def ruling_marks() -> frozenset[str]:
     from tests.test_ruling_coverage import marked_ids
 
     return frozenset(marked_ids())
+
+
+@cache
+def ruling_mark_tests() -> dict[str, frozenset[str]]:
+    """``{ruling ID: test names citing it}`` - the guard's ``marked_ids`` with its test names.
+
+    The names matter for the inverse via-unit case (T-0362 attempt 2): a bare mark is shared
+    with older tests that assert far less, so the credit also requires a citing test that
+    names the unit it covers.
+    """
+    from tests.test_ruling_coverage import marked_ids
+
+    return {ruling_id: frozenset(names) for ruling_id, names in marked_ids().items()}
 
 
 @cache
@@ -822,19 +837,44 @@ def _pax_status(registry: StaticDataRegistry, key: str) -> str | None:
     return variants.pax_component_status(registry, key) if changed else None
 
 
+# Ruling point the generic II unit-upgrade tests cite (T-0362): after gaining the upgrade, each
+# unit of that type has the attributes and abilities printed on the upgrade card. The mark alone
+# is not evidence (an older test in ``test_rulings_tech.py`` cites it for Cruiser II only), so
+# the inverse via-unit case additionally requires a citing test whose name names the unit.
+_UNIT_UPGRADE_RULING = "R_unit_upgrades/rules-reference/4"
+
+
 def _via_unit_reason(
     registry: StaticDataRegistry,
     component: _Component,
     channels: tuple[str, ...],
     engine: frozenset[str],
     source_only: frozenset[str],
+    *,
+    kinds: tuple[str, ...] = (),
+    tested: bool = False,
+    evidence_tests: frozenset[str] = frozenset(),
 ) -> str | None:
     """Why a unit works even without a channel of its own, or ``None`` when it does not.
 
     A unit ability is often registered on the unit source without ``covers`` or implemented by
     the upgrade technology of the unit (``UnitDef.required_tech_id``); the tech key, not the
     unit key, then carries the engine code.
+
+    The inverse direction (T-0362): a generic unit-upgrade technology has no engine hook of its
+    own beyond the ``rule`` channel - its whole effect is the printed attributes on the upgraded
+    II unit. It is listed here, not ``untested``, only when a per-unit evidence test (in
+    ``tests/rulings_general/test_rulings_units.py``) cites ``R_unit_upgrades/rules-reference/4``,
+    names the unit in its test name and really asserts the printed attributes on the resolved
+    unit. The bare mark is not enough: an older test cites it while asserting only Cruiser II.
+    Faction upgrades, upgrades with a mechanic of their own (``auto``/``offer``/``mod``
+    channels, e.g. Infantry II) and War Sun (no I unit it replaces) keep their own buckets.
     """
+    if component.category is ComponentCategory.TECHNOLOGY:
+        return _via_unit_technology_reason(
+            registry, component, engine, kinds=kinds, tested=tested,
+            evidence_tests=evidence_tests,
+        )
     if component.category is not ComponentCategory.UNIT or channels:
         return None
     if component.key in source_only:
@@ -843,6 +883,45 @@ def _via_unit_reason(
     tech = unit.required_tech_id if unit is not None else None
     if tech and f"technologies:{tech}" in engine:
         return f"unit ability implemented through its upgrade technology (`{tech}`)"
+    return None
+
+
+def _via_unit_technology_reason(
+    registry: StaticDataRegistry,
+    component: _Component,
+    engine: frozenset[str],
+    *,
+    kinds: tuple[str, ...],
+    tested: bool,
+    evidence_tests: frozenset[str],
+) -> str | None:
+    """The inverse via-unit case for a technology (T-0362), or ``None`` for its own buckets.
+
+    ``evidence_tests`` are the test names citing ``_UNIT_UPGRADE_RULING``; the row is credited
+    only when one of them names this technology's upgraded unit (a ``_``-separated word of the
+    test name equals the unit name's stem, e.g. ``cruiser`` in ``test_cruiser_ii_...``), so the
+    older Cruiser-only citation cannot credit Carrier II, Destroyer II, Dreadnought II or PDS II.
+    """
+    if tested or kinds != ("rule",) or component.key not in engine:
+        return None
+    technology = registry.technologies.get(component.component_id)
+    if technology is None or "UNITUPGRADE" not in (technology.types or []):
+        return None
+    upgraded = sorted(
+        unit.id
+        for unit in registry.units.values()
+        if unit.required_tech_id == component.component_id
+        and unit.faction is None
+        and unit.upgrades_from_unit_id
+        and unit.upgrades_from_unit_id in registry.units
+    )
+    for unit_id in upgraded:
+        unit = registry.units[unit_id]
+        stem = unit.name.rsplit(" ", 1)[0].lower()
+        if any(
+            stem in name.rsplit("::", 1)[-1].lower().split("_") for name in evidence_tests
+        ):
+            return f"unit upgrade implemented through its unit (`{unit_id}`)"
     return None
 
 
@@ -890,6 +969,7 @@ def collect(registry: StaticDataRegistry) -> Sweep:
     """Builds the list of one content set (pure with respect to the assets, no file writes)."""
     covers = scenario_covers()
     marks = ruling_marks()
+    upgrade_evidence = ruling_mark_tests().get(_UNIT_UPGRADE_RULING, frozenset())
     statuses = ruling_statuses()
     literals = _core_literals()
     components = _components(registry)
@@ -920,7 +1000,8 @@ def collect(registry: StaticDataRegistry) -> Sweep:
             implemented = component.key in engine or pax_status == variants.PAX_STATUS_CODED
             inline = component.component_id in literals
             via_unit = _via_unit_reason(
-                registry, component, channels, engine, source_only
+                registry, component, channels, engine, source_only,
+                kinds=kinds, tested=tested, evidence_tests=upgrade_evidence,
             )
             duplicate_of: str | None = None
             if component.key not in universe:

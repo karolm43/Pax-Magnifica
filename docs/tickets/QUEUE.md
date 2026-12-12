@@ -89,7 +89,7 @@
 | T-0359 exploration archetype ruling tests | builder | T-0358 | `tests/rulings_general/test_rulings_exploration.py`, `tests/test_exploration.py` | done (sweep attribution follow-up queued for director) |
 | T-0360 leftover row-B ruling tests (blitz, probe, quantumcore, assail, 2 Absol agendas) | builder | never parallel with T-0371 / T-0386 | `tests/test_action_cards.py`, `tests/test_relics.py`, `tests/factions/test_firmament.py`, `tests/test_pax_agendas_4.py` | done (test_relics/agendas_4 hunks land with T-0386/T-0371) |
 | T-0361 Illusion / Phantasm flow scenarios | builder | T-0358 | `+tests/factions/test_flows_planets.py`, `tests/factions/test_flow_coverage.py` | done |
-| T-0362 unit-upgrade techs via unit | builder | T-0358 (same sweep file) | `src/audit/compliance_sweep.py`, `tests/rulings_general/test_rulings_units.py` | open |
+| T-0362 unit-upgrade techs via unit | builder | T-0358 (same sweep file) | `src/audit/compliance_sweep.py`, `tests/rulings_general/test_rulings_units.py` | done |
 | T-0363 The Tribunii halves + token test | builder | - | `src/core/hooks/factions/keleres.py`, `tests/factions/test_keleres.py` | done |
 | T-0364 text-vs-code v3: the 110 never re-reviewed keys | orchestrator | - (read-only Ember waves + Opus spot-check) | `+docs/audit/text_vs_code_v3/**` | open |
 | T-0365..T-0397 PAX ruling `todo` slices (33 tickets, one per corpus range, rows below) | builder | see rows | one test file each; `tests/pax_rulings_status.json` edited ONLY by the orchestrator at commit | open |

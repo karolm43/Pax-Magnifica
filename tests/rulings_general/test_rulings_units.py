@@ -1,4 +1,5 @@
-"""Units - rulings of ``docs/rules_tirules/C_units.md`` point by point.
+"""Units - rulings of ``docs/rules_tirules/C_units.md`` point by point, plus the generic II
+unit-upgrade tests citing ``R_unit_upgrades`` (T-0362).
 
 Every test marks the ``@ruling(...)`` points it checks (guard ``tests/test_ruling_coverage.py``);
 statuses without a test live in ``tests/rulings_status.json``.
@@ -276,3 +277,212 @@ def test_space_dock_production_ignores_planet_exhaustion(registry: StaticDataReg
     limit = production.production_limit(ready, grid, registry, "p1")
     assert limit > 0
     assert production.production_limit(spent, grid, registry, "p1") == limit
+
+
+# ============================================================================ Generic II upgrades
+#
+# The five generic II technologies (cr2, cv2, dd2, dn2, pds2) have no hook of their own: their
+# whole effect is that the II unit on the faction sheet replaces the I unit with the attributes
+# and abilities printed on the upgrade card. These tests assert the printed attributes on the
+# resolved unit for each of the five; the sweep then lists the technology through its unit
+# (T-0362, the inverse of a unit implemented through its upgrade technology).
+
+_GENERIC_II_UPGRADES = (
+    ("cr2", "cruiser"),
+    ("cv2", "carrier"),
+    ("dd2", "destroyer"),
+    ("dn2", "dreadnought"),
+    ("pds2", "pds"),
+)
+
+
+def _ii_upgrade_pair(
+    registry: StaticDataRegistry, tech_id: str, base_type: str
+) -> tuple[object, object, object]:
+    """Clauses 1 and 4 for one generic II upgrade: the upgrade shares the I unit's name with a
+    higher numeral, and the resolved II unit is the sheet unit that upgrade replaces."""
+    card = registry.technologies[tech_id]
+    base = resolve_unit_variant(registry, None, [], base_type)
+    upgraded = resolve_unit_variant(registry, None, [tech_id], base_type)
+    assert base is not None and upgraded is not None
+    assert card.name == upgraded.name
+    assert upgraded.name.rsplit(" ", 1) == [*base.name.rsplit(" ", 1)[:-1], "II"]
+    assert base.name.rsplit(" ", 1)[-1] == "I"  # the same name, a higher numeral
+    assert upgraded.id != base.id and upgraded.base_type == base_type
+    assert upgraded.required_tech_id == tech_id
+    assert upgraded.upgrades_from_unit_id == base.id
+    assert base.upgrades_to_unit_id == upgraded.id
+    return card, base, upgraded
+
+
+@ruling("R_unit_upgrades/rules-reference/1", "R_unit_upgrades/rules-reference/4")
+def test_cruiser_ii_upgrade_replaces_i_attributes(registry: StaticDataRegistry) -> None:
+    """Clauses 1 and 4 for Cruiser II: it has the attributes printed on its card."""
+    _ii_upgrade_pair(registry, "cr2", "cruiser")
+
+    cruiser_card = registry.technologies["cr2"]
+    for printed in ("Cost 2", "Combat 6", "Move 3", "Capacity 1"):
+        assert printed in (cruiser_card.text or "")
+    cruiser = resolve_unit_variant(registry, None, ["cr2"], "cruiser")
+    cruiser_i = resolve_unit_variant(registry, None, [], "cruiser")
+    assert cruiser is not None and cruiser_i is not None
+    assert (cruiser.cost, cruiser.combat_hits_on, cruiser.move_value, cruiser.capacity_value) == (
+        2, 6, 3, 1,
+    )
+    assert (cruiser_i.combat_hits_on, cruiser_i.move_value, cruiser_i.capacity_value) == (
+        7, 2, None,
+    )
+
+
+
+@ruling("R_unit_upgrades/rules-reference/1", "R_unit_upgrades/rules-reference/4")
+def test_carrier_ii_upgrade_replaces_i_attributes(registry: StaticDataRegistry) -> None:
+    """Clauses 1 and 4 for Carrier II: it has the attributes printed on its card."""
+    _ii_upgrade_pair(registry, "cv2", "carrier")
+    carrier_card = registry.technologies["cv2"]
+    for printed in ("Cost 3", "Combat 9", "Move 2", "Capacity 6"):
+        assert printed in (carrier_card.text or "")
+    carrier = resolve_unit_variant(registry, None, ["cv2"], "carrier")
+    carrier_i = resolve_unit_variant(registry, None, [], "carrier")
+    assert carrier is not None and carrier_i is not None
+    assert (carrier.cost, carrier.combat_hits_on, carrier.move_value, carrier.capacity_value) == (
+        3, 9, 2, 6,
+    )
+    # previous attributes replaced
+    assert (carrier_i.move_value, carrier_i.capacity_value) == (1, 4)
+
+
+
+@ruling("R_unit_upgrades/rules-reference/1", "R_unit_upgrades/rules-reference/4")
+def test_destroyer_ii_upgrade_replaces_i_attributes(registry: StaticDataRegistry) -> None:
+    """Clauses 1 and 4 for Destroyer II: it has the attributes printed on its card."""
+    _ii_upgrade_pair(registry, "dd2", "destroyer")
+    destroyer_card = registry.technologies["dd2"]
+    for printed in ("Cost 1", "Combat 8", "Move 2", "ANTI-FIGHTER BARRAGE 6(x3)"):
+        assert printed in (destroyer_card.text or "")
+    destroyer = resolve_unit_variant(registry, None, ["dd2"], "destroyer")
+    destroyer_i = resolve_unit_variant(registry, None, [], "destroyer")
+    assert destroyer is not None and destroyer_i is not None
+    assert (
+        destroyer.cost,
+        destroyer.combat_hits_on,
+        destroyer.move_value,
+        destroyer.capacity_value,
+        destroyer.afb_hits_on,
+        destroyer.afb_die_count,
+    ) == (1, 8, 2, None, 6, 3)
+    assert (destroyer_i.combat_hits_on, destroyer_i.afb_hits_on, destroyer_i.afb_die_count) == (
+        9, 9, 2,
+    )
+
+
+
+@ruling("R_unit_upgrades/rules-reference/1", "R_unit_upgrades/rules-reference/4")
+def test_dreadnought_ii_upgrade_replaces_i_attributes(registry: StaticDataRegistry) -> None:
+    """Clauses 1 and 4 for Dreadnought II: it has the attributes printed on its card."""
+    _ii_upgrade_pair(registry, "dn2", "dreadnought")
+    dreadnought_card = registry.technologies["dn2"]
+    for printed in (
+        "Cost 4", "Combat 5", "Move 2", "Capacity 1", "SUSTAIN DAMAGE", "BOMBARDMENT 5",
+        'cannot be destroyed by "Direct Hit"',
+    ):
+        assert printed in (dreadnought_card.text or "")
+    dreadnought = resolve_unit_variant(registry, None, ["dn2"], "dreadnought")
+    dreadnought_i = resolve_unit_variant(registry, None, [], "dreadnought")
+    assert dreadnought is not None and dreadnought_i is not None
+    assert (
+        dreadnought.cost,
+        dreadnought.combat_hits_on,
+        dreadnought.move_value,
+        dreadnought.capacity_value,
+        dreadnought.sustain_damage,
+        dreadnought.bombard_hits_on,
+        dreadnought.bombard_die_count,
+    ) == (4, 5, 2, 1, True, 5, 1)
+    # speed and immunity are new
+    assert dreadnought_i.move_value == 1 and dreadnought_i.ability is None
+    assert dreadnought.ability == 'This unit cannot be destroyed by "Direct Hit" action cards.'
+    from src.core.hooks import reactions_combat  # local: only this clause needs it
+
+    immune_state = battle_state(space={"p1": {"dreadnought": 1}})
+    assert not reactions_combat._direct_hit_immune(  # noqa: SLF001
+        immune_state, "p1", "dreadnought"
+    )
+    immune_state.players["p1"].technologies = ["dn2"]
+    assert reactions_combat._direct_hit_immune(immune_state, "p1", "dreadnought")  # noqa: SLF001
+
+
+
+@ruling("R_unit_upgrades/rules-reference/1", "R_unit_upgrades/rules-reference/4")
+def test_pds_ii_upgrade_replaces_i_attributes(registry: StaticDataRegistry) -> None:
+    """Clauses 1 and 4 for PDS II: it has the attributes printed on its card."""
+    _ii_upgrade_pair(registry, "pds2", "pds")
+    pds_card = registry.technologies["pds2"]
+    for printed in ("PLANETARY SHIELD", "SPACE CANNON 5", "adjacent to this unit's system"):
+        assert printed in (pds_card.text or "")
+    pds = resolve_unit_variant(registry, None, ["pds2"], "pds")
+    pds_i = resolve_unit_variant(registry, None, [], "pds")
+    assert pds is not None and pds_i is not None
+    assert (
+        pds.planetary_shield,
+        pds.space_cannon_hits_on,
+        pds.space_cannon_die_count,
+        pds.deep_space_cannon,
+    ) == (True, 5, 1, True)
+    assert (pds_i.space_cannon_hits_on, pds_i.deep_space_cannon, pds_i.ability) == (6, False, None)
+    assert pds.ability == (
+        "You may use this unit's SPACE CANNON against ships that are adjacent "
+        "to this unit's system."
+    )
+
+
+def test_unit_upgrade_technology_is_classified_through_its_unit(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0362: the sweep's inverse via-unit case - and its boundaries (War Sun has no I unit to
+    replace, Infantry II has a mechanic of its own, a tested row or a row with no per-unit
+    evidence test keeps its bucket). The evidence must name the unit: the older
+    ``test_rulings_tech`` citation of the same ruling asserts Cruiser II only, so it credits
+    nothing here."""
+    from src.audit import compliance_sweep
+    from src.core.components import ComponentCategory
+
+    def reason(
+        tech_id: str, *, kinds: tuple[str, ...], tested: bool, evidence: frozenset[str]
+    ) -> str | None:
+        card = registry.technologies[tech_id]
+        component = compliance_sweep._Component(  # noqa: SLF001
+            f"technologies:{tech_id}", ComponentCategory.TECHNOLOGY, tech_id,
+            card.name or tech_id, "base", card.text or "",
+        )
+        return compliance_sweep._via_unit_reason(  # noqa: SLF001
+            registry, component, (), frozenset({component.key}), frozenset(),
+            kinds=kinds, tested=tested, evidence_tests=evidence,
+        )
+
+    evidence = frozenset(
+        f"tests.rulings_general.test_rulings_units::test_{stem}_ii_upgrade_replaces_i_attributes"
+        for stem in ("cruiser", "carrier", "destroyer", "dreadnought", "pds")
+    )
+    for tech_id, base_type in _GENERIC_II_UPGRADES:
+        upgraded = resolve_unit_variant(registry, None, [tech_id], base_type)
+        assert upgraded is not None
+        assert reason(tech_id, kinds=("rule",), tested=False, evidence=evidence) == (
+            f"unit upgrade implemented through its unit (`{upgraded.id}`)"
+        )
+    assert reason("ws", kinds=("rule",), tested=False, evidence=evidence) is None
+    assert reason("inf2", kinds=("auto", "offer"), tested=False, evidence=evidence) is None
+    assert reason("cr2", kinds=("rule",), tested=True, evidence=evidence) is None
+    assert reason("cr2", kinds=("rule",), tested=False, evidence=frozenset()) is None
+    # The pre-existing citation (test_rulings_tech.py) names no unit: no credit for any row.
+    old_evidence = frozenset({
+        "tests.rulings_general.test_rulings_tech::"
+        "test_a_unit_upgrade_covers_the_unit_on_the_faction_sheet"
+    })
+    for tech_id, _base_type in _GENERIC_II_UPGRADES:
+        assert reason(tech_id, kinds=("rule",), tested=False, evidence=old_evidence) is None
+    # A per-unit test credits only its own unit, not the other four.
+    cruiser_only = frozenset({
+        "tests.rulings_general.test_rulings_units::test_cruiser_ii_upgrade_replaces_i_attributes"
+    })
+    assert reason("cv2", kinds=("rule",), tested=False, evidence=cruiser_only) is None
