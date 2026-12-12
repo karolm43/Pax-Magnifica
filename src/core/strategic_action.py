@@ -27,7 +27,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core import action_budget, command_tokens, exhaust, rules_hooks, timing, triggers
+from src.core import (
+    ability_notes,
+    action_budget,
+    command_tokens,
+    exhaust,
+    rules_hooks,
+    timing,
+    triggers,
+)
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     GameState,
@@ -326,6 +334,123 @@ def _take_queued(state: GameState, player_id: str, initiative: int) -> QueuedSec
     return queued if queued.initiative == initiative else None
 
 
+# Reason code recorded when a respondent is skipped because the secondary's token cannot be
+# paid from public information (RULES.md 30.1a).
+SKIP_NO_TOKEN_REASON = "no_strategy_token"
+
+
+def _record_secondary_skip(
+    state: GameState, player_id: str, initiative: int, reason: str
+) -> None:
+    """Records a cannot-pay skip for the Activity feed (MUTATES ``state``).
+
+    The entry rides ``ability_notes`` like the T-0268 lapsed notes and the T-0333 grouped
+    pass record (same seq/cap bookkeeping, read once by ``core.activity`` in the
+    committing state diff). It carries only public facts (the player's empty strategy
+    pool is public board state) - never anything from a hand.
+    """
+    ability_notes.note(
+        state, player_id, f"strategy:{initiative}", f"cannot_pay:{reason}",
+        extra={
+            "secondary_skipped": True,
+            "initiative": str(initiative),
+            "reason": reason,
+        },
+    )
+
+
+def _acquiescence_maybe(state: GameState, player_id: str) -> bool:
+    """Whether a private Acquiescence Ω grant COULD still land for this secondary (RULES.md
+    30.1a privacy rule): while Winnu performs the strategic action and the note sits in some
+    non-Winnu player's hand, no token-less non-Winnu respondent is skipped - asking or
+    skipping must not reveal who holds the hidden note.
+
+    Delegated to the Acquiescence window provider (``hooks/factions/winnu``), which is live
+    exactly in that situation (Winnu active, not a hero window, note in a non-Winnu private
+    hand) - the answer never depends on WHICH player holds the note. A note in Winnu's own
+    hand or any play area is outside the provider, so the skip proceeds.
+    """
+    del player_id  # the blanket rule: the maybe-state protects every non-Winnu respondent
+    from src.core.hooks.factions.winnu import acquiescence_window
+
+    return bool(acquiescence_window(state))
+
+
+def _token_unpayable(state: GameState, player_id: str) -> str | None:
+    """Why the current respondent cannot pay this secondary's token - or ``None`` when they
+    must be asked (RULES.md 30.1a). Evaluated when the queue REACHES the respondent, never
+    at window open; only the TOKEN side is checked, from public information.
+
+    Never skipped: a card that costs no token (Leadership), Trade-chosen free players,
+    Strategize (``must_resolve``), Perfect Synthesis windows, the Galactic Crisis Pact
+    window, and anyone who can pay another way - the strategy pool, Scepter of Emelpar,
+    Jae Mir Kan, or a ``no_cost`` grant already in the window (all via the central
+    :func:`_can_pay_secondary`). Resource shortfalls never skip.
+    """
+    window = state.pending_window
+    if window is None or window.window_type is not WindowType.STRATEGY_SECONDARY:
+        return None
+    if window.context.get(_AWAIT_PRODUCTION_KEY):
+        return None  # the respondent already answered; the queue waits on their production
+    initiative = int(window.context.get("initiative", 0))
+    if not _spec(initiative).secondary_costs_token:
+        return None
+    if player_id in _free_players(window.context):
+        return None
+    if str(window.context.get(MUST_RESOLVE_KEY, "")) == player_id:
+        return None
+    if window.context.get(TOKEN_FROM_KEY) == FROM_REINFORCEMENTS or window.context.get(CHAIN_KEY):
+        return None  # Perfect Synthesis windows are never skipped
+    if window.context.get("agenda") == "crisis":
+        return None  # Galactic Crisis Pact: free secondary for the whole table
+    if window.context.get(HERO_KEY):
+        # Mathis Mathinus' window is not a strategic action (see ``HERO_KEY``): the players
+        # the hero chose are asked and pay (or are refused) exactly as before
+        # (F_winnu/mathis-mathinus-imperial-seal/1, 1.1).
+        return None
+    if _can_pay_secondary(state, player_id, initiative):
+        return None
+    if _acquiescence_maybe(state, player_id):
+        return None
+    return SKIP_NO_TOKEN_REASON
+
+
+def _skip_unpayable_at_head(state: GameState) -> GameState:
+    """Skips every token-unpayable respondent at the head of the queue (RULES.md 30.1a),
+    recording each skip in the Activity feed, until a payable respondent is reached.
+
+    A queued "Don't follow" keeps its current behaviour here too (RULES.md 30.1a): it is
+    applied as a plain pass - popped and advanced, with NO cannot-pay note - exactly as
+    ``_auto_resolve_free`` applies it, unless the player is free/must-resolve (passing is
+    then forbidden and the player is left to answer normally)."""
+    current = state
+    while True:
+        window = current.pending_window
+        if window is None or window.window_type is not WindowType.STRATEGY_SECONDARY:
+            return current
+        responder = window.current_responder
+        if responder is None:
+            return current
+        initiative = int(window.context.get("initiative", 0))
+        queued = current.secondary_queue.get(responder)
+        if queued is not None and queued.initiative == initiative and not queued.execute:
+            if responder in _free_players(window.context) or str(
+                window.context.get(MUST_RESOLVE_KEY, "")
+            ) == responder:
+                return current  # passing is not allowed - the player is asked normally
+            current = current.clone()
+            _take_queued(current, responder, initiative)
+            current = _advance_window(current, responder)
+            continue
+        reason = _token_unpayable(current, responder)
+        if reason is None:
+            return current
+        current = current.clone()
+        _take_queued(current, responder, initiative)  # a queued "Follow" is consumed by the skip
+        _record_secondary_skip(current, responder, initiative, reason)
+        current = _advance_window(current, responder)
+
+
 def _auto_resolve_free(state: GameState, ctx: CardContext) -> GameState:
     """Rozstrzyga AUTOMATYCZNIE secondary graczy „free" (Trade), gdy przychodzi ich kolej.
 
@@ -356,6 +481,17 @@ def _auto_resolve_free(state: GameState, ctx: CardContext) -> GameState:
                     )
                 except ValueError:
                     return current  # passing is not allowed - the player is asked normally
+        # Cannot-pay skip (RULES.md 30.1a): evaluated only now, when the queue reaches the
+        # respondent. A queued "Don't follow" was handled above and keeps its behaviour; a
+        # queued "Follow" (taken above) or no queued decision is skipped the same way when
+        # the token cannot be paid from public information.
+        reason = _token_unpayable(current, responder)
+        if reason is not None:
+            current = current.clone()
+            _take_queued(current, responder, initiative)
+            _record_secondary_skip(current, responder, initiative, reason)
+            current = _advance_window(current, responder)
+            continue
         if responder not in _free_players(window.context):
             return current
         spec = _spec(initiative)
@@ -847,7 +983,8 @@ def after_standalone_production(state: GameState) -> GameState:
         context = dict(new_state.pending_window.context)
         context.pop(_AWAIT_PRODUCTION_KEY, None)
         new_state.pending_window.context = context
-        return _advance_window(new_state, responder)
+        # The queue reaches the next respondent now (30.1a): cannot-pay skips apply.
+        return _skip_unpayable_at_head(_advance_window(new_state, responder))
     return state
 
 

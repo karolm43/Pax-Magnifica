@@ -67,11 +67,15 @@ def note(
     lost: dict[str, int] | None = None,
     marker: str | None = None,
     source_position: str | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> None:
     """Dopisuje notatkę „gracz użył komponentu ``component``” (MUTUJE klon).
 
     ``source_position`` = the system the acting units came from when the effect happens elsewhere
     (PAX Trrakan's remote AFB / bombardment, T-0235); ``position`` stays where it happens.
+
+    ``extra`` = additional entry keys for a consumer that reads the note by its own flag
+    instead of ``component`` (T-0422's cannot-pay secondary skip); same seq/cap bookkeeping.
     """
     state.ability_note_seq += 1
     entry: dict[str, Any] = {
@@ -92,6 +96,8 @@ def note(
         entry["lost"] = dict(lost)
     if marker:  # routing tag: the note continues its component's own scene (T-0172)
         entry["marker"] = marker
+    if extra:
+        entry.update(extra)
     state.ability_notes = [*state.ability_notes[-(_KEEP - 1):], entry]
 
 

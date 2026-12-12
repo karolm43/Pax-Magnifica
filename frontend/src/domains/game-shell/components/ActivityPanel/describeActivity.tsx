@@ -774,6 +774,14 @@ function headlineFor(
     case "strategy.secondary": {
       // ``subject`` = inicjatywa karty (z okna secondary); starsze wpisy: brak nazwy.
       const card = a.subject ? strategyCardName(ctx, a.subject) : null;
+      if (a.detail?.startsWith("cannot_pay:")) {
+        // T-0422 (RULES.md 30.1a): the queue reached a player who cannot pay the token.
+        return (
+          <>
+            {actor} cannot use the secondary{card && <> of <b>{card}</b></>}: no command token in the strategy pool
+          </>
+        );
+      }
       return a.detail === "exec" ? (
         <>
           {actor} used the secondary{card && <> of <b>{card}</b></>}
@@ -1206,6 +1214,30 @@ function describeFact(
           </>
         ),
       };
+    case "secondary_skipped": {
+      // T-0422 (RULES.md 30.1a): a cannot-pay skip riding under another entry (the previous
+      // respondent's commit). The dedicated ``strategy.secondary`` headline already says
+      // the first skip, so only that one fact is suppressed there.
+      const first = a.facts.find((f) => f.type === "secondary_skipped");
+      if (
+        first === fact &&
+        a.action === "strategy.secondary" &&
+        a.detail === `cannot_pay:${fact.detail ?? "no_strategy_token"}`
+      ) {
+        return null;
+      }
+      const card = fact.value ? strategyCardName(ctx, fact.value) : null;
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            <b>{fact.player_id ? playerName(ctx, fact.player_id) : ""}</b> cannot use the
+            secondary{card && <> of <b>{card}</b></>}: no command token in the strategy pool
+          </>
+        ),
+      };
+    }
     case "phase_started":
       // T-0276: automatic phase advance. ``detail`` = the round when a new round began.
       return {

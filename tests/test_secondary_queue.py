@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import strategic_action, visibility
+from src.core import strategic_action, timing, visibility
 from src.core.event_store import EventStore
 from src.core.game_state import GameState, Phase, PlayerState, WindowType
 from src.core.registry import StaticDataRegistry
@@ -137,3 +137,109 @@ def test_api_queue_endpoints(registry: StaticDataRegistry) -> None:
     bad = client.post("/strategy/secondary/queue", json={"player_id": "p1", "execute": False},
                       headers={"X-Actor-Id": "p1"})
     assert bad.status_code == 422
+
+
+# --- Cannot-pay skips of queued decisions (RULES.md 30.1a + 30.13, T-0422) ---
+
+
+def _tech_state() -> GameState:
+    return GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2", "p3", "p4"],
+        players={
+            "p1": PlayerState(player_id="p1", color="red", strategy_cards=[7]),
+            "p2": PlayerState(player_id="p2", color="green"),
+            "p3": PlayerState(player_id="p3", color="blue"),
+            "p4": PlayerState(player_id="p4", color="yellow"),
+        },
+    )
+
+
+def _finish_tech_primary(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = strategic_action.submit_primary_step(state, registry, "p1", {"tech": None})
+    return strategic_action.submit_primary_step(state, registry, "p1", {"tech": None})
+
+
+def _skips(state: GameState) -> list[dict[str, object]]:
+    return [e for e in state.ability_notes if e.get("secondary_skipped")]
+
+
+def test_queued_follow_from_a_tokenless_player_is_skipped_with_the_note(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _tech_state()
+    state.players["p2"].strategic_cc = 0
+    state = strategic_action.play_strategy_card(state, registry, "p1", 7)
+    state = strategic_action.queue_secondary(state, "p2", execute=True)
+    state = _finish_tech_primary(state, registry)
+    window = state.pending_window
+    assert window is not None
+    assert window.current_responder == "p3"  # p2's queued Follow never opened a prompt
+    assert "p2" in window.responded
+    assert "p2" not in state.secondary_queue
+    skips = _skips(state)
+    assert [s["player"] for s in skips] == ["p2"]
+    assert skips[0]["detail"] == "cannot_pay:no_strategy_token"
+
+
+def test_queued_dont_follow_from_a_tokenless_player_keeps_its_behaviour(
+    registry: StaticDataRegistry,
+) -> None:
+    """A queued "Don't follow" passes as today (RULES.md 30.1a) - no cannot-pay note."""
+    state = _tech_state()
+    state.players["p2"].strategic_cc = 0
+    state = strategic_action.play_strategy_card(state, registry, "p1", 7)
+    state = strategic_action.queue_secondary(state, "p2", execute=False)
+    state = _finish_tech_primary(state, registry)
+    window = state.pending_window
+    assert window is not None
+    assert window.current_responder == "p3"
+    assert "p2" in window.responded
+    assert _skips(state) == []
+
+
+def _production_waiting_window(execute: bool) -> GameState:
+    """p2 followed and its standalone production just finished (Warfare-style await);
+    p3 (tokenless) queued a decision; p4 can pay."""
+    state = _tech_state()
+    state.players["p3"].strategic_cc = 0
+    opened = timing.open_window(
+        state, WindowType.STRATEGY_SECONDARY, ["p2", "p3", "p4"],
+        context={"initiative": 7, "free": "", "cost": 1},
+    )
+    opened = strategic_action.queue_secondary(opened, "p3", execute=execute)
+    assert opened.pending_window is not None
+    opened.pending_window.context = {
+        **opened.pending_window.context,
+        strategic_action._AWAIT_PRODUCTION_KEY: "p2",
+    }
+    return opened
+
+
+def test_queued_dont_follow_after_production_is_a_plain_pass_not_a_skip() -> None:
+    """Reviewer SHOULD_FIX (T-0422 attempt 2): the post-production head applies a queued
+    "Don't follow" as a pass (RULES.md 30.1a/30.13) - consumed, advanced, NO cannot-pay
+    note - instead of popping it into a skip."""
+    state = _production_waiting_window(execute=False)
+    after = strategic_action.after_standalone_production(state)
+    window = after.pending_window
+    assert window is not None
+    assert window.responded == ["p2", "p3"]  # p2 finished, p3's queued pass applied
+    assert window.current_responder == "p4"
+    assert "p3" not in after.secondary_queue
+    assert _skips(after) == []
+
+
+def test_queued_follow_after_production_is_skipped_with_the_note() -> None:
+    """The same path still skips a queued "Follow" from a tokenless player (30.1a)."""
+    state = _production_waiting_window(execute=True)
+    after = strategic_action.after_standalone_production(state)
+    window = after.pending_window
+    assert window is not None
+    assert window.responded == ["p2", "p3"]
+    assert window.current_responder == "p4"
+    assert "p3" not in after.secondary_queue
+    skips = _skips(after)
+    assert [s["player"] for s in skips] == ["p3"]
+    assert skips[0]["detail"] == "cannot_pay:no_strategy_token"

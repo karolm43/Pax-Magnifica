@@ -2,16 +2,29 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 
-from src.core import strategic_action, timing
-from src.core.game_state import GameState, Phase, PlayerState, WindowType
+from src.core import command_tokens, rules_hooks, strategic_action, timing
+from src.core.game_state import GameState, Phase, PlayerState, SystemState, WindowType
 from src.core.registry import StaticDataRegistry
+from src.core.strategy_cards.base import CardContext
 
 
 @pytest.fixture(scope="module")
 def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
+
+
+@pytest.fixture(autouse=True)
+def _restore_bound_registry() -> Iterator[None]:
+    """Tests here bind the registry globally (``rules_hooks.bind_registry``) for the
+    Scepter/Mahact/Winnu hook reads - restore the previous binding after each test so
+    the leak cannot reach other modules sharing the worker."""
+    previous = rules_hooks.bound_registry()
+    yield
+    rules_hooks.bind_registry(previous)
 
 
 def _state_three() -> GameState:
@@ -161,3 +174,190 @@ def test_play_rejected_when_passed_or_exhausted(registry: StaticDataRegistry) ->
     used.players["p1"].exhausted_strategy_cards = [1]
     with pytest.raises(ValueError, match="already played"):
         strategic_action.play_strategy_card(used, registry, "p1", 1)
+
+
+# --- Cannot-pay secondary skips (RULES.md 30.1a, T-0422) ---
+
+
+def _state_tech() -> GameState:
+    return GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2", "p3"],
+        players={
+            "p1": PlayerState(player_id="p1", color="red", strategy_cards=[7]),
+            "p2": PlayerState(player_id="p2", color="green"),
+            "p3": PlayerState(player_id="p3", color="blue"),
+        },
+    )
+
+
+def _played_tech(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Technology played by p1, both primaries declined - the secondary window opens."""
+    state = strategic_action.play_strategy_card(state, registry, "p1", 7)
+    state = strategic_action.submit_primary_step(state, registry, "p1", {"tech": None})
+    return strategic_action.submit_primary_step(state, registry, "p1", {"tech": None})
+
+
+def _skips(state: GameState) -> list[dict[str, object]]:
+    return [e for e in state.ability_notes if e.get("secondary_skipped")]
+
+
+def test_tokenless_respondent_is_skipped_and_next_player_is_asked(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _state_tech()
+    state.players["p2"].strategic_cc = 0
+    state.players["p2"].cc_reinf = 0  # no pool token and no Scepter route either
+    played = _played_tech(state, registry)
+    assert played.pending_window is not None
+    assert played.pending_window.current_responder == "p3"  # p2 never got the prompt
+    assert "p2" in played.pending_window.responded
+    skips = _skips(played)
+    assert len(skips) == 1
+    assert skips[0]["player"] == "p2"
+    assert skips[0]["detail"] == "cannot_pay:no_strategy_token"
+    assert skips[0]["initiative"] == "7"
+
+
+def test_leadership_tokenless_respondent_is_still_asked(
+    registry: StaticDataRegistry,
+) -> None:
+    """Leadership costs no token (RULES.md 30.2) - never skipped."""
+    state = _state_three()
+    state.players["p2"].strategic_cc = 0
+    played = _lead(state, registry)
+    assert played.pending_window is not None
+    assert played.pending_window.current_responder == "p2"
+    assert _skips(played) == []
+
+
+def test_trade_chosen_tokenless_player_still_resolves_free(
+    registry: StaticDataRegistry,
+) -> None:
+    """A Trade-chosen player resolves the free secondary automatically (RULES.md 30.6)."""
+    state = _state_three()
+    state.players["p2"].strategic_cc = 0
+    state.players["p2"].commodity_value = 3
+    opened = timing.open_window(
+        state, WindowType.STRATEGY_SECONDARY, ["p2", "p3"],
+        context={"initiative": 5, "free": "p2", "cost": 1},
+    )
+    after = strategic_action._auto_resolve_free(opened, CardContext(registry, None))
+    assert after.players["p2"].commodities == 3  # the free secondary resolved
+    assert after.pending_window is not None
+    assert after.pending_window.current_responder == "p3"
+    assert _skips(after) == []
+
+
+def test_scepter_holder_with_empty_pool_is_still_asked(
+    registry: StaticDataRegistry,
+) -> None:
+    """Scepter of Emelpar pays from reinforcements (C_relics) - public, so no skip."""
+    rules_hooks.bind_registry(registry)
+    state = _state_tech()
+    state.players["p2"].strategic_cc = 0
+    state.players["p2"].relics = ["emelpar"]
+    played = _played_tech(state, registry)
+    assert played.pending_window is not None
+    assert played.pending_window.current_responder == "p2"
+    assert "scepter" in command_tokens.strategy_token_sources(played, "p2")
+    assert _skips(played) == []
+
+
+def test_mahact_with_jae_mir_kan_and_a_board_token_is_still_asked(
+    registry: StaticDataRegistry,
+) -> None:
+    """Jae Mir Kan removes the active player's board token instead (RULES.md 62.23)."""
+    rules_hooks.bind_registry(registry)
+    state = _state_tech()
+    state.players["p2"].faction = "mahact"
+    state.players["p2"].strategic_cc = 0
+    state.systems = {"105": SystemState(position="105", system_id="26", command_tokens=["p1"])}
+    played = _played_tech(state, registry)
+    assert played.pending_window is not None
+    assert played.pending_window.current_responder == "p2"
+    assert command_tokens.secondary_token_alternatives(played, "p2")
+    assert _skips(played) == []
+
+
+def test_winnu_acquiescence_in_a_hand_means_nobody_is_skipped(
+    registry: StaticDataRegistry,
+) -> None:
+    """Acquiescence Ω in a hand is a private "maybe" (RULES.md 30.1a): while Winnu performs
+    the strategic action, no token-less non-Winnu respondent is skipped - the decision
+    must not reveal who holds the note."""
+    rules_hooks.bind_registry(registry)
+    state = _state_tech()
+    state.players["p1"].faction = "winnu"
+    state.players["p2"].strategic_cc = 0
+    state.players["p3"].private.promissory_notes = ["acq"]
+    played = _played_tech(state, registry)
+    assert played.pending_window is not None
+    assert played.pending_window.current_responder == "p2"
+    assert _skips(played) == []
+
+
+def test_winnu_acquiescence_in_winnus_own_hand_lets_the_skip_proceed(
+    registry: StaticDataRegistry,
+) -> None:
+    """The note in Winnu's own hand is outside the privacy rule - the skip proceeds."""
+    rules_hooks.bind_registry(registry)
+    state = _state_tech()
+    state.players["p1"].faction = "winnu"
+    state.players["p1"].private.promissory_notes = ["acq"]
+    state.players["p2"].strategic_cc = 0
+    played = _played_tech(state, registry)
+    assert played.pending_window is not None
+    assert played.pending_window.current_responder == "p3"
+    assert [s["player"] for s in _skips(played)] == ["p2"]
+
+
+def test_technology_player_with_a_token_but_short_on_resources_is_still_asked(
+    registry: StaticDataRegistry,
+) -> None:
+    """Only the token side is checked (RULES.md 30.1a): <4 resources never skips."""
+    state = _state_tech()
+    state.players["p2"].strategic_cc = 1
+    state.players["p2"].trade_goods = 0
+    played = _played_tech(state, registry)
+    assert played.pending_window is not None
+    assert played.pending_window.current_responder == "p2"
+    assert _skips(played) == []
+
+
+def test_hero_window_tokenless_player_is_still_asked(
+    registry: StaticDataRegistry,
+) -> None:
+    """Mathis Mathinus' chosen players are asked in the hero window (not a strategic
+    action - F_winnu/mathis-mathinus-imperial-seal/1), token or none."""
+    state = _state_tech()
+    state.players["p2"].strategic_cc = 0
+    opened = timing.open_window(
+        state, WindowType.STRATEGY_SECONDARY, ["p2", "p3"],
+        context={"initiative": 5, "free": "", "cost": 1, strategic_action.HERO_KEY: 1},
+    )
+    after = strategic_action._auto_resolve_free(opened, CardContext(registry, None))
+    assert after.pending_window is not None
+    assert after.pending_window.current_responder == "p2"
+    assert _skips(after) == []
+
+
+def test_strategize_and_perfect_synthesis_windows_are_never_skipped(
+    registry: StaticDataRegistry,
+) -> None:
+    def _asked(state: GameState) -> None:
+        after = strategic_action._auto_resolve_free(state, CardContext(registry, None))
+        assert after.pending_window is not None
+        assert after.pending_window.current_responder == "p2"
+        assert _skips(after) == []
+
+    state = _state_tech()
+    state.players["p2"].strategic_cc = 0
+    strategic_action.begin_strategize_secondary(state, "p2", 7, must_resolve=True)
+    _asked(state)
+
+    state = _state_tech()
+    state.players["p2"].strategic_cc = 0
+    strategic_action.begin_strategize_secondary(state, "p2", 7, from_reinforcements=True)
+    _asked(state)

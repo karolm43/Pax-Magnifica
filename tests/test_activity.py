@@ -313,6 +313,44 @@ def test_ability_note_becomes_fact() -> None:
     }
 
 
+def test_secondary_skip_becomes_strategy_secondary_entry() -> None:
+    """T-0422 (RULES.md 30.1a): a cannot-pay skip in a commit whose label names nothing of
+    its own (the primary-step commit that opened the window) is the entry itself."""
+    from src.core import strategic_action
+
+    before = _state()
+    after = _state()
+    strategic_action._record_secondary_skip(after, "p2", 7, "no_strategy_token")
+    entry = derive_activity("strategy:primary-step:p1", before, after)
+    assert entry is not None
+    assert entry.kind == "strategy"
+    assert entry.action == "strategy.secondary"
+    assert entry.actor_id == "p2"
+    assert entry.subject == "7"
+    assert entry.detail == "cannot_pay:no_strategy_token"
+    assert ("secondary_skipped", "p2", "7", "no_strategy_token") in {
+        (f.type, f.player_id, f.value, f.detail) for f in entry.facts
+    }
+
+
+def test_secondary_skip_rides_under_the_previous_respondents_entry() -> None:
+    """T-0422: a skip recorded while the previous respondent's commit closes rides there
+    as a fact (seat order), without replacing that respondent's own entry."""
+    from src.core import strategic_action
+
+    before = _state()
+    after = _state()
+    strategic_action._record_secondary_skip(after, "p2", 7, "no_strategy_token")
+    entry = derive_activity("strategy:secondary:p1:pass", before, after)
+    assert entry is not None
+    assert entry.action == "strategy.secondary"
+    assert entry.actor_id == "p1"
+    assert entry.detail == "pass"
+    assert ("secondary_skipped", "p2") in {
+        (f.type, f.player_id) for f in entry.facts
+    }
+
+
 def test_ability_note_carries_public_system() -> None:
     """RULES.md 64.5: a signature needs the system; a note without one stays position-less."""
     from src.core import ability_notes

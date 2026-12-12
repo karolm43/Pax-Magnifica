@@ -172,6 +172,9 @@ class ActivityFact(BaseModel):
     # commit: player_id = who played, value = the card/note/component id, detail = the queue
     # kind). Recorded by ``queued_plays`` at resolution only - a queued play that returns
     # unused gets no such fact, so it never appears as played before (or without) resolving.
+    # T-0422: "secondary_skipped" (player_id = the skipped respondent, value = the card
+    # initiative, detail = "no_strategy_token"): recorded by ``strategic_action`` when the
+    # queue reaches a player who cannot pay the secondary's token (RULES.md 30.1a).
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -1664,6 +1667,17 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                         )
                     )
                 continue
+            if entry.get("secondary_skipped"):
+                # T-0422 (RULES.md 30.1a): a respondent skipped because the secondary's token
+                # cannot be paid from public information. ``value`` = the card initiative,
+                # ``detail`` = the reason code; the feed words it as a cannot-use line.
+                facts.append(
+                    ActivityFact(
+                        type="secondary_skipped", player_id=entry.get("player"),
+                        value=entry.get("initiative"), detail=entry.get("reason") or None,
+                    )
+                )
+                continue
             if entry.get("queued_resolved"):
                 # T-0353/1: a queued play resolving in this commit - the named play entry.
                 facts.append(
@@ -2155,6 +2169,25 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
                 facts=facts,
                 **base,  # type: ignore[arg-type]
             )
+
+    # T-0422 (RULES.md 30.1a): cannot-pay skips recorded in this commit. When the commit's
+    # own label names nothing of its own (e.g. the primary-step commit that opened the
+    # window), the first skip IS the entry - kind ``strategy``, action
+    # ``strategy.secondary``, detail ``cannot_pay:<reason>``. Under a label that does name
+    # the commit (the previous respondent's exec/pass), the skips ride along as facts,
+    # in seat order, and the feed renders one cannot-use line per skip.
+    skip_facts = [f for f in facts if f.type == "secondary_skipped"]
+    if skip_facts and (_is_quiet(label) or _parse(label, before, after) is None):
+        first = skip_facts[0]
+        return Activity(
+            kind="strategy",
+            action="strategy.secondary",
+            actor_id=first.player_id,
+            subject=first.value,
+            detail=f"cannot_pay:{first.detail or 'no_strategy_token'}",
+            facts=facts,
+            **base,  # type: ignore[arg-type]
+        )
 
     if _is_quiet(label):
         return _unlabelled_entry(facts, _active(before, after), base, label)

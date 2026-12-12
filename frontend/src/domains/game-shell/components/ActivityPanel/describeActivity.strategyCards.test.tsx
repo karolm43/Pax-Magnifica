@@ -47,6 +47,63 @@ describe("describeActivity — PAX pool strategy cards (T-0189)", () => {
     expect(screen.getByText(/returned to the supply/)).toBeTruthy();
   });
 
+  it("a cannot-pay secondary skip headlines who cannot use the secondary (T-0422)", () => {
+    const skipEntry = {
+      kind: "strategy",
+      action: "strategy.secondary",
+      actor_id: "p2",
+      target_id: null,
+      subject: "7",
+      detail: "cannot_pay:no_strategy_token",
+      round: 2,
+      phase: "action",
+      facts: [
+        {
+          type: "secondary_skipped",
+          player_id: "p2",
+          value: "7",
+          detail: "no_strategy_token",
+        },
+      ],
+    } as unknown as Activity;
+    const described = describeActivity(skipEntry, ctx);
+    render(<div>{described.headline}</div>);
+    expect(screen.getByText(/cannot use the secondary/)).toHaveTextContent(
+      "Jace cannot use the secondary of Technology: no command token in the strategy pool",
+    );
+    // The headline already says the skip - its fact must not repeat it.
+    expect(described.facts).toHaveLength(0);
+  });
+
+  it("a cannot-pay skip under another entry renders as its own fact line (T-0422)", () => {
+    const entry = {
+      kind: "strategy",
+      action: "strategy.secondary",
+      actor_id: "p1",
+      target_id: null,
+      subject: "7",
+      detail: "pass",
+      round: 2,
+      phase: "action",
+      facts: [
+        {
+          type: "secondary_skipped",
+          player_id: "p2",
+          value: "7",
+          detail: "no_strategy_token",
+        },
+      ],
+    } as unknown as Activity;
+    const described = describeActivity(entry, ctx);
+    render(
+      <>{described.facts.map((fact) => <div key={fact.key}>{fact.text}</div>)}</>,
+    );
+    expect(described.facts).toHaveLength(1);
+    expect(screen.getByText(/cannot use the secondary/)).toHaveTextContent(
+      "Jace cannot use the secondary of Technology: no command token in the strategy pool",
+    );
+  });
+
   it("a pool card readied in the status phase names the card", () => {
     const facts = renderFacts([
       { type: "strategy_card_readied", player_id: null, value: "3", detail: null },
