@@ -15,6 +15,13 @@
  * (`PLAYTEST_MINUTES`, default 90 per game). Console errors are RECORDED in the sidecars, never
  * failed on: findings are data for the later review (T-0345), only a harness crash fails.
  *
+ * Two harness-only extras (T-0445): before each screenshot (once more right after the Loading
+ * overlay clears) the harness clicks "Begin the Strategy Phase" when that finished-setup screen
+ * is showing, so the shots show the game table instead of hundreds of identical setup frames;
+ * and every page response with status >= 400 is RECORDED as `failedRequests` in the sidecar
+ * (`{method, url (path + query), status, detail}`, the server's `detail` cut to 300 chars), so a
+ * bare console 422/404 can be traced to the request that failed.
+ *
  * `PLAYTEST_GAMES=official-6p,official-4p,pax-6p,pax-3p` selects games (default: all four).
  * The `.playtest.ts` suffix keeps this file out of the windows sweep's audit glob (and out of
  * the default e2e glob), so only `playwright.playtest.config.ts` ever collects it.
@@ -142,6 +149,78 @@ async function fetchState(page: Page): Promise<StateBody["state"] | null> {
   return ((await response.json()) as StateBody).state;
 }
 
+/** One failed page request (T-0445), recorded per shot in the sidecar's `failedRequests`. */
+type FailedRequest = {
+  method: string;
+  /** Path + query only (no host), so sidecars stay machine-independent. */
+  url: string;
+  status: number;
+  /** The JSON body's `detail` (stringified when not a string), cut to 300 chars, else null. */
+  detail: string | null;
+};
+
+/** Path + query of a URL with every `*token*` query parameter's value redacted (T-0445 review). */
+function redactedPathAndQuery(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (key.toLowerCase().includes("token")) parsed.searchParams.set(key, "REDACTED");
+    }
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return rawUrl.replace(/([?&][^=&\s#]*token[^=&\s#]*=)[^&\s#]*/gi, "$1REDACTED");
+  }
+}
+
+/**
+ * Watch page responses and collect every status >= 400 with its server `detail` (T-0445).
+ * The record is pushed synchronously (so a drain can never miss it); only `detail` is filled in
+ * when the async body read arrives. `settled()` awaits those pending body reads (bounded 3 s)
+ * and must be awaited before draining, or a failure would land in the next shot's sidecar.
+ */
+function watchFailedRequests(page: Page): {
+  failed: FailedRequest[];
+  settled: () => Promise<void>;
+} {
+  const failed: FailedRequest[] = [];
+  const pending = new Set<Promise<void>>();
+  page.on("response", (response) => {
+    const status = response.status();
+    if (status < 400) return;
+    const record: FailedRequest = {
+      method: response.request().method(),
+      url: redactedPathAndQuery(response.url()),
+      status,
+      detail: null,
+    };
+    failed.push(record);
+    const read = (async () => {
+      try {
+        const body = JSON.parse(await response.text()) as { detail?: unknown };
+        if (typeof body?.detail === "string") {
+          record.detail = body.detail.slice(0, 300);
+        } else if (body?.detail !== undefined && body?.detail !== null) {
+          record.detail = JSON.stringify(body.detail).slice(0, 300);
+        }
+      } catch {
+        record.detail = null;
+      }
+    })();
+    pending.add(read);
+    void read.finally(() => pending.delete(read));
+  });
+  const settled = async (): Promise<void> => {
+    if (pending.size === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, 3_000);
+    });
+    await Promise.race([Promise.allSettled([...pending]), timeout]);
+    if (timer !== undefined) clearTimeout(timer);
+  };
+  return { failed, settled };
+}
+
 /* ------------------------------------------------------------------------ harness ------------ */
 
 const seqName = (seq: number): string => `${String(seq).padStart(6, "0")}`;
@@ -155,6 +234,29 @@ async function runGame(page: Page, game: GameSpec): Promise<void> {
     const drained = errors.slice(errorCursor);
     errorCursor = errors.length;
     return drained;
+  };
+  const failedWatch = watchFailedRequests(page);
+  let failedCursor = 0;
+  const drainFailedRequests = async (): Promise<FailedRequest[]> => {
+    await failedWatch.settled();
+    const drained = failedWatch.failed.slice(failedCursor);
+    failedCursor = failedWatch.failed.length;
+    return drained;
+  };
+
+  // T-0445: the finished-setup overlay ("Public objectives" + Begin the Strategy Phase) stays up
+  // until a human clicks the button, so the harness clicks it like one. Best effort only: a
+  // missing/hidden button (the common case) is a no-op and never fails the run.
+  const dismissSetupScreen = async (seq: number | null): Promise<void> => {
+    const button = page.getByRole("button", { name: "Begin the Strategy Phase" });
+    try {
+      if (!(await button.isVisible())) return;
+      await button.click({ timeout: 3_000 });
+      await button.waitFor({ state: "hidden", timeout: 3_000 }).catch(() => undefined);
+      console.log(`[playtest] ${game.id} dismissed the setup screen at seq=${seq ?? "?"}`);
+    } catch {
+      // Best effort: the next shot retries.
+    }
   };
 
   // Every seat BOT; the seeded setup makes the game reproducible. NOTE: `random_map` always
@@ -194,6 +296,7 @@ async function runGame(page: Page, game: GameSpec): Promise<void> {
       timeout: 20_000,
     })
     .catch(() => undefined);
+  await dismissSetupScreen((await fetchActivity(page).catch(() => null))?.current_seq ?? null);
 
   const startedAt = Date.now();
   const deadline = startedAt + budgetMs();
@@ -206,7 +309,7 @@ async function runGame(page: Page, game: GameSpec): Promise<void> {
 
   const shoot = async (
     seq: number,
-    viewport: typeof VIEWPORT,
+    viewport: typeof VIEWPORT | typeof ALT_VIEWPORT,
     alt: boolean,
     count = true,
     end = false,
@@ -217,6 +320,7 @@ async function runGame(page: Page, game: GameSpec): Promise<void> {
         ? `${seqName(seq)}__end.png`
         : `${seqName(seq)}.png`;
     const pngPath = path.join(outDir, file);
+    if (!alt) await dismissSetupScreen(seq);
     await page.screenshot({ path: pngPath });
     if (alt) return;
     if (count) shots += 1;
@@ -228,6 +332,7 @@ async function runGame(page: Page, game: GameSpec): Promise<void> {
       state !== null &&
       state.vps_to_win > 0 &&
       Object.values(state.players).some((player) => player.victory_points >= state.vps_to_win);
+    const drainedFailedRequests = await drainFailedRequests();
     const sidecar = {
       seq,
       game: game.id,
@@ -242,13 +347,15 @@ async function runGame(page: Page, game: GameSpec): Promise<void> {
       endScreen: end,
       lastActivity: lastActivityOf(feed),
       consoleErrors: drainErrors(),
+      failedRequests: drainedFailedRequests,
       viewport: { ...viewport },
     };
     const sidecarName = end ? `${seqName(seq)}__end.json` : `${seqName(seq)}.json`;
     fs.writeFileSync(path.join(outDir, sidecarName), JSON.stringify(sidecar, null, 2));
     console.log(
       `[playtest] ${game.id} shot ${shots} seq=${seq} phase=${sidecar.phase ?? "?"} ` +
-        `round=${sidecar.round ?? "?"} errors=${sidecar.consoleErrors.length}`,
+        `round=${sidecar.round ?? "?"} errors=${sidecar.consoleErrors.length} ` +
+        `failed=${sidecar.failedRequests.length}`,
     );
   };
 

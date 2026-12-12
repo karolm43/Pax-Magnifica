@@ -18,6 +18,7 @@ from scripts.playtest_sheets import (
     build_sheets,
     caption_for,
     collect_game,
+    failed_request_groups,
     sheet_html,
 )
 
@@ -36,7 +37,9 @@ def _tiny_png(path: Path, width: int = 32, height: int = 18) -> None:
     path.write_bytes(header)
 
 
-def _write_shot(root: Path, seq: int) -> None:
+def _write_shot(
+    root: Path, seq: int, failed_requests: list[dict[str, object]] | None = None
+) -> None:
     folder = root / GAME
     folder.mkdir(parents=True, exist_ok=True)
     sidecar = {
@@ -48,6 +51,7 @@ def _write_shot(root: Path, seq: int) -> None:
         "activeSeat": f"seat-{seq}",
         "lastActivity": {"kind": "note", "text": f"did thing {seq}"},
         "consoleErrors": ["console: boom"] if seq == ERROR_SEQ else [],
+        "failedRequests": failed_requests if failed_requests is not None else [],
         "viewport": {"width": 1920, "height": 1080},
     }
     (folder / f"{seq:06d}.json").write_text(json.dumps(sidecar), encoding="utf-8")
@@ -128,6 +132,64 @@ def test_stall_json_is_not_a_shot_but_end_screen_is(tmp_path: Path) -> None:
     assert "000002__end.png" in index
     assert "STALL" not in index
     assert ERROR_COLOUR in sheet_html(1, 1, GAME, shots)
+
+
+def test_failed_requests_group_into_one_line_with_count(tmp_path: Path) -> None:
+    # T-0445: the same failed request in two sidecars (query differs) groups into one line
+    # with count 2, the query-stripped path, and the first seq seen.
+    failed = {
+        "method": "POST",
+        "url": "/game/action?turn=1",
+        "status": 422,
+        "detail": "not your turn",
+    }
+    _write_shot(tmp_path, 1, failed_requests=[failed])
+    _write_shot(tmp_path, 2, failed_requests=[{**failed, "url": "/game/action?turn=2"}])
+    _write_shot(tmp_path, 3)
+
+    shots = collect_game(tmp_path, GAME)
+    groups = failed_request_groups(shots)
+    assert len(groups) == 1
+    request, count, first_seq = groups[0]
+    assert (request.method, request.url, request.status, request.detail) == (
+        "POST",
+        "/game/action",
+        422,
+        "not your turn",
+    )
+    assert count == 2
+    assert first_seq == 1
+
+    build_sheets(tmp_path, render=False)
+    index = (tmp_path / GAME / "sheets" / "index.md").read_text(encoding="utf-8")
+    assert "## Failed requests" in index
+    assert index.count("/game/action") == 1
+    assert "| POST | `/game/action` | 422 | not your turn | 2 | 000001 |" in index
+    assert "turn=1" not in index and "turn=2" not in index
+
+
+def test_failed_request_detail_newlines_backticks_and_pipes_are_neutralised(
+    tmp_path: Path,
+) -> None:
+    # A server detail carrying a newline, backticks and a pipe must not break the
+    # markdown table row (or close the code span) in index.md.
+    _write_shot(
+        tmp_path,
+        1,
+        failed_requests=[
+            {
+                "method": "POST",
+                "url": "/game/action",
+                "status": 422,
+                "detail": "bad `code`\nsecond | pipe",
+            }
+        ],
+    )
+    build_sheets(tmp_path, render=False)
+    index = (tmp_path / GAME / "sheets" / "index.md").read_text(encoding="utf-8")
+    assert "| POST | `/game/action` | 422 | bad 'code' second \\| pipe | 1 | 000001 |" in index
+    assert "`code`" not in index
+    assert "bad `code`\nsecond" not in index
 
 
 def test_caption_for_without_activity_or_errors() -> None:

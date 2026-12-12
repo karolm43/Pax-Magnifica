@@ -6,7 +6,9 @@ files one at a time is a whole session, so this tool tiles them in TIME order: 6
 (2x3, each scaled to ~960 px wide) under ``<game>/sheets/sheet_<nnn>.png``, with the caption
 ``seq | phase round | active seat | last activity`` under every tile. A caption goes red when
 the sidecar recorded console errors since the previous shot. ``sheets/index.md`` maps every
-sheet to its seq range and shot paths.
+sheet to its seq range and shot paths, and groups the sidecars' failed requests (T-0445:
+``failedRequests`` with status >= 400) by method + path (query stripped) + status + detail
+with counts and the first seq seen.
 
 Rendering follows ``scripts/window_sheets.py`` (T-0263): the sheet is laid out in HTML and
 rasterized with the Playwright CLI from ``frontend/node_modules`` — its ``_render`` helper is
@@ -27,6 +29,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 import scripts.window_sheets as window_sheets
 from scripts.window_sheets import FONT, _png_size, _relative
@@ -45,6 +48,16 @@ ERROR_COLOUR = "#ff5d5d"
 
 
 @dataclass(frozen=True, slots=True)
+class FailedRequest:
+    """One failed page request from a sidecar's `failedRequests` list (status >= 400, T-0445)."""
+
+    method: str
+    url: str
+    status: int
+    detail: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class Shot:
     """One playtest screenshot plus the sidecar facts its caption needs."""
 
@@ -57,6 +70,7 @@ class Shot:
     caption: str
     has_errors: bool
     error_count: int
+    failed_requests: tuple[FailedRequest, ...] = ()
 
 
 def _load_json(path: Path) -> dict[str, Any] | None:
@@ -112,6 +126,62 @@ def _errors(data: dict[str, Any]) -> tuple[str, ...]:
     return tuple(item for item in raw if isinstance(item, str))
 
 
+def _path_only(url: str) -> str:
+    """The URL's path with host, query and fragment stripped (the grouping key's path)."""
+    return urlsplit(url).path or url
+
+
+def _failed_requests(data: dict[str, Any]) -> tuple[FailedRequest, ...]:
+    """The sidecar's `failedRequests` (absent on pre-T-0445 sidecars -> empty)."""
+    raw = data.get("failedRequests")
+    if not isinstance(raw, list):
+        return ()
+    failed: list[FailedRequest] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        entry = cast("dict[str, Any]", item)
+        detail = entry.get("detail")
+        failed.append(
+            FailedRequest(
+                method=_str(entry.get("method")),
+                url=_str(entry.get("url")),
+                status=_int(entry.get("status"), 0),
+                detail=detail if isinstance(detail, str) else None,
+            )
+        )
+    return tuple(failed)
+
+
+def failed_request_groups(
+    shots: list[Shot],
+) -> list[tuple[FailedRequest, int, int]]:
+    """Group failed requests by method + path (query stripped) + status + detail.
+
+    Returns `(representative, count, first_seq)` rows sorted by first seq seen, then by the
+    grouping key, so the `index.md` table is deterministic.
+    """
+    grouped: dict[tuple[str, str, int, str | None], tuple[FailedRequest, int, int]] = {}
+    for shot in shots:
+        for request in shot.failed_requests:
+            path = _path_only(request.url)
+            key = (request.method, path, request.status, request.detail)
+            representative = FailedRequest(request.method, path, request.status, request.detail)
+            existing = grouped.get(key)
+            if existing is None:
+                grouped[key] = (representative, 1, shot.seq)
+            else:
+                grouped[key] = (
+                    existing[0],
+                    existing[1] + 1,
+                    min(existing[2], shot.seq),
+                )
+    return sorted(
+        grouped.values(),
+        key=lambda row: (row[2], row[0].method, row[0].url, row[0].status, row[0].detail or ""),
+    )
+
+
 END_SUFFIX = "__end"
 
 
@@ -153,6 +223,7 @@ def read_shot(game: str, json_path: Path) -> Shot | None:
         caption=caption,
         has_errors=bool(errors),
         error_count=len(errors),
+        failed_requests=_failed_requests(data),
     )
 
 
@@ -264,8 +335,15 @@ def _render_sheet(png: Path, page: Path, height: int) -> None:
 
 
 def _md_cell(text: str) -> str:
-    """Escape table pipes: captions are `seq | phase | ...`, which would break the columns."""
-    return text.replace("|", "\\|")
+    """Make text safe for one markdown table cell: escape pipes (captions are
+    `seq | phase | ...`), neutralise backticks (cells are wrapped in code spans) and
+    flatten line breaks, so a hostile detail cannot break out of its row."""
+    return (
+        text.replace("|", "\\|")
+        .replace("`", "'")
+        .replace("\r", " ")
+        .replace("\n", " ")
+    )
 
 
 def index_md(game: str, sheet_batches: list[list[Shot]]) -> str:
@@ -293,6 +371,19 @@ def index_md(game: str, sheet_batches: list[list[Shot]]) -> str:
             f"| {shot.seq:06d} (sheet_{number:03d}) | `{_md_cell(shot.caption)}` | "
             f"`{_relative(shot.png_path)}` | `{_relative(shot.json_path)}` |"
         )
+    lines.extend(["", "## Failed requests", ""])
+    groups = failed_request_groups([shot for _, shot in all_shots])
+    if not groups:
+        lines.append("None recorded.")
+    else:
+        lines.append("| method | path | status | detail | count | first seq |")
+        lines.append("| --- | --- | --- | --- | --- | --- |")
+        for request, count, first_seq in groups:
+            detail = request.detail if request.detail is not None else "-"
+            lines.append(
+                f"| {_md_cell(request.method)} | `{_md_cell(request.url)}` | {request.status} | "
+                f"{_md_cell(detail)} | {count} | {first_seq:06d} |"
+            )
     lines.append("")
     return "\n".join(lines)
 
