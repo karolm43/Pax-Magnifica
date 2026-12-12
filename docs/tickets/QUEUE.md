@@ -137,7 +137,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0392 PAX rulings W3-UN-1 (C_units, 35 todo) | builder | T-0391 (same file) | `tests/test_pax_unit_upgrades.py` | open |
 | T-0393 PAX rulings W3-UN-2 (C_units, 40 todo) | builder | - | `tests/test_pax_mechs_breakthroughs.py` | open |
 | T-0394 PAX rulings W3-UN-3 (C_units, 4 todo) | builder | T-0392 (same file) | `tests/test_pax_unit_upgrades.py` | open |
-| T-0395 PAX rulings W3-FI-1 (F_firmament, 40 todo) | builder | T-0357 (same test file) | `tests/test_pax_gate_plots.py` | open |
+| T-0395 PAX rulings W3-FI-1 (F_firmament, 40 todo) | builder | T-0357 (same test file) | `tests/test_pax_gate_plots.py` | done (status edits land with T-0371) |
 | T-0396 PAX rulings W3-FI-2 (F_firmament, 34 todo) | builder | - | `tests/test_pax_capture.py` | done (status deletions land with T-0371) |
 | T-0397 PAX rulings W3-AB-1 (R_absol_rules, 19 todo) | builder | - | `+tests/rulings_general/test_rulings_pax_absol_rules.py` | open |
 

@@ -231,6 +231,7 @@ def test_a_black_spectrum_plot_registration_would_be_active_in_pax(
 # --- The Blade's Orchestra reaches the reveal hook of the plot version in play -----------------
 
 
+@pax_ruling("F_firmament/x-the-blades-orchestra/1")
 @pytest.mark.parametrize(
     ("plot", "label"), [(fm.SEETHE, "Seethe"), (fm.EXTRACT, "Extract")]
 )
@@ -276,6 +277,7 @@ def test_blades_orchestra_triggers_the_reveal_hook_of_the_plot_in_play(
 # --- Marionettes (not a plot effect) -----------------------------------------------------------
 
 
+@pax_ruling("F_firmament/x-marionettes/1")
 def test_marionettes_still_puppets_revealed_plots_in_pax(pax: StaticDataRegistry) -> None:
     rules_hooks.bind_registry(pax)
     state = _obsidian(pax, (fm.ASSAIL, "p2"))
@@ -344,11 +346,17 @@ def _accept_enervate(state: GameState, initiative: int) -> GameState:
     return triggers.accept_offer(state, "p1", offer.id, {"initiative": initiative})
 
 
+@pax_ruling(
+    "F_firmament/plot-cards/5", "F_firmament/enervate/2", "F_firmament/enervate/3"
+)
 def test_enervate_resolves_one_borrowed_action_per_puppeted_player(
     pax: StaticDataRegistry,
 ) -> None:
-    """F_firmament Plot cards 4: the reveal resolves once for every puppeted player; the next
-    action starts when the previous secondary window closes (never two primaries at once)."""
+    """F_firmament Plot cards 5 + Enervate 2/3: the reveal resolves once for every puppeted
+    player; the next action starts when the previous secondary window closes (never two
+    primaries at once). The borrowed primary is the puppeted player's card (exhausted), the
+    Obsidian resolves it, and the secondary queue excludes the Obsidian but includes the
+    puppeted player ("each other player")."""
     from src.core.hooks import firmament_pax
 
     rules_hooks.bind_registry(pax)
@@ -363,6 +371,7 @@ def test_enervate_resolves_one_borrowed_action_per_puppeted_player(
         state, pax, "p1", {"tactical": 3}
     )
     assert state.pending_window is not None
+    assert state.pending_window.queue == ["p2", "p3"]  # Enervate 3: puppet included, Obsidian not
     state = _pass_secondaries(state, pax)
     # The close of the first borrowed action asked for the second puppeted player's card.
     assert state.players["p3"].exhausted_strategy_cards == []
@@ -504,6 +513,7 @@ def test_siphon_copies_commodity_gains_in_both_versions(
 # --- Seethe ------------------------------------------------------------------------------------
 
 
+@pax_ruling("F_firmament/seethe/1")
 def test_seethe_reveal_destroys_or_captures_by_version(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
@@ -637,6 +647,7 @@ def test_extract_reveal_returns_the_technology_in_pax(
             assert "gd" not in state.players["p1"].technologies
 
 
+@pax_ruling("F_firmament/extract/1")
 def test_extract_never_offers_a_unit_upgrade(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
@@ -680,3 +691,571 @@ def test_extract_charges_four_in_both_versions(
             assert offers == []
             assert "nm" not in state.players["p1"].technologies
             assert state.players["p1"].trade_goods == 4
+
+
+# --- T-0395: the remaining todo points of plot-cards .. o-neural-parasite -----------------------
+# Every test below runs on the PAX content set through the real core path.
+
+
+@pax_ruling("F_firmament/plot-cards/1")
+def test_plot_counts_as_faction_ability_for_relic_units(pax: StaticDataRegistry) -> None:
+    """F_firmament Plot cards 1 (user 2026-12-07): a plot counts as a faction ability for every
+    effect that names faction abilities - Assail never offers the Tyrant's ship type, Siphon
+    never offers either relic unit card, and Seethe's combat capture permits nothing for the
+    Tyrant (but an ordinary cruiser)."""
+    from src.core.game_state import ActiveCombat
+    from src.core.hooks import firmament_pax
+
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.ASSAIL, "p2"), (fm.SIPHON, "p2"), (fm.SEETHE, "p2"))
+    state.players["p2"].relics = ["absol_plenaryorbital", "absol_tyrantslament", "quantumcore"]
+    state.systems[LODOR].space_units = {"p2": {"tyrantslament": 1, "cruiser": 1}}
+    assert firmament_pax.assail_ship_types(state, "p2", "p1") == ["cruiser"]
+    assert firmament_pax.siphon_relics(state, "p1", "p2") == ["quantumcore"]
+    state.active_combat = ActiveCombat(
+        kind="space", position=LODOR, attacker="p2", defender="p1"
+    )
+    for base_type, expected in (("tyrantslament", False), ("cruiser", True)):
+        ctx = {"player": "p2", "base_type": base_type, "position": LODOR}
+        assert rules_hooks.permits(
+            rules_hooks.POINT_CAPTURE_DESTROYED, state, "p1", ctx
+        ) is expected, base_type
+
+
+@pax_ruling("F_firmament/plot-cards/2")
+def test_plots_are_hidden_information_in_pax(pax: StaticDataRegistry) -> None:
+    """F_firmament Plot cards 2: plot cards are hidden information once the game starts - a
+    rival sees neither the hand nor a placed plot's identity (only its numbered seat and token),
+    while the owner sees their own identity."""
+    from src.core import visibility
+
+    rules_hooks.bind_registry(pax)
+    state = _state(pax)
+    rival_eyes = visibility.project_for_viewer(state, "p2")
+    assert rival_eyes.players["p1"].private.plot_hand == []
+    plots.place(state, "p1", fm.SEETHE, "p2")
+    seen = visibility.project_for_viewer(state, "p2")
+    assert seen.players["p1"].private.plot_identities == {}
+    assert seen.players["p1"].plots[0].plot is None
+    assert seen.players["p1"].plots[0].tokens == ["p2"]
+    own = visibility.project_for_viewer(state, "p1")
+    assert own.players["p1"].private.plot_identities == {"1": fm.SEETHE}
+
+
+@pax_ruling("F_firmament/plot-cards/3")
+def test_plot_tokens_several_never_own_never_twice(pax: StaticDataRegistry) -> None:
+    """F_firmament Plot cards 3: a plot may hold several players' tokens, never the owner's
+    own and never two of one player."""
+    rules_hooks.bind_registry(pax)
+    state = _state(pax)
+    with pytest.raises(ValueError, match="own control token"):
+        plots.place(state.clone(), "p1", fm.ASSAIL, "p1")
+    plots.place(state, "p1", fm.ASSAIL, "p2")
+    with pytest.raises(ValueError, match="two of the same"):
+        plots.add_token(state.clone(), "p1", 1, "p2")
+    with pytest.raises(ValueError, match="own control token"):
+        plots.add_token(state.clone(), "p1", 1, "p1")
+    plots.add_token(state, "p1", 1, "p3")
+    assert state.players["p1"].plots[0].tokens == ["p2", "p3"]
+
+
+@pax_ruling("F_firmament/plot-cards/4")
+def test_elimination_returns_an_emptied_plot_in_pax(pax: StaticDataRegistry) -> None:
+    """F_firmament Plot cards 4: an eliminated player's tokens leave every plot; a plot left
+    with no tokens returns to the Firmament player's hand (the other plot keeps its token)."""
+    from src.core import elimination
+
+    rules_hooks.bind_registry(pax)
+    state = _state(pax)
+    plots.place(state, "p1", fm.ASSAIL, "p2")
+    plots.place(state, "p1", fm.SIPHON, "p3")
+    plots.add_token(state, "p1", 2, "p2")
+    elimination.eliminate(state, pax, "p2")
+    assert [(c.identifier, c.tokens) for c in state.players["p1"].plots] == [(2, ["p3"])]
+    assert fm.ASSAIL in state.players["p1"].private.plot_hand
+
+
+@pax_ruling("F_firmament/enervate/1")
+def test_enervate_free_secondary_needs_a_borrowed_primary_not_strategize(
+    pax: StaticDataRegistry,
+) -> None:
+    """F_firmament Enervate 1: the free secondary needs the puppeted player to PERFORM a
+    strategic action. A Strategize play by that player (during another player's primary)
+    does not by itself make the Obsidian's secondary free."""
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.ENERVATE, "p2"))
+    state.active_player_id = "p2"  # the puppeted player performs the primary
+    assert strategic_action.secondary_without_token(state, "p1", 4)
+    state.active_player_id = "p3"  # p3 performs; p2 only Strategizes a secondary
+    strategic_action.begin_strategize_secondary(state, "p2", 4, must_resolve=True)
+    assert state.pending_window is not None
+    assert state.pending_window.queue == ["p2"]
+    assert not strategic_action.secondary_without_token(state, "p1", 4)
+
+
+@pax_ruling("F_firmament/siphon/1")
+def test_siphon_obsidian_chooses_which_relic_to_take(pax: StaticDataRegistry) -> None:
+    """F_firmament Siphon 1: the Obsidian chooses which of the puppeted player's relics to
+    take (both eligible relics are offered; the chosen one - and only it - moves)."""
+    from src.core.hooks import firmament_pax
+
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.SIPHON, "p2"))
+    state.players["p2"].relics = ["quantumcore", "thalnos"]
+    _fire_ability(state, firmament_pax.SIPHON_REVEAL, "p2")
+    offers = _offers(state, "p1", "Siphon")
+    assert offers
+    hook = rules_hooks.hook_by_seq(offers[0].hook_seq)
+    assert hook is not None and hook.inputs is not None
+    inputs = hook.inputs(state, pax, "p1", offers[0].ctx)
+    values = [
+        option["value"] for item in inputs if item["key"] == "relic"
+        for option in item["options"]
+    ]
+    assert values == ["quantumcore", "thalnos"]
+    state = triggers.accept_offer(state, "p1", offers[0].id, {"relic": "thalnos"})
+    assert "thalnos" in state.players["p1"].relics
+    assert state.players["p2"].relics == ["quantumcore"]
+
+
+@pax_ruling("F_firmament/extract/2")
+def test_extract_owned_or_purged_technology_is_named_not_gained(
+    pax: StaticDataRegistry,
+) -> None:
+    """F_firmament Extract 2: the puppeted player returns the technology before the Obsidian
+    gains it; a technology the Obsidian already owns or has purged is named and simply not
+    gained (the puppet still loses it, no second copy appears)."""
+    rules_hooks.bind_registry(pax)
+    for mode in ("owned", "purged"):
+        state = _obsidian(pax, (fm.EXTRACT, "p2"))
+        state.players["p2"].technologies = ["gd"]
+        if mode == "owned":
+            state.players["p1"].technologies = ["gd"]
+        else:
+            state.players["p1"].purged_technologies = ["gd"]
+        _fire_ability(state, fm.EXTRACT_REVEAL, "p2")
+        offers = _offers(state, "p1", "Extract")
+        assert offers, mode
+        state = triggers.accept_offer(state, "p1", offers[0].id, {"technology": "gd"})
+        assert "gd" not in state.players["p2"].technologies, mode
+        expected = 1 if mode == "owned" else 0
+        assert state.players["p1"].technologies.count("gd") == expected, mode
+        if mode == "purged":
+            assert "gd" in state.players["p1"].purged_technologies
+
+
+@pax_ruling("F_firmament/extract/3")
+def test_extract_returns_the_technology_to_the_puppets_own_deck(
+    pax: StaticDataRegistry,
+) -> None:
+    """F_firmament Extract 3: the technology returns to the puppeted player's own technology
+    deck - it is neither owned, purged nor exhausted afterwards, so that player may research
+    it again later."""
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.EXTRACT, "p2"))
+    state.players["p2"].technologies = ["nm"]
+    state.players["p2"].exhausted_technologies = ["nm"]
+    _fire_ability(state, fm.EXTRACT_REVEAL, "p2")
+    offers = _offers(state, "p1", "Extract")
+    assert offers
+    state = triggers.accept_offer(state, "p1", offers[0].id, {"technology": "nm"})
+    puppet = state.players["p2"]
+    assert "nm" not in puppet.technologies
+    assert "nm" not in puppet.purged_technologies
+    assert "nm" not in puppet.exhausted_technologies
+    assert "nm" in {tech.id for tech in technology.researchable_techs(state, pax, "p2")}
+
+
+@pax_ruling("F_firmament/seethe/2")
+def test_seethe_reveal_captures_coexisting_units_never_its_own(
+    pax: StaticDataRegistry,
+) -> None:
+    """F_firmament Seethe 2 (user 2026-12-07): the reveal captures every unit on the planet,
+    including a third player's coexisting units, but never the Obsidian's own units."""
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.SEETHE, "p2"))
+    state.systems[LODOR].planet_units["lodor"] = {
+        "p2": {"infantry": 3, "pds": 1}, "p3": {"infantry": 2}, "p1": {"infantry": 1},
+    }
+    _fire_ability(state, fm.SEETHE_REVEAL, "p2")
+    offers = _offers(state, "p1", "Seethe")
+    assert offers
+    state = triggers.accept_offer(state, "p1", offers[0].id, {"planet": "lodor"})
+    assert state.players["p1"].captured_tokens.get("infantry") == 5  # p2's 3 + p3's 2
+    units = state.systems[LODOR].planet_units["lodor"]
+    assert units.get("p2", {}).get("infantry") is None
+    assert units.get("p3", {}).get("infantry") is None
+    assert units["p1"]["infantry"] == 1  # the Obsidian's own infantry stayed
+
+
+@pax_ruling("F_firmament/seethe/3")
+def test_seethe_never_captures_a_relic_unit(pax: StaticDataRegistry) -> None:
+    """F_firmament Seethe 3 (user 2026-12-07): a relic unit is not captured by the plot -
+    the Plenary Orbital on the revealed planet stays while ordinary units are captured, and
+    the combat clause permits nothing for the Tyrant's Lament."""
+    from src.core.game_state import ActiveCombat
+
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.SEETHE, "p2"))
+    state.players["p2"].relics = ["absol_plenaryorbital", "absol_tyrantslament"]
+    state.systems[LODOR].planet_units["lodor"] = {
+        "p2": {"infantry": 2, "plenaryorbital": 1}
+    }
+    _fire_ability(state, fm.SEETHE_REVEAL, "p2")
+    offers = _offers(state, "p1", "Seethe")
+    assert offers
+    state = triggers.accept_offer(state, "p1", offers[0].id, {"planet": "lodor"})
+    units = state.systems[LODOR].planet_units["lodor"]["p2"]
+    assert state.players["p1"].captured_tokens.get("infantry") == 2
+    assert units.get("plenaryorbital") == 1
+    assert not units.get("infantry")
+    state.active_combat = ActiveCombat(
+        kind="space", position=LODOR, attacker="p2", defender="p1"
+    )
+    ctx = {"player": "p2", "base_type": "tyrantslament", "position": LODOR}
+    assert not rules_hooks.permits(rules_hooks.POINT_CAPTURE_DESTROYED, state, "p1", ctx)
+
+
+@pax_ruling("F_firmament/seethe/4")
+def test_seethe_combat_capture_once_per_combat_as_defender(
+    pax: StaticDataRegistry,
+) -> None:
+    """F_firmament Seethe 4: the combat clause works once in each combat where the Obsidian
+    is the defender - a puppet unit destroyed in the combat is captured, a second destroyed
+    unit in the SAME combat is not, and as the attacker the clause permits nothing."""
+    from src.core import unit_ops
+    from src.core.game_state import ActiveCombat
+    from src.core.unit_ops import UnitCause
+
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.SEETHE, "p2"))
+    state.systems[LODOR].space_units = {"p2": {"destroyer": 2, "cruiser": 1}}
+    state.active_combat = ActiveCombat(
+        kind="space", position=LODOR, attacker="p2", defender="p1"
+    )
+    unit_ops.remove_units(
+        state, state.systems[LODOR], "space", "p2", "destroyer", 1, UnitCause.DESTROYED
+    )
+    assert state.players["p1"].captured_units == {"p2": {"destroyer": 1}}
+    assert any(
+        effect.key == "genericcards:seethe:combat" for effect in state.active_effects
+    )
+    # Still the same combat: the next destroyed puppet ship is not captured again.
+    unit_ops.remove_units(
+        state, state.systems[LODOR], "space", "p2", "cruiser", 1, UnitCause.DESTROYED
+    )
+    assert state.players["p1"].captured_units == {"p2": {"destroyer": 1}}
+    # Not the defender: no capture at all in a fresh combat.
+    fresh = _obsidian(pax, (fm.SEETHE, "p2"))
+    fresh.systems[LODOR].space_units = {"p2": {"cruiser": 1}}
+    fresh.active_combat = ActiveCombat(
+        kind="space", position=LODOR, attacker="p1", defender="p2"
+    )
+    unit_ops.remove_units(
+        fresh, fresh.systems[LODOR], "space", "p2", "cruiser", 1, UnitCause.DESTROYED
+    )
+    assert fresh.players["p1"].captured_units == {}
+
+
+@pax_ruling("F_firmament/seethe/5")
+def test_seethe_status_return_is_optional(pax: StaticDataRegistry) -> None:
+    """F_firmament Seethe 5: the status-phase return is optional - the offer is not mandatory
+    and declining it keeps every captured unit."""
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.SEETHE, "p2"))
+    state.players["p1"].captured_units = {"p2": {"destroyer": 1}}
+    triggers.fire(state, GameEvent.PHASE, Moment.START, ctx={"phase": "status"})
+    offers = _offers(state, "p1", "Seethe: return")
+    assert offers and not offers[0].mandatory
+    state = triggers.decline_offer(state, "p1", offers[0].id)
+    assert state.players["p1"].captured_units == {"p2": {"destroyer": 1}}
+
+
+@pax_ruling("F_firmament/seethe/6")
+def test_seethe_status_places_ships_and_ground_forces(pax: StaticDataRegistry) -> None:
+    """F_firmament Seethe 6 (user 2026-12-07): a returned ship is placed in the space area of
+    the chosen system; a returned ground force may go to the space area of a system when the
+    Obsidian's ships there have the capacity for it (a carrier at home)."""
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.SEETHE, "p2"))
+    state.players["p1"].captured_units = {"p2": {"destroyer": 1, "mech": 1}}
+    state.systems[HOME].space_units = {"p1": {"carrier": 1}}
+    triggers.fire(state, GameEvent.PHASE, Moment.START, ctx={"phase": "status"})
+    offers = _offers(state, "p1", "Seethe: return")
+    assert offers
+    state = triggers.accept_offer(state, "p1", offers[0].id, {
+        "ships": [f"p2|destroyer>{HOME}|space"],
+        "ground:mech": [f"p2|mech>{HOME}|space"],
+    })
+    assert state.players["p1"].captured_units == {}
+    space = state.systems[HOME].space_units["p1"]
+    assert space["destroyer"] == 1 and space["mech"] == 1 and space["carrier"] == 1
+
+
+@pax_ruling(
+    "F_firmament/o-plots-within-plots/1",
+    "F_firmament/o-plots-within-plots/2",
+    "F_firmament/o-plots-within-plots/5",
+)
+def test_plots_within_plots_scores_a_foreign_secret_in_pax(
+    pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F_firmament Plots Within Plots 1, 2, 5: the Firmament may score a secret another
+    player already scored (outside its secret limit and the per-round limit), gains no VP
+    for it, places a facedown plot with that player's token - and the score still counts as
+    a secret the Firmament has scored, without entering its scored-secrets list."""
+    from src.core import objectives, status_phase
+    from src.core.game_state import StatusPhaseState, StatusStep
+    from src.core.state_grid import grid_from_state
+
+    rules_hooks.bind_registry(pax)
+    monkeypatch.setattr(objectives, "evaluate", lambda *_a: (1, 1, True))
+    state = _state(pax)
+    state.players["p2"].scored_secrets = ["mrm"]
+    state.players["p1"].private.secret_objectives = ["mtm"]
+    state.players["p1"].scored_secrets = ["sai", "syc", "te"]  # at the secret limit
+    work = state.clone()
+    work.phase = Phase.STATUS
+    work.status = StatusPhaseState(step=StatusStep.SCORE_OBJECTIVES)
+    grid = grid_from_state(work, pax)
+    assert objectives.foreign_secret_options(work, pax, "p1") == ["mrm"]
+    work = status_phase.score_objective(work, pax, grid, "p1", "secret", "mtm")
+    vps = work.players["p1"].victory_points
+    # Outside the one-secret-per-phase limit too: the foreign score follows its own score.
+    work = status_phase.score_objective(work, pax, grid, "p1", "plot", "mrm")
+    assert work.players["p1"].victory_points == vps  # no victory point (2)
+    assert objectives.from_plots_scored(work, "p1", "mrm")
+    assert "mrm" not in work.players["p1"].scored_secrets  # outside the limit (1)
+    assert "mrm" in objectives.secrets_scored(work, "p1")  # counts as scored by p1 (5)
+    work = triggers.accept_offer(
+        work, "p1", _offers(work, "p1", "Place a plot card")[0].id, {"plot": fm.EXTRACT}
+    )
+    card = work.players["p1"].plots[0]
+    assert card.tokens == ["p2"] and card.plot is None  # facedown, the scorer's token (2)
+    with pytest.raises(ValueError, match="cannot score"):
+        status_phase.score_objective(work, pax, grid, "p1", "plot", "mrm")
+
+
+@pax_ruling("F_firmament/o-plots-within-plots/3")
+def test_classified_document_leaks_on_a_plot_scored_secret_pax(
+    pax: StaticDataRegistry,
+) -> None:
+    """F_firmament Plots Within Plots 3: if Classified Document Leaks elects such a secret,
+    the Firmament gains no victory point and cannot score it again."""
+    from src.core import objectives
+    from src.core.state_grid import grid_from_state
+
+    rules_hooks.bind_registry(pax)
+    state = _state(pax)
+    state.players["p2"].scored_secrets = ["mrm"]
+    state.objectives.plot_scored = {"mrm": ["p1"]}
+    vps = state.players["p1"].victory_points
+    objectives.make_secret_public(state, "mrm")
+    assert objectives.has_scored_public(state, "p1", "mrm")  # cannot score it again
+    assert state.players["p1"].victory_points == vps  # and gains no victory point
+    grid = grid_from_state(state, pax)
+    assert "mrm" not in objectives.scoreable_public_objectives(
+        state, pax, grid, "p1", ignore_phase=True
+    )
+
+
+@pax_ruling("F_firmament/o-plots-within-plots/4")
+def test_plots_within_plots_needs_a_plot_card_in_hand(pax: StaticDataRegistry) -> None:
+    """F_firmament Plots Within Plots 4 (user 2026-12-07): with no plot card in hand the
+    Firmament cannot score another player's secret this way (the score places a plot)."""
+    from src.core import objectives
+    from src.core.state_grid import grid_from_state
+
+    rules_hooks.bind_registry(pax)
+    state = _state(pax)
+    state.players["p2"].scored_secrets = ["mrm"]
+    assert objectives.foreign_secret_options(state, pax, "p1") == ["mrm"]
+    assert objectives.foreign_secret_owner(state, pax, "p1", "mrm") == "p2"
+    state.players["p1"].private.plot_hand = []
+    assert objectives.foreign_secret_options(state, pax, "p1") == []
+    assert objectives.foreign_secret_owner(state, pax, "p1", "mrm") is None
+    grid = grid_from_state(state, pax)
+    with pytest.raises(ValueError, match="cannot score"):
+        objectives.score_foreign_secret(state, pax, grid, "p1", "mrm")
+
+
+@pax_ruling("F_firmament/o-puppets-of-the-blade/1")
+def test_puppets_moves_home_units_to_the_hollow_planets(pax: StaticDataRegistry) -> None:
+    """F_firmament Puppets of the Blade 1: units on Cronos go to Cronos Hollow and units on
+    Tallin to Tallin Hollow; units in the space area stay in the space area."""
+    rules_hooks.bind_registry(pax)
+    state = _state(pax)
+    state.systems[HOME].planet_units = {
+        "cronos": {"p1": {"infantry": 1, "spacedock": 1}},
+        "tallin": {"p1": {"infantry": 2}},
+    }
+    state.systems[HOME].space_units = {"p1": {"carrier": 1, "fighter": 3}}
+    plots.place(state, "p1", fm.ASSAIL, "p2")
+    done = _flip(state, pax)
+    home = done.systems[HOME]
+    assert home.system_id == "96b"
+    assert home.planet_owners == {"cronoshollow": "p1", "tallinhollow": "p1"}
+    assert home.planet_units["cronoshollow"]["p1"] == {"infantry": 1, "spacedock": 1}
+    assert home.planet_units["tallinhollow"]["p1"] == {"infantry": 2}
+    assert home.space_units["p1"] == {"carrier": 1, "fighter": 3}
+    assert sorted(done.players["p1"].controlled_planets) == ["cronoshollow", "tallinhollow"]
+
+
+@pax_ruling("F_firmament/o-puppets-of-the-blade/2")
+def test_puppets_always_gains_sharsiss_hollow(pax: StaticDataRegistry) -> None:
+    """F_firmament Puppets of the Blade 2: the Obsidian gains Sharsiss Hollow whether or not
+    Sharsiss was purged as the Firmament."""
+    from src.core import leaders
+
+    rules_hooks.bind_registry(pax)
+    for purged in (True, False):
+        state = _state(pax)
+        plots.place(state, "p1", fm.ASSAIL, "p2")
+        state.players["p1"].leader_states = {
+            fm.HERO_F: leaders.PURGED if purged else leaders.UNLOCKED
+        }
+        done = _flip(state, pax)
+        # The flip must really happen: HERO_O reads LOCKED even before it (the default
+        # state), so a no-op flip would pass the hero assertion alone.
+        assert done.players["p1"].faction == fm.OBSIDIAN, purged
+        assert leaders.state_of(done, pax, "p1", fm.HERO_O) == leaders.LOCKED, purged
+
+
+@pax_ruling("F_firmament/o-puppets-of-the-blade/3")
+def test_puppets_flip_grants_no_become_a_martyr(pax: StaticDataRegistry) -> None:
+    """F_firmament Puppets of the Blade 3: purging the Firmament's home planet cards in the
+    flip does not let it score Become a Martyr - the Hollow planets are still controlled and
+    no claimable objective appears."""
+    from src.core import objective_events
+
+    rules_hooks.bind_registry(pax)
+    state = _state(pax)
+    state.players["p1"].private.secret_objectives = ["bam"]
+    plots.place(state, "p1", fm.ASSAIL, "p2")
+    done = _flip(state, pax)
+    home = done.systems["104"]
+    assert home.planet_owners == {"cronoshollow": "p1", "tallinhollow": "p1"}
+    claimed = {c.objective for c in done.players["p1"].private.claimable_objectives}
+    assert "bam" not in claimed
+    assert "bam" not in objective_events.claimable(done, pax, "p1")
+
+
+@pax_ruling("F_firmament/x-nocturne/1")
+def test_nocturne_keeps_the_obsidian_unplayable_in_pax(pax: StaticDataRegistry) -> None:
+    """F_firmament Nocturne 1: all official rulings apply unchanged in a PAX game - the
+    Firmament can be chosen at setup, the Obsidian (Nocturne) cannot."""
+    assert pax.factions["firmament"].is_playable
+    assert not pax.factions["obsidian"].is_playable
+
+
+@pax_ruling("F_firmament/x-marionettes/2")
+def test_only_a_revealed_plot_has_puppeted_players(pax: StaticDataRegistry) -> None:
+    """F_firmament Marionettes 2: only a revealed plot has puppeted players - a facedown
+    plot's token holders are not puppeted even for the Obsidian."""
+    rules_hooks.bind_registry(pax)
+    state = _state(pax)
+    plots.place(state, "p1", fm.ASSAIL, "p2")
+    plots.add_token(state, "p1", 1, "p3")
+    done = _flip(state, pax)  # Assail revealed by the Orchestra
+    assert fm.puppeted(done, "p1", fm.ASSAIL) == ["p2", "p3"]
+    plots.place(done, "p1", fm.SIPHON, "p2")  # a new facedown plot, same Obsidian
+    assert fm.puppeted(done, "p1", fm.SIPHON) == []
+    assert fm.puppeted(done, "p1", fm.ASSAIL) == ["p2", "p3"]
+
+
+def _black_ops_state(pax: StaticDataRegistry, reinforcements: int) -> GameState:
+    """p2 received Black Ops from p1 (the transfer already fired); choices are pending."""
+    from src.core import promissory_notes
+
+    rules_hooks.bind_registry(pax)
+    state = _state(pax)
+    state.players["p2"].cc_reinf = reinforcements
+    state.players["p1"].private.promissory_notes = [fm.BLACK_OPS]
+    promissory_notes.transfer(state, "p1", "p2", fm.BLACK_OPS)
+    return state
+
+
+@pax_ruling("F_firmament/o-black-ops/1")
+def test_black_ops_may_place_no_plot_but_still_resolves(pax: StaticDataRegistry) -> None:
+    """F_firmament Black Ops 1: the Firmament may choose not to place a plot; the rest of
+    the card still resolves - trade goods, the purge and the receiver's command tokens."""
+    rules_hooks.bind_registry(pax)
+    state = _state(pax)
+    before_tg = state.players["p2"].trade_goods
+    state = _black_ops_state(pax, 8)
+    assert state.players["p2"].trade_goods == before_tg + 2
+    assert fm.BLACK_OPS not in state.players["p2"].private.promissory_notes
+    assert fm.BLACK_OPS in state.decks.purged
+    assert _offers(state, "p1", "Place a plot card")
+    state = triggers.accept_offer(
+        state, "p1", _offers(state, "p1", "Place a plot card")[0].id, {"plot": "none"}
+    )
+    assert state.players["p1"].plots == []  # no plot placed
+    pools_before = (
+        state.players["p2"].tactical_cc, state.players["p2"].fleet_cc,
+        state.players["p2"].strategic_cc,
+    )
+    state = triggers.accept_offer(
+        state, "p2", _offers(state, "p2", "Black Ops")[0].id,
+        {"pools": ["tactical", "fleet"]},
+    )
+    after = state.players["p2"]
+    assert (after.tactical_cc, after.fleet_cc, after.strategic_cc) == (
+        pools_before[0] + 1, pools_before[1] + 1, pools_before[2]
+    )
+
+
+@pax_ruling("F_firmament/o-black-ops/2")
+def test_black_ops_receiver_chooses_pools_short_reinforcements(
+    pax: StaticDataRegistry,
+) -> None:
+    """F_firmament Black Ops 2: the receiver chooses the pools for the 2 command tokens and
+    gains fewer when the reinforcements are short (one reinforcement left = one token)."""
+    rules_hooks.bind_registry(pax)
+    state = _black_ops_state(pax, 1)
+    state = triggers.accept_offer(
+        state, "p1", _offers(state, "p1", "Place a plot card")[0].id, {"plot": "none"}
+    )
+    offers = _offers(state, "p2", "Black Ops")
+    assert offers
+    hook = rules_hooks.hook_by_seq(offers[0].hook_seq)
+    assert hook is not None and hook.inputs is not None
+    inputs = hook.inputs(state, pax, "p2", offers[0].ctx)
+    amount = [item["max"] for item in inputs if item["key"] == "pools"][0]
+    assert amount == 1  # short reinforcements cap the gain at one token
+    before = (
+        state.players["p2"].tactical_cc, state.players["p2"].fleet_cc,
+        state.players["p2"].strategic_cc, state.players["p2"].cc_reinf,
+    )
+    state = triggers.accept_offer(state, "p2", offers[0].id, {"pools": ["fleet"]})
+    after = state.players["p2"]
+    assert after.tactical_cc == before[0] and after.strategic_cc == before[2]
+    assert after.fleet_cc == before[1] + 1
+    assert after.cc_reinf == 0
+
+
+@pax_ruling("F_firmament/o-neural-parasite/1")
+def test_firmament_neural_parasite_unchanged_in_pax(pax: StaticDataRegistry) -> None:
+    """F_firmament Neural Parasite (o) 1: all official rulings apply unchanged in a PAX
+    game - at the start of the status phase the Firmament may place 1 infantry from its
+    reinforcements on a planet it controls in its home system."""
+    rules_hooks.bind_registry(pax)
+    state = _state(pax)
+    state.players["p1"].technologies = [fm.PARASITE_F]
+    triggers.fire(state, GameEvent.PHASE, Moment.START, ctx={"phase": "status"})
+    offers = _offers(state, "p1", "Neural Parasite")
+    assert offers
+    hook = rules_hooks.hook_by_seq(offers[0].hook_seq)
+    assert hook is not None and hook.inputs is not None
+    inputs = hook.inputs(state, pax, "p1", offers[0].ctx)
+    values = [
+        option["value"] for item in inputs if item["key"] == "planet"
+        for option in item["options"]
+    ]
+    assert sorted(values) == ["cronos", "tallin"]
+    before = state.systems[HOME].planet_units.get("tallin", {}).get("p1", {}).get(
+        "infantry", 0
+    )
+    state = triggers.accept_offer(state, "p1", offers[0].id, {"planet": "tallin"})
+    after = state.systems[HOME].planet_units["tallin"]["p1"]["infantry"]
+    assert after == before + 1
