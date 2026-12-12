@@ -1080,6 +1080,22 @@ def cast_vote(
     return _after_vote(work, registry)
 
 
+def _own_max_votes(state: GameState, registry: StaticDataRegistry, player_id: str) -> int:
+    """The most votes ``player_id`` could cast without a vote-despite-unable effect.
+
+    Like ``max_votes``, but foreign planets (Absol's Political Secret, R_absol_rules
+    8.16b) do not count: that effect grants votes only if the player uses it, and
+    abstaining is not using it - so a holder with no votes of their own is unable.
+    Computed before ``abstain`` spends the note's window (which would clear the effect).
+    """
+    sources = vote_sources(state, registry, player_id)
+    own_planets = [planet for planet in sources.planets if planet not in sources.foreign]
+    return votes_cast(
+        state, registry, player_id, sources, own_planets,
+        sources.trade_goods + sources.commodities,
+    )
+
+
 def abstain(state: GameState, registry: StaticDataRegistry, player_id: str) -> GameState:
     """Gracz, którego kolej, wstrzymuje się od głosu (nic nie wyczerpuje)."""
     timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
@@ -1089,9 +1105,23 @@ def abstain(state: GameState, registry: StaticDataRegistry, player_id: str) -> G
         raise ValueError(
             "You must cast at least 1 vote for the chosen outcome (Genetic Recombination)."
         )
+    # PAX Absol 8.14b (docs/rules_pax/R_absol_rules): a player with no votes, or unable
+    # to vote (an unused vote-despite-unable effect included), is NOT considered to have
+    # abstained, so no "each player who abstained" outcome effect reaches them. They are
+    # recorded in ``blocked`` instead - the engine's "cannot vote (further) on this
+    # agenda" list - which keeps ``current_voter`` past them and shows in the voting
+    # record that they did not vote, without entering ``abstained`` (the list the
+    # outcome hooks read). The Activity feed is unaffected: it is built from the
+    # ``agenda:abstain:<player>`` commit label, not from this list. An official game
+    # keeps the old behaviour (R_agenda_phase: casting zero votes is abstaining).
+    unable = exhaust.pax_rules_active(state) and _own_max_votes(state, registry, player_id) == 0
     work = state.clone()
     assert work.agenda is not None
-    work.agenda.abstained.append(player_id)
+    if unable:
+        if player_id not in work.agenda.blocked:
+            work.agenda.blocked = [*work.agenda.blocked, player_id]
+    else:
+        work.agenda.abstained.append(player_id)
     _refund_vote_effects(work, player_id)
     _clear_pax_political_secret(work, player_id)  # the note's vote window is spent
     work.agenda.last_vote_by = None  # okno „po głosach poprzednika" zamknięte

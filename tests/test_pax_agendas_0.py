@@ -1948,7 +1948,8 @@ def test_agendas_player_who_cannot_vote_is_not_counted_as_abstaining(
     with BoundRegistry(pax_registry):
         state = _play_ballots(state, pax_registry, {"p3": "abstain", "p1": "for", "p2": "for"})
     assert state.agenda is not None
-    assert "p3" in state.agenda.abstained  # the engine records the pass...
+    assert "p3" in state.agenda.blocked  # the engine records the pass as unable to vote...
+    assert "p3" not in state.agenda.abstained  # ...not as an abstention (PAX 8.14b, T-0413)
     assert agenda_phase.max_votes(state, pax_registry, "p3") == 0
     # ...but p3 is not counted among the players voting on the agenda.
     assert agenda_phase.counted_voters(state, pax_registry) == ["p1", "p2"]

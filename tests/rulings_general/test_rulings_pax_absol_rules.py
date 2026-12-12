@@ -281,7 +281,7 @@ def test_a_player_who_cannot_vote_is_not_counted_among_the_voting_players(
 ) -> None:
     """8.16a: a player who cannot vote or has no votes is not counted among the players
     voting on the agenda - the read behind every "all players voted X" clause is
-    ``counted_voters``. (The 8.14b abstainer half is the strict-xfail test below.)"""
+    ``counted_voters``. (The 8.14b abstainer half is the test below.)"""
     planets = _three_planets(pax_registry)
     # p3 owns no planet at all: max votes 0, so even its recorded pass does not count.
     p1_p2 = _by_planet({k: v for k, v in planets.items() if k != "p3"})
@@ -326,13 +326,6 @@ def _answer_revolution_offers(
 
 
 @pax_ruling("R_absol_rules/8-agenda-phase/3", "R_absol_rules/agenda-phase/1")
-@pytest.mark.xfail(
-    strict=True,
-    reason="8.14b: agenda_phase.abstain appends a player with no votes (or an unused "
-    "vote-despite-unable effect) to agenda.abstained, and the outcome hooks read that list "
-    "directly (agendas_pax_4._abstainers for revolution_for, agendas_pax_1 constitution_against), "
-    "so an unable player still receives abstainer effects - contrary to 8.14b (T-0397 attempt 2)",
-)
 def test_a_no_votes_player_is_not_an_abstainer_for_outcome_effects(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -398,6 +391,22 @@ def test_a_no_votes_player_is_not_an_abstainer_for_outcome_effects(
     assert "p1" not in state.agenda.abstained
 
 
+def test_official_unable_voter_is_still_an_abstainer(registry: StaticDataRegistry) -> None:
+    """Official control for 8.14b: the Absol carve-out is PAX-only. In an official game a
+    player with no votes who passes is still recorded as having abstained (R_agenda_phase:
+    casting zero votes is the same as abstaining), so abstainer outcome effects reach them."""
+    planets = _three_planets(registry)
+    p1_p2 = _by_planet({k: v for k, v in planets.items() if k != "p3"})
+    state = _agenda_state(registry, card="revolution", owners=p1_p2)
+    with bound_registry(registry):
+        state = _play_ballots(
+            state, registry, {"p3": "abstain", "p1": "for", "p2": "against"}
+        )
+    assert state.agenda is not None
+    assert state.agenda.abstained == ["p3"]  # official: the pass is an abstention
+    assert "p3" not in state.agenda.blocked
+
+
 @pax_ruling("R_absol_rules/8-agenda-phase/4", "R_absol_rules/agenda-phase/2")
 def test_all_abstain_makes_the_speaker_the_top_voter(
     pax_registry: StaticDataRegistry,
@@ -446,8 +455,8 @@ def test_vote_despite_being_unable_counts_only_if_the_effect_is_used(
         assert state.players["p2"].exhausted_planets == [giver_planet]
 
     # Not used: p1 abstains, the note's window is spent, and p1 counts as unable (8.16b
-    # counted half - the 8.14b abstainer-effect half of "unused" is asserted by the
-    # strict-xfail test_a_no_votes_player_is_not_an_abstainer_for_outcome_effects above).
+    # counted half - the 8.14b abstainer-effect half of "unused" is asserted by
+    # test_a_no_votes_player_is_not_an_abstainer_for_outcome_effects above).
     state = ps_state()
     with bound_registry(pax_registry):
         state = agenda_phase.reveal_agenda(state, pax_registry, "p2")

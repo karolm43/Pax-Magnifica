@@ -429,9 +429,5 @@
   "R_absol_rules/8-agenda-phase/1": {
     "status": "todo",
     "reason": "no test yet"
-  },
-  "R_absol_rules/8-agenda-phase/3": {
-    "status": "todo",
-    "reason": "no test yet"
   }
 }
