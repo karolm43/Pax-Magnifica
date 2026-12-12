@@ -97,3 +97,473 @@ def test_phantasm_flight_academy_places_fighters_at_turn_end(
 ) -> None:
     """Phantasm: exhaust at end of turn to place 2 fighters with my fleet."""
     _flight_academy_flow(registry, "phantasm")
+
+
+@covers("planets:mirage")
+def test_mirage_flight_academy_places_fighters_at_turn_end(
+    registry: StaticDataRegistry,
+) -> None:
+    """Mirage: exhaust at end of turn to place 2 fighters with my fleet."""
+    _flight_academy_flow(registry, "mirage")
+
+
+# ------------------------------------------------------------------ T-0431 helpers
+
+
+def _facts(flow: Flow) -> list[Json]:
+    feed = flow.client.get("/history/activity").json()
+    return [f for e in feed["entries"] for f in e["activity"]["facts"]]
+
+
+def _give_planet(flow: Flow, planet_id: str, position: str) -> None:
+    """Hand ``planet_id`` to ``me`` (controlled + owner of its token) in ``position``."""
+
+    def setup(state: Json) -> None:
+        player = state["players"][flow.me]
+        if planet_id not in player["controlled_planets"]:
+            player["controlled_planets"].append(planet_id)
+        player["exhausted_legendaries"] = [
+            held for held in player.get("exhausted_legendaries", []) if held != planet_id
+        ]
+        system = state["systems"][position]
+        system["planet_owners"][planet_id] = flow.me
+        if planet_id not in system.get("added_planets", []):
+            system.setdefault("added_planets", []).append(planet_id)
+
+    flow.edit(setup)
+
+
+def _pass_without_ending(flow: Flow) -> None:
+    """Pass (the strategy card reads as played): the ``when you pass`` offers pop up."""
+    flow.player(lambda p: p.update(exhausted_strategy_cards=list(p["strategy_cards"])))
+    flow.post("/turn/pass", {"player_id": flow.me})
+
+
+def _end_turn_with_activate(flow: Flow, position: str) -> None:
+    flow.activate(position)
+    flow.decline_all()
+    flow.end_turn()
+
+
+# ------------------------------------------------------------------ Exterrix Headquarters
+
+
+def _mallice_flow(registry: StaticDataRegistry, planet_id: str, mode: str) -> None:
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position, _ = flow.plain_pair()
+        _give_planet(flow, planet_id, position)
+        flow.player(lambda p: p.update(commodities=3, trade_goods=0))
+        _end_turn_with_activate(flow, position)
+        assert flow.has_offer("Exterrix Headquarters", flow.me), flow.offers(flow.me)
+        offer = flow.offer("Exterrix Headquarters", flow.me)
+        assert offer["source"] == f"planets:{planet_id}", offer
+        flow.accept("Exterrix Headquarters", {"mode": mode})
+        player = flow.state()["players"][flow.me]
+        assert planet_id in player["exhausted_legendaries"]
+        if mode == "convert":
+            assert (player["commodities"], player["trade_goods"]) == (0, 3)
+            assert any(
+                f["type"] == "commodities" and f["delta"] == -3 and f["player_id"] == flow.me
+                for f in _facts(flow)
+            )
+        else:
+            assert player["trade_goods"] == 2
+            assert any(
+                f["type"] == "tg" and f["delta"] == 2 and f["player_id"] == flow.me
+                for f in _facts(flow)
+            )
+    finally:
+        flow.close()
+
+
+@covers("planets:mallice")
+def test_mallice_exterrix_converts_commodities_at_turn_end(
+    registry: StaticDataRegistry,
+) -> None:
+    """Mallice (Exterrix Headquarters): convert all commodities to trade goods at turn end."""
+    _mallice_flow(registry, "mallice", "convert")
+
+
+@covers("planets:lockedmallice")
+def test_locked_mallice_exterrix_gains_trade_goods_at_turn_end(
+    registry: StaticDataRegistry,
+) -> None:
+    """Locked Mallice (Exterrix Headquarters): gain 2 trade goods at end of turn."""
+    _mallice_flow(registry, "lockedmallice", "trade_goods")
+
+
+# ------------------------------------------------------------------ when you pass
+
+
+def _hyperion_flow(registry: StaticDataRegistry, planet_id: str) -> None:
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position, _ = flow.plain_pair()
+        _give_planet(flow, planet_id, position)
+        flow.player(lambda p: p.update(cc_reinf=4))
+        before = flow.state()["players"][flow.me]
+        _pass_without_ending(flow)
+        assert flow.has_offer("Hyperion", flow.me), flow.offers(flow.me)
+        offer = flow.offer("Hyperion", flow.me)
+        assert offer["source"] == f"planets:{planet_id}", offer
+        flow.accept("Hyperion", {"pool": "fleet"})
+        player = flow.state()["players"][flow.me]
+        assert planet_id in player["exhausted_legendaries"]
+        assert player["fleet_cc"] == before["fleet_cc"] + 1
+        assert player["cc_reinf"] == before["cc_reinf"] - 1
+        assert len(player["private"]["action_cards"]) == len(
+            before["private"]["action_cards"]
+        ) + 1
+        assert any(
+            f["type"] == "cc" and f["value"] == "fleet_cc" and f["delta"] == 1
+            for f in _facts(flow)
+        )
+        assert any(
+            f["type"] == "hand" and f["value"] == "action_cards" and f["delta"] == 1
+            for f in _facts(flow)
+        )
+    finally:
+        flow.close()
+
+
+@covers("planets:ordinian")
+def test_ordinian_hyperion_draws_and_tokens_when_passing(
+    registry: StaticDataRegistry,
+) -> None:
+    """Ordinian (Hyperion VI): exhaust when you pass to draw a card and gain a token."""
+    _hyperion_flow(registry, "ordinian")
+
+
+@covers("planets:ordinianc4")
+def test_ordinian_rex_hyperion_draws_and_tokens_when_passing(
+    registry: StaticDataRegistry,
+) -> None:
+    """Ordinian Rex (Barren Husk): exhaust when you pass to draw a card and gain a token."""
+    _hyperion_flow(registry, "ordinianc4")
+
+
+@covers("planets:industrex")
+def test_industrex_aeurex_mechanica_places_upgraded_ship_when_passing(
+    registry: StaticDataRegistry,
+) -> None:
+    """Industrex (Aeurex Mechanica): place a ship matching an owned upgrade when you pass."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position, _ = flow.plain_pair()
+        _give_planet(flow, "industrex", position)
+        flow.player(lambda p: p.update(technologies=[*p["technologies"], "cv2"]))
+        flow.space(position, flow.me, {"carrier": 1})
+        _pass_without_ending(flow)
+        assert flow.has_offer("Aeurex Mechanica", flow.me), flow.offers(flow.me)
+        offer = flow.offer("Aeurex Mechanica", flow.me)
+        assert offer["source"] == "planets:industrex", offer
+        flow.accept(
+            "Aeurex Mechanica", {"ship": "carrier", "position": position}
+        )
+        state = flow.state()
+        assert state["systems"][position]["space_units"][flow.me] == {"carrier": 2}
+        assert "industrex" in state["players"][flow.me]["exhausted_legendaries"]
+        assert any(
+            f["type"] == "units" and f["value"] == "carrier" and f["delta"] == 1
+            for f in _facts(flow)
+        )
+    finally:
+        flow.close()
+
+
+# ------------------------------------------------------------------ Tempesta
+
+
+@covers("planets:tempesta")
+def test_tempesta_ionian_refinery_lets_a_destroyer_move_two_systems(
+    registry: StaticDataRegistry,
+) -> None:
+    """Tempesta: exhaust after activating to move 1 ship +1 this tactical action."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        source, middle = flow.plain_pair()
+        grid = flow.grid()
+        homes = {
+            str(p["home_position"]) for p in flow.state()["players"].values()
+        }
+        far = next(
+            p
+            for p in sorted(grid.neighbors(middle))
+            if p != source and p in flow.state()["systems"] and p not in homes
+            and not grid.anomalies_at(p)
+        )
+        _give_planet(flow, "tempesta", source)
+        flow.space(source, flow.me, {"destroyer": 1})
+        flow.activate(far)  # movement ends at the activated system
+        assert flow.has_offer("Ionian Fuel Refinery", flow.me), flow.offers(flow.me)
+        offer = flow.offer("Ionian Fuel Refinery", flow.me)
+        assert offer["source"] == "planets:tempesta", offer
+        flow.accept("Ionian Fuel Refinery", {})
+        state = flow.state()
+        assert "tempesta" in state["players"][flow.me]["exhausted_legendaries"]
+        assert any(e["key"] == "planets:tempesta" for e in state["active_effects"])
+        # A destroyer (move 1) reaches two systems away only with the +1 boost.
+        flow.post("/tactical/move", {
+            "faction": flow.state()["players"][flow.me]["faction"],
+            "fromPosition": source,
+            "ships": [{"baseType": "destroyer", "count": 1}],
+            "cargo": [], "route": [source, middle, far], "tempesta": True,
+        })
+        after = flow.state()
+        assert after["systems"][far]["space_units"].get(flow.me) == {"destroyer": 1}
+        assert any(
+            f["type"] == "units" and f["value"] == "destroyer" and f["player_id"] == flow.me
+            for f in _facts(flow)
+        )
+    finally:
+        flow.close()
+
+
+# ------------------------------------------------------------------ Custodia Vigilia
+
+
+@covers("planets:custodiavigilia")
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "Finding for the director (T-0431): scoring the Imperial VP through "
+        "/strategy/primary-step returns 422 'Another timing window is already open' "
+        "when Custodia Vigilia's decide offer is created mid-step, so the Favour "
+        "cannot be collected through the real API (core unit test passes)."
+    ),
+)
+def test_custodia_vigilia_favour_tokens_when_rival_scores_imperial_vp(
+    registry: StaticDataRegistry,
+) -> None:
+    """Custodian's Favour: another player's Imperial VP gives the holder 2 command tokens."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position, mecatol = flow.plain_pair()
+
+        def give_holder(state: Json) -> None:
+            holder = state["players"][flow.other]
+            holder["controlled_planets"].append("custodiavigilia")
+            holder["exhausted_legendaries"] = [
+                held for held in holder.get("exhausted_legendaries", [])
+                if held != "custodiavigilia"
+            ]
+            holder.update(tactical_cc=3, strategic_cc=2, cc_reinf=4)
+            system = state["systems"][position]
+            system["planet_owners"]["custodiavigilia"] = flow.other
+            system.setdefault("added_planets", []).append("custodiavigilia")
+
+        flow.edit(give_holder)
+        flow.set_tile(mecatol, "18")  # Mecatol Rex's tile (the start map may lack it)
+
+        def setup(state: Json) -> None:
+            state["systems"][mecatol]["planet_owners"]["mr"] = flow.me
+            mine = state["players"][flow.me]
+            if "mr" not in mine["controlled_planets"]:
+                mine["controlled_planets"].append("mr")
+            mine["strategy_cards"] = [8]
+            mine["exhausted_strategy_cards"] = []
+
+        flow.edit(setup)
+        my_vp = flow.state()["players"][flow.me]["victory_points"]
+        flow.post("/strategy/play", {"player_id": flow.me, "initiative": 8})
+        flow.post("/strategy/primary-step", {
+            "player_id": flow.me, "payload": {"objective": None},
+        })
+        assert flow.state()["players"][flow.me]["victory_points"] == my_vp + 1
+        assert flow.has_offer("Custodian's Favour", flow.other), flow.offers(flow.other)
+        offer = flow.offer("Custodian's Favour", flow.other)
+        assert offer["source"] == "planets:custodiavigilia", offer
+        flow.accept("Custodian's Favour", {"pools": ["tactical", "strategic"]},
+                    pid=flow.other)
+        player = flow.state()["players"][flow.other]
+        assert (player["tactical_cc"], player["strategic_cc"]) == (4, 3)
+        assert player["cc_reinf"] == 2
+        assert any(
+            f["type"] == "cc" and f["value"] == "tactical_cc" and f["delta"] == 1
+            and f["player_id"] == flow.other
+            for f in _facts(flow)
+        )
+    finally:
+        flow.close()
+
+
+# ------------------------------------------------------------------ Avernus (ACTION)
+
+
+@covers("planets:avernus")
+def test_avernus_nucleus_star_forge_without_a_token(registry: StaticDataRegistry) -> None:
+    """The Nucleus: ACTION Star Forge places a destroyer with my war sun, no token spent."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position, _ = flow.plain_pair()
+        _give_planet(flow, "avernus", position)
+        flow.space(position, flow.me, {"warsun": 1})
+        form = flow.client.get(
+            "/planet-ability/avernus/form", params={"player_id": flow.me}
+        ).json()
+        assert form["kind"] == "action" and form["implemented"], form
+        assert {i["key"] for i in form["inputs"]} == {"position", "unit"}
+        before_cc = flow.state()["players"][flow.me]["cc_reinf"]
+        before_strategic = flow.state()["players"][flow.me]["strategic_cc"]
+        flow.post("/tactical/component-action", {
+            "player_id": flow.me, "component_id": "planet:avernus",
+            "params": {"position": position, "unit": "destroyer"},
+        })
+        state = flow.state()
+        assert state["systems"][position]["space_units"][flow.me] == {
+            "warsun": 1, "destroyer": 1,
+        }
+        assert "avernus" in state["players"][flow.me]["exhausted_legendaries"]
+        # The Nucleus is the turn's action and spends no command token for Star Forge:
+        # Star Forge's token would come from the strategy pool, which stays untouched.
+        assert state["players"][flow.me]["cc_reinf"] == before_cc
+        assert state["players"][flow.me]["strategic_cc"] == before_strategic
+        assert any(
+            f["type"] == "units" and f["value"] == "destroyer" and f["delta"] == 1
+            for f in _facts(flow)
+        )
+    finally:
+        flow.close()
+
+
+# ------------------------------------------------------------------ Styx (automatic VP)
+
+
+def _invade_planet(flow: Flow, *, attacker: str, planet: str, position: str,
+                   mine: dict[str, int], theirs: dict[str, int]) -> None:
+    """Land ``mine`` (attacker's ground forces in space) on ``planet`` and fight it out."""
+    flow.ground(position, planet, flow.other if attacker == flow.me else flow.me, theirs)
+    # No defender ships in space: the landing must not become a space combat.
+    flow.edit(lambda s: s["systems"][position]["space_units"]
+              .pop(flow.other if attacker == flow.me else flow.me, None))
+    carriers = 3 + sum(mine.values()) // 4 + 1  # transport capacity for the landing force
+    flow.player(lambda p: p.update(fleet_cc=16), pid=attacker)
+    flow.space(position, attacker, {"carrier": carriers, **mine})
+    flow.edit(active=attacker)
+    flow.activate(position)
+    # Decline stray offers and pass any Space Cannon window the activation opened.
+    flow.decline_all()
+    for _ in range(4):
+        window = flow.state().get("pending_window") or {}
+        if window.get("window_type") != "SPACE_CANNON":
+            break
+        queued = window["queue"][window["cursor"]]
+        flow.post(
+            "/tactical/space-cannon/pass",
+            {"faction": flow.state()["players"][queued]["faction"]},
+        )
+    for _ in range(10):
+        if flow.state()["tactical_step"] == "INVASION":
+            break
+        window = flow.state().get("pending_window") or {}
+        if window.get("window_type") == "SPACE_CANNON":
+            queued = window["queue"][window["cursor"]]
+            flow.post(
+                "/tactical/space-cannon/pass",
+                {"faction": flow.state()["players"][queued]["faction"]},
+            )
+            continue
+        flow.post("/tactical/step/next")
+    if flow.state()["invasion"] is None:
+        flow.post("/tactical/invasion/begin")
+    while flow.state()["invasion"]["phase"] != "COMMIT":
+        flow.post("/tactical/invasion/next")
+    flow.post("/tactical/invasion/commit", {"commits": [
+        {"planet": planet, "baseType": bt, "count": n} for bt, n in mine.items()
+    ]})
+    for _ in range(4):
+        if flow.state()["invasion"]["phase"] == "GROUND_COMBAT":
+            break
+        flow.post("/tactical/invasion/next")
+    flow.post("/tactical/battle/start", {"planet": planet})
+    _fight(flow)
+    # The win is only banked when the battle closes and the invasion resolves.
+    if flow.battle().get("active"):
+        flow.post("/tactical/battle/close", {})
+    for _ in range(6):
+        invasion = flow.state().get("invasion")
+        if invasion is None or invasion["phase"] != "GROUND_COMBAT":
+            break
+        flow.post("/tactical/invasion/next")
+
+
+def _fight(flow: Flow, rounds: int = 12) -> None:
+    """Like ``Flow.fight`` but declines only the current window responder's offers.
+
+    The harness's ``decline_all`` refuses queued offers whose window turn belongs to
+    the other player (422), which the second Styx retaking hits.
+    """
+    for _ in range(rounds * 4):
+        if flow.resolve_fleet_pool():
+            continue
+        view = flow.battle()
+        step = view.get("step")
+        if not view.get("active") or step in (None, "DONE"):
+            return
+        if step == "AFB":
+            flow.post("/tactical/battle/afb")
+        elif step == "ROLL":
+            flow.post("/tactical/battle/roll")
+        elif step == "ASSIGN":
+            flow.assign_auto()
+        elif step == "TRIGGERS":
+            window = flow.state().get("pending_window") or {}
+            queue = window.get("queue") or []
+            cursor = int(window.get("cursor") or 0)
+            current = queue[cursor] if cursor < len(queue) else None
+            for pid in (flow.me, flow.other):
+                if current is not None and pid != current:
+                    continue
+                for offer in flow.offers(pid):
+                    if not offer["mandatory"]:
+                        flow.post("/offers/decline",
+                                  {"actor_id": pid, "offer_id": offer["id"]})
+        elif step == "ANNOUNCE":
+            flow.post("/tactical/battle/announce-retreat",
+                      {"faction": flow.me, "announce": False}, ok=False)
+            flow.post("/tactical/battle/announce-retreat",
+                      {"faction": flow.other, "announce": False}, ok=False)
+        else:
+            raise AssertionError(f"Unexpected combat step {step}")
+    raise AssertionError("Combat did not finish.")
+
+
+@covers("planets:styx")
+def test_styx_song_gains_and_loses_a_victory_point(registry: StaticDataRegistry) -> None:
+    """A Song Like Marrow: gaining Styx grants 1 VP; losing it takes the point back."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position, _ = flow.plain_pair()
+        flow.set_tile(position, "fracture4")
+        planet = flow.planets(position)[0]
+        assert planet == "styx", flow.planets(position)
+        mine_before = flow.state()["players"][flow.me]["victory_points"]
+        _invade_planet(
+            flow, attacker=flow.me, planet=planet, position=position,
+            mine={"infantry": 8}, theirs={"infantry": 1},
+        )
+        state = flow.state()
+        assert state["systems"][position]["planet_owners"].get("styx") == flow.me
+        assert state["players"][flow.me]["victory_points"] == mine_before + 1
+        assert "styx" in state["players"][flow.me]["controlled_planets"]
+        assert any(
+            f["type"] == "vp" and f["delta"] == 1 and f["player_id"] == flow.me
+            for f in _facts(flow)
+        ), _facts(flow)
+        # The rival retakes Styx with an overwhelming landing: my point goes with it.
+        remaining = state["systems"][position]["planet_units"]["styx"][flow.me]["infantry"]
+        flow.end_turn(flow.me)
+        _invade_planet(
+            flow, attacker=flow.other, planet=planet, position=position,
+            mine={"infantry": remaining + 8}, theirs={"infantry": remaining},
+        )
+        after = flow.state()
+        assert after["systems"][position]["planet_owners"].get("styx") == flow.other
+        assert after["players"][flow.me]["victory_points"] == mine_before
+        assert any(
+            f["type"] == "vp" and f["delta"] == -1 and f["player_id"] == flow.me
+            for f in _facts(flow)
+        ), _facts(flow)
+    finally:
+        flow.close()
