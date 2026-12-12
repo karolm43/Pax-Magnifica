@@ -103,9 +103,12 @@
   transform: translate(-50%, -50%);
 }
 
+/* commandSheetGeometry.test.ts reads the row sizes below (.pool gap, .label, .value, .pile, .fleetUse)
+   from this file to check that every pile stays inside its sector. */
 .label {
   font-family: var(--ti-font-title);
   font-size: 4.2cqi;
+  line-height: 1.25;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #e0f2fe;
@@ -113,7 +116,7 @@
 }
 
 .pool[data-kind="reinf"] .label {
-  font-size: 2.7cqi;
+  font-size: max(12px, 2.7cqi);
   letter-spacing: 0;
 }
 
@@ -128,34 +131,36 @@
   color: #fbbf24;
 }
 
-/* Tokens lying in the pool: a neat overlapping row (two rows when long), slightly fanned. */
+/* Tokens lying in the pool: one overlapping row that never leaves its sector (T-0444). The row is
+   at most --pile-w wide; --step (set from the count) tightens the overlap as the pile grows, and
+   what still does not fit is the "+n" badge on the last token. On the sector's wide side. */
 .pile {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
-  max-width: 28cqi;
-  min-height: 9cqi;
-  padding-left: 2.8cqi;
+  max-width: var(--pile-w);
+  height: 9cqi;
 }
 
-.pool[data-kind="reinf"] .pile {
-  max-width: 32cqi;
+.pool[data-pile-side="top"] .pile {
+  order: -1;
 }
 
-.token {
-  position: relative;
-  flex: none;
-  width: 9.6cqi;
-  margin: -0.8cqi 0 -0.8cqi -2.8cqi;
-  filter: drop-shadow(0 1.5px 2px rgb(0 0 0 / 0.85));
-}
-
+/* Each token isolates its own emblem, so later tokens lie on top of earlier ones. */
+.token,
 .tgToken {
+  position: relative;
+  isolation: isolate;
   flex: none;
-  width: 6.4cqi;
-  margin: -0.4cqi 0 -0.4cqi -2cqi;
+  width: var(--token-w);
   filter: drop-shadow(0 1.5px 2px rgb(0 0 0 / 0.85));
+}
+
+.token + .token,
+.tgToken + .tgToken {
+  margin-left: calc(var(--step) - var(--token-w));
 }
 
 .pile[data-faded] .token {
@@ -163,16 +168,23 @@
 }
 
 .more {
-  margin-left: 1.2cqi;
-  font-size: 3.6cqi;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 0 0.8cqi;
+  border-radius: 999px;
+  background: rgb(4 6 12 / 0.82);
+  font-size: max(12px, 3.6cqi);
   font-weight: 700;
+  line-height: 1.2;
 }
 
 .fleetUse {
   display: inline-flex;
   align-items: center;
   gap: 0.8cqi;
-  font-size: 3.4cqi;
+  font-size: max(12px, 3.4cqi);
+  line-height: 1.25;
   color: #bae6fd;
 }
 

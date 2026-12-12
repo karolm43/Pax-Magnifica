@@ -13,6 +13,21 @@ import { useFactionTokenImage } from "@/hooks/useFactionTokenImage";
 import { getColorAlias } from "@/entities/lookup/colors";
 import type { PlayerData } from "@/entities/data/types";
 import type { EmpireStats } from "../empireStats";
+import {
+  ANCHOR,
+  COMMAND_TOKEN,
+  HEX,
+  PILE_SIDE,
+  PILE_WIDTH,
+  SECTORS,
+  SPOKES,
+  TRADE_GOOD,
+  VIEW,
+  pileLayout,
+  type PileToken,
+  type Pt,
+  type SectorId,
+} from "./commandSheetGeometry";
 import styles from "./CommandWing.module.css";
 
 /*
@@ -24,45 +39,6 @@ import styles from "./CommandWing.module.css";
  */
 
 const COMMAND_TOKEN_SUPPLY = 16;
-/** Tokens drawn in one pool; more are shown as "+n". */
-const PILE_MAX = 8;
-
-type Pt = readonly [number, number];
-
-const H = 50 * Math.sqrt(3);
-const O: Pt = [0, 0];
-/** Flat-top hexagon, radius 100, centred on the origin. */
-const V = {
-  r: [100, 0],
-  tr: [50, -H],
-  tl: [-50, -H],
-  l: [-100, 0],
-  bl: [-50, H],
-  br: [50, H],
-} as const satisfies Record<string, Pt>;
-const HEX: Pt[] = [V.tl, V.tr, V.r, V.br, V.bl, V.l];
-/** Frame spokes: none to the bottom-left corner - trade goods is one merged pool. */
-const SPOKES: Pt[] = [V.tl, V.tr, V.r, V.br, V.l];
-const VIEW = { x: -106, y: -H - 6, w: 212, h: 2 * H + 12 };
-
-type SectorId = "tactic" | "fleet" | "strategy" | "tg" | "reinf";
-
-const SECTORS: Record<SectorId, Pt[]> = {
-  tactic: [O, V.tl, V.tr],
-  fleet: [O, V.tr, V.r],
-  strategy: [O, V.r, V.br],
-  tg: [O, V.br, V.bl, V.l],
-  reinf: [O, V.l, V.tl],
-};
-
-/** Where each pool's content sits (mat coordinates), clear of the hub. */
-const ANCHOR: Record<SectorId, Pt> = {
-  tactic: [0, -56],
-  fleet: [54, -32],
-  strategy: [54, 33],
-  tg: [-22, 52],
-  reinf: [-52, -30],
-};
 
 function centroid(pts: Pt[]): Pt {
   return [
@@ -114,27 +90,80 @@ function MatShapes({ warn }: { warn: boolean }) {
 }
 
 /**
- * Up to `PILE_MAX` tokens of one kind lying in the pool, in a neat overlapping row - the same
- * token the map draws (`CommandCounter`: colour triangle + faction emblem; fleet side up in the
- * fleet pool).
+ * One overlapping row of tokens bounded by the pool's sector (`PILE_WIDTH`): the step tightens as
+ * the count grows; what still does not fit is a "+n" badge on the last token, inside the row.
+ */
+function PileRow({
+  sector,
+  count,
+  token,
+  noun,
+  faded,
+  render,
+}: {
+  sector: SectorId;
+  count: number;
+  token: PileToken;
+  /** What the pile holds, e.g. "your fleet tokens" - the "+n" counts only these. */
+  noun: string;
+  faded?: boolean;
+  render: (i: number) => ReactNode;
+}) {
+  const { shown, step, more } = pileLayout(count, PILE_WIDTH[sector], token);
+  const style = {
+    "--pile-w": `${PILE_WIDTH[sector]}cqi`,
+    "--token-w": `${token.width}cqi`,
+    "--step": `${step}cqi`,
+  } as CSSProperties;
+  // The pool's number may count more than the pile (fleet + Edict), so a cut pile names what
+  // its "+n" counts; a whole pile only repeats the pool's own name and stays hidden.
+  const moreText = `+${more} more of ${noun} (${shown} of ${count} drawn)`;
+  const a11y = more > 0 ? { role: "img", "aria-label": moreText } : { "aria-hidden": true };
+  return (
+    <span className={styles.pile} style={style} data-faded={faded || undefined} {...a11y}>
+      {Array.from({ length: shown }, (_, i) => render(i))}
+      {more > 0 && (
+        <span className={styles.more} title={moreText}>
+          +{more}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Command tokens lying in the pool - the same token the map draws (`CommandCounter`: colour
+ * triangle + faction emblem; fleet side up in the fleet pool).
  */
 function Pile({
+  sector,
   count,
   colorAlias,
   faction,
   type = "command",
   faded,
 }: {
+  sector: SectorId;
   count: number;
   colorAlias: string;
   faction?: string;
   type?: "command" | "fleet";
   faded?: boolean;
 }) {
-  const shown = Math.min(count, PILE_MAX);
+  const noun =
+    type === "fleet"
+      ? "your fleet tokens"
+      : sector === "reinf"
+        ? "your command tokens in reinforcements"
+        : "your command tokens";
   return (
-    <span className={styles.pile} data-faded={faded || undefined} aria-hidden="true">
-      {Array.from({ length: shown }, (_, i) => (
+    <PileRow
+      sector={sector}
+      count={count}
+      token={COMMAND_TOKEN}
+      noun={noun}
+      faded={faded}
+      render={(i) => (
         <CommandCounter
           key={i}
           fluid
@@ -142,24 +171,22 @@ function Pile({
           colorAlias={colorAlias}
           faction={faction}
           type={type}
-          style={{ zIndex: i } as CSSProperties}
         />
-      ))}
-      {count > shown && <span className={styles.more}>+{count - shown}</span>}
-    </span>
+      )}
+    />
   );
 }
 
 /** A pile of trade goods (no faction mark). */
 function TgPile({ count }: { count: number }) {
-  const shown = Math.min(count, PILE_MAX);
   return (
-    <span className={styles.pile} aria-hidden="true">
-      {Array.from({ length: shown }, (_, i) => (
-        <img key={i} className={styles.tgToken} src="/tg.png" alt="" />
-      ))}
-      {count > shown && <span className={styles.more}>+{count - shown}</span>}
-    </span>
+    <PileRow
+      sector="tg"
+      count={count}
+      token={TRADE_GOOD}
+      noun="your trade goods"
+      render={(i) => <img key={i} className={styles.tgToken} src="/tg.png" alt="" />}
+    />
   );
 }
 
@@ -183,6 +210,7 @@ function Pool({
       className={styles.pool}
       data-kind={id}
       data-warn={warn || undefined}
+      data-pile-side={PILE_SIDE[id]}
       style={anchorStyle(id)}
       role="group"
       aria-label={title}
@@ -238,7 +266,7 @@ export function CommandWing({ player, empire }: { player: PlayerData; empire?: E
           value={player.tacticalCC}
           title={`Tactic pool: ${player.tacticalCC} command tokens`}
         >
-          <Pile count={player.tacticalCC} colorAlias={colorAlias} faction={faction} />
+          <Pile sector="tactic" count={player.tacticalCC} colorAlias={colorAlias} faction={faction} />
         </Pool>
 
         <Pool
@@ -248,7 +276,7 @@ export function CommandWing({ player, empire }: { player: PlayerData; empire?: E
           title={`Fleet pool: ${fleet} command tokens${edict > 0 ? ` (${edict} from Edict)` : ""}`}
           warn={fleetFull}
         >
-          <Pile count={player.fleetCC} colorAlias={colorAlias} faction={faction} type="fleet" />
+          <Pile sector="fleet" count={player.fleetCC} colorAlias={colorAlias} faction={faction} type="fleet" />
           {largestFleet !== null && (
             <span
               className={styles.fleetUse}
@@ -266,7 +294,7 @@ export function CommandWing({ player, empire }: { player: PlayerData; empire?: E
           value={player.strategicCC}
           title={`Strategy pool: ${player.strategicCC} command tokens`}
         >
-          <Pile count={player.strategicCC} colorAlias={colorAlias} faction={faction} />
+          <Pile sector="strategy" count={player.strategicCC} colorAlias={colorAlias} faction={faction} />
         </Pool>
 
         <Pool id="tg" label="Trade goods" value={tg} title={`Trade goods: ${tg}`}>
@@ -280,7 +308,7 @@ export function CommandWing({ player, empire }: { player: PlayerData; empire?: E
             value={reinf}
             title={`Reinforcements: ${reinf} of ${COMMAND_TOKEN_SUPPLY} command tokens`}
           >
-            <Pile count={reinf} colorAlias={colorAlias} faction={faction} faded />
+            <Pile sector="reinf" count={reinf} colorAlias={colorAlias} faction={faction} faded />
           </Pool>
         )}
       </div>

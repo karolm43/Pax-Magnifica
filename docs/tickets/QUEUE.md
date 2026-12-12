@@ -139,7 +139,7 @@
 | T-0441 "Use" rows only in the matching window (Riftmeld in commodities pause) | builder | - (backend; parallel-safe) | `src/core/faction_components.py`, `src/api/web_game.py`, `src/core/hooks/factions/cabal.py`, `tests/factions/test_cabal.py`, `frontend/src/domains/offers/AbilityPrompts.tsx` (only if frontend is the cause; then after T-0435) | done (Riftmeld row not reproduced - it is passive; fixed the structural leak: any window component listed in any pause; nit: real-Riftmeld asserts are vacuous, guard is the synthetic registration) |
 | T-0442 Diplomacy: ready planets picked on the map | builder | T-0435 (strategy folder) | `frontend/src/domains/strategy/{mapPick.ts,cards/Diplomacy.tsx}`, `+frontend/src/domains/strategy/cards/Diplomacy.test.tsx`, `frontend/src/domains/map/components/MapTile.tsx` | open |
 | T-0443 window sweep: banner-top-slot, stacked decision windows, clipped buttons | builder | - (parallel-safe) | `frontend/e2e/audit/windows.audit.ts` (+ helper test) | open |
-| T-0444 command token piles stay inside their pool / player area | designer | - (parallel-safe) | `frontend/src/domains/player/components/**` (CommandWing, CCPool, PlayerCardShared, UnitCard) + `PlayerBoard.test.tsx` | open |
+| T-0444 command token piles stay inside their pool / player area | designer | - (parallel-safe) | `frontend/src/domains/player/components/**` (CommandWing, CCPool, PlayerCardShared, UnitCard) + `PlayerBoard.test.tsx` | done (visual check at 1280x800/1920x1080 deferred to T-0294; the sweep has no high-token-count player board state yet - director: add one) |
 | T-0445 playtest harness clicks "Begin the Strategy Phase" + records failing requests (T-0345 blocker) | builder | - (parallel-safe; its 6-min smoke run needs the CPU alone, no pytest batch at the same time) | `frontend/e2e/audit/playtest.playtest.ts`, `scripts/playtest_sheets.py`, `tests/test_playtest_sheets.py` | open |
 
 Block 73 notes (director, 2026-12-12, from the tionline.app comparison and the user's answers):
@@ -150,6 +150,8 @@ Block 73 notes (director, 2026-12-12, from the tionline.app comparison and the u
 - T-0294 (window sweep) and T-0345 (agent playtest) run AFTER T-0421..T-0427 are committed, so the screenshots
   show the new banners, shortcuts help and pick flow. Then T-0257.
 - Not chosen by the user (2026-12-12): bot speed/pause control, Activity search/collapse/export, new map lenses.
+
+Orchestrator note 2026-12-12 (T-0430 review, for the director): `@covers` keys are content-set-agnostic (`tests/factions/test_flow_coverage.py:73` one global set; `src/audit/compliance_sweep.py:1031` `key in covers` for both sets). A scenario run in one set marks the same id in the other set as tested even when the PAX text differs. T-0430..T-0432 add per-set scenarios for the ids they touch, but T-0429's "untested action cards 0 PAX" and older flow files may be the same artifact. Candidate ticket: per-set `@covers` (e.g. `pax:` prefix or a set marker) + sweep keyed by (set, id).
 
 Block 74 notes (director, 2026-12-12, screenshot fix plan from `docs/audit/2026-12-09/WINDOWS_REVIEW.md`, 22 open
 findings + the user's command-token report):

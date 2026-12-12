@@ -130,6 +130,56 @@ describe("PlayerBoard", () => {
     expect(wing.getByLabelText("Fleet pool full")).toBeInTheDocument();
   });
 
+  it("keeps a high token count in one bounded pile per pool, the rest as +n (T-0444)", () => {
+    render(
+      board({
+        tacticalCC: 8,
+        fleetCC: 10,
+        mahactEdict: ["hacan", "sol"],
+        strategicCC: 8,
+        ccReinf: 16,
+        tg: 20,
+      }),
+    );
+    const wing = within(screen.getByRole("region", { name: "Command sheet" }));
+    const pool = (name: string | RegExp) => within(wing.getByRole("group", { name }));
+    const drawn = (p: ReturnType<typeof pool>, name: RegExp) =>
+      p.queryAllByRole("img", { hidden: true, name }).length;
+
+    const tactic = pool("Tactic pool: 8 command tokens");
+    expect(drawn(tactic, /command token$/)).toBe(7);
+    expect(tactic.getByText("+1")).toBeInTheDocument();
+
+    const fleet = pool("Fleet pool: 12 command tokens (2 from Edict)");
+    expect(fleet.getByText("12*")).toBeInTheDocument();
+    expect(drawn(fleet, /fleet token$/)).toBe(6);
+    // The pool says 12 (10 own + 2 Edict); the pile's +4 counts only the player's own tokens.
+    expect(
+      fleet.getByRole("img", { name: "+4 more of your fleet tokens (6 of 10 drawn)" }),
+    ).toHaveTextContent("+4");
+    expect(fleet.getByText("+4")).toHaveAttribute(
+      "title",
+      "+4 more of your fleet tokens (6 of 10 drawn)",
+    );
+
+    const strategy = pool("Strategy pool: 8 command tokens");
+    expect(drawn(strategy, /command token$/)).toBe(7);
+    expect(strategy.getByText("+1")).toBeInTheDocument();
+
+    const reinf = pool(/^Reinforcements: 16 of 16/);
+    expect(drawn(reinf, /command token$/)).toBe(7);
+    expect(reinf.getByText("+9")).toBeInTheDocument();
+
+    const tg = pool("Trade goods: 20");
+    expect(tg.getByText("20")).toBeInTheDocument();
+    expect(tg.getByText("+12")).toBeInTheDocument();
+
+    // A whole pile only repeats the pool's name and stays out of the accessibility tree.
+    render(board({ tacticalCC: 3 }));
+    const small = screen.getAllByRole("group", { name: "Tactic pool: 3 command tokens" })[0];
+    expect(within(small).queryByRole("img", { name: /more of/ })).not.toBeInTheDocument();
+  });
+
   it("shows how many can be built as a small chip on each unit box", () => {
     render(board({ resources: 6, tg: 0, planets: [] }));
     const sheet = within(screen.getByRole("region", { name: /faction sheet$/ }));
