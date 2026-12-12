@@ -149,3 +149,34 @@ strategy picks through `pick_strategy_card`, so a phase-skip during an open stra
 raises the react refusal (422) until the pause is released; `tests/test_skip_flow.py` stays green
 (its states have no pause open). If the director wants phase-skip to clear the pause first, that is a
 one-line change in `skip_flow._clear_blockers` for a follow-up ticket.
+
+### Attempt 2
+
+Follow-up after the full-suite rerun at HEAD (`d9f63adc`): the commit did not include
+`tests/test_component_windows.py`, so its three pinned expectations still described the pre-T-0324
+engine, and two mypy errors remained. Fixed (values taken from the regenerated committed reports;
+T-0398's flips in the same file — `hacancommander` waits, probe point `turn/end` — left untouched):
+
+- `tests/test_component_windows.py` — `test_pause_points_come_from_reaction_pause` reads a phase out
+  of the `GATED_BY_PHASE` set with an explicit `phase: str` annotation (the mypy arg-type fix at
+  :120); `test_phase_start_pause_is_agenda_and_strategy` (renamed from `..._is_agenda_only`):
+  strategy phase is now `WAITS`, matching the report; `promissory_notes:scepter` is `WAITS`
+  ("protective pause (54.10)", `COMPONENT_WINDOWS.md` Waits table). One more stale pin in the same
+  scenario test: `technologies:gr` closes with `"protective pause (54.10)"` while
+  `agenda.votes_cast/when` is pause-covered (the report's Waits row), so the closes assertion follows
+  the existing derived-coverage conditional.
+- `tests/test_api.py:758` — `_patch_to_ready_status` returns `str(speaker)` (was `Any` from
+  `.json()`; `no-any-return`).
+
+Anti-vacuity (Attempt 2): `GATED_BY_PHASE` temporarily reverted to `frozenset({"agenda"})` (edit tool
+only) -> `test_phase_start_pause_is_agenda_and_strategy` and
+`test_scenario_components_have_the_claimed_class` FAILED (`assert 'slips' == 'waits'` at
+`tests/test_component_windows.py:212` for scepter); restored -> green. The mypy fixes are vacuity-free
+by construction (mypy itself reported both errors before).
+
+QA (Attempt 2):
+
+- `uv run pytest -q tests/test_component_windows.py tests/test_action_card_windows.py` — 48 passed.
+- `uv run mypy tests/test_component_windows.py tests/test_api.py` — success, no issues.
+- `uv run ruff check tests/test_component_windows.py tests/test_api.py` — no issues.
+- Skipped: none of the follow-up QA.

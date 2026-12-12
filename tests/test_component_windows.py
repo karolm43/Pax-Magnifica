@@ -95,8 +95,9 @@ def test_extra_rules_do_not_shadow_the_action_card_table() -> None:
 
 def test_unknown_gate_and_missing_rule_are_unreachable() -> None:
     unknown = audit.PointRule("not-a-gate", "x")
+    # Probe point is not pause-covered (turn/start waits since T-0398).
     klass, _closes, _block = audit.classify_point(
-        ("turn", "start"), unknown, SELF, channel="hand"
+        ("turn", "end"), unknown, SELF, channel="hand"
     )
     assert klass == audit.UNREACHABLE
     missing, _closes, _block = audit.classify_point(
@@ -113,24 +114,25 @@ def test_pause_points_come_from_reaction_pause() -> None:
     }
     assert audit.pause_coverage() == expected
     for point in expected:
-        # The phase/start pause is agenda-only (T-0307 GATED_BY_PHASE); the other
-        # pause points hold in every engine window.
-        phase = cards.GATED_BY_PHASE.get(point, "")
+        # The phase/start pause is gated in the agenda and strategy phases
+        # (T-0307/T-0324 GATED_BY_PHASE); the other pause points hold in every engine window.
+        gated = cards.GATED_BY_PHASE.get(point)
+        phase: str = next(iter(gated)) if gated else ""
         klass, _closes, _block = audit.classify_point(
             point, audit.RULES.get(point), SELF, phase=phase, channel="hand"
         )
         assert klass == audit.WAITS, point
 
 
-def test_phase_start_pause_is_agenda_only() -> None:
-    """T-0307: the strategy-phase start is not paused; only the agenda reveal is."""
+def test_phase_start_pause_is_agenda_and_strategy() -> None:
+    """T-0307/T-0324: both phase starts pause - the agenda reveal and the first pick wait."""
     rule = audit.RULES[("phase", "start")]
     assert audit.classify_point(
         ("phase", "start"), rule, SELF, phase="agenda", channel="hand"
     )[0] == audit.WAITS
     assert audit.classify_point(
         ("phase", "start"), rule, SELF, phase="strategy", channel="hand"
-    )[0] == audit.SLIPS
+    )[0] == audit.WAITS
 
 
 def test_block_kinds_are_irreversible_in_hold_rewind() -> None:
@@ -207,7 +209,7 @@ def test_scenario_components_have_the_claimed_class(registry: StaticDataRegistry
     assert rows["abilities:quash"].klass == audit.WAITS  # protective pause
     assert rows["technologies:it"].klass == audit.WAITS  # window_use(holds=True)
     assert rows["promissory_notes:gift"].klass == audit.WAITS  # phase/end pause
-    assert rows["promissory_notes:scepter"].klass == audit.SLIPS  # strategy start, no pause
+    assert rows["promissory_notes:scepter"].klass == audit.WAITS  # strategy-start pause (T-0324)
     assert rows["promissory_notes:stymie"].klass == audit.SLIPS  # no HOLD net
     # T-0312: "after you commit units" waits for the units-committed pause (54.10).
     assert rows["promissory_notes:ragh"].klass == audit.WAITS
@@ -217,7 +219,7 @@ def test_scenario_components_have_the_claimed_class(registry: StaticDataRegistry
     assert rows["promissory_notes:<color>_cf"].klass == audit.HOLDER_GATED
     assert rows["leaders:keleresagent"].klass == audit.HOLDER_GATED  # any time
     assert rows["leaders:sardakkcommander"].klass == audit.HOLDER_GATED
-    assert rows["leaders:hacancommander"].klass == audit.SLIPS
+    assert rows["leaders:hacancommander"].klass == audit.WAITS  # votes-cast pause (T-0398)
     assert rows["leaders:titansagent"].klass == audit.SLIPS
     assert rows["technologies:pa"].klass == audit.HOLDER_GATED  # standing phase
     # T-0402: the official HTP text classifies to no window, so its point is declared
@@ -233,7 +235,10 @@ def test_scenario_components_have_the_claimed_class(registry: StaticDataRegistry
         else audit.SLIPS
     )
     assert rows["technologies:gr"].klass == gr_expected
-    assert "casts votes" in rows["technologies:gr"].closes
+    if gr_expected == audit.WAITS:
+        assert rows["technologies:gr"].closes == "protective pause (54.10)"
+    else:
+        assert "casts votes" in rows["technologies:gr"].closes
 
 
 _DETERMINISM_SCRIPT = (

@@ -755,7 +755,7 @@ def _patch_to_ready_status(client: TestClient) -> str:
         "/god-mode/patch",
         json={"phase": "STATUS", "players": players, "active_player_id": speaker},
     )
-    return speaker
+    return str(speaker)
 
 
 def test_phase_next_still_works_for_a_ready_state(client: TestClient) -> None:
