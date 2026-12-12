@@ -35,23 +35,6 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 3. **Deferred (user decision 2026-11-27 — not doing for now):** Galactic Events (0/20), Absol agendas (13+60), general binding deals, hyperlanes, global `cannot` arbitration / interleaved `REACTION` offers.
 4. **Waiting for the user:** marks in the animation audit (`docs/ANIMATIONS.md` section 2); choices in `docs/plans/pax-karty.md`.
 
-## 2026-12-11, block 47: non-official Action Deck 2 aliases replaced, card-source guard (T-0319)
-
-- Four disabled-deck aliases replaced with official cards: `bounty` -> `sabo1` (Sabotage) in the
-  `test_web_data` God-Mode hand; `sabotage1_acd2` -> `sabo1` in the `describeActivity` test
-  (`'Red played Sabotage'` kept); `unexpected_strategy` -> `unexpected` and
-  `ancient_trade_routes` -> `economic_initiative` in `DevUiPage`; `amendment` ->
-  `synthetic_card` fixture in `test_components`.
-- New guard `src/audit/card_sources.py` + `tests/test_card_source_guard.py`: legal ids come from the
-  enabled official+PAX sources; the guard fails on disabled-deck alias references in
-  `src`/`tests`/`scripts`/`frontend`. `test_set_player_hand_endpoint_populates_hand` green again.
-- QA: pytest 94 passed, ruff/mypy clean, frontend tsc/eslint clean, vitest 90 passed / 0 failed;
-  reviewer APPROVE.
-- Follow-ups (non-blocking reviewer nits): the 152-entry `ALLOWED` is allowlist-by-enumeration
-  (context-aware scan proposed); the guard matches the alias, not `automationID`; a few `ALLOWED`
-  reason strings are boilerplate-off.
-- Next: T-0320 trims the frontend mirror and removes the exclusion; T-0321 release gate.
-
 ## 2026-12-11, block 48: board structure sources include structures in space areas (T-0304)
 
 - `board_structure_sources` now also offers `<position>|space` for structures in space areas (Ral Nel
@@ -508,3 +491,28 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   HOOK-CANDIDATE (it infers doubling from the hook value).
 - Remaining strict xfails todo: `space-dock-ii/1` and the stale `R_absol_rules/8-agenda-phase/1` todo.
 - Restart the backend before a manual game (backend changes in this block).
+
+## 2026-12-12, blocks 73-74: window wave, flow coverage, playtest harness (T-0420..T-0445)
+
+- Solo games no longer wait: with one human seat there is no bluff schedule, so unused windows close at
+  once (T-0421). A secondary its player cannot pay is skipped instead of prompted, and Activity says why
+  (T-0420 rules, T-0422 code).
+- Reaction banners show Play/Use for the viewer's legal reactions next to Pass, without a second prompt
+  (T-0423); "What just happened" lists the last public moves in decision windows and banners (T-0424).
+  Shortcuts: Shift+E end turn, L Activity, C chat, R transaction, M home (T-0425). Polish: free 2-for-1
+  production hint, Predictive Intelligence countdown, Played badge name (T-0426); strategy cards are
+  pick-then-confirm (T-0427).
+- Flow coverage T-0428..T-0432: API scenarios for every untested action card, technology and unit upgrade,
+  agenda, planet, relic and Thunder's Edge plot in both content sets; gate row B untested 96->8 official
+  and 121->13 PAX, broken 0.
+- Window review T-0433..T-0444: banner top slot, decision windows never stacked or over the top bar, battle
+  window footers, clipped panels (Harrow, Space Cannon, agenda, score), full names wrap, the production
+  grant opens above the battle window, faction components scoped to the open pause, one primary only in
+  the ESTABLISH dialog (T-0439), Diplomacy planets picked on the map, command token piles, sweep checks
+  for all of it.
+- T-0445 playtest harness: leaves the setup screen and logs failing requests per shot.
+- Open follow-ups (orchestrator notes in `docs/tickets/QUEUE.md`): per-set `@covers`, hacan xdist flake from
+  T-0381, Custodia Vigilia unreachable, bluff-probe 422, PromptDock outside the floating stack, superseded
+  `md_c1`/`x89`, shared pill position.
+- Next: T-0294 window sweep re-run, then T-0345 playtest (clear old screenshots first), then T-0257.
+- Restart the backend before manual play (backend changed).

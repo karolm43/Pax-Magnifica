@@ -10332,3 +10332,20 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   an `@pax_ruling` test/status, belongs to T-0313.
 - Next: restart the backend server before manual play (backend placement change).
 
+## 2026-12-11, block 47: non-official Action Deck 2 aliases replaced, card-source guard (T-0319)
+
+- Four disabled-deck aliases replaced with official cards: `bounty` -> `sabo1` (Sabotage) in the
+  `test_web_data` God-Mode hand; `sabotage1_acd2` -> `sabo1` in the `describeActivity` test
+  (`'Red played Sabotage'` kept); `unexpected_strategy` -> `unexpected` and
+  `ancient_trade_routes` -> `economic_initiative` in `DevUiPage`; `amendment` ->
+  `synthetic_card` fixture in `test_components`.
+- New guard `src/audit/card_sources.py` + `tests/test_card_source_guard.py`: legal ids come from the
+  enabled official+PAX sources; the guard fails on disabled-deck alias references in
+  `src`/`tests`/`scripts`/`frontend`. `test_set_player_hand_endpoint_populates_hand` green again.
+- QA: pytest 94 passed, ruff/mypy clean, frontend tsc/eslint clean, vitest 90 passed / 0 failed;
+  reviewer APPROVE.
+- Follow-ups (non-blocking reviewer nits): the 152-entry `ALLOWED` is allowlist-by-enumeration
+  (context-aware scan proposed); the guard matches the alias, not `automationID`; a few `ALLOWED`
+  reason strings are boilerplate-off.
+- Next: T-0320 trims the frontend mirror and removes the exclusion; T-0321 release gate.
+
