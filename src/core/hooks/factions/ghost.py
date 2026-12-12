@@ -857,33 +857,62 @@ def pax_taivra_adjacent(state: GameState, player_id: str, ctx: Mapping[str, Any]
     return found - {position}
 
 
-def _pax_taivra_cut_pairs(
-    state: GameState, registry: StaticDataRegistry, grid: HexGrid, effect: Any
-) -> set[frozenset[str]]:
-    """Edges that exist ONLY through an excluded wormhole type (geometry stays adjacent)."""
+def _pax_taivra_cut_pairs(grid: HexGrid, effect: Any) -> set[frozenset[str]]:
+    """Edges that exist ONLY through excluded wormhole types (geometry stays adjacent).
+
+    A pair is cut only when EVERY wormhole type linking the hub to the other system is
+    excluded: a second, non-excluded type shared by both systems (printed, token or unit,
+    as synced into the grid) keeps them linked. The types are read from the grid, not via
+    ``wormholes_at`` - that already applies this effect's exclude shaping, so the excluded
+    type would look absent from the hub (T-0375 attempt 2).
+    """
     hub = str(effect.data.get("position") or "")
     if not hub:
         return set()
-    hub_types = board_graph.wormholes_at(state, registry, hub)
+    excluded = {str(kind).upper() for kind in effect.data.get("exclude") or []}
+    if not excluded:
+        return set()
     included = set().union(*(
         grid.wormhole_positions(str(kind).upper())
         for kind in effect.data.get("include") or []
     )) if effect.data.get("include") else set()
-    excluded = [str(kind).upper() for kind in effect.data.get("exclude") or []]
+
+    def types_at(position: str) -> set[str]:
+        return {
+            kind for kind in _WORMHOLE_TYPES if position in grid.wormhole_positions(kind.upper())
+        }
+
+    def linked_pair(a: str, b: str) -> bool:
+        """A wormhole link (shared type, or a reconstruction group joining their types)."""
+        if types_at(a) & types_at(b):
+            return True
+        return any(
+            any(a in grid.wormhole_positions(t) for t in group)
+            and any(b in grid.wormhole_positions(t) for t in group)
+            for group in grid.linked_wormholes
+        )
+
+    def still_linked(a: str, b: str) -> bool:
+        """A link through a NON-excluded type (directly, or via a reconstruction group)."""
+        if (types_at(a) & types_at(b)) - excluded:
+            return True
+        return any(
+            any(a in grid.wormhole_positions(t) for t in group - excluded)
+            and any(b in grid.wormhole_positions(t) for t in group - excluded)
+            for group in grid.linked_wormholes
+        )
+
+    hub_types = types_at(hub)
+    candidates = set().union(*(
+        grid.wormhole_positions(kind) for kind in hub_types & excluded
+    )) if hub_types & excluded else set()
     pairs: set[frozenset[str]] = set()
-    for kind in excluded:
-        if kind not in hub_types:
+    for other in candidates:
+        if other == hub or other in included:
             continue
-        for other in grid.wormhole_positions(kind):
-            if other == hub or other in included or grid.linked_without_wormhole(hub, other):
-                continue
-            if any(
-                group - set(excluded)
-                and any(hub in grid.wormhole_positions(t) for t in group)
-                and any(other in grid.wormhole_positions(t) for t in group)
-                for group in grid.linked_wormholes
-            ):
-                continue  # Wormhole Reconstruction still links them through another type
+        if grid.linked_without_wormhole(hub, other) or still_linked(hub, other):
+            continue  # geometry, or another non-excluded type, keeps them adjacent
+        if linked_pair(hub, other):
             pairs.add(frozenset((hub, other)))
     return pairs
 
@@ -897,10 +926,9 @@ def pax_taivra_cut(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     position = str(ctx.get("position") or "")
     if grid is None or not position:
         return set()
-    registry = _registry()
     found: set[str] = set()
     for effect in _pax_taivra_effects(state, player_id):
-        for pair in _pax_taivra_cut_pairs(state, registry, grid, effect):
+        for pair in _pax_taivra_cut_pairs(grid, effect):
             if position in pair:
                 found |= pair - {position}
     return found

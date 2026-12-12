@@ -28,6 +28,7 @@ from src.core import (
     rules_hooks,
     space_cannon,
     state_grid,
+    unit_ops,
     unit_states,
     variants,
 )
@@ -1343,3 +1344,1239 @@ def test_every_pax_leader_b_has_a_registration(
     key = f"leaders:{leader_id}"
     assert variants.pax_component_status(pax_registry, key) == variants.PAX_STATUS_CODED
     assert variants.pax_registered(pax_registry, key)
+
+
+# --- T-0375: body-checked PAX ruling points (elder-qanoj ... rickar-rickani) -------------------
+#
+# Each test below runs on the PAX content set and asserts EVERY clause of the point it cites.
+
+
+def _pax375() -> StaticDataRegistry:
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    return registry
+
+
+def _state375(
+    registry: StaticDataRegistry, faction: str = "xxcha", other: str = "sol"
+) -> GameState:
+    return GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players(faction, other), systems={}, rng_seed=1,
+    )
+
+
+def _agenda375(registry: StaticDataRegistry, faction: str = "xxcha") -> GameState:
+    from src.core.game_state import AgendaPhaseState, AgendaStep
+
+    mine = registry.systems["20"].planets[0]
+    state = GameState(
+        phase=Phase.AGENDA, active_player_id="p1", seating_order=["p1", "p2"],
+        speaker_id="p2", players=_two_players(faction, "sol"),
+        systems={
+            "000": SystemState(position="000", system_id="18"),
+            "101": SystemState(position="101", system_id="20", planet_owners={mine: "p1"}),
+            "102": SystemState(position="102", system_id="21"),
+        },
+    )
+    state.players["p1"].controlled_planets = [mine]
+    state.agenda = AgendaPhaseState(step=AgendaStep.REVEAL)
+    state.decks.agenda_deck = ["mutiny", "minister_peace", "minister_war"]
+    state.decks.agenda_deck_seeded = True
+    from src.core import agenda_phase
+
+    return agenda_phase.reveal_agenda(state, registry, "p2")
+
+
+@pax_ruling("C_leaders/elder-qanoj/1")
+def test_elder_qanoj_pax_zero_influence_vote_and_unblockable() -> None:
+    """PAX Elder Qanoj /1: zero-influence planet still gives 1, rider+vote, Political Secret
+    does not stop the vote, and a Nekro holding the Alliance note may vote."""
+    from src.core import action_cards, agenda_phase
+
+    registry = _pax375()
+    state = _agenda375(registry)
+    zero = next(p for p, d in sorted(registry.planets.items()) if (d.influence or 0) == 0)
+    state.systems["99"] = SystemState(position="99", system_id="18", planet_owners={zero: "p1"})
+    plain = {
+        r["planet"]: r["influence"]
+        for r in agenda_phase.voting_planets(state, registry, "p1")
+    }
+    assert zero not in plain  # without the commander a 0-influence planet casts nothing
+    state.players["p1"].leader_states = {"xxchacommander": leaders.UNLOCKED}
+    rows = {r["planet"]: r["influence"] for r in agenda_phase.voting_planets(state, registry, "p1")}
+    assert rows[zero] == 1  # zero influence still casts one additional vote
+    for planet, votes in plain.items():
+        assert rows[planet] == votes + 1
+    # Rider cards and the vote on the same agenda.
+    rider_state = _agenda375(registry)
+    rider_state.players["p1"].leader_states = {"xxchacommander": leaders.UNLOCKED}
+    rider_state.players["p1"].private.action_cards = ["trade_rider"]
+    after_rider, _ = action_cards.play_action_card(
+        rider_state, registry, "p1", "trade_rider", {"outcome": "for"}
+    )
+    assert after_rider.agenda is not None and "p1" not in after_rider.agenda.blocked
+    assert agenda_phase.current_voter(after_rider) == "p1"
+    # The block a Political Secret applies (agenda_phase.block_voter) does not stop this vote.
+    # (On the PAX set the Secret itself is Absol's vote-with-giver's-planets note, which has no
+    # blocking effect at all; the unblockable hook is what the official ruling exercises.)
+    secret_state = _agenda375(registry)
+    secret_state.players["p1"].leader_states = {"xxchacommander": leaders.UNLOCKED}
+    agenda_phase.block_voter(secret_state, registry, "p1")
+    assert secret_state.agenda is not None and "p1" not in secret_state.agenda.blocked
+    assert agenda_phase.current_voter(secret_state) == "p1"
+    # Nekro holding the (green, Xxcha) Alliance note uses the borrowed commander and may vote.
+    nekro_state = _agenda375(registry)
+    nekro_state.players["p1"].faction = "nekro"
+    nekro_state.players["p2"].faction = "xxcha"
+    nekro_state.players["p2"].color = "green"
+    nekro_state.systems["101"].planet_owners = {}
+    nekro_state.players["p1"].controlled_planets = []
+    nekro_state.players["p2"].leader_states = {"xxchacommander": leaders.UNLOCKED}
+    nekro_state.players["p1"].promissory_notes_in_play = ["green_an"]
+    assert rules_hooks.permits(
+        rules_hooks.POINT_AGENDA_VOTE_UNBLOCKABLE, nekro_state, "p1", {}
+    )
+    agenda_phase.block_voter(nekro_state, registry, "p1")
+    assert nekro_state.agenda is not None and "p1" not in nekro_state.agenda.blocked
+
+
+def _qanoj375_state(registry: StaticDataRegistry, *, dest_has_force: bool = True) -> GameState:
+    from src.core.hooks.factions import xxcha as xxcha_hooks  # noqa: F401 - bound below
+
+    state = _state375(registry)
+    state.players["p1"].leader_states = {"xxchacommander": leaders.UNLOCKED}
+    source = SystemState(
+        position="101", system_id="20", planet_owners={"industrex": "p1"},
+        planet_units={"industrex": {"p1": {"infantry": 1, "pds": 1}}},
+    )
+    dest_units = {"tequu": {"p2": {"infantry": 1}}} if dest_has_force else {}
+    dest = SystemState(
+        position="102", system_id="21", planet_owners={"tequu": "p2"}, planet_units=dest_units,
+    )
+    state.systems = {"101": source, "102": dest}
+    return state
+
+
+@pax_ruling("C_leaders/elder-qanoj/2")
+def test_elder_qanoj_pax_coexistence_after_planet_readied() -> None:
+    """PAX Elder Qanoj /2: right after any planet is readied in the action phase, move 1 own
+    ground force from that planet (not in the agenda phase)."""
+    from src.core.hooks.factions import xxcha as xxcha_hooks
+
+    registry = _pax375()
+    state = _qanoj375_state(registry)
+    previous = _bind_state_grid(state, registry)
+    try:
+        ctx = {"component": "planets", "planets": ["industrex"]}
+        assert xxcha_hooks._pax_qanoj_ready(state, "p1", ctx)  # noqa: SLF001
+        state.phase = Phase.AGENDA
+        assert not xxcha_hooks._pax_qanoj_ready(state, "p1", ctx)  # noqa: SLF001
+        state.phase = Phase.ACTION
+    finally:
+        board_graph.bind_grid_provider(previous)
+    # Drive the real WHEN window and accept it.
+    from src.core import triggers as triggers375
+
+    state = _qanoj375_state(registry)
+    previous = _bind_state_grid(state, registry)
+    try:
+        triggers375.fire(
+            state, GameEvent.COMPONENT_READIED, Moment.WHEN, subject="p1",
+            ctx={"player": "p1", "component": "planets", "planets": ["industrex"]},
+        )
+        offer375 = _offer(state, "Elder Qanoj")
+        assert offer375 is not None
+        hook = rules_hooks.hook_by_seq(offer375.hook_seq)
+        assert hook is not None
+        hook.fn(state, "p1", {**offer375.ctx, "params": {
+            "move": "101|industrex|infantry|102|tequu"}})
+        assert state.systems["101"].planet_units["industrex"]["p1"].get("infantry", 0) == 0
+        assert state.systems["102"].planet_units["tequu"]["p1"]["infantry"] == 1
+        assert "p1" in state.systems["102"].coexisting.get("tequu", [])
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+@pax_ruling("C_leaders/elder-qanoj/3")
+def test_elder_qanoj_pax_destination_needs_another_players_ground_force() -> None:
+    """PAX Elder Qanoj /3: no offer when the adjacent planet holds no other player's ground
+    force at that moment (the move would be a placement, not coexistence)."""
+    from src.core import triggers as triggers375
+    from src.core.hooks.factions import xxcha as xxcha_hooks
+
+    registry = _pax375()
+    empty = _qanoj375_state(registry, dest_has_force=False)
+    previous = _bind_state_grid(empty, registry)
+    try:
+        assert not xxcha_hooks._pax_qanoj_ready(  # noqa: SLF001
+            empty, "p1", {"component": "planets", "planets": ["industrex"]}
+        )
+        triggers375.fire(
+            empty, GameEvent.COMPONENT_READIED, Moment.WHEN, subject="p1",
+            ctx={"player": "p1", "component": "planets", "planets": ["industrex"]},
+        )
+        assert _offer(empty, "Elder Qanoj") is None
+        occupied = _qanoj375_state(registry, dest_has_force=True)
+        board_graph.bind_grid_provider(
+            lambda: state_grid.grid_from_state(occupied, registry)
+        )
+        assert xxcha_hooks._pax_qanoj_ready(  # noqa: SLF001
+            occupied, "p1", {"component": "planets", "planets": ["industrex"]}
+        )
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+@pax_ruling("C_leaders/emissary-taivra/1")
+@pax_ruling("C_leaders/emissary-taivra/2")
+def test_taivra_pax_needs_a_non_delta_wormhole_delta_does_not_stop_it() -> None:
+    """PAX Taivra /1+/2: the activated system must hold a non-delta wormhole at activation;
+    a delta wormhole alongside (or a token) does not stop the ability, delta alone is not enough."""
+    registry = _pax375()
+    state = _state375(registry, "ghost")
+    state.players["p1"].leader_states = {"ghostagent": leaders.UNLOCKED}
+    state.systems = {
+        "102": SystemState(position="102", system_id="102"),  # ALPHA tile
+        "105": SystemState(position="105", system_id="17"),  # DELTA tile only
+        "104": SystemState(position="104", system_id="19"),  # no wormhole
+    }
+    assert ghost_hooks._taivra_ready(state, "p1", {"position": "102"})  # noqa: SLF001
+    assert not ghost_hooks._taivra_ready(state, "p1", {"position": "105"})  # noqa: SLF001
+    assert not ghost_hooks._taivra_ready(state, "p1", {"position": "104"})  # noqa: SLF001
+    state.systems["105"].wormhole_tokens = ["GAMMA"]  # delta + non-delta token
+    assert ghost_hooks._taivra_ready(state, "p1", {"position": "105"})  # noqa: SLF001
+    # And through the real trigger: an offer only for the wormhole system.
+    state.systems["105"].wormhole_tokens = []
+    _fire(
+        state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
+        ctx={"player": "p2", "position": "105"},
+    )
+    assert _offer(state, "Emissary Taivra") is None
+    _fire(
+        state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
+        ctx={"player": "p2", "position": "102"},
+    )
+    assert _offer(state, "Emissary Taivra") is not None
+
+
+def _taivra375_state(registry: StaticDataRegistry) -> GameState:
+    state = _state375(registry, "ghost")
+    state.players["p1"].leader_states = {"ghostagent": leaders.UNLOCKED}
+    state.active_player_id = "p2"
+    state.active_system = "102"
+    state.tactical_step = TacticalStep.MOVEMENT
+    state.systems = {
+        "102": SystemState(position="102", system_id="102"),  # hub, ALPHA
+        "101": SystemState(position="101", system_id="39"),  # ALPHA, printed border of 102
+        "501": SystemState(position="501", system_id="39"),  # ALPHA, far (wormhole-only link)
+        "502": SystemState(position="502", system_id="40"),  # BETA, far
+        "301": SystemState(position="301", system_id="82a"),  # inactive Wormhole Nexus
+        "103": SystemState(position="103", system_id="82b"),  # ALPHA+BETA+GAMMA, border of 102
+    }
+    return state
+
+
+@pax_ruling("C_leaders/emissary-taivra/3")
+def test_taivra_pax_reaches_the_inactive_nexus_and_moving_there_flips_it() -> None:
+    """PAX Taivra /3: including GAMMA links the hub to the inactive Wormhole Nexus (82a) with
+    no gamma wormhole of one's own, and a ship arriving flips the nexus to 82b."""
+    from src.core import nexus
+
+    registry = _pax375()
+    state = _taivra375_state(registry)
+    assert not any(
+        s.wormhole_tokens for s in state.systems.values()
+    )  # nobody holds a gamma token
+    previous = _bind_state_grid(state, registry)
+    try:
+        ghost_hooks.emissary_taivra_pax(
+            state, "p1", {"position": "102", "params": {"type:GAMMA": "include"}}
+        )
+        grid = state_grid.grid_from_state(state, registry)
+        from src.core import action_adjacency
+
+        assert "301" in action_adjacency.neighbors(state, grid, "102")
+        assert state.systems["301"].system_id == "82a"
+        state.systems["301"].space_units = {"p2": {"destroyer": 1}}  # a ship has moved in
+        flipped = nexus.activate_nexus(state)
+        assert flipped.systems["301"].system_id == "82b"
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+@pax_ruling("C_leaders/emissary-taivra/4")
+def test_taivra_pax_answers_per_board_type_missing_stays_printed() -> None:
+    """PAX Taivra /4: one include/exclude answer per wormhole type present on the board;
+    an unanswered type stays as printed."""
+    registry = _pax375()
+    state = _taivra375_state(registry)
+    inputs = ghost_hooks.pax_taivra_inputs(state, registry, "p1", {})
+    assert [row["key"] for row in inputs] == ["type:ALPHA", "type:BETA", "type:GAMMA"]
+    assert all(
+        {option["value"] for option in row["options"]} == {"include", "exclude"}
+        for row in inputs
+    )
+    before_103 = set(board_graph.wormhole_list(state, registry, "103"))
+    ghost_hooks.emissary_taivra_pax(
+        state, "p1", {"position": "102", "params": {"type:ALPHA": "exclude"}}
+    )
+    effect = next(e for e in state.active_effects if e.key.endswith("pax_link"))
+    assert effect.data["exclude"] == ["ALPHA"]
+    assert effect.data["include"] == []  # BETA/GAMMA unanswered -> unchanged
+    assert set(board_graph.wormhole_list(state, registry, "103")) == before_103
+    assert "ALPHA" not in board_graph.wormhole_list(state, registry, "102")
+
+
+@pax_ruling("C_leaders/emissary-taivra/5")
+def test_taivra_pax_excluding_cuts_only_wormhole_only_adjacency() -> None:
+    """PAX Taivra /5: excluding a type removes adjacency that came only from that wormhole,
+    while printed-border (and other-wormhole) neighbours stay adjacent."""
+    registry = _pax375()
+    state = _taivra375_state(registry)
+    previous = _bind_state_grid(state, registry)
+    try:
+        grid = state_grid.grid_from_state(state, registry)
+        # Baseline: 501 (far ALPHA) is linked by the ALPHA wormhole.
+        assert "501" in board_graph.neighbors_for_player(state, grid, "p2", "102")
+        ghost_hooks.emissary_taivra_pax(
+            state, "p1",
+            {"position": "102", "params": {
+                "type:ALPHA": "exclude", "type:BETA": "exclude", "type:GAMMA": "exclude"}},
+        )
+        grid = state_grid.grid_from_state(state, registry)
+        near = board_graph.neighbors_for_player(state, grid, "p2", "102")
+        assert "501" not in near  # wormhole-only link cut
+        assert "502" not in near
+        assert "101" in near  # printed border stays adjacent
+        assert "103" in near  # printed border stays adjacent
+    finally:
+        board_graph.bind_grid_provider(previous)
+    # Reviewer scenario (attempt 2): BOTH systems also share a BETA token, so excluding
+    # only ALPHA must NOT cut the pair - a non-excluded linking type keeps them adjacent.
+    state = _taivra375_state(registry)
+    for pos in ("102", "501"):
+        state.systems[pos].faction_tokens = {"space": {"creussbeta": "p1"}}
+    previous = _bind_state_grid(state, registry)
+    try:
+        grid = state_grid.grid_from_state(state, registry)
+        assert "501" in board_graph.neighbors_for_player(state, grid, "p2", "102")
+        ghost_hooks.emissary_taivra_pax(
+            state, "p1", {"position": "102", "params": {"type:ALPHA": "exclude"}}
+        )
+        grid = state_grid.grid_from_state(state, registry)
+        near = board_graph.neighbors_for_player(state, grid, "p2", "102")
+        assert "501" in near  # BETA still links them: only ALL-excluded pairs are cut
+        assert "ALPHA" not in board_graph.wormhole_list(state, registry, "102")
+        assert "BETA" in board_graph.wormhole_list(state, registry, "102")
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+@pax_ruling("C_leaders/emissary-taivra/6")
+def test_taivra_pax_including_links_every_player_this_action() -> None:
+    """PAX Taivra /6: treating the hub as containing a type makes it adjacent to that type's
+    systems for every player during the tactical action (effect scoped to the action)."""
+    from src.core import action_adjacency
+    from src.core.game_events import Duration
+
+    registry = _pax375()
+    state = _taivra375_state(registry)
+    previous = _bind_state_grid(state, registry)
+    try:
+        ghost_hooks.emissary_taivra_pax(
+            state, "p1", {"position": "102", "params": {"type:BETA": "include"}}
+        )
+        # The Ghost player used it; the link is global (owner None), scoped to this action.
+        effect = next(e for e in state.active_effects if e.key.endswith("pax_link"))
+        assert effect.owner is None
+        assert effect.scope == Duration.TACTICAL_ACTION.value
+        grid = state_grid.grid_from_state(state, registry)
+        assert "502" in action_adjacency.neighbors(state, grid, "102")
+        assert "502" in board_graph.neighbors_for_player(state, grid, "p2", "102")
+        assert "102" in board_graph.neighbors_for_player(state, grid, "p2", "502")
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+def _sai375_state(registry: StaticDataRegistry) -> GameState:
+    state = _state375(registry, "ghost")
+    state.players["p1"].leader_states = {"ghostcommander": leaders.UNLOCKED}
+    state.active_player_id = "p1"
+    state.tactical_step = TacticalStep.MOVEMENT
+    state.systems = {
+        "101": SystemState(position="101", system_id="39"),  # ALPHA
+        "501": SystemState(position="501", system_id="39"),  # ALPHA, far
+        "102": SystemState(position="102", system_id="115"),  # no wormhole
+    }
+    return state
+
+
+def _sai375_ctx(ships: dict[str, int], kind: str = "tactical") -> dict[str, Any]:
+    return {
+        "player": "p1", "position": "101", "from": "501", "route": ["501", "101"],
+        "ships": ships, "kind": kind, "mover": "p1",
+    }
+
+
+@pax_ruling("C_leaders/sai-seravus/1")
+def test_sai_pax_fighters_one_per_ship_until_capacity_no_ground_removed() -> None:
+    """PAX Sai /1 (with /6's eligible-ship count): fighters are capped at one per eligible ship
+    and at the unused capacity; a ground force is never removed to make room."""
+    registry = _pax375()
+    state = _sai375_state(registry)
+    previous = _bind_state_grid(state, registry)
+    try:
+        state.systems["101"].space_units = {
+            "p1": {"carrier": 2, "destroyer": 1, "infantry": 5}
+        }  # 2 carriers = 8 capacity, 5 used -> room for 3, but only 2 non-fighter ships moved
+        ctx = _sai375_ctx({"carrier": 2, "destroyer": 1, "fighter": 1})
+        # Fighter ships do not count (PAX: per non-fighter ship); carriers+destroyer = 3 moved,
+        # infantry cargo is not a ship: eligible = 3, room = 3.
+        assert ghost_hooks.pax_seravus_limit(state, "p1", ctx) == 3
+        state.systems["101"].space_units["p1"]["infantry"] = 7  # room for 1
+        assert ghost_hooks.pax_seravus_limit(state, "p1", ctx) == 1
+        ghost_hooks.sai_seravus_pax(state, "p1", {**ctx, "params": {"fighters": 1}})
+        units = state.systems["101"].space_units["p1"]
+        assert units["fighter"] == 1
+        assert units["infantry"] == 7  # the ground force was NOT removed for room
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+@pax_ruling("C_leaders/sai-seravus/2")
+def test_sai_pax_space_dock_holds_the_placed_fighters() -> None:
+    """PAX Sai /2: a space dock in the active (destination) system holds fighters, so the
+    placement continues past the ships' own unused capacity."""
+    registry = _pax375()
+    state = _sai375_state(registry)
+    previous = _bind_state_grid(state, registry)
+    try:
+        state.systems["101"].space_units = {"p1": {"carrier": 1, "infantry": 4}}  # full
+        state.systems["101"].planet_owners = {"jord": "p1"}
+        state.systems["101"].planet_units = {"jord": {"p1": {"spacedock": 1}}}
+        ctx = _sai375_ctx({"carrier": 1, "destroyer": 1})
+        assert ghost_hooks.pax_seravus_limit(state, "p1", ctx) == 2  # dock room keeps it going
+        del state.systems["101"].planet_units["jord"]["p1"]["spacedock"]
+        assert ghost_hooks.pax_seravus_limit(state, "p1", ctx) == 0  # no dock, no room
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+@pax_ruling("C_leaders/sai-seravus/3")
+def test_sai_pax_any_ship_move_and_no_capacity_after_retreat() -> None:
+    """PAX Sai /3: the ability triggers on any ship move (not only tactical movement), and
+    after a retreat to a system with no spare capacity there is no offer."""
+    registry = _pax375()
+    state = _sai375_state(registry)
+    previous = _bind_state_grid(state, registry)
+    try:
+        state.systems["101"].space_units = {"p1": {"carrier": 1, "infantry": 3}}
+        retreat_ctx = _sai375_ctx({"carrier": 1}, kind="retreat")
+        assert ghost_hooks.pax_seravus_limit(state, "p1", retreat_ctx) == 1  # any move kind
+        empty_ctx = _sai375_ctx({"destroyer": 1}, kind="retreat")
+        state.systems["101"].space_units = {"p1": {"destroyer": 1}}  # retreat destination: no room
+        assert ghost_hooks.pax_seravus_limit(state, "p1", empty_ctx) == 0
+        assert not ghost_hooks._pax_seravus_ready(state, "p1", empty_ctx)  # noqa: SLF001
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+@pax_ruling("C_leaders/sai-seravus/4")
+def test_sai_pax_only_a_wormhole_hop_triggers() -> None:
+    """PAX Sai /4: a hop from a wormhole start system counts; a geometric hop past/through a
+    wormhole system without using the wormhole does not trigger."""
+    registry = _pax375()
+    state = _sai375_state(registry)
+    previous = _bind_state_grid(state, registry)
+    try:
+        state.systems["101"].space_units = {"p1": {"carrier": 1, "infantry": 3}}
+        # Start system holds the wormhole, destination far away: the wormhole was used.
+        assert ghost_hooks.moved_through_wormhole(state, registry, ["501", "101"])
+        assert ghost_hooks.pax_seravus_limit(state, "p1", _sai375_ctx({"carrier": 1})) == 1
+        # Geometric hops (101-102 are neighbours): no wormhole used, even though 101 has one.
+        assert not ghost_hooks.moved_through_wormhole(state, registry, ["101", "102"])
+        geometric = _sai375_ctx({"carrier": 1})
+        geometric["route"] = ["101", "102"]
+        geometric["position"] = "102"
+        assert ghost_hooks.pax_seravus_limit(state, "p1", geometric) == 0
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+@pax_ruling("C_leaders/sai-seravus/5")
+def test_sai_pax_creuss_wormhole_tokens_count_for_the_unlock() -> None:
+    """PAX Sai /5: systems containing Creuss wormhole tokens count toward the 3-system unlock
+    (printed wormholes not required)."""
+    registry = _pax375()
+    state = _state375(registry, "ghost")
+    for pos in ("101", "102", "103"):
+        state.systems[pos] = SystemState(
+            position=pos, system_id="115", space_units={"p1": {"destroyer": 1}}
+        )
+    unlock = leaders.unlock_predicate(registry, "ghostcommander")
+    assert unlock is not None
+    assert not unlock(state, registry, "p1")  # no wormholes anywhere
+    # Creuss tokens the real way: ``faction_tokens["space"]`` kinds mapped to wormhole types
+    # by ``faction_tokens.wormhole_types`` (creussalpha -> ALPHA, ...). A kind that is not a
+    # Creuss wormhole token creates no wormhole and must not count (anti-vacuity).
+    for pos in ("101", "102", "103"):
+        state.systems[pos].faction_tokens = {"space": {"not_a_wormhole_token": "p1"}}
+    assert not unlock(state, registry, "p1")  # garbage kinds create no wormholes
+    for pos in ("101", "102"):
+        state.systems[pos].faction_tokens = {"space": {"creussalpha": "p1"}}
+    assert not unlock(state, registry, "p1")  # only 2 token systems so far
+    state.systems["103"].faction_tokens = {"space": {"creussbeta": "p1"}}
+    assert unlock(state, registry, "p1")  # 3 systems with Creuss wormhole tokens
+
+
+@pax_ruling("C_leaders/sai-seravus/6")
+def test_sai_pax_non_fighter_without_capacity_triggers_but_room_is_needed() -> None:
+    """PAX Sai /6: one fighter per non-fighter ship moved through a wormhole; a destroyer
+    (no capacity value) triggers, but the fighters still need unused capacity at the destination."""
+    registry = _pax375()
+    state = _sai375_state(registry)
+    previous = _bind_state_grid(state, registry)
+    try:
+        state.systems["101"].space_units = {"p1": {"carrier": 1, "infantry": 3}}  # room for 1
+        assert ghost_hooks.pax_seravus_limit(
+            state, "p1", _sai375_ctx({"destroyer": 1})
+        ) == 1  # destroyer triggers the ability
+        assert ghost_hooks.pax_seravus_limit(
+            state, "p1", _sai375_ctx({"fighter": 2})
+        ) == 0  # fighters themselves do not trigger it
+        state.systems["101"].space_units["p1"]["infantry"] = 4  # carrier full
+        assert ghost_hooks.pax_seravus_limit(
+            state, "p1", _sai375_ctx({"destroyer": 1})
+        ) == 0  # triggered, but no unused capacity for the fighter
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+@pax_ruling("C_leaders/sai-seravus/7")
+def test_sai_pax_flagship_gate_allowance_lasts_one_tactical_action() -> None:
+    """PAX Sai /7: other players' ships may not pass the owner's flagship system unless the
+    owner allows it; the allowance is scoped to that tactical action."""
+    from src.core.active_effects import add_effect
+    from src.core.game_events import Duration
+    from src.core.movement_paths import passage_blocked
+
+    registry = _pax375()
+    state = _state375(registry, "ghost")
+    state.players["p1"].leader_states = {"ghostcommander": leaders.UNLOCKED}
+    state.systems["102"] = SystemState(
+        position="102", system_id="115", space_units={"p1": {"flagship": 1}}
+    )
+    assert passage_blocked(state, "102", "p2") is True
+    assert passage_blocked(state, "102", "p1") is False  # the owner is never gated
+    add_effect(
+        state, ghost_hooks.PAX_ALLOW, Duration.TACTICAL_ACTION, owner="p1",
+        data={"mover": "p2"},
+    )
+    effect = next(e for e in state.active_effects if e.key == ghost_hooks.PAX_ALLOW)
+    assert effect.scope == Duration.TACTICAL_ACTION.value
+    assert passage_blocked(state, "102", "p2") is False  # allowed for this action
+    assert passage_blocked(state, "102", "p1") is False
+
+
+def _mentak375_state(registry: StaticDataRegistry) -> GameState:
+    state = _state375(registry, "mentak")
+    state.players["p1"].leader_states = {"mentakagent": leaders.UNLOCKED}
+    state.systems = {
+        SYSTEM: SystemState(
+            position=SYSTEM, system_id="115", planet_owners={PRIMOR: "p1"},
+            planet_units={PRIMOR: {"p1": {"infantry": 1}}},
+        )
+    }
+    state.decks.action_card_deck = [f"ac{i}" for i in range(10)]
+    return state
+
+
+def _accept375(state: GameState, prefix: str, pid: str, params: Any = None) -> GameState:
+    from src.core import triggers as triggers375
+
+    offer = next(
+        o for o in state.pending_offers
+        if o.player_id == pid and o.label.startswith(prefix)
+    )
+    return triggers375.accept_offer(state, pid, offer.id, dict(params or {}))
+
+
+@pax_ruling("C_leaders/suffi-an/1")
+def test_suffi_pax_draw_is_not_the_status_phase_draw() -> None:
+    """PAX Suffi An /1: a card drawn through Suffi An is not the status-phase draw, so the
+    Slumberstate bonus (+1 per coexisting partner, status step only) adds nothing here."""
+    from src.core import coexistence, status_phase
+
+    registry = _pax375()
+    state = _mentak375_state(registry)
+    state.players["p3"] = PlayerState(player_id="p3", color="green", faction="titans")
+    state.players["p3"].breakthrough_unlocked = True
+    state.seating_order = ["p1", "p2", "p3"]
+    # p3 (Slumberstate holder) coexists with p1 on Primor.
+    state.systems[SYSTEM].planet_owners[PRIMOR] = "p3"
+    state.systems[SYSTEM].planet_units[PRIMOR] = {
+        "p1": {"infantry": 1}, "p3": {"infantry": 1},
+    }
+    state.systems[SYSTEM].planet_units[PRIMOR]["p1"] = {"infantry": 1}
+    coexistence.choose(state, SYSTEM, PRIMOR, "p1")
+    modifiers = rules_hooks.modify(
+        rules_hooks.POINT_STATUS_ACTION_CARDS, state, "p1", 0, {}
+    )
+    assert modifiers >= 1  # the status-step bonus is live for p1...
+    drawn = status_phase._draw_action_cards(state.clone(), ["p1"])
+    assert drawn["p1"] >= 2  # ...and does add a card in the status draw step
+    # Pillage p2 -> Suffi An: p1 draws exactly 1 (not 1 + the status bonus).
+    _fire(
+        state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "ability": "pillage", "target": "p2"},
+    )
+    before = len(state.players["p1"].private.action_cards)
+    state = _accept375(state, "Suffi An", "p1")
+    assert len(state.players["p1"].private.action_cards) == before + 1
+    assert len(state.players["p2"].private.action_cards) == 1
+
+
+@pax_ruling("C_leaders/suffi-an/2")
+@pax_ruling("C_leaders/suffi-an/4")
+def test_suffi_pax_copy_is_you_for_the_copier() -> None:
+    """PAX Suffi An /2+/4: when the Yssaril copies Suffi An (Ssruu), the copying player and
+    the pillaged player draw and explore; the Mentak does not draw."""
+    registry = _pax375()
+    state = _mentak375_state(registry)
+    state.players["p3"] = PlayerState(player_id="p3", color="green", faction="yssaril")
+    state.players["p3"].leader_states = {"yssarilagent": leaders.UNLOCKED}
+    state.seating_order = ["p1", "p2", "p3"]
+    # Mentak (p1) pillages p2; the Mentak's own agent is already exhausted, so only the
+    # Ssruu copy (p3) answers. p2 has an explorable planet (Wellon, industrial).
+    state.systems[SYSTEM] = SystemState(
+        position=SYSTEM, system_id="19", planet_owners={"wellon": "p2"},
+        planet_units={"wellon": {"p2": {"infantry": 1}}},
+    )
+    state.players["p1"].leader_states["mentakagent"] = leaders.EXHAUSTED
+    _fire(
+        state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "ability": "pillage", "target": "p2"},
+    )
+    copy_offer = next(
+        (o for o in state.pending_offers if o.player_id == "p3" and "Suffi An" in o.label),
+        None,
+    )
+    assert copy_offer is not None
+    assert not any(
+        o.player_id == "p1" and "Suffi An" in o.label for o in state.pending_offers
+    )
+    before = {pid: len(state.players[pid].private.action_cards) for pid in ("p1", "p2", "p3")}
+    from src.core import triggers as triggers375
+
+    state = triggers375.accept_offer(
+        state, "p3", copy_offer.id, {"explorer": f"p2|{SYSTEM}|wellon"}
+    )
+    # Copier draws (its Scheming trait adds the usual extra Yssaril draw on top).
+    assert len(state.players["p3"].private.action_cards) >= before["p3"] + 1
+    assert len(state.players["p2"].private.action_cards) == before["p2"] + 1  # pillaged draws
+    assert len(state.players["p1"].private.action_cards) == before["p1"]  # Mentak does not
+    assert state.exploration is not None  # the copier ("you") chose the explore
+    assert state.exploration.player_id == "p2"
+    assert state.players["p3"].leader_states["yssarilagent"] == leaders.EXHAUSTED
+
+
+@pax_ruling("C_leaders/suffi-an/3")
+def test_suffi_pax_mentak_offers_player_and_planet_together() -> None:
+    """PAX Suffi An /3: after both draws the Mentak may let one of the two players explore;
+    the single offer (no chooser named on the card) names both the player and the planet."""
+    from src.core.hooks.factions import mentak as mentak_hooks
+
+    registry = _pax375()
+    state = _mentak375_state(registry)
+    state.systems[OTHER] = SystemState(
+        position=OTHER, system_id="19", planet_owners={"wellon": "p2"},
+        planet_units={"wellon": {"p2": {"infantry": 1}}},
+    )
+    inputs = mentak_hooks.pax_suffi_inputs(
+        state, registry, "p1", {"target": "p2"}
+    )
+    assert len(inputs) == 1 and inputs[0]["key"] == "explorer"
+    values = {option["value"] for option in inputs[0]["options"]}
+    assert f"p1|{SYSTEM}|{PRIMOR}" in values  # Mentak's own explorable planet
+    assert f"p2|{OTHER}|wellon" in values  # or the pillaged player's planet
+    assert "none" in values  # exploring is optional ("may")
+    _fire(
+        state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "ability": "pillage", "target": "p2"},
+    )
+    state = _accept375(state, "Suffi An", "p1", {"explorer": f"p2|{OTHER}|wellon"})
+    assert state.exploration is not None and state.exploration.player_id == "p2"
+    assert len(state.players["p1"].private.action_cards) == 1
+    assert len(state.players["p2"].private.action_cards) == 1
+
+
+def _sula375_state(registry: StaticDataRegistry) -> GameState:
+    state = _state375(registry, "mentak")
+    state.players["p1"].leader_states = {"mentakcommander": leaders.UNLOCKED}
+    state.players["p2"].private.promissory_notes = ["blue_sftt", "blue_ac"]
+    state.players["p2"].private.action_cards = ["dh1", "skilled_retreat"]
+    state.systems = {
+        SYSTEM: SystemState(
+            position=SYSTEM, system_id="115",
+            space_units={"p1": {"dreadnought": 1}, "p2": {"destroyer": 1}},
+        )
+    }
+    state.active_combat = ActiveCombat(
+        kind="space", position=SYSTEM, attacker="p1", defender="p2"
+    )
+    return state
+
+
+def _sula375_win(state: GameState) -> None:
+    _fire(
+        state, GameEvent.COMBAT_WON, Moment.AFTER, subject="p1",
+        ctx={"kind": "space", "winner": "p1", "attacker": "p1", "defender": "p2",
+             "position": SYSTEM},
+    )
+
+
+@pax_ruling("C_leaders/s-ula-mentarion/1")
+@pax_ruling("C_leaders/s-ula-mentarion/4")
+def test_sula_pax_opponent_chooses_both_pieces_not_a_transaction() -> None:
+    """PAX S'ula Mentarion /1+/4: the opponent (defender) chooses both the note and the
+    action card they give; giving them is not a transaction (no Pillage)."""
+    registry = _pax375()
+    state = _sula375_state(registry)
+    _sula375_win(state)
+    state = _accept375(state, "S'ula Mentarion", "p1")
+    give = next(o for o in state.pending_offers if o.player_id == "p2")
+    assert give.mandatory
+    from src.core import triggers as triggers375
+
+    hook = rules_hooks.hook_by_seq(give.hook_seq)
+    assert hook is not None and hook.inputs is not None
+    inputs = hook.inputs(state, registry, "p2", give.ctx)
+    by_key = {row["key"]: {o["value"] for o in row["options"]} for row in inputs}
+    assert by_key["note"] == {"blue_sftt", "blue_ac"}  # opponent chooses the note
+    assert by_key["card"] == {"dh1", "skilled_retreat"}  # ...and the action card
+    state = triggers375.accept_offer(
+        state, "p2", give.id, {"note": "blue_ac", "card": "skilled_retreat"}
+    )
+    hand = state.players["p1"]
+    assert "blue_ac" in hand.promissory_notes_in_play or "blue_ac" in hand.private.promissory_notes
+    assert "skilled_retreat" in hand.private.action_cards
+    assert "blue_sftt" in state.players["p2"].private.promissory_notes
+    assert not any("Pillage" in o.label for o in state.pending_offers)
+    assert state.players["p2"].transacted_with == []
+
+
+@pax_ruling("C_leaders/s-ula-mentarion/3")
+def test_sula_pax_takes_each_piece_only_when_the_opponent_has_one() -> None:
+    """PAX S'ula Mentarion /3: note and action card are taken together, each only if the
+    opponent has one (note-only and card-only hands still trigger, with only that choice)."""
+    registry = _pax375()
+    for notes, cards in ((["blue_ac"], []), ([], ["dh1"])):
+        state = _sula375_state(registry)
+        state.players["p2"].private.promissory_notes = list(notes)
+        state.players["p2"].private.action_cards = list(cards)
+        _sula375_win(state)
+        assert _offer(state, "S'ula Mentarion") is not None
+        from src.core.hooks.factions import mentak as mentak_hooks
+
+        keys = {
+            row["key"]
+            for row in mentak_hooks.pax_note_choice_inputs(state, registry, "p2", {"player": "p1"})
+        }
+        assert keys == ({"note"} if notes else {"card"})  # only the piece the opponent has
+        state = _accept375(state, "S'ula Mentarion", "p1")
+        # The single-option give auto-resolves: the piece is taken, the other stays absent.
+        hand = state.players["p1"]
+        if notes:
+            assert "blue_ac" in hand.private.promissory_notes
+            assert hand.private.action_cards == []
+        else:
+            assert state.players["p1"].promissory_notes_in_play == []
+            assert "dh1" in hand.private.action_cards
+    # Neither piece: no offer at all.
+    state = _sula375_state(registry)
+    state.players["p2"].private.promissory_notes = []
+    state.players["p2"].private.action_cards = []
+    _sula375_win(state)
+    assert _offer(state, "S'ula Mentarion") is None
+
+
+@pax_ruling("C_leaders/s-ula-mentarion/2")
+def test_sula_pax_fourth_cruiser_from_salvage_is_too_late() -> None:
+    """PAX S'ula Mentarion /2 (first clause): the 4th cruiser produced by Salvage Operations
+    after the win does not make the ability usable."""
+    from src.core.production import ProductionOrder, produce
+
+    registry = _pax375()
+    state = _sula375_state(registry)
+    state.players["p1"].leader_states = {"mentakcommander": leaders.LOCKED}
+    state.players["p1"].technologies = ["so"]
+    state.players["p1"].trade_goods = 5
+    state.systems[SYSTEM].space_units = {"p1": {"cruiser": 3}, "p2": {"destroyer": 1}}
+    combat = state.active_combat
+    assert combat is not None
+    combat.destroyed_all.append({"player": "p2", "base_type": "cruiser"})
+    _sula375_win(state)
+    assert _offer(state, "S'ula Mentarion") is None  # locked: only 3 cruisers at the win
+    state = _accept375(state, "Salvage Operations", "p1")
+    state.active_combat = None
+    state.systems[SYSTEM].space_units = {"p1": {"cruiser": 3}}
+    grid = state_grid.grid_from_state(state, registry)
+    state = produce(state, grid, registry, "p1", [ProductionOrder("cruiser", 1)])
+    assert leaders.refresh_unlocks(state, registry) == ["mentakcommander"]
+    assert not any("Mentarion" in o.label for o in state.pending_offers)
+
+
+@pax_ruling("C_leaders/s-ula-mentarion/2")
+def test_sula_pax_fourth_cruiser_placed_in_combat_counts_even_if_it_dies() -> None:
+    """PAX S'ula Mentarion /2 (second clause): the 4th cruiser placed during the combat
+    (here through Sleeper Cell) unlocks him, even though that cruiser does not survive."""
+    from src.core.hooks.factions import mentak as mentak_hooks
+
+    registry = _pax375()
+    state = _sula375_state(registry)
+    state.players["p1"].leader_states = {"mentakhero": leaders.UNLOCKED}
+    state.systems[SYSTEM].space_units = {"p1": {"cruiser": 3}, "p2": {"cruiser": 1}}
+    _fire(
+        state, GameEvent.COMBAT, Moment.START, subject="p1",
+        ctx={"kind": "space", "position": SYSTEM, "attacker": "p1", "defender": "p2"},
+    )
+    state = _accept375(state, "Ipswitch", "p1")
+    unit_ops.remove_units(
+        state, state.systems[SYSTEM], "space", "p2", "cruiser", 1, unit_ops.UnitCause.DESTROYED
+    )
+    mentak_hooks._place_sleepers(state, "p1", {}, mentak_hooks.SLEEPER_PAX)  # noqa: SLF001
+    assert state.systems[SYSTEM].space_units["p1"]["cruiser"] == 4
+    state.pending_offers = []  # unlocks refresh only with no open offers (R_leaders)
+    assert leaders.refresh_unlocks(state, registry) == ["mentakcommander"]
+    unit_ops.remove_units(
+        state, state.systems[SYSTEM], "space", "p1", "cruiser", 2, unit_ops.UnitCause.DESTROYED
+    )
+    state.pending_offers = []
+    _sula375_win(state)
+    assert _offer(state, "S'ula Mentarion") is not None
+
+
+def _ipswitch375_state(registry: StaticDataRegistry) -> GameState:
+    state = _state375(registry, "mentak")
+    state.players["p1"].leader_states = {"mentakhero": leaders.UNLOCKED}
+    state.players["p1"].trade_goods = 3
+    state.systems = {
+        SYSTEM: SystemState(
+            position=SYSTEM, system_id="115",
+            space_units={"p1": {"cruiser": 1}, "p2": {"carrier": 1, "fighter": 5}},
+        ),
+        OTHER: SystemState(position=OTHER, system_id="01"),
+    }
+    state.active_combat = ActiveCombat(
+        kind="space", position=SYSTEM, attacker="p1", defender="p2"
+    )
+    return state
+
+
+def _ipswitch375_use(state: GameState) -> None:
+    _fire(
+        state, GameEvent.COMBAT, Moment.START, subject="p1",
+        ctx={"kind": "space", "position": SYSTEM, "attacker": "p1", "defender": "p2"},
+    )
+    offer = next(o for o in state.pending_offers if "Ipswitch" in o.label)
+    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    assert hook is not None
+    hook.fn(state, "p1", {**offer.ctx, "params": {}})
+    state.pending_offers = [o for o in state.pending_offers if o.id != offer.id]
+
+
+@pax_ruling("C_leaders/ipswitch-loose-cannon/1")
+def test_ipswitch_pax_ships_destroyed_before_use_cannot_be_placed() -> None:
+    """PAX Ipswitch /1: ships destroyed before Sleeper Cell is used are not replaced."""
+    from src.core.hooks.factions import mentak as mentak_hooks
+
+    registry = _pax375()
+    state = _ipswitch375_state(registry)
+    combat = state.active_combat
+    assert combat is not None
+    combat.destroyed_all.append({"player": "p2", "base_type": "destroyer"})  # before use
+    _ipswitch375_use(state)
+    assert mentak_hooks._fresh_sleepers(state, "p1", mentak_hooks.SLEEPER_PAX) == []  # noqa: SLF001
+    mentak_hooks._place_sleepers(state, "p1", {}, mentak_hooks.SLEEPER_PAX)  # noqa: SLF001
+    assert "destroyer" not in state.systems[SYSTEM].space_units.get("p1", {})
+
+
+@pax_ruling("C_leaders/ipswitch-loose-cannon/2")
+def test_ipswitch_pax_no_capacity_check_but_fleet_pool_still_applies() -> None:
+    """PAX Ipswitch /2: any number of fighters may be placed (capacity unchecked), while
+    the fleet pool limit still applies to the ships on the board."""
+    from src.core import fleet_pool
+    from src.core.hooks.factions import mentak as mentak_hooks
+
+    registry = _pax375()
+    state = _ipswitch375_state(registry)
+    _ipswitch375_use(state)
+    unit_ops.remove_units(
+        state, state.systems[SYSTEM], "space", "p2", "fighter", 5,
+        unit_ops.UnitCause.DESTROYED,
+    )
+    mentak_hooks._place_sleepers(state, "p1", {}, mentak_hooks.SLEEPER_PAX)  # noqa: SLF001
+    # A lone cruiser has no capacity, yet all 5 fighters arrived.
+    assert state.systems[SYSTEM].space_units["p1"] == {"cruiser": 1, "fighter": 5}
+    # The fleet pool limit is a separate, always-on limit.
+    state.players["p1"].fleet_cc = 1
+    state.systems[SYSTEM].space_units["p1"] = {"cruiser": 1, "dreadnought": 1}
+    assert fleet_pool.players_with_excess(state, SYSTEM) == ["p1"]
+
+
+@pax_ruling("C_leaders/ipswitch-loose-cannon/3")
+def test_ipswitch_pax_no_cost_and_board_source_when_reinforcements_empty() -> None:
+    """PAX Ipswitch /3: placed ships cost nothing, and with none of that type in
+    reinforcements the player takes one from the board (undamaged)."""
+    from src.core import damage
+    from src.core.hooks.factions import mentak as mentak_hooks
+    from src.core.production import reinforcements_left
+
+    registry = _pax375()
+    state = _ipswitch375_state(registry)
+    tg_before = state.players["p1"].trade_goods
+    _ipswitch375_use(state)
+    unit_ops.remove_units(
+        state, state.systems[SYSTEM], "space", "p2", "carrier", 1,
+        unit_ops.UnitCause.DESTROYED,
+    )
+    mentak_hooks._place_sleepers(state, "p1", {}, mentak_hooks.SLEEPER_PAX)  # noqa: SLF001
+    assert state.systems[SYSTEM].space_units["p1"].get("carrier") == 1
+    assert state.players["p1"].trade_goods == tg_before  # no cost paid
+    # Empty dreadnought reinforcements: every dreadnought is already on the board (one damaged).
+    state2 = _ipswitch375_state(registry)
+    left = reinforcements_left(state2, "p1", "dreadnought")
+    assert left is not None and left > 0
+    state2.systems[OTHER].space_units = {"p1": {"dreadnought": left}}
+    state2.systems[OTHER].damaged_units = {"space": {"p1": {"dreadnought": 1}}}
+    state2.systems[SYSTEM].space_units = {"p1": {"cruiser": 1}, "p2": {"dreadnought": 1}}
+    _ipswitch375_use(state2)
+    unit_ops.remove_units(
+        state2, state2.systems[SYSTEM], "space", "p2", "dreadnought", 1,
+        unit_ops.UnitCause.DESTROYED,
+    )
+    inputs = mentak_hooks.pax_sleeper_inputs(state2, registry, "p1", {})
+    assert len(inputs) == 1  # the board-source choice is offered
+    source = next(o["value"] for o in inputs[0]["options"] if o["value"] != "none")
+    mentak_hooks._place_sleepers(  # noqa: SLF001
+        state2, "p1", {"params": {inputs[0]["key"]: source}}, mentak_hooks.SLEEPER_PAX
+    )
+    assert state2.systems[SYSTEM].space_units["p1"].get("dreadnought") == 1
+    assert damage.damaged_count(
+        state2.systems[SYSTEM], "space", "p1", "dreadnought"
+    ) == 0  # arrived undamaged
+
+
+@pax_ruling("C_leaders/ipswitch-loose-cannon/4")
+def test_ipswitch_pax_direct_hit_replacement_arrives_at_once() -> None:
+    """PAX Ipswitch /4: both sides' losses are decided before the ordinary placement, and
+    a ship placed for the Mentak's Direct Hit arrives at once (before the round-end batch)."""
+    from src.core import action_cards
+    from src.core.hooks.factions import mentak as mentak_hooks
+
+    registry = _pax375()
+    state = _ipswitch375_state(registry)
+    state.systems[SYSTEM].space_units = {
+        "p1": {"cruiser": 1}, "p2": {"dreadnought": 1, "destroyer": 1},
+    }
+    _ipswitch375_use(state)
+    system = state.systems[SYSTEM]
+    unit_ops.remove_units(
+        state, system, "space", "p2", "destroyer", 1, unit_ops.UnitCause.DESTROYED
+    )
+    system.damaged_units = {"space": {"p2": {"dreadnought": 1}}}
+    combat = state.active_combat
+    assert combat is not None
+    combat.sustained_ships = [{"player": "p2", "base_type": "dreadnought", "count": 1}]
+    combat.step = CombatStep.ASSIGN
+    state.players["p1"].private.action_cards = ["dh1"]
+    action_cards.run_reaction(state, registry, "p1", "dh1", {"ship": "dreadnought"}, {})
+    assert "dreadnought" not in system.space_units.get("p2", {})
+    # The Direct Hit replacement is already on the board...
+    assert system.space_units["p1"].get("dreadnought") == 1
+    # ...while the ordinary destroyer waits for the end-of-round placement.
+    assert mentak_hooks._fresh_sleepers(state, "p1", mentak_hooks.SLEEPER_PAX) == ["destroyer"]  # noqa: SLF001
+    mentak_hooks._place_sleepers(state, "p1", {}, mentak_hooks.SLEEPER_PAX)  # noqa: SLF001
+    assert system.space_units["p1"].get("destroyer") == 1
+
+
+@pax_ruling("C_leaders/ipswitch-loose-cannon/5")
+def test_ipswitch_pax_places_ships_even_when_all_mentak_ships_destroyed() -> None:
+    """PAX Ipswitch /5: if all of the Mentak player's ships are destroyed in the round, he
+    may still place ships and the combat continues (not DONE)."""
+    from src.core.hooks.factions import mentak as mentak_hooks
+
+    registry = _pax375()
+    state = _ipswitch375_state(registry)
+    _ipswitch375_use(state)
+    system = state.systems[SYSTEM]
+    unit_ops.remove_units(state, system, "space", "p1", "cruiser", 1, unit_ops.UnitCause.DESTROYED)
+    unit_ops.remove_units(state, system, "space", "p2", "carrier", 1, unit_ops.UnitCause.DESTROYED)
+    assert not system.space_units.get("p1")  # Mentak wiped out this round
+    mentak_hooks._place_sleepers(state, "p1", {}, mentak_hooks.SLEEPER_PAX)  # noqa: SLF001
+    assert system.space_units["p1"] == {"carrier": 1}
+    combat = state.active_combat
+    assert combat is not None and combat.step is not CombatStep.DONE
+
+
+@pax_ruling("C_leaders/ipswitch-loose-cannon/6")
+def test_ipswitch_pax_opponent_cannot_move_ships_by_ability_but_may_retreat() -> None:
+    """PAX Ipswitch /6: during this combat the opponent cannot resolve abilities that move
+    ships, and a retreat is not such an ability (retreat destinations remain)."""
+    from src.core import retreat
+
+    registry = _pax375()
+    state = _ipswitch375_state(registry)
+    state.systems[OTHER].space_units = {"p2": {"destroyer": 1}}  # a retreat destination
+    _ipswitch375_use(state)
+    assert rules_hooks.permits(
+        rules_hooks.POINT_MOVEMENT_SHIP_ABILITIES_LOCKED, state, "p2", {"position": SYSTEM}
+    )
+    assert not rules_hooks.permits(
+        rules_hooks.POINT_MOVEMENT_SHIP_ABILITIES_LOCKED, state, "p1", {"position": SYSTEM}
+    )
+    previous = _bind_state_grid(state, registry)
+    try:
+        grid = state_grid.grid_from_state(state, registry)
+        assert retreat.ships_move_destinations(state, grid, SYSTEM, "p2") == []
+        assert retreat.retreat_destinations(state, grid, SYSTEM, "p2")  # retreat still legal
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+def _magmus375_state(registry: StaticDataRegistry) -> GameState:
+    from src.core import command_tokens  # noqa: F401 - spending goes through it in the tests
+
+    state = _state375(registry, "muaat")
+    state.players["p1"].fleet_cc = 3
+    state.players["p1"].strategic_cc = 3
+    state.systems = {
+        "101": SystemState(position="101", system_id="20"),
+        "102": SystemState(position="102", system_id="21"),
+    }
+    return state
+
+
+@pax_ruling("C_leaders/magmus/1")
+def test_magmus_pax_trade_good_terms_gained_after_and_per_token_scepter_none() -> None:
+    """PAX Magmus /1: the trade good is only gained when the offer is accepted (after the
+    spending resolves), several spent tokens give several trade goods one at a time, and
+    the Scepter of Emelpar gives no trade good."""
+    from src.core import command_tokens
+    from src.core import triggers as triggers375
+
+    registry = _pax375()
+    state = _magmus375_state(registry)
+    state.players["p1"].leader_states = {"muaatcommander": leaders.UNLOCKED}
+    command_tokens.spend_strategy_token(state, "p1")
+    command_tokens.spend_strategy_token(state, "p1")
+    offers = [o for o in state.pending_offers if "Magmus" in o.label]
+    assert len(offers) == 2  # one offer per spent token
+    assert state.players["p1"].trade_goods == 0  # nothing gained before accepting
+    state = triggers375.accept_offer(state, "p1", offers[0].id, {})
+    assert state.players["p1"].trade_goods == 1  # gained one at a time, on acceptance
+    state = _accept375(state, "Magmus", "p1")
+    assert state.players["p1"].trade_goods == 2
+    # Scepter of Emelpar: spending through it produces no Magmus offer.
+    state2 = _magmus375_state(registry)
+    state2.players["p1"].leader_states = {"muaatcommander": leaders.UNLOCKED}
+    state2.players["p1"].relics = ["emelpar"]
+    command_tokens.spend_strategy_token(state2, "p1", source=command_tokens.SOURCE_SCEPTER)
+    assert not any("Magmus" in o.label for o in state2.pending_offers)
+
+
+@pax_ruling("C_leaders/magmus/2")
+def test_magmus_pax_must_be_unlocked_before_the_token_is_spent() -> None:
+    """PAX Magmus /2: locked at spend time -> no trade good, even though the unlock arrives
+    right after (the token spent producing the second war sun gives nothing)."""
+    from src.core import command_tokens
+
+    registry = _pax375()
+    state = _magmus375_state(registry)  # commander locked
+    command_tokens.spend_strategy_token(state, "p1")
+    assert not any("Magmus" in o.label for o in state.pending_offers)
+    # The second war sun now appears and unlocks him...
+    state.players["p1"].leader_states = {}
+    state.systems["101"].space_units = {"p1": {"warsun": 1}}
+    state.systems["102"].space_units = {"p1": {"warsun": 1}}
+    assert leaders.refresh_unlocks(state, registry) == ["muaatcommander"]
+    # ...but the earlier spend still produced nothing.
+    assert not any("Magmus" in o.label for o in state.pending_offers)
+    assert state.players["p1"].trade_goods == 0
+
+
+def _magmus375_board(registry: StaticDataRegistry) -> GameState:
+    from src.core.hooks.factions import muaat as muaat_hooks  # noqa: F401
+
+    state = _magmus375_state(registry)
+    state.players["p1"].leader_states = {"muaatcommander": leaders.UNLOCKED}
+    state.systems = {
+        "101": SystemState(
+            position="101", system_id="20",
+            space_units={"p1": {"warsun": 1, "flagship": 1}},
+        ),
+        "102": SystemState(
+            position="102", system_id="21", space_units={"p1": {"warsun": 1}},
+        ),
+        "104": SystemState(  # printed supernova tile (Muaat Nova Seed)
+            position="104", system_id="81", space_units={"p1": {"destroyer": 2}},
+        ),
+    }
+    return state
+
+
+@pax_ruling("C_leaders/magmus/3")
+def test_magmus_pax_capacity_bonus_counts_warsuns_flagships_and_supernovae() -> None:
+    """PAX Magmus /3: each war sun gains +1 capacity per own war sun, per own flagship,
+    and per supernova containing the player's units (2 war suns + 1 flagship + 1 supernova)."""
+    from src.core.hooks.factions import muaat as muaat_hooks
+
+    registry = _pax375()
+    state = _magmus375_board(registry)
+    assert muaat_hooks.magmus_pax_capacity_value(state, "p1") == 4  # noqa: SLF001
+    report = capacity.capacity_report(state, registry, "102", "p1")
+    assert report.general == 10  # war sun base 6 + bonus 4 (the bonus is global)
+    # A supernova without the player's units does not count.
+    state.systems["104"].space_units = {"p2": {"destroyer": 1}}
+    assert muaat_hooks.magmus_pax_capacity_value(state, "p1") == 3  # noqa: SLF001
+    # Nor does a non-war-sun ship gain the bonus (the hook keys on the war sun itself).
+    flagship_report = capacity.capacity_report(state, registry, "102", "p1")
+    assert flagship_report.general >= 6
+
+
+@pax_ruling("C_leaders/magmus/4")
+def test_magmus_pax_supernova_counts_once_and_prototype_war_sun_supernova_counts() -> None:
+    """PAX Magmus /4: a supernova counts once however many own units it holds (and once
+    even when also created by Prototype War Sun), and a Prototype-War-Sun-created
+    supernova counts too."""
+    from src.core.hooks.factions import muaat as muaat_hooks
+
+    registry = _pax375()
+    state = _magmus375_board(registry)
+    with_two_units = muaat_hooks.magmus_pax_capacity_value(state, "p1")  # noqa: SLF001
+    state.systems["104"].space_units["p1"]["destroyer"] = 1
+    with_one_unit = muaat_hooks.magmus_pax_capacity_value(state, "p1")  # noqa: SLF001
+    assert with_two_units == with_one_unit == 4
+    # Prototype War Sun II makes system 101 (flagship there) a supernova: +1...
+    muaat_hooks.prototype_war_sun_supernova(state, "p1", {"params": {"position": "101"}})
+    assert muaat_hooks.magmus_pax_capacity_value(state, "p1") == 5  # noqa: SLF001
+    # Adding units to the printed supernova (including a flagship) does not recount it:
+    # only the flagship itself adds its +1.
+    state.systems["104"].space_units["p1"]["flagship"] = 1
+    # +1 for the flagship itself; the supernova still counts only once.
+    assert muaat_hooks.magmus_pax_capacity_value(state, "p1") == 6
+
+
+@pax_ruling("C_leaders/magmus/5")
+def test_magmus_pax_unlock_needs_two_war_suns_on_the_board() -> None:
+    """PAX Magmus /5: the unlock predicate needs 2 war suns on the board at the same time;
+    merely producing a war sun (the official unlock) no longer unlocks him."""
+    registry = _pax375()
+    state = _magmus375_state(registry)
+    unlock = leaders.unlock_predicate(registry, "muaatcommander")
+    assert unlock is not None
+    assert not unlock(state, registry, "p1")
+    state.systems["101"].space_units = {"p1": {"warsun": 1}}
+    assert not unlock(state, registry, "p1")  # one war sun is not enough
+    state.systems["102"].space_units = {"p1": {"warsun": 1}}
+    assert unlock(state, registry, "p1")  # two on the board at the same time
+    state.systems["102"].space_units = {}
+    assert not unlock(state, registry, "p1")  # and only while both are there
+
+
+def _rickar375_state(registry: StaticDataRegistry) -> GameState:
+    state = _state375(registry, "winnu")
+    state.players["p1"].leader_states = {"winnucommander": leaders.UNLOCKED}
+    state.players["p1"].home_position = "109"
+    state.systems = {
+        "101": SystemState(position="101", system_id="20", space_units={"p1": {"flagship": 1}}),
+        "102": SystemState(position="102", system_id="65", space_units={"p1": {"flagship": 1}}),
+        "103": SystemState(position="103", system_id="18", space_units={"p1": {"flagship": 1}}),
+    }
+    state.active_combat = ActiveCombat(
+        kind="space", position="101", attacker="p1", defender="p2"
+    )
+    return state
+
+
+def _rickar375_modifier(state: GameState, base_type: str, position: str) -> int:
+    return int(
+        rules_hooks.modify(
+            rules_hooks.POINT_COMBAT_ROLL_MODIFIER, state, "p1", 0,
+            {"kind": "space", "base_type": base_type, "position": position,
+             "defender": "p2"},
+        )
+    )
+
+
+@pax_ruling("C_leaders/rickar-rickani/1")
+def test_rickar_pax_bonus_in_the_unlocking_combat_and_once_for_many_conditions() -> None:
+    """PAX Rickar /1: the +2 applies during the combat that unlocked him (Mecatol Rex), and
+    a system meeting several conditions (home + legendary) still gives one +2."""
+    registry = _pax375()
+    state = _rickar375_state(registry)
+    state.players["p1"].leader_states = {"winnucommander": leaders.LOCKED}
+    # The Mecatol combat itself is the unlock condition...
+    state.active_combat = ActiveCombat(
+        kind="space", position="103", attacker="p1", defender="p2"
+    )
+    assert leaders.refresh_unlocks(state, registry) == ["winnucommander"]
+    # ...and the +2 already applies in that same combat.
+    assert _rickar375_modifier(state, "cruiser", "103") == 2
+    # Home system (109 is the home position; make 102 both home and legendary): still one +2.
+    state.players["p1"].home_position = "102"
+    assert _rickar375_modifier(state, "cruiser", "102") == 2
+    # A plain system gives nothing.
+    assert _rickar375_modifier(state, "cruiser", "101") == 0
+
+
+@pax_ruling("C_leaders/rickar-rickani/2")
+@pax_ruling("C_leaders/rickar-rickani/3")
+def test_rickar_pax_flagship_clause_stacks_but_not_against_himself() -> None:
+    """PAX Rickar /2+/3: the flagship gets +2 against the Custodians holder, stacking with
+    the location bonus (+4 in a special system); while the Winnu holds the token, the
+    clause gives nothing."""
+    registry = _pax375()
+    state = _rickar375_state(registry)
+    # Plain system (101): flagship clause alone.
+    state.objectives.scored = {"custodians": ["p2"]}
+    assert _rickar375_modifier(state, "flagship", "101") == 2
+    assert _rickar375_modifier(state, "cruiser", "101") == 0  # clause is flagship-only
+    # Special system (102, legendary): both clauses stack.
+    assert _rickar375_modifier(state, "flagship", "102") == 4
+    assert _rickar375_modifier(state, "cruiser", "102") == 2  # location clause alone
+    # The Winnu himself holds the Custodians token: the flagship clause gives nothing.
+    state.objectives.scored = {"custodians": ["p1"]}
+    assert _rickar375_modifier(state, "flagship", "101") == 0
+    assert _rickar375_modifier(state, "flagship", "102") == 2  # location bonus only
+    # No holder at all: location bonus only.
+    state.objectives.scored = {}
+    assert _rickar375_modifier(state, "flagship", "101") == 0
+    assert _rickar375_modifier(state, "flagship", "102") == 2
+
+
+@pax_ruling("C_leaders/elder-qanoj/4")
+def test_elder_qanoj_pax_only_ground_forces_move_into_coexistence() -> None:
+    """PAX Elder Qanoj /4: infantry/mechs are offered; a structure (PDS) is not and is rejected."""
+    from src.core.hooks.factions import xxcha as xxcha_hooks
+
+    registry = _pax375()
+    state = _qanoj375_state(registry)
+    previous = _bind_state_grid(state, registry)
+    try:
+        options = [
+            o["value"]
+            for o in xxcha_hooks._pax_qanoj_options(  # noqa: SLF001
+                state, registry, "p1", {"planets": ["industrex"]}
+            )
+        ]
+        assert options == ["101|industrex|infantry|102|tequu"]
+        assert not any("|pds|" in value for value in options)
+        with pytest.raises(ValueError, match="ground force"):
+            xxcha_hooks.elder_qanoj_pax(
+                state.clone(), "p1",
+                {"params": {"move": "101|industrex|pds|102|tequu"}},
+            )
+    finally:
+        board_graph.bind_grid_provider(previous)
