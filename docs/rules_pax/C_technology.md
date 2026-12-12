@@ -367,8 +367,8 @@ The F_muaat heading "Prototype War Sun (Unit)" is empty, so there is nothing to 
 
 - [A] No infantry may move beyond an adjacent system. Different infantry may still chain, one moving A to B while another moves B to C.
   src: card technologies/bsp_bio; tirules F_arborec.md#Bioplasmosis (Technology)
-- [A] It cannot move a Letani Behemoth.
-  src: card technologies/bsp_bio; tirules F_arborec.md#Bioplasmosis (Technology)
+- [U] The PAX ACTION moves ground forces and structures, so it can move a Letani Behemoth. Removing and placing a unit is not transport.
+  src: card technologies/bsp_bio; user 2026-12-12
 - [C] The ACTION moves ground forces (mechs included) and structures, uses the movement adjacency layer (wormholes count), never places into a space area, and recomputes control on every touched planet.
   src: card technologies/bsp_bio; ticket T-0114
 - [C] The production discount applies when the system is connected to the home system by a path of adjacent systems that contain your units.
@@ -445,8 +445,8 @@ Official rulings dropped: the tirules ruling (Space Cannon against Letnev ships)
 
 ## Spatial Conduit Cylinders
 
-- [A] The card is exhausted after the system is activated and before movement, and the active system must already contain one of the owner's units.
-  src: card technologies/bsp_scc; tirules F_jol_nar.md#Spatial Conduit Cylinder (Technology)
+- [C] The card is exhausted after the system is activated and before movement. No unit of the owner needs to be in the activated system, and the card may be used after any player's activation.
+  src: card technologies/bsp_scc; ticket T-0390
 - [A] The owner's PDS II in systems made adjacent may use Space Cannon against the active system.
   src: card technologies/bsp_scc; tirules F_jol_nar.md#Spatial Conduit Cylinder (Technology)
 - [A] Other players may use the Deep Space Cannon ability of units in the same system as an owner's unit during Space Cannon Offense.
@@ -456,8 +456,8 @@ Official rulings dropped: the tirules ruling (Space Cannon against Letnev ships)
 
 ## Lazax Gate Folding
 
-- [A] Other players may use Deep Space Cannon in systems with alpha or beta wormholes during the Winnu player's turn when Mecatol Rex is active, may retreat to such a system, and the Creuss player may use Dimensional Splicer in the Mecatol Rex system during that action.
-  src: card technologies/bsp_lgf; tirules F_winnu.md#Lazax Gate Folding (Technology)
+- [U] The PAX card has no wormhole clause, so other players cannot use Deep Space Cannon in alpha or beta wormhole systems during the Winnu player's turn, cannot retreat to such systems, and the Creuss player cannot use Dimensional Splicer in the Mecatol Rex system during that action.
+  src: card technologies/bsp_lgf; user 2026-12-12
 - [C] The first clause treats Mecatol Rex as adjacent to each system with your structures for this tactical action.
   src: card technologies/bsp_lgf; ticket T-0114
 - [C] The ACTION does not require controlling Mecatol Rex; the PAX card overrides the official ruling. Landing while the Custodians token is there still needs its removal for 6 influence.

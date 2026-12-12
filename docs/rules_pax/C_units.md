@@ -160,8 +160,8 @@ Official ruling dropped: the Arborec player may no longer produce Letani Behemot
   src: card units/bsp_mentak_mech; ticket T-0116; user 2026-12-07
 - [A] Each gain of trade goods is separate, so the Mentak player may use Pillage for each one.
   src: card units/bsp_mentak_mech; tirules F_mentak.md#Pillage
-- [A] A mech cannot be destroyed by Direct Hit, as it is not a ship.
-  src: card units/bsp_mentak_mech; tirules C_action_cards.md#Direct Hit
+- [U] Under PAX, Direct Hit names ground forces, so a mech that uses SUSTAIN DAMAGE can be destroyed by it.
+  src: card units/bsp_mentak_mech; user 2026-12-12
 
 ## Moyin's Ashes
 
@@ -195,8 +195,8 @@ Official rulings changed: the total cost of three influence and the rule that th
   src: card units/bsp_sardakk_mech; tirules F_norr.md#Valkyrie Exoskeleton (Mech)
 - [A] Using SUSTAIN DAMAGE during ground combat mandatorily produces a hit.
   src: card units/bsp_sardakk_mech; tirules F_norr.md#Valkyrie Exoskeleton (Mech)
-- [A] A mech cannot be destroyed by Direct Hit, as it is not a ship.
-  src: card units/bsp_sardakk_mech; tirules C_action_cards.md#Direct Hit
+- [U] Under PAX, Direct Hit names ground forces, so a mech that uses SUSTAIN DAMAGE can be destroyed by it.
+  src: card units/bsp_sardakk_mech; user 2026-12-12
 - [C] The capacity exemption opens when a space combat ends in the system and closes with the invasion step or the production step. It needs the owner's ships in the system.
   src: card units/bsp_sardakk_mech; ticket T-0116
 - [C] A Valkyrie destroyed during ground combat produces its hit only while a hit assignment is running. One destroyed by an effect outside the assignment produces no hit.

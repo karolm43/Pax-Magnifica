@@ -153,12 +153,12 @@ because the PAX text requires one.
   src: card action_cards/bsp_tactical_bombardment; tirules C_action_cards.md#Tactical Bombardment
 - [C] The chosen system contains another player's ready planet and contains or is adjacent to the player's BOMBARDMENT units, and the dice come from the units in both places.
   src: card action_cards/bsp_tactical_bombardment; ticket T-0115
-- [C] Each hit exhausts 1 ready planet of another player in the system, and the owner of those planets chooses which ones.
-  src: card action_cards/bsp_tactical_bombardment; ticket T-0115; user 2026-12-05
+- [U] Each hit exhausts 1 ready planet of another player in the system. The player of the card chooses which planets are exhausted.
+  src: card action_cards/bsp_tactical_bombardment; ticket T-0115; user 2026-12-12
 - [C] No capacity and no fleet pool check follows, because the card destroys nothing.
   src: card action_cards/bsp_tactical_bombardment; ticket T-0115
-- [U] The player of the card assigns each hit to one of those planets, and each owner then chooses only which of their own planets becomes exhausted.
-  src: card action_cards/bsp_tactical_bombardment; ticket T-0115; user 2026-12-07
+- [U] The player of the card assigns each hit to a planet. That choice is binding, so the owner exhausts exactly those planets and chooses nothing.
+  src: card action_cards/bsp_tactical_bombardment; ticket T-0115; user 2026-12-12
 - [C] Bunker's -4 does not apply, because it works only during an invasion and only against planets of its own player, while Assail's +1 does apply to these dice when the planets belong to the puppeted player.
   src: card action_cards/bsp_tactical_bombardment; card genericcards/bsp_assail; tirules C_action_cards.md#Bunker
 

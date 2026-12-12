@@ -217,8 +217,8 @@ Official rulings dropped: the official ruling that each destroyed unit pays one 
 
 ## Economic Equality
 
-- [A] The Mentak player may resolve Pillage against each neighbour when the For outcome returns the trade goods.
-  src: card agendas/absol_equality; tirules C_agendas.md#Economic Equality
+- [U] Under PAX the For outcome gives no trade goods, so it opens no Pillage window.
+  src: card agendas/absol_equality; user 2026-12-12
 - [C] The commodity value of 3 is a set value that replaces the faction value and ignores modifiers, and a player above it returns the excess commodities to the supply.
   src: card agendas/absol_equality; ticket T-0122; ticket T-0190; tirules C_relics.md#Dynamis Core
 - [C] Returning the trade goods is a forced return, not a spend.

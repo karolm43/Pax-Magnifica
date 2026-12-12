@@ -1,7 +1,7 @@
 ---
 id: T-0414
 title: PAX rules record the user's 2026-12-12 decisions on ten conflicting points
-status: open
+status: done
 owner: scribe
 scope: rules
 created: 2026-12-12
@@ -59,3 +59,33 @@ uv run python -m tests.rulings C_units
 ## Out of scope
 
 - Tests (T-0415), code (T-0416), any other point.
+
+## Result
+
+Rewrote the ten points in place with the user's 2026-12-12 decisions. No point was inserted or deleted, so no
+later id shifted. Nine points are now class `[U]` with `user 2026-12-12` in `src` (the two Tactical Bombardment
+points keep their `ticket T-0115` token). `C_technology/spatial-conduit-cylinders/1` is now class `[C]` with
+`src` `card technologies/bsp_scc; ticket T-0390`, aligned with the PAX reading already in that section.
+
+Files changed:
+
+- `docs/rules_pax/C_leaders.md`: `dannel-of-the-tenth/7`, `t-ro/5`.
+- `docs/rules_pax/C_units.md`: `moll-terminus/6`, `valkyrie-exoskeleton/3`.
+- `docs/rules_pax/C_technology.md`: `lazax-gate-folding/1`, `bioplasmosis/2`, `spatial-conduit-cylinders/1`.
+- `docs/rules_pax/C_action_cards.md`: `tactical-bombardment/3`, `tactical-bombardment/5`.
+- `docs/rules_pax/C_agendas.md`: `economic-equality/1`.
+- `docs/rules/R53.md`: the Tactical Bombardment entry no longer says the planet's owner assigns the hits. It
+  now says the player of the card chooses, the choice is binding, and the owner chooses nothing (user decision
+  2026-12-12).
+
+QA run as specified, both green:
+
+```text
+uv run pytest -q tests/test_pax_ruling_coverage.py tests/test_tickets.py
+11 passed in 1.62s
+
+uv run python -m tests.rulings C_units
+exit 0 (preview printed)
+```
+
+No test file, `tests/pax_rulings_status.json`, or code was touched.

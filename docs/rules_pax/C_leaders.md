@@ -115,8 +115,8 @@ Dissemination Ω(Ω) (Hero)` apply to it. The PAX card changes the target list a
 - [A] Parley may be used on one of those planets, and infantry with no capacity in the system are then removed from
   the board.
   src: card leaders/bsp_yinhero; tirules F_yin.md#Dannel of the Tenth Ω(Ω) — Quantum Dissemination Ω(Ω) (Hero)
-- [A] Infantry may be committed to Mallice while the wormhole nexus is inactive, and doing so flips the nexus.
-  src: card leaders/bsp_yinhero; tirules F_yin.md#Dannel of the Tenth Ω(Ω) — Quantum Dissemination Ω(Ω) (Hero)
+- [U] Mallice is a legendary planet, so infantry cannot be committed to it. The PAX card allows only non-home, non-legendary planets.
+  src: card leaders/bsp_yinhero; user 2026-12-12
 - [C] Legendary planets are excluded, so the PAX card now differs from the official text on that point.
   src: card leaders/bsp_yinhero; ticket T-0117
 - [C] Without the SPACE CANNON clause, other players may use Space Cannon Defense normally during this action.
@@ -369,9 +369,8 @@ The `F_norr.md#T’ro (Agent)` heading is empty, so there is nothing to carry. T
   src: card leaders/bsp_sardakkagent; ticket T-0118
 - [C] The infantry for that alternative may come from the space area or from planets of the active system.
   src: card leaders/bsp_sardakkagent; ticket T-0118
-- [B] When the placed infantry are not in reinforcements, the player takes them from the board. Why the same: the
-  component limitation applies to every placement.
-  src: card leaders/bsp_sardakkagent; tirules R_reinforcements.md#Notes
+- [U] Infantry has no component limit, so T'ro always places 2 infantry and never takes them from the board.
+  src: card leaders/bsp_sardakkagent; user 2026-12-12
 
 ## Sh'val, Harbinger (Hero)
 
