@@ -35,64 +35,6 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 3. **Deferred (user decision 2026-11-27 — not doing for now):** Galactic Events (0/20), Absol agendas (13+60), general binding deals, hyperlanes, global `cannot` arbitration / interleaved `REACTION` offers.
 4. **Waiting for the user:** marks in the animation audit (`docs/ANIMATIONS.md` section 2); choices in `docs/plans/pax-karty.md`.
 
-## 2026-12-11, block 42: trade goods on unchosen strategy cards land in Step 2 (T-0322)
-
-- Rules summary R13 now states that trade goods land on unchosen strategy cards in Step 2, after the last
-  pick (citing `R_strategy_phase.md:16`), not at round change. Docs-only change.
-- QA: 16 passed (`test_ruling_coverage` + `test_tickets`); reviewer APPROVE.
-- Follow-ups (non-blocking reviewer nits): stale AsyncTI4 attribution in the R13 header (lines 6-8) and the
-  2-player second-pick parenthetical missing in R13:60.
-- Next: the code follows in T-0323.
-
-## 2026-12-11, block 43: combat-round window and one 10 s pause in the rules summaries (T-0310)
-
-- Rules summary R53 now states the start-of-combat-round window by the ruling: in round 1 one window before
-  AFB, in later rounds before Announce Retreats, and in ground combat before the roll (citing
-  `R_space_combat.md`). Docs-only change.
-- R54 54.10 lists the windows a die roll closes with their cards: those windows get the protective pause.
-- One pause default of 10 s (54.10/54.11), with R43 aligned.
-- PAX Ghost Squad reacts to any player's commit, including the holder's own (`C_action_cards.md`).
-- QA: 16 passed, `rulings C_action_cards` and `src.audit` OK; reviewer APPROVE.
-- Follow-ups (non-blocking reviewer nits): R53:312 Sabotage window still says default 4 s (pre-existing) and
-  the historical 20 s parenthetical at R54:74.
-- Next: the code follows in T-0311, T-0312 and T-0313.
-
-## 2026-12-11, block 44: Construction picks a space-area structure source by clicking its system (T-0325)
-
-- The Construction window now picks a structure source in a space area by clicking its system on the
-  map (value `<position>|space`, hint `<system name> (space)`, Follow enabled); planet sources are
-  unchanged. The backend offer was already in T-0304.
-- Files: `Construction.tsx`; new `Construction.test.tsx` (space-only, planet, mixed).
-- QA: `tsc` and `eslint` clean, vitest 13 passed / 0 failed; reviewer APPROVE.
-- Follow-ups (non-blocking reviewer nits): `systemNameOf` duplicates the `systemDisplayName` lookup
-  (`Construction.tsx:92-96`), and the anti-vacuity line numbers in the ticket Result are one line stale.
-
-## 2026-12-11, block 45: ordered plays in a pause, Parley returns all committed, Political Stability initiative (T-0315)
-
-- R54 new 54.17: plays made during a protective pause are queued privately and resolved after the pause in
-  rule order (citing `R_abilities.md:36-37,69-74`), with a new protective pause after each resolves; a play
-  that is illegal or whose window is gone returns to hand.
-- R53 Parley now returns ALL units committed to that planet during this invasion; the ⚠ is dropped (user
-  decision 2026-12-10).
-- R53 Political Stability: the holder's initiative is the lowest kept card (user decision).
-- Docs-only change. QA: 16 passed, `src.audit` OK; reviewer APPROVE.
-- Follow-up (non-blocking reviewer nit): the Parley entry lacks an inline citation; the section preamble
-  lists it.
-- Next: the code follows in T-0316 and T-0318 (T-0318 also needs T-0312).
-
-## 2026-12-11, block 46: trade goods on unchosen strategy cards land at the last pick (T-0323)
-
-- The +1 TG on each unchosen strategy card now lands in `pick_strategy_card` when the last pick completes
-  the strategy phase (Step 2, R13), marked `last_strategy_pick`; `close_round_cards` only returns cards
-  (Political Stability keep behaviour preserved).
-- Legacy `accumulate_unpicked_tg` no-ops once Step 2 has placed (no double portion at round change);
-  Disgrace undo removes/re-places the tokens.
-- Tests: 6p/4p/Manipulate-Investments stacking/undo. QA: targeted 244 passed, ruff/mypy clean, extra
-  affected-caller checks 93 passed; reviewer APPROVE. Full non-engine suite: 9532 passed, 1 failed —
-  `test_pax_ruling_coverage` ghost-squad/9, classified NOT T-0323: a new ruling point from T-0310 lacks
-  an `@pax_ruling` test/status, belongs to T-0313.
-- Next: restart the backend server before manual play (backend placement change).
-
 ## 2026-12-11, block 47: non-official Action Deck 2 aliases replaced, card-source guard (T-0319)
 
 - Four disabled-deck aliases replaced with official cards: `bounty` -> `sabo1` (Sabotage) in the
@@ -510,3 +452,31 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Known red at HEAD: `tests/factions/test_rulings_yin.py::test_devotion_sustain_potem_direct_hit`
   (fixed inside T-0353).
 - Restart the backend before a manual game (WebSocket route changed).
+
+## 2026-12-12, block 71: close-out wave 2 (privacy/pause chain, T-0342 follow-ups, T-0365..T-0397)
+
+- Privacy/pause chain: T-0353 `a914dad4` (+ attempts 7-10) queued plays leak nothing; legal enumeration
+  respects pauses, probe mirrors resolution legality. T-0346 `770f5d46` grouped pass record; T-0348
+  `99e25fdc` combat pauses; T-0324 `d9f63adc` (+ follow-up `0c01e458`) strategy-start pause; T-0398
+  `f30c8aaf` agenda-vote/turn-start pauses; T-0399 `8c9bf32f` research pause (+ live-pause follow-up
+  `f37c0f99`); T-0400 `582904ae` tactical move-step pauses; T-0401 `85af4ed3` Ambuscade pause; T-0351
+  `5ea62b4c` nits; T-0338 `36cd85d4` bluff timing; T-0087 `21c1ced1` + `86902742` player-facing errors;
+  T-0402 `bc243587` row C unreachable 0.
+- T-0342 follow-ups all done: T-0354 user rulings, T-0355/T-0356/T-0357 behaviours, T-0358 sweep attribution,
+  T-0359 archetypes, T-0360 row-B leftovers, T-0361 planet flows, T-0362 via-unit, T-0363 Tribunii, T-0364
+  text-vs-code v3 (91 match/0 mismatch/19 n.a.), T-0403 frontend errors, T-0404 Activity headlines, T-0405
+  mirrors trimmed (+ attempt 3 text/URL localization), T-0406 superseded verdict.
+- All 33 PAX ruling slices T-0365..T-0397 done (one commit per ticket; status file cleaned in bulk at
+  T-0371/T-0375/T-0390/T-0393/T-0394/T-0384 closes). Fixes along the way: Archived Secret, Magen same-system,
+  Assault/Psychoarchaeology, Emphidia, Taivra cut, JR/Lightrail/Reconstruction, Scepter `token_source`,
+  Minister of Policy central-mechanic fix.
+- Final QA at HEAD `8833dc34`: full non-engine suite 10663 passed (`demo_tiles` excluded only in worktrees:
+  gitignored images); fuzz subset serial green (seeds 1/2/11/125, `first_rejected {}`); legal_windows 46;
+  ruff+mypy clean (838 files). Gate regenerated: A GREEN, B untested 96/121 broken 0, C GREEN slips/unreachable
+  0, D stale dumps (T-0257), E/F not run.
+- Remaining, in that order (CPU alone): T-0294 window sweep, T-0344 smoke run, T-0345 agent playtest, T-0257
+  fuzz corpus; T-0343 waits for the user's 2-min Live check. Kept todos behind xfails are listed in the tickets
+  (bribery/5, quantumcore/2, dannel/7, tactical-bombardment/3+5, colonial/4, economic/1, minister-of-industry/1,
+  discretionary/2, emergency/6, wormhole-research/4, agenda-phase/1+3, moll/6, valkyrie/3, assault-cannon/6,
+  fleet-logistics/8, space-dock-ii/1, lazax/1, bioplasmosis/2, scc/1, t-ro/5).
+- Backend restart required before manual play (pause/queue/legal changes).

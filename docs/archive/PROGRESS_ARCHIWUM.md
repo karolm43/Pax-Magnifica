@@ -10274,3 +10274,61 @@ One commit for four tickets that share files (activity, literal guard, coverage 
   Predictive Intelligence has no card-lab save (the flow-coverage guard rejects generic tech keys). See
   `docs/handoff/ACTIVE.md`.
 
+## 2026-12-11, block 42: trade goods on unchosen strategy cards land in Step 2 (T-0322)
+
+- Rules summary R13 now states that trade goods land on unchosen strategy cards in Step 2, after the last
+  pick (citing `R_strategy_phase.md:16`), not at round change. Docs-only change.
+- QA: 16 passed (`test_ruling_coverage` + `test_tickets`); reviewer APPROVE.
+- Follow-ups (non-blocking reviewer nits): stale AsyncTI4 attribution in the R13 header (lines 6-8) and the
+  2-player second-pick parenthetical missing in R13:60.
+- Next: the code follows in T-0323.
+
+## 2026-12-11, block 43: combat-round window and one 10 s pause in the rules summaries (T-0310)
+
+- Rules summary R53 now states the start-of-combat-round window by the ruling: in round 1 one window before
+  AFB, in later rounds before Announce Retreats, and in ground combat before the roll (citing
+  `R_space_combat.md`). Docs-only change.
+- R54 54.10 lists the windows a die roll closes with their cards: those windows get the protective pause.
+- One pause default of 10 s (54.10/54.11), with R43 aligned.
+- PAX Ghost Squad reacts to any player's commit, including the holder's own (`C_action_cards.md`).
+- QA: 16 passed, `rulings C_action_cards` and `src.audit` OK; reviewer APPROVE.
+- Follow-ups (non-blocking reviewer nits): R53:312 Sabotage window still says default 4 s (pre-existing) and
+  the historical 20 s parenthetical at R54:74.
+- Next: the code follows in T-0311, T-0312 and T-0313.
+
+## 2026-12-11, block 44: Construction picks a space-area structure source by clicking its system (T-0325)
+
+- The Construction window now picks a structure source in a space area by clicking its system on the
+  map (value `<position>|space`, hint `<system name> (space)`, Follow enabled); planet sources are
+  unchanged. The backend offer was already in T-0304.
+- Files: `Construction.tsx`; new `Construction.test.tsx` (space-only, planet, mixed).
+- QA: `tsc` and `eslint` clean, vitest 13 passed / 0 failed; reviewer APPROVE.
+- Follow-ups (non-blocking reviewer nits): `systemNameOf` duplicates the `systemDisplayName` lookup
+  (`Construction.tsx:92-96`), and the anti-vacuity line numbers in the ticket Result are one line stale.
+
+## 2026-12-11, block 45: ordered plays in a pause, Parley returns all committed, Political Stability initiative (T-0315)
+
+- R54 new 54.17: plays made during a protective pause are queued privately and resolved after the pause in
+  rule order (citing `R_abilities.md:36-37,69-74`), with a new protective pause after each resolves; a play
+  that is illegal or whose window is gone returns to hand.
+- R53 Parley now returns ALL units committed to that planet during this invasion; the ⚠ is dropped (user
+  decision 2026-12-10).
+- R53 Political Stability: the holder's initiative is the lowest kept card (user decision).
+- Docs-only change. QA: 16 passed, `src.audit` OK; reviewer APPROVE.
+- Follow-up (non-blocking reviewer nit): the Parley entry lacks an inline citation; the section preamble
+  lists it.
+- Next: the code follows in T-0316 and T-0318 (T-0318 also needs T-0312).
+
+## 2026-12-11, block 46: trade goods on unchosen strategy cards land at the last pick (T-0323)
+
+- The +1 TG on each unchosen strategy card now lands in `pick_strategy_card` when the last pick completes
+  the strategy phase (Step 2, R13), marked `last_strategy_pick`; `close_round_cards` only returns cards
+  (Political Stability keep behaviour preserved).
+- Legacy `accumulate_unpicked_tg` no-ops once Step 2 has placed (no double portion at round change);
+  Disgrace undo removes/re-places the tokens.
+- Tests: 6p/4p/Manipulate-Investments stacking/undo. QA: targeted 244 passed, ruff/mypy clean, extra
+  affected-caller checks 93 passed; reviewer APPROVE. Full non-engine suite: 9532 passed, 1 failed —
+  `test_pax_ruling_coverage` ghost-squad/9, classified NOT T-0323: a new ruling point from T-0310 lacks
+  an `@pax_ruling` test/status, belongs to T-0313.
+- Next: restart the backend server before manual play (backend placement change).
+
