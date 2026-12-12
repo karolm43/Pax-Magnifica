@@ -669,15 +669,18 @@ def reset_strategy_cards(state: GameState) -> GameState:
 
 
 def close_round_cards(state: GameState, registry: StaticDataRegistry) -> GameState:
-    """Koniec rundy: zwrot kart strategii do puli (bez akumulacji TG).
+    """Koniec rundy: zabezpieczenie TG z Kroku 2, potem zwrot kart do puli (T-0351).
 
-    Trade goods na niewybranych kartach położył już Krok 2 fazy strategii, gdy
-    ostatni wybór wpadł (T-0323, R13) — tu nic nie dokładamy, inaczej niewybrane
-    karty dostałyby drugą porcję. ``registry`` zostaje w sygnaturze dla zgodności
-    wywołań (placement nie jest już potrzebny przy zwrocie kart).
+    Trade goods na niewybranych kartach położył Krok 2 fazy strategii, gdy ostatni
+    wybór wpadł (T-0323, R13) — znacznik na ``last_strategy_pick`` sprawia, że wołane
+    tu ``accumulate_unpicked_tg`` jest no-opem i niewybrane karty nie dostają drugiej
+    porcji. Save załadowany w środku rundy (przed T-0323) nie ma tego znacznika, więc
+    ta sama chroniona ścieżka dokłada +1 TG jak krok 8 fazy statusu — także przez
+    ``/round/next`` (``phase_flow.announce_next_round``).
 
-    Gdy nikt już nie trzyma kart (zwrócono je w kroku 8 fazy statusu — RULES.md 41),
-    nic nie robi. Karty zachowane Political Stability zostają u gracza jak dawniej
+    Gdy nikt już nie trzyma kart poza zachowanymi Political Stability (zwrócono je
+    w kroku 8 fazy statusu — RULES.md 41, gdzie TG już położono), nic nie robi.
+    Karty zachowane Political Stability zostają u gracza jak dawniej
     (``reset_strategy_cards`` je pomija).
     """
     if not any(
@@ -685,7 +688,7 @@ def close_round_cards(state: GameState, registry: StaticDataRegistry) -> GameSta
         for player_id, player in state.players.items()
     ):
         return state.clone()
-    return reset_strategy_cards(state)
+    return reset_strategy_cards(accumulate_unpicked_tg(state, registry))
 
 
 def ensure_card_fields_complete(cards: list[StrategyCardDef]) -> None:

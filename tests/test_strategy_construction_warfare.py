@@ -22,6 +22,7 @@ from src.core import (
 from src.core.event_store import EventStore
 from src.core.game_state import GameState, Phase, PlayerState, SystemState, TacticalStep
 from src.core.hex_grid import HexGrid
+from src.core.hooks import card_labels
 from src.core.production import ProductionOrder
 from src.core.registry import StaticDataRegistry
 
@@ -274,6 +275,19 @@ def test_standalone_production_is_restricted_to_chosen_dock(
     state = strategic_action.submit_primary_step(state, registry, "p1", {"planet": "jord"})
     zones = {p.zone for p in production.producers(state, registry, "p1", "101")}
     assert zones == {"jord"}
+
+
+def test_board_source_planet_name_without_state_uses_registry_name(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0351: a board source ``"<position>|<planet>"`` labelled without ``state``
+    falls through to the registry planet lookup on the zone part - never the raw
+    zone id for a known planet. Space keeps the ``"<position> (space)"`` fallback
+    and an unknown zone still shows as given."""
+    assert card_labels.planet_name(registry, "101|jord") == registry.planets["jord"].name
+    assert card_labels.planet_name(registry, "101|jord") != "jord"
+    assert card_labels.planet_name(registry, "102|space") == "102 (space)"
+    assert card_labels.planet_name(registry, "102|no_such_planet") == "no_such_planet"
 
 
 # --- Warfare --------------------------------------------------------------------------------

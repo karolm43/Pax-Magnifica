@@ -701,3 +701,52 @@ def test_step2_tg_undone_with_the_last_pick(
     assert state.strategy_card_tg.get(6, 0) == 1
     assert state.strategy_card_tg.get(8, 0) == 1
     assert state.strategy_card_tg.get(7, 0) == 0
+
+
+# =========================================================================================
+# Round change (``/round/next`` -> ``close_round_cards``): the guarded TG fallback
+# for legacy mid-round saves without the Step 2 marker (T-0351)
+# =========================================================================================
+
+
+def test_close_round_cards_legacy_state_without_step2_marker_places_tg_once(
+    registry: StaticDataRegistry,
+) -> None:
+    """A save loaded mid-round (before T-0323) has completed picks but no Step 2
+    marker: closing the round through ``close_round_cards`` (what ``/round/next``
+    calls via ``phase_flow.announce_next_round``) places +1 TG on the unchosen
+    cards 7 and 8 - exactly once - then returns every card to the pool."""
+    state = _picked_everything(_state())  # manually assigned picks, no marker
+    assert state.last_strategy_pick is None
+    assert state.strategy_card_tg.get(7, 0) == 0
+    assert state.strategy_card_tg.get(8, 0) == 0
+
+    closed = strategy_phase.close_round_cards(state, registry)
+    assert closed.strategy_card_tg[7] == 1
+    assert closed.strategy_card_tg[8] == 1
+    for initiative in range(1, 7):
+        assert closed.strategy_card_tg.get(initiative, 0) == 0
+    assert all(p.strategy_cards == [] for p in closed.players.values())
+
+    # Closing again (cards already returned) adds nothing a second time.
+    closed_again = strategy_phase.close_round_cards(closed, registry)
+    assert closed_again.strategy_card_tg[7] == 1
+    assert closed_again.strategy_card_tg[8] == 1
+
+
+def test_close_round_cards_with_step2_marker_places_no_second_tg(
+    registry: StaticDataRegistry,
+) -> None:
+    """A normal game (real picks, Step 2 already placed with the last pick and
+    marked on ``last_strategy_pick``): the round change must not place a second
+    portion - the marker guard in ``accumulate_unpicked_tg`` prevents it."""
+    state = _pick_all(_n_player_state(6), registry)
+    assert state.last_strategy_pick is not None
+    assert state.last_strategy_pick.get("step2_tg_round") == state.round_number
+    assert state.strategy_card_tg.get(7, 0) == 1
+    assert state.strategy_card_tg.get(8, 0) == 1
+
+    closed = strategy_phase.close_round_cards(state, registry)
+    assert closed.strategy_card_tg.get(7, 0) == 1
+    assert closed.strategy_card_tg.get(8, 0) == 1
+    assert all(p.strategy_cards == [] for p in closed.players.values())

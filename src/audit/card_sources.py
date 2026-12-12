@@ -10,6 +10,19 @@ Allowlist rule: an ordinary vocabulary word that happens to collide with a
 disabled-only alias is allowed once, by alias, in :data:`VOCABULARY` (with a
 reason); a card-like id is allowed only per file, in :data:`ALLOWED`, also with
 a reason. Never add a per-file entry for a vocabulary word.
+
+Known gaps (accepted; documented by the 2026-12-11 review, T-0351 - do not
+redesign without a ticket):
+
+- The frontend scan (:data:`_TS_STRING_RE`) only matches quoted literals
+  (``'...'``, ``"..."`` and backtick strings). An unquoted TypeScript object key
+  equal to a disabled-only alias (e.g. ``{ some_disabled_alias: ... }``) is
+  therefore missed.
+- :data:`VOCABULARY` skips the words ``invasion`` and ``reinforcements``
+  everywhere (they are ordinary game vocabulary that collides with
+  disabled-only aliases). A genuine action-card reference using one of those
+  exact aliases would likewise be missed - the false-positive cost of flagging
+  every vocabulary use is accepted instead.
 """
 
 from __future__ import annotations

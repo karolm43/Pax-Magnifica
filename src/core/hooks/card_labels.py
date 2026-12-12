@@ -23,7 +23,9 @@ def planet_name(
 
     A board source (``"<position>|<zone>"``) is named by the ONE source label in
     ``board_reinforcements.source_label`` - a space area reads ``"<system> (space)"``. Without
-    ``state`` only the position is known, so a space source falls back to ``"<position> (space)"``.
+    ``state`` only the position is known, so a space source falls back to ``"<position> (space)"``
+    and a planet zone falls through to the registry planet name (T-0351) - never the bare
+    zone id when the planet is known.
     """
     if "|" in planet_id:
         if state is not None:
@@ -31,7 +33,10 @@ def planet_name(
 
             return board_reinforcements.source_label(state, registry, planet_id)
         position, _, zone = planet_id.partition("|")
-        return f"{position} (space)" if zone == "space" else zone
+        if zone == "space":
+            return f"{position} (space)"
+        planet = registry.planets.get(zone)
+        return planet.name if planet is not None and planet.name else zone
     planet = registry.planets.get(planet_id)
     if planet is not None:
         return planet.name
