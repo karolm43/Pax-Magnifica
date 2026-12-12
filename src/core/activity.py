@@ -168,6 +168,10 @@ class ActivityFact(BaseModel):
     # detail = the closed pause's label). Recorded by ``reaction_window.record_pause_passed``
     # at the settled close of a reaction pause only - never while the window is open, and
     # never distinguishing an engine auto-pass from a manual pass.
+    # T-0353: "queued_played" (a play queued in a protective pause ACTUALLY resolved in this
+    # commit: player_id = who played, value = the card/note/component id, detail = the queue
+    # kind). Recorded by ``queued_plays`` at resolution only - a queued play that returns
+    # unused gets no such fact, so it never appears as played before (or without) resolving.
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -1647,6 +1651,15 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                         )
                     )
                 continue
+            if entry.get("queued_resolved"):
+                # T-0353/1: a queued play resolving in this commit - the named play entry.
+                facts.append(
+                    ActivityFact(
+                        type="queued_played", player_id=entry.get("player"),
+                        value=entry.get("component"), detail=entry.get("kind") or None,
+                    )
+                )
+                continue
             if entry.get("lapsed"):
                 # T-0268: a mandatory offer that can no longer resolve was dropped. `value` =
                 # the component, `detail` = the short reason (never an ability use).
@@ -2106,7 +2119,12 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
     # who played a card in this same commit is dropped: their play entry already tells it.
     passed_facts = [f for f in facts if f.type == "reactions_passed"]
     if passed_facts:
-        played = {f.player_id for f in facts if f.type == "action_card" and f.player_id}
+        # T-0353/4b: a queued play that ACTUALLY resolved in this commit counts as played
+        # (its ``queued_played`` fact); a returned one has no such fact and stays a passer.
+        played = {
+            f.player_id for f in facts
+            if f.type in ("action_card", "queued_played") and f.player_id
+        }
         facts = [f for f in facts if f.type != "reactions_passed"]
         passed_facts = [f for f in passed_facts if f.player_id not in played]
         facts = [*passed_facts, *facts]

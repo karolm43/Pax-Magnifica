@@ -15,7 +15,7 @@ from src.api.actor import ActorId, require_view
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import ActionCardInputsResponse, PlayActionCardResponse
 from src.core import actor as actor_rules
-from src.core import hold_rewind
+from src.core import hold_rewind, queued_plays
 from src.core.components import ComponentCategory
 
 router = APIRouter()
@@ -117,11 +117,25 @@ async def post_hold_play(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     rewinding = bool(chain) and request.seq != chain[-1].seq
-    label = (
-        f"{hold_rewind.REWIND_LABEL_PREFIX}:{request.card_id}:{request.seq}"
-        if rewinding
-        else f"action-card:{request.card_id}"
+    # Attempt 4/fix 7c: at the CURRENT seq this is a normal play - if it queues in a
+    # protective pause it commits under the player's pass label like the other routes,
+    # never naming the card before resolution.
+    queued = (
+        not rewinding
+        and bool(chain)
+        and queued_plays.queue_outcome(
+            chain[-1].state, new_state, request.player_id,
+            queued_plays.ACTION_CARD, request.card_id,
+        )
     )
+    if queued:
+        label = f"reaction-pause:pass:{request.player_id}"
+    else:
+        label = (
+            f"{hold_rewind.REWIND_LABEL_PREFIX}:{request.card_id}:{request.seq}"
+            if rewinding
+            else f"action-card:{request.card_id}"
+        )
     ctx.service.replace_state(new_state, label=label, branch_from=request.seq)
     await ctx.service.broadcast()
     await ctx.broadcast_map()

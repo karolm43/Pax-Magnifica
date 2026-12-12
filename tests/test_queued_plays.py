@@ -74,12 +74,25 @@ def _combat_pause(registry: StaticDataRegistry, **hands: list[str]) -> GameState
 
 
 def _end_pause(state: GameState, registry: StaticDataRegistry, now: float) -> GameState:
-    """Let the open pause elapse, resolve the next queued play, and re-sync (the settle cadence)."""
+    """Let the open pause elapse and run the REAL settle path (T-0353/10).
+
+    The release commit settles through ``step_settle.settle_step`` - the same drain the
+    server runs - instead of hand-calling ``resolve_next`` + ``sync``.
+    """
+    before = state
     if state.reaction_pause is not None:
         state = reaction_pause.release(state, now=now)
-    state = queued_plays.resolve_next(state, registry, now)
-    reaction_pause.sync(state, registry, now)
-    return state
+    return step_settle.settle_step(
+        state, registry, now, "reaction-pause:release", before=before
+    )
+
+
+def _release_hold(state: GameState, registry: StaticDataRegistry, now: float) -> GameState:
+    """Expire the Sabotage hold and settle, exactly like the held-release route."""
+    released = card_hold.release(state, registry, "p1", now=now)
+    return step_settle.settle_step(
+        released, registry, now, "action-card:held-release", before=state
+    )
 
 
 def _play(
@@ -95,8 +108,10 @@ def test_combat_pause_resolves_active_player_first_with_a_pause_between(
 ) -> None:
     """Defender queues Skilled Retreat first, attacker Morale Boost second - in the SAME pause.
 
-    Rule order (action phase: initiative from the active player) resolves Morale Boost first,
-    a new pause opens, then Skilled Retreat resolves and ends the combat in a draw.
+    Rule order (action phase: initiative from the active player) resolves Morale Boost first.
+    Its resolution waits in the Sabotage hold (the defender's hand count is public, T-0353/3):
+    NO new pause opens during the hold (T-0353/5); when the hold releases and the effect
+    lands, a fresh pause opens before the retreat resolves and ends the combat in a draw.
     """
     state = _combat_pause(registry)
 
@@ -109,27 +124,35 @@ def test_combat_pause_resolves_active_player_first_with_a_pause_between(
     assert {q.item_id for q in state.queued_plays} == {"mb1", "s_retreat1"}
 
     state = _end_pause(state, registry, now=105.0)
-    # Morale Boost (active player) resolved FIRST despite being queued second.
+    # Morale Boost (active player) resolved FIRST despite being queued second - into the hold.
+    assert state.held_play is not None and state.held_play.card_id == "mb1"
+    assert state.reaction_pause is None  # no new pause while the hold stands (T-0353/5)
+    assert "action_cards:mb1" not in {e.key for e in state.active_effects}  # effect not landed
+    assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]  # still pending
+
+    state = _release_hold(state, registry, now=111.0)
+    # The effect landed; THEN the new pause opened - before the retreat resolves.
     assert "action_cards:mb1" in {e.key for e in state.active_effects}
     assert state.decks.action_card_discard == ["mb1"]
-    assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]  # still pending
     assert state.reaction_pause is not None  # a fresh pause for the same window
+    assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]  # still pending
     assert state.active_combat is not None and state.active_combat.step.value == "AFB"
 
-    state = _end_pause(state, registry, now=110.0)
+    state = _end_pause(state, registry, now=116.0)
     assert state.queued_plays == []
     assert state.decks.action_card_discard == ["mb1", "s_retreat1"]
     assert state.systems["101"].space_units["p2"] == {"cruiser": 1}
     assert state.active_combat is not None and state.active_combat.outcome == "draw"
 
 
-def test_second_play_in_the_same_pause_is_refused_with_a_notice(
+def test_second_play_in_the_same_pause_is_refused_without_a_commit(
     registry: StaticDataRegistry,
 ) -> None:
-    """A6 (user decision 2026-12-11): one pending queued play per player.
+    """Attempt 3/blocker 2: one pending queued play per player (A6, 2026-12-11).
 
-    The second card stays in hand with a private notice; only after the first play resolved
-    (and a new pause opened) can the player queue the second card.
+    The second play raises ``ValueError`` (HTTP 422, no commit, no state change) carrying the
+    notice text; the card stays in hand. Only after the first play resolved (and a new pause
+    opened) can the player queue the second card.
     """
     state = _full_length(_revealed(
         registry, [LAW, DIRECTIVE], {"p1": ["lead_rider", "imp_rider"]},
@@ -140,13 +163,12 @@ def test_second_play_in_the_same_pause_is_refused_with_a_notice(
     state = _play(state, registry, "p1", "lead_rider", **RIDER_PARAMS)
     assert [q.item_id for q in state.queued_plays] == ["lead_rider"]
 
-    refused = _play(state, registry, "p1", "imp_rider", **RIDER_PARAMS)
-    assert [q.item_id for q in refused.queued_plays] == ["lead_rider"]  # nothing new queued
-    assert "imp_rider" in refused.players["p1"].private.action_cards  # stays in hand
-    notices = refused.players["p1"].private.reaction_prefs.notices
-    assert any("not queued" in notice.reason for notice in notices)
+    with pytest.raises(ValueError, match="not queued"):
+        _play(state, registry, "p1", "imp_rider", **RIDER_PARAMS)
+    assert [q.item_id for q in state.queued_plays] == ["lead_rider"]  # unchanged, no commit
+    assert "imp_rider" in state.players["p1"].private.action_cards  # stays in hand
 
-    state = _end_pause(refused, registry, now=105.0)
+    state = _end_pause(state, registry, now=105.0)
     assert state.decks.action_card_discard == ["lead_rider"]  # the first rider resolved
     assert state.reaction_pause is not None  # fresh pause: the player may queue the second card
 
@@ -230,9 +252,11 @@ def test_quick_close_cannot_strand_the_rest_of_the_queue(
     state = _play(started, registry, "p2", "s_retreat1", destination="101")
     state = _play(state, registry, "p1", "mb1")
     assert len(state.queued_plays) == 2
+    # Attempt 2/blocker 1: each queue ANSWERED the pause, so with quick windows the second
+    # queue already quick-closed it - no release step remains, the settle drains directly.
+    assert state.reaction_pause is None
 
-    released = reaction_pause.release(state, now=105.0)
-    settled = step_settle.settle_step(released, registry, 105.0, "reaction-pause:release")
+    settled = step_settle.settle_step(state, registry, 105.0, "reaction-pause:release")
     # BOTH plays resolved inside the one settle, in rule order...
     assert settled.queued_plays == []
     assert settled.decks.action_card_discard == ["mb1", "s_retreat1"]
@@ -265,14 +289,11 @@ def test_interleave_one_play_per_player_per_pass(registry: StaticDataRegistry) -
     # Agenda resolution order from the speaker p2: [p2 (Alice), p3 (Bob), p1 (Cheng)].
 
     state = _play(state, registry, "p2", "lead_rider", **RIDER_PARAMS)  # Alice #1
-    refused = _play(state, registry, "p2", "lead_rider", **RIDER_PARAMS)  # Alice tries #2 now
-    assert [q.item_id for q in refused.queued_plays] == ["lead_rider"]
-    assert refused.players["p2"].private.action_cards == ["lead_rider", "lead_rider"]  # both stay
-    assert any(
-        "not queued" in n.reason
-        for n in refused.players["p2"].private.reaction_prefs.notices
-    )
-    state = _play(refused, registry, "p3", "imp_rider", outcome="for")  # Bob #1
+    with pytest.raises(ValueError, match="not queued"):
+        _play(state, registry, "p2", "lead_rider", **RIDER_PARAMS)  # Alice tries #2 now
+    assert [q.item_id for q in state.queued_plays] == ["lead_rider"]
+    assert state.players["p2"].private.action_cards == ["lead_rider", "lead_rider"]  # both stay
+    state = _play(state, registry, "p3", "imp_rider", outcome="for")  # Bob #1
     state = _play(state, registry, "p1", "sanction", outcome="for")  # Cheng #1
     assert len(state.queued_plays) == 3
 
@@ -299,40 +320,57 @@ def test_interleave_one_play_per_player_per_pass(registry: StaticDataRegistry) -
     assert state.queued_play_passes == {} and state.queued_play_chain == ""  # chain drained+reset
 
 
-def test_random_discard_and_steal_skip_reserved_cards(
+def test_random_discard_and_steal_can_hit_reserved_cards(
     registry: StaticDataRegistry,
 ) -> None:
-    """A queued (reserved) card is invisible to random discard/steal pools, so the queued play
-    can still resolve - and its "returned to your hand" notice stays truthful."""
-    state = _combat_pause(registry, hand1=["mb1"], hand2=["s_retreat1", "salvage"])
+    """T-0353/6: reserved cards stay in the random pools (excluding them leaks the reservation
+    and changes the RNG range). A hit queued card fails its re-check with a truthful notice -
+    never a false "returned to your hand"."""
+    state = _combat_pause(registry, hand1=["mb1"], hand2=["s_retreat1"])
     state = _play(state, registry, "p1", "mb1")
     state = _play(state, registry, "p2", "s_retreat1", destination="101")
 
     chosen = card_draw.discard_random_action_cards(state, "p1", 3)
-    assert chosen == []  # the only card in hand is the reserved Morale Boost
-    assert state.players["p1"].private.action_cards == ["mb1"]
+    assert chosen == ["mb1"]  # the only card in hand is the reserved Morale Boost - and it hits
+    assert state.players["p1"].private.action_cards == []
 
     stolen = card_draw.take_random_action_card(state, "p2", "p1")
-    assert stolen == "salvage"  # the reserved retreat was skipped
-    assert "s_retreat1" in state.players["p2"].private.action_cards
+    assert stolen == "s_retreat1"  # the reserved retreat was NOT skipped
+    assert "s_retreat1" not in state.players["p2"].private.action_cards
+
+    state = _end_pause(state, registry, now=105.0)
+    assert state.queued_plays == []
+    for pid in ("p1", "p2"):
+        reasons = [n.reason for n in state.players[pid].private.reaction_prefs.notices]
+        assert any("did not resolve" in reason for reason in reasons)
+        assert not any("returned to your hand" in reason for reason in reasons)
 
 
-def test_first_n_discard_skips_reserved_and_notice_stays_truthful(
+def test_first_n_discard_can_hit_reserved_and_notice_stays_truthful(
     registry: StaticDataRegistry,
 ) -> None:
-    """``discard_action_cards`` (engine-chosen first-N) skips reserved cards; a reserved card
-    the player explicitly discards as a chosen cost is NOT silently filtered, and the
-    return-to-hand notice must then not claim the card is back in hand."""
+    """T-0353/6: ``discard_action_cards`` (engine-chosen first-N) no longer skips reserved
+    cards - filtering them would leak the reservation. A reserved card the player explicitly
+    discards as a chosen cost is likewise honoured, and the return notice must then not claim
+    the card is back in hand."""
     state = _combat_pause(registry, hand1=["mb1", "salvage", "imp_rider"], hand2=[])
     state = _play(state, registry, "p1", "mb1")
 
     discarded = card_draw.discard_action_cards(state, "p1", 2)
-    assert discarded == ["salvage", "imp_rider"]  # engine-chosen pool skipped the reserved mb1
-    assert state.players["p1"].private.action_cards == ["mb1"]
+    assert discarded == ["mb1", "salvage"]  # first-N in hand order, reserved card included
+    assert state.players["p1"].private.action_cards == ["imp_rider"]
+
+    state = _end_pause(state, registry, now=105.0)
+    assert state.queued_plays == []
+    reasons = [n.reason for n in state.players["p1"].private.reaction_prefs.notices]
+    assert any("did not resolve" in reason for reason in reasons)
+    assert not any("returned to your hand" in reason for reason in reasons)
 
     # The player explicitly discards the reserved card as a chosen cost: honoured, not filtered.
+    state = _combat_pause(registry, hand1=["mb1", "salvage"], hand2=[])
+    state = _play(state, registry, "p1", "mb1")
     card_draw.discard_chosen_action_cards(state, "p1", ["mb1"])
-    assert state.players["p1"].private.action_cards == []
+    assert state.players["p1"].private.action_cards == ["salvage"]
 
     state = _end_pause(state, registry, now=105.0)
     assert state.queued_plays == []
@@ -373,13 +411,21 @@ def test_play_outside_a_pause_resolves_at_once(registry: StaticDataRegistry) -> 
 
 
 def test_reserved_card_is_excluded_everywhere(registry: StaticDataRegistry) -> None:
-    """While queued, the card stays in hand but is out of playability, discards, transactions
-    and the Sabotage Hold candidates (RULES.md 54.17)."""
+    """While queued, the card stays in hand but is out of playability, hand-limit choices and
+    transactions (RULES.md 54.17). Sabotage eligibility stays public-hand based (T-0353/3)."""
     state = _combat_pause(registry, hand1=["mb1"], hand2=["s_retreat1"])
     state = _play(state, registry, "p1", "mb1")
 
     row = next(r for r in action_cards.playability(state, registry, "p1") if r["card_id"] == "mb1")
     assert not row["playable"] and "Queued" in row["reason"]
+    # Attempt 3/blocker 2 + attempt 4/fix 8: with a play pending, every other card that
+    # would itself queue (window in the pause group) is unplayable too (reason).
+    state.players["p1"].private.action_cards = ["mb1", "s_retreat1"]
+    other = next(
+        r for r in action_cards.playability(state, registry, "p1")
+        if r["card_id"] == "s_retreat1"
+    )
+    assert not other["playable"] and "already have a play queued" in (other["reason"] or "")
 
     state.players["p1"].private.action_cards = ["mb1", *(["salvage"] * 7)]  # over the limit of 7
     with pytest.raises(ValueError, match="queued"):
@@ -390,20 +436,168 @@ def test_reserved_card_is_excluded_everywhere(registry: StaticDataRegistry) -> N
             state, "p1", "p2", transaction.TransactionSide(action_cards=("mb1",)), "You",
         )
 
-    # The other player's only card is their queued retreat: no Sabotage Hold candidate.
+    # The other player's only card is their queued retreat: STILL a Sabotage Hold candidate
+    # (eligibility reads the public hand count, never the reservation - T-0353/3).
     state = _play(state, registry, "p2", "s_retreat1", destination="101")
-    assert card_hold.eligible_players(state, "p1", "mb1") == []
+    assert card_hold.eligible_players(state, "p1", "mb1") == ["p2"]
+
+
+def test_playability_after_answering_shows_the_answered_reason(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 5/nit 5: after passing in the pause, a would-queue card shows the private
+    answered reason instead of offering a drag that would 422."""
+    state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"]}))
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    state = reaction_pause.pass_pause(state, "p1")
+
+    row = next(
+        r for r in action_cards.playability(state, registry, "p1")
+        if r["card_id"] == "lead_rider"
+    )
+    assert not row["playable"]
+    assert row["reason"] == queued_plays.ANSWERED_REASON
+
+
+def test_queue_outcome_true_only_for_a_new_entry(registry: StaticDataRegistry) -> None:
+    """Attempt 4/fix 2: ``queue_outcome`` is true only when a NEW queue entry appeared -
+    a pending entry unchanged (e.g. a standing component use resolving today) is False,
+    so its public label is never hidden under the pass label."""
+    state = _combat_pause(registry, hand1=["mb1"], hand2=["s_retreat1"])
+    state = _play(state, registry, "p1", "mb1")
+    assert queued_plays.queue_outcome(
+        state, state.clone(), "p1", queued_plays.COMPONENT, "ability:quash"
+    ) is False
+    queued = _play(state, registry, "p2", "s_retreat1", destination="101")
+    assert queued_plays.queue_outcome(
+        state, queued, "p2", queued_plays.ACTION_CARD, "s_retreat1"
+    ) is True
+
+
+def test_drain_waits_for_the_released_holds_post_effect_pause(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 4/fix 4: after a hold releases, the drain opens the RELEASED hold's window
+    pause before resolving the next entry - even when that entry belongs to a newer
+    window (decided from the released key, not from ``ordered(work)[0]``)."""
+    state = _combat_pause(registry, hand1=["mb1"], hand2=["s_retreat1"])
+    assert state.reaction_pause is not None
+    released_key = state.reaction_pause.key
+    state.reaction_pause = None
+    state.queued_plays = [
+        QueuedPlay(
+            player_id="p2", kind="action_card", item_id="s_retreat1",
+            params={"destination": "101"}, window_key="newer-window",
+            event="combat.round", moment="start", seq=5,
+        )
+    ]
+    state.queued_play_seq = 5
+    state.reaction_pause_seen = ["newer-window"]  # released key deliberately absent
+    state.released_hold_window_key = released_key
+
+    drained = queued_plays.drain(state, registry, 105.0)
+    assert drained.reaction_pause is not None
+    assert drained.reaction_pause.key == released_key  # the held window's pause
+    assert [q.item_id for q in drained.queued_plays] == ["s_retreat1"]  # newer entry waits
+    assert drained.released_hold_window_key == ""  # consumed
+
+
+def test_drain_empty_queue_consumes_the_released_hold_key(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 5/nit 4: the empty-queue early return also clears the released-hold key,
+    so it cannot linger into a later settle and trigger a stale sync."""
+    state = _combat_pause(registry, hand1=["mb1"], hand2=[])
+    assert state.reaction_pause is not None
+    state.released_hold_window_key = state.reaction_pause.key
+    drained = queued_plays.drain(state, registry, 105.0)
+    assert drained.released_hold_window_key == ""
+
+
+def test_drain_empty_queue_opens_no_pause_during_a_hold(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 6 (reviewer nit): the empty-queue early return must not sync-open a pause
+    while a Sabotage hold stands (e.g. a counter release leaving ``held_play`` set) -
+    the same guard as the non-empty drain path."""
+    state = _combat_pause(registry, hand1=["mb1"], hand2=["s_retreat1"])
+    assert state.reaction_pause is not None
+    window_key = state.reaction_pause.key
+    state = _play(state, registry, "p1", "mb1")
+    state = _end_pause(state, registry, now=105.0)
+    assert state.held_play is not None and state.queued_plays == []
+    assert state.reaction_pause is None
+    # A released-hold key for the (still live) grouped window, forgotten from seen: an
+    # unguarded sync would open its pause right now, during the hold.
+    state.released_hold_window_key = window_key
+    state.reaction_pause_seen = [k for k in state.reaction_pause_seen if k != window_key]
+
+    drained = queued_plays.drain(state, registry, 106.0)
+    assert drained.reaction_pause is None
+    assert drained.released_hold_window_key == ""
+
+
+def test_pending_play_does_not_block_sabotage_during_the_hold(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 4/fix 8: with a play pending, ``playability`` still shows Sabotage playable
+    during the Sabotage hold (no pause stands, so the new play would not queue) - and the
+    engine does not auto-pass the pending player in the hold."""
+    state = _combat_pause(registry, hand1=["mb1"], hand2=["sabo1", "s_retreat1"])
+    state = _play(state, registry, "p2", "s_retreat1", destination="101")
+    state = _play(state, registry, "p1", "mb1")
+    state = _end_pause(state, registry, now=105.0)
+    assert state.held_play is not None and state.held_play.card_id == "mb1"
+    assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]  # p2 still pending
+
+    row = next(
+        r for r in action_cards.playability(state, registry, "p2") if r["card_id"] == "sabo1"
+    )
+    assert row["playable"], row
+    assert row["reason"] is None
+    assert "p2" not in (state.held_play.passed if state.held_play else [])
+
+
+def test_salvage_yard_card_counts_for_pause_eligibility(registry: StaticDataRegistry) -> None:
+    """Attempt 4/fix 9: yard contents are public - a holder with an empty hand but a
+    playable-type yard card is eligible in the protective pause (count only)."""
+    state = _combat_pause(registry, hand1=[], hand2=["s_retreat1"])
+    state.players["p1"].controlled_planets = ["garbozia"]
+    state.legendary_cards["garbozia"] = ["mb1"]
+    # Recompute eligibility as sync would at open: p1 has no hand cards, only the yard card.
+    from src.core import reaction_pause as rp
+
+    windows = rp._key_windows(state)  # noqa: SLF001 - white-box eligibility check
+    assert windows
+    assert "p1" in rp.eligible_players(state, registry, windows[0])
+
+
+def test_sabotage_eligibility_identical_with_and_without_a_reserved_card(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0353/3: the Sabotage window opens identically whether the only card is reserved
+    (queued) or plain - the table cannot infer a queued play from eligibility."""
+    reserved = _combat_pause(registry, hand1=["mb1"], hand2=["s_retreat1"])
+    reserved = _play(reserved, registry, "p2", "s_retreat1", destination="101")
+    plain = _combat_pause(registry, hand1=["mb1"], hand2=["salvage"])
+    assert card_hold.eligible_players(reserved, "p1", "mb1") == ["p2"]
+    assert card_hold.eligible_players(reserved, "p1", "mb1") == card_hold.eligible_players(
+        plain, "p1", "mb1"
+    )
 
 
 def test_sabotage_still_answers_a_resolved_queued_card(registry: StaticDataRegistry) -> None:
-    """A queued action card resolving after the pause goes through the Sabotage hold (53.6):
-    the defender's Sabotage cancels Morale Boost before its effect lands."""
+    """Order (T-0353/5): hold first - a queued action card resolving after the pause waits in
+    the Sabotage hold (53.6) with NO new pause open; Sabotage cancels it before its effect
+    lands, and the retreat queued behind it resolves in the settling cycle after."""
     state = _combat_pause(registry, hand1=["mb1"], hand2=["sabo1", "s_retreat1"])
     state = _play(state, registry, "p2", "s_retreat1", destination="101")
     state = _play(state, registry, "p1", "mb1")
 
     state = _end_pause(state, registry, now=105.0)
     assert state.held_play is not None and state.held_play.card_id == "mb1"  # waiting for Sabotage
+    assert state.reaction_pause is None  # no second pause during the hold
     assert "action_cards:mb1" not in {e.key for e in state.active_effects}
 
     cancelled, _ = action_cards.play_action_card(state, registry, "p2", "sabo1", {}, now=106.0)
@@ -411,9 +605,47 @@ def test_sabotage_still_answers_a_resolved_queued_card(registry: StaticDataRegis
     assert "action_cards:mb1" not in {e.key for e in cancelled.active_effects}
     assert "mb1" in cancelled.decks.action_card_discard
 
-    # The retreat is still queued behind the hold; it resolves in the next cycle.
+    # Attempt 4/fix 1 (director): the cancellation drops the window key, so the settling
+    # cycle opens a fresh pause for that window BEFORE the retreat behind it resolves.
     assert [q.item_id for q in cancelled.queued_plays] == ["s_retreat1"]
-    state = _end_pause(cancelled, registry, now=115.0)
+    state = step_settle.settle_step(
+        cancelled, registry, 106.0, "action-card:play", before=cancelled
+    )
+    assert state.reaction_pause is not None  # post-cancellation pause for the same window
+    assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]  # retreat still waits
+    state = _end_pause(state, registry, now=115.0)
+    assert state.queued_plays == []
+    assert state.systems["101"].space_units["p2"] == {"cruiser": 1}
+
+
+def test_instinct_training_cancel_of_a_held_queued_card_reopens_the_pause(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 4/fix 1: Instinct Training cancelling a held queued play drops the window
+    key too - the next settle opens a fresh pause for that window (effect never landed)."""
+    from src.core import faction_components
+
+    state = _combat_pause(registry, hand1=["mb1"], hand2=["s_retreat1"])
+    state.players["p2"].faction = "xxcha"  # Instinct Training is the Xxcha technology
+    state.players["p2"].technologies = ["it"]  # Instinct Training ready
+    state.players["p2"].strategic_cc = 2
+    state = _play(state, registry, "p2", "s_retreat1", destination="101")
+    state = _play(state, registry, "p1", "mb1")
+
+    state = _end_pause(state, registry, now=105.0)
+    assert state.held_play is not None and state.held_play.card_id == "mb1"
+    assert state.held_play.queued_pause_key  # born from a queued play
+
+    cancelled, _ = faction_components.play(state, registry, "p2", "technology", "it")
+    assert cancelled.held_play is None
+    assert "action_cards:mb1" not in {e.key for e in cancelled.active_effects}
+
+    state = step_settle.settle_step(
+        cancelled, registry, 106.0, "faction-component:play", before=cancelled
+    )
+    assert state.reaction_pause is not None  # fresh pause for the cancelled card's window
+    assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]
+    state = _end_pause(state, registry, now=115.0)
     assert state.systems["101"].space_units["p2"] == {"cruiser": 1}
 
 
@@ -567,10 +799,11 @@ def test_queued_plays_web_names_for_promissory_and_component(
     assert _queued_plays(theirs, registry) == []
 
 
-def test_bot_with_a_queued_play_passes_and_offers_nothing_else(
+def test_bot_with_a_queued_play_has_already_answered_the_pause(
     registry: StaticDataRegistry,
 ) -> None:
-    """An autonomous bot seat that queued its card: legal plays shrink to the pause pass."""
+    """Attempt 2/blocker 1: queueing counts as answering - the bot seat is in ``passed`` and
+    is offered no second pass (no second answer/commit follows in the same window)."""
     from src.core.game_state import ControlType
     from src.engine import actions as act
     from src.engine.legal import legal_actions
@@ -582,8 +815,482 @@ def test_bot_with_a_queued_play_passes_and_offers_nothing_else(
 
     queued, _ = action_cards.play_action_card(state, registry, "p1", "mb1", {}, now=101.0)
     assert [q.item_id for q in queued.queued_plays] == ["mb1"]
+    assert queued.reaction_pause is not None and "p1" in queued.reaction_pause.passed
 
     ctx = act.EngineContext(registry=registry, grid=_grid(), now=101.0)
     candidates = legal_actions(observe(queued, ctx, "p1"), ctx)
-    assert candidates, "the bot seat must still be able to pass the pause"
-    assert all(a.kind == "reaction_pause_pass" for a in candidates)
+    assert all(a.kind != "reaction_pause_pass" for a in candidates)
+
+
+def test_bot_seat_queued_play_resolves_in_a_real_drain_cycle(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0353/10: a bot seat's queued play resolves through the real settle/drain path."""
+    from src.core.game_state import ControlType
+
+    state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"]}))
+    state.players["p1"].control_type = ControlType.BOT
+    state.players["p1"].bot_autonomy = True
+    state.decks.action_card_discard = ["sabo1", "sabo2", "sabo3", "sabo4"]  # no hold intervenes
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+
+    state = _play(state, registry, "p1", "lead_rider", **RIDER_PARAMS)
+    assert [q.item_id for q in state.queued_plays] == ["lead_rider"]
+
+    state = _end_pause(state, registry, now=105.0)
+    assert state.queued_plays == []
+    assert "lead_rider" in state.decks.action_card_discard
+    assert state.players["p1"].private.action_cards == []
+
+
+def test_salvage_yard_card_queues_unborrowed_and_returns_to_the_yard(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0353/2: queueing from the Salvage Yard touches neither the public yard nor the hand;
+    an illegal resolution leaves the card ON the yard (not in hand, not discarded)."""
+    state = _combat_pause(registry, hand1=["salvage"], hand2=["s_retreat1"])
+    state.players["p1"].controlled_planets = ["garbozia"]
+    state.legendary_cards["garbozia"] = ["mb1"]
+    # The engine auto-pass ignores yard cards; clear it so p1 is "still to answer" here.
+    assert state.reaction_pause is not None
+    state.reaction_pause.passed = [pid for pid in state.reaction_pause.passed if pid != "p1"]
+
+    state = _play(state, registry, "p1", "mb1")
+    assert state.legendary_cards.get("garbozia") == ["mb1"]  # yard untouched at queue time
+    assert state.players["p1"].private.action_cards == ["salvage"]  # hand unchanged
+    assert [q.item_id for q in state.queued_plays] == ["mb1"]
+    assert state.queued_plays[0].from_yard is True  # server-side field, never client params
+
+    state.players["p1"].controlled_planets = []  # Garbozia lost: illegal at resolution
+    state = _end_pause(state, registry, now=105.0)
+    assert state.queued_plays == []
+    assert state.legendary_cards.get("garbozia") == ["mb1"]  # back on the yard, not in hand
+    assert state.players["p1"].private.action_cards == ["salvage"]
+    assert "mb1" not in state.decks.action_card_discard
+    reasons = [n.reason for n in state.players["p1"].private.reaction_prefs.notices]
+    assert any("did not resolve" in reason and "Salvage Yard" in reason for reason in reasons)
+
+
+def test_salvage_yard_card_borrows_only_at_resolution(registry: StaticDataRegistry) -> None:
+    """T-0353/2: a legal queued yard play borrows at resolution (into the Sabotage hold here)
+    and is purged when the effect lands - never discarded, never left in hand."""
+    state = _combat_pause(registry, hand1=["salvage"], hand2=["s_retreat1"])
+    state.players["p1"].controlled_planets = ["garbozia"]
+    state.legendary_cards["garbozia"] = ["mb1"]
+    assert state.reaction_pause is not None
+    state.reaction_pause.passed = [pid for pid in state.reaction_pause.passed if pid != "p1"]
+
+    state = _play(state, registry, "p1", "mb1")
+    assert state.legendary_cards.get("garbozia") == ["mb1"]
+
+    state = _end_pause(state, registry, now=105.0)
+    assert state.queued_plays == []
+    # borrowed at resolution, now waiting in the hold:
+    assert state.held_play is not None and state.held_play.card_id == "mb1"
+    assert not state.legendary_cards.get("garbozia")
+    assert state.players["p1"].private.action_cards == ["salvage"]
+
+    state = _release_hold(state, registry, now=111.0)
+    assert "action_cards:mb1" in {e.key for e in state.active_effects}
+    assert state.players["p1"].private.action_cards == ["salvage"]
+    assert "mb1" not in state.decks.action_card_discard  # purged, never discarded
+
+
+def test_returned_play_stays_visible_and_opens_no_second_pause(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0353/4: a play that returns unused (a) opens NO second pause for its window and
+    (b) stays visible in the grouped pass record - queueing never marked the player played,
+    and no ``queued_played`` fact names the returned card."""
+    from src.core.activity import derive_activity
+
+    state = _full_length(_revealed(
+        registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"], "p3": ["salvage"]},
+    ))
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    pause_key = state.reaction_pause.key
+    assert "p1" in state.reaction_pause.eligible
+
+    # Attempt 3/blocker 1: pass-then-play is refused - so queue FIRST (the queue itself
+    # counts as the answer), which is also what makes the returned play a visible "pass".
+    state = _play(state, registry, "p1", "lead_rider", **RIDER_PARAMS)
+    assert [q.item_id for q in state.queued_plays] == ["lead_rider"]
+    assert state.reaction_pause is not None and state.reaction_pause.played == []  # T-0353/4b
+    assert "p1" in state.reaction_pause.passed  # answered by queueing (attempt 2/blocker 1)
+
+    card_draw.discard_chosen_action_cards(state, "p1", ["lead_rider"])  # gone before resolution
+    before_release = state
+
+    # Unit-level (before any sync can re-add the key): the failed resolution itself must
+    # restore the window key, or the next sync would open a second pause for nothing.
+    released = reaction_pause.release(state, now=105.0)
+    returned = queued_plays.resolve_next(released, registry, 105.0)
+    assert pause_key in returned.reaction_pause_seen
+    assert returned.queued_plays == []
+
+    settled = _end_pause(state, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert settled.reaction_pause is None  # no second pause for the returned play's window
+    assert pause_key in settled.reaction_pause_seen  # key restored (T-0353/4a)
+    reasons = [n.reason for n in settled.players["p1"].private.reaction_prefs.notices]
+    assert any("did not resolve" in reason for reason in reasons)
+
+    entry = derive_activity("reaction-pause:release", before_release, settled)
+    assert entry is not None
+    assert "p1" in [f.player_id for f in entry.facts if f.type == "reactions_passed"]
+    assert not any(
+        f.type == "queued_played" and f.player_id == "p1" for f in entry.facts
+    )
+
+
+def test_component_use_outside_the_pause_group_resolves_at_once(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0353/7: a window use whose own window is NOT in the open pause's group resolves as
+    today (no queue), even while a protective pause stands open."""
+    from src.core import faction_components
+    from src.core.game_state import ReactionPause
+
+    state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]}))
+    state.players["p1"].faction = "xxcha"
+    state.players["p1"].strategic_cc = 2
+    # A synthetic strategic-action pause: its group is only (strategy.action, when), while
+    # Quash's own window is (agenda.revealed, when) - outside the group.
+    state.reaction_pause = ReactionPause(
+        key="synthetic", event="strategy.action", moment="when", label="Strategic action",
+        subject="p1", opened_at=100.0, eligible=["p1"], seconds=5.0,
+    )
+    tokens_before = state.players["p1"].strategic_cc
+
+    state, implemented = faction_components.play(state, registry, "p1", "ability", "quash")
+    assert implemented
+    assert state.queued_plays == []  # resolved today, not queued
+    assert state.agenda is not None and state.agenda.agenda_id == DIRECTIVE
+    assert state.players["p1"].strategic_cc == tokens_before - 1
+
+
+def test_instead_trigger_maps_to_the_when_moment() -> None:
+    """T-0353/9 (user decision 2026-12-11): INSTEAD queues at WHEN (R_abilities: replacing
+    an event is typical of "when"); no-spec/DURING keeps the pause fallback."""
+    from types import SimpleNamespace
+
+    from src.core import faction_components
+    from src.core.timing_spec import TimingSpec, TriggerKind
+
+    spec = TimingSpec(
+        raw_text="Instead of being destroyed", trigger=TriggerKind.INSTEAD, phase_raw=None,
+        phase=None, play_timing=None, play_timing_agrees=None, source_field="window",
+        effect_text=None, window_type=None,
+    )
+    fake_registry = SimpleNamespace(
+        catalog=SimpleNamespace(timing_spec=lambda ref: spec)
+    )
+    assert (
+        faction_components.component_moment(fake_registry, "ability", "x", "after")  # type: ignore[arg-type]
+        == "when"
+    )
+    assert (
+        faction_components.component_moment(fake_registry, "ability", "x", "when")  # type: ignore[arg-type]
+        == "when"
+    )
+
+
+def _api_client(registry: StaticDataRegistry, state: GameState, clock: list[float]):  # type: ignore[no-untyped-def]
+    from fastapi.testclient import TestClient
+
+    from src.api.app import create_app
+    from src.core.event_store import EventStore
+
+    return TestClient(
+        create_app(
+            registry=registry, store=EventStore(":memory:"),
+            initial_state=state, now=lambda: clock[0],
+        )
+    )
+
+
+def _activity_facts(client: object) -> list[dict]:  # type: ignore[type-arg]
+    entries = client.get("/history/activity").json()["entries"]  # type: ignore[attr-defined]
+    return [fact for entry in entries for fact in entry["activity"]["facts"]]
+
+
+def test_promissory_play_via_api_is_silent_until_it_resolves(registry: StaticDataRegistry) -> None:
+    """T-0353/1: a promissory note queued in a protective pause appears in NO other player's
+    Activity and NO ``/history`` label at queue time; the resolving settle names it."""
+    state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]}))
+    state.players["p1"].faction = "xxcha"  # Political Favor's owner
+    state.players["p1"].strategic_cc = 2
+    state.players["p2"].private.promissory_notes = ["favor"]
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    clock = [100.0]
+    client = _api_client(registry, state, clock)
+
+    resp = client.post("/promissory/play", json={
+        "player_id": "p2", "note_id": "favor", "actor_id": "p2", "params": {},
+    })
+    assert resp.status_code == 200, resp.text
+    labels = [e["label"] for e in client.get("/history").json()["entries"]]
+    # Attempt 2/blocker 1: the queue commit carries exactly the player's pass label.
+    assert labels[-1] == "reaction-pause:pass:p2"
+    assert not any("favor" in label for label in labels)
+    assert not any(fact.get("value") == "favor" for fact in _activity_facts(client))
+    # Attempt 2/blocker 2: queueing did not mark the player as having played.
+    current = client.get("/state").json()["state"]
+    assert current["reaction_pause"]["played"] == []
+    assert "p2" in current["reaction_pause"]["passed"]  # but counts as answered (blocker 1)
+
+    clock[0] = 105.0
+    resp = client.post("/reaction-pause/release", json={"actor_id": "p1"})
+    assert resp.status_code == 200, resp.text
+    labels = [e["label"] for e in client.get("/history").json()["entries"]]
+    assert not any("favor" in label for label in labels)  # history never names it either
+    assert any(
+        fact.get("type") == "queued_played" and fact.get("value") == "favor"
+        and fact.get("player_id") == "p2"
+        for fact in _activity_facts(client)
+    )
+    current = client.get("/state").json()["state"]
+    assert current["agenda"]["agenda_id"] == DIRECTIVE  # Political Favor vetoed LAW
+
+
+def test_component_play_via_api_is_silent_until_it_resolves(registry: StaticDataRegistry) -> None:
+    """T-0353/1: a faction component queued in a protective pause is announced by neither
+    Activity nor ``/history`` at queue time; the resolving settle names it."""
+    state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]}))
+    state.players["p1"].faction = "xxcha"  # Quash belongs to the Xxcha
+    state.players["p1"].strategic_cc = 2
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    clock = [100.0]
+    client = _api_client(registry, state, clock)
+
+    resp = client.post("/faction-component/play", json={
+        "player_id": "p1", "kind": "ability", "component_id": "quash",
+        "actor_id": "p1", "params": {},
+    })
+    assert resp.status_code == 200, resp.text
+    labels = [e["label"] for e in client.get("/history").json()["entries"]]
+    assert labels[-1] == "reaction-pause:pass:p1"
+    assert not any("quash" in label for label in labels)
+    assert not any(
+        "quash" in str(fact.get("value")) for fact in _activity_facts(client)
+    )
+    current = client.get("/state").json()["state"]
+    assert current["agenda"]["agenda_id"] == LAW  # nothing discarded yet
+    assert current["players"]["p1"]["strategic_cc"] == 2  # cost not paid yet
+
+    clock[0] = 105.0
+    resp = client.post("/reaction-pause/release", json={"actor_id": "p1"})
+    assert resp.status_code == 200, resp.text
+    assert any(
+        fact.get("type") == "queued_played" and fact.get("value") == "ability:quash"
+        and fact.get("player_id") == "p1"
+        for fact in _activity_facts(client)
+    )
+    current = client.get("/state").json()["state"]
+    assert current["agenda"]["agenda_id"] == DIRECTIVE  # Quash resolved
+    assert current["players"]["p1"]["strategic_cc"] == 1
+
+
+def test_component_resolving_today_keeps_its_named_label_with_a_pending_play(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2/should-fix 3: a component use OUTSIDE the open pause's group resolves at
+    once and commits under its normal named label - even when the player already has a
+    queued play pending (``queue_outcome`` alone would mislabel it as a queue)."""
+    from src.core.game_state import ReactionPause
+
+    state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"]}))
+    state.players["p1"].faction = "xxcha"
+    state.players["p1"].strategic_cc = 2
+    state.reaction_pause = ReactionPause(
+        key="synthetic", event="strategy.action", moment="when", label="Strategic action",
+        subject="p1", opened_at=100.0, eligible=["p1"], seconds=5.0,
+    )
+    state.queued_plays = [
+        QueuedPlay(
+            player_id="p1", kind="action_card", item_id="lead_rider", params=RIDER_PARAMS,
+            window_key="synthetic", event="agenda.revealed", moment="after", seq=1,
+        )
+    ]
+    state.queued_play_seq = 1
+    client = _api_client(registry, state, [100.0])
+
+    resp = client.post("/faction-component/play", json={
+        "player_id": "p1", "kind": "ability", "component_id": "quash",
+        "actor_id": "p1", "params": {},
+    })
+    assert resp.status_code == 200, resp.text
+    labels = [e["label"] for e in client.get("/history").json()["entries"]]
+    assert labels[-1] == "component-use:ability:quash:p1"  # named label kept
+    current = client.get("/state").json()["state"]
+    assert current["agenda"]["agenda_id"] == DIRECTIVE  # resolved today, not queued
+
+
+def _assert_same_public_view(left: object, right: object, actor: str = "p1") -> None:
+    """Byte-identity of the public surface: ``/history`` (labels + seqs), Activity entries,
+    and the OTHER players' projections (the actor's own view legitimately shows their queue)."""
+    import json
+
+    left_history = left.get("/history").json()["entries"]  # type: ignore[attr-defined]
+    right_history = right.get("/history").json()["entries"]  # type: ignore[attr-defined]
+    assert json.dumps(right_history, sort_keys=True) == json.dumps(left_history, sort_keys=True)
+    left_activity = left.get("/history/activity").json()["entries"]  # type: ignore[attr-defined]
+    right_activity = right.get("/history/activity").json()["entries"]  # type: ignore[attr-defined]
+    assert json.dumps(right_activity, sort_keys=True) == json.dumps(left_activity, sort_keys=True)
+    for pid in (p for p in ("p1", "p2", "p3") if p != actor):
+        projected_left = visibility.project_strict(
+            GameState.model_validate(left.get("/state").json()["state"]), pid  # type: ignore[attr-defined]
+        )
+        projected_right = visibility.project_strict(
+            GameState.model_validate(right.get("/state").json()["state"]), pid  # type: ignore[attr-defined]
+        )
+        assert projected_right.model_dump_json() == projected_left.model_dump_json()
+
+
+def test_queue_is_byte_identical_to_a_pass_for_other_players(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2/blocker 1 + attempt 3/should-fix 4 (Done-when): a queued play is externally
+    indistinguishable from that player's pass, for every route - another player's
+    projection, the Activity feed and ``/history`` (labels AND seq pattern) are
+    byte-identical between the pass game and the queue game until resolution. Pass-then-play
+    and a refused second play are 422s with NO commit (history unchanged)."""
+
+    def opened(**hands: list[str]) -> GameState:
+        state = _full_length(_revealed(
+            registry, [LAW, DIRECTIVE], hands or {"p1": ["lead_rider"], "p3": ["salvage"]},
+        ))
+        reaction_pause.sync(state, registry, now=100.0)
+        assert state.reaction_pause is not None
+        return state
+
+    def passed_client(**hands: list[str]):  # type: ignore[no-untyped-def]
+        client = _api_client(registry, opened(**hands), [100.0])
+        resp = client.post("/reaction-pause/pass", json={"actor_id": "p1"})
+        assert resp.status_code == 200, resp.text
+        return client
+
+    # 1. Action card queue vs plain pass.
+    pass_client = passed_client()
+    queue_client = _api_client(registry, opened(), [100.0])
+    resp = queue_client.post("/action-card/play", json={
+        "player_id": "p1", "card_id": "lead_rider", "actor_id": "p1", "params": RIDER_PARAMS,
+    })
+    assert resp.status_code == 200, resp.text
+    _assert_same_public_view(pass_client, queue_client)
+    assert [e["label"] for e in queue_client.get("/history").json()["entries"]] == [
+        "initial", "reaction-pause:pass:p1",
+    ]
+
+    # 2. Pass-then-play: the play is 422 and history/projection stay exactly the pass game's.
+    refused_client = _api_client(registry, opened(), [100.0])
+    resp = refused_client.post("/reaction-pause/pass", json={"actor_id": "p1"})
+    assert resp.status_code == 200, resp.text
+    resp = refused_client.post("/action-card/play", json={
+        "player_id": "p1", "card_id": "lead_rider", "actor_id": "p1", "params": RIDER_PARAMS,
+    })
+    assert resp.status_code == 422 and "already passed" in resp.json()["detail"]
+    _assert_same_public_view(pass_client, refused_client)
+
+    # 3. Refused second play: queue once (200), second card 422 - identical to queue-once.
+    hands = {"p1": ["lead_rider", "imp_rider"], "p3": ["salvage"]}
+    once_client = _api_client(registry, opened(**hands), [100.0])
+    resp = once_client.post("/action-card/play", json={
+        "player_id": "p1", "card_id": "lead_rider", "actor_id": "p1", "params": RIDER_PARAMS,
+    })
+    assert resp.status_code == 200, resp.text
+    twice_client = _api_client(registry, opened(**hands), [100.0])
+    resp = twice_client.post("/action-card/play", json={
+        "player_id": "p1", "card_id": "lead_rider", "actor_id": "p1", "params": RIDER_PARAMS,
+    })
+    assert resp.status_code == 200, resp.text
+    resp = twice_client.post("/action-card/play", json={
+        "player_id": "p1", "card_id": "imp_rider", "actor_id": "p1", "params": RIDER_PARAMS,
+    })
+    assert resp.status_code == 422 and "not queued" in resp.json()["detail"]
+    _assert_same_public_view(once_client, twice_client)
+
+    # 4. Promissory route as first answer vs plain pass (both by p2).
+    def opened_favor() -> GameState:
+        state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]}))
+        state.players["p1"].faction = "xxcha"
+        state.players["p1"].strategic_cc = 2
+        state.players["p2"].private.promissory_notes = ["favor"]
+        reaction_pause.sync(state, registry, now=100.0)
+        assert state.reaction_pause is not None
+        return state
+
+    favor_pass = _api_client(registry, opened_favor(), [100.0])
+    resp = favor_pass.post("/reaction-pause/pass", json={"actor_id": "p2"})
+    assert resp.status_code == 200, resp.text
+    favor_queue = _api_client(registry, opened_favor(), [100.0])
+    resp = favor_queue.post("/promissory/play", json={
+        "player_id": "p2", "note_id": "favor", "actor_id": "p2", "params": {},
+    })
+    assert resp.status_code == 200, resp.text
+    _assert_same_public_view(favor_pass, favor_queue, actor="p2")
+
+    # 5. Component route as first answer vs plain pass (both by p1).
+    def opened_quash() -> GameState:
+        state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]}))
+        state.players["p1"].faction = "xxcha"
+        state.players["p1"].strategic_cc = 2
+        reaction_pause.sync(state, registry, now=100.0)
+        assert state.reaction_pause is not None
+        return state
+
+    quash_pass = _api_client(registry, opened_quash(), [100.0])
+    resp = quash_pass.post("/reaction-pause/pass", json={"actor_id": "p1"})
+    assert resp.status_code == 200, resp.text
+    quash_queue = _api_client(registry, opened_quash(), [100.0])
+    resp = quash_queue.post("/faction-component/play", json={
+        "player_id": "p1", "kind": "ability", "component_id": "quash",
+        "actor_id": "p1", "params": {},
+    })
+    assert resp.status_code == 200, resp.text
+    _assert_same_public_view(quash_pass, quash_queue)
+
+
+def test_play_from_a_seat_not_asked_to_react_is_refused(registry: StaticDataRegistry) -> None:
+    """Attempt 3/should-fix 3: queueing from a seat outside the pause's eligible list raises
+    (mirrors a pass from that seat) - it must never reach the pass-shaped queue commit."""
+    state = _combat_pause(registry, hand1=["mb1"], hand2=["s_retreat1"])
+    assert state.reaction_pause is not None
+    state.reaction_pause.eligible = ["p2"]  # p1 is not asked in this window
+    with pytest.raises(ValueError, match="not asked to react"):
+        action_cards.play_action_card(state, registry, "p1", "mb1", {}, now=101.0)
+    assert state.queued_plays == []
+
+
+def test_injected_internal_markers_are_ignored(registry: StaticDataRegistry) -> None:
+    """Attempt 2/4: client-supplied ``__from_yard`` / ``__queued_pause_key`` params are
+    stripped at the core entry point - the queue entry's real fields and window key are
+    computed server-side, and the play still resolves normally afterwards."""
+    state = _combat_pause(registry, hand1=["mb1"], hand2=["s_retreat1"])
+    pause_key = state.reaction_pause.key if state.reaction_pause else None
+    assert pause_key is not None
+
+    queued, _ = action_cards.play_action_card(
+        state, registry, "p1", "mb1",
+        {"__from_yard": True, "__queued_pause_key": "bogus-injected"},
+        now=101.0,
+    )
+    assert [q.item_id for q in queued.queued_plays] == ["mb1"]
+    entry = queued.queued_plays[0]
+    assert entry.from_yard is False  # hand card: the injected flag did nothing
+    assert entry.window_key == pause_key  # not the injected key
+    assert "__from_yard" not in entry.params and "__queued_pause_key" not in entry.params
+
+    # And it resolves through the hold as usual (no bogus key to drop/miss).
+    state = _end_pause(queued, registry, now=105.0)
+    assert state.held_play is not None and state.held_play.card_id == "mb1"
+    assert state.held_play.queued_pause_key == pause_key
+    # Attempt 3 nit: projections redact the server-only key.
+    projected = visibility.project_strict(state, "p2")
+    assert projected.held_play is not None and projected.held_play.queued_pause_key is None
+    state = _release_hold(state, registry, now=111.0)
+    assert "action_cards:mb1" in {e.key for e in state.active_effects}

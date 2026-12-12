@@ -45,11 +45,39 @@ def pending_for(state: GameState, player_id: str) -> QueuedPlay | None:
     return next((q for q in state.queued_plays if q.player_id == player_id), None)
 
 
+def queue_outcome(
+    before: GameState, after: GameState, player_id: str, kind: str, item_id: str
+) -> bool:
+    """Did this commit QUEUE the play, rather than resolve it? (T-0353/1, attempt 4/fix 2)
+
+    True ONLY when a new queue entry appeared in ``after``. Refusals raise in the core
+    (attempt 3: HTTP 422, no commit), so there is no refused-commit shape to detect - and
+    a play that resolved today (standing/out-of-group component use, a resolved card) is
+    never mislabelled as a queue, even when the player already had a play pending.
+    Routers commit a queued play under the player's pass label (attempt 2/blocker 1).
+    """
+    before_seqs = {q.seq for q in before.queued_plays}
+    return any(q.seq not in before_seqs for q in after.queued_plays)
+
+
+QUEUED_REASON = "Queued - it resolves after the current pause (RULES.md 54.17)."
+# Reason shown for a card that would queue when the player already answered the pause
+# (attempt 5/nit 5): private to that player, so the hand offers no drag that would 422.
+ANSWERED_REASON = "You already answered this window."
+# Reason shown on every OTHER card/note/component of a player who already has a queued play
+# (attempt 3/blocker 2): the UI must not let them drag a second one. Private to that player.
+PENDING_REASON = (
+    "You already have a play queued in this pause - it resolves after the current pause "
+    "(RULES.md 54.17)."
+)
+
+
 def reserved_ids(state: GameState, player_id: str, kind: str) -> set[str]:
     """Ids of ``player_id``'s cards/notes/components reserved by a pending queued play.
 
-    Reserved items are excluded from playability, hand-limit discards, transactions and the
-    Sabotage Hold candidates until the queued play resolves or returns to hand.
+    Reserved items are excluded from playability, hand-limit discards and transactions until
+    the queued play resolves or returns to hand. They stay in every PUBLIC pool (Sabotage
+    eligibility, random steal/discard): filtering them there would leak the reservation (T-0353).
     """
     return {q.item_id for q in state.queued_plays if q.player_id == player_id and q.kind == kind}
 
@@ -68,23 +96,59 @@ def _point(value: str, enum: type[Any]) -> Any:
     return next((member for member in enum if member.value == value), None)
 
 
-def target_pause_key(state: GameState, event: GameEvent, moment: Moment) -> str | None:
-    """The open pause's key when a play at ``(event, moment)`` targets one of its windows.
+def pause_points(state: GameState) -> tuple[tuple[GameEvent, Moment], ...] | None:
+    """The open pause's window group (``PAUSE_POINTS`` expanded), or ``None`` without a pause.
 
-    ``None`` = no protective pause is open, or the play answers a different window (it resolves
-    as today). The pause's window group comes from ``reaction_pause.PAUSE_POINTS`` - the merged
-    agenda pause covers WHEN and AFTER, the grouped combat round start its three points.
+    Shared by ``target_pause_key`` (action cards/notes) and the faction-component scope
+    check - one lookup for "which windows does this pause cover" (T-0353 attempt 2).
+    The merged agenda pause covers WHEN and AFTER, the grouped combat round start its three.
     """
     pause = state.reaction_pause
     if pause is None:
         return None
     from src.core import reaction_pause  # local: reaction_pause pulls the window stack
 
-    pause_point = (_point(pause.event, GameEvent), _point(pause.moment, Moment))
-    if pause_point[0] is None or pause_point[1] is None:
+    event = _point(pause.event, GameEvent)
+    moment = _point(pause.moment, Moment)
+    if event is None or moment is None:
         return None
-    group = reaction_pause.PAUSE_POINTS.get(pause_point, (pause_point,))
-    return pause.key if (event, moment) in group else None
+    pause_point: tuple[GameEvent, Moment] = (event, moment)
+    group: tuple[tuple[GameEvent, Moment], ...] = reaction_pause.PAUSE_POINTS.get(
+        pause_point, (pause_point,)
+    )
+    return group
+
+
+def target_pause_key(state: GameState, event: GameEvent, moment: Moment) -> str | None:
+    """The open pause's key when a play at ``(event, moment)`` targets one of its windows.
+
+    ``None`` = no protective pause is open, or the play answers a different window (it resolves
+    as today).
+    """
+    pause = state.reaction_pause
+    if pause is None:
+        return None
+    group = pause_points(state)
+    return pause.key if group is not None and (event, moment) in group else None
+
+
+def mark_answered(state: GameState, player_id: str) -> GameState:
+    """Count ``player_id`` as having ANSWERED the open pause (T-0353 attempt 2, blocker 1).
+
+    A queued play must be externally indistinguishable from that player's pass: the queue
+    commit carries the pass label and the player joins ``pause.passed`` through the SAME
+    helper a manual pass uses (attempt 4/fix 3 - `reaction_pause.answer_pause`, so the
+    close logic cannot drift and never settles an open Sabotage hold). No second answer
+    follows in the same window - a later pass or play raises ``ValueError`` (422, no
+    commit; attempt 3). MUTATES ``state`` (callers pass the enqueue clone).
+    """
+    pause = state.reaction_pause
+    if pause is None or player_id not in pause.eligible:
+        return state
+    from src.core import reaction_pause  # local: reaction_pause pulls the window stack
+
+    reaction_pause.answer_pause(state, player_id)
+    return state
 
 
 def _advance_chain(state: GameState) -> None:
@@ -116,11 +180,19 @@ def enqueue_or_notice(
     window_key: str,
     event: str,
     moment: str,
+    *,
+    from_yard: bool = False,
 ) -> tuple[GameState, bool]:
-    """Queue a validated play (new state), or refuse it under the one-per-player rule (54.17).
+    """Queue a validated play (new state), or refuse it with ``ValueError`` (54.17, attempt 3).
 
-    Returns ``(state, queued)``; when the player already has a pending queued play the returned
-    state is unchanged except for a private notice (the card stays in hand, nothing resolves).
+    Refusals raise (HTTP 422, NO commit - the message reaches the submitting player only):
+    a second queued play in the same pause (the one-per-player rule, notice text as the
+    message), a play from a seat not eligible in the open pause, and a play from a seat that
+    already answered (passed) in this pause - R_abilities: a player who declined may come
+    back only after another player resolved, and nothing resolves inside a protective pause,
+    so there is no legal come-back within the same window. Mirrors ``pass_pause`` messages.
+
+    Returns ``(state, True)`` on success (kept from the notice-returning shape).
 
     The entry's ``ordinal`` is the player's resolved-count in the current chain: 0 for their
     first queued play of the chain, higher for a play queued in a later pause after an earlier
@@ -128,15 +200,18 @@ def enqueue_or_notice(
     (the R_abilities interleave). Entries for a NEWER window than the chain start at 0 of their
     own future chain.
     """
-    new_state = state.clone()
-    if pending_for(new_state, player_id) is not None:
-        add_notice(
-            new_state,
-            player_id,
+    if pending_for(state, player_id) is not None:
+        raise ValueError(
             f"Your play of {item_id} was not queued - you already have a play queued in this "
-            "pause. It stays in your hand; play it in a later pause.",
+            "pause. It stays in your hand; play it in a later pause."
         )
-        return new_state, False
+    pause = state.reaction_pause
+    if pause is not None and pause.key == window_key:
+        if player_id not in pause.eligible:
+            raise ValueError(f"{player_id} is not asked to react in this window.")
+        if player_id in pause.passed:
+            raise ValueError(f"{player_id} has already passed.")
+    new_state = state.clone()
     _advance_chain(new_state)
     if not new_state.queued_play_chain:
         new_state.queued_play_chain = window_key
@@ -158,6 +233,7 @@ def enqueue_or_notice(
             moment=moment,
             seq=new_state.queued_play_seq,
             ordinal=ordinal,
+            from_yard=from_yard,
         ),
     ]
     return new_state, True
@@ -212,6 +288,21 @@ def _return_entry(state: GameState, entry: QueuedPlay, reason: str) -> None:
             f"Your queued play of {entry.item_id} did not resolve - {reason}. "
             "The component is available again."
         )
+    elif entry.from_yard:
+        # T-0353/2: a Salvage Yard play is only borrowed at resolution, so a returned one
+        # never left the yard - say so instead of claiming the card is back in hand. (The
+        # card may sit on a yard its owner lost meanwhile - check the pile, not control.)
+        from src.core import card_draw  # local: card_draw imports this module
+
+        if player is not None and entry.item_id in state.legendary_cards.get(
+            card_draw.SALVAGE_YARD_PLANET, []
+        ):
+            text = (
+                f"Your queued play of {entry.item_id} did not resolve - {reason}. "
+                "The card stays in the Salvage Yard."
+            )
+        else:
+            text = f"Your queued play of {entry.item_id} did not resolve - {reason}."
     else:
         still_in_hand = player is not None and (
             entry.item_id in player.private.action_cards
@@ -232,8 +323,11 @@ def _resolve_entry(
     if entry.kind == ACTION_CARD:
         from src.core import action_cards
 
+        # T-0353/5 + attempt 2: the yard flag and the pause key travel as typed kwargs
+        # (server-side entry fields), never inside client-supplied params.
         resolved, _implemented = action_cards.play_action_card(
-            state, registry, entry.player_id, entry.item_id, dict(entry.params), now=now
+            state, registry, entry.player_id, entry.item_id, dict(entry.params), now=now,
+            queued_from_yard=entry.from_yard, queued_pause_key=entry.window_key,
         )
         return resolved
     if entry.kind == PROMISSORY:
@@ -255,6 +349,48 @@ def _resolve_entry(
         )
         return resolved
     raise ValueError(f"Unknown queued play kind: {entry.kind}")
+
+
+def _remember_window(state: GameState, window_key: str) -> None:
+    """Put a pause window key back into ``reaction_pause_seen`` (MUTATES; T-0353/4a,5).
+
+    While the key is remembered, ``reaction_pause.sync`` will not open a (second) pause for
+    the window - used when a queued play returns unused, and while its resolution waits in
+    the Sabotage hold.
+    """
+    if window_key and window_key not in state.reaction_pause_seen:
+        state.reaction_pause_seen = [*state.reaction_pause_seen, window_key][-32:]
+
+
+def _append_ability_note(state: GameState, entry: dict[str, Any]) -> None:
+    """Append one sequenced ability-note (MUTATES state; the shared feed-note shape).
+
+    Mirrors ``reaction_window.record_pause_passed``: seq from ``ability_note_seq``, list
+    capped at the last 30 notes. One helper for every note this module records.
+    """
+    state.ability_note_seq += 1
+    state.ability_notes = [
+        *state.ability_notes[-29:],
+        {"seq": str(state.ability_note_seq), **entry},
+    ]
+
+
+def _note_resolved(state: GameState, entry: QueuedPlay) -> None:
+    """Record an ACTUAL resolution of a queued play for the Activity feed (MUTATES; T-0353/1).
+
+    The resolving settle must name the play (a ``queued_played`` fact, ``core/activity``);
+    a returned play gets no note, so it stays invisible as a play - and visible as a pass.
+    """
+    _append_ability_note(
+        state,
+        {
+            "player": entry.player_id,
+            "component": entry.item_id,
+            "detail": "queued_play_resolved",
+            "queued_resolved": True,
+            "kind": entry.kind,
+        },
+    )
 
 
 def resolve_next(state: GameState, registry: StaticDataRegistry, now: float) -> GameState:
@@ -284,8 +420,17 @@ def resolve_next(state: GameState, registry: StaticDataRegistry, now: float) -> 
         if not _window_live(work, entry.window_key):
             for rest in [q for q in work.queued_plays if q.window_key == entry.window_key]:
                 _return_entry(work, rest, "its window has closed")
+        # T-0353/4a: the play returned - restore the key so sync does not open a second
+        # pause for a window whose play never landed.
+        _remember_window(work, entry.window_key)
         _advance_chain(work)
         return work
+    _note_resolved(resolved, entry)
+    if resolved.held_play is not None:
+        # T-0353/5: the resolution waits in the Sabotage hold - no new pause may open until
+        # the hold releases and the effect lands (``card_hold.resolve`` drops the key again,
+        # via the ``queued_pause_key`` field on the held play).
+        _remember_window(resolved, entry.window_key)
     if entry.window_key == chain_key:
         # A resolved play counts as this player's pass in the interleave (54.17); a play queued
         # by them in a later pause gets the next ordinal and sorts behind pending first plays.
@@ -320,13 +465,39 @@ def drain(state: GameState, registry: StaticDataRegistry, now: float) -> GameSta
     """
     from src.core import reaction_pause  # local: reaction_pause pulls the window stack
 
+    if not state.queued_plays:
+        # T-0353/8: nothing to drain - the plain settle sync, no clone (the caller owns
+        # ``state``; ``step_settle`` already cloned it). Attempt 5/nit 4: consume any
+        # released-hold key here too, so it never lingers into a later settle.
+        # Attempt 6 (reviewer nit): same guard as the non-empty path - never open a pause
+        # while a Sabotage hold stands open (e.g. a counter release leaving a hold set).
+        state.released_hold_window_key = ""
+        if state.held_play is None:
+            reaction_pause.sync(state, registry, now)
+        return state
     work = state.clone()
+    # Attempt 4/fix 4: a Sabotage hold that just released dropped ITS window key
+    # (``released_hold_window_key``, set by ``card_hold``) - the post-effect sync is
+    # decided from that key, not from the next queued entry's window: entries from newer
+    # windows wait for the held window's post-effect pause. Consume the key either way.
+    released_key = work.released_hold_window_key
+    work.released_hold_window_key = ""
+    if (
+        released_key
+        and work.held_play is None
+        and work.reaction_pause is None
+        and released_key not in work.reaction_pause_seen
+        and _window_live(work, released_key)
+    ):
+        reaction_pause.sync(work, registry, now)
     while work.queued_plays and work.reaction_pause is None and work.held_play is None:
         before = len(work.queued_plays)
         work = resolve_next(work, registry, now)
-        reaction_pause.sync(work, registry, now)
+        if work.held_play is None:
+            # T-0353/5: never open a new pause while a Sabotage hold stands open.
+            reaction_pause.sync(work, registry, now)
         if len(work.queued_plays) >= before:
             break  # no progress (defensive; resolve_next always removes its entry)
-    if work.reaction_pause is None:
+    if work.reaction_pause is None and work.held_play is None:
         reaction_pause.sync(work, registry, now)
     return work

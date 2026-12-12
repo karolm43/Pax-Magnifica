@@ -206,9 +206,16 @@ def test_provider_attribution_follows_the_card_module(registry: StaticDataRegist
     # Shields Holding is the combat assignment card: not the Space Cannon provider.
     assert rows["sh1"].providers
     assert all("reactions_combat" in where for where in rows["sh1"].providers)
-    # The Defense windows come from the helper of invasion_windows (decorator line 160).
-    assert any("reactions_invasion.py:160" in where for where in rows["mjets1"].providers)
-    assert any("reactions_invasion.py:160" in where for where in rows["scramble"].providers)
+    # The Defense windows come from the helper of invasion_windows: derive the expected
+    # decorator line from the provider function itself (T-0353/11 - no hard-coded line).
+    import inspect
+
+    from src.core.hooks import reactions_invasion
+
+    _lines, start = inspect.getsourcelines(reactions_invasion.invasion_windows)
+    expected = f"reactions_invasion.py:{start}"
+    assert any(expected in where for where in rows["mjets1"].providers)
+    assert any(expected in where for where in rows["scramble"].providers)
 
 
 def test_analyse_all_restores_the_bound_registry(registry: StaticDataRegistry) -> None:
@@ -500,6 +507,10 @@ def test_agenda_start_card_waits_for_the_start_pause(registry: StaticDataRegistr
 def test_status_return_card_waits_for_the_return_pause(registry: StaticDataRegistry) -> None:
     """waits (pause, 54.10): the last status step pauses; the round changes only afterwards."""
     with Flow(registry, "sol", "letnev") as flow:
+        # Dealt BEFORE the return pause opens (attempt 3/blocker 1): a holder dealt the card
+        # only after the open was engine-auto-passed and may no longer queue a play.
+        _give(flow, flow.me, RETURN_CARD)
+        _give(flow, flow.other, RETURN_CARD)
         _finish_status_steps(flow, stop_at="strategy.cards_returned/when")
         state = flow.state()
         # T-0307: the automatic advance waits for the pause instead of closing the round.
@@ -508,22 +519,18 @@ def test_status_return_card_waits_for_the_return_pause(registry: StaticDataRegis
         assert pause is not None and pause["event"] == "strategy.cards_returned"
         holder = pause["subject"]
 
-        _give(flow, holder, RETURN_CARD)
         row = _row(flow, holder, RETURN_CARD)
         assert row["playable"] is True and row["hold_seq"] is None
 
         _play(flow, holder, RETURN_CARD)
         state = flow.state()
-        # T-0316: queued privately in the pause (54.17) - the effect lands only after it elapses.
-        assert "action_cards:stability" not in _effects(state)
-        assert state["phase"] == "STATUS"  # still waiting: the pause is open
+        # Attempt 3/blocker 1: the sole eligible answer quick-closes the pause, so the
+        # queued stability resolved (hold finished by ``_play``) in that same settle.
+        assert "action_cards:stability" in _effects(state)
+        assert state["phase"] == "STATUS"  # still waiting: the re-opened pause is open
 
         kept = sorted(state["players"][holder]["strategy_cards"])
         assert kept
-        flow.release_pause()  # ONE pause elapses: the queued stability resolves into its hold
-        flow.finish_hold()  # nobody Sabotages it: the effect lands
-        assert "action_cards:stability" in _effects(flow.state())
-        assert flow.state()["phase"] == "STATUS"  # the round still waits for the re-opened pause
         flow.pass_reactions()  # the remaining pause(s) and the next phase start elapse
 
         state = flow.state()

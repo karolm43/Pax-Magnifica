@@ -571,8 +571,18 @@ def playability(
         if component_id(kind, component) in queued_plays.reserved_ids(
             state, player_id, queued_plays.COMPONENT
         ):
-            row["reason"] = "Queued - it resolves after the current pause (RULES.md 54.17)."
+            row["reason"] = queued_plays.QUEUED_REASON
             continue
+        if would_queue(state, registry, kind, component):
+            # Attempt 4/fix 8: block only a use that would itself queue (not e.g. an
+            # Instinct Training answering a Sabotage hold, where no pause stands).
+            # Attempt 5/nit 5: after answering, the private reason says so.
+            if queued_plays.pending_for(state, player_id) is not None:
+                row["reason"] = queued_plays.PENDING_REASON
+                continue
+            if state.reaction_pause is not None and player_id in state.reaction_pause.passed:
+                row["reason"] = queued_plays.ANSWERED_REASON
+                continue
         if _inert(registry, key):
             # Replaced card without a PAX registration: no effect, no manual fallback (R67.8).
             row["reason"] = "Replaced by the content set: its PAX effect is not coded yet."
@@ -774,8 +784,11 @@ def run_action_effect(
 
 
 # Catalog timing trigger -> queue moment label (``queued_plays`` sorts WHEN before AFTER).
+# T-0353/9 (user decision 2026-12-11): INSTEAD counts as WHEN (replacing an event is typical
+# of "when", R_abilities); no-spec and DURING components keep the open pause's moment.
 _TRIGGER_MOMENT: dict[TriggerKind, str] = {
     TriggerKind.WHEN: Moment.WHEN.value,
+    TriggerKind.INSTEAD: Moment.WHEN.value,
     TriggerKind.AFTER: Moment.AFTER.value,
     TriggerKind.BEFORE: Moment.BEFORE.value,
     TriggerKind.AT_START: Moment.START.value,
@@ -836,6 +849,66 @@ def _use_in_window(
     return new_state, bool(info["implemented"])
 
 
+def _component_point(
+    registry: StaticDataRegistry, kind: str, component: str, moment_value: str
+) -> tuple[GameEvent, Moment] | None:
+    """The component's own window point, classified from its catalog timing phrase.
+
+    ``None`` when the component has no usable spec (no-spec/DURING): the caller then falls
+    back to the open pause's moment (user decision 2026-12-11, option A).
+    """
+    from src.core.game_events import classify_window  # local: module import context
+
+    try:
+        category = ComponentCategory(_CATEGORY[kind])
+    except (KeyError, ValueError):
+        return None
+    spec = registry.catalog.timing_spec(ComponentRef(category, component))
+    if spec is None or _TRIGGER_MOMENT.get(spec.trigger) != moment_value:
+        return None
+    ref = classify_window(spec.raw_text)
+    if ref is None:
+        return None
+    return ref.event, ref.moment
+
+
+def _in_pause_group(
+    state: GameState, registry: StaticDataRegistry, kind: str, component: str, moment_value: str
+) -> bool:
+    """Is the component use's own window inside the open pause's group? (T-0353/7).
+
+    With a classified point the check is exact (``(event, moment)`` in the group - the
+    shared ``queued_plays.pause_points`` lookup); without one the component moment (the
+    pause's own, by fallback) decides, so it queues.
+    """
+    group = queued_plays.pause_points(state)
+    if group is None:
+        return False
+    point = _component_point(registry, kind, component, moment_value)
+    if point is not None:
+        return point in group
+    return any(point_moment.value == moment_value for _event, point_moment in group)
+
+
+def would_queue(
+    state: GameState, registry: StaticDataRegistry, kind: str, component: str
+) -> bool:
+    """Would ``play`` QUEUE this window use in ``state`` (vs resolve it as today)?
+
+    The faction-component router uses it (attempt 2/should-fix 3): a use that resolves
+    immediately (standing window, or its window outside the open pause's group) must keep
+    its normal named commit label even when the player already has a queued play pending -
+    ``queued_plays.queue_outcome`` alone cannot tell the two apart for components.
+    """
+    pause = state.reaction_pause
+    if pause is None:
+        return False
+    if _flag(_STANDING_WINDOWS, _VARIANT_STANDING_WINDOWS, registry, effect_key(kind, component)):
+        return False
+    moment = component_moment(registry, kind, component, pause.moment)
+    return _in_pause_group(state, registry, kind, component, moment)
+
+
 def play(
     state: GameState,
     registry: StaticDataRegistry,
@@ -857,6 +930,8 @@ def play(
 
     if actor_id is not None and actor_id != player_id:
         raise ValueError(f"{actor_id} cannot use a component for {player_id}.")
+    # Attempt 2/4: ``__*`` keys are core-internal; strip any a client injected.
+    params = {k: v for k, v in dict(params or {}).items() if not str(k).startswith("__")}
     info = form(state, registry, player_id, kind, component)
     if info["mode"] == "passive":
         raise ValueError(f"{info['name']} has no ACTION - it works on its own.")
@@ -865,24 +940,28 @@ def play(
         raise ValueError(reason)
     if info["mode"] == "window":
         pause = state.reaction_pause
-        standing = _flag(
-            _STANDING_WINDOWS, _VARIANT_STANDING_WINDOWS, registry,
-            effect_key(kind, component),
+        moment = (
+            component_moment(registry, kind, component, pause.moment)
+            if pause is not None
+            else ""
         )
-        if pause is not None and not standing:
-            # A window use inside a protective pause is validated as today (on a clone) and then
-            # QUEUED privately (RULES.md 54.17): the window-use condition has passed, which is
-            # the targeting check this layer knows. The entry carries the COMPONENT's own moment
-            # (its catalog timing spec) when it has one, else the pause's moment.
+        # Attempt 3 nit: the shared scope check (standing + pause group) lives in
+        # ``would_queue`` - the same predicate the router uses for its label.
+        if pause is not None and would_queue(state, registry, kind, component):
+            # T-0353/7: only a use whose own window belongs to the open pause's group queues;
+            # any other window use during a pause resolves as today (below). A queued use is
+            # validated as today (on a clone) and then QUEUED privately (RULES.md 54.17). The
+            # entry carries the COMPONENT's own moment (its catalog timing spec) when it has
+            # one, else the pause's moment. T-0353/4b: queueing does not mark ``played`` -
+            # only the actual resolution (``queued_plays``) names the play in the feed.
             _use_in_window(state.clone(), registry, player_id, kind, component, params, info)
-            new_state, _queued = queued_plays.enqueue_or_notice(
+            new_state, queued = queued_plays.enqueue_or_notice(
                 state, player_id, queued_plays.COMPONENT, component_id(kind, component),
-                dict(params or {}), pause.key, pause.event,
-                component_moment(registry, kind, component, pause.moment),
+                dict(params or {}), pause.key, pause.event, moment,
             )
-            from src.core import reaction_window  # local: windows import this module
-
-            reaction_window.note_pause_played(new_state, player_id)  # T-0333
+            # Attempt 2/blocker 1: a successful queue counts as answered, exactly like a pass.
+            if queued:
+                new_state = queued_plays.mark_answered(new_state, player_id)
             return new_state, bool(info["implemented"])
         new_state, implemented = _use_in_window(
             state, registry, player_id, kind, component, params, info

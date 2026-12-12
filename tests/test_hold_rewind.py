@@ -443,6 +443,113 @@ def test_endpointy_hold_candidates_inputs_play(registry: StaticDataRegistry) -> 
     assert again["steps"] == []
 
 
+def _pause_client(registry: StaticDataRegistry) -> TestClient:
+    """Agenda-revealed protective pause open; p1 holds two riders, p3 a salvage."""
+    from src.core import reaction_pause
+    from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
+
+    state = _revealed(
+        registry, [LAW, DIRECTIVE], {"p1": ["lead_rider", "imp_rider"], "p3": ["salvage"]}
+    )
+    state.quick_reaction_windows = False
+    state.reaction_window_seconds = 5
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    app = create_app(
+        registry=registry, store=EventStore(":memory:"),
+        initial_state=state, now=lambda: 100.0,
+    )
+    return TestClient(app)
+
+
+def test_hold_rewind_cannot_drop_a_queued_play(registry: StaticDataRegistry) -> None:
+    """Attempt 4/fix 7b (own + other player): rewinding to before a queue commit is
+    irreversible - the queued play survives with no silent wipe, history unchanged."""
+    client = _pause_client(registry)
+    service = client.app.state.service  # type: ignore[attr-defined]
+    seq0 = client.get("/history").json()["entries"][-1]["seq"]
+
+    resp = client.post("/action-card/play", json={
+        "player_id": "p1", "card_id": "lead_rider", "actor_id": "p1",
+        "params": {"outcome": "for", "tactical": 1, "fleet": 0, "strategic": 2},
+    })
+    assert resp.status_code == 200, resp.text
+    assert [q.item_id for q in service.current_state().queued_plays] == ["lead_rider"]
+    labels_before = [e["label"] for e in client.get("/history").json()["entries"]]
+
+    # Fix 7a: the playable override must not re-enable the pending player's other card.
+    rows = client.get("/action-card/playable?player_id=p1").json()["cards"]
+    imp = next(r for r in rows if r["card_id"] == "imp_rider")
+    assert imp["playable"] is False and not imp.get("hold_seq")
+    assert "already have a play queued" in (imp["reason"] or "")
+
+    # Own rewind over the queue commit: refused, queue intact.
+    resp = client.post("/hold/play", json={
+        "actor_id": "p1", "player_id": "p1", "card_id": "imp_rider", "seq": seq0,
+    })
+    assert resp.status_code == 422 and "cannot go back" in resp.json()["detail"]
+    # Another player's rewind over it: also refused, queue intact (no silent wipe).
+    resp = client.post("/hold/play", json={
+        "actor_id": "p3", "player_id": "p3", "card_id": "salvage", "seq": seq0,
+    })
+    assert resp.status_code == 422 and "cannot go back" in resp.json()["detail"]
+
+    assert [q.item_id for q in service.current_state().queued_plays] == ["lead_rider"]
+    assert [e["label"] for e in client.get("/history").json()["entries"]] == labels_before
+
+
+def test_hold_play_at_current_seq_uses_the_pass_label_when_it_queues(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 4/fix 7c: /hold/play at the current seq queues like a normal play - pass
+    label in /history, the card named nowhere before resolution."""
+    client = _pause_client(registry)
+    seq_now = client.get("/history").json()["entries"][-1]["seq"]
+
+    resp = client.post("/hold/play", json={
+        "actor_id": "p1", "player_id": "p1", "card_id": "lead_rider", "seq": seq_now,
+        "params": {"outcome": "for", "tactical": 1, "fleet": 0, "strategic": 2},
+    })
+    assert resp.status_code == 200, resp.text
+    labels = [e["label"] for e in client.get("/history").json()["entries"]]
+    assert labels == ["initial", "reaction-pause:pass:p1"]
+    assert not any("lead_rider" in label for label in labels)
+
+
+def test_hold_rewind_responses_identical_pass_vs_queue(registry: StaticDataRegistry) -> None:
+    """Attempt 5/blocker 1: p3's /hold/candidates and /hold/play responses are byte-identical
+    whether p1 passed or queued in the pause - the limit reason must not reveal a queue."""
+    clients = []
+    for mode in ("pass", "queue"):
+        client = _pause_client(registry)
+        service = client.app.state.service  # type: ignore[attr-defined]
+        seq0 = client.get("/history").json()["entries"][-1]["seq"]
+        if mode == "pass":
+            resp = client.post("/reaction-pause/pass", json={"actor_id": "p1"})
+        else:
+            resp = client.post("/action-card/play", json={
+                "player_id": "p1", "card_id": "lead_rider", "actor_id": "p1",
+                "params": {"outcome": "for", "tactical": 1, "fleet": 0, "strategic": 2},
+            })
+        assert resp.status_code == 200, resp.text
+        clients.append((client, seq0))
+        assert service.current_state().reaction_pause is not None
+
+    (pass_client, seq_pass), (queue_client, seq_queue) = clients
+    assert pass_client.get("/hold/candidates?player_id=p3").text == (
+        queue_client.get("/hold/candidates?player_id=p3").text
+    )
+    pass_play = pass_client.post("/hold/play", json={
+        "actor_id": "p3", "player_id": "p3", "card_id": "salvage", "seq": seq_pass,
+    })
+    queue_play = queue_client.post("/hold/play", json={
+        "actor_id": "p3", "player_id": "p3", "card_id": "salvage", "seq": seq_queue,
+    })
+    assert pass_play.status_code == queue_play.status_code == 422
+    assert pass_play.text == queue_play.text
+    assert "queued" not in pass_play.text.lower()
+
+
 def test_endpoint_candidates_422_dla_nieznanego_gracza(registry: StaticDataRegistry) -> None:
     client = _client(registry, _action_state([]))
     assert client.get("/hold/candidates?player_id=zzz").status_code == 422

@@ -715,6 +715,9 @@ def test_devotion_sustain_potem_direct_hit(registry: StaticDataRegistry) -> None
     flow.post("/action-card/play", {
         "player_id": flow.me, "card_id": "dh1", "params": {"ship": "dreadnought"},
     })
+    # T-0353: dh1 queues in the Sustain Damage protective pause (54.17) - let the pause
+    # elapse so it resolves (into its Sabotage hold), then finish that hold.
+    flow.pass_reactions()
     flow.finish_hold()
     assert flow.state()["systems"][position]["space_units"][flow.other]["dreadnought"] == 1
 

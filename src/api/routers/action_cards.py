@@ -18,7 +18,7 @@ from src.api.schemas import (
     RevealActionCardsRequest,
     StateEnvelope,
 )
-from src.core import action_cards, card_draw, card_hold, hand_limit, hold_rewind
+from src.core import action_cards, card_draw, card_hold, hand_limit, hold_rewind, queued_plays
 from src.core import actor as actor_rules
 from src.core.components import ComponentCategory
 
@@ -45,6 +45,13 @@ async def get_playable_action_cards(
     passed = hold_rewind.just_passed(chain, ctx.registry, player_id)
     for row in rows:
         seq = passed.get(str(row["card_id"]))
+        # Attempt 4/fix 7a: never re-enable a card unplayable only because it is queued or
+        # another play is pending - the rewind override must not bypass the queue rules.
+        if row["reason"] in (
+            queued_plays.QUEUED_REASON,
+            queued_plays.PENDING_REASON,
+        ):
+            continue
         if seq is not None and not row["playable"]:
             row.update(playable=True, reason=None, reaction=True, hold_seq=seq)
     return ActionCardPlayabilityResponse(
@@ -126,9 +133,10 @@ async def post_play_action_card(
     """
     # Aktor z nagłówka i pole actor_id w treści muszą się zgadzać (RULES.md 44.1a).
     request.actor_id = actor_rules.merge_claimed(actor, request.actor_id)
+    before = ctx.service.current_state()
     try:
         new_state, implemented = action_cards.play_action_card(
-            ctx.service.current_state(),
+            before,
             ctx.registry,
             request.player_id,
             request.card_id,
@@ -139,7 +147,15 @@ async def post_play_action_card(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     held = new_state.held_play is not None
-    label = f"action-card:{request.card_id}" + (":held" if held else "")
+    # T-0353/1 + attempt 2/blocker 1: a card QUEUED in a protective pause commits under
+    # exactly the player's pass label - externally indistinguishable from a pass.
+    queued = queued_plays.queue_outcome(
+        before, new_state, request.player_id, queued_plays.ACTION_CARD, request.card_id
+    )
+    label = (
+        f"reaction-pause:pass:{request.player_id}" if queued
+        else f"action-card:{request.card_id}" + (":held" if held else "")
+    )
     envelope = await commit_state(ctx, new_state, label)
     return PlayActionCardResponse(envelope=envelope, implemented=implemented, held=held)
 

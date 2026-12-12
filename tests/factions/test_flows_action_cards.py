@@ -159,11 +159,9 @@ def test_morale_boost_plays_in_the_pause_before_round_one_afb(
 
         _usable(flow, flow.me, "mb1")
         _play(flow, flow.me, "mb1")
-        # T-0316: inside the pause the play is QUEUED privately (54.17), not resolved yet.
-        assert "mb1" in _hand(flow, flow.me)
-        assert "action_cards:mb1" not in _effects(flow.state())
-
-        flow.pass_reactions()  # pause elapses -> the queued Morale Boost resolves (and re-pauses)
+        # Attempt 2/blocker 1: the queue counts as answered - the sole eligible player's
+        # answer quick-closes the pause, so the queued Morale Boost resolves in that settle.
+        assert "mb1" not in _hand(flow, flow.me)
         assert "action_cards:mb1" in _effects(flow.state())
 
         flow.pass_reactions()  # the AFB roll may go ahead now
@@ -197,11 +195,22 @@ def test_two_plays_in_one_pause_resolve_in_rule_order(
 
         _play(flow, flow.other, "s_retreat1", {"destination": destination})  # defender clicks first
         assert "s_retreat1" in _hand(flow, flow.other)  # queued, still in hand
-        _play(flow, flow.me, "mb1")  # attacker queues second
-        assert "mb1" in _hand(flow, flow.me)
-        assert "action_cards:mb1" not in _effects(flow.state())
+        # Direct post (not ``_play``): ``_play`` would finish the Sabotage hold for us.
+        flow.post("/action-card/play", {
+            "player_id": flow.me, "card_id": "mb1", "actor_id": flow.me, "params": {},
+        })  # attacker queues second
+        # Attempt 2/blocker 1: each queue counts as answered, so the second queue
+        # quick-closes the pause (quick windows on) and Morale Boost resolved first into
+        # its Sabotage hold in that same settle - effect not landed, retreat still queued.
+        state = flow.state()
+        assert state.get("held_play") is not None and state["held_play"]["card_id"] == "mb1"
+        assert "s_retreat1" in _hand(flow, flow.other)
+        assert "action_cards:mb1" not in _effects(state)
 
-        flow.pass_reactions()  # pause -> Morale Boost resolves; new pause -> Skilled Retreat
+        # T-0353/3+5: the hold lands the effect, THEN a fresh pause opens before the
+        # retreat resolves.
+        flow.finish_hold()  # nobody Sabotages: the effect lands, a new pause opens
+        flow.pass_reactions()  # that pause elapses -> Skilled Retreat resolves
         state = flow.state()
         discard = state["decks"]["action_card_discard"]
         assert discard.index("mb1") < discard.index("s_retreat1")  # rule order, not click order
@@ -408,8 +417,10 @@ def test_parley_plays_in_the_pause_after_a_commit(
 
         _usable(flow, flow.other, "parley")
         _play(flow, flow.other, "parley", {"planet": target})
-        assert _infantry(flow, home, flow.me, target) == 1  # queued in the pause (54.17)
-        flow.pass_reactions()  # the pause elapses; the queued Parley resolves
+        # Attempt 2/blocker 1: the sole eligible answer quick-closes the pause, so the
+        # queued Parley resolves in that same settle.
+        assert _infantry(flow, home, flow.me, target) == 0
+        flow.pass_reactions()  # any post-effect pause elapses too
         assert _infantry(flow, home, flow.me, target) == 0
         assert _infantry(flow, home, flow.me) == 1
     finally:
@@ -532,7 +543,20 @@ def test_ancient_burial_sites_plays_in_the_agenda_start_pause(
         assert planet not in state["players"][flow.other]["exhausted_planets"]
         assert "abs" in _hand(flow, holder)
 
-        flow.pass_reactions()  # the pause elapses; the queued abs resolves
+        # T-0353/5, order pinned: hold -> effect -> new pause. The pause elapses and the
+        # queued abs resolves into its Sabotage hold with NO new pause during the hold...
+        flow.pass_reactions()
+        state = flow.state()
+        assert state.get("held_play") is not None and state["held_play"]["card_id"] == "abs"
+        assert state.get("reaction_pause") is None
+        assert planet not in state["players"][flow.other]["exhausted_planets"]
+        # ...finishing the hold lands the effect and opens the post-effect pause...
+        flow.finish_hold()
+        state = flow.state()
+        assert planet in state["players"][flow.other]["exhausted_planets"]
+        assert state.get("reaction_pause") is not None
+        # ...which then elapses with nothing left queued.
+        flow.pass_reactions()
         state = flow.state()
         assert planet in state["players"][flow.other]["exhausted_planets"]
         assert "abs" not in _hand(flow, holder)
@@ -548,6 +572,10 @@ def test_political_stability_plays_in_the_strategy_return_pause(
     flow = Flow(registry, "sol", other="letnev")
     try:
         flow.to_status()
+        # Dealt BEFORE the return pause opens (attempt 3/blocker 1): a holder dealt the card
+        # only after the open was engine-auto-passed and may no longer queue a play.
+        _give(flow, flow.me, "stability")
+        _give(flow, flow.other, "stability")
         flow.finish_status(stop_at="strategy.cards_returned/when")  # the card's window stays open
         state = flow.state()
         # T-0307: the round does not change until the pause is over.
@@ -558,17 +586,11 @@ def test_political_stability_plays_in_the_strategy_return_pause(
         kept = sorted(flow.state()["players"][holder]["strategy_cards"])
         assert kept
 
-        _give(flow, holder, "stability")
         _usable(flow, holder, "stability")
         _play(flow, holder, "stability")
         state = flow.state()
-        # T-0316: queued in the pause (54.17) - the effect lands only after it elapses.
-        assert "action_cards:stability" not in _effects(state)
-        assert state["phase"] == "STATUS"  # still waiting for the pause
-
-        flow.release_pause()  # ONE pause elapses: the queued stability resolves into its hold
-        flow.finish_hold()  # nobody Sabotages it: the effect lands
-        state = flow.state()
+        # Attempt 3/blocker 1: the sole eligible answer quick-closes the pause, so the
+        # queued stability resolved (hold finished by ``_play``) in that same settle.
         assert "action_cards:stability" in _effects(state)
         assert state["phase"] == "STATUS"  # the round still waits for the re-opened pause
 

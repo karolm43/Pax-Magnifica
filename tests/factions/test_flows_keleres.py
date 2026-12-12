@@ -300,6 +300,9 @@ def test_keleres_rider_przez_api(registry: StaticDataRegistry, variant: str) -> 
     flow.post("/agenda/reveal", {"player_id": flow.state()["speaker_id"]})
     assert flow.notes_playable(flow.other)[note]["playable"]
     flow.play_note(flow.other, note, {"outcome": "for"})
+    # T-0353: the rider queues in the agenda-reveal pause (54.17) - it resolves (and blocks
+    # the voter) only once the pause elapses.
+    flow.pass_reactions()
     agenda = flow.state()["agenda"]
     assert flow.other in agenda["blocked"]
     assert note in _me(flow, flow.other)["promissory_notes_in_play"]

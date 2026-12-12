@@ -23,7 +23,6 @@ from typing import Any
 from src.core import (
     action_budget,
     card_draw,
-    queued_plays,
     reaction_prefs,
     reaction_window,
     rules_hooks,
@@ -114,17 +113,14 @@ def eligible_players(state: GameState, player_id: str, card_id: str) -> list[str
         return free
     if sabotage_immune(state, player_id, card_id):
         return free  # only cancels that are not "Sabotage" (Instinct Training, Watcher)
+    # T-0353/3: eligibility reads the PUBLIC hand count only. A reserved (queued) card makes
+    # its owner unplayable through ``action_cards.playability``, but filtering them out here
+    # would let the table infer the reservation from whether the window opens.
     return [
         pid
         for pid in _seating(state)
         if pid != player_id
-        and (
-            any(
-                card not in queued_plays.reserved_ids(state, pid, queued_plays.ACTION_CARD)
-                for card in state.players[pid].private.action_cards
-            )
-            or pid in free
-        )
+        and (state.players[pid].private.action_cards or pid in free)
     ]
 
 
@@ -139,6 +135,7 @@ def begin(
     now: float,
     is_action: bool,
     window: Mapping[str, Any] | None = None,
+    queued_pause_key: str | None = None,
 ) -> GameState:
     """Kładzie kartę na stole: wyjmuje ją z ręki i otwiera ``held_play`` (nowy stan).
 
@@ -167,6 +164,7 @@ def begin(
         window=dict(window) if window is not None else None,
         seconds=float(reaction_window.window_seconds(new_state)),
         involved=_involved(new_state, player_id, params, eligible),
+        queued_pause_key=queued_pause_key,
     )
     _auto_pass(new_state, registry)
     # „Quick windows” (54.12): wszyscy spasowali już przy otwarciu - karta rozstrzyga się od razu.
@@ -395,6 +393,21 @@ def release(
     return result
 
 
+def _drop_queued_pause_key(state: GameState, held: HeldPlay) -> None:
+    """Forget a queued play's pause window key after the hold resolves (MUTATES; T-0353/5).
+
+    ``queued_plays.resolve_next`` remembered the key while the card waited in the hold, so no
+    pause could open mid-hold; now that the effect has landed, dropping it lets ``sync`` open
+    the post-resolution pause. Only holds born from a queued play carry the marker.
+    """
+    key = held.queued_pause_key
+    if isinstance(key, str) and key:
+        state.reaction_pause_seen = [k for k in state.reaction_pause_seen if k != key]
+        # Attempt 4/fix 4: remember WHICH window was just released so the drain opens its
+        # post-effect pause before resolving entries from newer windows.
+        state.released_hold_window_key = key
+
+
 def resolve(state: GameState, registry: StaticDataRegistry) -> GameState:
     """Wykonuje zapisany efekt karty (z zapisanymi ``params``) i odrzuca ją. Nowy stan."""
     from src.core import action_cards  # lokalnie: action_cards importuje ten moduł
@@ -411,11 +424,13 @@ def resolve(state: GameState, registry: StaticDataRegistry) -> GameState:
             new_state, registry, counter.player_id, counter.card_id, counter.params,
             counter.window or {},
         )
+        _drop_queued_pause_key(new_state, held)
         return new_state
     new_state.held_play = None
     # Karta wraca na chwilę do ręki: efekt i odrzucenie przebiegają jak przy zagraniu natychmiast.
     card_draw.return_table_card_to_hand(new_state, held.player_id, held.card_id)
     action_cards.execute_played(new_state, registry, held)
+    _drop_queued_pause_key(new_state, held)
     return new_state
 
 
@@ -455,3 +470,7 @@ def cancel_in_place(state: GameState) -> None:
     state.held_play = None
     card_draw.return_table_card_to_hand(state, held.player_id, held.card_id)
     card_draw.discard_specific_action_cards(state, held.player_id, [held.card_id])
+    # Attempt 4/fix 1 (director): a cancellation is a resolution by the canceller, so the
+    # window's pause reopens after it - same drop as a released hold (Sabotage path at the
+    # held-Sabotage resolve, Instinct Training via ``cancel_by_component``).
+    _drop_queued_pause_key(state, held)

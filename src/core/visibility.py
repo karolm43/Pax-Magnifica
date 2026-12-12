@@ -172,6 +172,7 @@ def _clear_queue_bookkeeping(state: GameState) -> None:
     state.queued_play_seq = 0
     state.queued_play_chain = ""
     state.queued_play_passes = {}
+    state.released_hold_window_key = ""
 
 
 def redact_reaction_windows(state: GameState, viewer_id: str | None) -> None:
@@ -194,6 +195,10 @@ def redact_reaction_windows(state: GameState, viewer_id: str | None) -> None:
         # Bluff auto-pass (54.13): the schedule and the early-close moment are engine secrets.
         window.auto_pass_at = {}
         window.closes_after = None
+    # T-0353 attempt 3: the held play's queued-pause key is server bookkeeping (it would
+    # reveal the card was queued in a pause); projections never expose it.
+    if state.held_play is not None:
+        state.held_play.queued_pause_key = None
     # Queued strategy card secondaries (RULES.md 30.13): THAT someone queued is public (the UI
     # shows who is ready), WHAT they queued stays private until it resolves.
     state.secondary_queue = {

@@ -1545,6 +1545,11 @@ class HeldPlay(BaseModel):
     # "lands", and the private early-close offset once everyone has passed. PRIVATE (redacted).
     auto_pass_at: dict[str, float] = Field(default_factory=dict)
     closes_after: float | None = None
+    # T-0353 attempt 2: key of the protective pause this hold was born from (a queued play
+    # resolving into the hold). ``card_hold.resolve`` forgets it from ``reaction_pause_seen``
+    # once the effect lands, so the post-resolution pause can open. SERVER-ONLY bookkeeping
+    # (like the queue's seq/chain): projections clear it. None for ordinary holds / old saves.
+    queued_pause_key: str | None = None
 
 
 class ReactionPause(BaseModel):
@@ -1613,6 +1618,10 @@ class QueuedPlay(BaseModel):
     # RULES.md 54.17): 0 for a player's first queued play of the chain, 1 for a play queued in a
     # later pause after their first one resolved, and so on (see ``core/queued_plays.py``).
     ordinal: int = 0
+    # T-0353 attempt 2: an Action card queued from the Dok 'N Pic Salvage Yard stays on the
+    # yard until resolution borrows it (a returned play never leaves the yard). Set server-side
+    # at queue time - never from client params. False for hand plays / old saves.
+    from_yard: bool = False
 
 
 class SituationChange(BaseModel):
@@ -1915,6 +1924,12 @@ class GameState(BaseModel):
     # queue empties; a play queued afterwards starts at ordinal 0 of the new chain.
     queued_play_chain: str = ""
     queued_play_passes: dict[str, int] = Field(default_factory=dict)
+    # T-0353 attempt 4: window key of the most recently released Sabotage hold that was born
+    # from a queued play (dropped from ``reaction_pause_seen`` at release). The drain reads
+    # and clears it to open that window's post-effect pause before resolving newer entries.
+    # Server-only bookkeeping, like the chain above; "" except between the release commit
+    # and its settle. Default for old saves.
+    released_hold_window_key: str = ""
     # Stała długość okien reakcji w s (pauza ochronna, okno Sabotage); ustawia host (RULES 54.11).
     reaction_window_seconds: int = 10
     # Separate, shorter pause after a strategy card is announced (user decision 2026-12-05):

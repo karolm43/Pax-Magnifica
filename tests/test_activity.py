@@ -2820,13 +2820,17 @@ def test_reactions_passed_grouped_only_at_close_and_no_auto_manual_split() -> No
 
 
 def test_reactions_passed_excludes_a_player_who_played_a_card() -> None:
-    """T-0333 (real play path, attempt 2) + T-0316: a player who passes and THEN plays a real
-    action card in a later commit while the pause is open — and the play-then-pass ordering —
-    is excluded from the grouped record at expiry; the other (auto-)passer stays listed.
+    """T-0333 + T-0316/T-0353 attempts 1-3: a player who QUEUES a card in the pause is
+    excluded from the grouped record at expiry (the resolver's own facts); the other
+    (auto-)passer stays listed. Attempt 3/blocker 1: pass-THEN-play in the same pause is
+    refused (``ValueError`` - a declined player comes back only after another resolution,
+    R_abilities:73, and nothing resolves inside a protective pause), so that ordering now
+    leaves the player IN the pass record with the card still in hand.
 
     Since T-0316 the play inside the pause is QUEUED (54.17): the card stays in hand until the
-    pause ends and the settle resolves it, but the queueing already marks the player as having
-    played in this window, so the pass record still excludes them.
+    pause ends and the settle resolves it. T-0353/4b: queueing no longer marks the player as
+    having played (only the actual resolution does), so the exclusion now comes from the
+    resolving settle's own ``queued_played``/``action_card`` facts in the release commit.
     """
     from src.core import action_cards, reaction_pause, step_settle
     from tests.test_reaction_pause import _agenda
@@ -2844,7 +2848,8 @@ def test_reactions_passed_excludes_a_player_who_played_a_card() -> None:
         assert state.reaction_pause.passed == ["p3"]  # engine auto-pass at open
         return state
 
-    # Pass (commit 1) then play the rider (commit 2) while the window is still open.
+    # Pass (commit 1) then play the rider while the window is still open: REFUSED
+    # (attempt 3/blocker 1) - the card stays in hand, nothing queues, no commit happens.
     opened = opened_agenda()
     passed_then_played = reaction_pause.pass_pause(opened, "p1")
     assert passed_then_played.reaction_pause is not None
@@ -2853,40 +2858,60 @@ def test_reactions_passed_excludes_a_player_who_played_a_card() -> None:
     assert play_entry is None or not any(
         f.type == "reactions_passed" for f in play_entry.facts
     )
+    with pytest.raises(ValueError, match="already passed"):
+        action_cards.play_action_card(
+            passed_then_played, registry, "p1", "lead_rider", rider_params
+        )
+    # The refused play changed nothing; at expiry p1 is a plain passer in the record.
+    closed = reaction_pause.release(passed_then_played, now=105.0)
+    entry = derive_activity("reaction-pause:release", passed_then_played, closed)
+    assert entry is not None and entry.action == "reactions.passed"
+    assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p1", "p3"]
+    assert not any(f.type == "queued_played" for f in entry.facts)
+
+    # Queue the rider FIRST (the queue answers the window): the settling release resolves
+    # it, and the grouped record excludes the resolver by its resolution facts.
+    opened = opened_agenda()
     played_state, implemented = action_cards.play_action_card(
-        passed_then_played, registry, "p1", "lead_rider", rider_params
+        opened, registry, "p1", "lead_rider", rider_params
     )
     assert implemented
-    # T-0316: queued privately in the pause - the card has NOT left the hand yet.
     assert played_state.players["p1"].private.action_cards == ["lead_rider"]
     assert [q.item_id for q in played_state.queued_plays] == ["lead_rider"]
     assert "lead_rider" not in played_state.decks.action_card_discard
     reaction_pause.sync(played_state, registry, now=101.0)  # the commit's settle keeps it open
     pause = played_state.reaction_pause
-    assert pause is not None and pause.played == ["p1"] and "p1" in pause.passed
+    assert pause is not None and pause.played == [] and "p1" in pause.passed
     closed = reaction_pause.release(played_state, now=105.0)
-    entry = derive_activity("reaction-pause:release", played_state, closed)
-    assert entry is not None and entry.action == "reactions.passed"
-    assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p3"]
-    # The release commit's settle resolves the queued rider through the normal path.
     settled = step_settle.settle_step(closed, registry, 105.0, "reaction-pause:release")
     assert settled.players["p1"].private.action_cards == []
     assert "lead_rider" in settled.decks.action_card_discard
     assert settled.queued_plays == []
+    entry = derive_activity("reaction-pause:release", played_state, settled)
+    assert entry is not None
+    assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p3"]
+    assert any(
+        f.type == "queued_played" and f.player_id == "p1" and f.value == "lead_rider"
+        for f in entry.facts
+    )
 
-    # Play first, then pass: the same exclusion (either ordering within the window).
+    # Play first, then pass: attempt 2 - the queue itself answers the window, so a second
+    # pass is refused ("already passed"); the exclusion is unchanged either way.
     opened = opened_agenda()
     played_first, implemented = action_cards.play_action_card(
         opened, registry, "p1", "lead_rider", rider_params
     )
     assert implemented
     assert [q.item_id for q in played_first.queued_plays] == ["lead_rider"]  # queued (T-0316)
-    passed_after = reaction_pause.pass_pause(played_first, "p1")
-    assert passed_after.reaction_pause is not None
-    assert "p1" in passed_after.reaction_pause.passed
-    assert passed_after.reaction_pause.played == ["p1"]
+    assert played_first.reaction_pause is not None
+    assert "p1" in played_first.reaction_pause.passed  # queue counted as the answer
+    assert played_first.reaction_pause.played == []
+    with pytest.raises(ValueError, match="already passed"):
+        reaction_pause.pass_pause(played_first, "p1")
+    passed_after = played_first
     closed = reaction_pause.release(passed_after, now=105.0)
-    entry = derive_activity("reaction-pause:release", passed_after, closed)
+    settled = step_settle.settle_step(closed, registry, 105.0, "reaction-pause:release")
+    entry = derive_activity("reaction-pause:release", passed_after, settled)
     assert entry is not None
     assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p3"]
 
@@ -2978,6 +3003,7 @@ def test_reactions_passed_published_in_seating_not_pass_order() -> None:
     for pid in ("p3", "p2", "p1"):
         synthetic = reaction_pause.pass_pause(synthetic, pid)
         assert synthetic.reaction_pause is not None
+    assert synthetic.reaction_pause is not None
     assert synthetic.reaction_pause.passed == ["p3", "p2", "p1"]
     closed = reaction_pause.release(synthetic, now=105.0)
     entry = derive_activity("reaction-pause:release", synthetic, closed)

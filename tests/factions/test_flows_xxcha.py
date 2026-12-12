@@ -98,6 +98,7 @@ def test_political_favor_u_rywala(registry: StaticDataRegistry) -> None:
     row = flow.notes_playable(flow.other)[note]
     assert row["playable"], row["reason"]
     flow.play_note(flow.other, note)
+    flow.pass_reactions()  # T-0353: queued in the agenda pause; elapse it to resolve
     state = flow.state()
     assert state["agenda"]["agenda_id"] == "minister_peace"
     assert state["players"][flow.me]["strategic_cc"] == tokens - 1

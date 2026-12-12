@@ -16,7 +16,7 @@ from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.core import actor as actor_rules
-from src.core import promissory_play
+from src.core import promissory_play, queued_plays
 
 router = APIRouter()
 
@@ -90,9 +90,10 @@ async def post_play(
 ) -> PlayPromissoryResponse:
     """Gracz zagrywa notkę z ręki (reakcja w otwartym oknie albo ACTION). ``ValueError`` -> 422."""
     request.actor_id = actor_rules.merge_claimed(actor, request.actor_id)
+    before = ctx.service.current_state()
     try:
         new_state, implemented = promissory_play.play(
-            ctx.service.current_state(),
+            before,
             ctx.registry,
             request.player_id,
             request.note_id,
@@ -101,7 +102,14 @@ async def post_play(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    envelope = await commit_state(
-        ctx, new_state, f"promissory:{request.player_id}:{request.note_id}"
+    # T-0353/1 + attempt 2/blocker 1: a note QUEUED in a protective pause commits under
+    # exactly the player's pass label - externally indistinguishable from a pass.
+    queued = queued_plays.queue_outcome(
+        before, new_state, request.player_id, queued_plays.PROMISSORY, request.note_id
     )
+    label = (
+        f"reaction-pause:pass:{request.player_id}" if queued
+        else f"promissory:{request.player_id}:{request.note_id}"
+    )
+    envelope = await commit_state(ctx, new_state, label)
     return PlayPromissoryResponse(envelope=envelope, implemented=implemented)

@@ -17,7 +17,7 @@ from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.core import actor as actor_rules
-from src.core import faction_components, leaders
+from src.core import faction_components, leaders, queued_plays
 from src.core.game_state import ControlType
 
 router = APIRouter()
@@ -149,9 +149,10 @@ async def post_play(
 ) -> PlayFactionComponentResponse:
     """Gracz zagrywa ACTION lidera / zdolności / przełomu — akcja w turze. ``ValueError`` -> 422."""
     request.actor_id = actor_rules.merge_claimed(actor, request.actor_id)
+    before = ctx.service.current_state()
     try:
         new_state, implemented = faction_components.play(
-            ctx.service.current_state(),
+            before,
             ctx.registry,
             request.player_id,
             request.kind,
@@ -161,9 +162,21 @@ async def post_play(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    # Gracz w etykiecie: komponenty z oknem użycia (Quash, Instinct Training) używa też gracz
-    # nieaktywny (feed Activity, RULES.md 62.9).
-    label = f"component-use:{request.kind}:{request.component_id}:{request.player_id}"
+    # T-0353/1 + attempt 2/blockers 1+3: a QUEUED use commits under the player's pass label;
+    # a use that resolved today (standing / outside the pause group) keeps its named label
+    # even when the player already has a queued play pending.
+    queued = faction_components.would_queue(
+        before, ctx.registry, request.kind, request.component_id
+    ) and queued_plays.queue_outcome(
+        before, new_state, request.player_id, queued_plays.COMPONENT,
+        faction_components.component_id(request.kind, request.component_id),
+    )
+    if queued:
+        label = f"reaction-pause:pass:{request.player_id}"
+    else:
+        # Gracz w etykiecie: komponenty z oknem użycia (Quash, Instinct Training) używa też gracz
+        # nieaktywny (feed Activity, RULES.md 62.9).
+        label = f"component-use:{request.kind}:{request.component_id}:{request.player_id}"
     envelope = await commit_state(ctx, new_state, label)
     return PlayFactionComponentResponse(envelope=envelope, implemented=implemented)
 

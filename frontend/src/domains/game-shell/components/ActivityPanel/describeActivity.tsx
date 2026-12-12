@@ -1042,6 +1042,55 @@ function describeFact(
         ),
       };
     }
+    case "queued_played": {
+      // T-0353: a play QUEUED during a protective pause resolved in this commit - the
+      // resolution is the moment it becomes public, named like a play today. ``detail``
+      // is the queue kind (``action_card`` / ``promissory`` / ``component``); ``value``
+      // is the card / note / ``<kind>:<component>`` id. An action card also lands on the
+      // discard pile with its own ``action_card`` fact - don't say it twice.
+      if (
+        fact.detail === "action_card" &&
+        a.facts.some((f) => f.type === "action_card" && f.value === fact.value)
+      ) {
+        return null;
+      }
+      if (fact.detail === "promissory") {
+        return {
+          key,
+          tone: "card",
+          text: (
+            <>
+              {prefix}played note{" "}
+              <Named kind="promissory" id={fact.value ?? ""} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", fact.value ?? "")} />
+            </>
+          ),
+        };
+      }
+      if (fact.detail === "component") {
+        const id = (fact.value ?? "").split(":").slice(1).join(":") || fact.value || "";
+        return {
+          key,
+          tone: "card",
+          text: (
+            <>
+              {prefix}used {componentName(id, null)}
+            </>
+          ),
+        };
+      }
+      const card = <Named kind="actionCard" id={fact.value ?? ""} name={resolveCardName("CARD_PLAY_ACTION_CARD", fact.value ?? "")} />;
+      return {
+        key,
+        tone: "card",
+        text: fact.player_id ? (
+          <>
+            {prefix}played {card}
+          </>
+        ) : (
+          <>Action card: {card}</>
+        ),
+      };
+    }
     case "action_card_discarded": {
       const card = <Named kind="actionCard" id={fact.value ?? ""} name={resolveCardName("CARD_PLAY_ACTION_CARD", fact.value ?? "")} />;
       return {

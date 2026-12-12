@@ -89,6 +89,15 @@ def is_irreversible_step(prev: GameState, nxt: GameState) -> str | None:
         return "An action card was played"
     if prev.held_play != nxt.held_play:
         return "A played card is waiting for a response"
+    # Attempt 4/fix 7b: a step that changes the protective-pause queue, or stands inside an
+    # open protective pause, is irreversible - rewinding over it would silently drop a
+    # queued play (the owner's or another player's) submitted in that pause. (A pause
+    # merely OPENING in ``nxt`` does not block: the step that opened it closed some other
+    # window legitimately rewindable - e.g. the assignment step before the next roll.)
+    # Attempt 5/blocker 1: ONE neutral wording for both cases - the reason reaches every
+    # seat (candidates limitReason, play 422), so it must not reveal that a play queued.
+    if prev.queued_plays != nxt.queued_plays or prev.reaction_pause is not None:
+        return "Inside a protective reaction pause"
     return None
 
 

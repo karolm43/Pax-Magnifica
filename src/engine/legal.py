@@ -131,7 +131,12 @@ def _enumerate(obs: Observation, ctx: EngineContext, *, reactions: bool) -> list
         base = [a for a in base if not lsoc.asked_component(scan, a)]
     # An autonomous seat has reaction AI: its reaction cards and notes are offered even without
     # the explicit ``reactions`` flag. Nothing after it passed, so the table knows it is done.
-    if auto and s.reaction_pause is not None and pid in s.reaction_pause.passed:
+    # Attempt 5/fix 2: ANY seat already in ``pause.passed`` (manual, auto-pass or queue-as-
+    # answer) - and any seat not asked in this pause - gets no reaction plays at all; the
+    # core would refuse them (422) anyway.
+    if s.reaction_pause is not None and (
+        pid in s.reaction_pause.passed or pid not in s.reaction_pause.eligible
+    ):
         reacts = False
     else:
         reacts = reactions or auto

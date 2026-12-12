@@ -44,6 +44,38 @@ def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
 
 
+def test_passive_auto_passed_bot_is_offered_no_reaction_play(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 5/fix 2: a passive (non-autonomous) bot already in ``pause.passed`` gets no
+    reaction plays even with ``reactions=True`` - the core would refuse them anyway.
+    Control: the same seat NOT passed IS offered the rider."""
+    from src.core import reaction_pause
+    from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
+
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"], "p3": ["salvage"]})
+    state.players["p1"].control_type = ControlType.BOT
+    state.players["p1"].bot_autonomy = False  # passive bot: enumeration only via reactions=True
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    ctx = act.EngineContext(registry=registry, grid=_grid(), now=101.0)
+
+    def offered_lead_rider(s: GameState) -> bool:
+        candidates = legal_actions(observe(s, ctx, "p1"), ctx, reactions=True)
+        return any("lead_rider" in a.model_dump_json() for a in candidates)
+
+    # The passive seat was auto-passed at open; undo it for the control.
+    state.reaction_pause.passed = [pid for pid in state.reaction_pause.passed if pid != "p1"]
+    assert offered_lead_rider(state)  # control: still to answer -> offered
+    state.reaction_pause.passed = [*state.reaction_pause.passed, "p1"]  # auto-passed
+    assert not offered_lead_rider(state)
+    # Not asked in this window at all: playability alone would still offer the rider
+    # (its window is open), so only the legal enumeration gate keeps it out.
+    state.reaction_pause.passed = [pid for pid in state.reaction_pause.passed if pid != "p1"]
+    state.reaction_pause.eligible = ["p3"]
+    assert not offered_lead_rider(state)
+
+
 def test_assign_hits_window_yields_battle_assign(registry: StaticDataRegistry) -> None:
     rolled = _rolled_with_hits(registry, {"p1": {"cruiser": 6}, "p2": {"cruiser": 6}})
     window = rolled.pending_window

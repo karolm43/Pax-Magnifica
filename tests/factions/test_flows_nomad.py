@@ -155,6 +155,7 @@ def test_cavalry_w_walce_dwoch_innych_graczy(registry: StaticDataRegistry) -> No
     playable = flow.notes_playable(flow.other)
     assert playable[note]["playable"], playable[note]
     flow.play_note(flow.other, note, {"ship": "cruiser"})
+    flow.pass_reactions()  # T-0353: queued in the combat-start pause; elapse it to resolve
     side = next(s for s in (flow.battle()["attacker"], flow.battle()["defender"])
                 if s["playerId"] == flow.other)
     cruiser = next(u for u in side["units"] if u["baseType"] == "cruiser")

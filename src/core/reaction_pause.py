@@ -187,12 +187,17 @@ def eligible_players(
         or (SELF in relations and pid == subject)
         or (OTHER in relations and pid != subject)
     }
+    from src.core import card_draw  # local: card_draw pulls the trigger stack
+
     return [
         pid for pid in _seating(state)
         if (
             pid in candidates
             and (
                 state.players[pid].private.action_cards
+                # Attempt 4/fix 9: Salvage Yard contents are PUBLIC - a yard card that could
+                # react counts for eligibility exactly like a hand card (count only).
+                or card_draw.salvage_yard_cards(state, pid)
                 or (notes and state.players[pid].private.promissory_notes)
             )
         )
@@ -337,6 +342,30 @@ def require_clear(state: GameState) -> None:
     timing.require_no_reaction_pause(state)
 
 
+def answer_pause(state: GameState, player_id: str) -> None:
+    """Record ``player_id`` as answered and quick-close the pause if all answered (MUTATES).
+
+    The ONE close logic shared by a manual pass (``pass_pause``) and a queued play
+    (``queued_plays.mark_answered``, T-0353 attempt 4/fix 3) - queue == pass by
+    construction. Unlike ``reaction_window.settle_quick`` it never settles an open
+    Sabotage hold: it only closes THIS pause (record + drop).
+    """
+    pause = state.reaction_pause
+    if pause is None:
+        return
+    if player_id not in pause.passed:
+        pause.passed = [*pause.passed, player_id]
+    if reaction_window.quick_settle(state, pause, pause.key):
+        reaction_window.record_pause_passed(
+            state,
+            label=pause.label,
+            passed=pause.passed,
+            eligible=pause.eligible,
+            played=pause.played,
+        )
+        state.reaction_pause = None  # „Quick windows”: wszyscy spasowali (54.12)
+
+
 def pass_pause(state: GameState, player_id: str) -> GameState:
     """Pas uprawnionego gracza (nowy stan). Pauza trwa dalej do końca czasu (54.11).
 
@@ -351,17 +380,7 @@ def pass_pause(state: GameState, player_id: str) -> GameState:
     if player_id in pause.passed:
         raise ValueError(f"{player_id} has already passed.")
     new_state = state.clone()
-    assert new_state.reaction_pause is not None
-    new_state.reaction_pause.passed = [*pause.passed, player_id]
-    if reaction_window.quick_settle(new_state, new_state.reaction_pause, pause.key):
-        reaction_window.record_pause_passed(
-            new_state,
-            label=new_state.reaction_pause.label,
-            passed=new_state.reaction_pause.passed,
-            eligible=new_state.reaction_pause.eligible,
-            played=new_state.reaction_pause.played,
-        )
-        new_state.reaction_pause = None  # „Quick windows”: wszyscy spasowali (54.12)
+    answer_pause(new_state, player_id)
     return new_state
 
 

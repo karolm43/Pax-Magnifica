@@ -131,8 +131,30 @@ def playability(
         }
         result.append(entry)
         if card_id in queued_plays.reserved_ids(original, player_id, queued_plays.ACTION_CARD):
-            entry["reason"] = "Queued - it resolves after the current pause (RULES.md 54.17)."
+            entry["reason"] = queued_plays.QUEUED_REASON
             continue
+        if queued_plays.pending_for(original, player_id) is not None:
+            # Attempt 4/fix 8: the pending block applies only when THIS play would itself
+            # queue (its window is in the open pause's group) - a Sabotage answering a held
+            # card (no pause stands) must stay playable, or its owner gets auto-passed.
+            window = reaction_cards.window_for(state, registry, player_id, card_id)
+            if window is not None and queued_plays.target_pause_key(
+                original, window.event, window.moment
+            ) is not None:
+                entry["reason"] = queued_plays.PENDING_REASON
+                continue
+        if (
+            original.reaction_pause is not None
+            and player_id in original.reaction_pause.passed
+        ):
+            # Attempt 5/nit 5: after answering (pass/auto-pass) a would-queue card shows a
+            # private reason instead of offering a drag that would 422.
+            window = reaction_cards.window_for(state, registry, player_id, card_id)
+            if window is not None and queued_plays.target_pause_key(
+                original, window.event, window.moment
+            ) is not None:
+                entry["reason"] = queued_plays.ANSWERED_REASON
+                continue
         over = hand_limit.over_limit_reason(original, player_id)
         if over is not None:  # R_action_cards: nadwyżki nie wolno „zagrać do siedmiu”
             entry["reason"] = over
@@ -185,6 +207,9 @@ def _play_reaction_card(
     card_id: str,
     params: Mapping[str, Any],
     now: float | None = None,
+    *,
+    from_yard: bool = False,
+    queued_pause_key: str | None = None,
 ) -> tuple[GameState, bool]:
     """Zagranie karty REAKCJI w otwartym oknie - albo od razu, albo QUEUE w pauzie ochronnej.
 
@@ -193,22 +218,35 @@ def _play_reaction_card(
     trafia do prywatnej kolejki (54.17) i rozstrzygnie ją ``queued_plays.resolve_next`` po końcu
     pauzy, w kolejności zasad. Karta zostaje w ręce (zarezerwowana); drugie zagranie tego samego
     gracza w tej pauzie jest odrzucane z prywatną notką (jedno oczekujące na gracza).
+
+    T-0353/2: a Salvage Yard card is queued from the UN-borrowed state (the public yard and
+    the hand stay untouched); only the validation probe borrows it on its clone, and the
+    entry's ``from_yard`` field borrows it for real at resolution. T-0353/4b: queueing does
+    NOT mark the player as having played - only the actual resolution does (a returned play
+    must stay visible in the pause's pass record). Attempt 2/blocker 1: a successful queue
+    counts the player as having ANSWERED the pause (exactly like a pass).
     """
     ok, reason, window = reaction_cards.available(state, registry, player_id, card_id)
     if not ok or window is None:
         raise ValueError(reason or "There is no open window for this card right now.")
     pause_key = queued_plays.target_pause_key(state, window.event, window.moment)
     if pause_key is not None:
+        probe_base = _borrowed(state, player_id, card_id) if from_yard else state.clone()
         _probe, implemented = _play_reaction_card_resolved(
-            state.clone(), registry, player_id, card_id, params, now
+            probe_base, registry, player_id, card_id, params, now
         )
-        new_state, _queued = queued_plays.enqueue_or_notice(
+        new_state, queued = queued_plays.enqueue_or_notice(
             state, player_id, queued_plays.ACTION_CARD, card_id, dict(params),
-            pause_key, window.event.value, window.moment.value,
+            pause_key, window.event.value, window.moment.value, from_yard=from_yard,
         )
-        reaction_window.note_pause_played(new_state, player_id)  # T-0333: queued = played here
+        if queued:
+            new_state = queued_plays.mark_answered(new_state, player_id)
         return new_state, implemented
-    return _play_reaction_card_resolved(state, registry, player_id, card_id, params, now)
+    resolved_base = _borrowed(state, player_id, card_id) if from_yard else state
+    return _play_reaction_card_resolved(
+        resolved_base, registry, player_id, card_id, params, now,
+        queued_pause_key=queued_pause_key,
+    )
 
 
 def _play_reaction_card_resolved(
@@ -218,6 +256,8 @@ def _play_reaction_card_resolved(
     card_id: str,
     params: Mapping[str, Any],
     now: float | None = None,
+    *,
+    queued_pause_key: str | None = None,
 ) -> tuple[GameState, bool]:
     """Zagranie karty REAKCJI (when/after/before/at start/at end) w otwartym oknie.
 
@@ -230,18 +270,22 @@ def _play_reaction_card_resolved(
         raise ValueError(reason or "There is no open window for this card right now.")
     new_state = state.clone()
     window_dict = window.as_dict()
+    # T-0353/5: a queued play resolving into a Sabotage hold carries its pause key on the
+    # HeldPlay field (``queued_pause_key`` kwarg above), so the hold's release can re-open
+    # the pause. Client params never carry it (stripped at the entry point, attempt 2/4).
+    values = dict(params)
     eligible = card_hold.eligible_players(new_state, player_id, card_id) if now is not None else []
     if now is not None and eligible:
         # Walidacja parametrów na kopii (błąd = zero zmian); efekt dopiero przy zwolnieniu.
         probe = new_state.clone()
-        run_reaction(probe, registry, player_id, card_id, params, window_dict)
+        run_reaction(probe, registry, player_id, card_id, values, window_dict)
         if new_state.held_play is not None and card_hold.is_sabotage(card_id):
             # Sabotage na czekającą kartę czeka na Instinct Training (F_xxcha, RULES.md 62.9).
             # T-0333: mark BEFORE begin_counter — validation (the probe) already passed, and
             # begin_* may settle-close the pause internally before returning.
             reaction_window.note_pause_played(new_state, player_id)
             countered = card_hold.begin_counter(
-                new_state, registry, player_id, card_id, params, eligible, now=now,
+                new_state, registry, player_id, card_id, values, eligible, now=now,
                 window=window_dict,
             )
             reaction_window.note_pause_played(countered, player_id)  # T-0333
@@ -249,12 +293,12 @@ def _play_reaction_card_resolved(
         # T-0333: mark before begin (probe validated; begin may settle-close the pause).
         reaction_window.note_pause_played(new_state, player_id)
         held = card_hold.begin(
-            new_state, registry, player_id, card_id, params, eligible, now=now, is_action=False,
-            window=window_dict,
+            new_state, registry, player_id, card_id, values, eligible, now=now, is_action=False,
+            window=window_dict, queued_pause_key=queued_pause_key,
         )
         reaction_window.note_pause_played(held, player_id)  # T-0333
         return held, rules_hooks.effect_for(effect_key(card_id)) is not None
-    implemented = run_reaction(new_state, registry, player_id, card_id, params, window_dict)
+    implemented = run_reaction(new_state, registry, player_id, card_id, values, window_dict)
     reaction_window.note_pause_played(new_state, player_id)  # T-0333
     return new_state, implemented
 
@@ -328,6 +372,8 @@ def play_action_card(
     *,
     actor_id: str | None = None,
     now: float | None = None,
+    queued_from_yard: bool = False,
+    queued_pause_key: str | None = None,
 ) -> tuple[GameState, bool]:
     """Aktywny gracz zagrywa kartę akcji z oknem ``ACTION`` (jego akcja w turze).
 
@@ -345,6 +391,10 @@ def play_action_card(
     ``now`` (s epoch z zegara serwera) włącza okno hold-play (``core/card_hold.py``): gdy ktoś inny
     mógłby odpowiedzieć Sabotage, efekt czeka w ``state.held_play`` (wynik: stan z ``held_play``).
     Bez ``now`` karta wykonuje się natychmiast, jak dotąd.
+
+    ``queued_from_yard`` / ``queued_pause_key`` are SERVER-SIDE kwargs used only by
+    ``queued_plays`` when a queued play resolves (attempt 2/4): client-supplied ``__*``
+    params are stripped below, so a client can never inject them.
     """
     if actor_id is not None and actor_id != player_id:
         raise ValueError(f"{actor_id} cannot play a card for {player_id}.")
@@ -367,16 +417,31 @@ def play_action_card(
     over = hand_limit.over_limit_reason(state, player_id)
     if over is not None:
         raise ValueError(over)
-    if on_yard:
-        # Dok 'N Pic's Salvage Yard: the card is played as if in hand (needs no readying) and is
-        # purged afterwards (``card_draw.discard_specific_action_cards``).
-        state = _borrowed(state, player_id, card_id)
     card = registry.catalog.get(ComponentCategory.ACTION_CARD, card_id)
     if not isinstance(card, ActionCardDef):
         raise ValueError(f"Unknown action card: {card_id}")
     spec = registry.catalog.timing_spec(ComponentRef(ComponentCategory.ACTION_CARD, card_id))
+    # Attempt 2/4: ``__*`` keys are core-internal (``__window`` etc. are added by the core
+    # itself, later); strip any a client injected so they can never steer queue/hold logic.
+    values = {k: v for k, v in dict(params or {}).items() if not str(k).startswith("__")}
+    # T-0353/2: a queued Salvage Yard play borrows only now, at resolution (the typed
+    # ``queued_from_yard`` kwarg; a fresh yard play queues un-borrowed and
+    # ``_play_reaction_card`` borrows only its validation probe).
     if spec is None or spec.trigger is not TriggerKind.ACTION:
-        return _play_reaction_card(state, registry, player_id, card_id, params or {}, now)
+        if on_yard and queued_from_yard:
+            state = _borrowed(state, player_id, card_id)
+            return _play_reaction_card(
+                state, registry, player_id, card_id, values, now, from_yard=False,
+                queued_pause_key=queued_pause_key,
+            )
+        return _play_reaction_card(
+            state, registry, player_id, card_id, values, now, from_yard=on_yard,
+            queued_pause_key=queued_pause_key,
+        )
+    if on_yard:
+        # Dok 'N Pic's Salvage Yard: the card is played as if in hand (needs no readying) and is
+        # purged afterwards (``card_draw.discard_specific_action_cards``).
+        state = _borrowed(state, player_id, card_id)
 
     new_state = component_action.play_component_action(
         state, player_id, card_id, fire_after=False
@@ -385,14 +450,14 @@ def play_action_card(
     if now is not None and eligible:
         # Walidacja parametrów na kopii (błąd = zero zmian); efekt dopiero przy zwolnieniu.
         probe = new_state.clone()
-        _run_action(probe, registry, player_id, card_id, params or {})
+        _run_action(probe, registry, player_id, card_id, values)
         # T-0333: mark before begin (probe validated; begin may settle-close the pause).
         reaction_window.note_pause_played(new_state, player_id)
         held = card_hold.begin(
-            new_state, registry, player_id, card_id, params or {}, eligible, now=now, is_action=True
+            new_state, registry, player_id, card_id, values, eligible, now=now, is_action=True
         )
         reaction_window.note_pause_played(held, player_id)  # T-0333
         return held, rules_hooks.effect_for(effect_key(card_id)) is not None
-    implemented = _run_action(new_state, registry, player_id, card_id, params or {})
+    implemented = _run_action(new_state, registry, player_id, card_id, values)
     reaction_window.note_pause_played(new_state, player_id)  # T-0333
     return new_state, implemented

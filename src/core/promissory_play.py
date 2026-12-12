@@ -461,8 +461,23 @@ def playability(
             "reaction": not is_action(registry, template),
         }
         rows.append(row)
+        # Attempt 4/fix 8: the pending block applies only when this note would itself queue.
+        # Attempt 5/nit 5: same scoping for the already-answered reason.
+        has_pending = queued_plays.pending_for(state, player_id) is not None
+        queue_window = None
+        answered = (
+            state.reaction_pause is not None and player_id in state.reaction_pause.passed
+        )
+        if (has_pending or answered) and not is_action(registry, template):
+            queue_window, _ = _reaction_window(state, registry, player_id, template, owner)
         if note_id in queued_plays.reserved_ids(state, player_id, queued_plays.PROMISSORY):
-            row["reason"] = "Queued - it resolves after the current pause (RULES.md 54.17)."
+            row["reason"] = queued_plays.QUEUED_REASON
+        elif queue_window is not None and queued_plays.target_pause_key(
+            state, queue_window.event, queue_window.moment
+        ) is not None:
+            row["reason"] = (
+                queued_plays.PENDING_REASON if has_pending else queued_plays.ANSWERED_REASON
+            )
         elif inert(registry, template):
             row["reason"] = REPLACED_REASON
         else:
@@ -534,6 +549,8 @@ def play(
     """
     if actor_id is not None and actor_id != player_id:
         raise ValueError(f"{actor_id} cannot play a promissory note for {player_id}.")
+    # Attempt 2/4: ``__*`` keys are core-internal; strip any a client injected.
+    params = {k: v for k, v in dict(params or {}).items() if not str(k).startswith("__")}
     player = state.players.get(player_id)
     if player is None:
         raise ValueError(f"Unknown player: {player_id}")
@@ -553,13 +570,14 @@ def play(
                 _probe, implemented = _play_now(
                     state.clone(), registry, player_id, note_id, params, actor_id=actor_id
                 )
-                new_state, _queued = queued_plays.enqueue_or_notice(
-                    state, player_id, queued_plays.PROMISSORY, note_id, dict(params or {}),
+                new_state, queued = queued_plays.enqueue_or_notice(
+                    state, player_id, queued_plays.PROMISSORY, note_id, dict(params),
                     pause_key, window.event.value, window.moment.value,
                 )
-                from src.core import reaction_window  # local: windows import this module
-
-                reaction_window.note_pause_played(new_state, player_id)  # T-0333
+                # Attempt 2/blockers 1+2: queueing does NOT mark ``played`` (only the actual
+                # resolution in ``_play_now`` does); a successful queue counts as answered.
+                if queued:
+                    new_state = queued_plays.mark_answered(new_state, player_id)
                 return new_state, implemented
     return _play_now(state, registry, player_id, note_id, params, actor_id=actor_id)
 
