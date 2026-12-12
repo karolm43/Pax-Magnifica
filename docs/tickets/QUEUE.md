@@ -85,7 +85,7 @@
 | T-0355 Minister of Policy reshuffles the discard when the deck is short | builder | T-0354 | `src/core/hooks/agendas_pax_2.py`, `tests/test_pax_agendas_2.py` | open |
 | T-0356 Sh'val defender = the planet's controller | builder | T-0354 | `src/core/hooks/factions/sardakk.py`, `tests/test_pax_leaders_b.py` | open |
 | T-0357 Enervate: Obsidian chooses the order | builder | T-0354 | `src/core/hooks/firmament_pax.py`, `tests/test_pax_gate_plots.py` | open |
-| T-0358 sweep attribution for explores/planets | builder | - | `tests/rulings.py`, `src/audit/compliance_sweep.py`, `tests/test_exploration.py`, `tests/test_legendary_planets.py`, `tests/test_frontier_cards.py`, `tests/rulings_general/test_rulings_{exploration,legendary_planets}.py` | open |
+| T-0358 sweep attribution for explores/planets | builder | - | `tests/rulings.py`, `src/audit/compliance_sweep.py`, `tests/test_exploration.py`, `tests/test_legendary_planets.py`, `tests/test_frontier_cards.py`, `tests/rulings_general/test_rulings_{exploration,legendary_planets}.py` | done |
 | T-0359 exploration archetype ruling tests | builder | T-0358 | `tests/rulings_general/test_rulings_exploration.py`, `tests/test_exploration.py` | open |
 | T-0360 leftover row-B ruling tests (blitz, probe, quantumcore, assail, 2 Absol agendas) | builder | never parallel with T-0371 / T-0386 | `tests/test_action_cards.py`, `tests/test_relics.py`, `tests/factions/test_firmament.py`, `tests/test_pax_agendas_4.py` | open |
 | T-0361 Illusion / Phantasm flow scenarios | builder | T-0358 | `+tests/factions/test_flows_planets.py`, `tests/factions/test_flow_coverage.py` | open |
@@ -107,7 +107,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 
 | Ticket | Owner | Depends on | Owns (files) | Status |
 |---|---|---|---|---|
-| T-0365 PAX rulings W3-AC-1 (C_action_cards, 38 todo) | builder | - | `tests/test_pax_action_cards.py` | open |
+| T-0365 PAX rulings W3-AC-1 (C_action_cards, 38 todo) | builder | - | `tests/test_pax_action_cards.py` | done (bribery/5 todo kept: F1 xfail) |
 | T-0366 PAX rulings W3-AC-2 (C_action_cards, 6 todo) | builder | T-0365 (same file) | `tests/test_pax_action_cards.py` | open |
 | T-0367 PAX rulings W3-AG-1 (C_agendas, 34 todo) | builder | - | `tests/test_pax_agendas_0.py` | open |
 | T-0368 PAX rulings W3-AG-2 (C_agendas, 36 todo) | builder | - | `tests/test_pax_agendas_1.py` | open |

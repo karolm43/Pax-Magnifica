@@ -159,6 +159,8 @@ CARD_FILES: dict[str, tuple[str, ...]] = {
     "C_technology": ("technologies",),
     "C_promissory_notes": ("promissory_notes",),
     "C_events": ("galactic_events",),
+    "C_exploration_cards": ("explores",),
+    "C_legendary_planets": ("planets",),
 }
 
 
@@ -187,6 +189,18 @@ def _category_names(registry: Any, category: str) -> dict[str, str]:
 
     if category == "technologies":
         return {t.id: t.name for t in registry.technologies.values()}
+    if category == "planets":
+        # Planets are not catalog components (``registry.planets`` is their table) and a
+        # legendary section heading is ``<ability name> <planet name>``
+        # (``the-atrament-primor``), so the matchable name combines both (T-0358).
+        return {
+            planet_id: (
+                f"{planet.legendary_ability_name} {planet.name}"
+                if planet.legendary_ability_name
+                else (planet.name or "")
+            )
+            for planet_id, planet in registry.planets.items()
+        }
     return {k: v.name or "" for k, v in registry.catalog.all(ComponentCategory(category)).items()}
 
 

@@ -243,6 +243,7 @@ def test_attach_stays_with_planet(registry: StaticDataRegistry) -> None:
     assert done.decks.exploration_discard.get("cultural", []) == []
 
 
+@ruling("C_exploration_cards/demilitarized-zone/2")
 def test_demilitarized_zone_clears_the_planet(registry: StaticDataRegistry) -> None:
     state = _with_card(
         _state(planets={_CULT: {"infantry": 2, "pds": 1}}), registry, "Demilitarized Zone"

@@ -26,6 +26,7 @@ from src.core import (
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.registry import StaticDataRegistry
+from tests.rulings import ruling
 
 
 @pytest.fixture(scope="module")
@@ -185,6 +186,7 @@ def test_flight_academy_places_fighters_in_a_system_with_own_ships(
     assert done.systems["102"].space_units["p1"] == {"carrier": 1, "fighter": 2}
 
 
+@ruling("C_legendary_planets/the-atrament-primor/1")
 def test_atrament_places_infantry_on_a_controlled_planet(registry: StaticDataRegistry) -> None:
     state = _state(registry, owned=("primor",))
     state.systems["101"].planet_owners["primor"] = "p1"
@@ -236,6 +238,7 @@ def test_galactic_council_needs_an_unscored_secret(registry: StaticDataRegistry)
     assert not state.pending_offers  # C_legendary_planets: bez tajnego celu nie wyczerpasz
 
 
+@ruling("C_legendary_planets/the-acropolis-emelpar/1")
 def test_acropolis_readies_another_component_of_any_player(registry: StaticDataRegistry) -> None:
     state = _state(registry, owned=("emelpar",))
     state.players["p2"].exhausted_technologies = ["sc"]

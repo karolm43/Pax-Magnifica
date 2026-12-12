@@ -279,3 +279,27 @@ def _all_planets(state: GameState, registry: StaticDataRegistry, position: str) 
     from src.core.system_planets import planets_of_system
 
     return list(planets_of_system(state, registry, position, grid_from_state(state, registry)))
+
+
+# ================================================================ sweep attribution (T-0358)
+
+
+def test_legendary_sections_map_to_planet_components(registry: StaticDataRegistry) -> None:
+    """The sweep sees ``C_legendary_planets`` tests as naming ``planets:`` components.
+
+    Planet cards are not catalog components: their ruling section heading is
+    ``<ability name> <planet name>`` (``the-atrament-primor``), so the section mapping
+    reads ``registry.planets`` (T-0358).
+    """
+    from src.audit.compliance_sweep import _named_by, _ruling_prefixes
+    from tests.rulings import section_components
+
+    sections = section_components(registry, "C_legendary_planets")
+    assert sections["the-atrament-primor"] == ["planets:primor"]
+    assert sections["dok-n-pics-salvage-yard-garbozia"] == ["planets:garbozia"]
+    prefixes = _ruling_prefixes(registry)
+    assert "C_legendary_planets/the-atrament-primor" in prefixes["planets:primor"]
+    assert _named_by(
+        prefixes["planets:primor"],
+        frozenset({"C_legendary_planets/the-atrament-primor/1"}),
+    )

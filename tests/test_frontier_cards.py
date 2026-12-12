@@ -264,6 +264,7 @@ def test_second_ion_storm_is_refused(registry: StaticDataRegistry) -> None:
 # ------------------------------------------------------------------ Mirage
 
 
+@ruling("C_exploration_cards/mirage/1")
 def test_mirage_is_placed_gained_and_ready(registry: StaticDataRegistry) -> None:
     state = _state(registry, "mirage")
     done = exploration.resolve(state, registry, "place")

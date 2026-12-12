@@ -535,3 +535,35 @@ def test_multiple_captured_planets_are_gained_one_at_a_time(
     state = exploration.resolve(state, registry, option.id,
                                 option.params[0][0] if option.params else None)
     assert state.systems["000"].planet_owners.get(_CULT) == "p1"  # gained, then auto-drawn
+
+
+# ================================================================ sweep attribution (T-0358)
+
+
+def test_exploration_sections_map_to_explore_components(registry: StaticDataRegistry) -> None:
+    """The sweep sees ``C_exploration_cards`` tests as naming ``explores:`` components."""
+    from src.audit.compliance_sweep import _named_by, _ruling_prefixes
+    from tests.rulings import section_components
+
+    sections = section_components(registry, "C_exploration_cards")
+    assert "explores:aw1" in sections["abandoned-warehouses"]
+    prefixes = _ruling_prefixes(registry)
+    assert "C_exploration_cards/abandoned-warehouses" in prefixes["explores:aw1"]
+    assert _named_by(
+        prefixes["explores:aw1"],
+        frozenset({"C_exploration_cards/abandoned-warehouses/1"}),
+    )
+    # Codex variants are different cards (Ω vs ΩΩ texts differ; Ω is superseded by ΩΩ):
+    # a variant's marks never credit the other variant, in either direction (T-0358 attempt 2).
+    assert _named_by(
+        frozenset({"C_technology/magen-defense-grid-omega-omega"}),
+        frozenset({"C_technology/magen-defense-grid-omega-omega/6.1"}),
+    )
+    assert not _named_by(
+        frozenset({"C_technology/magen-defense-grid-omega"}),
+        frozenset({"C_technology/magen-defense-grid-omega-omega/6.1"}),
+    )
+    assert not _named_by(
+        frozenset({"C_technology/magen-defense-grid-omega-omega"}),
+        frozenset({"C_technology/magen-defense-grid-omega/6.1"}),
+    )

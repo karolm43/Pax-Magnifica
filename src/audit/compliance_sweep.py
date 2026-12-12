@@ -350,7 +350,14 @@ def _ruling_prefixes(registry: StaticDataRegistry) -> dict[str, frozenset[str]]:
 
 
 def _named_by(prefixes: frozenset[str], ids: frozenset[str]) -> bool:
-    """Is one of ``ids`` this component's ruling (``C_x/card/1`` or ``abilities:y#2``)?"""
+    """Is one of ``ids`` this component's ruling (``C_x/card/1`` or ``abilities:y#2``)?
+
+    Exact section match, deliberately: Codex variants are different cards - the ``-omega``
+    (Ω) and ``-omega-omega`` (ΩΩ) sections carry different texts, and the Ω card is
+    superseded by ΩΩ in play (``tests/rulings_status.json``). Pooling the omega suffixes
+    would let ΩΩ marks credit the Ω component (and vice versa) although its only status
+    is ``na`` - a status is not a test (T-0358 attempt 2).
+    """
     return any(
         identifier == prefix or identifier.startswith(f"{prefix}/")
         for prefix in prefixes
