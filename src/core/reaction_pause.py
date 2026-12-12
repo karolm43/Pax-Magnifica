@@ -48,7 +48,11 @@ Kluczowe okna (decyzja użytkownika 2026-11-15):
   (in round 1 of a space combat ONE pause groups the start of combat, the start of the round
   and "before AFB"), after a combat roll (Fire Team; Scramble Frequency after AFB), the end of
   the last combat round (Emergency Repairs), the start of an invasion (Bunker) and after units
-  are committed (Parley, Ghost Squad) - the closing step waits while the pause is open.
+  are committed (Parley, Ghost Squad) - the closing step waits while the pause is open;
+* before a unit ability roll (``UNIT_ABILITY_USED/WHEN``: Strike Wing Ambuscade; T-0401) -
+  the AFB branch shares the grouped round-start pause, the invasion Bombardment branch shares
+  the start-of-invasion pause, and Space Cannon Offense/Defense and the in-combat Bombardment
+  (Harrow) rolls pause on their own point; the roll waits while the pause is open.
 
 **Filtr jawny (43.4 pkt 5).** Pauza otwiera się tylko, gdy na okno może zareagować karta spoza
 stosu odrzuconych (``timing_view.live_relations``) i ktoś, kto mógłby być właściwą stroną okna
@@ -62,7 +66,7 @@ from __future__ import annotations
 
 import json
 
-from src.core import reaction_cards, reaction_prefs, reaction_window, timing, timing_view
+from src.core import reaction_cards, reaction_prefs, reaction_window, timing, timing_view, variants
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, ReactionPause
 from src.core.hooks.reactions_invasion import KIND_AFB
@@ -82,6 +86,13 @@ _GROUPED_ROUND_START: tuple[Point, ...] = (
     (_E.COMBAT_ROUND, _M.START),
     (_E.COMBAT_ROLL, _M.BEFORE),
 )
+
+# Ambuscade's "before a unit ability roll" moment (``UNIT_ABILITY_USED/WHEN``, T-0401). At the
+# AFB step it is the same moment as the grouped round start (one pause before the AFB dice);
+# at the invasion Bombardment it is the same moment as the start of the invasion. Outside
+# those two branches (Space Cannon Offense/Defense, Harrow) it pauses on its own key.
+_UNIT_ABILITY_WHEN: Point = (_E.UNIT_ABILITY_USED, _M.WHEN)
+_GROUPED_ROUND_START_AMBUSCADE: tuple[Point, ...] = (*_GROUPED_ROUND_START, _UNIT_ABILITY_WHEN)
 
 # After the combat dice are rolled: the roll window and The Thundarian's catalog moment
 # (``combat.step/after``, ``step=roll_dice``) are ONE moment (T-0400) - one pause, grouped
@@ -121,9 +132,15 @@ PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
     # T-0312, RULES.md 54.10: the steps a die roll (or the invasion's first landing/advance)
     # would close before another player could react. Combat steps already gate on the pause
     # (``battle.*``); the invasion gates were added with this ticket.
-    (_E.COMBAT, _M.START): _GROUPED_ROUND_START,
-    (_E.COMBAT_ROUND, _M.START): _GROUPED_ROUND_START,
-    (_E.COMBAT_ROLL, _M.BEFORE): _GROUPED_ROUND_START,
+    (_E.COMBAT, _M.START): _GROUPED_ROUND_START_AMBUSCADE,
+    (_E.COMBAT_ROUND, _M.START): _GROUPED_ROUND_START_AMBUSCADE,
+    (_E.COMBAT_ROLL, _M.BEFORE): _GROUPED_ROUND_START_AMBUSCADE,
+    # T-0401 (row C): Strike Wing Ambuscade before the unit ability roll. The AFB branch
+    # shares the grouped round-start key (``window_key``); the invasion Bombardment branch
+    # shares the start-of-invasion key; every other branch pauses on its own key.
+    _UNIT_ABILITY_WHEN: (
+        *_GROUPED_ROUND_START_AMBUSCADE, (_E.INVASION, _M.START),
+    ),
     (_E.COMBAT_ROLL, _M.AFTER): _GROUPED_ROLL_AFTER,
     # T-0400 (row C): The Thundarian's catalog moment is this point; no provider emits it -
     # the engine moment is the grouped after-the-roll pause (``nomad.roll_step_window_live``).
@@ -134,7 +151,9 @@ PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
     (_E.UNIT_ABILITY_USED, _M.AFTER): ((_E.UNIT_ABILITY_USED, _M.AFTER),),
     (_E.COMBAT_ROUND, _M.END): _GROUPED_DONE,
     (_E.COMBAT, _M.END): _GROUPED_DONE,
-    (_E.INVASION, _M.START): ((_E.INVASION, _M.START),),
+    # T-0401: the Bombardment branch of Ambuscade's moment is this same moment (before the
+    # first invasion roll) and shares its key; the other WHEN branches keep their own keys.
+    (_E.INVASION, _M.START): ((_E.INVASION, _M.START), _UNIT_ABILITY_WHEN),
     (_E.UNITS_COMMITTED, _M.AFTER): ((_E.UNITS_COMMITTED, _M.AFTER),),
     # T-0398 (row C): "when you cast votes" - one pause per voter, before that voter's
     # cast/abstain (``agenda_phase.cast_vote``/``abstain`` already gate on any open pause).
@@ -188,6 +207,7 @@ _PAUSE_LABELS: dict[Point, str] = {
     (_E.TACTICAL_ACTION, _M.END): "At the end of the tactical action",
     (_E.HITS_ASSIGNED, _M.BEFORE): "Before hits are assigned",
     (_E.COMBAT_STEP, _M.AFTER): "After the combat roll",
+    _UNIT_ABILITY_WHEN: "Before a unit ability roll",
 }
 
 # Klucze kontekstu, które NIE rozróżniają okna (kilka statków z Sustain Damage = jedna pauza).
@@ -232,12 +252,27 @@ def _combat_key_data(state: GameState, window: OpenWindow, *, include_kind: bool
 def window_key(state: GameState, window: OpenWindow) -> str:
     """Klucz okna pauzy: runda gry + zdarzenie + kontekst (bez szczegółów pojedynczego statku)."""
     point = (window.event, window.moment)
-    if point in _GROUPED_ROUND_START:
+    if point in _GROUPED_ROUND_START or (
+        point == _UNIT_ABILITY_WHEN and window.ctx.get("ability") == "afb"
+    ):
         # ONE pause for the whole grouped start (T-0312): the members differ in subject
         # (attacker vs the AFB side) and in ``kind`` (space vs afb), so the key names only
         # the combat itself - the grouped windows stay one pause while any of them is open.
+        # Ambuscade's AFB branch (T-0401) is the same moment and shares this key.
         data = _combat_key_data(state, window, include_kind=False)
         return f"{state.round_number}|combat.round_start|{data}"
+    if point == (_E.INVASION, _M.START) or (
+        point == _UNIT_ABILITY_WHEN
+        and window.ctx.get("ability") == "bombardment"
+        and state.active_combat is None
+    ):
+        # ONE pause at the start of an invasion (T-0401): Ambuscade's Bombardment branch is
+        # before the same first roll. In a ground combat (Harrow) the moment keeps its own key.
+        data = json.dumps(
+            {"player": window.ctx.get("player"), "position": window.ctx.get("position")},
+            sort_keys=True, default=str,
+        )
+        return f"{state.round_number}|invasion.start|{data}"
     if point in _GROUPED_ROLL_AFTER or (
         point == (_E.HITS_ASSIGNED, _M.BEFORE) and "attacker" in window.ctx
     ):
@@ -269,7 +304,10 @@ def _pause_label(window: OpenWindow) -> str:
     """Banner label of a pause point; the grouped round-1 start reads "Start of combat"
     (T-0348 - combat AND round start share the window there), later rounds keep theirs."""
     point = (window.event, window.moment)
-    if point in _GROUPED_ROUND_START and window.ctx.get("round") == 1:
+    if (
+        point in _GROUPED_ROUND_START
+        or (point == _UNIT_ABILITY_WHEN and window.ctx.get("ability") == "afb")
+    ) and window.ctx.get("round") == 1:
         return "Start of combat"
     if point == (_E.HITS_ASSIGNED, _M.BEFORE) and "attacker" in window.ctx:
         return "After the combat roll"  # the grouped combat moment (T-0400)
@@ -286,8 +324,14 @@ def _family_relation_subjects(
     registry: StaticDataRegistry,
     window: OpenWindow,
     points_tuple: tuple[Point, ...],
-) -> dict[str, set[str | None]]:
+) -> tuple[dict[str, set[str | None]], set[Point]]:
     """Live relations of a pause's whole window family, per relation with its subjects.
+
+    Returns the relations together with the grouped points that actually have an open
+    window in the family (T-0401): eligibility notes (faction-note owners, reacting
+    notes) count only those present points, never a grouped point with no live window -
+    e.g. Ambuscade's WHEN point must not prompt note holders at a combat start with no
+    AFB roll, nor at an invasion start whose Bombardment already resolved.
 
     The family is every public window of the grouped points that shares this pause's key
     (the combat groups - both roll sides, the DONE points) or, for the WHEN/AFTER pairs
@@ -317,7 +361,7 @@ def _family_relation_subjects(
             state, registry, fam_window
         ).items():
             found.setdefault(relation, set()).update(subjects)
-    return found
+    return found, {(w.event, w.moment) for w in family}
 
 
 def eligible_players(
@@ -325,14 +369,14 @@ def eligible_players(
 ) -> list[str]:
     """Kto może odpowiedzieć w pauzie (z informacji jawnej; pusto = pauza niepotrzebna)."""
     points_tuple = PAUSE_POINTS.get((window.event, window.moment), ())
-    relation_subjects = _family_relation_subjects(state, registry, window, points_tuple)
+    relation_subjects, points = _family_relation_subjects(state, registry, window, points_tuple)
     relations = set(relation_subjects)
     # Komponent frakcji z oknem użycia (Quash) - jawny, więc też otwiera pauzę (RULES.md 62.9).
     users = set(reaction_window.window_component_users(state, registry, _seating(state)))
     # Notka frakcji reagująca w tym oknie (Gift of Prescience): każdy inny gracz z notką w ręce.
     from src.core import promissory_play  # lokalnie: promissory_play importuje moduły okien
 
-    points = set(PAUSE_POINTS.get((window.event, window.moment), ()))
+    # Only grouped points with a live family window count (see _family_relation_subjects).
     owners = promissory_play.faction_note_owners(state, registry, points)
     if owners:
         users |= {
@@ -413,6 +457,21 @@ def window_live(state: GameState, window: OpenWindow) -> bool:
     return key not in state.reaction_pause_seen or (pause is not None and pause.key == key)
 
 
+def _ambuscade_pax_blocked(
+    state: GameState, registry: StaticDataRegistry, window: OpenWindow
+) -> bool:
+    """PAX Ambuscade cannot react when the roll is made against units controlled by the
+    Argent player (``promissory_pax.ambuscade_pax_blocked`` - the one public helper the
+    note condition shares). When public data proves that, the WHEN window opens no pause
+    of its own (43.4 pt 5). Inside the grouped AFB pause the grouped windows still stand,
+    so other reactors are unaffected."""
+    if registry.content_set != variants.PAX or window.subject is None:
+        return False
+    from src.core.hooks import promissory_pax  # local: its stack pulls the window modules
+
+    return promissory_pax.ambuscade_pax_blocked(state, registry, window.subject)
+
+
 def _key_windows(
     state: GameState, registry: StaticDataRegistry | None = None
 ) -> list[OpenWindow]:
@@ -452,6 +511,9 @@ def _key_windows(
         # pause; outside a combat the normal eligibility decides (live relations +
         # window-component users - no component-specific filter, attempt 2).
         if (w.event, w.moment) == (_E.HITS_ASSIGNED, _M.BEFORE) and "attacker" in w.ctx:
+            continue
+        # Ambuscade (T-0401): the PAX clause can prove nobody can react at this roll.
+        if (w.event, w.moment) == _UNIT_ABILITY_WHEN and _ambuscade_pax_blocked(state, registry, w):
             continue
         windows.append(w)
     return windows

@@ -32,10 +32,10 @@ One class per component: the strongest mechanism among its channels (`unreachabl
 | breakthroughs | 16 | 1 | 0 | 0 | 0 | 17 |
 | explores | 1 | 0 | 0 | 0 | 0 | 1 |
 | leaders | 54 | 5 | 0 | 0 | 0 | 59 |
-| promissory_notes | 23 | 4 | 0 | 1 | 0 | 28 |
+| promissory_notes | 24 | 4 | 0 | 0 | 0 | 28 |
 | relics | 9 | 0 | 0 | 0 | 0 | 9 |
 | technologies | 37 | 2 | 0 | 0 | 0 | 39 |
-| **total** | 166 | 12 | 0 | 1 | 0 | 179 |
+| **total** | 167 | 12 | 0 | 0 | 0 | 179 |
 
 ### PAX
 
@@ -45,10 +45,10 @@ One class per component: the strongest mechanism among its channels (`unreachabl
 | breakthroughs | 16 | 1 | 0 | 0 | 0 | 17 |
 | explores | 1 | 0 | 0 | 0 | 0 | 1 |
 | leaders | 58 | 5 | 0 | 0 | 0 | 63 |
-| promissory_notes | 22 | 6 | 0 | 1 | 0 | 29 |
+| promissory_notes | 23 | 6 | 0 | 0 | 0 | 29 |
 | relics | 17 | 0 | 0 | 0 | 0 | 17 |
 | technologies | 46 | 2 | 0 | 0 | 0 | 48 |
-| **total** | 186 | 14 | 0 | 1 | 0 | 201 |
+| **total** | 187 | 14 | 0 | 0 | 0 | 201 |
 
 PAX rows whose text and window are identical to the official component are labelled `official (also in PAX)` in the class tables.
 
@@ -56,19 +56,13 @@ PAX rows whose text and window are identical to the official component are label
 
 Another player's next legal move closes the window and there is no cover (no protective pause, no offer, no queue, no HOLD). This is the actionable list for the director.
 
-| component | set | category | timing text | what closes it | channel | provider / registration |
-| --- | --- | --- | --- | --- | --- | --- |
-| promissory_notes:ambuscade | official | promissory_notes | When 1 or more of your units make a roll for a unit ability | the unit ability roll resolves - a die roll and no HOLD cover | hand | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_invasion.py:219 |
-| promissory_notes:ambuscade | PAX | promissory_notes | When 1 or more of your units make a roll for a unit ability against units not controlled … | the unit ability roll resolves - a die roll and no HOLD cover | hand | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_invasion.py:219 |
+_None._
 
 ## Closed by a die roll
 
 The same `slips` rows whose closing step is a die roll (there is no HOLD net, so a roll is a hard stop).
 
-| component | set | category | timing text | the move that closes it (and rolls) | channel | provider / registration |
-| --- | --- | --- | --- | --- | --- | --- |
-| promissory_notes:ambuscade | official | promissory_notes | When 1 or more of your units make a roll for a unit ability | the unit ability roll resolves - a die roll and no HOLD cover | hand | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_invasion.py:219 |
-| promissory_notes:ambuscade | PAX | promissory_notes | When 1 or more of your units make a roll for a unit ability against units not controlled … | the unit ability roll resolves - a die roll and no HOLD cover | hand | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_invasion.py:219 |
+_None._
 
 ## Unreachable
 
@@ -230,6 +224,7 @@ A protective pause, the Sabotage hold window, or an optional/mandatory offer (an
 | promissory_notes:<color>_ps | official | promissory_notes | When an agenda is revealed | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
 | promissory_notes:<color>_ta | official | promissory_notes | When the <color> player replenishes commodities | protective pause (54.10) | hand | src/core/hooks/promissory_generic.py:223 |
 | promissory_notes:acq | official | promissory_notes | When the Winnu player resolves a strategic action | protective pause (54.10) | hand | src/core/hooks/factions/winnu.py:855 |
+| promissory_notes:ambuscade | official | promissory_notes | When 1 or more of your units make a roll for a unit ability | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_invasion.py:219 |
 | promissory_notes:antivirus | official | promissory_notes | At the start of a combat | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230 |
 | promissory_notes:cavalry | official | promissory_notes | At the start of a space combat against a player other than the Nomad | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230 |
 | promissory_notes:favor | official | promissory_notes | When an agenda is revealed | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
@@ -406,6 +401,7 @@ A protective pause, the Sabotage hold window, or an optional/mandatory offer (an
 | promissory_notes:<color>_ps | PAX | promissory_notes | When you cast votes | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
 | promissory_notes:<color>_ta | official (also in PAX) | promissory_notes | When the <color> player replenishes commodities | protective pause (54.10) | hand | src/core/hooks/promissory_generic.py:223 |
 | promissory_notes:acq | official (also in PAX) | promissory_notes | When the Winnu player resolves a strategic action | protective pause (54.10) | hand | src/core/hooks/factions/winnu.py:855 |
+| promissory_notes:ambuscade | PAX | promissory_notes | When 1 or more of your units make a roll for a unit ability against units not controlled … | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_invasion.py:219 |
 | promissory_notes:antivirus | PAX | promissory_notes | At the start of a combat round against a player other than the Nekro | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230 |
 | promissory_notes:cavalry | official (also in PAX) | promissory_notes | At the start of a space combat against a player other than the Nomad | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230 |
 | promissory_notes:favor | PAX | promissory_notes | After an agenda is revealed | an offer blocks the game until it is answered | offer | src/core/hooks/promissory_pax.py:771, src/core/hooks/reactions_agenda.py:133 |

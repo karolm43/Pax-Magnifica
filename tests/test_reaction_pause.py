@@ -1797,3 +1797,378 @@ def test_thundarian_pauza_po_rzucie_kolejkuje_i_cofa_rzut(
     assert settled.players["p1"].leader_states["nomadagentthundarian"] == "exhausted"
     reaction_pause.sync(settled, registry, now=106.0)
     assert settled.reaction_pause is None  # same moment does not pause twice
+
+
+# --- T-0401: Ambuscade before the unit ability roll (row C) -----------------------------------
+# ``UNIT_ABILITY_USED/WHEN``: the AFB branch shares the grouped round-start pause, the
+# invasion Bombardment branch shares the start-of-invasion pause, Space Cannon Offense and
+# Defense pause on their own point. In each case the roll (and a pass) waits, the note
+# queues during the pause and the extra die lands on the roll after it. Full-length pauses.
+
+
+def _argent_seat(state: GameState) -> GameState:
+    """Seat p3 as the Argent player (the Ambuscade note's owner) at the table."""
+    state.players["p3"] = PlayerState(player_id="p3", color="p3")
+    state.players["p3"].faction = "argent"
+    state.seating_order = [*state.seating_order, "p3"]
+    return state
+
+
+def _ambuscade_die(state: GameState, player_id: str) -> bool:
+    return any(
+        e.key == "promissory_notes:ambuscade:die" and e.owner == player_id
+        for e in state.active_effects
+    )
+
+
+def test_pauza_ambuscade_przed_afb_kolejkuje_notke(registry: StaticDataRegistry) -> None:
+    """AFB branch: Ambuscade shares the grouped round-1 pause (one pause, no second one),
+    the AFB roll waits, the note queues and its extra die lands on the AFB roll. With no
+    note in any hand there is no pause and AFB resolves at once."""
+    grid = _combat_grid()
+    _bind(grid)
+
+    def started() -> GameState:
+        state = _combat_state({"destroyer": 1}, {"fighter": 1})
+        _argent_seat(state)
+        state.players["p1"].private.promissory_notes = ["ambuscade"]
+        return battle.start_combat(_full_length(state), grid, registry)
+
+    state = started()
+    assert state.active_combat is not None and state.active_combat.step is CombatStep.AFB
+
+    bare = state.clone()
+    bare.reaction_pause = None
+    bare.reaction_pause_seen = []
+    bare.players["p1"].private.promissory_notes = []
+    bare.decks.action_card_deck = []
+    reaction_pause.sync(bare, registry, now=100.0)
+    assert bare.reaction_pause is None  # nobody holds Ambuscade: AFB proceeds at once
+
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.label == "Start of combat"  # the grouped round-1 pause
+    assert "combat.round_start" in pause.key  # Ambuscade's AFB branch shares this key
+    assert pause.eligible == ["p1"]  # the note holder (the AFB roller), no action cards needed
+    with pytest.raises(ValueError, match="react"):
+        battle.resolve_afb(state, grid, registry)
+
+    queued, implemented = promissory_play.play(state, registry, "p1", "ambuscade")
+    assert implemented
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ambuscade")]
+    assert not _ambuscade_die(queued, "p1")  # queued privately: no die yet
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert _ambuscade_die(settled, "p1")
+    assert "ambuscade" in settled.players["p3"].private.promissory_notes  # returned to Argent
+    reaction_pause.sync(settled, registry, now=106.0)
+    assert settled.reaction_pause is None  # same grouped moment does not pause twice
+
+    resolved = battle.resolve_afb(settled, grid, registry)
+    combat = resolved.active_combat
+    assert combat is not None and combat.step is not CombatStep.AFB
+    afb = next(e for e in combat.log if e.get("phase") == "AFB")
+    entry = afb["rolls"]["p1"][0]
+    assert entry["extraDice"] == 1 and len(entry["dice"]) == 3  # destroyer AFB x2 + Ambuscade
+
+
+def test_pauza_ambuscade_przed_space_cannon_offense_kolejkuje_notke(
+    registry: StaticDataRegistry,
+) -> None:
+    """Space Cannon Offense branch: the WHEN window pauses on its own point, firing (and
+    passing) waits, the note queues and the shooter's roll gains the extra die."""
+    from src.core import space_cannon
+    from tests.test_reactions_invasion import _sc_state
+
+    rules_hooks.bind_registry(registry)
+    grid = _invasion_grid()
+    state = _sc_state(1)
+    _argent_seat(state)
+    state.players["p2"].private.promissory_notes = ["ambuscade"]  # p2's PDS are the shooters
+    for player in state.players.values():
+        player.private.action_cards = []
+        player.fleet_cc = 9  # settle must not open a fleet-pool window over the scene
+    state.decks.action_card_deck = []
+    state = _full_length(state)
+    assert state.pending_window is not None
+    assert state.pending_window.current_responder == "p2"
+
+    bare = state.clone()
+    bare.reaction_pause = None
+    bare.reaction_pause_seen = []
+    bare.players["p2"].private.promissory_notes = []
+    reaction_pause.sync(bare, registry, now=100.0)
+    assert bare.reaction_pause is None  # no note anywhere: the shot proceeds at once
+
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == ("unit.ability_used", "when")
+    assert pause.label == "Before a unit ability roll"
+    assert pause.eligible == ["p2"]
+    with pytest.raises(ValueError, match="react"):
+        space_cannon.fire_offense(state, grid, registry, "p2", "p1")
+    with pytest.raises(ValueError, match="react"):
+        space_cannon.pass_offense(state, "p2")
+
+    queued, implemented = promissory_play.play(state, registry, "p2", "ambuscade")
+    assert implemented
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ambuscade")]
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert _ambuscade_die(settled, "p2")
+
+    fired = space_cannon.fire_offense(
+        settled, grid, registry, "p2", "p1",
+        extra_picks={"promissory_notes:ambuscade": "auto"},
+    )
+    entry = space_cannon.read_log(fired)[-1]
+    assert entry["roller"] == "p2"
+    assert sum(len(r["dice"]) for r in entry["rolls"]) == 4  # 3 PDS dice + Ambuscade
+
+
+def test_pauza_ambuscade_przed_bombardmentem_kolejkuje_notke(
+    registry: StaticDataRegistry,
+) -> None:
+    """Invasion Bombardment branch: Ambuscade shares the start-of-invasion pause (one pause
+    before the first roll), the bombardment waits, the note queues and the roll gains a die."""
+    grid = _invasion_grid()
+    rules_hooks.bind_registry(registry)
+    state = _inv_state(
+        {"p1": {"dreadnought": 1}}, {_PL1: {"p2": {"infantry": 2}}}, {_PL1: "p2"},
+    )
+    _argent_seat(state)
+    state.players["p1"].private.promissory_notes = ["ambuscade"]  # the attacker bombards
+    for player in state.players.values():
+        player.private.action_cards = []
+        player.fleet_cc = 9
+    state.decks.action_card_deck = []
+    started = _full_length(_begin(state, grid, registry))
+    assert started.invasion is not None and started.invasion.phase.value == "BOMBARDMENT"
+
+    bare = started.clone()
+    bare.reaction_pause = None
+    bare.reaction_pause_seen = []
+    bare.players["p1"].private.promissory_notes = []
+    reaction_pause.sync(bare, registry, now=100.0)
+    assert bare.reaction_pause is None  # no Bunker/Ambuscade anywhere: bombardment proceeds
+
+    reaction_pause.sync(started, registry, now=100.0)
+    pause = started.reaction_pause
+    assert pause is not None and "invasion.start" in pause.key
+    assert pause.eligible == ["p1"]
+    plan = [BombardAssignment("dreadnought", _PL1, 1)]
+    with pytest.raises(ValueError, match="react"):
+        invasion.bombard(started, grid, registry, plan)
+
+    queued, implemented = promissory_play.play(started, registry, "p1", "ambuscade")
+    assert implemented
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ambuscade")]
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert _ambuscade_die(settled, "p1")
+    reaction_pause.sync(settled, registry, now=106.0)
+    assert settled.reaction_pause is None  # the shared start moment does not pause twice
+
+    bombarded = invasion.bombard(
+        settled, grid, registry, plan, extra_picks={"promissory_notes:ambuscade": "auto"},
+    )
+    assert bombarded.invasion is not None and bombarded.invasion.bombarded
+    entry = bombarded.invasion.log[0]
+    assert len(entry["rolls"][0]["dice"]) == 2  # dreadnought bombardment + Ambuscade
+
+
+def test_pauza_ambuscade_przed_space_cannon_defense_blokuje_ogien(
+    registry: StaticDataRegistry,
+) -> None:
+    """Space Cannon Defense branch: the defender's WHEN window pauses, firing and passing
+    wait, the note queues and the defense roll gains the extra die."""
+    grid = _invasion_grid()
+    rules_hooks.bind_registry(registry)
+    state = _inv_state(
+        {"p1": {"infantry": 6}},
+        {_PL1: {"p2": {"infantry": 1, "pds": 3}}},
+        {_PL1: "p2"},
+    )
+    _argent_seat(state)
+    state.players["p2"].private.promissory_notes = ["ambuscade"]  # the defender's PDS shoot
+    for player in state.players.values():
+        player.private.action_cards = []
+        player.fleet_cc = 9
+    state.decks.action_card_deck = []
+    started = _begin(state, grid, registry)
+    landed = invasion.commit_ground_forces(started, registry, {_PL1: {"infantry": 6}})
+    entered = _full_length(invasion.advance(landed, grid, registry))
+    assert entered.invasion is not None
+    assert entered.invasion.phase.value == "SPACE_CANNON_DEFENSE"
+
+    bare = entered.clone()
+    bare.reaction_pause = None
+    bare.reaction_pause_seen = []
+    bare.players["p2"].private.promissory_notes = []
+    reaction_pause.sync(bare, registry, now=100.0)
+    assert bare.reaction_pause is None  # no note anywhere: the defense shot proceeds
+
+    reaction_pause.sync(entered, registry, now=100.0)
+    pause = entered.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == ("unit.ability_used", "when")
+    assert pause.eligible == ["p2"]
+    with pytest.raises(ValueError, match="react"):
+        invasion.defense_fire(entered, grid, registry, _PL1)
+    with pytest.raises(ValueError, match="react"):
+        invasion.defense_pass(entered, registry, _PL1)
+
+    queued, implemented = promissory_play.play(entered, registry, "p2", "ambuscade")
+    assert implemented
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ambuscade")]
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert _ambuscade_die(settled, "p2")
+
+    fired = invasion.defense_fire(
+        settled, grid, registry, _PL1, extra_picks={"promissory_notes:ambuscade": "auto"},
+    )
+    assert fired.invasion is not None
+    entry = fired.invasion.log[-1]
+    assert sum(len(r["dice"]) for r in entry["rolls"]) == 4  # 3 PDS dice + Ambuscade
+
+
+def _defense_entered(target_registry: StaticDataRegistry, *, argent: str) -> GameState:
+    """Space Cannon Defense phase, p2's PDS to fire; p2 holds Ambuscade. ``argent`` seats
+    the Argent player: ``"p2"`` (the planet owner / roller) or ``"p3"`` (a bystander)."""
+    grid = _invasion_grid()
+    state = _inv_state(
+        {"p1": {"infantry": 6}},
+        {_PL1: {"p2": {"infantry": 1, "pds": 3}}},
+        {_PL1: "p2"},
+    )
+    if argent == "p3":
+        _argent_seat(state)
+    else:
+        state.players["p2"].faction = "argent"
+    state.players["p2"].private.promissory_notes = ["ambuscade"]
+    for player in state.players.values():
+        player.private.action_cards = []
+        player.fleet_cc = 9
+    state.decks.action_card_deck = []
+    started = _begin(state, grid, target_registry)
+    landed = invasion.commit_ground_forces(started, target_registry, {_PL1: {"infantry": 6}})
+    entered = invasion.advance(landed, grid, target_registry)
+    assert entered.invasion is not None
+    assert entered.invasion.phase.value == "SPACE_CANNON_DEFENSE"
+    return _full_length(entered)
+
+
+def test_pauza_ambuscade_pax_blokada_i_brak_wycieku_z_reki(
+    registry: StaticDataRegistry,
+) -> None:
+    """PAX clause (public filter, 43.4 pt 5): when the defense roll is made against the
+    Argent player's planet, no pause opens and the shot proceeds; with Argent seated
+    elsewhere the pause opens. The filter is public-only: a different hidden note in the
+    roller's hand opens the same pause (same key, same eligible) and another seat's
+    strict projection is identical either way (note identity never leaks)."""
+    from src.core.hooks import promissory_pax
+    from src.core.visibility import project_strict
+
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    previous = rules_hooks.bound_registry()
+    try:
+        rules_hooks.bind_registry(pax)
+        grid = _invasion_grid()
+
+        # Blocked: the single planet owner is the Argent player (p2, the roller). p1 also
+        # holds a note, so without the filter the bluff pause would open for p1 - suppressing
+        # it here is the filter's work alone (public proof nobody can react, 43.4 pt 5).
+        blocked = _defense_entered(pax, argent="p2")
+        blocked.players["p1"].private.promissory_notes = ["gift"]
+        assert promissory_pax.ambuscade_pax_blocked(blocked, pax, "p2") is True
+        reaction_pause.sync(blocked, pax, now=100.0)
+        assert blocked.reaction_pause is None  # public proof nobody can react: no pause
+        invasion.defense_fire(blocked, grid, pax, _PL1)  # and the shot proceeds at once
+
+        # Not blocked: Argent sits out as p3; the roller's pause opens and holds the shot.
+        entered = _defense_entered(pax, argent="p3")
+        assert promissory_pax.ambuscade_pax_blocked(entered, pax, "p2") is False
+        reaction_pause.sync(entered, pax, now=100.0)
+        pause = entered.reaction_pause
+        assert pause is not None and (pause.event, pause.moment) == ("unit.ability_used", "when")
+        assert pause.eligible == ["p2"]
+        with pytest.raises(ValueError, match="react"):
+            invasion.defense_fire(entered, grid, pax, _PL1)
+
+        # No hand leak: with a different hidden note the same pause opens (same key and
+        # eligible - the bluff), and p1's strict projection of p2's hand is unchanged.
+        other_note = _defense_entered(pax, argent="p3")
+        other_note.players["p2"].private.promissory_notes = ["gift"]
+        proj_ambuscade = project_strict(_defense_entered(pax, argent="p3"), "p1")
+        proj_other = project_strict(other_note.clone(), "p1")
+        assert proj_ambuscade.players["p2"].private == proj_other.players["p2"].private
+        assert "ambuscade" not in repr(proj_ambuscade.players["p2"].private.promissory_notes)
+        # Foreign hands are emptied; only the (public) count remains, identical either way.
+        assert proj_ambuscade.players["p2"].hidden_card_counts["promissory_notes"] == 1
+        assert proj_other.players["p2"].hidden_card_counts["promissory_notes"] == 1
+        reaction_pause.sync(other_note, pax, now=100.0)
+        assert other_note.reaction_pause is not None
+        assert other_note.reaction_pause.key == pause.key
+        assert other_note.reaction_pause.eligible == pause.eligible
+    finally:
+        if previous is not None:
+            rules_hooks.bind_registry(previous)
+    assert rules_hooks.bound_registry() is previous
+
+
+def test_pauza_ambuscade_przed_harrow_kolejkuje_notke(registry: StaticDataRegistry) -> None:
+    """Harrow branch (in-combat Bombardment): the pending Harrow offer is the WHEN window
+    on its own key (not the invasion-start group - a combat is running), the roll waits,
+    the note queues and the Harrow roll gains the extra die."""
+    from src.core import combat_bombardment
+    from src.core.game_state import PendingOffer
+    from tests.factions.test_l1z1x import _harrow_state
+
+    rules_hooks.bind_registry(registry)
+    state = _harrow_state()
+    _argent_seat(state)
+    state.players["p1"].private.promissory_notes = ["ambuscade"]  # L1Z1X rolls Harrow
+    for player in state.players.values():
+        player.private.action_cards = []
+        player.fleet_cc = 9
+    state.decks.action_card_deck = []
+    state.pending_offers = [PendingOffer(id="o1", player_id="p1", event="combat.round",
+                                         moment="end", hook_seq=0, label="Harrow")]
+    state = _full_length(state)
+    assert combat_bombardment.pending_roller(state) == "p1"
+
+    bare = state.clone()
+    bare.reaction_pause = None
+    bare.reaction_pause_seen = []
+    bare.players["p1"].private.promissory_notes = []
+    reaction_pause.sync(bare, registry, now=100.0)
+    assert bare.reaction_pause is None  # no note anywhere: the Harrow roll proceeds
+
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == ("unit.ability_used", "when")
+    assert pause.label == "Before a unit ability roll"
+    assert "round_start" not in pause.key and "invasion.start" not in pause.key  # own key
+    assert pause.eligible == ["p1"]
+    with pytest.raises(ValueError, match="react"):
+        combat_bombardment.roll(state, registry, "p1")
+
+    queued, implemented = promissory_play.play(state, registry, "p1", "ambuscade")
+    assert implemented
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ambuscade")]
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert _ambuscade_die(settled, "p1")
+
+    combat_bombardment.roll(
+        settled, registry, "p1", {"promissory_notes:ambuscade": "auto"},
+    )
+    combat = settled.active_combat
+    assert combat is not None
+    entry = next(e for e in combat.log if e.get("phase") == "BOMBARDMENT")
+    assert sum(len(r["dice"]) for r in entry["rolls"]["p1"]) == 2  # dreadnought + Ambuscade

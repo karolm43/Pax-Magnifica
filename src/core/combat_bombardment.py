@@ -26,6 +26,7 @@ from src.core import (
     invasion,
     invasion_bombard,
     rules_hooks,
+    timing,
     triggers,
     unit_abilities,
 )
@@ -134,6 +135,8 @@ def roll(
     Raises:
         ValueError: Brak walki naziemnej, celu albo jednostek z Bombardment.
     """
+    # This roll closes Ambuscade's before-the-roll window (Harrow): the pause waits (T-0401).
+    timing.require_no_reaction_pause(state)
     combat = ground_combat(state)
     if combat is None or not combat.planet:
         raise ValueError("Bombardment during combat needs an ongoing ground combat.")

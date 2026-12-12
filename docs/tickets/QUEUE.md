@@ -96,7 +96,7 @@
 | T-0398 row C pauses: agenda votes (incl. Galvanized Reform `agenda.votes_cast/when`, T-0402), turn starts | builder | T-0324 | `src/core/reaction_pause.py`, `src/core/hooks/{reactions_agenda,reactions_misc}.py`, `src/core/hooks/factions/hacan.py`, `tests/test_reaction_pause.py` | done |
 | T-0399 row C pauses: research, card gain | builder | T-0398 | `src/core/reaction_pause.py`, `src/core/hooks/factions/{jolnar,firmament}.py`, `tests/test_reaction_pause.py` | done |
 | T-0400 row C pauses: tactical move-on steps | builder | T-0348, T-0399, T-0356 | `src/core/reaction_pause.py`, `src/core/hooks/factions/{sardakk,nomad,titans}.py`, `src/core/hooks/{reactions_tactical,reactions_misc}.py`, `tests/test_reaction_pause.py` | done |
-| T-0401 row C: Ambuscade pause before the roll | builder | T-0400 | `src/core/reaction_pause.py`, `src/core/hooks/{reactions_combat,reactions_invasion}.py`, `tests/test_reaction_pause.py` | open |
+| T-0401 row C: Ambuscade pause before the roll | builder | T-0400 | `src/core/reaction_pause.py`, `src/core/hooks/{reactions_combat,reactions_invasion}.py`, `tests/test_reaction_pause.py` | done |
 | T-0402 row C unreachable gr / htp / fires | builder | - | `src/audit/component_windows.py`, `tests/test_component_windows.py`, owning hook per component | done (gr slips until T-0398) |
 | T-0403 frontend hooks show server error text | builder | - | `frontend/src/api/{fetchJson,apiError,useTechnology,useActionCard}.ts` + tests | done |
 | T-0404 Activity headline from facts, no "State updated" | builder | T-0353 (same `describeActivity.tsx`) | `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`, `+describeActivity.headline.test.tsx` | done |

@@ -1235,6 +1235,21 @@ def _ambuscade_opponent(state: GameState, player_id: str) -> str | None:
     return None
 
 
+def ambuscade_pax_blocked(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> bool:
+    """PAX Ambuscade cannot react for ``player_id``'s roll when the units it is made
+    against are controlled by the Argent player (the PAX clause). The opponent is read
+    from public state (the combat's other side, or the single invasion planet owner
+    other than the attacker); ``None`` (unknown) never blocks. Shared by the note's
+    condition and the protective-pause public filter (T-0401)."""
+    try:
+        _template, owner = promissory_play.resolve(state, registry, AMBUSCADE)
+    except (KeyError, ValueError):
+        return False
+    return owner is not None and _ambuscade_opponent(state, player_id) == owner
+
+
 @promissory_play.condition(AMBUSCADE, variant=PAX)
 def _ambuscade_condition_pax(
     state: GameState, registry: StaticDataRegistry, player_id: str, window: OpenWindow
@@ -1242,8 +1257,7 @@ def _ambuscade_condition_pax(
     refusal = argent._ambuscade_condition(state, registry, player_id, window)
     if refusal is not None:
         return refusal
-    owner = _owner_of(state, AMBUSCADE)
-    if owner is not None and _ambuscade_opponent(state, player_id) == owner:
+    if ambuscade_pax_blocked(state, registry, player_id):
         return "Strike Wing Ambuscade is played against units not controlled by the Argent player."
     return None
 

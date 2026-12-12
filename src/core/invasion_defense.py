@@ -13,6 +13,7 @@ from src.core import (
     destruction,
     rules_hooks,
     space_cannon,
+    timing,
     triggers,
 )
 from src.core.game_events import GameEvent, Moment
@@ -104,6 +105,8 @@ def defense_fire(
     Raises:
         ValueError: Zły podkrok, planeta bez strzelców albo już rozstrzygnięta.
     """
+    # The roll closes Ambuscade's before-the-roll window: the protective pause waits (T-0401).
+    timing.require_no_reaction_pause(state)
     inv = _phase(state, InvasionPhase.SPACE_CANNON_DEFENSE, "Space Cannon Defense")
     if planet not in _defense_open(inv, state, registry):
         raise ValueError(f"Space Cannon Defense on {planet} is not available.")
@@ -164,6 +167,8 @@ def defense_fire(
 
 def defense_pass(state: GameState, registry: StaticDataRegistry, planet: str) -> GameState:
     """Obrońca rezygnuje z Space Cannon Defense na ``planet`` (zdolność jest opcjonalna)."""
+    # Passing closes the before-the-roll window too: the protective pause waits (T-0401).
+    timing.require_no_reaction_pause(state)
     inv = _phase(state, InvasionPhase.SPACE_CANNON_DEFENSE, "Space Cannon Defense")
     if planet not in _defense_open(inv, state, registry):
         raise ValueError(f"Space Cannon Defense on {planet} is not available.")
