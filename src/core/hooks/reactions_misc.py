@@ -382,7 +382,7 @@ def summit_effect(
     if not isinstance(pools, list) or len(pools) != amount:
         raise ValueError(f"Choose a pool for each of the {amount} command tokens ('pools').")
     if any(pool not in command_tokens.POOLS for pool in pools):
-        raise ValueError("Unknown command token pool.")
+        raise ValueError("That command token pool is not known.")
     command_tokens.gain_from_reinforcements(state, player_id, dict(Counter(pools)))
 
 

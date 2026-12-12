@@ -203,7 +203,7 @@ def _validate_tokens(
             )
     for pool, amount in tokens.items():
         if pool not in command_tokens.POOLS:
-            raise ValueError(f"Unknown command token pool: {pool}.")
+            raise ValueError("That command token pool is not known.")
         if amount < 0:
             raise ValueError("The number of command tokens cannot be negative.")
         from_sheet = amount - (1 if scepter and pool == "strategic" else 0)

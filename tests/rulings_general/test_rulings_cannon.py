@@ -329,7 +329,7 @@ def test_a_player_cannot_shoot_their_own_units(registry: StaticDataRegistry) -> 
     )
     assert "p1" not in space_cannon.offense_targets(state, "p1")
     opened = space_cannon.open_offense(state, sc_grid(), registry)
-    with pytest.raises(ValueError, match="Illegal"):
+    with pytest.raises(ValueError, match="cannot shoot at"):
         space_cannon.fire_offense(opened, sc_grid(), registry, "p1", "p1")
 
 

@@ -17,6 +17,7 @@ from typing import Any
 from src.core import offer_inputs, rules_hooks, variants
 from src.core.components import ComponentCategory, RelicDef
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
 # Component action header at the start of a paragraph (relic text may be multi-line, with "> ")
@@ -243,7 +244,7 @@ def form(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     card = relic_def(registry, relic_id)
     proxy = relic_proxy(state, player_id, relic_id) if relic_id not in player.relics else None
     if relic_id not in player.relics and proxy is None:

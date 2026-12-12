@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from src.core import rules_hooks
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 BASE_ACTIONS = 1
 
@@ -74,7 +75,7 @@ def require_free_action(state: GameState, player_id: str) -> None:
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if state.agenda is not None and state.agenda.executive is not None:
         raise ValueError("Finish the Executive Order agenda before performing an action.")
     if state.turn_ended_early and state.active_player_id == player_id:

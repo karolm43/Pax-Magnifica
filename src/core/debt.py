@@ -15,12 +15,13 @@ Stan: ``GameState.debt_tokens`` = ``{holder_id: {issuer_id: liczba}}``. Funkcje 
 from __future__ import annotations
 
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 
 def _require_pair(state: GameState, issuer_id: str, holder_id: str, count: int) -> None:
     for pid in (issuer_id, holder_id):
         if pid not in state.players:
-            raise ValueError(f"Unknown player: {pid}")
+            raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if issuer_id == holder_id:
         raise ValueError("Debt tokens go between two different players.")
     if count < 1:

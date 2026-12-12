@@ -59,6 +59,7 @@ from src.core.game_state import (
     PendingOffer,
     Phase,
 )
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 if TYPE_CHECKING:
     from src.core.hex_grid import HexGrid
@@ -288,7 +289,7 @@ def configure(
         ValueError: Unknown player / not a cooperative effect / bad mode or price.
     """
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if not is_pull(covers):
         raise ValueError(f"{covers} is not a cooperative effect.")
     if mode not in MODES:
@@ -312,7 +313,7 @@ def set_watch(state: GameState, player_id: str, until: str | None) -> GameState:
         ValueError: Unknown player or duration.
     """
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if until is not None and until not in WATCH_DURATIONS:
         raise ValueError(f"Unknown watch duration: {until}")
     new_state = state.clone()

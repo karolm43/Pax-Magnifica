@@ -42,6 +42,7 @@ from src.core.game_state import (
     RevealedCard,
     SystemState,
 )
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.production import reinforcements_left
 from src.core.registry import StaticDataRegistry
 from src.core.unit_catalog import is_space_unit
@@ -304,7 +305,7 @@ def reveal_fragments(
         ValueError: Nieznany gracz albo talia, której nie ma wśród talii planetarnych.
     """
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if deck not in PLANET_DECKS:
         raise ValueError(f"Unknown exploration deck: {deck}.")
     revealed: list[str] = []
@@ -1275,7 +1276,7 @@ def start_exploration(
     if not targets:
         return
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}.")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     queued = (
         set(state.exploration.queue)
         if state.exploration is not None and state.exploration.player_id == player_id

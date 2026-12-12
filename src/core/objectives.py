@@ -31,6 +31,7 @@ from src.core.faction_setup import OFF_BOARD_HOME
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, ObjectivesState
 from src.core.hex_grid import HexGrid
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.objective_payment import ObjectivePayment, pay_for_objective
 from src.core.objective_progress import evaluate, logic_for
 from src.core.registry import StaticDataRegistry
@@ -686,7 +687,7 @@ def score_public(
             nie jest celem fazy statusu, albo gracz nie kontroluje swoich planet domowych.
     """
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if objective_id not in state.objectives.revealed:
         raise ValueError("This public objective is not revealed.")
     definition = objective_def(registry, objective_id)
@@ -730,7 +731,7 @@ def score_secret(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if objective_id not in player.private.secret_objectives:
         raise ValueError("This secret objective is not in your hand.")
     definition = objective_def(registry, objective_id)

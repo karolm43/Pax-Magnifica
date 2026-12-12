@@ -90,6 +90,7 @@ def test_generic_respond_endpoint_removed(client: TestClient) -> None:
 def test_open_rejects_unknown_window_type(client: TestClient) -> None:
     resp = client.post("/window/open", json={"window_type": "NONSENSE"})
     assert resp.status_code == 422
+    assert resp.json()["detail"] == "That window type is not known."
 
 
 def test_open_rejects_nested_window(client: TestClient) -> None:

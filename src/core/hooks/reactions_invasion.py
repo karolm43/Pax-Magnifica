@@ -100,7 +100,7 @@ def _card_text(card_id: str) -> str:
         raise ValueError("The static data registry is not bound.")
     card = registry.catalog.get(ComponentCategory.ACTION_CARD, card_id)
     if card is None:
-        raise ValueError(f"Unknown action card: {card_id}")
+        raise ValueError("That action card is not known.")
     return " ".join(card.texts.values())
 
 

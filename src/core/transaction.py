@@ -50,6 +50,7 @@ from src.core import (
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import AgendaStep, GameState, Phase
 from src.core.hex_grid import HexGrid
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.neighbors import neighbors_of
 
 
@@ -510,7 +511,7 @@ def validate_transaction(
     if partner_id == active_id:
         raise ValueError("You cannot make a transaction with yourself.")
     if partner_id not in state.players:
-        raise ValueError(f"Unknown player: {partner_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     player = state.players[active_id]
     if partner_id in player.transacted_with:
         raise ValueError(
@@ -541,7 +542,7 @@ def _validate_agenda_transaction(
     if partner_id == player_id:
         raise ValueError("You cannot make a transaction with yourself.")
     if partner_id not in state.players:
-        raise ValueError(f"Unknown player: {partner_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if not agenda_pair_free(state, player_id, partner_id):
         raise ValueError(
             "You already made a transaction with this player during this agenda "

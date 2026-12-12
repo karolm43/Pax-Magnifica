@@ -20,6 +20,8 @@ import json
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
+
 MAX_LENGTH = 500
 """Najdłuższa wiadomość (znaki) — czat ma być krótki i nieinwazyjny."""
 
@@ -92,10 +94,10 @@ def post(
     """
     known = set(players)
     if sender not in known:
-        raise ValueError(f"Unknown player: {sender}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if to is not None:
         if to not in known:
-            raise ValueError(f"Unknown player: {to}")
+            raise ValueError(UNKNOWN_PLAYER_MESSAGE)
         if to == sender:
             raise ValueError("You cannot whisper to yourself.")
     if voice and to is not None:

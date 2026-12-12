@@ -85,7 +85,7 @@ def assign(
     known = {e.key for e in extra}
     unknown = [k for k in chosen if k not in known]
     if unknown:
-        raise ValueError(f"No extra dice from: {', '.join(sorted(unknown))}.")
+        raise ValueError("That extra dice source is not known.")
     result: dict[str, int] = {}
     if not groups:
         return result

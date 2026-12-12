@@ -60,7 +60,7 @@ def test_wlaczenie_skip_all_w_trakcie_okna_pasuje_od_razu(registry: StaticDataRe
     off = reaction_window.set_auto_pass(on, "p1", False)
     assert not off.players["p1"].private.auto_pass_reactions
     assert off.reaction_pause is not None and "p1" in off.reaction_pause.passed  # pas zostaje
-    with pytest.raises(ValueError, match="Unknown"):
+    with pytest.raises(ValueError, match="That player is not in this game"):
         reaction_window.set_auto_pass(state, "zz", True)
 
 

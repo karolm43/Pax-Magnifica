@@ -19,6 +19,7 @@ from src.core import economy, exhaust, relic_planets, rules_hooks
 from src.core import offer_inputs as oi
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.planet_stats import influence_of, resources_of
 from src.core.registry import StaticDataRegistry
 
@@ -111,7 +112,7 @@ def validate_payment(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if len(set(planets)) != len(planets):
         raise ValueError("The same planet was selected twice.")
     ready = ready_planet_values(state, registry, player_id, kind)

@@ -20,6 +20,7 @@ from src.api.context import AppContext, get_ctx
 from src.api.lobby_discovery import LobbyAd, build_ad, display_name, local_addresses
 from src.api.lobby_draft import DraftPermissionError
 from src.core.actor import ActorError
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 router = APIRouter(tags=["network"])
 
@@ -316,7 +317,7 @@ async def post_lobby_assign(
     players = ctx.service.current_state().players
     unknown = [pid for pid in body.assignments if pid not in players]
     if unknown:
-        raise HTTPException(status_code=422, detail=f"Unknown players: {', '.join(unknown)}")
+        raise HTTPException(status_code=422, detail="One of those players is not in this game.")
     try:
         ctx.seats.bind(body.assignments)
     except ValueError as exc:
@@ -402,7 +403,7 @@ def post_seats(ctx: AppContext = Depends(get_ctx)) -> SeatsResponse:
 def post_rotate(player_id: str, ctx: AppContext = Depends(get_ctx)) -> SeatsResponse:
     """Nowy token miejsca — stary link przestaje działać (np. trafił do złej osoby)."""
     if player_id not in ctx.service.current_state().players:
-        raise HTTPException(status_code=422, detail=f"Unknown player: {player_id}")
+        raise HTTPException(status_code=422, detail=UNKNOWN_PLAYER_MESSAGE)
     ctx.seats.rotate(player_id)
     return _seats(ctx)
 
@@ -412,7 +413,7 @@ def post_host_seat(request: HostSeatRequest, ctx: AppContext = Depends(get_ctx))
     """Host siada jako gracz (widzi wtedy tylko swoje) albo wraca do roli operatora (``None``)."""
     players = ctx.service.current_state().players
     if request.player_id is not None and request.player_id not in players:
-        raise HTTPException(status_code=422, detail=f"Unknown player: {request.player_id}")
+        raise HTTPException(status_code=422, detail=UNKNOWN_PLAYER_MESSAGE)
     ctx.seats.set_host_seat(request.player_id)
     return _seats(ctx)
 

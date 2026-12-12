@@ -37,6 +37,7 @@ from src.core.game_state import (
     WindowType,
 )
 from src.core.hex_grid import HexGrid
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 from src.core.strategy_cards import CARDS, CardSpec, leadership, trade
 from src.core.strategy_cards.base import CardContext, Draft
@@ -387,7 +388,7 @@ def play_strategy_card(
     # więc nie wolno jej złożyć, dopóki trwa pauza (T-0399; wzorzec: ``submit_primary_step``).
     timing.require_no_reaction_pause(state)
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     player = state.players[player_id]
     if initiative not in player.strategy_cards:
         raise ValueError(f"Player does not hold the initiative card {initiative}.")

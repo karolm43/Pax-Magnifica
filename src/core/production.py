@@ -40,6 +40,7 @@ from src.core.combat import resolve_unit_variant
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, ProductionGrant, TacticalStep
 from src.core.hex_grid import HexGrid
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.payment import apply_payment, flex_spend, trade_good_value
 from src.core.planet_stats import influence_of, resources_of
 from src.core.registry import StaticDataRegistry
@@ -1700,7 +1701,7 @@ def _validate_spend(
     """Sprawdza, że płatność jest legalna i pokrywa koszt (nadwyżka przepada)."""
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}.")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if len(set(spend.planets)) != len(spend.planets):
         raise ValueError("The same planet was selected to pay twice.")
     ready = {pid for pid, _ in ready_planets(state, registry, player_id)}

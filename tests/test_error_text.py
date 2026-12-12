@@ -44,7 +44,7 @@ def test_validation_errors_are_flattened() -> None:
     text = error_text.flatten_validation_errors(
         [{"loc": ("body", "faction"), "msg": "Field required"}]
     )
-    assert text == "The request is invalid - faction: Field required."
+    assert text == "The request is invalid: faction: Field required."
 
 
 def test_api_humanizes_rule_errors_for_the_player(registry: StaticDataRegistry) -> None:

@@ -16,6 +16,7 @@ from typing import Any
 
 from src.core.game_events import Duration
 from src.core.game_state import ActiveEffect, GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 
 def next_id(state: GameState, prefix: str) -> str:
@@ -34,7 +35,7 @@ def add_effect(
 ) -> ActiveEffect:
     """Dodaje efekt trwały; ``owner=None`` = dotyczy wszystkich graczy."""
     if owner is not None and owner not in state.players:
-        raise ValueError(f"Unknown player: {owner}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     effect = ActiveEffect(
         id=next_id(state, "fx"),
         key=key,

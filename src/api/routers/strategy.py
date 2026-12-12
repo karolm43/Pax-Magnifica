@@ -19,6 +19,7 @@ from src.api.schemas import (
 )
 from src.core import actor as actor_rules
 from src.core import exhaust, strategic_action, strategy_phase
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 router = APIRouter()
 
@@ -83,7 +84,7 @@ def get_strategy_options(
     require_view(request, player_id)  # RULES.md 44.3
     state = ctx.service.current_state()
     if player_id not in state.players:
-        raise HTTPException(status_code=404, detail=f"Unknown player: {player_id}")
+        raise HTTPException(status_code=404, detail=UNKNOWN_PLAYER_MESSAGE)
     return strategic_action.step_options(state, ctx.registry, player_id, ctx.current_grid)
 
 
@@ -205,7 +206,7 @@ def get_strategy_queue_options(
     require_view(request, player_id)  # RULES.md 44.3
     state = ctx.service.current_state()
     if player_id not in state.players:
-        raise HTTPException(status_code=404, detail=f"Unknown player: {player_id}")
+        raise HTTPException(status_code=404, detail=UNKNOWN_PLAYER_MESSAGE)
     return strategic_action.queue_options(state, ctx.registry, player_id, ctx.current_grid)
 
 

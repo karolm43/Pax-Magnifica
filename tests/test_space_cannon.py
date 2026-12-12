@@ -280,7 +280,7 @@ def test_log_survives_window_close_until_action_ends(
 def test_fire_with_explicit_illegal_target_rejected(registry: StaticDataRegistry) -> None:
     state = _state(pds={"p2": 1}, ships={"p1": {"destroyer": 1}, "p3": {"cruiser": 1}})
     opened = _open(state, registry)
-    with pytest.raises(ValueError, match="Illegal"):
+    with pytest.raises(ValueError, match="cannot shoot at"):
         space_cannon.fire_offense(opened, _grid(), registry, "p2", "p3")
 
 

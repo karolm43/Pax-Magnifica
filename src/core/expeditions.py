@@ -19,6 +19,7 @@ from src.core import (
     economy,
     exhaust,
     fracture,
+    messages,
     payment,
     rules_hooks,
     secret_objectives,
@@ -29,6 +30,7 @@ from src.core.breakthrough import unlock_breakthrough
 from src.core.expedition_state import EXPEDITION_SLICES, ThundersEdgePlacement
 from src.core.game_state import GameState, Phase, SystemState
 from src.core.hex_grid import HexGrid
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 from src.core.system_planets import planets_of_system
 
@@ -72,7 +74,7 @@ def expedition_block_reason(state: GameState, actor_id: str | None) -> str:
         return f"It is not {actor_id}'s turn (active: {state.active_player_id})."
     player = state.players.get(actor_id)
     if player is None:
-        return f"Unknown player: {actor_id}"
+        return UNKNOWN_PLAYER_MESSAGE
     # The end of a tactical action is not the end of the turn (RULES.md 31.9): the activation
     # counts as an action, so the ``actions_left`` gate alone would let this moment through.
     if state.active_system is not None:
@@ -143,7 +145,7 @@ def _pay(
             )
         exhaust.exhaust_planets(state, actor_id, [pay.tech_planet])
     else:  # pragma: no cover - slice_id jest walidowany wcześniej
-        raise ValueError(f"Unknown expedition slice: {slice_id}")
+        raise ValueError("That expedition slice is not known.")
 
 
 def _pay_value(
@@ -205,7 +207,7 @@ def perform_expedition(
         ValueError: Zły moment, plaster zajęty / nieznany, niewystarczający koszt.
     """
     if slice_id not in EXPEDITION_SLICES:
-        raise ValueError(f"Unknown expedition slice: {slice_id}")
+        raise ValueError("That expedition slice is not known.")
     _require_expedition_moment(state, actor_id)
     if slice_id in state.expeditions.claims:
         raise ValueError("That expedition slice has already been claimed.")
@@ -301,19 +303,23 @@ def place_thunders_edge(
     if placement is None:
         raise ValueError("Thunder's Edge is not waiting to be placed.")
     if actor_id != placement.player_id:
-        raise ValueError(f"Only {placement.player_id} places Thunder's Edge.")
+        who = messages.player_name(state, registry, placement.player_id)
+        raise ValueError(f"Only {who} places Thunder's Edge.")
     if position not in thunders_edge_targets(state, registry, grid):
+        where = messages.system_name(state, registry, position)
         raise ValueError(
-            f"System {position} cannot hold Thunder's Edge (it needs a system with no planet "
-            "outside The Fracture: first one without a printed wormhole or supernova, then a "
-            "printed-wormhole system, then a supernova - R_expedition notes/6.2-6.3)."
+            f"{where} cannot hold Thunder's Edge. Choose a system with no planet "
+            "outside The Fracture."
         )
     if len(placement.leaders) == 1:
         infantry_player = placement.leaders[0]
     elif infantry_player_id in placement.leaders:
         infantry_player = str(infantry_player_id)
     else:
-        raise ValueError(f"Tie for the most slices - choose one of: {placement.leaders}.")
+        names = ", ".join(
+            messages.player_name(state, registry, leader) for leader in placement.leaders
+        )
+        raise ValueError(f"Several players tie for the most slices. Choose one of: {names}.")
 
     new_state = state.clone()
     system = new_state.systems.get(position)

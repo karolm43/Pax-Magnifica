@@ -90,7 +90,7 @@ def test_play_solo_opens_no_window(registry: StaticDataRegistry) -> None:
 
 
 def test_play_rejects_unknown_player(registry: StaticDataRegistry) -> None:
-    with pytest.raises(ValueError, match="Unknown player"):
+    with pytest.raises(ValueError, match="That player is not in this game"):
         strategic_action.play_strategy_card(_state_three(), registry, "x", 1)
 
 

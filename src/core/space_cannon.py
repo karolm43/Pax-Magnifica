@@ -34,6 +34,7 @@ from src.core import (
     extra_dice,
     galvanize,
     legendary_planets,
+    messages,
     planet_stats,
     rules_hooks,
     timing,
@@ -902,9 +903,8 @@ def _require_turn(state: GameState, player_id: str) -> TimingWindow:
     if pending_hits(state) is not None:
         raise ValueError("Assign the pending hits before the next player acts.")
     if window.current_responder != player_id:
-        raise ValueError(
-            f"It is now {window.current_responder}'s turn for Space Cannon, not {player_id}."
-        )
+        who = messages.player_name(state, None, window.current_responder)
+        raise ValueError(f"It is {who}'s turn for Space Cannon now.")
     return window
 
 
@@ -948,7 +948,8 @@ def fire_offense(
             raise ValueError("Choose which player to shoot at.")
         target_id = targets[0]
     elif target_id not in targets:
-        raise ValueError(f"Illegal Space Cannon target: {target_id}.")
+        who = messages.player_name(state, registry, target_id)
+        raise ValueError(f"You cannot shoot at {who} with Space Cannon.")
 
     if exhaust_gls:
         if not _gls_active(registry):
@@ -1111,8 +1112,9 @@ def assign_hits(
     if decider is not None:
         allowed = decision_maker(state, pending.target)
         if allowed is not None and decider != allowed:
+            who = messages.player_name(state, registry, allowed)
             raise ValueError(
-                f"Only {allowed} decides for the neutral units hit by Space Cannon."
+                f"Only {who} decides for the neutral units hit by Space Cannon."
                 if pending.target == NEUTRAL_PLAYER_ID
                 else "Only the targeted player assigns the hits."
             )

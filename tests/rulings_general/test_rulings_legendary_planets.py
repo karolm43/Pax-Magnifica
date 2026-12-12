@@ -107,7 +107,7 @@ def test_codex_cannot_take_cards_from_the_salvage_yard(registry: StaticDataRegis
     card_draw.place_on_legendary_card(state, "garbozia", "sabotage")
     # The Codex takes from the discard pile (``take_from_discard``); the card is not there.
     assert "sabotage" not in state.decks.action_card_discard
-    with pytest.raises(ValueError, match="not in the discard pile"):
+    with pytest.raises(ValueError, match="from the discard pile"):
         card_draw.take_from_discard(state, "p1", "sabotage")
 
 

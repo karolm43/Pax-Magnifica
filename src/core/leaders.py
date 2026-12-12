@@ -27,6 +27,7 @@ from collections.abc import Callable
 from src.core import active_effects, rules_hooks, triggers, variants
 from src.core.game_events import GameEvent, Moment, event_point
 from src.core.game_state import GameState, PlayerState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.models import LeaderDef
 from src.core.registry import StaticDataRegistry
 
@@ -243,7 +244,7 @@ def unlock(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if leader_id not in leaders_of(registry, player):
         raise ValueError(f"{leader_id} is not one of your leaders.")
     if state_of(state, registry, player_id, leader_id) != LOCKED:
@@ -290,7 +291,7 @@ def claim_unlock(
     leader = leader_def(registry, leader_id)
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if leader_id not in leaders_of(registry, player):
         raise ValueError(f"{leader_id} is not one of your leaders.")
     if unlock_predicate(registry, leader_id) is not None or has_event_unlock(
@@ -399,7 +400,7 @@ def _use_reason(
     """
     player = state.players.get(player_id)
     if player is None:
-        return f"Unknown player: {player_id}"
+        return UNKNOWN_PLAYER_MESSAGE
     leader = registry.leaders.get(leader_id)
     proxied = _proxy(state, player_id, leader_id) != leader_id
     if leader is None or (leader_id not in leaders_of(registry, player) and not proxied):

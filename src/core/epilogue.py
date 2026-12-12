@@ -17,6 +17,7 @@ import zlib
 
 from src.core import bot_seat
 from src.core.game_state import EpilogueState, GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 HONORABLE = "honorable"
 DISHONORABLE = "dishonorable"
@@ -93,7 +94,7 @@ def cast_vote(state: GameState, player_id: str, choice: str) -> GameState:
     if choice not in CHOICES:
         raise ValueError("Vote must be 'honorable' or 'dishonorable'.")
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if player_id == state.winner_id:
         raise ValueError("The winner does not vote on their own victory.")
     new_state = open_vote(state)

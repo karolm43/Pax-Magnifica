@@ -22,9 +22,10 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any
 
-from src.core import action_cards, reaction_cards
+from src.core import action_cards, messages, reaction_cards
 from src.core.components import ActionCardDef, ComponentCategory
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
 MAX_REWIND_STEPS = 8  # decyzja użytkownika: najwyżej 8 kroków wstecz
@@ -209,7 +210,7 @@ def candidates(
     current = chain[-1].state
     me_now = current.players.get(player_id)
     if me_now is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     reach, limit = reachable_snapshots(chain)
     steps: list[dict[str, Any]] = []
     for item in reach:
@@ -268,9 +269,11 @@ def _require_hand(chain: Sequence[Snapshot], player_id: str, card_id: str) -> No
     current = chain[-1].state
     player = current.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if card_id not in player.private.action_cards:
-        raise ValueError(f"You do not have the action card {card_id}.")
+        raise ValueError(
+            f"You do not have {messages.action_card_name(None, card_id)} in your hand."
+        )
 
 
 def play_at(

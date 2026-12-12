@@ -22,6 +22,7 @@ from src.core import component_action, relic_fragments, relics, triggers
 from src.core.components import ComponentCategory, ExplorationDef
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
 _ACTION = re.compile(
@@ -75,7 +76,7 @@ def options(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     zone = list(player.relic_fragments)
     wildcards = sum(1 for c in zone if fragment_rule(registry, c).wildcard)
     rules: dict[str, FragmentRule] = {}
@@ -129,7 +130,7 @@ def validate(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     owned = Counter(player.relic_fragments)
     for card_id, count in Counter(fragment_ids).items():
         if owned[card_id] < count:

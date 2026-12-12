@@ -80,7 +80,7 @@ def test_pick_rejects_card_outside_set(registry: StaticDataRegistry) -> None:
 
 
 def test_pick_rejects_unknown_player(registry: StaticDataRegistry) -> None:
-    with pytest.raises(ValueError, match="Unknown player"):
+    with pytest.raises(ValueError, match="That player is not in this game"):
         strategy_phase.pick_strategy_card(_state(), registry, "ghost", 1)
 
 

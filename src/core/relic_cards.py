@@ -14,6 +14,7 @@ from typing import Any
 
 from src.core import component_action, offer_inputs, relic_actions
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
 
@@ -32,7 +33,7 @@ def playability(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     rows: list[dict[str, Any]] = []
     # Own relics, then other players' relic agents copied through a proxy (Ssruu: JR-XS455-O -
     # C_relics jrxs455o 1.2), so the copy shows up in the Relics tab by itself.

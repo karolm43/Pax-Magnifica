@@ -28,6 +28,7 @@ from src.core import exhaust, rules_hooks, triggers
 from src.core.components import ComponentCategory, DeckDef
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.models import TechnologyDef
 from src.core.planet_stats import planet_stats
 from src.core.registry import StaticDataRegistry
@@ -621,7 +622,7 @@ def plan_research(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     pool = tech_pool(state, registry, player_id)
     tech = pool.get(tech_id)
     if tech is None:
@@ -775,7 +776,7 @@ def grant_technology(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if tech_id in player.purged_technologies:
         raise ValueError("That technology was purged - it cannot be gained again.")
     if tech_id not in player.technologies:
@@ -812,7 +813,7 @@ def return_technology(state: GameState, player_id: str, tech_id: str) -> None:
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if tech_id not in player.technologies:
         raise ValueError(f"You do not own the technology {tech_id}.")
     player.technologies = [t for t in player.technologies if t != tech_id]
@@ -830,7 +831,7 @@ def replace_technology(state: GameState, player_id: str, old: str, new: str) -> 
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if new in player.technologies or new in player.purged_technologies:
         raise ValueError("That technology is not in your technology deck.")
     return_technology(state, player_id, old)
@@ -873,7 +874,7 @@ def purge_technology(state: GameState, player_id: str, tech_id: str) -> None:
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if tech_id not in player.technologies:
         raise ValueError(f"You do not own the technology {tech_id}.")
     player.technologies = [t for t in player.technologies if t != tech_id]
@@ -927,7 +928,7 @@ def assimilate(state: GameState, player_id: str, token: str, tech_id: str) -> No
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if token not in player.technologies:
         raise ValueError("You do not own that Valefar Assimilator.")
     if tech_id in player.assimilated.values() or tech_id in player.technologies:

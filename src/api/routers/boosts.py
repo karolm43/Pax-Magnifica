@@ -18,6 +18,7 @@ from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.core import actor as actor_rules
 from src.core import cooperative
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 router = APIRouter(prefix="/boosts", tags=["boosts"])
 
@@ -66,7 +67,7 @@ def get_boosts(
     require_view(request, player_id)  # RULES.md 44.3
     state = ctx.service.current_state()
     if player_id not in state.players:
-        raise HTTPException(status_code=404, detail=f"Unknown player: {player_id}")
+        raise HTTPException(status_code=404, detail=UNKNOWN_PLAYER_MESSAGE)
     watch = state.players[player_id].private.reaction_prefs.watch
     return {
         "available": cooperative.available(state, ctx.registry, ctx.current_grid, player_id),

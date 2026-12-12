@@ -29,6 +29,7 @@ from src.core import (
     rules_hooks,
 )
 from src.core.game_state import GameState, HeldCounter, HeldPlay
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
 SABOTAGE_IDS: tuple[str, ...] = ("sabo1", "sabo2", "sabo3", "sabo4")
@@ -350,7 +351,7 @@ def freeze(state: GameState, actor_id: str, now: float) -> GameState:
     """
     held = _held(state)
     if not may_cancel(held, actor_id):
-        raise ValueError(f"{actor_id} cannot respond to this card.")
+        raise ValueError("You cannot respond to this card.")
     if held.frozen_at is not None:
         return state
     new_state = state.clone()
@@ -401,9 +402,9 @@ def pass_hold(state: GameState, registry: StaticDataRegistry, actor_id: str) -> 
     if actor_id == held.player_id:
         raise ValueError("You cannot pass for the other players.")
     if actor_id not in held.eligible:
-        raise ValueError(f"{actor_id} cannot respond to this card.")
+        raise ValueError("You cannot respond to this card.")
     if actor_id in held.passed:
-        raise ValueError(f"{actor_id} has already passed.")
+        raise ValueError("You have already passed.")
     new_state = state.clone()
     assert new_state.held_play is not None
     # Bluff auto-pass (54.13, T-0338): mirror of ``reaction_pause.pass_pause`` - an
@@ -443,7 +444,7 @@ def release(
     """
     held = _held(state)
     if actor_id not in state.players:
-        raise ValueError(f"Unknown player: {actor_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if not expired(held, now):
         raise ValueError("The response window is still open.")
     result = resolve(state, registry)

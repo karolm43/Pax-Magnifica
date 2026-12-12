@@ -39,6 +39,7 @@ from src.core import (
 from src.core.components import ComponentCategory, PromissoryNoteDef
 from src.core.game_events import GameEvent, Moment, classify_window
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
 COLOR = "<color>"
@@ -444,7 +445,7 @@ def playability(
     """Notki z ręki gracza: czy można je zagrać TERAZ (do przeciągania z ręki). Nie mutuje."""
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     rows: list[dict[str, Any]] = []
     for note_id in dict.fromkeys(player.private.promissory_notes):
         template, owner = resolve(state, registry, note_id)
@@ -553,7 +554,7 @@ def play(
     params = {k: v for k, v in dict(params or {}).items() if not str(k).startswith("__")}
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if note_id not in player.private.promissory_notes:
         raise ValueError(f"You do not hold the promissory note {note_id}.")
     template, owner = resolve(state, registry, note_id)
@@ -596,7 +597,7 @@ def _play_now(
         raise ValueError(f"{actor_id} cannot play a promissory note for {player_id}.")
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if note_id not in player.private.promissory_notes:
         raise ValueError(f"You do not hold the promissory note {note_id}.")
     template, owner = resolve(state, registry, note_id)

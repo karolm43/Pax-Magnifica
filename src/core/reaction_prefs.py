@@ -32,6 +32,7 @@ from src.core.game_state import (
     ReactionPrefs,
     SituationChange,
 )
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 # History label of the "I'm back" bookkeeping snapshot (HTTP middleware). Transparent to
 # player undo and undo move: it only records presence, never a game step.
@@ -387,7 +388,7 @@ def update(
         ValueError: Nieznany gracz, kategoria albo czas trwania.
     """
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     new_state = state.clone()
     player = new_state.players[player_id]
     prefs = player.private.reaction_prefs

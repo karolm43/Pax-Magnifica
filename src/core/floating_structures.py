@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from src.core import rules_hooks
 from src.core.game_state import GameState, SystemState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.unit_catalog import is_space_unit
 
 SPACE = "space"
@@ -70,7 +71,7 @@ def choose_ground_ship_pool(state: GameState, player_id: str, pool: str) -> Game
         ValueError: Nieznany gracz albo wartość.
     """
     if player_id not in state.players:
-        raise ValueError(f"Unknown player {player_id}.")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     choice = "fleet" if pool == "auto" else pool
     if choice not in GROUND_SHIP_POOLS:
         raise ValueError("Choose 'fleet', 'capacity' or 'auto'.")

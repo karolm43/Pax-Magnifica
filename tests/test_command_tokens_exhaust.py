@@ -42,7 +42,7 @@ def test_wydanie_z_puli_do_rezerwy() -> None:
 
 def test_za_malo_zetonow_w_puli_to_blad_i_brak_zmiany() -> None:
     state = _state()
-    with pytest.raises(ValueError, match="Not enough command tokens"):
+    with pytest.raises(ValueError, match="You need 3 command tokens"):
         command_tokens.spend_from_pool(state, "p1", "strategic", 3)
     assert _counts(state) == (3, 3, 2, 4)
 
@@ -79,7 +79,7 @@ def test_a_command_token_the_reinforcements_lack_is_not_gained() -> None:
 
 def test_nieznana_pula_i_ujemne_ilosci_sa_bledem() -> None:
     state = _state()
-    with pytest.raises(ValueError, match="Unknown command token pool"):
+    with pytest.raises(ValueError, match="That command token pool is not known"):
         command_tokens.pool_count(state, "p1", "bogus")
     with pytest.raises(ValueError):
         command_tokens.return_to_reinforcements(state, "p1", -1)
@@ -164,7 +164,7 @@ def test_przelom_wyczerpanie_i_odswiezenie() -> None:
 
 def test_nieznany_gracz_jest_bledem() -> None:
     state = _state()
-    with pytest.raises(ValueError, match="Unknown player"):
+    with pytest.raises(ValueError, match="That player is not in this game"):
         exhaust.exhaust_planets(state, "nikt", ["a"])
-    with pytest.raises(ValueError, match="Unknown player"):
+    with pytest.raises(ValueError, match="That player is not in this game"):
         command_tokens.reinforcements(state, "nikt")

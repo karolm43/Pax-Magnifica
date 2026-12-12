@@ -16,6 +16,7 @@ from typing import Any
 from src.core import component_action, exploration, offer_inputs, rules_hooks
 from src.core.components import ComponentCategory, ExplorationDef
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
 
@@ -63,7 +64,7 @@ def form(
     """Opis karty i formularza jej ACTION (kształt zgodny z ``relic_actions.form``)."""
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     card = card_def(registry, card_id)
     if card_id not in player.frontier_cards:
         raise ValueError(f"You do not have {card.name} in your play area.")
@@ -88,7 +89,7 @@ def playability(
     """Karty frontier gracza i czy ich ACTION można zagrać TERAZ (nie mutuje stanu)."""
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     rows: list[dict[str, Any]] = []
     for card_id in dict.fromkeys(player.frontier_cards):
         info = form(state, registry, player_id, card_id)

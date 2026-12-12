@@ -19,6 +19,7 @@ from src.core import triggers
 from src.core.dice import next_rng
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, PlayerState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
 _RELIC_DECK = "relic"
@@ -396,7 +397,7 @@ def draw_relic(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     ensure_relic_deck(state, registry)
     decks = state.decks
     if not decks.relic_deck and decks.relic_discard:
@@ -572,7 +573,7 @@ def purge_relic(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     pending_before = {o.id for o in state.pending_offers}
     if relic_id in player.placed_relics:
         index = player.placed_relics.index(relic_id)

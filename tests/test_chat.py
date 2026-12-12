@@ -43,7 +43,7 @@ def test_post_walidacja() -> None:
         chat.post(chat.ChatLog(), PLAYERS, "p1", "x" * (chat.MAX_LENGTH + 1), now=0)
     with pytest.raises(ValueError, match="yourself"):
         chat.post(chat.ChatLog(), PLAYERS, "p1", "hi", now=0, to="p1")
-    with pytest.raises(ValueError, match="Unknown"):
+    with pytest.raises(ValueError, match="That player is not in this game"):
         chat.post(chat.ChatLog(), PLAYERS, "p9", "hi", now=0)
 
 

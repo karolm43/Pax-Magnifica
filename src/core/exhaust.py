@@ -18,12 +18,13 @@ from collections.abc import Iterable
 
 from src.core import relic_planets, variants
 from src.core.game_state import GameState, PlayerState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 
 def _player(state: GameState, player_id: str) -> PlayerState:
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     return player
 
 

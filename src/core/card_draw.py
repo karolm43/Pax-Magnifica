@@ -10,7 +10,7 @@ import random
 from collections import Counter
 from collections.abc import Callable
 
-from src.core import triggers
+from src.core import messages, triggers
 from src.core.dice import next_rng
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
@@ -19,7 +19,13 @@ from src.core.game_state import (
     AgendaPlacement,
     GameState,
 )
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
+
+
+def _display_card(card_id: str) -> str:
+    """Player-facing name of an action card (never the raw id)."""
+    return messages.action_card_name(None, card_id)
 
 
 def reshuffle_action_deck_if_empty(state: GameState) -> None:
@@ -132,7 +138,7 @@ def give_action_card(state: GameState, from_id: str, to_id: str, card_id: str) -
     """
     hand = state.players[from_id].private.action_cards
     if card_id not in hand:
-        raise ValueError(f"You do not have the action card {card_id}.")
+        raise ValueError(f"You do not have {_display_card(card_id)} in your hand.")
     hand.remove(card_id)
     state.players[to_id].private.action_cards.append(card_id)
 
@@ -149,7 +155,7 @@ def take_skimmed(state: GameState, player_id: str, card_id: str | None) -> list[
     rest = list(player.skimmed_action_cards)
     if card_id is not None:
         if card_id not in rest:
-            raise ValueError(f"The action card {card_id} is not on Data Skimmer.")
+            raise ValueError(f"You cannot take {_display_card(card_id)} from Data Skimmer.")
         rest.remove(card_id)
         player.private.action_cards.append(card_id)
     player.skimmed_action_cards = []
@@ -186,7 +192,7 @@ def discard_chosen_action_cards(state: GameState, player_id: str, card_ids: list
     hand = list(state.players[player_id].private.action_cards)
     for card_id in card_ids:
         if card_id not in hand:
-            raise ValueError(f"You do not have the action card '{card_id}' in hand.")
+            raise ValueError(f"You do not have {_display_card(card_id)} in your hand.")
         hand.remove(card_id)
     state.players[player_id].private.action_cards = hand
     _to_discard(state, player_id, list(card_ids))
@@ -210,7 +216,7 @@ def take_from_hand_to_table(state: GameState, player_id: str, card_id: str) -> N
     """Zdejmuje kartę akcji z ręki na stół (``held_play``; mutuje); ``ValueError`` bez karty."""
     hand = state.players[player_id].private.action_cards
     if card_id not in hand:
-        raise ValueError(f"You do not have the action card {card_id}.")
+        raise ValueError(f"You do not have {_display_card(card_id)} in your hand.")
     hand.remove(card_id)
 
 
@@ -231,12 +237,12 @@ def reveal_action_cards(state: GameState, player_id: str, cards: list[str]) -> G
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if not cards:
         raise ValueError("Choose at least one action card to reveal.")
     missing = Counter(cards) - Counter(player.private.action_cards)
     if missing:
-        raise ValueError(f"You can only reveal action cards from your hand ({sorted(missing)}).")
+        raise ValueError("You can only reveal action cards from your hand.")
     new_state = state.clone()
     previous = state.action_card_reveal
     new_state.action_card_reveal = ActionCardReveal(
@@ -253,7 +259,7 @@ def take_from_discard(state: GameState, player_id: str, card_id: str) -> None:
     """
     discard = state.decks.action_card_discard
     if card_id not in discard:
-        raise ValueError(f"The action card {card_id} is not in the discard pile.")
+        raise ValueError(f"You cannot take {_display_card(card_id)} from the discard pile.")
     # Bierzemy ostatnie wystąpienie (wierzch stosu) - kopie tej samej karty są nierozróżnialne.
     index = len(discard) - 1 - discard[::-1].index(card_id)
     discard.pop(index)
@@ -271,7 +277,7 @@ def place_on_legendary_card(state: GameState, planet_id: str, card_id: str) -> N
     """
     discard = state.decks.action_card_discard
     if card_id not in discard:
-        raise ValueError(f"The action card {card_id} is not in the discard pile.")
+        raise ValueError(f"You cannot take {_display_card(card_id)} from the discard pile.")
     index = len(discard) - 1 - discard[::-1].index(card_id)
     discard.pop(index)
     state.legendary_cards[planet_id] = [*state.legendary_cards.get(planet_id, []), card_id]
@@ -302,7 +308,9 @@ def borrow_salvage_yard_card(state: GameState, player_id: str, card_id: str) -> 
         ValueError: The player does not control the Salvage Yard or the card is not on it.
     """
     if card_id not in salvage_yard_cards(state, player_id):
-        raise ValueError(f"The action card {card_id} is not on your Dok 'N Pic's Salvage Yard.")
+        raise ValueError(
+            f"You do not have {_display_card(card_id)} on your Dok 'N Pic's Salvage Yard."
+        )
     on_card = list(state.legendary_cards[SALVAGE_YARD_PLANET])
     on_card.remove(card_id)
     if on_card:
@@ -323,7 +331,8 @@ def transfer_action_card(state: GameState, from_id: str, to_id: str, card_id: st
     """
     hand = state.players[from_id].private.action_cards
     if card_id not in hand:
-        raise ValueError(f"{from_id} does not have the action card {card_id}.")
+        who = messages.player_name(state, None, from_id)
+        raise ValueError(f"{who} does not have {_display_card(card_id)}.")
     hand.remove(card_id)
     state.players[to_id].private.action_cards.append(card_id)
 
@@ -339,7 +348,7 @@ def discard_specific_action_cards(
     hand = list(state.players[player_id].private.action_cards)
     for card_id in card_ids:
         if card_id not in hand:
-            raise ValueError(f"You do not have the action card {card_id}.")
+            raise ValueError(f"You do not have {_display_card(card_id)} in your hand.")
         hand.remove(card_id)
     state.players[player_id].private.action_cards = hand
     borrowed = list(state.salvage_yard_borrowed.get(player_id, []))
@@ -367,7 +376,8 @@ def take_random_action_card(state: GameState, from_id: str, to_id: str) -> str:
     """
     hand = state.players[from_id].private.action_cards
     if not hand:
-        raise ValueError(f"{from_id} has no action cards.")
+        who = messages.player_name(state, None, from_id)
+        raise ValueError(f"{who} has no action cards.")
     # T-0353/6: reserved (queued) cards stay in the random pool - excluding them would leak
     # that a play is queued. The queued play then fails its re-check with a truthful notice.
     card = hand[next_rng(state).randrange(len(hand))]

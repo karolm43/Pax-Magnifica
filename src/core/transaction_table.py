@@ -21,6 +21,7 @@ from __future__ import annotations
 from src.core import asks, bot_seat, deals, debt, transaction
 from src.core.game_state import GameState, TradeDeal, TransactionTable
 from src.core.hex_grid import HexGrid
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.transaction import TransactionSide
 
 # Krok primary Trade, w którym posiadacz wskazuje graczy z darmowym secondary (R_trade, krok 3).
@@ -68,7 +69,7 @@ def deal_players(state: GameState) -> list[str]:
 def _require_pair(state: GameState, player_id: str, partner_id: str) -> None:
     for pid in (player_id, partner_id):
         if pid not in state.players:
-            raise ValueError(f"Unknown player: {pid}")
+            raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if player_id == partner_id:
         raise ValueError("You cannot sit at a table with yourself.")
 

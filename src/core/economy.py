@@ -19,6 +19,7 @@ from __future__ import annotations
 from src.core import bot_seat, exhaust, planet_stats, rules_hooks, spend_scope, triggers
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, PlayerState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
 # Commodity value SET to a value (Absol Economic Equality: "all players have a commodity value of
@@ -30,7 +31,7 @@ COMMODITY_VALUE_SET = "economy.commodity_value_set"
 def _player(state: GameState, player_id: str) -> PlayerState:
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     return player
 
 

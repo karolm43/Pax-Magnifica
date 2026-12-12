@@ -121,7 +121,7 @@ def test_fill_hidden_rejects_wrong_counts() -> None:
     hands = _hands()
     hands["p2"]["action_cards"] = ["a1", "a2"]
 
-    with pytest.raises(ValueError, match="action_cards"):
+    with pytest.raises(ValueError, match="You gave 2 cards for a hand of 1"):
         fill_hidden(_projected(), hands=hands, decks={}, rng_seed=1)
 
 
@@ -142,16 +142,16 @@ def test_fill_hidden_rejects_a_missing_hand_list() -> None:
     hands = _hands()
     del hands["p2"]["promissory_notes"]
 
-    with pytest.raises(ValueError, match="misses hands"):
+    with pytest.raises(ValueError, match="Some hidden hands are missing"):
         fill_hidden(_projected(), hands=hands, decks={}, rng_seed=1)
 
 
 def test_fill_hidden_rejects_unknown_decks_and_bad_cards() -> None:
-    with pytest.raises(ValueError, match="unknown decks"):
+    with pytest.raises(ValueError, match="One of the deck names is not known"):
         fill_hidden(_projected(), hands={}, decks={"no_such_deck": []}, rng_seed=1)
     with pytest.raises(ValueError, match="hidden places"):
         fill_hidden(_projected(), hands={}, decks={"action_card_deck": ["only_one"]}, rng_seed=1)
-    with pytest.raises(ValueError, match="real card ids"):
+    with pytest.raises(ValueError, match="real cards"):
         fill_hidden(
             _projected(), hands={}, decks={"action_card_deck": ["", "a3"]}, rng_seed=1
         )

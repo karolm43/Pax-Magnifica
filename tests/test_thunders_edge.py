@@ -428,7 +428,7 @@ def test_expedition_moment_and_one_per_turn(registry: StaticDataRegistry) -> Non
     assert done.players["p1"].trade_goods == 7
     with pytest.raises(ValueError, match="already performed"):
         expeditions.perform_expedition(done, registry, grid, "p1", "fiveRes", _pay(trade_goods=5))
-    with pytest.raises(ValueError, match="Unknown expedition slice"):
+    with pytest.raises(ValueError, match="That expedition slice is not known"):
         expeditions.perform_expedition(state, registry, grid, "p1", "nope", _pay())
 
 
@@ -556,7 +556,7 @@ def test_sixth_slice_opens_thunders_edge_placement(registry: StaticDataRegistry)
         assert not registry.systems[grid.system_id_at(position)].wormholes
     assert "000" not in targets
 
-    with pytest.raises(ValueError, match="Only p1"):
+    with pytest.raises(ValueError, match="places Thunder's Edge"):
         expeditions.place_thunders_edge(state, registry, grid, "p2", targets[0])
     with pytest.raises(ValueError, match="cannot hold"):
         expeditions.place_thunders_edge(state, registry, grid, "p1", "000")
@@ -588,7 +588,7 @@ def test_tie_lets_placing_player_choose_infantry_owner(registry: StaticDataRegis
     placement = state.expeditions.pending_placement
     assert placement is not None and placement.leaders == ["p1", "p2"]
     target = expeditions.thunders_edge_targets(state, registry, grid)[0]
-    with pytest.raises(ValueError, match="Tie"):
+    with pytest.raises(ValueError, match="tie for the most slices"):
         expeditions.place_thunders_edge(state, registry, grid, "p1", target)
     placed = expeditions.place_thunders_edge(state, registry, grid, "p1", target, "p2")
     assert placed.systems[target].planet_units["thundersedge"]["p2"] == {"infantry": 3}

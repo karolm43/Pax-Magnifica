@@ -51,4 +51,4 @@ def flatten_validation_errors(errors: Sequence[Mapping[str, Any]]) -> str:
         parts.append(f"{field}: {message}" if field else message)
     if not parts:
         return "The request is invalid."
-    return "The request is invalid - " + "; ".join(parts) + "."
+    return "The request is invalid: " + "; ".join(parts) + "."

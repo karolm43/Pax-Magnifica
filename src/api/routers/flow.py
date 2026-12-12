@@ -11,6 +11,7 @@ from src.api.schemas import SetSpeakerRequest, StateEnvelope, TurnActionRequest
 from src.core import actor as actor_rules
 from src.core import phase_flow, skip_flow, strategy_phase, turn_flow
 from src.core.game_state import Phase
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 router = APIRouter()
 
@@ -188,7 +189,7 @@ async def post_set_speaker(
     state = ctx.service.current_state()
     if request.player_id not in state.players:
         raise HTTPException(
-            status_code=422, detail=f"Unknown player: {request.player_id}"
+            status_code=422, detail=UNKNOWN_PLAYER_MESSAGE
         )
     new_state = state.clone()
     strategy_phase.set_speaker(new_state, request.player_id)

@@ -52,9 +52,7 @@ async def post_window_open(
     try:
         window_type = WindowType(request.window_type)
     except ValueError as exc:
-        raise HTTPException(
-            status_code=422, detail=f"Unknown window type: {request.window_type}"
-        ) from exc
+        raise HTTPException(status_code=422, detail="That window type is not known.") from exc
 
     state = ctx.service.current_state()
     if request.queue is not None:

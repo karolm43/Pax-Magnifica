@@ -19,6 +19,7 @@ import random
 from src.core import active_effects, economy, exhaust, law_tokens, rules_hooks, timing, triggers
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.models import StrategyCardDef
 from src.core.registry import StaticDataRegistry
 
@@ -332,7 +333,7 @@ def pick_strategy_card(
     # pick must not close the window before Summit / Manipulate Investments can be played.
     timing.require_no_reaction_pause(state)
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if state.setup is not None:
         raise ValueError("Finish the game setup (secret objectives, tokens, objectives) first.")
     if initiative not in available_initiatives(registry, set_alias):
@@ -495,7 +496,7 @@ def play_strategy_card(
         ValueError: Gdy gracz nie posiada tej karty.
     """
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     player = state.players[player_id]
     if initiative not in player.strategy_cards:
         raise ValueError(f"Player does not hold the initiative card {initiative}.")
@@ -609,7 +610,7 @@ def set_speaker(state: GameState, player_id: str | None) -> None:
     gracza — to robi wołający.
     """
     if player_id is not None and player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if player_id is not None and rules_hooks.forbidden(
         rules_hooks.POINT_CANNOT_TAKE_SPEAKER, state, player_id
     ):

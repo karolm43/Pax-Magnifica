@@ -176,7 +176,7 @@ def test_debt_tokens_validation_and_no_neighbor_needed() -> None:
         debt.give_debt_tokens(state, "p1", "p2", 0)
     with pytest.raises(ValueError, match="different players"):
         debt.give_debt_tokens(state, "p1", "p1", 1)
-    with pytest.raises(ValueError, match="Unknown player"):
+    with pytest.raises(ValueError, match="That player is not in this game"):
         debt.give_debt_tokens(state, "p1", "zzz", 1)
 
 

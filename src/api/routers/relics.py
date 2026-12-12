@@ -101,7 +101,7 @@ async def post_use_any_time_relic(
     if not implemented:
         raise HTTPException(
             status_code=422,
-            detail=f"{request.relic_id} has no 'at any time' ability in this game.",
+            detail="That relic has no 'at any time' ability in this game.",
         )
     envelope = await commit_state(ctx, new_state, f"relic:{request.relic_id}")
     return PlayRelicResponse(envelope=envelope, implemented=True)

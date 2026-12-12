@@ -35,7 +35,7 @@ def validate_base_type(base_type: str) -> None:
         ValueError: Gdy typ spoza ``ASYNC_ID_BY_BASE_TYPE`` (Bug 5).
     """
     if base_type not in ASYNC_ID_BY_BASE_TYPE:
-        raise ValueError(f"Unknown baseType: {base_type}")
+        raise ValueError("That unit type is not known.")
 
 
 def base_type_for_async(async_id: str) -> str:
@@ -46,7 +46,7 @@ def base_type_for_async(async_id: str) -> str:
     """
     base_type = BASE_TYPE_BY_ASYNC_ID.get(async_id)
     if base_type is None:
-        raise ValueError(f"Unknown asyncId: {async_id}")
+        raise ValueError("That unit type is not known.")
     return base_type
 
 
@@ -549,7 +549,7 @@ def set_leader_state(
         ValueError: Gdy ``leader_state`` spoza dozwolonych.
     """
     if leader_state not in _LEADER_STATES:
-        raise ValueError(f"Unknown leader state: {leader_state}")
+        raise ValueError("That leader state is not known.")
     new_state = state.clone()
     player = new_state.players.get(player_id) or PlayerState(player_id=player_id)
     merged = dict(player.leader_states)

@@ -651,7 +651,7 @@ def test_efekty_dodawanie_zdejmowanie_i_walidacja() -> None:
     assert active_effects.remove_effect(state, first.id) and not active_effects.remove_effect(
         state, first.id
     )
-    with pytest.raises(ValueError, match="Unknown player"):
+    with pytest.raises(ValueError, match="That player is not in this game"):
         active_effects.add_effect(state, "x", Duration.TURN, owner="zzz")
 
 

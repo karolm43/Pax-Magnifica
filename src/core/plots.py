@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from src.core.components import ComponentCategory
 from src.core.game_state import GameState, PlotCard
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
 _MUTATED = "mutated_"  # Franken draft copies (franken_plots.json)
@@ -85,7 +86,7 @@ def place(
     if token_owner == owner_id:
         raise ValueError("You cannot place your own control token on your plot card.")
     if token_owner not in state.players:
-        raise ValueError(f"Unknown player: {token_owner}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     player.private.plot_hand = [p for p in player.private.plot_hand if p != plot]
     card = PlotCard(
         identifier=_next_identifier(state, owner_id), tokens=[token_owner],
@@ -108,7 +109,7 @@ def add_token(state: GameState, owner_id: str, identifier: int, token_owner: str
     if token_owner == owner_id:
         raise ValueError("You cannot place your own control token on your plot card.")
     if token_owner not in state.players:
-        raise ValueError(f"Unknown player: {token_owner}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     player = state.players[owner_id]
     card = next((c for c in player.plots if c.identifier == identifier), None)
     if card is None:

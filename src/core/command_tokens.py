@@ -27,7 +27,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from src.core import messages
 from src.core.game_state import GameState, PlayerState, SystemState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 POOLS: tuple[str, ...] = ("tactical", "fleet", "strategic")
 
@@ -41,14 +43,14 @@ _POOL_ATTR: dict[str, str] = {
 def _player(state: GameState, player_id: str) -> PlayerState:
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     return player
 
 
 def _attr(pool: str) -> str:
     attr = _POOL_ATTR.get(pool)
     if attr is None:
-        raise ValueError(f"Unknown command token pool: {pool}.")
+        raise ValueError("That command token pool is not known.")
     return attr
 
 
@@ -79,7 +81,9 @@ def spend_from_pool(state: GameState, player_id: str, pool: str, amount: int = 1
     attr = _attr(pool)
     have = int(getattr(player, attr))
     if amount > have:
-        raise ValueError(f"Not enough command tokens in the {pool} pool: {amount} > {have}.")
+        raise ValueError(
+            f"You need {amount} command tokens in your {pool} pool. You have only {have}."
+        )
     setattr(player, attr, have - amount)
 
 
@@ -115,7 +119,8 @@ def remove_from_board(state: GameState, system: SystemState, player_id: str) -> 
         ValueError: Gdy gracz nie ma w tym systemie swojego żetonu.
     """
     if player_id not in system.command_tokens:
-        raise ValueError(f"You have no command token in system {system.position}.")
+        where = messages.system_name(state, None, system.position)
+        raise ValueError(f"You have no command token in {where}.")
     system.command_tokens.remove(player_id)
     return_to_reinforcements(state, player_id, 1)
 
@@ -131,7 +136,9 @@ def place_token(state: GameState, system: SystemState, player_id: str) -> None:
         ValueError: Gracz ma już swój żeton w tym systemie (najwyżej jeden - R_command_tokens).
     """
     if player_id in system.command_tokens:
-        raise ValueError(f"{player_id} already has a command token in system {system.position}.")
+        who = messages.player_name(state, None, player_id)
+        where = messages.system_name(state, None, system.position)
+        raise ValueError(f"{who} already has a command token in {where}.")
     system.command_tokens.append(player_id)
     from src.core import triggers  # lokalnie: triggers importuje hooki
     from src.core.game_events import GameEvent, Moment
@@ -155,7 +162,9 @@ def place_on_board_from_pool(
         ValueError: Gracz ma już żeton w systemie albo pusta pula (stan bez zmian).
     """
     if player_id in system.command_tokens:
-        raise ValueError(f"{player_id} already has a command token in system {system.position}.")
+        who = messages.player_name(state, None, player_id)
+        where = messages.system_name(state, None, system.position)
+        raise ValueError(f"{who} already has a command token in {where}.")
     spend_from_pool(state, player_id, pool)
     place_token(state, system, player_id)
 
@@ -172,7 +181,8 @@ def return_board_token_to_pool(
     """
     _attr(pool)
     if player_id not in system.command_tokens:
-        raise ValueError(f"You have no command token in system {system.position}.")
+        where = messages.system_name(state, None, system.position)
+        raise ValueError(f"You have no command token in {where}.")
     system.command_tokens.remove(player_id)
     add_to_pool(state, player_id, pool, 1)
 
@@ -242,7 +252,8 @@ def add_foreign_fleet_token(state: GameState, holder_id: str, owner_id: str) -> 
     if owner_id == holder_id:
         raise ValueError("Your own tokens go to your fleet pool as fleet tokens.")
     if owner_id in holder.foreign_fleet_tokens:
-        raise ValueError(f"The fleet pool already holds a token of {owner_id}.")
+        who = messages.player_name(state, None, owner_id)
+        raise ValueError(f"The fleet pool already holds a token of {who}.")
     holder.foreign_fleet_tokens = [*holder.foreign_fleet_tokens, owner_id]
 
 
@@ -254,7 +265,8 @@ def take_foreign_fleet_token(state: GameState, holder_id: str, owner_id: str) ->
     """
     holder = _player(state, holder_id)
     if owner_id not in holder.foreign_fleet_tokens:
-        raise ValueError(f"Your fleet pool holds no command token of {owner_id}.")
+        who = messages.player_name(state, None, owner_id)
+        raise ValueError(f"Your fleet pool holds no command token of {who}.")
     holder.foreign_fleet_tokens = [p for p in holder.foreign_fleet_tokens if p != owner_id]
 
 
@@ -324,7 +336,8 @@ def remove_chosen_fleet_tokens(
         raise ValueError("Each other player has at most 1 token in your fleet pool.")
     for owner in foreign:
         if owner not in player.foreign_fleet_tokens:
-            raise ValueError(f"Your fleet pool holds no command token of {owner}.")
+            who = messages.player_name(state, None, owner)
+            raise ValueError(f"Your fleet pool holds no command token of {who}.")
     if own:
         spend_to_reinforcements(state, player_id, "fleet", own)
     for owner in foreign:
@@ -516,7 +529,7 @@ def spend_secondary_alternative(
     """
     entry = _SECONDARY_ALTERNATIVES.get(str(key))
     if entry is None:
-        raise ValueError(f"Unknown way to pay the command token: {key}.")
+        raise ValueError("That way to pay the command token is not known.")
     _label, targets, spend = entry
     systems = targets(state, player_id)
     if not systems:

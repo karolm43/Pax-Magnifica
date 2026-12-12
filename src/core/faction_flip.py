@@ -29,6 +29,7 @@ from __future__ import annotations
 from src.core import nexus, promissory_notes, technology, triggers
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
 
@@ -53,7 +54,7 @@ def become(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     old = registry.factions.get(player.faction or "")
     new = registry.factions.get(faction_id)
     if old is None or new is None:

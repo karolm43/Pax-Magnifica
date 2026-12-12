@@ -15,6 +15,7 @@ from typing import Any
 
 from src.core import economy, transaction_table
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.strategy_cards.base import CardContext, CardSpec, Draft
 
 INITIATIVE = 5
@@ -38,7 +39,7 @@ def _on_step(
     chosen: list[str] = []
     for pid in raw:
         if pid not in state.players:
-            raise ValueError(f"Unknown player: {pid}")
+            raise ValueError(UNKNOWN_PLAYER_MESSAGE)
         if pid == owner_id:
             raise ValueError("You cannot choose yourself - choose OTHER players.")
         if pid in chosen:

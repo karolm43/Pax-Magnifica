@@ -36,6 +36,7 @@ from src.core import (
     economy,
     exhaust,
     law_tokens,
+    messages,
     objective_events,
     objectives,
     payment,
@@ -61,6 +62,7 @@ from src.core.game_state import (
     PendingRider,
     Phase,
 )
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.planet_stats import influence_of, resources_of
 from src.core.registry import StaticDataRegistry
 
@@ -457,8 +459,12 @@ def _require_votable(state: GameState, player_id: str) -> None:
     assert state.agenda is not None
     if state.agenda.unresolvable:
         raise ValueError("This agenda has no valid outcome - the speaker must discard it.")
-    if player_id != current_voter(state):
-        raise ValueError(f"It is not {player_id}'s turn to vote (now: {current_voter(state)}).")
+    current = current_voter(state)
+    if player_id != current:
+        if current is None:
+            raise ValueError("You cannot vote now.")
+        voter = messages.player_name(state, rules_hooks.bound_registry(), current)
+        raise ValueError(f"You cannot vote now. It is {voter}'s turn to vote.")
     require_no_agenda_decisions(state)
 
 
@@ -466,9 +472,10 @@ def require_no_agenda_decisions(state: GameState) -> None:
     """Głosowanie czeka, aż gracze rozstrzygną decyzje z kart agendy (np. Committee Formation)."""
     waiting = [o for o in state.pending_offers if o.event.startswith("agenda.")]
     if waiting:
-        raise ValueError(
-            f"Waiting for {waiting[0].player_id} to decide on {waiting[0].label} first."
+        who = messages.player_name(
+            state, rules_hooks.bound_registry(), waiting[0].player_id
         )
+        raise ValueError(f"Waiting for {who} to decide on {waiting[0].label} first.")
 
 
 def required_outcomes(state: GameState, player_id: str) -> frozenset[str]:
@@ -1777,7 +1784,7 @@ def elect_without_vote(
     agenda.blocked = list(agenda.vote_order)  # nikt już nie głosuje nad tą agendą
     if deemed_top is not None:
         if deemed_top not in state.players:
-            raise ValueError(f"Unknown player: {deemed_top}")
+            raise ValueError(UNKNOWN_PLAYER_MESSAGE)
         agenda.deemed_top_voter = {**agenda.deemed_top_voter, outcome: deemed_top}
     return _conclude(state, registry, outcome, by_speaker=False)
 
@@ -1845,7 +1852,7 @@ def block_voter(state: GameState, registry: StaticDataRegistry, player_id: str) 
     """
     agenda = _require_agenda(state, AgendaStep.VOTE)
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if vote_unblockable(state, player_id):
         return state  # Elder Qanoj: efekty gry nie mogą zabronić głosowania (F_xxcha)
     if player_id not in agenda.blocked:
@@ -1945,7 +1952,7 @@ def swap_votes(
         raise ValueError("Choose two different players ('first', 'second').")
     for player_id in (first, second):
         if player_id not in state.players:
-            raise ValueError(f"Unknown player: {player_id}")
+            raise ValueError(UNKNOWN_PLAYER_MESSAGE)
         vote = agenda.votes.get(player_id)
         if vote is None or vote.votes < 1:
             raise ValueError("Both players must have cast at least 1 vote.")
@@ -1969,7 +1976,7 @@ def replace_elected(state: GameState, player_id: str) -> GameState:
     if elected_player(state) is None:
         raise ValueError("No player is being elected by this agenda.")
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if player_id not in agenda.outcomes:
         agenda.outcomes = [*agenda.outcomes, player_id]
     agenda.pending_outcome = player_id

@@ -35,7 +35,7 @@ def test_ujemne_kwoty_i_nieznany_gracz_sa_bledem() -> None:
     state = _state()
     with pytest.raises(ValueError):
         economy.gain_trade_goods(state, "p1", -1)
-    with pytest.raises(ValueError, match="Unknown player"):
+    with pytest.raises(ValueError, match="That player is not in this game"):
         economy.gain_trade_goods(state, "nikt", 1)
 
 

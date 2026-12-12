@@ -34,6 +34,7 @@ from src.core import (
 from src.core.components import ComponentCategory, ComponentRef
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 from src.core.timing_spec import TriggerKind
 
@@ -275,7 +276,7 @@ def _mode(
 def _faction(registry: StaticDataRegistry, state: GameState, player_id: str) -> Any:
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     return registry.factions.get(player.faction or "")
 
 

@@ -32,6 +32,7 @@ from dataclasses import dataclass
 
 from src.core import hold_rewind, reaction_prefs
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 UNDO_LABEL_PREFIX = "player-undo"
 CHAIN_LIMIT = 24  # ile migawek czytamy (seria cofnięć + krok do cofnięcia z zapasem)
@@ -114,7 +115,7 @@ def undo_target(chain: Sequence[Step], player_id: str) -> UndoTarget:
         return UndoTarget(None, reason="There is no history")
     current = chain[-1].state
     if player_id not in current.players:
-        return UndoTarget(None, reason=f"Unknown player: {player_id}")
+        return UndoTarget(None, reason=UNKNOWN_PLAYER_MESSAGE)
     if current.held_play is not None:
         return UndoTarget(None, reason="A played card is waiting for a response")
     if current.reaction_pause is not None:

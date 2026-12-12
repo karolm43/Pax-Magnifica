@@ -23,6 +23,7 @@ from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, SystemState
 from src.core.hex_grid import Hex, HexGrid
 from src.core.legendary_planets import MECATOL_PLANETS
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.planet_stats import planet_stats
 from src.core.registry import StaticDataRegistry
@@ -325,7 +326,7 @@ def _enter(
     if missing:
         raise ValueError(f"The Fracture tiles are not loaded (check enabled sources): {missing}")
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
 
     fracture = state.fracture
     fracture.in_play = True

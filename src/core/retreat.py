@@ -494,7 +494,7 @@ def retreat_in_place(
     if token_pool == AUTO_POOL:
         token_pool = None  # "Auto": tactic -> fleet -> strategy (user decision 2026-11-30)
     if token_pool is not None and token_pool not in TOKEN_POOLS:
-        raise ValueError(f"Unknown command token pool: {token_pool}.")
+        raise ValueError("That command token pool is not known.")
 
     player = state.players.get(player_id)
     faction = player.faction if player is not None else None

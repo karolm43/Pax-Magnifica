@@ -371,7 +371,7 @@ async def post_set_step(
     try:
         step = TacticalStep(request.step)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=f"Unknown step: {request.step}") from exc
+        raise HTTPException(status_code=422, detail="That step is not known.") from exc
     return await commit_state(
         ctx, tactical.set_step(ctx.service.current_state(), step), "tactical:set-step"
     )

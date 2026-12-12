@@ -744,7 +744,7 @@ def test_most_slices_place_infantry_and_gain_thunders_edge(
     placement = state.expeditions.pending_placement
     assert placement is not None and placement.leaders == ["p1", "p2"]  # a tie
     target = expeditions.thunders_edge_targets(state, registry, grid)[0]
-    with pytest.raises(ValueError, match="Tie"):
+    with pytest.raises(ValueError, match="tie for the most slices"):
         expeditions.place_thunders_edge(state, registry, grid, "p1", target)
     placed = expeditions.place_thunders_edge(state, registry, grid, "p1", target, "p2")
     system = placed.systems[target]

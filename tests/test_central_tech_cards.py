@@ -24,7 +24,7 @@ def test_grant_technology_dodaje_i_nie_dubluje() -> None:
 
 
 def test_grant_technology_nieznany_gracz_jest_bledem() -> None:
-    with pytest.raises(ValueError, match="Unknown player"):
+    with pytest.raises(ValueError, match="That player is not in this game"):
         technology.grant_technology(_state(), "nikt", "ws")
 
 

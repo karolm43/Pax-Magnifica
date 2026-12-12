@@ -21,6 +21,7 @@ from src.core import (
     card_hold,
     component_action,
     hand_limit,
+    messages,
     offer_inputs,
     promissory_play,
     queued_plays,
@@ -33,6 +34,7 @@ from src.core import (
 from src.core.components import ActionCardDef, ComponentCategory, ComponentRef
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, HeldPlay
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 from src.core.timing_spec import TriggerKind
 
@@ -61,13 +63,15 @@ def card_inputs(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if card_id not in player.private.action_cards:
         if card_id not in card_draw.salvage_yard_cards(state, player_id):
-            raise ValueError(f"You do not have the action card {card_id}.")
+            raise ValueError(
+                f"You do not have {messages.action_card_name(registry, card_id)} in your hand."
+            )
         state = _borrowed(state, player_id, card_id)  # Salvage Yard: "as if in your hand"
     if not isinstance(registry.catalog.get(ComponentCategory.ACTION_CARD, card_id), ActionCardDef):
-        raise ValueError(f"Unknown action card: {card_id}")
+        raise ValueError("That action card is not known.")
     key = effect_key(card_id)
     if rules_hooks.effect_for(key) is None:
         return False, []
@@ -112,7 +116,7 @@ def playability(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     result: list[dict[str, Any]] = []
     in_hand = list(dict.fromkeys(player.private.action_cards))
     yard = [c for c in dict.fromkeys(card_draw.salvage_yard_cards(state, player_id))
@@ -397,18 +401,20 @@ def play_action_card(
     params are stripped below, so a client can never inject them.
     """
     if actor_id is not None and actor_id != player_id:
-        raise ValueError(f"{actor_id} cannot play a card for {player_id}.")
+        raise ValueError("You cannot play a card for another player.")
     if state.held_play is not None and not card_hold.is_sabotage(card_id):
         card_hold.require_no_hold(state)  # w trakcie okna wolno tylko Sabotage
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     on_yard = (
         card_id not in player.private.action_cards
         and card_id in card_draw.salvage_yard_cards(state, player_id)
     )
     if card_id not in player.private.action_cards and not on_yard:
-        raise ValueError(f"You do not have the action card {card_id}.")
+        raise ValueError(
+            f"You do not have {messages.action_card_name(registry, card_id)} in your hand."
+        )
     if promissory_play.silenced(state, player_id):
         raise ValueError("Political Secret: you cannot play action cards during this agenda.")
     banned = forbidden_reason(state, player_id)
@@ -419,7 +425,7 @@ def play_action_card(
         raise ValueError(over)
     card = registry.catalog.get(ComponentCategory.ACTION_CARD, card_id)
     if not isinstance(card, ActionCardDef):
-        raise ValueError(f"Unknown action card: {card_id}")
+        raise ValueError("That action card is not known.")
     spec = registry.catalog.timing_spec(ComponentRef(ComponentCategory.ACTION_CARD, card_id))
     # Attempt 2/4: ``__*`` keys are core-internal (``__window`` etc. are added by the core
     # itself, later); strip any a client injected so they can never steer queue/hold logic.

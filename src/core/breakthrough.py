@@ -13,6 +13,7 @@ from __future__ import annotations
 from src.core import exhaust, triggers
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.models import BreakthroughDef
 from src.core.registry import StaticDataRegistry
 
@@ -31,7 +32,7 @@ def unlock_breakthrough(
     """
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     breakthrough = registry.breakthrough_for_faction(player.faction)
     if breakthrough is None or player.breakthrough_unlocked:
         return None

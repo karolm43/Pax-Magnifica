@@ -277,7 +277,7 @@ def get_faction(
     """
     faction = ctx.registry.factions.get(faction_id)
     if faction is None or (not faction.home_system and not faction.leaders):
-        raise HTTPException(status_code=404, detail=f"Unknown faction: {faction_id!r}")
+        raise HTTPException(status_code=404, detail="That faction is not known.")
     return _faction_info(faction, ctx.registry)
 
 

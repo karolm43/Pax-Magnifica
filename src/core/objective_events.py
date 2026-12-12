@@ -40,6 +40,7 @@ from src.core.game_state import (
     TacticalStep,
     WindowType,
 )
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.unit_catalog import PLACEMENT_BY_BASE_TYPE, Placement
 
@@ -255,7 +256,7 @@ def claim(
 
     player = state.players.get(player_id)
     if player is None:
-        raise ValueError(f"Unknown player: {player_id}.")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if not objective_progress.is_coded(registry, objective_id):
         definition = objectives.objective_def(registry, objective_id)
         name = (definition.name if definition is not None and definition.name else None) or (

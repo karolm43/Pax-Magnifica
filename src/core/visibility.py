@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
+from . import messages
 from .game_state import GameState, PlayerPrivateState, PlayerState, QueuedSecondary
 from .player_fields import PRIVATE_FIELDS
 
@@ -349,9 +350,9 @@ def _seeded(cards: Sequence[str], drawn: Sequence[str], what: str) -> list[str]:
     """Cards for ``what`` that must not contain a placeholder or an empty id."""
     if len(drawn) != sum(1 for card in cards if card == HIDDEN_CARD):
         hidden = sum(1 for card in cards if card == HIDDEN_CARD)
-        raise ValueError(f"{what}: {len(drawn)} cards for {hidden} hidden places.")
+        raise ValueError(f"You gave {len(drawn)} cards for {hidden} hidden places.")
     if any(not card or card == HIDDEN_CARD for card in drawn):
-        raise ValueError(f"{what}: sampled cards must be real card ids.")
+        raise ValueError("The sampled cards must be real cards.")
     return list(drawn)
 
 
@@ -406,28 +407,27 @@ def fill_hidden(
     for player_id, player_hands in hands.items():
         player = state.players.get(player_id)
         if player is None:
-            raise ValueError(f"fill_hidden: unknown player {player_id!r}.")
+            raise ValueError(messages.UNKNOWN_PLAYER_MESSAGE)
         counts = player.hidden_card_counts
         if not counts:
-            raise ValueError(f"fill_hidden: {player_id!r} has no hidden hands to fill.")
+            raise ValueError("That player has no hidden hands to fill.")
         private = player.private
         unknown = set(player_hands) - set(_HIDDEN_HANDS)
         if unknown:
-            raise ValueError(f"fill_hidden: {sorted(unknown)} is not a hidden hand.")
+            raise ValueError("Those cards are not in a hidden hand.")
         missing = set(_HIDDEN_HANDS) - set(player_hands)
         if missing:
-            raise ValueError(f"fill_hidden: {player_id!r} misses hands {sorted(missing)}.")
+            raise ValueError("Some hidden hands are missing.")
         for field in _HIDDEN_HANDS:
             cards = player_hands[field]
             if getattr(private, field):
-                raise ValueError(f"fill_hidden: hand {field!r} of {player_id!r} is not hidden.")
+                raise ValueError("That hand is not hidden.")
             if len(cards) != counts.get(field, 0):
                 raise ValueError(
-                    f"fill_hidden: {player_id!r} got {len(cards)} {field} "
-                    f"for a hand of {counts.get(field, 0)}."
+                    f"You gave {len(cards)} cards for a hand of {counts.get(field, 0)}."
                 )
             if any(not card or card == HIDDEN_CARD for card in cards):
-                raise ValueError(f"fill_hidden: {field!r} of {player_id!r} has a bad card id.")
+                raise ValueError("One of the hidden cards is not a real card.")
             setattr(private, field, list(cards))
 
     decks_left: dict[str, Sequence[str]] = dict(decks)
@@ -448,11 +448,11 @@ def fill_hidden(
             continue
         trait = name[len(_EXPLORATION_PREFIX) :]
         if trait not in piles:
-            raise ValueError(f"fill_hidden: unknown exploration deck {trait!r}.")
+            raise ValueError("That exploration deck is not known.")
         piles[trait] = _with_hidden(piles[trait], decks_left.pop(name), name)
         filled_piles = True
     if decks_left:
-        raise ValueError(f"fill_hidden: unknown decks {sorted(decks_left)}.")
+        raise ValueError("One of the deck names is not known.")
     if filled_piles:
         for field in ("exploration_deck",):
             setattr(state.decks, field, piles)

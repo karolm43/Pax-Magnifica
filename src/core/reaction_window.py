@@ -32,6 +32,7 @@ from typing import Any, Protocol
 from src.core import bot_seat, reaction_prefs
 from src.core.components import ComponentCategory
 from src.core.game_state import GameState
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
 DEFAULT_SECONDS = 10  # user decision 2026-12-10 (was 20 by 2026-11-27, before that 5)
@@ -442,7 +443,7 @@ def set_auto_pass(state: GameState, player_id: str, enabled: bool) -> GameState:
         ValueError: Nieznany gracz.
     """
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     new_state = state.clone()
     new_state.players[player_id].private.auto_pass_reactions = bool(enabled)
     pass_open_windows(new_state, player_id)

@@ -51,6 +51,7 @@ from src.core.game_state import (
     WindowType,
 )
 from src.core.hex_grid import HexGrid
+from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.objective_payment import ObjectivePayment
 from src.core.registry import StaticDataRegistry
 
@@ -503,7 +504,7 @@ def redistribute(
     """
     status = _require_status(state, StatusStep.REDISTRIBUTE)
     if player_id not in state.players:
-        raise ValueError(f"Unknown player: {player_id}")
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if player_id in status.done:
         raise ValueError("You have already confirmed your command tokens.")
     if min(tactical, fleet, strategic) < 0:
