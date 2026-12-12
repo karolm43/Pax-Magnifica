@@ -355,6 +355,9 @@ def end_action(state: GameState, registry: StaticDataRegistry | None = None) -> 
     """
     if state.tactical_step is None:
         return state.clone()
+    # Protective pause (RULES.md 54.10, T-0400): ending the action leaves the Movement
+    # step (and its trace) - the ships-moved window (Sardakk hero, Stymie) waits it out.
+    timing.require_no_reaction_pause(state)
     combat_pending = _STEP_SEQUENCE.index(state.tactical_step) <= _STEP_SEQUENCE.index(
         TacticalStep.SPACE_COMBAT
     )
@@ -376,6 +379,10 @@ def next_step(state: GameState, registry: StaticDataRegistry | None = None) -> G
     """
     if state.tactical_step is None:
         return state.clone()
+    # Protective pause (RULES.md 54.10, T-0400): leaving a step closes the windows that
+    # step owns - ships moved (Movement), a planet just gained (trace cleared at the end
+    # of the action). The step waits while a pause stands.
+    timing.require_no_reaction_pause(state)
     state = _without_forced_excess(state, registry)
     blocked = _check_can_leave(
         state,

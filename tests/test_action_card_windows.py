@@ -128,8 +128,9 @@ def test_every_window_point_has_a_rule(
 def test_every_rule_gate_is_known_and_unknown_gates_are_unreachable() -> None:
     assert {rule.gate for rule in audit.RULES.values()} <= audit.GATES
     unknown = audit.PointRule("not-a-gate", "x")
+    # Probe point is not pause-covered (turn/start waits since T-0398).
     klass, _closes, _block = audit._point_class(  # noqa: SLF001 - the audit's own contract
-        ("turn", "start"), unknown, SELF, audit.PLAIN, "", False
+        ("turn", "end"), unknown, SELF, audit.PLAIN, "", False
     )
     assert klass == audit.UNREACHABLE
     missing, _closes, _block = audit._point_class(  # noqa: SLF001
@@ -259,7 +260,7 @@ def test_scenario_cards_have_the_claimed_class(registry: StaticDataRegistry) -> 
     assert rows["courageous"].klass == audit.WAITS  # same queue, destroyed ship still assigning
     assert rows["crashlanding"].klass == audit.WAITS  # same queue
     assert rows["rout"].klass == audit.WAITS  # the announce-retreats queue starts with them
-    assert rows["mjets1"].klass == audit.HOLDER_GATED  # Space Cannon target assigns the hits
+    assert rows["mjets1"].klass == audit.WAITS  # hits-assigned pause point covers it (T-0400)
     # T-0312: the start-of-invasion pause (54.10) is stronger than the attacker's own step.
     assert rows["blitz"].klass == audit.WAITS
     assert rows["disable"].klass == audit.WAITS

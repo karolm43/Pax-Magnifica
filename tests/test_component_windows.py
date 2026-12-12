@@ -210,17 +210,19 @@ def test_scenario_components_have_the_claimed_class(registry: StaticDataRegistry
     assert rows["technologies:it"].klass == audit.WAITS  # window_use(holds=True)
     assert rows["promissory_notes:gift"].klass == audit.WAITS  # phase/end pause
     assert rows["promissory_notes:scepter"].klass == audit.WAITS  # strategy-start pause (T-0324)
-    assert rows["promissory_notes:stymie"].klass == audit.SLIPS  # no HOLD net
+    assert rows["promissory_notes:stymie"].klass == audit.WAITS  # ships-moved pause (T-0400)
     # T-0312: "after you commit units" waits for the units-committed pause (54.10).
     assert rows["promissory_notes:ragh"].klass == audit.WAITS
     assert rows["promissory_notes:ragh"].block is None
-    assert rows["promissory_notes:malevolency"].klass == audit.HOLDER_GATED
+    assert rows["promissory_notes:malevolency"].klass == audit.WAITS  # tactical-end pause (T-0400)
     assert rows["promissory_notes:ce"].klass == audit.HOLDER_GATED
     assert rows["promissory_notes:<color>_cf"].klass == audit.HOLDER_GATED
     assert rows["leaders:keleresagent"].klass == audit.HOLDER_GATED  # any time
     assert rows["leaders:sardakkcommander"].klass == audit.HOLDER_GATED
     assert rows["leaders:hacancommander"].klass == audit.WAITS  # votes-cast pause (T-0398)
-    assert rows["leaders:titansagent"].klass == audit.SLIPS
+    assert rows["leaders:titansagent"].klass == audit.WAITS  # hits-assigned pause (T-0400)
+    assert rows["leaders:nomadagentthundarian"].klass == audit.WAITS  # grouped roll pause
+    assert rows["leaders:sardakkhero"].klass == audit.WAITS  # ships-moved pause (T-0400)
     assert rows["technologies:pa"].klass == audit.HOLDER_GATED  # standing phase
     # T-0402: the official HTP text classifies to no window, so its point is declared
     # (production.used/when, the holder's own production order gates it).

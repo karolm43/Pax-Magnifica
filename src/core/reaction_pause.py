@@ -30,6 +30,20 @@ Kluczowe okna (decyzja użytkownika 2026-11-15):
 * after the Jol-Nar player researches a non-faction technology
   (``TECHNOLOGY_RESEARCH/AFTER``: Research Agreement; T-0399) - the next research
   decision waits, so the note holder answers before the research trace clears;
+* after ships move into the active system (``SHIPS_MOVED/AFTER``: Sardakk hero,
+  Stymie, Rescue; T-0400) - leaving the Movement step waits;
+* after a planet's control is gained (``PLANET_CONTROL_GAINED/AFTER``, grouped with
+  WHEN: PAX Ragh's Call, Infiltrate, Reparations; T-0400) - ending the tactical
+  action (which clears the gain trace) waits;
+* at the end of a tactical action (``TACTICAL_ACTION/END``: Malevolency; T-0400) -
+  the next step of the game waits (the existing activation/declaration/end-turn
+  gates already hold every closing path);
+* before hits are assigned outside a combat roll (``HITS_ASSIGNED/BEFORE``:
+  Titans agent Tellurian, Maneuvering Jets; T-0400) - normal eligibility decides
+  (live relations + window-component users, as at every other point); inside a
+  combat the moment is the grouped after-the-roll pause, and the Thundarian's
+  catalog moment ``COMBAT_STEP/AFTER`` (``step=roll_dice``) is the same grouped
+  moment;
 * the steps a die roll closes (user decision 2026-12-10, T-0312): start of a combat round
   (in round 1 of a space combat ONE pause groups the start of combat, the start of the round
   and "before AFB"), after a combat roll (Fire Team; Scramble Frequency after AFB), the end of
@@ -69,6 +83,14 @@ _GROUPED_ROUND_START: tuple[Point, ...] = (
     (_E.COMBAT_ROLL, _M.BEFORE),
 )
 
+# After the combat dice are rolled: the roll window and The Thundarian's catalog moment
+# (``combat.step/after``, ``step=roll_dice``) are ONE moment (T-0400) - one pause, grouped
+# like the round start; in a combat the ``hits_assigned/before`` windows share its key.
+_GROUPED_ROLL_AFTER: tuple[Point, ...] = (
+    (_E.COMBAT_ROLL, _M.AFTER),
+    (_E.COMBAT_STEP, _M.AFTER),
+)
+
 # The end of the last round of a won combat: end of the round, end of the combat and "after you
 # win" are ONE moment for the players (T-0348 finding 3) - one pause, like the grouped round
 # start; ordering inside the pause is the queued-plays rule order (T-0316, WHEN before AFTER).
@@ -102,7 +124,10 @@ PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
     (_E.COMBAT, _M.START): _GROUPED_ROUND_START,
     (_E.COMBAT_ROUND, _M.START): _GROUPED_ROUND_START,
     (_E.COMBAT_ROLL, _M.BEFORE): _GROUPED_ROUND_START,
-    (_E.COMBAT_ROLL, _M.AFTER): ((_E.COMBAT_ROLL, _M.AFTER),),
+    (_E.COMBAT_ROLL, _M.AFTER): _GROUPED_ROLL_AFTER,
+    # T-0400 (row C): The Thundarian's catalog moment is this point; no provider emits it -
+    # the engine moment is the grouped after-the-roll pause (``nomad.roll_step_window_live``).
+    (_E.COMBAT_STEP, _M.AFTER): _GROUPED_ROLL_AFTER,
     # Scramble Frequency after an AFB roll only (``_key_windows`` filters on the context):
     # the same point also carries the Bombardment / Space Cannon branches, which are not
     # pause points of this ticket.
@@ -125,6 +150,21 @@ PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
     # decision above all (F_jol_nar: the Jol-Nar player does not decide the next
     # technology until the holder plays or declines) - waits on the open pause.
     (_E.TECHNOLOGY_RESEARCH, _M.AFTER): ((_E.TECHNOLOGY_RESEARCH, _M.AFTER),),
+    # T-0400 (row C): after ships move into the active system (Sardakk hero, Stymie,
+    # Rescue) - leaving the Movement step (``tactical.next_step`` / ``end_action``) waits.
+    (_E.SHIPS_MOVED, _M.AFTER): ((_E.SHIPS_MOVED, _M.AFTER),),
+    # T-0400 (row C): after control of a planet is gained (PAX Ragh's Call; grouped with
+    # WHEN for Infiltrate / Reparations) - ending the tactical action clears the trace.
+    (_E.PLANET_CONTROL_GAINED, _M.AFTER): (
+        (_E.PLANET_CONTROL_GAINED, _M.WHEN), (_E.PLANET_CONTROL_GAINED, _M.AFTER),
+    ),
+    # T-0400 (row C): at the end of a tactical action (Malevolency) - every closing path
+    # (next activation, component/strategic declaration, end/pass turn) already gates.
+    (_E.TACTICAL_ACTION, _M.END): ((_E.TACTICAL_ACTION, _M.END),),
+    # T-0400 (row C): before hits are assigned (Titans agent, Maneuvering Jets). Inside
+    # a combat the windows share the grouped roll-after key (``window_key``); outside a
+    # combat the normal eligibility decides (live relations + window users).
+    (_E.HITS_ASSIGNED, _M.BEFORE): ((_E.HITS_ASSIGNED, _M.BEFORE),),
 }
 
 # English banner labels for the T-0312 points (the older points keep ``timing_view`` labels).
@@ -142,6 +182,12 @@ _PAUSE_LABELS: dict[Point, str] = {
     (_E.AGENDA_VOTES_CAST, _M.WHEN): "When votes are cast",
     (_E.TURN, _M.START): "At the start of the turn",
     (_E.TECHNOLOGY_RESEARCH, _M.AFTER): "After a technology is researched",
+    (_E.SHIPS_MOVED, _M.AFTER): "After ships move into the system",
+    (_E.PLANET_CONTROL_GAINED, _M.AFTER): "After a planet is gained",
+    (_E.PLANET_CONTROL_GAINED, _M.WHEN): "After a planet is gained",
+    (_E.TACTICAL_ACTION, _M.END): "At the end of the tactical action",
+    (_E.HITS_ASSIGNED, _M.BEFORE): "Before hits are assigned",
+    (_E.COMBAT_STEP, _M.AFTER): "After the combat roll",
 }
 
 # Klucze kontekstu, które NIE rozróżniają okna (kilka statków z Sustain Damage = jedna pauza).
@@ -192,11 +238,24 @@ def window_key(state: GameState, window: OpenWindow) -> str:
         # the combat itself - the grouped windows stay one pause while any of them is open.
         data = _combat_key_data(state, window, include_kind=False)
         return f"{state.round_number}|combat.round_start|{data}"
-    if point == (_E.COMBAT_ROLL, _M.AFTER):
+    if point in _GROUPED_ROLL_AFTER or (
+        point == (_E.HITS_ASSIGNED, _M.BEFORE) and "attacker" in window.ctx
+    ):
         # ONE pause after a combat roll, not one per side (T-0348 finding 1): the per-side
-        # ``player`` of the provider windows is not part of the key.
+        # ``player`` of the provider windows is not part of the key. The Thundarian's
+        # ``combat.step/after`` moment and a combat's ``hits_assigned/before`` windows are
+        # the same moment (T-0400) and share the key, so the moment pauses once.
         data = _combat_key_data(state, window, include_kind=True)
         return f"{state.round_number}|combat.roll_after|{data}"
+    if point == (_E.HITS_ASSIGNED, _M.BEFORE):
+        # Outside a combat (Space Cannon Offense/Defense): one key per shot - the roller
+        # and the planet do not multiply the pause, the target and kind keep shots apart.
+        ctx = {
+            k: window.ctx.get(k)
+            for k in ("position", "kind", "target", "ability")
+        }
+        data = json.dumps(ctx, sort_keys=True, default=str)
+        return f"{state.round_number}|hits.before|{data}"
     if point in _GROUPED_DONE:
         # ONE pause at the end of a won combat (T-0348 finding 3), per planet like the roll.
         data = _combat_key_data(state, window, include_kind=True)
@@ -212,6 +271,8 @@ def _pause_label(window: OpenWindow) -> str:
     point = (window.event, window.moment)
     if point in _GROUPED_ROUND_START and window.ctx.get("round") == 1:
         return "Start of combat"
+    if point == (_E.HITS_ASSIGNED, _M.BEFORE) and "attacker" in window.ctx:
+        return "After the combat roll"  # the grouped combat moment (T-0400)
     return _PAUSE_LABELS.get(point, timing_view.label(window.event, window.moment, window.ctx))
 
 
@@ -379,6 +440,19 @@ def _key_windows(
 
             if not jolnar.research_agreement_window_live(state, w, registry):
                 continue
+        # The Thundarian's catalog moment (T-0400): only the roll_dice step, only while
+        # the roll step is still open (public combat state).
+        if (w.event, w.moment) == (_E.COMBAT_STEP, _M.AFTER):
+            from src.core.hooks.factions import nomad
+
+            if not nomad.roll_step_window_live(state, w):
+                continue
+        # Before hits are assigned (T-0400): inside a combat the grouped roll-after
+        # window is canonical (same key), so hits windows there never open a second
+        # pause; outside a combat the normal eligibility decides (live relations +
+        # window-component users - no component-specific filter, attempt 2).
+        if (w.event, w.moment) == (_E.HITS_ASSIGNED, _M.BEFORE) and "attacker" in w.ctx:
+            continue
         windows.append(w)
     return windows
 

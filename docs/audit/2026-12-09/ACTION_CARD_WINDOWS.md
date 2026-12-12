@@ -35,9 +35,9 @@ holder is the assigner/defender that the queue asks; `other`/`any` is not guaran
 
 | class | official | PAX |
 | --- | --- | --- |
-| waits | 60 | 58 |
-| holder-gated | 64 | 64 |
-| rewind | 18 | 20 |
+| waits | 68 | 67 |
+| holder-gated | 59 | 59 |
+| rewind | 15 | 16 |
 | slips | 0 | 0 |
 | unreachable | 0 | 0 |
 | **total** | 142 | 142 |
@@ -85,13 +85,10 @@ phase/round did not change on the way back.
 | decoy | official | After another player activates a system that contains 1 or more of your structures | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | disgrace | official | When another player chooses a strategy card during the strategy phase | the next picker picks | src/core/hooks/reactions_stop.py:118, src/core/hooks/reactions_stop.py:88 |
 | distinguished | official | After you cast votes on an outcome of an agenda | the next voter casts votes | src/core/hooks/reactions_agenda.py:133 |
-| experimental | official | After the active player moves ships into the active system during a tactical action | the active player continues into combat or invasion | src/core/hooks/reactions_tactical.py:182 |
 | fsb | official | After another player activates a system that contains your units | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | intercept | official | After your opponent declares a retreat during a space combat | the retreating fleet moves | src/core/hooks/reactions_combat.py:230 |
 | lieinwait | official | After 2 of your neighbors resolve a transaction | the next committed action clears the transaction trace | src/core/hooks/reactions_misc.py:176 |
 | puppetsonastring | official | At the end of any player's turn, if you have passed | the next player's turn starts | src/core/hooks/reactions_misc.py:121 |
-| reparations | official | After another player gains control of a planet you control | the new controller's turn continues | src/core/hooks/reactions_tactical.py:218 |
-| rescue | official | After another player moves ships into a system that contains your ships | the active player continues into combat or invasion | src/core/hooks/reactions_tactical.py:182 |
 | reverse_engineer | official | After another player discards an action card that has a component action | the next committed action clears the discard trace | src/core/hooks/reactions_misc.py:201 |
 | scramble | official | After another player makes a BOMBARDMENT, SPACE CANNON, or ANTI-FIGHTER BARRAGE roll | the hits are assigned | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
 | bribery | PAX | After the votes cast on an agenda are tallied | the outcome resolution proceeds | src/core/hooks/reactions_agenda.py:133 |
@@ -103,16 +100,12 @@ phase/round did not change on the way back.
 | decoy | PAX | After another player activates a system that contains 1 or more of your structures | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | disgrace | PAX | When another player chooses a strategy card during the strategy phase | the next picker picks | src/core/hooks/reactions_stop.py:118, src/core/hooks/reactions_stop.py:88 |
 | distinguished | PAX | After you cast votes on an outcome of an agenda | the next voter casts votes | src/core/hooks/reactions_agenda.py:133 |
-| experimental | PAX | After the active player moves ships into the active system during a tactical action | the active player continues into combat or invasion | src/core/hooks/reactions_tactical.py:182 |
 | fsb | PAX | After another player activates a system that contains your units | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | hack | PAX | When an agenda outcome would be resolved | the outcome resolution proceeds | src/core/hooks/reactions_agenda.py:133 |
 | intercept | PAX | After your opponent declares a retreat during a space combat | the retreating fleet moves | src/core/hooks/reactions_combat.py:230 |
 | lieinwait | PAX | After 2 of your neighbors resolve a transaction | the next committed action clears the transaction trace | src/core/hooks/reactions_misc.py:176 |
 | puppetsonastring | PAX | At the end of any player's turn, if you have passed | the next player's turn starts | src/core/hooks/reactions_misc.py:121 |
-| reparations | PAX | After another player gains control of a planet you control | the new controller's turn continues | src/core/hooks/reactions_tactical.py:218 |
-| rescue | PAX | After another player moves ships into a system that contains your ships | the active player continues into combat or invasion | src/core/hooks/reactions_tactical.py:182 |
 | reverse_engineer | PAX | After another player discards an action card that has a component action | the next committed action clears the discard trace | src/core/hooks/reactions_misc.py:201 |
-| salvage | PAX | At the start of the "Assign Hits" step of space combat | the assignment step ends | src/core/hooks/reactions_combat.py:230 |
 | scramble | PAX | After another player makes a BOMBARDMENT, SPACE CANNON, or ANTI-FIGHTER BARRAGE roll | the hits are assigned | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
 
 ## Holder-gated
@@ -128,13 +121,8 @@ close it.
 | fs3 | official | After you activate a system | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | fs4 | official | After you activate a system | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | harness | official | After you activate an anomaly | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
-| infiltrate | official | When you gain control of a planet | the holder's invasion continues | src/core/hooks/reactions_tactical.py:218 |
 | lost_star | official | After you activate a system | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | master_plan | official | After you perform an action | the holder's next action or end of turn | src/core/hooks/reactions_misc.py:141, src/core/hooks/reactions_misc.py:164 |
-| mjets1 | official | Before you assign hits produced by another player's SPACE CANNON roll | the holder is the target that assigns the hits | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
-| mjets2 | official | Before you assign hits produced by another player's SPACE CANNON roll | the holder is the target that assigns the hits | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
-| mjets3 | official | Before you assign hits produced by another player's SPACE CANNON roll | the holder is the target that assigns the hits | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
-| mjets4 | official | Before you assign hits produced by another player's SPACE CANNON roll | the holder is the target that assigns the hits | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
 | nav_suite | official | After you activate a system | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | rally | official | After you activate a system that contains another player's ships | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | silence_space | official | After you activate a system | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
@@ -150,13 +138,8 @@ close it.
 | fs3 | PAX | After you activate a system | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | fs4 | PAX | After you activate a system | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | harness | PAX | After you activate an anomaly | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
-| infiltrate | PAX | When you gain control of a planet | the holder's invasion continues | src/core/hooks/reactions_tactical.py:218 |
 | lost_star | PAX | After you activate a system | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | master_plan | PAX | After you perform an action | the holder's next action or end of turn | src/core/hooks/reactions_misc.py:141, src/core/hooks/reactions_misc.py:164 |
-| mjets1 | PAX | Before you assign hits produced by another player's SPACE CANNON roll | the holder is the target that assigns the hits | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
-| mjets2 | PAX | Before you assign hits produced by another player's SPACE CANNON roll | the holder is the target that assigns the hits | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
-| mjets3 | PAX | Before you assign hits produced by another player's SPACE CANNON roll | the holder is the target that assigns the hits | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
-| mjets4 | PAX | Before you assign hits produced by another player's SPACE CANNON roll | the holder is the target that assigns the hits | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
 | nav_suite | PAX | After you activate a system | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | rally | PAX | After you activate a system that contains another player's ships | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | silence_space | PAX | After you activate a system | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
@@ -198,12 +181,14 @@ includes the holder.
 | dp3 | official | When an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
 | dp4 | official | When an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
 | emergency | official | At the start or end of a combat round | protective pause (54.10) | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_combat.py:484 |
+| experimental | official | After the active player moves ships into the active system during a tactical action | protective pause (54.10) | src/core/hooks/reactions_tactical.py:182 |
 | extremeduress | official | At the start of another player's turn, if they have a readied strategy card | protective pause (54.10) | src/core/hooks/reactions_misc.py:121 |
 | f_prototype | official | At the start of the first round of a space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | fire_team | official | After your ground forces make combat rolls during a round of ground combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | ghost_squad | official | After another player commits units to land on a planet you control | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161 |
 | hack | official | After an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
 | imp_rider | official | After an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
+| infiltrate | official | When you gain control of a planet | protective pause (54.10) | src/core/hooks/reactions_tactical.py:218 |
 | insider | official | After an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
 | investments | official | At the start of the strategy phase | protective pause (54.10) | src/core/hooks/reactions_misc.py:88 |
 | lead_rider | official | After an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
@@ -211,9 +196,15 @@ includes the holder.
 | mb2 | official | At the start of a combat round | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | mb3 | official | At the start of a combat round | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | mb4 | official | At the start of a combat round | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
+| mjets1 | official | Before you assign hits produced by another player's SPACE CANNON roll | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
+| mjets2 | official | Before you assign hits produced by another player's SPACE CANNON roll | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
+| mjets3 | official | Before you assign hits produced by another player's SPACE CANNON roll | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
+| mjets4 | official | Before you assign hits produced by another player's SPACE CANNON roll | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
 | parley | official | After another player commits units to land on a planet you control | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161 |
 | politic_rider | official | After an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
 | reflective | official | When one of your ships uses SUSTAIN DAMAGE during combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
+| reparations | official | After another player gains control of a planet you control | protective pause (54.10) | src/core/hooks/reactions_tactical.py:218 |
+| rescue | official | After another player moves ships into a system that contains your ships | protective pause (54.10) | src/core/hooks/reactions_tactical.py:182 |
 | reveal_prototype | official | At the start of a combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | rout | official | At the start of the "Announce Retreats" step of space combat, if you are the defender | the announce-retreats window starts with the holder | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_combat.py:484 |
 | s_retreat1 | official | At the start of a combat round | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
@@ -226,10 +217,10 @@ includes the holder.
 | sabo4 | official | When another player plays an action card other than "Sabotage" | Sabotage hold-play window (53.6) | src/core/hooks/reactions_sabotage.py:24 |
 | salvage | official | After you win a space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | sanction | official | After an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
-| sh1 | official | Before you assign hits to your ships during a space combat | the combat assignment window starts with the holder | src/core/hooks/reactions_combat.py:230 |
-| sh2 | official | Before you assign hits to your ships during a space combat | the combat assignment window starts with the holder | src/core/hooks/reactions_combat.py:230 |
-| sh3 | official | Before you assign hits to your ships during a space combat | the combat assignment window starts with the holder | src/core/hooks/reactions_combat.py:230 |
-| sh4 | official | Before you assign hits to your ships during a space combat | the combat assignment window starts with the holder | src/core/hooks/reactions_combat.py:230 |
+| sh1 | official | Before you assign hits to your ships during a space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
+| sh2 | official | Before you assign hits to your ships during a space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
+| sh3 | official | Before you assign hits to your ships during a space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
+| sh4 | official | Before you assign hits to your ships during a space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | stability | official | When you would return your strategy card(s) during the status phase | protective pause (54.10) | src/core/hooks/reactions_stop.py:260 |
 | summit | official | At the start of the strategy phase | protective pause (54.10) | src/core/hooks/reactions_misc.py:88 |
 | tech_rider | official | After an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
@@ -258,11 +249,13 @@ includes the holder.
 | dp3 | PAX | When an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
 | dp4 | PAX | When an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
 | emergency | PAX | At the start or end of a combat round | protective pause (54.10) | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_combat.py:484 |
+| experimental | PAX | After the active player moves ships into the active system during a tactical action | protective pause (54.10) | src/core/hooks/reactions_tactical.py:182 |
 | extremeduress | PAX | At the start of another player's turn, if they have a readied strategy card | protective pause (54.10) | src/core/hooks/reactions_misc.py:121 |
 | f_prototype | PAX | At the start of the first round of a space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | fire_team | PAX | After your ground forces make combat rolls during a round of ground combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | ghost_squad | PAX | After a player commits units to land on a planet you control | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161 |
 | imp_rider | PAX | After an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
+| infiltrate | PAX | When you gain control of a planet | protective pause (54.10) | src/core/hooks/reactions_tactical.py:218 |
 | insider | PAX | After an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
 | investments | PAX | At the start of the strategy phase | protective pause (54.10) | src/core/hooks/reactions_misc.py:88 |
 | lead_rider | PAX | After an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
@@ -270,9 +263,15 @@ includes the holder.
 | mb2 | PAX | At the start of a combat round | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | mb3 | PAX | At the start of a combat round | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | mb4 | PAX | At the start of a combat round | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
+| mjets1 | PAX | Before you assign hits produced by another player's SPACE CANNON roll | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
+| mjets2 | PAX | Before you assign hits produced by another player's SPACE CANNON roll | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
+| mjets3 | PAX | Before you assign hits produced by another player's SPACE CANNON roll | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
+| mjets4 | PAX | Before you assign hits produced by another player's SPACE CANNON roll | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161, src/core/hooks/reactions_invasion.py:282 |
 | parley | PAX | After another player commits units to land on a planet you control | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161 |
 | politic_rider | PAX | After an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
 | reflective | PAX | When one of your ships uses SUSTAIN DAMAGE during combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
+| reparations | PAX | After another player gains control of a planet you control | protective pause (54.10) | src/core/hooks/reactions_tactical.py:218 |
+| rescue | PAX | After another player moves ships into a system that contains your ships | protective pause (54.10) | src/core/hooks/reactions_tactical.py:182 |
 | reveal_prototype | PAX | At the start of a combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | rout | PAX | At the start of the "Announce Retreats" step of space combat, if you are the defender | the announce-retreats window starts with the holder | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_combat.py:484 |
 | s_retreat1 | PAX | At the start of a combat round | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
@@ -283,11 +282,12 @@ includes the holder.
 | sabo2 | PAX | When another player plays an action card other than "Sabotage" | Sabotage hold-play window (53.6) | src/core/hooks/reactions_sabotage.py:24 |
 | sabo3 | PAX | When another player plays an action card other than "Sabotage" | Sabotage hold-play window (53.6) | src/core/hooks/reactions_sabotage.py:24 |
 | sabo4 | PAX | When another player plays an action card other than "Sabotage" | Sabotage hold-play window (53.6) | src/core/hooks/reactions_sabotage.py:24 |
+| salvage | PAX | At the start of the "Assign Hits" step of space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | sanction | PAX | After an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
-| sh1 | PAX | Before you assign hits to your ships during a space combat | the combat assignment window starts with the holder | src/core/hooks/reactions_combat.py:230 |
-| sh2 | PAX | Before you assign hits to your ships during a space combat | the combat assignment window starts with the holder | src/core/hooks/reactions_combat.py:230 |
-| sh3 | PAX | Before you assign hits to your ships during a space combat | the combat assignment window starts with the holder | src/core/hooks/reactions_combat.py:230 |
-| sh4 | PAX | Before you assign hits to your ships during a space combat | the combat assignment window starts with the holder | src/core/hooks/reactions_combat.py:230 |
+| sh1 | PAX | Before you assign hits to your ships during a space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
+| sh2 | PAX | Before you assign hits to your ships during a space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
+| sh3 | PAX | Before you assign hits to your ships during a space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
+| sh4 | PAX | Before you assign hits to your ships during a space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | stability | PAX | When you would return your strategy card(s) during the status phase | protective pause (54.10) | src/core/hooks/reactions_stop.py:260 |
 | summit | PAX | At the start of the strategy phase | protective pause (54.10) | src/core/hooks/reactions_misc.py:88 |
 | tech_rider | PAX | After an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |

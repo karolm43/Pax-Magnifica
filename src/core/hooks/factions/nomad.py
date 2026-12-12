@@ -431,6 +431,13 @@ def _thundarian_window(
     return None
 
 
+def roll_step_window_live(state: GameState, window: OpenWindow) -> bool:
+    """The catalog moment of The Thundarian is ``combat.step/after`` with ``step=roll_dice``
+    (T-0400): the same public moment the after-the-combat-roll protective pause covers
+    (``battle.roll_step_open`` - dice rolled, no hit assigned yet)."""
+    return window.ctx.get("step") == "roll_dice" and battle.roll_step_open(state)
+
+
 @register_effect(f"leaders:{THUNDARIAN}")
 def thundarian(
     state: GameState, _registry_: StaticDataRegistry, player_id: str, _params: Mapping[str, Any]

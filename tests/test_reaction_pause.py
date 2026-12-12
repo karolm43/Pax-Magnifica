@@ -1459,3 +1459,341 @@ def test_blackops_decyzje_czekaja_jako_oferty_notki(registry: StaticDataRegistry
     hook = rules_hooks.hook_by_seq(token_offers[0].hook_seq)
     assert hook is not None
     assert rules_hooks.hook_component_key(hook) == f"promissory_notes:{fm.BLACK_OPS}"
+
+
+# --- T-0400: pauses at the tactical move steps (row C) -----------------------------------------
+# After ships move into the active system (Sardakk hero, Stymie): leaving the Movement step
+# waits. After a planet is gained (PAX Ragh): ending the tactical action waits. At the end of
+# a tactical action (Malevolency): the next game step waits. Before hits are assigned outside
+# a combat roll (Titans agent): the assignment waits. The Thundarian's moment is the grouped
+# after-the-roll pause. Full-length pauses (quick off, 5 s).
+
+
+def _ships_moved_state(registry: StaticDataRegistry) -> GameState:
+    """p1 (Sardakk) has just moved ships into system 000; p1's hero is ready."""
+    players = {p: PlayerState(player_id=p, color=p) for p in ("p1", "p2", "p3")}
+    players["p1"].faction = "sardakk"
+    players["p1"].leader_states = {"sardakkhero": "unlocked"}
+    state = GameState(
+        phase=Phase.ACTION,
+        seating_order=["p1", "p2", "p3"],
+        active_player_id="p1",
+        players=players,
+    )
+    state.active_system = "000"
+    state.tactical_step = TacticalStep.MOVEMENT
+    state.tactical_moved = True
+    state.systems["000"] = SystemState(position="000", system_id="18")
+    state.systems["000"].space_units = {"p1": {"cruiser": 1}, "p2": {"destroyer": 1}}
+    state.decks = DecksState(action_card_deck=["rescue"])
+    return _full_length(state)
+
+
+def test_pauza_po_ruchu_sardakkhero_blokuje_krok_i_kolejkuje(registry: StaticDataRegistry) -> None:
+    """Queue test for the ships-moved pause: the hero queues during the pause (nothing
+    resolves inside it), leaving the Movement step waits, and the queued hero resolves
+    after the pause. No reactor in the game (hero spent, empty deck/hands): no pause."""
+    _bind(_combat_grid())
+    state = _ships_moved_state(registry)
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == ("tactical.ships_moved", "after")
+    assert pause.label == "After ships move into the system"
+    assert pause.eligible == ["p1"]  # the Sardakk hero holder (public leader state)
+    with pytest.raises(ValueError, match="react"):
+        tactical.next_step(state, registry)
+    with pytest.raises(ValueError, match="react"):
+        tactical.end_action(state, registry)
+
+    bare = _ships_moved_state(registry)
+    bare.players["p1"].leader_states = {"sardakkhero": "exhausted"}
+    bare.decks = DecksState(action_card_deck=[])
+    reaction_pause.sync(bare, registry, now=100.0)
+    assert bare.reaction_pause is None
+
+    queued, implemented = faction_components.play(state, registry, "p1", "leader", "sardakkhero")
+    assert implemented
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [
+        ("component", "leader:sardakkhero")
+    ]
+    assert queued.tactical_step is TacticalStep.MOVEMENT  # queued privately: step not changed yet
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert settled.tactical_step is TacticalStep.INVASION  # hero resolves: skip to Commit
+    assert [e.key for e in settled.active_effects] == ["leaders:sardakkhero"]
+    reaction_pause.sync(settled, registry, now=106.0)
+    assert settled.reaction_pause is None  # the movement window is gone, no second pause
+
+
+def test_pauza_po_ruchu_stymie_kolejkuje_notke(registry: StaticDataRegistry) -> None:
+    """Stymie: the note holder is prompted in the ships-moved pause (Arborec faction-note
+    owner branch), the note queues, and resolves after the pause (token placed, note back
+    to the Arborec player)."""
+    _bind(_combat_grid())
+    players = {p: PlayerState(player_id=p, color=p) for p in ("p1", "p2", "p3")}
+    players["p1"].faction = "letnev"
+    players["p1"].private.promissory_notes = ["stymie"]
+    players["p3"].faction = "arborec"
+    state = GameState(
+        phase=Phase.ACTION,
+        seating_order=["p1", "p2", "p3"],
+        active_player_id="p2",  # the mover is another player
+        players=players,
+    )
+    state.active_system = "102"
+    state.tactical_step = TacticalStep.MOVEMENT
+    state.tactical_moved = True
+    state.systems["102"] = SystemState(position="102", system_id="20")
+    state.systems["102"].planet_units = {"industrex": {"p1": {"infantry": 1}}}
+    state.systems["102"].space_units = {"p2": {"cruiser": 1}}
+    state.systems["103"] = SystemState(position="103", system_id="21")
+    state.decks = DecksState(action_card_deck=[])
+    state = _full_length(state)
+
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == ("tactical.ships_moved", "after")
+    assert pause.eligible == ["p1"]  # the Stymie holder (note counts are public)
+    with pytest.raises(ValueError, match="react"):
+        tactical.next_step(state, registry)
+
+    queued, implemented = promissory_play.play(state, registry, "p1", "stymie", {"system": "103"})
+    assert implemented
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "stymie")]
+    assert "stymie" in queued.players["p1"].private.promissory_notes  # reserved, not yet resolved
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert "p2" in settled.systems["103"].command_tokens  # the mover's token was placed
+    assert "stymie" in settled.players["p3"].private.promissory_notes  # back to Arborec
+
+
+def test_pauza_zdobycia_planety_ragh_pax_blokuje_i_kolejkuje(
+    registry: StaticDataRegistry,
+) -> None:
+    """PAX Ragh's Call: the pause opens on the planet-gain trace, ending the tactical action
+    (which clears the trace) waits, and the note queues and resolves after the pause."""
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(pax)
+    try:
+        _bind(_combat_grid())
+        players = {p: PlayerState(player_id=p, color=p) for p in ("p1", "p2", "p3")}
+        players["p3"].faction = "saar"
+        players["p1"].private.promissory_notes = ["ragh"]
+        players["p1"].controlled_planets = ["alpha", "beta"]
+        state = GameState(
+            phase=Phase.ACTION,
+            seating_order=["p1", "p2", "p3"],
+            active_player_id="p1",
+            players=players,
+        )
+        state.active_system = "101"
+        state.tactical_step = TacticalStep.PRODUCTION
+        state.systems["101"] = SystemState(position="101", system_id="20")
+        state.systems["101"].planet_owners = {"alpha": "p1"}
+        state.systems["102"] = SystemState(position="102", system_id="21")
+        state.systems["102"].planet_owners = {"beta": "p1"}
+        state.systems["102"].planet_units = {"beta": {"p1": {"spacedock": 1}}}
+        state.control_changes = [
+            {"player": "p1", "planet": "alpha", "position": "101", "previous": "p2"}
+        ]
+        state.decks = DecksState(action_card_deck=[])
+        state = _full_length(state)
+
+        reaction_pause.sync(state, pax, now=100.0)
+        pause = state.reaction_pause
+        assert pause is not None and (pause.event, pause.moment) == (
+            "planet.control_gained", "after",
+        )
+        assert pause.label == "After a planet is gained"
+        assert pause.eligible == ["p1"]  # the Ragh holder (the gainer)
+        with pytest.raises(ValueError, match="react"):
+            tactical.next_step(state, pax)  # ending the action would clear the gain trace
+
+        bare = state.clone()
+        bare.reaction_pause = None
+        bare.reaction_pause_seen = []
+        bare.players["p1"].private.promissory_notes = []
+        reaction_pause.sync(bare, pax, now=100.0)
+        assert bare.reaction_pause is None
+
+        queued, implemented = promissory_play.play(state, pax, "p1", "ragh", {"dock": "beta"})
+        assert implemented
+        assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ragh")]
+        assert queued.systems["101"].planet_units == {}  # queued privately: dock not moved yet
+
+        settled = _settle_pause_end(queued, pax, now=105.0)
+        assert settled.queued_plays == []
+        assert settled.systems["101"].planet_units == {"alpha": {"p1": {"spacedock": 1}}}
+        assert "ragh" in settled.players["p3"].private.promissory_notes  # returned to Saar
+    finally:
+        if previous is not None:
+            rules_hooks.bind_registry(previous)
+    assert rules_hooks.bound_registry() is previous
+
+
+def test_pauza_konca_akcji_malevolency_kolejkuje_notke(registry: StaticDataRegistry) -> None:
+    """Malevolency at the end of a tactical action: the pause opens on the after-action
+    window, ending the turn waits, and the note queues and resolves after the pause. No
+    Malevolency in hand: no pause."""
+    from src.core.state_grid import grid_from_state
+    from tests.factions.test_firmament import _state as _firmament_state
+
+    rules_hooks.bind_registry(registry)
+    state = _firmament_state(registry, deal=False)
+    board_graph.bind_grid_provider(lambda: grid_from_state(state, registry))
+    state.active_player_id = "p2"  # Sol holder ends their tactical action
+    state.players["p2"].private.promissory_notes = ["malevolency"]
+    state.players["p2"].took_action_this_turn = True
+    state.players["p2"].trade_goods = 1
+    state.turn_active_system = "105"
+    state.active_system = None
+    state.tactical_step = None
+    state = _full_length(state)
+
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == ("tactical.action", "end")
+    assert pause.label == "At the end of the tactical action"
+    assert pause.eligible == ["p2"]  # the Malevolency holder
+    with pytest.raises(ValueError, match="react"):
+        turn_flow.end_turn(state, "p2", registry=registry)
+
+    bare = state.clone()
+    bare.reaction_pause = None
+    bare.reaction_pause_seen = []
+    bare.players["p2"].private.promissory_notes = []
+    reaction_pause.sync(bare, registry, now=100.0)
+    assert bare.reaction_pause is None
+
+    queued, implemented = promissory_play.play(
+        state, registry, "p2", "malevolency",
+        {"player": "p1", "planets": [], "trade_goods": 1},
+    )
+    assert implemented
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "malevolency")]
+    assert "malevolency" in queued.players["p2"].private.promissory_notes  # not yet passed on
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert "malevolency" in settled.players["p1"].private.promissory_notes  # given to p1
+
+
+def test_pauza_przed_przypisaniem_titans_kolejkuje_agenta(
+    registry: StaticDataRegistry,
+) -> None:
+    """Tellurian in Space Cannon Offense (no combat roll pause there): the pause opens
+    before the hits are assigned, the assignment waits, and the agent queues and cancels
+    a hit after the pause. An exhausted agent does not suppress the pause for another
+    reactor (Maneuvering Jets in the target's hand); with no reactor at all, no pause."""
+    from src.core import space_cannon
+    from tests.test_reactions_invasion import _fired, _pending_hits, _seek
+
+    rules_hooks.bind_registry(registry)
+    state = _seek(lambda s: _fired(s, registry), lambda st: _pending_hits(st) >= 2)
+    hits = _pending_hits(state)
+    state.players["p1"].faction = "titans"  # the shot target holds Tellurian
+    state.players["p1"].leader_states["titansagent"] = "unlocked"
+    for player in state.players.values():
+        player.fleet_cc = 9  # settle must not open a fleet-pool window over the scene
+    state = _full_length(state)
+
+    # Guard (attempt 2): the point is not Titans-filtered - with the agent exhausted the
+    # target's Maneuvering Jets still opens the pause and holds the assignment.
+    bare = state.clone()
+    bare.players["p1"].leader_states["titansagent"] = "exhausted"
+    reaction_pause.sync(bare, registry, now=100.0)
+    assert bare.reaction_pause is not None and bare.reaction_pause.eligible == ["p1"]
+    with pytest.raises(ValueError, match="react"):
+        space_cannon.assign_hits(bare, "p1", {"destroyer": hits})
+
+    quiet = state.clone()
+    quiet.players["p1"].leader_states["titansagent"] = "exhausted"
+    quiet.decks.action_card_deck = []
+    for player in quiet.players.values():
+        player.private.action_cards = []
+    reaction_pause.sync(quiet, registry, now=100.0)
+    assert quiet.reaction_pause is None  # nobody can react: assignment proceeds at once
+    space_cannon.assign_hits(quiet, "p1", {"destroyer": hits})
+
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == (
+        "combat.hits_assigned", "before",
+    )
+    assert pause.label == "Before hits are assigned"
+    assert pause.eligible == ["p1"]
+    with pytest.raises(ValueError, match="react"):
+        space_cannon.assign_hits(state, "p1", {"destroyer": hits})
+
+    queued, implemented = faction_components.play(
+        state, registry, "p1", "leader", "titansagent", {"hit": "cannon"}
+    )
+    assert implemented
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [
+        ("component", "leader:titansagent")
+    ]
+    assert _pending_hits(queued) == hits  # queued privately: no hit cancelled yet
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert _pending_hits(settled) == hits - 1  # Tellurian cancelled one hit on resolution
+    assert settled.players["p1"].leader_states["titansagent"] == "exhausted"
+
+
+def test_thundarian_pauza_po_rzucie_kolejkuje_i_cofa_rzut(
+    registry: StaticDataRegistry,
+) -> None:
+    """The Thundarian at the grouped after-the-roll pause (its catalog moment is
+    ``combat.step/after``): the Nomad owner is prompted with no action cards in the game,
+    hit assignment waits, the agent queues, and resolving it rewinds the roll. Agent spent:
+    no pause."""
+    grid = _combat_grid()
+    _bind(grid)
+
+    def rolled(*, agent: str) -> GameState:
+        state = _combat_state({"cruiser": 1}, {"cruiser": 1}, hand1=[], hand2=[])
+        state.players["p1"].faction = "nomad"
+        state.players["p1"].leader_states = {"nomadagentthundarian": agent}
+        state.players["p2"].faction = "sol"
+        state.decks = DecksState(action_card_deck=[])
+        state = battle.start_combat(_full_length(state), grid, registry)
+        return battle.roll_round(state, grid, registry)
+
+    bare = rolled(agent="exhausted")
+    reaction_pause.sync(bare, registry, now=100.0)
+    assert bare.reaction_pause is None
+
+    covered = {
+        (event.value, moment.value)
+        for key, points in reaction_pause.PAUSE_POINTS.items()
+        for event, moment in (key, *points)
+    }
+    assert ("combat.step", "after") in covered  # the catalog moment is pause-covered (T-0400)
+
+    state = rolled(agent="unlocked")
+    assert battle.roll_step_open(state)
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.label == "After the combat roll"
+    assert pause.eligible == ["p1"]  # the Thundarian owner (public leader state)
+    with pytest.raises(ValueError, match="react"):
+        _destroy_assign(state, grid, registry, "p2")
+
+    queued, implemented = faction_components.play(
+        state, registry, "p1", "leader", "nomadagentthundarian"
+    )
+    assert implemented
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [
+        ("component", "leader:nomadagentthundarian")
+    ]
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    combat = settled.active_combat
+    assert combat is not None and combat.step is CombatStep.ROLL  # the roll is rewound
+    assert settled.players["p1"].leader_states["nomadagentthundarian"] == "exhausted"
+    reaction_pause.sync(settled, registry, now=106.0)
+    assert settled.reaction_pause is None  # same moment does not pause twice
