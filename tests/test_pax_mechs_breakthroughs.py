@@ -198,6 +198,7 @@ def _ember_act(game: PaxGame) -> GameState:
     return after
 
 
+@pax_ruling("C_units/ember-colossus/3")
 def test_ember_colossus_flagship_ability(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -312,6 +313,7 @@ def _cargo(run: PaxRun) -> list[str]:
         )
 
 
+@pax_ruling("C_units/letani-behemoth/5")
 def test_letani_cannot_be_transported_off_a_planet(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -337,6 +339,20 @@ def test_letani_cannot_be_transported_off_a_planet(
         _check(_on(run, _HOME, "muaat").get("mech") == 1, "the Letani stays on its planet")
         with bound_registry(run.registry), pytest.raises(ValueError, match="cannot be transported"):
             move(run.game)
+        # Retreat leaves it behind too: the retreat load never offers the Letani as cargo.
+        from src.core import retreat
+
+        with bound_registry(run.registry):
+            _check(
+                "mech" in movement.planet_cargo_forbidden(run.after, "p1"),
+                "the Letani is planet-bound for every transport reader",
+            )
+            load_types = {
+                item.base_type
+                for item in retreat.retreat_load(run.after, run.registry, _HOME, "p1").items
+            }
+        _check("mech" not in load_types, "retreat does not offer the Letani")
+        _check("infantry" in load_types, "ordinary ground forces still retreat as cargo")
 
     _run(
         _case("units:arborec_mech", _arborec, setup=_letani_setup, act=act, official=official,
@@ -345,6 +361,9 @@ def test_letani_cannot_be_transported_off_a_planet(
     )
 
 
+@pax_ruling(
+    "C_units/letani-behemoth/1", "C_units/letani-behemoth/3", "C_units/letani-behemoth/4"
+)
 def test_letani_is_a_structure_and_a_ground_force(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -360,6 +379,12 @@ def test_letani_is_a_structure_and_a_ground_force(
     def pax(run: PaxRun) -> None:
         with bound_registry(run.registry):
             _check(ship_roles.ground_force_structures(run.after, "p1") == {"mech"}, "structure")
+            # C_units letani/1 + /3: a mech is a ground force, and this one is both.
+            _check("mech" in ship_roles.ground_types(run.after, "p1"), "a ground force")
+            progress, _need, _can = objective_progress.evaluate(
+                run.after, run.registry, run.game.grid, "p1", "build_defenses"
+            )
+        _check(progress == 1, "not a structure for scoring objectives (only the dock counts)")
         _check(not capturable(run), "a structure is not captured")
         _check(capturable(run, "p2"), "other players' mechs still are")
 
@@ -472,6 +497,7 @@ def _moll_system_act(game: PaxGame) -> GameState:
     return battle.start_combat(state, game.grid, game.registry, "druaa")
 
 
+@pax_ruling("C_units/moll-terminus/2")
 def test_moll_terminus_denies_sustain_damage_in_the_whole_system(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -513,6 +539,7 @@ def _moll_space_act(game: PaxGame) -> GameState:
     return battle.start_combat(state, game.grid, game.registry, "druaa")
 
 
+@pax_ruling("C_units/moll-terminus/2")
 def test_moll_terminus_in_space_denies_sustain_damage_in_the_system(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -574,6 +601,7 @@ def _fight_keeping(state: GameState, grid: Any, registry: StaticDataRegistry, pl
     return battle.close_combat(state)
 
 
+@pax_ruling("C_units/moll-terminus/4")
 def test_moll_terminus_counts_a_letani_destroyed_in_ground_combat(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -648,6 +676,7 @@ def _open_ground_combat(game: PaxGame) -> GameState:
     return battle.start_combat(state, game.grid, game.registry, "maaluuk")
 
 
+@pax_ruling("C_units/moyin-s-ashes/3")
 def test_moyin_ashes_costs_one_less_on_its_planet(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -673,6 +702,7 @@ def test_moyin_ashes_costs_one_less_on_its_planet(
     )
 
 
+@pax_ruling("C_units/moyin-s-ashes/3")
 def test_moyin_ashes_discount_needs_the_mech_on_the_planet(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -693,6 +723,7 @@ def test_moyin_ashes_discount_needs_the_mech_on_the_planet(
     )
 
 
+@pax_ruling("C_units/moyin-s-ashes/6")
 def test_moyin_ashes_deploy_mech_for_infantry(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -718,6 +749,7 @@ def test_moyin_ashes_deploy_mech_for_infantry(
     )
 
 
+@pax_ruling("C_units/moyin-s-ashes/4", "C_units/moyin-s-ashes/6")
 def test_moyin_ashes_deploy_mech_for_mech(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -872,6 +904,7 @@ def _valkyrie_setup(state: GameState, _registry: StaticDataRegistry) -> None:
     _units(state, _PLAIN, "vefutii", "p2", {"infantry": 1})
 
 
+@pax_ruling("C_units/valkyrie-exoskeleton/5")
 def test_valkyrie_hit_when_destroyed(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -907,12 +940,17 @@ def test_valkyrie_hit_when_destroyed(
     )
 
 
+@pax_ruling("C_units/valkyrie-exoskeleton/1", "C_units/valkyrie-exoskeleton/2")
 def test_valkyrie_hit_after_sustain_damage(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
+    """Convention kept from the original test: the sustain is fired as a UNIT_SUSTAIN_DAMAGE
+    event (count 1), so this proves the produced hit joins the roll step's pending hits - not
+    the sustain-consumption accounting of a real `assign_combat_hits` (battle's own tests)."""
     def act(game: PaxGame) -> GameState:
         state = game.state
-        _combat(state, "ground", CombatStep.ASSIGN)
+        # Two hits from the Roll Dice step just resolved are already waiting to be assigned.
+        _combat(state, "ground", CombatStep.ASSIGN).pending_hits = {"p2": 2}
         state.pending_window = TimingWindow(
             window_type=WindowType.COMBAT_ASSIGN_HITS, queue=["p2", "p1"], cursor=1,
             responded=["p2"],
@@ -923,11 +961,12 @@ def test_valkyrie_hit_after_sustain_damage(
 
     def both(run: PaxRun) -> None:
         combat = run.after.active_combat
-        _check(combat is not None and combat.pending_hits.get("p2") == 1, "1 hit against p2")
+        _check(combat is not None and combat.pending_hits.get("p2") == 3,
+               "the sustain hit is added to the 2 hits of the roll step just resolved")
 
     _run(
         _case("units:sardakk_mech", _sardakk, setup=_valkyrie_setup, act=act, official=both,
-              pax=both, outcome=lambda run: 1, same_in_both=True),
+              pax=both, outcome=lambda run: 3, same_in_both=True),
         registry, pax_registry,
     )
 
@@ -990,6 +1029,7 @@ def _capacity_excess(run: PaxRun) -> int:
         return capacity.capacity_report(run.after, run.registry, _PLAIN, "p1").excess
 
 
+@pax_ruling("C_units/valkyrie-exoskeleton/4")
 def test_valkyrie_does_not_count_against_capacity_after_space_combat(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -1026,6 +1066,12 @@ def test_valkyrie_does_not_count_against_capacity_after_space_combat(
         with bound_registry(run.registry):
             _check(capacity.capacity_report(lost, run.registry, _PLAIN, "p1").excess > 0,
                    "no ships, no exemption")
+        # The window closes with the production step, exactly as with the invasion step.
+        producing = run.after.clone()
+        producing.tactical_step = TacticalStep.PRODUCTION
+        with bound_registry(run.registry):
+            _check(capacity.capacity_report(producing, run.registry, _PLAIN, "p1").excess > 0,
+                   "counts again once production starts")
 
     _run(
         _case("units:sardakk_mech", _sardakk, setup=_capacity_setup, act=act, official=official,
@@ -1534,6 +1580,782 @@ def test_archons_gift_secondary_needs_coexistence_on_that_players_planet(
     _run(
         _case("breakthroughs:xxchabt", _xxcha, setup=setup, act=lambda _g: None,
               official=none_free, pax=none_free, outcome=lambda run: 0, same_in_both=True),
+        registry, pax_registry,
+    )
+
+
+# ====================================================================== T-0393: the C_units range
+# prototype-war-sun-ii .. valkyrie-exoskeleton (every todo point of the range). Plain tests run the
+# real core path on the PAX content set; _case tests keep the official/PAX pair where it matters.
+
+
+def _pws_state() -> GameState:
+    """Muaat (p1) with Prototype War Sun II, its war sun at home and its flagship in _PLAIN."""
+    state = _muaat(1)
+    state.players["p1"].technologies = ["pws2"]
+    state.systems[_HOME].space_units["p1"] = {"warsun": 1}
+    state.systems[_PLAIN].space_units["p1"] = {"flagship": 1}
+    return state
+
+
+def _pws_fire_sustain(state: GameState) -> None:
+    triggers.fire(
+        state, GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "base_type": "warsun", "count": 1, "position": _HOME, "zone": "space"},
+    )
+
+
+def _pws_accept(state: GameState, position: str) -> GameState:
+    offers = _offers(state, "p1", "Prototype War Sun II")
+    assert offers, "the supernova offer did not open"
+    return triggers.accept_offer(state, "p1", offers[0].id, {"position": position})
+
+
+def _supernova_at(state: GameState, position: str) -> bool:
+    from src.core import map_anomalies
+
+    return map_anomalies.SUPERNOVA in map_anomalies.extra_anomalies(state).get(position, set())
+
+
+@pax_ruling("C_units/prototype-war-sun-ii/1")
+def test_pax_muaat_may_produce_war_sun_without_prototype_war_sun_ii(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """The Muaat war sun needs no Prototype War Sun II (its variant has no required tech), in
+    both content sets; another faction still needs the war sun upgrade."""
+    from src.core.combat import resolve_unit_variant
+    from src.core.state_grid import grid_from_state
+
+    for reg in (registry, pax_registry):
+        state = _muaat(1)  # no technologies at all
+        state.active_system = _HOME
+        state.tactical_step = TacticalStep.PRODUCTION
+        _units(state, _HOME, "muaat", "p1", {"spacedock": 1})
+        _owner(state, _HOME, "muaat", "p1")
+        state.players["p1"].trade_goods = 20
+        with bound_registry(reg):
+            variant = resolve_unit_variant(reg, "muaat", [], "warsun")
+            assert variant is not None and variant.id == "muaat_warsun"
+            assert variant.required_tech_id is None
+            production.validate_production(
+                state, grid_from_state(state, reg), reg, "p1",
+                [production.ProductionOrder("warsun", 1)],
+            )  # may produce it without Prototype War Sun II
+            sol = state.clone()
+            sol.players["p1"].faction = "sol"
+            with pytest.raises(ValueError, match="war sun unit upgrade"):
+                production.validate_production(
+                    sol, grid_from_state(sol, reg), reg, "p1",
+                    [production.ProductionOrder("warsun", 1)],
+                )
+
+
+@pax_ruling("C_units/prototype-war-sun-ii/2")
+def test_pax_prototype_war_sun_strips_shield_but_magen_still_fires(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """PAX: the Prototype war sun strips PLANETARY SHIELD from other players' units, so the
+    shield is present but does not work; the structure-based Magen Defense Grid still fires.
+    (The Ω version is superseded - ``declare_superseded`` - so ``md`` is the version in play.)"""
+    from src.core import invasion_common
+    from tests.test_battle import _grid as battle_grid
+    from tests.test_battle import _state as battle_state
+
+    def trial(reg: StaticDataRegistry, warsun: bool) -> tuple[tuple[bool, bool], bool]:
+        space = {"p1": {"warsun": 1}} if warsun else {"p1": {"cruiser": 1}}
+        state = battle_state(
+            space=space, planet={"p1": {"infantry": 2}, "p2": {"infantry": 2, "pds": 1}}
+        )
+        state.tactical_step = TacticalStep.INVASION
+        state.players["p1"].faction = "muaat"
+        state.players["p1"].technologies = ["pws2"]
+        state.players["p2"].technologies = ["md"]
+        with bound_registry(reg):
+            shield = invasion_common.planet_shield(state, reg, "000", "pl", exclude="p1")
+            started = battle.start_combat(state, battle_grid(), reg, "pl")
+        magen = any("Magen" in o.label for o in started.pending_offers)
+        return shield, magen
+
+    assert trial(pax_registry, warsun=True) == ((True, False), True)
+    assert trial(pax_registry, warsun=False) == ((True, True), True)
+    assert trial(registry, warsun=True) == ((True, True), True)
+
+
+@pax_ruling("C_units/prototype-war-sun-ii/3")
+def test_pax_supernova_blocks_entry_and_passage_but_not_activation_or_leaving(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A unit-created supernova is a movement anomaly: nobody (here Sol) may enter or pass
+    through it, but its system may be activated and a ship inside may move out."""
+    from src.core.state_grid import grid_from_state
+
+    state = _pws_state()
+    state.systems[_PLAIN].space_units["p1"] = {"flagship": 1, "cruiser": 1}
+    state.systems[_HOME].space_units["p2"] = {"cruiser": 1}
+    with bound_registry(pax_registry):
+        _pws_fire_sustain(state)
+        state = _pws_accept(state, _PLAIN)
+        grid = grid_from_state(state, pax_registry)
+        assert "SUPERNOVA" in grid.anomalies_at(_PLAIN)
+        assert movement.entry_blocked(grid, state, _PLAIN, "p1") == (
+            "Units cannot enter a supernova."
+        )
+        activated = tactical.activate_system(state.clone(), grid, _PLAIN)
+        assert activated.active_system == _PLAIN  # the system may be activated
+        state.active_system = _HOME
+        state.tactical_step = TacticalStep.MOVEMENT
+        state.players["p1"].fleet_cc = 3
+        assert movement.can_move(
+            state, grid, pax_registry, _PLAIN, "cruiser", "p1", route=[_PLAIN, _HOME]
+        ) == (True, "")  # a ship inside may move out
+        state.active_system = _PLAIN
+        state.players["p2"].fleet_cc = 3
+        assert movement.can_move(
+            state, grid, pax_registry, _HOME, "cruiser", "p2", route=[_HOME, _PLAIN]
+        ) == (False, "The active system cannot be entered (R6).")  # may not move in
+        state.active_system = _RIVAL
+        assert movement.can_move(
+            state, grid, pax_registry, _HOME, "cruiser", "p2", route=[_HOME, _PLAIN, _RIVAL]
+        ) == (
+            False,
+            f"The route passes through system {_PLAIN}, which blocks movement (R4/R6).",
+        )  # may not move through
+
+
+@pax_ruling("C_units/prototype-war-sun-ii/4", "C_units/prototype-war-sun-ii/10")
+def test_pax_supernova_leaves_units_already_there_unharmed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Ships and ground forces already in the flagship's system when it becomes a supernova
+    (an uncommon effect) stay exactly as they were."""
+    from copy import deepcopy
+
+    state = _pws_state()
+    state.systems[_PLAIN].space_units = {"p1": {"flagship": 1, "cruiser": 1}, "p2": {"cruiser": 1}}
+    state.systems[_PLAIN].planet_units = {
+        "vefutii": {"p1": {"infantry": 1}, "p2": {"infantry": 1, "mech": 1}}
+    }
+    before_space = deepcopy(state.systems[_PLAIN].space_units)
+    before_planet = deepcopy(state.systems[_PLAIN].planet_units)
+    with bound_registry(pax_registry):
+        _pws_fire_sustain(state)
+        state = _pws_accept(state, _PLAIN)
+    assert _supernova_at(state, _PLAIN)
+    assert state.systems[_PLAIN].space_units == before_space
+    assert state.systems[_PLAIN].planet_units == before_planet
+
+
+@pax_ruling("C_units/prototype-war-sun-ii/5")
+def test_pax_supernova_choice_needs_flagship_not_mecatol_not_supernova(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Only a system with the owner's flagship is offered: not Mecatol Rex, not a system that
+    already is a supernova, and a system without the flagship cannot be chosen."""
+    state = _pws_state()
+    state.systems[_MECATOL].space_units["p1"] = {"flagship": 1}
+    state.systems[_RIVAL].space_units["p1"] = {"flagship": 1}
+    state.systems[_RIVAL].system_id = "43"  # a supernova tile
+    with bound_registry(pax_registry):
+        _pws_fire_sustain(state)
+        offer = _offers(state, "p1", "Prototype War Sun II")[0]
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        assert hook is not None and hook.inputs is not None
+        options = [o["value"] for item in hook.inputs(state, pax_registry, "p1", offer.ctx)
+                   for o in item["options"]]
+        assert options == [_PLAIN]
+        with pytest.raises(ValueError, match="flagship"):
+            triggers.accept_offer(state, "p1", offer.id, {"position": _HOME})
+        with pytest.raises(ValueError, match="flagship"):
+            triggers.accept_offer(state, "p1", offer.id, {"position": _MECATOL})
+
+
+@pax_ruling("C_units/prototype-war-sun-ii/7")
+def test_pax_war_sun_sustain_hit_opens_the_supernova_offer(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """An undamaged Prototype War Sun II that assigns a hit with SUSTAIN DAMAGE opens the
+    supernova offer and keeps the hit cancelled: through the real assignment the war sun
+    survives (damaged, not destroyed) and no hit remains pending for it."""
+    from src.core import damage
+    from src.core.state_grid import grid_from_state
+
+    state = _pws_state()
+    _units(state, _HOME, "muaat", "p1", {"spacedock": 1})
+    _owner(state, _HOME, "muaat", "p1")
+    system = state.systems[_HOME]
+    system.space_units = {"p1": {"warsun": 1}, "p2": {"dreadnought": 1}}
+    combat = ActiveCombat(kind="space", position=_HOME, attacker="p1", defender="p2")
+    combat.step = CombatStep.ROLL
+    combat.pending_hits = {"p1": 1}
+    state.active_combat = combat
+    grid = grid_from_state(state, pax_registry)
+    with bound_registry(pax_registry):
+        state = battle._open_assign(state, grid, pax_registry)  # noqa: SLF001
+        state = battle.assign_combat_hits(
+            state, grid, pax_registry, "p1",
+            sustain={"warsun": 1}, destroy={}, destroy_damaged={},
+        )
+        assert state.systems[_HOME].space_units["p1"].get("warsun") == 1
+        assert damage.damaged_count(state.systems[_HOME], "space", "p1", "warsun") == 1
+        assert state.active_combat is not None
+        assert state.active_combat.pending_hits.get("p1", 0) == 0  # the hit was cancelled
+        assert _offers(state, "p1", "Prototype War Sun II")
+        state = _pws_accept(state, _PLAIN)
+    assert _supernova_at(state, _PLAIN)
+
+
+@pax_ruling("C_units/prototype-war-sun-ii/7")
+def test_pax_war_sun_destroyed_hit_opens_the_supernova_offer(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A hit assigned to the war sun without SUSTAIN DAMAGE destroys it and still opens the
+    supernova offer (real space-combat assignment)."""
+    from src.core import damage
+    from src.core.state_grid import grid_from_state
+
+    state = _pws_state()
+    # A dock and a controlled planet keep the Muaat in the game when the war sun falls.
+    _units(state, _HOME, "muaat", "p1", {"spacedock": 1})
+    _owner(state, _HOME, "muaat", "p1")
+    system = state.systems[_HOME]
+    system.space_units = {"p1": {"warsun": 1}, "p2": {"dreadnought": 1}}
+    damage.set_damaged(system, "space", "p1", "warsun", 1)  # cannot sustain again
+    combat = ActiveCombat(kind="space", position=_HOME, attacker="p1", defender="p2")
+    combat.step = CombatStep.ROLL
+    combat.pending_hits = {"p1": 1}
+    state.active_combat = combat
+    grid = grid_from_state(state, pax_registry)
+    with bound_registry(pax_registry):
+        state = battle._open_assign(state, grid, pax_registry)  # noqa: SLF001
+        state = battle.assign_combat_hits(
+            state, grid, pax_registry, "p1",
+            sustain={}, destroy={}, destroy_damaged={"warsun": 1},
+        )
+        assert "warsun" not in state.systems[_HOME].space_units.get("p1", {})
+        state = _pws_accept(state, _PLAIN)
+    assert _supernova_at(state, _PLAIN)
+
+
+@pax_ruling("C_units/prototype-war-sun-ii/8")
+def test_pax_war_sun_destroyed_by_an_effect_opens_no_supernova_offer(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A war sun removed by an effect that assigned no hit to it does not open the offer."""
+    state = _pws_state()
+    with bound_registry(pax_registry):
+        unit_ops.remove_units(
+            state, state.systems[_HOME], "space", "p1", "warsun", 1, UnitCause.DESTROYED
+        )
+    assert "warsun" not in state.systems[_HOME].space_units.get("p1", {})
+    assert not _offers(state, "p1", "Prototype War Sun II")
+
+
+@pax_ruling("C_units/prototype-war-sun-ii/9")
+def test_pax_supernova_stays_when_the_flagship_leaves(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The created supernova lasts for the rest of the action even if the flagship leaves."""
+    state = _pws_state()
+    with bound_registry(pax_registry):
+        _pws_fire_sustain(state)
+        state = _pws_accept(state, _PLAIN)
+        state.systems[_PLAIN].space_units["p1"].pop("flagship", None)
+    assert not state.systems[_PLAIN].space_units["p1"].get("flagship")
+    assert _supernova_at(state, _PLAIN)
+
+
+# -------------------------------------------------------------------------------- Ember Colossus
+
+
+def _ember_two_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    state.systems[_HOME].space_units["p1"] = {"warsun": 1}
+    _units(state, _HOME, "muaat", "p1", {"mech": 1})
+    _owner(state, _HOME, "muaat", "p1")
+    _units(state, _PLAIN, "vefutii", "p1", {"mech": 1})
+    _owner(state, _PLAIN, "vefutii", "p1")
+
+
+@pax_ruling("C_units/ember-colossus/1")
+def test_pax_ember_colossus_each_colossus_in_or_adjacent_places_one(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Each Ember Colossus in the Star Forge system or an adjacent one places its infantry."""
+    def act(game: PaxGame) -> GameState:
+        board_graph.bind_grid_provider(lambda: game.grid)
+        try:
+            after, _ = faction_components.play(
+                game.state, game.registry, "p1", "ability", "star_forge",
+                {"position": _HOME, "unit": "destroyer"},
+            )
+            picks = [f"{_HOME}|muaat|0", f"{_PLAIN}|vefutii|0"]
+            return _accept(after, "p1", "Ember Colossus", {"mechs": picks})
+        finally:
+            board_graph.bind_grid_provider(None)
+
+    def both(run: PaxRun) -> None:
+        _check(_on(run, _HOME, "muaat") == {"mech": 1, "infantry": 1}, "the Colossus in the system")
+        _check(_on(run, _PLAIN, "vefutii") == {"mech": 1, "infantry": 1}, "the Colossus next door")
+
+    _run(
+        _case("units:muaat_mech", _muaat, setup=_ember_two_setup, act=act, official=both, pax=both,
+              outcome=lambda run: (_on(run, _HOME, "muaat"), _on(run, _PLAIN, "vefutii")),
+              same_in_both=True, mechanisms=("windows-offers", "bot-legal-moves")),
+        registry, pax_registry,
+    )
+
+
+@pax_ruling("C_units/ember-colossus/2")
+def test_pax_ember_colossus_nucleus_counts_for_an_adjacent_mech(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """The Nucleus counts as a use of the ability: an adjacent Colossus still places infantry."""
+    def setup(state: GameState, _registry: StaticDataRegistry) -> None:
+        state.systems[_HOME].space_units["p1"] = {"warsun": 1}
+        state.players["p1"].leader_states["muaatcommander"] = "unlocked"
+        _units(state, _PLAIN, "vefutii", "p1", {"mech": 1})
+        _owner(state, _PLAIN, "vefutii", "p1")
+
+    def act(game: PaxGame) -> GameState:
+        from src.core.hooks import planets_legendary
+
+        board_graph.bind_grid_provider(lambda: game.grid)
+        try:
+            planets_legendary.nucleus(
+                game.state, game.registry, "p1", {"position": _HOME, "unit": "destroyer"}
+            )
+            return _accept(game.state, "p1", "Ember Colossus", {"mechs": [f"{_PLAIN}|vefutii|0"]})
+        finally:
+            board_graph.bind_grid_provider(None)
+
+    def both(run: PaxRun) -> None:
+        _check(
+            _on(run, _PLAIN, "vefutii") == {"mech": 1, "infantry": 1}, "adjacent Colossus answered"
+        )
+        _check(run.after.systems[_HOME].space_units["p1"].get("destroyer") == 1, "The Nucleus ran")
+
+    _run(
+        _case("units:muaat_mech", _muaat, setup=setup, act=act, official=both, pax=both,
+              outcome=lambda run: _on(run, _PLAIN, "vefutii"), same_in_both=True,
+              mechanisms=("windows-offers",)),
+        registry, pax_registry,
+    )
+
+
+@pax_ruling("C_units/ember-colossus/4")
+def test_pax_ember_colossus_two_uses_place_two_infantry(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Each separate use of STAR FORGE places 1 infantry with the Colossus: two uses, two."""
+    def setup(state: GameState, _registry: StaticDataRegistry) -> None:
+        state.systems[_HOME].space_units["p1"] = {"warsun": 1}
+        _units(state, _PLAIN, "vefutii", "p1", {"mech": 1})
+        _owner(state, _PLAIN, "vefutii", "p1")
+
+    def act(game: PaxGame) -> GameState:
+        board_graph.bind_grid_provider(lambda: game.grid)
+        try:
+            after = game.state
+            for _ in range(2):
+                # A second use happens on a later turn: clear the per-turn action budget.
+                after.players["p1"].took_action_this_turn = False
+                after.players["p1"].actions_this_turn = 0
+                after, _ = faction_components.play(
+                    after, game.registry, "p1", "ability", "star_forge",
+                    {"position": _HOME, "unit": "destroyer"},
+                )
+                after = _accept(after, "p1", "Ember Colossus", {"mechs": [f"{_PLAIN}|vefutii|0"]})
+            return after
+        finally:
+            board_graph.bind_grid_provider(None)
+
+    def both(run: PaxRun) -> None:
+        _check(_on(run, _PLAIN, "vefutii") == {"mech": 1, "infantry": 2}, "one per use")
+
+    _run(
+        _case("units:muaat_mech", _muaat, setup=setup, act=act, official=both, pax=both,
+              outcome=lambda run: _on(run, _PLAIN, "vefutii").get("infantry", 0),
+              same_in_both=True, mechanisms=("windows-offers", "bot-legal-moves")),
+        registry, pax_registry,
+    )
+
+
+# ---------------------------------------------------------------------------------- Letani Behemoth
+
+
+@pax_ruling("C_units/letani-behemoth/2")
+def test_pax_letani_forbidden_for_every_space_dock_producer(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """The FORBID reads every producer that counts as a space dock (``spacedock`` and the PAX
+    Plenary Orbital); the Letani's own PRODUCTION 2 producer may still produce it."""
+    from src.core.state_grid import grid_from_state
+
+    def setup() -> GameState:
+        state = _arborec(1)
+        state.active_system = _HOME
+        state.tactical_step = TacticalStep.PRODUCTION
+        state.players["p1"].trade_goods = 20
+        _units(state, _HOME, "muaat", "p1", {"spacedock": 1, "mech": 1})
+        _owner(state, _HOME, "muaat", "p1")
+        return state
+
+    with bound_registry(pax_registry):
+        state = setup()
+        assert "mech" in production.forbidden_types(state, "p1", "spacedock")
+        assert "mech" in production.forbidden_types(state, "p1", "plenaryorbital")
+        assert production.forbidden_types(state, "p1", "mech") == ()
+        assert production.forbidden_types(state, "p1", "warsun") == ()
+        after = production.produce(
+            state, grid_from_state(state, pax_registry), pax_registry, "p1",
+            [production.ProductionOrder("mech", 1, "muaat")],
+        )
+        assert after.systems[_HOME].planet_units["muaat"]["p1"].get("mech") == 2
+    with bound_registry(registry):  # official contrast: a dock may produce the mech
+        assert "mech" not in production.forbidden_types(setup(), "p1", "spacedock")
+
+
+@pax_ruling("C_units/letani-behemoth/6")
+def test_pax_letani_production_two_follows_the_ordinary_rules(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PRODUCTION 2 is an ordinary producer: it produces up to 2 units and no more."""
+    from src.core.state_grid import grid_from_state
+
+    state = _arborec(1)
+    state.active_system = _HOME
+    state.tactical_step = TacticalStep.PRODUCTION
+    state.players["p1"].trade_goods = 20
+    _units(state, _HOME, "muaat", "p1", {"mech": 1})  # the Letani alone, no dock
+    _owner(state, _HOME, "muaat", "p1")
+    grid = grid_from_state(state, pax_registry)
+    with bound_registry(pax_registry):
+        producers = production.producers(state, pax_registry, "p1", _HOME)
+        assert [(p.base_type, p.value) for p in producers] == [("mech", 2)]
+        after = production.produce(
+            state, grid, pax_registry, "p1", [production.ProductionOrder("infantry", 2, "muaat")]
+        )
+        assert after.systems[_HOME].planet_units["muaat"]["p1"].get("infantry") == 2
+        with pytest.raises(ValueError, match="Production limit"):
+            production.produce(
+                state.clone(), grid, pax_registry, "p1",
+                [production.ProductionOrder("infantry", 3, "muaat")],
+            )
+
+
+# ------------------------------------------------------------------------------------ Moll Terminus
+
+
+@pax_ruling("C_units/moll-terminus/1")
+def test_pax_moll_on_the_planet_denies_sustain_against_space_cannon(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A committed mech cannot use SUSTAIN DAMAGE against Space Cannon Defense hits while a
+    Moll Terminus stands on that planet (the assignment itself refuses it)."""
+    from tests.test_invasion import _grid as invasion_grid
+
+    state = _mentak(1)
+    state.active_player_id = "p2"
+    state.active_system = "000"
+    state.tactical_step = TacticalStep.INVASION
+    system = state.systems["000"]
+    system.space_units = {"p2": {"carrier": 1}}
+    system.planet_units = {"maaluuk": {"p1": {"mech": 1, "pds": 1}, "p2": {"mech": 1}}}
+    system.planet_owners = {"maaluuk": "p1"}
+    state.players["p1"].controlled_planets = ["maaluuk"]
+    grid = invasion_grid()
+    with bound_registry(pax_registry):
+        state = invasion.begin_invasion(state, grid, pax_registry)
+        assert state.invasion is not None
+        state.invasion.phase = InvasionPhase.SPACE_CANNON_DEFENSE
+        state.invasion.defense_pending = {"maaluuk": 1}
+        units = invasion._ground_units(state, grid, pax_registry, "maaluuk", "p2")  # noqa: SLF001
+        assert not units["mech"].sustain
+        assert invasion.required_defense_hits(state, grid, pax_registry, "maaluuk") == 1
+        with pytest.raises(ValueError, match="Sustain Damage"):
+            invasion.assign_defense_hits(
+                state, grid, pax_registry, "maaluuk", sustain={"mech": 1},
+                destroy={}, destroy_damaged={},
+            )
+
+
+def _moll_two_planet_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    system = state.systems["000"]
+    system.space_units["p1"] = {"mech": 2, "infantry": 4}
+    system.planet_units["maaluuk"] = {"p2": {"spacedock": 1}}
+    system.planet_owners["maaluuk"] = "p2"
+    system.planet_units["druaa"] = {"p2": {"spacedock": 1}}
+    system.planet_owners["druaa"] = "p2"
+    state.players["p2"].controlled_planets = ["maaluuk", "druaa"]
+
+
+def _moll_two_planet_act(game: PaxGame) -> GameState:
+    state = invasion.begin_invasion(game.state, game.grid, game.registry)
+    state = invasion.commit_ground_forces(
+        state, game.registry,
+        {"maaluuk": {"mech": 1, "infantry": 2}, "druaa": {"mech": 1, "infantry": 2}},
+    )
+    state = invasion.advance(state, game.grid, game.registry)
+    while state.invasion is not None and state.invasion.phase is not InvasionPhase.ESTABLISH:
+        state = invasion.advance(state, game.grid, game.registry)
+    return invasion.clear_invasion(state)
+
+
+@pax_ruling("C_units/moll-terminus/3", "C_units/moll-terminus/5")
+def test_pax_moll_each_qualifying_planet_gains_two_trade_goods(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """One gain of 2 per qualifying planet (here two planets, two separate gains - the
+    separateness moll-terminus/5 is about; see the ticket's Findings on its Pillage clause)."""
+
+    def official(run: PaxRun) -> None:
+        _check(run.after.players["p1"].trade_goods == 0, "the official Moll gains nothing")
+
+    def pax(run: PaxRun) -> None:
+        _check(run.after.systems["000"].planet_owners["maaluuk"] == "p1", "maaluuk taken")
+        _check(run.after.systems["000"].planet_owners["druaa"] == "p1", "druaa taken")
+        _check(run.after.players["p1"].trade_goods == 4, "2 trade goods per planet")
+        notes = [n for n in run.after.ability_notes if n.get("component") == "units:mentak_mech"]
+        _check(len(notes) == 2, "two separate gains, one per planet")
+
+    _run(
+        _case("units:mentak_mech", _mentak, setup=_moll_two_planet_setup,
+              act=_moll_two_planet_act, official=official, pax=pax,
+              outcome=lambda run: run.after.players["p1"].trade_goods),
+        registry, pax_registry,
+    )
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="C_units moll-terminus/6 and valkyrie-exoskeleton/3 say a mech cannot be destroyed "
+    "by Direct Hit (it is not a ship), but the PAX Direct Hit card text ('Destroy that unit') "
+    "covers ground forces and the engine records a sustained mech as a target; the ruling "
+    "points and the card text need a director decision (ticket T-0393 Findings).",
+)
+@pax_ruling("C_units/moll-terminus/6", "C_units/valkyrie-exoskeleton/3")
+def test_pax_mech_is_not_a_direct_hit_target(pax_registry: StaticDataRegistry) -> None:
+    """The point as written: a mech that used SUSTAIN DAMAGE is NOT a Direct Hit target."""
+    from tests.test_pax_action_cards import _ground_sustain_state
+
+    with bound_registry(pax_registry):
+        state = _ground_sustain_state(pax_registry)
+    combat = state.active_combat
+    assert combat is not None
+    targets = [entry["base_type"] for entry in combat.sustained_ships]
+    assert "mech" not in targets
+
+
+# ------------------------------------------------------------------------------------ Moyin's Ashes
+
+
+@pax_ruling("C_units/moyin-s-ashes/1")
+def test_pax_moyin_deploy_places_only_from_reinforcements(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """With all four Moyin's Ashes on the board the DEPLOY options vanish (nothing in
+    reinforcements); once one is destroyed in combat, a later combat may deploy it again."""
+    from src.core.state_grid import grid_from_state
+
+    def indo_options(state: GameState, reg: StaticDataRegistry) -> list[str]:
+        offer = _offers(state, "p1", "Indoctrination")[0]
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        assert hook is not None and hook.inputs is not None
+        unit_item = hook.inputs(state, reg, "p1", offer.ctx)[0]
+        return [o["value"] for o in unit_item["options"]]
+
+    state = _yin(1)
+    _moyin_setup(state, pax_registry)
+    state.systems["000"].planet_units["maaluuk"]["p1"] = {"infantry": 1, "mech": 4}
+    game = PaxGame(
+        mode="pax", registry=pax_registry, state=state, grid=grid_from_state(state, pax_registry)
+    )
+    with bound_registry(pax_registry):
+        assert production.reinforcements_left(state, "p1", "mech") == 0
+        after = _open_ground_combat(game)
+        assert indo_options(after, pax_registry) == ["infantry"]  # no DEPLOY without a piece
+        # One Moyin's Ashes is destroyed during this combat; it is back in reinforcements.
+        unit_ops.remove_units(
+            after, after.systems["000"], "maaluuk", "p1", "mech", 1, UnitCause.DESTROYED
+        )
+        assert production.reinforcements_left(after, "p1", "mech") == 1
+        # A later combat in the same invasion: clear the first combat and open a fresh one.
+        after = after.clone()
+        after.active_combat = None
+        after.pending_window = None
+        after.pending_offers = []
+        game2 = PaxGame(mode="pax", registry=pax_registry, state=after, grid=game.grid)
+        later = _open_ground_combat(game2)  # a later combat of the same invasion
+        assert "mech" in indo_options(later, pax_registry)
+
+
+@pax_ruling("C_units/moyin-s-ashes/2")
+def test_pax_moyin_influence_may_be_paid_by_exhausting_a_planet(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """The influence cost may be paid by exhausting one planet instead of trade goods."""
+    def setup(state: GameState, _registry: StaticDataRegistry) -> None:
+        _moyin_setup(state, _registry)
+        _owner(state, _PLAIN, "vefutii", "p1")  # influence 2: covers either game's cost
+
+    def act(game: PaxGame) -> GameState:
+        after = _open_ground_combat(game)
+        return _accept(after, "p1", "Indoctrination",
+                       {"unit": "infantry", "planets": ["vefutii"], "trade_goods": 0})
+
+    def both(run: PaxRun) -> None:
+        _check(run.after.players["p1"].trade_goods == 6, "no trade goods spent")
+        _check("vefutii" in run.after.players["p1"].exhausted_planets, "the planet was exhausted")
+        _check(_on(run, "000", "maaluuk", "p2") == {"infantry": 1}, "an opposing infantry replaced")
+
+    _run(
+        _case("units:yin_mech", _yin, setup=setup, act=act, official=both, pax=both,
+              outcome=lambda run: run.after.players["p1"].trade_goods, same_in_both=True,
+              mechanisms=("windows-offers", "bot-legal-moves")),
+        registry, pax_registry,
+    )
+
+
+@pax_ruling("C_units/moyin-s-ashes/5")
+def test_pax_moyin_discount_is_one_in_total_however_many_mechs(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Two Moyin's Ashes on the planet still reduce the spend by 1 in total (cost 1, not 0)."""
+    def setup(state: GameState, _registry: StaticDataRegistry) -> None:
+        _moyin_setup(state, _registry)
+        state.systems["000"].planet_units["maaluuk"]["p1"] = {"infantry": 1, "mech": 2}
+
+    def act(game: PaxGame) -> GameState:
+        return _indoctrination(game, "infantry", 2 if not game.is_pax else 1)
+
+    def official(run: PaxRun) -> None:
+        _check(run.after.players["p1"].trade_goods == 4, "official: 2 influence")
+
+    def pax(run: PaxRun) -> None:
+        _check(run.after.players["p1"].trade_goods == 5, "PAX: 1 influence in total, not 0")
+
+    _run(
+        _case("units:yin_mech", _yin, setup=setup, act=act, official=official, pax=pax,
+              outcome=lambda run: run.after.players["p1"].trade_goods,
+              mechanisms=("windows-offers", "bot-legal-moves")),
+        registry, pax_registry,
+    )
+
+
+# ---------------------------------------------------------------------------------------- Reclaimer
+
+
+@pax_ruling("C_units/reclaimer/2")
+def test_pax_reclaimer_several_reclaimers_each_may_place_infantry(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """The infantry alternative is one choice per Reclaimer: two Reclaimers, two choices."""
+    def setup(state: GameState, _registry: StaticDataRegistry) -> None:
+        _reclaimer_setup("18", _MECATOL, "mr")(state, _registry)
+        state.systems[_MECATOL].planet_units["mr"]["p1"] = {"mech": 2}
+
+    def act(game: PaxGame) -> GameState:
+        after = tactical.end_tactical_action(game.state)
+        choice = "infantry" if game.is_pax else "pds"
+        return _accept(after, "p1", "Reclaimer", {"place:mr:0": choice, "place:mr:1": choice})
+
+    def official(run: PaxRun) -> None:
+        _check(_on(run, _MECATOL, "mr") == {"mech": 2, "pds": 2}, "official: a PDS each")
+
+    def pax(run: PaxRun) -> None:
+        _check(_on(run, _MECATOL, "mr") == {"mech": 2, "infantry": 2}, "PAX: an infantry each")
+
+    _run(
+        _case("units:winnu_mech", _winnu, setup=setup, act=act, official=official, pax=pax,
+              outcome=lambda run: _on(run, _MECATOL, "mr"),
+              mechanisms=("windows-offers", "bot-legal-moves")),
+        registry, pax_registry,
+    )
+
+
+@pax_ruling("C_units/reclaimer/3")
+def test_pax_reclaimer_infantry_is_not_bound_by_the_structure_limits(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Mecatol already has a space dock: the structure options are capped (no second dock),
+    but the PAX infantry option is still offered and works."""
+    def setup(state: GameState, _registry: StaticDataRegistry) -> None:
+        _reclaimer_setup("18", _MECATOL, "mr")(state, _registry)
+        state.systems[_MECATOL].planet_units["mr"]["p1"] = {"mech": 1, "spacedock": 1}
+
+    def act(game: PaxGame) -> GameState:
+        after = tactical.end_tactical_action(game.state)
+        offer = _offers(after, "p1", "Reclaimer")[0]
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        assert hook is not None and hook.inputs is not None
+        options = [
+            o["value"] for item in hook.inputs(after, game.registry, "p1", offer.ctx)
+            for o in item["options"]
+        ]
+        assert "spacedock" not in options, options  # the planet's dock limit binds structures
+        if game.is_pax:
+            assert "infantry" in options, options  # ... but not the infantry alternative
+            return _accept(after, "p1", "Reclaimer", {"place:mr:0": "infantry"})
+        assert "infantry" not in options, options
+        return _accept(after, "p1", "Reclaimer", {"place:mr:0": "pds"})
+
+    def official(run: PaxRun) -> None:
+        _check(_on(run, _MECATOL, "mr") == {"mech": 1, "spacedock": 1, "pds": 1}, "official: a PDS")
+
+    def pax(run: PaxRun) -> None:
+        _check(_on(run, _MECATOL, "mr") == {"mech": 1, "spacedock": 1, "infantry": 1},
+               "PAX: an infantry beside the dock")
+
+    _run(
+        _case("units:winnu_mech", _winnu, setup=setup, act=act, official=official, pax=pax,
+              outcome=lambda run: _on(run, _MECATOL, "mr"),
+              mechanisms=("windows-offers", "bot-legal-moves")),
+        registry, pax_registry,
+    )
+
+
+# ----------------------------------------------------------------------------- Valkyrie Exoskeleton
+
+
+@pax_ruling("C_units/valkyrie-exoskeleton/5")
+def test_pax_valkyrie_destroyed_outside_hit_assignment_produces_no_hit(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The destroyed-hit fires only while a hit assignment is running: destroyed during the
+    Roll step, or outside any combat, the Valkyrie produces no hit."""
+    for in_combat in (True, False):
+        state = _sardakk(1)
+        _valkyrie_setup(state, pax_registry)
+        with bound_registry(pax_registry):
+            if in_combat:
+                _combat(state, "ground", CombatStep.ROLL)
+            unit_ops.remove_units(
+                state, state.systems[_PLAIN], "vefutii", "p1", "mech", 1, UnitCause.DESTROYED
+            )
+        assert state.systems[_PLAIN].planet_units["vefutii"]["p1"] == {"infantry": 1}
+        assert not state.active_combat or not state.active_combat.pending_hits.get("p2")
+
+
+@pax_ruling("C_units/valkyrie-exoskeleton/6")
+def test_pax_valkyrie_bonus_is_one_infantry_for_several_valkyries(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Several Valkyries do not add a second infantry: the +1 still applies to one infantry."""
+    def setup(state: GameState, _registry: StaticDataRegistry) -> None:
+        _valkyrie_setup(state, _registry)
+        state.systems[_PLAIN].planet_units["vefutii"]["p1"] = {"mech": 2, "infantry": 2}
+
+    def act(game: PaxGame) -> None:
+        _combat(game.state, "ground", CombatStep.ROLL)
+
+    def official(run: PaxRun) -> None:
+        _check(_infantry_bonus(run) == 0, "no bonus in an official game")
+
+    def pax(run: PaxRun) -> None:
+        _check(_infantry_bonus(run) == 1, "+1 for one infantry, however many Valkyries")
+
+    _run(
+        _case("units:sardakk_mech", _sardakk, setup=setup, act=act, official=official, pax=pax,
+              outcome=_infantry_bonus),
         registry, pax_registry,
     )
 
