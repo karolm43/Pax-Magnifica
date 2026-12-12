@@ -8,7 +8,7 @@ A red row lists its top offenders below the table (capped at 20).
 | Row | Official | PAX | Target | Source | Measured | State |
 | --- | --- | --- | --- | --- | --- | --- |
 | A Content | 0 | 0 | 0 | src/audit/card_sources.find_leaks minus ALLOWED (single whole-tree count) | 2026-12-12 | GREEN |
-| B Card does what the text says | broken 0, untested 96 | broken 0, untested 121 | 0 broken, 0 untested | src/audit/compliance_sweep.collect(registry) per content set | 2026-12-12 | RED |
+| B Card does what the text says | broken 0, untested 8 | broken 0, untested 13 | 0 broken, 0 untested | src/audit/compliance_sweep.collect(registry) per content set | 2026-12-12 | RED |
 | C Playable before the window closes | slips 0, unreachable 0 | slips 0, unreachable 0 | 0 slips, 0 unreachable | src/audit/action_card_windows.analyse_all + component_windows.analyse_all | 2026-12-12 | GREEN |
 | D Game never stalls | 8 undated failure dumps (7 stalls) | 6 undated failure dumps (2 stalls) | 0 failures; at least one full PAX game and one 3-4 player game | fuzz_reports/official, fuzz_reports/pax, fuzz_reports/greedy (existing artefacts only) | 2026-12-09 | RED |
 | E Decision windows look right | 22 open findings | 22 open findings | 0 open findings | docs/audit/gate_manual.json (windows) | 2026-12-12 | RED |
@@ -16,27 +16,27 @@ A red row lists its top offenders below the table (capped at 20).
 
 ## B Card does what the text says - top offenders
 
-- official blackmarketdealing - untested
-- official blitz - untested
-- official counterstroke - untested
-- official crashlanding - untested
-- official cripple - untested
-- official f_prototype - untested
-- official fsb - untested
-- official insub - untested
-- official lieinwait - untested
-- official overrule - untested
-- official piratecontract1 - untested
-- official piratecontract2 - untested
-- official piratecontract3 - untested
-- official piratecontract4 - untested
-- official piratefleet - untested
-- official probe - untested
-- official rally - untested
-- official salvage - untested
-- official scuttle - untested
-- official seize - untested
-- … and 197 more
+- official ent - untested
+- official gamma - untested
+- official lc1 - untested
+- official lc2 - untested
+- official propulsion - untested
+- official toe - untested
+- official md_c1 - untested
+- official x89 - untested
+- PAX aw1 - untested
+- PAX aw2 - untested
+- PAX aw3 - untested
+- PAX aw4 - untested
+- PAX ent - untested
+- PAX frln1 - untested
+- PAX frln2 - untested
+- PAX frln3 - untested
+- PAX gamma - untested
+- PAX lc1 - untested
+- PAX lc2 - untested
+- PAX propulsion - untested
+- … and 1 more
 
 ## D Game never stalls - top offenders
 

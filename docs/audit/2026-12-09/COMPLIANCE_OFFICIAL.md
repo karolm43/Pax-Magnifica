@@ -40,9 +40,9 @@ Guard descriptions: `tests/test_timing_reach.py` - every window reaches the play
 | Severity | Components |
 |---|---:|
 | broken | 0 |
-| untested | 158 |
-| ok | 568 |
-| via-unit | 7 |
+| untested | 8 |
+| ok | 713 |
+| via-unit | 12 |
 | inline | 81 |
 | off-deck | 13 |
 | no-effect | 5 |
@@ -54,21 +54,21 @@ Guard descriptions: `tests/test_timing_reach.py` - every window reaches the play
 | Type | Broken | Untested | OK | Other buckets | Total |
 |---|---:|---:|---:|---:|---:|
 | abilities | 0 | 0 | 73 | 0 | 73 |
-| action_cards | 0 | 23 | 117 | 2 | 142 |
-| agendas | 0 | 6 | 44 | 13 | 63 |
+| action_cards | 0 | 0 | 140 | 2 | 142 |
+| agendas | 0 | 0 | 50 | 13 | 63 |
 | attachments | 0 | 0 | 0 | 22 | 22 |
 | border_anomalies | 0 | 0 | 0 | 1 | 1 |
 | breakthroughs | 0 | 0 | 31 | 0 | 31 |
-| explores | 0 | 80 | 0 | 0 | 80 |
-| genericcards | 0 | 5 | 0 | 5 | 10 |
+| explores | 0 | 6 | 74 | 0 | 80 |
+| genericcards | 0 | 0 | 5 | 5 | 10 |
 | leaders | 0 | 0 | 97 | 3 | 100 |
-| planets | 0 | 19 | 0 | 0 | 19 |
+| planets | 0 | 0 | 19 | 0 | 19 |
 | promissory_notes | 0 | 0 | 34 | 5 | 39 |
 | public_objectives | 0 | 0 | 0 | 40 | 40 |
-| relics | 0 | 5 | 19 | 0 | 24 |
+| relics | 0 | 0 | 24 | 0 | 24 |
 | secret_objectives | 0 | 0 | 0 | 40 | 40 |
-| technologies | 0 | 12 | 84 | 3 | 99 |
-| units | 0 | 8 | 69 | 10 | 87 |
+| technologies | 0 | 2 | 89 | 8 | 99 |
+| units | 0 | 0 | 77 | 10 | 87 |
 
 ## Broken (0)
 
@@ -76,9 +76,19 @@ Has card text with a game effect, but no engine code, a window that never reache
 
 None.
 
-## Covered through a unit hook or upgrade technology (7)
+## Covered through a unit hook or upgrade technology (12)
 
 A unit ability the engine implements on a unit-source hook without `covers`, or through the upgrade technology of the unit (its `requiredTechId`). Works; the channel lives on the other key, which `timing_reach` reports.
+
+### technologies (5)
+
+| Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
+|---|---|---|:---:|:---:|---|:---:|:---:|---|---|
+| `cr2` | Cruiser II | base | ✔ | — | — | rule | — | — | unit upgrade implemented through its unit (`cruiser2`) · Cost 2, Combat 6, Move 3, Capacity 1 |
+| `cv2` | Carrier II | base | ✔ | — | — | rule | — | — | unit upgrade implemented through its unit (`carrier2`) · Cost 3, Combat 9, Move 2, Capacity 6 |
+| `dd2` | Destroyer II | base | ✔ | — | — | rule | — | — | unit upgrade implemented through its unit (`destroyer2`) · Cost 1, Combat 8, Move 2 ANTI-FIGHTER BARRAGE 6(x3) |
+| `dn2` | Dreadnought II | base | ✔ | — | — | rule | — | — | unit upgrade implemented through its unit (`dreadnought2`) · Cost 4, Combat 5, Move 2, Capacity 1 SUSTAIN DAMAGE, BOMBARDMENT 5 This unit cannot be destroye… |
+| `pds2` | PDS II | base | ✔ | — | — | rule | — | — | unit upgrade implemented through its unit (`pds2`) · PLANETARY SHIELD, SPACE CANNON 5 You may use this unit's SPACE CANNON against ships that are ad… |
 
 ### units (7)
 
@@ -323,204 +333,24 @@ No faction list and no deck of this content set references the entry: a newer en
 | `mentak_cruiser3` | Corsair | thunders_edge | ✔ | — | — | mod | — | — | no faction or deck of this content set references it · If the active system contains another player's non-fighter ships, this unit can move through sy… |
 | `naaz_voltron` | Eidolon Maximum | thunders_edge | ✔ | — | — | none | — | — | replaced by `units:naaz_mech` · This unit is both a ship and ground force. It cannot be assigned hits from unit abilities. Repa… |
 
-## Untested (158)
+## Untested (8)
 
-Works, but neither an API flow scenario nor a `@ruling` test names the component (`@covers` / `@ruling`); a ruling status does not count. A ruling test is attributed through the card sections the guard maps (`C_action_cards`, `C_agendas`, `C_relics`, `C_technology`, `C_promissory_notes`, `C_events`) and the faction clauses; units, planets and exploration have no such section map, so only a flow scenario can mark them tested.
+Works, but neither an API flow scenario nor a `@ruling` test names the component (`@covers` / `@ruling`); a ruling status does not count. A ruling test is attributed through the card sections the guard maps (`C_action_cards`, `C_agendas`, `C_relics`, `C_technology`, `C_promissory_notes`, `C_events`) and the faction clauses; units and planets have no such section map, so only a flow scenario can mark them tested. Exploration archetypes whose tirules section is empty are credited through the explicit `ARCHETYPE_COVERS` mappings of the exploration tests (T-0428).
 
-### action_cards (23)
-
-| Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
-|---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `blackmarketdealing` | Black Market Dealings | thunders_edge | ✔ | — | transaction/when | hand+mod | — | — | no flow scenario, no ruling test · You and the other player can include relics, action cards, and unscored secret objectives as pa… |
-| `blitz` | Blitz | codex1 | ✔ | — | invasion/start | hand | — | — | no flow scenario, no ruling test · Each of your non-fighter ships in the active system that do not have BOMBARDMENT gain BOMBARDME… |
-| `counterstroke` | Counterstroke | codex1 | ✔ | — | tactical.system_activated/after | hand | — | — | no flow scenario, no ruling test · Return that command token to your tactic pool. |
-| `crashlanding` | Crash Landing | thunders_edge | ✔ | ✔ | unit.destroyed/when | hand | — | — | no flow scenario, no ruling test · Place 1 of your ground forces from the space area of the active system onto a planet in that sy… |
-| `cripple` | Cripple Defenses | base | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · Choose 1 planet. Destroy each PDS on that planet. |
-| `f_prototype` | Fighter Prototype | base | ✔ | — | combat.round/start | hand | — | — | no flow scenario, no ruling test · Apply +2 to the result of each of your fighters' combat rolls during this combat round. |
-| `fsb` | Forward Supply Base | codex1 | ✔ | ✔ | tactical.system_activated/after | hand | — | — | no flow scenario, no ruling test · Gain 3 trade goods. Then, choose another player to gain 1 trade good. |
-| `industrial_initiative` | Industrial Initiative | base | ✔ | — | component action | action | — | — | no flow scenario, no ruling test · Gain 1 trade good for each industrial planet you control. |
-| `insub` | Insubordination | base | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · Remove 1 token from another player's tactic pool and return it to their reinforcements. |
-| `lieinwait` | Lie in Wait | thunders_edge | ✔ | ✔ | transaction/after | hand | — | — | no flow scenario, no ruling test · Look at each of those players' hands of action cards, then choose and take 1 action card from e… |
-| `overrule` | Overrule | thunders_edge | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · Perform the primary ability of a readied or unchosen strategy card. |
-| `piratecontract1` | Pirate Contract | thunders_edge | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · Place 1 neutral destroyer in a non-home system that contains no non-neutral ships. |
-| `piratecontract2` | Pirate Contract | thunders_edge | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · Place 1 neutral destroyer in a non-home system that contains no non-neutral ships. |
-| `piratecontract3` | Pirate Contract | thunders_edge | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · Place 1 neutral destroyer in a non-home system that contains no non-neutral ships. |
-| `piratecontract4` | Pirate Contract | thunders_edge | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · Place 1 neutral destroyer in a non-home system that contains no non-neutral ships. |
-| `piratefleet` | Pirate Fleet | thunders_edge | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · Spend 3 resources to place 1 neutral carrier, 1 neutral cruiser, 1 neutral destroyer, and 2 neu… |
-| `probe` | Exploration Probe | pok | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · Explore a frontier token that is in or adjacent to a system that contains 1 or more of your shi… |
-| `rally` | Rally | codex1 | ✔ | — | tactical.system_activated/after | hand | — | — | no flow scenario, no ruling test · Place 2 command tokens from your reinforcements in your fleet pool. |
-| `salvage` | Salvage | base | ✔ | — | combat.won/after | auto+hand+mod | — | — | no flow scenario, no ruling test · Your opponent gives you all of their commodities. |
-| `scuttle` | Scuttle | pok | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · Choose 1 or 2 of your non-fighter ships on the game board and return them to your reinforcement… |
-| `seize` | Seize Artifact | pok | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · Choose 1 of your neighbors that has 1 or more relic fragments. That player must give you 1 reli… |
-| `summit` | Summit | base | ✔ | ✔ | phase/start | hand | — | — | no flow scenario, no ruling test · Gain 2 command tokens. |
-| `unexpected` | Unexpected Action | base | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · Remove 1 of your command tokens from the game board and return it to your reinforcements. |
-
-### agendas (6)
+### explores (6)
 
 | Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
 |---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `conscription` | Regulated Conscription | base | ✔ | — | — | auto+mod | — | — | no flow scenario, no ruling test · For: When a player produces units, they produce only 1 fighter and infantry for its cost instea… |
-| `incentive` | Incentive Program | base | ✔ | — | — | auto | — | — | no flow scenario, no ruling test · For: Draw and reveal 1 stage I public objective from the deck and place it near the public obje… |
-| `minister_antiquities` | Minister of Antiquities | pok | ✔ | — | — | auto+mod | — | — | no flow scenario, no ruling test · The elected player gains 1 relic. Elect Player |
-| `minister_sciences` | Minister of Sciences | base | ✔ | — | — | mod | — | — | no flow scenario, no ruling test · The elected player gains this card. When the owner of this card resolves the primary or seconda… |
-| `rep_govt` | Representative Government | pok | ✔ | — | — | auto+mod | — | — | no flow scenario, no ruling test · For: Players cannot exhaust planets to cast votes during the agenda phase; each player may cast… |
-| `unconventional` | Unconventional Measures | base | ✔ | — | — | auto+offer | — | — | no flow scenario, no ruling test · For: Each player that voted "For" draws 2 action cards. Against: Each player that voted "For" d… |
-
-### explores (80)
-
-| Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
-|---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `aw1` | Abandoned Warehouses | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may gain 2 commodities, or you may convert up to 2 of your commodities to trade goods. |
-| `aw2` | Abandoned Warehouses | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may gain 2 commodities, or you may convert up to 2 of your commodities to trade goods. |
-| `aw3` | Abandoned Warehouses | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may gain 2 commodities, or you may convert up to 2 of your commodities to trade goods. |
-| `aw4` | Abandoned Warehouses | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may gain 2 commodities, or you may convert up to 2 of your commodities to trade goods. |
-| `biotic` | Biotic Research Facility | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This planet has a green technology specialty; if this planet already has a technology specialty… |
-| `cm1` | Core Mine | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · If you have at least 1 mech on this planet, or if you remove 1 infantry from this planet, gain … |
-| `cm2` | Core Mine | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · If you have at least 1 mech on this planet, or if you remove 1 infantry from this planet, gain … |
-| `cm3` | Core Mine | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · If you have at least 1 mech on this planet, or if you remove 1 infantry from this planet, gain … |
-| `crf1` | Cultural Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your cultural relic fragments to gain 1 relic. |
-| `crf2` | Cultural Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your cultural relic fragments to gain 1 relic. |
-| `crf3` | Cultural Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your cultural relic fragments to gain 1 relic. |
-| `crf4` | Cultural Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your cultural relic fragments to gain 1 relic. |
-| `crf5` | Cultural Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your cultural relic fragments to gain 1 relic. |
-| `crf6` | Cultural Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your cultural relic fragments to gain 1 relic. |
-| `crf7` | Cultural Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your cultural relic fragments to gain 1 relic. |
-| `crf8` | Cultural Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your cultural relic fragments to gain 1 relic. |
-| `crf9` | Cultural Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your cultural relic fragments to gain 1 relic. |
-| `cybernetic` | Cybernetic Research Facility | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This planet has a yellow technology specialty; if this planet already has a technology specialt… |
-| `dmz` | Demilitarized Zone | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Return all structures on this planet to your reinforcements. Then, return all ground forces on … |
-| `ds` | Dyson Sphere | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This planet's resource value is increased by 2 and its influence value is increased by 1. |
-| `dv1` | Derelict Vessel | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Draw 1 secret objective. |
-| `dv2` | Derelict Vessel | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Draw 1 secret objective. |
-| `dw` | Dead World | codex3 | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Draw 1 relic. |
-| `ed1` | Enigmatic Device | pok | ✔ | ✔ | component action | offer+action | — | — | no flow scenario, no ruling test · Place this card faceup in your play area. ACTION: You may spend 6 resource and purge this card … |
-| `ed2` | Enigmatic Device | pok | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · Place this card faceup in your play area. ACTION: You may spend 6 resource and purge this card … |
 | `ent` | Entropic Field | codex3 | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Gain 1 command token and 2 trade goods. |
-| `exp1` | Expedition | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · If you have at least 1 mech on this planet, or if you remove 1 infantry from this planet, ready… |
-| `exp2` | Expedition | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · If you have at least 1 mech on this planet, or if you remove 1 infantry from this planet, ready… |
-| `exp3` | Expedition | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · If you have at least 1 mech on this planet, or if you remove 1 infantry from this planet, ready… |
-| `fb1` | Functioning Base | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may gain 1 commodity, or you may spend 1 trade good or 1 commodity to draw 1 action card. |
-| `fb2` | Functioning Base | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may gain 1 commodity, or you may spend 1 trade good or 1 commodity to draw 1 action card. |
-| `fb3` | Functioning Base | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may gain 1 commodity, or you may spend 1 trade good or 1 commodity to draw 1 action card. |
-| `fb4` | Functioning Base | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may gain 1 commodity, or you may spend 1 trade good or 1 commodity to draw 1 action card. |
-| `frln1` | Freelancers | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may produce 1 unit in this system; you may spend influence as if it were resources to produ… |
-| `frln2` | Freelancers | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may produce 1 unit in this system; you may spend influence as if it were resources to produ… |
-| `frln3` | Freelancers | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may produce 1 unit in this system; you may spend influence as if it were resources to produ… |
 | `gamma` | Gamma Relay | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Place a gamma wormhole token in this system. Then, purge this card. |
-| `gw` | Gamma Wormhole | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Place a gamma wormhole token in this system. Then, purge this card. |
-| `hrf1` | Hazardous Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your hazardous relic fragments to gain 1 relic. |
-| `hrf2` | Hazardous Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your hazardous relic fragments to gain 1 relic. |
-| `hrf3` | Hazardous Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your hazardous relic fragments to gain 1 relic. |
-| `hrf4` | Hazardous Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your hazardous relic fragments to gain 1 relic. |
-| `hrf5` | Hazardous Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your hazardous relic fragments to gain 1 relic. |
-| `hrf6` | Hazardous Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your hazardous relic fragments to gain 1 relic. |
-| `hrf7` | Hazardous Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your hazardous relic fragments to gain 1 relic. |
-| `ion` | Ion Storm | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Place the ion storm token in this system with either side faceup. Then, place this card in the … |
-| `irf1` | Industrial Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your industrial relic fragments to gain 1 relic. |
-| `irf2` | Industrial Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your industrial relic fragments to gain 1 relic. |
-| `irf3` | Industrial Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your industrial relic fragments to gain 1 relic. |
-| `irf4` | Industrial Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your industrial relic fragments to gain 1 relic. |
-| `irf5` | Industrial Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · ACTION: Purge 3 of your industrial relic fragments to gain 1 relic. |
-| `kel1` | Keleres Ship | codex3 | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Gain 2 command tokens. |
-| `kel2` | Keleres Ship | codex3 | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Gain 2 command tokens. |
 | `lc1` | Lost Crew | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Draw 2 action cards. |
 | `lc2` | Lost Crew | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Draw 2 action cards. |
-| `lf1` | Local Fabricators | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may gain 1 commodity, or you may spend 1 trade good or 1 commodity to place 1 mech from you… |
-| `lf2` | Local Fabricators | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may gain 1 commodity, or you may spend 1 trade good or 1 commodity to place 1 mech from you… |
-| `lf3` | Local Fabricators | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may gain 1 commodity, or you may spend 1 trade good or 1 commodity to place 1 mech from you… |
-| `lf4` | Local Fabricators | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may gain 1 commodity, or you may spend 1 trade good or 1 commodity to place 1 mech from you… |
-| `ls` | Lazax Survivors | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This planet's resource value is increased by 1 and its influence value is increased by 2. |
-| `majent` | Major Entropic Field | codex3 | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Gain 1 command token and 3 trade goods. |
-| `minent` | Minor Entropic Field | codex3 | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Gain 1 command token and 1 trade good. |
-| `mirage` | Mirage | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Place the Mirage planet token in this system. Gain the Mirage planet card and ready it. Then, p… |
-| `mo1` | Mercenary Outfit | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may place 1 infantry from your reinforcements on this planet. |
-| `mo2` | Mercenary Outfit | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may place 1 infantry from your reinforcements on this planet. |
-| `mo3` | Mercenary Outfit | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may place 1 infantry from your reinforcements on this planet. |
-| `ms1` | Merchant Station | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may replenish your commodities, or you may convert your commodities to trade goods. |
-| `ms2` | Merchant Station | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · You may replenish your commodities, or you may convert your commodities to trade goods. |
-| `mw` | Mining World | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This planet's resource value is increased by 2. |
 | `propulsion` | Propulsion Research Facility | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This planet has a blue technology specialty; if this planet already has a technology specialty,… |
-| `pw` | Paradise World | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This planet's influence value is increased by 2. |
-| `rw` | Rich World | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This planet's resource value is increased by 1. |
 | `toe` | Tomb of Emphidia | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This planet's influence value is increased by 1. If the player who has the "Crown of Emphidia" … |
-| `urf1` | Unknown Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · The card counts as a relic fragment of any type. |
-| `urf2` | Unknown Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · The card counts as a relic fragment of any type. |
-| `urf3` | Unknown Relic Fragment | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · The card counts as a relic fragment of any type. |
-| `vfs1` | Volatile Fuel Source | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · If you have at least 1 mech on this planet, or if you remove 1 infantry from this planet, gain … |
-| `vfs2` | Volatile Fuel Source | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · If you have at least 1 mech on this planet, or if you remove 1 infantry from this planet, gain … |
-| `vfs3` | Volatile Fuel Source | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · If you have at least 1 mech on this planet, or if you remove 1 infantry from this planet, gain … |
-| `warfare` | Warfare Research Facility | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This planet has a red technology specialty; if this planet already has a technology specialty, … |
 
-### genericcards (5)
+### technologies (2)
 
 | Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
 |---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `assail` | Assail | thunders_edge | ✔ | — | — | auto+offer+mod | — | — | no flow scenario, no ruling test · Apply +1 to the results of each of your combat and unit ability rolls against the puppeted play… |
-| `enervate` | Enervate | thunders_edge | ✔ | — | — | auto+offer+mod | — | — | no flow scenario, no ruling test · You can perform the secondary abilities of the puppeted player's strategy cards without spendin… |
-| `extract` | Extract | thunders_edge | ✔ | — | — | auto+offer | — | — | no flow scenario, no ruling test · When this card is revealed, gain 1 non-faction technology owned by the puppeted player. When th… |
-| `seethe` | Seethe | thunders_edge | ✔ | — | — | auto+offer+mod | — | — | no flow scenario, no ruling test · When this card is revealed, destroy all units on a non-home planet controlled by the puppeted p… |
-| `siphon` | Siphon | thunders_edge | ✔ | — | — | auto+offer | — | — | no flow scenario, no ruling test · When the puppeted player gains commodities, you gain an equal number of trade goods. |
-
-### planets (19)
-
-| Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
-|---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `avernus` | The Nucleus | thunders_edge | ✔ | ✔ | component action | action | — | — | no flow scenario, no ruling test · ACTION: Exhaust this card to use the Embers of Muaat's **STAR FORGE** faction ability without s… |
-| `custodiavigilia` | Custodian's Favour | codex3 | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · While you control Mecatol Rex, it gains SPACE CANNON 5 and PRODUCTION 3. Gain 2 command tokens … |
-| `emelpar` | The Acropolis | thunders_edge | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card at the end of your turn to ready another component that isn't a strat… |
-| `faunus` | Maxis Central Control | thunders_edge | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card when you pass to gain control of a non-home, non-legendary planet tha… |
-| `garbozia` | Dok 'N Pic's Salvage Yard | thunders_edge | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card when you pass to place 1 action card from the discard pile faceup on … |
-| `hopesend` | Imperial Arms Vault | pok | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card at the end of your turn to place 1 mech from your reinforcements on a… |
-| `illusion` | Illusion Flight Academy | pok | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card at the end of your turn to place up to 2 fighters from your reinforce… |
-| `industrex` | Aeurex Mechanica | thunders_edge | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card when you pass to place 1 ship that matches a unit upgrade technology … |
-| `lockedmallice` | Exterrix Headquarters | pok | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card at the end of your turn to gain 2 trade goods or convert all of your … |
-| `mallice` | Exterrix Headquarters | pok | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card at the end of your turn to gain 2 trade goods or convert all of your … |
-| `mirage` | Mirage Flight Academy | pok | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card at the end of your turn to place up to 2 fighters from your reinforce… |
-| `mrte` | The Galactic Council | thunders_edge | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card and discard 1 secret objective at the end of your turn to draw 1 secr… |
-| `ordinian` | 4X41D "Hyperion" VI | thunders_edge | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card when you pass to draw 1 action card and gain 1 command token. |
-| `ordinianc4` | Barren Husk | base | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card when you pass to draw 1 action card and gain 1 command token |
-| `phantasm` | Phantasm Flight Academy | pok | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card at the end of your turn to place up to 2 fighters from your reinforce… |
-| `primor` | The Atrament | pok | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card at the end of your turn to place up to 2 infantry from your reinforce… |
-| `styx` | A Song Like Marrow | thunders_edge | ✔ | — | — | auto | — | — | no flow scenario, no ruling test · When you gain this card, gain 1 victory point. When you lose this card, lose 1 victory point. |
-| `tempesta` | Ionian Fuel Refinery | thunders_edge | ✔ | — | — | offer+mod | — | — | no flow scenario, no ruling test · You may exhaust this card after you activate a system to apply +1 to the move value of 1 of you… |
-| `thundersedge` | Jupiter Brain | thunders_edge | ✔ | — | — | auto+offer | — | — | no flow scenario, no ruling test · Gain your breakthrough when you gain this card if you do not already have it. You may exhaust t… |
-
-### relics (5)
-
-| Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
-|---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `emphidia` | The Crown of Emphidia | pok | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · After you perform a tactical action, you may exhaust this card to explore 1 planet you control.… |
-| `enigmaticdevice` | Enigmatic Device | pok | ✔ | ✔ | component action | offer+action | — | — | no flow scenario, no ruling test · Place this card faceup in your play area. ACTION: You may spend 6 resources and purge this card… |
-| `metalivoidarmaments` | Metali Void Armaments | thunders_edge | ✔ | — | — | offer+mod | — | — | no flow scenario, no ruling test · During the "Anti-Fighter Barrage" step of space combat, you may resolve ANTI-FIGHTER BARRAGE 6 … |
-| `obsidian` | The Obsidian | pok | ✔ | — | — | offer+mod | — | — | no flow scenario, no ruling test · When you gain this card, draw 1 secret objective. You can have 1 additional scored or unscored … |
-| `quantumcore` | The Quantumcore | thunders_edge | ✔ | — | — | auto+mod | — | — | no flow scenario, no ruling test · When you gain this card, gain your breakthrough. You have SYNERGY for all technology types. |
-
-### technologies (12)
-
-| Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
-|---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `bs` | Bio-Stims | pok | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · You may exhaust this card at the end of your turn to ready 1 of your planets that has a technol… |
-| `cr2` | Cruiser II | base | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Cost 2, Combat 6, Move 3, Capacity 1 |
-| `cv2` | Carrier II | base | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Cost 3, Combat 9, Move 2, Capacity 6 |
-| `dd2` | Destroyer II | base | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Cost 1, Combat 8, Move 2 ANTI-FIGHTER BARRAGE 6(x3) |
-| `dn2` | Dreadnought II | base | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Cost 4, Combat 5, Move 2, Capacity 1 SUSTAIN DAMAGE, BOMBARDMENT 5 This unit cannot be destroye… |
-| `dxa` | Dacxive Animators | base | ✔ | — | — | offer | — | — | no flow scenario, no ruling test · After you win a ground combat, you may place 1 infantry from your reinforcements on that planet. |
-| `inf2` | Infantry II | base | ✔ | — | — | auto+offer | — | — | no flow scenario, no ruling test · Cost 1(x2), Combat 7 After this unit is destroyed, roll 1 die. If the result is 6 or greater, p… |
 | `md_c1` | Magen Defense Grid Ω | codex1 | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · At the start of ground combat on a planet that contains 1 or more of your structures, produce 1… |
-| `pds2` | PDS II | base | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · PLANETARY SHIELD, SPACE CANNON 5 You may use this unit's SPACE CANNON against ships that are ad… |
-| `sd2` | Space Dock II | base | ✔ | — | — | mod+rule | — | — | no flow scenario, no ruling test · PRODUCTION X This unit's PRODUCTION value is equal to 4 more than the resource value of this pl… |
-| `ws` | War Sun | base | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Cost 12, Combat 3(x3), Move 2, Capacity 6 SUSTAIN DAMAGE, BOMBARDMENT 3(x3) Other players' unit… |
 | `x89` | X-89 Bacterial Weapon Ω | codex1 | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · After 1 or more of your units use BOMBARDMENT against a planet, if at least 1 of your opponent'… |
-
-### units (8)
-
-| Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
-|---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `argent_destroyer2` | Strike Wing Alpha II | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · When this unit uses ANTI-FIGHTER BARRAGE, each result of 9 or 10 also destroys 1 of your oppone… |
-| `crimson_destroyer2` | Exile II | thunders_edge | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · At the end of any player's combat in this unit's system or up to 2 systems away, you may place … |
-| `l1z1x_dreadnought2` | Super Dreadnought II | base | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This unit cannot be destroyed by "Direct Hit" action cards. |
-| `mahact_infantry2` | Crimson Legionnaire II | pok | ✔ | — | — | auto | — | — | no flow scenario, no ruling test · After this unit is destroyed, gain 1 commodity or convert 1 of your commodities to a trade good… |
-| `muaat_warsun2` | Prototype War Sun II | base | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Other players' units in this system lose the PLANETARY SHIELD ability. |
-| `naalu_fighter2` | Hybrid Crystal Fighter II | base | ✔ | — | — | mod | — | — | no flow scenario, no ruling test · This unit may move without being transported. Each fighter in excess of your ships' capacity co… |
-| `nomad_flagship2` | Memoria II | pok | ✔ | — | — | mod | — | — | no flow scenario, no ruling test · You may treat this unit as if it were adjacent to systems that contain 1 or more of your mechs. |
-| `sardakk_dreadnought2` | Exotrireme II | base | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This unit cannot be destroyed by "Direct Hit" action cards. After a round of space combat, you … |
