@@ -30,7 +30,7 @@ from src.core import (
     triggers,
     variants,
 )
-from src.core.game_events import GameEvent, Moment
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
     AgendaPhaseState,
     AgendaStep,
@@ -2664,3 +2664,211 @@ def test_pax_salvage_with_nothing_to_capture(pax_registry: StaticDataRegistry) -
     assert after.players["p1"].captured_tokens == {}
     assert after.players["p1"].trade_goods == 0
     assert after.systems["101"].space_units["p2"].get("destroyer") == 1
+
+
+# ============================================================ T-0366: W3-AC-2 ruling points
+
+
+def _two_hit_seed() -> int:
+    """A seed whose first TWO d10s (one ``roll_dice`` call) both hit on 5."""
+    import random
+
+    for seed in range(1, 600):
+        rng = random.Random(f"{seed}:0")
+        if rng.randint(1, 10) >= 5 and rng.randint(1, 10) >= 5:
+            return seed
+    raise AssertionError("no seed gives two bombardment hits")
+
+
+@pax_ruling("C_action_cards/tactical-bombardment/1")
+def test_pax_tactical_bombardment_needs_a_bombardment_unit(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """At least 1 unit with BOMBARDMENT is needed to play and to resolve the card: a
+    cruiser (no BOMBARDMENT) in the system, and a dreadnought only in a system that is
+    neither the chosen one nor next to it, both leave the card unplayable and the play
+    itself is refused (nothing rolled, nothing exhausted)."""
+    no_bombardment = _tactical_state(_tactical_hit_seed())
+    no_bombardment.systems["000"].space_units = {"p1": {"cruiser": 1}}
+    far_only = _tactical_state(_tactical_hit_seed())
+    far_only.systems["000"].space_units = {}
+    far_only.systems["202"] = SystemState(
+        position="202", system_id="20", space_units={"p1": {"dreadnought": 1}},
+    )
+    for state in (no_bombardment, far_only):
+        rules_hooks.bind_registry(pax_registry)
+        try:
+            row = _row(state, pax_registry, "p1", "tactical")
+            assert not row["playable"], row
+            assert row["reason"]
+            with pytest.raises(ValueError):
+                action_cards.play_action_card(
+                    state, pax_registry, "p1", "tactical", {"position": "000"}
+                )
+        finally:
+            rules_hooks.bind_registry(None)
+        assert state.players["p2"].exhausted_planets == []
+        assert state.table_roll is None
+
+
+@pax_ruling("C_action_cards/tactical-bombardment/2")
+def test_pax_tactical_bombardment_system_and_dice_from_both_places(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The chosen system needs another player's READY planet and BOMBARDMENT units in
+    it or next to it, and the dice come from both places: a dreadnought in the system
+    and one next to it roll 2 dice. An exhausted-only planet of another player and the
+    card player's own ready planet alone make the system illegal."""
+    state = _tactical_state(_two_hit_seed())
+    state.systems["101"] = SystemState(
+        position="101", system_id="20", space_units={"p1": {"dreadnought": 1}},
+    )
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        assert _row(state, pax_registry, "p1", "tactical")["playable"]
+        new, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "tactical", {"position": "000"}
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert implemented
+    assert new.table_roll is not None
+    assert len(new.table_roll["dice"]) == 2, "one die from each place (in + adjacent)"
+    assert new.table_roll["hits"] == 1, "2 hits capped by the 1 ready planet"
+    assert new.players["p2"].exhausted_planets == ["pl"]
+
+    exhausted_only = _tactical_state(1)
+    exhausted_only.players["p2"].exhausted_planets = ["pl"]
+    own_only = _tactical_state(1)
+    own_only.systems["000"].planet_owners = {"pl": "p1"}
+    own_only.systems["000"].planet_units = {"pl": {"p1": {"infantry": 1}}}
+    for ineligible in (exhausted_only, own_only):
+        rules_hooks.bind_registry(pax_registry)
+        try:
+            assert not _row(ineligible, pax_registry, "p1", "tactical")["playable"]
+            with pytest.raises(ValueError):
+                action_cards.play_action_card(
+                    ineligible, pax_registry, "p1", "tactical", {"position": "000"}
+                )
+        finally:
+            rules_hooks.bind_registry(None)
+
+
+@pax_ruling("C_action_cards/tactical-bombardment/4")
+def test_pax_tactical_bombardment_no_capacity_or_fleet_pool_check(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """No capacity / fleet-pool check follows the card, because it destroys nothing:
+    p2's fleet in the bombarded system is already over capacity (carrier + 6 fighters,
+    0 fleet tokens) before the play, yet after the hit exhausts the planet every unit
+    stands, the overload is unchanged and no capacity window opens."""
+    from src.core.capacity import capacity_report
+
+    state = _tactical_state(_tactical_hit_seed())
+    system = state.systems["000"]
+    system.space_units["p2"] = {"carrier": 1, "fighter": 6}
+    state.players["p2"].fleet_cc = 0
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        before = capacity_report(state, pax_registry, "000", "p2")
+        excess_before = before.excess_for(before.cargo)
+        assert excess_before > 0, "the setup really is over capacity"
+        new, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "tactical", {"position": "000"}
+        )
+        after = capacity_report(new, pax_registry, "000", "p2")
+    finally:
+        rules_hooks.bind_registry(None)
+    assert implemented
+    assert new.players["p2"].exhausted_planets == ["pl"]
+    assert new.systems["000"].space_units["p2"] == {"carrier": 1, "fighter": 6}
+    assert new.systems["000"].planet_units == {"pl": {"p2": {"infantry": 1}}}
+    assert new.players["p2"].fleet_cc == 0
+    assert after.excess_for(after.cargo) == excess_before
+    assert new.pending_window is None
+    assert not new.pending_offers
+
+
+@pax_ruling("C_action_cards/tactical-bombardment/6")
+def test_pax_tactical_bombardment_bunker_ignored_assail_applies(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Bunker's -4 does not apply (it works only during an invasion, against the
+    controller's own planets), while Assail's +1 does apply to the puppeted player's
+    planets: with Bunker's hook live (-4 through the invasion modifier point) a raw 5
+    still hits p3, and a raw 4 hits only the puppeted p2 (4 + 1 from Assail)."""
+    from src.core import active_effects
+
+    # Assail half: raw 4 misses without the +1, hits the puppeted p2's planet only.
+    state = _tactical_mixed_owner_state(_die_seed(4))
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        new, _implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "tactical", {"position": "000"}
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert new.table_roll is not None and new.table_roll["hits"] == 1
+    assert new.players["p2"].exhausted_planets == ["pl"]
+    assert new.players["p3"].exhausted_planets == []
+
+    # Bunker half: p3's Bunker effect is live through the invasion modifier point,
+    # yet the card's dice read p3 at +0 (not -4): a raw 5 hits p3's planet too.
+    state = _tactical_mixed_owner_state(_die_seed(5))
+    active_effects.add_effect(
+        state, "action_cards:bunker", Duration.INVASION, owner="p3",
+    )
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        assert rules_hooks.modify(
+            rules_hooks.POINT_BOMBARDMENT_ROLL_MODIFIER, state, "p3", 0,
+            {"planet": "pl3"},
+        ) == -4, "Bunker's hook is live in this setup"
+        new, _implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "tactical", {"position": "000"}
+        )
+        assert new.table_roll is not None
+        assert new.table_roll["hits"] == 2, "raw 5 hits p2 (+1) and p3 (+0, no Bunker)"
+        assert "p2 +1" in new.table_roll["summary"]
+        assert "p3 +0" in new.table_roll["summary"], "Bunker's -4 never entered the roll"
+        # One hit per owner and one ready planet each: the single legal assignment
+        # (pl + pl3) is applied without an offer.
+        assert not [o for o in new.pending_offers if o.player_id == "p1"]
+    finally:
+        rules_hooks.bind_registry(None)
+    assert new.players["p2"].exhausted_planets == ["pl"]
+    assert new.players["p3"].exhausted_planets == ["pl3"]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="tactical-bombardment/3 and /5: each planet owner chooses which of their "
+    "own planets becomes exhausted, but the T-0204 [U] implementation makes the card "
+    "player's planet assignment binding with no owner choice (conflicting corpus "
+    "clauses - Finding F1, T-0366)",
+)
+@pax_ruling("C_action_cards/tactical-bombardment/3", "C_action_cards/tactical-bombardment/5")
+def test_pax_tactical_bombardment_owner_chooses_exhausted_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Each hit exhausts 1 ready planet of another player; the card's player assigns
+    each hit, and each owner then chooses which of their own planets is exhausted:
+    p1 assigns the hit to p2, then p2 chooses pl over pl2 for exhaustion."""
+    state = _tactical_two_planets(_tactical_hit_seed())
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        new, _implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "tactical", {"position": "000"}
+        )
+        assign = [o for o in new.pending_offers if o.player_id == "p1"]
+        assert assign, "the card's player assigns each hit"
+        after = triggers.accept_offer(new, "p1", assign[0].id, {"planets": ["pl2"]})
+        owner_offers = [o for o in after.pending_offers if o.player_id == "p2"]
+        assert owner_offers, "the owner then chooses which of their own planets is exhausted"
+        form = offers.offer_view(after, pax_registry, owner_offers[0])["inputs"][0]
+        key = str(form["key"])
+        answer: Any = ["pl"] if key == "planets" else "pl"
+        done = triggers.accept_offer(after, "p2", owner_offers[0].id, {key: answer})
+    finally:
+        rules_hooks.bind_registry(None)
+    assert done.players["p2"].exhausted_planets == ["pl"]
