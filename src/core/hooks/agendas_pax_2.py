@@ -466,6 +466,25 @@ def _policy_pool_size(state: GameState) -> int:
     return len(state.players) + 1
 
 
+def _policy_prepare_deck(state: GameState) -> None:
+    """User ruling 2026-12-12: a deck too short to deal is topped up from the discard pile first.
+
+    "If the action deck cannot deal players + 1 cards, shuffle the action card discard pile into
+    the deck first, then deal." ``card_draw.reshuffle_action_deck_if_empty`` is THE action-card
+    reshuffle, but it only fires on an empty deck, so a short non-empty deck joins the discard
+    pile first and the central reshuffle then shuffles deck + discard together - no second
+    shuffle implementation. Idempotent: once prepared the deck holds every remaining card, so a
+    second call (the offer form is rebuilt at answer time) does nothing.
+    """
+    decks = state.decks
+    if len(decks.action_card_deck) >= _policy_pool_size(state) or not decks.action_card_discard:
+        return
+    if decks.action_card_deck:
+        decks.action_card_discard = [*decks.action_card_discard, *decks.action_card_deck]
+        decks.action_card_deck = []
+    card_draw.reshuffle_action_deck_if_empty(state)
+
+
 def _policy_deal_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
     """Only the owner answers."""
     return _policy_owner(state) == player_id
@@ -492,21 +511,23 @@ def _policy_others(state: GameState, owner: str) -> list[str]:
 def _policy_deal_inputs(
     state: GameState, registry: StaticDataRegistry, owner: str, _ctx: Mapping[str, Any]
 ) -> list[Input]:
+    # The reshuffle belongs here, before the pool is shown: ``triggers`` builds the form on the
+    # live state when the deal is offered (and rebuilds it on a clone at answer time, where the
+    # preparation is already done), so the owner peeks at the reshuffled pool and the reshuffle
+    # lands in this commit's Activity diff as its own ``deck_reshuffled`` fact.
+    _policy_prepare_deck(state)
     pool = _policy_pool(state)
     recipients = _policy_others(state, owner)
-    if len(pool) < _policy_pool_size(state):
-        # ⚠️ ASSUMPTION (C_agendas, Minister of Policy): a deck too short for players + 1 cards
-        # falls back to the normal draw, with a feed note. One option = the engine answers it at
-        # once (no real choice exists).
-        return [
-            _choice(
-                "take",
-                "The deck cannot deal players + 1 action cards - the normal draw happens",
-                [_option("fallback", "Use the normal draw")],
-            )
-        ]
     if not recipients:
         return []
+    # Deck + discard together may still be short: deal what exists - one card to as many other
+    # players as the pool reaches, the owner keeps the rest (possibly none).
+    gives = min(len(recipients), len(pool))
+    hint = (
+        "The deck and discard pile together hold fewer than players + 1 cards: deal what exists."
+        if len(pool) < _policy_pool_size(state)
+        else ""
+    )
     return [
         pairs(
             "deal",
@@ -516,10 +537,11 @@ def _policy_deal_inputs(
                 for card in pool
             ],
             [_option(pid, _player_label(state, registry, pid)) for pid in recipients],
-            len(recipients),
-            len(recipients),
+            gives,
+            gives,
             source_label="Action card",
             target_label="Player",
+            hint=hint,
         )
     ]
 
@@ -557,17 +579,8 @@ def policy_deal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     if _policy_owner(state) != player_id:
         return
     params = _params(ctx)
-    if str(params.get("take") or "") == "fallback":
-        ability_notes.note(
-            state,
-            player_id,
-            covers("minister_policy"),
-            "cannot deal players + 1 action cards (deck too short): the normal draw happens",
-        )
-        return
+    _policy_prepare_deck(state)  # already done for the form; keeps the auto-answer path safe
     pool = _policy_pool(state)
-    if len(pool) < _policy_pool_size(state):  # pragma: no cover - the fallback covers it
-        return
     recipients = _policy_others(state, player_id)
     assignment = _policy_assignment(params)
     given: dict[str, str] = {}
@@ -581,7 +594,8 @@ def policy_deal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
         if card in given.values():
             raise ValueError("Each dealt action card goes to one player only ('deal').")
         given[receiver] = card
-    if len(given) != len(recipients):
+    expected = min(len(recipients), len(pool))
+    if len(given) != expected:
         raise ValueError("Give one action card to every other player ('deal').")
     card_draw.draw_action_cards(state, player_id, len(pool))
     for receiver, card in given.items():
@@ -599,11 +613,15 @@ def policy_deal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
             got = card_draw.draw_action_cards(state, pid, extra)
             if got:
                 dealt[pid] = dealt.get(pid, 0) + got
+    short = len(pool) < _policy_pool_size(state)
     ability_notes.note(
         state,
         player_id,
         covers("minister_policy"),
-        f"deals {len(pool)} action cards instead of the random draw",
+        f"deals {len(pool)} action cards instead of the random draw"
+        + (
+            " (deck and discard pile too short for players + 1: deals what exists)" if short else ""
+        ),
     )
     status_phase.finish_after_action_card_deal(state, registry, dealt)
 

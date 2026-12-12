@@ -509,10 +509,6 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_agendas/minister-of-policy/2": {
-    "status": "todo",
-    "reason": "user ruling 2026-12-12, test in T-0355"
-  },
   "C_agendas/minister-of-sciences/1": {
     "status": "todo",
     "reason": "no test yet"

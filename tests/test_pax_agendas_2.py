@@ -16,6 +16,7 @@ import pytest
 
 from src.core import (
     active_effects,
+    activity,
     agenda_phase,
     agenda_tally,
     board_graph,
@@ -25,12 +26,22 @@ from src.core import (
     production,
     promissory_play,
     rules_hooks,
+    status_phase,
     strategic_action,
     technology,
     triggers,
 )
+from src.core.components import ComponentCategory
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState, Phase, PlayerState, SystemState, WindowType
+from src.core.game_state import (
+    GameState,
+    Phase,
+    PlayerState,
+    StatusPhaseState,
+    StatusStep,
+    SystemState,
+    WindowType,
+)
 from src.core.hex_grid import HexGrid
 from src.core.planet_stats import influence_of
 from src.core.registry import StaticDataRegistry
@@ -44,6 +55,7 @@ from tests.test_pax_agendas_0 import (
     _planet_of,
     _three_planets,
 )
+from tests.test_pax_ruling_coverage import pax_ruling
 
 STRATEGY_NAMES = {
     "Imperial": 8,
@@ -254,6 +266,124 @@ def test_minister_policy_free_politics_secondary(
         registry,
         pax_registry,
     )
+
+
+def _policy_deal_state(
+    pax_registry: StaticDataRegistry, deck: list[str], discard: list[str]
+) -> GameState:
+    """Three players, p1 owns Minister of Policy, status step 3 is about to deal."""
+    out = _agenda_state(pax_registry, card="minister_policy", owners={})
+    out.phase = Phase.STATUS
+    out.rng_seed = 1234
+    out.decks.agenda_laws = {"minister_policy": "p1"}
+    out.decks.action_card_deck = list(deck)
+    out.decks.action_card_discard = list(discard)
+    out.status = StatusPhaseState(step=StatusStep.SCORE_OBJECTIVES)
+    return out
+
+
+def _fire_policy_deal(state: GameState) -> GameState:
+    """Offer the deal exactly as ``status_phase._after_scoring`` does (mutates ``state``)."""
+    triggers.fire(
+        state,
+        GameEvent.FACTION_ABILITY_USED,
+        Moment.AFTER,
+        ctx={"ability": status_phase.ACTION_CARD_DEAL, "step": "DRAW_ACTION_CARDS"},
+    )
+    return state
+
+
+def _policy_offer(state: GameState) -> Any:
+    return next(
+        offer
+        for offer in state.pending_offers
+        if offer.label == "Minister of Policy: deal the action cards"
+    )
+
+
+@pax_ruling("C_agendas/minister-of-policy/2")
+def test_minister_policy_reshuffles_discard_into_a_short_deck(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """User ruling 2026-12-12: a deck that cannot deal players + 1 shuffles the discard in first."""
+    cards = sorted(pax_registry.catalog.all(ComponentCategory.ACTION_CARD))[:6]
+    # 3 players need 4; the deck holds 1, the discard pile the rest.
+    state = _policy_deal_state(pax_registry, deck=cards[:1], discard=cards[1:5])
+    before = state.clone()
+    with BoundRegistry(pax_registry):
+        _fire_policy_deal(state)
+        # The reshuffle happened before the pool was shown, and the feed reports it in this diff.
+        facts = activity.public_card_facts(before, state)
+        assert [(f.type, f.value) for f in facts if f.type == "deck_reshuffled"] == [
+            ("deck_reshuffled", "action card")
+        ]
+        assert state.decks.action_card_discard == []
+        assert set(state.decks.action_card_deck) == set(cards[:5])
+        offer = _policy_offer(state)
+        # No fallback form: the only input is the deal of the reshuffled pool.
+        view_inputs = _policy_deal_view_inputs(state, pax_registry, offer)
+        assert set(view_inputs) == {"deal"}
+        assert "take" not in view_inputs
+        assert {o["value"] for o in view_inputs["deal"]["sources"]} <= set(cards[:5])
+        pool = list(state.decks.action_card_deck[:4])
+        done = triggers.accept_offer(
+            state,
+            "p1",
+            offer.id,
+            {"deal": [f"{pool[0]}>p2", f"{pool[1]}>p3"]},
+        )
+    assert done.players["p2"].private.action_cards == [pool[0]]
+    assert done.players["p3"].private.action_cards == [pool[1]]
+    assert set(done.players["p1"].private.action_cards) == set(pool[2:])
+    assert len(done.players["p1"].private.action_cards) == 2
+    assert done.decks.action_card_deck == state.decks.action_card_deck[4:]
+    assert done.decks.action_card_discard == []
+    assert done.status is not None and done.status.step is StatusStep.REDISTRIBUTE
+
+
+def _policy_deal_view_inputs(
+    state: GameState, registry: StaticDataRegistry, offer: Any
+) -> dict[str, Any]:
+    from src.core import offers as offers_mod
+
+    view = offers_mod.offer_view(state, registry, offer)
+    return {item["key"]: item for item in view["inputs"]}
+
+
+@pax_ruling("C_agendas/minister-of-policy/2")
+def test_minister_policy_deals_what_exists_when_deck_and_discard_are_too_short(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Still short after the reshuffle: deal every remaining card and note it (user ruling)."""
+    cards = sorted(pax_registry.catalog.all(ComponentCategory.ACTION_CARD))[:6]
+    # 3 players need 4 cards; deck + discard together hold only 3.
+    state = _policy_deal_state(pax_registry, deck=cards[:1], discard=cards[1:3])
+    with BoundRegistry(pax_registry):
+        _fire_policy_deal(state)
+        assert state.decks.action_card_discard == []
+        assert set(state.decks.action_card_deck) == set(cards[:3])
+        offer = _policy_offer(state)
+        view_inputs = _policy_deal_view_inputs(state, pax_registry, offer)
+        assert set(view_inputs) == {"deal"}
+        assert view_inputs["deal"]["min"] == view_inputs["deal"]["max"] == 2
+        pool = list(state.decks.action_card_deck)
+        done = triggers.accept_offer(
+            state,
+            "p1",
+            offer.id,
+            {"deal": [f"{pool[0]}>p2", f"{pool[1]}>p3"]},
+        )
+    # Every existing card was dealt: one to each other player, the owner keeps the rest.
+    assert done.players["p2"].private.action_cards == [pool[0]]
+    assert done.players["p3"].private.action_cards == [pool[1]]
+    assert done.players["p1"].private.action_cards == pool[2:]
+    assert done.decks.action_card_deck == [] and done.decks.action_card_discard == []
+    assert done.status is not None and done.status.step is StatusStep.REDISTRIBUTE
+    assert any(
+        "too short" in str(entry.get("detail") or "")
+        for entry in done.ability_notes
+        if entry.get("component") == "agendas:minister_policy"
+    ), done.ability_notes
 
 
 def test_minister_sciences_free_technology_secondary(
