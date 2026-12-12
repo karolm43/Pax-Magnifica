@@ -86,6 +86,25 @@ def _bound_registry() -> StaticDataRegistry | None:
     return registry
 
 
+def _reaction_pause_live(state: GameState) -> bool:
+    """Is the open protective pause's window still emitted by the providers?
+
+    A pause object can outlive its window when the state jumps phases outside the
+    normal settle path (God-Mode patch): ``reaction_pause.sync`` would close such a
+    dead pause at the next committed step. Only a LIVE window can still be answered,
+    so only a live pause blocks a phase transition (whose ``reset_turn`` clears the
+    reaction traces)."""
+    pause = state.reaction_pause
+    if pause is None:
+        return False
+    from src.core import reaction_pause  # local: reaction_pause pulls the window stack
+
+    return any(
+        reaction_pause.window_key(state, window) == pause.key
+        for window in reaction_pause._key_windows(state)  # noqa: SLF001 - same package
+    )
+
+
 def next_unpassed_player(state: GameState, current_id: str | None) -> str | None:
     """Następny gracz w kolejności, który nie spasował (ani nie jest wyeliminowany).
 
@@ -653,8 +672,11 @@ def next_phase(state: GameState) -> GameState:
     # przechodzi — dotyczy to nie tylko końca fazy strategii (Gift of Prescience,
     # 62.16), ale każdej pauzy, której okno przetrwałoby do następnej fazy (T-0399
     # attempt 3). Automatyczne przejście i tak czeka na pauzę
-    # (``phase_flow.ready_to_auto_advance``).
-    timing.require_no_reaction_pause(state)
+    # (``phase_flow.ready_to_auto_advance``). A pause whose window the providers no
+    # longer emit does not block: nobody can react to it any more, so clearing the
+    # traces cannot slip a live window (see ``_reaction_pause_live``).
+    if _reaction_pause_live(state):
+        timing.require_no_reaction_pause(state)
     # Walidacja PRZED zmianą fazy: przy ValueError faza zostaje bez zmian (R9.2–R9.4).
     if state.phase is Phase.STRATEGY:
         ensure_strategy_complete(state)

@@ -197,3 +197,28 @@ QA (this session):
   elimination): `tests/test_elimination.py tests/factions/test_flows_action_cards.py
   tests/test_hold_rewind.py` — 67 passed.
 - `uv run ruff check` + `uv run mypy` on all touched files (incl. tests) — clean.
+
+**Follow-up (full-suite rerun at HEAD):** `tests/test_api.py::
+test_phase_next_still_works_for_a_ready_state` and
+`test_phase_next_without_player_id_backward_compatible` failed with 422
+(`Players may react now (At the start of the turn) - wait until the reaction window
+closes (10 s).`, reproduced verbatim). Diagnosis: completing the strategy picks
+auto-advances STRATEGY -> ACTION and opens the TURN/START pause (T-0398); the fixture's
+God-Mode patch then jumps the phase to STATUS without clearing `reaction_pause` (the
+patch schema rejects a `reaction_pause` field: "Extra inputs are not permitted"), and
+the unconditional attempt-3 gate refused the transition on the stale pause object.
+The pause was dead, not live: `turn_boundary` yields no window outside ACTION, so
+`reaction_pause.sync` closes it at the next settle — no reactor could still answer it.
+
+Fix (core, `src/core/turn_flow.py`): the `next_phase` gate now refuses only a LIVE
+pause — `turn_flow._reaction_pause_live` checks whether the providers still emit a
+window with the open pause's key (the same test `sync` uses to close it). A genuinely
+ready state (no pause, or only a dead one) transitions as before; a live RA pause
+still blocks `next_phase`, so the trace-clearing bypass stays closed (the attempt-3
+test `test_ra_pauza_odrzuca_koniec_tury_i_przejscie_fazy` stays green unchanged).
+No assertion weakened; `tests/test_api.py` untouched. Anti-vacuity: helper forced to
+`return True` -> both API tests fail again (422); restored.
+
+QA (this session): `uv run pytest -q tests/test_api.py tests/test_turn_flow.py
+tests/test_reaction_pause.py` — 177 passed. `uv run ruff check src/core/turn_flow.py
+tests/test_api.py` + `uv run mypy src/core/turn_flow.py tests/test_api.py` — clean.
