@@ -15,21 +15,33 @@ from __future__ import annotations
 import pytest
 
 from src.core import (
+    agenda_phase,
     battle,
     battle_units,
+    card_draw,
+    exploration,
     movement,
     movement_route,
     offers,
+    payment,
     plots,
     reaction_cards,
+    relic_cards,
+    relic_planets,
+    relics,
     rules_hooks,
+    tactical,
+    technology,
     timing,
     triggers,
     unit_immunity,
+    variants,
 )
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     ActiveCombat,
+    AgendaPhaseState,
+    AgendaStep,
     CombatStep,
     GameState,
     PendingOffer,
@@ -51,6 +63,7 @@ from src.core.hooks.factions import firmament as fm
 from src.core.hooks.technologies_combat import GRAVITY_DRIVE_ALIAS
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import bound_registry
+from tests.test_pax_ruling_coverage import pax_ruling
 
 TYRANT = "tyrantslament"
 ORBITAL = "plenaryorbital"
@@ -788,4 +801,851 @@ def test_seethe_capture_never_takes_the_tyrant(pax_registry: StaticDataRegistry)
             rules_hooks.POINT_CAPTURE_DESTROYED, state, "p1",
             {"player": "p2", "base_type": "cruiser", "position": "000"},
         )
+
+
+# --- T-0385: C_relics the-codex ... the-syncretone (PAX ruling points) -------------------------
+# Every test below runs on the PAX content set (``pax_registry`` bound) through the real core
+# path; an official-set proof alone would not cover a PAX point.
+
+
+def _pax_base(registry: StaticDataRegistry, held: list[str]) -> GameState:
+    """``_base_state`` in a PAX game: p1 (active) holds ``held``, both hands empty."""
+    state = _base_state(registry)
+    state.decks.content_set = variants.PAX
+    state.players["p1"].relics = list(held)
+    for planet in state.systems["000"].planet_owners:
+        state.systems["000"].planet_units[planet] = {"p1": {"infantry": 1}}
+    return state
+
+
+def _action_deck(registry: StaticDataRegistry, count: int) -> list[str]:
+    from src.core.objectives import deck_card_ids
+
+    return deck_card_ids(registry, "action_card")[:count]
+
+
+def _accept_labelled(state: GameState, player: str, label_fragment: str) -> GameState:
+    offer = next(o for o in state.pending_offers if label_fragment.lower() in o.label.lower())
+    return triggers.accept_offer(state, player, offer.id, {})
+
+
+# --- The Codex ----------------------------------------------------------------------------------
+
+
+@pax_ruling("C_relics/the-codex/1")
+def test_codex_empty_deck_is_reshuffled_from_the_discard_at_once(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """With zero cards in the deck the discard becomes the new deck immediately: the Codex
+    ACTION reshuffles first, so nothing is left in the discard pile to take."""
+    from src.core.hooks import relics_actions as relics_actions_hooks
+
+    state = _pax_base(pax_registry, ["codex"])
+    discard = _action_deck(pax_registry, 4)
+    state.decks.action_card_deck = []
+    state.decks.action_card_discard = list(discard)
+    with bound_registry(pax_registry):
+        # The inputs already see no discard pile: it is the (new) deck now.
+        assert relics_actions_hooks.codex_inputs(state, pax_registry, "p1")[0]["options"] == []
+        with pytest.raises(ValueError, match="not in the action card discard pile"):
+            relics_actions_hooks.codex(state, pax_registry, "p1", {"cards": [discard[0]]})
+        assert sorted(state.decks.action_card_deck) == sorted(discard)
+        assert state.decks.action_card_discard == []
+        # A non-empty deck is untouched (no reshuffle while cards remain).
+        other = _pax_base(pax_registry, ["codex"])
+        other.decks.action_card_deck = [discard[0]]
+        other.decks.action_card_discard = [discard[1]]
+        card_draw.reshuffle_action_deck_if_empty(other)
+        assert other.decks.action_card_deck == [discard[0]]
+        assert other.decks.action_card_discard == [discard[1]]
+
+
+@pax_ruling("C_relics/the-codex/2")
+def test_codex_discard_pile_is_public_to_every_player(pax_registry: StaticDataRegistry) -> None:
+    """Which cards the Codex takes is public knowledge: another player gets the very same
+    discard-pile options (built for any viewer), not a private view."""
+    from src.core.hooks import relics_actions as relics_actions_hooks
+
+    state = _pax_base(pax_registry, ["codex"])
+    discard = _action_deck(pax_registry, 4)
+    state.decks.action_card_deck = _action_deck(pax_registry, 6)[4:]
+    state.decks.action_card_discard = list(discard)
+    with bound_registry(pax_registry):
+        own = [o["value"] for o in relics_actions_hooks.codex_inputs(
+            state, pax_registry, "p1")[0]["options"]]
+        other = [o["value"] for o in relics_actions_hooks.codex_inputs(
+            state, pax_registry, "p2")[0]["options"]]
+    assert own == discard
+    assert other == discard
+
+
+@pax_ruling("C_relics/the-codex/3")
+def test_codex_end_of_turn_draws_only_as_many_as_discarded(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The end-of-turn exchange discards up to 3 and draws the same number: a 2-card hand
+    discards 2 and draws 2 (the smaller draw), never 3."""
+    from src.core.hooks import relics_actions as relics_actions_hooks
+
+    state = _pax_base(pax_registry, ["codex"])
+    hand = _action_deck(pax_registry, 2)
+    deck = _action_deck(pax_registry, 8)[2:]
+    state.players["p1"].private.action_cards = list(hand)
+    state.decks.action_card_deck = list(deck)
+    state.decks.action_card_discard = []
+    with bound_registry(pax_registry):
+        inputs = relics_actions_hooks.codex_end_inputs(state, pax_registry, "p1", {})
+        assert inputs[0]["max"] == 2
+        relics_actions_hooks.codex_end_of_turn(
+            state, "p1", {"params": {"cards": list(hand)}}
+        )
+    assert state.players["p1"].private.action_cards == deck[:2]
+    assert state.players["p1"].exhausted_relics == ["codex"]
+    assert sorted(state.decks.action_card_discard) == sorted(hand)
+
+
+@pax_ruling("C_relics/the-codex/4")
+def test_codex_end_of_turn_draw_after_discard_can_return_a_discarded_card(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The draw happens after the discards, so when the empty deck reshuffles the discard
+    pile, a card discarded by this very exchange can be drawn straight back."""
+    from src.core.hooks import relics_actions as relics_actions_hooks
+
+    hand = _action_deck(pax_registry, 3)
+    found: GameState | None = None
+    for seed in range(200):
+        state = _pax_base(pax_registry, ["codex"])
+        state.rng_seed = seed
+        state.players["p1"].private.action_cards = [hand[0], hand[1]]
+        state.decks.action_card_deck = []
+        state.decks.action_card_discard = [hand[2]]
+        with bound_registry(pax_registry):
+            relics_actions_hooks.codex_end_of_turn(
+                state, "p1", {"params": {"cards": [hand[0], hand[1]]}}
+            )
+        if hand[0] in state.players["p1"].private.action_cards:
+            found = state
+            break
+    assert found is not None  # some seed draws a just-discarded card back
+    drawn = found.players["p1"].private.action_cards
+    assert len(drawn) == 2
+    assert set(drawn) <= set(hand)  # device: only the reshuffled pile held these three
+
+
+# --- The Crown of Emphidia ----------------------------------------------------------------------
+
+
+def _emphidia_state(registry: StaticDataRegistry) -> GameState:
+    state = _pax_base(registry, ["emphidia"])
+    state.active_system = "000"
+    return state
+
+
+@pax_ruling("C_relics/the-crown-of-emphidia/1")
+def test_emphidia_offers_only_trait_planets(pax_registry: StaticDataRegistry) -> None:
+    """Only planets with a trait can be explored: a controlled planet with units but no
+    trait, in the same active system, is not offered (and is refused directly)."""
+    from src.core.hooks import relics_events
+
+    # Find (through the registry data) a system holding both kinds of planet.
+    mixed: tuple[str, str, str] | None = None
+    for system_id, system in sorted(pax_registry.systems.items()):
+        traited = next(
+            (p for p in system.planets if exploration.planet_traits(pax_registry, p)), None
+        )
+        plain = next(
+            (p for p in system.planets if not exploration.planet_traits(pax_registry, p)), None
+        )
+        if traited is not None and plain is not None:
+            mixed = (system_id, traited, plain)
+            break
+    assert mixed is not None
+    system_id, traited, plain = mixed
+    state = _emphidia_state(pax_registry)
+    state.systems = {
+        "000": SystemState(
+            position="000", system_id=system_id,
+            planet_owners={traited: "p1", plain: "p1"},
+            planet_units={traited: {"p1": {"infantry": 1}}, plain: {"p1": {"infantry": 1}}},
+        )
+    }
+    state.players["p1"].controlled_planets = [traited, plain]
+    with bound_registry(pax_registry):
+        assert relics_events._pax_emphidia_planets(state, pax_registry, "p1") == [traited]  # noqa: SLF001
+        with pytest.raises(ValueError, match="Choose a planet you control"):
+            relics_events.emphidia_explore_pax(state, "p1", {"params": {"planet": plain}})
+
+
+@pax_ruling("C_relics/the-crown-of-emphidia/2")
+def test_emphidia_explore_is_offered_after_every_tactical_action(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The PAX card does not exhaust: after accepting one explore offer the relic is still
+    ready and the next tactical action offers the explore again."""
+    state = _emphidia_state(pax_registry)
+    planet = sorted(state.systems["000"].planet_owners)[0]
+    assert exploration.explorable(pax_registry, planet, state)
+    with bound_registry(pax_registry):
+        triggers.fire(
+            state, GameEvent.TACTICAL_ACTION, Moment.END, subject="p1",
+            ctx={"player": "p1", "position": "000"},
+        )
+        offer = next(o for o in state.pending_offers if "Crown of Emphidia" in o.label)
+        after_first = triggers.accept_offer(state, "p1", offer.id, {"planet": planet})
+        assert "emphidia" not in after_first.players["p1"].exhausted_relics
+        assert "emphidia" in after_first.players["p1"].relics
+        # A second tactical action (exploration still open) offers it again.
+        triggers.fire(
+            after_first, GameEvent.TACTICAL_ACTION, Moment.END, subject="p1",
+            ctx={"player": "p1", "position": "000"},
+        )
+        assert [o.label for o in after_first.pending_offers if "Emphidia" in o.label]
+
+
+@pax_ruling("C_relics/the-crown-of-emphidia/3")
+def test_emphidia_offered_when_the_tactical_action_ends_in_retreat_or_loss(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Running the real tactical-action end (the path a retreat or a lost combat also takes
+    through ``end_tactical_action``) still offers the explore once the action has ended."""
+    state = _emphidia_state(pax_registry)
+    # A lost space combat: the active combat is done, the fleet retreated/stood no chance.
+    state.active_combat = ActiveCombat(
+        kind="space", position="000", attacker="p1", defender="p2", step=CombatStep.DONE,
+        retreating=["p1"],
+    )
+    with bound_registry(pax_registry):
+        ended = tactical.end_tactical_action(state)
+    assert ended.active_system is None
+    assert any("Crown of Emphidia" in o.label for o in ended.pending_offers)
+
+
+@pax_ruling("C_relics/the-crown-of-emphidia/4")
+def test_emphidia_tomb_purge_is_at_the_start_of_the_status_phase(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The PAX Tomb purge fires at the START of the status phase (before objectives are
+    scored), not at the end: START offers it, END does not, accepting pays the point."""
+    state = _emphidia_state(pax_registry)
+    state.phase = Phase.STATUS
+    planet = sorted(state.systems["000"].planet_owners)[0]
+    state.planet_attachments[planet] = ["toe"]
+    with bound_registry(pax_registry):
+        triggers.fire(
+            state, GameEvent.PHASE, Moment.START, subject="p1",
+            ctx={"player": "p1", "phase": "status"},
+        )
+        offers = [o for o in state.pending_offers if "Crown of Emphidia" in o.label]
+        assert [o.player_id for o in offers] == ["p1"]
+        # No second offer at the END of the status phase.
+        end_state = _emphidia_state(pax_registry)
+        end_state.phase = Phase.STATUS
+        end_state.planet_attachments[planet] = ["toe"]
+        triggers.fire(
+            end_state, GameEvent.PHASE, Moment.END, subject="p1",
+            ctx={"player": "p1", "phase": "status"},
+        )
+        assert [o for o in end_state.pending_offers if "Crown of Emphidia" in o.label] == []
+        accepted = triggers.accept_offer(state, "p1", offers[0].id, {})
+    assert accepted.players["p1"].victory_points == 1
+    assert "emphidia" in accepted.decks.purged
+
+
+@pax_ruling("C_relics/the-crown-of-emphidia/5")
+def test_emphidia_own_explore_can_produce_the_tomb_and_the_purge_same_round(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The Tomb is a cultural exploration attachment: this relic's explore, drawing the Tomb
+    from the cultural deck, attaches it — and the same relic then purges for the point at
+    the start of the (same round's) status phase."""
+    from src.core.hooks import relics_events
+
+    state = _emphidia_state(pax_registry)
+    cultural = next(
+        p for p in sorted(state.systems["000"].planet_owners)
+        if "cultural" in exploration.planet_traits(pax_registry, p, state)
+    )
+    state.decks.exploration_deck["cultural"] = ["toe"]
+    with bound_registry(pax_registry):
+        relics_events.emphidia_explore_pax(state, "p1", {"params": {"planet": cultural}})
+        ex = state.exploration
+        assert ex is not None and ex.current is not None
+        assert ex.current.card_id == "toe"
+        explored = exploration.resolve(state, pax_registry, "attach")
+        assert "toe" in explored.planet_attachments.get(cultural, [])
+        assert relics_events._controls_tomb(explored, "p1", {})  # noqa: SLF001
+        explored.phase = Phase.STATUS
+        triggers.fire(
+            explored, GameEvent.PHASE, Moment.START, subject="p1",
+            ctx={"player": "p1", "phase": "status"},
+        )
+        offer = next(o for o in explored.pending_offers if "Crown of Emphidia" in o.label)
+        accepted = triggers.accept_offer(explored, "p1", offer.id, {})
+    assert accepted.players["p1"].victory_points == 1
+    assert "emphidia" in accepted.decks.purged
+    assert not accepted.players["p1"].relics
+
+
+# --- The Crown of Thalnos (PAX) -------------------------------------------------------------------
+
+
+def _thalnos_state(
+    registry: StaticDataRegistry,
+    *,
+    own: dict[str, int],
+    theirs: dict[str, int],
+    planet_units: dict[str, int] | None = None,
+) -> GameState:
+    """Pre-combat PAX space fight in 000; p1 (carrier fleet ``own``) holds the Crown."""
+    state = _pax_base(registry, ["thalnos"])
+    state.active_system = "000"
+    state.tactical_step = TacticalStep.SPACE_COMBAT
+    state.systems["000"].space_units = {"p1": dict(own), "p2": dict(theirs)}
+    if planet_units:
+        planet = sorted(state.systems["000"].planet_owners)[0]
+        state.systems["000"].planet_units[planet] = {"p1": dict(planet_units)}
+    return state
+
+
+def _rolled_thalnos(
+    registry: StaticDataRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+    state: GameState,
+    *,
+    dice: int,
+    thalnos_dice: int,
+) -> GameState:
+    """Starts the combat, places ``thalnos_dice`` on the Crown, rolls with fixed dice."""
+    grid = HexGrid()
+    with bound_registry(registry):
+        state = battle.start_combat(state, grid, registry)
+        if state.pending_offers:
+            state = triggers.accept_offer(
+                state, "p1",
+                next(o for o in state.pending_offers if "Thalnos" in o.label).id,
+                {"dice": thalnos_dice},
+            )
+        # Clear the remaining start-of-combat offers (retreat announcements etc.).
+        guard = 0
+        while state.pending_offers and guard < 20:
+            guard += 1
+            offer = state.pending_offers[0]
+            state = triggers.decline_offer(state, offer.player_id, offer.id)
+        state = battle.resume_after_triggers(state, grid, registry)
+        try:
+            state = battle.resolve_afb(state, grid, registry)
+        except ValueError:
+            pass  # no AFB step pending (no fighters): roll_round goes from here
+        try:
+            state = battle.resume_after_triggers(state, grid, registry)
+        except ValueError:
+            pass
+    monkeypatch.setattr(
+        battle, "roll_dice", lambda st, count, sides=10: (st, [dice] * count)
+    )
+    with bound_registry(registry):
+        return battle.roll_round(state, grid, registry)
+
+
+@pax_ruling("C_relics/the-crown-of-thalnos/1")
+def test_thalnos_dice_are_capped_by_ship_capacity_only(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The dice limit is the capacity of your SHIPS only: a space dock and the Plenary
+    Orbital on a planet in the system add no dice (they are structures, not ships)."""
+    from src.core import capacity
+    from src.core.hooks import relics_pax_b
+
+    state = _thalnos_state(
+        pax_registry, own={"carrier": 1}, theirs={"cruiser": 1},
+        planet_units={"spacedock": 1, "plenaryorbital": 1},
+    )
+    state.players["p1"].relics = ["thalnos", ORBITAL_RELIC]
+    state.active_combat = ActiveCombat(kind="space", position="000", attacker="p1", defender="p2")
+    with bound_registry(pax_registry):
+        ship_capacity = capacity.ship_capacity(state, pax_registry, "000", "p1")
+        inputs = relics_pax_b.thalnos_inputs(state, pax_registry, "p1", {})
+        assert inputs[0]["max"] == ship_capacity
+        with pytest.raises(ValueError, match="Place between 1 and"):
+            relics_pax_b.thalnos_dice(
+                state, "p1", {"params": {"dice": ship_capacity + 1}}
+            )
+        # Removing both structures changes nothing: they add no dice.
+        bare = _thalnos_state(pax_registry, own={"carrier": 1}, theirs={"cruiser": 1})
+        bare.active_combat = ActiveCombat(
+            kind="space", position="000", attacker="p1", defender="p2"
+        )
+        assert capacity.ship_capacity(bare, pax_registry, "000", "p1") == ship_capacity
+
+
+@pax_ruling("C_relics/the-crown-of-thalnos/2")
+def test_thalnos_is_offered_in_space_combat_only(pax_registry: StaticDataRegistry) -> None:
+    """At the start of a SPACE combat the Crown is offered; a ground combat never offers it."""
+    state = _thalnos_state(pax_registry, own={"carrier": 1}, theirs={"cruiser": 1})
+    with bound_registry(pax_registry):
+        started = battle.start_combat(state, HexGrid(), pax_registry)
+        assert any("Thalnos" in o.label for o in started.pending_offers)
+        # The same fleets in a ground combat in the active system: no Thalnos offer.
+        ground = _thalnos_state(pax_registry, own={"carrier": 1}, theirs={"cruiser": 1})
+        planet = sorted(ground.systems["000"].planet_owners)[0]
+        ground.active_combat = ActiveCombat(
+            kind="ground", position="000", planet=planet, attacker="p1", defender="p2",
+        )
+        triggers.fire(
+            ground, GameEvent.COMBAT, Moment.START, subject="p1",
+            ctx={"player": "p1", "kind": "ground", "position": "000"},
+        )
+        assert not [o for o in ground.pending_offers if "Thalnos" in o.label]
+
+
+@pax_ruling("C_relics/the-crown-of-thalnos/3")
+def test_thalnos_hits_may_be_assigned_to_the_tyrant(
+    pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Thalnos hits come from the relic, not from an action card: a Tyrant's Lament (immune
+    to card hits, unlike under Reflective Shielding) can cover them normally."""
+    state = _thalnos_state(
+        pax_registry, own={"carrier": 1, TYRANT: 1}, theirs={"cruiser": 1},
+    )
+    state.players["p1"].relics = ["thalnos", TYRANT_RELIC]
+    rolled = _rolled_thalnos(pax_registry, monkeypatch, state, dice=2, thalnos_dice=2)
+    combat = rolled.active_combat
+    assert combat is not None
+    # Dice of 2: the Crown's two backfire hits are produced by the opponent (p2) against
+    # p1, so p1 must assign 2 hits; no unit hits (carrier needs 9+, cruiser 7+).
+    assert combat.pending_hits.get("p1", 0) == 2
+    assert combat.card_hits.get("p1", 0) == 0
+    with bound_registry(pax_registry):
+        assert battle_units.required_hits(rolled, HexGrid(), pax_registry, "p1") == 2
+        assigned = battle.assign_combat_hits(
+            rolled, HexGrid(), pax_registry, "p1",
+            sustain={TYRANT: 1}, destroy={}, destroy_damaged={TYRANT: 1},
+        )
+    assert assigned.systems["000"].space_units["p1"].get(TYRANT, 0) == 0
+
+
+@pax_ruling("C_relics/the-crown-of-thalnos/4")
+def test_thalnos_backfire_hits_can_be_cancelled_by_shields_holding(
+    pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The 1-4 hits belong to the opponent and are hits produced during space combat, so
+    Shields Holding cancels up to 2 of them like any other combat hits."""
+    from src.core import action_cards
+
+    state = _thalnos_state(pax_registry, own={"carrier": 1}, theirs={"cruiser": 1})
+    state.players["p1"].private.action_cards = ["sh1"]
+    rolled = _rolled_thalnos(pax_registry, monkeypatch, state, dice=2, thalnos_dice=2)
+    combat = rolled.active_combat
+    assert combat is not None
+    # The 1-4 Crown dice produce hits BY the opponent (p2) against p1: those 2 hits are
+    # p1's to assign, and p1 may cancel them with Shields Holding.
+    assert combat.pending_hits.get("p1", 0) == 2
+    with bound_registry(pax_registry):
+        played, implemented = action_cards.play_action_card(
+            rolled, pax_registry, "p1", "sh1", {"count": 2}
+        )
+    assert implemented
+    assert played.active_combat is not None
+    assert played.active_combat.pending_hits.get("p1", 0) == 0
+    assert "sh1" not in played.players["p1"].private.action_cards
+
+
+# --- The Obsidian ---------------------------------------------------------------------------------
+
+
+def _obsidian_loss_state(
+    registry: StaticDataRegistry, *, scored: list[str], unscored: list[str]
+) -> GameState:
+    state = _pax_base(registry, ["obsidian"])
+    state.players["p1"].scored_secrets = list(scored)
+    state.players["p1"].private.secret_objectives = list(unscored)
+    state.players["p1"].victory_points = len(scored)
+    return state
+
+
+@pax_ruling("C_relics/the-obsidian/1")
+def test_neuraloop_purging_the_obsidian_trims_one_unscored_secret(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Neuraloop purging the Obsidian drops the limit 4 -> 3: with 4 secrets held the owner
+    discards 1 unscored one; with all 4 scored there is nothing to discard (no effect)."""
+    from src.core.hooks import relics_events
+    from src.core.objectives import deck_card_ids
+
+    secrets = deck_card_ids(pax_registry, "secret_objective")[:4]
+    # Mixed hand: 2 scored + 2 unscored.
+    state = _obsidian_loss_state(pax_registry, scored=secrets[:2], unscored=secrets[2:])
+    state.players["p1"].relics = ["obsidian", "neuraloop"]
+    state.objectives.revealed = [deck_card_ids(pax_registry, "public_stage_1_objective")[0]]
+    state.objectives.stage1_deck = [deck_card_ids(pax_registry, "public_stage_1_objective")[1]]
+    state.objectives.stage2_deck = []
+    state.decks.secret_objective_deck = []
+    with bound_registry(pax_registry):
+        relics_events.neuraloop(
+            state, "p1",
+            {"objective": state.objectives.revealed[0], "params": {"relic": "relic:obsidian"}},
+        )
+        trim = next(o for o in state.pending_offers if "Obsidian" in o.label)
+        discarded = secrets[2]
+        after = triggers.accept_offer(state, "p1", trim.id, {"objective": discarded})
+    assert "obsidian" not in after.players["p1"].relics
+    assert after.players["p1"].private.secret_objectives == [secrets[3]]
+    assert after.players["p1"].scored_secrets == secrets[:2]
+    assert after.players["p1"].victory_points == 2  # scored points are untouched
+
+    # All four scored: purging by Neuraloop changes nothing about the secrets or the points.
+    state = _obsidian_loss_state(pax_registry, scored=secrets, unscored=[])
+    state.players["p1"].relics = ["obsidian", "neuraloop"]
+    state.objectives.revealed = [deck_card_ids(pax_registry, "public_stage_1_objective")[0]]
+    state.objectives.stage1_deck = [deck_card_ids(pax_registry, "public_stage_1_objective")[1]]
+    state.objectives.stage2_deck = []
+    state.decks.secret_objective_deck = []
+    with bound_registry(pax_registry):
+        relics_events.neuraloop(
+            state, "p1",
+            {"objective": state.objectives.revealed[0], "params": {"relic": "relic:obsidian"}},
+        )
+    assert state.players["p1"].scored_secrets == secrets
+    assert state.players["p1"].private.secret_objectives == []
+    assert state.players["p1"].victory_points == 4
+    assert not [o for o in state.pending_offers if "Obsidian" in o.label]
+
+
+@pax_ruling("C_relics/the-obsidian/2")
+def test_obsidian_leaving_play_by_any_effect_trims_unscored_only(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """By Siphon or any other effect: over the (now lower) limit the owner discards 1
+    unscored secret; scored objectives are never discarded and no point is lost."""
+    from src.core.objectives import deck_card_ids
+
+    secrets = deck_card_ids(pax_registry, "secret_objective")[:4]
+    # Via a plain purge (the central relic-loss path every effect funnels through).
+    state = _obsidian_loss_state(pax_registry, scored=secrets[:2], unscored=secrets[2:])
+    with bound_registry(pax_registry):
+        relics.purge_relic(state, "p1", "obsidian", registry=pax_registry)
+        trim = next(o for o in state.pending_offers if "Obsidian" in o.label)
+        # A scored objective cannot be chosen (it is not in the hand / not offered).
+        with pytest.raises(ValueError):
+            triggers.accept_offer(state, "p1", trim.id, {"objective": secrets[0]})
+        after = triggers.accept_offer(state, "p1", trim.id, {"objective": secrets[2]})
+    assert after.players["p1"].private.secret_objectives == [secrets[3]]
+    assert after.players["p1"].scored_secrets == secrets[:2]
+    assert after.players["p1"].victory_points == 2
+
+    # All scored, leaving by Siphon (a transfer): nothing is discarded, no point lost.
+    state = _obsidian_loss_state(pax_registry, scored=secrets, unscored=[])
+    with bound_registry(pax_registry):
+        relics.transfer(state, "p1", "p2", "obsidian", registry=pax_registry)
+    assert state.players["p1"].scored_secrets == secrets
+    assert state.players["p1"].victory_points == 4
+    assert "obsidian" in state.players["p2"].relics
+
+
+@pax_ruling("C_relics/the-obsidian/3")
+def test_siphon_moving_the_obsidian_draws_a_secret_for_the_taker(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """When Siphon moves the Obsidian, the taker gains the card and draws 1 secret
+    objective (the card's own "when you gain" clause)."""
+    from src.core.objectives import deck_card_ids
+
+    state = _plot_state(pax_registry, fm.SIPHON)
+    state.players["p2"].relics = ["obsidian"]
+    state.players["p2"].private.secret_objectives = []
+    drawn = deck_card_ids(pax_registry, "secret_objective")[0]
+    state.decks.secret_objective_deck = [drawn]
+    state.players["p1"].private.secret_objectives = []
+    with bound_registry(pax_registry):
+        _reveal_plots(state)
+        offer = next(o for o in triggers.offers_for(state, "p1") if "Siphon" in o.label)
+        after = triggers.accept_offer(state, "p1", offer.id, {"relic": "obsidian"})
+    assert "obsidian" in after.players["p1"].relics
+    assert "obsidian" not in after.players["p2"].relics
+    assert after.players["p1"].private.secret_objectives == [drawn]
+
+
+# --- The Prophet's Tears --------------------------------------------------------------------------
+
+
+def _tears_state(registry: StaticDataRegistry, *, faction: str = "sol") -> GameState:
+    state = _pax_base(registry, ["prophetstears"])
+    state.players["p1"].faction = faction
+    return state
+
+
+@pax_ruling("C_relics/the-prophet-s-tears/1")
+def test_prophets_tears_cannot_be_used_on_a_direct_gain(pax_registry: StaticDataRegistry) -> None:
+    """A technology directly gained (not researched) does not trigger the Tears: no exhaust,
+    no action card drawn, and the ready relic stays ready for a real research."""
+    gold = _action_deck(pax_registry, 3)
+    state = _tears_state(pax_registry)
+    state.decks.action_card_deck = list(gold)
+    tech_id = next(iter(technology.tech_pool(state, pax_registry, "p1")))
+    with bound_registry(pax_registry):
+        technology.grant_technology(state, "p1", tech_id)
+    assert tech_id in state.players["p1"].technologies
+    assert state.players["p1"].exhausted_relics == []
+    assert state.players["p1"].private.action_cards == []
+    assert not [o for o in state.pending_offers if "Prophet" in o.label]
+
+
+@pax_ruling("C_relics/the-prophet-s-tears/2")
+def test_prophets_tears_draws_when_a_faction_ability_replaces_research(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """For the Nekro, Propagation replaces a research with command tokens; the Tears still
+    answers that moment: exhaust to draw 1 action card."""
+    gold = _action_deck(pax_registry, 3)
+    state = _tears_state(pax_registry, faction="nekro")
+    state.decks.action_card_deck = list(gold)
+    with bound_registry(pax_registry):
+        assert technology.research_replaced(state, "p1")
+        triggers.fire(
+            state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "ability": technology.RESEARCH_REPLACED},
+        )
+        offer = next(o for o in state.pending_offers if "Prophet" in o.label)
+        after = triggers.accept_offer(state, "p1", offer.id, {})
+    assert after.players["p1"].exhausted_relics == ["prophetstears"]
+    assert after.players["p1"].private.action_cards == [gold[0]]
+
+
+@pax_ruling("C_relics/the-prophet-s-tears/3")
+def test_prophets_tears_action_purges_before_researching_normally(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The ACTION purges the card before the research, so its passive no longer applies to
+    these two: both are normal researches (prerequisites apply, no prerequisite ignored by
+    the relic, no action card drawn)."""
+    from src.core.hooks import relics_actions as relics_actions_hooks
+
+    state = _tears_state(pax_registry)
+    state.decks.action_card_deck = _action_deck(pax_registry, 6)
+    with bound_registry(pax_registry):
+        pairs = relics_actions_hooks.prophetstears_pax_inputs(state, pax_registry, "p1")
+        pair = pairs[0]["options"][0]["value"].split("+")
+        # A technology whose prerequisites are NOT met (no skip available once purged).
+        blocked = next(
+            t.id for t in technology.tech_pool(state, pax_registry, "p1").values()
+            if t.id not in pair
+            and technology.missing_prerequisites(state, pax_registry, "p1", t)
+        )
+        with pytest.raises(ValueError):
+            relic_cards.play_relic(
+                state.clone(), pax_registry, "p1", "prophetstears",
+                {"technologies": f"{pair[0]}+{blocked}"},
+            )
+        after, implemented = relic_cards.play_relic(
+            state, pax_registry, "p1", "prophetstears", {"technologies": "+".join(pair)}
+        )
+        assert implemented
+        assert "prophetstears" in after.decks.purged
+        assert "prophetstears" not in technology.ignore_prerequisite_relics(after, "p1")
+    assert all(t in after.players["p1"].technologies for t in pair)
+    assert after.players["p1"].private.action_cards == []  # the passive draw never fired
+    assert after.players["p1"].exhausted_relics == []  # purged, not exhausted
+
+
+@pax_ruling("C_relics/the-prophet-s-tears/4")
+def test_prophets_tears_override_applies_to_the_action_only_not_normal_research(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """"Faction abilities cannot prevent you from researching these technologies" overrides
+    Nekro Propagation for the ACTION's two researches — but a normal Nekro research is still
+    replaced by Propagation."""
+    from collections import Counter
+
+    from src.core.hooks import relics_actions as relics_actions_hooks
+
+    state = _tears_state(pax_registry, faction="nekro")
+    with bound_registry(pax_registry):
+        assert technology.research_replaced(state, "p1")
+        # Normal research: replaced, the technology is NOT gained.
+        normal_tech = next(
+            t.id for t in technology.tech_pool(state, pax_registry, "p1").values()
+            if technology.missing_prerequisites(state, pax_registry, "p1", t) == Counter()
+        )
+        plan = technology.plan_research(state.clone(), pax_registry, "p1", normal_tech, [])
+        normal = state.clone()
+        technology.apply_research(normal, "p1", plan)
+        assert normal_tech not in normal.players["p1"].technologies
+        # The ACTION: both technologies are gained despite Propagation.
+        pairs = relics_actions_hooks.prophetstears_pax_inputs(state, pax_registry, "p1")
+        pair = pairs[0]["options"][0]["value"]
+        after, implemented = relic_cards.play_relic(
+            state, pax_registry, "p1", "prophetstears", {"technologies": pair}
+        )
+    assert implemented
+    assert set(pair.split("+")) <= set(after.players["p1"].technologies)
+
+
+# --- The Syncretone -------------------------------------------------------------------------------
+
+
+def _syncretone_state(registry: StaticDataRegistry) -> GameState:
+    state = _pax_base(registry, ["absol_syncretone"])
+    state.active_system = "000"
+    return state
+
+
+def _syncretone_purged(state: GameState, registry: StaticDataRegistry) -> GameState:
+    with bound_registry(registry):
+        triggers.fire(
+            state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "position": "000"},
+        )
+        return _accept_labelled(state, "p1", "Syncretone")
+
+
+@pax_ruling("C_relics/the-syncretone/1")
+def test_syncretone_is_no_planet_for_election_and_never_a_payment(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """As a pseudo-planet it is not a planet for other effects: an "elect planet" agenda
+    cannot elect it, and its voting-only text means it is never a payment."""
+    state = _syncretone_state(pax_registry)
+    syncretone_id = relic_planets.planet_id("absol_syncretone")
+    with bound_registry(pax_registry):
+        candidates = agenda_phase.candidate_outcomes(state, pax_registry, "planet")
+        assert syncretone_id not in candidates
+        assert candidates  # real planets are electable
+        assert syncretone_id in relic_planets.values(state, pax_registry, "p1")
+        assert relic_planets.values(state, pax_registry, "p1", spendable_only=True) == {}
+        assert syncretone_id not in payment.ready_planet_values(
+            state, pax_registry, "p1", "influence"
+        )
+        assert syncretone_id not in payment.ready_planet_values(
+            state, pax_registry, "p1", "resources"
+        )
+
+
+@pax_ruling("C_relics/the-syncretone/2")
+def test_syncretone_vote_spends_it_at_player_count_and_readies_in_status(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Exhausting it to vote spends it as a planet with influence = number of players (2
+    here, 3 with a third seat); it readies in the status phase with the other relics."""
+    state = _syncretone_state(pax_registry)
+    state.players["p3"] = PlayerState(player_id="p3", color="green", faction="hacan")
+    state.seating_order.append("p3")
+    state.phase = Phase.AGENDA
+    state.agenda = AgendaPhaseState(
+        step=AgendaStep.VOTE, agenda_id="x", kind="for_against",
+        outcomes=["for", "against"], vote_order=["p1", "p2", "p3"],
+    )
+    syncretone_id = relic_planets.planet_id("absol_syncretone")
+    with bound_registry(pax_registry):
+        rows = agenda_phase.voting_planets(state, pax_registry, "p1")
+        assert any(
+            row["planet"] == syncretone_id and row["influence"] == 3 for row in rows
+        )
+        voted = agenda_phase.cast_vote(state, pax_registry, "p1", "for", [syncretone_id])
+        assert voted.agenda is not None
+        assert voted.agenda.votes["p1"].votes == 3
+        assert "absol_syncretone" in voted.players["p1"].exhausted_relics
+        from src.core import exhaust as exhaust_core
+
+        exhaust_core.ready_all_relics(voted, "p1")  # the status-phase ready step
+    assert voted.players["p1"].exhausted_relics == []
+
+
+@pax_ruling("C_relics/the-syncretone/3")
+def test_syncretone_overrides_vote_prevention(pax_registry: StaticDataRegistry) -> None:
+    """"Even if you are prevented from voting" overrides prevention effects (the Elder
+    Qanoj clause): the central voter block leaves this player unblocked while the ready
+    Syncretone is held."""
+    state = _syncretone_state(pax_registry)
+    state.phase = Phase.AGENDA
+    state.agenda = AgendaPhaseState(
+        step=AgendaStep.VOTE, agenda_id="x", kind="for_against",
+        outcomes=["for", "against"], vote_order=["p1", "p2"],
+    )
+    with bound_registry(pax_registry):
+        assert agenda_phase.vote_unblockable(state, "p1")
+        agenda_phase.block_voter_for_phase(state, "p1")
+        assert state.agenda is not None and state.agenda.phase_blocked == []
+        # Without the card the same prevention lands.
+        plain = _pax_base(pax_registry, [])
+        plain.phase = Phase.AGENDA
+        plain.agenda = AgendaPhaseState(
+            step=AgendaStep.VOTE, agenda_id="x", kind="for_against",
+            outcomes=["for", "against"], vote_order=["p1", "p2"],
+        )
+        agenda_phase.block_voter_for_phase(plain, "p1")
+        assert plain.agenda is not None and plain.agenda.phase_blocked == ["p1"]
+
+
+def _syncretone_line_grid(mid_anomaly: str | None) -> HexGrid:
+    grid = HexGrid()
+    grid.place_system("000", "18", anomalies=set())
+    grid.place_system("101", "20", anomalies={mid_anomaly} if mid_anomaly else set())
+    grid.place_system("201", "21", anomalies=set())
+    grid.build_edges()
+    return grid
+
+
+def _syncretone_move_state(registry: StaticDataRegistry) -> GameState:
+    state = _syncretone_state(registry)
+    state.systems = {
+        "201": SystemState(
+            position="201", system_id="21", space_units={"p1": {"cruiser": 1}}
+        ),
+        "101": SystemState(
+            position="101", system_id="20", space_units={"p2": {"cruiser": 1}}
+        ),
+        "000": SystemState(position="000", system_id="18"),
+    }
+    state.players["p1"].controlled_planets = []
+    state.active_system = "000"  # movement runs toward the active system
+    return state
+
+
+@pax_ruling("C_relics/the-syncretone/4")
+def test_syncretone_purge_lets_ships_pass_and_enter_foreign_systems(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """After the purge, ships may move THROUGH other players' ships this tactical action,
+    and entering the active system that contains them is legal and starts a combat."""
+    grid = _syncretone_line_grid(None)
+    state = _syncretone_move_state(pax_registry)
+    with bound_registry(pax_registry):
+        ok, _ = movement.can_move(state, grid, pax_registry, "201", "cruiser", "p1")
+        assert not ok  # p2's cruiser blocks the route before the purge
+        purged = _syncretone_purged(state, pax_registry)
+        assert "absol_syncretone" in purged.decks.purged
+        ok, _ = movement.can_move(purged, grid, pax_registry, "201", "cruiser", "p1")
+        assert ok  # through p2's system to 000
+        # Entering the foreign-occupied system itself is legal and starts the combat there.
+        entered = purged.clone()
+        entered.active_system = "101"
+        entered.tactical_step = TacticalStep.MOVEMENT
+        arrived, _ = movement.can_move(
+            entered, grid, pax_registry, "201", "cruiser", "p1", route=["201", "101"]
+        )
+        assert arrived
+        entered = movement.move_fleet(
+            entered, grid, pax_registry, "201", {"cruiser": 1}, {}, "p1",
+            route=["201", "101"],
+        )
+        entered.tactical_step = TacticalStep.SPACE_COMBAT
+        started = battle.start_combat(entered, grid, pax_registry)
+        assert started.active_combat is not None
+        assert started.active_combat.position == "101"
+
+
+@pax_ruling("C_relics/the-syncretone/5")
+def test_syncretone_purge_does_not_ignore_anomalies(pax_registry: StaticDataRegistry) -> None:
+    """The purge names other players' ships only: a supernova on the route still blocks a
+    ship that the Syncretone effect would otherwise let through."""
+    grid = _syncretone_line_grid("SUPERNOVA")
+    state = _syncretone_move_state(pax_registry)
+    state.systems["101"].space_units = {}
+    with bound_registry(pax_registry):
+        purged = _syncretone_purged(state, pax_registry)
+        ok, _ = movement.can_move(purged, grid, pax_registry, "201", "cruiser", "p1")
+        assert not ok
+
+
 

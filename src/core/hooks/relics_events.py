@@ -286,10 +286,15 @@ on_event(
 
 
 def _pax_emphidia_planets(
-    state: GameState, registry: Any, player_id: str
+    state: GameState, registry: Any, player_id: str, position: str | None = None
 ) -> list[str]:
-    """Planets you control in the ACTIVE system that contain at least 1 of your units."""
-    position = state.active_system
+    """Planets you control in the ACTIVE system that contain at least 1 of your units.
+
+    ``position`` comes from the trigger context when given: ``tactical.end_tactical_action``
+    clears ``state.active_system`` before firing ``TACTICAL_ACTION/END``, so the active system
+    must be read from the event (its ``position``), not the cleared state (T-0385).
+    """
+    position = position if position is not None else state.active_system
     if position is None:
         return []
     system = state.systems.get(position)
@@ -311,23 +316,31 @@ def _pax_emphidia_condition(
     state: GameState, player_id: str, ctx: Mapping[str, Any]
 ) -> bool:
     registry = rules_hooks.bound_registry()
+    position = ctx.get("position")
     return (
         ctx.get("player") == player_id
         and registry is not None
-        and bool(_pax_emphidia_planets(state, registry, player_id))
+        and bool(
+            _pax_emphidia_planets(
+                state, registry, player_id, str(position) if position else None
+            )
+        )
     )
 
 
 def pax_emphidia_inputs(
-    state: GameState, registry: Any, decider: str, _ctx: Mapping[str, Any]
+    state: GameState, registry: Any, decider: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     """Planets of the active system the player controls and has units on."""
+    position = ctx.get("position")
     return [
         oi.choice(
             "planet", "Planet to explore",
             [
                 oi.option(p, card_labels.describe_planet(state, registry, p))
-                for p in _pax_emphidia_planets(state, registry, decider)
+                for p in _pax_emphidia_planets(
+                    state, registry, decider, str(position) if position else None
+                )
             ],
         )
     ]
@@ -348,11 +361,12 @@ def emphidia_explore_pax(state: GameState, player_id: str, ctx: Mapping[str, Any
     """The Crown of Emphidia (PAX): explore a controlled planet in the active system, no exhaust."""
     registry = rules_hooks.bound_registry()
     planet = str(ctx.get("params", {}).get("planet", ""))
-    if planet not in _pax_emphidia_planets(state, registry, player_id):
+    ctx_position = ctx.get("position")
+    position = str(ctx_position) if ctx_position else state.active_system
+    if planet not in _pax_emphidia_planets(state, registry, player_id, position):
         raise ValueError(
             "Choose a planet you control in the active system that has your units ('planet')."
         )
-    position = state.active_system
     if position is None:
         raise ValueError("There is no active system to explore.")
     exploration.start_exploration(state, registry, player_id, position, [planet])
