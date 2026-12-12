@@ -579,6 +579,44 @@ def test_exploration_sections_map_to_explore_components(registry: StaticDataRegi
 # headings: no ruling point ID exists to cite, and the coverage guard rejects invented IDs.
 # So these tests carry no ``@ruling`` mark; each asserts every clause of the card's asset
 # text (``assets/data/explores/*.json``) for every catalog copy of the archetype.
+#
+# Sweep attribution (T-0428): the empty tirules sections give the compliance sweep no
+# ruling ID to credit, so each archetype test names the explore ids it proves here -
+# an explicit mapping, never a fuzzy name match. One test of an archetype covers every
+# catalog copy of the card. ``test_dead_world_with_an_empty_relic_deck_has_no_effect``
+# above is listed too: it resolves the Dead World itself (empty relic deck branch).
+ARCHETYPE_COVERS: dict[str, tuple[str, ...]] = {
+    "test_core_mine_gains_a_trade_good_for_a_mech_or_a_removed_infantry": (
+        "explores:cm1",
+        "explores:cm2",
+        "explores:cm3",
+    ),
+    "test_mercenary_outfit_may_place_one_infantry_from_reinforcements": (
+        "explores:mo1",
+        "explores:mo2",
+        "explores:mo3",
+    ),
+    "test_keleres_ship_gains_two_command_tokens_in_the_chosen_pool": (
+        "explores:kel1",
+        "explores:kel2",
+    ),
+    "test_major_and_minor_entropic_field_gain_a_token_and_trade_goods": (
+        "explores:majent",
+        "explores:minent",
+    ),
+    "test_merchant_station_replenishes_or_converts_commodities": (
+        "explores:ms1",
+        "explores:ms2",
+    ),
+    "test_world_attachments_raise_the_planet_values_by_their_text": (
+        "explores:ds",
+        "explores:mw",
+        "explores:rw",
+        "explores:pw",
+    ),
+    "test_lazax_survivors_attachment_raises_resources_and_influence": ("explores:ls",),
+    "test_dead_world_with_an_empty_relic_deck_has_no_effect": ("explores:dw",),
+}
 
 
 def _revealed(

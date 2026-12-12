@@ -25,6 +25,37 @@ from src.core.planet_stats import (
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
 
+# Sweep attribution (T-0428): exploration cards whose tirules section is empty (or whose
+# test cites a generic R_* ruling, not the card's own section) get no ruling-ID credit
+# from the compliance sweep. Each specific per-card test below names the explore ids it
+# proves - an explicit mapping the sweep reads, never a fuzzy name match. One test of an
+# archetype covers every catalog copy (the tests look the card up by name, which returns
+# one copy; the copies share the text). Each listed test proves both branches of its
+# card text where the text has two: the research-facility tests cover "gains the
+# specialty" (cybernetic/warfare as the first facility) and "+1/+1 instead of a second
+# specialty", and the Expedition / Volatile Fuel Source tests cover both the mech and
+# the remove-infantry precondition. The generic resolvability loop
+# (``test_every_planet_card_can_be_resolved``) is deliberately not listed: closing a card
+# under a rich state does not prove its clauses.
+ARCHETYPE_COVERS: dict[str, tuple[str, ...]] = {
+    "test_volatile_fuel_source_gives_command_token_to_chosen_pool": (
+        "explores:vfs1",
+        "explores:vfs2",
+        "explores:vfs3",
+    ),
+    "test_expedition_readies_the_planet": (
+        "explores:exp1",
+        "explores:exp2",
+        "explores:exp3",
+    ),
+    "test_research_facility_gives_specialty_then_bonus_instead": (
+        "explores:biotic",
+        "explores:cybernetic",
+    ),
+    "test_research_facility_on_planet_with_specialty_uses_stat_token": ("explores:warfare",),
+    "test_token_card_is_purged": ("explores:gw",),
+}
+
 # Kafelek 107: tiamat (cultural) i hercalor (industrial). Planeta dwucechowa: lazulrex.
 _TILE = "107"
 _CULT = "tiamat"
@@ -329,6 +360,12 @@ def test_research_facility_gives_specialty_then_bonus_instead(
     biotic, cyber = _card_id(registry, "Biotic Research Facility"), _card_id(
         registry, "Cybernetic Research Facility"
     )
+    # Cybernetic as the first facility: the planet gains its specialty, values unchanged.
+    state.planet_attachments = {_PLAIN: [cyber]}
+    cyber_first = planet_stats(state, registry, _PLAIN)
+    assert cyber_first is not None and cyber_first.tech_specialties == ("cybernetic",)
+    assert (cyber_first.resources, cyber_first.influence) == (base.resources, base.influence)
+    assert [a.id for a in attachment_defs(state, registry, _PLAIN)] == ["cybernetic"]
     state.planet_attachments = {_PLAIN: [biotic]}
     first = planet_stats(state, registry, _PLAIN)
     assert first is not None and first.tech_specialties == ("biotic",)
@@ -349,6 +386,20 @@ def test_research_facility_on_planet_with_specialty_uses_stat_token(
     registry: StaticDataRegistry,
 ) -> None:
     """Archon Vail (propulsion) + Warfare Research Facility: +1/+1 i żeton ``warfarestat``."""
+    # Warfare as the first facility on a planet without a specialty: gains the red
+    # specialty instead, values unchanged (the other branch of the card text).
+    plain_base = registry.planets[_PLAIN]
+    plain_state = _state()
+    plain_state.planet_attachments = {
+        _PLAIN: [_card_id(registry, "Warfare Research Facility")]
+    }
+    plain_stats = planet_stats(plain_state, registry, _PLAIN)
+    assert plain_stats is not None and plain_stats.tech_specialties == ("warfare",)
+    assert (plain_stats.resources, plain_stats.influence) == (
+        plain_base.resources,
+        plain_base.influence,
+    )
+    assert [a.id for a in attachment_defs(plain_state, registry, _PLAIN)] == ["warfare"]
     base = registry.planets["archonvail"]
     state = _state()
     state.planet_attachments = {"archonvail": [_card_id(registry, "Warfare Research Facility")]}
@@ -489,12 +540,30 @@ def test_volatile_fuel_source_gives_command_token_to_chosen_pool(
     with pytest.raises(ValueError, match="reinforcements"):
         exploration.resolve(empty, registry, "mech", "fleet")
 
+    # The other precondition branch: remove 1 infantry from this planet instead.
+    grunts = _with_card(_state(planets={_CULT: {"infantry": 2}}), registry, "Volatile Fuel Source")
+    grunts.players["p1"].cc_reinf = 2
+    options = {o.id: o for o in exploration.options_for(grunts, registry)}
+    assert options["infantry"].enabled and not options["mech"].enabled
+    paid = exploration.resolve(grunts, registry, "infantry", "fleet")
+    assert (paid.players["p1"].fleet_cc, paid.players["p1"].cc_reinf) == (4, 1)
+    assert paid.systems["000"].planet_units[_CULT]["p1"]["infantry"] == 1  # one was removed
+
 
 def test_expedition_readies_the_planet(registry: StaticDataRegistry) -> None:
     state = _with_card(_state(planets={_CULT: {"mech": 1}}), registry, "Expedition")
     state.players["p1"].exhausted_planets = [_CULT]
     done = exploration.resolve(state, registry, "mech")
     assert done.players["p1"].exhausted_planets == []
+
+    # The other precondition branch: remove 1 infantry from this planet instead.
+    grunts = _with_card(_state(planets={_CULT: {"infantry": 2}}), registry, "Expedition")
+    grunts.players["p1"].exhausted_planets = [_CULT]
+    options = {o.id: o for o in exploration.options_for(grunts, registry)}
+    assert options["infantry"].enabled and not options["mech"].enabled
+    paid = exploration.resolve(grunts, registry, "infantry")
+    assert paid.players["p1"].exhausted_planets == []  # the planet is readied
+    assert paid.systems["000"].planet_units[_CULT]["p1"]["infantry"] == 1  # one was removed
 
 
 @ruling("C_exploration_cards/abandoned-warehouses/1")

@@ -28,6 +28,10 @@ Every cell comes from an existing source; the guard readers are reused, not copi
 * the ruling test and the ``gap`` / ``requires`` counts - ``tests.test_ruling_coverage``
   (its ``marked_ids`` / ``statuses``) with the contract of ``tests/rulings.py``. A status is
   NOT a test: a ``gap`` or ``na`` entry never makes a component ``ok``;
+* the exploration archetype tests - the explicit ``ARCHETYPE_COVERS`` mappings of
+  ``tests/test_exploration.py`` and ``tests/rulings_general/test_rulings_exploration.py``
+  (T-0428): their tirules sections are empty, so no ``@ruling`` ID exists to credit them;
+  each test names the explore ids it proves instead of a fuzzy name match;
 * the PAX status - ``variants.pax_component_status`` (R67.8), and the card-level counts come
   from ``pax_coverage`` so the report matches ``docs/PAX_COVERAGE.md``; the PAX corpus guard is
   ``tests/test_pax_ruling_coverage.py``.
@@ -76,6 +80,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import io
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -225,6 +230,7 @@ class Row:
     severity: str
     reason: str
     duplicate_of: str | None = None
+    archetype_tested: bool = False
 
 
 @dataclass(frozen=True)
@@ -317,6 +323,33 @@ def ruling_statuses() -> dict[str, dict[str, object]]:
     from tests.test_ruling_coverage import statuses
 
     return dict(statuses())
+
+
+@cache
+def archetype_covers() -> frozenset[str]:
+    """Explore component keys an archetype test proves (T-0428) - the tests' own mapping.
+
+    ``ARCHETYPE_COVERS`` of ``tests/test_exploration.py`` and
+    ``tests/rulings_general/test_rulings_exploration.py`` maps each test function name to
+    the explore keys it proves. The tirules sections of those archetypes are empty, so
+    no ``@ruling`` ID exists for the ruling credit above; the mapping is the explicit,
+    checkable attribution instead of a fuzzy name match. A name that is not a test
+    function in its module is a stale mapping and fails loudly here.
+    """
+    import importlib
+
+    covered: set[str] = set()
+    for module_name in (
+        "tests.test_exploration",
+        "tests.rulings_general.test_rulings_exploration",
+    ):
+        module = importlib.import_module(module_name)
+        mapping = getattr(module, "ARCHETYPE_COVERS", {})
+        for test_name, keys in mapping.items():
+            if not callable(getattr(module, test_name, None)):
+                raise ValueError(f"{module_name}.ARCHETYPE_COVERS: no test {test_name!r}")
+            covered.update(keys)
+    return frozenset(covered)
 
 
 @dataclass(frozen=True)
@@ -968,6 +1001,7 @@ def _snip(text: str) -> str:
 def collect(registry: StaticDataRegistry) -> Sweep:
     """Builds the list of one content set (pure with respect to the assets, no file writes)."""
     covers = scenario_covers()
+    archetypes = archetype_covers()
     marks = ruling_marks()
     upgrade_evidence = ruling_mark_tests().get(_UNIT_UPGRADE_RULING, frozenset())
     statuses = ruling_statuses()
@@ -992,7 +1026,10 @@ def collect(registry: StaticDataRegistry) -> Sweep:
             action = _action_channel(registry, component.category, component.component_id)
             kinds = _channel_kinds(channels, action)
             named = prefixes.get(component.key, frozenset())
-            tested = component.key in covers or _named_by(named, marks)
+            archetype_tested = component.key in archetypes
+            tested = (
+                component.key in covers or _named_by(named, marks) or archetype_tested
+            )
             gaps, requires = _status_totals(named, statuses) if named else (0, 0)
             pax_status = _pax_status(registry, component.key)
             if pax_status is not None:
@@ -1042,6 +1079,7 @@ def collect(registry: StaticDataRegistry) -> Sweep:
                     severity=severity,
                     reason=reason,
                     duplicate_of=duplicate_of,
+                    archetype_tested=archetype_tested,
                 )
             )
     by_category: dict[str, Counter[str]] = defaultdict(Counter)
@@ -1134,9 +1172,14 @@ def _channel_cell(row: Row) -> str:
 
 
 def _rulings_cell(row: Row) -> str:
-    if not row.rulings_tested and row.gaps == 0 and row.requires == 0:
+    if not row.rulings_tested and not row.archetype_tested and row.gaps == 0 and row.requires == 0:
         return "\u2014"
-    test = "test" if row.rulings_tested else "none"
+    if row.rulings_tested:
+        test = "test"
+    elif row.archetype_tested:
+        test = "archetype test"
+    else:
+        test = "none"
     return f"{test} \u00b7 gap {row.gaps} / req {row.requires}"
 
 
@@ -1361,9 +1404,10 @@ _SECTION_NOTES: Mapping[str, tuple[str, str]] = {
         "Works, but neither an API flow scenario nor a `@ruling` test names the component "
         "(`@covers` / `@ruling`); a ruling status does not count. A ruling test is attributed "
         "through the card sections the guard maps (`C_action_cards`, `C_agendas`, `C_relics`, "
-        "`C_technology`, `C_promissory_notes`, `C_events`) and the faction clauses; units, "
-        "planets and exploration have no such section map, so only a flow scenario can mark "
-        "them tested.",
+        "`C_technology`, `C_promissory_notes`, `C_events`) and the faction clauses; units and "
+        "planets have no such section map, so only a flow scenario can mark them tested. "
+        "Exploration archetypes whose tirules section is empty are credited through the "
+        "explicit `ARCHETYPE_COVERS` mappings of the exploration tests (T-0428).",
     ),
     UNUSED: (
         "Not used by any faction or deck",
@@ -1414,8 +1458,19 @@ def render_markdown(sweep: Sweep, guards: tuple[GuardResult, ...]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _reconfigure_stdout() -> None:
+    """Prints UTF-8 on any console (T-0428): a Windows cp1250 stdout cannot encode ``✅``.
+
+    Same guarded pattern as ``tests/rulings.py``: streams that cannot be reconfigured
+    (``io.StringIO``, redirected test doubles) are left alone instead of raising.
+    """
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI: prints both reports, or writes them with ``--write``."""
+    _reconfigure_stdout()
     parser = argparse.ArgumentParser(description="Component compliance sweep (T-0254).")
     parser.add_argument(
         "--write",

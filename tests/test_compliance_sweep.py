@@ -8,6 +8,8 @@ not a test, and the markdown puts the guard state at the top.
 
 from __future__ import annotations
 
+import io
+import sys
 from collections.abc import Mapping
 
 import pytest
@@ -153,7 +155,7 @@ def test_untested_rows_work_but_no_test_names_them(
     assert untested
     for row in untested:
         assert row.effect and row.channels, row.key
-        assert not row.flow and not row.rulings_tested, row.key
+        assert not row.flow and not row.rulings_tested and not row.archetype_tested, row.key
 
 
 @pytest.mark.parametrize("content_set", variants.CONTENT_SETS)
@@ -163,7 +165,7 @@ def test_ok_rows_have_a_test(sweeps: Sweeps, content_set: str) -> None:
     assert ok
     for row in ok:
         assert row.effect and row.channels, row.key
-        assert row.flow or row.rulings_tested, row.key
+        assert row.flow or row.rulings_tested or row.archetype_tested, row.key
 
 
 def test_a_fully_covered_component_is_ok(sweeps: Sweeps) -> None:
@@ -508,6 +510,141 @@ def test_a_ruling_status_is_not_a_test(sweeps: Sweeps) -> None:
         row = _row(sweep, key)
         assert not row.rulings_tested, key
         assert row.severity == sweep_module.UNTESTED, (key, row.severity)
+
+
+# ------------------------------------------------------- exploration archetype credit (T-0428)
+
+# Explore ids an archetype / specific exploration test proves: derived from the
+# ``ARCHETYPE_COVERS`` mappings of the two exploration test files themselves, so this
+# suite can never drift from the mapping it credits (a hand-copied subset here would
+# silently pass while the mapping shrank or grew).
+def _mapped_explore_keys() -> frozenset[str]:
+    import importlib
+
+    keys: set[str] = set()
+    for module_name in (
+        "tests.test_exploration",
+        "tests.rulings_general.test_rulings_exploration",
+    ):
+        module = importlib.import_module(module_name)
+        for mapped in module.ARCHETYPE_COVERS.values():
+            keys.update(mapped)
+    return frozenset(keys)
+
+
+# The T-0359 archetypes (17 ids) plus Dead World, Volatile Fuel Source x3, Expedition
+# x3, the three remaining research facilities and Gamma Wormhole: 28 ids in total.
+EXPECTED_ARCHETYPE_COUNT = 28
+# Explore ids no test in the two scoped exploration files proves: the Entropic Field
+# test lives in ``tests/test_frontier_cards.py``, the Gamma Relay / Lost Crew behaviour
+# in ``tests/test_technologies_actions.py`` and the Tomb of Emphidia attachment in the
+# Crown-of-Emphidia relic tests - none of them names its card through an attribution
+# the sweep reads, so these stay untested until their test files carry the mapping.
+UNTESTED_EXPLORES = ("ent", "gamma", "lc1", "lc2", "propulsion", "toe")
+
+
+@pytest.mark.parametrize("content_set", variants.CONTENT_SETS)
+def test_archetype_credited_explores_are_not_untested(
+    sweeps: Sweeps, content_set: str
+) -> None:
+    """Every id of the ``ARCHETYPE_COVERS`` mappings leaves the Untested list (T-0428)."""
+    _, sweep = sweeps[content_set]
+    credited = _mapped_explore_keys()
+    assert len(credited) == EXPECTED_ARCHETYPE_COUNT, sorted(credited)
+    # Equality, not subset: the sweep must read exactly the tests' mapping.
+    assert credited == sweep_module.archetype_covers()
+    for key in sorted(credited):
+        row = _row(sweep, key)
+        assert row.archetype_tested, key
+        assert row.severity == sweep_module.OK, (key, row.severity, row.reason)
+
+
+@pytest.mark.parametrize("content_set", variants.CONTENT_SETS)
+def test_explore_without_an_archetype_test_still_is_untested(
+    sweeps: Sweeps, content_set: str
+) -> None:
+    """An explore with no archetype test in the scoped files stays untested (T-0428)."""
+    _, sweep = sweeps[content_set]
+    for cid in UNTESTED_EXPLORES:
+        row = _row(sweep, f"explores:{cid}")
+        assert not row.archetype_tested, cid
+        assert row.severity == sweep_module.UNTESTED, (cid, row.severity, row.reason)
+
+
+def test_archetype_mapping_names_real_tests_and_existing_ids(sweeps: Sweeps) -> None:
+    """The mapping is checkable: real test functions, real ids, identical texts (T-0428).
+
+    The credit applies to both content sets, so every mapped card must carry the same
+    text and type in official and in PAX - the test proves the official card, and only
+    an identical PAX card may inherit that credit.
+    """
+    import importlib
+
+    official, _ = sweeps[variants.OFFICIAL]
+    pax, pax_sweep = sweeps[variants.PAX]
+    for module_name in (
+        "tests.test_exploration",
+        "tests.rulings_general.test_rulings_exploration",
+    ):
+        module = importlib.import_module(module_name)
+        mapping = module.ARCHETYPE_COVERS
+        assert mapping, module_name
+        for test_name, keys in mapping.items():
+            assert callable(getattr(module, test_name, None)), (module_name, test_name)
+            for key in keys:
+                category, _, cid = key.partition(":")
+                assert category == "explores", key
+                off = official.catalog.get(ComponentCategory.EXPLORATION, cid)
+                pax_card = pax.catalog.get(ComponentCategory.EXPLORATION, cid)
+                assert off is not None and pax_card is not None, key
+                assert (off.texts, getattr(off, "type", None)) == (
+                    pax_card.texts,
+                    getattr(pax_card, "type", None),
+                ), key
+    # The PAX Abandoned Warehouses / Freelancers carry different texts (see the catalog),
+    # so the official tests must never credit them in the PAX set.
+    credited = sweep_module.archetype_covers()
+    for cid in ("aw1", "frln1"):
+        assert f"explores:{cid}" not in credited, cid
+        assert _row(pax_sweep, f"explores:{cid}").severity == sweep_module.UNTESTED, cid
+
+
+def test_main_prints_utf8_on_a_cp1250_console(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``main([])`` itself reconfigures stdout (T-0428, reviewer attempt 2).
+
+    The regression is the call inside ``main``: deleting it must fail this test, so the
+    test drives ``main`` (with the registry build, guards, collect and render patched
+    out to stay cheap) against a cp1250 ``sys.stdout`` and a report containing ``✅`` -
+    printing that glyph raises ``UnicodeEncodeError`` unless ``main`` reconfigured.
+    """
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding="cp1250")
+    monkeypatch.setattr(sys, "stdout", stream)
+    monkeypatch.setattr(
+        sweep_module, "StaticDataRegistry", lambda content_set=None: object()
+    )
+    monkeypatch.setattr(sweep_module, "run_guards", lambda registry: ())
+    monkeypatch.setattr(sweep_module, "collect", lambda registry: object())
+    monkeypatch.setattr(
+        sweep_module, "render_markdown", lambda sweep, guards: "\u2705 pass"
+    )
+    assert sweep_module.main([]) == 0
+    stream.flush()
+    printed = raw.getvalue().decode("utf-8").replace("\r\n", "\n")
+    assert printed == "\u2705 pass\n\n\u2705 pass\n"
+
+
+def test_stdout_reconfigure_tolerates_a_plain_stream() -> None:
+    """A non-reconfigurable stdout (StringIO) is left alone instead of raising."""
+    previous = sys.stdout
+    sys.stdout = io.StringIO()
+    try:
+        sweep_module._reconfigure_stdout()
+        print("ok")
+    finally:
+        sys.stdout = previous
 
 
 # --------------------------------------------------------------------------------- the report
