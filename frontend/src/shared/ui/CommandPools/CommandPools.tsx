@@ -4,7 +4,7 @@ import styles from "./CommandPools.module.css";
 /** Rozdział żetonów dowodzenia: pula taktyczna, floty i strategii. */
 export type PoolAlloc = { t: number; f: number; s: number };
 
-const POOLS: { key: keyof PoolAlloc; label: string }[] = [
+export const POOLS: { key: keyof PoolAlloc; label: string }[] = [
   { key: "t", label: "Tactic" },
   { key: "f", label: "Fleet" },
   { key: "s", label: "Strategy" },

@@ -42,6 +42,7 @@ import {
   bumpCart,
   capturedFor,
   cartCost,
+  freeExtra,
   paidCart,
   trimPicks,
   type CapturedPick,
@@ -110,6 +111,8 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
 
   const queued = slotsUsed(view, cart);
   const free = Math.max(0, view.remaining - queued);
+  // 2-for-1 units whose next copies cost nothing, from the same rules as the + button.
+  const freeExtras = freeExtra(view, cart, activeZone);
   // Integrated Economy: zamiast slotów jest limit łącznego kosztu (zasoby planety).
   const costCap = grant?.maxCost ?? null;
   // Zniżki (RULES.md 57): hooki (Sarween Tools) działają od razu, AI Development Algorithm
@@ -786,6 +789,13 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
             {costState === "ok" && "Fully covered"}
             {costState === "surplus" && `${fmt(wasted)} surplus is lost`}
           </span>
+          {freeExtras.length > 0 && (
+            <span className={styles.costDiscount}>
+              {freeExtras
+                .map((e) => `${e.count} more ${e.unit.name} costs nothing`)
+                .join(" · ")}
+            </span>
+          )}
         </div>
         <div className={styles.dockActions}>
           <button

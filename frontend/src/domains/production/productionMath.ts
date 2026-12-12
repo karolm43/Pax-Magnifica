@@ -252,6 +252,42 @@ export function whyNotAdd(
   return null;
 }
 
+/** A unit whose next copies are free, and how many of them. */
+export type FreeExtra = { unit: ProductionUnit; count: number };
+
+/**
+ * Units whose next copies cost nothing: a 2-for-1 unit (fighter/infantry) with an odd count in
+ * the cart already paid for the pair. The count comes from the same `whyNotAdd` / `cartCost`
+ * rules as the + button, so the hint never promises a copy the button would refuse (slots,
+ * reinforcements, producers, blockade, ground zone, grant limits, funds).
+ */
+export function freeExtra(
+  view: ProductionBody,
+  cart: CartLine[],
+  zone: string | null,
+): FreeExtra[] {
+  const baseCost = cartCost(view.units, cart);
+  const out: FreeExtra[] = [];
+  for (const u of view.units) {
+    const n = countOf(cart, u.baseType);
+    if (u.unitsPerCost < 2 || n === 0 || n % u.unitsPerCost === 0) continue;
+    const target = u.placement === "space" ? SPACE : (zone ?? "");
+    let probe = cart;
+    let count = 0;
+    const missing = u.unitsPerCost - (n % u.unitsPerCost);
+    // At most the copies missing from the last group; stop at the first one the + button refuses
+    // or the first one that would raise the cost.
+    while (count < missing && whyNotAdd(view, probe, u, zone) === null) {
+      const next = bumpCart(probe, u.baseType, target, 1);
+      if (cartCost(view.units, next) !== baseCost) break;
+      probe = next;
+      count += 1;
+    }
+    if (count > 0) out.push({ unit: u, count });
+  }
+  return out;
+}
+
 /** Ile jeszcze sztuk tej jednostki można dodać (limit PRODUCTION, rezerwa, zasoby). */
 export function maxMore(
   view: ProductionBody,

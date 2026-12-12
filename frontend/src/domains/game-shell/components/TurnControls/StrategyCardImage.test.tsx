@@ -73,6 +73,7 @@ describe("StrategyCardImage — hover details keep the first press", () => {
     );
 
     expect(screen.getByText("Played")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Already used this round" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Play/ })).toBeNull();
   });
 });

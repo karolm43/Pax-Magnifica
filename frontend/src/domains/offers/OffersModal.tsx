@@ -17,6 +17,7 @@ import { Tech } from "@/domains/player/components/Tech";
 import { getTechData } from "@/entities/lookup/tech";
 import {
   CommandPools,
+  POOLS,
   poolsLeft,
   type PoolAlloc,
 } from "@/shared/ui/CommandPools/CommandPools";
@@ -33,11 +34,17 @@ import styles from "./OffersDock.module.css";
 /** Wejścia rozdziału żetonów (Predictive Intelligence): trzy liczby o tych kluczach. */
 const POOL_KEYS = { t: "tactical", f: "fleet", s: "strategic" } as const;
 
+/** Predictive Intelligence's technology id (`technologies:pi`): the only redistribute offer. */
+const PREDICTIVE_INTELLIGENCE = "pi";
+
 function isPoolsOffer(offer: OfferView): boolean {
   const keys = new Set(
     offer.inputs.filter((i) => i.kind === "number").map((i) => i.key),
   );
-  return Object.values(POOL_KEYS).every((k) => keys.has(k));
+  return (
+    sourceTech(offer.source) === PREDICTIVE_INTELLIGENCE &&
+    Object.values(POOL_KEYS).every((k) => keys.has(k))
+  );
 }
 
 /** Id technologii źródłowej oferty (``technologies:<id>``) albo ``null``. */
@@ -102,10 +109,16 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
   const poolsTotal = tacticInput?.kind === "number" ? tacticInput.max : 0;
   const num = (key: string, fallback: number) =>
     typeof values[key] === "number" ? values[key] : fallback;
+  // The player's pools right now: the steppers start here and the "now → after" line shows it.
+  const before: PoolAlloc = {
+    t: decider?.tacticalCC ?? 0,
+    f: decider?.fleetCC ?? 0,
+    s: decider?.strategicCC ?? 0,
+  };
   const alloc: PoolAlloc = {
-    t: num(POOL_KEYS.t, decider?.tacticalCC ?? 0),
-    f: num(POOL_KEYS.f, decider?.fleetCC ?? 0),
-    s: num(POOL_KEYS.s, decider?.strategicCC ?? 0),
+    t: num(POOL_KEYS.t, before.t),
+    f: num(POOL_KEYS.f, before.f),
+    s: num(POOL_KEYS.s, before.s),
   };
   const poolsToPlace = poolsLeft(alloc, poolsTotal);
 
@@ -179,13 +192,17 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
       canUse={canUse}
       onUse={use}
       useLabel={
-        offer.deal
-          ? offer.deal.requester === offer.player_id
-            ? "Use and pay"
-            : "Accept deal"
-          : offer.mandatory
+        pools
+          ? poolsToPlace === 0
             ? "Confirm"
-            : acceptLabel(offer)
+            : `Place ${poolsToPlace} more`
+          : offer.deal
+            ? offer.deal.requester === offer.player_id
+              ? "Use and pay"
+              : "Accept deal"
+            : offer.mandatory
+              ? "Confirm"
+              : acceptLabel(offer)
       }
       onSkip={offer.mandatory ? undefined : skip}
       // „Nie używam” wprost (punkt 6 planu): para do przycisku użycia, zamiast ogólnego „Skip”.
@@ -202,6 +219,11 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
                 ? `All ${poolsTotal} placed`
                 : `${poolsToPlace} to place`}
             </b>
+          </p>
+          <p className={styles.poolsHint} aria-label="Pools now and after">
+            {POOLS.map(({ key, label }) => `${label} ${before[key]} → ${alloc[key]}`).join(
+              " · ",
+            )}
           </p>
           <CommandPools
             alloc={alloc}

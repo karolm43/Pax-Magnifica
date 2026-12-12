@@ -5,6 +5,7 @@ import {
   cartCost,
   fitsProducers,
   freeCargo,
+  freeExtra,
   freeSmall,
   fundsTotal,
   paidCart,
@@ -208,5 +209,43 @@ describe("Vuil'raith Cabal (RULES.md 62.17)", () => {
     ];
     expect(freeSmall(v, cart)).toBe(2);
     expect(slotsUsed(v, cart)).toBe(2);
+  });
+});
+
+describe("freeExtra", () => {
+  it("hints the free copy of an odd 2-for-1 order", () => {
+    const v = view();
+    const cart = bumpCart([], "infantry", "jord", 1);
+    expect(freeExtra(v, cart, "jord").map((e) => [e.unit.baseType, e.count])).toEqual([
+      ["infantry", 1],
+    ]);
+  });
+
+  it("stays quiet when the pair is complete", () => {
+    const v = view();
+    expect(freeExtra(v, bumpCart([], "infantry", "jord", 2), "jord")).toEqual([]);
+  });
+
+  it("needs a free PRODUCTION slot", () => {
+    const v = view({ remaining: 1 });
+    const cart = bumpCart([], "infantry", "jord", 1);
+    expect(freeExtra(v, cart, "jord")).toEqual([]);
+  });
+
+  it("needs a reinforcement left", () => {
+    const v = view({ units: [{ ...infantry, reinforcements: 1 }] });
+    const cart = bumpCart([], "infantry", "jord", 1);
+    expect(freeExtra(v, cart, "jord")).toEqual([]);
+  });
+
+  it("refuses when the producer cannot make the unit (Arborec dock)", () => {
+    const v = view({ producers: [producer({ forbids: ["infantry"] })] });
+    const cart = bumpCart([], "infantry", "jord", 1);
+    expect(freeExtra(v, cart, "jord")).toEqual([]);
+  });
+
+  it("ignores units that cost one per unit", () => {
+    const v = view();
+    expect(freeExtra(v, bumpCart([], "cruiser", "space", 1), null)).toEqual([]);
   });
 });

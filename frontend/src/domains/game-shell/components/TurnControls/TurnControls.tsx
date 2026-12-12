@@ -1161,7 +1161,14 @@ export function StrategyCardImage({
                 <span>Play</span>
               </button>
             ) : card.exhausted ? (
-              <span className={styles.playedBadge}>Played</span>
+              <span
+                className={styles.playedBadge}
+                role="img"
+                title="Already used this round"
+                aria-label="Already used this round"
+              >
+                Played
+              </span>
             ) : null}
           </div>
         </div>
