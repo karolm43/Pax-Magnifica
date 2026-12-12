@@ -1,7 +1,7 @@
 ---
 id: T-0421
 title: Solo game - a reaction window closes at once when the only human has nothing to play
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-12
@@ -71,3 +71,58 @@ If `tests/test_bot_seat.py` does not exist, drop it from the command and put the
 
 - Window length defaults, quick-window defaults, multiplayer bluff, frontend (the countdown already follows the
   server's close). `src/engine/`.
+
+## Result
+
+- `src/core/bot_seat.py`: added `human_seat_count(state)` (exported in `__all__`) — counts
+  `ControlType.HUMAN` seats among `state.players`, excluding ids in `eliminated_players`.
+  Docstring cites R54 54.13 (user decision 2026-12-12).
+- `src/core/reaction_window.py`: `bluffing(state)` now also returns `False` when
+  `human_seat_count(state) == 1`, with a comment citing the decision. All consumers
+  (`schedule_auto_passes`, `quick_settle`/`settle_quick`, autonomous-bot scheduling in
+  `pass_pause`/`pass_hold`, host-toggle rescheduling) route through `bluffing`, so solo
+  protective pauses and Sabotage holds close at once with quick windows ON; with quick
+  windows OFF nothing changes (fixed length kept). 2+ humans unchanged. No new
+  hand-information leak beyond the accepted one in R54 54.13.
+- `tests/test_reaction_bluff.py`: new solo section — `test_human_seat_count_counts_only_active_humans`,
+  `test_solo_pause_with_nothing_to_play_closes_at_open` (a),
+  `test_solo_pause_with_matching_card_waits_for_human` (b),
+  `test_solo_quick_off_keeps_fixed_length`,
+  `test_solo_sabotage_hold_autonomous_bot_pass_closes_at_once` (c, both the bot's own
+  `pass_hold` and the auto-pass-at-open path),
+  `test_two_human_seats_keep_the_bluff_schedule` (d).
+  No fixture changes were needed in `tests/test_reaction_pause.py` /
+  `tests/test_reaction_pacing.py`: their bluff fixtures default every seat to HUMAN
+  (`PlayerState.control_type` default), so they already have 2+ human seats and keep
+  testing bluff unchanged (verified by the green runs below).
+
+### Anti-vacuity
+
+Temporarily disabled the solo condition in `bluffing` (edited only that hunk, then restored):
+
+```bash
+uv run pytest -q tests/test_reaction_bluff.py -k "solo or human_seat or two_human"
+# 3 failed, 3 passed:
+#   test_solo_pause_with_matching_card_waits_for_human:
+#     assert pause.auto_pass_at == {}  ->  Left contains {'p3': 4.0}
+#   test_solo_sabotage_hold_autonomous_bot_pass_closes_at_once:
+#     assert done.held_play is None  ->  HeldPlay(... closes_after=6.6 ...)
+#   test_solo_pause_with_nothing_to_play_closes_at_open: FAILED
+```
+
+After restoring the condition, the same selection is green: `6 passed`.
+
+### QA
+
+- `uv run pytest -q tests/test_reaction_bluff.py tests/test_reaction_pause.py tests/test_reaction_pacing.py tests/test_reaction_window.py tests/test_card_hold.py tests/test_actor_guard.py`
+  → **487 passed**.
+- `uv run pytest -q -n auto --dist worksteal -k "reaction or hold or pause or bluff"` → **591 passed**.
+- `uv run pytest -q tests/test_reaction_bluff.py tests/test_reaction_pause.py tests/test_reaction_pacing.py tests/test_reaction_window.py tests/test_bot_seat.py`
+  → **143 passed** (run before the new tests were added; `tests/test_bot_seat.py` itself was not
+  modified — the helper test lives in `tests/test_reaction_bluff.py`).
+- `uv run ruff check src/core/bot_seat.py src/core/reaction_window.py tests/test_reaction_bluff.py`
+  → no issues.
+- `uv run mypy src/core/bot_seat.py src/core/reaction_window.py tests/test_reaction_bluff.py`
+  → success, no issues.
+
+Skipped: frontend QA (out of scope, no frontend change). No commit (orchestrator owns it).

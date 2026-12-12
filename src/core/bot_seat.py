@@ -37,6 +37,20 @@ def autonomous(player: PlayerState | None) -> bool:
     return player is not None and player.control_type is ControlType.BOT and player.bot_autonomy
 
 
+def human_seat_count(state: GameState) -> int:
+    """How many active seats are human (RULES.md 54.13, user decision 2026-12-12).
+
+    Eliminated players (``GameState.eliminated_players``) no longer hold a seat, so a
+    second human who left the game does not keep the bluff schedule alive.
+    """
+    eliminated = {entry.player_id for entry in state.eliminated_players}
+    return sum(
+        1
+        for player in state.players.values()
+        if player.control_type is ControlType.HUMAN and player.player_id not in eliminated
+    )
+
+
 def apply_autonomy(state: GameState, autonomy: bool) -> None:
     """Marks BOT seats of a fresh game as autonomous (MUTATES the new state).
 
@@ -46,4 +60,4 @@ def apply_autonomy(state: GameState, autonomy: bool) -> None:
         player.bot_autonomy = autonomy and player.control_type is ControlType.BOT
 
 
-__all__ = ["apply_autonomy", "autonomous", "engine_decides"]
+__all__ = ["apply_autonomy", "autonomous", "engine_decides", "human_seat_count"]

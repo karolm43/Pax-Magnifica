@@ -265,8 +265,18 @@ def closes_early(state: GameState, window: TimedWindow) -> bool:
 
 
 def bluffing(state: GameState) -> bool:
-    """Czy działa bluff auto-pass (54.13): „Quick windows” z zakresem > 0."""
-    return state.quick_reaction_windows and float(state.reaction_jitter_seconds) > 0.0
+    """Czy działa bluff auto-pass (54.13): „Quick windows” z zakresem > 0.
+
+    Solo game (54.13, user decision 2026-12-12): with exactly one human seat the bluff
+    schedule is off — it only protects bots' hands from that person, bots do not read
+    timing, and the accepted leak is that the human learns no bot reacted. Engine
+    auto-passes then land at once; with quick windows OFF the fixed length still applies.
+    """
+    return (
+        state.quick_reaction_windows
+        and float(state.reaction_jitter_seconds) > 0.0
+        and bot_seat.human_seat_count(state) != 1
+    )
 
 
 def bluff_offset(state: GameState, key: str, player_id: str) -> float:

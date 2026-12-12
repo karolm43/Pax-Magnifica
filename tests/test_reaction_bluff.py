@@ -6,9 +6,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import reaction_pause, reaction_prefs, reaction_window, visibility
+from src.core import (
+    bot_seat,
+    card_hold,
+    reaction_pause,
+    reaction_prefs,
+    reaction_window,
+    visibility,
+)
 from src.core.event_store import EventStore
-from src.core.game_state import ControlType, GameState, Phase, PlayerState
+from src.core.game_state import ControlType, EliminatedPlayer, GameState, Phase, PlayerState
 from src.core.registry import StaticDataRegistry
 from tests.test_card_hold import _industrial, _own, _play, _state
 from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
@@ -174,6 +181,119 @@ def test_held_bluff_schedule_is_redacted(registry: StaticDataRegistry) -> None:
         visibility.redact_reaction_windows(seen, viewer)
         assert seen.held_play is not None
         assert seen.held_play.auto_pass_at == {} and seen.held_play.closes_after is None
+
+
+# --- solo game: no bluff schedule (54.13, decision 2026-12-12, T-0421) ---------------------------
+
+
+def _solo_agenda(
+    registry: StaticDataRegistry, *, p1_hand: list[str], p3_hand: list[str]
+) -> GameState:
+    """Revealed agenda with exactly one human seat (p1); p2/p3 are passive bots."""
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p1": p1_hand, "p3": p3_hand})
+    state.decks.action_card_deck = ["lead_rider"]  # keeps the agenda window live
+    state.quick_reaction_windows = True
+    state.reaction_jitter_seconds = 8.0
+    state.rng_seed = 42
+    state.players["p1"].control_type = ControlType.HUMAN
+    for pid in ("p2", "p3"):
+        state.players[pid].control_type = ControlType.BOT
+        state.players[pid].bot_autonomy = False
+    return state
+
+
+def test_human_seat_count_counts_only_active_humans(registry: StaticDataRegistry) -> None:
+    state = _agenda(registry)  # p1, p2, p3 all HUMAN by default
+    assert bot_seat.human_seat_count(state) == 3
+    state.players["p2"].control_type = ControlType.BOT
+    assert bot_seat.human_seat_count(state) == 2
+    state.players["p3"].control_type = ControlType.BOT
+    assert bot_seat.human_seat_count(state) == 1
+    # An eliminated human no longer holds a seat.
+    state.players["p3"].control_type = ControlType.HUMAN
+    state.eliminated_players = [EliminatedPlayer(player_id="p3")]
+    assert bot_seat.human_seat_count(state) == 1
+
+
+def test_solo_pause_with_nothing_to_play_closes_at_open(registry: StaticDataRegistry) -> None:
+    """(a) One human, no matching card: the pause is dropped in the opening sync."""
+    state = _solo_agenda(registry, p1_hand=["salvage"], p3_hand=["salvage"])
+    assert bot_seat.human_seat_count(state) == 1
+    assert not reaction_window.bluffing(state)
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is None  # closed at once - no closes_after schedule
+
+
+def test_solo_pause_with_matching_card_waits_for_human(registry: StaticDataRegistry) -> None:
+    """(b) One human holding a matching card keeps the full window until they answer."""
+    state = _solo_agenda(registry, p1_hand=["lead_rider"], p3_hand=["salvage"])
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.passed == ["p3"]  # bot auto-passed at once
+    assert pause.auto_pass_at == {} and pause.closes_after is None  # no bluff schedule
+    assert pause.seconds == reaction_window.window_seconds(state)
+    answered = reaction_pause.pass_pause(state, "p1")
+    assert answered.reaction_pause is None  # closes on the human's pass, at once
+
+
+def test_solo_quick_off_keeps_fixed_length(registry: StaticDataRegistry) -> None:
+    """Solo with quick windows OFF: the fixed length (54.11) still applies."""
+    state = _solo_agenda(registry, p1_hand=["salvage"], p3_hand=["salvage"])
+    state.quick_reaction_windows = False
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None  # not dropped at open - host chose the fixed length
+    assert pause.auto_pass_at == {} and pause.closes_after is None
+    assert pause.seconds == reaction_window.window_seconds(state)
+
+
+def _solo_hold(
+    registry: StaticDataRegistry, p2_hand: list[str]
+) -> tuple[str, GameState]:
+    """Sabotage hold with exactly one human seat (p1, the card player); p2 autonomous bot."""
+    card, planets = _industrial(registry)
+    state = _state([card], p2_hand)
+    _own(state, planets)
+    state.quick_reaction_windows = True
+    state.reaction_jitter_seconds = 8.0
+    state.rng_seed = 42
+    state.players["p1"].control_type = ControlType.HUMAN
+    state.players["p2"].control_type = ControlType.BOT
+    state.players["p2"].bot_autonomy = True
+    state.players["p3"].control_type = ControlType.BOT
+    state.players["p3"].bot_autonomy = False
+    return card, state
+
+
+def test_solo_sabotage_hold_autonomous_bot_pass_closes_at_once(
+    registry: StaticDataRegistry,
+) -> None:
+    """(c) Solo hold: the autonomous bot's pass resolves the held card at once."""
+    card, state = _solo_hold(registry, ["sabo1"])  # bot holds a playable Sabotage
+    assert bot_seat.human_seat_count(state) == 1
+    held = _play(state, registry, card)
+    assert held.held_play is not None and held.held_play.passed == []  # bot is asked
+    done = card_hold.pass_hold(held, registry, "p2")
+    assert done.held_play is None  # resolved now - no bluff moment
+
+    card, empty = _solo_hold(registry, ["fs1"])  # bot holds nothing playable
+    held_empty = _play(empty, registry, card)
+    assert held_empty.held_play is None  # auto-pass at open resolves at once
+
+
+def test_two_human_seats_keep_the_bluff_schedule(registry: StaticDataRegistry) -> None:
+    """(d) 2+ humans: bluff behaviour is unchanged (regression boundary of T-0421)."""
+    state = _agenda(registry)
+    state.players["p2"].control_type = ControlType.BOT  # p1 and p3 stay human
+    assert bot_seat.human_seat_count(state) == 2
+    assert reaction_window.bluffing(state)
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.passed == ["p3"]
+    assert set(pause.auto_pass_at) == {"p3"} and pause.auto_pass_at["p3"] > 0.0
+    answered = reaction_pause.pass_pause(state, "p1")
+    assert answered.reaction_pause is not None  # held to the bluff moment, as before
+    assert answered.reaction_pause.closes_after == answered.reaction_pause.auto_pass_at["p3"]
 
 
 # --- host toggles mid-window (T-0338 step 2) ------------------------------------------------------
