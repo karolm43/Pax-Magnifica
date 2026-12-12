@@ -32,8 +32,10 @@ from src.core.expedition_state import IngressChoice
 from src.core.game_state import (
     ActiveCombat,
     GameState,
+    HeldPlay,
     Phase,
     PlayerState,
+    ReactionPause,
     SystemState,
     TacticalStep,
 )
@@ -522,6 +524,66 @@ def test_riftmeld_zwrot_przechwyconej_ignoruje_prerekwizyty(registry: StaticData
     after = technology.research(state, registry, "p1", "cr2", ["captured:p2"])
     assert "cr2" in after.players["p1"].technologies
     assert after.players["p1"].captured_units == {}
+
+
+def _pause(event: str, moment: str) -> ReactionPause:
+    return ReactionPause(
+        key=f"{event}.{moment}", event=event, moment=moment, label="pause", subject="p2",
+        opened_at=0.0, eligible=["p1", "p2"], passed=[], played=[], involved=["p1", "p2"],
+        auto_pass_at={},
+    )
+
+
+@pytest.mark.parametrize("content_set", ["official", "pax-1.0"])
+def test_riftmeld_not_offered_outside_its_research_window(
+    content_set: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-0441 (finding N8a): during a commodities-replenished pause Riftmeld gets no
+    "Use" row - not in ``available_now``, not in web-data window components. Riftmeld
+    today is a passive PERMIT (used inside research itself), so it never lists; the
+    temporary window registration below pins the central pause scoping of
+    ``available_now`` for any window component with a research window."""
+    from src.api.web_game import _reaction_options, _window_components
+
+    registry = StaticDataRegistry(content_set=content_set)
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(registry)
+    try:
+        state = _state()
+        state.players["p1"].captured_units = {"p2": {"cruiser": 1}}
+        state.reaction_pause = _pause("economy.commodities_replenished", "when")
+        state.held_play = HeldPlay(player_id="p2", card_id="sabo1", opened_at=0.0,
+                                   eligible=["p1"], involved=["p1"])
+        assert faction_components.available_now(state, registry, ["p1"]) == []
+        assert _window_components(state, state.players["p1"], registry) == []
+        assert _reaction_options(state, state.players["p1"], registry) == []
+
+        def _always(_state: GameState, _registry: StaticDataRegistry, _pid: str) -> str | None:
+            return None
+
+        monkeypatch.setitem(
+            faction_components._WINDOW_USES,  # noqa: SLF001 - pin the central registry
+            faction_components.effect_key("ability", "riftmeld"),
+            _always,
+        )
+        # The same window row outside any pause, and inside its own research pause.
+        state.reaction_pause = None
+        state.held_play = None
+        assert [r["name"] for r in faction_components.available_now(state, registry, ["p1"])] \
+            == ["Riftmeld"]
+        state.reaction_pause = _pause("technology.research", "when")
+        assert [r["name"] for r in faction_components.available_now(state, registry, ["p1"])] \
+            == ["Riftmeld"]
+        # ...but never beside the unrelated commodities pause (shot 07.4 state).
+        state.reaction_pause = _pause("economy.commodities_replenished", "when")
+        state.held_play = HeldPlay(player_id="p2", card_id="sabo1", opened_at=0.0,
+                                   eligible=["p1"], involved=["p1"])
+        assert faction_components.available_now(state, registry, ["p1"]) == []
+        assert _window_components(state, state.players["p1"], registry) == []
+        assert _reaction_options(state, state.players["p1"], registry) == []
+    finally:
+        if previous is not None:
+            rules_hooks.bind_registry(previous)
 
 
 # ---------------------------------------------------------------------------- Vortex

@@ -641,13 +641,28 @@ def available_now(
             key = effect_key(row["kind"], row["component_id"])
             if cooperative.component_for_others(state, player_id, key, registry):
                 continue  # cooperative effect helping only others: on request (RULES.md 54.15)
+            standing = _flag(
+                _STANDING_WINDOWS, _VARIANT_STANDING_WINDOWS, registry, key
+            )
+            pause = state.reaction_pause
+            if pause is not None and not standing:
+                # T-0441: during a reaction pause only components whose own window
+                # belongs to that pause's group are offered (e.g. a research-window
+                # ability never gets a "Use" row beside a commodities pause). The
+                # component's classified point decides; components without one keep
+                # the moment fallback of ``_in_pause_group``. Standing windows span
+                # the phase, so they stay offered. ``play`` legality is unchanged -
+                # this scopes only the automatic offer.
+                moment = component_moment(
+                    registry, row["kind"], row["component_id"], pause.moment
+                )
+                if not _in_pause_group(state, registry, row["kind"], row["component_id"], moment):
+                    continue
             _, text = describe(registry, row["kind"], row["component_id"])
             found.append({
                 "player_id": player_id, "kind": row["kind"],
                 "component_id": row["component_id"], "name": row["name"], "text": text,
-                "standing": _flag(
-                    _STANDING_WINDOWS, _VARIANT_STANDING_WINDOWS, registry, key
-                ),
+                "standing": standing,
             })
     return found
 
