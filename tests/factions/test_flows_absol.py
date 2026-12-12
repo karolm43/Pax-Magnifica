@@ -1713,14 +1713,6 @@ def test_ag6_discretionary_against_halves_rounding_up_not_a_spend(
 
 
 @pax_ruling("C_agendas/discretionary-spending/2")
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Agency Supply Network is offered right after the agenda production window, "
-        "before the player finishes the agenda's purchases; accepting it overwrites the "
-        "spending grant and strands the menu (T-0372 finding)"
-    ),
-)
 def test_ag6_discretionary_asn_only_after_the_agenda(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1749,7 +1741,11 @@ def test_ag6_discretionary_asn_only_after_the_agenda(
             "orders": [{"baseType": "fighter", "count": 1}],
             "spend": {"planets": [], "tradeGoods": 1},
         })
+        # Finish the agenda's production window: the spending menu resumes, but the
+        # Agency Supply Network offer must still wait for the remaining purchases.
+        flow.post("/tactical/production/skip-grant", {})
         flow.pass_reactions()
+        assert _ag6_menu_player(flow) == flow.me  # the menu resumed uninterrupted
         premature = flow.has_offer("Agency Supply Network", flow.me)
         _ag6_finish_menus(flow)
         flow.pass_reactions()

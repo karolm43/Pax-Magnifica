@@ -429,8 +429,13 @@ def asn_units(
     view = state.model_copy(update={"production_grant": None})
     origin = str(ctx.get("position") or "")
     used = ctx.get("producers")
+    # Deferred ASN after PAX Discretionary Spending: every system where the player
+    # produced during the agenda is excluded (C_agendas discretionary-spending/2).
+    excluded = {str(position) for position in ctx.get("exclude_positions") or []}
     found: dict[str, tuple[str, production.Producer]] = {}
     for position in sorted(state.systems):
+        if position in excluded:
+            continue
         for producer in production.producers(view, registry, player_id, position):
             key = f"{producer.zone}|{producer.base_type}"
             if position == origin and (used is None or key in used):
@@ -448,10 +453,18 @@ def _asn_grant_free(state: GameState, player_id: str) -> bool:
 
 
 def _asn_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    # Local import: the PAX agenda module must not be pulled in at this module's top
+    # level (keeps the usual import direction, no cycle risk).
+    from src.core.hooks import agendas_pax_4
+
     return (
         ctx.get("player") == player_id
         and not _asn_used(state, player_id)
         and _asn_grant_free(state, player_id)
+        # PAX Discretionary Spending: ASN waits until the whole spending menu is
+        # finished; ``agendas_pax_4`` re-offers it once the chain closes
+        # (C_agendas discretionary-spending/2).
+        and not agendas_pax_4.discretionary_chain_open(state)
         and bool(asn_units(state, _registry(), player_id, ctx))
     )
 
@@ -510,6 +523,22 @@ def agency_supply_network(state: GameState, player_id: str, ctx: Mapping[str, An
     state.production_used = 0
     where = card_labels.describe_system(state, registry, position)
     ability_notes.note(state, player_id, f"technologies:{ASN}", f"resolves PRODUCTION in {where}")
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_TECHNOLOGY, ASN),
+    # Literal = ``agendas_pax_4.SPENDING_ASN_AFTER`` (the decorator is evaluated at
+    # import time, so it cannot do the local import ``_asn_ready`` does).
+    where={"ability": "agendas:spending:asn_after"}, optional=True,
+    condition=_asn_ready, inputs=asn_inputs, covers=f"technologies:{ASN}",
+    label="Agency Supply Network: resolve another PRODUCTION",
+)
+def agency_supply_network_after_spending(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """The deferred ASN offer after PAX Discretionary Spending (``agendas_pax_4`` fires it
+    once the spending chain has closed, with the agenda's production systems excluded)."""
+    agency_supply_network(state, player_id, ctx)
 
 
 # ============================================================ Xander Alexin Victori III (agent)

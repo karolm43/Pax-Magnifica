@@ -93,10 +93,6 @@
     "reason": "unit: the top For voter gains a non-faction technology researched this way",
     "test": "tests.test_pax_agendas_4::test_wormhole_research_for_researches_and_the_top_voter_gains"
   },
-  "C_agendas/discretionary-spending/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/emergency-session/6": {
     "status": "todo",
     "reason": "no test yet"

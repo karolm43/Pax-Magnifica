@@ -746,6 +746,10 @@ def affirmation_mecatol_legendary(
 _SPENDING_MENU_KEY = "agendas:absol_spending:menu"
 _MENU_A = "agendas:spending:menu_a"
 _MENU_B = "agendas:spending:menu_b"
+# Internal follow-up fired once the whole spending chain has closed, for every player who used
+# a PRODUCTION purchase during the agenda: Agency Supply Network may only be offered then, for
+# a unit that did not produce during the agenda (C_agendas discretionary-spending/2).
+SPENDING_ASN_AFTER = "agendas:spending:asn_after"
 
 
 def _chain(state: GameState, key: str) -> ActiveEffect | None:
@@ -762,6 +766,17 @@ def _chain_current(state: GameState, key: str) -> str | None:
     order = [str(pid) for pid in effect.data.get("order") or []]
     index = int(effect.data.get("index") or 0)
     return order[index] if index < len(order) else None
+
+
+def discretionary_chain_open(state: GameState) -> bool:
+    """True while the Discretionary Spending menu chain is still open (any player to move).
+
+    Public for the Agency Supply Network hook (``hooks/factions/keleres.py``): during the
+    agenda ASN must wait until every purchase is finished (C_agendas
+    discretionary-spending/2), so its ``PRODUCTION_USED`` offer is suppressed while this
+    holds and re-offered once the chain closes (``SPENDING_ASN_AFTER``).
+    """
+    return _chain(state, _SPENDING_MENU_KEY) is not None
 
 
 def _fire_chain(state: GameState, ability: str, pid: str) -> None:
@@ -980,6 +995,30 @@ def _resume_spending_menu(state: GameState, pid: str) -> None:
     _fire_chain(state, _MENU_A, pid)
 
 
+def _fire_spending_asn_after(state: GameState, pid: str, positions: list[str]) -> None:
+    """Offer a deferred Agency Supply Network once the spending chain has closed.
+
+    ``exclude_positions`` are the systems where the player used PRODUCTION during the
+    agenda; the ASN hook excludes those units (C_agendas discretionary-spending/2).
+    The event is specific to this follow-up so no other ``PRODUCTION_USED`` reaction
+    (Prophecy of Ixth, ...) is fired a second time.
+    """
+    from src.core import triggers
+
+    triggers.fire(
+        state,
+        GameEvent.FACTION_ABILITY_USED,
+        Moment.AFTER,
+        subject=pid,
+        ctx={
+            "ability": SPENDING_ASN_AFTER,
+            "player": pid,
+            "position": positions[0],
+            "exclude_positions": positions,
+        },
+    )
+
+
 def _menu_advance(state: GameState) -> None:
     effect = _chain(state, _SPENDING_MENU_KEY)
     if effect is None:
@@ -987,7 +1026,25 @@ def _menu_advance(state: GameState) -> None:
     order = [str(pid) for pid in effect.data.get("order") or []]
     index = int(effect.data.get("index") or 0) + 1
     if index >= len(order):
+        # Capture the agenda productions before the chain effect goes away: each player
+        # who produced during the agenda gets the deferred ASN offer afterwards.
+        deferred = [
+            (
+                pid,
+                sorted(
+                    {
+                        key.partition(":")[2]
+                        for key in _chain_used(effect, pid)
+                        if key.startswith("system:")
+                    }
+                ),
+            )
+            for pid in order
+        ]
         active_effects.remove_effect(state, effect.id)
+        for pid, positions in deferred:
+            if positions and pid in state.players:
+                _fire_spending_asn_after(state, pid, positions)
         return
     effect.data["index"] = index
     _fire_chain(state, _MENU_A, order[index])
