@@ -111,7 +111,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0366 PAX rulings W3-AC-2 (C_action_cards, 6 todo) | builder | T-0365 (same file) | `tests/test_pax_action_cards.py` | done (tactical-bombardment/3,5 todo kept: xfail F1) |
 | T-0367 PAX rulings W3-AG-1 (C_agendas, 34 todo) | builder | - | `tests/test_pax_agendas_0.py` | done (status deletions land with T-0371/T-0386 commits) |
 | T-0368 PAX rulings W3-AG-2 (C_agendas, 36 todo) | builder | - | `tests/test_pax_agendas_1.py` | done (colonial/4 + economic/1 todo kept: xfail findings) |
-| T-0369 PAX rulings W3-AG-3 (C_agendas, 39 todo) | builder | T-0355 (same test file) | `tests/test_pax_agendas_2.py` | open |
+| T-0369 PAX rulings W3-AG-3 (C_agendas, 39 todo) | builder | T-0355 (same test file) | `tests/test_pax_agendas_2.py` | done (4 covered-by-flow, 1 not-engine in status file pending) |
 | T-0370 PAX rulings W3-AG-4 (C_agendas, 40 todo) | builder | T-0354 | `tests/test_pax_agendas_3.py` | open |
 | T-0371 PAX rulings W3-AG-5 (C_agendas, 39 todo) | builder | T-0354; never parallel with T-0360 (same file) | `tests/test_pax_agendas_4.py` | open |
 | T-0372 PAX rulings W3-AG-6 (C_agendas, 25 todo) | builder | T-0355 (its QA runs this file) | `tests/factions/test_flows_absol.py` | open |

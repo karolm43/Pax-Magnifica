@@ -23,9 +23,15 @@ from src.core import (
     command_tokens,
     economy,
     exploration,
+    hand_limit,
+    law_tokens,
+    movement,
+    neighbors,
     production,
     promissory_play,
+    retreat,
     rules_hooks,
+    space_cannon,
     status_phase,
     strategic_action,
     technology,
@@ -34,12 +40,14 @@ from src.core import (
 from src.core.components import ComponentCategory
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
+    AgendaStep,
     GameState,
     Phase,
     PlayerState,
     StatusPhaseState,
     StatusStep,
     SystemState,
+    TacticalStep,
     WindowType,
 )
 from src.core.hex_grid import HexGrid
@@ -808,6 +816,7 @@ def _setup_crisis_tie(registry: StaticDataRegistry) -> GameState:
     return out
 
 
+@pax_ruling("C_agendas/galactic-crisis-pact/7")
 def test_crisis_top_voter_who_follows_gets_no_primary(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1166,3 +1175,1039 @@ def test_political_secret_planet_needs_the_marker(pax_registry: StaticDataRegist
         voted = agenda_phase.cast_vote(out, pax_registry, "p1", "p2", [giver_planet])
         assert voted.agenda is not None
         assert voted.agenda.votes["p1"].votes > 0
+
+
+# =========================================================================================
+# T-0369 (W3-AG-3): Enforced Travel Ban, Executive Sanctions, Fleet Regulations
+# =========================================================================================
+
+_ALPHA_SYSTEM, _BETA_SYSTEM = "39", "40"
+
+
+def _wormhole_grid(
+    registry: StaticDataRegistry, pairs: list[tuple[str, str]]
+) -> HexGrid:
+    grid = HexGrid()
+    for position, system_id in pairs:
+        definition = registry.systems[system_id]
+        grid.place_system(
+            position, system_id, wormholes=list(definition.wormholes),
+            anomalies=set(definition.anomalies),
+        )
+    grid.build_edges()
+    return grid
+
+
+def _travel_state(
+    registry: StaticDataRegistry, *, laws: dict[str, str] | None = None
+) -> GameState:
+    """p1's cruiser in an alpha system (101); the other alpha system (104) is the target."""
+    out = _agenda_state(registry, card="travel_ban", owners={})
+    out.phase = Phase.ACTION
+    out.agenda = None
+    out.active_player_id = "p1"
+    out.active_system = "104"
+    out.tactical_step = TacticalStep.MOVEMENT
+    out.systems = {
+        "101": SystemState(
+            position="101", system_id=_ALPHA_SYSTEM, space_units={"p1": {"cruiser": 1}}
+        ),
+        "104": SystemState(position="104", system_id=_ALPHA_SYSTEM),
+    }
+    out.decks.agenda_laws = dict(laws if laws is not None else {"travel_ban": "for"})
+    return out
+
+
+@pax_ruling("C_agendas/enforced-travel-ban/1")
+def test_travel_ban_does_not_affect_the_creuss_player(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The PAX ban stops a normal player at the wormhole; the Creuss player sails through."""
+    grid = _wormhole_grid(pax_registry, [("101", _ALPHA_SYSTEM), ("104", _ALPHA_SYSTEM)])
+    state = _travel_state(pax_registry)
+    with BoundRegistry(pax_registry):
+        assert movement.route_error(state, grid, ["101", "104"], "p1", "cruiser") is not None
+        state.players["p1"].faction = "ghost"
+        assert movement.route_error(state, grid, ["101", "104"], "p1", "cruiser") is None
+        assert not rules_hooks.forbidden(
+            rules_hooks.POINT_MOVEMENT_WORMHOLES_BLOCKED, state, "p1", {"position": "101"}
+        )
+
+
+@pax_ruling("C_agendas/enforced-travel-ban/2")
+def test_travel_ban_blocks_only_normal_wormhole_adjacency(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Only the map wormhole link dies: Lost Star Chart adjacency still carries the ship, but
+    the PAX Wormhole Reconstruction swap gains nothing under the ban (user ruling 2026-12-08)."""
+    import src.core.hooks.reactions_tactical  # noqa: F401 - registers the Lost Star Chart effect
+
+    grid = _wormhole_grid(pax_registry, [("101", _ALPHA_SYSTEM), ("104", _BETA_SYSTEM)])
+    state = _travel_state(pax_registry)
+    state.systems["104"].system_id = _BETA_SYSTEM
+    with BoundRegistry(pax_registry):
+        # Alpha-beta: only a Created-adjacency effect (Lost Star Chart) joins the pair.
+        assert movement.route_error(state, grid, ["101", "104"], "p1", "cruiser") is not None
+        active_effects.add_effect(state, "action_cards:lost_star", Duration.TURN, owner="p1")
+        assert rules_hooks.permits(
+            rules_hooks.POINT_MOVEMENT_ALPHA_BETA_ADJACENT, state, "p1"
+        )
+        assert movement.route_error(state, grid, ["101", "104"], "p1", "cruiser") is None
+        # The PAX Reconstruction swap treats alpha as beta "during movement", so the ban
+        # (which kills both types in movement) keeps blocking even with Reconstruction in play.
+        state.active_effects = []
+        state.decks.agenda_laws = {"travel_ban": "for", "wormhole_recon": "for"}
+        assert not rules_hooks.permits(
+            rules_hooks.POINT_MOVEMENT_ALPHA_BETA_ADJACENT, state, "p1"
+        )
+        assert movement.route_error(state, grid, ["101", "104"], "p1", "cruiser") is not None
+
+
+@pax_ruling("C_agendas/enforced-travel-ban/3")
+def test_travel_ban_blocks_a_retreat_through_wormholes(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Movement outside the movement step (a combat retreat) cannot use the wormhole either."""
+    grid = _wormhole_grid(pax_registry, [("101", _ALPHA_SYSTEM), ("104", _ALPHA_SYSTEM)])
+    state = _travel_state(pax_registry)
+    with BoundRegistry(pax_registry):
+        assert "101" not in retreat.retreat_destinations(state, grid, "104", "p1")
+        assert movement.wormhole_link_blocked(grid, state, "p1", "104", "101")
+        state.decks.agenda_laws = {}
+        assert not movement.wormhole_link_blocked(grid, state, "p1", "104", "101")
+        assert "101" in retreat.retreat_destinations(state, grid, "104", "p1")
+
+
+@pax_ruling("C_agendas/enforced-travel-ban/4")
+def test_travel_ban_keeps_space_cannon_and_neighbours_through_wormholes(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Deep Space Cannon shoots through the wormhole; wormhole neighbours stay neighbours."""
+    grid = _wormhole_grid(pax_registry, [("101", "26"), ("104", _ALPHA_SYSTEM)])
+    state = _travel_state(pax_registry)
+    planet = next(iter(pax_registry.systems["26"].planets))
+    state.systems["101"] = SystemState(
+        position="101", system_id="26", planet_owners={planet: "p2"},
+        planet_units={planet: {"p2": {"pds": 1}}},
+    )
+    state.systems["104"].space_units = {"p1": {"cruiser": 1}}
+    pds2 = next(
+        u.required_tech_id for u in pax_registry.units.values()
+        if u.base_type == "pds" and u.deep_space_cannon and u.required_tech_id and not u.faction
+    )
+    assert pds2 is not None
+    state.players["p2"].technologies = [pds2]
+    with BoundRegistry(pax_registry):
+        shooters = space_cannon.offense_shooters(state, grid, pax_registry, "p2")
+        assert [s.position for s in shooters if s.remote] == ["101"]
+        # Neighbours: p2's cruiser in 104 is a wormhole hop from p1's 101.
+        pair = _travel_state(pax_registry)
+        pair.systems["104"].space_units = {"p2": {"cruiser": 1}}
+        pair_grid = _wormhole_grid(
+            pax_registry, [("101", _ALPHA_SYSTEM), ("104", _ALPHA_SYSTEM)]
+        )
+        assert neighbors.neighbors_of("p1", pair, pair_grid) == {"p2"}
+
+
+def _sanctions_state(
+    registry: StaticDataRegistry, *, holder: str | None = "p1"
+) -> GameState:
+    out = _agenda_state(registry, card="sanctions", owners={})
+    out.decks.agenda_laws = {"sanctions": "for"}
+    if holder is not None:
+        law_tokens.place(out, "sanctions", holder, 1)
+    return out
+
+
+@pax_ruling("C_agendas/executive-sanctions/1")
+def test_executive_sanctions_do_not_affect_the_yssaril_player(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Crafty stays unlimited under the PAX law; the holder keeps 5, everyone else 3."""
+    state = _sanctions_state(pax_registry)
+    state.players["p2"].faction = "yssaril"
+    with BoundRegistry(pax_registry):
+        assert hand_limit.action_card_limit(state, "p1") == 5
+        assert hand_limit.action_card_limit(state, "p2") is None  # Yssaril: unaffected
+        assert hand_limit.action_card_limit(state, "p3") == 3
+
+
+@pax_ruling("C_agendas/executive-sanctions/2")
+def test_executive_sanctions_neural_motivator_stacks_on_the_new_baseline(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Neural Motivator (+2) counts from the law's baseline: 7 for the holder, 5 for another."""
+    state = _sanctions_state(pax_registry)
+    state.players["p1"].technologies = ["nm"]  # Neural Motivator, token holder
+    state.players["p2"].technologies = ["nm"]
+    with BoundRegistry(pax_registry):
+        assert hand_limit.action_card_limit(state, "p1") == 7
+        assert hand_limit.action_card_limit(state, "p2") == 5
+        assert hand_limit.action_card_limit(state, "p3") == 3
+
+
+@pax_ruling("C_agendas/fleet-regulations/1")
+def test_fleet_regulations_trim_tokens_back_to_reinforcements_and_ships(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """On resolution the excess fleet tokens return to reinforcements (never another pool) and
+    the ships above the new fleet-pool limit open the removal window."""
+    from src.core import fleet_pool, limits
+
+    out = _agenda_state(
+        pax_registry, card="regulations", owners=_by_planet(_three_planets(pax_registry))
+    )
+    out.players["p1"].fleet_cc = 6
+    out.players["p1"].cc_reinf = 1
+    out.systems["101"].space_units = {"p1": {"dreadnought": 6}}  # fits 6, not the trimmed 5
+    tactical_before = out.players["p1"].tactical_cc
+    strategic_before = out.players["p1"].strategic_cc
+    votes = [
+        ("p3", "for", [_planet_of(out, "p3")]),
+        ("p1", "for", [_planet_of(out, "p1")]),
+        ("p2", "for", [_planet_of(out, "p2")]),
+    ]
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        state = _conclude(state, votes)
+        # p1 cast the most "For" votes, so p1 is the holder (cap 5); one token returns.
+        assert command_tokens.fleet_pool_count(state, "p1") == 5
+        assert command_tokens.reinforcements(state, "p1") == 2
+        assert state.players["p1"].tactical_cc == tactical_before
+        assert state.players["p1"].strategic_cc == strategic_before
+        assert fleet_pool.players_with_excess(state, "101") == ["p1"]
+        out2 = limits.enforce_limits(state, pax_registry)
+        assert out2.pending_window is not None
+        assert out2.pending_window.window_type is WindowType.FLEET_POOL
+        # Answering the window with the excess ship actually removes it (back to the
+        # 5 the trimmed fleet pool can hold), and the window closes.
+        done = fleet_pool.resolve_fleet_pool(out2, pax_registry, "p1", {"dreadnought": 1})
+    assert done.systems["101"].space_units["p1"] == {"dreadnought": 5}
+    assert done.pending_window is None
+
+
+@pax_ruling("C_agendas/fleet-regulations/2")
+def test_fleet_regulations_do_not_stop_letnev_armada(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A non-holder Letnev at the cap of 4 still holds 6 non-fighter ships through Armada."""
+    from src.core import fleet_pool
+
+    state = _agenda_state(pax_registry, card="regulations", owners={})
+    state.decks.agenda_laws = {"regulations": "for"}
+    law_tokens.place(state, "regulations", "p2", 1)  # p1 is not the holder: cap 4
+    state.players["p1"].faction = "letnev"
+    state.players["p1"].fleet_cc = 4
+    state.systems["101"].space_units = {"p1": {"dreadnought": 6}}
+    with BoundRegistry(pax_registry):
+        assert command_tokens.fleet_token_cap(state, "p1") == 4
+        report = fleet_pool.fleet_report(state, "101", "p1", pax_registry)
+        assert report.pool == 6  # 4 fleet tokens + Armada's 2
+        assert fleet_pool.players_with_excess(state, "101") == []
+
+
+@pax_ruling("C_agendas/fleet-regulations/3")
+def test_fleet_regulations_mahact_edict_at_the_limit_returns_a_token(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Edict adds the fifth token over the cap, then one token returns to reinforcements."""
+    state = _agenda_state(pax_registry, card="regulations", owners={})
+    state.decks.agenda_laws = {"regulations": "for"}
+    state.players["p1"].faction = "mahact"
+    state.players["p1"].fleet_cc = 4
+    state.players["p2"].cc_reinf = 8
+    with BoundRegistry(pax_registry):
+        assert command_tokens.fleet_token_cap(state, "p1") == 4
+        triggers.fire(
+            state, GameEvent.COMBAT_WON, Moment.AFTER, subject="p1",
+            ctx={
+                "player": "p1", "winner": "p1", "attacker": "p1", "defender": "p2",
+                "position": "101",
+            },
+        )
+        assert state.players["p1"].foreign_fleet_tokens == ["p2"]  # added despite the cap
+        assert command_tokens.fleet_pool_count(state, "p1") == 5
+        assert command_tokens.reinforcements(state, "p2") == 7
+        offer = next(o for o in state.pending_offers if "Fleet Regulations" in o.label)
+        done = triggers.accept_offer(state, "p1", offer.id, {"token": "p2"})
+    assert done.players["p1"].foreign_fleet_tokens == []
+    assert command_tokens.fleet_pool_count(done, "p1") == 4
+    assert command_tokens.reinforcements(done, "p2") == 8  # the returned token went back
+
+
+# =========================================================================================
+# T-0369: Galactic Crisis Pact secondaries (costs, skips, eligibility)
+# =========================================================================================
+
+
+def _crisis_window_state(
+    registry: StaticDataRegistry, elect: str
+) -> GameState:
+    """Crisis Pact with ``elect`` elected; p1 abstained (its planet stays ready), the
+    secondary window is waiting for p1 (speaker order p2, p3 already passed)."""
+    out = _agenda_state(
+        registry, card="crisis", owners=_by_planet(_three_planets(registry))
+    )
+    out.players["p1"].strategic_cc = 1
+    out.players["p1"].cc_reinf = 5
+    out.players["p1"].trade_goods = 10
+    out.players["p1"].commodities = 4
+    with BoundRegistry(registry):
+        state = agenda_phase.reveal_agenda(out, registry, "p2")
+        state = agenda_phase.cast_vote(state, registry, "p3", elect, [_planet_of(state, "p3")])
+        state = agenda_phase.abstain(state, registry, "p1")
+        state = agenda_phase.cast_vote(state, registry, "p2", elect, [_planet_of(state, "p2")])
+        state = agenda_phase.confirm_outcome(state, registry, "p2")
+        assert state.phase is Phase.AGENDA
+        assert state.pending_window is not None
+        assert state.pending_window.window_type is WindowType.STRATEGY_SECONDARY
+        for pid in ("p2", "p3"):
+            if state.pending_window.current_responder == pid:
+                state = strategic_action.resolve_secondary(state, registry, pid, execute=False)
+    return state
+
+
+def _ready_at_agenda_end(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Close out the agenda like the official rulings test: planets ready, technologies do not."""
+    state.pending_window = None
+    state.pending_offers = []
+    assert state.agenda is not None
+    state.agenda.agenda_number = 2
+    state.agenda.step = AgendaStep.RESOLVED
+    return agenda_phase.continue_agenda(state, registry, "p2")
+
+
+@pax_ruling("C_agendas/galactic-crisis-pact/1", "C_agendas/galactic-crisis-pact/2")
+def test_crisis_leadership_secondary_immediately_in_the_agenda_phase(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Leadership elected: the free secondary resolves now (agenda phase, speaker order),
+    spending influence for the extra token, which comes from reinforcements."""
+    state = _crisis_window_state(pax_registry, "1")
+    with BoundRegistry(pax_registry):
+        assert state.pending_window is not None
+        assert state.pending_window.queue == ["p2", "p3", "p1"]
+        planet = _planet_of(state, "p1")
+        done = strategic_action.resolve_secondary(
+            state, pax_registry, "p1", execute=True,
+            payload={"planets": [planet], "tactical": 1, "fleet": 0, "strategic": 0},
+        )
+    assert done.phase is Phase.AGENDA  # resolved during the agenda phase, not later
+    assert _tactical(done, "p1") == 4  # 3 + 1 bought with influence
+    assert _strategic(done, "p1") == 1  # no command token paid for the free secondary
+    assert command_tokens.reinforcements(done, "p1") == 4  # the token came from reinforcements
+    assert done.players["p1"].exhausted_planets == [planet]  # the influence was paid
+
+
+@pax_ruling("C_agendas/galactic-crisis-pact/3")
+def test_crisis_secondaries_still_pay_their_costs_and_planets_ready(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Leadership/Technology costs are still paid on the free secondary (only the token is
+    waived), Warfare's production is not free, and planets used ready at the agenda's end."""
+    # Leadership: influence paid through the exhausted planet, readied at the phase's end.
+    state = _crisis_window_state(pax_registry, "1")
+    planet = _planet_of(state, "p1")
+    with BoundRegistry(pax_registry):
+        done = strategic_action.resolve_secondary(
+            state, pax_registry, "p1", execute=True,
+            payload={"planets": [planet], "tactical": 1, "fleet": 0, "strategic": 0},
+        )
+        assert done.players["p1"].exhausted_planets == [planet]
+        ready = _ready_at_agenda_end(done, pax_registry)
+    assert ready.players["p1"].exhausted_planets == []
+    # Technology: 4 resources still spent (paid in trade goods here).
+    state = _crisis_window_state(pax_registry, "7")
+    with BoundRegistry(pax_registry):
+        tech = _free_tech(pax_registry, state)
+        done = strategic_action.resolve_secondary(
+            state, pax_registry, "p1", execute=True,
+            payload={"tech": tech, "trade_goods": 4},
+        )
+    assert tech in done.players["p1"].technologies
+    assert done.players["p1"].trade_goods == 6  # 10 - 4 resources of research cost
+    # Warfare: the secondary opens a production grant that is not free.
+    state = _crisis_window_state(pax_registry, "6")
+    state.players["p1"].home_position = "101"
+    state.systems["101"].planet_units = {planet: {"p1": {"spacedock": 1}}}
+    with BoundRegistry(pax_registry):
+        done = strategic_action.resolve_secondary(
+            state, pax_registry, "p1", execute=True, payload={}
+        )
+    assert done.production_grant is not None
+    assert done.production_grant.free is False
+
+
+@pax_ruling("C_agendas/galactic-crisis-pact/4")
+def test_crisis_technology_specialty_skip_and_planet_readies(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Elected Technology: a specialty planet may be exhausted to ignore a prerequisite,
+    and that planet readies at the end of the agenda phase."""
+    state = _crisis_window_state(pax_registry, "7")
+    spec_planet, colors = next(
+        (p, d.tech_specialties) for p, d in sorted(pax_registry.planets.items())
+        if d.tech_specialties
+    )
+    state.systems["101"].planet_owners = {
+        **state.systems["101"].planet_owners, spec_planet: "p1"
+    }
+    color = colors[0].upper()
+    pool = technology.tech_pool(state, pax_registry, "p1")
+    tech = next(
+        t for t in sorted(pool.values(), key=lambda t: t.id)
+        if technology.prerequisites(t) == {color: 1} and not t.faction
+    )
+    with BoundRegistry(pax_registry):
+        done = strategic_action.resolve_secondary(
+            state, pax_registry, "p1", execute=True,
+            payload={"tech": tech.id, "trade_goods": 4, "skips": [spec_planet]},
+        )
+        assert tech.id in done.players["p1"].technologies
+        assert spec_planet in done.players["p1"].exhausted_planets
+        ready = _ready_at_agenda_end(done, pax_registry)
+    assert spec_planet not in ready.players["p1"].exhausted_planets
+
+
+@pax_ruling("C_agendas/galactic-crisis-pact/5")
+def test_crisis_aida_skip_on_a_unit_upgrade_does_not_ready(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """AIDA may be exhausted to ignore a unit upgrade's prerequisite; the technology
+    itself does not ready at the agenda's end (unlike the planet)."""
+    state = _crisis_window_state(pax_registry, "7")
+    pool = technology.tech_pool(state, pax_registry, "p1")
+    upgrade = donor = None
+    for cand in sorted(pool.values(), key=lambda t: t.id):
+        prereq = technology.prerequisites(cand)
+        if (
+            technology.UNIT_UPGRADE in cand.types and not cand.faction
+            and len(prereq) == 1 and list(prereq.values()) == [2]
+        ):
+            color = next(iter(prereq))
+            donor = next(
+                (
+                    t for t in sorted(pool.values(), key=lambda t: t.id)
+                    if not technology.prerequisites(t) and color in t.types and not t.faction
+                ),
+                None,
+            )
+            if donor is not None:
+                upgrade = cand
+                break
+    assert upgrade is not None and donor is not None
+    state.players["p1"].technologies = [technology.AIDA, donor.id]
+    with BoundRegistry(pax_registry):
+        done = strategic_action.resolve_secondary(
+            state, pax_registry, "p1", execute=True,
+            payload={
+                "tech": upgrade.id, "trade_goods": 4,
+                "skips": [technology.AIDA_SKIP],
+            },
+        )
+        assert upgrade.id in done.players["p1"].technologies
+        assert technology.AIDA in done.players["p1"].exhausted_technologies
+        ready = _ready_at_agenda_end(done, pax_registry)
+    assert technology.AIDA in ready.players["p1"].exhausted_technologies
+
+
+@pax_ruling("C_agendas/galactic-crisis-pact/6")
+def test_crisis_card_held_by_political_stability_is_electable(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A strategy card held only because of Political Stability may be elected: with
+    Leadership in p1's hand the vote for "1" still elects it, and the holder is offered
+    (and resolves) the Leadership secondary in the crisis window."""
+    out = _agenda_state(
+        pax_registry, card="crisis", owners=_by_planet(_three_planets(pax_registry))
+    )
+    out.players["p1"].strategy_cards = [1]  # Leadership, held via Political Stability
+    out.players["p1"].cc_reinf = 5
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        # The PS hold is intact at reveal - this is what makes "1" electable here (the
+        # anti-vacuity check removes this setup line and the test must fail).
+        assert state.players["p1"].strategy_cards == [1]
+        assert state.agenda is not None and "1" in state.agenda.outcomes
+        state = agenda_phase.cast_vote(state, pax_registry, "p3", "1", [_planet_of(state, "p3")])
+        state = agenda_phase.abstain(state, pax_registry, "p1")
+        state = agenda_phase.cast_vote(state, pax_registry, "p2", "1", [_planet_of(state, "p2")])
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        assert state.pending_window is not None
+        assert state.pending_window.window_type is WindowType.STRATEGY_SECONDARY
+        assert state.pending_window.context["initiative"] == 1
+        assert "p1" in state.pending_window.queue  # the holder is offered the secondary
+        for pid in ("p2", "p3"):
+            if state.pending_window.current_responder == pid:
+                state = strategic_action.resolve_secondary(state, pax_registry, pid, execute=False)
+        planet = _planet_of(state, "p1")
+        done = strategic_action.resolve_secondary(
+            state, pax_registry, "p1", execute=True,
+            payload={"planets": [planet], "tactical": 1, "fleet": 0, "strategic": 0},
+        )
+    assert _tactical(done, "p1") == 4  # the elected Leadership secondary resolved for p1
+    assert done.players["p1"].strategy_cards == [1]
+
+
+# =========================================================================================
+# T-0369: Homeland Defense Act (extra PDS on a placement of 2+), Imperial Arbiter, Incentive
+# =========================================================================================
+
+
+@pax_ruling("C_agendas/homeland-defense-act/2")
+def test_homeland_defense_extra_pds_on_a_placement_of_two(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The extra PDS is offered on a placement of more than one PDS too, once, for that planet
+    (the PAX card does not lift the two-PDS limit, so the offer is what the ruling promises)."""
+    from src.core import unit_ops
+
+    state = _agenda_state(
+        pax_registry, card="defense_act", owners=_by_planet(_three_planets(pax_registry))
+    )
+    planet = _planet_of(state, "p1")
+    state.decks.agenda_laws = {"defense_act": "for"}
+    with BoundRegistry(pax_registry):
+        unit_ops.place_units(state, state.systems["101"], planet, "p1", "pds", 2)
+        offers = [o for o in state.pending_offers if o.player_id == "p1"]
+    assert len(offers) == 1, "one placement of 2 PDS draws one additional-PDS offer"
+    assert offers[0].ctx.get("zone") == planet  # on the same planet that was placed on
+
+
+@pax_ruling("C_agendas/imperial-arbiter/1")
+def test_arbiter_owner_chooses_which_of_their_cards_swaps(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """In a three-player game the swap form offers both of the owner's cards to swap out."""
+    from src.core import offers as offers_mod
+
+    state = _setup_arbiter(GameState(), pax_registry)
+    with BoundRegistry(pax_registry):
+        fired = _fire_strategy_chosen(state)
+        offer = fired.pending_offers[0]
+        view = offers_mod.offer_view(fired, pax_registry, offer)
+    inputs = {item["key"]: item for item in view["inputs"]}
+    assert {o["value"] for o in inputs["mine"]["options"]} == {"2", "4"}
+    assert {o["value"] for o in inputs["swap"]["options"]} == {"1|p2", "3|p3"}
+
+
+@pax_ruling("C_agendas/imperial-arbiter/2")
+def test_arbiter_law_stays_and_works_once_per_strategy_phase(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """After a paid swap the PAX law remains in play, but it offers no second swap this phase."""
+    state = _setup_arbiter(GameState(), pax_registry)
+    with BoundRegistry(pax_registry):
+        fired = _fire_strategy_chosen(state)
+        offer = fired.pending_offers[0]
+        planet = _planet_of(fired, "p1")
+        done = triggers.accept_offer(
+            fired, offer.player_id, offer.id,
+            {"mine": "2", "influence": 1, "swap": "1|p2", "planets": [planet], "trade_goods": 0},
+        )
+        assert done.decks.agenda_laws.get("arbiter") == "p1"  # the law stays in play
+        assert done.players["p1"].strategy_cards == [1, 4]
+        done = _answer_all_single(done, pax_registry)
+        done.players["p1"].strategic_cc = 1
+        done.players["p1"].trade_goods = 5
+        again = _fire_strategy_chosen(done)
+    assert not [o for o in again.pending_offers if "Arbiter" in o.label]
+    assert again.decks.agenda_laws.get("arbiter") == "p1"
+
+
+@pax_ruling("C_agendas/imperial-arbiter/3")
+def test_arbiter_overpaying_with_a_rich_planet_and_the_spend_cap(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Paying the declared influence with a higher-influence planet is legal; the amount
+    actually spent (the declared 1) still caps the target card's initiative."""
+    state = _setup_arbiter(GameState(), pax_registry)
+    with BoundRegistry(pax_registry):
+        fired = _fire_strategy_chosen(state)
+        offer = fired.pending_offers[0]
+        planet = _planet_of(fired, "p1")  # influence 3, declared spend 1
+        done = triggers.accept_offer(
+            fired, offer.player_id, offer.id,
+            {"mine": "2", "influence": 1, "swap": "1|p2", "planets": [planet], "trade_goods": 0},
+        )
+        assert done.players["p1"].strategy_cards == [1, 4]  # initiative 1 within the cap of 1
+        assert planet in done.players["p1"].exhausted_planets
+        with pytest.raises(ValueError, match="no higher than the influence spent"):
+            triggers.accept_offer(
+                fired, offer.player_id, offer.id,
+                {
+                    "mine": "2", "influence": 1, "swap": "3|p3",
+                    "planets": [planet], "trade_goods": 0,
+                },
+            )
+
+
+def _incentive_flow_state(
+    registry: StaticDataRegistry, *, trade_goods: int, antiquities: bool = False
+) -> GameState:
+    """Incentive Program revealed (stage I = Amass Wealth), p1 the top "For" voter."""
+    out = _agenda_state(
+        registry, card="incentive", owners=_by_planet(_three_planets(registry))
+    )
+    out.decks.action_card_deck = ["bribery", "hack", "salvage", "veto", "overrule"]
+    out.objectives.stage1_deck = ["amass_wealth"]
+    out.players["p1"].trade_goods = trade_goods
+    if antiquities:
+        out.decks.agenda_laws = {"minister_antiquities": "p1"}
+        out.decks.relic_deck = ["absol_dynamiscore"]
+        out.decks.relic_deck_seeded = True
+    with BoundRegistry(registry):
+        state = agenda_phase.reveal_agenda(out, registry, "p2")
+        state = agenda_phase.cast_vote(state, registry, "p3", "for", [_planet_of(state, "p3")])
+        state = agenda_phase.cast_vote(state, registry, "p1", "for", [_planet_of(state, "p1")])
+        state = agenda_phase.abstain(state, registry, "p2")
+        return agenda_phase.confirm_outcome(state, registry, "p2")
+
+
+@pax_ruling("C_agendas/incentive-program/2")
+def test_incentive_program_scoring_pays_normally_in_the_agenda_phase(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Scoring through Incentive uses normal requirements and payment (Amass Wealth: 4
+    resources, 4 influence, 4 trade goods); the agenda phase does not block the score."""
+    state = _incentive_flow_state(pax_registry, trade_goods=20)
+    with BoundRegistry(pax_registry):
+        offer = state.pending_offers[0]
+        done = triggers.accept_offer(state, offer.player_id, offer.id, {"take": "score"})
+    assert done.players["p1"].victory_points == 1
+    assert "amass_wealth" in done.objectives.scored
+    # All money components come out of the purse (p1's only planet was exhausted voting):
+    # 4 resources + 4 influence + 4 trade goods = 12 trade goods paid.
+    assert done.players["p1"].trade_goods == 8
+    assert done.players["p1"].private.action_cards == []
+
+
+# =========================================================================================
+# T-0369: Ixthian Artifact research/destruction, Judicial Abolishment
+# =========================================================================================
+
+
+@pax_ruling("C_agendas/ixthian-artifact/1")
+def test_ixthian_research_prerequisites_first_technology_counts(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Agenda research still needs prerequisites, but the first researched technology may
+    satisfy the second one's prerequisite (either order in the answer)."""
+    from src.core.hooks import agendas_directives
+
+    state = _agenda_state(pax_registry, card="artifact", owners={})
+    first_id = _free_tech(pax_registry, state)
+    pool = technology.tech_pool(state, pax_registry, "p1")
+    first = pool[first_id]
+    color = next(iter(first.types))
+    second = next(
+        t for t in sorted(pool.values(), key=lambda t: t.id)
+        if technology.prerequisites(t) == {color: 1} and not t.faction
+    )
+    with BoundRegistry(pax_registry):
+        with pytest.raises(ValueError, match="prerequisites"):
+            agendas_directives.research_chosen(state, "p1", [second.id])
+        agendas_directives.research_chosen(state, "p1", [second.id, first_id])
+    assert {first_id, second.id} <= set(state.players["p1"].technologies)
+
+
+@pax_ruling("C_agendas/ixthian-artifact/2")
+def test_ixthian_research_specialty_skip_planet_readies(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A specialty planet may be exhausted to ignore a prerequisite in agenda research;
+    the planet readies at the end of the agenda phase."""
+    from src.core.hooks import agendas_directives
+
+    state = _agenda_state(pax_registry, card="artifact", owners={})
+    spec_planet, colors = next(
+        (p, d.tech_specialties) for p, d in sorted(pax_registry.planets.items())
+        if d.tech_specialties
+    )
+    state.systems["102"] = SystemState(
+        position="102", system_id="2", planet_owners={spec_planet: "p1"}
+    )
+    color = colors[0].upper()
+    pool = technology.tech_pool(state, pax_registry, "p1")
+    tech = next(
+        t for t in sorted(pool.values(), key=lambda t: t.id)
+        if technology.prerequisites(t) == {color: 1} and not t.faction
+    )
+    with BoundRegistry(pax_registry):
+        agendas_directives.research_chosen(state, "p1", [tech.id], [spec_planet])
+        assert tech.id in state.players["p1"].technologies
+        assert spec_planet in state.players["p1"].exhausted_planets
+        ready = _ready_at_agenda_end(state, pax_registry)
+    assert spec_planet not in ready.players["p1"].exhausted_planets
+
+
+@pax_ruling("C_agendas/ixthian-artifact/3")
+def test_ixthian_research_aida_skip_does_not_ready(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """AIDA may be exhausted to ignore a unit upgrade's prerequisite in agenda research;
+    the technology does not ready at the agenda's end (a planet readied at the same time does)."""
+    from src.core.hooks import agendas_directives
+
+    state = _agenda_state(pax_registry, card="artifact", owners={})
+    pool = technology.tech_pool(state, pax_registry, "p1")
+    upgrade = donor = None
+    for cand in sorted(pool.values(), key=lambda t: t.id):
+        prereq = technology.prerequisites(cand)
+        if (
+            technology.UNIT_UPGRADE in cand.types and not cand.faction
+            and len(prereq) == 1 and list(prereq.values()) == [2]
+        ):
+            color = next(iter(prereq))
+            donor = next(
+                (
+                    t for t in sorted(pool.values(), key=lambda t: t.id)
+                    if not technology.prerequisites(t) and color in t.types and not t.faction
+                ),
+                None,
+            )
+            if donor is not None:
+                upgrade = cand
+                break
+    assert upgrade is not None and donor is not None
+    state.players["p1"].technologies = [technology.AIDA, donor.id]
+    with BoundRegistry(pax_registry):
+        agendas_directives.research_chosen(state, "p1", [upgrade.id], [technology.AIDA_SKIP])
+        assert upgrade.id in state.players["p1"].technologies
+        assert technology.AIDA in state.players["p1"].exhausted_technologies
+        ready = _ready_at_agenda_end(state, pax_registry)
+    assert technology.AIDA in ready.players["p1"].exhausted_technologies
+
+
+def _artifact_disaster_state(pax_registry: StaticDataRegistry) -> tuple[GameState, Any]:
+    """A PAX agenda state on the demo map: Mecatol Rex at "000", seed 2026 = the disaster roll."""
+    from src.api.demo_map import build_demo_grid
+
+    grid = build_demo_grid(pax_registry)
+    state = _agenda_state(
+        pax_registry, card="artifact", owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.systems["000"] = SystemState(
+        position="000", system_id=grid.system_id_at("000")
+    )
+    state.rng_seed = 2026
+    return state, grid
+
+
+def _run_artifact_for(state: GameState, registry: StaticDataRegistry) -> GameState:
+    votes = [
+        ("p3", "for", [_planet_of(state, "p3")]),
+        ("p1", "for", [_planet_of(state, "p1")]),
+        ("p2", "for", [_planet_of(state, "p2")]),
+    ]
+    return _conclude(agenda_phase.reveal_agenda(state, registry, "p2"), votes)
+
+
+@pax_ruling("C_agendas/ixthian-artifact/4", "C_agendas/ixthian-artifact/5")
+def test_ixthian_disaster_neighbour_losses_all_at_once(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Three or fewer units next to Mecatol are all destroyed (no pick), more than three
+    destroy exactly 3 by choice - and every loss is scheduled simultaneously at the roll."""
+    from tests.pax_kit import bound_map_grid
+
+    state, grid = _artifact_disaster_state(pax_registry)
+    state.systems["000"].space_units = {"p3": {"cruiser": 1}}
+    state.systems["101"].space_units = {"p1": {"cruiser": 2}}  # <= 3: everything goes
+    state.systems["102"] = SystemState(
+        position="102", system_id=grid.system_id_at("102"),
+        space_units={"p2": {"cruiser": 5}},  # > 3: pick 3 to destroy
+    )
+    with BoundRegistry(pax_registry), bound_map_grid(grid):
+        out = _run_artifact_for(state, pax_registry)
+    # Simultaneous: within the single outcome resolution Mecatol itself is cleared, the
+    # <=3 neighbour loses everything and the >3 neighbour loses exactly 3 - no answers
+    # from the test are needed for any of it to have happened.
+    assert out.systems["000"].space_units.get("p3") in (None, {})
+    assert out.systems["101"].space_units.get("p1") in (None, {})
+    assert out.systems["102"].space_units["p2"] == {"cruiser": 2}
+
+
+@pax_ruling("C_agendas/ixthian-artifact/6")
+def test_ixthian_quantum_adds_no_mecatol_neighbours_hil_colish_ones_do(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Quantum Entanglement adds no systems next to Mecatol Rex, but the Hil Colish flagship
+    in the Mecatol system makes the Creuss home system and the Creuss Gate adjacent to it:
+    their neighbours' cruisers die in the disaster, the alpha system's cruiser survives."""
+    from src.core import state_grid
+    from tests.pax_kit import bound_map_grid
+
+    state = _agenda_state(
+        pax_registry, card="artifact", owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.rng_seed = 2026  # the disaster roll on the Absol card
+    state.players["p1"].faction = "ghost"
+    state.systems["000"] = SystemState(  # Mecatol Rex, Hil Colish in orbit (a delta carrier)
+        position="000", system_id="112", space_units={"p1": {"ghost_flagship": 1}}
+    )
+    state.systems["105"] = SystemState(  # Creuss Gate (delta)
+        position="105", system_id="17", space_units={"p2": {"cruiser": 1}}
+    )
+    state.systems["106"] = SystemState(  # Creuss home system (delta)
+        position="106", system_id="51", space_units={"p3": {"cruiser": 1}}
+    )
+    state.systems["107"] = SystemState(  # an alpha system - Quantum Entanglement's territory
+        position="107", system_id="39", space_units={"p1": {"cruiser": 1}}
+    )
+    grid = state_grid.grid_from_state(state, pax_registry)
+    with BoundRegistry(pax_registry), bound_map_grid(grid):
+        out = _run_artifact_for(state, pax_registry)
+        out = _answer_all_single(out, pax_registry)
+    assert out.systems["105"].space_units.get("p2") in (None, {})  # adjacent via the delta
+    assert out.systems["106"].space_units.get("p3") in (None, {})  # adjacent via the delta
+    assert out.systems["107"].space_units["p1"] == {"cruiser": 1}  # Quantum adds nothing
+
+
+def _judicial_state(
+    registry: StaticDataRegistry, *, can_pay: bool, law_in_play: bool
+) -> GameState:
+    """Speaker p2 with a 3-influence planet; optionally 3 trade goods and a law in play."""
+    from tests.test_pax_agendas_1 import _free_planet
+
+    used: set[str] = set()
+    rich = _free_planet(registry, 3, used)
+    filler = _free_planet(registry, 1, used)
+    out = _agenda_state(registry, card="abolishment", owners={rich: "p2", filler: "p1"})
+    out.decks.agenda_laws = (
+        {"abolishment": "for", "regulations": "for"} if law_in_play else {}
+    )
+    out.players["p2"].trade_goods = 3 if can_pay else 0
+    return out
+
+
+@pax_ruling("C_agendas/judicial-abolishment/1")
+def test_judicial_abolishment_offer_only_when_speaker_can_pay_and_a_law_is_in_play(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The For offer is the speaker's at the agenda phase's start, shown only with 6 influence
+    payable and a law in play."""
+    with BoundRegistry(pax_registry):
+        for can_pay, law_in_play, expected in (
+            (True, True, True),
+            (False, True, False),
+            (True, False, False),
+        ):
+            state = _judicial_state(
+                pax_registry, can_pay=can_pay, law_in_play=law_in_play
+            )
+            triggers.fire(state, GameEvent.PHASE, Moment.START, ctx={"phase": "agenda"})
+            offers = [o for o in state.pending_offers if o.player_id == "p2"]
+            assert bool(offers) is expected, (can_pay, law_in_play)
+
+
+@pax_ruling("C_agendas/judicial-abolishment/3")
+def test_judicial_abolishment_non_laws_return_to_the_bottom_and_give_up_notes(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Non-law cards passed over return to the bottom of the deck shuffled among themselves;
+    with no law in the deck the search stops with a public note."""
+
+    def run_against(deck: list[str]) -> GameState:
+        out = _agenda_state(
+            pax_registry, card="abolishment", owners=_by_planet(_three_planets(pax_registry))
+        )
+        out.decks.agenda_laws = {"checks": "for"}
+        out.decks.agenda_deck = list(deck)
+        votes = [
+            ("p3", "against", [_planet_of(out, "p3")]),
+            ("p1", "against", [_planet_of(out, "p1")]),
+            ("p2", "against", [_planet_of(out, "p2")]),
+        ]
+        with BoundRegistry(pax_registry):
+            state = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+            state = _conclude(state, votes)
+            return _answer_all_single(state, pax_registry)
+
+    # Bottom of the deck: constitution, mutiny (non-laws), then the regulations law.
+    found = run_against(["abolishment", "regulations", "mutiny", "constitution"])
+    assert found.decks.agenda_laws.get("regulations") is not None
+    assert set(found.decks.agenda_deck[-2:]) == {"mutiny", "constitution"}
+
+    gave_up = run_against(["abolishment", "mutiny", "constitution"])
+    assert "regulations" not in gave_up.decks.agenda_laws
+    assert set(gave_up.decks.agenda_deck) == {"mutiny", "constitution"}
+    assert any(
+        note.get("component") == "agendas:abolishment"
+        for note in gave_up.ability_notes
+    ), gave_up.ability_notes
+
+
+# =========================================================================================
+# T-0369: Minister of Antiquities / Commerce, Minister of Policy deal extras
+# =========================================================================================
+
+
+@pax_ruling("C_agendas/minister-of-antiquities/1")
+def test_minister_antiquities_relic_without_meeting_an_objective(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The owner draws a relic instead of a public score with no objective left to score,
+    or with a revealed objective whose requirements they do not meet (and no home planets held)."""
+
+    def make(revealed: list[str]) -> GameState:
+        out = _agenda_state(pax_registry, card="minister_antiquities", owners={})
+        out.phase = Phase.STATUS
+        out.active_player_id = "p1"
+        out.status = StatusPhaseState(step=StatusStep.SCORE_OBJECTIVES)
+        out.decks.agenda_laws = {"minister_antiquities": "p1"}
+        out.decks.relic_deck = ["absol_dynamiscore"]
+        out.decks.relic_deck_seeded = True
+        out.objectives.revealed = list(revealed)
+        return out
+
+    for revealed in ([], ["amass_wealth"]):
+        state = make(revealed)
+        with BoundRegistry(pax_registry):
+            done = status_phase.relic_instead_of_score(state, pax_registry, "p1")
+        assert "absol_dynamiscore" in done.players["p1"].relics
+        assert done.status is not None and done.status.scored_public == ["p1"]
+        assert done.players["p1"].victory_points == 0
+
+
+@pax_ruling("C_agendas/minister-of-antiquities/2")
+def test_minister_antiquities_incentive_relic_still_draws_the_cards(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Through Incentive Program, an owner who takes the relic and does not meet the revealed
+    objective's requirements still draws the action cards."""
+    from src.core import offers as offers_mod
+
+    state = _incentive_flow_state(pax_registry, trade_goods=0, antiquities=True)
+    with BoundRegistry(pax_registry):
+        offer = state.pending_offers[0]
+        view = offers_mod.offer_view(state, pax_registry, offer)
+        options = {
+            option["value"]
+            for item in view["inputs"] for option in item.get("options", [])
+        }
+        assert "relic" in options
+        done = triggers.accept_offer(state, offer.player_id, offer.id, {"take": "relic"})
+    assert "absol_dynamiscore" in done.players["p1"].relics
+    assert len(done.players["p1"].private.action_cards) == 2
+    assert done.players["p1"].victory_points == 0
+
+
+@pax_ruling("C_agendas/minister-of-antiquities/3")
+def test_minister_antiquities_free_imperial_secondary(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """The owner's free Imperial secondary is the strategy card's secondary, token-free."""
+
+    def expect_official(run: PaxRun) -> None:
+        assert _strategic(run.after, "p1") == 0  # the official minister pays the token
+
+    def expect_pax(run: PaxRun) -> None:
+        assert _strategic(run.after, "p1") == 1  # the Absol law follows Imperial for free
+
+    _run(
+        _case(
+            "agendas:minister_antiquities",
+            setup=_setup_free_law("minister_antiquities"),
+            act=_act_secondary(8),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=lambda run: _strategic(run.after, "p1"),
+            label=SECONDARY_LABEL,
+        ),
+        registry,
+        pax_registry,
+    )
+
+
+def _commerce_pax_state(
+    registry: StaticDataRegistry, *, commodities: int = 0
+) -> tuple[GameState, HexGrid]:
+    grid = _wormhole_grid(registry, [("101", "19"), ("102", "20")])
+    out = _agenda_state(registry, card="minister_commerce", owners={})
+    out.phase = Phase.ACTION
+    out.decks.agenda_laws = {"minister_commerce": "p1"}
+    out.players["p1"].commodities = commodities
+    out.players["p1"].commodity_value = 3
+    out.systems = {
+        "101": SystemState(position="101", system_id="19", space_units={"p1": {"cruiser": 1}}),
+        "102": SystemState(
+            position="102", system_id="20",
+            space_units={"p2": {"cruiser": 1}, "p3": {"cruiser": 1}},
+        ),
+    }
+    return out, grid
+
+
+@pax_ruling(
+    "C_agendas/minister-of-commerce/1", "C_agendas/minister-of-commerce/3"
+)
+def test_minister_commerce_replenish_triggers_once_fixed_gain_never(
+    pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Any replenish pays all neighbours in ONE trade-goods gain; a fixed commodity gain
+    does not trigger the card at all."""
+    gains: list[int] = []
+    real = economy.gain_trade_goods
+
+    def spy(st: GameState, pid: str, amount: int, *, cause: str = "") -> None:
+        gains.append(amount)
+        real(st, pid, amount, cause=cause)
+
+    monkeypatch.setattr(economy, "gain_trade_goods", spy)
+    state, grid = _commerce_pax_state(pax_registry)
+    board_graph.bind_grid_provider(lambda: grid)
+    with BoundRegistry(pax_registry):
+        economy.gain_commodities(state, "p1", 3)  # a fixed gain, filled to the value
+        assert gains == [] and state.players["p1"].trade_goods == 0
+        state.players["p1"].commodities = 0
+        economy.replenish_commodities(state, "p1")  # gains == [2]: both neighbours, together
+    assert gains == [2]
+    assert state.players["p1"].trade_goods == 2
+
+
+@pax_ruling("C_agendas/minister-of-commerce/2")
+def test_minister_commerce_pays_even_at_full_commodities(
+    pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Already at the commodity value, a replenish still pays the owner their trade goods."""
+    gains: list[int] = []
+    real = economy.gain_trade_goods
+
+    def spy(st: GameState, pid: str, amount: int, *, cause: str = "") -> None:
+        gains.append(amount)
+        real(st, pid, amount, cause=cause)
+
+    monkeypatch.setattr(economy, "gain_trade_goods", spy)
+    state, grid = _commerce_pax_state(pax_registry, commodities=3)
+    board_graph.bind_grid_provider(lambda: grid)
+    with BoundRegistry(pax_registry):
+        economy.replenish_commodities(state, "p1")
+    assert gains == [2]
+    assert state.players["p1"].trade_goods == 2
+    assert state.players["p1"].commodities == 3
+
+
+@pax_ruling("C_agendas/minister-of-policy/1")
+def test_minister_policy_deal_replaces_the_draw_and_extra_draws_follow(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The deal replaces the random draw for everyone (players + 1 pool, owner keeps 2,
+    one each to the others); a player who may draw more (Neural Motivator) draws the extra."""
+    cards = sorted(pax_registry.catalog.all(ComponentCategory.ACTION_CARD))[:6]
+    state = _policy_deal_state(pax_registry, deck=cards, discard=[])
+    state.players["p2"].technologies = ["nm"]  # Neural Motivator:status draw of 2
+    with BoundRegistry(pax_registry):
+        _fire_policy_deal(state)
+        offer = _policy_offer(state)
+        view_inputs = _policy_deal_view_inputs(state, pax_registry, offer)
+        assert len(view_inputs["deal"]["sources"]) == 4  # one per player plus one
+        pool = list(state.decks.action_card_deck[:4])
+        done = triggers.accept_offer(
+            state, "p1", offer.id, {"deal": [f"{pool[0]}>p2", f"{pool[1]}>p3"]}
+        )
+    assert set(done.players["p1"].private.action_cards) == set(pool[2:])
+    assert done.players["p3"].private.action_cards == [pool[1]]
+    # p2 received one dealt card plus its normal extra draw (the deck's fifth card).
+    assert set(done.players["p2"].private.action_cards) == {pool[0], cards[4]}
+    assert done.decks.action_card_deck == cards[5:]
