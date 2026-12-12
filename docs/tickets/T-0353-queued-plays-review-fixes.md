@@ -1,7 +1,7 @@
 ---
 id: T-0353
 title: Queued plays (T-0316) review fixes - nothing about a queued play leaks before it resolves
-status: done
+status: review
 owner: builder
 scope: backend
 created: 2026-12-11
@@ -540,6 +540,101 @@ from a queued Morale Boost, released key forgotten from seen): with the guard re
 test fails (pause opens during the hold); with it, green.
 QA: `uv run pytest -q tests/test_queued_plays.py tests/test_reaction_pause.py tests/test_card_hold.py`
 -> **90 passed**; `ruff check` on `queued_plays.py` + its test clean; `mypy queued_plays.py` clean.
+
+### Attempt 8
+
+Files touched: `src/engine/legal.py`, `tests/test_settle_label_classification.py`,
+`tests/engine/test_legal_windows.py`, `tests/test_queued_plays.py`, this ticket.
+(The routed label ternaries were inlined at their commit calls in attempt 7, which is
+what the settle walker now walks.)
+
+1. **Fall-through narrowed** (`legal.py`): the protective-pause branch falls through to
+   offer handling only for `WindowType.REACTION` windows whose responder is this seat.
+   Mandatory non-REACTION windows (battle_assign etc.) stay blocked by the pause, as core
+   refuses them there. The Titans REACTION responder case keeps working (full game green).
+2. **Release offers gated to answered seats** (`legal.py`): `HeldRelease` is offered only
+   to a seat in `held.eligible` AND `held.passed`; `ReactionPauseRelease` likewise
+   (eligible + passed). Expiry itself cannot be gated from the enumeration's view - the
+   bluff `closes_after` is redacted from every projection (engine secret) - so core
+   remains the arbiter on the full state, and simulations advance their clock past the
+   true end before retrying. Repro covered by
+   `test_held_release_offered_only_to_an_eligible_passed_seat` (queued Morale Boost hold,
+   `eligible == ['p2']`: holder p1 not offered `held_release`; p2 offered pass, then the
+   release once passed). `run_game(registry, 1, rounds=2)`:
+   **`first_rejected == {}`** (was `{'battle_assign': 3}`).
+3. **Settle walker BinOp nit**: a concatenation head is classified as a prefix even when
+   it is a plain constant; the right side is walked but plain suffix constants are not
+   labels. Unit test `test_binop_head_is_a_prefix_not_a_plain_label`.
+
+#### Attempt 8 anti-vacuity
+
+- Fix 1 (fall-through widened to all window types): `test_random_bots_game_survives[1]`
+  FAILED with exactly `{'battle_assign': 3}` ("Players may react now ... wait until the
+  reaction window closes"); restored -> green, `first_rejected == {}`.
+- Fix 2 (held gate removed): `test_held_release_offered_only_to_an_eligible_passed_seat`
+  FAILED (holder p1 offered `held_release` before expiry); restored -> green.
+- Fix 3 (BinOp back to left-only plain classification): walker unit test FAILED
+  (`('action-card:', False, ...)` vs prefix `True`); restored -> green.
+
+#### Attempt 8 QA
+
+- `uv run pytest -q tests/test_bot_seat.py tests/test_settle_label_classification.py tests/engine/test_legal_windows.py tests/test_queued_plays.py tests/test_reaction_pause.py tests/test_card_hold.py`
+  -> **163 passed**.
+- `uv run pytest -q "tests/engine/test_fuzz_games.py::test_random_bots_game_survives[1]"`
+  -> **passed** (`first_rejected == {}` asserted by the test).
+- `uv run ruff check <touched files>` -> **All checks passed**;
+  `uv run mypy <touched files>` -> **Success: no issues found in 8 source files**.
+
+### Attempt 7
+
+Deferred-QA fixes (full-suite failures at the re-checked HEAD). Files touched:
+`src/engine/legal.py`, `src/api/routers/promissory.py`,
+`src/api/routers/faction_components.py`, `src/api/routers/action_cards.py`,
+`src/api/routers/hold.py`, `tests/test_settle_label_classification.py`,
+`tests/test_flows_agenda.py`, `tests/factions/test_rulings_mentak.py`, this ticket.
+
+1. **Titans stall** (`src/engine/legal.py`, core fix): two latent enumeration stalls the
+   changed candidate lists exposed, both from bluff `closes_after` being redacted in the
+   bot view while full-state expiry had already elapsed: (a) a pending REACTION window
+   (Slumberstate ask, responder p3) coexisting with an open protective pause - the pause
+   branch early-returned before offer handling, and p3 had already passed in the pause;
+   the branch now falls through when this seat is the pending window's responder (offer
+   answers only - play appending stays gated for passed/not-eligible seats, so no queue
+   leak reopens); (b) once everyone answered, nobody was offered the release (view
+   `expired()` uses `seconds`, hiding `closes_after`) - a passed autonomous seat is now
+   offered `ReactionPauseRelease`, and likewise `HeldRelease` for a seat that cannot
+   respond in a hold (core stays arbiter and rejects until truly expired; simulations
+   advance their clock and retry).
+2. **Settle-label tables** (`tests/test_settle_label_classification.py` + inlined router
+   ternaries): the walker now recurses into conditional label expressions and adds
+   `action-card:`, `component-use:`, `hold-rewind:` to SETTLED; the four routers now put
+   the ternary directly at the commit call so every branch is a walked literal. All
+   current labels are classified, none rot.
+3. **Agenda rider test** (`tests/test_flows_agenda.py`, test fix): the rider queues in the
+   agenda-reveal pause (54.17); the test now elapses the pause before finishing the hold,
+   after which the prediction is recorded as asserted. No core change: queueing is correct.
+4. **Mentak Ambush test** (`tests/factions/test_rulings_mentak.py`, test fix): Direct Hit
+   queues in the Sustain Damage pause (same cadence as the Yin fix in attempt 2); the test
+   now elapses the pause before finishing the hold, after which the dreadnought is
+   destroyed as asserted. No core change.
+
+#### Attempt 7 anti-vacuity
+
+- Fix 1: both `legal.py` hunks temporarily reverted -> Titans test FAILED (stall at
+  round 1, `now=7.361` past `closes_after`, no release offered); restored -> green
+  (also green through the round-2 hold stall the first fix exposed).
+- Fix 2: walker IfExp recursion disabled -> rot test FAILED (`'hold-rewind:'` unseen);
+  restored -> green.
+- Fixes 3-4: the original failures are the red evidence (predictions `[]`; dreadnought
+  still 2); the cadence fixes turn them green with no core change.
+
+#### Attempt 7 QA
+
+- `uv run pytest -q <the 4 failing tests> tests/test_queued_plays.py tests/test_reaction_pause.py tests/test_activity.py tests/test_card_hold.py tests/engine/test_legal_windows.py`
+  -> **281 passed**.
+- `uv run ruff check <touched files>` -> **All checks passed**;
+  `uv run mypy <touched files>` -> **Success: no issues found in 10 source files**.
+- Not rerun per instruction: full suite / fuzz (orchestrator reruns the deferred QA).
 
 ### Director review 2026-12-12 (Opus re-review of attempts 2-3: MERGEABLE WITH FIXES)
 

@@ -206,6 +206,9 @@ def test_ambush_sustain_direct_hit_reflective(registry: StaticDataRegistry) -> N
     flow.post("/action-card/play", {
         "player_id": flow.me, "card_id": "dh1", "params": {"ship": "dreadnought"},
     })
+    # T-0353: Direct Hit queues in the Sustain Damage pause (54.17) - elapse the pause so
+    # it resolves (into its Sabotage hold), then let that window expire without a cancel.
+    flow.pass_reactions()
     flow.finish_hold()
     assert flow.state()["systems"][position]["space_units"][flow.other]["dreadnought"] == 1
     flow.pass_reactions()  # pauza mija - walka sama idzie dalej (AFB / runda)

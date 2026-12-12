@@ -76,6 +76,7 @@ def test_passive_auto_passed_bot_is_offered_no_reaction_play(
     assert not offered_lead_rider(state)
 
 
+
 def test_assign_hits_window_yields_battle_assign(registry: StaticDataRegistry) -> None:
     rolled = _rolled_with_hits(registry, {"p1": {"cruiser": 6}, "p2": {"cruiser": 6}})
     window = rolled.pending_window

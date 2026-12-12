@@ -22,6 +22,7 @@ import ast
 from pathlib import Path
 
 from src.api.routers.tactical import MOVE_LABEL_PREFIX
+from src.core.hold_rewind import REWIND_LABEL_PREFIX
 from src.core.reaction_prefs import PRESENCE_LABEL
 from src.core.step_settle import LIMITS_EXEMPT_LABELS
 
@@ -61,6 +62,7 @@ SETTLED: set[str] = {
     "reaction-pause:release",
     PRESENCE_LABEL,
     # Action cards / held-play window.
+    "action-card:",
     "action-card:discard-excess:",
     "action-card:held-pass",
     "action-card:reveal",
@@ -99,6 +101,8 @@ SETTLED: set[str] = {
     "battle:retreat:",
     "battle:roll",
     "battle:start:",
+    "component-use:",
+    "hold-rewind:",
     "invasion:begin",
     "invasion:bombard",
     "invasion:bombard-assign:",
@@ -180,7 +184,11 @@ SETTLED: set[str] = {
     "technology:ability:",
 }
 
-_NAMES = {"MOVE_LABEL_PREFIX": MOVE_LABEL_PREFIX, "reaction_prefs.PRESENCE_LABEL": PRESENCE_LABEL}
+_NAMES = {
+    "MOVE_LABEL_PREFIX": MOVE_LABEL_PREFIX,
+    "reaction_prefs.PRESENCE_LABEL": PRESENCE_LABEL,
+    "hold_rewind.REWIND_LABEL_PREFIX": f"{REWIND_LABEL_PREFIX}:",
+}
 
 # Calls whose ``label`` keyword names a history step (single-snapshot commits).
 _LABEL_CALLS = {"replace_state", "start_new_save"}
@@ -200,25 +208,19 @@ def _literal_labels() -> set[tuple[str, bool, str]]:
                 continue
             name = getattr(node.func, "attr", "") or getattr(node.func, "id", "")
             if name in _POSITIONAL_LABEL_CALLS and len(node.args) >= 3:
-                classified = _classify(node.args[2], path, node.lineno)
-                if classified is not None:
-                    found.add(classified)
+                found.update(_classify(node.args[2], path, node.lineno))
                 continue
             if name in _STEP_CALLS:
                 # ``commit_many([(state, label), ...])`` / ``replace_store_with(store, [...])``
                 for arg in node.args:
                     for label in _step_labels(arg):
-                        classified = _classify(label, path, node.lineno)
-                        if classified is not None:
-                            found.add(classified)
+                        found.update(_classify(label, path, node.lineno))
                 continue
             if name not in _LABEL_CALLS:
                 continue
             for kw in node.keywords:
                 if kw.arg == "label":
-                    classified = _classify(kw.value, path, node.lineno)
-                    if classified is not None:
-                        found.add(classified)
+                    found.update(_classify(kw.value, path, node.lineno))
     return found
 
 
@@ -237,22 +239,41 @@ def _step_labels(arg: ast.expr) -> list[ast.expr]:
     ]
 
 
-def _classify(value: ast.expr, path: Path, lineno: int) -> tuple[str, bool, str] | None:
-    """``(text, is_prefix, where)`` for one literal label; ``None`` for a variable."""
+def _classify(
+    value: ast.expr, path: Path, lineno: int
+) -> set[tuple[str, bool, str]]:
+    """``{(text, is_prefix, where)}`` for the literal label(s) in one expression.
+
+    Conditional labels (``label = pass_label if queued else play_label``, T-0353 attempt 2)
+    contribute EVERY branch - each branch is a real commit label that must be classified;
+    a plain variable is decided by its caller's literal (walked too). For a concatenation
+    only the left head matters (suffix constants like ``":held"`` are not labels)."""
     where = f"{path.name}:{lineno}"
     if isinstance(value, ast.Constant) and isinstance(value.value, str):
-        return (value.value, False, where)
+        return {(value.value, False, where)}
     if isinstance(value, ast.JoinedStr):
         head = value.values[0] if value.values else None
         if isinstance(head, ast.Constant):
-            return (str(head.value), True, where)
+            return {(str(head.value), True, where)}
         if isinstance(head, ast.FormattedValue):
             text = _NAMES.get(ast.unparse(head.value), f"<{ast.unparse(head.value)}>")
-            return (text, True, where)
-        return None
-    # A label passed through a variable: decided by the caller's own literal (walked too).
+            return {(text, True, where)}
+        return set()
+    if isinstance(value, ast.IfExp):
+        return _classify(value.body, path, lineno) | _classify(value.orelse, path, lineno)
+    if isinstance(value, ast.BinOp):
+        # Attempt 8/nit: a concatenation's head is a PREFIX even when it is a plain
+        # constant (``"action-card:" + card_id``); walk the right side too, but plain
+        # suffix constants (``":held"``) are fragments, not labels - only its
+        # prefix-classified pieces count.
+        left = {
+            (text, True, where)
+            for text, _is_prefix, where in _classify(value.left, path, lineno)
+        }
+        right = {item for item in _classify(value.right, path, lineno) if item[1]}
+        return left | right
     named = _NAMES.get(ast.unparse(value))
-    return (named, False, where) if named is not None else None
+    return {(named, False, where)} if named is not None else set()
 
 
 def test_every_literal_label_is_classified() -> None:
@@ -268,6 +289,13 @@ def test_every_literal_label_is_classified() -> None:
         elif not exempt_by_core and text not in SETTLED:
             problems.append(f"{where}: {text!r} is not classified (add it to SETTLED or EXEMPT)")
     assert not problems, "\n".join(problems)
+
+
+def test_binop_head_is_a_prefix_not_a_plain_label() -> None:
+    """Attempt 8/nit: ``"prefix" + suffix`` classifies the head as a prefix, and a plain
+    suffix constant is not walked as a label of its own."""
+    expr = ast.parse('"action-card:" + (":held" if held else "")', mode="eval").body
+    assert _classify(expr, Path("x.py"), 7) == {("action-card:", True, "x.py:7")}
 
 
 def test_classification_tables_do_not_overlap_or_rot() -> None:

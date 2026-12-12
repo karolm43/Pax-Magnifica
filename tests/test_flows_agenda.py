@@ -59,6 +59,9 @@ def test_decyzja_z_agendy_i_jawny_rider(registry: StaticDataRegistry) -> None:
     flow.post("/action-card/play", {
         "player_id": flow.other, "card_id": "trade_rider", "params": {"outcome": flow.me},
     })
+    # T-0353: the rider queues in the agenda-reveal pause (54.17) - elapse the pause so it
+    # resolves (into its Sabotage hold), then let that window expire without a cancel.
+    flow.pass_reactions()
     flow.finish_hold()  # okno Sabotage: nikt nie anuluje, mija stały czas (54.11)
     predictions = _agenda(flow)["predictions"]
     assert [(p["playerId"], p["card"], p["outcome"]) for p in predictions] == [

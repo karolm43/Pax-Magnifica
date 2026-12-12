@@ -460,6 +460,34 @@ def test_playability_after_answering_shows_the_answered_reason(
     assert row["reason"] == queued_plays.ANSWERED_REASON
 
 
+def test_held_release_offered_only_to_an_eligible_passed_seat(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 8/fix 2 repro: a queued Morale Boost resolves into a Sabotage hold with
+    ``held.eligible == ['p2']`` - the holder p1 is NOT offered held_release before
+    expiry; the eligible seat that passed IS (core arbitrates true expiry)."""
+    from src.engine import actions as act
+    from src.engine.legal import legal_actions
+    from src.engine.observation import observe
+
+    state = _combat_pause(registry, hand1=["mb1"], hand2=["sabo1", "s_retreat1"])
+    state = _play(state, registry, "p2", "s_retreat1", destination="101")
+    state = _play(state, registry, "p1", "mb1")
+    state = _end_pause(state, registry, now=105.0)
+    assert state.held_play is not None and state.held_play.eligible == ["p2"]
+    ctx = act.EngineContext(registry=registry, grid=_grid(), now=106.0)
+
+    holder_kinds = [a.kind for a in legal_actions(observe(state, ctx, "p1"), ctx)]
+    assert "held_release" not in holder_kinds
+    # p2 (eligible, sabotage in hand) is offered the pass before expiry, not the release.
+    p2_kinds = [a.kind for a in legal_actions(observe(state, ctx, "p2"), ctx)]
+    assert "held_pass" in p2_kinds and "held_release" not in p2_kinds
+    # Once p2 has answered, the release IS offered to it (core arbitrates true expiry).
+    state.held_play.passed = [*state.held_play.passed, "p2"]
+    p2_kinds = [a.kind for a in legal_actions(observe(state, ctx, "p2"), ctx)]
+    assert "held_release" in p2_kinds
+
+
 def test_queue_outcome_true_only_for_a_new_entry(registry: StaticDataRegistry) -> None:
     """Attempt 4/fix 2: ``queue_outcome`` is true only when a NEW queue entry appeared -
     a pending entry unchanged (e.g. a standing component use resolving today) is False,

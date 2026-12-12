@@ -187,14 +187,44 @@ def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[
     if s.held_play is not None:
         if card_hold.expired(s.held_play, obs.now):
             return [act.HeldRelease(player_id=pid)]
-        return [act.HeldPass(player_id=pid)] if card_hold.can_respond(s.held_play, pid) else []
+        if card_hold.can_respond(s.held_play, pid):
+            return [act.HeldPass(player_id=pid)]
+        # Attempt 8/fix 2: only a seat that already ANSWERED (eligible and passed) is
+        # offered the release - never the holder or a bystander. The view redacts the
+        # bluff ``closes_after``, so expiry itself is core's call on the full state.
+        if pid in s.held_play.eligible and pid in s.held_play.passed:
+            return [act.HeldRelease(player_id=pid)]
+        return []
     if s.reaction_pause is not None:
         if reaction_pause.expired(s.reaction_pause, obs.now):
             return [act.ReactionPauseRelease(player_id=pid)]
-        # An autonomous seat answers the window itself: pass first, then its reaction cards and
-        # notes (appended by ``_enumerate``); a passive bot was auto-passed when it opened
-        # (RULES.md 54.11, 65.9).
-        return lsoc.reaction_actions(scan) if bot_seat.autonomous(s.players[pid]) else []
+        # Attempt 7/fix 1, narrowed attempt 8/fix 1: a pending REACTION window whose
+        # responder is THIS seat must still be answerable while a protective pause stands
+        # (e.g. a Slumberstate ask opened alongside a commodities pause): fall through to
+        # the offer handling below. ONLY WindowType.REACTION falls through - mandatory
+        # non-reaction windows (battle_assign etc.) stay blocked by the pause, exactly as
+        # core refuses them there. This answers a legitimately offered window - it does
+        # not offer PLAYS in the pause (``_enumerate`` still gates those).
+        window = s.pending_window
+        if (
+            window is None
+            or window.current_responder != pid
+            or window.window_type is not WindowType.REACTION
+        ):
+            # An autonomous seat answers the window itself: pass first, then its reaction
+            # cards and notes (appended by ``_enumerate``); a passive bot was auto-passed
+            # when it opened (RULES.md 54.11, 65.9).
+            if not bot_seat.autonomous(s.players[pid]):
+                return []
+            acts = lsoc.reaction_actions(scan)
+            # Attempt 7/fix 1, gated attempt 8/fix 2: a seat that already answered gets
+            # no pause action - but if everyone has answered, somebody must still be able
+            # to RELEASE the pause once its (redacted) bluff ``closes_after`` has elapsed
+            # in the full state. Offer the release to eligible+passed seats only; core
+            # remains the arbiter of true expiry.
+            if not acts and pid in s.reaction_pause.eligible and pid in s.reaction_pause.passed:
+                return [act.ReactionPauseRelease(player_id=pid)]
+            return acts
     if hand_limit.action_card_excess(s, pid) > 0:
         if not any(o.mandatory and o.player_id == pid for o in s.pending_offers):
             hand = s.players[pid].private.action_cards
