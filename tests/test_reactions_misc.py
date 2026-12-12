@@ -338,7 +338,7 @@ def test_summit_dwa_zetony_do_wybranych_pul(registry: StaticDataRegistry) -> Non
     assert p2.cc_reinf == 3
     with pytest.raises(ValueError):
         action_cards.play_action_card(state, registry, "p2", "summit", {"pools": ["fleet"]})
-    with pytest.raises(ValueError, match="Unknown"):
+    with pytest.raises(ValueError, match="That command token pool is not known"):
         action_cards.play_action_card(state, registry, "p2", "summit", {"pools": ["x", "fleet"]})
 
 
