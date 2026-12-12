@@ -689,8 +689,7 @@ def _sardakk_hero_setup(state: GameState, _registry: StaticDataRegistry) -> None
 
 def _sardakk_hero_act(game: PaxGame) -> None:
     state, _implemented = faction_components.play(
-        game.state, game.registry, "p1", "leader", "sardakkhero",
-        {"defender": "p2"},
+        game.state, game.registry, "p1", "leader", "sardakkhero", {},
     )
     game.state = state
 
@@ -718,8 +717,12 @@ def _sardakk_hero_case() -> PaxCardCase:
 
 
 @pax_ruling("C_leaders/sh-val-harbinger/4")
+@pax_ruling("C_leaders/sh-val-harbinger/7")
 def test_shval_pax_hits_are_assigned_immediately() -> None:
-    """The hits are produced at once: the defender's mandatory assignment, no "No hits"."""
+    """The hits are produced at once: the defender's mandatory assignment, no "No hits".
+
+    One planet controller with ground forces is the defender outright - no choice (T-0356).
+    """
     registry = StaticDataRegistry(content_set=variants.PAX)
     rules_hooks.bind_registry(registry)
     state = GameState(
@@ -727,8 +730,10 @@ def test_shval_pax_hits_are_assigned_immediately() -> None:
         players=_two_players("sardakk", "sol"), systems={}, rng_seed=1,
     )
     _sardakk_hero_setup(state, registry)
+    form = faction_components.form(state, registry, "p1", "leader", "sardakkhero")
+    assert form["inputs"] == []  # sole controller (p2) -> no defender/planet choice
     state, _ = faction_components.play(
-        state, registry, "p1", "leader", "sardakkhero", {"defender": "p2"}
+        state, registry, "p1", "leader", "sardakkhero", {}
     )
     offer = next(o for o in state.pending_offers if o.label.startswith("Sh'val"))
     assert offer.mandatory
@@ -758,8 +763,10 @@ def test_shval_pax_hits_split_between_the_defenders_planets() -> None:
     system.space_units = {"p1": {"carrier": 1, "cruiser": 1}}  # two hits
     system.planet_owners[JORD] = "p2"
     system.planet_units[JORD] = {"p2": {"infantry": 2}}
+    form = faction_components.form(state, registry, "p1", "leader", "sardakkhero")
+    assert form["inputs"] == []  # both planets have the same sole controller -> no choice
     state, _ = faction_components.play(
-        state, registry, "p1", "leader", "sardakkhero", {"defender": "p2"}
+        state, registry, "p1", "leader", "sardakkhero", {}
     )
     offer = next(o for o in state.pending_offers if o.label.startswith("Sh'val"))
     assert offer.player_id == "p2"  # the defender chooses where the hits go
@@ -791,7 +798,7 @@ def test_shval_pax_sustain_damage_with_double_cancel_is_legal() -> None:
     state.players["p2"].technologies = ["nes"]  # Non-Euclidean Shielding
     state.systems[SYSTEM].planet_units = {"industrex": {"p2": {"mech": 1}}}
     state, _ = faction_components.play(
-        state, registry, "p1", "leader", "sardakkhero", {"defender": "p2"}
+        state, registry, "p1", "leader", "sardakkhero", {}
     )
     offer = next(o for o in state.pending_offers if o.label.startswith("Sh'val"))
     hook = rules_hooks.hook_by_seq(offer.hook_seq)
@@ -822,6 +829,89 @@ def test_shval_pax_skips_structures_when_choosing_defenders() -> None:
         state, registry, "p1", "leader", "sardakkhero", {}
     )
     assert state.pending_offers == []
+
+
+@pax_ruling("C_leaders/sh-val-harbinger/7")
+def test_shval_pax_non_controller_forces_are_not_the_defenders() -> None:
+    """Ground forces of a player on a planet they do not control are not "the defender's":
+    p3's infantry on p2's planet never takes the hits and is never offered (T-0356)."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("sardakk", "sol"), systems={}, rng_seed=1,
+    )
+    state.players["p3"] = PlayerState(player_id="p3", color="green", faction="yin")
+    _sardakk_hero_setup(state, registry)
+    system = state.systems[SYSTEM]
+    system.planet_units["industrex"] = {
+        "p2": {"infantry": 2},  # controller's own forces
+        "p3": {"infantry": 2},  # non-controller's forces on the same planet
+    }
+    form = faction_components.form(state, registry, "p1", "leader", "sardakkhero")
+    assert form["inputs"] == []  # sole controller is p2 -> no choice offers p3
+    state, _ = faction_components.play(
+        state, registry, "p1", "leader", "sardakkhero", {}
+    )
+    offer = next(o for o in state.pending_offers if o.label.startswith("Sh'val"))
+    assert offer.player_id == "p2"  # only the planet's controller assigns the hits
+    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    assert hook is not None and hook.inputs is not None
+    inputs = hook.inputs(state, registry, "p2", offer.ctx)
+    bank = {(row.get("hits") or {}).get("unit") for row in inputs}
+    assert bank == {"industrex:infantry"}  # p2's bank only, never p3's forces
+    hook.fn(state, "p2", {**offer.ctx, "params": {"destroy:industrex:infantry": 1}})
+    units = state.systems[SYSTEM].planet_units["industrex"]
+    assert units["p2"]["infantry"] == 1  # controller's force took the hit
+    assert units["p3"]["infantry"] == 2  # non-controller untouched
+
+
+@pax_ruling("C_leaders/sh-val-harbinger/7")
+def test_shval_pax_two_controllers_pick_a_planet() -> None:
+    """Two different controllers in the active system: the N'orr player picks the PLANET
+    (never a player list) and that planet's controller is the only defender (T-0356)."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("sardakk", "sol"), systems={}, rng_seed=1,
+    )
+    state.players["p3"] = PlayerState(player_id="p3", color="green", faction="yin")
+    _sardakk_hero_setup(state, registry)
+    system = state.systems[SYSTEM]
+    system.space_units = {"p1": {"carrier": 1, "cruiser": 1}}  # two hits
+    system.planet_owners[JORD] = "p3"
+    system.planet_units[JORD] = {"p3": {"infantry": 2}}
+    form = faction_components.form(state, registry, "p1", "leader", "sardakkhero")
+    assert len(form["inputs"]) == 1
+    planet_input = form["inputs"][0]
+    assert planet_input["key"] == "planet"  # a planet pick, not a defender/player choice
+    assert planet_input["kind"] == "choice"
+    values = {option["value"] for option in planet_input["options"]}
+    assert values == {"industrex", JORD}  # planets only - no player id is offered
+    refs = {
+        option["value"]: (option.get("meta") or {}).get("ref")
+        for option in planet_input["options"]
+    }
+    assert refs == {
+        "industrex": {"kind": "planet", "id": "industrex"},
+        JORD: {"kind": "planet", "id": JORD},
+    }  # map-pickable planet targets
+    # Picking p3's planet makes p3 the defender - and only p3.
+    state, _ = faction_components.play(
+        state, registry, "p1", "leader", "sardakkhero", {"planet": JORD}
+    )
+    offer = next(o for o in state.pending_offers if o.label.startswith("Sh'val"))
+    assert offer.player_id == "p3"
+    assert offer.mandatory
+    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    assert hook is not None and hook.inputs is not None
+    inputs = hook.inputs(state, registry, "p3", offer.ctx)
+    assert {row["key"] for row in inputs} == {"destroy:jord:infantry"}
+    hook.fn(state, "p3", {**offer.ctx, "params": {"destroy:jord:infantry": 2}})
+    after = state.systems[SYSTEM].planet_units
+    assert after[JORD].get("p3", {}).get("infantry", 0) == 0  # picked controller's forces destroyed
+    assert after["industrex"]["p2"]["infantry"] == 2  # other controller untouched
 
 
 # --- argentcommander: remote SPACE CANNON -------------------------------------------------------

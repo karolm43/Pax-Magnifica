@@ -390,7 +390,9 @@ The `F_norr.md#T’ro (Agent)` heading is empty, so there is nothing to carry. T
 - [C] The hits may be split among the defender's ground forces on several planets of the active system; the defender
   assigns them.
   src: card leaders/bsp_sardakkhero; ticket T-0118
-- [C] "The defender" is the player who controls the planet. There is only one defender.
+- [C] "The defender" is the player who controls the planet. There is only one defender. If several controlling
+  players hold eligible ground forces in the active system, the N'orr player picks a planet among those with an
+  eligible controller, and its controller is the sole defender.
   src: card leaders/bsp_sardakkhero; user 2026-12-12
 
 ## Trrakan Aun Zulok (Commander)

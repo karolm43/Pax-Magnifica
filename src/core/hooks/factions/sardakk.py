@@ -846,8 +846,10 @@ faction_components.window_use("leader", HERO, variant=variants.BLACK_SPECTRUM)(
 def _pax_hero_defenders(
     state: GameState, registry: StaticDataRegistry, player_id: str, position: str
 ) -> dict[str, list[str]]:
-    """``{defender: [planets]}`` - other players with GROUND FORCES that can take hits on planets
-    of the system (structures without a combat value do not qualify)."""
+    """``{defender: [planets]}`` - the defender is the player who CONTROLS the planet
+    (C_leaders/sh-val-harbinger/7): a planet qualifies only when its controller holds
+    combat-capable ground forces on it (structures without a combat value do not qualify,
+    and ground forces of a non-controller on that planet are never the defender's)."""
     system = state.systems.get(position)
     if system is None:
         return {}
@@ -862,6 +864,31 @@ def _pax_hero_defenders(
         ):
             found.setdefault(owner, []).append(planet)
     return found
+
+
+def _pax_hero_defender(
+    state: GameState, registry: StaticDataRegistry, player_id: str, position: str,
+    params: Mapping[str, Any],
+) -> str | None:
+    """The single defender for these hits, from the planet pick (T-0356 default).
+
+    One controlling player with ground forces in the system is the defender outright (no
+    input). With several controllers the N'orr player picks a PLANET (``planet`` param) and
+    that planet's controller is the defender. No controller with ground forces -> no defender.
+    """
+    targets = _pax_hero_defenders(state, registry, player_id, position)
+    if not targets:
+        return None
+    if len(targets) == 1:
+        return next(iter(targets))
+    planet = str(params.get("planet") or "")
+    for defender, planets in targets.items():
+        if planet in planets:
+            return defender
+    raise ValueError(
+        "Choose a planet whose controller is the defender: a planet in the active system "
+        "controlled by a player with ground forces on it."
+    )
 
 
 def _pax_defender_planets(state: GameState, defender: str, position: str) -> list[str]:
@@ -880,23 +907,32 @@ def _pax_defender_planets(state: GameState, defender: str, position: str) -> lis
 def pax_hero_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """Which defender's ground forces take the produced hits (a single defender; the hits may
-    then be split across every planet of theirs in the system - the defender assigns)."""
+    """Which planet's controller is the defender (C_leaders/sh-val-harbinger/7).
+
+    One controller with ground forces in the system -> no input at all (that player is the
+    defender; the hits are mandatory and may then be split across every planet of theirs in
+    the system - the defender assigns). Several controllers -> the N'orr player picks a
+    PLANET (the map-pickable ``planet`` choice, never a player list) and its controller is
+    the defender. No input ever offers a non-controller.
+    """
     position = str(state.active_system or "")
+    targets = _pax_hero_defenders(state, registry, player_id, position)
+    if len(targets) <= 1:
+        return []
     options = [
         oi.option(
-            defender,
-            f"{card_labels.describe_player(state, registry, defender)} "
-            f"({len(planets)} planet{'s' if len(planets) != 1 else ''})",
+            planet,
+            f"{card_labels.describe_planet(state, registry, planet)} "
+            f"({card_labels.describe_player(state, registry, defender)})",
+            ref=("planet", planet),
         )
-        for defender, planets in sorted(
-            _pax_hero_defenders(state, registry, player_id, position).items()
-        )
+        for defender, planets in sorted(targets.items())
+        for planet in planets
     ]
-    if not options:
-        return []
-    # Hits are mandatory when a defender is present: no "No hits" option.
-    return [oi.choice("defender", "Defender whose ground forces take the hits", options)]
+    return [oi.choice(
+        "planet", "Planet whose controller is the defender (their ground forces take "
+        "the hits)", options,
+    )]
 
 
 @register_effect_inputs(f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM)
@@ -1007,11 +1043,7 @@ def tekklar_conditioning_pax(
                 state, system, "space", player_id, base_type, count, UnitCause.REMOVED
             )
             hits += count
-    targets = _pax_hero_defenders(state, registry, player_id, position)
-    chosen = str(params.get("defender") or _NONE)
-    if targets and chosen != _NONE and chosen not in targets:
-        raise ValueError("Choose a defender with ground forces in the system.")
-    defender = chosen if hits and chosen in targets else None
+    defender = _pax_hero_defender(state, registry, player_id, position, params) if hits else None
     if defender is not None and hits:
         active_effects.add_effect(
             state, PAX_HITS, Duration.TACTICAL_ACTION, owner=defender,

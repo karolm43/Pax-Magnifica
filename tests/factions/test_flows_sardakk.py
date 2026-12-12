@@ -164,7 +164,7 @@ def test_pax_shval_hits_split_between_the_defenders_planets(
     flow.space(source, flow.me, {"cruiser": 2})
     flow.activate(target)
     flow.move(source, target, {"cruiser": 2})
-    flow.use("leader", "sardakkhero", {"defender": flow.other})
+    flow.use("leader", "sardakkhero")
     offer = flow.offer("Sh'val", pid=flow.other)
     assert offer["mandatory"]
     params = {

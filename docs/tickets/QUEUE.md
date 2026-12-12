@@ -83,7 +83,7 @@
 | T-0352 text-vs-code v2 SUMMARY lists the 110 v1-unclear keys never re-reviewed; superseded rows not "match" | scribe | - (docs only) | `docs/audit/text_vs_code_v2/SUMMARY.md`, `docs/audit/text_vs_code_v2/official/technologies_2.md` | done |
 | T-0354 rules docs record the user's 2026-12-12 rulings (Minister of Policy, Grant, Warrant, Sh'val, IE, Enervate, Summit) | scribe | - (FIRST of the T-0342 follow-ups) | `docs/rules_pax/{C_agendas,C_leaders,C_technology,F_firmament}.md`, `docs/rules/R53.md`, `tests/pax_rulings_status.json` | done |
 | T-0355 Minister of Policy reshuffles the discard when the deck is short | builder | T-0354 | `src/core/hooks/agendas_pax_2.py`, `tests/test_pax_agendas_2.py` | done |
-| T-0356 Sh'val defender = the planet's controller | builder | T-0354 | `src/core/hooks/factions/sardakk.py`, `tests/test_pax_leaders_b.py` | open |
+| T-0356 Sh'val defender = the planet's controller | builder | T-0354 | `src/core/hooks/factions/sardakk.py`, `tests/test_pax_leaders_b.py` | done |
 | T-0357 Enervate: Obsidian chooses the order | builder | T-0354 | `src/core/hooks/firmament_pax.py`, `tests/test_pax_gate_plots.py` | open |
 | T-0358 sweep attribution for explores/planets | builder | - | `tests/rulings.py`, `src/audit/compliance_sweep.py`, `tests/test_exploration.py`, `tests/test_legendary_planets.py`, `tests/test_frontier_cards.py`, `tests/rulings_general/test_rulings_{exploration,legendary_planets}.py` | done |
 | T-0359 exploration archetype ruling tests | builder | T-0358 | `tests/rulings_general/test_rulings_exploration.py`, `tests/test_exploration.py` | open |
