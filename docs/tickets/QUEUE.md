@@ -113,7 +113,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0368 PAX rulings W3-AG-2 (C_agendas, 36 todo) | builder | - | `tests/test_pax_agendas_1.py` | done (colonial/4 + economic/1 todo kept: xfail findings) |
 | T-0369 PAX rulings W3-AG-3 (C_agendas, 39 todo) | builder | T-0355 (same test file) | `tests/test_pax_agendas_2.py` | done (4 covered-by-flow, 1 not-engine in status file pending) |
 | T-0370 PAX rulings W3-AG-4 (C_agendas, 40 todo) | builder | T-0354 | `tests/test_pax_agendas_3.py` | done (minister-of-industry/1 todo kept: xfail) |
-| T-0371 PAX rulings W3-AG-5 (C_agendas, 39 todo) | builder | T-0354; never parallel with T-0360 (same file) | `tests/test_pax_agendas_4.py` | open |
+| T-0371 PAX rulings W3-AG-5 (C_agendas, 39 todo) | builder | T-0354; never parallel with T-0360 (same file) | `tests/test_pax_agendas_4.py` | done (wormhole-research/4 todo kept: xfail) |
 | T-0372 PAX rulings W3-AG-6 (C_agendas, 25 todo) | builder | T-0355 (its QA runs this file) | `tests/factions/test_flows_absol.py` | done (discretionary/2 + emergency/6 todo kept) |
 | T-0373 PAX rulings W3-EX-1 (C_exploration_cards, 16 todo) | builder | - | `+tests/test_pax_exploration.py` | done |
 | T-0374 PAX rulings W3-LE-1 (C_leaders, 40 todo) | builder | - | `tests/test_pax_leaders_a.py` | done (dannel/7 todo kept: contradictory point) |

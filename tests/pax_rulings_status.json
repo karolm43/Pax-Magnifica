@@ -8,71 +8,11 @@
     "status": "not-engine",
     "reason": "with no infantry left in the reinforcements nothing is placed - infantry reinforcements are unlimited tokens in the engine, so the clause has no reachable state (T-0365)"
   },
-  "C_action_cards/tactical-bombardment/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_action_cards/tactical-bombardment/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_action_cards/tactical-bombardment/3": {
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_action_cards/tactical-bombardment/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_action_cards/tactical-bombardment/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_action_cards/tactical-bombardment/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/agendas/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/agendas/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/agendas/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/agendas/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/agendas/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/agendas/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/agendas/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/agendas/8": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/anti-intellectual-revolution/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/anti-intellectual-revolution/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/anti-intellectual-revolution/3": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -81,231 +21,7 @@
     "reason": "tests/test_pax_agendas_4.py::test_pax_x89_anti_intellectual_revolution_does_not_repick pins that X-89 replaces the destruction and the player does not re-pick units to bring the worth back to 6 (T-0239 review)",
     "test": "tests.test_pax_agendas_4::test_pax_x89_anti_intellectual_revolution_does_not_repick"
   },
-  "C_agendas/archived-secret/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/archived-secret/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/archived-secret/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/armed-forces-standardization/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/armed-forces-standardization/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/arms-reduction/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/arms-reduction/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/arms-reduction/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/arms-reduction/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/arms-reduction/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/arms-reduction/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/articles-of-war/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/articles-of-war/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/articles-of-war/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/checks-and-balances/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/checks-and-balances/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/checks-and-balances/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/checks-and-balances/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/checks-and-balances/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/clandestine-operations/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/clandestine-operations/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/clandestine-operations/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/clandestine-operations/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/classified-document-leaks/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/classified-document-leaks/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/classified-document-leaks/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/classified-document-leaks/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/classified-document-leaks/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/classified-document-leaks/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/classified-document-leaks/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/colonial-redistribution/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/colonial-redistribution/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/colonial-redistribution/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/committee-formation/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/committee-formation/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/committee-formation/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/committee-formation/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/committee-formation/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/committee-formation/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/compensated-disarmament/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/compensated-disarmament/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/compensated-disarmament/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/compensated-disarmament/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/compensated-disarmament/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/compensated-disarmament/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/compensated-disarmament/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/conventions-of-war/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/covert-legislation/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/covert-legislation/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/covert-legislation/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/covert-legislation/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/covert-legislation/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/covert-legislation/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/covert-legislation/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/covert-legislation/8": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/covert-legislation/9": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/covert-legislation/10": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -313,383 +29,35 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_agendas/economic-equality/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/enforced-travel-ban/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/enforced-travel-ban/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/enforced-travel-ban/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/enforced-travel-ban/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/enforced-travel-ban/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/executive-sanctions/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/executive-sanctions/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/fleet-regulations/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/fleet-regulations/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/fleet-regulations/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/galactic-crisis-pact/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/galactic-crisis-pact/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/galactic-crisis-pact/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/galactic-crisis-pact/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/galactic-crisis-pact/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/galactic-crisis-pact/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/galactic-crisis-pact/7": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_agendas_3:test_travel_ban_token_lets_the_active_player_ignore_the_law_for_a_turn covers this point (T-0381)",
+    "test": "tests.test_pax_agendas_3::test_travel_ban_token_lets_the_active_player_ignore_the_law_for_a_turn"
   },
   "C_agendas/homeland-defense-act/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/homeland-defense-act/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/imperial-arbiter/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/imperial-arbiter/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/imperial-arbiter/3": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_agendas_4:test_homeland_defense_top_for_places_a_pds covers this point (T-0381)",
+    "test": "tests.test_pax_agendas_4::test_homeland_defense_top_for_places_a_pds"
   },
   "C_agendas/incentive-program/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/incentive-program/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/ixthian-artifact/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/ixthian-artifact/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/ixthian-artifact/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/ixthian-artifact/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/ixthian-artifact/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/ixthian-artifact/6": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_agendas_0:test_incentive_program_scores covers this point (T-0381)",
+    "test": "tests.test_pax_agendas_0::test_incentive_program_scores"
   },
   "C_agendas/ixthian-artifact/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/judicial-abolishment/1": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "not-engine",
+    "reason": "PAX Against has a legitimate effect (attach to Mecatol + VP); no heresy effect exists in card text or code (T-0369)"
   },
   "C_agendas/judicial-abolishment/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/judicial-abolishment/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-antiquities/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-antiquities/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-antiquities/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-commerce/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-commerce/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-commerce/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-exploration/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-exploration/2": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_agendas_1:test_judicial_abolishment_resolves_the_law_in_its_own_tally covers this point (T-0381)",
+    "test": "tests.test_pax_agendas_1::test_judicial_abolishment_resolves_the_law_in_its_own_tally"
   },
   "C_agendas/minister-of-industry/1": {
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_agendas/minister-of-peace/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-peace/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-peace/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-peace/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-policy/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-sciences/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-sciences/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/minister-of-war/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/miscount-disclosed/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/miscount-disclosed/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/miscount-disclosed/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/miscount-disclosed/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/miscount-disclosed/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/miscount-disclosed/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/miscount-disclosed/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/miscount-disclosed/8": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/miscount-disclosed/9": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/mutiny/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/mutiny/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/mutiny/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/mutiny/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/new-constitution/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/new-constitution/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/new-constitution/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/nexus-sovereignty/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/nexus-sovereignty/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/nexus-sovereignty/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/nexus-sovereignty/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/political-censure/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/political-censure/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/political-censure/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/political-censure/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/political-censure/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/prophecy-of-ixth/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/prophecy-of-ixth/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/prophecy-of-ixth/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/public-execution/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/public-execution/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/public-execution/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/publicize-weapon-schematics/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/publicize-weapon-schematics/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/publicize-weapon-schematics/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/rearmament-agreement/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/rearmament-agreement/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/rearmament-agreement/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/rearmament-agreement/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/rearmament-agreement/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/regulated-conscription/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/representative-government/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/representative-government/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/research-grant-reallocation/1": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -698,69 +66,9 @@
     "reason": "unit: the elected player may pay Inheritance Systems' own price (user 2026-12-08); without the resources the technology stays locked",
     "test": "tests.test_pax_agendas_0::test_research_grant_uses_a_paid_prerequisite_skip"
   },
-  "C_agendas/research-grant-reallocation/3": {
-    "status": "todo",
-    "reason": "user ruling 2026-12-12, test in the PAX slice"
-  },
-  "C_agendas/research-grant-reallocation/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/search-warrant/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/search-warrant/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/search-warrant/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/search-warrant/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/search-warrant/5": {
     "status": "todo",
     "reason": "user ruling 2026-12-12, test in the PAX slice"
-  },
-  "C_agendas/seed-of-an-empire/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/seed-of-an-empire/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/shared-research/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/shared-research/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/swords-to-plowshares/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/swords-to-plowshares/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/swords-to-plowshares/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/swords-to-plowshares/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/swords-to-plowshares/5": {
-    "status": "todo",
-    "reason": "no test yet"
   },
   "C_agendas/unconventional-measures/1": {
     "status": "covered-by-flow",
@@ -787,14 +95,6 @@
     "reason": "unit: a delta system's ships research and are not destroyed",
     "test": "tests.test_pax_agendas_4::test_wormhole_research_for_researches_and_the_top_voter_gains"
   },
-  "C_agendas/wormhole-research/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/wormhole-research/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/wormhole-research/4": {
     "status": "todo",
     "reason": "no test yet"
@@ -809,123 +109,11 @@
     "reason": "unit: the top For voter gains a non-faction technology researched this way",
     "test": "tests.test_pax_agendas_4::test_wormhole_research_for_researches_and_the_top_voter_gains"
   },
-  "C_agendas/affirmation-of-divine-right/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/affirmation-of-divine-right/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/affirmation-of-divine-right/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/affirmation-of-divine-right/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/affirmation-of-divine-right/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/discretionary-spending/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/discretionary-spending/2": {
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_agendas/discretionary-spending/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/discretionary-spending/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/discretionary-spending/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/emergency-session/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/emergency-session/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/emergency-session/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/emergency-session/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/emergency-session/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/emergency-session/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/hyperlane-development-program/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/hyperlane-development-program/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/hyperlane-development-program/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/hyperlane-development-program/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/pax-magnifica-bellum-gloriosum/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/pax-magnifica-bellum-gloriosum/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/pax-magnifica-bellum-gloriosum/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/pax-magnifica-bellum-gloriosum/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/preservation-of-historical-sites/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/preservation-of-historical-sites/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/preservation-of-historical-sites/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/term-limits/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/term-limits/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_agendas/term-limits/3": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -1130,47 +318,7 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_leaders/mathis-mathinus/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/mathis-mathinus/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/mathis-mathinus/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/t-ro/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/t-ro/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/t-ro/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/t-ro/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_leaders/t-ro/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/sh-val-harbinger/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/sh-val-harbinger/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/sh-val-harbinger/3": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -1179,702 +327,25 @@
     "reason": "unit: the defender's mandatory assignment, Sustain Damage included (NES tolerance)",
     "test": "tests.test_pax_leaders_b::test_shval_pax_sustain_damage_with_double_cancel_is_legal"
   },
-  "C_leaders/sh-val-harbinger/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_leaders/sh-val-harbinger/6": {
     "status": "covered-by-flow",
     "reason": "flow: the defender splits the produced hits across two planets",
     "test": "tests.factions.test_flows_sardakk::test_pax_shval_hits_split_between_the_defenders_planets"
   },
-  "C_leaders/trrakan-aun-zulok/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/trrakan-aun-zulok/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_leaders/trrakan-aun-zulok/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/erect-a-monument/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/establish-hegemony/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/establish-hegemony/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/establish-hegemony/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/expand-borders/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/expand-borders/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/explore-deep-space/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/explore-deep-space/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/foster-cohesion/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/foster-cohesion/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/foster-cohesion/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/foster-cohesion/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/found-a-golden-age/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/fuel-the-war-machine/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/galvanize-the-people/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/galvanize-the-people/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/gather-a-mighty-fleet/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/hoard-raw-materials/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/hoard-raw-materials/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/hoard-raw-materials/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/hold-vast-reserves/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/intimidate-council/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/intimidate-council/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/lead-from-the-front/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/lead-from-the-front/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/learn-the-secrets-of-the-cosmos/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/learn-the-secrets-of-the-cosmos/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/learn-the-secrets-of-the-cosmos/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/learn-the-secrets-of-the-cosmos/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/make-history/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/make-history/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/make-history/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/make-history/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/make-history/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/manipulate-galactic-law/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/master-the-laws-of-physics/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/master-the-laws-of-physics/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/master-the-sciences/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/master-the-sciences/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/mechanize-the-military/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/negotiate-trade-routes/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/patrol-vast-territories/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/patrol-vast-territories/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/populate-the-outer-rim/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/populate-the-outer-rim/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/populate-the-outer-rim/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/populate-the-outer-rim/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/raise-a-fleet/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/raise-a-fleet/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/reclaim-ancient-monuments/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/revolutionize-warfare/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/seize-an-icon/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/seize-an-icon/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/seize-an-icon/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/spark-a-rebellion/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/spark-a-rebellion/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/spark-a-rebellion/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/strengthen-bonds/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/strengthen-bonds/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/subdue-the-galaxy/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/subdue-the-galaxy/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/sway-the-council/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/threaten-enemies/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/threaten-enemies/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_objectives/unveil-flagship/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/creuss-iff/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/creuss-iff/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/creuss-iff/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/creuss-iff/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/creuss-iff/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/creuss-iff/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/creuss-iff/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/fires-of-the-gashlai/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/fires-of-the-gashlai/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/gift-of-prescience/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/gift-of-prescience/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/gift-of-prescience/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/gift-of-prescience/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_promissory_notes/gift-of-prescience/8": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/malevolency/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/malevolency/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/malevolency/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/malevolency/4": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_promissory_notes:test_gift_moves_the_zero_token_from_the_naalu_holder covers this point (T-0381)",
+    "test": "tests.test_pax_promissory_notes::test_gift_moves_the_zero_token_from_the_naalu_holder"
   },
   "C_promissory_notes/malevolency/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/military-support/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/military-support/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/military-support/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/military-support/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/military-support/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/political-favor/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/political-favor/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/political-favor/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/political-favor/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/political-favor/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/promise-of-protection/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/promise-of-protection/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/promise-of-protection/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/promise-of-protection/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/promise-of-protection/5": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.factions.test_flows_firmament:test_pax_malevolency_is_revealed_with_an_empty_fleet_pool covers this point (T-0381)",
+    "test": "tests.factions.test_flows_firmament::test_pax_malevolency_is_revealed_with_an_empty_fleet_pool"
   },
   "C_promissory_notes/promise-of-protection/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/ragh-s-call/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/ragh-s-call/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/ragh-s-call/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/spy-net/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/spy-net/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/spy-net/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/spy-net/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/spy-net/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/spy-net/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/spy-net/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/strike-wing-ambuscade/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/strike-wing-ambuscade/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/strike-wing-ambuscade/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/strike-wing-ambuscade/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/tekklar-legion/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/tekklar-legion/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/tekklar-legion/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/tekklar-legion/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/tekklar-legion/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/trade-convoys/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/trade-convoys/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/trade-convoys/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/trade-convoys/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/trade-convoys/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/trade-convoys/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/war-funding/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/war-funding/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/war-funding/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/war-funding/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/war-funding/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/war-funding/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_promissory_notes/war-funding/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/relics/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/relics/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/dominus-orb/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/dominus-orb/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/dominus-orb/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/dominus-orb/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/dynamis-core/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/dynamis-core/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/dynamis-core/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/heart-of-ixth/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/heart-of-ixth/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/heart-of-ixth/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/heart-of-ixth/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/jr-xs455-o/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/jr-xs455-o/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/jr-xs455-o/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/jr-xs455-o/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/lightrail-ordnance/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/lightrail-ordnance/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/lightrail-ordnance/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/luxarch-treatise/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/luxarch-treatise/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/luxarch-treatise/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/luxarch-treatise/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/luxarch-treatise/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/maw-of-worlds/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/maw-of-worlds/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/maw-of-worlds/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/maw-of-worlds/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/maw-of-worlds/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/maw-of-worlds/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/nano-forge/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/nano-forge/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/nano-forge/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/nano-forge/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/nano-forge/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/nano-forge/6": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_promissory_notes:test_promise_of_protection_explains_why_it_is_not_playable covers this point (T-0381)",
+    "test": "tests.test_pax_promissory_notes::test_promise_of_protection_explains_why_it_is_not_playable"
   },
   "C_relics/plenary-orbital/1": {
     "status": "todo",
@@ -2020,417 +491,138 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_relics/the-codex/1": {
+  "C_relics/tyrant-s-lament/1": {
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_relics/the-codex/2": {
+  "C_relics/tyrant-s-lament/2": {
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_relics/the-codex/3": {
+  "C_relics/tyrant-s-lament/3": {
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_relics/the-codex/4": {
+  "C_relics/tyrant-s-lament/4": {
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_relics/the-crown-of-emphidia/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-crown-of-emphidia/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-crown-of-emphidia/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-crown-of-emphidia/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-crown-of-emphidia/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-crown-of-thalnos/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-crown-of-thalnos/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-crown-of-thalnos/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-crown-of-thalnos/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-obsidian/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-obsidian/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-obsidian/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-prophet-s-tears/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-prophet-s-tears/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-prophet-s-tears/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-prophet-s-tears/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-syncretone/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-syncretone/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-syncretone/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-syncretone/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-syncretone/5": {
+  "C_relics/tyrant-s-lament/5": {
     "status": "todo",
     "reason": "no test yet"
   },
   "C_relics/tyrant-s-lament/6": {
-    "status": "covered-by-flow",
-    "reason": "tests.factions.test_flows_firmament:test_pax_assail_cannot_name_the_tyrants_lament covers this point (T-0381)",
-    "test": "tests.factions.test_flows_firmament::test_pax_assail_cannot_name_the_tyrants_lament"
+    "status": "todo",
+    "reason": "no test yet"
   },
   "C_relics/tyrant-s-lament/7": {
-    "status": "covered-by-flow",
-    "reason": "tests.test_pax_relic_immunity:test_siphon_cannot_take_a_relic_unit_card covers this point (T-0381)",
-    "test": "tests.test_pax_relic_immunity::test_siphon_cannot_take_a_relic_unit_card"
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/8": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/9": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/10": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/11": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/12": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/13": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/14": {
+    "status": "todo",
+    "reason": "no test yet"
   },
   "C_relics/tyrant-s-lament/15": {
-    "status": "covered-by-flow",
-    "reason": "tests.test_pax_relic_immunity:test_scuttle_cannot_pick_the_tyrant covers this point (T-0381)",
-    "test": "tests.test_pax_relic_immunity::test_scuttle_cannot_pick_the_tyrant"
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/16": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/tyrant-s-lament/17": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/book-of-latvinia/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/circlet-of-the-void/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/metali-void-armaments/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/metali-void-armaments/2": {
+    "status": "todo",
+    "reason": "no test yet"
   },
   "C_relics/metali-void-armaments/3": {
     "status": "covered-by-flow",
     "reason": "T-0241: the PAX round-start barrage is tested on the engine state and through the bot's offer answer",
     "test": "tests.test_relics::test_armaments_pax_rolls_one_die_per_planetless_system"
   },
+  "C_relics/metali-void-shielding/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/metali-void-shielding/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
   "C_relics/metali-void-shielding/3": {
     "status": "covered-by-flow",
     "reason": "T-0242: the PAX purge clause is tested on combat hits, Direct Hit, SPACE CANNON, action cards, a relic purge, agendas and faction abilities, through the API and through the bot's offer answers",
     "test": "tests.factions.test_flows_pax_tech::test_pax_shielding_relic_offer_through_the_api"
+  },
+  "C_relics/neuraloop/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/neuraloop/2": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-silver-flame/1": {
+    "status": "todo",
+    "reason": "no test yet"
+  },
+  "C_relics/the-silver-flame/2": {
+    "status": "todo",
+    "reason": "no test yet"
   },
   "C_relics/the-silver-flame/3": {
     "status": "covered-by-flow",
     "reason": "T-0241: the PAX placement next to the board and the conditional public-scoring permission are tested on the engine state and through the relic route",
     "test": "tests.test_relics::test_silver_flame_pax_scoring_needs_a_planet_in_a_home_system"
   },
-  "C_technology/technologies/1": {
+  "C_relics/the-triad/1": {
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_technology/technologies/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/technologies/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/technologies/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/technologies/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/technologies/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/antimass-deflectors/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/antimass-deflectors/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/antimass-deflectors/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/antimass-deflectors/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/graviton-laser-system/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/graviton-laser-system/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/graviton-laser-system/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/graviton-laser-system/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/graviton-laser-system/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/plasma-scoring/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/plasma-scoring/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/plasma-scoring/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/plasma-scoring/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/plasma-scoring/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/plasma-scoring/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/neural-motivator/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/neural-motivator/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/magen-defense-grid/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/magen-defense-grid/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/magen-defense-grid/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/sarween-tools/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/sarween-tools/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/sarween-tools/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/sarween-tools/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/sarween-tools/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/duranium-armor/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/duranium-armor/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/duranium-armor/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/duranium-armor/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/duranium-armor/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/assault-cannon/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/assault-cannon/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/assault-cannon/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/assault-cannon/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/assault-cannon/5": {
+  "C_relics/the-triad/2": {
     "status": "todo",
     "reason": "no test yet"
   },
   "C_technology/assault-cannon/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/gravity-drive/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/gravity-drive/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/gravity-drive/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/transit-diodes/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/transit-diodes/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/transit-diodes/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/transit-diodes/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/transit-diodes/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/scanlink-drone-network/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/scanlink-drone-network/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/scanlink-drone-network/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/psychoarchaeology/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/psychoarchaeology/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/psychoarchaeology/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/psychoarchaeology/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/psychoarchaeology/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/predictive-intelligence/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/predictive-intelligence/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/predictive-intelligence/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/dacxive-animators/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/dacxive-animators/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/dacxive-animators/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/sling-relay/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/sling-relay/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/sling-relay/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/integrated-economy/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/integrated-economy/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/integrated-economy/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/integrated-economy/4": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -2439,159 +631,11 @@
     "test": "tests.factions.test_flows_pax_tech::test_pax_integrated_economy_from_a_treated_space_dock_two",
     "reason": "the treated-home PAX dock placement and the ACTION's command token run through the real API (T-0225)"
   },
-  "C_technology/integrated-economy/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/integrated-economy/7": {
-    "status": "todo",
-    "reason": "user ruling 2026-12-12, test in the PAX slice"
-  },
-  "C_technology/fleet-logistics/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/fleet-logistics/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/fleet-logistics/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/fleet-logistics/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/fleet-logistics/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/fleet-logistics/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/fleet-logistics/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_technology/fleet-logistics/8": {
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_technology/x-89-bacterial-weapon/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/x-89-bacterial-weapon/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/hyper-metabolism/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/hyper-metabolism/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/hyper-metabolism/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_technology/space-dock-ii/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/space-dock-ii/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/space-dock-ii/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/space-dock-ii/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/space-dock-ii/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/space-dock-ii/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/floating-factory-ii/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/floating-factory-ii/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/floating-factory-ii/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/floating-factory-ii/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/floating-factory-ii/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/floating-factory-ii/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/floating-factory-ii/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/dimensional-tear-ii/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/dimensional-tear-ii/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/dimensional-tear-ii/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/dimensional-tear-ii/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/dimensional-tear-ii/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/dimensional-tear-ii/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/dimensional-tear-ii/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/dimensional-tear-ii/8": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/4x41c-helios-v2/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/4x41c-helios-v2/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/4x41c-helios-v2/3": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -3196,306 +1240,30 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "F_firmament/plot-cards/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/plot-cards/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/plot-cards/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/plot-cards/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/plot-cards/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/assail/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/assail/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/assail/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/enervate/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/enervate/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/enervate/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/siphon/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "F_firmament/siphon/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/extract/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/extract/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/extract/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/seethe/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/seethe/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/seethe/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/seethe/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/seethe/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/seethe/6": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_relic_immunity:test_siphon_cannot_take_a_relic_unit_card covers this point (T-0381)",
+    "test": "tests.test_pax_relic_immunity::test_siphon_cannot_take_a_relic_unit_card"
   },
   "F_firmament/seethe/7": {
     "status": "covered-by-flow",
     "reason": "unit: both cases - without an Obsidian unit the puppet keeps the planet and its PDS; with an Obsidian infantry the exposed PDS/space dock is destroyed and the structure-only puppet keeps control",
     "test": "tests.test_pax_capture::test_pax_seethe_destroys_the_exposed_structures_and_keeps_the_puppets_planet"
   },
-  "F_firmament/o-plots-within-plots/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-plots-within-plots/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-plots-within-plots/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-plots-within-plots/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-plots-within-plots/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-puppets-of-the-blade/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-puppets-of-the-blade/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-puppets-of-the-blade/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-nocturne/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-the-blades-orchestra/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-marionettes/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-marionettes/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-black-ops/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-black-ops/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "F_firmament/x-malevolency/1": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.factions.test_flows_pax_notes:test_pax_malevolency_status_reveal_returns_a_fleet_token covers this point (T-0381)",
+    "test": "tests.factions.test_flows_pax_notes::test_pax_malevolency_status_reveal_returns_a_fleet_token"
   },
   "F_firmament/x-malevolency/2": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.factions.test_flows_pax_notes:test_pax_malevolency_at_the_end_of_any_players_tactical_action covers this point (T-0381)",
+    "test": "tests.factions.test_flows_pax_notes::test_pax_malevolency_at_the_end_of_any_players_tactical_action"
   },
   "F_firmament/x-malevolency/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-neural-parasite/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-neural-parasite/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-planesplitter/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-planesplitter/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-planesplitter/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-planesplitter/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-planesplitter/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-planesplitter/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-planesplitter/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-planesplitter/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-heavens-eye/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-heavens-eye/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-heavens-hollow/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-myru-vos/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-myru-vos/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-myru-vos/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-vos-hollow/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-captain-aroz/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-captain-aroz/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-captain-aroz/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-aroz-hollow/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-sharsiss-the-blade-beckons/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-sharsiss-the-blade-beckons/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-sharsiss-hollow-the-blade-revealed/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-viper-ex23/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-viper-ex23/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-viper-ex23/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-viper-ex23/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-viper-hollow/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-viper-hollow/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-the-sowing/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-the-sowing/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/o-the-sowing/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-the-reaping/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "F_firmament/x-the-reaping/2": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.factions.test_flows_firmament:test_pax_malevolency_is_revealed_with_an_empty_fleet_pool covers this point (T-0381)",
+    "test": "tests.factions.test_flows_firmament::test_pax_malevolency_is_revealed_with_an_empty_fleet_pool"
   },
   "R_absol_rules/3-action-phase/1": {
     "status": "todo",
