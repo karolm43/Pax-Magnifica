@@ -2231,12 +2231,6 @@ def test_colonial_fewest_vp_excludes_controller_and_infantry_is_optional(
         assert out.systems["102"].planet_units.get(target, {}).get("p2", {}) == {}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="C_agendas/colonial-redistribution/4 edge: when the controller alone has the "
-    "fewest VP, _redist_candidates (agendas_pax.py, off-limits here) offers NO player, "
-    "but the point chooses from the other players (fewest among them = p3). Finding F-1.",
-)
 @pax_ruling("C_agendas/colonial-redistribution/4")
 def test_colonial_sole_fewest_controller_leaves_the_other_fewest(
     pax_registry: StaticDataRegistry,

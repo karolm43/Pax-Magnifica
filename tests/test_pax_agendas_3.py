@@ -1747,12 +1747,6 @@ def test_minister_exploration_explores_frontier_or_own_planet_only_when_a_target
         assert not bare.pending_offers
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="T-0370 finding: Minister of Industry +4 checks base_type == 'spacedock' only, "
-    "so the PAX Plenary Orbital dock (countsAs spacedock) gets no +4; fix is in "
-    "src/core/hooks/agendas_pax_2.py (queued T-0346/T-0353 file, out of scope here)",
-)
 @pax_ruling("C_agendas/minister-of-industry/1")
 def test_minister_industry_plus4_on_every_dock_including_pax_variants(
     pax_registry: StaticDataRegistry,

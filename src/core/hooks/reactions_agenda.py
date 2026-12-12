@@ -899,9 +899,13 @@ def _no_additional_votes(state: GameState, player_id: str) -> bool:
 
     The law's printed text (`assets/data/agendas/pok.json`, R51 51.6) overrides every card that
     would cast additional votes, so the SAME check must gate both playability and the effect:
-    a card that cannot add a vote is not playable (`R_agenda_phase` 14).
+    a card that cannot add a vote is not playable (`R_agenda_phase` 14). The PAX law instead
+    makes players vote by planet count (`agenda_phase.votes_by_planet_count`), which likewise
+    forbids additional votes.
     """
-    return agenda_phase.single_vote(state, player_id)
+    return agenda_phase.single_vote(state, player_id) or agenda_phase.votes_by_planet_count(
+        state, player_id
+    )
 
 
 def _distinguished_ok(

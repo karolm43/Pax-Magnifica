@@ -506,8 +506,14 @@ def _redist_units(system: Any, planet: str) -> list[list[Any]]:
 
 
 def _redist_candidates(state: GameState, controller: str) -> list[str]:
-    _most, fewest = most_and_fewest(state)
-    return [pid for pid in fewest if pid != controller]
+    # "The other player with the fewest victory points": exclude the controller FIRST,
+    # then take the fewest among the remaining players (speaker order, as in
+    # ``most_and_fewest``) - the controller may alone hold the global fewest.
+    others = [pid for pid in strategy_phase.speaker_order(state) if pid != controller]
+    if not others:
+        return []
+    fewest = min(state.players[pid].victory_points for pid in others)
+    return [pid for pid in others if state.players[pid].victory_points == fewest]
 
 
 def _redist_groups(effect: Any) -> list[tuple[str, str, int]]:

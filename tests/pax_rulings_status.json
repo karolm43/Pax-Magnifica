@@ -1,9 +1,5 @@
 {
   "_doc": "T-0209 PAX rulings coverage: every in-force docs/rules_pax point (A, B, C, U) that no test cites with @pax_ruling needs an entry here. status: covered-by-flow (a flow scenario covers it, name it in 'test'), not-engine (the point has no engine path to prove), todo (no test yet). Every entry needs 'reason'. IDs: <file>/<heading slug>/<index>, see tests/test_pax_ruling_coverage.py.",
-  "C_action_cards/bribery/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_action_cards/ghost-squad/6": {
     "status": "not-engine",
     "reason": "with no infantry left in the reinforcements nothing is placed - infantry reinforcements are unlimited tokens in the engine, so the clause has no reachable state (T-0365)"
@@ -20,10 +16,6 @@
     "status": "covered-by-flow",
     "reason": "tests/test_pax_agendas_4.py::test_pax_x89_anti_intellectual_revolution_does_not_repick pins that X-89 replaces the destruction and the player does not re-pick units to bring the worth back to 6 (T-0239 review)",
     "test": "tests.test_pax_agendas_4::test_pax_x89_anti_intellectual_revolution_does_not_repick"
-  },
-  "C_agendas/colonial-redistribution/4": {
-    "status": "todo",
-    "reason": "no test yet"
   },
   "C_agendas/economic-equality/1": {
     "status": "todo",
@@ -52,10 +44,6 @@
     "status": "covered-by-flow",
     "reason": "tests.test_pax_agendas_1:test_judicial_abolishment_resolves_the_law_in_its_own_tally covers this point (T-0381)",
     "test": "tests.test_pax_agendas_1::test_judicial_abolishment_resolves_the_law_in_its_own_tally"
-  },
-  "C_agendas/minister-of-industry/1": {
-    "status": "todo",
-    "reason": "no test yet"
   },
   "C_agendas/publicize-weapon-schematics/1": {
     "status": "todo",

@@ -45,6 +45,7 @@ from src.core import (
     strategy_phase,
     tactical,
     triggers,
+    unit_catalog,
     variants,
 )
 from src.core.agenda_tally import RESOLVED, TopVoterQuery
@@ -97,7 +98,6 @@ def _war_used_key() -> str:
 WAR_USED = _war_used_key()
 
 # The card numbers are read from the card text (``core.card_amounts``), never kept here.
-_SPACE_DOCK = "spacedock"
 
 # The strategy card each minister follows for free (action names from the assets).
 _FREE_CARDS: tuple[tuple[str, str], ...] = (
@@ -370,7 +370,7 @@ def industry_production(state: GameState, player_id: str, ctx: Mapping[str, Any]
         return 0
     return (
         card_amounts.industry_production_bonus(_registry(), "minister_industry")
-        if ctx.get("base_type") == _SPACE_DOCK
+        if unit_catalog.is_space_dock(str(ctx.get("base_type") or ""), _registry())
         else 0
     )
 

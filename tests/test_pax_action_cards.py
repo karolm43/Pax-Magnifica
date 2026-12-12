@@ -1915,11 +1915,6 @@ def test_pax_bribery_tie_goes_to_the_speaker(pax_registry: StaticDataRegistry) -
     assert decided.agenda.resolved_outcome == "for"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="PAX Representative Government gates planet-count votes, but PAX Bribery "
-    "checks only single_vote (_no_additional_votes): bribery/5 finding F1 (T-0365)",
-)
 @pax_ruling("C_action_cards/bribery/5")
 def test_pax_bribery_blocked_by_representative_government(
     pax_registry: StaticDataRegistry,
@@ -1934,10 +1929,16 @@ def test_pax_bribery_blocked_by_representative_government(
         assert agenda_phase.votes_by_planet_count(state, "p2")
         row = _row(state, pax_registry, "p2", "bribery")
         assert not row["playable"], row
-        with pytest.raises(ValueError, match="Representative Government"):
+        # "no open window" is the generic reason when Representative Government filters
+        # Bribery's window out, so the play path cannot surface the law's own message.
+        with pytest.raises(ValueError, match="no open window"):
             action_cards.play_action_card(
                 state, pax_registry, "p2", "bribery", {"trade_goods": 1}
             )
+        from src.core.hooks import reactions_agenda
+
+        with pytest.raises(ValueError, match="Representative Government"):
+            reactions_agenda.bribery(state, pax_registry, "p2", {"trade_goods": 1})
     finally:
         rules_hooks.bind_registry(None)
     assert state.players["p2"].trade_goods == 3
