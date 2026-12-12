@@ -12,11 +12,12 @@ from typing import Any
 
 import pytest
 
-from src.core import capacity, variants
+from src.core import capacity, exploration, variants
 from src.core.components import ComponentCategory
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow
+from tests.test_pax_ruling_coverage import pax_ruling
 
 TYRANT = "tyrantslament"
 ORBITAL = "plenaryorbital"
@@ -1494,4 +1495,827 @@ def test_research_grant_uses_inheritance_systems_through_the_api(
         assert after["exhausted_planets"] == before["exhausted_planets"]  # research is free
     finally:
         flow.close()
+
+
+# =============================================================================
+# T-0372 (W3-AG-6): C_agendas discretionary-spending ... term-limits
+# =============================================================================
+
+
+def _ag6_home_dock(flow: Flow) -> str:
+    planet = str(flow.planets(flow.home)[0])
+    flow.ground(flow.home, planet, flow.me, {"spacedock": 1})
+    return planet
+
+
+def _ag6_menu_player(flow: Flow) -> str | None:
+    """The player whose Discretionary Spending menu is currently open, if any."""
+    for pid in dict.fromkeys([flow.me, flow.other]):
+        if flow.has_offer("Discretionary Spending", pid):
+            return str(pid)
+    return None
+
+
+def _ag6_finish_menus(flow: Flow, skip: str = "") -> None:
+    """Answer 'done' to every open spending menu except ``skip``'s, in the order offered."""
+    for _ in range(12):
+        pid = _ag6_menu_player(flow)
+        if pid is None or pid == skip:
+            return
+        flow.accept("Discretionary Spending", {"item": "done"}, pid=pid)
+
+
+def _ag6_abstain_resolve(flow: Flow, speaker: str, outcome: str = "for") -> None:
+    """Resolve the open agenda with everyone abstaining (the speaker decides the outcome)."""
+    while (voter := _pending_voter(flow)) is not None:
+        flow.post("/agenda/abstain", {"player_id": voter})
+    step = flow.state()["agenda"]["step"]
+    if step == "TIEBREAK":
+        flow.post("/agenda/decide", {"player_id": speaker, "outcome": outcome})
+    if flow.state()["agenda"]["step"] == "COUNTED":
+        flow.post("/agenda/confirm", {"player_id": speaker})
+    flow.pass_reactions()
+
+
+def _ag6_emergency_effects(flow: Flow) -> list[dict[str, Any]]:
+    return [
+        effect for effect in flow.state()["active_effects"]
+        if effect["key"] == "agenda:emergency_session"
+    ]
+
+
+@pax_ruling(
+    "C_agendas/discretionary-spending/1",
+    "C_agendas/discretionary-spending/3",
+)
+def test_ag6_discretionary_any_order_voting_order_once_each(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Any order (research, produce, research again), voting order, one decision at a time,
+    and a system/planet chosen once per card (T-0372)."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["absol_spending", "mutiny"])
+        _ag6_home_dock(flow)
+        flow.player(lambda p: p.__setitem__("trade_goods", 30), pid=flow.me)
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        vote_order = list(flow.state()["agenda"]["vote_order"])
+        _close_vote(flow, speaker, {flow.me: "for"})
+        flow.pass_reactions()
+        # One decision at a time, in voting order: the first menu belongs to vote_order[0].
+        first = _ag6_menu_player(flow)
+        assert first == vote_order[0], (first, vote_order, flow.offers(first or flow.me))
+        assert first is not None
+        assert _ag6_menu_player(flow) == first
+        _ag6_finish_menus(flow, skip=first)
+        if first != flow.me:
+            flow.accept("Discretionary Spending", {"item": "done"}, pid=first)
+        # My turn in the menu: research FIRST (not the printed order).
+        offer = flow.offer("Discretionary Spending", flow.me)
+        techs = [
+            field for field in offer["inputs"] if field["key"] == "techs"
+        ][0]["options"]
+        first_tech = str(techs[0]["value"])
+        planet = str(flow.planets(flow.home)[0])
+        flow.accept(
+            "Discretionary Spending", {"item": "research", "techs": [first_tech]},
+            pid=flow.me,
+        )
+        assert first_tech in flow.state()["players"][flow.me]["technologies"]
+        # Then PRODUCTION in my home system (the menu opens the real window).
+        flow.accept(
+            "Discretionary Spending",
+            {"item": "production", "production_position": flow.home}, pid=flow.me,
+        )
+        assert flow.client.get("/tactical/production/view").json()["active"]
+        flow.post("/tactical/production/skip-grant", {})
+        flow.pass_reactions()
+        # The same system may not be chosen again for this card.
+        offer = flow.offer("Discretionary Spending", flow.me)
+        positions: list[Any] = next(
+            (field["options"] for field in offer["inputs"]
+             if field["key"] == "production_position"), []
+        )
+        assert flow.home not in [option["value"] for option in positions], positions
+        # Then a SECOND research, after production: any order holds.
+        from src.core import technology
+
+        techs = [
+            field for field in offer["inputs"] if field["key"] == "techs"
+        ][0]["options"]
+        owned_counts: dict[str, int] = {}
+        for owned in flow.state()["players"][flow.me]["technologies"]:
+            colour = technology.tech_color(pax_registry.technologies[owned])
+            if colour is not None:
+                owned_counts[colour] = owned_counts.get(colour, 0) + 1
+
+        def _researchable_now(option: dict[str, Any]) -> bool:
+            tech = pax_registry.technologies[str(option["value"])]
+            return all(
+                owned_counts.get(colour, 0) >= count
+                for colour, count in technology.prerequisites(tech).items()
+            )
+
+        second_tech = next(
+            str(option["value"]) for option in techs
+            if option["value"] != first_tech and _researchable_now(option)
+        )
+        flow.accept(
+            "Discretionary Spending", {"item": "research", "techs": [second_tech]},
+            pid=flow.me,
+        )
+        assert second_tech in flow.state()["players"][flow.me]["technologies"]
+        # Placing a structure burns that planet for the rest of this card.
+        flow.accept(
+            "Discretionary Spending",
+            {"item": "structure", "structure": "pds", "structure_planet": planet},
+            pid=flow.me,
+        )
+        offer = flow.offer("Discretionary Spending", flow.me)
+        planets: list[Any] = next(
+            (field["options"] for field in offer["inputs"]
+             if field["key"] == "structure_planet"), []
+        )
+        assert planet not in [option["value"] for option in planets], planets
+        flow.accept("Discretionary Spending", {"item": "done"}, pid=flow.me)
+        _ag6_finish_menus(flow)
+        flow.post("/agenda/continue", {"player_id": speaker})
+        assert flow.state()["agenda"]["step"] in ("REVEAL", "COMPLETE")
+    finally:
+        flow.close()
+
+
+@pax_ruling("C_agendas/discretionary-spending/4")
+def test_ag6_discretionary_research_meets_prerequisites(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The menu research is normal research: prerequisites apply (and legal techs are offered)."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["absol_spending", "mutiny"])
+        flow.player(lambda p: p.__setitem__("trade_goods", 30), pid=flow.me)
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _close_vote(flow, speaker, {flow.me: "for"})
+        flow.pass_reactions()
+        _ag6_finish_menus(flow, skip=flow.me)
+        assert _ag6_menu_player(flow) == flow.me
+        offer = flow.offer("Discretionary Spending", flow.me)
+        techs_field = next(
+            field for field in offer["inputs"] if field["key"] == "techs"
+        )
+        offered = [str(option["value"]) for option in techs_field["options"]]
+        from src.core import technology
+
+        locked = next(
+            tech_id for tech_id, tech in sorted(pax_registry.technologies.items())
+            if not tech.faction and sum(technology.prerequisites(tech).values()) >= 2
+            and tech_id not in offered
+        )
+        assert locked not in offered, "a tech with unmet prerequisites is not offered"
+        bad = flow.post("/offers/accept", {
+            "actor_id": flow.me, "offer_id": offer["id"],
+            "params": {"item": "research", "techs": [locked]},
+        }, ok=False)
+        assert bad.status_code == 422, bad.text
+        legal = offered[0]
+        flow.accept(
+            "Discretionary Spending", {"item": "research", "techs": [legal]}, pid=flow.me,
+        )
+        assert legal in flow.state()["players"][flow.me]["technologies"]
+    finally:
+        flow.close()
+
+
+@pax_ruling("C_agendas/discretionary-spending/5")
+def test_ag6_discretionary_against_halves_rounding_up_not_a_spend(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Against: everyone but the top Against voter loses half their TG, rounding up;
+    the loss exhausts no planet and spends no commodity (it is not a spend)."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["absol_spending", "mutiny"])
+        flow.player(lambda p: p.__setitem__("trade_goods", 5), pid=flow.me)
+        flow.player(lambda p: p.__setitem__("trade_goods", 5), pid=flow.other)
+        exhausted_before = list(flow.state()["players"][flow.other]["exhausted_planets"])
+        commodities_before = flow.state()["players"][flow.other]["commodities"]
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _close_vote(flow, speaker, {flow.me: "against"})  # I am the top (only) Against voter
+        flow.pass_reactions()
+        state = flow.state()
+        assert state["players"][flow.me]["trade_goods"] == 5  # the top voter keeps theirs
+        assert state["players"][flow.other]["trade_goods"] == 2  # loses ceil(5/2) = 3
+        rival = state["players"][flow.other]
+        assert rival["exhausted_planets"] == exhausted_before  # no planet was exhausted to pay
+        assert rival["commodities"] == commodities_before  # no commodity was spent either
+    finally:
+        flow.close()
+
+
+@pax_ruling("C_agendas/discretionary-spending/2")
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "Agency Supply Network is offered right after the agenda production window, "
+        "before the player finishes the agenda's purchases; accepting it overwrites the "
+        "spending grant and strands the menu (T-0372 finding)"
+    ),
+)
+def test_ag6_discretionary_asn_only_after_the_agenda(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """With Agency Supply Network the player finishes the agenda and every purchase first,
+    THEN uses the PRODUCTION of a unit that did not produce during the agenda."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["absol_spending", "mutiny"])
+        _ag6_home_dock(flow)
+        position, _neighbour = flow.plain_pair()
+        flow.set_tile(position, "10")
+        second_planet = str(flow.planets(position)[0])
+        flow.ground(position, second_planet, flow.me, {"spacedock": 1})
+        _give_technology(flow, "asn")
+        flow.player(lambda p: p.__setitem__("trade_goods", 30), pid=flow.me)
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _close_vote(flow, speaker, {flow.me: "for"})
+        flow.pass_reactions()
+        _ag6_finish_menus(flow, skip=flow.me)
+        flow.accept(
+            "Discretionary Spending",
+            {"item": "production", "production_position": flow.home}, pid=flow.me,
+        )
+        flow.post("/tactical/produce", {
+            "faction": flow.state()["players"][flow.me]["faction"],
+            "orders": [{"baseType": "fighter", "count": 1}],
+            "spend": {"planets": [], "tradeGoods": 1},
+        })
+        flow.pass_reactions()
+        premature = flow.has_offer("Agency Supply Network", flow.me)
+        _ag6_finish_menus(flow)
+        flow.pass_reactions()
+        assert not premature, "ASN must wait until the agenda's purchases are finished"
+        offer = flow.offer("Agency Supply Network", flow.me)
+        values = [str(option["value"]) for option in offer["inputs"][0]["options"]]
+        assert any(value.startswith(f"{position}|") for value in values), values
+        assert not any(value.startswith(f"{flow.home}|") for value in values), values
+    finally:
+        flow.close()
+
+
+@pax_ruling(
+    "C_agendas/emergency-session/1",
+    "C_agendas/emergency-session/3",
+    "C_agendas/emergency-session/4",
+    "C_agendas/emergency-session/6",
+)
+def test_ag6_emergency_session_not_an_agenda_stacks_and_discards(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Not an agenda (next card opens for the same slot), copies stack (one extra agenda
+    each), each is resolved after the second agenda one at a time and discarded once the
+    additional agenda it granted has resolved (T-0372)."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        deck = [
+            "absol_emergency1", "absol_emergency2",
+            "mutiny", "mutiny", "mutiny", "mutiny",
+        ]
+        speaker = _to_pax_agenda(flow, deck)
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        state = flow.state()
+        assert state["agenda"]["agenda_id"] == "mutiny"  # the next card, same slot
+        assert state["agenda"]["step"] == "VOTE"
+        placed = [str(e["data"]["card"]) for e in _ag6_emergency_effects(flow)]
+        assert placed == ["absol_emergency1", "absol_emergency2"]  # common play area
+        history = state["agenda"]["history"]
+        assert {"number": 1, "agenda": "absol_emergency1", "emergency": True} in history
+        assert {"number": 1, "agenda": "absol_emergency2", "emergency": True} in history
+        # Agendas 1-2 (the phase's own) resolve; the extras follow one at a time.
+        # (Mutiny's winner takes the speaker token, so always ask the state who speaks now.)
+        def current_speaker() -> str:
+            return str(flow.state()["speaker_id"])
+
+        _close_vote(flow, speaker, {flow.me: "for"})
+        flow.pass_reactions()
+        flow.post("/agenda/continue", {"player_id": current_speaker()})
+        flow.post("/agenda/reveal", {"player_id": current_speaker()})
+        _ag6_abstain_resolve(flow, current_speaker())
+        flow.post("/agenda/continue", {"player_id": current_speaker()})
+        flow.post("/agenda/reveal", {"player_id": current_speaker()})
+        # Agenda 3 is the first extra (absol_emergency1's): resolving it spends that copy
+        # (marked granted; the physical discard lands at the phase end with the others).
+        _ag6_abstain_resolve(flow, current_speaker())
+        flow.post("/agenda/continue", {"player_id": current_speaker()})
+        effects = {
+            str(e["data"]["card"]): bool(e["data"].get("granted"))
+            for e in _ag6_emergency_effects(flow)
+        }
+        assert effects == {"absol_emergency1": True, "absol_emergency2": False}, effects
+        flow.post("/agenda/reveal", {"player_id": current_speaker()})
+        _ag6_abstain_resolve(flow, current_speaker())
+        flow.post("/agenda/continue", {"player_id": current_speaker()})
+        flow.pass_reactions()
+        state = flow.state()
+        assert state["phase"] == "STRATEGY"  # 2 own + 2 granted agendas, phase complete
+        assert {"absol_emergency1", "absol_emergency2"} <= set(
+            state["decks"]["agenda_discard"]
+        )
+        assert _ag6_emergency_effects(flow) == []
+    finally:
+        flow.close()
+
+
+@pax_ruling("C_agendas/emergency-session/5")
+def test_ag6_emergency_session_executive_order_grants_no_agenda(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A copy drawn by Executive Order grants no agenda and is discarded at once."""
+    flow = Flow(pax_registry, "keleresm", pax=True)
+    try:
+        flow.player(lambda p: p["technologies"].append("executiveorder"))
+        service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+        state = service.current_state().clone()
+        state.decks.agenda_deck = ["absol_emergency1", "mutiny"]
+        state.decks.agenda_deck_seeded = True
+        service.replace_state(state, label="test")
+        flow.post("/tactical/component-action", {
+            "player_id": flow.me, "component_id": "executiveorder",
+            "params": {"card": "top"},
+        })
+        flow.pass_reactions()
+        state = flow.state()
+        assert state["agenda"]["agenda_id"] == "mutiny"  # the next card is the executive agenda
+        assert "absol_emergency1" in state["decks"]["agenda_discard"]
+        assert _ag6_emergency_effects(flow) == []  # it granted nothing and stays nowhere
+    finally:
+        flow.close()
+
+
+@pax_ruling(
+    "C_agendas/emergency-session/2",
+    "C_agendas/pax-magnifica-bellum-gloriosum/1",
+    "C_agendas/pax-magnifica-bellum-gloriosum/2",
+    "C_agendas/pax-magnifica-bellum-gloriosum/5",
+)
+def test_ag6_pax_against_skips_emergency_and_production_order(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Pax Against: the Emergency Session window is skipped (the copy stays for next phase),
+    riders/production decisions finish first, every player may produce in voting order and
+    the phase waits for each window, then it skips to Ready Planets (T-0372)."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(
+            flow, ["absol_emergency1", "absol_pax", "mutiny", "mutiny"]
+        )
+        _ag6_home_dock(flow)
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        assert flow.state()["agenda"]["agenda_id"] == "absol_pax"
+        vote_order = list(flow.state()["agenda"]["vote_order"])
+        _close_vote(flow, speaker, {flow.me: "against"})
+        flow.pass_reactions()
+        # Production offers come in voting order, one window at a time; the phase waits.
+        seen: list[str] = []
+        for _ in range(6):
+            pid = next(
+                (p for p in (flow.me, flow.other)
+                 if flow.has_offer("Pax Magnifica: use PRODUCTION", p)),
+                "",
+            )
+            if not pid:
+                break
+            seen.append(pid)
+            if pid == flow.me:
+                refused = flow.post(
+                    "/agenda/continue", {"player_id": speaker}, ok=False
+                )
+                assert refused.status_code == 422, refused.text
+                flow.accept(
+                    "Pax Magnifica: use PRODUCTION", {"position": flow.home}, pid=pid
+                )
+                assert flow.client.get("/tactical/production/view").json()["active"]
+                flow.post("/tactical/production/skip-grant", {})
+            else:
+                flow.accept(
+                    "Pax Magnifica: use PRODUCTION", {"position": "none"}, pid=pid
+                )
+            flow.pass_reactions()
+        assert seen == vote_order, (seen, vote_order)
+        flow.post("/agenda/continue", {"player_id": speaker})
+        flow.pass_reactions()
+        state = flow.state()
+        # The second agenda is skipped and the voted planets are ready again...
+        assert state["phase"] == "STRATEGY"
+        assert state["agenda"] is None
+        assert all(
+            not player["exhausted_planets"] for player in state["players"].values()
+        )
+        # ...and the Emergency Session copy stayed in the common play area, undiscarded.
+        assert [str(e["data"]["card"]) for e in _ag6_emergency_effects(flow)] == [
+            "absol_emergency1"
+        ]
+        assert "absol_emergency1" not in state["decks"]["agenda_discard"]
+    finally:
+        flow.close()
+
+
+@pax_ruling("C_agendas/pax-magnifica-bellum-gloriosum/3")
+def test_ag6_pax_ceasefires_given_in_voting_order(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """For: each player reveals each own Ceasefire and gives each to another player in
+    voting order, one note each (T-0372)."""
+    flow = Flow(pax_registry, "hacan", "sol", "letnev", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["absol_pax", "mutiny"])
+        players = [flow.me, flow.other, flow.third]
+        for pid in players:
+            note = f"{flow.state()['players'][pid]['color']}_cf"
+            hand = flow.state()["players"][pid]["private"]["promissory_notes"]
+            if note not in hand:
+                def _append_note(player: dict[str, Any], n: str = note) -> None:
+                    player["private"]["promissory_notes"].append(n)
+
+                flow.player(_append_note, pid=pid)
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        vote_order = list(flow.state()["agenda"]["vote_order"])
+        _close_vote(flow, speaker, {flow.me: "for"})
+        flow.pass_reactions()
+        given: list[str] = []
+        for _ in range(9):
+            givers = [
+                pid for pid in vote_order
+                if flow.has_offer("Give a Ceasefire promissory note", pid)
+            ]
+            if not givers:
+                break
+            giver = givers[0]
+            given.append(giver)
+            receiver = next(pid for pid in vote_order if pid != giver)
+            flow.accept(
+                "Give a Ceasefire promissory note", {"receiver": receiver}, pid=giver
+            )
+            flow.pass_reactions()
+        assert given == vote_order, (given, vote_order)
+        state = flow.state()
+        for pid in players:
+            own = f"{state['players'][pid]['color']}_cf"
+            assert own not in state["players"][pid]["private"]["promissory_notes"], pid
+            holders = [
+                other for other in players
+                if own in state["players"][other]["private"]["promissory_notes"]
+                + state["players"][other].get("promissory_notes_in_play", [])
+            ]
+            assert len(holders) == 1 and holders[0] != pid, (own, holders)
+    finally:
+        flow.close()
+
+
+def _ag6_empty_tile(pax_registry: StaticDataRegistry) -> str:
+    """A system tile with no planets and no anomalies (from the PAX catalog data)."""
+    return next(
+        system_id for system_id, tile in sorted(pax_registry.systems.items())
+        if not tile.planets and not tile.anomalies
+    )
+
+
+@pax_ruling("C_agendas/hyperlane-development-program/1")
+def test_ag6_hyperlane_research_prerequisites_and_specialty_skip(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Only propulsion techs are offered; prerequisites apply, and a technology-specialty
+    planet skips one prerequisite as usual (T-0372)."""
+    from src.core import technology
+
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        # A ready PROPULSION-specialty planet under my control (found in the catalog data).
+        specialty_planet, specialty_tile = next(
+            (planet, tile_id)
+            for tile_id, tile in sorted(pax_registry.systems.items())
+            for planet in tile.planets
+            if "PROPULSION" in (pax_registry.planets[planet].tech_specialties or [])
+        )
+        position, _neighbour = flow.plain_pair()
+        flow.set_tile(position, specialty_tile)
+        flow.ground(position, specialty_planet, flow.me, {})
+        flow.player(lambda p: p.__setitem__("technologies", []), pid=flow.me)
+        target = next(
+            tech_id for tech_id in sorted(pax_registry.technologies)
+            if technology.tech_color(pax_registry.technologies[tech_id]) == "PROPULSION"
+            and sum(technology.prerequisites(pax_registry.technologies[tech_id]).values()) == 1
+            and not pax_registry.technologies[tech_id].faction
+        )
+        speaker = _to_pax_agenda(flow, ["absol_hyperlane", "mutiny"])
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _close_vote(flow, speaker, {flow.me: "for"})
+        flow.pass_reactions()
+        offer = flow.offer("Hyperlane Development Program: research", flow.me)
+        tech_field = next(f for f in offer["inputs"] if f["key"] == "tech")
+        offered = [str(option["value"]) for option in tech_field["options"]]
+        assert offered, "the research offer must list technologies"
+        assert all(
+            technology.tech_color(pax_registry.technologies[tech]) == "PROPULSION"
+            for tech in offered
+        ), offered
+        skips_field = next(
+            (f for f in offer["inputs"] if f["key"] == "skips"), None
+        )
+        assert skips_field is not None, offer["inputs"]
+        skip_values = [str(option["value"]) for option in skips_field["options"]]
+        assert specialty_planet in skip_values, skip_values
+        # Without the skip the prerequisite blocks the research...
+        bad = flow.post("/offers/accept", {
+            "actor_id": flow.me, "offer_id": offer["id"],
+            "params": {"tech": target, "skips": []},
+        }, ok=False)
+        assert bad.status_code == 422, bad.text
+        # ...and exhausting the specialty planet skips it, as usual.
+        flow.accept(
+            "Hyperlane Development Program: research",
+            {"tech": target, "skips": [specialty_planet]}, pid=flow.me,
+        )
+        state = flow.state()["players"][flow.me]
+        assert target in state["technologies"]
+        assert specialty_planet in state["exhausted_planets"]
+    finally:
+        flow.close()
+
+
+def _ag6_hyperlane_chain(flow: Flow, pax_registry: StaticDataRegistry) -> tuple[str, str, str]:
+    """source -> empty (rival carrier) -> planet destination, law in play, consents open.
+
+    The law and its consent decisions are put in play with the same core hook the agenda
+    outcome fires; consent answers and the movement itself go through the API.
+    """
+    from src.core.hooks import agendas_pax_4
+    from tests.pax_kit import bound_registry
+
+    grid = flow.grid()
+    state = flow.state()
+    homes = {str(p["home_position"]) for p in state["players"].values()}
+    placed = set(state["systems"])
+    chain: tuple[str, str, str] | None = None
+    for source in sorted(placed - homes):
+        for mid in sorted(grid.neighbors(source) & placed):
+            if mid in homes:
+                continue
+            for dest in sorted(grid.neighbors(mid) & placed):
+                if dest not in (source, *homes):
+                    chain = (source, mid, dest)
+                    break
+            if chain:
+                break
+        if chain:
+            break
+    assert chain is not None, "no source-empty-destination chain on the fixed map"
+    source, mid, dest = chain
+    flow.set_tile(mid, _ag6_empty_tile(pax_registry))
+    planet_tile = next(
+        tile_id for tile_id, tile in sorted(pax_registry.systems.items())
+        if tile.planets and not tile.anomalies
+    )
+    flow.set_tile(dest, planet_tile)
+    flow.space(source, flow.me, {"carrier": 1})  # movement 1: only the destination counts
+    flow.space(mid, flow.other, {"carrier": 1})  # foreign ships in an empty system
+    service = _ag6_service_state(flow)
+    law_state = service.current_state().clone()
+    law_state.decks.agenda_laws["absol_hyperlane"] = "for"
+    with bound_registry(pax_registry):
+        agendas_pax_4.hyperlane_for_permissions(law_state, flow.me, {})
+    service.replace_state(law_state, label="test")
+    return chain
+
+
+def _ag6_move_body(flow: Flow, route: list[str]) -> dict[str, Any]:
+    return {
+        "faction": flow.state()["players"][flow.me]["faction"],
+        "fromPosition": route[0],
+        "ships": [{"baseType": "carrier", "count": 1}],
+        "cargo": [],
+        "route": route,
+    }
+
+
+@pax_ruling(
+    "C_agendas/hyperlane-development-program/2",
+    "C_agendas/hyperlane-development-program/3",
+)
+def test_ag6_hyperlane_empty_systems_free_and_pass_needs_consent(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Empty non-anomaly systems cost no movement (source/destination not counted), and the
+    route through foreign ships opens only when their owner allows it (T-0372)."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        source, mid, dest = _ag6_hyperlane_chain(flow, pax_registry)
+        assert flow.has_offer(
+            "Hyperlane: allow other ships through yours", flow.other
+        ), flow.offers(flow.other)
+        # My own consent changes nothing; the rival's permission is still absent.
+        flow.accept("Hyperlane: allow other ships through yours", {}, pid=flow.me)
+        flow.pass_reactions()
+        pass_effects = [
+            e for e in flow.state()["active_effects"]
+            if e["key"] == "agendas:absol_hyperlane:pass"
+        ]
+        assert [e.get("owner") for e in pass_effects] == [flow.me], pass_effects
+        # Their consent opens the route; the carrier (movement 1) traverses the empty
+        # system for free and spends its movement only on the destination.
+        flow.accept("Hyperlane: allow other ships through yours", {}, pid=flow.other)
+        flow.pass_reactions()
+        flow.activate(dest)
+        flow.post("/tactical/move", _ag6_move_body(flow, [source, mid, dest]))
+        moved = flow.state()["systems"][dest]["space_units"][flow.me]
+        assert moved.get("carrier") == 1
+    finally:
+        flow.close()
+
+
+@pax_ruling("C_agendas/hyperlane-development-program/3")
+def test_ag6_hyperlane_pass_refused_without_every_owner_consent(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The route stays closed while the foreign ship owner has not allowed passage
+    (they decline the consent decision); movement through the empty system is refused."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        source, mid, dest = _ag6_hyperlane_chain(flow, pax_registry)
+        flow.accept("Hyperlane: allow other ships through yours", {}, pid=flow.me)
+        offer = flow.offer("Hyperlane: allow other ships through yours", flow.other)
+        flow.post("/offers/decline", {
+            "actor_id": flow.other, "offer_id": offer["id"],
+        })
+        flow.pass_reactions()
+        flow.activate(dest)
+        refused = flow.post(
+            "/tactical/move", _ag6_move_body(flow, [source, mid, dest]), ok=False
+        )
+        assert refused.status_code == 422, refused.text
+        assert not flow.state()["systems"][dest]["space_units"].get(flow.me)
+    finally:
+        flow.close()
+
+
+@pax_ruling("C_agendas/hyperlane-development-program/4")
+def test_ag6_hyperlane_against_places_until_reinforcements_run_out(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Against: one cruiser/destroyer in each ship-held empty system, only while
+    reinforcements last; planet systems get none (T-0372)."""
+    from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE, UNIT_CAP_BY_ASYNC_ID
+
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        empty_tile = _ag6_empty_tile(pax_registry)
+        first, second = flow.plain_pair()
+        flow.set_tile(first, empty_tile)
+        flow.set_tile(second, empty_tile)
+        cap = UNIT_CAP_BY_ASYNC_ID[ASYNC_ID_BY_BASE_TYPE["cruiser"]]
+        speaker = _to_pax_agenda(flow, ["absol_hyperlane", "mutiny"])
+        # Leave exactly one cruiser in reinforcements (cap on the board at home); placed
+        # after the agenda phase starts so the status phase-end checks do not open a window.
+        service = _ag6_service_state(flow)
+        placed_state = service.current_state().clone()
+        placed_state.systems[flow.home].space_units = {flow.me: {"cruiser": cap - 1}}
+        placed_state.systems[first].space_units = {flow.me: {"destroyer": 1}}
+        placed_state.systems[second].space_units = {flow.me: {"destroyer": 1}}
+        placed_state.players[flow.me].fleet_cc = cap + 4  # the board cruisers fit the pool
+        service.replace_state(placed_state, label="test")
+        order = [p for p in flow.state()["systems"] if p in (first, second)]
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _close_vote(flow, speaker, {flow.me: "against"})
+        flow.pass_reactions()
+        offer = flow.offer("Hyperlane Development Program: place ships", flow.me)
+        options = [str(o["value"]) for o in offer["inputs"][0]["options"]]
+        assert "cruiser" in options, options
+        flow.accept(
+            "Hyperlane Development Program: place ships", {"unit": "cruiser"}, pid=flow.me
+        )
+        state = flow.state()
+        placed_first = state["systems"][order[0]]["space_units"][flow.me].get("cruiser", 0)
+        placed_second = state["systems"][order[1]]["space_units"][flow.me].get(
+            "cruiser", 0
+        )
+        assert (placed_first, placed_second) == (1, 0), order
+        assert state["systems"][flow.home]["space_units"][flow.me]["cruiser"] == cap - 1
+    finally:
+        flow.close()
+
+
+def _ag6_service_state(flow: Flow) -> Any:
+    service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+    return service
+
+
+@pax_ruling(
+    "C_agendas/preservation-of-historical-sites/1",
+    "C_agendas/preservation-of-historical-sites/4",
+)
+def test_ag6_preservation_legendary_attachment_and_nanoforge_count_once(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A planet both legendary and attached counts once; a Nano-Forge planet (made
+    legendary by the attachment itself) counts once for the trade goods (T-0372)."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        legendary_planet, legendary_tile = next(
+            (planet, tile_id)
+            for tile_id, tile in sorted(pax_registry.systems.items())
+            for planet in tile.planets
+            if pax_registry.planets[planet].legendary_ability_name
+        )
+        first, second = flow.plain_pair()
+        flow.set_tile(first, legendary_tile)
+        flow.ground(first, legendary_planet, flow.me, {})
+        # A plain planet of mine in the second system carries the Nano-Forge attachment.
+        flow.set_tile(second, "10")
+        nano_planet = str(flow.planets(second)[0])
+        flow.ground(second, nano_planet, flow.me, {})
+        service = _ag6_service_state(flow)
+        state = service.current_state().clone()
+        state.planet_attachments[legendary_planet] = ["dmz"]
+        state.planet_attachments[nano_planet] = ["nanoforge"]
+        state.players[flow.me].trade_goods = 0
+        service.replace_state(state, label="test")
+        speaker = _to_pax_agenda(flow, ["absol_sites", "mutiny"])
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _close_vote(flow, speaker, {flow.me: "for"})
+        flow.pass_reactions()
+        # 2 rated planets x 2 TG: neither the legendary+attachment planet nor the
+        # Nano-Forge planet is counted twice (a double count would pay 6 or 8).
+        assert flow.state()["players"][flow.me]["trade_goods"] == 4
+    finally:
+        flow.close()
+
+
+@pax_ruling("C_agendas/preservation-of-historical-sites/3")
+def test_ag6_preservation_against_explores_one_chosen_system(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Against: the top Against voter chooses one system and explores every explorable
+    planet they control there (and no planet of another system) (T-0372)."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        two_planet_tile = next(
+            tile_id for tile_id, tile in sorted(pax_registry.systems.items())
+            if len(tile.planets) >= 2
+            and all(exploration.planet_traits(pax_registry, p) for p in tile.planets[:2])
+            and not tile.anomalies
+        )
+        first, _second = flow.plain_pair()
+        flow.set_tile(first, two_planet_tile)
+        chosen_planets = list(flow.planets(first)[:2])
+        for planet in chosen_planets:
+            flow.ground(first, planet, flow.me, {})
+        # One more explorable planet of mine in a different system: not explored.
+        _grid = flow.grid()
+        spare = [
+            p for p in sorted(flow.state()["systems"])
+            if p != first and flow.planets(p)
+        ]
+        other_position = spare[0] if spare else next(
+            p for p in sorted(_grid.neighbors(first)) if p != first
+        )
+        outsider_tile = next(
+            tile_id for tile_id, tile in sorted(pax_registry.systems.items())
+            if tile_id != two_planet_tile and len(tile.planets) == 1
+            and exploration.planet_traits(pax_registry, tile.planets[0])
+            and not tile.anomalies
+        )
+        flow.set_tile(other_position, outsider_tile)
+        outsider = str(flow.planets(other_position)[0])
+        flow.ground(other_position, outsider, flow.me, {})
+        speaker = _to_pax_agenda(flow, ["absol_sites", "mutiny"])
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        _close_vote(flow, speaker, {flow.me: "against"})
+        flow.pass_reactions()
+        flow.offer("Preservation of Historical Sites: explore a system", flow.me)
+        flow.accept(
+            "Preservation of Historical Sites: explore a system",
+            {"position": first}, pid=flow.me,
+        )
+        flow.pass_reactions()
+        state = flow.state()
+        explore = state["exploration"]
+        assert explore is not None and explore["player_id"] == flow.me
+        assert explore["position"] == first
+        explored = set(explore["queue"])
+        current_planet = (explore.get("current") or {}).get("planet")
+        if current_planet:
+            explored.add(str(current_planet))
+        explored |= {
+            str(entry.get("planet")) for entry in explore.get("log", [])
+            if entry.get("planet")
+        }
+        assert set(chosen_planets) <= explored, (
+            explore["queue"], explore["current"], explore["log"], chosen_planets,
+        )
+        assert outsider not in explored
+        assert all(
+            position == first for position in explore["planet_positions"].values()
+        )
+    finally:
+        flow.close()
+
 

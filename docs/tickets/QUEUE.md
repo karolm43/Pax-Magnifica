@@ -101,7 +101,7 @@
 | T-0403 frontend hooks show server error text | builder | - | `frontend/src/api/{fetchJson,apiError,useTechnology,useActionCard}.ts` + tests | done |
 | T-0404 Activity headline from facts, no "State updated" | builder | T-0353 (same `describeActivity.tsx`) | `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`, `+describeActivity.headline.test.tsx` | open |
 | T-0406 text-vs-code summary generator knows "superseded" | builder | - | `src/audit/text_vs_code_results.py`, `tests/test_text_vs_code_results.py`, `docs/audit/text_vs_code_v2/SUMMARY.md` (regenerated) | done |
-| T-0405 trim the 15 frontend data mirrors to enabled sources | builder | - | `+scripts/gen_frontend_mirrors.py`, `+tests/test_frontend_mirrors_sync.py`, `frontend/src/entities/data/*.ts` (15 mirrors) | open |
+| T-0405 trim the 15 frontend data mirrors to enabled sources | builder | - | `+scripts/gen_frontend_mirrors.py`, `+tests/test_frontend_mirrors_sync.py`, `frontend/src/entities/data/*.ts` (15 mirrors) | done |
 
 PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test file at once):
 
@@ -114,7 +114,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0369 PAX rulings W3-AG-3 (C_agendas, 39 todo) | builder | T-0355 (same test file) | `tests/test_pax_agendas_2.py` | done (4 covered-by-flow, 1 not-engine in status file pending) |
 | T-0370 PAX rulings W3-AG-4 (C_agendas, 40 todo) | builder | T-0354 | `tests/test_pax_agendas_3.py` | open |
 | T-0371 PAX rulings W3-AG-5 (C_agendas, 39 todo) | builder | T-0354; never parallel with T-0360 (same file) | `tests/test_pax_agendas_4.py` | open |
-| T-0372 PAX rulings W3-AG-6 (C_agendas, 25 todo) | builder | T-0355 (its QA runs this file) | `tests/factions/test_flows_absol.py` | open |
+| T-0372 PAX rulings W3-AG-6 (C_agendas, 25 todo) | builder | T-0355 (its QA runs this file) | `tests/factions/test_flows_absol.py` | done (discretionary/2 + emergency/6 todo kept) |
 | T-0373 PAX rulings W3-EX-1 (C_exploration_cards, 16 todo) | builder | - | `+tests/test_pax_exploration.py` | done |
 | T-0374 PAX rulings W3-LE-1 (C_leaders, 40 todo) | builder | - | `tests/test_pax_leaders_a.py` | done (dannel/7 todo kept: contradictory point) |
 | T-0375 PAX rulings W3-LE-2 (C_leaders, 38 todo) | builder | T-0356 (same test file) | `tests/test_pax_leaders_b.py` | open |
