@@ -480,3 +480,31 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   discretionary/2, emergency/6, wormhole-research/4, agenda-phase/1+3, moll/6, valkyrie/3, assault-cannon/6,
   fleet-logistics/8, space-dock-ii/1, lazax/1, bioplasmosis/2, scc/1, t-ro/5).
 - Backend restart required before manual play (pause/queue/legal changes).
+
+## 2026-12-12, block 72: PAX xfail fixes + user decisions 2026-12-12 (T-0407..T-0416)
+
+- T-0414 `7556719a`: ten PAX points rewritten in place with the user's 2026-12-12 decisions (nine `[U]`,
+  SCC `[C]`); no point ids shifted. R53 now says the Tactical Bombardment card player chooses the planets.
+- T-0407 `2910d996`: Quantumcore gives one red and one yellow prerequisite but still counts as one technology.
+  T-0408 `bcaf87c1`: under PAX Assault Cannon a galvanized die rolls twice too; AFB dice stay single.
+  T-0410 `8b3356dc`: Bribery blocked under PAX Representative Government; Colonial Redistribution takes the
+  fewest VP among the other players; Minister of Industry +4 through `is_space_dock` on every dock variant.
+- T-0413 `47c2cc7c`: under PAX rules a player who cannot vote goes to `blocked`, not `abstained`, so
+  abstainer effects miss them; official games are unchanged. T-0412 `e8707302`: during Discretionary
+  Spending the Agency Supply Network offer waits until the menu ends, then excludes units that produced.
+- T-0411 `2a9b0c82`: Wormhole Research capacity check. T-0409 `80e24e3a`: PAX Fleet Logistics carries
+  chosen fighters and ground forces up to capacity; over-capacity cargo is refused before anything is spent.
+- T-0415 `6ab8ba21`: eight decided xfails (ten points) became real tests. No code change was needed; the
+  code already matched every decision. T-0416 `467ef486`: each Emergency Session copy is discarded right
+  after the agenda it granted resolves, with the discard shown in Activity.
+- The SubQ reviewer caught real bugs in three of these: T-0411's first version deadlocked the reaction
+  window (now a test-only fix through the central settle path, production docstring only), T-0409's fighter
+  test was broken (it scanned cargo as well as the moved ship), and T-0416 counted agendas off by one at
+  COMPLETE when a kept copy was still in play.
+- Open follow-ups for the director: Activity still says "abstained" for a PAX unable voter
+  (`describeActivity.tsx:1078`); the "after agenda revealed" proxy at `reactions_agenda.py:153` stays open
+  after an unable voter's pass (untested); two ASN holders both producing during Discretionary Spending is
+  untested; the `[C]` point at `C_leaders.md:120-121` restates dannel/7; `battle_units._rolls_twice` is a
+  HOOK-CANDIDATE (it infers doubling from the hook value).
+- Remaining strict xfails todo: `space-dock-ii/1` and the stale `R_absol_rules/8-agenda-phase/1` todo.
+- Restart the backend before a manual game (backend changes in this block).
