@@ -83,10 +83,6 @@
     "reason": "unit: a delta system's ships research and are not destroyed",
     "test": "tests.test_pax_agendas_4::test_wormhole_research_for_researches_and_the_top_voter_gains"
   },
-  "C_agendas/wormhole-research/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/wormhole-research/5": {
     "status": "covered-by-flow",
     "reason": "unit: the cap is one prerequisite per wormhole type and the answer enforces it",

@@ -3248,14 +3248,6 @@ def test_pax_wormhole_research_against_spares_saar_floating_factory(
 
 
 @pax_ruling("C_agendas/wormhole-research/4")
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "PAX Wormhole Research Against never opens the capacity check after destroying "
-        "the carrier: fighters/infantry over capacity stay on the board (agendas_pax_5 "
-        "wh_destroy, unlike the official settle in wormhole_research.py). Director finding."
-    ),
-)
 def test_pax_wormhole_research_against_capacity_causes(
     pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -3264,12 +3256,48 @@ def test_pax_wormhole_research_against_capacity_causes(
     of excess - so a CAPACITY window (not a forced removal) must let the owner remove
     the excess, the space infantry with UnitCause.REMOVED (no destroyed effects). The
     PAX card destroys no fighters itself, so the ruling's fighter half has no PAX case;
-    capacity removal is the central REMOVED path."""
+    capacity removal is the central REMOVED path.
+
+    The window is opened by the central post-step settle (``step_settle`` ->
+    ``limits.enforce_limits`` -> ``capacity.open_capacity_check``) on the commit that
+    closes the agenda reaction window - not by the destruction hook itself (which fires
+    DURING resolution; an in-hook limit interrupt would strand the reaction queue).
+    Every answer below goes through ``settle_step``, the server/bot commit path."""
+    from src.core import capacity, offer_inputs, step_settle
+    from src.core.game_state import WindowType
     from src.core.unit_ops import UnitCause
+
+    def settle(s: GameState) -> GameState:
+        return step_settle.settle_step(s, pax_registry, 0.0, "agenda:resolve")
+
+    def answer_all(s: GameState) -> GameState:
+        """Answer every pending offer, settling after each - the API commit path."""
+        for _ in range(20):
+            if not s.pending_offers:
+                return s
+            window = s.pending_window
+            responder = window.current_responder if window is not None else None
+            offer = next(
+                (o for o in s.pending_offers if responder is None or o.player_id == responder),
+                s.pending_offers[0],
+            )
+            hook = rules_hooks.hook_by_seq(offer.hook_seq)
+            inputs = (
+                hook.inputs(s, pax_registry, offer.player_id, offer.ctx)
+                if hook is not None and hook.inputs is not None
+                else []
+            )
+            s = settle(
+                triggers.accept_offer(
+                    s, offer.player_id, offer.id, offer_inputs.single_params(inputs)
+                )
+            )
+        return s
 
     state = _agenda_state(
         pax_registry, card=WHRESEARCH, owners=_against_owners(pax_registry)
     )
+    state.decks.agenda_deck = [WHRESEARCH, "mutiny"]  # a next agenda exists after this one
     state.systems["103"] = SystemState(
         position="103", system_id=ALPHA,
         space_units={"p1": {"carrier": 1, "dreadnought": 1, "fighter": 1, "infantry": 1}},
@@ -3292,20 +3320,32 @@ def test_pax_wormhole_research_against_capacity_causes(
             state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
         state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
         offer = _offers_for(state, "p1")[0]  # destroy exactly one non-fighter ship
-        state = triggers.accept_offer(
-            state, "p1", offer.id, {"ships": ["103|space|carrier|0"]}
+        state = settle(
+            triggers.accept_offer(
+                state, "p1", offer.id, {"ships": ["103|space|carrier|0"]}
+            )
         )
-        state = _answer_all_single(state, pax_registry)
-    assert causes.get("carrier") is UnitCause.DESTROYED
-    # The capacity check must now be open for the excess (cap 1, cargo 2: a real choice).
-    from src.core import capacity
-    from src.core.game_state import WindowType
-
-    assert state.pending_window is not None
-    assert state.pending_window.window_type is WindowType.CAPACITY
-    state = capacity.resolve_capacity(state, pax_registry, "p1", {"infantry": 1})
+        assert causes.get("carrier") is UnitCause.DESTROYED
+        # Remaining offers (Against voters return a command token) are answered on the
+        # same commit path; the settle of the last answer closes the reaction window
+        # and the central limits check opens CAPACITY for the excess (cap 1, cargo 2).
+        state = answer_all(state)
+        assert state.pending_window is not None
+        assert state.pending_window.window_type is WindowType.CAPACITY
+        assert state.pending_window.context.get("position") == "103"
+        assert state.pending_window.current_responder == "p1"
+        state = capacity.resolve_capacity(state, pax_registry, "p1", {"infantry": 1})
     assert causes.get("infantry") is UnitCause.REMOVED
     assert state.systems["103"].space_units["p1"] == {"dreadnought": 1, "fighter": 1}
+    # No window is stuck (in particular no REACTION left on a responder with no offers):
+    # the agenda continues to its next step.
+    assert state.pending_window is None
+    assert state.suspended_window is None
+    assert state.pending_offers == []
+    with bound_registry(pax_registry):
+        state = agenda_phase.continue_agenda(state, pax_registry, "p2")
+    assert state.agenda is not None
+    assert state.agenda.step is AgendaStep.REVEAL
 
 
 

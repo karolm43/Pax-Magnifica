@@ -847,7 +847,15 @@ def _wh_destroy_inputs(
     label="Wormhole Research: destroy non-fighter ships",
 )
 def wh_destroy(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
-    """Each "For" voter destroys non-fighter ships, one per alpha or beta wormhole."""
+    """Each "For" voter destroys non-fighter ships, one per alpha or beta wormhole.
+
+    Cargo left over capacity by the destruction (C_agendas ``wormhole-research/4``) is
+    dealt with by the central post-step settle - ``step_settle`` -> ``limits.enforce_limits``
+    -> ``capacity.open_capacity_check`` - once this offer's reaction window closes. The
+    hook must not open a limit window itself: it fires DURING outcome resolution, and an
+    in-hook interrupt would strand the suspended reaction queue (the responder who
+    answered would still be current with no offers left).
+    """
     registry = _registry()
     units = _wh_ships(state, registry, pid)
     if not units:
