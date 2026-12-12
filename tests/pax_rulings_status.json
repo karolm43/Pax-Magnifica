@@ -499,270 +499,45 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_technology/lazax-gate-folding/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/lazax-gate-folding/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_technology/lazax-gate-folding/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/hegemonic-trade-policy/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/hegemonic-trade-policy/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/valkyrie-particle-weave/1": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_tech_faction:test_lgf_extra_infantry_unless_the_winnu_hold_the_custodians_token covers this point (T-0381)",
+    "test": "tests.test_pax_tech_faction::test_lgf_extra_infantry_unless_the_winnu_hold_the_custodians_token"
   },
   "C_technology/valkyrie-particle-weave/2": {
     "status": "covered-by-flow",
     "reason": "wording only: clause 1 is the G'hom Sek'kus text (user decision 2026-12-08, K16); its commit-from-planets path is the engine's",
     "test": "tests.test_pax_tech_faction::test_pax_faction_technology"
   },
-  "C_technology/magmus-reactor/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/magmus-reactor/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/magmus-reactor/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/dimensional-splicer/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_technology/dimensional-splicer/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/dimensional-splicer/3": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_tech_faction:test_splicer_shields_cancel_both covers this point (T-0381)",
+    "test": "tests.test_pax_tech_faction::test_splicer_shields_cancel_both"
   },
   "C_technology/dimensional-splicer/4": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_tech_faction:test_dimensional_splicer_pax_creuss_assigns_every_hit covers this point (T-0381)",
+    "test": "tests.test_pax_tech_faction::test_dimensional_splicer_pax_creuss_assigns_every_hit"
   },
   "C_technology/dimensional-splicer/5": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_tech_faction:test_dimensional_splicer_pax_creuss_assigns_every_hit covers this point (T-0381)",
+    "test": "tests.test_pax_tech_faction::test_dimensional_splicer_pax_creuss_assigns_every_hit"
   },
   "C_technology/dimensional-splicer/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/aerie-hololattice/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/aerie-hololattice/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/aerie-hololattice/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/aerie-hololattice/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/aerie-hololattice/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/breakthroughs/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/breakthroughs/2": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_tech_faction:test_pax_dimensional_splicer_keeps_each_hit_on_its_named_ship covers this point (T-0381)",
+    "test": "tests.test_pax_tech_faction::test_pax_dimensional_splicer_keeps_each_hit_on_its_named_ship"
   },
   "C_technology/breakthroughs/3": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_tech_generic_a:test_pax_breakthrough_is_not_a_technology covers this point (T-0381)",
+    "test": "tests.test_pax_tech_generic_a::test_pax_breakthrough_is_not_a_technology"
   },
   "C_technology/the-sowing/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/the-sowing/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/the-sowing/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/the-reaping/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/archon-s-gift/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/archon-s-gift/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/archon-s-gift/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/units/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/units/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/units/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/units/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/units/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/units/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/units/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/units/8": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/units/9": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/units/10": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/units/11": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/space-dock-ii/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/space-dock-ii/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/space-dock-ii/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/space-dock-ii/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/space-dock-ii/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/space-dock-ii/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/floating-factory-ii/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/dimensional-tear-ii/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/dimensional-tear-ii/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/dimensional-tear-ii/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/dimensional-tear-ii/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/dimensional-tear-ii/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/dimensional-tear-ii/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/4x41c-helios-v2/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/4x41c-helios-v2/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/super-dreadnought-ii/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/super-dreadnought-ii/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/super-dreadnought-ii/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/super-dreadnought-ii/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/super-dreadnought-ii/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/advanced-carrier-ii/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/advanced-carrier-ii/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/advanced-carrier-ii/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_units/advanced-carrier-ii/4": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_mechs_breakthroughs:test_the_sowing_adds_trade_goods_at_the_end_of_the_status_phase covers this point (T-0381)",
+    "test": "tests.test_pax_mechs_breakthroughs::test_the_sowing_adds_trade_goods_at_the_end_of_the_status_phase"
   },
   "C_units/moll-terminus/6": {
     "status": "todo",

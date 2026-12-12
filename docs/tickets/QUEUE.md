@@ -133,8 +133,8 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0388 PAX rulings W3-TE-2 (C_technology, 37 todo) | builder | T-0354 | `tests/test_pax_tech_generic_b.py` | done (assault-cannon/6 todo kept: galvanized xfail) |
 | T-0389 PAX rulings W3-TE-3 (C_technology, 37 todo) | builder | - | `tests/test_pax_tech_faction.py` | done (fleet-logistics/8 + space-dock-ii/1 todo kept) |
 | T-0390 PAX rulings W3-TE-4 (C_technology, 39 todo) | builder | - | `tests/factions/test_flows_pax_tech.py` | done (bioplasmosis/2 + scc/1 todo kept: xfails) |
-| T-0391 PAX rulings W3-TE-5 (C_technology, 31 todo) | builder | - (then T-0392, T-0394: same file) | `tests/test_pax_unit_upgrades.py` | open |
-| T-0392 PAX rulings W3-UN-1 (C_units, 35 todo) | builder | T-0391 (same file) | `tests/test_pax_unit_upgrades.py` | open |
+| T-0391 PAX rulings W3-TE-5 (C_technology, 31 todo) | builder | - (then T-0392, T-0394: same file) | `tests/test_pax_unit_upgrades.py` | done (lazax/1 todo kept: xfail; 7 covered-by-flow) |
+| T-0392 PAX rulings W3-UN-1 (C_units, 35 todo) | builder | T-0391 (same file) | `tests/test_pax_unit_upgrades.py` | done |
 | T-0393 PAX rulings W3-UN-2 (C_units, 40 todo) | builder | - | `tests/test_pax_mechs_breakthroughs.py` | done (moll/6 + valkyrie/3 todo kept; reclaimer/1 not-engine) |
 | T-0394 PAX rulings W3-UN-3 (C_units, 4 todo) | builder | T-0392 (same file) | `tests/test_pax_unit_upgrades.py` | open |
 | T-0395 PAX rulings W3-FI-1 (F_firmament, 40 todo) | builder | T-0357 (same test file) | `tests/test_pax_gate_plots.py` | done (status edits land with T-0371) |
