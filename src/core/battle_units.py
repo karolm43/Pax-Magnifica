@@ -82,6 +82,10 @@ class CombatUnit:
     # abilities (AFB) - RULES.md 62.27.
     galvanized: int = 0
     galvanized_damaged: int = 0  # how many of them are damaged
+    # A round effect makes this group roll all its dice twice (PAX Assault Cannon,
+    # C_technology assault-cannon 6): the galvanized dice double with the rest, but
+    # only in ``total_dice`` - the galvanized AFB dice stay single.
+    roll_twice: bool = False
 
     @property
     def states(self) -> unit_states.States:
@@ -99,12 +103,13 @@ class CombatUnit:
 
     @property
     def total_dice(self) -> int:
+        galvanized = self.galvanized_dice * (2 if self.roll_twice else 1)
         if self.champion_hits_on is not None and self.count > 0:
             return (
                 (self.count - 1) * self.dice_per_unit + self.champion_dice + self.bonus_dice
-                + self.galvanized_dice
+                + galvanized
             )
-        return self.count * self.dice_per_unit + self.bonus_dice + self.galvanized_dice
+        return self.count * self.dice_per_unit + self.bonus_dice + galvanized
 
     @property
     def sustainable(self) -> int:
@@ -272,6 +277,9 @@ def combat_units(
             rules_hooks.POINT_COMBAT_SINGLE_UNIT_BONUS, state, player_id, 0, hook_ctx,
             without_owner_unit_sources=ignore_owner,
         )
+        roll_twice = _rolls_twice(
+            state, player_id, hook_ctx, unit.combat_die_count or 1
+        )
         champion = (
             _champion(state, player_id, base_type, hook_ctx)
             if kind == "space" and base_type != _FIGHTER else None
@@ -321,12 +329,46 @@ def combat_units(
                 zones=zones if len(zones) > 1 or (zones and zones[0][0] != zone) else (),
                 galvanized=states.all_galvanized,
                 galvanized_damaged=states.both,
+                roll_twice=roll_twice,
                 **_champion_fields(
                     champion, unit.sustain_damage, no_sustain, group_damaged + spent, scar
                 ),
             )
         )
     return units
+
+
+# HOOK-CANDIDATE: doubling inferred from hook value; should be an explicit signal.
+def _rolls_twice(
+    state: GameState, player_id: str, hook_ctx: Mapping[str, Any], base_dice: int
+) -> bool:
+    """Whether a round effect makes this group roll all its dice twice.
+
+    The signal is the one the doubling hook itself sets at
+    ``POINT_COMBAT_EXTRA_DICE``: an effect-sourced hook returning the unit's base
+    dice plus every other extra die (so the per-unit total doubles), as PAX
+    Assault Cannon does (C_technology assault-cannon 6). Flat extra dice from
+    unit sources never match, and outside its round the effect hook returns 0.
+    """
+    modify_hooks = [
+        h
+        for h in rules_hooks.hooks_at(
+            rules_hooks.POINT_COMBAT_EXTRA_DICE, state, player_id
+        )
+        if h.kind is rules_hooks.HookKind.MODIFY
+    ]
+    if not any(h.source.kind == rules_hooks.SOURCE_EFFECT for h in modify_hooks):
+        return False
+    values = [
+        (h, int(h.fn(state, player_id, hook_ctx) or 0)) for h in modify_hooks
+    ]
+    total = sum(value for _hook, value in values)
+    return any(
+        hook.source.kind == rules_hooks.SOURCE_EFFECT
+        and value > 0
+        and value == base_dice + (total - value)
+        for hook, value in values
+    )
 
 
 def _champion(

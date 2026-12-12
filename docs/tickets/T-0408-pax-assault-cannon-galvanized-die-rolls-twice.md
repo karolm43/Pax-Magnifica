@@ -1,7 +1,7 @@
 ---
 id: T-0408
 title: PAX Assault Cannon round rolls the galvanized die twice too
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-12
@@ -48,3 +48,48 @@ uv run mypy src/core/battle_units.py
 ## Out of scope
 
 - `src/core/hooks/technologies_pax.py` (owned by T-0409); official Assault Cannon.
+
+## Result
+
+- `src/core/battle_units.py`: new generic `CombatUnit.roll_twice` flag (default `False`).
+  `combat_units` sets it via `_rolls_twice`, which reads the existing doubling signal at
+  `POINT_COMBAT_EXTRA_DICE` - an effect-sourced MODIFY hook returning the unit's base dice
+  plus every other extra die (PAX Assault Cannon's round hook) - with no faction/card name
+  check and no second Assault-specific branch. `total_dice` doubles `galvanized_dice` only
+  when `roll_twice` (both champion and normal branches); `galvanized_dice` itself is
+  unchanged, so galvanized AFB dice stay single.
+- `tests/test_pax_tech_generic_b.py`: removed the strict xfail, renamed the test to
+  `test_pax_assault_cannon_galvanized_die_rolls_twice` (asserts `roll_twice`,
+  `galvanized_dice == 1`, `total_dice == 6`); added control
+  `test_pax_galvanized_die_rolls_once_without_assault_round` (`total_dice == 3`).
+- Step 3 done after review approval: dropped the `todo` for
+  `C_technology/assault-cannon/6` in `tests/pax_rulings_status.json` (exact small replace);
+  added a `# HOOK-CANDIDATE:` comment at `_rolls_twice` in `battle_units.py`. QA re-run:
+  `test_pax_ruling_coverage.py` + `test_battle.py` 30 passed;
+  `test_pax_tech_generic_b.py -k "galvanized or assault"` 8 passed; ruff/mypy on
+  `battle_units.py` clean.
+
+### Anti-vacuity
+
+- Disabled the production change only (`galvanized_dice * (1 if roll_twice else 1)` in
+  `total_dice`, edited in `battle_units.py`), ran
+  `pytest -q tests/test_pax_tech_generic_b.py -k "galvanized or assault_cannon_rolls_bonus"`:
+  `test_pax_assault_cannon_galvanized_die_rolls_twice` failed with
+  `AssertionError: assert 5 == 6` at `tests/test_pax_tech_generic_b.py:2552`
+  (1 failed, 2 passed - the control correctly stayed green).
+- Restored the doubling; same command green (3 passed).
+
+### QA
+
+- `uv run pytest -q tests/test_pax_tech_generic_b.py tests/test_battle.py` - run twice:
+  132 passed, 1 failed. The only failure is
+  `test_pax_fleet_logistics_never_moves_a_fighter`, caused by the parallel T-0409 builder's
+  in-progress, uncommitted `src/core/hooks/technologies_pax.py` changes in the same tree
+  (their ticket is `in-progress`; a later re-run during their edits also showed their
+  mid-edit `UnboundLocalError`). That test is outside this ticket's files and was green
+  independently of this change - re-verify this command at commit once T-0409 lands.
+- `uv run pytest -q tests/test_battle.py` - 25 passed.
+- `uv run pytest -q tests/test_pax_tech_generic_b.py -k "galvanized or assault" tests/test_battle.py` - 8 passed.
+- `uv run ruff check src/core/battle_units.py` - no issues.
+- `uv run mypy src/core/battle_units.py` - success, no issues.
+- Skipped: full suite (per dispatch instructions; do not run it).

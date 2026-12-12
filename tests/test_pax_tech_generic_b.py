@@ -2526,14 +2526,10 @@ def test_pax_assault_cannon_rolls_bonus_dice_twice(
 
 
 @pax_ruling("C_technology/assault-cannon/6")
-@pytest.mark.xfail(
-    strict=True,
-    reason="assault round doubling does not double the galvanized die (battle_units total_dice)",
-)
-def test_pax_assault_cannon_galvanized_die_not_doubled_yet(
+def test_pax_assault_cannon_galvanized_die_rolls_twice(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """Finding: a galvanized unit's extra die is a die it rolls, so doubling should include it."""
+    """All of the unit's dice roll twice, bonus dice included - the galvanized die too."""
     with bound_registry(pax_registry):
         state = _battle_state({"p1": {"cruiser": 2}, "p2": {"cruiser": 1}})
         _techs(state, "p1", "asc")
@@ -2551,7 +2547,32 @@ def test_pax_assault_cannon_galvanized_die_not_doubled_yet(
             u for u in battle.assign_units(state, _battle_grid(), pax_registry, "p1")
             if u.base_type == "cruiser"
         )
+    assert unit.roll_twice
+    assert unit.galvanized_dice == 1  # the AFB galvanized die itself stays single
     assert unit.total_dice == 6  # (2 dice + 1 galvanized) rolled twice
+
+
+@pax_ruling("C_technology/assault-cannon/6")
+def test_pax_galvanized_die_rolls_once_without_assault_round(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Control: without the Assault round, the galvanized die rolls once as before."""
+    with bound_registry(pax_registry):
+        state = _battle_state({"p1": {"cruiser": 2}, "p2": {"cruiser": 1}})
+        unit_states.write(
+            state.systems["000"], "space", "p1", "cruiser",
+            unit_states.States(plain=1, galvanized=1),
+        )
+        state.active_combat = ActiveCombat(
+            kind="space", position="000", attacker="p1", defender="p2"
+        )
+        unit = next(
+            u for u in battle.assign_units(state, _battle_grid(), pax_registry, "p1")
+            if u.base_type == "cruiser"
+        )
+    assert not unit.roll_twice
+    assert unit.galvanized_dice == 1
+    assert unit.total_dice == 3  # 2 dice + 1 galvanized die, rolled once
 
 
 @pax_ruling("C_technology/gravity-drive/1")

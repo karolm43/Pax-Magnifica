@@ -336,10 +336,6 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_technology/assault-cannon/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_technology/integrated-economy/5": {
     "status": "covered-by-flow",
     "test": "tests.factions.test_flows_pax_tech::test_pax_integrated_economy_from_a_treated_space_dock_two",

@@ -118,7 +118,7 @@ body-checked `@pax_ruling` test in `tests/test_pax_tech_generic_b.py` (verified 
 
 ### Findings
 
-- `assault-cannon/6` galvanized die: `test_pax_assault_cannon_galvanized_die_not_doubled_yet`
+- `assault-cannon/6` galvanized die: `test_pax_assault_cannon_galvanized_die_not_doubled_yet` (renamed by T-0408; now asserts the doubling)
   is `xfail(strict=True)`. A galvanized unit's extra die is added in
   `battle_units.CombatUnit.total_dice` outside the hook points, so the round doubling
   cannot reach it from the component hook (and a per-unit extra would miscount mixed
