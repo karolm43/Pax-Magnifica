@@ -722,12 +722,18 @@ def _pax_planet_owner(state: GameState, planet: str) -> str | None:
 
 
 def _pax_structure_count(state: GameState, planet: str) -> int:
-    """Structures on ``planet`` (all owners): PDS / space docks."""
+    """Structures on ``planet`` (all owners): PDS / space docks.
+
+    The Plenary Orbital counts too (C_relics "JR-XS455-O": it is a structure and a space
+    dock), even though it is not in ``STRUCTURE_LIMIT_PER_PLANET`` - it enters play only
+    through its own DEPLOY.
+    """
+    kinds = set(STRUCTURE_LIMIT_PER_PLANET) | {"plenaryorbital"}
     total = 0
     for system in state.systems.values():
         units = system.planet_units.get(planet, {})
         for by_type in units.values():
-            total += sum(int(by_type.get(kind, 0)) for kind in STRUCTURE_LIMIT_PER_PLANET)
+            total += sum(int(by_type.get(kind, 0)) for kind in kinds)
     return total
 
 

@@ -49,7 +49,7 @@ from src.core.game_state import GameState, TimingWindow, WindowType
 from src.core.hex_grid import HexGrid
 from src.core.neutral import NEUTRAL_PLAYER_ID, decision_maker
 from src.core.registry import StaticDataRegistry
-from src.core.unit_catalog import is_space_unit
+from src.core.unit_catalog import is_space_unit, space_dock_base_types
 
 # Klucze kontekstu okna dotyczące trwającego przypisywania strat.
 _PENDING_KEYS = ("roller", "target", "hits", "rolls", "gls")
@@ -181,10 +181,17 @@ def granted_space_cannon(
     Hook FORBID punktu ``space_cannon.granted`` jako zbiór napisów ``"<typ>:<próg>:<kości>"``
     (jak ``bombardment.granted_hits_on``); przy wielu bierzemy najniższy próg.
     """
+    # A unit that counts as a space dock ("countsAs" in the unit data - the PAX Plenary
+    # Orbital) also receives a cannon granted to "spacedock" (Lightrail Ordnance,
+    # C_relics "Lightrail Ordnance").
+    accepted = {base_type}
+    registry = rules_hooks.bound_registry()
+    if registry is not None and base_type in space_dock_base_types(registry):
+        accepted.add("spacedock")
     best: tuple[int, int] | None = None
     for item in rules_hooks.forbidden(rules_hooks.POINT_SPACE_CANNON_GRANTED, state, player_id):
         unit_type, hits_on, dice = item.split(":")
-        if unit_type == base_type and (best is None or int(hits_on) < best[0]):
+        if unit_type in accepted and (best is None or int(hits_on) < best[0]):
             best = (int(hits_on), int(dice))
     return best
 

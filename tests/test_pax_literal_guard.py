@@ -2332,7 +2332,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "quantumcore": ("registration", 2),
         },
         "reconstruction_matrix": {
-            "nanoforge": ("registration", 2),
+            "nanoforge": ("registration", 1),
         },
         "scepter_action": {
             "emelpar": ("registration", 1),

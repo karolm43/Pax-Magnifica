@@ -423,10 +423,17 @@ def reconstruction_inputs(
     ]
 
 
+# The attached card is no longer in ``player.relics`` (``relics.detach``), so a
+# ``SOURCE_RELIC`` hook would never be owned after a real attach; a declared rule source
+# (the Obsidian secret-limit trim precedent) is owned while the condition - an attached,
+# ready Nano-Forge on a planet the player controls - holds.
+_RECONSTRUCTION_SOURCE = rules_hooks.declare_rule_source("nanoforge_reconstruction")
+
+
 @on_event(
     GameEvent.PLANETS_EXHAUSTED,
     Moment.WHEN,
-    _src("nanoforge"),
+    _RECONSTRUCTION_SOURCE,
     optional=True,
     condition=lambda s, pid, ctx: (
         _nanoforge_ready(s, pid) and bool(_reconstruction_planets(s, pid, ctx))
