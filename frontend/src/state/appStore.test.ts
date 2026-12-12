@@ -16,6 +16,20 @@ async function loadStore(stored: Record<string, unknown> | null) {
   return importStore();
 }
 
+// T-0442: a map pick carries either one selected id or a list (multi-select windows).
+describe("isMapPickSelected", () => {
+  it("matches a single id, a list, and nothing when empty", async () => {
+    const { isMapPickSelected } = await import("@/state/appStore");
+    expect(isMapPickSelected("jord", "jord")).toBe(true);
+    expect(isMapPickSelected("jord", "darien")).toBe(false);
+    expect(isMapPickSelected(["jord", "darien"], "darien")).toBe(true);
+    expect(isMapPickSelected(["jord", "darien"], "mr")).toBe(false);
+    expect(isMapPickSelected([], "jord")).toBe(false);
+    expect(isMapPickSelected(null, "jord")).toBe(false);
+    expect(isMapPickSelected(undefined, "jord")).toBe(false);
+  });
+});
+
 // T-0314: new games default to 10 s reaction windows (user decision 2026-12-10).
 describe("reaction window default", () => {
   it("starts a fresh browser at 10 s", async () => {

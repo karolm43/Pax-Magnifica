@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import type { Tile } from "@/entities/game/types";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { systemDisplayName } from "@/entities/lookup/systems";
-import { useAppStore } from "@/state/appStore";
+import { useAppStore, isMapPickSelected } from "@/state/appStore";
 import { buildPickTargets, nextPickTarget, type Direction } from "../../pickTargets";
 
 /** Marks the layer so "focus first target" buttons can find it without prop drilling. */
@@ -60,9 +60,9 @@ export function PickTargetsLayer({ tiles }: { tiles: Tile[] }) {
     [pick, tiles],
   );
 
-  const selectedKey = pick?.selected
-    ? (targets.find((t) => t.target === pick.selected)?.key ?? null)
-    : null;
+  // A single id or a list (multi-select): focus the first selected target, if any.
+  const selectedKey =
+    targets.find((t) => isMapPickSelected(pick?.selected, t.target))?.key ?? null;
   const tabKey =
     (activeKey && targets.some((t) => t.key === activeKey) ? activeKey : null) ??
     selectedKey ??

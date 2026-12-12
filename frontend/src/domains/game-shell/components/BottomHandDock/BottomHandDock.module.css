@@ -375,15 +375,21 @@
   min-width: 0;
 }
 
-/* One line of the name; the full name is the button's accessible name and tooltip. */
+/* The name wraps whole at the 12 px floor (T-0438, review item 11) instead of ending in "...".
+   Three lines, not two: in the 84 px tile one 12 px line holds ~11 characters, so the longest
+   catalog names ("Archaeological Expedition", "Assassinate Representative") need a hyphenated
+   third line. The tile keeps its width and grows in height; the full name stays the button's
+   accessible name and tooltip. */
 .cardName {
   font-size: var(--text-data);
   font-weight: var(--weight-title);
   line-height: 1.2;
   color: var(--ds-ink-hi);
+  overflow-wrap: break-word;
+  hyphens: auto;
   display: -webkit-box;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }

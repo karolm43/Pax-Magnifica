@@ -255,6 +255,35 @@ describe("the centre column says when it scrolls (review item 6)", () => {
   });
 });
 
+describe("full names in the roll boxes and the header (T-0438, review item 11)", () => {
+  const overlaySource = readFileSync(resolve(__dirname, "BattleOverlay.tsx"), "utf8");
+  const twoLines = (block: string) => {
+    expect(block).toMatch(/-webkit-line-clamp:\s*2/);
+    expect(block).not.toMatch(/text-overflow|white-space:\s*nowrap/);
+  };
+
+  it("names each roll box by the full faction name and wraps it to two reserved lines", () => {
+    renderCenter({ ...assignView(), step: "ROLL", assigning: null, required: {} } as unknown as BattleView);
+    for (const name of ["The Barony of Letnev", "The Federation of Sol"]) {
+      const box = screen.getByRole("region", { name: `${name}: combat roll` });
+      expect(within(box).getByText(name).getAttribute("title")).toBe(name);
+    }
+    const head = rule(".rollSideHead b");
+    twoLines(head);
+    // Both sides' roll buttons start at the same height whatever the name length (T-0153).
+    expect(head).toMatch(/min-height:\s*2\.4em/);
+  });
+
+  it("wraps the header's place and faction names instead of cutting them", () => {
+    twoLines(rule(".topTitle small"));
+    expect(rule(".topTitle small")).toMatch(/white-space:\s*normal/);
+    twoLines(rule(".vsNameText"));
+    expect(overlaySource).toMatch(/className=\{styles\.vsNameText\} title=\{a\.name\}/);
+    expect(overlaySource).toMatch(/className=\{styles\.vsNameText\} title=\{d\.name\}/);
+    expect(overlaySource).toMatch(/<small title=\{`\$\{view\.position\} · \$\{where\}`\}>/);
+  });
+});
+
 describe("fleet captions do not overlap (review item 5)", () => {
   it("cuts the caption to one line and keeps the full text on hover", () => {
     const text = "Fleet withdrew to Egress Left (FRAC8) - Archon Vail (203)";

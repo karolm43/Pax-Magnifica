@@ -3,7 +3,8 @@ import { useAppStore, type MapTargetKind } from "@/state/appStore";
 
 type PickOptions = {
   hue?: string;
-  selected?: string | null;
+  /** Selected target: one id (existing windows) or a list (multi-select, T-0442). */
+  selected?: string | string[] | null;
   enabled?: boolean;
   /** Show-only highlight: still outline, no pulse (see ``MapPick.still``). */
   still?: boolean;
@@ -58,7 +59,9 @@ export function useMapTargets(
       systems,
       planets,
       hue,
-      selected: selected ?? null,
+      // An empty list means "nothing picked": register null so consumers that only ask
+      // "is anything selected?" (tutorial board-choice guide) do not read it as a click.
+      selected: Array.isArray(selected) && selected.length === 0 ? null : (selected ?? null),
       ...(still ? { still: true } : {}),
       onPick: (target, kind) => pickRef.current(target, kind),
     });

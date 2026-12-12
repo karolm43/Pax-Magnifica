@@ -529,7 +529,7 @@ function Battlefield({
         <span className={styles.topTitle}>
           <IconSwords size={18} aria-hidden="true" />
           {view.kind === "ground" ? "Ground Combat" : "Space Combat"}
-          <small>
+          <small title={`${view.position} · ${where}`}>
             {view.position} · {where}
           </small>
         </span>
@@ -539,7 +539,9 @@ function Battlefield({
             style={{ "--c": a.rgb } as CSSProperties}
           >
             <span className={styles.vsDot} />
-            {a.name}
+            <span className={styles.vsNameText} title={a.name}>
+              {a.name}
+            </span>
           </b>
           <i>vs</i>
           <b
@@ -547,7 +549,9 @@ function Battlefield({
             style={{ "--c": d.rgb } as CSSProperties}
           >
             <span className={styles.vsDot} />
-            {d.name}
+            <span className={styles.vsNameText} title={d.name}>
+              {d.name}
+            </span>
           </b>
         </span>
         <span className={styles.topActions}>

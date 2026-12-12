@@ -100,9 +100,24 @@ describe("HandCard (hand dock card tile)", () => {
     expect(card.closest("[draggable]")).toHaveAttribute("draggable", "true");
   });
 
-  it("whole card tile: full card-back art, name clamped to 1 line (full name stays accessible)", () => {
+  it("whole card tile: full card-back art", () => {
     expect(block(".cardArt")).toMatch(/width:\s*100%/);
-    expect(block(".cardName")).toMatch(/-webkit-line-clamp:\s*1/);
+  });
+
+  // T-0438 (review item 11): the longest catalog name wraps whole (3 hyphenated lines in the
+  // 84 px tile) instead of one line cut with "..."; the full name is the accessible name + tooltip.
+  it("long name: wraps to 3 lines at the 12 px floor, full name is the accessible name", () => {
+    const name = getActionCard("assassin")!.name;
+    expect(name.length).toBeGreaterThan(22);
+    render(<HandCard tab="actions" id="assassin" onDragChange={() => {}} />);
+    const card = screen.getByRole("button", { name });
+    expect(card).toHaveAttribute("title", expect.stringContaining(name));
+    const css = block(".cardName");
+    expect(css).toMatch(/-webkit-line-clamp:\s*3/);
+    expect(css).toMatch(/hyphens:\s*auto/);
+    expect(css).toMatch(/font-size:\s*var\(--text-data\)/);
+    expect(css).not.toMatch(/text-overflow|nowrap/);
+    expect(block(".card")).toMatch(/width:\s*84px/);
   });
 
   it("reaction window: a static amber marker on the tile, no pulse (DecisionCenter holds the signal)", () => {

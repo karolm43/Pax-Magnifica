@@ -199,14 +199,28 @@ export type MapPick = {
   onPick: (target: string, kind: MapTargetKind) => void;
   /** Kolor podświetlenia (np. kolor karty strategii); domyślnie akcent. */
   hue?: string;
-  /** Aktualnie wybrany cel - pozycja systemu albo id planety (rysowany mocniej). */
-  selected?: string | null;
+  /**
+   * Currently selected target - a system position or a planet id (drawn stronger).
+   * A list when one window picks several targets at once (e.g. Diplomacy, T-0442).
+   */
+  selected?: string | string[] | null;
   /**
    * A highlight that only shows systems (the answer is in the window, e.g. the Hyperlane
    * consent, T-0220): a still outline with one slow settle, no pulse, no pointer cursor.
    */
   still?: boolean;
 };
+
+/**
+ * Whether `target` is selected in the map pick: a single id (existing windows)
+ * or a list (multi-select, T-0442).
+ */
+export function isMapPickSelected(
+  selected: MapPick["selected"],
+  target: string,
+): boolean {
+  return Array.isArray(selected) ? selected.includes(target) : selected === target;
+}
 
 /** Wpis rejestru wyborów: właściciel (okno) + jego wybór. */
 export type MapPickEntry = { owner: string; pick: MapPick };

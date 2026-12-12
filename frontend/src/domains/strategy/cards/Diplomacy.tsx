@@ -3,67 +3,90 @@ import { IconArrowLeft, IconCheck, IconTarget } from "@tabler/icons-react";
 import { useMapPick } from "../mapPick";
 import { Button } from "@/ds";
 import { getPlanetData } from "@/entities/lookup/planets";
-import { PlanetCard } from "@/domains/player/components/PlanetCard";
 import { ConfirmButton, Hint, PromptShell, Section } from "../PromptParts";
 import styles from "../StrategyPrompt.module.css";
 import { num, strList } from "../strategyPrompt";
 import type { PrimaryViewProps, SecondaryViewProps } from "./types";
 
 /*
- * Diplomacy (RULES.md 30.8): primary - wybierz system (nie Mecatol) z własną planetą,
- * inni kładą tam żeton, potem odnów do 2 planet; secondary - odnów do 2 planet.
+ * Diplomacy (RULES.md 30.8): primary - pick a system (not Mecatol) with your own planet,
+ * others place a token there, then ready up to the limit of planets; secondary - ready up
+ * to the limit. The planets to ready are picked BY CLICKING THE MAP (T-0442), not from a
+ * card list.
  */
 
-/** Wybór do `limit` wyczerpanych planet do odnowienia. */
-function ReadyPicker({
+/**
+ * Pick up to `limit` exhausted planets to ready: clicking a planet on the map selects /
+ * deselects it, chosen planets show as small chips (a chip click also deselects). The
+ * limit is enforced here; legality (ownership, exhaustion) is still validated by the
+ * backend.
+ */
+function ReadyPlanets({
   planets,
   limit,
   chosen,
   onToggle,
   busy,
+  hue,
 }: {
   planets: string[];
   limit: number;
   chosen: string[];
   onToggle: (id: string) => void;
   busy: boolean;
+  hue: string;
 }) {
+  useMapPick("planet", planets, onToggle, { hue, selected: chosen, enabled: !busy });
+  if (planets.length === 0) {
+    return <span className={styles.empty}>You have no exhausted planets.</span>;
+  }
   return (
-    <Section title={`Exhausted planets to ready (up to ${limit})`}>
-      {planets.length === 0 ? (
-        <span className={styles.empty}>You have no exhausted planets.</span>
+    <Section title={`Ready ${chosen.length} of ${limit}`}>
+      {chosen.length === 0 ? (
+        <Hint>
+          <IconTarget size={14} aria-hidden="true" /> <b>Click a highlighted planet</b> on the
+          map to ready it.
+        </Hint>
       ) : (
-        <div className={styles.planets}>
-          {planets.map((id) => {
-            const on = chosen.includes(id);
-            const blocked = !on && chosen.length >= limit;
-            return (
-              <div className={styles.planetSlot} key={id}>
-                <PlanetCard
-                  planetId={id}
-                  isExhausted
-                  picked={on}
-                  onPick={busy || blocked ? undefined : () => onToggle(id)}
-                />
-              </div>
-            );
-          })}
+        <div className={styles.chips} role="group" aria-label="Chosen planets">
+          {chosen.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={styles.chip}
+              data-on
+              aria-pressed
+              disabled={busy}
+              onClick={() => onToggle(id)}
+            >
+              {getPlanetData(id)?.name ?? id}
+            </button>
+          ))}
         </div>
       )}
     </Section>
   );
 }
 
-function useToggle(): [string[], (id: string) => void] {
+/** Pick up to `limit` planets: a second click deselects, a click beyond the limit adds nothing. */
+function useToggle(limit: number): [string[], (id: string) => void] {
   const [chosen, setChosen] = useState<string[]>([]);
   return [
     chosen,
-    (id) => setChosen((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id])),
+    (id) =>
+      setChosen((cur) =>
+        cur.includes(id)
+          ? cur.filter((x) => x !== id)
+          : cur.length < limit
+            ? [...cur, id]
+            : cur,
+      ),
   ];
 }
 
 export function DiplomacyPrimary({ prompt, shell, busy, submit }: PrimaryViewProps) {
-  const [planets, toggle] = useToggle();
+  const limit = num(prompt.options.limit);
+  const [planets, toggle] = useToggle(limit);
 
   if (prompt.step === "ready_planets") {
     return (
@@ -72,26 +95,28 @@ export function DiplomacyPrimary({ prompt, shell, busy, submit }: PrimaryViewPro
         initiative={shell.initiative}
         title={shell.title}
         badge="Primary"
-        subtitle="Ready up to 2 planets"
+        subtitle={`Ready up to ${limit} planets`}
         footer={
           <ConfirmButton
             disabled={busy}
             icon={<IconCheck size={16} />}
             onClick={() => submit({ planets })}
           >
-            {planets.length === 0 ? "Ready nothing" : `Ready ${planets.length}`}
+            {planets.length === 0 ? "Ready nothing" : `Ready ${planets.length} of ${limit}`}
           </ConfirmButton>
         }
       >
         <Hint>
-          Command tokens are placed. Now <b>ready up to 2</b> of your exhausted planets.
+          Command tokens are placed. Now <b>ready up to {limit}</b> of your exhausted planets
+          by clicking them on the map.
         </Hint>
-        <ReadyPicker
+        <ReadyPlanets
           planets={strList(prompt.options.exhausted)}
-          limit={num(prompt.options.limit) || 2}
+          limit={limit}
           chosen={planets}
           onToggle={toggle}
           busy={busy}
+          hue={shell.hue}
         />
       </PromptShell>
     );
@@ -156,14 +181,15 @@ function ChooseSystem({
 }
 
 export function DiplomacySecondary({ prompt, shell, busy, submit, back }: SecondaryViewProps) {
-  const [planets, toggle] = useToggle();
+  const limit = num(prompt.options.limit);
+  const [planets, toggle] = useToggle(limit);
   return (
     <PromptShell
       hue={shell.hue}
       initiative={shell.initiative}
       title={shell.title}
       badge="Secondary"
-      subtitle="Ready up to 2 planets"
+      subtitle={`Ready up to ${limit} planets`}
       footer={
         <>
           <Button variant="default" disabled={busy} leftSection={<IconArrowLeft size={16} />} onClick={back}>
@@ -174,20 +200,24 @@ export function DiplomacySecondary({ prompt, shell, busy, submit, back }: Second
             icon={<IconCheck size={16} />}
             onClick={() => submit({ planets })}
           >
-            {planets.length === 0 ? "Follow (ready nothing)" : `Ready ${planets.length} and follow`}
+            {planets.length === 0
+              ? "Follow (ready nothing)"
+              : `Ready ${planets.length} of ${limit} and follow`}
           </ConfirmButton>
         </>
       }
     >
       <Hint>
-        Spend <b>1 token from your strategy pool</b> to ready up to 2 of your exhausted planets.
+        Spend <b>1 token from your strategy pool</b> to ready up to {limit} of your exhausted
+        planets by clicking them on the map.
       </Hint>
-      <ReadyPicker
+      <ReadyPlanets
         planets={strList(prompt.options.exhausted)}
-        limit={num(prompt.options.limit) || 2}
+        limit={limit}
         chosen={planets}
         onToggle={toggle}
         busy={busy}
+        hue={shell.hue}
       />
     </PromptShell>
   );

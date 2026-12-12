@@ -112,9 +112,17 @@
   letter-spacing: 0.02em;
   text-transform: none;
   color: var(--ds-ink-lo);
+  /* T-0438 (review item 11): the planet + system name wraps to a second line, never "...";
+     the full text is in `title`. */
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .versus {
@@ -144,7 +152,22 @@
   color: var(--ds-ink-hi);
 }
 
+/* T-0438: a long faction name wraps to two lines inside its own width instead of pushing the
+   title out of the bar; the full name is in `title`. */
+.vsNameText {
+  max-width: 22ch;
+  white-space: normal;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .vsDot {
+  flex: none;
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -1703,12 +1726,19 @@
   min-width: 0;
 }
 
-/* One line, so a long faction name never pushes its roll button below the other side's (T-0153). */
+/* Two lines of the name with a reserved two-line height (T-0438, review item 11): a long faction
+   name reads whole instead of "...", and both sides' roll buttons still start at the same height
+   (T-0153). The full name is in `title`. */
 .rollSideHead b {
   min-width: 0;
+  min-height: 2.4em;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .rollSideHead small {

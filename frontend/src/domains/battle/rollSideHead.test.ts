@@ -12,11 +12,15 @@ function rule(selector: string): string {
 }
 
 describe("roll step header (T-0153)", () => {
-  it("keeps the faction name on one line, so both roll buttons stay level", () => {
+  // T-0438 replaced the one-line ellipsis: the name wraps to two lines and always reserves both,
+  // so a short and a long faction name still put both roll buttons at the same height.
+  it("reserves two lines for the faction name, so both roll buttons stay level", () => {
     const name = rule(".rollSideHead b");
-    expect(name).toMatch(/white-space:\s*nowrap/);
+    expect(name).toMatch(/min-height:\s*2\.4em/);
+    expect(name).toMatch(/line-height:\s*1\.2/);
+    expect(name).toMatch(/-webkit-line-clamp:\s*2/);
     expect(name).toMatch(/overflow:\s*hidden/);
-    expect(name).toMatch(/text-overflow:\s*ellipsis/);
+    expect(name).not.toMatch(/text-overflow|white-space:\s*nowrap/);
   });
 
   it("shows the full faction name on hover", () => {

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, type CSSProperties } from "react";
 import { Tile } from "./Tile";
 import classes from "./MapTile.module.css";
-import { useSettingsStore, useAppStore } from "@/state/appStore";
+import { useSettingsStore, useAppStore, isMapPickSelected } from "@/state/appStore";
 import { useGameData, useMapReplay } from "@/state/useGameContext";
 import { UnitImagesLayer } from "./layers/UnitImagesLayer";
 import { ControlTokensLayer } from "./layers/ControlTokensLayer";
@@ -379,7 +379,7 @@ export const MapTile = React.memo<Props>(
           {isSystemPickTarget && (
             <svg
               className={classes.mapPickHex}
-              data-selected={mapPick?.selected === mapTile.position || undefined}
+              data-selected={isMapPickSelected(mapPick?.selected, mapTile.position) || undefined}
               data-still={mapPick?.still || undefined}
               style={
                 mapPick?.hue

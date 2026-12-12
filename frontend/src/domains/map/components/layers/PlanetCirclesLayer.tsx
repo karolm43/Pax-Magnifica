@@ -6,7 +6,7 @@ import {
   getPlanetData,
 } from "@/entities/lookup/planets";
 import type { Tile } from "@/entities/game/types";
-import { useSettingsStore, useAppStore } from "@/state/appStore";
+import { useSettingsStore, useAppStore, isMapPickSelected } from "@/state/appStore";
 import { getTokenData } from "@/entities/lookup/tokens";
 import { DEFAULT_PLANET_RADIUS } from "@/entities/positioning/constants";
 import { isLargeLegendaryPlanet } from "./legendaryPlanetSize";
@@ -137,7 +137,7 @@ export function PlanetCirclesLayer({
           isPickTarget && classes.mapPickPlanet,
         )}
         data-planet-circle=""
-        data-selected={(isPickTarget && planetPick?.selected === planetId) || undefined}
+        data-selected={(isPickTarget && isMapPickSelected(planetPick?.selected, planetId)) || undefined}
         {...searchTarget(searchKey("planet", planetId), "map")}
         style={{
           position: "absolute",

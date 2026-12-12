@@ -112,6 +112,14 @@ function SpeakerTable({
         const isSpeaker = p.color === speaker;
         const isChosen = chosen === p.discordId;
         const can = allowed.has(p.discordId);
+        const name = playerName(p);
+        const tag = isChosen
+          ? "new speaker"
+          : isSpeaker
+            ? "speaker"
+            : p.discordId === me
+              ? "you"
+              : p.color;
         return (
           <button
             key={p.discordId}
@@ -127,7 +135,9 @@ function SpeakerTable({
             data-on={isChosen || undefined}
             disabled={busy || !can}
             onClick={() => onChoose(p.discordId)}
-            title={can ? `Give the speaker token to ${playerName(p)}` : "Already the speaker"}
+            // The full name is the seat's accessible name (the label under it clamps to 2 lines).
+            aria-label={`${name} - ${tag}`}
+            title={can ? `Give the speaker token to ${name}` : "Already the speaker"}
           >
             <span className={styles.seatIcon}>
               {p.faction ? <CircularFactionIcon faction={p.faction} size={38} /> : null}
@@ -138,18 +148,12 @@ function SpeakerTable({
                 </span>
               ) : null}
             </span>
-            <span className={styles.seatName}>{playerName(p)}</span>
+            <span className={styles.seatName}>{name}</span>
             <span
               className={styles.seatTag}
               data-kind={isChosen ? "new" : isSpeaker ? "speaker" : undefined}
             >
-              {isChosen
-                ? "new speaker"
-                : isSpeaker
-                  ? "speaker"
-                  : p.discordId === me
-                    ? "you"
-                    : p.color}
+              {tag}
             </span>
           </button>
         );
