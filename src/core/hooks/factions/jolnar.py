@@ -351,6 +351,27 @@ def after_research(state: GameState) -> list[OpenWindow]:
     ]
 
 
+def research_agreement_window_live(
+    state: GameState, window: OpenWindow, registry: StaticDataRegistry | None
+) -> bool:
+    """Can Research Agreement still answer this ``technology.research/after`` window?
+
+    RA is the only reactor at this point (no action card and no other note reacts after a
+    research), and it answers only a NON-faction technology researched by the Jol-Nar
+    player (its own text; F_jol_nar research-agreement). Public data proves nobody can
+    react to any other research, so the protective pause opens only for those (43.4 pt 5).
+    An unknown registry (no catalog bound) keeps the window: dropping it would let the
+    research slip on a technicality the players cannot see."""
+    if registry is None:
+        return True
+    subject = window.subject
+    player = state.players.get(subject) if subject is not None else None
+    if player is None or player.faction != FACTION:
+        return False
+    tech = registry.technologies.get(str(window.ctx.get("technology") or ""))
+    return tech is not None and not tech.faction
+
+
 def _jolnar_player(state: GameState) -> str | None:
     return next((pid for pid, p in state.players.items() if p.faction == FACTION), None)
 

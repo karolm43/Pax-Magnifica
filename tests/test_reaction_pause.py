@@ -24,6 +24,7 @@ from src.core import (
     strategic_action,
     strategy_phase,
     tactical,
+    technology,
     turn_flow,
     variants,
 )
@@ -1290,3 +1291,171 @@ def test_pas_przy_pauzie_startu_tury_czeka_a_ms_rozwiazuje_sie_przed_pasem(
         )
     passed = turn_flow.pass_turn(settled, "p2")  # the pass works once the pause is over
     assert passed.players["p2"].passed is True
+
+
+# --- T-0399: pause after the Jol-Nar research (Research Agreement) and Black Ops --------------
+# RA ("After the Jol-Nar player researches a technology that is not a faction technology"):
+# the pause opens on the research trace, the next step of the game waits, and the note queues
+# inside the pause (54.17), resolving only after it ends. Black Ops needs no pause: its gain
+# resolves into deciding offers that block the game - the note's token offer is attributed to
+# the note (``covers``), so the component waits instead of slipping (61: "when you receive").
+
+
+def _ra_research_state(registry: StaticDataRegistry) -> GameState:
+    """p1 = Jol-Nar has just researched ``nm`` (non-faction); p2 holds Research Agreement."""
+    from tests.factions.test_jolnar import _state as _jolnar_state
+
+    rules_hooks.bind_registry(registry)
+    state = _jolnar_state()
+    state.players["p2"].private.promissory_notes = ["ra"]
+    plan = technology.plan_research(state, registry, "p1", "nm", [])
+    technology.apply_research(state, "p1", plan)
+    assert state.last_research == [{"player": "p1", "technology": "nm"}]
+    return _full_length(state)
+
+
+def test_pauza_badania_ra_blokuje_i_kolejkuje_notke(
+    registry: StaticDataRegistry,
+) -> None:
+    """Queue test for the research pause: RA queues during the pause (nothing resolves
+    inside it), the game's next step waits, and the queued note resolves after the pause -
+    the holder gains the technology and the note returns to Jol-Nar."""
+    state = _ra_research_state(registry)
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == ("technology.research", "after")
+    assert pause.label == "After a technology is researched"
+    assert pause.eligible == ["p2"]  # the RA holder (a note in hand counts publicly, 43.4)
+    with pytest.raises(ValueError, match="react"):
+        tactical.activate_system(state, HexGrid(), "102")
+
+    queued, implemented = promissory_play.play(state, registry, "p2", "ra", {"technology": "nm"})
+    assert implemented
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ra")]
+    assert queued.players["p2"].technologies == []  # queued privately: nothing gained yet
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert settled.players["p2"].technologies == ["nm"]
+    assert "ra" in settled.players["p1"].private.promissory_notes  # returned to Jol-Nar
+    assert settled.reaction_pause is None  # the same research does not pause twice
+
+
+def test_ra_pauza_odrzuca_akcje_deklarujace_i_kolejka_przetrwa(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2 gates: component and strategic declarations refuse during the research
+    pause (either would clear ``last_research`` via ``register_action`` and bounce the
+    queued RA back to hand). The queued note survives both refusals and resolves after
+    the pause; the same declarations work again once the pause is over."""
+    from src.core import component_action
+
+    state = _ra_research_state(registry)
+    state.players["p1"].strategy_cards = [1]
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    queued, _implemented = promissory_play.play(
+        state, registry, "p2", "ra", {"technology": "nm"}
+    )
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ra")]
+
+    with pytest.raises(ValueError, match="react"):
+        component_action.play_component_action(queued, "p1", None)
+    with pytest.raises(ValueError, match="react"):
+        strategic_action.play_strategy_card(queued, registry, "p1", 1)
+    assert queued.last_research == [{"player": "p1", "technology": "nm"}]  # trace intact
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert settled.players["p2"].technologies == ["nm"]  # queued RA resolved, not bounced
+    assert "ra" in settled.players["p1"].private.promissory_notes
+    component_action.play_component_action(settled, "p1", None)  # declarations work again
+    strategic_action.play_strategy_card(settled, registry, "p1", 1)
+
+
+def test_ra_pauza_odrzuca_koniec_tury_i_przejscie_fazy(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 3 gates: ``end_turn`` (``reset_turn`` for the next player) and
+    ``next_phase`` (``reset_turn`` for everyone) refuse while the research pause is
+    open — either would clear ``last_research`` mid-pause and bounce the queued RA.
+    After the pause the queued RA resolves (technology gained, not returned to hand),
+    ``end_turn`` works again, and a normal phase transition without a pause is intact."""
+    state = _ra_research_state(registry)
+    state.players["p1"].took_action_this_turn = True  # eligible to end the turn
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    queued, _implemented = promissory_play.play(
+        state, registry, "p2", "ra", {"technology": "nm"}
+    )
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ra")]
+
+    with pytest.raises(ValueError, match="react"):
+        turn_flow.end_turn(queued, "p1", registry=registry)
+    with pytest.raises(ValueError, match="react"):
+        turn_flow.next_phase(queued)
+    assert queued.last_research == [{"player": "p1", "technology": "nm"}]  # trace intact
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert settled.players["p2"].technologies == ["nm"]  # RA resolved, not bounced
+    assert "ra" in settled.players["p1"].private.promissory_notes
+    ended = turn_flow.end_turn(settled, "p1", registry=registry)  # works after the pause
+    assert ended.active_player_id == "p2"
+
+    # Normal transition with no pause open still works.
+    calm = _ra_research_state(registry)
+    assert calm.reaction_pause is None
+    advanced = turn_flow.next_phase(calm)
+    assert advanced.phase is Phase.STATUS
+
+
+def test_ra_bez_pauzy_gdy_badanie_nie_jolnar_lub_frakcyjne(
+    registry: StaticDataRegistry,
+) -> None:
+    """Public filter (43.4 pt 5): no pause after another player's research, after a Jol-Nar
+    FACTION technology, or when nobody holds Research Agreement."""
+    # Another player researches (p2 = Sol): RA cannot react.
+    other = _ra_research_state(registry)
+    other.last_research = [{"player": "p2", "technology": "nm"}]
+    other.reaction_pause_seen = []
+    other.reaction_pause = None
+    reaction_pause.sync(other, registry, now=100.0)
+    assert other.reaction_pause is None
+
+    # Jol-Nar researches a faction technology: RA cannot react ("not a faction technology").
+    faction_tech = _ra_research_state(registry)
+    faction_tech.last_research = [{"player": "p1", "technology": "ers"}]
+    faction_tech.reaction_pause_seen = []
+    reaction_pause.sync(faction_tech, registry, now=100.0)
+    assert faction_tech.reaction_pause is None
+
+    # Nobody holds RA: the Jol-Nar research pauses for nobody.
+    no_holder = _ra_research_state(registry)
+    no_holder.players["p2"].private.promissory_notes = []
+    no_holder.reaction_pause_seen = []
+    reaction_pause.sync(no_holder, registry, now=100.0)
+    assert no_holder.reaction_pause is None
+
+
+def test_blackops_decyzje_czekaja_jako_oferty_notki(registry: StaticDataRegistry) -> None:
+    """Black Ops on receiving: the gain already resolved into offers (Firmament's plot
+    choice, the receiver's command-token pools) that stand until answered - the note's own
+    offer is attributed to the note, so the window waits instead of slipping at the gain."""
+    from src.core import promissory_notes
+    from src.core.hooks.factions import firmament as fm
+    from tests.factions.test_firmament import _offers
+    from tests.factions.test_firmament import _state as _firmament_state
+
+    rules_hooks.bind_registry(registry)
+    state = _firmament_state(registry)
+    state.players["p1"].private.promissory_notes = [fm.BLACK_OPS]
+    promissory_notes.transfer(state, "p1", "p2", fm.BLACK_OPS)
+    assert fm.BLACK_OPS not in state.players["p2"].private.promissory_notes  # purged on gain
+    assert state.players["p2"].trade_goods == 2
+    plot_offers = _offers(state, "p1", "Place a plot card")  # Firmament decides
+    token_offers = _offers(state, "p2", "Black Ops")  # the receiver decides the pools
+    assert plot_offers and token_offers
+    hook = rules_hooks.hook_by_seq(token_offers[0].hook_seq)
+    assert hook is not None
+    assert rules_hooks.hook_component_key(hook) == f"promissory_notes:{fm.BLACK_OPS}"

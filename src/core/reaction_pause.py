@@ -27,6 +27,9 @@ Kluczowe okna (decyzja użytkownika 2026-11-15):
   pause per voter;
 * start of a player's turn (``TURN/START``: Creuss IFF, Military Support, Spy Net,
   Extreme Duress; T-0398) - the first step of the new turn waits;
+* after the Jol-Nar player researches a non-faction technology
+  (``TECHNOLOGY_RESEARCH/AFTER``: Research Agreement; T-0399) - the next research
+  decision waits, so the note holder answers before the research trace clears;
 * the steps a die roll closes (user decision 2026-12-10, T-0312): start of a combat round
   (in round 1 of a space combat ONE pause groups the start of combat, the start of the round
   and "before AFB"), after a combat roll (Fire Team; Scramble Frequency after AFB), the end of
@@ -116,6 +119,12 @@ PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
     # (tactical activation gates on any open pause via ``timing.require_ready_for_action``).
     # The TURN/END windows at the same boundary (Crisis, Puppets) are not this ticket's points.
     (_E.TURN, _M.START): ((_E.TURN, _M.START),),
+    # T-0399 (row C): "After the Jol-Nar player researches a technology that is not a
+    # faction technology" (Research Agreement). ``_key_windows`` keeps only those
+    # researches (public data, 43.4 pt 5); the next step - Jol-Nar's next research
+    # decision above all (F_jol_nar: the Jol-Nar player does not decide the next
+    # technology until the holder plays or declines) - waits on the open pause.
+    (_E.TECHNOLOGY_RESEARCH, _M.AFTER): ((_E.TECHNOLOGY_RESEARCH, _M.AFTER),),
 }
 
 # English banner labels for the T-0312 points (the older points keep ``timing_view`` labels).
@@ -132,6 +141,7 @@ _PAUSE_LABELS: dict[Point, str] = {
     (_E.UNITS_COMMITTED, _M.AFTER): "After units are committed",
     (_E.AGENDA_VOTES_CAST, _M.WHEN): "When votes are cast",
     (_E.TURN, _M.START): "At the start of the turn",
+    (_E.TECHNOLOGY_RESEARCH, _M.AFTER): "After a technology is researched",
 }
 
 # Klucze kontekstu, które NIE rozróżniają okna (kilka statków z Sustain Damage = jedna pauza).
@@ -342,7 +352,15 @@ def window_live(state: GameState, window: OpenWindow) -> bool:
     return key not in state.reaction_pause_seen or (pause is not None and pause.key == key)
 
 
-def _key_windows(state: GameState) -> list[OpenWindow]:
+def _key_windows(
+    state: GameState, registry: StaticDataRegistry | None = None
+) -> list[OpenWindow]:
+    # ``registry`` may be omitted by window-liveness checks (``queued_plays``): fall back
+    # to the bound registry, the same catalog the providers were built against.
+    if registry is None:
+        from src.core import rules_hooks  # local: rules_hooks pulls the hook stack
+
+        registry = rules_hooks.bound_registry()
     windows: list[OpenWindow] = []
     for w in reaction_cards.open_windows(state):
         if not w.public or (w.event, w.moment) not in PAUSE_POINTS:
@@ -354,6 +372,13 @@ def _key_windows(state: GameState) -> list[OpenWindow]:
             and w.ctx.get("scramble") != KIND_AFB
         ):
             continue
+        # Research Agreement (T-0399) is the only reactor at this point; its own module
+        # decides which researches it can answer (local import: it pulls the trigger stack).
+        if (w.event, w.moment) == (_E.TECHNOLOGY_RESEARCH, _M.AFTER):
+            from src.core.hooks.factions import jolnar
+
+            if not jolnar.research_agreement_window_live(state, w, registry):
+                continue
         windows.append(w)
     return windows
 
@@ -364,7 +389,7 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
     Okno, które już miało pauzę (albo uznano, że nikt nie może zareagować), drugi raz jej nie
     dostaje (``reaction_pause_seen``).
     """
-    windows = _key_windows(state)
+    windows = _key_windows(state, registry)
     pause = state.reaction_pause
     if pause is not None:
         if any(window_key(state, w) == pause.key for w in windows):
@@ -432,7 +457,7 @@ def would_open(state: GameState, registry: StaticDataRegistry) -> bool:
     seen = set(state.reaction_pause_seen)
     return any(
         window_key(state, w) not in seen and eligible_players(state, registry, w)
-        for w in _key_windows(state)
+        for w in _key_windows(state, registry)
     )
 
 

@@ -1543,7 +1543,8 @@ def black_ops_inputs(
 
 @on_event(GameEvent.FACTION_ABILITY_USED, Moment.AFTER, _ANY_PLAYER,
           where={"ability": BLACK_OPS_TOKENS}, condition=_is_target, decide=True,
-          inputs=black_ops_inputs, label="Black Ops: command tokens")
+          inputs=black_ops_inputs, label="Black Ops: command tokens",
+          covers=f"promissory_notes:{BLACK_OPS}")
 def black_ops_tokens(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     amount = min(_BLACK_OPS_TOKENS, command_tokens.reinforcements(state, player_id))
     pools = [str(p) for p in _params(ctx).get("pools") or ()]

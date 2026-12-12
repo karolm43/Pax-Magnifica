@@ -383,6 +383,9 @@ def play_strategy_card(
     Raises:
         ValueError: Gdy któryś warunek legalności nie jest spełniony.
     """
+    # Pauza ochronna (54.10): deklaracja zeruje ślady okien reakcji (``register_action``),
+    # więc nie wolno jej złożyć, dopóki trwa pauza (T-0399; wzorzec: ``submit_primary_step``).
+    timing.require_no_reaction_pause(state)
     if player_id not in state.players:
         raise ValueError(f"Unknown player: {player_id}")
     player = state.players[player_id]

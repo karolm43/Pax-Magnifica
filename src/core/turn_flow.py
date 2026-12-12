@@ -280,6 +280,12 @@ def end_turn(
             taktycznej nie da się zamknąć (walka / inwazja w toku), lub gdy aktywny gracz nie
             wykonał w tej turze żadnej akcji ani nie spasował.
     """
+    # Pauza ochronna (RULES.md 54.10, T-0399 attempt 3): koniec tury zeruje ślady okien
+    # reakcji (``reset_turn`` dla następnego gracza), więc podczas otwartej pauzy turę
+    # wolno oddać dopiero po niej — jak ``pass_turn`` powyżej. Inaczej np. pauza po
+    # badaniu technologii (Research Agreement) padałaby, zanim posiadacz notki zdąży
+    # odpowiedzieć, a jego zakolejkowana gra wracałaby do ręki.
+    timing.require_no_reaction_pause(state)
     _require_action_turn(state, player_id)
     if turn_is_over(state):
         raise ValueError(
@@ -642,9 +648,13 @@ def next_phase(state: GameState) -> GameState:
     if state.held_play is not None:  # okno hold-play (core/card_hold.py, RULES.md 53.6)
         raise ValueError("A played card is waiting for a possible Sabotage - wait for it.")
     require_no_open_decisions(state)
-    if state.phase is Phase.STRATEGY:
-        # Pauza ochronna „koniec fazy strategii” (Gift of Prescience - RULES.md 54.10, 62.16).
-        timing.require_no_reaction_pause(state)
+    # Pauza ochronna (RULES.md 54.10): przejście fazy zeruje ślady okien reakcji
+    # (``reset_turn`` dla każdego gracza poniżej), więc przy otwartej pauzie faza nie
+    # przechodzi — dotyczy to nie tylko końca fazy strategii (Gift of Prescience,
+    # 62.16), ale każdej pauzy, której okno przetrwałoby do następnej fazy (T-0399
+    # attempt 3). Automatyczne przejście i tak czeka na pauzę
+    # (``phase_flow.ready_to_auto_advance``).
+    timing.require_no_reaction_pause(state)
     # Walidacja PRZED zmianą fazy: przy ValueError faza zostaje bez zmian (R9.2–R9.4).
     if state.phase is Phase.STRATEGY:
         ensure_strategy_complete(state)

@@ -30,6 +30,7 @@ from src.core import (
     relic_actions,
     rules_hooks,
     technology_abilities,
+    timing,
     triggers,
 )
 from src.core.game_events import GameEvent, Moment
@@ -71,6 +72,9 @@ def play_component_action(
             f"It is not {player_id}'s turn (active: {state.active_player_id})."
         )
     card_hold.require_no_hold(state)
+    # Pauza ochronna (54.10): deklaracja akcji komponentu zeruje ślady okien reakcji
+    # (``register_action``), więc nie wolno jej złożyć, dopóki trwa pauza (T-0399).
+    timing.require_no_reaction_pause(state)
     if state.pending_window is not None:
         raise ValueError(
             "Cannot perform a component action while a timing window is open - "
