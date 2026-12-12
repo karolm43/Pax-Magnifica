@@ -28,6 +28,29 @@ describe("DecisionFrame", () => {
     expect(onUse).toHaveBeenCalledTimes(1);
   });
 
+  it("a frame under a hidden ancestor ignores Enter and Esc (T-0435)", () => {
+    const onUse = vi.fn();
+    const onSkip = vi.fn();
+    const view = render(
+      <div hidden>
+        <DecisionFrame ariaLabel="Decision: X" title="X" onUse={onUse} onSkip={onSkip} />
+      </div>,
+    );
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onUse).not.toHaveBeenCalled();
+    expect(onSkip).not.toHaveBeenCalled();
+    view.rerender(
+      <div>
+        <DecisionFrame ariaLabel="Decision: X" title="X" onUse={onUse} onSkip={onSkip} />
+      </div>,
+    );
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onUse).toHaveBeenCalledTimes(1);
+    expect(onSkip).toHaveBeenCalledTimes(1);
+  });
+
   it("'What just happened' (T-0424): toggle under the subtitle, collapsed, Enter/Esc intact", () => {
     const onUse = vi.fn();
     const onSkip = vi.fn();

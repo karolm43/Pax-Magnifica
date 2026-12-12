@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { IconArrowsMaximize, IconMinus } from "@tabler/icons-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { IconArrowsMaximize, IconMinus, IconStack2 } from "@tabler/icons-react";
+import { create } from "zustand";
 import { ActionIcon, Modal, type ModalProps } from "@/ds";
 import cx from "clsx";
 import { DraggablePill } from "./DraggablePill";
@@ -31,11 +32,60 @@ export function MinimizeButton({ onClick }: { onClick: () => void }) {
 
 /**
  * Top padding of a window's frame: its own gap, but never above the bottom edge of an open
- * reaction banner (`--banner-slot-h` is 0 without one).
+ * reaction banner (`--banner-slot-h` is 0 without one). A floating decision window also stays
+ * inside the map viewport: never over the top bar (`--map-viewport-top`, T-0435).
  */
-function bannerClearTop(gap: string | number): string {
+function bannerClearTop(gap: string | number, floating: boolean): string {
   const own = typeof gap === "number" ? `${gap}px` : gap;
-  return `max(${own}, calc(var(--banner-slot-h, 0px) + 8px))`;
+  const bar = floating ? ", calc(var(--map-viewport-top, 0px) + 8px)" : "";
+  return `max(${own}${bar}, calc(var(--banner-slot-h, 0px) + 8px))`;
+}
+
+/**
+ * Open floating windows in opening order (T-0435). Only the newest one is shown; an older
+ * minimizable one waits as its pill until the newer one closes or is minimized, so two decision
+ * windows never stack with one's header sticking out of the other (fleet pool over the
+ * Construction primary). A waiting window stays mounted (its picks survive) but concealed; the
+ * front window's header names it, so it always has a visible handle even when the front window
+ * covers its pill. Restoring it brings that window to the front.
+ */
+type StackEntry = { id: number; label: string; minimizable: boolean };
+export const useFloatingStack = create<{ order: StackEntry[] }>(() => ({ order: [] }));
+let nextWindowId = 0;
+
+function raiseWindow(id: number, entry?: StackEntry): void {
+  useFloatingStack.setState((s) => {
+    const own = entry ?? s.order.find((e) => e.id === id);
+    if (!own) return s;
+    return { order: [...s.order.filter((e) => e.id !== id), own] };
+  });
+}
+
+function dropWindow(id: number): void {
+  useFloatingStack.setState((s) => ({ order: s.order.filter((e) => e.id !== id) }));
+}
+
+/** Header handle of the front window: one per minimizable window waiting behind it. */
+function WaitingWindows({ entries }: { entries: StackEntry[] }) {
+  if (entries.length === 0) return null;
+  return (
+    <>
+      {entries.map((entry) => (
+        <button
+          key={entry.id}
+          type="button"
+          className={styles.waiting}
+          data-no-drag
+          aria-label={`Show waiting window: ${entry.label}`}
+          title={`${entry.label} is waiting behind this window. Show it`}
+          onClick={() => raiseWindow(entry.id)}
+        >
+          <IconStack2 size={14} aria-hidden="true" />
+          <span>{entry.label}</span>
+        </button>
+      ))}
+    </>
+  );
 }
 
 /**
@@ -52,6 +102,7 @@ export function AppModal({
   title,
   opened,
   yOffset = "5dvh",
+  floating = false,
   ...props
 }: AppModalProps) {
   const [minimized, setMinimized] = useState(false);
@@ -61,30 +112,70 @@ export function AppModal({
   }, [opened]);
 
   const canMinimize = minimizable !== undefined && minimizable !== false;
+  // A shown floating window takes the front of the stack; minimizing or closing it gives the
+  // front back to the window opened before it.
+  const [windowId] = useState(() => ++nextWindowId);
   const label: ReactNode =
     typeof minimizable === "string" ? minimizable : (title ?? "Window");
+  const stackLabel = typeof label === "string" ? label : "Window";
+  const inStack = floating && opened && !(canMinimize && minimized);
+  const entry = useRef<StackEntry>({ id: windowId, label: stackLabel, minimizable: canMinimize });
+  entry.current = { id: windowId, label: stackLabel, minimizable: canMinimize };
+  useEffect(() => {
+    if (!inStack) return;
+    raiseWindow(windowId, entry.current);
+    return () => dropWindow(windowId);
+  }, [inStack, windowId]);
+  // A new label updates the entry in place: renaming never changes which window is in front.
+  useEffect(() => {
+    useFloatingStack.setState((s) =>
+      s.order.some((e) => e.id === windowId && (e.label !== stackLabel || e.minimizable !== canMinimize))
+        ? { order: s.order.map((e) => (e.id === windowId ? { ...e, label: stackLabel, minimizable: canMinimize } : e)) }
+        : s,
+    );
+  }, [windowId, stackLabel, canMinimize]);
+  const order = useFloatingStack((s) => s.order);
+  const listed = order.some((e) => e.id === windowId);
+  const front = listed && order.at(-1)?.id === windowId;
+  const waiting = canMinimize && inStack && listed && !front;
+  const waitingBehind = useMemo(
+    () => (front ? order.filter((e) => e.id !== windowId && e.minimizable) : []),
+    [front, order, windowId],
+  );
 
   // Minimalizacja stoi w prawym górnym rogu, tuż obok zamknięcia (×) - w nagłówku okna
   // albo we własnym nagłówku treści (<WindowControls />, np. PromptShell).
   const minimizeButton: ReactNode = canMinimize ? (
     <MinimizeButton onClick={() => setMinimized(true)} />
   ) : null;
+  const headerActions: ReactNode =
+    waitingBehind.length > 0 ? (
+      <>
+        <WaitingWindows entries={waitingBehind} />
+        {minimizeButton}
+      </>
+    ) : (
+      minimizeButton
+    );
 
   // The window starts below an open reaction banner (`--banner-slot-h`, ReactionBannerShell):
   // the top slot is never covered (layout rule 2026-12-09, T-0434). Full-screen windows keep it.
+  const top = bannerClearTop(centered ? "var(--ds-space-md)" : yOffset, floating);
   const inner = props.fullScreen
     ? slotStyles.inner
-    : { paddingTop: bannerClearTop(centered ? "var(--ds-space-md)" : yOffset), ...slotStyles.inner };
+    : ({ paddingTop: top, "--ds-modal-top": top, ...slotStyles.inner } as CSSProperties);
 
   return (
     <>
       <Modal
         opened={opened && !(canMinimize && minimized)}
+        concealed={waiting}
         centered={centered}
         zIndex={zIndex}
         title={title}
         yOffset={yOffset}
-        headerActions={minimizeButton}
+        floating={floating}
+        headerActions={headerActions}
         classNames={{ ...classNames, header: cx("overlay-modal-header", classNames.header) }}
         styles={{
           ...slotStyles,
@@ -93,12 +184,15 @@ export function AppModal({
         }}
         {...props}
       />
-      {opened && canMinimize && minimized ? (
+      {opened && canMinimize && (minimized || waiting) ? (
         <DraggablePill
           storageKey="minimizedPill.pos.v1"
           className={styles.pill}
           title="Restore the window"
-          onRestore={() => setMinimized(false)}
+          onRestore={() => {
+            setMinimized(false);
+            raiseWindow(windowId);
+          }}
         >
           <IconArrowsMaximize size={15} aria-hidden="true" />
           <span>{label}</span>

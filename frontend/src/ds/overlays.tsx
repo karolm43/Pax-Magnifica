@@ -105,6 +105,11 @@ export type ModalProps = {
    */
   floating?: boolean;
   floatingKey?: string;
+  /**
+   * Open but not shown (T-0435): the window waits behind a newer one. It stays mounted, so the
+   * state of its content survives, under a `hidden` frame; it never closes itself meanwhile.
+   */
+  concealed?: boolean;
 };
 
 type Offset = { x: number; y: number };
@@ -254,12 +259,14 @@ export function Modal({
   headerActions,
   floating = false,
   floatingKey,
+  concealed = false,
 }: ModalProps) {
   const popupRef = useRef<HTMLDivElement>(null);
   const drag = useFloatingDrag(floatingKey ?? (typeof title === "string" ? title : "window"));
   const { refit } = drag;
   useEffect(() => {
-    if (!floating || !opened) return;
+    // A concealed window has no box: nothing to keep on screen until it is shown again.
+    if (!floating || !opened || concealed) return;
     const fit = () => refit(popupRef.current);
     const raf = requestAnimationFrame(fit);
     window.addEventListener("resize", fit);
@@ -271,7 +278,7 @@ export function Modal({
       window.removeEventListener("resize", fit);
       observer?.disconnect();
     };
-  }, [floating, opened, refit]);
+  }, [floating, opened, concealed, refit]);
   const hasControls = Boolean(withCloseButton || headerActions);
   const controls: ReactNode = hasControls ? (
     <>
@@ -290,6 +297,7 @@ export function Modal({
       modal={!floating}
       onOpenChange={(open, details) => {
         if (open) return;
+        if (concealed) return;
         if (details.reason === "outside-press" && (floating || !closeOnClickOutside)) return;
         // Okno pływające współistnieje z planszą: klik / Ctrl+klik / przeciągnięcie jednostki na
         // mapie zabiera fokus, ale NIE zamyka okna (ruch z efektu, wybór celu na mapie).
@@ -308,6 +316,7 @@ export function Modal({
         />
         )}
         <div
+          hidden={concealed || undefined}
           className={cx(classes.modalInner, floating && classes.modalInnerFloating, centered && classes.modalCentered, fullScreen && classes.modalFull, classNames.inner, hiddenFrom && `ds-hidden-from-${hiddenFrom}`)}
           style={{ zIndex, paddingTop: centered || fullScreen ? undefined : yOffset, ...styles.inner }}
         >
@@ -316,6 +325,8 @@ export function Modal({
             initialFocus={popupRef}
             className={cx(classes.modal, floating && classes.modalFloating, classNames.content, className)}
             data-floating={floating || undefined}
+            // Stable marker of a window (not a popover): the Decisions column yields to it (T-0435).
+            data-ds-window=""
             style={{
               width,
               borderRadius: r !== undefined ? radius(r) : undefined,

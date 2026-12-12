@@ -30,11 +30,45 @@ export function useChildCount(node: HTMLElement | null): number {
 }
 
 /**
+ * Another window the column must not cover (T-0435, layout rule 2026-12-09): a ds window
+ * (`data-ds-window`: floating or modal), a full-screen overlay, or an expanded decision frame /
+ * phase window outside the column. Popovers and tooltips are not windows.
+ */
+export const OTHER_WINDOW_SELECTOR =
+  "[data-ds-window], [data-fullscreen-overlay], [data-decision-zone]:not([data-collapsed])";
+
+/** Whether a window matching `OTHER_WINDOW_SELECTOR` is open outside `own` (kept live). */
+export function useOtherWindowOpen(own: HTMLElement | null, enabled: boolean): boolean {
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (!enabled) {
+      setOpen(false);
+      return;
+    }
+    const check = () =>
+      setOpen(
+        [...document.querySelectorAll(OTHER_WINDOW_SELECTOR)].some((el) => !own?.contains(el)),
+      );
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-ds-window", "data-fullscreen-overlay", "data-decision-zone", "data-collapsed"],
+    });
+    return () => observer.disconnect();
+  }, [own, enabled]);
+  return open;
+}
+
+/**
  * The DecisionCenter column (presentational): a drag bar, then the REQUIRED section (engine
  * offers waiting for my answer, trading-table invites addressed to me) expanded at the top, then
  * a compact, collapsible OPTIONAL section (reaction windows, "Available now", timing windows,
  * "Ready" chips) whose rows start collapsed. Nothing pending = the column is not rendered at all
- * (``hidden``: no idle box over the map, nothing stale for screen readers).
+ * (``hidden``: no idle box over the map, nothing stale for screen readers). While another window
+ * is open (``OTHER_WINDOW_SELECTOR``) the column shrinks to its bar with a "+N" count (T-0435).
  */
 export function DecisionColumn({
   required,
@@ -67,15 +101,27 @@ export function DecisionColumn({
   const requiredCount = useChildCount(requiredNode);
   const optionalCount = useChildCount(optionalNode);
   const [optionalOpen, setOptionalOpen] = useState(true);
+  const [column, setColumn] = useState<HTMLDivElement | null>(null);
   const empty = requiredCount + optionalCount === 0;
+  // Another window is open: the column shrinks to its bar ("Decisions +N") and does not cover
+  // it (T-0435). A click on the bar shows the decisions anyway until that window closes.
+  const otherOpen = useOtherWindowOpen(column, !docked && !inline && !empty);
+  const [peek, setPeek] = useState(false);
+  useLayoutEffect(() => {
+    if (!otherOpen) setPeek(false);
+  }, [otherOpen]);
+  const collapsed = otherOpen && !peek;
+  const waiting = requiredCount + optionalCount;
   return (
     <div
+      ref={setColumn}
       className={styles.stack}
       aria-label="Decisions"
       role="region"
       hidden={empty}
       data-inline={inline || undefined}
       data-docked={docked || undefined}
+      data-collapsed={collapsed || undefined}
       data-draggable-panel={!docked || undefined}
       data-dragging={dragging || undefined}
       data-hud-slot={hudSlot}
@@ -92,7 +138,23 @@ export function DecisionColumn({
             <IconGripHorizontal size={14} aria-hidden="true" />
             <span className={styles.barTitle}>Decisions</span>
           </span>
-          {onMinimize && (
+          {collapsed && (
+            <button
+              type="button"
+              className={styles.expandBtn}
+              data-no-drag
+              aria-expanded={false}
+              aria-label={`Show decisions (${waiting} waiting)`}
+              title="Another window is open. Show the decisions anyway"
+              onClick={() => setPeek(true)}
+            >
+              <span className={styles.pillCount} data-required={requiredCount > 0 || undefined}>
+                +{waiting}
+              </span>
+              <IconChevronDown size={14} aria-hidden="true" />
+            </button>
+          )}
+          {onMinimize && !collapsed && (
             <button
               type="button"
               className={styles.iconBtn}
@@ -106,7 +168,7 @@ export function DecisionColumn({
           )}
         </div>
       )}
-      <div className={styles.body}>
+      <div className={styles.body} hidden={collapsed}>
         <div
           ref={setRequiredNode}
           className={styles.section}

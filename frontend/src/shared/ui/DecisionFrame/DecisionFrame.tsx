@@ -37,6 +37,15 @@ export function isInteractiveTarget(target: EventTarget | null): boolean {
   );
 }
 
+/**
+ * The frame is mounted but not shown: inside a `hidden` ancestor (the collapsed Decisions
+ * column, a stacked window waiting behind a newer one - T-0435). Its Enter/Esc must not answer
+ * a decision the player cannot see.
+ */
+export function isConcealed(frame: HTMLElement | null): boolean {
+  return frame !== null && frame.closest("[hidden]") !== null;
+}
+
 export type DecisionFrameProps = {
   ariaLabel: string;
   /** Plakietka rodzaju: Primary / Secondary / Action card / Technology... (może zawierać `PlayerTag`). */
@@ -147,11 +156,13 @@ export function DecisionFrame({
   // Skróty czytają najnowszy stan bez ponownego podpinania nasłuchu.
   const latest = useRef({ onUse, canUse, onSkip, busy });
   latest.current = { onUse, canUse, onSkip, busy };
+  const frameRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!shortcuts || collapsed) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (isInteractiveTarget(event.target)) return;
+      if (isConcealed(frameRef.current)) return;
       const cur = latest.current;
       if (event.key === "Enter" && cur.onUse && cur.canUse && !cur.busy) {
         event.preventDefault();
@@ -169,6 +180,7 @@ export function DecisionFrame({
       const cur = latest.current;
       if (event.ctrlKey || event.metaKey || event.altKey) return false;
       if (isInteractiveTarget(event.target) || !cur.onSkip || cur.busy) return false;
+      if (isConcealed(frameRef.current)) return false;
       // A modal dialog open above the offer owns Esc.
       if (document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) return false;
       cur.onSkip();
@@ -242,6 +254,7 @@ export function DecisionFrame({
       title={hint}
       // Strefa decyzji (U3): dymki mapy, dok ręki i baner reakcji jej nie zasłaniają.
       {...DECISION_ZONE}
+      ref={frameRef}
       role="group"
       aria-label={ariaLabel}
     >

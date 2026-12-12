@@ -29,6 +29,34 @@
   animation: pillIn 220ms ease-out;
 }
 
+/* Front window's header: a window waiting behind it (T-0435). Its pill may sit under this
+   window, so the handle lives here, where it is always visible. */
+.waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ds-edge-accent);
+  background: var(--ds-ground);
+  color: var(--ds-ink-hi);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.waiting:hover {
+  background: var(--ds-deck);
+}
+
+.waiting:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+.waiting span,
 .pill span {
   overflow: hidden;
   text-overflow: ellipsis;

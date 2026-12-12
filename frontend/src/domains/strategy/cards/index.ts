@@ -57,9 +57,19 @@ export const SECONDARY_MODE: Record<number, StepMode> = {
 };
 
 /**
- * Szerokość okna modalnego primary (domyślnie 560 px). Trade mieści stół transakcji
- * (TradingTable), więc dostaje tyle miejsca co okno Transaction.
+ * Room the side HUD keeps on EACH side of a centred window: the game state panel with the
+ * turn-order names (300 px at the left) and the turn panel with "Activate system" (right,
+ * `--hud-right-w` when a strategy card stands beside it). Same rule as the hand dock
+ * (`BottomHandDock.module.css` `--dock-side`).
  */
-export const PRIMARY_MODAL_SIZE: Record<number, number> = {
-  5: 1080,
+export const SIDE_HUD_CLEAR = "max(324px, calc(var(--hud-right-w, 0px) + 12px))";
+
+/**
+ * Szerokość okna modalnego primary (domyślnie 560 px). Trade mieści stół transakcji
+ * (TradingTable): up to 1080 px like the Transaction window, but never over the side HUD
+ * (T-0435, N12). The `max(560px, …)` floor is the standard wide decision box: below a viewport of
+ * about 1208 px (560 + 2 × 324) the floor wins and the window does reach over the side HUD again.
+ */
+export const PRIMARY_MODAL_SIZE: Record<number, number | string> = {
+  5: `min(1080px, max(560px, calc(100vw - 2 * ${SIDE_HUD_CLEAR})))`,
 };

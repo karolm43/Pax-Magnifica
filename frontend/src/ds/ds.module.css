@@ -117,10 +117,14 @@
 :where(.backdrop[data-starting-style]), :where(.backdrop[data-ending-style]) { opacity: 0; }
 :where(.modalInner) { position: fixed; inset: 0; display: flex; justify-content: center; align-items: flex-start; padding: var(--ds-space-md); pointer-events: none; overflow-y: auto; }
 :where(.modalCentered) { align-items: center; }
+/* A concealed window (waiting behind a newer one, T-0435) stays mounted but is not drawn. */
+.modalInner[hidden] { display: none; }
 :where(.modalFull) { padding: 0; }
 /* Okno pływające (decyzje w grze): plansza pod spodem żyje; cień zamiast przyciemnienia tła. */
 :where(.modalInnerFloating) { filter: drop-shadow(0 14px 32px rgb(0 0 0 / 0.6)); overflow: visible; }
-:where(.modalFloating) { max-height: min(86dvh, calc(100dvh - 64px)); }
+/* `--ds-modal-top` (AppModal): the frame's top padding - below the top bar and an open banner
+   (T-0435). The window fits in what is left, so it never needs to reach over the top bar. */
+:where(.modalFloating) { max-height: min(86dvh, calc(100dvh - max(64px, var(--ds-modal-top, 0px) + var(--ds-space-md)))); }
 :where(.modalHeaderDrag) { cursor: grab; user-select: none; touch-action: none; }
 :where(.modalHeaderDrag):active { cursor: grabbing; }
 /*

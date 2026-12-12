@@ -12,10 +12,13 @@
  *
  * Z-INDEX: just below PhaseSweep (``--z-phase-banner``) so the phase banner
  * covers the table during a transition.
+ *
+ * TOP: the fan starts below the top bar (``--map-viewport-top``), so Players, the faction
+ * icons and Search board stay visible and clickable (T-0435, N11).
  */
 .overlay {
   position: fixed;
-  inset: 0;
+  inset: var(--map-viewport-top, 0px) 0 0 0;
   z-index: calc(var(--z-phase-banner, 2450) - 1);
   display: grid;
   place-items: center;
