@@ -33,6 +33,7 @@ from src.core import (
     card_amounts,
     card_draw,
     command_tokens,
+    deck_piles,
     exploration,
     exploration_frontier,
     payment,
@@ -466,22 +467,25 @@ def _policy_pool_size(state: GameState) -> int:
     return len(state.players) + 1
 
 
-def _policy_prepare_deck(state: GameState) -> None:
+def _policy_prepare_deck(state: GameState, registry: StaticDataRegistry) -> None:
     """User ruling 2026-12-12: a deck too short to deal is topped up from the discard pile first.
 
     "If the action deck cannot deal players + 1 cards, shuffle the action card discard pile into
     the deck first, then deal." ``card_draw.reshuffle_action_deck_if_empty`` is THE action-card
     reshuffle, but it only fires on an empty deck, so a short non-empty deck joins the discard
     pile first and the central reshuffle then shuffles deck + discard together - no second
-    shuffle implementation. Idempotent: once prepared the deck holds every remaining card, so a
-    second call (the offer form is rebuilt at answer time) does nothing.
+    shuffle implementation. The move goes through the owner API
+    (``deck_piles.move_card``/``action_piles``, RULES 43.1a: only the deck modules may write the
+    piles); ``move_card`` is pure, so each result is taken over in place via ``state.adopt``.
+    Cards move in deck order, so the discard list the reshuffle shuffles is exactly the old
+    discard pile followed by the short deck. Idempotent: once prepared the deck holds every
+    remaining card, so a second call (the offer form is rebuilt at answer time) does nothing.
     """
-    decks = state.decks
-    if len(decks.action_card_deck) >= _policy_pool_size(state) or not decks.action_card_discard:
+    piles = deck_piles.action_piles(state)
+    if len(piles.deck) >= _policy_pool_size(state) or not piles.discard:
         return
-    if decks.action_card_deck:
-        decks.action_card_discard = [*decks.action_card_discard, *decks.action_card_deck]
-        decks.action_card_deck = []
+    for card in piles.deck:
+        state.adopt(deck_piles.move_card(state, registry, card, "discard"))
     card_draw.reshuffle_action_deck_if_empty(state)
 
 
@@ -515,7 +519,7 @@ def _policy_deal_inputs(
     # live state when the deal is offered (and rebuilds it on a clone at answer time, where the
     # preparation is already done), so the owner peeks at the reshuffled pool and the reshuffle
     # lands in this commit's Activity diff as its own ``deck_reshuffled`` fact.
-    _policy_prepare_deck(state)
+    _policy_prepare_deck(state, registry)
     pool = _policy_pool(state)
     recipients = _policy_others(state, owner)
     if not recipients:
@@ -579,7 +583,7 @@ def policy_deal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     if _policy_owner(state) != player_id:
         return
     params = _params(ctx)
-    _policy_prepare_deck(state)  # already done for the form; keeps the auto-answer path safe
+    _policy_prepare_deck(state, registry)  # already done for the form; idempotent
     pool = _policy_pool(state)
     recipients = _policy_others(state, player_id)
     assignment = _policy_assignment(params)

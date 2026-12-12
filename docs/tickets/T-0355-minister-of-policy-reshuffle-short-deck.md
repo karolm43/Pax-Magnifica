@@ -98,3 +98,33 @@ Temporarily disabled the production change by editing `_policy_prepare_deck` in
 Restored the change (edit-tool only, no git tricks) and re-ran: 2 passed.
 
 Open questions: none.
+
+### Attempt 2
+
+Follow-up to the committed T-0355 (feefe309), from the deferred full-suite run:
+`tests/test_central_points.py::test_pola_stanu_zmienia_tylko_modul_wlasciciel` failed because
+`_policy_prepare_deck` wrote `action_card_discard`/`action_card_deck` directly
+(`src/core/hooks/agendas_pax_2.py:483-484`), outside the owner modules
+(`core/card_draw.py`, `core/deck_piles.py`, `core/board_edit.py`).
+
+Fix (same ticket file set, `src/core/hooks/agendas_pax_2.py` only): `_policy_prepare_deck`
+now takes `registry` and moves each short-deck card into the discard pile through the owner
+API — `deck_piles.action_piles(state)` for the read and `deck_piles.move_card(state, registry,
+card, "discard")` per card, taken over in place with `state.adopt(...)` (`move_card` is pure
+`state -> state`). Cards move in deck order, so the discard list handed to the central
+`card_draw.reshuffle_action_deck_if_empty` is exactly as before (old discard pile followed by
+the short deck) and the seeded shuffle result is unchanged. No direct pile writes remain in
+the module (only the `_policy_pool` read). No test files changed.
+
+Pure refactor with unchanged behaviour: the red→green proof is the guard itself (failing at
+feefe309, passing now); behaviour is pinned by the same two `@pax_ruling` minister tests and
+the Absol flow test, all green below. No separate revert run this attempt.
+
+QA (run in this session):
+
+- `uv run pytest -q tests/test_central_points.py tests/test_pax_agendas_2.py tests/factions/test_flows_absol.py`
+  -> 112 passed, 1 xfailed.
+- `uv run ruff check src/core/hooks/agendas_pax_2.py` -> no issues (one E501 on the handler
+  comment line, shortened).
+- `uv run mypy src/core/hooks/agendas_pax_2.py` -> success, no issues.
+- Skipped: none of the follow-up QA.
