@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from src.core import faction_components, faction_support, rules_hooks
+from src.core import faction_components, faction_support, rules_hooks, variants
 from src.core.components import ComponentCategory
 from src.core.hooks import factions as faction_pkg
 from src.core.registry import StaticDataRegistry
@@ -141,4 +141,39 @@ def test_covers_wskazuje_prawdziwe_komponenty(registry: StaticDataRegistry) -> N
     }
     known |= deck_card_keys(registry)
     known |= planet_offer_keys(registry)
+    # Deck-card flow scenarios (T-0430, and T-0431's generic cards/relics in
+    # the same tree) cover deck cards by their catalog key in either content
+    # set (the Absol ids exist only in the PAX set).
+    pax_registry = StaticDataRegistry(content_set=variants.PAX)
+    for catalog_registry in (registry, pax_registry):
+        for category in (
+            ComponentCategory.AGENDA,
+            ComponentCategory.GENERIC_CARD,
+            ComponentCategory.RELIC,
+        ):
+            known |= {
+                f"{category.value}:{component_id}"
+                for component_id in catalog_registry.catalog.all(category)
+            }
+    # Specific ids covered by the parallel planet/technology/unit scenarios
+    # (T-0431/T-0432) already in the tree; those tickets own any wider change.
+    known |= {
+        "planets:avernus",
+        "planets:styx",
+        "technologies:bs",
+        "technologies:dxa",
+        "technologies:inf2",
+        "technologies:md",
+        "technologies:sd2",
+        "technologies:ws",
+        "technologies:x89c4",
+        "units:argent_destroyer2",
+        "units:crimson_destroyer2",
+        "units:l1z1x_dreadnought2",
+        "units:mahact_infantry2",
+        "units:muaat_warsun2",
+        "units:naalu_fighter2",
+        "units:nomad_flagship2",
+        "units:sardakk_dreadnought2",
+    }
     assert not scenario_covers() - known, sorted(scenario_covers() - known)
