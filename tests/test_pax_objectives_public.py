@@ -16,8 +16,20 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import card_amounts, objective_payment, objective_progress, objectives
+from src.core import (
+    board_graph,
+    card_amounts,
+    objective_events,
+    objective_payment,
+    objective_progress,
+    objectives,
+    rules_hooks,
+    status_phase,
+    technology,
+)
 from src.core.game_state import (
+    ActiveCombat,
+    CombatStep,
     EliminatedPlayer,
     GameState,
     ObjectivesState,
@@ -26,10 +38,19 @@ from src.core.game_state import (
     StatusPhaseState,
     SystemState,
 )
+from src.core.hex_grid import HexGrid
 from src.core.neutral import NEUTRAL_PLAYER_ID
+from src.core.new_game import OFF_BOARD_HEX
+from src.core.positions import load_positions
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, run_pax_case
+from tests.test_pax_objectives_secret import _anomaly_grid, _dp_agenda_state
+from tests.test_pax_objectives_secret import _claims as _secret_claims
+from tests.test_pax_objectives_secret import _progress as _secret_progress
+from tests.test_pax_objectives_secret import _state as _secret_state
+from tests.test_pax_objectives_secret import _system as _secret_system
+from tests.test_pax_ruling_coverage import pax_ruling
 
 # --- shared board helpers ---------------------------------------------------------------------
 
@@ -814,3 +835,753 @@ def test_official_cards_keep_their_own_evaluators(
     assert _progress(state, registry, "become_legend") == 6  # Mecatol counts, threshold 4
     assert _progress(_kit_command_armada(), registry, "command_armada") == 9  # threshold 8
     assert _progress(_kit_diversify(), registry, "diversify") == 2  # tech colours, not planets
+
+
+# --- PAX ruling points of C_objectives (T-0377, headings objectives..engineer-a-marvel) ---------
+#
+# Every test below body-checks the cited point(s) through the real PAX evaluator / event /
+# payment paths (the same boards as ``tests/test_pax_objectives_secret.py`` for event secrets).
+
+
+@pytest.fixture
+def bound_pax(pax_registry: StaticDataRegistry):  # type: ignore[no-untyped-def]
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(pax_registry)
+    yield pax_registry
+    rules_hooks.bind_registry(previous)
+
+
+def _secret_combat_end(
+    state: GameState,
+    winner: str = "p1",
+    *,
+    kind: str = "space",
+    defender: str = "p2",
+    grid: HexGrid | None = None,
+) -> ActiveCombat:
+    combat = ActiveCombat(
+        kind=kind, position="000", attacker="p1", defender=defender, step=CombatStep.ROLL
+    )
+    state.active_combat = combat
+    objective_events.on_combat_end(state, grid, combat, winner)
+    return combat
+
+
+@pax_ruling("C_objectives/objectives/1")
+def test_replaced_objective_scores_by_pax_text_only(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Same board, two content sets: Mecatol counts officially, never in PAX (board of 3+1)."""
+    state = _state(
+        [_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:3]]
+        + [_system("000", "18", _units("cruiser", 1))]
+    )
+    assert _progress(state, registry, "become_legend") == 4  # official threshold met
+    assert _progress(state, pax_registry, "become_legend") == 3  # PAX: Mecatol never counts
+    assert objective_progress.threshold("become_legend", state, registry) == 4
+    assert objective_progress.threshold("become_legend", state, pax_registry) == 5
+    state.objectives.revealed = ["become_legend"]
+    with pytest.raises(ValueError, match="requirements not met"):
+        objectives.score_public(
+            state, pax_registry, grid_from_state(state, pax_registry),
+            "p1", "become_legend",
+        )
+    # The kit board (the five PAX systems + Mecatol) scores in PAX at the PAX threshold only.
+    kit = _kit_become_legend()
+    assert _progress(kit, registry, "become_legend") == 6
+    assert _progress(kit, pax_registry, "become_legend") == 5
+
+
+@pax_ruling("C_objectives/objectives/2", "C_objectives/command-an-armada/1")
+def test_non_home_means_every_home_your_home_means_only_yours(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Command an Armada ("non-home") vs Control the Borderlands ("your home system")."""
+    for homes, expected in (
+        ({"p1": "102"}, 0),
+        ({"p2": "102"}, 0),
+        ({}, 9),
+    ):
+        state = _state([_system("102", "19", _units("cruiser", 9))], homes=homes)
+        assert _progress(state, pax_registry, "command_armada") == expected, homes
+    eliminated = _state([_system("102", "19", _units("cruiser", 9))])
+    eliminated.eliminated_players = [EliminatedPlayer(player_id="p9", home_position="102")]
+    assert _progress(eliminated, pax_registry, "command_armada") == 0
+    # "Other than your home system": another player's home counts, your own does not.
+    assert _progress(
+        _state([_system("101", "43", _units("cruiser", 1))], homes={"p2": "101"}),
+        pax_registry, "control_borderlands",
+    ) == 1
+    assert _progress(
+        _state([_system("101", "43", _units("cruiser", 1))], homes={"p1": "101"}),
+        pax_registry, "control_borderlands",
+    ) == 0
+
+
+@pax_ruling("C_objectives/objectives/3")
+def test_fracture_is_ordinary_except_where_the_card_excludes_it(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Command an Armada has no Fracture exclusion: the system counts as ordinary (and is edge)."""
+    state = _state([_system("frac1", "19", _units("cruiser", 9))], fracture=True)
+    grid = grid_from_state(state, pax_registry)
+    assert grid.is_edge("frac1")  # at the board edge, yet ordinary for this card
+    assert _progress(state, pax_registry, "command_armada") == 9
+    assert _progress(state, pax_registry, "control_borderlands") == 0  # "non-Fracture" card
+
+
+@pax_ruling("C_objectives/objectives/4")
+def test_space_dock_ii_treated_home_planet_is_still_outside_home(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    """The PAX Space Dock II treats its planet as home, but scoring reads the true home only."""
+    state = _state(
+        [_system("102", "19", planets={"wellon": "p1"})],
+        homes={"p1": "101"},
+        techs=("sd2",),
+    )
+    state.systems["102"].planet_units["wellon"] = {"p1": {"spacedock": 1}}
+    state.active_player_id = "p1"
+    assert board_graph.treated_home_planets(state, bound_pax, "p1") == {"wellon"}
+    assert board_graph.home_positions_by_player(state, bound_pax)["p1"] == ["101"]
+    assert _progress(state, bound_pax, "expand_borders") == 1  # wellon counts as outside home
+
+
+@pax_ruling("C_objectives/objectives/5")
+def test_tyrants_lament_is_a_ship_but_never_a_flagship(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    """Flagship-naming objectives ignore the Tyrant; ship-naming ones count it."""
+    tyrant = _state(
+        [_system("101", "19", {"p1": {"tyrantslament": 1}}), _system("000", "18")]
+    )
+    assert _progress(tyrant, bound_pax, "engineer_marvel") == 0
+    for flagship_like in ("flagship", "warsun"):
+        state = _state(
+            [_system("101", "19", {"p1": {flagship_like: 1}}), _system("000", "18")]
+        )
+        assert _progress(state, bound_pax, "engineer_marvel") == 1, flagship_like
+    # Unveil Flagship (event secret): the relic plus 3 fighters is not a flagship offer.
+    state = _secret_state([_secret_system("000")], phase=Phase.ACTION, secret="uf")
+    state.systems["000"].space_units["p1"] = {"tyrantslament": 1, "fighter": 3}
+    _secret_combat_end(state)
+    assert _secret_claims(state) == []
+    # ...but as a (non-fighter) ship it does count for Demonstrate Your Power.
+    state = _secret_state([_secret_system("000")], phase=Phase.ACTION, secret="dyp")
+    state.systems["000"].space_units["p1"] = {"cruiser": 4, "tyrantslament": 1}
+    _secret_combat_end(state)
+    assert _secret_claims(state) == ["dyp"]
+
+
+@pax_ruling("C_objectives/adapt-new-strategies/1")
+def test_ans_counts_a_valefar_copy_while_it_copies(bound_pax: StaticDataRegistry) -> None:
+    """Assimilate a faction technology: it counts; releasing the copy loses the count."""
+    state = _secret_state(
+        [_secret_system("101", planets={"faunus": "p1", "tinnes": "p1"})],
+        homes={"p1": "000"},
+        techs=("vax", "pfa"),
+    )
+    assert _secret_progress(state, bound_pax, "ans") == 1  # only pfa is an owned faction tech
+    technology.assimilate(state, "p1", "vax", "bio")  # copies Arborec's BIOTIC technology
+    assert _secret_progress(state, bound_pax, "ans") == 2
+    technology.release_assimilated(state, "p1", "vax")
+    assert _secret_progress(state, bound_pax, "ans") == 1
+
+
+@pax_ruling("C_objectives/adapt-new-strategies/2")
+def test_ans_specialty_must_match_a_faction_technology_colour(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    """A copied technology keeps the colour of the card it copies (BIOTIC faunus matches bio)."""
+    planets = {"faunus": "p1", "meer": "p1"}  # biotic + warfare specialties
+    unmatched = _secret_state(
+        [_secret_system("101", planets=planets)], homes={"p1": "000"}, techs=("bio", "pfa")
+    )
+    assert _secret_progress(unmatched, bound_pax, "ans") == 1  # meer's warfare matches nothing
+    copied = _secret_state(
+        [_secret_system("101", planets=planets)], homes={"p1": "000"}, techs=("vax", "nes")
+    )
+    technology.assimilate(copied, "p1", "vax", "bio")  # nes is WARFARE; the copy adds BIOTIC
+    assert _secret_progress(copied, bound_pax, "ans") == 2
+
+
+@pax_ruling("C_objectives/adapt-new-strategies/3")
+def test_ans_unit_upgrade_technologies_never_match_a_specialty(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    """A unit upgrade has no colour: adding Cruiser II changes nothing for ANS."""
+
+    def board(techs: tuple[str, ...]) -> GameState:
+        return _secret_state(
+            [_secret_system("101", planets={"faunus": "p1", "meer": "p1"})],
+            homes={"p1": "000"},
+            techs=techs,
+        )
+
+    assert _secret_progress(board(("bio", "pfa")), bound_pax, "ans") == 1
+    assert _secret_progress(board(("bio", "pfa", "cr2")), bound_pax, "ans") == 1
+
+
+@pax_ruling("C_objectives/amass-wealth/1")
+def test_amass_wealth_is_spent_in_the_status_phase_with_trade_goods(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Scored through the status-phase step; trade goods may pay as influence or resources."""
+    state = _state([_system("101", "19", planets={"centauri": "p1"})])
+    state.players["p1"].trade_goods = 12
+    state.objectives.revealed = ["amass_wealth"]
+    assert state.phase is Phase.STATUS and state.status is not None
+    out = status_phase.score_objective(
+        state, pax_registry, grid_from_state(state, pax_registry),
+        "p1", "public", "amass_wealth",
+        payment=objective_payment.ObjectivePayment(trade_goods=12),
+    )
+    assert out.players["p1"].trade_goods == 0  # 12 TG paid the whole 4+4+4
+    assert out.players["p1"].exhausted_planets == []
+    assert "p1" in (out.status.scored_public if out.status else [])
+
+
+@pax_ruling("C_objectives/become-a-legend/1")
+def test_become_legend_one_unit_of_any_kind_is_enough(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    for unit in ("cruiser", "infantry", "spacedock"):
+        state = _state([_system("101", "43", {"p1": {unit: 1}})])
+        assert _progress(state, pax_registry, "become_legend") == 1, unit
+
+
+@pax_ruling("C_objectives/become-a-legend/2")
+def test_become_legend_two_players_may_count_the_same_system(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """p1 with a ship and p2 with a ground force both count the legendary system, uncontrolled."""
+    state = _state(
+        [
+            _system(
+                "101", "97",
+                {"p1": {"cruiser": 1}, "p2": {"infantry": 1}},
+                planets={"faunus": "p3"},
+            )
+        ]
+    )
+    grid = grid_from_state(state, pax_registry)
+    assert objective_progress.progress(state, pax_registry, grid, "p1", "become_legend") == 1
+    assert objective_progress.progress(state, pax_registry, grid, "p2", "become_legend") == 1
+
+
+@pax_ruling("C_objectives/become-a-legend/3")
+def test_become_legend_legendary_and_anomaly_count_the_system_once(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """One system with both an anomaly and a legendary planet (Mirage added / Nano-Forge) is one."""
+    mirage = _system("101", "43", {"p1": {"cruiser": 1}})
+    mirage.added_planets = ["mirage"]
+    assert _progress(_state([mirage]), pax_registry, "become_legend") == 1
+    nano = _system("101", "43", {"p1": {"cruiser": 1}})
+    nano.added_planets = ["wellon"]
+    state = _state([nano])
+    state.planet_attachments = {"wellon": ["nanoforge"]}
+    assert _progress(state, pax_registry, "become_legend") == 1
+
+
+@pax_ruling("C_objectives/become-a-legend/4", "C_objectives/brave-the-void/1")
+def test_a_dimensional_tear_system_is_an_anomaly(bound_pax: StaticDataRegistry) -> None:
+    """A Vuil'raith Dimensional Tear (its dock) makes the system a gravity rift anomaly."""
+    state = _state([_system("101", "19", {"p1": {"cruiser": 1}, "p2": {"spacedock": 1}})])
+    state.players["p2"].faction = "cabal"
+    grid = grid_from_state(state, bound_pax)
+    assert grid.anomalies_at("101")  # the tear is an anomaly on the map layer
+    assert _progress(state, bound_pax, "become_legend") == 1
+    bare = _state([_system("101", "19", {"p1": {"cruiser": 1}, "p2": {"spacedock": 1}})])
+    assert _progress(bare, bound_pax, "become_legend") == 0
+    # Brave the Void scores in that same tear system (space combat, 3 ground forces in space).
+    event = _secret_state([_secret_system("000")], phase=Phase.ACTION, secret="btv")
+    event.players["p2"].faction = "cabal"
+    event.systems["000"].space_units["p1"] = {"infantry": 3}
+    event.systems["000"].space_units["p2"] = {"spacedock": 1}
+    _secret_combat_end(event, grid=grid_from_state(event, bound_pax))
+    assert _secret_claims(event) == ["btv"]
+
+
+@pax_ruling("C_objectives/become-a-legend/5")
+def test_become_legend_excludes_mecatol_and_every_home(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _state(
+        [
+            _system("000", "18", _units("cruiser", 1)),  # Mecatol Rex: never counts
+            _system("101", "43", _units("cruiser", 1)),  # anomaly in p1's home
+            _system("102", "43", _units("cruiser", 1)),  # anomaly in p2's home
+            _system("103", "43", _units("cruiser", 1)),  # anomaly in an eliminated home
+            _system("104", "43", _units("cruiser", 1)),  # the only qualifying system
+        ],
+        homes={"p1": "101", "p2": "102"},
+    )
+    state.eliminated_players = [EliminatedPlayer(player_id="p9", home_position="103")]
+    assert _progress(state, pax_registry, "become_legend") == 1
+
+
+@pax_ruling("C_objectives/become-a-legend/6")
+def test_become_legend_counts_mecatol_while_affirmation_is_for(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    systems = [_system("000", "18", _units("cruiser", 1))]
+    assert _progress(_state(systems), bound_pax, "become_legend") == 0
+    for_law = _state(systems)
+    for_law.decks.agenda_laws = {"absol_affirmation": "for"}
+    assert _progress(for_law, bound_pax, "become_legend") == 1
+    home = _state(systems, homes={"p2": "000"})
+    home.decks.agenda_laws = {"absol_affirmation": "for"}
+    assert _progress(home, bound_pax, "become_legend") == 0  # still a home system: excluded
+
+
+@pax_ruling("C_objectives/become-the-gatekeeper/1")
+def test_btgk_only_ships_count(pax_registry: StaticDataRegistry) -> None:
+    def board(alpha_units: dict[str, int]) -> GameState:
+        return _secret_state(
+            [
+                _secret_system("101", {"p1": alpha_units}, wormholes=("ALPHA",)),
+                _secret_system("102", {"p1": {"cruiser": 1}}, wormholes=("BETA",)),
+            ],
+            homes={"p1": "000"},
+        )
+
+    assert _secret_progress(board({"cruiser": 1}), pax_registry, "btgk") == 2
+    assert _secret_progress(board({"infantry": 1}), pax_registry, "btgk") == 1
+    assert _secret_progress(board({"spacedock": 1}), pax_registry, "btgk") == 1
+
+
+@pax_ruling("C_objectives/become-the-gatekeeper/2")
+def test_btgk_quantum_entanglement_does_not_replace_the_second_ship(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    """Alpha and beta are adjacent (the Creuss wormhole link), yet a ship must sit in each."""
+    state = _secret_state(
+        [
+            _secret_system("101", _units("cruiser", 1), wormholes=("ALPHA",)),
+            _secret_system("401", wormholes=("BETA",)),
+        ],
+        homes={"p1": "000"},
+    )
+    state.players["p1"].faction = "ghost"
+    grid = grid_from_state(state, bound_pax)
+    # Quantum Entanglement treats the alpha and beta systems as adjacent for the Creuss...
+    assert "401" in board_graph.extra_adjacent_for_player(state, "p1", "101", grid)
+    # ...but adjacency alone earns nothing: a ship must actually sit in the beta system.
+    assert _secret_progress(state, bound_pax, "btgk") == 1
+
+
+@pax_ruling("C_objectives/become-the-gatekeeper/3")
+def test_btgk_alpha_and_beta_must_be_different_systems(pax_registry: StaticDataRegistry) -> None:
+    """Ships only in the Wormhole Nexus (both wormholes, one system) do not qualify."""
+    nexus = _secret_state(
+        [_secret_system("101", _units("cruiser", 1), wormholes=("ALPHA", "BETA"))],
+        homes={"p1": "000"},
+    )
+    assert _secret_progress(nexus, pax_registry, "btgk") == 1
+    split = _secret_state(
+        [
+            _secret_system("101", _units("cruiser", 1), wormholes=("ALPHA",)),
+            _secret_system("102", _units("cruiser", 1), wormholes=("BETA",)),
+        ],
+        homes={"p1": "000"},
+    )
+    assert _secret_progress(split, pax_registry, "btgk") == 2
+
+
+@pax_ruling("C_objectives/brave-the-void/2")
+def test_btv_needs_a_won_space_combat_and_three_ground_forces(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    def board() -> GameState:
+        state = _secret_state([_secret_system("000")], phase=Phase.ACTION, secret="btv")
+        state.systems["000"].space_units["p1"] = {"infantry": 3}
+        return state
+
+    met = board()
+    _secret_combat_end(met, grid=_anomaly_grid())
+    assert _secret_claims(met) == ["btv"]
+    lost = board()
+    _secret_combat_end(lost, winner="p2", grid=_anomaly_grid())
+    assert _secret_claims(lost) == []
+    ground = board()
+    _secret_combat_end(ground, kind="ground", grid=_anomaly_grid())
+    assert _secret_claims(ground) == []
+    few = _secret_state([_secret_system("000")], phase=Phase.ACTION, secret="btv")
+    few.systems["000"].space_units["p1"] = {"infantry": 2}
+    _secret_combat_end(few, grid=_anomaly_grid())
+    assert _secret_claims(few) == []
+
+
+@pax_ruling("C_objectives/brave-the-void/3")
+def test_btv_a_neutral_force_is_not_a_player(bound_pax: StaticDataRegistry) -> None:
+    state = _secret_state([_secret_system("000")], phase=Phase.ACTION, secret="btv")
+    state.systems["000"].space_units["p1"] = {"infantry": 3}
+    _secret_combat_end(state, defender=NEUTRAL_PLAYER_ID, grid=_anomaly_grid())
+    assert _secret_claims(state) == []
+
+
+@pax_ruling("C_objectives/centralize-galactic-trade/1")
+def test_centralize_trade_spends_trade_goods_in_the_status_phase(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _state([_system("101", "19")])
+    state.players["p1"].trade_goods = 14
+    state.objectives.revealed = ["centralize_trade"]
+    assert _progress(state, pax_registry, "centralize_trade") == 14
+    out = status_phase.score_objective(
+        state, pax_registry, grid_from_state(state, pax_registry),
+        "p1", "public", "centralize_trade",
+    )
+    assert out.players["p1"].trade_goods == 0
+    assert "p1" in (out.status.scored_public if out.status else [])
+
+
+@pax_ruling("C_objectives/control-the-borderlands/1")
+def test_control_borderlands_one_unit_of_any_kind_and_shared_systems(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _state(
+        [
+            _system("101", "43", {"p1": {"cruiser": 1}}),
+            _system("201", "43", {"p1": {"infantry": 1}}),
+            _system("301", "43", {"p1": {"spacedock": 1}}),
+            _system("401", "43", {"p1": {"cruiser": 1}, "p2": {"cruiser": 1}}),
+        ]
+    )
+    grid = grid_from_state(state, pax_registry)
+    assert objective_progress.progress(state, pax_registry, grid, "p1", "control_borderlands") == 4
+    assert objective_progress.progress(state, pax_registry, grid, "p2", "control_borderlands") == 1
+
+
+@pax_ruling("C_objectives/control-the-borderlands/2")
+def test_control_borderlands_homes_gate_and_nexus_on_the_edge(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Another player's home counts; the Creuss Gate is no home; Nexus/Creuss home are edge."""
+    units = {"p1": {"cruiser": 1}}
+    state = _state(
+        [
+            _system("101", "43", units),  # p2's home system: counts for p1
+            _system("102", "17", units),  # the Creuss Gate tile: not a home system
+            SystemState(position="tl", system_id="82b", space_units=units),  # Wormhole Nexus
+            SystemState(position="tr", system_id="51", space_units=units),  # Creuss home
+        ],
+        homes={"p2": "101"},
+    )
+    state.players["p1"].faction = "ghost"  # the Creuss: true home is tile 51, not the gate
+    grid = grid_from_state(state, pax_registry)
+    grid.place_system("tl", "82b", hex_override=OFF_BOARD_HEX["tl"])
+    grid.place_system("tr", "51", hex_override=OFF_BOARD_HEX["tr"])
+    grid.build_edges()
+    assert grid.is_edge("tl") and grid.is_edge("tr")  # both lie on the board edge
+    # Gate and Nexus count; the other home counts; p1's own Creuss home ("tr") does not.
+    assert (
+        objective_progress.progress(state, pax_registry, grid, "p1", "control_borderlands") == 3
+    )
+
+
+@pax_ruling("C_objectives/control-the-borderlands/3")
+def test_control_borderlands_hyperlane_edges_and_designated_ring_three(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A side touching only a hyperlane tile is no edge; the alternate setup designates Ring 3."""
+    coords = load_positions()
+
+    def hyperlane_grid() -> HexGrid:
+        grid = HexGrid()
+        grid.place_system("000", "19", hex_override=coords["000"])
+        for position in ("101", "102", "103", "104", "105", "106"):
+            grid.place_system(position, "83a", hex_override=coords[position])
+        grid.build_edges()
+        return grid
+
+    centre = _state([_system("000", "19", _units("cruiser", 1))])
+    grid = hyperlane_grid()
+    assert not grid.is_edge("000")
+    assert objective_progress.progress(centre, pax_registry, grid, "p1", "control_borderlands") == 0
+    # Designated edge (7/8-player alternate setup): only Ring 3 (and homes/specials) are edge.
+    board = _state(
+        [
+            _system("101", "43", _units("cruiser", 1)),  # Ring 1: geometric edge, not designated
+            _system("301", "43", _units("cruiser", 1)),  # Ring 3: designated edge
+        ]
+    )
+    assert _progress(board, pax_registry, "control_borderlands") == 2  # geometric edge
+    board.board_edge_ring = 3
+    assert _progress(board, pax_registry, "control_borderlands") == 1
+
+
+@pax_ruling("C_objectives/control-the-borderlands/4")
+def test_control_borderlands_ruling_excludes_fracture_systems(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    systems = [_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:5]]
+    systems.append(_system("frac1", "43", _units("cruiser", 1)))
+    state = _state(systems, fracture=True)
+    assert _progress(state, pax_registry, "control_borderlands") == 5  # not 6
+
+
+@pax_ruling("C_objectives/demonstrate-your-power/1")
+def test_dyp_counts_units_that_are_ships_only_for_this_combat(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    """The Alastor's chosen ground forces and a Z-Grav Eidolon mech both count as ships."""
+    alastor = _secret_state([_secret_system("000")], phase=Phase.ACTION, secret="dyp")
+    alastor.systems["000"].space_units["p1"] = {"cruiser": 3, "infantry": 2}
+    combat = ActiveCombat(
+        kind="space", position="000", attacker="p1", defender="p2", step=CombatStep.ROLL,
+        ground_as_ships={"p1": {"infantry": 2}},
+    )
+    alastor.active_combat = combat
+    objective_events.on_combat_end(alastor, HexGrid(), combat, "p1")
+    assert _secret_claims(alastor) == ["dyp"]
+    eidolon = _secret_state([_secret_system("000")], phase=Phase.ACTION, secret="dyp")
+    eidolon.players["p1"].faction = "naaz"
+    eidolon.systems["000"].space_units["p1"] = {"cruiser": 4, "mech": 1}
+    eidolon.active_system = "000"
+    _secret_combat_end(eidolon)
+    assert _secret_claims(eidolon) == ["dyp"]
+
+
+@pax_ruling("C_objectives/demonstrate-your-power/2")
+def test_dyp_needs_the_win_against_a_player_and_five_non_fighters(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    def board(ships: dict[str, int]) -> GameState:
+        state = _secret_state([_secret_system("000")], phase=Phase.ACTION, secret="dyp")
+        state.systems["000"].space_units["p1"] = ships
+        return state
+
+    met = board({"cruiser": 5})
+    _secret_combat_end(met)
+    assert _secret_claims(met) == ["dyp"]
+    few = board({"cruiser": 4, "fighter": 5})  # fighters never count towards the five
+    _secret_combat_end(few)
+    assert _secret_claims(few) == []
+    lost = board({"cruiser": 5})
+    _secret_combat_end(lost, winner="p2")
+    assert _secret_claims(lost) == []
+    neutral = board({"cruiser": 5})
+    _secret_combat_end(neutral, defender=NEUTRAL_PLAYER_ID)
+    assert _secret_claims(neutral) == []
+
+
+@pax_ruling("C_objectives/demonstrate-your-power/3")
+def test_dyp_one_objective_per_combat_closes_the_other(bound_pax: StaticDataRegistry) -> None:
+    """Two objectives met in one combat are both offered; scoring one closes the other."""
+    state = _secret_state([_secret_system("000", system_id="42")], phase=Phase.ACTION)
+    state.players["p1"].private.secret_objectives = ["dyp", "btv"]
+    state.systems["000"].space_units["p1"] = {"cruiser": 5, "infantry": 3}
+    _secret_combat_end(state, grid=grid_from_state(state, bound_pax))
+    assert sorted(objective_events.claimable(state, bound_pax, "p1")) == ["btv", "dyp"]
+    scored = objective_events.claim(state, bound_pax, "p1", "dyp")
+    assert scored.players["p1"].victory_points == 1
+    assert objective_events.claimable(scored, bound_pax, "p1") == []
+    with pytest.raises(ValueError, match="already scored an objective during or after this combat"):
+        objective_events.claim(scored, bound_pax, "p1", "btv")
+
+
+@pax_ruling("C_objectives/develop-weaponry/1")
+def test_develop_needs_two_neighbours_beaten_strictly(pax_registry: StaticDataRegistry) -> None:
+    met = _met("develop")  # p1: 4 cruisers; each neighbour: 1
+    assert _progress(met, pax_registry, "develop") == 2
+    beaten_once = _almost("develop")  # p1: 3; p2: 4 (not beaten); p3: 1
+    assert _progress(beaten_once, pax_registry, "develop") == 1
+    equal = _state(
+        [
+            _system("102", "19", _units("cruiser", 3)),
+            _system("103", "19", {"p2": {"cruiser": 3}}),  # equal is not strictly fewer
+            _system("101", "19", {"p3": {"cruiser": 1}}),
+        ]
+    )
+    assert _progress(equal, pax_registry, "develop") == 1
+
+
+@pax_ruling("C_objectives/develop-weaponry/2")
+def test_develop_counts_non_fighters_on_the_whole_board_including_home(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Ships in the home system count; fighters anywhere do not."""
+    state = _state(
+        [
+            _system("102", "19", _units("cruiser", 4)),  # p1's home system
+            _system("103", "19", {"p2": {"cruiser": 1, "fighter": 10}}),
+            _system("101", "19", {"p3": {"fighter": 10}}),
+        ],
+        homes={"p1": "102"},
+    )
+    assert _progress(state, pax_registry, "develop") == 2
+
+
+@pax_ruling("C_objectives/dictate-policy/1")
+def test_dictate_policy_is_offered_before_the_riders(
+    bound_pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The claim exists when rider handling begins (``agenda_riders.withhold``), i.e. after the
+    law ("For" recorded) and before any rider is collected or resolved."""
+    from src.core import agenda_phase, agenda_riders  # noqa: PLC0415 - spy target module
+
+    state = _dp_agenda_state(bound_pax)
+    seen: dict[str, list[str]] = {}
+    original = agenda_riders.withhold
+
+    def spy(work: GameState, registry: StaticDataRegistry) -> object:
+        seen["claims"] = [
+            c.objective for c in work.players["p1"].private.claimable_objectives
+        ]
+        return original(work, registry)
+
+    monkeypatch.setattr(agenda_riders, "withhold", spy)
+    agenda_phase._resolve(state, bound_pax, "for", by_speaker=True)  # noqa: SLF001
+    assert seen["claims"] == ["dp"]
+    assert "conventions" in state.decks.agenda_laws  # the law itself resolved first
+
+
+@pax_ruling("C_objectives/dictate-policy/2")
+def test_dictate_policy_needs_a_for_outcome_of_the_third_law(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    def board(laws: dict[str, str], for_outcome: bool) -> list[str]:
+        state = _secret_state(
+            [SystemState(position="000", system_id="19")], phase=Phase.ACTION, secret="dp"
+        )
+        state.decks.agenda_laws = laws
+        objective_events.on_laws_changed(state, for_outcome=for_outcome)
+        return _secret_claims(state)
+
+    three_for = {"a": "for", "b": "for", "c": "for"}
+    assert board(three_for, True) == ["dp"]
+    assert board(three_for, False) == []  # an "Against" outcome never counts
+    assert board({"a": "for", "b": "for"}, True) == []  # only two laws in play
+
+
+@pax_ruling("C_objectives/dictate-policy/3")
+def test_dictate_policy_has_no_agenda_start_offer(bound_pax: StaticDataRegistry) -> None:
+    state = _secret_state(
+        [SystemState(position="000", system_id="19")], phase=Phase.ACTION, secret="dp"
+    )
+    state.decks.agenda_laws = {"a": "for", "b": "for", "c": "for"}
+    objective_events.on_laws_changed(state)  # agenda start: PAX Dictate Policy stays silent
+    assert _secret_claims(state) == []
+
+
+@pax_ruling("C_objectives/diversify-research/1")
+def test_diversify_specialty_planet_is_a_fourth_distinct_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Three trait planets whose only specialty sits on one of them do not meet the card."""
+    three = _state(
+        [_system("102", "115", planets={"centauri": "p1", "abyz": "p1", "wellon": "p1"})]
+    )  # cultural + hazardous + industrial(with the only specialty: wellon, CYBERNETIC)
+    assert _progress(three, pax_registry, "diversify") == 3
+    four = _state(
+        [
+            _system(
+                "102", "115",
+                planets={
+                    "centauri": "p1", "abyz": "p1", "wellon": "p1", "arinam": "p1",
+                },
+            )
+        ]
+    )  # arinam supplies INDUSTRIAL, freeing wellon as the fourth (specialty) planet
+    assert _progress(four, pax_registry, "diversify") == 4
+
+
+@pax_ruling("C_objectives/diversify-research/2")
+def test_diversify_planets_must_be_controlled_and_readied(pax_registry: StaticDataRegistry) -> None:
+    planets = {"centauri": "p1", "abyz": "p1", "accoen": "p1", "meharxull": "p1"}
+    exhausted = _state([_system("102", "115", planets=planets)])
+    exhausted.players["p1"].exhausted_planets = ["meharxull"]  # the specialty planet is spent
+    assert _progress(exhausted, pax_registry, "diversify") < 4
+    # A coexisting player does not control the planet for this card (cannot exhaust it).
+    coexisting = _state(
+        [_system("102", "115", planets={**planets, "centauri": "p2"})]
+    )
+    coexisting.systems["102"].planet_units["centauri"] = {"p1": {"infantry": 1}}
+    assert _progress(coexisting, pax_registry, "diversify") < 4
+    # Ocean (and relic) pseudo-planets are never in the ready-planet pool Diversify reads.
+    ocean = _state(
+        [_system("102", "115", planets={"centauri": "p1", "abyz": "p1", "meharxull": "p1"})]
+    )
+    ocean.players["p1"].ocean_cards = ["ocean1"]
+    pool = objective_progress.controlled_ready_planets(ocean, pax_registry, "p1")
+    assert pool == ["abyz", "centauri", "meharxull"]
+    assert _progress(ocean, pax_registry, "diversify") < 4
+
+
+@pax_ruling("C_objectives/diversify-research/3")
+def test_diversify_a_planet_keeps_its_traits_from_attachments(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Terraform gives the traitless Nestphar every trait, completing the three-trait set."""
+    planets = {"centauri": "p1", "abyz": "p1", "nestphar": "p1", "meharxull": "p1"}
+    bare = _state([_system("102", "115", planets=planets)])
+    assert _progress(bare, pax_registry, "diversify") == 2
+    attached = _state([_system("102", "115", planets=planets)])
+    attached.planet_attachments = {"nestphar": ["terraform"]}
+    assert "INDUSTRIAL" in objective_progress.planet_traits(attached, pax_registry, "nestphar")
+    assert _progress(attached, pax_registry, "diversify") == 4
+
+
+@pax_ruling("C_objectives/diversify-research/4")
+def test_diversify_payment_exhausts_exactly_the_four_chosen_planets(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Scoring exhausts precisely the planned four; a non-fitting explicit choice is refused."""
+    state = _state(
+        [
+            _system(
+                "102", "115",
+                planets={
+                    "centauri": "p1", "abyz": "p1", "accoen": "p1",
+                    "meharxull": "p1", "arinam": "p1",
+                },
+            )
+        ],
+        techs=("nm", "dxa", "amd", "gd"),
+    )
+    state.objectives.revealed = ["diversify"]
+    state.status = StatusPhaseState()
+    paid = objectives.score_public(
+        state, pax_registry, grid_from_state(state, pax_registry), "p1", "diversify"
+    )
+    assert sorted(paid.players["p1"].exhausted_planets) == [
+        "abyz", "accoen", "centauri", "meharxull",
+    ]
+    bad = objective_payment.ObjectivePayment(
+        planets=["centauri", "abyz", "accoen", "arinam"]  # arinam has no specialty
+    )
+    with pytest.raises(ValueError, match="technology specialty"):
+        objective_payment.pay_for_objective(
+            state, pax_registry, grid_from_state(state, pax_registry), "p1",
+            "diversify", bad,
+        )
+
+
+@pax_ruling("C_objectives/engineer-a-marvel/1")
+def test_engineer_marvel_adjacent_to_mecatol_or_another_home(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Flagship/war sun next to Mecatol or another (even eliminated) player's home counts."""
+    mecatol = _state(
+        [_system("101", "19", {"p1": {"flagship": 1}}), _system("000", "18")]
+    )
+    assert _progress(mecatol, pax_registry, "engineer_marvel") == 1
+    warsun_home = _state(
+        [_system("101", "19", {"p1": {"warsun": 1}}), _system("102", "19")],
+        homes={"p2": "102"},
+    )
+    assert _progress(warsun_home, pax_registry, "engineer_marvel") == 1
+    eliminated_home = _state(
+        [_system("101", "19", {"p1": {"flagship": 1}}), _system("102", "19")]
+    )
+    eliminated_home.eliminated_players = [
+        EliminatedPlayer(player_id="p9", home_position="102")
+    ]
+    assert _progress(eliminated_home, pax_registry, "engineer_marvel") == 1
+    assert _progress(_almost("engineer_marvel"), pax_registry, "engineer_marvel") == 0
+    far = _state(
+        [_system("401", "19", {"p1": {"flagship": 1}}), _system("000", "18")]
+    )
+    assert _progress(far, pax_registry, "engineer_marvel") == 0

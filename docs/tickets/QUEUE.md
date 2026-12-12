@@ -115,11 +115,11 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0370 PAX rulings W3-AG-4 (C_agendas, 40 todo) | builder | T-0354 | `tests/test_pax_agendas_3.py` | open |
 | T-0371 PAX rulings W3-AG-5 (C_agendas, 39 todo) | builder | T-0354; never parallel with T-0360 (same file) | `tests/test_pax_agendas_4.py` | open |
 | T-0372 PAX rulings W3-AG-6 (C_agendas, 25 todo) | builder | T-0355 (its QA runs this file) | `tests/factions/test_flows_absol.py` | open |
-| T-0373 PAX rulings W3-EX-1 (C_exploration_cards, 16 todo) | builder | - | `+tests/test_pax_exploration.py` | open |
+| T-0373 PAX rulings W3-EX-1 (C_exploration_cards, 16 todo) | builder | - | `+tests/test_pax_exploration.py` | done |
 | T-0374 PAX rulings W3-LE-1 (C_leaders, 40 todo) | builder | - | `tests/test_pax_leaders_a.py` | open |
 | T-0375 PAX rulings W3-LE-2 (C_leaders, 38 todo) | builder | T-0356 (same test file) | `tests/test_pax_leaders_b.py` | open |
 | T-0376 PAX rulings W3-LE-3 (C_leaders, 15 todo) | builder | T-0356 | `tests/test_pax_gate_leaders.py` | open |
-| T-0377 PAX rulings W3-OB-1 (C_objectives, 40 todo) | builder | - | `tests/test_pax_objectives_public.py` | open |
+| T-0377 PAX rulings W3-OB-1 (C_objectives, 40 todo) | builder | - | `tests/test_pax_objectives_public.py` | done |
 | T-0378 PAX rulings W3-OB-2 (C_objectives, 40 todo) | builder | - | `tests/test_pax_objectives_secret.py` | open |
 | T-0379 PAX rulings W3-OB-3 (C_objectives, 25 todo) | builder | - | `tests/test_pax_gate_objectives.py` | open |
 | T-0380 PAX rulings W3-PN-1 (C_promissory_notes, 36 todo) | builder | - | `tests/test_pax_promissory_notes.py` | open |
