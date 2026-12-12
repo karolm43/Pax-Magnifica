@@ -237,7 +237,7 @@ export const leaders: LeaderData[] = [
     unlockCondition: "Always Unlocked",
     source: "pok",
     tfName: "Recursive Genome",
-    tfTitle: "\\_ERROR\\_ERROR\\_ERROR\\_ERROR\\_",
+    tfTitle: "_ERROR_ERROR_ERROR_ERROR_",
   },
   {
     id: "nomadagentartuno",

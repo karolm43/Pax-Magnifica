@@ -63,8 +63,15 @@ def test_no_note_remarks_remain_in_the_data_files() -> None:
 
 
 def test_nekro_codex_names_render_without_markdown_escapes() -> None:
+    # The Nekro "codex" placeholder techs (nekroc4r/nekroc4y) are excluded components
+    # (T-0260) and correctly absent from the trimmed mirrors; the same placeholder
+    # family survives in the Nekro agent's TF title, whose asset text is
+    # markdown-escaped - the mirror must carry it cleaned (T-0405 attempt 3).
+    leaders = (ROOT / "frontend" / "src" / "entities" / "data" / "leaders.ts").read_text(
+        encoding="utf-8"
+    )
+    assert '"_ERROR_ERROR_ERROR_ERROR_"' in leaders
+    assert "\\_ERROR" not in leaders
     tech = (ROOT / "frontend" / "src" / "entities" / "data" / "tech.ts").read_text(encoding="utf-8")
-    assert "???_ERROR_ERROR_???" in tech
-    assert "???_NULL_REFERENCE_???" in tech
     assert "\\_ERROR" not in tech
     assert "\\_NULL" not in tech

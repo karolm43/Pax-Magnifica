@@ -16,7 +16,7 @@ export const units: Unit[] = [
     combatHitsOn: 7,
     combatDieCount: 1,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/generic/cruiser.png?raw=true",
+    imageURL: "/hover_images/units/generic/cruiser.png",
   },
   {
     id: "cruiser2",
@@ -34,7 +34,7 @@ export const units: Unit[] = [
     combatHitsOn: 6,
     combatDieCount: 1,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/generic/cruiser_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/generic/cruiser_2.jpg",
   },
   {
     id: "carrier",
@@ -50,7 +50,7 @@ export const units: Unit[] = [
     combatHitsOn: 9,
     combatDieCount: 1,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/generic/carrier.png?raw=true",
+    imageURL: "/hover_images/units/generic/carrier.png",
   },
   {
     id: "carrier2",
@@ -68,7 +68,7 @@ export const units: Unit[] = [
     combatHitsOn: 9,
     combatDieCount: 1,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/generic/carrier_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/generic/carrier_2.jpg",
   },
   {
     id: "destroyer",
@@ -85,7 +85,7 @@ export const units: Unit[] = [
     afbHitsOn: 9,
     afbDieCount: 2,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/generic/destroyer.png?raw=true",
+    imageURL: "/hover_images/units/generic/destroyer.png",
   },
   {
     id: "destroyer2",
@@ -104,7 +104,7 @@ export const units: Unit[] = [
     afbHitsOn: 6,
     afbDieCount: 3,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/generic/destroyer_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/generic/destroyer_2.jpg",
   },
   {
     id: "dreadnought",
@@ -124,7 +124,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     canBeDirectHit: true,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/generic/dreadnought.png?raw=true",
+    imageURL: "/hover_images/units/generic/dreadnought.png",
   },
   {
     id: "dreadnought2",
@@ -147,7 +147,7 @@ export const units: Unit[] = [
     canBeDirectHit: false,
     isShip: true,
     ability: "This unit cannot be destroyed by \"Direct Hit\" action cards.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/generic/dreadnought_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/generic/dreadnought_2.jpg",
   },
   {
     id: "fighter",
@@ -161,7 +161,7 @@ export const units: Unit[] = [
     combatHitsOn: 9,
     combatDieCount: 1,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/generic/fighter.png?raw=true",
+    imageURL: "/hover_images/units/generic/fighter.png",
   },
   {
     id: "fighter2",
@@ -179,7 +179,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isShip: true,
     ability: "This unit may move without being transported.\nFighters in excess of your ships' capacity count against your fleet pool.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/generic/fighter_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/generic/fighter_2.jpg",
   },
   {
     id: "flagship",
@@ -210,7 +210,7 @@ export const units: Unit[] = [
     combatHitsOn: 8,
     combatDieCount: 1,
     isGroundForce: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/generic/infantry.png?raw=true",
+    imageURL: "/hover_images/units/generic/infantry.png",
   },
   {
     id: "infantry2",
@@ -227,7 +227,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isGroundForce: true,
     ability: "After this unit is destroyed, roll 1 die. If the result is 6 or greater, place the unit on this card. At the start of your next turn, place each unit that is on this card on a planet you control in your home system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/generic/infantry_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/generic/infantry_2.jpg",
   },
   {
     id: "pds",
@@ -240,7 +240,7 @@ export const units: Unit[] = [
     spaceCannonDieCount: 1,
     planetaryShield: true,
     isStructure: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/generic/pds.png?raw=true",
+    imageURL: "/hover_images/units/generic/pds.png",
   },
   {
     id: "pds2",
@@ -257,7 +257,7 @@ export const units: Unit[] = [
     deepSpaceCannon: true,
     isStructure: true,
     ability: "You may use this unit's SPACE CANNON against ships that are adjacent to this unit's system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/generic/pds_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/generic/pds_2.jpg",
   },
   {
     id: "spacedock",
@@ -271,7 +271,7 @@ export const units: Unit[] = [
     productionValue: "+2",
     basicProduction: "res",
     ability: "This unit's PRODUCTION value is equal to 2 more than the resource value of this planet.\nUp to 3 fighters in this system do not count against your ships' capacity.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/generic/spacedock.png?raw=true",
+    imageURL: "/hover_images/units/generic/spacedock.png",
   },
   {
     id: "spacedock2",
@@ -287,7 +287,7 @@ export const units: Unit[] = [
     productionValue: "+4",
     basicProduction: "res",
     ability: "This unit's PRODUCTION value is equal to 4 more than the resource value of this planet.\nUp to 3 fighters in this system do not count against your ships' capacity.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/generic/spacedock_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/generic/spacedock_2.jpg",
   },
   {
     id: "nowarsun",
@@ -295,7 +295,7 @@ export const units: Unit[] = [
     asyncId: "ws",
     name: "Not a War Sun Yet",
     source: "base",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/generic/warsun_0.png?raw=true",
+    imageURL: "/hover_images/units/generic/warsun_0.png",
   },
   {
     id: "warsun",
@@ -317,7 +317,7 @@ export const units: Unit[] = [
     disablesPlanetaryShield: true,
     isShip: true,
     ability: "Other players' units in this system lose PLANETARY SHIELD.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/generic/warsun.jpg?raw=true",
+    imageURL: "/hover_images/techs/generic/warsun.jpg",
   },
   {
     id: "mech",
@@ -349,7 +349,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "Other players must spend 2 influence to activate the system that contains this ship.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/artemiris.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/artemiris.png",
   },
   {
     id: "keleres_mech",
@@ -365,7 +365,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "Other players must spend 1 influence to commit ground forces to the planet that contains this unit.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/omniopiares.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/omniopiares.jpg",
   },
   {
     id: "arborec_flagship",
@@ -384,7 +384,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "After you activate this system, you may produce up to 5 units in this system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/duha_menaimon.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/duha_menaimon.png",
   },
   {
     id: "arborec_infantry",
@@ -400,7 +400,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isGroundForce: true,
     productionValue: 1,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/faction/letani_warrior.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/faction/letani_warrior.jpg",
   },
   {
     id: "arborec_infantry2",
@@ -418,7 +418,7 @@ export const units: Unit[] = [
     isGroundForce: true,
     productionValue: 2,
     ability: "After this unit is destroyed, roll 1 die. If the result is 6 or greater, place the unit on this card. At the start of your next turn, place each unit that is on this card on a planet you control in your home system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/letani_warrior_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/letani_warrior_2.jpg",
   },
   {
     id: "arborec_mech",
@@ -436,7 +436,7 @@ export const units: Unit[] = [
     isGroundForce: true,
     productionValue: 2,
     ability: "DEPLOY: When you would use your Mitosis faction ability, you may replace 1 of your infantry with 1 mech from your reinforcements instead.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/letani_behemoth.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/letani_behemoth.jpg",
   },
   {
     id: "argent_destroyer",
@@ -455,7 +455,7 @@ export const units: Unit[] = [
     afbHitsOn: 9,
     afbDieCount: 2,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/faction/strike_wing_alpha.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/faction/strike_wing_alpha.jpg",
   },
   {
     id: "argent_destroyer2",
@@ -476,7 +476,7 @@ export const units: Unit[] = [
     afbDieCount: 3,
     isShip: true,
     ability: "When this unit uses ANTI-FIGHTER BARRAGE, each result of 9 or 10 also destroys 1 of your opponent's infantry in the space area of the active system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/strike_wing_alpha_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/strike_wing_alpha_2.jpg",
   },
   {
     id: "argent_flagship",
@@ -495,7 +495,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "Other players cannot use space cannon against your ships in this system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/quetzecoatl.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/quetzecoatl.png",
   },
   {
     id: "argent_mech",
@@ -511,7 +511,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "This unit does not count against capacity if it is being transported or if it is in a space area with 1 or more of your ships that have capacity values.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/aerie_sentinel.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/aerie_sentinel.jpg",
   },
   {
     id: "cabal_flagship",
@@ -532,7 +532,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "Capture all other non-structure units that are destroyed in this system, including your own.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/the_terror_between.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/the_terror_between.png",
   },
   {
     id: "cabal_mech",
@@ -548,7 +548,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "When your infantry on this planet are destroyed, place them on your faction sheet; those units are captured.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/reanimator.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/reanimator.jpg",
   },
   {
     id: "cabal_spacedock",
@@ -561,7 +561,7 @@ export const units: Unit[] = [
     isStructure: true,
     productionValue: 5,
     ability: "This system is a gravity rift; your ships do not roll for this gravity rift. Place a dimensional tear token beneath this unit as a reminder.\nUp to 6 fighters in this system do not count against your ships' capacity.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/faction/dimensional_tear.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/faction/dimensional_tear.jpg",
   },
   {
     id: "cabal_spacedock2",
@@ -575,7 +575,7 @@ export const units: Unit[] = [
     isStructure: true,
     productionValue: 7,
     ability: "This system is a gravity rift; your ships do not roll for this gravity rift. Place a dimensional tear token beneath this unit as a reminder.\nUp to 12 fighters in this system do not count against your ships' capacity.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/dimensional_tear_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/dimensional_tear_2.jpg",
   },
   {
     id: "empyrean_flagship",
@@ -594,7 +594,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "After any player's unit in this system or an adjacent system uses SUSTAIN DAMAGE, you may spend 2 influence to repair that unit.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/dynamo.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/dynamo.png",
   },
   {
     id: "empyrean_mech",
@@ -610,7 +610,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "You may remove this unit from a system that contains or is adjacent to another player's units to cancel an action card played by that player.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/watcher.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/watcher.jpg",
   },
   {
     id: "ghost_flagship",
@@ -629,7 +629,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "This ship's system contains a delta wormhole.\nDuring movement, this ship may move before or after your other ships.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/hil_colish.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/hil_colish.png",
   },
   {
     id: "ghost_mech",
@@ -645,7 +645,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "After any player activates a system, you may remove this unit from the game board to place or move a Creuss wormhole token into this system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/icarus_drive.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/icarus_drive.jpg",
   },
   {
     id: "hacan_flagship",
@@ -664,7 +664,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "After you roll a die during a space combat in this system, you may spend 1 trade good to apply +1 to the result.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/wrath_of_kenara.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/wrath_of_kenara.png",
   },
   {
     id: "hacan_mech",
@@ -680,7 +680,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "This planet's planet card may be traded as part of a transaction; if you do, move all of your units from this planet to another planet you control.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/pride_of_kenara.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/pride_of_kenara.jpg",
   },
   {
     id: "jolnar_flagship",
@@ -699,7 +699,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "When making a combat roll for this ship, each result of 9 or 10, before applying modifiers, produces 2 additional hits.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/jns_hylarim.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/jns_hylarim.png",
   },
   {
     id: "jolnar_mech",
@@ -715,7 +715,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "Your infantry on this planet are not affected by your Fragile faction ability.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/shield_paling.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/shield_paling.jpg",
   },
   {
     id: "l1z1x_dreadnought",
@@ -736,7 +736,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     canBeDirectHit: true,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/faction/superdreadnought.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/faction/superdreadnought.jpg",
   },
   {
     id: "l1z1x_dreadnought2",
@@ -758,7 +758,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isShip: true,
     ability: "This unit cannot be destroyed by \"Direct Hit\" action cards.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/superdreadnought_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/superdreadnought_2.jpg",
   },
   {
     id: "l1z1x_flagship",
@@ -777,7 +777,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "During a space combat, hits produced by this ship and by your dreadnoughts in this system must be assigned to non-fighter ships if able.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/001.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/001.png",
   },
   {
     id: "l1z1x_mech",
@@ -795,7 +795,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "While not participating in ground combat, this unit can use its BOMBARDMENT ability on planets in its system as if it were a ship.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/annihilator.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/annihilator.jpg",
   },
   {
     id: "letnev_flagship",
@@ -817,7 +817,7 @@ export const units: Unit[] = [
     disablesPlanetaryShield: true,
     isShip: true,
     ability: "Other players' units in this system lose PLANETARY SHIELD.\nAt the start of each space combat round, repair this ship.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/arc_secundus.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/arc_secundus.png",
   },
   {
     id: "letnev_mech",
@@ -833,7 +833,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "DEPLOY: At the start of a round of ground combat, you may spend 2 resources to replace 1 of your infantry in that combat with 1 mech.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/dunlain_reaper.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/dunlain_reaper.jpg",
   },
   {
     id: "mahact_flagship",
@@ -852,7 +852,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "During combat against an opponent whose command token is not in your fleet pool, apply +2 to the results of this unit's combat rolls.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/arvicon_rex.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/arvicon_rex.png",
   },
   {
     id: "mahact_infantry",
@@ -868,7 +868,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isGroundForce: true,
     ability: "After this unit is destroyed, gain 1 commodity or convert 1 of your commodities to a trade good.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/faction/crimson_legionnaire.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/faction/crimson_legionnaire.jpg",
   },
   {
     id: "mahact_infantry2",
@@ -885,7 +885,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isGroundForce: true,
     ability: "After this unit is destroyed, gain 1 commodity or convert 1 of your commodities to a trade good. Then, place the unit on this card. At the start of your next turn, place each unit that is on this card on a planet you control in your home system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/crimson_legionnaire_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/crimson_legionnaire_2.jpg",
   },
   {
     id: "mahact_mech",
@@ -901,7 +901,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "After a player whose command token is in your fleet pool activates this system, you may spend their token from your fleet pool to end their turn; they gain that token.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/starlancer.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/starlancer.jpg",
   },
   {
     id: "mentak_flagship",
@@ -920,7 +920,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "Other players' ships in this system cannot use SUSTAIN DAMAGE.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/fourth_moon.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/fourth_moon.png",
   },
   {
     id: "mentak_mech",
@@ -936,7 +936,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "Other players' ground forces on this planet cannot use SUSTAIN DAMAGE.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/moll_terminus.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/moll_terminus.jpg",
   },
   {
     id: "muaat_flagship",
@@ -955,7 +955,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "ACTION: Spend 1 token from your strategy pool to place 1 cruiser in this unit's system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/the_inferno.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/the_inferno.png",
   },
   {
     id: "muaat_warsun",
@@ -978,7 +978,7 @@ export const units: Unit[] = [
     disablesPlanetaryShield: true,
     isShip: true,
     ability: "Other players' units in this system lose the PLANETARY SHIELD ability.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/faction/prototype_war_sun.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/faction/prototype_war_sun.jpg",
   },
   {
     id: "muaat_warsun2",
@@ -1002,7 +1002,7 @@ export const units: Unit[] = [
     disablesPlanetaryShield: true,
     isShip: true,
     ability: "Other players' units in this system lose the PLANETARY SHIELD ability.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/prototype_war_sun_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/prototype_war_sun_2.jpg",
   },
   {
     id: "muaat_mech",
@@ -1018,7 +1018,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "When you use your Star Forge faction ability in this system or an adjacent system, you may place 1 infantry from your reinforcements with this unit.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/ember_colossus.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/ember_colossus.jpg",
   },
   {
     id: "naalu_fighter",
@@ -1034,7 +1034,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isShip: true,
     isSpaceOnly: false,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/faction/hybrid_crystal_fighter.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/faction/hybrid_crystal_fighter.jpg",
   },
   {
     id: "naalu_fighter2",
@@ -1053,7 +1053,7 @@ export const units: Unit[] = [
     isShip: true,
     isSpaceOnly: false,
     ability: "This unit may move without being transported.\nEach fighter in excess of your ships' capacity counts as 1/2 of a ship against your fleet pool.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/hybrid_crystal_fighter_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/hybrid_crystal_fighter_2.jpg",
   },
   {
     id: "naalu_flagship",
@@ -1072,7 +1072,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "During an invasion in this system, you may commit fighters to planets as if they were ground forces. When combat ends, return those units to the space area.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/matriarch.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/matriarch.png",
   },
   {
     id: "naaz_flagship",
@@ -1091,7 +1091,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "Your mechs in this system roll 1 additional die during combat.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/visz_el_vir.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/visz_el_vir.png",
   },
   {
     id: "naaz_mech",
@@ -1107,7 +1107,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "If this unit is in the space area of the active system at the start of a space combat, flip this card.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/eidolon.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/eidolon.jpg",
   },
   {
     id: "naaz_mech_space",
@@ -1122,7 +1122,7 @@ export const units: Unit[] = [
     combatDieCount: 2,
     isShip: true,
     ability: "If this unit is in the space area of the active system, it is also a ship.\nAt the end of a space battle in the active system, flip this card.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/eidolon_zgrav.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/eidolon_zgrav.jpg",
   },
   {
     id: "nekro_flagship",
@@ -1141,7 +1141,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "At the start of a space combat, choose any number of your ground forces in this system to participate in that combat as if they were ships.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/the_alastor.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/the_alastor.png",
   },
   {
     id: "nekro_mech",
@@ -1157,7 +1157,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "During combat against an opponent who has an \"X\" or \"Y\" token on 1 or more of their technologies, apply +2 to the result of each of this unit's combat rolls.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/mordred.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/mordred.jpg",
   },
   {
     id: "nomad_flagship",
@@ -1179,7 +1179,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "You may treat this unit as if it were adjacent to systems that contain 1 or more of your mechs.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/memoria.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/memoria.png",
   },
   {
     id: "nomad_flagship2",
@@ -1202,7 +1202,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "You may treat this unit as if it were adjacent to systems that contain 1 or more of your mechs.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/memoria_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/memoria_2.jpg",
   },
   {
     id: "cavalry1",
@@ -1254,7 +1254,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "While this unit is in a space area during combat, you may use its SUSTAIN DAMAGE ability to cancel a hit that is produced against your ships in this system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/quantum_manipulator.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/quantum_manipulator.jpg",
   },
   {
     id: "saar_flagship",
@@ -1274,7 +1274,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     canBeDirectHit: true,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/son_of_ragh.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/son_of_ragh.png",
   },
   {
     id: "saar_spacedock",
@@ -1291,7 +1291,7 @@ export const units: Unit[] = [
     isSpaceOnly: true,
     productionValue: 5,
     ability: "This unit is placed in a space area instead of on a planet.\nThis unit can move and retreat as if it were a ship.\nIf this unit is blockaded, it is destroyed.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/faction/floating_factory.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/faction/floating_factory.jpg",
   },
   {
     id: "saar_spacedock2",
@@ -1309,7 +1309,7 @@ export const units: Unit[] = [
     isSpaceOnly: true,
     productionValue: 7,
     ability: "This unit is placed in a space area instead of on a planet.\nThis unit can move and retreat as if it were a ship.\nIf this unit is blockaded, it is destroyed.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/floating_factory_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/floating_factory_2.jpg",
   },
   {
     id: "saar_mech",
@@ -1325,7 +1325,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "DEPLOY: After you gain control of a planet, you may spend 1 trade good to place 1 mech on that planet.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/scavenger_zeta.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/scavenger_zeta.jpg",
   },
   {
     id: "sardakk_dreadnought",
@@ -1346,7 +1346,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     canBeDirectHit: true,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/faction/exotrireme.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/faction/exotrireme.jpg",
   },
   {
     id: "sardakk_dreadnought2",
@@ -1368,7 +1368,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isShip: true,
     ability: "This unit cannot be destroyed by \"Direct Hit\" action cards.\nAfter a round of space combat, you may destroy this unit to destroy up to 2 ships in this system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/exotrireme_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/exotrireme_2.jpg",
   },
   {
     id: "sardakk_flagship",
@@ -1387,7 +1387,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "Apply +1 to the result of each of your other ship's combat rolls in this system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/cmorran_norr.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/cmorran_norr.png",
   },
   {
     id: "sardakk_mech",
@@ -1403,7 +1403,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "After this unit uses its SUSTAIN DAMAGE ability during ground combat, it produces 1 hit against your opponent's ground forces on this planet.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/valkyrie_exoskeleton.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/valkyrie_exoskeleton.jpg",
   },
   {
     id: "sol_carrier",
@@ -1420,7 +1420,7 @@ export const units: Unit[] = [
     combatHitsOn: 9,
     combatDieCount: 1,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/faction/advanced_carrier.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/faction/advanced_carrier.jpg",
   },
   {
     id: "sol_carrier2",
@@ -1440,7 +1440,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     canBeDirectHit: true,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/advanced_carrier_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/advanced_carrier_2.jpg",
   },
   {
     id: "sol_flagship",
@@ -1459,7 +1459,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "At the end of the status phase, place 1 infantry from your reinforcements in this system's space area.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/genesis.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/genesis.png",
   },
   {
     id: "sol_infantry",
@@ -1474,7 +1474,7 @@ export const units: Unit[] = [
     combatHitsOn: 7,
     combatDieCount: 1,
     isGroundForce: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/faction/spec_ops.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/faction/spec_ops.jpg",
   },
   {
     id: "sol_infantry2",
@@ -1491,7 +1491,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isGroundForce: true,
     ability: "After this unit is destroyed, roll 1 die. If the result is 5 or greater, place the unit on this card. At the start of your next turn, place each unit that is on this card on a planet you control in your home system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/spec_ops_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/spec_ops_2.jpg",
   },
   {
     id: "sol_mech",
@@ -1507,7 +1507,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "DEPLOY: After you use your Orbital Drop faction ability, you may spend 3 resources to place 1 mech on that planet.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/zs_thunderbolt_m2.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/zs_thunderbolt_m2.jpg",
   },
   {
     id: "titans_cruiser",
@@ -1524,7 +1524,7 @@ export const units: Unit[] = [
     combatHitsOn: 7,
     combatDieCount: 1,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/faction/saturn_engine.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/faction/saturn_engine.jpg",
   },
   {
     id: "titans_cruiser2",
@@ -1543,7 +1543,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     sustainDamage: true,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/saturn_engine_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/saturn_engine_2.jpg",
   },
   {
     id: "titans_flagship",
@@ -1562,7 +1562,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "DEPLOY: After you activate a system that contains 1 or more of your PDS, you may replace 1 of those PDS with this unit.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/ouranos.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/ouranos.png",
   },
   {
     id: "titans_mech",
@@ -1578,7 +1578,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "DEPLOY: When you would place a PDS on a planet, you may place 1 mech and 1 infantry on that planet instead.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/hecatoncheires.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/hecatoncheires.jpg",
   },
   {
     id: "titans_pds",
@@ -1598,7 +1598,7 @@ export const units: Unit[] = [
     isStructure: true,
     productionValue: 1,
     ability: "This unit is treated as both a structure and a ground force. It cannot be transported.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/faction/heltitan.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/faction/heltitan.jpg",
   },
   {
     id: "titans_pds2",
@@ -1620,7 +1620,7 @@ export const units: Unit[] = [
     isStructure: true,
     productionValue: 1,
     ability: "This unit is treated as both a structure and a ground force. It cannot be transported.\nYou may use this unit's SPACE CANNON against ships that are adjacent to this unit's system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/heltitan_2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/heltitan_2.jpg",
   },
   {
     id: "winnu_flagship",
@@ -1639,7 +1639,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "When this unit makes a combat roll, it rolls a number of dice (hit on a 7) equal to the number of your opponent's non-fighter ships in this system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/salai_sai_corian.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/salai_sai_corian.png",
   },
   {
     id: "winnu_mech",
@@ -1655,7 +1655,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "After you resolve a tactical action during which you gained control of this planet, you may place 1 PDS or 1 space dock from your reinforcements on this planet.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/reclaimer.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/reclaimer.jpg",
   },
   {
     id: "xxcha_flagship",
@@ -1677,7 +1677,7 @@ export const units: Unit[] = [
     deepSpaceCannon: true,
     isShip: true,
     ability: "You may use this unit's SPACE CANNON against ships that are in adjacent systems.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/loncara_ssodu.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/loncara_ssodu.png",
   },
   {
     id: "xxcha_mech",
@@ -1696,7 +1696,7 @@ export const units: Unit[] = [
     deepSpaceCannon: true,
     isGroundForce: true,
     ability: "You may use this unit's SPACE CANNON against ships that are in adjacent systems.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/indomitus.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/indomitus.jpg",
   },
   {
     id: "yin_flagship",
@@ -1715,7 +1715,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "When this ship is destroyed, destroy all ships in this system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/van_hauge.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/van_hauge.png",
   },
   {
     id: "yin_mech",
@@ -1731,7 +1731,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "DEPLOY: When you use your Indoctrination faction ability, you may spend 1 additional influence to replace your opponent's unit with 1 mech instead of 1 infantry.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/moyins_ashes.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/moyins_ashes.jpg",
   },
   {
     id: "yssaril_flagship",
@@ -1750,7 +1750,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "This ship can move through systems that contain other player's ships.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/flagships/ysia_yssrila.png?raw=true",
+    imageURL: "/hover_images/units/pok/flagships/ysia_yssrila.png",
   },
   {
     id: "yssaril_mech",
@@ -1766,7 +1766,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "DEPLOY: After you use your Stall Tactics faction ability, you may place 1 mech on a planet you control.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/pok/mechs/blackshade_infiltrator.jpg?raw=true",
+    imageURL: "/hover_images/units/pok/mechs/blackshade_infiltrator.jpg",
   },
   {
     id: "bastion_flagship",
@@ -1786,7 +1786,7 @@ export const units: Unit[] = [
     isShip: true,
     productionValue: 1,
     ability: "Apply +1 to the result of each of this unit's combat rolls for each non-home system that contains a planet you control.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/flagships/bastion_flagship.jpg?raw=true",
+    imageURL: "/hover_images/units/te/flagships/bastion_flagship.jpg",
   },
   {
     id: "bastion_mech",
@@ -1802,7 +1802,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "When this unit is destroyed, if it was galvanized, galvanize up to 3 of your infantry in its system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/mechs/bastion_mech.jpg?raw=true",
+    imageURL: "/hover_images/units/te/mechs/bastion_mech.jpg",
   },
   {
     id: "bastion_spacedock",
@@ -1817,7 +1817,7 @@ export const units: Unit[] = [
     productionValue: "+2",
     basicProduction: "res",
     ability: "This unit's PRODUCTION value is equal to 2 more than the resource value of this planet.\nThe resource value of this planet is increased by 1.\nUp to 3 fighters in this system do not count against your ships' capacity.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/faction/bastion_spacedock.jpg?raw=true",
+    imageURL: "/hover_images/units/te/faction/bastion_spacedock.jpg",
   },
   {
     id: "bastion_spacedock2",
@@ -1833,7 +1833,7 @@ export const units: Unit[] = [
     productionValue: "+4",
     basicProduction: "res",
     ability: "This unit's PRODUCTION value is equal to 4 more than the resource value of this planet.\nThe resource value of this planet is increased by 2.\nUp to 3 fighters in this system do not count against your ships' capacity.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/helios2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/helios2.jpg",
   },
   {
     id: "deepwrought_flagship",
@@ -1852,7 +1852,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "This ship can move through systems that contain your units, even if other players' units are present; if it would, apply +1 to its move value for each of those systems.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/flagships/deepwrought_flagship.jpg?raw=true",
+    imageURL: "/hover_images/units/te/flagships/deepwrought_flagship.jpg",
   },
   {
     id: "deepwrought_mech",
@@ -1869,7 +1869,7 @@ export const units: Unit[] = [
     isGroundForce: true,
     productionValue: 1,
     ability: "When another player activates this system, if this unit is coexisting, you may move it and any of your infantry on its planet to a planet you control in your home system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/mechs/deepwrought_mech.jpg?raw=true",
+    imageURL: "/hover_images/units/te/mechs/deepwrought_mech.jpg",
   },
   {
     id: "crimson_flagship",
@@ -1888,7 +1888,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "While this unit is in a system that contains an active breach, other players' units in systems with active breaches lose all of their unit abilities.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/flagships/crimson_flagship.jpg?raw=true",
+    imageURL: "/hover_images/units/te/flagships/crimson_flagship.jpg",
   },
   {
     id: "crimson_mech",
@@ -1904,7 +1904,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "DEPLOY: During the \"Commit Ground Forces\" step of your tactical action in a system that contains an active breach, you may commit 1 mech, even if you have no units in the system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/mechs/crimson_mech.jpg?raw=true",
+    imageURL: "/hover_images/units/te/mechs/crimson_mech.jpg",
   },
   {
     id: "crimson_destroyer",
@@ -1923,7 +1923,7 @@ export const units: Unit[] = [
     afbDieCount: 2,
     isShip: true,
     ability: "At the end of any player's combat in this unit's system or an adjacent system, you may place 1 inactive breach in that system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/faction/crimson_destroyer.jpg?raw=true",
+    imageURL: "/hover_images/units/te/faction/crimson_destroyer.jpg",
   },
   {
     id: "crimson_destroyer2",
@@ -1943,7 +1943,7 @@ export const units: Unit[] = [
     afbDieCount: 3,
     isShip: true,
     ability: "At the end of any player's combat in this unit's system or up to 2 systems away, you may place 1 active or inactive breach in that system.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/exile2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/exile2.jpg",
   },
   {
     id: "ralnel_flagship",
@@ -1962,7 +1962,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "When this unit retreats, you may destroy 1 ship in the active system that does not have SUSTAIN DAMAGE.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/flagships/ralnel_flagship.jpg?raw=true",
+    imageURL: "/hover_images/units/te/flagships/ralnel_flagship.jpg",
   },
   {
     id: "ralnel_mech",
@@ -1978,7 +1978,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "At the end of a round of combat on this planet, you may move up to 2 of your ground forces to this planet from planets in adjacent systems.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/mechs/ralnel_mech.jpg?raw=true",
+    imageURL: "/hover_images/units/te/mechs/ralnel_mech.jpg",
   },
   {
     id: "ralnel_destroyer",
@@ -1997,7 +1997,7 @@ export const units: Unit[] = [
     afbDieCount: 2,
     isShip: true,
     ability: "This unit can use the SPACE CANNON ability of one of your structures in its space area; each structure can only be triggered once.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/faction/ralnel_destroyer.jpg?raw=true",
+    imageURL: "/hover_images/units/te/faction/ralnel_destroyer.jpg",
   },
   {
     id: "ralnel_destroyer2",
@@ -2017,7 +2017,7 @@ export const units: Unit[] = [
     afbDieCount: 3,
     isShip: true,
     ability: "This unit can use the SPACE CANNON ability of one of your structures in its space area; each linkship can trigger the same structure.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/techs/faction/linkship2.jpg?raw=true",
+    imageURL: "/hover_images/techs/faction/linkship2.jpg",
   },
   {
     id: "firmament_flagship",
@@ -2036,7 +2036,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability: "If the active system contains units that belong to a player who has a control token on 1 of your plots, apply +1 to this ship's move value and repair it at the end of every combat round.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/flagships/firmament_flagship.jpg?raw=true",
+    imageURL: "/hover_images/units/te/flagships/firmament_flagship.jpg",
   },
   {
     id: "obsidian_flagship",
@@ -2054,7 +2054,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     canBeDirectHit: true,
     isShip: true,
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/flagships/obsidian_flagship.jpg?raw=true",
+    imageURL: "/hover_images/units/te/flagships/obsidian_flagship.jpg",
   },
   {
     id: "firmament_mech",
@@ -2070,7 +2070,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "When ground forces are committed to this planet, you may choose for your units to coexist, if they were not already. Flip this card if your faction becomes the Obsidian.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/mechs/firmament_mech.jpg?raw=true",
+    imageURL: "/hover_images/units/te/mechs/firmament_mech.jpg",
   },
   {
     id: "obsidian_mech",
@@ -2086,7 +2086,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "If this unit was coexisting when this card flipped to this side, gain control of its planet; the other player's units are now coexisting.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/mechs/obsidian_mech.jpg?raw=true",
+    imageURL: "/hover_images/units/te/mechs/obsidian_mech.jpg",
   },
   {
     id: "naaz_voltron",
@@ -2105,7 +2105,7 @@ export const units: Unit[] = [
     isPlanetOnly: false,
     isSpaceOnly: false,
     ability: "This unit is both a ship and ground force. It cannot be assigned hits from unit abilities. Repair it at the start of every combat round. Game effects cannot place or produce your mechs. When this unit is destroyed or removed, flip this card and return it to your play area.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/faction/naaz_voltron.jpg?raw=true",
+    imageURL: "/hover_images/units/te/faction/naaz_voltron.jpg",
   },
   {
     id: "mentak_cruiser3",
@@ -2123,7 +2123,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isShip: true,
     ability: "If the active system contains another player's non-fighter ships, this unit can move through systems that contain other players' ships.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/faction/mentak_cruiser3.jpg?raw=true",
+    imageURL: "/hover_images/units/te/faction/mentak_cruiser3.jpg",
   },
   {
     id: "naalu_mech_te",
@@ -2139,7 +2139,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability: "DEPLOY: When another player gains a relic, place 1 mech on any planet you control.",
-    imageURL: "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/te/mechs/naalu_mech_te.jpg?raw=true",
+    imageURL: "/hover_images/units/te/mechs/naalu_mech_te.jpg",
     homebrewReplacesID: "naalu_mech_omega",
   },
 ];

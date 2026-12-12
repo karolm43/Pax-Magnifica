@@ -14,8 +14,13 @@ Emitted fields are exactly the fields of the frontend type in
 ``frontend/src/entities/data/types.ts`` (parsed from that file, in type order).
 A field the asset entry does not provide (frontend-only data such as a breakthrough
 ``displayName``, a leader ``tfName`` or a strategy-card ``imageURL``) is kept from
-the current mirror for that id, so regenerating never loses it. Engine-only asset
-fields (``notes`` and friends) stay in ``assets/``.
+the current mirror for that id, exactly as it stands there, so regenerating never
+loses it. Asset-sourced strings are rendered the way ``scripts/sync_card_texts.py``
+writes them (markdown escapes ``\\_`` become ``_``), and an asset ``imageURL`` is
+written in the frontend-local form the previous mirrors used (root-relative hover
+image path; strategy cards as ``/strat_cards/<imageFileName>.png``), so no external
+URL reaches a mirror. Engine-only asset fields (``notes`` and friends) stay in
+``assets/``.
 
 Run: ``uv run python scripts/gen_frontend_mirrors.py``.
 Guard: ``tests/test_frontend_mirrors_sync.py``.
@@ -30,6 +35,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -282,12 +288,45 @@ def _selected_entries(spec: MirrorSpec, enabled: Collection[str]) -> dict[str, d
     return {entry_id: dict(candidate.entry) for entry_id, candidate in selection.selected.items()}
 
 
+def _clean_asset_value(value: Any) -> Any:
+    """Render markdown-escaped underscores as plain ``_`` (the sync_card_texts convention)."""
+    if isinstance(value, str):
+        return value.replace("\\_", "_")
+    if isinstance(value, list):
+        return [_clean_asset_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _clean_asset_value(item) for key, item in value.items()}
+    return value
+
+
+def _local_image_url(value: Any, spec: MirrorSpec, entry: Mapping[str, Any]) -> Any:
+    """Frontend-local form of an asset ``imageURL`` (mirrors carry no external URLs).
+
+    Strategy cards are served from ``/strat_cards/<imageFileName>.png``; CDN hover
+    images keep only their below-resources path (``/hover_images/...``, no query).
+    Anything else is left untouched, so the locality guard reports it loudly.
+    """
+    if not isinstance(value, str) or not value.startswith(("http://", "https://")):
+        return value
+    if spec.type_name == "StrategyCardDefinition":
+        file_name = entry.get("imageFileName")
+        if isinstance(file_name, str) and file_name:
+            return f"/strat_cards/{file_name}.png"
+    parts = [part for part in urlsplit(value).path.split("/") if part]
+    if "hover_images" in parts:
+        return "/" + "/".join(parts[parts.index("hover_images") :])
+    return value
+
+
 def _field_value(
-    field: TypeField, entry: Mapping[str, Any], preserved: Mapping[str, Any]
+    spec: MirrorSpec, field: TypeField, entry: Mapping[str, Any], preserved: Mapping[str, Any]
 ) -> tuple[bool, Any]:
     """(emit?, value): asset value wins; frontend-only values come from the old mirror."""
     if entry.get(field.name) is not None:
-        return True, entry[field.name]
+        value = entry[field.name]
+        if field.name == "imageURL":
+            value = _local_image_url(value, spec, entry)
+        return True, _clean_asset_value(value)
     if field.name in preserved:
         return True, preserved[field.name]
     if not field.optional and field.allows_null:
@@ -318,7 +357,7 @@ def render(spec: MirrorSpec, enabled: Collection[str] | None = None) -> str:
         preserved = preserved_by_id.get(entry_id, {})
         lines.append("  {")
         for field in fields:
-            emit, value = _field_value(field, entry, preserved)
+            emit, value = _field_value(spec, field, entry, preserved)
             if emit:
                 lines.append(f"    {field.name}: {json.dumps(value, ensure_ascii=False)},")
         lines.append("  },")
