@@ -54,6 +54,14 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
     expect(screen.queryByRole("status", { name: "Reaction window" })).toBeNull();
   });
 
+  it("'What just happened' (T-0424): collapsed toggle in the banner, no list until opened", () => {
+    pauseRef.current = pause();
+    show("p1");
+    const toggle = screen.getByRole("button", { name: "What just happened" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("list", { name: "Recent activity" })).toBeNull();
+  });
+
   it("pytany gracz widzi okno, licznik i Pass; ręka się rozwija", () => {
     pauseRef.current = pause();
     const onNeedHand = vi.fn();

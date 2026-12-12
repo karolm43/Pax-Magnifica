@@ -28,6 +28,34 @@ describe("DecisionFrame", () => {
     expect(onUse).toHaveBeenCalledTimes(1);
   });
 
+  it("'What just happened' (T-0424): toggle under the subtitle, collapsed, Enter/Esc intact", () => {
+    const onUse = vi.fn();
+    const onSkip = vi.fn();
+    render(
+      <DecisionFrame
+        ariaLabel="Decision: X"
+        title="X"
+        subtitle="At the start of combat"
+        onUse={onUse}
+        onSkip={onSkip}
+      />,
+    );
+    const toggle = screen.getByRole("button", { name: "What just happened" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("list", { name: "Recent activity" })).toBeNull();
+    // The toggle does not take focus, so the frame's Enter/Esc shortcuts keep working.
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onUse).toHaveBeenCalledTimes(1);
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    // …and the opt-out hides it (stacked prompts).
+    render(
+      <DecisionFrame ariaLabel="Decision: Y" title="Y" hideRecentActivity onUse={() => {}} />,
+    );
+    expect(screen.getAllByRole("button", { name: "What just happened" })).toHaveLength(1);
+  });
+
   it("nieaktywna akcja główna nie reaguje na Enter", () => {
     const onUse = vi.fn();
     render(<DecisionFrame ariaLabel="Decision: X" title="X" onUse={onUse} canUse={false} />);
@@ -64,6 +92,7 @@ describe("DecisionFrame", () => {
     );
     const names = screen.getAllByRole("button").map((b) => b.textContent?.trim());
     expect(names).toEqual([
+      "What just happened",
       "Never ask",
       "Skip Esc",
       "Unlock",

@@ -4,6 +4,7 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { postHeld } from "@/api/useActionCard";
 import { useGameData } from "@/state/useGameContext";
+import { RecentActivity } from "../ActivityPanel/RecentActivity";
 import { ReactionBannerShell } from "./ReactionBannerShell";
 import { ReactionQuickPass } from "./ReactionQuickPass";
 import { MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
@@ -100,6 +101,7 @@ export function HeldPlayBanner({
                 : "Drag Sabotage from your hand to cancel it, or pass."
             : waitingText(eligible, held.extensions ?? 0)}
         </small>
+        <RecentActivity />
       </div>
       <div className={styles.side}>
         <span className={styles.count} aria-label="Seconds left">

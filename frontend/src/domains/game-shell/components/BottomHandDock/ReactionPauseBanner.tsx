@@ -6,6 +6,7 @@ import { useGameData } from "@/state/useGameContext";
 import { postReactionPause } from "@/api/useActionCard";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { Named } from "../ActivityPanel/Named";
+import { RecentActivity } from "../ActivityPanel/RecentActivity";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
 import { MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
 import { ReactionBannerShell } from "./ReactionBannerShell";
@@ -124,6 +125,7 @@ export function ReactionPauseBanner({
                 : "You can react: play a card from your hand now, or pass."
               : waitingText(eligible, pause.extensions ?? 0)}
         </small>
+        <RecentActivity />
       </div>
       <div className={styles.side}>
         <span className={styles.count} aria-label="Seconds left">

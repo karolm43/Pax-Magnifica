@@ -1,0 +1,113 @@
+import { useId, type CSSProperties } from "react";
+import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
+import { useActivityFeed, type ActivityEntry } from "@/api/useBoardEditor";
+import { useSettingsStore } from "@/state/appStore";
+import { describeActivity } from "./describeActivity";
+import { useActivityContext } from "./useActivityContext";
+import styles from "./RecentActivity.module.css";
+
+/**
+ * Compact "What just happened" (T-0424): the last few entries of the public Activity feed,
+ * in the feed's own wording (`describeActivity` + `useActivityContext`, exactly like
+ * `ActivityPanel`), for decision windows and reaction banners. Collapsed by default; the
+ * open/closed choice is the persisted `showRecentActivity` setting, shared by every window.
+ * The feed query only mounts while open, so a collapsed toggle costs no fetch and never
+ * steals focus from the window's own Enter/Esc shortcuts.
+ */
+export function RecentActivity({ limit = 5 }: { limit?: number }) {
+  const open = useSettingsStore((s) => s.settings.showRecentActivity);
+  const updateSettings = useSettingsStore((s) => s.updateSettings);
+  const panelId = useId();
+  return (
+    <div className={styles.root}>
+      <button
+        type="button"
+        className={styles.toggle}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => updateSettings({ showRecentActivity: !open })}
+      >
+        What just happened
+        {open ? (
+          <IconChevronUp size={12} aria-hidden="true" />
+        ) : (
+          <IconChevronDown size={12} aria-hidden="true" />
+        )}
+      </button>
+      {open && <RecentActivityBody id={panelId} limit={limit} />}
+    </div>
+  );
+}
+
+/** The last `limit` current, non-God-Mode entries (the feed's default "All" view), newest first. */
+function RecentActivityBody({ id, limit }: { id: string; limit: number }) {
+  const { data, isLoading, isError } = useActivityFeed();
+  const ctx = useActivityContext(data?.players);
+  if (isLoading) {
+    return (
+      <p id={id} className={styles.state}>
+        Loading recent activity…
+      </p>
+    );
+  }
+  if (isError || !data) {
+    return (
+      <p id={id} className={styles.state}>
+        Couldn't load recent activity.
+      </p>
+    );
+  }
+  const currentSeq = data.current_seq;
+  const entries = data.entries
+    .filter(
+      (entry) =>
+        entry.activity.kind !== "godmode" &&
+        (currentSeq === null || entry.seq <= currentSeq),
+    )
+    .slice(-limit)
+    .reverse();
+  if (entries.length === 0) {
+    return (
+      <p id={id} className={styles.state}>
+        Nothing has happened yet. Player actions will show up here.
+      </p>
+    );
+  }
+  return (
+    <ul id={id} className={styles.list} aria-label="Recent activity">
+      {entries.map((entry) => (
+        <RecentRow key={entry.seq} entry={entry} ctx={ctx} />
+      ))}
+    </ul>
+  );
+}
+
+function RecentRow({
+  entry,
+  ctx,
+}: {
+  entry: ActivityEntry;
+  ctx: Parameters<typeof describeActivity>[1];
+}) {
+  const view = describeActivity(entry.activity, ctx);
+  const Icon = view.Icon;
+  return (
+    <li className={styles.item} style={{ "--ek": view.tone } as CSSProperties}>
+      <span className={styles.icon} aria-hidden="true">
+        <Icon size={12} stroke={2.4} />
+      </span>
+      <span className={styles.body}>
+        <span className={styles.headline}>{view.headline}</span>
+        {view.facts.length > 0 && (
+          <span className={styles.facts}>
+            {view.facts.map((fact) => (
+              <span key={fact.key} className={styles.fact} data-tone={fact.tone}>
+                {fact.text}
+              </span>
+            ))}
+          </span>
+        )}
+      </span>
+    </li>
+  );
+}

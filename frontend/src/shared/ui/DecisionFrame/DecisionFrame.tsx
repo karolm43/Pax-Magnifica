@@ -11,6 +11,7 @@ import styles from "./DecisionFrame.module.css";
 import { DECISION_ZONE } from "@/hooks/useDecisionZone";
 import { useAppStore } from "@/state/appStore";
 import { focusFirstPickTarget } from "@/domains/map/components/layers/PickTargetsLayer";
+import { RecentActivity } from "@/domains/game-shell/components/ActivityPanel/RecentActivity";
 
 /**
  * Standard widths of every decision box (DecisionCenter cards, decision modals, prompt dock).
@@ -91,6 +92,11 @@ export type DecisionFrameProps = {
    * summary line; a click (or the chevron) expands the full frame with its fields and buttons.
    */
   collapsible?: boolean;
+  /**
+   * Hide the "What just happened" toggle (T-0424) under the subtitle. Every expanded decision
+   * window shows it by default; stacked secondary prompts pass this to stay compact.
+   */
+  hideRecentActivity?: boolean;
 };
 
 /**
@@ -128,6 +134,7 @@ export function DecisionFrame({
   embedded = false,
   shortcuts = true,
   collapsible = false,
+  hideRecentActivity = false,
 }: DecisionFrameProps) {
   const [showText, setShowText] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
@@ -265,6 +272,8 @@ export function DecisionFrame({
       />
 
       {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
+
+      {!hideRecentActivity && <RecentActivity />}
 
       {text && (
         <div className={styles.textBlock}>

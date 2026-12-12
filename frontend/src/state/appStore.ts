@@ -84,6 +84,9 @@ const DEFAULT_SETTINGS: Settings = {
   seatRotationSide: "top",
   showPlayerHands: true,
   showMyHand: true,
+  // "What just happened" (RecentActivity) starts collapsed in decision windows and
+  // reaction banners; opening it once keeps it open in this browser (T-0424).
+  showRecentActivity: false,
   chessClockEnabled: false,
   chessClockMinutes: 120,
   chessClockIncrementSeconds: 30,
@@ -844,6 +847,8 @@ export type Settings = {
   showPlayerHands: boolean;
   /** Network game (RULES.md 44.8): send my pointer and the pieces I hold to the others. */
   showMyHand: boolean;
+  /** "What just happened" starts open in decision windows / reaction banners (T-0424). */
+  showRecentActivity: boolean;
   /*
    * Zegar szachowy (RULES.md 58): pula minut na gracza + dodatek (s) za zakończoną turę.
    * Czytany przy tworzeniu NOWEJ gry (`createNewGame` wysyła `chess_clock`); gra w toku
