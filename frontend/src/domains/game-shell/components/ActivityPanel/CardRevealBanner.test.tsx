@@ -80,22 +80,22 @@ describe("card reveals resolved by the engine (core.card_reveal)", () => {
       ...activity,
       kind: "exploration",
       action: "explore.draw",
-      subject: "abandonedkeel1",
+      subject: "aw1",
       detail: "lodor",
       facts: [
-        { type: "explore_card", player_id: "p1", value: "abandonedkeel1", detail: "industrial" },
-        { type: "card_revealed", player_id: "p1", value: "abandonedkeel1", detail: "drawn" },
+        { type: "explore_card", player_id: "p1", value: "aw1", detail: "industrial" },
+        { type: "card_revealed", player_id: "p1", value: "aw1", detail: "drawn" },
       ],
     } as unknown as Activity;
     const reveal = revealFrom({ ...entry, activity: exploration });
-    expect(reveal?.cards).toEqual([{ card: "abandonedkeel1", outcome: "drawn" }]);
+    expect(reveal?.cards).toEqual([{ card: "aw1", outcome: "drawn" }]);
     expect(reveal?.player).toBe("p1");
     render(<CardRevealPanel reveal={reveal!} ctx={ctx} onClose={vi.fn()} />);
     const region = screen.getByRole("region", { name: "Revealed cards" });
     expect(within(region).getByRole("heading", { level: 4 })).toHaveTextContent(
       /Ala revealed 1 card/,
     );
-    expect(within(region).getByRole("listitem")).toHaveTextContent(getExploration("abandonedkeel1")!.name);
+    expect(within(region).getByRole("listitem")).toHaveTextContent(getExploration("aw1")!.name);
   });
 
   it("the Activity feed tells each card and its fate, never a raw id", () => {

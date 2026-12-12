@@ -6,6 +6,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { PlayerData } from "@/entities/data/types";
+import { setVariantData } from "@/entities/lookup/variantData";
 import { PaxHoldings } from "./PaxHoldings";
 
 const seat = (patch: Partial<PlayerData>) =>
@@ -20,10 +21,30 @@ const seat = (patch: Partial<PlayerData>) =>
 const SOL = seat({ discordId: "p1", color: "red", faction: "sol", displayName: "Sol Table" });
 const HACAN = seat({ discordId: "p2", color: "yellow", faction: "hacan", displayName: "Hacan Table" });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setVariantData(null);
+});
 
 describe("PaxHoldings - look", () => {
   it("heads the block with the PAX seal and lists each token holder with a count", () => {
+    // The Absol Luxarch Treatise is not in the (official-only) frontend mirrors; in a
+    // PAX game its entry arrives with `/variant-data`, as here (T-0405).
+    setVariantData({
+      variants: ["pax-1.0"],
+      badges: {},
+      entries: {
+        relics: {
+          absol_luxarchtreatise: {
+            alias: "absol_luxarchtreatise",
+            name: "Luxarch Treatise",
+            text: "x",
+            source: "absol",
+          },
+        },
+      },
+      decks: {},
+    });
     const owner = seat({
       ...SOL,
       placedRelics: ["absol_luxarchtreatise"],

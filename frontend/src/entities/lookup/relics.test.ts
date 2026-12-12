@@ -10,7 +10,33 @@ describe("getRelicCopyData (T-0245)", () => {
     setVariantData({
       variants: ["pax-1.0"],
       badges: {},
-      entries: {},
+      // The Absol shard copies are not in the (official-only) frontend mirrors;
+      // in a PAX game their entries arrive with `/variant-data`, as here (T-0405).
+      entries: {
+        relics: {
+          absol_shardofthethrone1: {
+            alias: "absol_shardofthethrone1",
+            name: "Shard of the Throne (1)",
+            text: "x",
+            source: "absol",
+            // Asset flavour text of the copy (its lore reads through the shard alias).
+            flavourText:
+              '*"What power does a broken piece of the Throne of Emperors hold? To me, none. But to everyone else..."*',
+          },
+          absol_shardofthethrone2: {
+            alias: "absol_shardofthethrone2",
+            name: "Shard of the Throne (2)",
+            text: "x",
+            source: "absol",
+          },
+          absol_shardofthethrone3: {
+            alias: "absol_shardofthethrone3",
+            name: "Shard of the Throne (3)",
+            text: "x",
+            source: "absol",
+          },
+        },
+      },
       decks: { relic: ["codex", "shard", "shard", "shard"] },
       relic_copies: {
         shard: [

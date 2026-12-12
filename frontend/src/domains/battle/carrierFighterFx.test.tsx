@@ -18,6 +18,7 @@ import { FlightEngines } from "@/domains/map/components/UnitStack/FlightEngines"
 import { UnitStack } from "@/domains/map/components/UnitStack";
 import type { EntityStack } from "@/entities/positioning";
 import type { MapUnitTransition } from "@/entities/replay/types";
+import { setVariantData } from "@/entities/lookup/variantData";
 import { GameDataContext } from "@/state/GameContextProvider";
 import { BattleFleet } from "./BattleFleet";
 import { VolleyLayer, carrierOrigin, fighterOrigin, shotKind } from "./BattleVolley";
@@ -28,6 +29,33 @@ import type { Bolt, ShipView, Volley } from "./useBattleFx";
  * T-0146 (rule U1, motion only): Advanced Carrier I/II (Federation of Sol carrier) and Hybrid Crystal
  * Fighter I/II (Naalu Collective fighter).
  */
+
+// The Absol/Miltymod carrier & fighter copies are not in the (official-only) frontend
+// mirrors; in a mod game their entries arrive with `/variant-data`, as here (T-0405).
+beforeEach(() => {
+  setVariantData({
+    variants: ["absol", "miltymod"],
+    badges: {},
+    entries: {
+      units: {
+        absol_sol_carrier2: {
+          id: "absol_sol_carrier2", baseType: "carrier", asyncId: "cv", name: "Advanced Carrier II",
+          source: "absol", faction: "sol", upgradesFromUnitId: "sol_carrier", requiredTechId: "absol_ac2",
+        },
+        miltymod_sol_carrier: {
+          id: "miltymod_sol_carrier", baseType: "carrier", asyncId: "cv", name: "Advanced Carrier I",
+          source: "miltymod", faction: "sol", upgradesToUnitId: "miltymod_sol_carrier2",
+        },
+        absol_naalu_fighter2: {
+          id: "absol_naalu_fighter2", baseType: "fighter", asyncId: "ff", name: "Hybrid Crystal Fighter II",
+          source: "absol", faction: "naalu", upgradesFromUnitId: "naalu_fighter", requiredTechId: "absol_hcf2",
+        },
+      },
+    },
+    decks: {},
+  });
+});
+afterEach(() => setVariantData(null));
 
 // Read from disk: a `?raw` CSS import is not the source text under vitest.
 const battleCss = readFileSync(resolve(__dirname, "BattleOverlay.module.css"), "utf8");

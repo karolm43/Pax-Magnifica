@@ -55,6 +55,11 @@ describe("official sources and the PAX content set", () => {
         action_cards: {
           pax_new: { alias: "pax_new", name: "Brand New", text: "x", source: "black_spectrum" },
         },
+        // Absol relics are not in the (official-only) frontend mirrors; in a PAX
+        // game their data arrives with the variant payload, as here.
+        relics: {
+          absol_codex: { alias: "absol_codex", name: "The Codex", text: "x", source: "absol" },
+        },
       },
       decks: { relic: ["absol_codex"], actionCard: ["pax_new", "sabotage1"] },
     });

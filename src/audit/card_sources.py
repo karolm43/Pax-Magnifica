@@ -70,35 +70,11 @@ VOCABULARY: dict[str, str] = {
 # allowed only here, per file, with a reason.
 ALLOWED: dict[tuple[str, str], str] = {
     (
-        "frontend/src/entities/data/abilities.ts",
-        "contagion",
-    ): "ability id in a frontend data mirror, not an action-card reference",
-    (
-        "frontend/src/entities/data/abilities.ts",
-        "syndicate",
-    ): "faction id in frontend data mirrors, not an action-card reference",
-    (
-        "frontend/src/entities/data/leaders.ts",
-        "syndicate",
-    ): "faction id in frontend data mirrors, not an action-card reference",
-    (
-        "frontend/src/entities/data/planets.ts",
-        "silence",
-    ): "planet/system id in frontend data mirrors, not an action-card reference",
-    (
-        "frontend/src/entities/data/promissoryNotes.ts",
-        "syndicate",
-    ): "faction id in frontend data mirrors, not an action-card reference",
-    (
         "frontend/src/entities/data/systems.ts",
         "silence",
     ): "planet/system id in frontend data mirrors, not an action-card reference",
     (
         "frontend/src/entities/data/systems.ts",
-        "syndicate",
-    ): "faction id in frontend data mirrors, not an action-card reference",
-    (
-        "frontend/src/entities/data/tech.ts",
         "syndicate",
     ): "faction id in frontend data mirrors, not an action-card reference",
     (

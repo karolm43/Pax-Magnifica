@@ -55,7 +55,7 @@ describe("buildPlanetCardModel", () => {
   });
 
   it("typ efektywny bierze planetTypes, gdy brak pojedynczego planetType", () => {
-    const model = buildPlanetCardModel("ako40m");
+    const model = buildPlanetCardModel("avernus");
 
     expect(model?.planetType).toBe("HAZARDOUS");
     expect(model?.typeLabel).toBe("Hazardous");

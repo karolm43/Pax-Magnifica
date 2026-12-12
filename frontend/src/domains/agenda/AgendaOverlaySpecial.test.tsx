@@ -69,7 +69,7 @@ describe("AgendaOverlay - the special cases of the agenda phase", () => {
   });
 
   it("Miscount Disclosed votes again on the named law", async () => {
-    show({ step: "RESOLVED", resolvedOutcome: "for", revoteLaw: "absol_abolishment" });
+    show({ step: "RESOLVED", resolvedOutcome: "for", revoteLaw: "abolishment" });
     actAs("p1");
     window();
     expect(screen.getByText(/Miscount Disclosed/)).toBeTruthy();

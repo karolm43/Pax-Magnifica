@@ -38,7 +38,9 @@ function resolveVariantColorNote(
   if (parts.length < 3) return null;
   const color = parts[1];
   const template = [parts[0], "<color>", ...parts.slice(2)].join("_");
-  const noteData = variantNotesMap.get(template);
+  // Variant-module notes (e.g. Absol) are not in the official-only mirrors; in a
+  // variant game their entry arrives with `/variant-data`, so consult it too (T-0405).
+  const noteData = withVariant("promissory_notes", template, variantNotesMap.get(template));
   return noteData ? { noteData, color } : null;
 }
 

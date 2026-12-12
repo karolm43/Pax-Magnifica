@@ -5,6 +5,7 @@
  */
 import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setVariantData } from "@/entities/lookup/variantData";
 import { AgendaOverlay } from "./AgendaOverlay";
 import {
   actAs,
@@ -110,6 +111,23 @@ describe("AgendaOverlay - the six steps, as the acting player and as a waiting o
   });
 
   it("VOTE: a vote-only relic (the Syncretone) shows only its influence figure", () => {
+    // The Absol Syncretone is not in the (official-only) frontend mirrors; in a PAX
+    // game its entry arrives with `/variant-data`, as here (T-0405).
+    setVariantData({
+      variants: ["pax-1.0"],
+      badges: {},
+      entries: {
+        relics: {
+          absol_syncretone: {
+            alias: "absol_syncretone",
+            name: "The Syncretone",
+            text: "x",
+            source: "absol",
+          },
+        },
+      },
+      decks: {},
+    });
     show({
       voters: {
         p2: voter({

@@ -37,12 +37,21 @@ export const getGenericUnitDataByRequiredTechId = (requiredTechId: string) => {
   return candidates.find((u) => !u.faction) ?? candidates[0];
 };
 
-/** Prefers base, then generic, unit data for labels when several units share an asyncId. */
+/**
+ * Prefers base, then generic, unit data for labels when several units share an asyncId.
+ * Among generic bases the tech-gated real unit wins over a pre-tech placeholder entry
+ * (no `requiredTechId`, no stats — e.g. "Not a War Sun Yet" before the war sun tech):
+ * the placeholder must never stand in for the generic unit (T-0405).
+ */
 export const getGenericUnitDataByAsyncId = (asyncId: string) => {
   const unitsWithAsyncId = unitsAsyncIdMap.get(asyncId) || [];
   if (unitsWithAsyncId.length === 0) return undefined;
   const baseUnits = unitsWithAsyncId.filter((u) => !u.upgradesFromUnitId);
-  const genericBase = baseUnits.find((u) => !u.faction);
+  const genericBases = baseUnits.filter((u) => !u.faction);
+  const genericBase =
+    genericBases.find((u) => u.requiredTechId) ??
+    genericBases.find((u) => u.capacityValue !== undefined) ??
+    genericBases[0];
   if (genericBase) return genericBase;
   if (baseUnits.length > 0) return baseUnits[0];
   const genericAny = unitsWithAsyncId.find((u) => !u.faction);

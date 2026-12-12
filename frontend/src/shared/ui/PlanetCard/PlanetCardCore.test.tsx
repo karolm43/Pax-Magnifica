@@ -1,10 +1,13 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setVariantData } from "@/entities/lookup/variantData";
 import {
   PlanetAttachmentStrip,
   PlanetCardCore,
   buildPlanetCardModel,
 } from ".";
+
+afterEach(() => setVariantData(null));
 
 describe("PlanetAttachmentStrip", () => {
   it("pokazuje żeton attachmentu z nazwą i skipem w opisie", () => {
@@ -37,7 +40,7 @@ describe("PlanetCardCore", () => {
   });
 
   it("planeta z legendarną zdolnością dostaje znacznik Legendary", () => {
-    const model = buildPlanetCardModel("ako40m");
+    const model = buildPlanetCardModel("avernus");
     if (!model) throw new Error("missing planet fixture");
 
     render(<PlanetCardCore model={model} />);
@@ -61,6 +64,23 @@ describe("PlanetCardCore", () => {
   });
 
   it("głosujący-only pseudo-planeta (Syncretone) pokazuje tylko wpływ", () => {
+    // The Absol Syncretone is not in the (official-only) frontend mirrors; in a PAX
+    // game its entry arrives with `/variant-data`, as here (T-0405).
+    setVariantData({
+      variants: ["pax-1.0"],
+      badges: {},
+      entries: {
+        relics: {
+          absol_syncretone: {
+            alias: "absol_syncretone",
+            name: "The Syncretone",
+            text: "x",
+            source: "absol",
+          },
+        },
+      },
+      decks: {},
+    });
     const model = buildPlanetCardModel("relic:absol_syncretone", {
       values: { influence: 4 },
     });

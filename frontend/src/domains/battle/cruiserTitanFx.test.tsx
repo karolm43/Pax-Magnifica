@@ -16,10 +16,30 @@ import {
 import { battleScaleOf, engineLengthFactor } from "@/shared/ui/Unit/engines";
 import { FlightEngines } from "@/domains/map/components/UnitStack/FlightEngines";
 import { buildCannonVolley, cannonLookOf } from "@/entities/replay/cannonVolley";
+import { setVariantData } from "@/entities/lookup/variantData";
 import { GameDataContext } from "@/state/GameContextProvider";
 import { BattleFleet } from "./BattleFleet";
 import { VolleyLayer, cruiserOrigin, shotKind, titanOrigin } from "./BattleVolley";
 import type { Bolt, ShipView, Volley } from "./useBattleFx";
+
+// The Absol Saturn Engine II copy is not in the (official-only) frontend mirrors; in a
+// mod game its entry arrives with `/variant-data`, as here (T-0405).
+beforeEach(() => {
+  setVariantData({
+    variants: ["absol"],
+    badges: {},
+    entries: {
+      units: {
+        absol_titans_cruiser2: {
+          id: "absol_titans_cruiser2", baseType: "cruiser", asyncId: "ca", name: "Saturn Engine II",
+          source: "absol", faction: "titans", upgradesFromUnitId: "titans_cruiser", requiredTechId: "absol_se2",
+        },
+      },
+    },
+    decks: {},
+  });
+});
+afterEach(() => setVariantData(null));
 
 // Read from disk: a `?raw` CSS import is not the source text under vitest.
 const battleCss = readFileSync(resolve(__dirname, "BattleOverlay.module.css"), "utf8");

@@ -101,23 +101,23 @@ describe("describeActivity — public actions reach the feed (T-0274)", () => {
       activity({
         kind: "exploration",
         action: "explore.draw",
-        subject: "abandonedkeel1",
+        subject: "aw1",
         detail: "lodor",
         facts: [
           {
             type: "explore_card",
             player_id: "p1",
-            value: "abandonedkeel1",
+            value: "aw1",
             detail: "industrial",
           },
-          { type: "card_revealed", player_id: "p1", value: "abandonedkeel1", detail: "drawn" },
+          { type: "card_revealed", player_id: "p1", value: "aw1", detail: "drawn" },
         ],
       }),
     );
-    expect(headline).toHaveTextContent("Red explored Lodor: Abandoned Keel");
+    expect(headline).toHaveTextContent("Red explored Lodor: Abandoned Warehouses");
     // T-0274 review: the headline carries the card, so the two reveal facts are not repeated.
     expect(lines).toHaveLength(0);
-    expect(headline.textContent).not.toMatch(/abandonedkeel1|lodor/);
+    expect(headline.textContent).not.toMatch(/aw1|lodor/);
   });
 
   it("a Distant Suns draw with no card chosen reads only the planet", () => {
@@ -140,12 +140,12 @@ describe("describeActivity — public actions reach the feed (T-0274)", () => {
       activity({
         kind: "exploration",
         action: "explore.resolve",
-        subject: "abandonedkeel1",
+        subject: "aw1",
         detail: "Gained 1 trade good.",
       }),
     );
     expect(headline).toHaveTextContent(
-      "Red resolved Abandoned Keel — Gained 1 trade good.",
+      "Red resolved Abandoned Warehouses — Gained 1 trade good.",
     );
   });
 

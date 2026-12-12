@@ -48,7 +48,30 @@ describe("describeActivity — relic facts (T-0120)", () => {
     setVariantData({
       variants: ["pax-1.0"],
       badges: {},
-      entries: {},
+      // The Absol shard copies are not in the (official-only) frontend mirrors;
+      // in a PAX game their entries arrive with `/variant-data`, as here (T-0405).
+      entries: {
+        relics: {
+          absol_shardofthethrone1: {
+            alias: "absol_shardofthethrone1",
+            name: "Shard of the Throne (1)",
+            text: "x",
+            source: "absol",
+          },
+          absol_shardofthethrone2: {
+            alias: "absol_shardofthethrone2",
+            name: "Shard of the Throne (2)",
+            text: "x",
+            source: "absol",
+          },
+          absol_shardofthethrone3: {
+            alias: "absol_shardofthethrone3",
+            name: "Shard of the Throne (3)",
+            text: "x",
+            source: "absol",
+          },
+        },
+      },
       decks: { relic: ["codex", "shard", "shard", "shard"] },
       relic_copies: {
         shard: [

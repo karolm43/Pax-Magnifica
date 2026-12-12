@@ -8,6 +8,7 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlayerData } from "@/entities/data/types";
+import { setVariantData } from "@/entities/lookup/variantData";
 import { PlayerTab } from "./PlayerTab";
 
 const seat = (patch: Partial<PlayerData>) =>
@@ -117,10 +118,28 @@ const show = (game: typeof GAME) => {
 
 afterEach(() => {
   state.game = null;
+  setVariantData(null);
 });
 
 describe("PlayerTab - PAX tokens and placed relics", () => {
   it("names the token holders with their count and marks a relic placed next to the board", () => {
+    // The Absol Luxarch Treatise is not in the (official-only) frontend mirrors; in a
+    // PAX game its entry arrives with `/variant-data`, as here (T-0405).
+    setVariantData({
+      variants: ["pax-1.0"],
+      badges: {},
+      entries: {
+        relics: {
+          absol_luxarchtreatise: {
+            alias: "absol_luxarchtreatise",
+            name: "Luxarch Treatise",
+            text: "x",
+            source: "absol",
+          },
+        },
+      },
+      decks: {},
+    });
     show(GAME);
 
     const pax = screen.getByRole("group", { name: "PAX holdings" });

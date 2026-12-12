@@ -22,6 +22,7 @@ type PlanetType =
   | "NONE"
   | "MR"
   | "SPACESTATION"
+  | "LIGHTNING"
   | "FAKE";
 
 export type TileData = {

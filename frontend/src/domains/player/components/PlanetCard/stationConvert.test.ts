@@ -1,7 +1,7 @@
 import { getPlanetData } from "@/entities/lookup/planets";
 import { stationConvertView } from "./stationConvert";
 
-const station = getPlanetData("briareus");
+const station = getPlanetData("loststation");
 const planet = getPlanetData("jord");
 
 const args = {

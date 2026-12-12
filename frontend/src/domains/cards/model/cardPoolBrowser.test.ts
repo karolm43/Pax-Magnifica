@@ -4,6 +4,31 @@ import { setVariantData } from "@/entities/lookup/variantData";
 
 afterEach(() => setVariantData(null));
 
+// The Absol shard copies are not in the (official-only) frontend mirrors; in a PAX
+// game their entries arrive with `/variant-data`, as here (T-0405).
+const SHARD_COPY_ENTRIES = {
+  absol_shardofthethrone1: {
+    alias: "absol_shardofthethrone1",
+    name: "Shard of the Throne (1)",
+    text: "x",
+    source: "absol",
+    flavourText:
+      '*"What power does a broken piece of the Throne of Emperors hold? To me, none. But to everyone else..."*',
+  },
+  absol_shardofthethrone2: {
+    alias: "absol_shardofthethrone2",
+    name: "Shard of the Throne (2)",
+    text: "x",
+    source: "absol",
+  },
+  absol_shardofthethrone3: {
+    alias: "absol_shardofthethrone3",
+    name: "Shard of the Throne (3)",
+    text: "x",
+    source: "absol",
+  },
+};
+
 describe("relicPool (biblioteka komponentów)", () => {
   it("PAX: każda kopia Shard of the Throne to osobny kafelek z własnym lore", () => {
     // The game deck keeps one `shard` id repeated; `relic_copies` maps the slots to the
@@ -11,7 +36,7 @@ describe("relicPool (biblioteka komponentów)", () => {
     setVariantData({
       variants: ["pax-1.0"],
       badges: {},
-      entries: {},
+      entries: { relics: SHARD_COPY_ENTRIES },
       decks: { relic: ["codex", "shard", "shard", "shard"] },
       relic_copies: {
         shard: [
@@ -50,7 +75,7 @@ describe("relicPool (biblioteka komponentów)", () => {
     setVariantData({
       variants: ["pax-1.0"],
       badges: {},
-      entries: {},
+      entries: { relics: SHARD_COPY_ENTRIES },
       decks: { relic: ["codex", "shard"] },
       relic_copies: { shard: ["absol_shardofthethrone1"] },
     });

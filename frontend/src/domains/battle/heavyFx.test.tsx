@@ -5,21 +5,56 @@ import { useEffect, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BattleSide, BattleUnit } from "@/api/boardQueries";
 import type { GameData } from "@/entities/game/types";
-import { units } from "@/entities/data/units";
 import {
   exotriremeLevel,
-  factionUnitOf,
   protoWarSunLevel,
   resolveFactionUnit,
   superDreadnoughtLevel,
 } from "@/shared/ui/Unit/factionUnit";
 import { battleScaleOf, engineLengthFactor } from "@/shared/ui/Unit/engines";
 import { FlightEngines } from "@/domains/map/components/UnitStack/FlightEngines";
+import { setVariantData } from "@/entities/lookup/variantData";
 import { GameDataContext } from "@/state/GameContextProvider";
 import { BattleFleet } from "./BattleFleet";
 import { EXO_RAM, PROMINENCE, VolleyLayer, exoOrigin, protoOrigin, shotKind } from "./BattleVolley";
 import styles from "./BattleOverlay.module.css";
 import type { Bolt, ShipView, Volley } from "./useBattleFx";
+
+// The mod-copy units (Absol/Miltymod/Twilight's Fall/Ignis Aurora) are not in the
+// (official-only) frontend mirrors; in a mod game their entries arrive with
+// `/variant-data`, as here (T-0405).
+beforeEach(() => {
+  setVariantData({
+    variants: ["absol", "miltymod", "twilights_fall", "ignis_aurora"],
+    badges: {},
+    entries: {
+      units: {
+        absol_sardakk_dreadnought2: {
+          id: "absol_sardakk_dreadnought2", baseType: "dreadnought", asyncId: "dn", name: "Exotrireme II",
+          source: "absol", faction: "sardakk", upgradesFromUnitId: "sardakk_dreadnought", requiredTechId: "absol_exo2",
+        },
+        miltymod_sardakk_dreadnought: {
+          id: "miltymod_sardakk_dreadnought", baseType: "dreadnought", asyncId: "dn", name: "Exotrireme I",
+          source: "miltymod", faction: "sardakk", upgradesToUnitId: "miltymod_sardakk_dreadnought2",
+        },
+        "tf-pws": {
+          id: "tf-pws", baseType: "warsun", asyncId: "ws", name: "Prototype War Sun (TF)",
+          source: "twilights_fall", faction: "muaat",
+        },
+        absol_muaat_warsun2: {
+          id: "absol_muaat_warsun2", baseType: "warsun", asyncId: "ws", name: "Prototype War Sun II",
+          source: "absol", faction: "muaat", upgradesFromUnitId: "muaat_warsun", requiredTechId: "absol_pws2",
+        },
+        baldrick_muaat_warsun: {
+          id: "baldrick_muaat_warsun", baseType: "warsun", asyncId: "ws", name: "War Sun",
+          source: "ignis_aurora", upgradesFromUnitId: "muaat_warsun", requiredTechId: "baldrick_pws2",
+        },
+      },
+    },
+    decks: {},
+  });
+});
+afterEach(() => setVariantData(null));
 
 // Read from disk: a `?raw` CSS import is not the source text under vitest.
 const battleCss = readFileSync(resolve(__dirname, "BattleOverlay.module.css"), "utf8");
@@ -172,8 +207,6 @@ const animatedLookSelectors = () =>
  * I/II (Embers of Muaat war sun, the existing proto look reworked into the U1 grammar).
  */
 
-const byId = (id: string) => units.find((u) => u.id === id);
-
 describe("resolution of the T-0145 units", () => {
   it("Exotrireme: I without exo2, II with it (also the mod copies); II larger, longer drive", () => {
     const one = resolveFactionUnit("dn", "sardakk", { unitsOwned: ["sardakk_dreadnought"] });
@@ -197,7 +230,7 @@ describe("resolution of the T-0145 units", () => {
     expect(protoWarSunLevel(resolveFactionUnit("ws", "muaat", { unitsOwned: ["tf-pws"] }))).toBe(1);
     expect(protoWarSunLevel(resolveFactionUnit("ws", "muaat", { unitsOwned: ["absol_muaat_warsun2"] }))).toBe(2);
     // A war sun without a faction (an Ignis Aurora generic copy) has no look.
-    expect(factionUnitOf(byId("baldrick_muaat_warsun"))).toBeNull();
+    expect(resolveFactionUnit("ws", "muaat", { unitsOwned: ["baldrick_muaat_warsun"] })).toBeNull();
   });
 
   it("leaves plain units and other faction units without these looks", () => {

@@ -12,6 +12,7 @@ import type {
   PlayerData,
   ReactionPauseData,
 } from "@/entities/data/types";
+import { setVariantData } from "@/entities/lookup/variantData";
 import { useAppStore } from "@/state/appStore";
 import { useAgendaMapPick } from "./AgendaMapPick";
 
@@ -160,6 +161,7 @@ export function resetAgendaWindow() {
     playerData: [player("p1", "Sol"), player("p2", "Hacan")],
     gameRound: 4,
   };
+  setVariantData(null);
   useAppStore.setState({ agendaHidden: false });
   useAgendaMapPick.setState({ picking: false, picked: null });
   actAs();

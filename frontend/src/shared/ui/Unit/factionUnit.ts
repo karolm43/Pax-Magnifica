@@ -28,11 +28,17 @@ const NOT_U1 = new Set(["flagship", "mech"]);
  */
 const UNLOCKED_ONLY = new Set(["mentak_cruiser3"]);
 
-/** Faction unit + version of a unit record, or null for a generic unit / flagship / mech. */
+/**
+ * Faction unit + version of a unit record, or null for a generic unit / flagship / mech.
+ * Version II keys by the faction's own version-I id; a unit that upgrades from a
+ * *generic* unit instead (the Corsair, `mentak_cruiser3` from `cruiser2`) is its own
+ * key — keying it by the generic id would lose the faction look (T-0405).
+ */
 export function factionUnitOf(unit: UnitLike | null | undefined): FactionUnit | null {
   if (!unit?.faction || NOT_U1.has(unit.baseType ?? "")) return null;
-  return unit.upgradesFromUnitId
-    ? { unitId: unit.upgradesFromUnitId, level: 2 }
+  const from = unit.upgradesFromUnitId;
+  return from && from.startsWith(`${unit.faction.toLowerCase()}_`)
+    ? { unitId: from, level: 2 }
     : { unitId: unit.id, level: 1 };
 }
 
