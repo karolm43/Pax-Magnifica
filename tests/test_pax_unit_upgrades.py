@@ -2460,3 +2460,208 @@ def test_pax_advanced_carrier_capacity_fighters_and_ground(
         assert capacity.capacity_report(state, pax_registry, "000", "p1").excess == 0
 
 
+# ================================================================ T-0394: C_units viper range
+#
+# Body-checked PAX proofs for the W3-UN-3 todo points. Every test runs on the PAX registry
+# (``variants.PAX``) through the real core path; nothing is cited from an official-set near miss.
+
+
+def _u94_total_mechs(state: GameState) -> int:
+    return sum(
+        by.get("p1", {}).get("mech", 0)
+        for system in state.systems.values()
+        for by in system.planet_units.values()
+    )
+
+
+@pax_ruling("C_units/viper-ex-23/1")
+def test_pax_viper_deploy_is_optional_and_from_reinforcements(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Point 1: the DEPLOY ability is optional (declining places nothing) and places its mech
+    only from reinforcements - an existing board mech stays put, and with an empty reserve
+    no DEPLOY offer opens at all."""
+    from src.core import turn_flow
+    from tests.test_pax_capture import (
+        FM_HOME,
+        FM_TARMANN,
+        _fm_accept,
+        _fm_offers,
+        _fm_state,
+    )
+
+    def build(board_mechs: int) -> tuple[GameState, list[Any]]:
+        state = _fm_state(pax_registry)
+        state.decks.content_set = "pax-1.0"
+        state.systems[FM_TARMANN].planet_owners = {"tarmann": "p2"}
+        state.systems[FM_TARMANN].planet_units = {"tarmann": {"p2": {"infantry": 1}}}
+        state.players["p2"].controlled_planets.append("tarmann")
+        if board_mechs:
+            state.systems[FM_HOME].planet_units["cronos"]["p1"]["mech"] = board_mechs
+        state.phase = Phase.STATUS
+        assert production.reinforcements_left(state, "p1", "mech") == 4 - board_mechs
+        after = turn_flow.next_round(state)
+        return after, _fm_offers(after, "p1", "Viper EX-23: DEPLOY")
+
+    with bound_registry(pax_registry):
+        # Declined: the offer exists but is not mandatory, and nothing is placed.
+        declined_state, offers = build(1)
+        assert offers and not offers[0].mandatory, "DEPLOY is a 'you may' offer"
+        declined = triggers.decline_offer(declined_state, "p1", offers[0].id)
+        assert unit_ops.count_in_zone(
+            declined.systems[FM_TARMANN], "tarmann", "p1", "mech"
+        ) == 0
+        assert unit_ops.count_in_zone(
+            declined.systems[FM_HOME], "cronos", "p1", "mech"
+        ) == 1
+        assert _u94_total_mechs(declined) == 1
+        assert production.reinforcements_left(declined, "p1", "mech") == 3
+        # Accepted: exactly one mech appears, from the reinforcements (3 -> 2); the board
+        # mech already at home is not consumed or moved.
+        accepted_state, offers = build(1)
+        assert offers
+        accepted = _fm_accept(
+            accepted_state, "p1", "Viper EX-23: DEPLOY",
+            {"planet": f"{FM_TARMANN}|tarmann"},
+        )
+        assert unit_ops.count_in_zone(
+            accepted.systems[FM_TARMANN], "tarmann", "p1", "mech"
+        ) == 1
+        assert "p1" in accepted.systems[FM_TARMANN].coexisting["tarmann"]
+        assert unit_ops.count_in_zone(
+            accepted.systems[FM_HOME], "cronos", "p1", "mech"
+        ) == 1
+        assert _u94_total_mechs(accepted) == 2
+        assert production.reinforcements_left(accepted, "p1", "mech") == 2
+        # Empty reserve (all four mechs on the board): no offer, nothing to place from.
+        empty_state, offers = build(4)
+        assert not offers
+        assert _u94_total_mechs(empty_state) == 4
+        assert production.reinforcements_left(empty_state, "p1", "mech") == 0
+
+
+@pax_ruling("C_units/viper-ex-23/2")
+def test_pax_after_flip_viper_hollow_has_no_deploy(pax_registry: StaticDataRegistry) -> None:
+    """Point 2: after the faction flips the player's mech card is Viper Hollow, whose text has
+    no DEPLOY - so the end-of-status DEPLOY offer that the Firmament side gets never opens."""
+    from src.core.hooks.factions import firmament as fm
+    from tests.test_pax_capture import (
+        FM_TARMANN,
+        _fm_flip,
+        _fm_offers,
+        _fm_place,
+        _fm_state,
+    )
+
+    with bound_registry(pax_registry):
+        firmament_unit = resolve_unit_variant(pax_registry, "firmament", [], "mech")
+        assert firmament_unit is not None and "DEPLOY:" in (firmament_unit.ability or "")
+        state = _fm_state(pax_registry)
+        state.decks.content_set = "pax-1.0"
+        state.systems[FM_TARMANN].planet_owners = {"tarmann": "p2"}
+        state.systems[FM_TARMANN].planet_units = {"tarmann": {"p2": {"infantry": 1}}}
+        state.players["p2"].controlled_planets.append("tarmann")
+        # Positive control on a clone: the Firmament side DOES get the DEPLOY offer here.
+        probe = state.clone()
+        triggers.fire(probe, GameEvent.PHASE, Moment.END, ctx={"phase": "status"})
+        assert _fm_offers(probe, "p1", "Viper EX-23: DEPLOY")
+        flipped = _fm_flip(_fm_place(state, fm.ASSAIL, "p2"), pax_registry)
+        assert flipped.players["p1"].faction == "obsidian"
+        hollow_unit = resolve_unit_variant(pax_registry, "obsidian", [], "mech")
+        assert hollow_unit is not None and hollow_unit.name == "Viper Hollow"
+        assert "DEPLOY" not in (hollow_unit.ability or "")
+        triggers.fire(flipped, GameEvent.PHASE, Moment.END, ctx={"phase": "status"})
+        assert not _fm_offers(flipped, "p1", "Viper EX-23")
+        assert _u94_total_mechs(flipped) == 0
+        assert production.reinforcements_left(flipped, "p1", "mech") == 4
+
+
+@pax_ruling("C_units/viper-hollow/1")
+def test_pax_viper_hollow_mech_is_a_ground_force(pax_registry: StaticDataRegistry) -> None:
+    """Point 1: the Viper Hollow mech is a ground force - the central ground-type reader counts
+    it, it alone defends the player's structures on the planet, and it coexists as a ground
+    force on another player's planet."""
+    with bound_registry(pax_registry):
+        unit = resolve_unit_variant(pax_registry, "obsidian", [], "mech")
+        assert unit is not None and unit.base_type == "mech"
+        state = _r39_state(p1="obsidian", p2="sol")
+        assert ship_roles.ground_types(state, "p1") == ("infantry", "mech")
+        system = _r39_add(state, "000", "19", (JORD,))
+        system.planet_owners = {JORD: "p2"}
+        system.planet_units[JORD] = {
+            "p1": {"mech": 1, "pds": 1},
+            "p2": {"infantry": 1},
+        }
+        assert invasion_common._ground_in_zone(system, JORD, "p1") == {"mech": 1}  # noqa: SLF001
+        # The mech is the ground force defending the PDS: with it the structure is not exposed.
+        assert coexistence.exposed_structures(system, JORD, "p1") == {}
+        assert coexistence.is_coexisting(state, "000", JORD, "p1")
+
+
+@pax_ruling("C_units/viper-hollow/2")
+def test_pax_viper_hollow_non_coexisting_mech_does_nothing_at_flip(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Point 2: at the flip only a mech that was coexisting (units on another player's planet,
+    R_coexistence notes 2) does anything. A mech on the player's own planet and a mech on an
+    unowned planet are not coexisting, so those planets are untouched by the same flip that
+    gains the coexisting mech's planet."""
+    from src.core.hooks.factions import firmament as fm
+    from tests.test_pax_capture import (
+        FM_LODOR,
+        FM_TARMANN,
+        FM_VEFUT,
+        _fm_flip,
+        _fm_place,
+        _fm_state,
+    )
+
+    with bound_registry(pax_registry):
+        state = _fm_state(pax_registry)
+        # Coexisting mech: p1's mech on p2's Lodor (chosen coexistence also recorded).
+        lodor = state.systems[FM_LODOR]
+        lodor.planet_owners = {"lodor": "p2"}
+        lodor.planet_units = {"lodor": {"p2": {"infantry": 1}, "p1": {"mech": 1}}}
+        lodor.coexisting = {"lodor": ["p1"]}
+        state.players["p2"].controlled_planets.append("lodor")
+        state.players["p2"].exhausted_planets = ["lodor"]
+        # Own-planet mech: p1 controls Tar'mann, so the mech there is not coexisting.
+        tarmann = state.systems[FM_TARMANN]
+        tarmann.planet_owners = {"tarmann": "p1"}
+        tarmann.planet_units = {"tarmann": {"p1": {"mech": 1}}}
+        state.players["p1"].controlled_planets.append("tarmann")
+        state.players["p1"].exhausted_planets = ["tarmann"]
+        # Unowned-planet mech: no controller, so not coexisting either.
+        vefut_planet = pax_registry.systems["20"].planets[0]
+        vefut = state.systems[FM_VEFUT]
+        vefut.planet_units = {vefut_planet: {"p1": {"mech": 1}}}
+        assert coexistence.is_coexisting(state, FM_LODOR, "lodor", "p1")
+        assert not coexistence.is_coexisting(state, FM_TARMANN, "tarmann", "p1")
+        assert not coexistence.is_coexisting(state, FM_VEFUT, vefut_planet, "p1")
+        done = _fm_flip(_fm_place(state, fm.ASSAIL, "p2"), pax_registry)
+        # The coexisting mech's planet is gained (and ready: the former controller's
+        # exhaustion marker is gone), with the former controller now coexisting.
+        assert done.systems[FM_LODOR].planet_owners["lodor"] == "p1"
+        assert "lodor" not in done.players["p2"].exhausted_planets
+        assert "lodor" not in done.players["p1"].exhausted_planets
+        assert "p2" in done.systems[FM_LODOR].coexisting["lodor"]
+        assert "p1" not in done.systems[FM_LODOR].coexisting.get("lodor", [])
+        # The player's own planet: untouched - still controlled, still exhausted, and
+        # nobody starts coexisting on it.
+        assert done.systems[FM_TARMANN].planet_owners["tarmann"] == "p1"
+        assert "tarmann" in done.players["p1"].exhausted_planets
+        assert "p2" not in done.systems[FM_TARMANN].coexisting.get("tarmann", [])
+        assert unit_ops.count_in_zone(done.systems[FM_TARMANN], "tarmann", "p1", "mech") == 1
+        # The unowned planet: still unowned, mech still there.
+        assert vefut_planet not in done.systems[FM_VEFUT].planet_owners
+        assert unit_ops.count_in_zone(
+            done.systems[FM_VEFUT], vefut_planet, "p1", "mech"
+        ) == 1
+        # Exactly one Viper Hollow gain was recorded: the coexisting planet only.
+        notes = [
+            n for n in done.ability_notes
+            if n.get("component") == f"units:{fm.MECH_O}"
+        ]
+        assert len(notes) == 1
+
+
