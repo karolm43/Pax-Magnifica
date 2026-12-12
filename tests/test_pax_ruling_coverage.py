@@ -29,7 +29,9 @@ Every in-force point without a citation needs an entry in ``tests/pax_rulings_st
 
 statuses: ``covered-by-flow`` (a flow scenario covers it, names the test), ``not-engine`` (the
 corpus point has no engine path to prove), ``todo`` (no test yet). ``covered-by-flow`` must name
-its ``test`` (``"module::function"``), which has to resolve.
+its ``test`` (``"module::function"``), which has to resolve. A ``todo`` entry for a point a test
+already cites with ``@pax_ruling`` is stale and fails the guard (T-0417); ``covered-by-flow`` and
+``not-engine`` entries are not affected by that check.
 
 Every ``src`` token of an in-force point must resolve (``docs/rules_pax/README.md`` lists the
 kinds): ``card <category>/<id>`` (an entry ``id``/``alias`` in ``assets/data/<category>/*.json``),
@@ -473,6 +475,19 @@ def test_statuses_are_valid() -> None:
         if test_ref is not None and not _test_ref_exists(str(test_ref)):
             problems.append(f"{key}: test ref {test_ref!r} does not resolve to a test function")
     assert not problems, "\n".join(problems)
+
+
+def test_todo_entries_are_not_cited_by_a_test() -> None:
+    """A ``todo`` entry whose point a test already cites (``@pax_ruling``) is stale (T-0417)."""
+    marks = marked_ids()
+    problems = [
+        f"{key}: 'todo' but cited by {', '.join(marks[key])} - remove the stale status entry"
+        for key, entry in statuses().items()
+        if isinstance(entry, dict) and entry.get("status") == "todo" and key in marks
+    ]
+    assert not problems, (
+        "Stale 'todo' status entries for points a test already cites:\n" + "\n".join(problems)
+    )
 
 
 def test_marked_and_status_ids_exist() -> None:

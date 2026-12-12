@@ -270,8 +270,8 @@ Official rulings dropped: the tirules ruling describes the official card ("gain 
 
 ## Space Dock II
 
-- [A] A space dock does not have a capacity value. It lets fighters in its system not count against capacity, and two docks exempt up to six fighters.
-  src: card technologies/bsp_sd2; tirules C_units.md#Space Dock
+- [C] A space dock does not have a capacity value. It lets fighters in its system not count against capacity, and two PAX docks exempt up to eight fighters.
+  src: card technologies/bsp_sd2; ticket T-0389
 - [A] A space dock's PRODUCTION value is not affected by whether its planet is exhausted.
   src: card technologies/bsp_sd2; tirules C_units.md#Space Dock
 - [C] During your turn the dock and its planet count as your home system, only through the player-aware central point. Another planet of the same system does not.
