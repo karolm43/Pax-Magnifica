@@ -50,3 +50,19 @@ describe("describeActivity — agenda riders (R_agenda_phase notes/8-9)", () => 
     expect(described.facts.map((f) => f.tone)).toEqual(["good", "bad"]);
   });
 });
+
+describe("describeActivity — agenda voting (T-0418)", () => {
+  it("says a PAX player unable to vote could not vote, not abstained", () => {
+    const described = describeActivity(activity("agenda.cannot_vote"), ctx);
+    render(<>{described.headline}</>);
+    const text = document.body.textContent ?? "";
+    expect(text).toMatch(/could not vote/);
+    expect(text).not.toMatch(/abstained/);
+  });
+
+  it("still says a voluntary abstention abstained", () => {
+    const described = describeActivity(activity("agenda.abstain"), ctx);
+    render(<>{described.headline}</>);
+    expect(document.body.textContent ?? "").toMatch(/abstained/);
+  });
+});

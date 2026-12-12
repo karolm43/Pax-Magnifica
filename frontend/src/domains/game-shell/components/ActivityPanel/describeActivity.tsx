@@ -1077,6 +1077,8 @@ function headlineFor(
       );
     case "agenda.abstain":
       return <>{actor} abstained</>;
+    case "agenda.cannot_vote":
+      return <>{actor} could not vote</>;
     case "agenda.decide":
       return (
         <>

@@ -574,6 +574,19 @@ def _parse_agenda(parts: list[str], before: GameState | None, after: GameState) 
         votes = str(cast.votes) if cast is not None else None
         return "scoring", "agenda.vote", pid, None, cast.outcome if cast else None, votes
     if verb == "abstain" and pid is not None:
+        # PAX 8.14b (T-0413): a player unable to vote lands in ``agenda.blocked``, not
+        # ``agenda.abstained``, so the feed must not call them an abstainer.
+        was_blocked = (
+            before.agenda.blocked
+            if before is not None and before.agenda is not None
+            else []
+        )
+        if (
+            after.agenda is not None
+            and pid in after.agenda.blocked
+            and pid not in was_blocked
+        ):
+            return "scoring", "agenda.cannot_vote", pid, None, None, None
         return "scoring", "agenda.abstain", pid, None, None, None
     if verb == "decide" and pid is not None:
         outcome = after.agenda.resolved_outcome if after.agenda is not None else None

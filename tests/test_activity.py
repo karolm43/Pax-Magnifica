@@ -3147,3 +3147,37 @@ def test_reactions_passed_keeps_passer_with_action_card_fact_in_same_commit() ->
     )  # the same-commit card fact really is present (setup is not vacuous)
     assert [f.player_id for f in entry.facts if f.type == "reactions_passed"] == ["p1", "p2"]
 
+
+def _agenda_vote_state(*, blocked: list[str], abstained: list[str]) -> GameState:
+    state = _state()
+    state.phase = Phase.AGENDA
+    state.agenda = AgendaPhaseState(
+        agenda_id="regulations", blocked=list(blocked), abstained=list(abstained)
+    )
+    return state
+
+
+def test_pax_unable_voter_is_could_not_vote_not_abstained() -> None:
+    """T-0418 / PAX 8.14b: a pass landing in ``agenda.blocked`` (T-0413) is not an abstention."""
+    before = _agenda_vote_state(blocked=[], abstained=[])
+    after = _agenda_vote_state(blocked=["p1"], abstained=[])
+    assert after.agenda is not None and "p1" in after.agenda.blocked
+    assert after.agenda.abstained == []  # setup is not vacuous: p1 never abstained
+    entry = derive_activity("agenda:abstain:p1", before, after)
+    assert entry is not None
+    assert (entry.kind, entry.action, entry.actor_id) == (
+        "scoring", "agenda.cannot_vote", "p1"
+    )
+
+
+def test_official_zero_vote_pass_stays_abstained() -> None:
+    """T-0418: an official-game pass (``agenda.abstained``) keeps the abstain line."""
+    before = _agenda_vote_state(blocked=[], abstained=[])
+    after = _agenda_vote_state(blocked=[], abstained=["p1"])
+    assert after.agenda is not None and after.agenda.abstained == ["p1"]
+    entry = derive_activity("agenda:abstain:p1", before, after)
+    assert entry is not None
+    assert (entry.kind, entry.action, entry.actor_id) == (
+        "scoring", "agenda.abstain", "p1"
+    )
+
