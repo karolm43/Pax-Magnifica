@@ -8,9 +8,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   IconAlertTriangle,
   IconArrowRight,
-  IconInfoCircle,
   IconBuildingFactory2,
+  IconCards,
   IconCheck,
+  IconInfoCircle,
   IconMinimize,
   IconMinus,
   IconPlanet,
@@ -954,8 +955,8 @@ export function ProductionOverlay() {
 
 export default ProductionOverlay;
 
-/** Ikona producenta: sprite jednostki, a dla planety/technologii ich własny znak (bez pustego obrazka). */
-function ProducerIcon({
+/** Ikona producenta: sprite jednostki, a dla planety/technologii/przełomu ich własny znak (bez pustego obrazka). */
+export function ProducerIcon({
   producer,
   colorAlias,
   faction,
@@ -971,6 +972,10 @@ function ProducerIcon({
     ) : (
       <IconBuildingFactory2 size={26} aria-hidden="true" />
     );
+  }
+  if (producer.kind === "breakthrough") {
+    // A breakthrough is a card, not a unit: its asyncId ("system") has no sprite.
+    return <IconCards size={26} aria-hidden="true" />;
   }
   if (producer.kind === "planet" || producer.kind === "other") {
     return <IconPlanet size={26} aria-hidden="true" />;

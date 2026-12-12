@@ -76,6 +76,8 @@ export type StepContext = {
   combatOwed: boolean;
   /** An invasion is running and not yet at Establish Control. */
   invasionOpen: boolean;
+  /** The invasion reached Establish Control: the invasion panel owns the step and closes it. */
+  invasionEstablish: boolean;
   invasionResolved: boolean;
 };
 
@@ -140,6 +142,8 @@ export type PrimaryAction = {
   label: string;
   /** Why it is disabled (null = enabled). */
   disabled: string | null;
+  /** "secondary" when another window owns the step and its own button is the primary one. */
+  emphasis?: "secondary";
 };
 
 /** The single, context-aware primary action of the window footer. */
@@ -161,6 +165,11 @@ export function primaryAction(step: string | null, ctx: StepContext): PrimaryAct
   }
   if (step === "MOVEMENT" && !ctx.moved) {
     return { kind: "next", label: "No movement - next step", disabled: lock };
+  }
+  if (step === "INVASION" && ctx.invasionEstablish) {
+    // At Establish Control the invasion panel shows its own primary "Close invasion":
+    // the footer step button stays available but must not compete with it.
+    return { kind: "next", label: "Next step", disabled: lock, emphasis: "secondary" };
   }
   return isLast
     ? { kind: "finish", label: "Finish action", disabled: lock }

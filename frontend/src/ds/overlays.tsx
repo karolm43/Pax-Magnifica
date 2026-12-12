@@ -106,6 +106,11 @@ export type ModalProps = {
   floating?: boolean;
   floatingKey?: string;
   /**
+   * Accessible name of the dialog when its content draws its own visible header
+   * (otherwise the `title` names it). Lands on the dialog element itself.
+   */
+  ariaLabel?: string;
+  /**
    * Open but not shown (T-0435): the window waits behind a newer one. It stays mounted, so the
    * state of its content survives, under a `hidden` frame; it never closes itself meanwhile.
    */
@@ -260,6 +265,7 @@ export function Modal({
   floating = false,
   floatingKey,
   concealed = false,
+  ariaLabel,
 }: ModalProps) {
   const popupRef = useRef<HTMLDivElement>(null);
   const drag = useFloatingDrag(floatingKey ?? (typeof title === "string" ? title : "window"));
@@ -323,6 +329,7 @@ export function Modal({
           <Dialog.Popup
             ref={popupRef}
             initialFocus={popupRef}
+            aria-label={ariaLabel}
             className={cx(classes.modal, floating && classes.modalFloating, classNames.content, className)}
             data-floating={floating || undefined}
             // Stable marker of a window (not a popover): the Decisions column yields to it (T-0435).

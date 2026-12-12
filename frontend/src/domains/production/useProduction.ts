@@ -79,7 +79,8 @@ export type ProductionProducer = {
   zone: string;
   baseType: string;
   asyncId: string;
-  /** Czym jest producent: "unit" (sprite), "planet", "technology" (np. Magmus Reactor), "other". */
+  /** Czym jest producent: "unit" (sprite), "planet", "technology" (np. Magmus Reactor),
+   *  "breakthrough" (karta przełomu) albo "other". */
   kind?: string;
   /** Id komponentu dającego zdolność (technologia Magmus Reactor itp.). */
   sourceId?: string | null;

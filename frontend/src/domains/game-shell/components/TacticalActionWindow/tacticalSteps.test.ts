@@ -11,6 +11,7 @@ const ctx = (over: Partial<StepContext> = {}): StepContext => ({
   inCombat: false,
   combatOwed: false,
   invasionOpen: false,
+  invasionEstablish: false,
   invasionResolved: false,
   ...over,
 });
@@ -71,6 +72,13 @@ describe("primary action", () => {
 
   it("an open invasion blocks leaving the step", () => {
     expect(lockReason(ctx({ invasionOpen: true }), "INVASION")).toMatch(/finish or skip/i);
+  });
+
+  it("at Establish Control the invasion panel owns the step - the footer button is secondary", () => {
+    const action = primaryAction("INVASION", ctx({ invasionEstablish: true }));
+    expect(action).toMatchObject({ kind: "next", emphasis: "secondary" });
+    // Without an invasion at Establish the footer button is the normal primary "Next step".
+    expect(primaryAction("INVASION", ctx()).emphasis).toBeUndefined();
   });
 });
 

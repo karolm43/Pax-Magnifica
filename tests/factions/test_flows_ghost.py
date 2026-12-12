@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import variants
+from src.core import breakthrough, variants
+from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json, covers
@@ -349,3 +350,33 @@ def test_pax_dimensional_splicer_hits_per_wormhole(pax_registry: StaticDataRegis
     rival = flow.state()["players"][flow.other]["faction"]
     assert view["step"] == "ASSIGN"
     assert int((view.get("required") or {}).get(rival, 0)) == 2
+
+
+# ------------------------------------------------- Particle Synthesis (breakthrough) producer name
+
+
+def _gain_breakthrough(flow: Flow, registry: StaticDataRegistry) -> None:
+    """Gain the faction's breakthrough through the central rule, not by flipping the flag."""
+    state = GameState.model_validate(flow.state())
+    assert breakthrough.unlock_breakthrough(state, registry, flow.me) is not None
+    resp = flow.client.put("/state", json=state.model_dump(mode="json", by_alias=True))
+    assert resp.status_code == 200, resp.text
+
+
+@ruling("breakthroughs:ghostbt#1", "F_creuss/particle-synthesis/4")
+def test_particle_synthesis_producer_named_in_the_production_view(
+    registry: StaticDataRegistry,
+) -> None:
+    """The production window names the breakthrough by its card, never the raw alias "ghostbt"."""
+    flow = Flow(registry, "ghost")
+    _gain_breakthrough(flow, registry)
+    position, _ = flow.plain_pair()
+    _token(flow, position)  # a wormhole in the active system: PRODUCTION 1 as if a unit
+    flow.space(position, flow.me, {"destroyer": 1})
+    flow.activate(position)
+    flow.decline_all()
+    flow.to_step("PRODUCTION")
+    view = flow.client.get("/tactical/production/view").json()
+    particle = [p for p in view["producers"] if p.get("sourceId") == "ghostbt"]
+    assert particle, view["producers"]
+    assert particle[0]["name"] == "Particle Synthesis"

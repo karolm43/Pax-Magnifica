@@ -25,6 +25,7 @@ from src.core import (
     strategic_action,
     tactical,
 )
+from src.core.component_text import component_name
 from src.core.planet_stats import influence_of, resources_of
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 
@@ -75,8 +76,7 @@ async def get_production_view(ctx: AppContext = Depends(get_ctx)) -> dict[str, A
         if p.source is not None:
             kind = p.source.kind
             source_id = p.source.component_id
-            tech = registry.technologies.get(source_id)
-            fallback = tech.name if tech is not None else source_id
+            fallback = component_name(registry, kind, source_id) or source_id
         producers.append(
             {
                 "zone": p.zone,

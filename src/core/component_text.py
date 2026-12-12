@@ -151,6 +151,23 @@ def describe_component(registry: StaticDataRegistry, covers: str | None) -> tupl
     return "", "", kind
 
 
+def component_name(registry: StaticDataRegistry, kind: str, component_id: str) -> str | None:
+    """Card name of a component by its source kind and id - a breakthrough is not a technology.
+
+    ``registry.catalog`` only addresses the categories loaded from the component
+    directories, so the hook source kind is first mapped to its category by the central
+    ``rules_hooks._SOURCE_CATEGORY`` (the same map ``hook_component_key`` uses) and the
+    name is read from the one text lookup (:func:`describe_component`).
+    """
+    from src.core import rules_hooks  # lokalnie: rules_hooks ładuje się przed tekstami
+
+    category = rules_hooks._SOURCE_CATEGORY.get(kind)
+    if category is None:
+        return None
+    name, _text, _label = describe_component(registry, f"{category}:{component_id}")
+    return name or None
+
+
 def active_effects_view(state: GameState, registry: StaticDataRegistry) -> list[dict[str, Any]]:
     """Efekty trwałe w grze do panelu przy planszy: nazwa, rodzaj, tekst, właściciel, zakres.
 

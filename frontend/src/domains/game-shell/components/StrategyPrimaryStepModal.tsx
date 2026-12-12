@@ -105,7 +105,9 @@ export function StrategyPrimaryStepModal() {
       withCloseButton={false}
       closeOnClickOutside={false}
       closeOnEscape={false}
-      // Widok karty ma własny nagłówek (PromptShell: karta + plakietka Primary) - bez drugiego tytułu.
+      // The card view draws its own header (PromptShell: card + Primary badge): the dialog's
+      // accessible name comes from ariaLabel, with no extra header chrome.
+      ariaLabel={label}
       size={PRIMARY_MODAL_SIZE[pending.initiative] ?? DECISION_WIDTH.wide}
     >
       {body}

@@ -194,6 +194,8 @@ export function TacticalActionPanel({
       tacticalStep === "INVASION" &&
       gameState?.activeInvasion != null &&
       gameState.activeInvasion.phase !== "ESTABLISH",
+    invasionEstablish:
+      tacticalStep === "INVASION" && gameState?.activeInvasion?.phase === "ESTABLISH",
     invasionResolved: gameState?.invasionResolved === true,
   };
   const statuses = stepStatuses(tacticalStep, visited.steps);
@@ -340,7 +342,7 @@ export function TacticalActionPanel({
         </div>
         <button
           type="button"
-          className={buttonClass("primary", "lg", styles.next)}
+          className={buttonClass(primary.emphasis === "secondary" ? "default" : "primary", "lg", styles.next)}
           {...tutorialTarget("tactical-next")}
           disabled={busy || primary.disabled !== null}
           onClick={onPrimary}
