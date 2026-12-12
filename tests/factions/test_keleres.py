@@ -10,6 +10,7 @@ Board: 000 Mecatol Rex, 101 Keleres home (Argent variant: 93new - Valk, Ylir, Av
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -169,7 +170,9 @@ def test_tribunii_technologie_innych_graczy(registry: StaticDataRegistry) -> Non
     work = _fire(state, GameEvent.SETUP, Moment.DURING)
     offer = _offers(work, "p1", "The Tribunii")[0]
     field = _inputs(work, registry, offer)[0]
-    assert field["min"] == field["max"] == keleres.TRIBUNI_TECHS
+    # The rule's number, not the constant (user decision 2026-11-30, docs/rules/R16.md:46):
+    # if TRIBUNI_TECHS ever drifts from 2, this assertion - not the implementation - is right.
+    assert field["min"] == field["max"] == 2
     assert {o["value"] for o in field["options"]} == {"amd", "nm", "ps"}
     assert "auto" not in field
     after = triggers.accept_offer(work, "p1", offer.id, {"technologies": ["nm", "ps"]})
@@ -216,6 +219,61 @@ def test_tribunii_bohater_nieuzywanej_frakcji(registry: StaticDataRegistry) -> N
         bundle = registry.catalog.faction_bundle(variant)
         heroes = [leader.id for leader in bundle.leaders if leader.type == "hero"]
         assert heroes == [hero]  # "The unchosen Keleres heroes are not used"
+
+
+@ruling("abilities:the_tribuni#2")
+def test_tribunii_tokeny_dowodzenia_i_kontroli_mentora(registry: StaticDataRegistry) -> None:
+    """The token sub-clause of the asset text: "take that faction's home system, command
+    tokens, and control tokens" (abilities:the_tribuni#2, assets/data/abilities/other.json).
+
+    The engine does not model a per-faction plastic supply (tests/rulings_status.json,
+    R_command_tokens/notes/1), so the clause is realised by the standard setup every player
+    receives through ``faction_setup.apply_setup_to_state`` (the path ``new_game`` uses):
+    the variant's home system mirrors the mentor's planet for planet (registry values, the
+    Keleres-suffixed planet ids), every home planet starts controlled by the Keleres player
+    (the control tokens), and the full starting command-token allocation is on the sheet
+    (3 tactical / 3 fleet / 2 strategic) with 8 in reinforcements."""
+    from src.core import command_tokens, faction_setup
+
+    for variant in VARIANTS:
+        mentor = setup_service.variant_mentor(registry, variant)
+        assert mentor is not None, variant
+        faction = registry.factions[variant]
+        mentor_faction = registry.factions[mentor]
+        mentor_values = [
+            (registry.planets[p].resources, registry.planets[p].influence)
+            for p in mentor_faction.home_planets
+        ]
+        variant_values = [
+            (registry.planets[p].resources, registry.planets[p].influence)
+            for p in faction.home_planets
+        ]
+        assert variant_values == mentor_values, variant  # the mentor's home system, mirrored
+
+        state = faction_setup.apply_setup_to_state(
+            GameState(), player_id="p1", color="red", faction=faction, home_position=HOME,
+        )
+        system = state.systems[HOME]
+        assert system.system_id == faction.home_system, variant
+        # Control tokens: every home planet of the mentor's system starts controlled.
+        assert state.players["p1"].controlled_planets == faction.home_planets, variant
+        assert system.planet_owners == {p: "p1" for p in faction.home_planets}, variant
+        # Command tokens: the starting allocation, sheet + reinforcements.
+        assert command_tokens.pool_count(state, "p1", "tactical") == 3, variant
+        assert command_tokens.pool_count(state, "p1", "fleet") == 3, variant
+        assert command_tokens.pool_count(state, "p1", "strategic") == 2, variant
+        assert command_tokens.reinforcements(state, "p1") == 8, variant
+
+
+def test_tribunii_liczba_technologii_to_decyzja_uzytkownika() -> None:
+    """T-0363: the "2 technologies" of The Tribunii is the user's decision recorded in
+    docs/rules/R16.md (2026-11-30, R16.md:46), not an assumption - the constant's comment
+    in keleres.py must cite it and carry no ASSUMPTION marker."""
+    source = Path(keleres.__file__).read_text(encoding="utf-8")
+    line = next(ln for ln in source.splitlines() if ln.startswith("TRIBUNI_TECHS ="))
+    assert "R16" in line
+    assert "2026-11-30" in line
+    assert "ASSUMPTION" not in line
 
 
 # ======================================================================= Council Patronage

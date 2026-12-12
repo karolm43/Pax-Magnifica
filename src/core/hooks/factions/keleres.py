@@ -116,7 +116,10 @@ TOLL_PAID = f"units:{MECH}:paid"  # owner = committer, data: planets paid this i
 ARCHON_TOKENS = f"leaders:{ODLYNN}:tokens"  # Operation Archon: pools of the command tokens
 
 # Numbers from the card texts (assets).
-TRIBUNI_TECHS = 2  # RULES.md 16a (⚠️ ASSUMPTION: the reference card is not in the assets)
+# The Tribunii, technologies half: docs/rules/R16.md 16a fixes the amount at exactly 2 -
+# the user's decision of 2026-11-30 (docs/rules/R16.md:46), fewer only when fewer unique
+# technologies exist (F_keleres the-tribunii 2). Not an assumption.
+TRIBUNI_TECHS = 2  # docs/rules/R16.md 16a - user decision 2026-11-30 (R16.md:46)
 PATRONAGE_TRADE_GOODS = 1  # "then gain 1 trade good"
 LAWS_ORDER_COST = 1  # "spend 1 trade good or 1 commodity"
 SUFFI_UNLOCK_COST = 1  # "Spend 1 trade good after you play an action card..."
@@ -228,10 +231,19 @@ def _effect(state: GameState, player_id: str, key: str) -> Any:
 
 
 # ============================================================================ The Tribunii
+#
+# One component (``abilities:the_tribuni``, asset text assets/data/abilities/other.json),
+# two halves:
+# - setup half (hero / home systems / tokens): NOT this hook - in ``core/setup_service.py``
+#   (``variant_mentor`` / ``_require_unused_mentors`` / ``_fitting_variant``) plus the faction
+#   data (each variant carries exactly one hero and the mentor faction's home system).
+# - starting-technology half: the SETUP hook below (this section).
+# Both halves are tested together in tests/factions/test_keleres.py (the-tribunii rulings).
 
 
 def tribuni_options(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[str]:
-    """Non-faction technologies owned by other players that the Keleres does not own yet."""
+    """Non-faction technologies owned by other players that the Keleres does not own yet
+    (the technologies half of The Tribunii - see the section header above)."""
     owned = set(state.players[player_id].technologies)
     found: set[str] = set()
     for other, player in state.players.items():
@@ -271,7 +283,12 @@ def tribuni_inputs(
 def the_tribunii(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """The Tribunii (RULES.md 16a): after every other player gained their starting technologies,
     the Keleres player takes non-faction technologies owned by them (fewer when fewer unique
-    ones exist - the-tribunii 2). Setup, not a gain."""
+    ones exist - the-tribunii 2). Setup, not a gain.
+
+    This is the starting-technology half of ``abilities:the_tribuni``; the setup half (choose
+    the hero of an unused faction, take its home system, command tokens and control tokens)
+    lives in ``core/setup_service.py`` (``variant_mentor`` and friends) - see the section
+    header above. The amount is ``TRIBUNI_TECHS`` (user decision 2026-11-30, R16.md:46)."""
     registry = _registry()
     options = tribuni_options(state, registry, player_id)
     amount = min(TRIBUNI_TECHS, len(options))
