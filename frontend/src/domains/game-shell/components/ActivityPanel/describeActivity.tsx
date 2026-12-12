@@ -275,33 +275,6 @@ function detailSystem(a: Activity, ctx: ActivityContext): ReactNode {
   return <Named kind="system" id={a.detail} name={ctx.systemName(a.detail)} systemText={ctx.systemHint(a.detail)} />;
 }
 
-/** Czasownik do nagłówka wpisu `update` wg jego pierwszego skutku. */
-const UPDATE_VERB: Record<string, string> = {
-  tech: "researched a technology",
-  tech_lost: "lost a technology",
-  strategy_card_exhausted: "exhausted a strategy card",
-  strategy_card_readied: "readied a strategy card",
-  planet_gained: "gained a planet",
-  planet_lost: "lost a planet",
-  units: "changed the forces on the board",
-  moved: "moved ships",
-  landed: "landed ground forces",
-  relic: "changed their relics",
-  objective_scored: "scored an objective",
-  secret_scored: "scored a secret objective",
-  vp: "changed their victory points",
-  tg: "changed their trade goods",
-  commodities: "changed their commodities",
-  cc: "changed their command tokens",
-  action_card: "played an action card",
-  leader: "changed a leader",
-  law_enacted: "enacted a law",
-  explore_card: "explored",
-  card_revealed: "revealed cards",
-  agenda_placement: "placed agenda cards",
-  promissory_traded: "traded a promissory note",
-};
-
 /** Fate of a card the engine revealed and resolved itself (``core.card_reveal``). */
 const REVEAL_OUTCOME: Record<string, string> = {
   relic_fragment: "gained as a relic fragment",
@@ -315,7 +288,405 @@ export function revealOutcomeText(outcome: string | null | undefined): string {
   return REVEAL_OUTCOME[outcome] ?? prettifyId(outcome).toLowerCase();
 }
 
-function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
+/** "2 cruisers" - a counted unit type (the same plural rule as ``unitList``). */
+function unitCount(delta: number, value: string): string {
+  const base = resolveUnitName(value).toLowerCase();
+  const n = Math.abs(delta);
+  const noun = base === "infantry" || n <= 1 || base.endsWith("s") ? base : `${base}s`;
+  return `${n} ${noun}`;
+}
+
+/**
+ * Priority tier of a fact when a generic ``update`` entry is headed by its main fact
+ * (T-0404). Lower wins; within a tier the engine's own fact order decides, so the
+ * first meaningful fact of the winning tier names the entry:
+ * 0 - impersonal table events that ARE the event (phase, Speaker, winner, …);
+ * 1 - named components/objectives (tech, cards, relics, laws, strategy cards, …);
+ * 2 - board control and positions (planets, units, moves, landings, tokens);
+ * 3 - resource deltas (VP, trade goods, commodities, command tokens, hand);
+ * 4 - everything else, headed by its own fact line (see ``updateHeadline``).
+ */
+function factTier(type: string): number {
+  switch (type) {
+    case "phase_started":
+    case "speaker":
+    case "winner":
+    case "eliminated":
+    case "custodians_removed":
+    case "custodians_returned":
+    case "deck_reshuffled":
+    case "battle_result":
+    case "planet_destroyed":
+    case "frontier_tokens":
+      return 0;
+    case "tech":
+    case "tech_lost":
+    case "tech_exhausted":
+    case "tech_readied":
+    case "action_card":
+    case "action_card_discarded":
+    case "action_card_taken":
+    case "action_card_revealed":
+    case "queued_played":
+    case "promissory_in_play":
+    case "promissory_traded":
+    case "objective_scored":
+    case "secret_scored":
+    case "objective_revealed":
+    case "agenda":
+    case "law_enacted":
+    case "law_repealed":
+    case "agenda_placement":
+    case "explore_card":
+    case "card_revealed":
+    case "relic_fragment":
+    case "frontier_card":
+    case "relic":
+    case "breakthrough_unlocked":
+    case "strategy_card_gained":
+    case "strategy_card_returned":
+    case "strategy_card_exhausted":
+    case "strategy_card_readied":
+    case "leader":
+    case "leader_tg":
+    case "effect":
+    case "ability_used":
+    case "executive_agenda":
+    case "laws_blanked":
+    case "commodities_as_tg":
+      return 1;
+    case "planet_gained":
+    case "planet_lost":
+    case "planet_exhausted":
+    case "units":
+    case "moved":
+    case "landed":
+    case "repaired":
+    case "system_token":
+      return 2;
+    case "vp":
+    case "tg":
+    case "commodities":
+    case "cc":
+    case "hand":
+      return 3;
+    default:
+      return 4;
+  }
+}
+
+/**
+ * Headline phrasing for one fact of a generic ``update`` entry (T-0404), or ``null``
+ * when the fact carries nothing headline-worthy (no value/delta to name). The subject
+ * is the fact's own player, else the entry actor, always through ``name()``; the
+ * object is always the resolved name, never a raw id. Wording mirrors the fact lines
+ * in ``describeFact`` so the headline and its first line agree.
+ */
+function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityContext): ReactNode | null {
+  const whoId = fact.player_id ?? a.actor_id;
+  const who = whoId ? name(ctx, whoId) : null;
+  const withWho = (node: ReactNode): ReactNode => (who ? <>{who} {node}</> : node);
+  const delta = fact.delta ?? 0;
+  const gainLose = (one: string, many: string): ReactNode =>
+    delta > 0 ? <>gained {Math.abs(delta)} {many}</> : <>lost {Math.abs(delta)} {delta === -1 ? one : many}</>;
+  switch (fact.type) {
+    case "phase_started":
+      return fact.detail
+        ? <>Round {fact.detail} begins</>
+        : fact.value
+          ? <>{phaseLabel(fact.value)} phase begins</>
+          : null;
+    case "speaker":
+      return who ? <>{who} became Speaker</> : null;
+    case "winner":
+      return who ? <>{who} won the game</> : null;
+    case "eliminated": {
+      const label =
+        fact.detail ||
+        (fact.value ? prettifyId(fact.value) : whoId ? playerName(ctx, whoId) : null);
+      return label ? <><b>{label}</b> was eliminated from the game</> : null;
+    }
+    case "custodians_removed":
+      return <>The Custodians token was removed from Mecatol Rex</>;
+    case "custodians_returned":
+      return <>The Custodians token returned to Mecatol Rex - the landing was abandoned and the influence refunded</>;
+    case "deck_reshuffled":
+      return fact.value ? <>The {fact.value} discard pile was shuffled into a new deck</> : null;
+    case "battle_result":
+      return <>{fact.detail === "winner" ? "Victory" : "Draw"} after {delta} round{delta === 1 ? "" : "s"}</>;
+    case "planet_destroyed":
+      return fact.value
+        ? <><Named kind="planet" id={fact.value} name={resolvePlanetName(fact.value)} /> was destroyed</>
+        : null;
+    case "frontier_tokens":
+      return <>{delta} frontier token{delta === 1 ? "" : "s"} placed in systems without planets</>;
+    case "tech":
+      return fact.value
+        ? withWho(<>researched <Named kind="tech" id={fact.value} name={resolveTechName(fact.value)} /></>)
+        : null;
+    case "tech_lost":
+      return fact.value
+        ? withWho(<>returned <Named kind="tech" id={fact.value} name={resolveTechName(fact.value)} /> to the deck</>)
+        : null;
+    case "tech_exhausted":
+      return fact.value
+        ? withWho(<>exhausted <Named kind="tech" id={fact.value} name={resolveTechName(fact.value)} /></>)
+        : null;
+    case "tech_readied":
+      return fact.value
+        ? withWho(<>readied <Named kind="tech" id={fact.value} name={resolveTechName(fact.value)} /></>)
+        : null;
+    case "action_card": {
+      if (!fact.value) return null;
+      const card = <Named kind="actionCard" id={fact.value} name={resolveCardName("CARD_PLAY_ACTION_CARD", fact.value)} />;
+      return fact.player_id ? <>{name(ctx, fact.player_id)} played {card}</> : <>Action card: {card}</>;
+    }
+    case "action_card_discarded":
+      return fact.value
+        ? withWho(<>discarded <Named kind="actionCard" id={fact.value} name={resolveCardName("CARD_PLAY_ACTION_CARD", fact.value)} /></>)
+        : null;
+    case "action_card_taken":
+      return fact.value
+        ? withWho(<>took <Named kind="actionCard" id={fact.value} name={resolveCardName("CARD_PLAY_ACTION_CARD", fact.value)} /> from the discard pile</>)
+        : null;
+    case "action_card_revealed":
+      return fact.value
+        ? withWho(<>revealed <Named kind="actionCard" id={fact.value} name={resolveCardName("CARD_PLAY_ACTION_CARD", fact.value)} /> from their hand</>)
+        : null;
+    case "queued_played": {
+      // Same resolution naming as the fact line (T-0353).
+      if (!fact.value) return null;
+      if (fact.detail === "promissory") {
+        return withWho(<>played note <Named kind="promissory" id={fact.value} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", fact.value)} /></>);
+      }
+      if (fact.detail === "component") {
+        const id = fact.value.split(":").slice(1).join(":") || fact.value;
+        return withWho(<>used {componentName(id, null)}</>);
+      }
+      const card = <Named kind="actionCard" id={fact.value} name={resolveCardName("CARD_PLAY_ACTION_CARD", fact.value)} />;
+      return fact.player_id ? <>{name(ctx, fact.player_id)} played {card}</> : <>Action card: {card}</>;
+    }
+    case "promissory_in_play":
+      return fact.value
+        ? withWho(<>played note <Named kind="promissory" id={fact.value} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", fact.value)} /></>)
+        : null;
+    case "promissory_traded":
+      if (fact.value) {
+        return withWho(<>traded note <Named kind="promissory" id={fact.value} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", fact.value)} /></>);
+      }
+      return who ? <>{who} traded a promissory note (kept face down)</> : <>A promissory note changed hands (kept face down)</>;
+    case "objective_scored":
+      return fact.value
+        ? withWho(<>scored <Named kind="objective" id={fact.value} name={resolveObjectiveName(fact.value)} /></>)
+        : null;
+    case "secret_scored":
+      return fact.value
+        ? withWho(<>scored secret <Named kind="objective" id={fact.value} name={resolveObjectiveName(fact.value)} /></>)
+        : null;
+    case "objective_revealed":
+      return fact.value
+        ? <>Objective revealed: <Named kind="objective" id={fact.value} name={resolveObjectiveName(fact.value)} /></>
+        : null;
+    case "agenda":
+      return fact.value
+        ? <>Agenda: <Named kind="agenda" id={fact.value} name={resolveAgendaName(fact.value)} /></>
+        : null;
+    case "law_enacted":
+      return fact.value
+        ? <>Law in play: <Named kind="agenda" id={fact.value} name={resolveAgendaName(fact.value)} />{fact.detail && <> ({agendaOutcomeName(ctx, fact.detail)})</>}</>
+        : null;
+    case "law_repealed":
+      return fact.value
+        ? <>Law repealed: <Named kind="agenda" id={fact.value} name={resolveAgendaName(fact.value)} /></>
+        : null;
+    case "agenda_placement": {
+      const count = delta || 1;
+      return withWho(<>placed {count} agenda card{count === 1 ? "" : "s"} on the {fact.value === "bottom" ? "bottom" : "top"} of the deck (faces hidden)</>);
+    }
+    case "explore_card":
+      return fact.value
+        ? withWho(<>revealed <Named kind="explore" id={fact.value} name={exploreCardName(fact.value)} />{fact.detail && <> ({prettifyId(fact.detail)})</>}</>)
+        : null;
+    case "card_revealed":
+      return fact.value
+        ? withWho(<>revealed <Named kind="explore" id={fact.value} name={exploreCardName(fact.value)} /> — {revealOutcomeText(fact.detail)}</>)
+        : null;
+    case "relic_fragment":
+      return fact.value
+        ? withWho(<>kept fragment <Named kind="explore" id={fact.value} name={exploreCardName(fact.value)} /></>)
+        : null;
+    case "frontier_card":
+      return fact.value
+        ? withWho(<>kept <Named kind="explore" id={fact.value} name={exploreCardName(fact.value)} /></>)
+        : null;
+    case "relic": {
+      if (!fact.value) return null;
+      const verb =
+        fact.detail === "placed"
+          ? "placed"
+          : fact.detail === "purged"
+            ? "purged"
+            : fact.detail === "lost"
+              ? "lost"
+              : fact.detail === "exhausted"
+                ? "exhausted"
+                : fact.detail === "ready"
+                  ? "readied"
+                  : "gained";
+      return withWho(
+        <>
+          {verb} relic{" "}
+          <b>
+            {getRelicCopyData(fact.value, fact.copy_number)?.name ??
+              resolveCardName("CARD_PLAY_RELIC", fact.value)}
+          </b>
+          {fact.detail === "placed" ? " next to the board" : null}
+        </>,
+      );
+    }
+    case "breakthrough_unlocked": {
+      const breakthrough = fact.value ? getBreakthroughData(fact.value) : undefined;
+      return breakthrough
+        ? withWho(<>unlocked <Named kind="breakthrough" id={breakthrough.alias} /></>)
+        : withWho(<>unlocked their breakthrough</>);
+    }
+    case "strategy_card_gained":
+      return withWho(<>took <Named kind="strategy" id={fact.value ?? ""} idMap={ctx.strategyCardIdMap} name={strategyCardName(ctx, fact.value)} /></>);
+    case "strategy_card_returned":
+      return withWho(<>put back <Named kind="strategy" id={fact.value ?? ""} idMap={ctx.strategyCardIdMap} name={strategyCardName(ctx, fact.value)} /></>);
+    case "strategy_card_exhausted":
+      return withWho(<>exhausted <b>{strategyCardName(ctx, fact.value)}</b>{fact.detail === "trade_goods" && <> (its trade goods returned to the supply)</>}</>);
+    case "strategy_card_readied":
+      return withWho(<>readied <b>{strategyCardName(ctx, fact.value)}</b></>);
+    case "leader_tg": {
+      if (!fact.value) return null;
+      const leader = <Named kind="leader" id={fact.value} name={getLeaderById(fact.value)?.name ?? prettifyId(fact.value)} />;
+      return delta > 0
+        ? withWho(<>placed {delta} trade good{delta === 1 ? "" : "s"} on {leader}</>)
+        : withWho(<>took {-delta} trade good{delta === -1 ? "" : "s"} off {leader}</>);
+    }
+    case "leader": {
+      if (!fact.value) return null;
+      const leader = <Named kind="leader" id={fact.value} name={getLeaderById(fact.value)?.name ?? prettifyId(fact.value)} />;
+      const status = <>{leader} is now {fact.detail ?? "updated"}</>;
+      return who ? <>{who}: {status}</> : status;
+    }
+    case "effect":
+      return fact.value
+        ? withWho(<>used <b>{resolveEffectName(fact.value)}</b>{fact.detail && <> (active for {describeEffectScope(fact.detail)})</>}</>)
+        : null;
+    case "ability_used":
+      return fact.value
+        ? withWho(<>used <b>{resolveEffectName(fact.value)}</b>{fact.detail && <>: {fact.detail}</>}</>)
+        : null;
+    case "executive_agenda":
+      return fact.value
+        ? withWho(<>put <Named kind="agenda" id={fact.value} name={resolveAgendaName(fact.value)} /> to an immediate vote (<b>Executive Order</b>) and acts as the speaker</>)
+        : null;
+    case "laws_blanked":
+      return fact.value
+        ? withWho(<>used <b>{resolveEffectName(fact.value)}</b>: every law is blank until the end of this turn</>)
+        : null;
+    case "commodities_as_tg":
+      return fact.value
+        ? withWho(<>may spend commodities as if they were trade goods for one payment (<b>{resolveEffectName(fact.value)}</b>)</>)
+        : null;
+    case "planet_gained":
+      return fact.value
+        ? withWho(<>gained <Named kind="planet" id={fact.value} name={resolvePlanetName(fact.value)} /></>)
+        : null;
+    case "planet_lost":
+      return fact.value
+        ? withWho(<>lost <Named kind="planet" id={fact.value} name={resolvePlanetName(fact.value)} /></>)
+        : null;
+    case "planet_exhausted":
+      return fact.value
+        ? withWho(<>exhausted <Named kind="planet" id={fact.value} name={resolvePlanetName(fact.value)} /></>)
+        : null;
+    case "units":
+      return fact.value && delta !== 0
+        ? withWho(<>{delta > 0 ? "gained" : "lost"} {unitCount(delta, fact.value)}</>)
+        : null;
+    case "moved":
+      return fact.value && delta !== 0
+        ? withWho(
+            <>
+              moved {unitCount(delta, fact.value)}
+              {fact.detail && <> to <Named kind="system" id={fact.detail} name={ctx.systemName(fact.detail)} systemText={ctx.systemHint(fact.detail)} /></>}
+            </>,
+          )
+        : null;
+    case "landed":
+      return fact.value && fact.detail && delta !== 0
+        ? withWho(<>landed {unitCount(delta, fact.value)} on <Named kind="planet" id={fact.detail} name={resolvePlanetName(fact.detail)} /></>)
+        : null;
+    case "repaired": {
+      if (!fact.value || delta === 0) return null;
+      const where =
+        fact.detail === "space"
+          ? <>{fact.position ? `in ${ctx.systemName(fact.position)}` : "in space"}</>
+          : fact.detail
+            ? <>on <Named kind="planet" id={fact.detail} name={resolvePlanetName(fact.detail)} />{fact.position ? ` (${ctx.systemName(fact.position)})` : null}</>
+            : null;
+      return where ? withWho(<>repaired {unitCount(delta, fact.value)} {where}</>) : null;
+    }
+    case "system_token":
+      return fact.value
+        ? withWho(<>placed a command token in <Named kind="system" id={fact.value} name={ctx.systemName(fact.value)} systemText={ctx.systemHint(fact.value)} /></>)
+        : null;
+    case "vp":
+      return delta !== 0 ? withWho(gainLose("VP", "VP")) : null;
+    case "tg":
+      return delta !== 0 ? withWho(gainLose("trade good", "trade goods")) : null;
+    case "commodities":
+      return delta !== 0 ? withWho(gainLose("commodity", "commodities")) : null;
+    case "cc": {
+      if (delta === 0) return null;
+      const pool = CC_POOL[fact.value ?? ""] ?? "command";
+      const n = Math.abs(delta);
+      return withWho(<>{delta > 0 ? "gained" : "lost"} {n} {pool} command token{n === 1 ? "" : "s"}</>);
+    }
+    case "hand": {
+      if (delta === 0) return null;
+      const what = HAND_NAME[fact.value ?? ""] ?? "cards";
+      return withWho(<>{delta > 0 ? "drew" : "lost"} {Math.abs(delta)} {what}</>);
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Headline of a generic ``update`` entry, named from its facts (T-0404): the first
+ * fact of the highest priority tier (see ``factTier``) that ``explicitFactHeadline``
+ * can phrase; failing that, the first fact that produced a feed line, reused
+ * verbatim; failing that, the prettified first fact type. ``null`` only when the
+ * entry carries no fact at all - the caller keeps "State updated" for that case.
+ */
+function updateHeadline(
+  a: Activity,
+  ctx: ActivityContext,
+  factLines: (ReactNode | null)[],
+): ReactNode | null {
+  if (a.facts.length === 0) return null;
+  for (let tier = 0; tier <= 3; tier += 1) {
+    for (const fact of a.facts) {
+      if (factTier(fact.type) !== tier) continue;
+      const headline = explicitFactHeadline(fact, a, ctx);
+      if (headline) return headline;
+    }
+  }
+  for (const line of factLines) {
+    if (line) return line;
+  }
+  return <>{prettifyId(a.facts[0].type)}</>;
+}
+
+function headlineFor(
+  a: Activity,
+  ctx: ActivityContext,
+  factLines: (ReactNode | null)[] = [],
+): ReactNode {
   const actor = name(ctx, a.actor_id);
   const target = name(ctx, a.target_id);
   const sys = a.subject ? ctx.systemName(a.subject) : "a system";
@@ -765,10 +1136,9 @@ function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
     case "godmode.edit":
       return <>Manual correction (God Mode)</>;
     case "update": {
-      // Wpis bez własnej etykiety: nazwij go po pierwszym skutku, zamiast „Result of … action”.
-      const verb = UPDATE_VERB[a.facts[0]?.type ?? ""];
-      if (a.actor_id && verb) return <>{actor} {verb}</>;
-      return a.actor_id ? <>Result of {actor}&apos;s action</> : <>State updated</>;
+      // An entry without its own label is headed by its main fact (T-0404);
+      // "State updated" remains only for an entry that carries no fact at all.
+      return updateHeadline(a, ctx, factLines) ?? <>State updated</>;
     }
     default:
       return prettifyId(a.action.replace(/[._]/g, " "));
@@ -2216,14 +2586,16 @@ export function describeActivity(
 ): Described {
   const style = KIND_STYLE[a.kind] ?? KIND_STYLE.misc;
   const facts: DescribedFact[] = [];
+  const factLines: (ReactNode | null)[] = [];
   a.facts.forEach((fact, index) => {
     const described = describeFact(fact, index, a, ctx);
+    factLines.push(described?.text ?? null);
     if (described) facts.push(described);
   });
   return {
     Icon: ACTION_GLYPH[a.action] ?? style.Icon,
     tone: style.tone,
-    headline: headlineFor(a, ctx),
+    headline: headlineFor(a, ctx, factLines),
     facts,
   };
 }

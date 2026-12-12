@@ -99,7 +99,7 @@
 | T-0401 row C: Ambuscade pause before the roll | builder | T-0400 | `src/core/reaction_pause.py`, `src/core/hooks/{reactions_combat,reactions_invasion}.py`, `tests/test_reaction_pause.py` | open |
 | T-0402 row C unreachable gr / htp / fires | builder | - | `src/audit/component_windows.py`, `tests/test_component_windows.py`, owning hook per component | open |
 | T-0403 frontend hooks show server error text | builder | - | `frontend/src/api/{fetchJson,apiError,useTechnology,useActionCard}.ts` + tests | done |
-| T-0404 Activity headline from facts, no "State updated" | builder | T-0353 (same `describeActivity.tsx`) | `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`, `+describeActivity.headline.test.tsx` | open |
+| T-0404 Activity headline from facts, no "State updated" | builder | T-0353 (same `describeActivity.tsx`) | `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`, `+describeActivity.headline.test.tsx` | done |
 | T-0406 text-vs-code summary generator knows "superseded" | builder | - | `src/audit/text_vs_code_results.py`, `tests/test_text_vs_code_results.py`, `docs/audit/text_vs_code_v2/SUMMARY.md` (regenerated) | done |
 | T-0405 trim the 15 frontend data mirrors to enabled sources | builder | - | `+scripts/gen_frontend_mirrors.py`, `+tests/test_frontend_mirrors_sync.py`, `frontend/src/entities/data/*.ts` (15 mirrors) | done |
 
