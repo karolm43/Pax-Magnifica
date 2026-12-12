@@ -11,14 +11,17 @@ from src.core import (
     battle,
     board_graph,
     invasion,
+    offers,
+    reaction_cards,
     reaction_pause,
     reaction_window,
+    rules_hooks,
     status_phase,
     step_settle,
     strategic_action,
 )
 from src.core.event_store import EventStore
-from src.core.game_state import ActiveCombat, CombatStep, DecksState, GameState, Phase
+from src.core.game_state import ActiveCombat, CombatStep, DecksState, GameState, Phase, TacticalStep
 from src.core.hex_grid import HexGrid
 from src.core.invasion import BombardAssignment
 from src.core.registry import StaticDataRegistry
@@ -481,7 +484,7 @@ def test_pauza_startu_rundy_r1_jedna_grupa_przed_afb(registry: StaticDataRegistr
 
     reaction_pause.sync(started, registry, now=100.0)  # quick windows are ON (T-0332 default)
     pause = started.reaction_pause
-    assert pause is not None and pause.label == "Start of the combat round"
+    assert pause is not None and pause.label == "Start of combat"  # T-0348: round 1 = combat start
     assert pause.eligible == ["p1"]
     grouped = [key for key in started.reaction_pause_seen if "combat.round_start" in key]
     assert len(grouped) == 1  # exactly one pause for the whole grouped start
@@ -541,23 +544,243 @@ def test_pauza_startu_drugiej_rundy_blokuje_pierwszy_krok(registry: StaticDataRe
         battle.roll_round(released, grid, registry)
 
 
+def _ground_roll_state(
+    registry: StaticDataRegistry, planet: str = "pl", *, hand: list[str] | None = None
+) -> GameState:
+    """A ground combat in ASSIGN after both sides rolled (T-0348): Fire Team territory."""
+    cards = list(hand or ["fire_team"])
+    state = _combat_state({"cruiser": 1}, {"cruiser": 1}, hand1=cards, hand2=cards)
+    state.systems["000"].space_units = {}
+    state.systems["000"].planet_units = {planet: {"p1": {"infantry": 2}, "p2": {"infantry": 2}}}
+    state.systems["000"].planet_owners = {planet: "p2"}
+    state.active_combat = ActiveCombat(
+        kind="ground", position="000", planet=planet, attacker="p1", defender="p2",
+        step=CombatStep.ASSIGN,
+        rolls={
+            "p1": [{"dice": [7], "modifier": 0, "hitsOn": 5, "hits": 1, "name": "infantry"}],
+            "p2": [{"dice": [3], "modifier": 0, "hitsOn": 5, "hits": 0, "name": "infantry"}],
+        },
+    )
+    state.decks = DecksState(action_card_deck=["fire_team", "emergency"])
+    return _full_length(state)
+
+
 def test_pauza_po_rzucie_walki_blokuje_przypisanie_trafien(registry: StaticDataRegistry) -> None:
-    """COMBAT_ROLL/AFTER (Fire Team): hits wait while the after-the-roll pause is open."""
+    """COMBAT_ROLL/AFTER: ONE pause after a ground roll, not one per side (T-0348 finding 1).
+
+    Both sides hold Fire Team: one pause prompts both, hits wait while it is open, and no
+    second per-side pause follows after the release.
+    """
     grid = _combat_grid()
     _bind(grid)
-    state = _full_length(_assign_state(grid, registry, [], ["fire_team"]))
+    state = _ground_roll_state(registry)
     assert state.active_combat is not None and state.active_combat.step is CombatStep.ASSIGN
     _assert_no_pause_without_cards(state, registry)
 
     reaction_pause.sync(state, registry, now=100.0)
     pause = state.reaction_pause
     assert pause is not None and pause.label == "After the combat roll"
-    assert pause.eligible == ["p2"]
+    assert pause.eligible == ["p1", "p2"]  # both Fire Team holders, in ONE pause
+    roll_keys = [key for key in state.reaction_pause_seen if "combat.roll_after" in key]
+    assert len(roll_keys) == 1
     with pytest.raises(ValueError, match="react"):
         _destroy_assign(state, grid, registry, "p2")
 
     released = reaction_pause.release(state, now=105.0)
-    _destroy_assign(released, grid, registry, "p2")
+    reaction_pause.sync(released, registry, now=105.0)
+    assert released.reaction_pause is None  # no second, per-side pause
+
+
+def test_brak_pauzy_po_rzucie_kosmicznym_gdy_tylko_fire_team(
+    registry: StaticDataRegistry,
+) -> None:
+    """Space combat, only the ground-only Fire Team could answer: no pause (T-0348, 43.4 pt 5).
+
+    Public data proves nobody can react in a space combat roll window, so the game does not
+    wait - the hits can be assigned at once.
+    """
+    grid = _combat_grid()
+    _bind(grid)
+    state = _full_length(_assign_state(grid, registry, [], ["fire_team"]))
+    assert state.active_combat is not None and state.active_combat.kind == "space"
+    assert state.active_combat.step is CombatStep.ASSIGN
+
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is None
+    _destroy_assign(state, grid, registry, "p2")  # assignment proceeds without waiting
+
+
+def test_dwie_walki_naziemne_jednej_inwazji_kazda_ma_swoje_pauzy(
+    registry: StaticDataRegistry,
+) -> None:
+    """Two ground combats of one invasion: each planet gets its roll AND its end pause (T-0348
+    finding 2 - the keys used to collide on the planet, so planet two never paused)."""
+    grid = _combat_grid()
+    _bind(grid)
+    state = _ground_roll_state(registry, "pl")
+
+    def paused_roll_and_end(s: GameState, planet: str) -> GameState:
+        combat = s.active_combat
+        assert combat is not None and combat.planet == planet
+        combat.step = CombatStep.ASSIGN
+        reaction_pause.sync(s, registry, now=100.0)
+        assert s.reaction_pause is not None and s.reaction_pause.label == "After the combat roll"
+        assert f'"{planet}"' in s.reaction_pause.key  # the planet is part of the pause key
+        s = reaction_pause.release(s, now=105.0)
+        combat = s.active_combat
+        assert combat is not None
+        combat.step = CombatStep.DONE
+        reaction_pause.sync(s, registry, now=106.0)
+        assert s.reaction_pause is not None and s.reaction_pause.label == "End of combat"
+        assert f'"{planet}"' in s.reaction_pause.key
+        return reaction_pause.release(s, now=111.0)
+
+    state = paused_roll_and_end(state, "pl")
+    # The second planet of the same invasion: fresh combat, same system and round, new planet.
+    combat = state.active_combat
+    assert combat is not None
+    combat.planet = "pl2"
+    combat.step = CombatStep.ASSIGN
+    state.systems["000"].planet_units["pl2"] = {"p1": {"infantry": 1}, "p2": {"infantry": 1}}
+    state.systems["000"].planet_owners["pl2"] = "p2"
+    state = paused_roll_and_end(state, "pl2")
+    reaction_pause.sync(state, registry, now=112.0)
+    assert state.reaction_pause is None
+
+
+def test_wygrana_walka_jedna_pauza_salvage_i_emergency(
+    registry: StaticDataRegistry,
+) -> None:
+    """A won space combat: Salvage + Emergency Repairs share ONE grouped DONE pause (T-0348
+    finding 3) - the loser holding a card is prompted too (Emergency Repairs is "any"), and
+    no second end-of-combat pause follows after the release."""
+    grid = _combat_grid()
+    _bind(grid)
+    state = _combat_state({"cruiser": 1}, {"cruiser": 1}, hand1=["salvage", "emergency"])
+    state.players["p1"].private.action_cards = ["salvage", "emergency"]
+    state.players["p2"].private.action_cards = ["salvage"]
+    state.players["p2"].commodities = 3
+    state.decks = DecksState(action_card_deck=["salvage", "emergency"])
+    state.active_combat = ActiveCombat(
+        kind="space", position="000", attacker="p1", defender="p2",
+        step=CombatStep.DONE, winner="p1", outcome="winner",
+    )
+    state = _full_length(state)
+
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.label == "End of combat"
+    assert pause.eligible == ["p1", "p2"]  # winner (Salvage) and any card holder (Emergency)
+    done_keys = [key for key in state.reaction_pause_seen if "combat.done" in key]
+    assert len(done_keys) == 1
+    from src.core.game_events import GameEvent, Moment
+
+    group = reaction_pause.PAUSE_POINTS[(GameEvent.COMBAT, Moment.END)]
+    assert ("combat.won", "after") in [(e.value, m.value) for e, m in group]
+    assert ("combat.round", "end") in [(e.value, m.value) for e, m in group]
+    with pytest.raises(ValueError, match="react"):
+        battle.close_combat(state)
+
+    released = reaction_pause.release(state, now=105.0)
+    reaction_pause.sync(released, registry, now=105.0)
+    assert released.reaction_pause is None  # exactly one pause for the whole DONE moment
+
+
+def test_brak_pauzy_done_gdy_jedynie_salvage_nie_open_window(
+    registry: StaticDataRegistry,
+) -> None:
+    """Grouped DONE with only Salvage around: no pause (T-0348 attempt 2, 43.4 pt 5).
+
+    A ground combat at DONE (and a drawn space combat) has no ``COMBAT_WON/AFTER`` window,
+    so Salvage cannot react there; its point-level live relation must not be attributed to
+    the end-of-combat window's subject (the attacker) by the grouped-DONE fallback.
+    """
+    grid = _combat_grid()
+    _bind(grid)
+
+    # Ground combat at DONE, Salvage the only card in the game (deck + attacker's hand).
+    ground = _ground_roll_state(registry, hand=["salvage"])
+    ground.decks = DecksState(action_card_deck=["salvage"])
+    combat = ground.active_combat
+    assert combat is not None
+    combat.step = CombatStep.DONE
+    reaction_pause.sync(ground, registry, now=100.0)
+    assert ground.reaction_pause is None
+
+    # Drawn space combat at DONE: no winner, so no COMBAT_WON window either.
+    drawn = _combat_state({"cruiser": 1}, {"cruiser": 1}, hand1=["salvage"])
+    drawn.decks = DecksState(action_card_deck=["salvage"])
+    drawn.active_combat = ActiveCombat(
+        kind="space", position="000", attacker="p1", defender="p2",
+        step=CombatStep.DONE, outcome="draw",
+    )
+    reaction_pause.sync(_full_length(drawn), registry, now=100.0)
+    assert drawn.reaction_pause is None
+
+
+def test_pauza_startu_rundy_1_przetrwa_trafienia_ambush(registry: StaticDataRegistry) -> None:
+    """Mentak Ambush hits are assigned BEFORE AFB (T-0348 finding 4): accepting the Ambush
+    offer during the round-1 pause must not lose the pause - it stays open through
+    ``start_assign``, the start-assignment waits for it, and only then may AFB roll."""
+    from tests.factions.test_mentak import _grid as _mentak_grid
+    from tests.factions.test_mentak import _state as _mentak_state
+
+    rules_hooks.bind_registry(registry)
+    grid = _mentak_grid()
+    _bind(grid)
+    state = _full_length(_mentak_state())
+    state.rng_seed = 1  # Ambush rolls 7,5 - one hit on the defender
+    state.active_system = "000"
+    state.active_player_id = "p1"
+    state.tactical_step = TacticalStep.SPACE_COMBAT
+    state.systems["000"].space_units = {
+        "p1": {"cruiser": 2}, "p2": {"destroyer": 2, "dreadnought": 1},
+    }
+    state.players["p1"].private.action_cards = ["mb1"]
+    state.decks = DecksState(action_card_deck=["mb1"])
+
+    started = battle.start_combat(state, grid, registry)
+    combat = started.active_combat
+    assert combat is not None and combat.step is CombatStep.TRIGGERS and combat.resume == "start"
+    offer = next(o for o in started.pending_offers if "Ambush" in o.label)
+
+    reaction_pause.sync(started, registry, now=100.0)
+    pause = started.reaction_pause
+    assert pause is not None and pause.label == "Start of combat" and pause.eligible == ["p1"]
+
+    # Answering the offer is not pause-gated; the hits land in the start assignment.
+    accepted = offers.accept(
+        started, grid, registry, "p1", offer.id, {"ships": ["cruiser:0", "cruiser:1"]}
+    )
+    combat = accepted.active_combat
+    assert combat is not None and combat.step is CombatStep.ASSIGN and combat.start_assign
+    assert combat.pending_hits.get("p2", 0) > 0
+
+    reaction_pause.sync(accepted, registry, now=101.0)
+    pause = accepted.reaction_pause
+    assert pause is not None and pause.label == "Start of combat"  # still open, not lost
+    starts = [
+        w for w in reaction_cards.open_windows(accepted)
+        if (w.event.value, w.moment.value) == ("combat", "start")
+    ]
+    assert starts  # the round-1 start window is live through start_assign
+    with pytest.raises(ValueError, match="react"):
+        battle.assign_combat_hits(
+            accepted, grid, registry, "p2", sustain={},
+            destroy={"destroyer": 1}, destroy_damaged={},
+        )
+
+    released = reaction_pause.release(accepted, now=105.0)
+    assert released.active_combat is not None
+    pending = released.active_combat.pending_hits["p2"]
+    assigned = battle.assign_combat_hits(
+        released, grid, registry, "p2", sustain={},
+        destroy={"destroyer": pending}, destroy_damaged={},
+    )
+    combat = assigned.active_combat
+    assert combat is not None and combat.step is CombatStep.AFB  # AFB only after the pause
+    resolved = battle.resolve_afb(assigned, grid, registry)
+    assert resolved.active_combat is not None and resolved.active_combat.step is not CombatStep.AFB
 
 
 def test_pauza_po_rzucie_afb_blokuje_przypisanie_scramble(registry: StaticDataRegistry) -> None:

@@ -259,8 +259,14 @@ def combat_windows(state: GameState) -> list[OpenWindow]:
     )
     # Wpis Ambush (rzut na starcie walki, RULES.md 62.8) nie kończy startu walki.
     started = [e for e in combat.log if e.get("phase") != "AMBUSH"]
+    # T-0348 finding 4: hits assigned at the start of combat (Mentak Ambush, Assault Cannon -
+    # they resolve BEFORE the AFB step) must not close the round-1 start window: the grouped
+    # round-1 pause stays open through ``start_assign`` until AFB actually begins.
+    at_start_of_combat_assign = step is CombatStep.ASSIGN and combat.start_assign
     if combat.round == 1 and not started and (
-        step in (CombatStep.AFB, CombatStep.ANNOUNCE, CombatStep.ROLL) or at_start
+        step in (CombatStep.AFB, CombatStep.ANNOUNCE, CombatStep.ROLL)
+        or at_start
+        or at_start_of_combat_assign
     ):
         out.append(OpenWindow(GameEvent.COMBAT, Moment.START, _ctx(combat, combat.attacker)))
     # Start of a combat round = the FIRST step of the round, open until that step is taken
@@ -299,6 +305,7 @@ def combat_windows(state: GameState) -> list[OpenWindow]:
             and step is CombatStep.TRIGGERS
             and combat.resume in ("start", "start_assault")
         )
+        or (combat.round == 1 and not started and at_start_of_combat_assign)
     ):
         out.append(
             OpenWindow(GameEvent.COMBAT_ROUND, Moment.START, _ctx(combat, combat.attacker))
@@ -320,8 +327,11 @@ def combat_windows(state: GameState) -> list[OpenWindow]:
                 OpenWindow(GameEvent.RETREAT_DECLARED, Moment.AFTER, _ctx(combat, retreater))
             )
     if step is CombatStep.ASSIGN and combat.sustain_hold:
-        # Wstrzymanie po Sustain Damage ostatniej strony: tylko okna „po Sustain Damage”.
-        return sustain_windows()
+        # Wstrzymanie po Sustain Damage ostatniej strony: tylko okna „po Sustain Damage”
+        # (plus the round-1 start windows while start-of-combat hits are assigned, T-0348).
+        start_points = ((GameEvent.COMBAT, Moment.START), (GameEvent.COMBAT_ROUND, Moment.START))
+        start_windows = [w for w in out if (w.event, w.moment) in start_points]
+        return [*start_windows, *sustain_windows()]
     if space and step is CombatStep.ASSIGN:
         # The step is the window, not the number of hits (a card with nothing to do is still
         # playable at its step, R_action_cards notes). A zero-hit step exists only when the
@@ -473,10 +483,11 @@ _SC_OFFENSE_STEP = "space_cannon_offense"
 
 @window_provider
 def emergency_repairs_windows(state: GameState) -> list[OpenWindow]:
-    """Dodatkowe okna Emergency Repairs („At the start or end of a combat round”, ruling):
+    """Additional Emergency Repairs windows ("At the start or end of a combat round", ruling):
 
-    * koniec OSTATNIEJ rundy walki (krok DONE) - koniec wcześniejszych rund to ta sama chwila co
-      początek następnej (okno ``COMBAT_ROUND/START`` w kroku ROLL);
+    * the end of the LAST round of the combat (step DONE) - the end of earlier rounds is the
+      same moment as the start of the next one (the ``COMBAT_ROUND/START`` window at the first
+      step of the round (T-0311));
     * krok Space Cannon Offense bieżącej akcji (ruling C_action_cards: naprawa statków
       uszkodzonych we wcześniejszej walce).
     """
@@ -1584,6 +1595,13 @@ declare_reaction("reflective", condition=_reflective_condition)
 
 
 # ------------------------------------------------------------------ Fire Team
+
+
+# Public combat-kind restriction of a card's condition (T-0348; RULES 43.4 pt 5 - no pause when
+# public data proves nobody can react): ``timing_view`` keeps a card listed here out of the live
+# set of a window of the other combat kind, so no protective pause opens for it there. Fire Team
+# (``_fire_team_condition`` below) answers only a ground combat roll.
+COMBAT_KIND_ONLY: dict[str, str] = {"fire_team": "ground"}
 
 
 def _fire_team_condition(

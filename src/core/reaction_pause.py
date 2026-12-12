@@ -61,13 +61,22 @@ _GROUPED_ROUND_START: tuple[Point, ...] = (
     (_E.COMBAT_ROLL, _M.BEFORE),
 )
 
+# The end of the last round of a won combat: end of the round, end of the combat and "after you
+# win" are ONE moment for the players (T-0348 finding 3) - one pause, like the grouped round
+# start; ordering inside the pause is the queued-plays rule order (T-0316, WHEN before AFTER).
+_GROUPED_DONE: tuple[Point, ...] = (
+    (_E.COMBAT_ROUND, _M.END),
+    (_E.COMBAT, _M.END),
+    (_E.COMBAT_WON, _M.AFTER),
+)
+
 # Okno-klucz pauzy -> okna, których karty liczą się do uprawnionych (when i after tej chwili).
 PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
     (_E.STRATEGIC_ACTION, _M.WHEN): ((_E.STRATEGIC_ACTION, _M.WHEN),),
     (_E.AGENDA_REVEALED, _M.AFTER): (
         (_E.AGENDA_REVEALED, _M.WHEN), (_E.AGENDA_REVEALED, _M.AFTER),
     ),
-    (_E.COMBAT_WON, _M.AFTER): ((_E.COMBAT_WON, _M.AFTER),),
+    (_E.COMBAT_WON, _M.AFTER): _GROUPED_DONE,
     (_E.UNIT_SUSTAIN_DAMAGE, _M.AFTER): (
         (_E.UNIT_SUSTAIN_DAMAGE, _M.WHEN), (_E.UNIT_SUSTAIN_DAMAGE, _M.AFTER),
     ),
@@ -90,7 +99,8 @@ PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
     # the same point also carries the Bombardment / Space Cannon branches, which are not
     # pause points of this ticket.
     (_E.UNIT_ABILITY_USED, _M.AFTER): ((_E.UNIT_ABILITY_USED, _M.AFTER),),
-    (_E.COMBAT_ROUND, _M.END): ((_E.COMBAT_ROUND, _M.END),),
+    (_E.COMBAT_ROUND, _M.END): _GROUPED_DONE,
+    (_E.COMBAT, _M.END): _GROUPED_DONE,
     (_E.INVASION, _M.START): ((_E.INVASION, _M.START),),
     (_E.UNITS_COMMITTED, _M.AFTER): ((_E.UNITS_COMMITTED, _M.AFTER),),
 }
@@ -103,6 +113,8 @@ _PAUSE_LABELS: dict[Point, str] = {
     (_E.COMBAT_ROLL, _M.AFTER): "After the combat roll",
     (_E.UNIT_ABILITY_USED, _M.AFTER): "After the combat roll",
     (_E.COMBAT_ROUND, _M.END): "End of combat",
+    (_E.COMBAT, _M.END): "End of combat",
+    (_E.COMBAT_WON, _M.AFTER): "End of combat",
     (_E.INVASION, _M.START): "Start of the invasion",
     (_E.UNITS_COMMITTED, _M.AFTER): "After units are committed",
 }
@@ -128,25 +140,54 @@ def _strategy_context(window: OpenWindow) -> tuple[int | None, str | None]:
     return card, window.subject
 
 
+def _combat_key_data(state: GameState, window: OpenWindow, *, include_kind: bool) -> str:
+    """Canonical key data of one combat (T-0348): position, combat round, the two sides and the
+    planet - never the per-side ``player``. The planet keeps the ground combats of a
+    multi-planet invasion apart (their keys used to collide, so the second planet never
+    paused); ``include_kind`` separates the roll/DONE groups, whose members share one kind."""
+    combat = state.active_combat
+    parts: dict[str, object] = {
+        "position": window.ctx.get("position"),
+        "round": window.ctx.get("round"),
+        "attacker": window.ctx.get("attacker"),
+        "defender": window.ctx.get("defender"),
+        "planet": window.ctx.get("planet") or (combat.planet if combat is not None else None),
+    }
+    if include_kind:
+        parts["kind"] = window.ctx.get("kind") or (combat.kind if combat is not None else None)
+    return json.dumps(parts, sort_keys=True, default=str)
+
+
 def window_key(state: GameState, window: OpenWindow) -> str:
     """Klucz okna pauzy: runda gry + zdarzenie + kontekst (bez szczegółów pojedynczego statku)."""
-    if (window.event, window.moment) in _GROUPED_ROUND_START:
+    point = (window.event, window.moment)
+    if point in _GROUPED_ROUND_START:
         # ONE pause for the whole grouped start (T-0312): the members differ in subject
         # (attacker vs the AFB side) and in ``kind`` (space vs afb), so the key names only
         # the combat itself - the grouped windows stay one pause while any of them is open.
-        combat = state.active_combat
-        parts = {
-            "position": window.ctx.get("position"),
-            "round": window.ctx.get("round"),
-            "attacker": window.ctx.get("attacker"),
-            "defender": window.ctx.get("defender"),
-            "planet": window.ctx.get("planet") or (combat.planet if combat is not None else None),
-        }
-        data = json.dumps(parts, sort_keys=True, default=str)
+        data = _combat_key_data(state, window, include_kind=False)
         return f"{state.round_number}|combat.round_start|{data}"
+    if point == (_E.COMBAT_ROLL, _M.AFTER):
+        # ONE pause after a combat roll, not one per side (T-0348 finding 1): the per-side
+        # ``player`` of the provider windows is not part of the key.
+        data = _combat_key_data(state, window, include_kind=True)
+        return f"{state.round_number}|combat.roll_after|{data}"
+    if point in _GROUPED_DONE:
+        # ONE pause at the end of a won combat (T-0348 finding 3), per planet like the roll.
+        data = _combat_key_data(state, window, include_kind=True)
+        return f"{state.round_number}|combat.done|{data}"
     ctx = {k: v for k, v in window.ctx.items() if k not in _KEY_IGNORED}
     data = json.dumps(ctx, sort_keys=True, default=str)
     return f"{state.round_number}|{window.event.value}|{window.moment.value}|{data}"
+
+
+def _pause_label(window: OpenWindow) -> str:
+    """Banner label of a pause point; the grouped round-1 start reads "Start of combat"
+    (T-0348 - combat AND round start share the window there), later rounds keep theirs."""
+    point = (window.event, window.moment)
+    if point in _GROUPED_ROUND_START and window.ctx.get("round") == 1:
+        return "Start of combat"
+    return _PAUSE_LABELS.get(point, timing_view.label(window.event, window.moment, window.ctx))
 
 
 def _seating(state: GameState) -> list[str]:
@@ -154,14 +195,52 @@ def _seating(state: GameState) -> list[str]:
     return order + [pid for pid in sorted(state.players) if pid not in order]
 
 
+def _family_relation_subjects(
+    state: GameState,
+    registry: StaticDataRegistry,
+    window: OpenWindow,
+    points_tuple: tuple[Point, ...],
+) -> dict[str, set[str | None]]:
+    """Live relations of a pause's whole window family, per relation with its subjects.
+
+    The family is every public window of the grouped points that shares this pause's key
+    (the combat groups - both roll sides, the DONE points) or, for the WHEN/AFTER pairs
+    (agenda, Sustain Damage), the same event with the same context. Testing each card
+    against ITS window gives the kind filter of ``timing_view.live_relation_subjects``
+    (a ground-only Fire Team does not open a space-combat pause, T-0348) and the right
+    subject per relation (Salvage's "you" is the winner, not the attacker of the
+    end-of-combat window).
+
+    A grouped point with NO open window contributes nothing (T-0348 attempt 2): attributing
+    its point-level live relations to this window's subject opened a spurious grouped DONE
+    pause - e.g. a ground combat (or a drawn space combat) has no ``COMBAT_WON/AFTER``
+    window, so a Salvage in the deck must not prompt the attacker (43.4 pt 5)."""
+    key = window_key(state, window)
+    family = [
+        w
+        for w in reaction_cards.open_windows(state)
+        if w.public
+        and (w.event, w.moment) in points_tuple
+        and (window_key(state, w) == key or (w.event == window.event and w.ctx == window.ctx))
+    ]
+    if all((w.event, w.moment) != (window.event, window.moment) for w in family):
+        family.append(window)
+    found: dict[str, set[str | None]] = {}
+    for fam_window in family:
+        for relation, subjects in timing_view.live_relation_subjects(
+            state, registry, fam_window
+        ).items():
+            found.setdefault(relation, set()).update(subjects)
+    return found
+
+
 def eligible_players(
     state: GameState, registry: StaticDataRegistry, window: OpenWindow
 ) -> list[str]:
     """Kto może odpowiedzieć w pauzie (z informacji jawnej; pusto = pauza niepotrzebna)."""
-    live = timing_view.live_relations(state, registry)
-    relations: set[str] = set()
-    for point in PAUSE_POINTS.get((window.event, window.moment), ()):
-        relations |= live.get(point, set())
+    points_tuple = PAUSE_POINTS.get((window.event, window.moment), ())
+    relation_subjects = _family_relation_subjects(state, registry, window, points_tuple)
+    relations = set(relation_subjects)
     # Komponent frakcji z oknem użycia (Quash) - jawny, więc też otwiera pauzę (RULES.md 62.9).
     users = set(reaction_window.window_component_users(state, registry, _seating(state)))
     # Notka frakcji reagująca w tym oknie (Gift of Prescience): każdy inny gracz z notką w ręce.
@@ -179,13 +258,15 @@ def eligible_players(
     # A promissory note that reacts here (Trade Agreement): holders of any note are prompted too
     # (how many notes a player holds is public).
     notes = _notes_react(state, registry, points)
-    subject = window.subject
     candidates = {
         pid
         for pid in state.players
         if ANY in relations
-        or (SELF in relations and pid == subject)
-        or (OTHER in relations and pid != subject)
+        or (SELF in relations and pid in relation_subjects.get(SELF, set()))
+        or (
+            OTHER in relations
+            and any(pid != subject for subject in relation_subjects.get(OTHER, set()))
+        )
     }
     from src.core import card_draw  # local: card_draw pulls the trigger stack
 
@@ -289,10 +370,7 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
             key=key,
             event=window.event.value,
             moment=window.moment.value,
-            label=_PAUSE_LABELS.get(
-                (window.event, window.moment),
-                timing_view.label(window.event, window.moment, window.ctx),
-            ),
+            label=_pause_label(window),
             subject=window.subject,
             strategy_card=strategy_card,
             played_by=played_by,

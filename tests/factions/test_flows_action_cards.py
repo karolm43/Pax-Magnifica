@@ -151,7 +151,7 @@ def test_morale_boost_plays_in_the_pause_before_round_one_afb(
         flow.space_combat({"destroyer": 2}, {"cruiser": 1})  # AFB-capable: combat waits at AFB
         state = flow.state()
         pause = state["reaction_pause"]
-        assert pause is not None and pause["label"] == "Start of the combat round", pause
+        assert pause is not None and pause["label"] == "Start of combat", pause
         assert flow.battle()["step"] == "AFB"
 
         blocked = flow.client.post("/tactical/battle/afb", json={})
@@ -190,7 +190,7 @@ def test_two_plays_in_one_pause_resolve_in_rule_order(
         flow.space_combat({"destroyer": 2}, {"cruiser": 1})  # AFB-capable: combat waits at AFB
         state = flow.state()
         assert state["reaction_pause"] is not None and state["reaction_pause"]["label"] == (
-            "Start of the combat round"
+            "Start of combat"
         ), state["reaction_pause"]
 
         _play(flow, flow.other, "s_retreat1", {"destination": destination})  # defender clicks first

@@ -654,7 +654,7 @@ _GHOST_PAX = variants.BLACK_SPECTRUM
 def _committed_mine(
     state: GameState, player_id: str, window: OpenWindow | None
 ) -> list[str]:
-    """Planets the player controls that the attacker just landed on (the card's "that planet")."""
+    """Planets the player controls that the committing player landed on (the card's planet)."""
     if window is None:
         return []
     system = state.systems.get(str(window.ctx.get("position")))

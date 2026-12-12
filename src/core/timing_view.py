@@ -156,6 +156,20 @@ def live_relations(state: GameState, registry: StaticDataRegistry) -> dict[Point
     relacja notek = ``ANY`` (ich podmiot zależy od właściciela).
     """
     found: dict[Point, set[str]] = {}
+    for point, relation, _card_id in _public_reactors(state, registry):
+        found.setdefault(point, set()).add(relation)
+    return found
+
+
+def _public_reactors(
+    state: GameState, registry: StaticDataRegistry
+) -> list[tuple[Point, str, str | None]]:
+    """The one public scan behind the live sets: ``(point, relation, card_id)`` for every
+    action card outside the discard pile with an engine effect (deck + all hands together)
+    and every promissory note in a hand (``card_id`` ``None`` - notes carry no card-kind
+    restriction). ``live_relations`` folds this by point; ``live_relation_subjects`` filters
+    it per window (T-0348 attempt 2 - one scan, not two)."""
+    reactors: list[tuple[Point, str, str | None]] = []
     cards = set(state.decks.action_card_deck)
     for player in state.players.values():
         cards.update(player.private.action_cards)
@@ -166,7 +180,7 @@ def live_relations(state: GameState, registry: StaticDataRegistry) -> dict[Point
         if spec is None:
             continue
         for point in spec.points:
-            found.setdefault(point, set()).add(spec.subject or reaction_cards.ANY)
+            reactors.append((point, spec.subject or reaction_cards.ANY, card_id))
     for player in state.players.values():
         for note_id in player.private.promissory_notes:
             try:
@@ -176,7 +190,47 @@ def live_relations(state: GameState, registry: StaticDataRegistry) -> dict[Point
             if rules_hooks.effect_for(promissory_play.effect_key(template)) is None:
                 continue
             for point in promissory_play.reaction_points(registry, template):
-                found.setdefault(point, set()).add(reaction_cards.ANY)
+                reactors.append((point, reaction_cards.ANY, None))
+    return reactors
+
+
+def _kind_only() -> dict[str, str]:
+    """Cards whose condition is restricted to one combat kind (T-0348), read lazily from the
+    combat reactions module that declares the conditions (avoids an import cycle at module
+    load). The live dict is returned as-is (callers only read it): no cached copy, so there
+    is no stale-cache story to invalidate."""
+    from src.core.hooks import reactions_combat
+
+    return reactions_combat.COMBAT_KIND_ONLY
+
+
+def _kind_allows(state: GameState, card_id: str, window: reaction_cards.OpenWindow) -> bool:
+    """Whether a kind-restricted card can answer in this combat kind (public data, RULES 43.4
+    pt 5): Fire Team is ground-only, so it is not live in a space combat window."""
+    required = _kind_only().get(card_id)
+    if required is None:
+        return True
+    combat = state.active_combat
+    kind = combat.kind if combat is not None else window.ctx.get("kind")
+    return kind is None or kind == required
+
+
+def live_relation_subjects(
+    state: GameState, registry: StaticDataRegistry, window: reaction_cards.OpenWindow
+) -> dict[str, set[str | None]]:
+    """Live relations for ONE open window: relation -> subjects it can react for, from public
+    data (deck + all hands, as in :func:`live_relations`), with one refinement - a card whose
+    condition is public and combat-kind specific (Fire Team = ground, T-0348) is not live in a
+    window of the other combat kind. Situational card conditions are deliberately NOT evaluated
+    here: the pause filter stays a public possibility check (the bluff protects the hand)."""
+    found: dict[str, set[str | None]] = {}
+    point = (window.event, window.moment)
+    for reactor_point, relation, card_id in _public_reactors(state, registry):
+        if reactor_point != point:
+            continue
+        if card_id is not None and not _kind_allows(state, card_id, window):
+            continue
+        found.setdefault(relation, set()).add(window.subject)
     return found
 
 
@@ -193,11 +247,15 @@ def describe_open_windows(
     Duplikaty (to samo okno od dwóch dostawców) są scalane; pomijamy okna niejawne i te, na
     które nic w grze nie może już zareagować (``live_points``).
     """
-    live = live_points(state, registry or rules_hooks.bound_registry())
+    resolved = registry or rules_hooks.bound_registry()
+    live = live_points(state, resolved)
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for window in reaction_cards.open_windows(state):
         if not window.public or (window.event, window.moment) not in live:
+            continue
+        # A kind-specific card alone does not make the other combat kind's window live (T-0348).
+        if not live_relation_subjects(state, resolved, window):
             continue
         key = window_key(window)
         if key in seen:
