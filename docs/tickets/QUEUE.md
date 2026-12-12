@@ -91,7 +91,7 @@
 | T-0361 Illusion / Phantasm flow scenarios | builder | T-0358 | `+tests/factions/test_flows_planets.py`, `tests/factions/test_flow_coverage.py` | done |
 | T-0362 unit-upgrade techs via unit | builder | T-0358 (same sweep file) | `src/audit/compliance_sweep.py`, `tests/rulings_general/test_rulings_units.py` | done |
 | T-0363 The Tribunii halves + token test | builder | - | `src/core/hooks/factions/keleres.py`, `tests/factions/test_keleres.py` | done |
-| T-0364 text-vs-code v3: the 110 never re-reviewed keys | orchestrator | - (read-only Ember waves + Opus spot-check) | `+docs/audit/text_vs_code_v3/**` | open |
+| T-0364 text-vs-code v3: the 110 never re-reviewed keys | orchestrator | - (read-only Ember waves + Opus spot-check) | `+docs/audit/text_vs_code_v3/**` | done (91 match / 0 mismatch / 19 n.a.; mine_rare_minerals mapping flagged) |
 | T-0365..T-0397 PAX ruling `todo` slices (33 tickets, one per corpus range, rows below) | builder | see rows | one test file each; `tests/pax_rulings_status.json` edited ONLY by the orchestrator at commit | open |
 | T-0398 row C pauses: agenda votes, turn starts | builder | T-0324 | `src/core/reaction_pause.py`, `src/core/hooks/{reactions_agenda,reactions_misc}.py`, `src/core/hooks/factions/hacan.py`, `tests/test_reaction_pause.py` | open |
 | T-0399 row C pauses: research, card gain | builder | T-0398 | `src/core/reaction_pause.py`, `src/core/hooks/factions/{jolnar,firmament}.py`, `tests/test_reaction_pause.py` | open |
