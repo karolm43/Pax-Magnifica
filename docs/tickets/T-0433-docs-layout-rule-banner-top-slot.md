@@ -1,7 +1,7 @@
 ---
 id: T-0433
 title: Record the 2026-12-09 layout rule (banner top slot, decision windows below, Decisions panel collapses) in the frontend conventions
-status: open
+status: done
 owner: scribe
 scope: docs
 created: 2026-12-12
@@ -42,3 +42,16 @@ uv run pytest -q tests/test_tickets.py
 ## Out of scope
 
 - Any code. Any other convention.
+
+## Result
+
+Recorded the 2026-12-09 layout rule (user decision) in both places, in English:
+
+- `AGENTS.md` (`## Frontend conventions`): one bullet — reaction / held-play banner owns a fixed top slot
+  and nothing covers it; decision windows lay out under or beside it; the "Decisions" panel collapses to
+  its pill while another decision window is open; no window covers the top bar (`--map-viewport-top`);
+  stacking layers come only from `frontend/src/styles/zIndexVariables.css`.
+- `docs/ARCHITEKTURA_KODU.md` (§4b, frontend): the same rule, naming `zIndexVariables.css` and the
+  `not-covered` check in `frontend/e2e/audit/windows.audit.ts` as its guard.
+
+QA: `uv run pytest -q tests/test_tickets.py` — 6 passed. No code touched, no commit (orchestrator commits).

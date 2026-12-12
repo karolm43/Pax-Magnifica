@@ -1,7 +1,7 @@
 ---
 id: T-0420
 title: Rules summaries record the 2026-12-12 decisions - solo pauses close at once, unpayable secondaries are skipped
-status: open
+status: done
 owner: scribe
 scope: rules
 created: 2026-12-12
@@ -71,3 +71,21 @@ uv run pytest -q tests/test_tickets.py tests/test_ruling_coverage.py
 
 - Any code. The Crisis Pact conflict. Transactions during a secondary window (not decided; the skip avoids it
   by never skipping on resources).
+
+## Result
+
+Recorded both 2026-12-12 user decisions in the rules summaries; no code or tests touched.
+
+Changed files:
+- `docs/rules/R54.md` — 54.13 gains a user-decision bullet: with exactly one human seat the bluff schedule
+  is off for protective pauses and Sabotage holds, engine auto-passes land at once, a window where the
+  human has nothing closes immediately, quick windows OFF keeps the fixed 54.11 length, 2+ human seats
+  unchanged; the accepted leak (the human learns no bot reacted) is noted.
+- `docs/rules/R30.md` — new 30.1a "Unpayable respondents are skipped (user decision 2026-12-12)": evaluated
+  when the queue reaches the respondent, only the token side from public information (private Acquiescence
+  Ω stays "maybe"), the never-skipped list (Leadership, Trade-chosen, Strategize, Perfect Synthesis,
+  Galactic Crisis Pact, resource shortfalls), queued "Follow" handling, the exact public Activity wording,
+  and the Crisis Pact exclusivity conflict left untouched for a separate ticket. Each item cites its
+  source line from Context.
+
+QA: `uv run pytest -q tests/test_tickets.py tests/test_ruling_coverage.py` — 16 passed.

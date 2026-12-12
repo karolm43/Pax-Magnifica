@@ -282,6 +282,12 @@ New code uses `postRaw` / `parseErrorDetail` only.
 2026-12-01): opponents' moves are read in the Events panel, whose button carries an unread badge
 and whose list opens with a "since your last action" digest.
 
+**Window layout (user decision 2026-12-09).** A reaction / held-play banner owns a fixed slot at the top
+and nothing covers it; decision windows lay out under or beside it; the "Decisions" panel collapses to its
+pill while another decision window is open. No window covers the top bar (`--map-viewport-top`); stacking
+layers come only from `frontend/src/styles/zIndexVariables.css`. Guard: the `not-covered` check in
+`frontend/e2e/audit/windows.audit.ts`.
+
 ---
 
 ## 4c. The `web-data` contract
