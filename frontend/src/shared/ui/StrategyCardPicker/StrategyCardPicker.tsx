@@ -12,10 +12,12 @@
  * buttons and therefore the same behaviour: Checks & Balances recipient pick,
  * request serialisation, owner badges and tooltips. Only the chrome differs —
  * new picker rules belong in ``useStrategyPicker`` / this file, never in a call
- * site.
+ * site. Picking is select-then-confirm (T-0427): one click selects, the
+ * "Take <card>" button (or a double-click) takes it, Esc clears.
  */
 import {
   useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type Dispatch,
@@ -42,7 +44,7 @@ import {
   type DetailsCardColor,
 } from "@/shared/ui/DetailsCard";
 import { SC_TONE } from "@/shared/ui/scTone";
-import { Stack, buttonClass } from "@/ds";
+import { ESCAPE_PRIORITY, Stack, buttonClass, useEscapeLayer } from "@/ds";
 import { useStrategyPicker, type StrategyPicker } from "./useStrategyPicker";
 import styles from "./StrategyCardPicker.module.css";
 
@@ -156,6 +158,42 @@ export function StrategyCardPicker({
   // One open tooltip at a time (keyed by initiative).
   const [hovered, setHovered] = useState<number | null>(null);
 
+  // Select-then-confirm (T-0427): a single click only selects; the confirm
+  // button (or a double-click) is what actually picks the card, so a misclick
+  // never locks in the wrong card.
+  const [selected, setSelected] = useState<number | null>(null);
+
+  // Esc clears the selection, on the lowest escape layer (a menu/HUD above
+  // takes the key first) — same pattern as DecisionFrame.
+  useEscapeLayer(
+    ESCAPE_PRIORITY.decision,
+    () => {
+      setSelected(null);
+    },
+    selected !== null,
+  );
+
+  // The selection belongs to one pick turn: drop it when the picker changes
+  // (no longer this player's pick), or when the selected card is gone / taken.
+  const prevPickerIdRef = useRef(picker.pickerId);
+  useEffect(() => {
+    if (prevPickerIdRef.current !== picker.pickerId) {
+      prevPickerIdRef.current = picker.pickerId;
+      setSelected(null);
+      return;
+    }
+    if (selected === null) return;
+    const card = picker.cards.find((c) => c.initiative === selected);
+    if (!picker.mayPick || !card || card.picked_by != null) {
+      setSelected(null);
+    }
+  }, [selected, picker.cards, picker.mayPick, picker.pickerId]);
+
+  const confirmPick = (initiative: number) => {
+    picker.pick(initiative);
+    setSelected(null);
+  };
+
   if (picker.cards.length === 0) return null;
 
   const cardsVisible = isFan ? showCards : true;
@@ -203,9 +241,20 @@ export function StrategyCardPicker({
               picker={picker}
               hovered={hovered}
               setHovered={setHovered}
+              selected={selected === card.initiative}
+              onSelect={() => setSelected(card.initiative)}
+              onPickNow={() => confirmPick(card.initiative)}
             />
           ))}
         </div>
+      )}
+
+      {!collapsed && (
+        <ConfirmRow
+          picker={picker}
+          selected={selected}
+          onConfirm={confirmPick}
+        />
       )}
 
       {!collapsed && isFan && !showCards && (
@@ -363,6 +412,47 @@ function RecipientRow({ picker }: { picker: StrategyPicker }) {
   );
 }
 
+/**
+ * Confirm step of select-then-confirm (T-0427): shown only while a free card
+ * is selected on this player's pick. The card's own text stays available via
+ * its hover/focus tooltip; this row is the one deliberate "take it" action.
+ */
+function ConfirmRow({
+  picker,
+  selected,
+  onConfirm,
+}: {
+  picker: StrategyPicker;
+  selected: number | null;
+  onConfirm: (initiative: number) => void;
+}): ReactElement | null {
+  if (selected === null || !picker.mayPick) return null;
+  const card = picker.cards.find((c) => c.initiative === selected);
+  if (!card || card.picked_by != null) return null;
+  const name = card.name || SC_NAMES[card.initiative] || "—";
+  return (
+    <div
+      role="group"
+      aria-label="Confirm strategy card pick"
+      style={{
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        gap: 8,
+      }}
+    >
+      <button
+        type="button"
+        className={buttonClass("primary", "md")}
+        disabled={picker.busy}
+        onClick={() => onConfirm(selected)}
+      >
+        Take {name}
+      </button>
+    </div>
+  );
+}
+
 /** Speaker override chips (panel layout): who starts the pick, labelled by name. */
 function SpeakerRow({ picker }: { picker: StrategyPicker }) {
   if (picker.pickOrder.length === 0) return null;
@@ -414,6 +504,9 @@ function StrategyCardButton({
   picker,
   hovered,
   setHovered,
+  selected,
+  onSelect,
+  onPickNow,
 }: {
   card: StrategyCardState;
   index: number;
@@ -422,6 +515,9 @@ function StrategyCardButton({
   picker: StrategyPicker;
   hovered: number | null;
   setHovered: Dispatch<SetStateAction<number | null>>;
+  selected: boolean;
+  onSelect: () => void;
+  onPickNow: () => void;
 }): ReactElement {
   // A card whose art fails to load falls back to its text plate (R8.8).
   const [imageFailed, setImageFailed] = useState(false);
@@ -468,6 +564,7 @@ function StrategyCardButton({
           role="listitem"
           className={cx(styles.card, canPick && styles.pickable)}
           data-picked={isPicked || undefined}
+          data-selected={selected || undefined}
           aria-disabled={!canPick || undefined}
           data-disabled={!canPick || undefined}
           style={pickerStyle({
@@ -478,6 +575,15 @@ function StrategyCardButton({
             "--scale": `${scale}`,
             "--i": `${index}`,
             "--owner-rgb": playerRgb(owner),
+            // Selected (T-0427): a stronger glow than hover, driven through the
+            // same CSS variables the card stylesheet already consumes.
+            ...(selected
+              ? {
+                  "--glow-blur": "24px",
+                  "--glow-strength": "100%",
+                  "--hover-scale": "1.08",
+                }
+              : {}),
           })}
           onMouseEnter={() => setHovered(card.initiative)}
           onMouseLeave={() =>
@@ -487,8 +593,17 @@ function StrategyCardButton({
           onBlur={() => setHovered((h) => (h === card.initiative ? null : h))}
           onClick={() => {
             if (!canPick) return;
-            picker.pick(card.initiative);
+            onSelect();
           }}
+          onDoubleClick={() => {
+            if (!canPick) return;
+            onPickNow();
+          }}
+          title={
+            canPick
+              ? `Select ${name} — confirm with “Take ${name}”, or double-click to take it`
+              : undefined
+          }
         >
           {showImage ? (
             <img

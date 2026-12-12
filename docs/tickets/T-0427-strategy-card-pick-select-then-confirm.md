@@ -1,7 +1,7 @@
 ---
 id: T-0427
 title: Strategy card pick - click selects, confirm takes; double-click takes at once
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-12
@@ -48,3 +48,44 @@ npx vitest --run src/shared/ui/StrategyCardPicker
 ## Out of scope
 
 - Backend, bots, strategy card art.
+
+## Result
+
+- Changed files (scope only):
+  - `frontend/src/shared/ui/StrategyCardPicker/StrategyCardPicker.tsx` — local
+    `selected` state; single click selects only (`data-selected` + stronger
+    glow through the card's existing CSS variables, tooltip text unchanged);
+    DS primary confirm button "Take <name>" calls `picker.pick(selected)` and
+    clears the selection; `onDoubleClick` picks at once; Esc clears via
+    `useEscapeLayer(ESCAPE_PRIORITY.decision, …)` (same pattern as
+    `shared/ui/DecisionFrame/DecisionFrame.tsx:159` — the ticket's
+    `domains/offers/DecisionFrame.tsx` path does not exist). Selection resets
+    when the picker changes, `mayPick` drops, or the card is gone/taken.
+    Checks & Balances recipient row unchanged and still feeds the confirm pick.
+  - `frontend/src/shared/ui/StrategyCardPicker/StrategyCardPicker.test.tsx` —
+    updated C&B + hover-details tests to select-then-confirm; new tests:
+    click selects without picking then confirm picks once, double-click picks
+    exactly once, Esc clears, selection resets when the pick moves to another
+    seat, nobody-up click shows no confirm button.
+  - This ticket file.
+- Note: `StrategyCardPicker.module.css` was deliberately not touched (out of
+  the instructed scope); the selected highlight reuses the card's existing
+  `--glow-*`/`--hover-scale` variables inline, and the confirm row is an
+  unstyled flex group around the DS primary button. A stylesheet class can
+  replace the inline vars later if wanted.
+- QA (in `frontend/`):
+  - `npx vitest --run src/shared/ui/StrategyCardPicker` — 15 passed.
+  - `npx tsc --noEmit -p tsconfig.app.json` — exit 0, no output.
+  - `npx eslint src/shared/ui/StrategyCardPicker` — exit 0, no output.
+- Skipped: full frontend suite / build (ticket QA names only the picker
+  folder; no imports or assets changed).
+
+### Anti-vacuity
+
+- Temporarily reverted the production change only (card `onClick` back to
+  `onPickNow()` — pick on single click, edited via the edit tool, no git
+  commands): `npx vitest --run src/shared/ui/StrategyCardPicker` → 10 failed /
+  5 passed, e.g. C&B panel: `expected "spy" to not be called at all, but
+  actually been called 1 times`; double-click: `expected "spy" to be called
+  1 times, but got 2 times`; single-click tests: missing `data-selected`.
+- Restored the change and re-ran: 15 passed; tsc and eslint exit 0 again.

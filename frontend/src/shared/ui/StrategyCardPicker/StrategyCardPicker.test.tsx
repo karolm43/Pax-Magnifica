@@ -131,6 +131,14 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
       const cards = screen.getByRole("list", { name: "Strategy cards" });
       fireEvent.click(within(cards).getAllByRole("listitem")[0]);
 
+      // A single click only selects — the recipient is sent on confirm.
+      expect(mocks.pickStrategyCard).not.toHaveBeenCalled();
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Take Leadership" }),
+      );
+
+      expect(mocks.pickStrategyCard).toHaveBeenCalledTimes(1);
       expect(mocks.pickStrategyCard).toHaveBeenCalledWith("p-blue", 1, "p-red");
     },
   );
@@ -181,8 +189,94 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
     renderPicker("panel");
 
     const cards = screen.getByRole("list", { name: "Strategy cards" });
-    fireEvent.click(within(cards).getAllByRole("listitem")[0]);
+    const first = within(cards).getAllByRole("listitem")[0];
+    fireEvent.click(first);
 
+    expect(mocks.pickStrategyCard).not.toHaveBeenCalled();
+    expect(first).not.toHaveAttribute("data-selected");
+    expect(
+      screen.queryByRole("button", { name: /^Take / }),
+    ).toBeNull();
+  });
+
+  it("selects on a single click without picking, then confirm picks once", () => {
+    renderPicker("panel");
+
+    const cards = screen.getByRole("list", { name: "Strategy cards" });
+    const first = within(cards).getAllByRole("listitem")[0];
+    fireEvent.click(first);
+
+    // Selected (highlighted) but not taken: no request sent yet.
+    expect(first).toHaveAttribute("data-selected", "true");
+    expect(mocks.pickStrategyCard).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Take Leadership" }));
+
+    expect(mocks.pickStrategyCard).toHaveBeenCalledTimes(1);
+    expect(mocks.pickStrategyCard).toHaveBeenCalledWith(
+      "p-blue",
+      1,
+      undefined,
+    );
+  });
+
+  it("double-click takes the card at once, exactly once", async () => {
+    const user = userEvent.setup();
+    renderPicker("panel");
+
+    const cards = screen.getByRole("list", { name: "Strategy cards" });
+    await user.dblClick(within(cards).getAllByRole("listitem")[0]);
+
+    expect(mocks.pickStrategyCard).toHaveBeenCalledTimes(1);
+    expect(mocks.pickStrategyCard).toHaveBeenCalledWith(
+      "p-blue",
+      1,
+      undefined,
+    );
+  });
+
+  it("Esc clears the selection without picking", async () => {
+    const user = userEvent.setup();
+    renderPicker("panel");
+
+    const cards = screen.getByRole("list", { name: "Strategy cards" });
+    const first = within(cards).getAllByRole("listitem")[0];
+    await user.click(first);
+    expect(first).toHaveAttribute("data-selected", "true");
+
+    await user.keyboard("{Escape}");
+
+    expect(first).not.toHaveAttribute("data-selected");
+    expect(
+      screen.queryByRole("button", { name: /^Take / }),
+    ).toBeNull();
+    expect(mocks.pickStrategyCard).not.toHaveBeenCalled();
+  });
+
+  it("resets the selection when it is no longer this player's pick", () => {
+    const view = renderPicker("panel");
+
+    const cards = screen.getByRole("list", { name: "Strategy cards" });
+    const first = within(cards).getAllByRole("listitem")[0];
+    fireEvent.click(first);
+    expect(first).toHaveAttribute("data-selected", "true");
+
+    // The pick moves to the other seat (red): the old selection belongs to
+    // the previous pick turn and must not carry over.
+    mockState.game.activePlayer = "red";
+    view.rerender(
+      <MemoryRouter>
+        <StrategyCardPicker layout="panel" />
+      </MemoryRouter>,
+    );
+
+    const afterCards = screen.getByRole("list", { name: "Strategy cards" });
+    expect(within(afterCards).getAllByRole("listitem")[0]).not.toHaveAttribute(
+      "data-selected",
+    );
+    expect(
+      screen.queryByRole("button", { name: /^Take / }),
+    ).toBeNull();
     expect(mocks.pickStrategyCard).not.toHaveBeenCalled();
   });
 
@@ -193,7 +287,7 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
    * dropped the click and the player needed a second one.
    */
   it.each(["panel", "fan"] as const)(
-    "picks with one click while the hover details open (%s)",
+    "selects with one click while the hover details open (%s)",
     async (layout) => {
       const user = userEvent.setup();
       renderPicker(layout);
@@ -202,8 +296,16 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
       const first = within(cards).getAllByRole("listitem")[0];
 
       // A real press starts with the pointer entering the card, which opens the
-      // details in the same gesture.
+      // details in the same gesture. The press must not be dropped when the
+      // details open (T-0068): the card becomes selected, nothing picked yet.
       await user.click(first);
+
+      expect(first).toHaveAttribute("data-selected", "true");
+      expect(mocks.pickStrategyCard).not.toHaveBeenCalled();
+
+      await user.click(
+        screen.getByRole("button", { name: "Take Leadership" }),
+      );
 
       expect(mocks.pickStrategyCard).toHaveBeenCalledTimes(1);
       expect(mocks.pickStrategyCard).toHaveBeenCalledWith("p-blue", 1, undefined);
@@ -211,7 +313,7 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
   );
 
   it.each(["panel", "fan"] as const)(
-    "picks with one click when the details are already open (%s)",
+    "selects with one click when the details are already open (%s)",
     async (layout) => {
       const user = userEvent.setup();
       renderPicker(layout);
@@ -223,6 +325,12 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
 
       // Re-query by role — the card the player clicks is the one on screen.
       await user.click(within(cards).getAllByRole("listitem")[0]);
+
+      expect(mocks.pickStrategyCard).not.toHaveBeenCalled();
+
+      await user.click(
+        screen.getByRole("button", { name: "Take Leadership" }),
+      );
 
       expect(mocks.pickStrategyCard).toHaveBeenCalledTimes(1);
       expect(mocks.pickStrategyCard).toHaveBeenCalledWith("p-blue", 1, undefined);
