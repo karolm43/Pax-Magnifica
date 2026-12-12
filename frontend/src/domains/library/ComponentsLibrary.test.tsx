@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FetchJsonError } from "@/api/fetchJson";
 import { useContentSetVariantData } from "@/api/useContentSetVariantData";
 import type { FactionInfo } from "@/api/useNewGame";
 import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
@@ -348,7 +349,10 @@ describe("ComponentsLibrary card lab", () => {
 
   it("changes nothing when the index cannot be read (no lab folder, no server)", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    lab.fetchLabIndex.mockRejectedValue(new Error("Failed to fetch lab index: 404 Not Found"));
+    // What `fetchJson` throws today: player text with the status kept off the message.
+    lab.fetchLabIndex.mockRejectedValue(
+      new FetchJsonError("The server does not know that action - refresh the page.", 404),
+    );
     renderLibrary();
     await openDeck(/^Action cards/);
     await screen.findByText("Flank Speed");

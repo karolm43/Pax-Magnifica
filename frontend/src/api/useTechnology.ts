@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { parseErrorDetail } from "@/api/apiError";
 import { fetchJson } from "@/api/fetchJson";
 import { useAppStore } from "@/state/appStore";
 import type { ActionCardInput } from "@/api/useActionCard";
@@ -68,13 +69,7 @@ export function useTechnologyAbilityUse() {
       });
       if (!response.ok) {
         const raw = await response.text().catch(() => "");
-        let message = raw || `Error ${response.status}`;
-        try {
-          const parsed = JSON.parse(raw) as { detail?: unknown };
-          if (typeof parsed.detail === "string") message = parsed.detail;
-        } catch {
-          // nie-JSON - zostaje surowy tekst
-        }
+        const message = parseErrorDetail(raw, response.status);
         useAppStore.getState().setNotice(message, "error");
         throw new Error(message);
       }

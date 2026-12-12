@@ -32,6 +32,7 @@
 import { useMemo, useRef } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { Box, Group, Loader, Paper, Text, Title, useMediaQuery } from "@/ds";
+import { FetchJsonError } from "@/api/fetchJson";
 import { useGameDocument } from "@/api/usePlayerData";
 import { useContentSetVariantData } from "@/api/useContentSetVariantData";
 import { DEFAULT_GAME_ID } from "@/config";
@@ -48,15 +49,15 @@ import { useTopicContent } from "@/domains/rules/hooks/useTopicContent";
 const NARROW_QUERY = "(max-width: 768px)";
 
 /**
- * Rozpoznaje błąd braku tematu (HTTP 404) na podstawie komunikatu `fetchJson`.
+ * Rozpoznaje błąd braku tematu (HTTP 404) na podstawie statusu błędu `fetchJson`.
  *
- * `fetchJson` rzuca `Error` z komunikatem postaci
- * `Failed to fetch rules topic: 404 Not Found`, więc wykrycie statusu 404 sprowadza
- * się do sprawdzenia obecności „404" w treści błędu. Pozwala to odróżnić brak tematu
- * (Req 4.6/6.3 — `Alert` „Brak tematu") od innego błędu odczytu (Req 2.7/6.5).
+ * `fetchJson` rzuca `FetchJsonError`, którego komunikat jest tekstem dla gracza
+ * (bez kodu HTTP w treści), a status zostaje dostępny programowo jako `error.status`.
+ * Pozwala to odróżnić brak tematu (Req 4.6/6.3 — `Alert` „Brak tematu") od innego
+ * błędu odczytu (Req 2.7/6.5).
  */
 function isNotFoundError(error: unknown): boolean {
-  return error instanceof Error && error.message.includes("404");
+  return error instanceof FetchJsonError && error.status === 404;
 }
 
 /**

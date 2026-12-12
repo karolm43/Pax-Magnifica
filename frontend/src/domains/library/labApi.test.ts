@@ -83,6 +83,23 @@ describe("card lab API", () => {
 
     await expect(loadLab("abilities:ambush")).rejects.toThrow(detail);
   });
+
+  it("an empty error body shows a clean fallback, never the raw status", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<LabFetch>(() =>
+        Promise.resolve(new Response("", { status: 500, statusText: "Internal Server Error" })),
+      ),
+    );
+
+    const error = await loadLab("abilities:ambush").catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(
+      "The server hit an unexpected error - try again.",
+    );
+    expect((error as Error).message).not.toContain("500");
+    expect((error as Error).message).not.toContain("Internal Server Error");
+  });
 });
 
 describe("opening the lab game", () => {

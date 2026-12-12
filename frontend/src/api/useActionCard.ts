@@ -9,6 +9,12 @@ import { parseErrorDetail } from "@/api/apiError";
 /** Korzeń proxy do backendu silnika (jak w ``useBoardEditor``; NIE ``/bot/api``). */
 const BOT_ROOT = "/bot";
 
+/** Player-facing sentence for a failed response: the server detail, never the raw body or code. */
+async function responseErrorMessage(response: Response): Promise<string> {
+  const raw = await response.text().catch(() => "");
+  return parseErrorDetail(raw, response.status);
+}
+
 /** Jedna opcja wyboru: ``id`` jest unikalne w obrębie wejścia, ``value`` trafia do parametrów. */
 export type ActionCardOption = {
   id: string;
@@ -232,16 +238,8 @@ export function useActionCardForm(
           : `${BOT_ROOT}/hold/${id}/inputs?player_id=${player}&seq=${seq}`;
       const response = await fetch(url);
       if (!response.ok) {
-        // 422 niesie powód z silnika (np. karty nie ma w ręce); inne kody = błąd serwera/trasy.
-        const raw = await response.text().catch(() => "");
-        let detail = `Error ${response.status}`;
-        try {
-          const parsed = JSON.parse(raw) as { detail?: unknown };
-          if (typeof parsed.detail === "string") detail = parsed.detail;
-        } catch {
-          // nie-JSON - zostaje kod statusu
-        }
-        throw new Error(detail);
+        // 422 niesie powód z silnika (np. karty nie ma w ręce); renderuje go modal karty.
+        throw new Error(await responseErrorMessage(response));
       }
       return (await response.json()) as ActionCardForm;
     },
@@ -364,7 +362,7 @@ function playableQuery(playerId: string | null, enabled: boolean) {
     queryFn: async (): Promise<PlayableResponse> => {
       const url = `${BOT_ROOT}/action-card/playable?player_id=${encodeURIComponent(playerId ?? "")}`;
       const response = await fetch(url);
-      if (!response.ok) throw new Error(`Error ${response.status}`);
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
       return (await response.json()) as PlayableResponse;
     },
   };
@@ -390,7 +388,10 @@ export function useHandLimit(playerId: string | null, enabled: boolean) {
   return useQuery({ ...playableQuery(playerId, enabled), select: handLimitOf });
 }
 
-/** Odrzuca wybraną kartę akcji ponad limit ręki; zwraca komunikat błędu albo null. */
+/**
+ * Odrzuca wybraną kartę akcji ponad limit ręki; zwraca komunikat błędu albo null.
+ * The hand dock shows the returned text, so a refused discard is never swallowed.
+ */
 export async function postDiscardExcess(actorId: string, cardId: string): Promise<string | null> {
   const response = await fetch(`${BOT_ROOT}/action-card/discard-excess`, {
     method: "POST",
@@ -398,14 +399,7 @@ export async function postDiscardExcess(actorId: string, cardId: string): Promis
     body: JSON.stringify({ actor_id: actorId, card_id: cardId }),
   });
   if (response.ok) return null;
-  const raw = await response.text().catch(() => "");
-  try {
-    const parsed = JSON.parse(raw) as { detail?: unknown };
-    if (typeof parsed.detail === "string") return parsed.detail;
-  } catch {
-    // nie-JSON — zostaje kod statusu
-  }
-  return `Error ${response.status}`;
+  return responseErrorMessage(response);
 }
 
 /** Shows the chosen action cards from the hand to everyone (R_action_cards); error text or null. */
@@ -419,14 +413,7 @@ export async function postRevealActionCards(
     body: JSON.stringify({ actor_id: actorId, cards }),
   });
   if (response.ok) return null;
-  const raw = await response.text().catch(() => "");
-  try {
-    const parsed = JSON.parse(raw) as { detail?: unknown };
-    if (typeof parsed.detail === "string") return parsed.detail;
-  } catch {
-    // nie-JSON — zostaje kod statusu
-  }
-  return `Error ${response.status}`;
+  return responseErrorMessage(response);
 }
 
 /** Krok historii, do którego można się cofnąć kartą (HOLD, RULES.md 53.7). */
@@ -456,7 +443,7 @@ export function useHoldCandidates(playerId: string | null, enabled: boolean) {
       const response = await fetch(
         `${BOT_ROOT}/hold/candidates?player_id=${encodeURIComponent(playerId ?? "")}`,
       );
-      if (!response.ok) throw new Error(`Error ${response.status}`);
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
       const data = (await response.json()) as Partial<HoldCandidates>;
       return { steps: data.steps ?? [], limitReason: data.limitReason ?? null };
     },
@@ -480,7 +467,7 @@ export async function postAutoPass(actorId: string, enabled: boolean): Promise<v
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ actor_id: actorId, enabled }),
   });
-  if (!response.ok) throw new Error(`Failed to change auto-pass (${response.status}).`);
+  if (!response.ok) throw new Error(await responseErrorMessage(response));
 }
 
 /** Zmiana prywatnych preferencji reakcji (RULES.md 54.12); pominięte pola bez zmian. */
@@ -505,7 +492,7 @@ export async function postReactionPrefs(actorId: string, change: ReactionPrefsCh
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ actor_id: actorId, ...change }),
   });
-  if (!response.ok) throw new Error(`Failed to change reaction settings (${response.status}).`);
+  if (!response.ok) throw new Error(await responseErrorMessage(response));
 }
 
 /** Host włącza „Quick windows” w trwającej grze (RULES.md 54.12). */
@@ -515,7 +502,7 @@ export async function postQuickReactionWindows(enabled: boolean): Promise<void> 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ enabled }),
   });
-  if (!response.ok) throw new Error(`Failed to change quick windows (${response.status}).`);
+  if (!response.ok) throw new Error(await responseErrorMessage(response));
 }
 
 /** Host ustawia stałą długość okien reakcji w trwającej grze (RULES.md 54.11). */
@@ -525,7 +512,7 @@ export async function postReactionWindowSeconds(seconds: number): Promise<void> 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ seconds }),
   });
-  if (!response.ok) throw new Error(`Failed to set reaction windows (${response.status}).`);
+  if (!response.ok) throw new Error(await responseErrorMessage(response));
 }
 
 /** Host sets the shorter pause after a strategy card is played (2026-12-05). */
@@ -535,7 +522,7 @@ export async function postStrategyReactionWindowSeconds(seconds: number): Promis
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ seconds }),
   });
-  if (!response.ok) throw new Error(`Failed to set the strategy-card pause (${response.status}).`);
+  if (!response.ok) throw new Error(await responseErrorMessage(response));
 }
 
 /** Host sets the bluff auto-pass range (0-60 s) used with Quick windows (RULES.md 54.13). */
@@ -545,7 +532,7 @@ export async function postReactionJitter(seconds: number): Promise<void> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ seconds }),
   });
-  if (!response.ok) throw new Error(`Failed to set quick-window jitter (${response.status}).`);
+  if (!response.ok) throw new Error(await responseErrorMessage(response));
 }
 
 export async function postHeld(
@@ -578,7 +565,7 @@ export function usePlayerUndo(playerId: string | null) {
       const response = await fetch(
         `${BOT_ROOT}/undo/mine?player_id=${encodeURIComponent(playerId ?? "")}`,
       );
-      if (!response.ok) throw new Error(`Error ${response.status}`);
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
       return (await response.json()) as PlayerUndoStatus;
     },
   });
@@ -593,6 +580,5 @@ export async function postPlayerUndo(playerId: string): Promise<string | null> {
   }).catch(() => null);
   if (response === null) return "The server is not responding.";
   if (response.ok) return null;
-  const raw = await response.text().catch(() => "");
-  return parseErrorDetail(raw, response.status);
+  return responseErrorMessage(response);
 }

@@ -219,6 +219,36 @@ describe("RulesBrowserPage content set", () => {
     );
   });
 
+  it("a 404 topic fetch shows the missing-topic alert, not the generic read error", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("/bot/rules/R_missing")) {
+        // `fetchJson` throws FetchJsonError: player text without the code, status on the error.
+        return Promise.resolve(
+          new Response('{"detail":"No such topic."}', {
+            status: 404,
+            statusText: "Not Found",
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      }
+      if (url.includes("/bot/rules")) {
+        return json(url.includes("content_set=") ? PAX_INDEX : INDEX);
+      }
+      return json({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderRules("/rules/R_missing");
+
+    // The ds Alert exposes role="alert" without an accessible name; assert by role + text.
+    const alert = await screen.findByRole("alert");
+    expect(alert).toBeVisible();
+    expect(alert).toHaveTextContent("Topic not found");
+    expect(alert).not.toHaveTextContent("Content load error");
+    // The index stays available next to the alert (Req 3.6/6.3).
+    expect(await screen.findByRole("link", { name: "Movement" })).toBeVisible();
+  });
+
   it("keeps the game in an in-topic link", async () => {
     mockFetch();
     renderRules(`/rules/C_relics?from=game&game=${GAME_ID}`);

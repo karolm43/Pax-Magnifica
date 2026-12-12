@@ -9,6 +9,7 @@
  * game file: host only, and refused (409) in a network game - both reported as the server's
  * message.
  */
+import { parseErrorDetail } from "@/api/apiError";
 import { fetchJson, throwResponseError } from "@/api/fetchJson";
 
 const BOT_ROOT = "/bot";
@@ -49,10 +50,9 @@ export async function loadLab(componentKey: string, index = 0): Promise<LabLoade
     body: JSON.stringify({ component_key: componentKey, index }),
   });
   if (!response.ok) {
-    await throwResponseError(
-      response,
-      `Failed to load the lab save of ${componentKey}: ${response.status} ${response.statusText}`,
-    );
+    // Non-empty bodies are parsed by `throwResponseError`; an empty body falls back to
+    // the central parser's status sentence — never the raw status/statusText.
+    await throwResponseError(response, parseErrorDetail("", response.status));
   }
   return (await response.json()) as LabLoaded;
 }

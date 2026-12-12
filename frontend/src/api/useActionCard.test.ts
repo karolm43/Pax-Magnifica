@@ -2,12 +2,16 @@
  * Testy składania parametrów formularza karty akcji (RULES.md 53): format zgodny z tym,
  * czego oczekuje silnik (wartość opcji, merge słownika, listy, liczby, zakresy).
  */
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   activeInputs,
   buildActionCardParams,
   exclusiveSiblings,
   hasNoLegalOption,
+  postAutoPass,
+  postDiscardExcess,
+  postPlayerUndo,
+  postRevealActionCards,
   type ActionCardInput,
 } from "@/api/useActionCard";
 
@@ -207,5 +211,64 @@ describe("form structure: A-or-B branches and dependent fields", () => {
     expect(hasNoLegalOption([branches[0], { ...planet, key: "player", exclusive: "g", options: [] }])).toBe(false);
     expect(hasNoLegalOption([dependent[0], { ...planet, options: [], when: dependent[1].when }])).toBe(false);
     expect(hasNoLegalOption([{ ...planet, options: [] }])).toBe(true);
+  });
+});
+
+describe("action-card hook errors show the server text, never raw fallbacks", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function mockFetchError(status: number, body: string) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response(body, { status, statusText: "Error" }))),
+    );
+  }
+
+  it("postDiscardExcess: a 422 detail is returned verbatim for the hand dock", async () => {
+    mockFetchError(422, '{"detail":"That card is not above your hand limit."}');
+    await expect(postDiscardExcess("p1", "card-1")).resolves.toBe(
+      "That card is not above your hand limit.",
+    );
+  });
+
+  it("postDiscardExcess: a validation list becomes one sentence, not a code", async () => {
+    mockFetchError(
+      422,
+      JSON.stringify({
+        detail: [{ loc: ["body", "card_id"], msg: "Field required", type: "missing" }],
+      }),
+    );
+    await expect(postDiscardExcess("p1", "card-1")).resolves.toBe("card_id: Field required");
+  });
+
+  it("postDiscardExcess: a non-JSON body shows a generic sentence, never the body", async () => {
+    mockFetchError(500, "<html>boom secret internals</html>");
+    const message = await postDiscardExcess("p1", "card-1");
+    expect(message).toBe("The server hit an unexpected error - try again.");
+    expect(message).not.toContain("boom");
+    expect(message).not.toContain("500");
+  });
+
+  it("postRevealActionCards: a 422 detail is returned verbatim", async () => {
+    mockFetchError(422, '{"detail":"Those cards are not in your hand."}');
+    await expect(postRevealActionCards("p1", ["card-1"])).resolves.toBe(
+      "Those cards are not in your hand.",
+    );
+  });
+
+  it("postPlayerUndo: a non-JSON body shows a generic sentence, never the body", async () => {
+    mockFetchError(500, "<html>boom secret internals</html>");
+    const message = await postPlayerUndo("p1");
+    expect(message).toBe("The server hit an unexpected error - try again.");
+    expect(message).not.toContain("boom");
+  });
+
+  it("postAutoPass: a 422 detail is thrown, not a status code", async () => {
+    mockFetchError(422, '{"detail":"Auto-pass is not available right now."}');
+    await expect(postAutoPass("p1", true)).rejects.toThrow(
+      "Auto-pass is not available right now.",
+    );
   });
 });

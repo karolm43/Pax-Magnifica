@@ -23,9 +23,8 @@ export function parseErrorDetail(raw: string, status: number): string {
         .join("; ");
     }
   } catch {
-    // nie-JSON - użyj surowego tekstu niżej
+    // nie-JSON - nigdy nie pokazujemy surowego ciała odpowiedzi graczowi
   }
-  if (raw.trim()) return raw;
   return fallbackForStatus(status);
 }
 
@@ -35,5 +34,5 @@ function fallbackForStatus(status: number): string {
   if (status === 403) return "You are not allowed to do that right now.";
   if (status === 404) return "The server does not know that action - refresh the page.";
   if (status >= 500) return "The server hit an unexpected error - try again.";
-  return `The request was rejected (error ${status}).`;
+  return "The request was rejected - try again.";
 }
