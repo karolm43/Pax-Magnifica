@@ -15,16 +15,41 @@ from typing import Any
 import pytest
 
 from src.core import (
+    action_cards,
+    active_effects,
+    battle,
+    capacity,
     cooperative,
     faction_components,
+    invasion,
     leaders,
+    production,
     rules_hooks,
+    space_cannon,
+    state_grid,
+    timing,
     triggers,
     variants,
 )
-from src.core.game_events import GameEvent, Moment
-from src.core.game_state import GameState, Phase, PlayerState, SystemState
+from src.core.game_events import Duration, GameEvent, Moment
+from src.core.game_state import (
+    ActiveCombat,
+    CombatStep,
+    GameState,
+    InvasionPhase,
+    PendingOffer,
+    Phase,
+    PlayerState,
+    SystemState,
+    TacticalStep,
+    WindowType,
+)
+from src.core.hooks import reactions_invasion
+from src.core.hooks.factions import argent as argent_hooks
+from src.core.hooks.factions import winnu as winnu_hooks
 from src.core.registry import StaticDataRegistry
+from tests import boosts
+from tests.test_pax_ruling_coverage import pax_ruling
 
 SOURCE = "black_spectrum"
 
@@ -442,3 +467,584 @@ def test_sardakk_hero_window_use_is_gated(
     )
     rows = {row["component_id"]: row for row in faction_components.playability(state, pax, "p1")}
     assert "Replaced by the content set" not in str(rows["sardakkhero"]["reason"])
+
+
+# --- T-0376: C_leaders mathis-mathinus ... trrakan-aun-zulok (PAX content set) -------------------
+
+_TRO_SYSTEM = "102"
+_TRO_PLANET = "primor"
+_SHVAL_SYSTEM = "102"
+_SHVAL_PLANET = "industrex"
+
+
+def _two_players(faction: str, other: str = "sol") -> dict[str, PlayerState]:
+    return {
+        "p1": PlayerState(player_id="p1", color="red", faction=faction),
+        "p2": PlayerState(player_id="p2", color="blue", faction=other),
+    }
+
+
+def _system_at(state: GameState, position: str, system_id: str) -> SystemState:
+    system = SystemState(position=position, system_id=system_id)
+    state.systems[position] = system
+    return system
+
+
+def _accept_offer(
+    state: GameState, label_prefix: str, params: dict[str, Any] | None = None
+) -> PendingOffer:
+    offer = next(o for o in state.pending_offers if o.label.startswith(label_prefix))
+    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    assert hook is not None
+    hook.fn(
+        state,
+        offer.owner_id or offer.player_id,
+        {**offer.ctx, "params": dict(params or {})},
+    )
+    state.pending_offers = [o for o in state.pending_offers if o.id != offer.id]
+    return offer
+
+
+def _offer_inputs(state: GameState, offer: PendingOffer) -> list[dict[str, Any]]:
+    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    assert hook is not None and hook.inputs is not None
+    rows = hook.inputs(state, rules_hooks.bound_registry(), offer.player_id, offer.ctx)
+    return list(rows)
+
+
+# --- Mathis Mathinus (PAX hero) ------------------------------------------------------------------
+
+
+def _mathis_pax_state() -> GameState:
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        players=_two_players("winnu"),
+        systems={},
+        rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"winnuhero": leaders.UNLOCKED}
+    state.players["p1"].strategy_cards = [1]
+    return state
+
+
+def _fire_mathis(state: GameState, ability: str) -> None:
+    triggers.fire(
+        state,
+        GameEvent.STRATEGIC_ACTION,
+        Moment.AFTER,
+        subject="p1",
+        ctx={"player": "p1", "ability": ability, "initiative": 1},
+    )
+
+
+@pax_ruling("C_leaders/mathis-mathinus/1")
+def test_pax_mathis_offered_after_secondary_performs_primary_alone(
+    pax: StaticDataRegistry,
+) -> None:
+    """After a secondary the PAX hero is offered and performs that card's primary alone:
+    no secondary window opens for other players, and a primary does not offer it."""
+    rules_hooks.bind_registry(pax)
+    primary_only = _mathis_pax_state()
+    _fire_mathis(primary_only, "primary")
+    assert not any(o.label.startswith("Mathis") for o in primary_only.pending_offers)
+
+    state = _mathis_pax_state()
+    _fire_mathis(state, "secondary")
+    _accept_offer(state, "Mathis Mathinus")
+    assert state.players["p1"].leader_states["winnuhero"] == leaders.PURGED
+    pending = state.pending_strategy
+    assert pending is not None and pending.initiative == 1  # that card's primary is performing
+    assert pending.secondary_players == []  # nobody is offered its secondary
+    assert state.pending_window is None or (
+        state.pending_window.window_type is not WindowType.STRATEGY_SECONDARY
+    )
+
+
+@pax_ruling("C_leaders/mathis-mathinus/2")
+def test_pax_mathis_has_no_component_action_button(pax: StaticDataRegistry) -> None:
+    """The PAX card is not an ACTION: its row is passive, never a component-action button."""
+    rules_hooks.bind_registry(pax)
+    state = _mathis_pax_state()
+    row = next(
+        r for r in faction_components.playability(state, pax, "p1")
+        if r["component_id"] == "winnuhero"
+    )
+    assert row["playable"] is False
+    assert row["mode"] == "passive"
+    form = faction_components.form(state, pax, "p1", "leader", "winnuhero")
+    assert form["mode"] == "passive"
+    with pytest.raises(ValueError, match="not an ACTION|passive|works on its own"):
+        faction_components.play(state, pax, "p1", "leader", "winnuhero", {})
+
+
+@pax_ruling("C_leaders/mathis-mathinus/3")
+def test_pax_mathis_primary_is_not_a_strategic_action_for_acquiescence(
+    pax: StaticDataRegistry,
+) -> None:
+    """Acquiescence triggers on a strategic action; the hero's primary is not one, so the
+    note holder gets no window and cannot play it - unlike a normal secondary window."""
+    rules_hooks.bind_registry(pax)
+    state = _mathis_pax_state()
+    state.players["p2"].private.promissory_notes = ["acq"]
+    _fire_mathis(state, "secondary")
+    _accept_offer(state, "Mathis Mathinus")
+    assert state.pending_strategy is not None  # the hero's primary is performing
+    assert winnu_hooks.acquiescence_window(state) == []
+    assert winnu_hooks._acq_condition(state, pax, "p2", None) is not None  # type: ignore[arg-type]
+
+    # Positive control: a normal Winnu secondary window does offer Acquiescence.
+    control = _mathis_pax_state()
+    control.players["p2"].private.promissory_notes = ["acq"]
+    control = timing.open_window(
+        control,
+        WindowType.STRATEGY_SECONDARY,
+        ["p2"],
+        context={"initiative": 1, "free": "", "cost": 0},
+    )
+    assert winnu_hooks.acquiescence_window(control) != []
+    assert winnu_hooks._acq_condition(control, pax, "p2", None) is None  # type: ignore[arg-type]
+
+
+# --- T'ro (PAX agent) ----------------------------------------------------------------------------
+
+
+def _tro_pax_state(*, fleet_cc: int, holder_active: bool = True) -> GameState:
+    """Sardakk p1 holds T'ro; the active player (p1, or p2 when not holder_active) has the
+    command token, planet and infantry in system 102."""
+    active = "p1" if holder_active else "p2"
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id=active,
+        players=_two_players("sardakk"),
+        systems={},
+        rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"sardakkagent": leaders.UNLOCKED}
+    system = _system_at(state, _TRO_SYSTEM, "115")
+    system.command_tokens = [active]
+    system.planet_owners = {_TRO_PLANET: active}
+    system.planet_units = {_TRO_PLANET: {active: {"infantry": 1}}}
+    system.space_units = {active: {"infantry": 2}}
+    state.players[active].fleet_cc = fleet_cc
+    return state
+
+
+def _tro_exhaust_offer(state: GameState) -> PendingOffer:
+    active = state.active_player_id or "p1"
+    triggers.fire(
+        state,
+        GameEvent.TACTICAL_ACTION,
+        Moment.END,
+        subject=active,
+        ctx={"player": active, "position": _TRO_SYSTEM},
+    )
+    return next(o for o in state.pending_offers if o.label.startswith("T'ro"))
+
+
+def _tro_after_exhaust(state: GameState) -> PendingOffer:
+    _accept_offer(state, "T'ro")
+    return next(o for o in state.pending_offers if o.label.startswith("T'ro"))
+
+
+@pax_ruling("C_leaders/t-ro/1")
+def test_pax_tro_places_two_infantry_for_any_active_player(pax: StaticDataRegistry) -> None:
+    """At the end of any player's tactical action the Sardakk may exhaust T'ro and the
+    active player places 2 infantry on a planet they control in the active system."""
+    rules_hooks.bind_registry(pax)
+    for holder_active in (True, False):
+        state = _tro_pax_state(fleet_cc=2, holder_active=holder_active)
+        active = state.active_player_id or "p1"
+        if holder_active:
+            _tro_exhaust_offer(state)
+        else:
+            # Another player's action: nothing is pushed; the active player requests the pull.
+            triggers.fire(
+                state,
+                GameEvent.TACTICAL_ACTION,
+                Moment.END,
+                subject=active,
+                ctx={"player": active, "position": _TRO_SYSTEM},
+            )
+            assert state.pending_offers == []
+            state = boosts.request(state, pax, active, "T'ro")
+        decision = _tro_after_exhaust(state)
+        assert decision.player_id == active  # the active player makes the placement decision
+        assert state.players["p1"].leader_states["sardakkagent"] == leaders.EXHAUSTED
+        rows = _offer_inputs(state, decision)
+        values = [option["value"] for row in rows for option in row.get("options", [])]
+        assert f"place|{_TRO_PLANET}" in values
+        _accept_offer(state, "T'ro", {"choice": f"place|{_TRO_PLANET}"})
+        system = state.systems[_TRO_SYSTEM]
+        assert system.planet_units[_TRO_PLANET][active]["infantry"] == 3  # 1 existing + 2 placed
+        assert active in system.command_tokens  # placement path leaves the token
+
+
+@pax_ruling("C_leaders/t-ro/2")
+def test_pax_tro_remove_token_only_instead_of_placing(pax: StaticDataRegistry) -> None:
+    """The token-removal alternative is instead of placing, and removes exactly as many
+    infantry as the active player has fleet-pool tokens."""
+    rules_hooks.bind_registry(pax)
+    # Declining the placement with "none" keeps token and infantry.
+    state = _tro_pax_state(fleet_cc=2)
+    _tro_exhaust_offer(state)
+    _tro_after_exhaust(state)
+    _accept_offer(state, "T'ro", {"choice": "none"})
+    system = state.systems[_TRO_SYSTEM]
+    assert "p1" in system.command_tokens
+    assert system.space_units["p1"]["infantry"] == 2
+
+    # A short removal is refused; the exact fleet-pool count removes the token.
+    state = _tro_pax_state(fleet_cc=2)
+    _tro_exhaust_offer(state)
+    decision = _tro_after_exhaust(state)
+    hook = rules_hooks.hook_by_seq(decision.hook_seq)
+    assert hook is not None
+    with pytest.raises(ValueError, match="exactly 2 infantry"):
+        hook.fn(state, "p1", {**decision.ctx, "params": {
+            "choice": "remove", "remove": ["space|0"],
+        }})
+    _accept_offer(state, "T'ro", {"choice": "remove", "remove": ["space|0", "space|1"]})
+    system = state.systems[_TRO_SYSTEM]
+    assert "p1" not in system.command_tokens
+    assert system.space_units.get("p1", {}).get("infantry", 0) == 0
+    assert system.planet_units[_TRO_PLANET]["p1"]["infantry"] == 1  # untouched
+
+    # Placing instead exhausts the one decision: no further T'ro offer can remove the token.
+    state = _tro_pax_state(fleet_cc=2)
+    _tro_exhaust_offer(state)
+    _tro_after_exhaust(state)
+    _accept_offer(state, "T'ro", {"choice": f"place|{_TRO_PLANET}"})
+    assert state.players["p1"].leader_states["sardakkagent"] == leaders.EXHAUSTED
+    assert "p1" in state.systems[_TRO_SYSTEM].command_tokens
+
+
+@pax_ruling("C_leaders/t-ro/3")
+def test_pax_tro_remove_token_with_no_fleet_tokens_removes_no_infantry(
+    pax: StaticDataRegistry,
+) -> None:
+    """With no tokens in the fleet pool the removal removes no infantry and still removes
+    the command token from the active system."""
+    rules_hooks.bind_registry(pax)
+    state = _tro_pax_state(fleet_cc=0)
+    _tro_exhaust_offer(state)
+    decision = _tro_after_exhaust(state)
+    rows = _offer_inputs(state, decision)
+    assert not any(row["key"] == "remove" for row in rows)  # nothing to pick
+    labels = [
+        option["label"] for row in rows for option in row.get("options", [])
+    ]
+    assert any("Remove 0 infantry" in label for label in labels)
+    _accept_offer(state, "T'ro", {"choice": "remove"})
+    system = state.systems[_TRO_SYSTEM]
+    assert "p1" not in system.command_tokens
+    assert system.space_units["p1"]["infantry"] == 2
+    assert system.planet_units[_TRO_PLANET]["p1"]["infantry"] == 1
+
+
+@pax_ruling("C_leaders/t-ro/4")
+def test_pax_tro_removed_infantry_may_come_from_space_and_planets(
+    pax: StaticDataRegistry,
+) -> None:
+    """The removed infantry may come from the space area or from planets of the active
+    system - here one from each, offered as chips from both zones."""
+    rules_hooks.bind_registry(pax)
+    state = _tro_pax_state(fleet_cc=2)
+    _tro_exhaust_offer(state)
+    decision = _tro_after_exhaust(state)
+    rows = _offer_inputs(state, decision)
+    remove_row = next(row for row in rows if row["key"] == "remove")
+    chips = {option["value"] for option in remove_row.get("options", [])}
+    assert {"space|0", f"{_TRO_PLANET}|0"} <= chips
+    _accept_offer(state, "T'ro", {
+        "choice": "remove", "remove": ["space|0", f"{_TRO_PLANET}|0"],
+    })
+    system = state.systems[_TRO_SYSTEM]
+    assert system.space_units["p1"]["infantry"] == 1
+    assert system.planet_units[_TRO_PLANET].get("p1", {}).get("infantry", 0) == 0
+    assert "p1" not in system.command_tokens
+
+
+@pax_ruling("C_leaders/t-ro/5")
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "Infantry supply is unlimited tokens in the engine (production.reinforcements_left "
+        "returns None for infantry), so T'ro places 2 infantry without taking any from the "
+        "board; the [B] point's board-take premise needs a director ruling (see T-0376)."
+    ),
+)
+def test_pax_tro_placed_infantry_taken_from_the_board(pax: StaticDataRegistry) -> None:
+    """Point /5 [B]: when the placed infantry are not in reinforcements, the player takes
+    them from the board (here: 2 from a tokenless system, placed on the target planet)."""
+    rules_hooks.bind_registry(pax)
+    state = _tro_pax_state(fleet_cc=2)
+    other = _system_at(state, "201", "101")
+    other.space_units = {"p1": {"infantry": 2}}  # a board source with no p1 token
+    _tro_exhaust_offer(state)
+    _tro_after_exhaust(state)
+    _accept_offer(state, "T'ro", {"choice": f"place|{_TRO_PLANET}"})
+    assert state.systems[_TRO_SYSTEM].planet_units[_TRO_PLANET]["p1"]["infantry"] == 3
+    assert other.space_units.get("p1", {}).get("infantry", 0) == 0  # taken from the board
+
+
+# --- Sh'val, Harbinger (PAX hero) -----------------------------------------------------------------
+
+
+def _shval_pax_state() -> GameState:
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        players=_two_players("sardakk"),
+        systems={},
+        rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"sardakkhero": leaders.UNLOCKED}
+    state.active_system = _SHVAL_SYSTEM
+    state.tactical_step = TacticalStep.MOVEMENT
+    state.tactical_moved = True
+    system = _system_at(state, _SHVAL_SYSTEM, "115")
+    system.space_units = {"p1": {"carrier": 1, "infantry": 2}}
+    system.planet_owners = {_SHVAL_PLANET: "p2"}
+    system.planet_units = {_SHVAL_PLANET: {"p2": {"infantry": 2}}}
+    return state
+
+
+def _play_shval(state: GameState, pax: StaticDataRegistry) -> GameState:
+    played, _ = faction_components.play(state, pax, "p1", "leader", "sardakkhero", {})
+    return played
+
+
+def _assign_shval_hit(state: GameState, planet: str = _SHVAL_PLANET) -> None:
+    _accept_offer(state, "Sh'val", {f"destroy:{planet}:infantry": 1})
+
+
+@pax_ruling("C_leaders/sh-val-harbinger/1")
+def test_pax_shval_skips_space_cannon_space_combat_and_bombardment(
+    pax: StaticDataRegistry,
+) -> None:
+    """The PAX hero jumps straight to Commit Ground Forces: no Space Cannon Offense, no
+    Space Combat and no Bombardment step runs for this tactical action."""
+    rules_hooks.bind_registry(pax)
+    state = _play_shval(_shval_pax_state(), pax)
+    assert state.tactical_step is TacticalStep.INVASION  # past SCOFF / SPACE_COMBAT / BOMBARDMENT
+    assert state.active_combat is None
+    assert rules_hooks.permits(
+        rules_hooks.POINT_INVASION_SKIP_BOMBARDMENT, state, "p1",
+    )
+    _assign_shval_hit(state)
+    grid = state_grid.grid_from_state(state, pax)
+    started = invasion.begin_invasion(state, grid, pax)
+    assert started.invasion is not None
+    assert started.invasion.phase is InvasionPhase.COMMIT  # never BOMBARDMENT
+
+
+@pax_ruling("C_leaders/sh-val-harbinger/2")
+def test_pax_shval_ships_return_not_destroyed_and_move_offers_dropped(
+    pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ships return to reinforcements (not destroyed: no destruction hook fires) and
+    pending after-move abilities are dropped with the Move Ships step."""
+    rules_hooks.bind_registry(pax)
+    from src.core import capture
+
+    destroyed: list[str] = []
+    real = capture.on_destroyed
+
+    def spy(s: GameState, *args: Any) -> None:
+        destroyed.append(str(args[3]))
+        real(s, *args)
+
+    monkeypatch.setattr(capture, "on_destroyed", spy)
+    state = _shval_pax_state()
+    before = production.reinforcements_left(state, "p1", "carrier")
+    state.pending_offers.append(PendingOffer(
+        id="probe-moved",
+        player_id="p1",
+        event=GameEvent.SHIPS_MOVED.value,
+        moment=Moment.AFTER.value,
+        hook_seq=0,
+        label="probe: after ships moved",
+    ))
+    state = _play_shval(state, pax)
+    assert state.systems[_SHVAL_SYSTEM].space_units.get("p1", {}).get("carrier", 0) == 0
+    # One carrier was deployed before, so returning it raises the reserve by exactly one.
+    assert before is not None
+    assert production.reinforcements_left(state, "p1", "carrier") == before + 1
+    assert destroyed == []  # returned, not destroyed - no destruction trigger fires
+    assert not any(o.id == "probe-moved" for o in state.pending_offers)
+    assert not any(o.event == GameEvent.UNIT_DESTROYED.value for o in state.pending_offers)
+
+
+@pax_ruling("C_leaders/sh-val-harbinger/3")
+def test_pax_shval_parley_puts_committed_forces_in_space_over_capacity(
+    pax: StaticDataRegistry,
+) -> None:
+    """After Sh'val the committed ground forces land, Parley returns them to the space
+    area, and with no ships left they are over capacity (39.6) and must be removed."""
+    rules_hooks.bind_registry(pax)
+    state = _play_shval(_shval_pax_state(), pax)
+    _assign_shval_hit(state)  # the returned carrier's hit on the defender
+    grid = state_grid.grid_from_state(state, pax)
+    started = invasion.begin_invasion(state, grid, pax)
+    landed = invasion.commit_ground_forces(
+        started, pax, {_SHVAL_PLANET: {"infantry": 2}},
+    )
+    system = landed.systems[_SHVAL_SYSTEM]
+    assert system.planet_units[_SHVAL_PLANET]["p1"]["infantry"] == 2
+    reactions_invasion.parley(landed, pax, "p2", {"planet": _SHVAL_PLANET})
+    system = landed.systems[_SHVAL_SYSTEM]
+    assert system.planet_units[_SHVAL_PLANET].get("p1", {}).get("infantry", 0) == 0
+    assert system.space_units["p1"] == {"infantry": 2}  # back in space, no carrier capacity
+    assert capacity.players_with_excess(landed, pax, _SHVAL_SYSTEM) == ["p1"]
+
+
+@pax_ruling("C_leaders/sh-val-harbinger/5")
+def test_pax_shval_blocks_other_players_action_cards(pax: StaticDataRegistry) -> None:
+    """Other players cannot play action cards during the Sh'val action; the owner's own
+    cards stay playable."""
+    rules_hooks.bind_registry(pax)
+    state = _shval_pax_state()
+    assert action_cards.forbidden_reason(state, "p2") is None
+    played = _play_shval(state, pax)
+    assert action_cards.forbidden_reason(played, "p2") is not None
+    assert rules_hooks.forbidden(
+        rules_hooks.POINT_ACTION_CARDS_FORBIDDEN, played, "p2",
+    )
+    assert action_cards.forbidden_reason(played, "p1") is None
+    assert rules_hooks.forbidden(
+        rules_hooks.POINT_ACTION_CARDS_FORBIDDEN, played, "p1",
+    ) == set()
+
+
+# --- Trrakan Aun Zulok (PAX commander) -----------------------------------------------------------
+
+
+def _argent_pax_state() -> GameState:
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        players=_two_players("argent"),
+        systems={},
+        rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"argentcommander": leaders.LOCKED}
+    state.active_system = "102"
+    system = _system_at(state, "102", "115")
+    system.space_units = {"p1": {"destroyer": 3, "carrier": 3}}
+    system.planet_owners = {"industrex": "p1"}
+    system.planet_units = {"industrex": {"p1": {"spacedock": 1}}}
+    _system_at(state, "103", "20")
+    return state
+
+
+@pax_ruling("C_leaders/trrakan-aun-zulok/1")
+def test_pax_trrakan_blitz_counts_battlestation_dock_does_not(
+    pax: StaticDataRegistry,
+) -> None:
+    """Unlock (same printed text in PAX): ships gaining BOMBARDMENT from Blitz count
+    toward the 6, but a dock firing via Experimental Battlestation does not."""
+    rules_hooks.bind_registry(pax)
+    state = _argent_pax_state()
+    assert argent_hooks._ability_units(state, pax, "p1") == 3  # the 3 destroyers (AFB)
+    predicate = leaders.unlock_predicate(pax, "argentcommander")
+    assert predicate is not None and predicate(state, pax, "p1") is False
+
+    # The dock will use SPACE CANNON via Experimental Battlestation (p2 is active).
+    state.active_player_id = "p2"
+    reactions_invasion.experimental(
+        state, pax, "p1", {"dock": {"position": "102", "zone": "industrex"}},
+    )
+    assert len(space_cannon.deferred_dock_shooters(state, pax, "p1")) == 1
+    assert argent_hooks._ability_units(state, pax, "p1") == 3  # still does not count
+    assert predicate(state, pax, "p1") is False
+
+    # Blitz grants the 3 carriers BOMBARDMENT in the active system: 3 + 3 = 6 unlocks.
+    state.active_player_id = "p1"
+    active_effects.add_effect(
+        state, "action_cards:blitz", Duration.TACTICAL_ACTION, owner="p1",
+    )
+    assert argent_hooks._ability_units(state, pax, "p1") == 6
+    assert leaders.refresh_unlocks(state, pax) == ["argentcommander"]
+
+
+@pax_ruling("C_leaders/trrakan-aun-zulok/2")
+def test_pax_trrakan_extra_die_only_for_unit_ability_rolls(pax: StaticDataRegistry) -> None:
+    """The extra die applies to AFB, SPACE CANNON and BOMBARDMENT rolls only, never to a
+    combat roll ("Combat" is an attribute of the unit, not a unit ability)."""
+    rules_hooks.bind_registry(pax)
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        players=_two_players("argent"),
+        systems={},
+        rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"argentcommander": leaders.UNLOCKED}
+    state.active_system = "102"
+    system = _system_at(state, "102", "115")
+    system.space_units = {"p1": {"destroyer": 2}, "p2": {"fighter": 3}}
+    _system_at(state, "103", "20")
+    for point in (
+        rules_hooks.POINT_SPACE_CANNON_EXTRA_DICE,
+        rules_hooks.POINT_BOMBARDMENT_EXTRA_DICE,
+        rules_hooks.POINT_COMBAT_AFB_EXTRA_DICE,
+    ):
+        assert rules_hooks.modify(point, state, "p1", 0) == 1, point
+    assert rules_hooks.modify(
+        rules_hooks.POINT_COMBAT_EXTRA_DICE, state, "p1", 0,
+        {"kind": "space", "base_type": "destroyer"},
+    ) == 0
+    # And it lands on the AFB roll itself: 2 destroyers roll 2x AFB dice + Trrakan's die.
+    state.active_combat = ActiveCombat(
+        kind="space", position="102", attacker="p1", defender="p2", step=CombatStep.AFB,
+    )
+    grid = state_grid.grid_from_state(state, pax)
+    out = battle.resolve_afb(state, grid, pax)
+    assert out.active_combat is not None
+    entry = out.active_combat.log[-1]["rolls"]["p1"][0]
+    assert entry["extraDice"] == 1 and len(entry["dice"]) == 2 * 2 + 1
+
+
+def _trrakan_remote_state(remote: str, pax: StaticDataRegistry) -> tuple[GameState, Any]:
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        players=_two_players("argent"),
+        systems={},
+        rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"argentcommander": leaders.UNLOCKED}
+    center = _system_at(state, "102", "115")
+    center.space_units = {"p1": {"cruiser": 1}, "p2": {"fighter": 4}}
+    other = _system_at(state, remote, "20")
+    other.command_tokens = ["p1"]
+    other.space_units = {"p1": {"destroyer": 2}}
+    state.active_system = "102"
+    state.tactical_step = TacticalStep.SPACE_COMBAT
+    return state, state_grid.grid_from_state(state, pax)
+
+
+@pax_ruling("C_leaders/trrakan-aun-zulok/4")
+def test_pax_trrakan_remote_needs_adjacency_and_a_map(pax: StaticDataRegistry) -> None:
+    """Remote fire needs the token system adjacent to the active system; a non-adjacent
+    system and a missing map both offer no remote fire."""
+    rules_hooks.bind_registry(pax)
+    # Adjacent ("103" next to "102"): remote AFB units exist and the permit fires.
+    state, grid = _trrakan_remote_state("103", pax)
+    assert battle.remote_afb_units(state, grid, pax, "p1", "102")
+    ctx: dict[str, Any] = {"grid": grid, "active": "102", "position": "103"}
+    assert rules_hooks.permits(rules_hooks.POINT_SPACE_CANNON_REMOTE, state, "p1", ctx)
+    assert rules_hooks.permits(rules_hooks.POINT_UNIT_ABILITY_REMOTE, state, "p1", ctx)
+
+    # Non-adjacent ("201" is not next to "102"): no remote units, no permit.
+    far_state, far_grid = _trrakan_remote_state("201", pax)
+    assert battle.remote_afb_units(far_state, far_grid, pax, "p1", "102") == []
+    far_ctx: dict[str, Any] = {"grid": far_grid, "active": "102", "position": "201"}
+    assert not rules_hooks.permits(rules_hooks.POINT_SPACE_CANNON_REMOTE, far_state, "p1", far_ctx)
+    assert not rules_hooks.permits(rules_hooks.POINT_UNIT_ABILITY_REMOTE, far_state, "p1", far_ctx)
+
+    # No map at all: never "everything adjacent" - the permit is False even for "103".
+    no_map_ctx: dict[str, Any] = {"grid": None, "active": "102", "position": "103"}
+    assert not rules_hooks.permits(rules_hooks.POINT_SPACE_CANNON_REMOTE, state, "p1", no_map_ctx)
+    assert not rules_hooks.permits(rules_hooks.POINT_UNIT_ABILITY_REMOTE, state, "p1", no_map_ctx)
