@@ -81,6 +81,65 @@
 | T-0350 gate row D counts failure dumps as dumps; row B offenders labelled official/pax | builder | - (parallel-safe) | `src/audit/gate.py`, `tests/test_gate.py`, `docs/audit/GATE.md` | done (GATE.md regenerated after T-0353) |
 | T-0351 review nits: round-change TG fallback, board-source label fallback, guard gaps documented | builder | never parallel with T-0324 (same `strategy_phase.py`) | `src/core/strategy_phase.py`, `src/core/hooks/card_labels.py`, `src/audit/card_sources.py` (docstring), `tests/test_strategy_phase.py`, `tests/test_strategy_construction_warfare.py` | open |
 | T-0352 text-vs-code v2 SUMMARY lists the 110 v1-unclear keys never re-reviewed; superseded rows not "match" | scribe | - (docs only) | `docs/audit/text_vs_code_v2/SUMMARY.md`, `docs/audit/text_vs_code_v2/official/technologies_2.md` | done |
+| T-0354 rules docs record the user's 2026-12-12 rulings (Minister of Policy, Grant, Warrant, Sh'val, IE, Enervate, Summit) | scribe | - (FIRST of the T-0342 follow-ups) | `docs/rules_pax/{C_agendas,C_leaders,C_technology,F_firmament}.md`, `docs/rules/R53.md`, `tests/pax_rulings_status.json` | open |
+| T-0355 Minister of Policy reshuffles the discard when the deck is short | builder | T-0354 | `src/core/hooks/agendas_pax_2.py`, `tests/test_pax_agendas_2.py` | open |
+| T-0356 Sh'val defender = the planet's controller | builder | T-0354 | `src/core/hooks/factions/sardakk.py`, `tests/test_pax_leaders_b.py` | open |
+| T-0357 Enervate: Obsidian chooses the order | builder | T-0354 | `src/core/hooks/firmament_pax.py`, `tests/test_pax_gate_plots.py` | open |
+| T-0358 sweep attribution for explores/planets | builder | - | `tests/rulings.py`, `src/audit/compliance_sweep.py`, `tests/test_exploration.py`, `tests/test_legendary_planets.py`, `tests/test_frontier_cards.py`, `tests/rulings_general/test_rulings_{exploration,legendary_planets}.py` | open |
+| T-0359 exploration archetype ruling tests | builder | T-0358 | `tests/rulings_general/test_rulings_exploration.py`, `tests/test_exploration.py` | open |
+| T-0360 leftover row-B ruling tests (blitz, probe, quantumcore, assail, 2 Absol agendas) | builder | never parallel with T-0371 / T-0386 | `tests/test_action_cards.py`, `tests/test_relics.py`, `tests/factions/test_firmament.py`, `tests/test_pax_agendas_4.py` | open |
+| T-0361 Illusion / Phantasm flow scenarios | builder | T-0358 | `+tests/factions/test_flows_planets.py`, `tests/factions/test_flow_coverage.py` | open |
+| T-0362 unit-upgrade techs via unit | builder | T-0358 (same sweep file) | `src/audit/compliance_sweep.py`, `tests/rulings_general/test_rulings_units.py` | open |
+| T-0363 The Tribunii halves + token test | builder | - | `src/core/hooks/factions/keleres.py`, `tests/factions/test_keleres.py` | open |
+| T-0364 text-vs-code v3: the 110 never re-reviewed keys | orchestrator | - (read-only Ember waves + Opus spot-check) | `+docs/audit/text_vs_code_v3/**` | open |
+| T-0365..T-0397 PAX ruling `todo` slices (33 tickets, one per corpus range, rows below) | builder | see rows | one test file each; `tests/pax_rulings_status.json` edited ONLY by the orchestrator at commit | open |
+| T-0398 row C pauses: agenda votes, turn starts | builder | T-0324 | `src/core/reaction_pause.py`, `src/core/hooks/{reactions_agenda,reactions_misc}.py`, `src/core/hooks/factions/hacan.py`, `tests/test_reaction_pause.py` | open |
+| T-0399 row C pauses: research, card gain | builder | T-0398 | `src/core/reaction_pause.py`, `src/core/hooks/factions/{jolnar,firmament}.py`, `tests/test_reaction_pause.py` | open |
+| T-0400 row C pauses: tactical move-on steps | builder | T-0348, T-0399, T-0356 | `src/core/reaction_pause.py`, `src/core/hooks/factions/{sardakk,nomad,titans}.py`, `src/core/hooks/{reactions_tactical,reactions_misc}.py`, `tests/test_reaction_pause.py` | open |
+| T-0401 row C: Ambuscade pause before the roll | builder | T-0400 | `src/core/reaction_pause.py`, `src/core/hooks/{reactions_combat,reactions_invasion}.py`, `tests/test_reaction_pause.py` | open |
+| T-0402 row C unreachable gr / htp / fires | builder | - | `src/audit/component_windows.py`, `tests/test_component_windows.py`, owning hook per component | open |
+| T-0403 frontend hooks show server error text | builder | - | `frontend/src/api/{fetchJson,apiError,useTechnology,useActionCard}.ts` + tests | open |
+| T-0404 Activity headline from facts, no "State updated" | builder | T-0353 (same `describeActivity.tsx`) | `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`, `+describeActivity.headline.test.tsx` | open |
+| T-0406 text-vs-code summary generator knows "superseded" | builder | - | `src/audit/text_vs_code_results.py`, `tests/test_text_vs_code_results.py`, `docs/audit/text_vs_code_v2/SUMMARY.md` (regenerated) | done |
+| T-0405 trim the 15 frontend data mirrors to enabled sources | builder | - | `+scripts/gen_frontend_mirrors.py`, `+tests/test_frontend_mirrors_sync.py`, `frontend/src/entities/data/*.ts` (15 mirrors) | open |
+
+PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test file at once):
+
+| Ticket | Owner | Depends on | Owns (files) | Status |
+|---|---|---|---|---|
+| T-0365 PAX rulings W3-AC-1 (C_action_cards, 38 todo) | builder | - | `tests/test_pax_action_cards.py` | open |
+| T-0366 PAX rulings W3-AC-2 (C_action_cards, 6 todo) | builder | T-0365 (same file) | `tests/test_pax_action_cards.py` | open |
+| T-0367 PAX rulings W3-AG-1 (C_agendas, 34 todo) | builder | - | `tests/test_pax_agendas_0.py` | open |
+| T-0368 PAX rulings W3-AG-2 (C_agendas, 36 todo) | builder | - | `tests/test_pax_agendas_1.py` | open |
+| T-0369 PAX rulings W3-AG-3 (C_agendas, 39 todo) | builder | T-0355 (same test file) | `tests/test_pax_agendas_2.py` | open |
+| T-0370 PAX rulings W3-AG-4 (C_agendas, 40 todo) | builder | T-0354 | `tests/test_pax_agendas_3.py` | open |
+| T-0371 PAX rulings W3-AG-5 (C_agendas, 39 todo) | builder | T-0354; never parallel with T-0360 (same file) | `tests/test_pax_agendas_4.py` | open |
+| T-0372 PAX rulings W3-AG-6 (C_agendas, 25 todo) | builder | T-0355 (its QA runs this file) | `tests/factions/test_flows_absol.py` | open |
+| T-0373 PAX rulings W3-EX-1 (C_exploration_cards, 16 todo) | builder | - | `+tests/test_pax_exploration.py` | open |
+| T-0374 PAX rulings W3-LE-1 (C_leaders, 40 todo) | builder | - | `tests/test_pax_leaders_a.py` | open |
+| T-0375 PAX rulings W3-LE-2 (C_leaders, 38 todo) | builder | T-0356 (same test file) | `tests/test_pax_leaders_b.py` | open |
+| T-0376 PAX rulings W3-LE-3 (C_leaders, 15 todo) | builder | T-0356 | `tests/test_pax_gate_leaders.py` | open |
+| T-0377 PAX rulings W3-OB-1 (C_objectives, 40 todo) | builder | - | `tests/test_pax_objectives_public.py` | open |
+| T-0378 PAX rulings W3-OB-2 (C_objectives, 40 todo) | builder | - | `tests/test_pax_objectives_secret.py` | open |
+| T-0379 PAX rulings W3-OB-3 (C_objectives, 25 todo) | builder | - | `tests/test_pax_gate_objectives.py` | open |
+| T-0380 PAX rulings W3-PN-1 (C_promissory_notes, 36 todo) | builder | - | `tests/test_pax_promissory_notes.py` | open |
+| T-0381 PAX rulings W3-PN-2 (C_promissory_notes, 38 todo) | builder | - | `tests/factions/test_flows_pax_notes.py` | open |
+| T-0382 PAX rulings W3-PN-3 (C_promissory_notes, 29 todo) | builder | - | `tests/test_pax_gate_notes_relics_agendas.py` | open |
+| T-0383 PAX rulings W3-RE-1 (C_relics, 37 todo) | builder | - | `tests/test_pax_relics_a.py` | open |
+| T-0384 PAX rulings W3-RE-2 (C_relics, 40 todo) | builder | - | `tests/test_pax_relics_b.py` | open |
+| T-0385 PAX rulings W3-RE-3 (C_relics, 25 todo) | builder | - | `tests/test_pax_relic_immunity.py` | open |
+| T-0386 PAX rulings W3-RE-4 (C_relics, 29 todo) | builder | never parallel with T-0360 (same file) | `tests/test_relics.py` | open |
+| T-0387 PAX rulings W3-TE-1 (C_technology, 36 todo) | builder | - | `tests/test_pax_tech_generic_a.py` | open |
+| T-0388 PAX rulings W3-TE-2 (C_technology, 37 todo) | builder | T-0354 | `tests/test_pax_tech_generic_b.py` | open |
+| T-0389 PAX rulings W3-TE-3 (C_technology, 37 todo) | builder | - | `tests/test_pax_tech_faction.py` | open |
+| T-0390 PAX rulings W3-TE-4 (C_technology, 39 todo) | builder | - | `tests/factions/test_flows_pax_tech.py` | open |
+| T-0391 PAX rulings W3-TE-5 (C_technology, 31 todo) | builder | - (then T-0392, T-0394: same file) | `tests/test_pax_unit_upgrades.py` | open |
+| T-0392 PAX rulings W3-UN-1 (C_units, 35 todo) | builder | T-0391 (same file) | `tests/test_pax_unit_upgrades.py` | open |
+| T-0393 PAX rulings W3-UN-2 (C_units, 40 todo) | builder | - | `tests/test_pax_mechs_breakthroughs.py` | open |
+| T-0394 PAX rulings W3-UN-3 (C_units, 4 todo) | builder | T-0392 (same file) | `tests/test_pax_unit_upgrades.py` | open |
+| T-0395 PAX rulings W3-FI-1 (F_firmament, 40 todo) | builder | T-0357 (same test file) | `tests/test_pax_gate_plots.py` | open |
+| T-0396 PAX rulings W3-FI-2 (F_firmament, 34 todo) | builder | - | `tests/test_pax_capture.py` | open |
+| T-0397 PAX rulings W3-AB-1 (R_absol_rules, 19 todo) | builder | - | `+tests/rulings_general/test_rulings_pax_absol_rules.py` | open |
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
@@ -182,14 +241,22 @@ Run order:
 2. Serial backend chain (shared pause/activity/strategy files): T-0353 -> T-0346 -> T-0348 ->
    T-0324 -> T-0351 -> T-0338. Every ticket of this chain gets the Opus reviewer.
 3. T-0087 (player-facing errors, touches many core files) after the chain.
-4. Director writes fix tickets from T-0342's REPORT (rows B/C, PAX todo, assumptions) - they run
-   here, before the photo runs.
+4. T-0342 follow-ups (director 2026-12-12, user rulings on all open assumptions recorded in T-0354):
+   T-0354 first; then in parallel where files are disjoint: T-0355/T-0356/T-0357 (rule changes),
+   T-0358 -> T-0359/T-0361/T-0362, T-0360, T-0363, T-0364 (read-only waves), T-0403, T-0404 (after
+   T-0353), T-0405, T-0406, and the 33 PAX slices T-0365..T-0397 (never two on one test file; the
+   orchestrator alone edits `tests/pax_rulings_status.json` / `tests/rulings_status.json` at commit,
+   from each ticket's `## Result` list). Row C pauses T-0398 -> T-0399 -> T-0400 -> T-0401 join the
+   serial backend chain after T-0324; T-0402 any time. Opus reviewer for T-0355..T-0357 and T-0398..T-0402;
+   for the PAX slices the reviewer re-reads 3 random citations per ticket against the test body.
+   T-0353 attempt 4 instructions are in the ticket (director review 2026-12-12).
 5. CPU alone, in order: T-0294 (window sweep + Ember/Opus eye review) -> T-0345 (agent playtest) ->
    T-0257 (fuzz corpus + greedy games). Director tickets their findings; repeat 5 until the gate rows
    A-E and `playtest_agent` are 0.
 Follow-ups for the director (orchestrator, 2026-12-11): `src/audit/text_vs_code_results.py` has no
 `superseded` verdict, so regenerating `docs/audit/text_vs_code_v2/SUMMARY.md` after T-0352 flags
 `technologies:md_base` / `md_c1` as malformed - ticket the generator change before anyone regenerates it.
+-> ticketed as T-0406 (director 2026-12-12).
 
 ## Parked (user decision 2026-12-11)
 

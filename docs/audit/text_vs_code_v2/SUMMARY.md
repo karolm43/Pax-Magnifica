@@ -4,11 +4,11 @@ Built from 191 result file(s): 273 rows (0 malformed). These are generated count
 
 ## Counts
 
-| content set | match | mismatch | missing | unclear | total |
-| --- | --- | --- | --- | --- | --- |
-| official | 201 | 0 | 0 | 0 | 201 |
-| pax | 72 | 0 | 0 | 0 | 72 |
-| total | 273 | 0 | 0 | 0 | 273 |
+| content set | match | mismatch | missing | unclear | superseded - no own effect | total |
+| --- | --- | --- | --- | --- | --- | --- |
+| official | 199 | 0 | 0 | 0 | 2 | 201 |
+| pax | 72 | 0 | 0 | 0 | 0 | 72 |
+| total | 271 | 0 | 0 | 0 | 2 | 273 |
 
 ## Ranked suspects
 
@@ -60,11 +60,9 @@ not plain matches: `technologies:md_base` and `technologies:md_c1`
 (`official/technologies_2.md`) are marked `superseded (no own effect)` - their
 only evidence is `declare_superseded` (`technologies_combat.py:49`) pointing
 `md_base` at `md_c1` (the live Omega-Omega alias `md` is the separate line
-:46), so there is no own effect to compare. Plain matches: 271. The generator's verdict
-vocabulary (`match`/`mismatch`/`missing`/`unclear`) has no `superseded`
-verdict, so the generated block above is left as generated (273 `match`) until
-a generator follow-up teaches it the verdict; regenerating before that would
-report the two rows as malformed.
+:46), so there is no own effect to compare. Plain matches: 271. Since T-0406
+the generator counts `superseded` in its own column, so the generated block
+above reads 271 `match` / 2 `superseded` / 273 rows (0 malformed).
 
 Recomputed from the v1 tables (`docs/audit/text_vs_code/`) and the v2 tables:
 380 distinct v1 `unclear` keys in `category:id` form. The v2 selector

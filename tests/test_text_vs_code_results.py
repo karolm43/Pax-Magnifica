@@ -32,12 +32,14 @@ def test_v1_counts_reproduced() -> None:
         "mismatch": 4,
         "missing": 1,
         "unclear": 315,
+        "superseded": 0,
     }
     assert results.counts["pax"] == {
         "match": 705,
         "mismatch": 10,
         "missing": 2,
         "unclear": 488,
+        "superseded": 0,
     }
     assert results.total_rows == 2246
     assert results.malformed == ()
@@ -147,6 +149,50 @@ def test_needs_and_conflicts_are_collected(tmp_path: Path) -> None:
         "official": ("unclear",),
         "pax": ("match",),
     }
+
+
+def test_superseded_row_parses_and_is_counted_apart(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "official",
+        "technologies.md",
+        "| technologies:md_base | superseded (no own effect) | \"exhaust\" "
+        "| `technologies_combat.py:49` | declare_superseded |\n"
+        "| technologies:md | match | \"produce 1 hit\" | `technologies_combat.py:46` | |\n",
+    )
+    results = collect(tmp_path)
+    assert results.malformed == ()
+    assert [row.verdict for row in results.rows] == ["superseded", "match"]
+    assert results.count("official", "superseded") == 1
+    assert results.count("official", "match") == 1
+    assert [suspect.key for suspect in results.suspects] == []
+    assert results.unclear_keys == ()
+    report = render_markdown(results, "fixture")
+    assert "superseded - no own effect" in report
+    assert "| official | 1 | 0 | 0 | 0 | 1 | 2 |" in report
+
+
+def test_write_preserves_handwritten_tail_below_generated_block(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "official",
+        "technologies.md",
+        "| `technologies:md_base` | superseded (no own effect) | \"x\" | `x.py:1` | |\n",
+    )
+    summary = tmp_path / "SUMMARY.md"
+    tail = "## Spot-check\n\nHand-written notes.\n\n## Not re-reviewed in v2\n\nKeep me.\n"
+    summary.write_text(
+        "# Text vs code audit - summary (generated)\n\n## Malformed lines\n\n_None._\n\n" + tail,
+        encoding="utf-8",
+    )
+    assert main([str(tmp_path), "--write", str(summary)]) == 0
+    first = summary.read_text(encoding="utf-8")
+    assert first.count("## Not re-reviewed in v2") == 1
+    assert tail.rstrip() in first
+    assert "| official | 0 | 0 | 0 | 0 | 1 | 1 |" in first
+    # Regenerating again is idempotent: the tail is not duplicated or dropped.
+    assert main([str(tmp_path), "--write", str(summary)]) == 0
+    assert summary.read_text(encoding="utf-8") == first
 
 
 def test_cli_on_missing_directory_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

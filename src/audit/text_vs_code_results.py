@@ -17,7 +17,10 @@ generated counts are the ground truth (user decision 2026-12-11, option A in T-0
 Parsing tolerates mojibake (files are read as UTF-8 with replacement, never decoded
 strictly), extra spaces around cells, a missing note column, and unescaped pipes inside
 the note. A line that cannot be read as a row is returned as a malformed ``Row`` and
-listed in the report - never dropped silently.
+listed in the report - never dropped silently. The ``superseded`` verdict (a component
+replaced by a newer printing, with no own effect to compare - T-0352) is counted apart
+from ``match``; regenerating a summary preserves any hand-written tail below the
+generated block.
 
 CLI: ``uv run python -m src.audit.text_vs_code_results <dir> [--write <SUMMARY.md>]
 [--keys-out <file>]`` prints the report, or writes it with ``--write``;
@@ -33,7 +36,14 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-VERDICTS: tuple[str, ...] = ("match", "mismatch", "missing", "unclear")
+VERDICTS: tuple[str, ...] = ("match", "mismatch", "missing", "unclear", "superseded")
+#: Summary column labels per verdict; ``superseded`` rows have no own effect to compare
+#: (T-0352: ``technologies:md_base`` / ``md_c1`` are replaced by a newer printing), so
+#: they are counted apart, never as ``match``.
+VERDICT_LABELS: dict[str, str] = {
+    **{verdict: verdict for verdict in VERDICTS},
+    "superseded": "superseded - no own effect",
+}
 SUSPECT_VERDICTS: tuple[str, ...] = ("mismatch", "missing")
 
 #: Ranking order of suspect categories (T-0285 step 2): played-most categories first.
@@ -46,7 +56,7 @@ CATEGORY_RANK: dict[str, int] = {
 DEFAULT_RANK = 4
 
 _NEED_RE = re.compile(r"need:\s*(.+?)\s*$")
-_VERDICT_RE = re.compile(r"(match|mismatch|missing|unclear)\b")
+_VERDICT_RE = re.compile(r"(" + "|".join(re.escape(v) for v in VERDICTS) + r")\b")
 _UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
 _CATEGORY_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]*\Z")
 _MD_PREFIX_RE = re.compile(r"^\S+\.md\s*-\s*")
@@ -449,7 +459,9 @@ def render_markdown(results: Results, title: str) -> str:
             ["total", *[str(totals[v]) for v in VERDICTS], str(sum(totals.values()))]
         )
     lines.extend(
-        _table(["content set", *VERDICTS, "total"], count_rows)
+        _table(
+            ["content set", *[VERDICT_LABELS[v] for v in VERDICTS], "total"], count_rows
+        )
     )
     lines.extend(["## Ranked suspects", ""])
     lines.extend(
@@ -506,6 +518,46 @@ def render_markdown(results: Results, title: str) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+#: Headings of the generated block, in order; the block ends with "Malformed lines".
+GENERATED_HEADINGS: frozenset[str] = frozenset(
+    {
+        "Counts",
+        "Ranked suspects",
+        "Unclear rows with a need:",
+        "Conflicting reads",
+        "Malformed lines",
+    }
+)
+
+
+def _handwritten_tail(existing_text: str) -> str:
+    """The hand-written tail below the generated block of an existing summary.
+
+    The generated block ends at its last heading (``## Malformed lines``); the first
+    non-generated ``##`` heading after it starts the hand-written tail (T-0352's
+    "Not re-reviewed" section in the v2 summary). Returns ``""`` when there is none.
+    """
+    lines = existing_text.splitlines()
+    in_malformed = False
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped == "## Malformed lines":
+            in_malformed = True
+            continue
+        if in_malformed and stripped.startswith("## "):
+            if stripped[3:].strip() not in GENERATED_HEADINGS:
+                return "\n".join(lines[index:]).rstrip() + "\n"
+    return ""
+
+
+def _with_preserved_tail(report: str, existing_text: str) -> str:
+    """Append the hand-written tail of ``existing_text`` to a fresh ``report``."""
+    tail = _handwritten_tail(existing_text)
+    if not tail:
+        return report
+    return report.rstrip("\n") + "\n\n" + tail
+
+
 # ---------------------------------------------------------------------------------------- CLI
 
 
@@ -530,6 +582,9 @@ def main(argv: list[str] | None = None) -> int:
     report = render_markdown(results, "Text vs code audit - summary (generated)")
     if args.write is not None:
         args.write.parent.mkdir(parents=True, exist_ok=True)
+        if args.write.is_file():
+            existing = args.write.read_text(encoding="utf-8", errors="replace")
+            report = _with_preserved_tail(report, existing)
         args.write.write_text(report, encoding="utf-8", newline="\n")
         print(f"Wrote {args.write}")
     else:
