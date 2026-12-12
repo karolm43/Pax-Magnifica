@@ -121,7 +121,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0376 PAX rulings W3-LE-3 (C_leaders, 15 todo) | builder | T-0356 | `tests/test_pax_gate_leaders.py` | done (t-ro/5 todo kept: xfail) |
 | T-0377 PAX rulings W3-OB-1 (C_objectives, 40 todo) | builder | - | `tests/test_pax_objectives_public.py` | done |
 | T-0378 PAX rulings W3-OB-2 (C_objectives, 40 todo) | builder | - | `tests/test_pax_objectives_secret.py` | done (status deletions land with T-0371/T-0386 commits) |
-| T-0379 PAX rulings W3-OB-3 (C_objectives, 25 todo) | builder | - | `tests/test_pax_gate_objectives.py` | open |
+| T-0379 PAX rulings W3-OB-3 (C_objectives, 25 todo) | builder | - | `tests/test_pax_gate_objectives.py` | done (status deletions land with T-0371/T-0386) |
 | T-0380 PAX rulings W3-PN-1 (C_promissory_notes, 36 todo) | builder | - | `tests/test_pax_promissory_notes.py` | done |
 | T-0381 PAX rulings W3-PN-2 (C_promissory_notes, 38 todo) | builder | - | `tests/factions/test_flows_pax_notes.py` | open |
 | T-0382 PAX rulings W3-PN-3 (C_promissory_notes, 29 todo) | builder | - | `tests/test_pax_gate_notes_relics_agendas.py` | done (status deletions land with T-0371/T-0386) |

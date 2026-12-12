@@ -22,12 +22,14 @@ from src.core import (
     objective_progress,
     objectives,
     rules_hooks,
+    status_phase,
     variants,
 )
 from src.core.components import ComponentCategory
 from src.core.game_state import (
     ActiveCombat,
     CombatStep,
+    EliminatedPlayer,
     GameState,
     ObjectivesState,
     Phase,
@@ -36,11 +38,16 @@ from src.core.game_state import (
     SystemState,
 )
 from src.core.hex_grid import HexGrid
+from src.core.neutral import NEUTRAL_PLAYER_ID
+from src.core.new_game import OFF_BOARD_HEX
+from src.core.positions import load_positions
 from src.core.registry import StaticDataRegistry
+from src.core.state_grid import grid_from_state
 from src.core.strategy_cards import imperial
 from src.core.strategy_cards.base import CardContext
 from src.engine import evaluate as bot_evaluate
 from src.engine.action_base import EngineContext
+from tests.test_pax_ruling_coverage import pax_ruling
 
 
 @pytest.fixture(scope="module")
@@ -430,3 +437,694 @@ def test_imperial_options_do_not_mark_an_inert_objective_manual(
     assert option["ready"] is False
     assert option["manual"] is False
     assert option["spend"] is None
+
+
+# --- T-0379: C_objectives negotiate-trade-routes ... unveil-flagship (PAX points) ---------------
+#
+# Every test below body-checks the cited point(s) on the PAX content set through the real core
+# paths (``objective_progress``, the status-phase scoring step, ``objective_events`` at combat
+# end) - the same boards ``tests/test_pax_objectives_public.py`` / ``_secret.py`` use for these
+# evaluators, re-derived here for the clauses their (uncited) boards did not pin down.
+
+_OB_COLORS = ("red", "blue", "green", "yellow")
+_OB_PLANETS = (
+    "centauri", "abyz", "accoen", "arinam", "arnor", "ashtroth", "atlas", "bakal",
+    "bereg", "corneeq", "dalbootha", "everra",
+)
+
+
+def _ob_units(base: str, count: int) -> dict[str, dict[str, int]]:
+    return {"p1": {base: count}}
+
+
+def _ob_system(
+    position: str,
+    system_id: str = "19",
+    units: dict[str, dict[str, int]] | None = None,
+    planets: dict[str, str] | None = None,
+) -> SystemState:
+    return SystemState(
+        position=position,
+        system_id=system_id,
+        space_units=dict(units or {}),
+        planet_owners=dict(planets or {}),
+    )
+
+
+def _ob_state(
+    systems: list[SystemState],
+    *,
+    players: tuple[str, ...] = ("p1", "p2", "p3"),
+    homes: dict[str, str] | None = None,
+    fracture: bool = False,
+    phase: Phase = Phase.STATUS,
+    secret: str | None = None,
+    notes: tuple[str, ...] = (),
+    hand_notes: tuple[str, ...] = (),
+) -> GameState:
+    player_map = {
+        pid: PlayerState(player_id=pid, color=_OB_COLORS[index])
+        for index, pid in enumerate(players)
+    }
+    for pid, position in (homes or {}).items():
+        player_map[pid].home_position = position
+    player_map["p1"].promissory_notes_in_play = list(notes)
+    player_map["p1"].private.promissory_notes = list(hand_notes)
+    if secret is not None:
+        player_map["p1"].private.secret_objectives = [secret]
+    state = GameState(
+        phase=phase,
+        active_player_id="p1",
+        seating_order=list(players),
+        players=player_map,
+        systems={system.position: system for system in systems},
+        objectives=ObjectivesState(),
+        status=StatusPhaseState() if phase is Phase.STATUS else None,
+    )
+    state.fracture.in_play = fracture
+    return state
+
+
+def _ob_progress(state: GameState, registry: StaticDataRegistry, objective_id: str) -> int:
+    value = objective_progress.progress(
+        state, registry, grid_from_state(state, registry), "p1", objective_id
+    )
+    assert value is not None
+    return value
+
+
+def _ob_ready(state: GameState, registry: StaticDataRegistry, objective_id: str) -> bool:
+    return objective_progress.evaluate(
+        state, registry, grid_from_state(state, registry), "p1", objective_id
+    )[2]
+
+
+@pytest.fixture
+def bound_pax(
+    pax: StaticDataRegistry, official: StaticDataRegistry
+) -> Iterator[StaticDataRegistry]:
+    """Bind the PAX registry for the hook-driven paths (combat-end offers read the bound one)."""
+    rules_hooks.bind_registry(pax)
+    yield pax
+    rules_hooks.bind_registry(official)
+
+
+def _ob_claims(state: GameState) -> list[str]:
+    return [c.objective for c in state.players["p1"].private.claimable_objectives]
+
+
+def _ob_combat_end(
+    state: GameState,
+    *,
+    kind: str = "space",
+    defender: str = "p2",
+    winner: str = "p1",
+) -> None:
+    combat = ActiveCombat(
+        kind=kind, position="000", attacker="p1", defender=defender, step=CombatStep.ROLL
+    )
+    state.active_combat = combat
+    objective_events.on_combat_end(state, HexGrid(), combat, winner)
+
+
+@pax_ruling("C_objectives/negotiate-trade-routes/1")
+def test_negotiate_trade_routes_pax_seven_tg_spent_in_status_phase(
+    pax: StaticDataRegistry,
+) -> None:
+    """PAX text is 7 trade goods; they are spent at the status-phase scoring step."""
+    short = _ob_state([_ob_system("101")])
+    short.players["p1"].trade_goods = 6
+    assert _ob_progress(short, pax, "trade_routes") == 6
+    assert objective_progress.threshold("trade_routes", short, pax) == 7
+    assert not _ob_ready(short, pax, "trade_routes")
+
+    state = _ob_state([_ob_system("101")])
+    state.players["p1"].trade_goods = 7
+    state.objectives.revealed = ["trade_routes"]
+    assert state.phase is Phase.STATUS and state.status is not None
+    out = status_phase.score_objective(
+        state, pax, grid_from_state(state, pax), "p1", "public", "trade_routes",
+    )
+    assert out.players["p1"].trade_goods == 0  # the whole PAX cost is paid in status
+    assert out.players["p1"].victory_points == 1
+    assert "p1" in (out.status.scored_public if out.status else [])
+
+
+@pax_ruling("C_objectives/patrol-vast-territories/1")
+def test_patrol_vast_territories_one_unit_and_destroyed_planet_system(
+    pax: StaticDataRegistry,
+) -> None:
+    """One unit of any kind is enough; a system whose only planet(s) the Converter took has none."""
+    for unit in ("fighter", "infantry", "spacedock"):
+        state = _ob_state([_ob_system("101", "43", {"p1": {unit: 1}})], homes={"p1": "000"})
+        assert _ob_progress(state, pax, "vast_territories") == 1, unit
+    converted = _ob_state(
+        [_ob_system("101", "38", {"p1": {"fighter": 1}})], homes={"p1": "000"}
+    )
+    assert _ob_progress(converted, pax, "vast_territories") == 0  # abyz+fria still there
+    converted.systems["101"].destroyed_planets = ["abyz"]
+    assert _ob_progress(converted, pax, "vast_territories") == 0  # fria remains
+    converted.systems["101"].destroyed_planets = ["abyz", "fria"]
+    assert _ob_progress(converted, pax, "vast_territories") == 1  # the single fighter qualifies
+
+
+@pax_ruling("C_objectives/patrol-vast-territories/2")
+def test_patrol_vast_territories_fracture_system_does_not_count(
+    pax: StaticDataRegistry,
+) -> None:
+    state = _ob_state(
+        [
+            _ob_system("101", "43", _ob_units("cruiser", 1)),
+            _ob_system("102", "43", _ob_units("cruiser", 1)),
+            _ob_system("frac1", "43", _ob_units("cruiser", 1)),
+        ],
+        homes={"p1": "000"},
+        fracture=True,
+    )
+    assert _ob_progress(state, pax, "vast_territories") == 2  # not 3: frac1 is excluded
+
+
+@pax_ruling("C_objectives/populate-the-outer-rim/1")
+def test_populate_the_outer_rim_edge_homes_and_creuss_gate(
+    pax: StaticDataRegistry,
+) -> None:
+    """One unit is enough; another player's home counts, the Creuss Gate is no home, and both
+    the Wormhole Nexus and the Creuss home tile lie on the board edge."""
+    units = {"p1": {"cruiser": 1}}
+    state = _ob_state(
+        [
+            _ob_system("101", "43", units),  # p2's home system: counts for p1
+            _ob_system("102", "17", units),  # the Creuss Gate tile: not a home system
+            _ob_system("tl", "82b", units),  # Wormhole Nexus
+            _ob_system("tr", "51", units),  # Creuss home tile (= p1's own home here)
+        ],
+        homes={"p2": "101"},
+    )
+    state.players["p1"].faction = "ghost"  # the Creuss: true home is tile 51, not the gate
+    grid = grid_from_state(state, pax)
+    grid.place_system("tl", "82b", hex_override=OFF_BOARD_HEX["tl"])
+    grid.place_system("tr", "51", hex_override=OFF_BOARD_HEX["tr"])
+    grid.build_edges()
+    assert grid.is_edge("tl") and grid.is_edge("tr")  # both lie on the board edge
+    assert (
+        objective_progress.progress(state, pax, grid, "p1", "outer_rim") == 3
+    )  # 101, 102, tl - not p1's own Creuss home
+    # The Creuss home counts when it is ANOTHER player's home (p2 is the Creuss here).
+    other = _ob_state([_ob_system("tr", "51", units), _ob_system("tl", "82b", units)])
+    other.players["p2"].faction = "ghost"
+    other_grid = grid_from_state(other, pax)
+    other_grid.place_system("tl", "82b", hex_override=OFF_BOARD_HEX["tl"])
+    other_grid.place_system("tr", "51", hex_override=OFF_BOARD_HEX["tr"])
+    other_grid.build_edges()
+    assert other_grid.is_edge("tl") and other_grid.is_edge("tr")
+    assert objective_progress.progress(other, pax, other_grid, "p1", "outer_rim") == 2
+    # One unit of any kind in one edge system is one progress.
+    for unit in ("fighter", "infantry"):
+        solo = _ob_state([_ob_system("101", "43", {"p1": {unit: 1}})])
+        assert _ob_progress(solo, pax, "outer_rim") == 1, unit
+
+
+@pax_ruling("C_objectives/populate-the-outer-rim/2")
+def test_populate_the_outer_rim_hyperlane_side_and_designated_ring_three(
+    pax: StaticDataRegistry,
+) -> None:
+    """An edge touching only a hyperlane tile is no edge; in the alternate setup only the
+    designated Ring 3 tiles and home systems are on the edge."""
+    coords = load_positions()
+
+    def hyperlane_grid() -> HexGrid:
+        grid = HexGrid()
+        grid.place_system("000", "19", hex_override=coords["000"])
+        for position in ("101", "102", "103", "104", "105", "106"):
+            grid.place_system(position, "83a", hex_override=coords[position])
+        grid.build_edges()
+        return grid
+
+    centre = _ob_state([_ob_system("000", "19", _ob_units("cruiser", 1))])
+    grid = hyperlane_grid()
+    assert not grid.is_edge("000")  # every side touches a placed (hyperlane) tile
+    assert objective_progress.progress(centre, pax, grid, "p1", "outer_rim") == 0
+    # Designated edge (7/8-player alternate setup): Ring 1 and Ring 4 do not count...
+    board = _ob_state(
+        [
+            _ob_system("101", "43", _ob_units("cruiser", 1)),  # Ring 1: geometric edge only
+            _ob_system("301", "43", _ob_units("cruiser", 1)),  # Ring 3: designated edge
+            _ob_system("401", "43", _ob_units("cruiser", 1)),  # Ring 4, but p2's home: edge
+        ],
+        homes={"p2": "401"},
+    )
+    assert _ob_progress(board, pax, "outer_rim") == 3  # geometric edge, no designation yet
+    board.board_edge_ring = 3
+    assert _ob_progress(board, pax, "outer_rim") == 2  # 301 + the 401 home; 101 drops out
+
+
+@pax_ruling("C_objectives/populate-the-outer-rim/3")
+def test_populate_the_outer_rim_neutral_and_other_units_block_the_system(
+    pax: StaticDataRegistry,
+) -> None:
+    """Neutral units count as another player's, so their system cannot be used (nor p2's)."""
+    state = _ob_state(
+        [
+            _ob_system("101", "43", _ob_units("cruiser", 1)),
+            _ob_system("201", "43", _ob_units("cruiser", 1)),
+            _ob_system(
+                "301", "43",
+                {"p1": {"cruiser": 1}, NEUTRAL_PLAYER_ID: {"cruiser": 1}},
+            ),
+            _ob_system("401", "43", {"p1": {"cruiser": 1}, "p2": {"cruiser": 1}}),
+        ]
+    )
+    assert _ob_progress(state, pax, "outer_rim") == 2  # only the two clean systems count
+
+
+@pax_ruling("C_objectives/populate-the-outer-rim/4")
+def test_populate_the_outer_rim_fracture_system_does_not_count(
+    pax: StaticDataRegistry,
+) -> None:
+    state = _ob_state(
+        [
+            _ob_system("101", "43", _ob_units("cruiser", 1)),
+            _ob_system("201", "43", _ob_units("cruiser", 1)),
+            _ob_system("frac1", "43", _ob_units("cruiser", 1)),
+        ],
+        fracture=True,
+    )
+    assert _ob_progress(state, pax, "outer_rim") == 2  # not 3: the Fracture system is out
+    assert not _ob_ready(state, pax, "outer_rim")  # threshold is 3
+
+
+@pax_ruling("C_objectives/raise-a-fleet/1")
+def test_raise_a_fleet_third_system_is_different_and_may_be_another_home(
+    pax: StaticDataRegistry,
+) -> None:
+    """The 5+ system must differ from the two 2+ systems; it may be another player's home."""
+    met = _ob_state(
+        [
+            _ob_system("101", "19", _ob_units("cruiser", 2)),
+            _ob_system("102", "19", _ob_units("cruiser", 2)),
+            _ob_system("103", "19", _ob_units("cruiser", 5)),  # p2's home: allowed as third
+        ],
+        homes={"p2": "103"},
+    )
+    assert _ob_progress(met, pax, "raise_fleet") == 3
+    assert _ob_ready(met, pax, "raise_fleet")
+    # The 5+ system doubling as one of the two does not satisfy "1 other system".
+    doubled = _ob_state(
+        [
+            _ob_system("101", "19", _ob_units("cruiser", 5)),
+            _ob_system("102", "19", _ob_units("cruiser", 2)),
+        ]
+    )
+    assert _ob_progress(doubled, pax, "raise_fleet") == 2
+    assert not _ob_ready(doubled, pax, "raise_fleet")
+    # ...and the third may not be the scoring player's own home either.
+    own_home = _ob_state(
+        [
+            _ob_system("101", "19", _ob_units("cruiser", 2)),
+            _ob_system("102", "19", _ob_units("cruiser", 2)),
+            _ob_system("104", "19", _ob_units("cruiser", 5)),
+        ],
+        homes={"p1": "104"},
+    )
+    assert _ob_progress(own_home, pax, "raise_fleet") == 2
+
+
+@pax_ruling("C_objectives/raise-a-fleet/2")
+def test_raise_a_fleet_two_systems_must_be_outside_every_home(
+    pax: StaticDataRegistry,
+) -> None:
+    """The two 2+ systems may not sit in ANY player's home system (eliminated included)."""
+    homes_board = _ob_state(
+        [
+            _ob_system("101", "19", _ob_units("cruiser", 2)),  # p1's home
+            _ob_system("102", "19", _ob_units("cruiser", 2)),  # p2's home
+            _ob_system("103", "19", _ob_units("cruiser", 5)),
+        ],
+        homes={"p1": "101", "p2": "102"},
+    )
+    assert _ob_progress(homes_board, pax, "raise_fleet") == 1  # only the 5+ third registers
+    eliminated = _ob_state(
+        [
+            _ob_system("101", "19", _ob_units("cruiser", 2)),
+            _ob_system("102", "19", _ob_units("cruiser", 2)),
+            _ob_system("103", "19", _ob_units("cruiser", 5)),
+        ]
+    )
+    eliminated.eliminated_players = [EliminatedPlayer(player_id="p9", home_position="101")]
+    # 101 is out of the two: only 102 (+ the 5+ third, itself a 2+ system) register progress 2;
+    # counting 101 would complete the card (progress 3).
+    assert _ob_progress(eliminated, pax, "raise_fleet") == 2
+    assert not _ob_ready(eliminated, pax, "raise_fleet")
+
+
+@pax_ruling("C_objectives/reclaim-ancient-monuments/1")
+def test_reclaim_ancient_monuments_attachment_count_does_not_matter(
+    pax: StaticDataRegistry,
+) -> None:
+    """One planet with several attachments counts once; a planet needs at least one."""
+
+    def board(attachments: dict[str, list[str]]) -> GameState:
+        state = _ob_state(
+            [_ob_system("101", "115", planets={p: "p1" for p in _OB_PLANETS[:4]})]
+        )
+        state.planet_attachments = attachments
+        return state
+
+    one = board({"centauri": ["nanoforge", "dmz", "toe"]})
+    assert _ob_progress(one, pax, "ancient_monuments") == 1  # three attachments, one planet
+    three = board({"centauri": ["nanoforge"], "abyz": ["dmz"], "accoen": ["ls"]})
+    assert _ob_progress(three, pax, "ancient_monuments") == 3  # arinam has none: not counted
+    met = board(
+        {
+            "centauri": ["nanoforge", "dmz"],
+            "abyz": ["dmz"],
+            "accoen": ["ls"],
+            "arinam": ["pw"],
+        }
+    )
+    assert _ob_progress(met, pax, "ancient_monuments") == 4
+    assert objective_progress.threshold("ancient_monuments", met, pax) == 4
+    assert _ob_ready(met, pax, "ancient_monuments")
+
+
+@pax_ruling("C_objectives/revolutionize-warfare/1")
+def test_revolutionize_warfare_needs_two_neighbours_beaten_strictly(
+    pax: StaticDataRegistry,
+) -> None:
+    """At least 2 neighbours, each with STRICTLY fewer neighbours than the player."""
+    met = _ob_state(
+        [
+            _ob_system("102", "19", {"p1": {"cruiser": 1}}),
+            _ob_system("103", "19", {"p2": {"cruiser": 1}}),
+            _ob_system("101", "19", {"p3": {"cruiser": 1}}),
+        ]
+    )
+    # p1 neighbours {p2, p3} (2); each of them neighbours only p1 (1 < 2).
+    assert objective_progress.threshold("revolutionize", met, pax) == 2
+    assert _ob_progress(met, pax, "revolutionize") == 2
+    assert _ob_ready(met, pax, "revolutionize")
+    # A tie is not beaten: p3 also has 2 neighbours (p1 and p4), so only p2 is beaten.
+    tied = _ob_state(
+        [
+            _ob_system("102", "19", {"p1": {"cruiser": 1}}),
+            _ob_system("101", "19", {"p2": {"cruiser": 1}}),
+            _ob_system("103", "19", {"p3": {"cruiser": 1}}),
+            _ob_system("104", "19", {"p4": {"cruiser": 1}}),
+        ],
+        players=("p1", "p2", "p3", "p4"),
+    )
+    assert _ob_progress(tied, pax, "revolutionize") == 1
+    assert not _ob_ready(tied, pax, "revolutionize")
+    # Fewer than 2 neighbours cannot do it: p1's only neighbour p2 has p1 as a neighbour too,
+    # so the counts tie and nobody is beaten.
+    lone = _ob_state(
+        [
+            _ob_system("102", "19", {"p1": {"cruiser": 1}}),
+            _ob_system("103", "19", {"p2": {"cruiser": 1}}),
+        ]
+    )
+    assert _ob_progress(lone, pax, "revolutionize") == 0
+    assert not _ob_ready(lone, pax, "revolutionize")
+
+
+@pax_ruling("C_objectives/seize-an-icon/1")
+def test_seize_an_icon_legendary_planets_outside_own_home(
+    pax: StaticDataRegistry,
+) -> None:
+    """Your own home's legendary planet does not count; another player's home planet does."""
+    short = _ob_state(
+        [
+            _ob_system("000", planets={"emelpar": "p1"}),  # p1's home: excluded
+            _ob_system("101", planets={"faunus": "p1"}),
+        ],
+        homes={"p1": "000"},
+    )
+    assert _ob_progress(short, pax, "sai") == 1
+    assert not _ob_ready(short, pax, "sai")
+    met = _ob_state(
+        [
+            _ob_system("000", planets={"emelpar": "p1"}),  # still excluded
+            _ob_system("101", planets={"faunus": "p1"}),
+            _ob_system("102", planets={"primor": "p1"}),  # in p2's home: counts for p1
+        ],
+        homes={"p1": "000", "p2": "102"},
+    )
+    assert _ob_progress(met, pax, "sai") == 2
+    assert _ob_ready(met, pax, "sai")
+
+
+@pax_ruling("C_objectives/seize-an-icon/2")
+def test_seize_an_icon_offboard_custodia_vigilia_counts(pax: StaticDataRegistry) -> None:
+    """Custodia Vigilia has no board position: it lies in no home system and counts."""
+    state = _ob_state([_ob_system("101", planets={"emelpar": "p1"})], homes={"p1": "000"})
+    assert _ob_progress(state, pax, "sai") == 1
+    state.offboard_planets = {"custodiavigilia": "p1"}
+    assert _ob_progress(state, pax, "sai") == 2
+    assert _ob_ready(state, pax, "sai")
+
+
+@pax_ruling("C_objectives/seize-an-icon/3")
+def test_seize_an_icon_nano_forge_makes_a_planet_legendary(pax: StaticDataRegistry) -> None:
+    """A plain planet with the Nano-Forge attached counts as legendary; without it, it does not."""
+    state = _ob_state([_ob_system("101", planets={"wellon": "p1"})], homes={"p1": "000"})
+    assert _ob_progress(state, pax, "sai") == 0  # wellon is no legendary planet by itself
+    state.planet_attachments = {"wellon": ["nanoforge"]}
+    assert _ob_progress(state, pax, "sai") == 1
+    state.systems["102"] = _ob_system("102", planets={"faunus": "p1"})
+    assert _ob_progress(state, pax, "sai") == 2
+    assert _ob_ready(state, pax, "sai")
+
+
+@pax_ruling("C_objectives/spark-a-rebellion/1")
+def test_spark_a_rebellion_the_leader_cannot_score_it(bound_pax: StaticDataRegistry) -> None:
+    """A player who outright holds the most victory points gets no offer in PAX."""
+    state = _ob_state([_ob_system("000")], phase=Phase.ACTION, secret="sar")
+    state.players["p1"].victory_points = 5  # outright most
+    state.players["p2"].victory_points = 3
+    _ob_combat_end(state)
+    assert _ob_claims(state) == []
+
+
+@pax_ruling("C_objectives/spark-a-rebellion/2")
+def test_spark_a_rebellion_opponent_must_hold_strictly_more_vp(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    """The beaten opponent must hold strictly more VP than the winner; a tie is not enough."""
+    tied = _ob_state([_ob_system("000")], phase=Phase.ACTION, secret="sar")
+    tied.players["p1"].victory_points = 5
+    tied.players["p2"].victory_points = 5  # tied for the most: no offer
+    _ob_combat_end(tied)
+    assert _ob_claims(tied) == []
+
+    ahead = _ob_state([_ob_system("000")], phase=Phase.ACTION, secret="sar")
+    ahead.players["p1"].victory_points = 5
+    ahead.players["p2"].victory_points = 6  # strictly more than the winner: offer
+    _ob_combat_end(ahead)
+    assert _ob_claims(ahead) == ["sar"]
+
+    behind = _ob_state([_ob_system("000")], phase=Phase.ACTION, secret="sar")
+    behind.players["p1"].victory_points = 5
+    behind.players["p2"].victory_points = 3
+    _ob_combat_end(behind)
+    assert _ob_claims(behind) == []
+
+
+@pax_ruling("C_objectives/spark-a-rebellion/3")
+def test_spark_a_rebellion_a_neutral_force_is_not_a_player(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    """Winning a combat against the neutral force never offers Spark a Rebellion."""
+    state = _ob_state([_ob_system("000")], phase=Phase.ACTION, secret="sar")
+    state.players["p1"].victory_points = 3
+    state.players["p2"].victory_points = 9  # a bystander holds the most; the loser is neutral
+    _ob_combat_end(state, defender=NEUTRAL_PLAYER_ID)
+    assert _ob_claims(state) == []
+
+
+@pax_ruling("C_objectives/strengthen-bonds/1")
+def test_strengthen_bonds_play_area_only_and_terraform_attachment(
+    pax: StaticDataRegistry,
+) -> None:
+    """Only notes placed in the play area count (a held Trade Agreement never does); a Terraform
+    attached to your planet counts as being in that planet owner's play area."""
+    held = _ob_state(
+        [_ob_system("101", planets={"wellon": "p1"})],
+        homes={"p1": "000"},
+        notes=("green_an",),  # in the play area, from p3
+        hand_notes=("blue_ta",),  # Trade Agreement in hand, from p2: never counts
+    )
+    assert _ob_progress(held, pax, "sb") == 1
+    assert not _ob_ready(held, pax, "sb")
+
+    terra = _ob_state(
+        [_ob_system("101", planets={"wellon": "p1"})],
+        homes={"p1": "000"},
+        notes=("green_an",),
+    )
+    terra.players["p2"].faction = "titans"  # Terraform's owner is the Titans player
+    terra.planet_attachments = {"wellon": ["terraform"]}  # attached, not in the play-area list
+    assert _ob_progress(terra, pax, "sb") == 2
+    assert _ob_ready(terra, pax, "sb")
+
+
+@pax_ruling("C_objectives/strengthen-bonds/2")
+def test_strengthen_bonds_notes_must_come_from_different_players(
+    pax: StaticDataRegistry,
+) -> None:
+    """Two notes from the same player are one owner; a second owner is required."""
+    same = _ob_state(
+        [_ob_system("000")],
+        homes={"p1": "000"},
+        notes=("blue_an", "blue_sftt"),  # both from p2 (blue)
+    )
+    assert _ob_progress(same, pax, "sb") == 1
+    assert not _ob_ready(same, pax, "sb")
+    distinct = _ob_state(
+        [_ob_system("000")],
+        homes={"p1": "000"},
+        notes=("blue_an", "green_an", "blue_sftt"),  # p2 and p3
+    )
+    assert _ob_progress(distinct, pax, "sb") == 2
+    assert _ob_ready(distinct, pax, "sb")
+
+
+@pax_ruling("C_objectives/subdue-the-galaxy/1")
+def test_subdue_the_galaxy_eleven_planets_other_homes_count(
+    pax: StaticDataRegistry,
+) -> None:
+    """Only your own home system and The Fracture are excluded; another player's home planets
+    count, and the card asks for 11 planets."""
+    state = _ob_state(
+        [
+            _ob_system("101", "115", planets={p: "p1" for p in _OB_PLANETS[:10]}),
+            _ob_system("102", "115", planets={"everra": "p1"}),  # p2's home planet: counts
+            _ob_system("000", "115", planets={"wellon": "p1"}),  # own home: excluded
+            _ob_system("frac1", "115", planets={"industrex": "p1"}),  # Fracture: excluded
+        ],
+        homes={"p1": "000", "p2": "102"},
+        fracture=True,
+    )
+    assert objective_progress.threshold("subdue", state, pax) == 11
+    assert _ob_progress(state, pax, "subdue") == 11
+    assert _ob_ready(state, pax, "subdue")
+
+
+@pax_ruling("C_objectives/subdue-the-galaxy/2")
+def test_subdue_the_galaxy_offboard_custodia_vigilia_counts(pax: StaticDataRegistry) -> None:
+    """A planet card with no board position is in no system: outside Fracture and home."""
+    state = _ob_state(
+        [_ob_system("101", "115", planets={p: "p1" for p in _OB_PLANETS[:10]})],
+        homes={"p1": "000"},
+    )
+    assert _ob_progress(state, pax, "subdue") == 10
+    assert not _ob_ready(state, pax, "subdue")
+    state.offboard_planets = {"custodiavigilia": "p1"}
+    assert _ob_progress(state, pax, "subdue") == 11
+    assert _ob_ready(state, pax, "subdue")
+
+
+@pax_ruling("C_objectives/sway-the-council/1")
+def test_sway_the_council_influence_spent_in_status_tg_may_pay(
+    pax: StaticDataRegistry,
+) -> None:
+    """10 influence through the status-phase step; trade goods may pay as influence."""
+    state = _ob_state([_ob_system("101")])
+    state.players["p1"].trade_goods = 10
+    state.objectives.revealed = ["sway_council"]
+    assert objective_progress.threshold("sway_council", state, pax) == 10
+    assert _ob_progress(state, pax, "sway_council") == 10  # TG count as payable influence
+    assert state.phase is Phase.STATUS and state.status is not None
+    out = status_phase.score_objective(
+        state, pax, grid_from_state(state, pax), "p1", "public", "sway_council",
+    )
+    assert out.players["p1"].trade_goods == 0  # the whole 10 was paid in trade goods
+    assert out.players["p1"].victory_points == 1
+    assert "p1" in (out.status.scored_public if out.status else [])
+
+
+@pax_ruling("C_objectives/threaten-enemies/1")
+def test_threaten_enemies_adjacent_system_ships_only_eliminated_homes_count(
+    pax: StaticDataRegistry,
+) -> None:
+    """Ships in another player's home system are irrelevant, an eliminated player's home counts
+    as the neighbour, and ground forces / structures do not count."""
+    # Ships inside the other player's home itself: not adjacent to it - no credit.
+    inside = _ob_state(
+        [_ob_system("101", "19", _ob_units("cruiser", 5))],
+        players=("p1", "p2"),
+        homes={"p1": "000", "p2": "101"},
+    )
+    assert _ob_progress(inside, pax, "te") == 0
+    # Beside that home: only the non-fighter ships count (fighters, ground, a dock do not).
+    beside = _ob_state(
+        [
+            _ob_system("101", "19"),  # p2's home system tile (the adjacency anchor)
+            _ob_system(
+                "102", "19",
+                {"p1": {"cruiser": 2, "fighter": 5, "infantry": 1}},
+                planets={"wellon": "p2"},
+            ),
+        ],
+        players=("p1", "p2"),
+        homes={"p1": "000", "p2": "101"},
+    )
+    beside.systems["102"].planet_units = {"wellon": {"p1": {"spacedock": 1}}}
+    assert _ob_progress(beside, pax, "te") == 2
+    # Next to an ELIMINATED player's home it still counts.
+    eliminated = _ob_state(
+        [_ob_system("101", "19", _ob_units("cruiser", 3)), _ob_system("102")],
+        players=("p1", "p2"),
+        homes={"p1": "000"},
+    )
+    eliminated.eliminated_players = [EliminatedPlayer(player_id="p9", home_position="102")]
+    assert _ob_progress(eliminated, pax, "te") == 3
+
+
+@pax_ruling("C_objectives/threaten-enemies/2")
+def test_threaten_enemies_three_or_more_non_fighter_ships_in_one_system(
+    pax: StaticDataRegistry,
+) -> None:
+    """The card asks for 3+ non-fighter ships in ONE system; two systems of 2 do not add up."""
+    split = _ob_state(
+        [
+            _ob_system("102", "19", _ob_units("cruiser", 2)),  # adjacent to p2's home 101
+            _ob_system("106", "19", _ob_units("cruiser", 2)),  # adjacent to 101 too
+            _ob_system("101", "19"),
+        ],
+        players=("p1", "p2"),
+        homes={"p1": "000", "p2": "101"},
+    )
+    assert _ob_progress(split, pax, "te") == 2
+    assert not _ob_ready(split, pax, "te")
+    met = _ob_state(
+        [_ob_system("102", "19", _ob_units("cruiser", 3)), _ob_system("101", "19")],
+        players=("p1", "p2"),
+        homes={"p1": "000", "p2": "101"},
+    )
+    assert _ob_progress(met, pax, "te") == 3
+    assert _ob_ready(met, pax, "te")
+
+
+@pax_ruling("C_objectives/unveil-flagship/1")
+def test_unveil_flagship_win_space_combat_with_flagship_and_three_fighters(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    """Win a space combat against a player and end it with flagship + 3+ fighters present."""
+
+    def board(units: dict[str, int], *, kind: str = "space", defender: str = "p2") -> GameState:
+        state = _ob_state([_ob_system("000")], phase=Phase.ACTION, secret="uf")
+        state.systems["000"].space_units["p1"] = dict(units)
+        _ob_combat_end(state, kind=kind, defender=defender)
+        return state
+
+    assert _ob_claims(board({"flagship": 1, "fighter": 3})) == ["uf"]
+    assert _ob_claims(board({"flagship": 1, "fighter": 2})) == []  # one fighter short
+    assert _ob_claims(board({"cruiser": 1, "fighter": 3})) == []  # no flagship
+    assert _ob_claims(board({"flagship": 1, "fighter": 3}, kind="ground")) == []
+    assert _ob_claims(board({"flagship": 1, "fighter": 3}, defender=NEUTRAL_PLAYER_ID)) == []
+    lost = board({"flagship": 1, "fighter": 3})
+    assert _ob_claims(lost) == ["uf"]  # control: the same board offered on the win above
+    lost_again = _ob_state([_ob_system("000")], phase=Phase.ACTION, secret="uf")
+    lost_again.systems["000"].space_units["p1"] = {"flagship": 1, "fighter": 3}
+    _ob_combat_end(lost_again, winner="p2")  # combat lost: no offer to the loser
+    assert _ob_claims(lost_again) == []
