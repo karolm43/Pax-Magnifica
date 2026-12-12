@@ -1948,23 +1948,7 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_relics/quantumcore/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_relics/quantumcore/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/quantumcore/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/quantumcore/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/quantumcore/5": {
     "status": "todo",
     "reason": "no test yet"
   },
@@ -2136,136 +2120,35 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_relics/tyrant-s-lament/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/tyrant-s-lament/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/tyrant-s-lament/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/tyrant-s-lament/4": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/tyrant-s-lament/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_relics/tyrant-s-lament/6": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.factions.test_flows_firmament:test_pax_assail_cannot_name_the_tyrants_lament covers this point (T-0381)",
+    "test": "tests.factions.test_flows_firmament::test_pax_assail_cannot_name_the_tyrants_lament"
   },
   "C_relics/tyrant-s-lament/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/tyrant-s-lament/8": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/tyrant-s-lament/9": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/tyrant-s-lament/10": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/tyrant-s-lament/11": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/tyrant-s-lament/12": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/tyrant-s-lament/13": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/tyrant-s-lament/14": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_relic_immunity:test_siphon_cannot_take_a_relic_unit_card covers this point (T-0381)",
+    "test": "tests.test_pax_relic_immunity::test_siphon_cannot_take_a_relic_unit_card"
   },
   "C_relics/tyrant-s-lament/15": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/tyrant-s-lament/16": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/tyrant-s-lament/17": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/book-of-latvinia/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/circlet-of-the-void/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/metali-void-armaments/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/metali-void-armaments/2": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "tests.test_pax_relic_immunity:test_scuttle_cannot_pick_the_tyrant covers this point (T-0381)",
+    "test": "tests.test_pax_relic_immunity::test_scuttle_cannot_pick_the_tyrant"
   },
   "C_relics/metali-void-armaments/3": {
     "status": "covered-by-flow",
     "reason": "T-0241: the PAX round-start barrage is tested on the engine state and through the bot's offer answer",
     "test": "tests.test_relics::test_armaments_pax_rolls_one_die_per_planetless_system"
   },
-  "C_relics/metali-void-shielding/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/metali-void-shielding/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_relics/metali-void-shielding/3": {
     "status": "covered-by-flow",
     "reason": "T-0242: the PAX purge clause is tested on combat hits, Direct Hit, SPACE CANNON, action cards, a relic purge, agendas and faction abilities, through the API and through the bot's offer answers",
     "test": "tests.factions.test_flows_pax_tech::test_pax_shielding_relic_offer_through_the_api"
   },
-  "C_relics/neuraloop/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/neuraloop/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-silver-flame/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-silver-flame/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_relics/the-silver-flame/3": {
     "status": "covered-by-flow",
     "reason": "T-0241: the PAX placement next to the board and the conditional public-scoring permission are tested on the engine state and through the relic route",
     "test": "tests.test_relics::test_silver_flame_pax_scoring_needs_a_planet_in_a_home_system"
-  },
-  "C_relics/the-triad/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_relics/the-triad/2": {
-    "status": "todo",
-    "reason": "no test yet"
   },
   "C_technology/technologies/1": {
     "status": "todo",
