@@ -20,6 +20,7 @@ from src.core import (
     fracture,
     game_setup,
     ion_storm,
+    planet_stats,
     production,
     relic_forge,
     relics,
@@ -28,6 +29,7 @@ from src.core import (
     transaction,
     visibility,
 )
+from src.core.components import ComponentCategory, ExplorationDef
 from src.core.game_state import (
     ExplorationState,
     ExploreCurrent,
@@ -567,3 +569,218 @@ def test_exploration_sections_map_to_explore_components(registry: StaticDataRegi
         frozenset({"C_technology/magen-defense-grid-omega-omega"}),
         frozenset({"C_technology/magen-defense-grid-omega/6.1"}),
     )
+
+
+# ================================================================ archetype card texts (T-0359)
+#
+# The tirules sections of these archetypes (``C_exploration_cards.md``: Core Mine, Keleres
+# Ship, Lazax Survivors, Major/Minor Entropic Field, Mercenary Outfit, Merchant Station and
+# the Dyson Sphere / Mining World / Rich World / Paradise World attachments) are empty
+# headings: no ruling point ID exists to cite, and the coverage guard rejects invented IDs.
+# So these tests carry no ``@ruling`` mark; each asserts every clause of the card's asset
+# text (``assets/data/explores/*.json``) for every catalog copy of the archetype.
+
+
+def _revealed(
+    state: GameState, registry: StaticDataRegistry, card_id: str, planet: str = _CULT
+) -> GameState:
+    """State with catalog copy ``card_id`` already revealed (deck seeded, card drawn)."""
+    card = registry.catalog.get(ComponentCategory.EXPLORATION, card_id)
+    assert isinstance(card, ExplorationDef)
+    deck = (card.type or "").lower()
+    out = state.clone()
+    exploration.seed_deck(out, registry, deck)
+    out.decks.exploration_deck[deck].remove(card_id)
+    out.exploration = ExplorationState(
+        player_id="p1",
+        position="000",
+        current=ExploreCurrent(planet=planet, deck=deck, card_id=card_id),
+    )
+    return out
+
+
+@pytest.mark.parametrize("card_id", ["cm1", "cm2", "cm3"])
+def test_core_mine_gains_a_trade_good_for_a_mech_or_a_removed_infantry(
+    registry: StaticDataRegistry, card_id: str
+) -> None:
+    """Core Mine: "If you have at least 1 mech on this planet, or if you remove 1 infantry
+    from this planet, gain 1 trade good." (every copy)"""
+    armed = _revealed(_state(planets={_CULT: {"mech": 1}}), registry, card_id)
+    options = {o.id: o for o in exploration.options_for(armed, registry)}
+    assert options["mech"].enabled and not options["infantry"].enabled  # no infantry to remove
+    done = exploration.resolve(armed, registry, "mech")
+    assert done.players["p1"].trade_goods == 1
+    assert done.systems["000"].planet_units[_CULT]["p1"]["mech"] == 1  # the mech stays
+    assert done.exploration is not None and done.exploration.log[-1]["fate"] == "discarded"
+    assert card_id in done.decks.exploration_discard["hazardous"]
+
+    grunts = _revealed(_state(planets={_CULT: {"infantry": 2}}), registry, card_id)
+    options = {o.id: o for o in exploration.options_for(grunts, registry)}
+    assert options["infantry"].enabled and not options["mech"].enabled
+    paid = exploration.resolve(grunts, registry, "infantry")
+    assert paid.players["p1"].trade_goods == 1
+    assert paid.systems["000"].planet_units[_CULT]["p1"]["infantry"] == 1  # one was removed
+
+    bare = _revealed(_state(), registry, card_id)  # neither clause's precondition holds
+    options = {o.id: o for o in exploration.options_for(bare, registry)}
+    assert not options["mech"].enabled and not options["infantry"].enabled
+    declined = exploration.resolve(bare, registry, "skip")
+    assert declined.players["p1"].trade_goods == 0
+    assert card_id in declined.decks.exploration_discard["hazardous"]
+
+
+@pytest.mark.parametrize("card_id", ["mo1", "mo2", "mo3"])
+def test_mercenary_outfit_may_place_one_infantry_from_reinforcements(
+    registry: StaticDataRegistry, card_id: str
+) -> None:
+    """Mercenary Outfit: "You may place 1 infantry from your reinforcements on this planet."
+    (every copy; "may" - declining places nothing)"""
+    state = _revealed(_state(planets={_CULT: {"infantry": 1}}), registry, card_id)
+    option_ids = [o.id for o in exploration.options_for(state, registry)]
+    assert option_ids == ["place_infantry", "skip"]
+    done = exploration.resolve(state, registry, "place_infantry")
+    assert done.systems["000"].planet_units[_CULT]["p1"]["infantry"] == 2
+    assert done.exploration is not None and done.exploration.log[-1]["fate"] == "discarded"
+    assert card_id in done.decks.exploration_discard["cultural"]
+
+    declined = exploration.resolve(state, registry, "skip")
+    assert declined.systems["000"].planet_units[_CULT]["p1"]["infantry"] == 1
+    assert card_id in declined.decks.exploration_discard["cultural"]
+
+
+@pytest.mark.parametrize("card_id", ["kel1", "kel2"])
+def test_keleres_ship_gains_two_command_tokens_in_the_chosen_pool(
+    registry: StaticDataRegistry, card_id: str
+) -> None:
+    """Keleres Ship: "Gain 2 command tokens." (every copy; the pool is the player's choice,
+    limited by reinforcements)"""
+    state = _revealed(_state(), registry, card_id, planet="")
+    state.players["p1"].cc_reinf = 8
+    options = {o.id: o for o in exploration.options_for(state, registry)}
+    assert [value for value, _label in options["take"].params] == [
+        "tactical",
+        "fleet",
+        "strategic",
+    ]
+    with pytest.raises(ValueError, match="Choose a value"):
+        exploration.resolve(state, registry, "take")
+    done = exploration.resolve(state, registry, "take", "fleet")
+    player = done.players["p1"]
+    assert (player.fleet_cc, player.cc_reinf, player.trade_goods) == (5, 6, 0)
+    assert done.exploration is not None and done.exploration.log[-1]["fate"] == "discarded"
+    assert card_id in done.decks.exploration_discard["frontier"]
+
+    short = _revealed(_state(), registry, card_id, planet="")
+    short.players["p1"].cc_reinf = 1  # only one token left to gain
+    done = exploration.resolve(short, registry, "take", "strategic")
+    player = done.players["p1"]
+    assert (player.strategic_cc, player.cc_reinf) == (3, 0)
+
+
+@pytest.mark.parametrize(("card_id", "trade_goods"), [("majent", 3), ("minent", 1)])
+def test_major_and_minor_entropic_field_gain_a_token_and_trade_goods(
+    registry: StaticDataRegistry, card_id: str, trade_goods: int
+) -> None:
+    """Major Entropic Field: "Gain 1 command token and 3 trade goods." Minor Entropic
+    Field: "Gain 1 command token and 1 trade good." A token with no reinforcement behind
+    it is skipped, but the trade goods are still gained."""
+    state = _revealed(_state(), registry, card_id, planet="")
+    state.players["p1"].cc_reinf = 8
+    with pytest.raises(ValueError, match="Choose a value"):
+        exploration.resolve(state, registry, "take")
+    done = exploration.resolve(state, registry, "take", "strategic")
+    player = done.players["p1"]
+    assert (player.strategic_cc, player.cc_reinf) == (3, 7)
+    assert player.trade_goods == trade_goods
+    assert card_id in done.decks.exploration_discard["frontier"]
+
+    empty = _revealed(_state(), registry, card_id, planet="")
+    empty.players["p1"].cc_reinf = 0
+    player = empty.players["p1"]
+    pools = (player.tactical_cc, player.fleet_cc, player.strategic_cc)
+    options = {o.id: o for o in exploration.options_for(empty, registry)}
+    assert options["take"].enabled  # the card still resolves, not a dead end
+    done = exploration.resolve(empty, registry, "take")
+    after = done.players["p1"]
+    assert (after.tactical_cc, after.fleet_cc, after.strategic_cc) == pools
+    assert after.trade_goods == trade_goods
+
+
+@pytest.mark.parametrize("card_id", ["ms1", "ms2"])
+def test_merchant_station_replenishes_or_converts_commodities(
+    registry: StaticDataRegistry, card_id: str
+) -> None:
+    """Merchant Station: "You may replenish your commodities, or you may convert your
+    commodities to trade goods." (every copy; each choice only when it does something)"""
+    state = _revealed(_state(), registry, card_id, planet="")
+    state.players["p1"].commodity_value, state.players["p1"].commodities = 3, 1
+    state.players["p1"].trade_goods = 1
+    options = {o.id: o for o in exploration.options_for(state, registry)}
+    assert options["replenish"].enabled and options["convert"].enabled
+
+    replenished = exploration.resolve(state, registry, "replenish")
+    assert replenished.players["p1"].commodities == 3  # filled to the commodity value
+    assert replenished.players["p1"].trade_goods == 1
+
+    converted = exploration.resolve(state, registry, "convert")
+    assert converted.players["p1"].commodities == 0  # all commodities converted
+    assert converted.players["p1"].trade_goods == 2
+    assert converted.exploration is not None
+    assert converted.exploration.log[-1]["fate"] == "discarded"
+    assert card_id in converted.decks.exploration_discard["frontier"]
+
+    full = _revealed(_state(), registry, card_id, planet="")
+    full.players["p1"].commodity_value, full.players["p1"].commodities = 3, 3
+    options = {o.id: o for o in exploration.options_for(full, registry)}
+    assert not options["replenish"].enabled  # nothing to replenish
+
+    empty = _revealed(_state(), registry, card_id, planet="")
+    empty.players["p1"].commodity_value, empty.players["p1"].commodities = 3, 0
+    options = {o.id: o for o in exploration.options_for(empty, registry)}
+    assert not options["convert"].enabled  # nothing to convert
+
+    declined = exploration.resolve(state, registry, "skip")
+    assert declined.players["p1"].commodities == 1 and declined.players["p1"].trade_goods == 1
+
+
+@pytest.mark.parametrize(
+    ("card_id", "d_resources", "d_influence"),
+    [("ds", 2, 1), ("mw", 2, 0), ("rw", 1, 0), ("pw", 0, 2)],
+)
+def test_world_attachments_raise_the_planet_values_by_their_text(
+    registry: StaticDataRegistry, card_id: str, d_resources: int, d_influence: int
+) -> None:
+    """Dyson Sphere "+2 resources, +1 influence"; Mining World "+2 resources"; Rich World
+    "+1 resource"; Paradise World "+2 influence" - attached, the card stays with the planet
+    (not discarded) and changes its printed values by exactly those amounts."""
+    base = registry.planets[_CULT]
+    state = _revealed(_state(), registry, card_id)
+    done = exploration.resolve(state, registry, "attach")
+    assert done.planet_attachments == {_CULT: [card_id]}
+    stats = planet_stats.planet_stats(done, registry, _CULT)
+    assert stats is not None
+    assert (stats.resources, stats.influence) == (
+        (base.resources or 0) + d_resources,
+        (base.influence or 0) + d_influence,
+    )
+    card = registry.catalog.get(ComponentCategory.EXPLORATION, card_id)
+    assert isinstance(card, ExplorationDef)
+    deck = (card.type or "").lower()
+    assert card_id not in done.decks.exploration_discard.get(deck, [])
+
+
+def test_lazax_survivors_attachment_raises_resources_and_influence(
+    registry: StaticDataRegistry,
+) -> None:
+    """Lazax Survivors: +1 resource value and +2 influence value for this planet."""
+    base = registry.planets[_CULT]
+    state = _revealed(_state(), registry, "ls")
+    done = exploration.resolve(state, registry, "attach")
+    assert done.planet_attachments == {_CULT: ["ls"]}
+    stats = planet_stats.planet_stats(done, registry, _CULT)
+    assert stats is not None
+    assert (stats.resources, stats.influence) == (
+        (base.resources or 0) + 1,
+        (base.influence or 0) + 2,
+    )
+    assert "ls" not in done.decks.exploration_discard.get("hazardous", [])
