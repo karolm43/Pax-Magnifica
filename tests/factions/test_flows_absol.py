@@ -1758,6 +1758,87 @@ def test_ag6_discretionary_asn_only_after_the_agenda(
         flow.close()
 
 
+@pax_ruling("C_agendas/discretionary-spending/2")
+def test_ag6_discretionary_asn_two_holders_each_get_offer_after_menu(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0419: TWO Agency Supply Network holders both produce during Discretionary Spending;
+    after the whole menu each of them gets their own ASN offer, in voting order, excluding
+    the system where they produced during the agenda."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        speaker = _to_pax_agenda(flow, ["absol_spending", "mutiny"])
+        _ag6_home_dock(flow)
+        other_home_planet = str(flow.planets(flow.other_home)[0])
+        flow.ground(flow.other_home, other_home_planet, flow.other, {"spacedock": 1})
+        # A spare production system per holder, untouched during the menu.
+        spare_me, spare_other = flow.plain_pair()
+        flow.set_tile(spare_me, "10")
+        flow.ground(
+            spare_me, str(flow.planets(spare_me)[0]), flow.me, {"spacedock": 1}
+        )
+        flow.set_tile(spare_other, "11")
+        flow.ground(
+            spare_other, str(flow.planets(spare_other)[0]), flow.other, {"spacedock": 1}
+        )
+        _give_technology(flow, "asn")
+        flow.player(lambda p: p["technologies"].append("asn"), pid=flow.other)
+        for pid in (flow.me, flow.other):
+            flow.player(lambda p: p.__setitem__("trade_goods", 30), pid=pid)
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        vote_order = list(flow.state()["agenda"]["vote_order"])
+        _close_vote(flow, speaker, {flow.me: "for"})
+        flow.pass_reactions()
+        homes = {flow.me: flow.home, flow.other: flow.other_home}
+        spares = {flow.me: spare_me, flow.other: spare_other}
+        factions = {
+            pid: str(flow.state()["players"][pid]["faction"])
+            for pid in (flow.me, flow.other)
+        }
+        # Both holders produce at home, one menu at a time, in voting order.
+        for expected in vote_order:
+            assert _ag6_menu_player(flow) == expected
+            flow.accept(
+                "Discretionary Spending",
+                {"item": "production", "production_position": homes[expected]},
+                pid=expected,
+            )
+            flow.post("/tactical/produce", {
+                "faction": factions[expected],
+                "orders": [{"baseType": "fighter", "count": 1}],
+                "spend": {"planets": [], "tradeGoods": 1},
+            })
+            flow.post("/tactical/production/skip-grant", {})
+            flow.pass_reactions()
+            flow.accept("Discretionary Spending", {"item": "done"}, pid=expected)
+            flow.pass_reactions()
+            # No ASN offer while the spending chain is still open (after the last
+            # player's "done" the chain closes and both offers appear).
+            if expected != vote_order[-1]:
+                assert not flow.has_offer("Agency Supply Network", expected)
+                other_holder = next(pid for pid in vote_order if pid != expected)
+                assert not flow.has_offer("Agency Supply Network", other_holder)
+        assert _ag6_menu_player(flow) is None
+        # After the menu: exactly one ASN offer per holder, created in voting order.
+        pending = [
+            str(o["player_id"])
+            for o in flow.state()["pending_offers"]
+            if "Agency Supply Network" in str(o.get("name") or o.get("label") or "")
+        ]
+        assert pending == vote_order, (pending, vote_order, flow.offers(flow.me))
+        for pid in (flow.me, flow.other):
+            mine = [
+                o for o in flow.offers(pid)
+                if "Agency Supply Network" in (o["name"] or o["label"] or "")
+            ]
+            assert len(mine) == 1, mine
+            values = [str(option["value"]) for option in mine[0]["inputs"][0]["options"]]
+            assert any(value.startswith(f"{spares[pid]}|") for value in values), values
+            assert not any(value.startswith(f"{homes[pid]}|") for value in values), values
+    finally:
+        flow.close()
+
+
 @pax_ruling(
     "C_agendas/emergency-session/1",
     "C_agendas/emergency-session/3",

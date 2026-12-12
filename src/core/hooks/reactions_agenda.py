@@ -3,7 +3,8 @@
 Okna WYLICZANE z ``GameState.agenda`` (krok ``AgendaStep``):
 
 * początek fazy agendy      - ``REVEAL`` przed pierwszą agendą (Ancient Burial Sites);
-* agenda ujawniona          - ``VOTE`` bez żadnego głosu i wstrzymania (Veto, Diplomatic Pressure
+* agenda revealed          - ``VOTE`` with no vote, abstention or unable-voter decision yet
+  (PAX: ``blocked`` with ``passed``, ``_reveal_window_open``; Veto, Diplomatic Pressure
   "when"; riders, Assassinate Representative, Hack Election, Insider Information "after");
 * po głosach gracza         - ``agenda.last_vote_by`` (Distinguished Councilor) oraz „mówca już
   głosował / wstrzymał się" (Bribery);
@@ -110,6 +111,30 @@ OUTCOME_CHANGED = "action_cards:legal_text:outcome_changed"
 # =========================================================================================
 
 
+def _reveal_window_open(state: GameState, agenda: AgendaPhaseState) -> bool:
+    """Whether the "when/after an agenda is revealed" window is still open (T-0419).
+
+    Closed once the first voter has acted: cast votes or abstained. In a PAX game an unable
+    voter (0 own votes) who "abstains" does NOT go to ``abstained`` but to ``blocked``
+    (T-0413, Absol 8.14b) - yet ``blocked`` alone cannot distinguish that case from a player
+    blocked from the start of voting (``phase_blocked`` copied in when the card opens) or
+    blocked by a card from this window (rider, Assassinate), who have not acted yet. Their
+    ``passed`` flags distinguish them: opening a card resets everyone's to False, and only an
+    actual vote/abstention sets it (including the "unable" one); ``block_voter`` does not.
+    Under an Executive Order ``passed`` means something else (action phase), so the old
+    vote/abstention proxy stays there.
+    """
+    if agenda.votes or agenda.abstained:
+        return False
+    if agenda_phase.is_executive(state):
+        # Residual case: a PAX unable pass during an Executive Order agenda does not set
+        # ``passed`` there, so the reveal window stays open until the first vote/abstain.
+        return True
+    return not any(
+        pid in agenda.blocked and state.players[pid].passed for pid in agenda.vote_order
+    )
+
+
 def _speaker_window_open(state: GameState, agenda: Any, speaker: str) -> bool:
     """Okno „po głosie mówcy” (Bribery): mówca już zagłosował / wstrzymał się, a nikt po nim w
     kolejce jeszcze nie głosował. Mówca Argent głosuje PIERWSZY (Zeal), więc Bribery zagrywa tylko
@@ -150,7 +175,7 @@ def agenda_windows(state: GameState) -> list[OpenWindow]:
     if card is None:
         return windows
     base: dict[str, Any] = {"agenda": card}
-    if agenda.step is AgendaStep.VOTE and not agenda.votes and not agenda.abstained:
+    if agenda.step is AgendaStep.VOTE and _reveal_window_open(state, agenda):
         ctx = {**base, "player": speaker}
         # „When” zamyka się, gdy ktoś zagrał kartę „after” (ridery): when przed after (R_abilities).
         if agenda.after_reveal_played != card:

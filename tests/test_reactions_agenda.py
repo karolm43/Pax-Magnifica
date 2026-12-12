@@ -12,6 +12,7 @@ from src.core import (
     reaction_cards,
     rules_hooks,
     triggers,
+    variants,
     visibility,
 )
 from src.core.components import ComponentCategory
@@ -142,6 +143,48 @@ def test_okno_po_ujawnieniu_otwarte_dla_zakazanego_glosu(registry: StaticDataReg
     state = _revealed(registry, [LAW], {"p1": ["imp_rider"]})
     state.agenda.blocked = ["p1"]  # type: ignore[union-attr]
     assert _playable(state, registry, "p1", "imp_rider")
+
+
+def test_reveal_window_closes_after_pax_unable_first_voter_passes(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0419: in a PAX game the first voter (p3) has no votes to cast, so passing is
+    recorded in ``agenda.blocked`` instead of ``abstained`` (T-0413) - but voting has
+    still begun, so the "when/after an agenda is revealed" windows (Veto, riders) close.
+    """
+    state = _state(registry, [LAW, DIRECTIVE, LAW])
+    state.decks.content_set = variants.PAX
+    # p3 (the first voter: speaker p2 goes last) owns no planet, so it cannot vote.
+    del state.systems["101"].planet_owners[_planet(state, "p3")]
+    _hand(state, "p1", "veto", "imp_rider")
+    revealed = agenda_phase.reveal_agenda(state, registry, "p2")
+    assert agenda_phase.current_voter(revealed) == "p3"
+    assert _playable(revealed, registry, "p1", "veto")  # when revealed
+    assert _playable(revealed, registry, "p1", "imp_rider")  # after revealed
+
+    after = agenda_phase.abstain(revealed, registry, "p3")
+    assert after.agenda is not None
+    assert "p3" in after.agenda.blocked and "p3" not in after.agenda.abstained
+    assert not _playable(after, registry, "p1", "veto")
+    assert not _playable(after, registry, "p1", "imp_rider")
+
+
+def test_reveal_window_open_with_prefilled_blocked_before_anyone_acts(
+    registry: StaticDataRegistry,
+) -> None:
+    """Control for T-0419: a player blocked from the start (pre-filled ``blocked`` from
+    ``phase_blocked`` at vote start) has not acted, so the reveal window stays open until
+    the first actual vote/abstain - for the blocked speaker and for a blocked first voter.
+    """
+    for blocked_pid in ("p2", "p3"):  # speaker (last) and first voter
+        state = _state(registry, [LAW, DIRECTIVE, LAW])
+        state.agenda.phase_blocked = [blocked_pid]  # type: ignore[union-attr]
+        _hand(state, "p1", "veto", "imp_rider")
+        revealed = agenda_phase.reveal_agenda(state, registry, "p2")
+        assert revealed.agenda is not None and blocked_pid in revealed.agenda.blocked
+        assert not revealed.agenda.votes and not revealed.agenda.abstained
+        assert _playable(revealed, registry, "p1", "veto"), blocked_pid
+        assert _playable(revealed, registry, "p1", "imp_rider"), blocked_pid
 
 
 # --- Ancient Burial Sites ---------------------------------------------------------------------
