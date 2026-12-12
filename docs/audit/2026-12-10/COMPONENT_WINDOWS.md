@@ -31,11 +31,11 @@ One class per component: the strongest mechanism among its channels (`unreachabl
 | abilities | 26 | 0 | 0 | 0 | 0 | 26 |
 | breakthroughs | 16 | 1 | 0 | 0 | 0 | 17 |
 | explores | 1 | 0 | 0 | 0 | 0 | 1 |
-| leaders | 50 | 5 | 0 | 4 | 0 | 59 |
-| promissory_notes | 16 | 5 | 0 | 7 | 0 | 28 |
+| leaders | 51 | 5 | 0 | 3 | 0 | 59 |
+| promissory_notes | 19 | 5 | 0 | 4 | 0 | 28 |
 | relics | 9 | 0 | 0 | 0 | 0 | 9 |
-| technologies | 36 | 2 | 0 | 1 | 0 | 39 |
-| **total** | 154 | 13 | 0 | 12 | 0 | 179 |
+| technologies | 37 | 2 | 0 | 0 | 0 | 39 |
+| **total** | 159 | 13 | 0 | 7 | 0 | 179 |
 
 ### PAX
 
@@ -44,11 +44,11 @@ One class per component: the strongest mechanism among its channels (`unreachabl
 | abilities | 26 | 0 | 0 | 0 | 0 | 26 |
 | breakthroughs | 16 | 1 | 0 | 0 | 0 | 17 |
 | explores | 1 | 0 | 0 | 0 | 0 | 1 |
-| leaders | 55 | 5 | 0 | 3 | 0 | 63 |
-| promissory_notes | 16 | 6 | 0 | 7 | 0 | 29 |
+| leaders | 56 | 5 | 0 | 2 | 0 | 63 |
+| promissory_notes | 17 | 6 | 0 | 6 | 0 | 29 |
 | relics | 17 | 0 | 0 | 0 | 0 | 17 |
-| technologies | 45 | 2 | 0 | 1 | 0 | 48 |
-| **total** | 176 | 14 | 0 | 11 | 0 | 201 |
+| technologies | 46 | 2 | 0 | 0 | 0 | 48 |
+| **total** | 179 | 14 | 0 | 8 | 0 | 201 |
 
 PAX rows whose text and window are identical to the official component are labelled `official (also in PAX)` in the class tables.
 
@@ -59,23 +59,15 @@ Another player's next legal move closes the window and there is no cover (no pro
 | component | set | category | timing text | what closes it | channel | provider / registration |
 | --- | --- | --- | --- | --- | --- | --- |
 | promissory_notes:blackops | official | promissory_notes | When you receive this card, if you are not the Firmament | the gain resolves - no HOLD cover | hand | src/core/hooks/factions/firmament.py:1515 |
-| technologies:gr | official | technologies | You may exhaust this card before a player casts votes; that player must cast at least 1 v… | the next voter casts votes - no HOLD cover | now | src/core/hooks/factions/mahact.py:642 |
-| leaders:hacancommander | official | leaders | When you cast votes: | the next voter casts votes - no HOLD cover | now | src/core/hooks/factions/hacan.py:385 |
 | leaders:nomadagentthundarian | official | leaders | After the "Roll Dice" step of combat: | the next combat step resolves - no HOLD cover | now | src/core/hooks/factions/nomad.py:425 |
 | leaders:sardakkhero | official | leaders | After you move ships into the active system: | the active player continues into combat or invasion - no HOLD cover | now | src/core/hooks/factions/sardakk.py:781 |
 | leaders:titansagent | official | leaders | Before a hit would be assigned: | the assignment step ends - no HOLD cover | now | src/core/hooks/factions/titans.py:553 |
 | promissory_notes:ambuscade | official | promissory_notes | When 1 or more of your units make a roll for a unit ability | the unit ability roll resolves - a die roll and no HOLD cover | hand | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_invasion.py:219 |
-| promissory_notes:iff | official | promissory_notes | At the start of your turn during the action phase | the subject's own turn begins (their action) - no HOLD cover | hand | src/core/hooks/reactions_misc.py:121 |
-| promissory_notes:ms | official | promissory_notes | At the start of the Sol player's turn | the subject's own turn begins (their action) - no HOLD cover | hand | src/core/hooks/reactions_misc.py:121 |
 | promissory_notes:ra | official | promissory_notes | After the Jol-Nar player researches a technology that is not a faction technology | the research resolves - no HOLD cover | hand | src/core/hooks/factions/jolnar.py:341 |
-| promissory_notes:spynet | official | promissory_notes | At the start of your turn | the subject's own turn begins (their action) - no HOLD cover | hand | src/core/hooks/reactions_misc.py:121 |
 | promissory_notes:stymie | official | promissory_notes | After another player moves ships into a system that contains 1 or more of your units | the active player continues into combat or invasion - no HOLD cover | hand | src/core/hooks/reactions_tactical.py:182 |
 | promissory_notes:blackops | official (also in PAX) | promissory_notes | When you receive this card, if you are not the Firmament | the gain resolves - no HOLD cover | hand | src/core/hooks/factions/firmament.py:1515 |
-| technologies:gr | official (also in PAX) | technologies | You may exhaust this card before a player casts votes; that player must cast at least 1 v… | the next voter casts votes - no HOLD cover | now | src/core/hooks/factions/mahact.py:642 |
-| leaders:hacancommander | official (also in PAX) | leaders | When you cast votes: | the next voter casts votes - no HOLD cover | now | src/core/hooks/factions/hacan.py:385 |
 | leaders:nomadagentthundarian | official (also in PAX) | leaders | After the "Roll Dice" step of combat: | the next combat step resolves - no HOLD cover | now | src/core/hooks/factions/nomad.py:425 |
 | leaders:titansagent | official (also in PAX) | leaders | Before a hit would be assigned: | the assignment step ends - no HOLD cover | now | src/core/hooks/factions/titans.py:553 |
-| promissory_notes:<color>_ps | PAX | promissory_notes | When you cast votes | the next voter casts votes - no HOLD cover | hand | src/core/hooks/reactions_agenda.py:133 |
 | promissory_notes:ambuscade | PAX | promissory_notes | When 1 or more of your units make a roll for a unit ability against units not controlled … | the unit ability roll resolves - a die roll and no HOLD cover | hand | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_invasion.py:219 |
 | promissory_notes:malevolency | PAX | promissory_notes | At the end of a tactical action | the holder's tactical action ends - no HOLD cover | hand | src/core/hooks/reactions_misc.py:164 |
 | promissory_notes:ra | official (also in PAX) | promissory_notes | After the Jol-Nar player researches a technology that is not a faction technology | the research resolves - no HOLD cover | hand | src/core/hooks/factions/jolnar.py:341 |
@@ -157,6 +149,7 @@ A protective pause, the Sabotage hold window, or an optional/mandatory offer (an
 | relics:bookoflatvinia | official | relics | When you gain this card, research up to 2 technologies that have no prerequisites | an offer blocks the game until it is answered | offer | src/core/hooks/relics_passive.py:416 |
 | relics:obsidian | official | relics | When you gain this card, draw 1 secret objective | an offer blocks the game until it is answered | offer | src/core/hooks/relics_passive.py:207, src/core/hooks/relics_passive.py:290 |
 | technologies:bs | official | technologies | You may exhaust this card at the end of your turn to ready 1 of your planets that has a t… | an offer blocks the game until it is answered | offer | src/core/hooks/technologies_choices.py:135 |
+| technologies:gr | official | technologies | You may exhaust this card before a player casts votes; that player must cast at least 1 v… | protective pause (54.10) | now | src/core/hooks/factions/mahact.py:642 |
 | technologies:it | official | technologies | You may exhaust this card and spend 1 token from your strategy pool when another player p… | Sabotage hold-play window (53.6) | now | src/core/hooks/factions/xxcha.py:324 |
 | technologies:scc | official | technologies | You may exhaust this card after you activate a system that contains 1 or more of your uni… | an offer blocks the game until it is answered | offer | src/core/hooks/factions/jolnar.py:236 |
 | technologies:td | official | technologies | You may exhaust this card at the start of your turn during the action phase; remove up to… | an offer blocks the game until it is answered | offer | src/core/hooks/technologies_actions.py:503 |
@@ -212,6 +205,7 @@ A protective pause, the Sabotage hold window, or an optional/mandatory offer (an
 | leaders:firmamentagent | official | leaders | When a player moves ships | an offer blocks the game until it is answered | offer | src/core/hooks/factions/firmament.py:1023 |
 | leaders:ghostagent | official | leaders | After a player activates a system that contains a non-delta wormhole: | an offer blocks the game until it is answered | offer | src/core/hooks/factions/ghost.py:709 |
 | leaders:ghostcommander | official | leaders | After your ships move: | an offer blocks the game until it is answered | offer | src/core/hooks/factions/ghost.py:1029 |
+| leaders:hacancommander | official | leaders | When you cast votes: | protective pause (54.10) | now | src/core/hooks/factions/hacan.py:385 |
 | leaders:jolnaragent | official | leaders | When a player spends resources to research: | an offer blocks the game until it is answered | offer | src/core/hooks/factions/jolnar.py:505, src/core/hooks/factions/jolnar.py:592 |
 | leaders:jolnarcommander | official | leaders | After you roll dice for a unit ability: | an offer blocks the game until it is answered | offer | src/core/hooks/factions/jolnar.py:651, src/core/hooks/factions/jolnar.py:736 |
 | leaders:kelerescommander | official | leaders | After you perform a component action: | an offer blocks the game until it is answered | offer | src/core/hooks/factions/keleres.py:648 |
@@ -251,12 +245,15 @@ A protective pause, the Sabotage hold window, or an optional/mandatory offer (an
 | promissory_notes:favor | official | promissory_notes | When an agenda is revealed | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
 | promissory_notes:gift | official | promissory_notes | At the end of the Strategy Phase | protective pause (54.10) | hand | src/core/hooks/reactions_misc.py:105 |
 | promissory_notes:greyfire | official | promissory_notes | At the start of a ground combat against 2 or more ground forces that are not controlled b… | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230 |
+| promissory_notes:iff | official | promissory_notes | At the start of your turn during the action phase | protective pause (54.10) | hand | src/core/hooks/reactions_misc.py:121 |
+| promissory_notes:ms | official | promissory_notes | At the start of the Sol player's turn | protective pause (54.10) | hand | src/core/hooks/reactions_misc.py:121 |
 | promissory_notes:ragh | official | promissory_notes | After you commit 1 or more units to land on a planet | protective pause (54.10) | hand | src/core/hooks/reactions_invasion.py:161 |
 | promissory_notes:raisethestandard | official | promissory_notes | At the end of a combat | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230 |
 | promissory_notes:ridera | official | promissory_notes | After an agenda is revealed | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
 | promissory_notes:riderm | official | promissory_notes | After an agenda is revealed | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
 | promissory_notes:riderx | official | promissory_notes | After an agenda is revealed | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
 | promissory_notes:scepter | official | promissory_notes | At the start of the strategy phase | protective pause (54.10) | hand | src/core/hooks/reactions_misc.py:88 |
+| promissory_notes:spynet | official | promissory_notes | At the start of your turn | protective pause (54.10) | hand | src/core/hooks/reactions_misc.py:121 |
 | promissory_notes:tekklar | official | promissory_notes | At the start of an invasion combat | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230 |
 | promissory_notes:war_funding | official | promissory_notes | After you and your opponent roll dice during space combat | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230 |
 | relics:dominusorb | official | relics | Before you move units during a tactical action, you may purge this card to move and trans… | an offer blocks the game until it is answered | offer | src/core/hooks/relics_events.py:140 |
@@ -317,6 +314,7 @@ A protective pause, the Sabotage hold window, or an optional/mandatory offer (an
 | relics:bookoflatvinia | official (also in PAX) | relics | When you gain this card, research up to 2 technologies that have no prerequisites | an offer blocks the game until it is answered | offer | src/core/hooks/relics_passive.py:416 |
 | relics:obsidian | official (also in PAX) | relics | When you gain this card, draw 1 secret objective | an offer blocks the game until it is answered | offer | src/core/hooks/relics_passive.py:239, src/core/hooks/relics_passive.py:290 |
 | technologies:bs | official (also in PAX) | technologies | You may exhaust this card at the end of your turn to ready 1 of your planets that has a t… | an offer blocks the game until it is answered | offer | src/core/hooks/technologies_choices.py:135 |
+| technologies:gr | official (also in PAX) | technologies | You may exhaust this card before a player casts votes; that player must cast at least 1 v… | protective pause (54.10) | now | src/core/hooks/factions/mahact.py:642 |
 | technologies:it | PAX | technologies | You may exhaust this card when another player plays an action card; cancel that action ca… | Sabotage hold-play window (53.6) | now | src/core/hooks/factions/xxcha.py:384 |
 | technologies:pws2 | PAX | technologies | During an action, you may assign a hit to this unit to treat 1 system other than the Meca… | an offer blocks the game until it is answered | offer | src/core/hooks/factions/muaat.py:443, src/core/hooks/factions/muaat.py:476 |
 | technologies:scc | PAX | technologies | You may exhaust this card after a player activates a system; treat each of your unit as i… | an offer blocks the game until it is answered | offer | src/core/hooks/factions/jolnar.py:308 |
@@ -373,6 +371,7 @@ A protective pause, the Sabotage hold window, or an optional/mandatory offer (an
 | leaders:firmamentagent | official (also in PAX) | leaders | When a player moves ships | an offer blocks the game until it is answered | offer | src/core/hooks/factions/firmament.py:1023 |
 | leaders:ghostagent | PAX | leaders | After a player activates a system that contains a non-delta wormhole: | an offer blocks the game until it is answered | offer | src/core/hooks/factions/ghost.py:791 |
 | leaders:ghostcommander | PAX | leaders | After your ships move: | an offer blocks the game until it is answered | offer | src/core/hooks/factions/ghost.py:1085, src/core/hooks/factions/ghost.py:1149 |
+| leaders:hacancommander | official (also in PAX) | leaders | When you cast votes: | protective pause (54.10) | now | src/core/hooks/factions/hacan.py:385 |
 | leaders:jolnaragent | official (also in PAX) | leaders | When a player spends resources to research: | an offer blocks the game until it is answered | offer | src/core/hooks/factions/jolnar.py:505, src/core/hooks/factions/jolnar.py:592 |
 | leaders:jolnarcommander | official (also in PAX) | leaders | After you roll dice for a unit ability: | an offer blocks the game until it is answered | offer | src/core/hooks/factions/jolnar.py:651, src/core/hooks/factions/jolnar.py:736 |
 | leaders:kelerescommander | official (also in PAX) | leaders | After you perform a component action: | an offer blocks the game until it is answered | offer | src/core/hooks/factions/keleres.py:648 |
@@ -408,6 +407,7 @@ A protective pause, the Sabotage hold window, or an optional/mandatory offer (an
 | leaders:xxchacommander | PAX | leaders | After a planet is readied during the action phase | an offer blocks the game until it is answered | offer | src/core/hooks/factions/xxcha.py:769 |
 | leaders:yinagent | official (also in PAX) | leaders | After a player's unit is destroyed during combat: | an offer blocks the game until it is answered | offer | src/core/hooks/factions/yin.py:1111 |
 | leaders:yssarilcommander | official (also in PAX) | leaders | After another player activates a system that contains your units: | an offer blocks the game until it is answered | offer | src/core/hooks/factions/yssaril.py:515, src/core/hooks/factions/yssaril.py:558 |
+| promissory_notes:<color>_ps | PAX | promissory_notes | When you cast votes | protective pause (54.10) | hand | src/core/hooks/reactions_agenda.py:133 |
 | promissory_notes:<color>_ta | official (also in PAX) | promissory_notes | When the <color> player replenishes commodities | protective pause (54.10) | hand | src/core/hooks/promissory_generic.py:223 |
 | promissory_notes:acq | official (also in PAX) | promissory_notes | When the Winnu player resolves a strategic action | protective pause (54.10) | hand | src/core/hooks/factions/winnu.py:855 |
 | promissory_notes:antivirus | PAX | promissory_notes | At the start of a combat round against a player other than the Nekro | protective pause (54.10) | hand | src/core/hooks/reactions_combat.py:230 |

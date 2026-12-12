@@ -7,11 +7,14 @@ from fastapi.testclient import TestClient
 
 from src.api.app import create_app
 from src.core import (
+    action_cards,
     agenda_phase,
     battle,
     board_graph,
+    faction_components,
     invasion,
     offers,
+    promissory_play,
     reaction_cards,
     reaction_pause,
     reaction_window,
@@ -20,6 +23,9 @@ from src.core import (
     step_settle,
     strategic_action,
     strategy_phase,
+    tactical,
+    turn_flow,
+    variants,
 )
 from src.core.event_store import EventStore
 from src.core.game_state import (
@@ -29,7 +35,9 @@ from src.core.game_state import (
     GameState,
     Phase,
     PlayerState,
+    SystemState,
     TacticalStep,
+    TurnEndWindow,
 )
 from src.core.hex_grid import HexGrid
 from src.core.invasion import BombardAssignment
@@ -1028,3 +1036,257 @@ def test_pauza_startu_inwazji_blokuje_commit_z_planet_i_deploy(
     released = reaction_pause.release(paused, now=105.0)
     invasion.apply_deploy_commit(released, registry, _PL1, "mech")
     assert released.systems["000"].planet_units[_PL1]["p1"] == {"mech": 1}
+
+
+# --- T-0398: pauses at agenda votes cast and at the start of a turn (row C) --------------------
+# "When you cast votes" (`agenda.votes_cast/when`): the current voter's cast/abstain waits
+# (Hacan commander, PAX Political Secret). "At the start of your turn" (`turn/start`): the
+# new turn's first tactical activation waits (Creuss IFF, Military Support, Spy Net).
+# Full-length pauses (quick off, 5 s) except where noted.
+
+
+def _settle_pause_end(state: GameState, registry: StaticDataRegistry, now: float) -> GameState:
+    """Release the open pause and run the real settle path (queue drains, sync reopens)."""
+    released = reaction_pause.release(state, now=now)
+    return step_settle.settle_step(
+        released, registry, now, "reaction-pause:release", before=state
+    )
+
+
+def _past_revealed_pause(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Open + release the agenda-revealed pause, then sync: the votes-cast pause stands."""
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None and state.reaction_pause.event == "agenda.revealed"
+    released = reaction_pause.release(state, now=105.0)
+    reaction_pause.sync(released, registry, now=105.0)
+    return released
+
+
+def test_pauza_glosowania_komendant_hacan_kolejka_i_glos(registry: StaticDataRegistry) -> None:
+    """Gila the Silvertongue: the vote waits; the commander queues in the pause and its
+    additional votes land on the ballot cast after the pause."""
+    from tests.test_reactions_agenda import _planet
+
+    state = _agenda(registry)  # speaker p2, voting order p3 first; p1 rider, p3 salvage
+    state = _full_length(state)
+    hacan = state.players["p3"]
+    hacan.faction = "hacan"
+    hacan.leader_states["hacancommander"] = "unlocked"
+    hacan.trade_goods = 4
+    state = _past_revealed_pause(state, registry)
+
+    pause = state.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == ("agenda.votes_cast", "when")
+    assert pause.label == "When votes are cast"
+    assert pause.eligible == ["p3"]
+    planet = _planet(state, "p3")
+    with pytest.raises(ValueError, match="react"):
+        agenda_phase.cast_vote(state, registry, "p3", "for", [planet])
+    with pytest.raises(ValueError, match="react"):
+        agenda_phase.abstain(state, registry, "p3")
+
+    queued, implemented = faction_components.play(
+        state, registry, "p3", "leader", "hacancommander", {"trade_goods": 1}
+    )
+    assert implemented
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [
+        ("component", "leader:hacancommander")
+    ]
+    assert queued.players["p3"].trade_goods == 4  # queued privately: nothing spent yet
+
+    settled = _settle_pause_end(queued, registry, now=110.0)
+    assert settled.queued_plays == []
+    effects = [e for e in settled.active_effects if e.key == "leaders:hacancommander:votes"]
+    assert [(e.owner, e.data.get("votes")) for e in effects] == [("p3", 2)]
+    assert settled.players["p3"].trade_goods == 3
+    if settled.reaction_pause is not None:  # a fresh votes-cast pause may stand (54.17)
+        settled = reaction_pause.release(
+            settled, now=110.0 + settled.reaction_pause.seconds + 1
+        )
+
+    from src.core.planet_stats import influence_of
+
+    cast = agenda_phase.cast_vote(settled, registry, "p3", "for", [planet])
+    assert cast.agenda is not None
+    assert cast.agenda.votes["p3"].votes == influence_of(cast, registry, planet) + 2
+
+
+def test_pauza_glosowania_political_secret_pax(registry: StaticDataRegistry) -> None:
+    """PAX Political Secret ("when you cast votes"): the note holder is prompted in the
+    votes-cast pause and the ballot waits for the pause to close."""
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(pax)
+    try:
+        state = _full_length(_revealed(pax, [LAW, DIRECTIVE], {"p1": ["lead_rider"]}))
+        state.players["p3"].private.promissory_notes = ["p1_ps"]  # giver p1's Political Secret
+        state = _past_revealed_pause(state, pax)
+
+        pause = state.reaction_pause
+        assert pause is not None and (pause.event, pause.moment) == ("agenda.votes_cast", "when")
+        assert "p3" in pause.eligible  # the note holder (note counts are public)
+        voter = agenda_phase.current_voter(state)
+        assert voter == "p3"
+        with pytest.raises(ValueError, match="react"):
+            agenda_phase.abstain(state, pax, voter)
+        released = reaction_pause.release(state, now=110.0)
+        agenda_phase.abstain(released, pax, voter)
+    finally:
+        # Later tests in this module use the official registry: restore whatever was bound
+        # before this test (the fixture's registry or an earlier binding), never leak PAX.
+        if previous is not None:
+            rules_hooks.bind_registry(previous)
+    assert rules_hooks.bound_registry() is previous
+
+
+def test_bez_reaktora_glosowania_bez_pauzy(registry: StaticDataRegistry) -> None:
+    """No commander / Political Secret / GR around: the public filter keeps the vote moving."""
+    state = _full_length(_agenda(registry))  # p3 holds only salvage (not a votes-cast reactor)
+    state = _past_revealed_pause(state, registry)
+    assert state.reaction_pause is None
+    agenda_phase.abstain(state, registry, "p3")
+
+
+def _turn_start_state(
+    registry: StaticDataRegistry,
+    *,
+    subject_faction: str | None = None,
+    subject_notes: list[str] | None = None,
+    other_notes: list[str] | None = None,
+    other_hand: list[str] | None = None,
+) -> GameState:
+    """Action phase, p1 has just ended their turn; p2's turn is about to start."""
+    players = {p: PlayerState(player_id=p, color=p) for p in ("p1", "p2", "p3")}
+    if subject_faction is not None:
+        players["p2"].faction = subject_faction
+    players["p2"].private.promissory_notes = list(subject_notes or [])
+    players["p1"].private.promissory_notes = list(other_notes or [])
+    players["p1"].private.action_cards = list(other_hand or [])
+    state = GameState(
+        phase=Phase.ACTION,
+        seating_order=["p1", "p2", "p3"],
+        active_player_id="p2",
+        players=players,
+    )
+    state.turn_end_window = TurnEndWindow(ended_player="p1", next_player="p2")
+    state.decks = DecksState(action_card_deck=[])
+    state.systems["000"] = SystemState(position="000", system_id="0")
+    return _full_length(state)
+
+
+def test_pauza_startu_tury_notki_iff_ms_spynet(registry: StaticDataRegistry) -> None:
+    """At the start of the turn: each note's holder is eligible in the pause - including a
+    holder who is the note's own faction player (Creuss keeping their IFF, Yssaril their
+    Spy Net), whom the Gift-of-Prescience prompt branch excludes."""
+    cases = [
+        # (subject faction, subject notes, other notes, eligible holder)
+        ("ghost", ["iff"], [], "p2"),  # Creuss IFF: holder == subject == owner
+        ("sol", [], ["ms"], "p1"),  # Military Support: holder plays at the Sol turn start
+        ("yssaril", ["spynet"], [], "p2"),  # Spy Net: holder == subject == owner
+    ]
+    for faction, subject_notes, other_notes, holder in cases:
+        state = _turn_start_state(
+            registry,
+            subject_faction=faction,
+            subject_notes=subject_notes,
+            other_notes=other_notes,
+        )
+        reaction_pause.sync(state, registry, now=100.0)
+        pause = state.reaction_pause
+        assert pause is not None and (pause.event, pause.moment) == ("turn", "start"), faction
+        assert pause.label == "At the start of the turn"
+        assert holder in pause.eligible, (faction, pause.eligible)
+
+
+def test_pauza_startu_tury_blokuje_aktywacje_i_kolejkuje_karte(
+    registry: StaticDataRegistry,
+) -> None:
+    """Queue test for the turn-start pause: Extreme Duress queues during the pause (nothing
+    resolves inside it), the subject's first tactical activation waits, and the queued card
+    resolves once the pause ends."""
+    state = _turn_start_state(
+        registry,
+        subject_faction="ghost",
+        subject_notes=["iff"],
+        other_hand=["extremeduress"],
+    )
+    state.players["p2"].strategy_cards = [2]  # readied: Extreme Duress can bite
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.eligible == ["p1", "p2"]
+    with pytest.raises(ValueError, match="react"):
+        tactical.activate_system(state, HexGrid(), "000")
+
+    queued, implemented = action_cards.play_action_card(state, registry, "p1", "extremeduress", {})
+    assert implemented
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [
+        ("action_card", "extremeduress")
+    ]
+    assert not [e for e in queued.active_effects if e.key == "action_cards:extremeduress"]
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    effects = [e for e in settled.active_effects if e.key == "action_cards:extremeduress"]
+    assert [(e.owner, e.data.get("holder")) for e in effects] == [("p2", "p1")]
+
+
+def test_bez_kart_startu_tury_bez_pauzy(registry: StaticDataRegistry) -> None:
+    """No turn-start reactor in the game (empty hands and deck): no pause at the turn start."""
+    state = _turn_start_state(registry, other_hand=["salvage"])  # not a turn-start reactor
+    state.decks = DecksState(action_card_deck=[])
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is None
+
+
+def test_gift_wlasciciel_noty_nie_jest_pytany_poza_startem_tury(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2 negative: the faction-note branch of `_notes_react` is scoped to the
+    TURN/START point. At the strategy-phase-end pause the Naalu player holding their own
+    Gift of Prescience is NOT prompted (54.10: Gift prompts every player *except* the
+    note's owner) - only the broadened branch would have asked them."""
+    from tests.factions.test_naalu import _gift_window_state
+
+    state = _gift_window_state()
+    state.players["p1"].private.promissory_notes = ["gift"]  # the owner (Naalu) holds it
+    state.players["p2"].private.promissory_notes = []
+    state.players["p2"].private.action_cards = ["salvage"]  # someone promptable exists
+    state = _full_length(state)
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == ("phase", "end")
+    assert pause.eligible == ["p2"]
+    assert "p1" not in pause.eligible
+
+
+def test_pas_przy_pauzie_startu_tury_czeka_a_ms_rozwiazuje_sie_przed_pasem(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2: `pass_turn` waits out an open pause (it clears the turn-end window, so a
+    pass inside the pause would close the start-of-turn window early - R_action_phase:
+    start-of-turn abilities still resolve on a passed turn). After the pause, Military
+    Support queued in the pause resolves, and only then does the pass go through."""
+    state = _turn_start_state(registry, subject_faction="sol", other_notes=["ms"])
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and (pause.event, pause.moment) == ("turn", "start")
+    assert pause.eligible == ["p1"]
+    with pytest.raises(ValueError, match="react"):
+        turn_flow.pass_turn(state, "p2")
+    assert state.turn_end_window is not None  # the refused pass left the window standing
+
+    queued, _implemented = promissory_play.play(state, registry, "p1", "ms", {"planet": "none"})
+    assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ms")]
+    assert "ms" in queued.players["p1"].private.promissory_notes  # reserved, not yet resolved
+
+    settled = _settle_pause_end(queued, registry, now=105.0)
+    assert settled.queued_plays == []
+    assert "promissory_notes:ms:played" in {e.key for e in settled.active_effects}
+    assert "ms" not in settled.players["p1"].private.promissory_notes  # returned to Sol
+    assert "ms" in settled.players["p2"].private.promissory_notes
+    if settled.reaction_pause is not None:  # 54.17: a fresh pause may stand after resolution
+        settled = reaction_pause.release(
+            settled, now=105.0 + settled.reaction_pause.seconds + 1
+        )
+    passed = turn_flow.pass_turn(settled, "p2")  # the pass works once the pause is over
+    assert passed.players["p2"].passed is True

@@ -494,6 +494,12 @@ def pass_turn(state: GameState, player_id: str | None = None) -> GameState:
             albo gracz już wykonał akcję w tej turze).
     """
     timing.require_no_limit_window(state)  # nadwyżka puli floty najpierw (RULES.md 42.1)
+    # Pauza ochronna (RULES.md 54.10, T-0398 attempt 2): pas czyści pauzę końca tury, więc
+    # podczas otwartej pauzy (zwłaszcza „start of turn") spasowanie zamykałoby okno, zanim
+    # inni zdążą zareagować - jak ``cast_vote``/``abstain`` w fazie agendy. Abilities „at the
+    # start of your turn" nadal rozstrzyga się w turze, w której gracz spasował
+    # (R_action_phase notes, R_abilities): okno przetrwa pas zrobiony PO pauzie.
+    timing.require_no_reaction_pause(state)
     _require_action_turn(state, player_id)
     current = state.active_player_id
     assert current is not None  # zagwarantowane przez _require_action_turn

@@ -35,9 +35,9 @@ holder is the assigner/defender that the queue asks; `other`/`any` is not guaran
 
 | class | official | PAX |
 | --- | --- | --- |
-| waits | 59 | 57 |
+| waits | 60 | 58 |
 | holder-gated | 64 | 64 |
-| rewind | 19 | 21 |
+| rewind | 18 | 20 |
 | slips | 0 | 0 |
 | unreachable | 0 | 0 |
 | **total** | 142 | 142 |
@@ -86,7 +86,6 @@ phase/round did not change on the way back.
 | disgrace | official | When another player chooses a strategy card during the strategy phase | the next picker picks | src/core/hooks/reactions_stop.py:118, src/core/hooks/reactions_stop.py:88 |
 | distinguished | official | After you cast votes on an outcome of an agenda | the next voter casts votes | src/core/hooks/reactions_agenda.py:133 |
 | experimental | official | After the active player moves ships into the active system during a tactical action | the active player continues into combat or invasion | src/core/hooks/reactions_tactical.py:182 |
-| extremeduress | official | At the start of another player's turn, if they have a readied strategy card | the subject's own turn begins (their action) | src/core/hooks/reactions_misc.py:121 |
 | fsb | official | After another player activates a system that contains your units | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | intercept | official | After your opponent declares a retreat during a space combat | the retreating fleet moves | src/core/hooks/reactions_combat.py:230 |
 | lieinwait | official | After 2 of your neighbors resolve a transaction | the next committed action clears the transaction trace | src/core/hooks/reactions_misc.py:176 |
@@ -105,7 +104,6 @@ phase/round did not change on the way back.
 | disgrace | PAX | When another player chooses a strategy card during the strategy phase | the next picker picks | src/core/hooks/reactions_stop.py:118, src/core/hooks/reactions_stop.py:88 |
 | distinguished | PAX | After you cast votes on an outcome of an agenda | the next voter casts votes | src/core/hooks/reactions_agenda.py:133 |
 | experimental | PAX | After the active player moves ships into the active system during a tactical action | the active player continues into combat or invasion | src/core/hooks/reactions_tactical.py:182 |
-| extremeduress | PAX | At the start of another player's turn, if they have a readied strategy card | the subject's own turn begins (their action) | src/core/hooks/reactions_misc.py:121 |
 | fsb | PAX | After another player activates a system that contains your units | the active player's first ship move | src/core/hooks/reactions_tactical.py:80 |
 | hack | PAX | When an agenda outcome would be resolved | the outcome resolution proceeds | src/core/hooks/reactions_agenda.py:133 |
 | intercept | PAX | After your opponent declares a retreat during a space combat | the retreating fleet moves | src/core/hooks/reactions_combat.py:230 |
@@ -200,6 +198,7 @@ includes the holder.
 | dp3 | official | When an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
 | dp4 | official | When an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
 | emergency | official | At the start or end of a combat round | protective pause (54.10) | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_combat.py:484 |
+| extremeduress | official | At the start of another player's turn, if they have a readied strategy card | protective pause (54.10) | src/core/hooks/reactions_misc.py:121 |
 | f_prototype | official | At the start of the first round of a space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | fire_team | official | After your ground forces make combat rolls during a round of ground combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | ghost_squad | official | After another player commits units to land on a planet you control | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161 |
@@ -259,6 +258,7 @@ includes the holder.
 | dp3 | PAX | When an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
 | dp4 | PAX | When an agenda is revealed | protective pause (54.10) | src/core/hooks/reactions_agenda.py:133 |
 | emergency | PAX | At the start or end of a combat round | protective pause (54.10) | src/core/hooks/reactions_combat.py:230, src/core/hooks/reactions_combat.py:484 |
+| extremeduress | PAX | At the start of another player's turn, if they have a readied strategy card | protective pause (54.10) | src/core/hooks/reactions_misc.py:121 |
 | f_prototype | PAX | At the start of the first round of a space combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | fire_team | PAX | After your ground forces make combat rolls during a round of ground combat | protective pause (54.10) | src/core/hooks/reactions_combat.py:230 |
 | ghost_squad | PAX | After a player commits units to land on a planet you control | protective pause (54.10) | src/core/hooks/reactions_invasion.py:161 |

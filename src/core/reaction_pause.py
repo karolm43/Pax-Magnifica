@@ -22,6 +22,11 @@ Kluczowe okna (decyzja użytkownika 2026-11-15):
   (user decision 2026-12-10: the reveal used to slip the card);
 * strategy cards about to be returned (Political Stability) - blocks the round change of the
   last status step (user decision 2026-12-10: the return used to slip the card);
+* "when you cast votes" (``AGENDA_VOTES_CAST/WHEN``: Hacan commander, PAX Political
+  Secret, Genetic Recombination; T-0398) - the current voter's cast/abstain waits, one
+  pause per voter;
+* start of a player's turn (``TURN/START``: Creuss IFF, Military Support, Spy Net,
+  Extreme Duress; T-0398) - the first step of the new turn waits;
 * the steps a die roll closes (user decision 2026-12-10, T-0312): start of a combat round
   (in round 1 of a space combat ONE pause groups the start of combat, the start of the round
   and "before AFB"), after a combat roll (Fire Team; Scramble Frequency after AFB), the end of
@@ -103,6 +108,14 @@ PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
     (_E.COMBAT, _M.END): _GROUPED_DONE,
     (_E.INVASION, _M.START): ((_E.INVASION, _M.START),),
     (_E.UNITS_COMMITTED, _M.AFTER): ((_E.UNITS_COMMITTED, _M.AFTER),),
+    # T-0398 (row C): "when you cast votes" - one pause per voter, before that voter's
+    # cast/abstain (``agenda_phase.cast_vote``/``abstain`` already gate on any open pause).
+    # The AFTER windows of the previous voter keep today's behaviour (no pause of this ticket).
+    (_E.AGENDA_VOTES_CAST, _M.WHEN): ((_E.AGENDA_VOTES_CAST, _M.WHEN),),
+    # T-0398 (row C): "at the start of your turn" - the new turn's first step waits
+    # (tactical activation gates on any open pause via ``timing.require_ready_for_action``).
+    # The TURN/END windows at the same boundary (Crisis, Puppets) are not this ticket's points.
+    (_E.TURN, _M.START): ((_E.TURN, _M.START),),
 }
 
 # English banner labels for the T-0312 points (the older points keep ``timing_view`` labels).
@@ -117,6 +130,8 @@ _PAUSE_LABELS: dict[Point, str] = {
     (_E.COMBAT_WON, _M.AFTER): "End of combat",
     (_E.INVASION, _M.START): "Start of the invasion",
     (_E.UNITS_COMMITTED, _M.AFTER): "After units are committed",
+    (_E.AGENDA_VOTES_CAST, _M.WHEN): "When votes are cast",
+    (_E.TURN, _M.START): "At the start of the turn",
 }
 
 # Klucze kontekstu, które NIE rozróżniają okna (kilka statków z Sustain Damage = jedna pauza).
@@ -287,23 +302,35 @@ def eligible_players(
 
 
 def _notes_react(state: GameState, registry: StaticDataRegistry, points: set[Point]) -> bool:
-    """Some GENERIC promissory note in a hand reacts at ``points`` (Trade Agreement). Faction
-    notes count through their owner in the game (``promissory_play.faction_note_owners``)."""
+    """Some promissory note in a hand reacts at ``points``: generic notes everywhere
+    (Trade Agreement), faction notes ONLY at the turn start (T-0398 attempt 2 - the
+    reviewer's restriction: at other pause points faction notes keep counting through
+    their owner branch in :func:`eligible_players`, e.g. Gift of Prescience never prompts
+    the Naalu player, RULES.md 54.10).
+
+    At the turn start a faction note's holder may be the note's own faction player (a
+    Creuss player keeping their IFF), whom the owner branch deliberately excludes -
+    without this branch that holder was never asked, so the pause could not cover their
+    note. Note counts are public, so prompting every note holder leaks nothing (43.4). A
+    faction note counts only while its faction player is in the game (the public proof
+    the note can react at all - no Naalu, no Gift pause)."""
     from src.core import promissory_play  # lokalnie: promissory_play importuje moduły okien
 
     for player in state.players.values():
         for note_id in player.private.promissory_notes:
             try:
-                template, _owner = promissory_play.resolve(state, registry, note_id)
-                generic = not promissory_play.note_def(registry, template).faction
+                template, owner = promissory_play.resolve(state, registry, note_id)
             except (KeyError, ValueError):
                 continue
-            if (
-                generic
-                and promissory_play.is_implemented(template)
-                and points & set(promissory_play.reaction_points(registry, template))
+            if not promissory_play.is_implemented(template):
+                continue
+            if not (points & set(promissory_play.reaction_points(registry, template))):
+                continue
+            if promissory_play.note_def(registry, template).faction and (
+                owner is None or (_E.TURN, _M.START) not in points
             ):
-                return True
+                continue
+            return True
     return False
 
 
