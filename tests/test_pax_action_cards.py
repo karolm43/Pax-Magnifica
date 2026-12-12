@@ -2841,20 +2841,14 @@ def test_pax_tactical_bombardment_bunker_ignored_assail_applies(
     assert new.players["p3"].exhausted_planets == ["pl3"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="tactical-bombardment/3 and /5: each planet owner chooses which of their "
-    "own planets becomes exhausted, but the T-0204 [U] implementation makes the card "
-    "player's planet assignment binding with no owner choice (conflicting corpus "
-    "clauses - Finding F1, T-0366)",
-)
 @pax_ruling("C_action_cards/tactical-bombardment/3", "C_action_cards/tactical-bombardment/5")
-def test_pax_tactical_bombardment_owner_chooses_exhausted_planet(
+def test_pax_tactical_bombardment_card_player_choice_is_binding(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """Each hit exhausts 1 ready planet of another player; the card's player assigns
-    each hit, and each owner then chooses which of their own planets is exhausted:
-    p1 assigns the hit to p2, then p2 chooses pl over pl2 for exhaustion."""
+    """User decision 2026-12-12: each hit exhausts 1 ready planet of another player and
+    the player of the card chooses which planets. That choice is binding: p1 assigns the
+    hit to pl2 (the non-default planet), and the owner p2 exhausts exactly pl2, choosing
+    nothing (no owner offer)."""
     state = _tactical_two_planets(_tactical_hit_seed())
     rules_hooks.bind_registry(pax_registry)
     try:
@@ -2863,13 +2857,11 @@ def test_pax_tactical_bombardment_owner_chooses_exhausted_planet(
         )
         assign = [o for o in new.pending_offers if o.player_id == "p1"]
         assert assign, "the card's player assigns each hit"
-        after = triggers.accept_offer(new, "p1", assign[0].id, {"planets": ["pl2"]})
-        owner_offers = [o for o in after.pending_offers if o.player_id == "p2"]
-        assert owner_offers, "the owner then chooses which of their own planets is exhausted"
-        form = offers.offer_view(after, pax_registry, owner_offers[0])["inputs"][0]
-        key = str(form["key"])
-        answer: Any = ["pl"] if key == "planets" else "pl"
-        done = triggers.accept_offer(after, "p2", owner_offers[0].id, {key: answer})
+        done = triggers.accept_offer(new, "p1", assign[0].id, {"planets": ["pl2"]})
+        assert not [o for o in done.pending_offers if o.player_id == "p2"], (
+            "the owner gets no choice"
+        )
     finally:
         rules_hooks.bind_registry(None)
-    assert done.players["p2"].exhausted_planets == ["pl"]
+    assert done.players["p2"].exhausted_planets == ["pl2"], "exactly the assigned planet"
+    assert all(e.key != "action_cards:tactical_pick" for e in done.active_effects)

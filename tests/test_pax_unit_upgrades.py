@@ -826,15 +826,13 @@ def _r39_accept(state: GameState, player_id: str, text: str, params: dict[str, A
 # --------------------------------------------------------------- Lazax Gate Folding
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="C_technology/lazax-gate-folding/1 conflicts with the PAX card text: bsp_lgf has no "
-    "wormhole clause (its first clause is the structures adjacency of point 2). Director decision.",
-)
 @pax_ruling("C_technology/lazax-gate-folding/1")
-def test_pax_lazax_wormhole_clause_for_other_players(pax_registry: StaticDataRegistry) -> None:
-    """Point 1 as written: during the Winnu action at Mecatol, others use Deep Space Cannon from
-    wormhole systems, may retreat to them, and Creuss may Splice in the Mecatol system."""
+def test_pax_lazax_no_wormhole_clause_for_other_players(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """User decision 2026-12-12: the PAX card has no wormhole clause, so during the Winnu
+    action at Mecatol no path opens for other players: no Deep Space Cannon from the alpha
+    system, no retreat to it, and no Dimensional Splicer in the Mecatol system."""
     with bound_registry(pax_registry):
         state = _r39_state(p1="winnu")
         state.players["p1"].technologies = ["lgf"]
@@ -849,11 +847,11 @@ def test_pax_lazax_wormhole_clause_for_other_players(pax_registry: StaticDataReg
             alpha.planet_units = {"lodor": {"p2": {"pds": 1}}}
             alpha.planet_owners = {"lodor": "p2"}
             shooters = space_cannon.offense_shooters(state, grid, pax_registry, "p2")
-            assert shooters and all(s.remote for s in shooters)
+            assert shooters == [], "no Deep Space Cannon via Mecatol"
             mecatol.space_units = {"p1": {"carrier": 1}, "p2": {"cruiser": 1}}
             alpha.planet_units, alpha.planet_owners = {}, {}
             alpha.space_units = {"p1": {"carrier": 1}}
-            assert "301" in retreat.retreat_destinations(state, grid, "000", "p2")
+            assert "301" not in retreat.retreat_destinations(state, grid, "000", "p2")
             state.players["p1"].faction = "ghost"
             state.players["p1"].technologies = ["ds"]
             state.players["p2"].faction = "winnu"
@@ -869,7 +867,7 @@ def test_pax_lazax_wormhole_clause_for_other_players(pax_registry: StaticDataReg
                 ctx={"kind": "space", "position": "000", "attacker": "p2",
                      "defender": "p1", "player": "p1"},
             )
-            assert _r39_offers(state, "p1", "Dimensional Splicer")
+            assert not _r39_offers(state, "p1", "Dimensional Splicer")
 
 
 @pax_ruling("C_technology/lazax-gate-folding/2")

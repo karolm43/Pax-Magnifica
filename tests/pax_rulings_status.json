@@ -4,22 +4,10 @@
     "status": "not-engine",
     "reason": "with no infantry left in the reinforcements nothing is placed - infantry reinforcements are unlimited tokens in the engine, so the clause has no reachable state (T-0365)"
   },
-  "C_action_cards/tactical-bombardment/3": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_action_cards/tactical-bombardment/5": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_agendas/anti-intellectual-revolution/4": {
     "status": "covered-by-flow",
     "reason": "tests/test_pax_agendas_4.py::test_pax_x89_anti_intellectual_revolution_does_not_repick pins that X-89 replaces the destruction and the player does not re-pick units to bring the worth back to 6 (T-0239 review)",
     "test": "tests.test_pax_agendas_4::test_pax_x89_anti_intellectual_revolution_does_not_repick"
-  },
-  "C_agendas/economic-equality/1": {
-    "status": "todo",
-    "reason": "no test yet"
   },
   "C_agendas/enforced-travel-ban/5": {
     "status": "covered-by-flow",
@@ -112,10 +100,6 @@
     "reason": "flow: after the move the offer lands the transported infantry on a planet along the route",
     "test": "tests.factions.test_flows_sol::test_pax_claire_gibson_lands_on_an_intermediate_system"
   },
-  "C_leaders/dannel-of-the-tenth/7": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_leaders/dannel-of-the-tenth/9": {
     "status": "covered-by-flow",
     "reason": "flow: PAX Dannel keeps Space Cannon Defense with a defender PDS",
@@ -145,10 +129,6 @@
     "status": "covered-by-flow",
     "reason": "flow: ready only is offered and the removal is optional",
     "test": "tests.factions.test_flows_xxcha::test_pax_ggrocuto_readies_any_planet"
-  },
-  "C_leaders/t-ro/5": {
-    "status": "todo",
-    "reason": "no test yet"
   },
   "C_leaders/sh-val-harbinger/4": {
     "status": "covered-by-flow",
@@ -325,18 +305,6 @@
     "status": "todo",
     "reason": "no test yet"
   },
-  "C_technology/bioplasmosis/2": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/spatial-conduit-cylinders/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
-  "C_technology/lazax-gate-folding/1": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_technology/lazax-gate-folding/4": {
     "status": "covered-by-flow",
     "reason": "tests.test_pax_tech_faction:test_lgf_extra_infantry_unless_the_winnu_hold_the_custodians_token covers this point (T-0381)",
@@ -377,17 +345,9 @@
     "reason": "tests.test_pax_mechs_breakthroughs:test_the_sowing_adds_trade_goods_at_the_end_of_the_status_phase covers this point (T-0381)",
     "test": "tests.test_pax_mechs_breakthroughs::test_the_sowing_adds_trade_goods_at_the_end_of_the_status_phase"
   },
-  "C_units/moll-terminus/6": {
-    "status": "todo",
-    "reason": "no test yet"
-  },
   "C_units/reclaimer/1": {
     "status": "not-engine",
     "reason": "blanket carry-over of F_winnu/reclaimer/1-4 (proven officially); the PAX deltas are reclaimer/2-3, tested in test_pax_mechs_breakthroughs (T-0393)"
-  },
-  "C_units/valkyrie-exoskeleton/3": {
-    "status": "todo",
-    "reason": "no test yet"
   },
   "F_firmament/siphon/2": {
     "status": "covered-by-flow",

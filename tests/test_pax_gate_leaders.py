@@ -766,26 +766,21 @@ def test_pax_tro_removed_infantry_may_come_from_space_and_planets(
 
 
 @pax_ruling("C_leaders/t-ro/5")
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Infantry supply is unlimited tokens in the engine (production.reinforcements_left "
-        "returns None for infantry), so T'ro places 2 infantry without taking any from the "
-        "board; the [B] point's board-take premise needs a director ruling (see T-0376)."
-    ),
-)
-def test_pax_tro_placed_infantry_taken_from_the_board(pax: StaticDataRegistry) -> None:
-    """Point /5 [B]: when the placed infantry are not in reinforcements, the player takes
-    them from the board (here: 2 from a tokenless system, placed on the target planet)."""
+def test_pax_tro_places_two_infantry_and_takes_none_from_the_board(
+    pax: StaticDataRegistry,
+) -> None:
+    """User decision 2026-12-12: infantry has no component limit, so T'ro always places
+    2 infantry and never takes them from the board - even with other infantry standing
+    in a tokenless system, those stay exactly where they are."""
     rules_hooks.bind_registry(pax)
     state = _tro_pax_state(fleet_cc=2)
     other = _system_at(state, "201", "101")
-    other.space_units = {"p1": {"infantry": 2}}  # a board source with no p1 token
+    other.space_units = {"p1": {"infantry": 2}}  # board infantry with no p1 token
     _tro_exhaust_offer(state)
     _tro_after_exhaust(state)
     _accept_offer(state, "T'ro", {"choice": f"place|{_TRO_PLANET}"})
     assert state.systems[_TRO_SYSTEM].planet_units[_TRO_PLANET]["p1"]["infantry"] == 3
-    assert other.space_units.get("p1", {}).get("infantry", 0) == 0  # taken from the board
+    assert other.space_units.get("p1", {}).get("infantry", 0) == 2  # nothing taken
 
 
 # --- Sh'val, Harbinger (PAX hero) -----------------------------------------------------------------

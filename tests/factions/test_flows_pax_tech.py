@@ -1197,16 +1197,12 @@ def test_pax_bioplasmosis_action_routes_and_control(
         board_graph.bind_grid_provider(None)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bioplasmosis/2 conflicts with /3 for the Arborec mech (Letani Behemoth): "
-    "the PAX ACTION lists the mech as movable, so the behemoth moves; needs a director ruling",
-)
 @pax_ruling("C_technology/bioplasmosis/2")
-def test_pax_bioplasmosis_cannot_move_letani_behemoth(
+def test_pax_bioplasmosis_moves_letani_behemoth(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """[A] It cannot move a Letani Behemoth (the Arborec mech)."""
+    """User decision 2026-12-12: the PAX ACTION moves ground forces and structures, so it
+    can move a Letani Behemoth (the Arborec mech). Removing and placing is not transport."""
     from src.core.hooks.factions import arborec  # noqa: PLC0415 (the PAX routes live there)
 
     state = _t39_state("arborec", "sol")
@@ -1222,9 +1218,14 @@ def test_pax_bioplasmosis_cannot_move_letani_behemoth(
             state.systems["101"].planet_owners = {near_planet: "p1"}
             state.systems["101"].planet_units = {near_planet: {}}
             keys = {item["key"] for item in arborec.bio_pax_inputs(state, pax_registry, "p1")}
-        assert not [k for k in keys if k.endswith(":mech")]
+            key = f"bio2:000:{home_planet}:101:{near_planet}:mech"
+            assert key in keys
+            _t39_effect(pax_registry, "bio")(state, pax_registry, "p1", {key: 1})
     finally:
         board_graph.bind_grid_provider(None)
+    assert state.systems["101"].planet_units[near_planet]["p1"].get("mech") == 1
+    assert not state.systems["000"].planet_units[home_planet].get("p1", {}).get("mech")
+    assert "bio" in state.players["p1"].exhausted_technologies
 
 
 @pax_ruling("C_technology/bioplasmosis/4", "C_technology/bioplasmosis/5")
@@ -1866,21 +1867,12 @@ def test_pax_scc_other_players_deep_space_cannon_from_a_unit_system(
         assert any(s.remote and s.position == "105" for s in shooters)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="The PAX SCC ready condition does not require a unit in the activated system "
-    "(offer fires on an empty activation); the [A] point needs a director ruling vs the PAX text",
-)
 @pax_ruling("C_technology/spatial-conduit-cylinders/1")
-def test_pax_scc_needs_a_unit_in_the_activated_system(
+def test_pax_scc_usable_without_a_unit_in_the_activated_system(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """[A] Exhausted after activation, before movement, and only when the active system already
-    contains one of the owner's units (an empty activation must offer nothing).
-
-    Positive control first: a non-empty activation DOES produce the offer (and accepting exhausts
-    the card before any movement), so the failing assert below isolates the missing unit check.
-    """
+    """[C] Exhausted after the system is activated and before movement; no unit of the owner
+    needs to be in the activated system, so an empty activation offers the card too."""
     state = _t39_scc_state(pax_registry)
     with _t39_bound(pax_registry, state):
         _t39_fire_scc(state, "p1", "103")  # 103 holds the owner's cruiser
@@ -1892,4 +1884,6 @@ def test_pax_scc_needs_a_unit_in_the_activated_system(
         empty.pending_offers = []
         empty.systems["103"].space_units = {}
         _t39_fire_scc(empty, "p1", "103")
-        assert not [o for o in empty.pending_offers if "Spatial" in o.label]
+        _t39_offer(empty, "Spatial Conduit Cylinders", "p1")  # no unit needed there
+        answered = _t39_answer(empty, "Spatial Conduit Cylinders", "p1", {})
+        assert "scc" in answered.players["p1"].exhausted_technologies

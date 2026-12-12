@@ -1,7 +1,7 @@
 ---
 id: T-0415
 title: Eight PAX xfail tests assert the behaviour the user decided on 2026-12-12
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-12
@@ -54,3 +54,77 @@ uv run mypy tests/test_pax_leaders_a.py tests/test_pax_gate_leaders.py tests/tes
 ## Out of scope
 
 - `src/`; rules docs (T-0414); Emergency Session (T-0416).
+
+## Result
+
+Rewrote all eight strict xfail tests to assert the user's 2026-12-12 decisions (T-0414 rules), keeping each
+`@pax_ruling(...)` citation and renaming tests whose names stated the old rule. No `src/` change was needed:
+the code already matched every decision, so each rewritten test passed as decided on the first run.
+
+Changed files:
+
+- `tests/test_pax_leaders_a.py`: `test_pax_dannel_mallice_commit_is_refused` (`dannel-of-the-tenth/7`) commits to
+  Mallice raise `ValueError` (non-legendary) and the Nexus tile stays `82a`.
+- `tests/test_pax_gate_leaders.py`: `test_pax_tro_places_two_infantry_and_takes_none_from_the_board` (`t-ro/5`)
+  places 2 infantry (planet 1 to 3); the 2 board infantry in the tokenless system stay untouched.
+- `tests/test_pax_mechs_breakthroughs.py`: `test_pax_mech_sustained_is_a_direct_hit_target`
+  (`moll-terminus/6`, `valkyrie-exoskeleton/3`) plays Direct Hit through the real path on both registries: the
+  sustained mech is destroyed under PAX and survives under official (control).
+- `tests/test_pax_unit_upgrades.py`: `test_pax_lazax_no_wormhole_clause_for_other_players`
+  (`lazax-gate-folding/1`) asserts all three closed paths: no remote Deep Space Cannon shooter from the alpha
+  system, `301` not a retreat destination, no Dimensional Splicer offer in the Mecatol system.
+- `tests/factions/test_flows_pax_tech.py`: `test_pax_bioplasmosis_moves_letani_behemoth` (`bioplasmosis/2`)
+  asserts the `:mech` input key exists and runs the effect (mech moves, card exhausted);
+  `test_pax_scc_usable_without_a_unit_in_the_activated_system` (`spatial-conduit-cylinders/1`) asserts the offer
+  fires and exhausts the card after an activation with no owner unit in the system (non-empty control kept).
+- `tests/test_pax_action_cards.py`: `test_pax_tactical_bombardment_card_player_choice_is_binding`
+  (`tactical-bombardment/3`, `/5`) assigns the hit to `pl2` (non-default, reviewer nit), asserts `pl2` alone is
+  exhausted, no offer to the owner p2, and no `tactical_pick` effect remains.
+- Reviewer nits applied after approval: the Lazax shooter assert is now the exact `assert shooters == []`
+  (the anti-vacuity probe had already shown the list is empty), and the Tactical Bombardment assignment above
+  uses `pl2`.
+- `tests/test_pax_agendas_1.py`: `test_economic_equality_for_gives_no_trade_goods_and_no_pillage_window`
+  (`economic-equality/1`) asserts every player ends at 0 TG after the For outcome and the Pillage list is empty.
+- `tests/pax_rulings_status.json`: deleted exactly these ten `todo` entries (exact small replaces):
+  `C_leaders/dannel-of-the-tenth/7`, `C_leaders/t-ro/5`, `C_units/moll-terminus/6`,
+  `C_units/valkyrie-exoskeleton/3`, `C_technology/lazax-gate-folding/1`, `C_technology/bioplasmosis/2`,
+  `C_technology/spatial-conduit-cylinders/1`, `C_action_cards/tactical-bombardment/3`,
+  `C_action_cards/tactical-bombardment/5`, `C_agendas/economic-equality/1`.
+
+QA (real output, this session):
+
+```text
+uv run pytest -q tests/test_pax_leaders_a.py tests/test_pax_gate_leaders.py tests/test_pax_mechs_breakthroughs.py tests/test_pax_unit_upgrades.py tests/factions/test_flows_pax_tech.py tests/test_pax_action_cards.py tests/test_pax_agendas_1.py tests/test_pax_ruling_coverage.py
+464 passed in 52.79s
+uv run ruff check <the seven test files>   -> All checks passed!
+uv run mypy <the seven test files>          -> Success: no issues found in 7 source files
+uv run pytest -q tests/test_pax_ruling_coverage.py  (after anti-vacuity restores) -> 5 passed
+rg "xfail" on the seven files -> no matches (none left for these points; in fact none at all)
+```
+
+No checks skipped. Full suite not run per instructions (parallel builders in the same tree).
+
+### Anti-vacuity
+
+This ticket changes tests only (the code already matched the decisions), so there is no production hunk to
+revert. Instead, for each test the key assertion was flipped back to the old expected behaviour with the edit
+tool, the single test was run and failed, then the assertion was restored and the test run green again
+(all eight together: `8 passed in 3.33s`). Failing probe lines:
+
+- `test_pax_dannel_mallice_commit_is_refused`: probe `assert ...system_id == "82b"` ->
+  `AssertionError: assert '82a' == '82b'`; restored `== "82a"`, green.
+- `test_pax_tro_places_two_infantry_and_takes_none_from_the_board`: probe board infantry `== 0` ->
+  `AssertionError: assert 2 == 0`; restored `== 2`, green.
+- `test_pax_mech_sustained_is_a_direct_hit_target`: probe PAX mech `== 1` ->
+  `AssertionError: assert None == 1` (units `{'infantry': 2}`); restored, green (official control mech == 1 kept).
+- `test_pax_lazax_no_wormhole_clause_for_other_players`: three probes, each failed and was restored:
+  DSC `assert shooters and all(s.remote ...)` -> `assert ([])`; retreat `'301' in ...` -> `assert '301' in []`;
+  Splicer `assert _r39_offers(...)` -> `assert []`.
+- `test_pax_bioplasmosis_moves_letani_behemoth`: probe `assert key not in keys` ->
+  `AssertionError: assert 'bio2:000:wellon:101:wellon:mech' not in {...}`; restored, green.
+- `test_pax_scc_usable_without_a_unit_in_the_activated_system`: probe `"scc" not in exhausted` ->
+  `AssertionError: assert 'scc' not in ['scc']` on the empty activation; restored, green.
+- `test_pax_tactical_bombardment_card_player_choice_is_binding`: probe exhausted `== ["pl2"]` ->
+  `AssertionError: assert ['pl'] == ['pl2']`; restored `== ["pl"]`, green.
+- `test_economic_equality_for_gives_no_trade_goods_and_no_pillage_window`: probe `pillage == ["p2", "p3"]` ->
+  `AssertionError: assert [] == ['p2', 'p3']`; restored `== []`, green.

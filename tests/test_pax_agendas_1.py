@@ -2884,18 +2884,13 @@ def test_economic_equality_against_loses_one_per_three_rounding_down(
     assert out.players["p3"].trade_goods == 3
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="C_agendas/economic-equality/1: the carried-over [A] point expects a Pillage "
-    "window against each neighbour on the For outcome, but the PAX For returns all TG "
-    "and grants none, so no neighbour ever gains TG and no Pillage offer fires. "
-    "Finding F-2 (agendas_pax.py is off-limits here).",
-)
 @pax_ruling("C_agendas/economic-equality/1")
-def test_economic_equality_for_lets_mentak_pillage_each_neighbour(
+def test_economic_equality_for_gives_no_trade_goods_and_no_pillage_window(
     pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Mentak Pillage against each neighbour when the For outcome returns trade goods."""
+    """User decision 2026-12-12: under PAX the For outcome gives no trade goods (all are
+    returned), so it opens no Pillage window even for a Mentak player next to neighbours
+    who held trade goods."""
     from src.core import board_graph
     from src.core.hex_grid import HexGrid
 
@@ -2939,4 +2934,7 @@ def test_economic_equality_for_lets_mentak_pillage_each_neighbour(
             )
     finally:
         board_graph.bind_grid_provider(previous)
-    assert pillage == ["p2", "p3"]
+    assert all(out.players[pid].trade_goods == 0 for pid in ("p1", "p2", "p3")), (
+        "the For outcome returned every player's trade goods and granted none"
+    )
+    assert pillage == []

@@ -1593,23 +1593,21 @@ def test_pax_dannel_parley_removes_infantry_without_capacity() -> None:
 
 
 @pax_ruling("C_leaders/dannel-of-the-tenth/7")
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "PAX targets exclude legendary planets and lockedmallice/mallice carry a legendary "
-        "ability in the data, so the commit is rejected; conflicts with point /8's text - "
-        "needs a director ruling (see T-0374 Result)."
-    ),
-)
-def test_pax_dannel_mallice_while_nexus_inactive() -> None:
+def test_pax_dannel_mallice_commit_is_refused() -> None:
+    """User decision 2026-12-12: Mallice is a legendary planet, so the PAX card's
+    non-home, non-legendary restriction refuses the commit and the Nexus tile is
+    left unchanged."""
     registry = _pax_bound()
     state, _a, _b = _yin_pax_state()
     state.systems["102"] = SystemState(position="102", system_id="82a")
-    _yin_pax_effect(state, registry, {
-        "planet1": "102|lockedmallice", "planet2": "none", "planet3": "none",
-    })
-    assert state.systems["102"].system_id == "82b"
-    assert state.systems["102"].planet_units["mallice"]["p1"]["infantry"] == 1
+    with pytest.raises(ValueError, match="non-legendary"):
+        _yin_pax_effect(state, registry, {
+            "planet1": "102|lockedmallice", "planet2": "none", "planet3": "none",
+        })
+    assert state.systems["102"].system_id == "82a"  # the nexus did not flip
+    assert not state.systems["102"].planet_units.get("mallice", {}).get("p1", {}).get(
+        "infantry", 0
+    )
 
 
 @pax_ruling("C_leaders/dannel-of-the-tenth/8")

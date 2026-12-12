@@ -2125,24 +2125,35 @@ def test_pax_moll_each_qualifying_planet_gains_two_trade_goods(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="C_units moll-terminus/6 and valkyrie-exoskeleton/3 say a mech cannot be destroyed "
-    "by Direct Hit (it is not a ship), but the PAX Direct Hit card text ('Destroy that unit') "
-    "covers ground forces and the engine records a sustained mech as a target; the ruling "
-    "points and the card text need a director decision (ticket T-0393 Findings).",
-)
 @pax_ruling("C_units/moll-terminus/6", "C_units/valkyrie-exoskeleton/3")
-def test_pax_mech_is_not_a_direct_hit_target(pax_registry: StaticDataRegistry) -> None:
-    """The point as written: a mech that used SUSTAIN DAMAGE is NOT a Direct Hit target."""
+def test_pax_mech_sustained_is_a_direct_hit_target(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """User decision 2026-12-12: under PAX, Direct Hit names ground forces, so a mech that
+    used SUSTAIN DAMAGE IS destroyed by it. Official control: the official Direct Hit is a
+    ship card and cannot target the mech, so it survives there."""
+    from src.core import action_cards
     from tests.test_pax_action_cards import _ground_sustain_state
 
-    with bound_registry(pax_registry):
-        state = _ground_sustain_state(pax_registry)
-    combat = state.active_combat
-    assert combat is not None
-    targets = [entry["base_type"] for entry in combat.sustained_ships]
-    assert "mech" not in targets
+    def play_direct_hit(reg: StaticDataRegistry) -> dict[str, int]:
+        with bound_registry(reg):
+            state = _ground_sustain_state(reg)
+            rules_hooks.bind_registry(reg)
+            try:
+                state, _implemented = action_cards.play_action_card(
+                    state, reg, "p1", "dh1", {"ship": "mech"}
+                )
+            except ValueError:
+                return dict(state.systems["000"].planet_units["pl"].get("p2", {}))
+            combat = state.active_combat
+            if combat is not None and combat.sustain_hold:
+                state = battle.release_sustain_hold(state, reg)
+            return dict(state.systems["000"].planet_units["pl"].get("p2", {}))
+
+    official_units = play_direct_hit(registry)
+    assert official_units.get("mech") == 1, "official Direct Hit cannot target a ground force"
+    pax_units = play_direct_hit(pax_registry)
+    assert not pax_units.get("mech"), "PAX Direct Hit destroys the sustained mech"
 
 
 # ------------------------------------------------------------------------------------ Moyin's Ashes
