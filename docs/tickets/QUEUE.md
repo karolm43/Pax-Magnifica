@@ -122,7 +122,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0377 PAX rulings W3-OB-1 (C_objectives, 40 todo) | builder | - | `tests/test_pax_objectives_public.py` | done |
 | T-0378 PAX rulings W3-OB-2 (C_objectives, 40 todo) | builder | - | `tests/test_pax_objectives_secret.py` | open |
 | T-0379 PAX rulings W3-OB-3 (C_objectives, 25 todo) | builder | - | `tests/test_pax_gate_objectives.py` | open |
-| T-0380 PAX rulings W3-PN-1 (C_promissory_notes, 36 todo) | builder | - | `tests/test_pax_promissory_notes.py` | open |
+| T-0380 PAX rulings W3-PN-1 (C_promissory_notes, 36 todo) | builder | - | `tests/test_pax_promissory_notes.py` | done |
 | T-0381 PAX rulings W3-PN-2 (C_promissory_notes, 38 todo) | builder | - | `tests/factions/test_flows_pax_notes.py` | open |
 | T-0382 PAX rulings W3-PN-3 (C_promissory_notes, 29 todo) | builder | - | `tests/test_pax_gate_notes_relics_agendas.py` | open |
 | T-0383 PAX rulings W3-RE-1 (C_relics, 37 todo) | builder | - | `tests/test_pax_relics_a.py` | open |
