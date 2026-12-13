@@ -1,7 +1,7 @@
 ---
 id: T-0460
 title: R51 records that an unable voter's pass closes the "after the agenda is revealed" window
-status: open
+status: done
 owner: scribe
 scope: rules
 created: 2026-12-13
@@ -42,3 +42,13 @@ uv run pytest -q tests/test_tickets.py
 ## Out of scope
 
 - Code and tests (T-0461); other R sections.
+
+## Result
+
+- `docs/rules/R51.md`: added one bullet after the voting rules (near `:13-15`) stating that the "after the
+  agenda is revealed" window (Veto, riders and similar) closes at the first voter's decision — a vote, an
+  abstention, or, in PAX, a pass by a player who cannot vote (Absol 8.14b; not an abstention, recorded in
+  `agenda.blocked`). Marked "✅ User decision (2026-12-13)" and extended to Executive Order agendas too,
+  cross-referencing R62 (Executive Order), not only the agenda phase.
+- This ticket (`status: review`, this Result). No code or tests changed; T-0461 codes the Executive Order case.
+- Tested: `uv run pytest -q tests/test_tickets.py` — 6 passed in 0.45s. Nothing else in `## QA`.
