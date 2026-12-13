@@ -1,7 +1,7 @@
 ---
 id: T-0459
 title: Verification window sweep after the window fixes of blocks 74-75, with a targeted eye review
-status: open
+status: done
 owner: orchestrator
 scope: docs
 created: 2026-12-13
@@ -66,3 +66,14 @@ uv run pytest -q tests/test_tickets.py tests/test_gate.py
 ## Out of scope
 
 - Fixing any window (the director tickets confirmed findings), the playtest (T-0345), the greedy games (T-0257).
+
+## Result
+
+- Run 2026-12-13 on `e51b85c6`: 537/537 saves loaded, 0 failed loads, 1.1 h; flows index rebuilt first.
+- Eye review: 3 Muse Ember workers (34 sheets, 49 rows) + one Opus verifier. Report:
+  `docs/audit/2026-12-13/WINDOWS_VERIFY.md`.
+- Old items: 14 gone, 7 still present, 1 not reached (N1). Deferred checks: T-0440, T-0444, T-0456 pass;
+  T-0435, T-0438 fail; T-0436, T-0437 partial; T-0457, T-0458 not reached.
+- 13 confirmed open findings (groups A-K + S1, S2); `gate_manual.json` windows = 13, `GATE.md` regenerated.
+- Sweep artifact for the director: flows saves keep quick reaction windows and a fake-clock `opened_at`, so ~25
+  flows reaction keys photograph with the pause already released.
