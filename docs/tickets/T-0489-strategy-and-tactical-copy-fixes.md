@@ -1,7 +1,7 @@
 ---
 id: T-0489
 title: Colour names instead of colour ids, Leadership gain capped, no contradictory movement hint
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-13
@@ -62,3 +62,66 @@ npx vitest --run src/domains/strategy src/domains/setup src/domains/game-shell/c
 ## Out of scope
 
 - Seat-name truncation in Politics (`StrategyPrompt.module.css`, T-0497); backend; other strategy cards.
+
+## Result
+
+Done (frontend only, no backend QA).
+
+Changed files:
+
+- `frontend/src/entities/lookup/colors.ts` - `findColorData` is now case-insensitive (map keys
+  and lookup lowercased), so "LGY"/"GRN" resolve like "lgy"/"grn".
+- `frontend/src/domains/setup/playerColors.ts` - `colorLabel` resolves via `findColorData`
+  (any alias/name spelling, any case) and `labelOf` spaces camelCase ("LightGray" ->
+  "Light Gray"); unknown colours still return the raw alias.
+- `frontend/src/domains/strategy/cards/Politics.tsx` - seat tag fallback is
+  `colorLabel(p.color)` instead of the raw `p.color`.
+- `frontend/src/domains/strategy/PlayerChip.tsx` - `playerName` fallback is now
+  `colorLabel(p.color)`; the `<small>{player.color}</small>` caption is dropped (the chip
+  already shows the player/faction name, or the colour display name as the fallback).
+- `frontend/src/domains/strategy/cards/Leadership.tsx` - headline uses the capped base gain
+  `Math.min(baseGain, reinforcements)`; when the cap bites it reads "You gain up to N command
+  token(s) (limited by your reinforcements)". Uncapped headline unchanged; the spend summary
+  (total gain incl. bought tokens) is untouched.
+- `frontend/src/domains/game-shell/components/MovementStepPanel.tsx` - the move hint is hidden
+  when `gameState.tacticalMoved === true` and there are no sources, so "No ships can reach this
+  system" never appears next to "Your fleet has arrived".
+- Tests: `Politics.test.tsx` (existing expectation now "Red"; new LGY seat-tag test),
+  `+PlayerChip.test.tsx` (named chip drops caption/raw id, nameless falls back to "Green",
+  `colorLabel` case-insensitive), `+cards/Leadership.test.tsx` (reinforcements 1 / base 3 ->
+  "up to 1 ... (limited by your reinforcements)"; uncapped case unchanged),
+  `+MovementStepPanel.test.tsx` (moved + no sources -> no line; not moved -> line shows).
+
+QA (inside `frontend/`):
+
+- `npx tsc --noEmit -p tsconfig.app.json` - exit 0.
+- `npx eslint <my changed files>` - exit 0. The ticket's directory-wide eslint command exits 1
+  on one pre-existing error in another builder's in-progress file
+  (`StrategyPrimaryStepModal.test.tsx:91` `@typescript-eslint/require-await`, modified in the
+  shared tree by a parallel ticket; not touched here).
+- `npx vitest --run <my 4 test files>` - 4 files / 10 tests green (re-run after the
+  anti-vacuity restores).
+- `npx vitest --run src/domains/strategy src/domains/setup src/domains/game-shell/components`
+  (ticket command) - 111/112 files, 712/714 tests pass; the 2 failures are in the parallel
+  builder's untracked `cards/Imperial.test.tsx` (T-0488), not in this ticket's files.
+
+### Anti-vacuity
+
+Each production change was temporarily reverted by editing only my own file, the new test run
+red, then restored and re-run green:
+
+- Leadership: with the capped-headline branch disabled (`false && cappedBaseGain < baseGain`),
+  `Leadership.test.tsx` failed: `expected '…You gain 3 command tokens…' to
+  contain 'up to 1 command token'` at `Leadership.test.tsx:45` (received text still promised
+  "You gain 3 command tokens"). Restored -> green.
+- Politics: with the tag fallback back to `p.color`, `Politics.test.tsx:63`
+  (`getByRole("button", { name: "Aurelia - Light Gray" })`) failed to find the seat. Restored -> green.
+- MovementStepPanel: with the `tacticalMoved` guard removed, `MovementStepPanel.test.tsx`
+  failed: `expected <span></span> to be null` (the "No ships can reach" line was present).
+  Restored -> green.
+- PlayerChip: with `playerName` fallback back to `p.color`, `PlayerChip.test.tsx` failed:
+  `Unable to find an element with the text: Green`. Restored -> green.
+
+Open questions: none. Note for review: `colorLabel` keeps returning the raw alias for a truly
+unknown colour (pre-existing contract), and `PLAYER_COLOR_OPTIONS` labels now also read
+"Light Gray" (same `labelOf`).

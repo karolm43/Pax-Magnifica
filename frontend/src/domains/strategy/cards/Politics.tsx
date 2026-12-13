@@ -7,6 +7,7 @@ import { ComponentCard } from "@/domains/cards/components/ComponentInfo";
 import { HandCard } from "@/domains/game-shell/components/BottomHandDock/HandCard";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { ConfirmButton, Hint, PromptShell, Section } from "../PromptParts";
+import { colorLabel } from "@/domains/setup/playerColors";
 import { playerName, playerRgb } from "../PlayerChip";
 import styles from "../StrategyPrompt.module.css";
 import { strList, type PromptPlayer } from "../strategyPrompt";
@@ -119,7 +120,8 @@ function SpeakerTable({
             ? "speaker"
             : p.discordId === me
               ? "you"
-              : p.color;
+              : // Colour display name, never the raw id ("LGY") - PT-12.
+                colorLabel(p.color);
         return (
           <button
             key={p.discordId}

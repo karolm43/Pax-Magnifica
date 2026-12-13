@@ -40,11 +40,29 @@ function props(prompt: Partial<StrategyPrompt>): PrimaryViewProps {
 describe("Politics full names (T-0438)", () => {
   it("speaker seats: the full player name names the seat and wraps to two lines", () => {
     render(<PoliticsPrimary {...props({ step: "choose", options: { players: ["p1"] } })} />);
-    expect(screen.getByRole("button", { name: `${LONG_PLAYER} - red` })).toBeEnabled();
+    expect(screen.getByRole("button", { name: `${LONG_PLAYER} - Red` })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Kai - speaker" })).toBeDisabled();
     const seat = block(".seatName");
     expect(seat).toMatch(/-webkit-line-clamp:\s*2/);
     expect(seat).not.toMatch(/text-overflow|white-space:\s*nowrap/);
+  });
+
+  it("seat tag shows the colour display name, never the raw colour id (PT-12)", () => {
+    const lgyPlayers: PromptPlayer[] = [
+      { discordId: "p1", color: "LGY", faction: "sol", displayName: "Aurelia" },
+      { discordId: "p2", color: "blue", faction: "letnev", displayName: "Kai" },
+    ];
+    render(
+      <PoliticsPrimary
+        {...props({ step: "choose", options: { players: ["p1"] } })}
+        players={lgyPlayers}
+        owner={lgyPlayers[1]}
+        table={{ seating: ["LGY", "blue"], speaker: "blue" }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Aurelia - Light Gray" })).toBeEnabled();
+    expect(screen.queryByText("LGY")).toBeNull();
+    expect(screen.getByText("Light Gray")).toBeTruthy();
   });
 
   it("agenda and drawn action card tiles: full catalog names as accessible names, 3 lines", () => {

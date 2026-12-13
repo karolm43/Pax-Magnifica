@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { resolvePrimaryRgb } from "@/entities/lookup/colors";
+import { colorLabel } from "@/domains/setup/playerColors";
 import type { PromptPlayer } from "./strategyPrompt";
 import styles from "./StrategyPrompt.module.css";
 
@@ -21,7 +22,8 @@ export function playerName(p: PromptPlayer): string {
     clean(p.userName) ??
     clean(p.flexibleDisplayName) ??
     clean(p.faction) ??
-    p.color
+    // No name at all: fall back to the colour's display name, never its raw id ("lgy").
+    colorLabel(p.color)
   );
 }
 
@@ -56,7 +58,9 @@ export function PlayerChip({
       </span>
       <span className={styles.playerText}>
         <b>{playerName(player)}</b>
-        <small>{player.color}</small>
+        {/* No colour caption (PT-12): the chip already shows the player/faction name
+            (or, failing that, the colour display name via playerName) - the raw colour
+            id underneath only added noise. */}
       </span>
       {badge ? <span className={styles.playerBadge}>{badge}</span> : null}
     </button>

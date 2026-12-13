@@ -65,6 +65,9 @@ function SpendStep({
   // Bazowy zysk podaje silnik (RULES.md 30.7) - bez stałej 3 w UI.
   const baseGain = num(o.base_gain);
   const plan = useInfluencePlan(o, baseGain);
+  // R30.7: tokens are gained only up to the reinforcements - the headline must not
+  // promise the uncapped base gain when the cap bites (PT-20).
+  const cappedBaseGain = Math.min(baseGain, plan.reinforcements);
   return (
     <PromptShell
       hue={shell.hue}
@@ -89,8 +92,20 @@ function SpendStep({
       }
     >
       <Hint>
-        You gain <b>{baseGain} command token{baseGain === 1 ? "" : "s"}</b>. You may also spend influence - planets and trade goods
-        (1 trade good = 1 influence) - to gain <b>1 more token for every {plan.perToken}</b>.
+        {cappedBaseGain < baseGain ? (
+          <>
+            You gain <b>up to {cappedBaseGain} command token{cappedBaseGain === 1 ? "" : "s"}</b>{" "}
+            (limited by your reinforcements). You may also spend influence - planets and trade
+            goods (1 trade good = 1 influence) - to gain{" "}
+            <b>1 more token for every {plan.perToken}</b>.
+          </>
+        ) : (
+          <>
+            You gain <b>{baseGain} command token{baseGain === 1 ? "" : "s"}</b>. You may also spend
+            influence - planets and trade goods (1 trade good = 1 influence) - to gain{" "}
+            <b>1 more token for every {plan.perToken}</b>.
+          </>
+        )}
       </Hint>
       <PaymentPicker
         values={plan.values}

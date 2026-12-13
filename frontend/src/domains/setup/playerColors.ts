@@ -19,7 +19,7 @@ export type ColorKind = "solid" | "split" | "special";
 export interface PlayerColorOption {
   /** Alias kanoniczny (np. `lgy`, `splitred`, `rbw`) — wartość wysyłana do backendu. */
   alias: string;
-  /** Nazwa do wyświetlenia (np. „LightGray”). */
+  /** Nazwa do wyświetlenia (np. „Light Gray”). */
   label: string;
   kind: ColorKind;
 }
@@ -31,8 +31,9 @@ function kindOf(color: Color): ColorKind {
 }
 
 function labelOf(color: Color): string {
-  if (color.displayName) return color.displayName;
-  return color.name.charAt(0).toUpperCase() + color.name.slice(1);
+  const raw = color.displayName ?? color.name.charAt(0).toUpperCase() + color.name.slice(1);
+  // CamelCase display names read better spaced out ("LightGray" -> "Light Gray").
+  return raw.replace(/([a-z])([A-Z])/g, "$1 $2");
 }
 
 /** Wszystkie kolory do wyboru, w kolejności z danych AsyncTI4. */
@@ -93,10 +94,14 @@ export function colorAccent(alias: string): string {
   return rgb ? toRgb(rgb.primary) : "#94a3b8";
 }
 
-/** Nazwa koloru do wyświetlenia (alias, gdy nieznany). */
+/**
+ * Colour name for display: case-insensitive (any alias/name/alias spelling, e.g. "LGY",
+ * "LightGray", "lgy"), the raw alias only when the colour is unknown. CamelCase display
+ * names are spaced out ("LightGray" -> "Light Gray").
+ */
 export function colorLabel(alias: string): string {
-  const option = PLAYER_COLOR_OPTIONS.find((o) => o.alias === alias);
-  return option?.label ?? alias;
+  const data = findColorData(alias);
+  return data ? labelOf(data) : alias;
 }
 
 /**

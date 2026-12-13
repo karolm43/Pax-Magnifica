@@ -162,7 +162,9 @@ export function MovementStepPanel({
         imperator={useImperator}
         embedded
       />
-      {!draftOpen && (
+      {/* PT-17: once the fleet has moved (tacticalMoved), the step prompt already says it
+          arrived - never also claim no ships can reach this system. */}
+      {!draftOpen && !(gameState?.tacticalMoved === true && sources.length === 0) && (
         <p className={styles.moveHint}>
           <IconClick size={14} aria-hidden="true" />
           <span>

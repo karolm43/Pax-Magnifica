@@ -16,11 +16,13 @@ export const getColorValues = (
 const colorsByKey = new Map<string, Color>();
 colors.forEach((c) => {
   [c.alias, c.name, ...c.aliases].forEach((key) => {
-    if (!colorsByKey.has(key)) colorsByKey.set(key, c);
+    const normalized = key.toLowerCase();
+    if (!colorsByKey.has(normalized)) colorsByKey.set(normalized, c);
   });
 });
 
-export const findColorData = (color: string) => colorsByKey.get(color);
+/** Case-insensitive lookup: backend may send "LGY" where the data alias is "lgy". */
+export const findColorData = (color: string) => colorsByKey.get(color.toLowerCase());
 
 export const getColorAlias = (color?: string) => {
   if (!color) return FALLBACK_COLOR_ALIAS;
