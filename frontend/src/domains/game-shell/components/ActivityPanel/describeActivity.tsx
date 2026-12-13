@@ -288,6 +288,27 @@ export function revealOutcomeText(outcome: string | null | undefined): string {
   return REVEAL_OUTCOME[outcome] ?? prettifyId(outcome).toLowerCase();
 }
 
+/** Where an exploration reveal happened: " on <planet>", or " in <system>" for a frontier
+ *  (position only). Absent on old facts and engine reveals - renders nothing then. */
+function revealPlace(fact: ActivityFact, ctx: ActivityContext): ReactNode {
+  if (fact.planet) {
+    return (
+      <>
+        {" "}on <Named kind="planet" id={fact.planet} name={resolvePlanetName(fact.planet)} />
+      </>
+    );
+  }
+  if (fact.position) {
+    return (
+      <>
+        {" "}in{" "}
+        <Named kind="system" id={fact.position} name={ctx.systemName(fact.position)} systemText={ctx.systemHint(fact.position)} />
+      </>
+    );
+  }
+  return null;
+}
+
 /** "2 cruisers" - a counted unit type (the same plural rule as ``unitList``). */
 function unitCount(delta: number, value: string): string {
   const base = resolveUnitName(value).toLowerCase();
@@ -509,7 +530,7 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
         : null;
     case "card_revealed":
       return fact.value
-        ? withWho(<>revealed <Named kind="explore" id={fact.value} name={exploreCardName(fact.value)} /> — {revealOutcomeText(fact.detail)}</>)
+        ? withWho(<>revealed <Named kind="explore" id={fact.value} name={exploreCardName(fact.value)} />{revealPlace(fact, ctx)} — {revealOutcomeText(fact.detail)}</>)
         : null;
     case "relic_fragment":
       return fact.value
@@ -1574,8 +1595,8 @@ function describeFact(
         text: (
           <>
             {prefix}revealed{" "}
-            <Named kind="explore" id={fact.value ?? ""} name={exploreCardName(fact.value)} /> —{" "}
-            {revealOutcomeText(fact.detail)}
+            <Named kind="explore" id={fact.value ?? ""} name={exploreCardName(fact.value)} />
+            {revealPlace(fact, ctx)} — {revealOutcomeText(fact.detail)}
           </>
         ),
       };

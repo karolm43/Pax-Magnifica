@@ -4,7 +4,7 @@ import { useActivityFeed, type ActivityEntry } from "@/api/useBoardEditor";
 import { getExploration } from "@/entities/lookup/explorations";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { getLeaderById } from "@/entities/lookup/leaders";
-import { prettifyId } from "../GameEventPanel/eventFormatting";
+import { prettifyId, resolvePlanetName } from "../GameEventPanel/eventFormatting";
 import { CardFace } from "@/domains/exploration/ExplorationOverlay";
 import { ActionCardDetailsCard } from "@/domains/cards/components/ActionCardDetailsCard";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -18,6 +18,10 @@ export type RevealView = {
   /** Full name of the component that revealed the cards (never a raw id). */
   source: string | null;
   cards: { card: string; outcome: string | null }[];
+  /** Explored planet (exploration draws only); absent for engine reveals and frontier draws. */
+  planet?: string | null;
+  /** Explored system position, when the fact carries one (the frontier fallback). */
+  position?: string | null;
 };
 
 /** Name of a ``<kind>:<id>`` reveal source from the catalog. */
@@ -37,12 +41,16 @@ export function revealFrom(entry: ActivityEntry): RevealView | null {
     .map((f) => ({ card: f.value as string, outcome: f.detail ?? null }));
   if (cards.length === 0) return null;
   const first = facts.find((f) => f.type === "card_revealed");
+  const placed =
+    facts.find((f) => f.type === "card_revealed" && (f.planet || f.position)) ?? first;
   const source = facts.find((f) => f.type === "card_reveal_source");
   return {
     seq: entry.seq,
     player: first?.player_id ?? entry.activity.actor_id,
     source: sourceName(source?.value),
     cards,
+    planet: placed?.planet ?? null,
+    position: placed?.position ?? null,
   };
 }
 
@@ -70,6 +78,10 @@ export function CardRevealPanel({
         <h4 className={classes.title}>
           {whoName} revealed {count} card{count === 1 ? "" : "s"}
           {reveal.source && <small> — {reveal.source}</small>}
+          {reveal.planet && <small> — on {resolvePlanetName(reveal.planet)}</small>}
+          {!reveal.planet && reveal.position && (
+            <small> — in {ctx.systemName(reveal.position)}</small>
+          )}
         </h4>
         <button
           type="button"

@@ -290,4 +290,64 @@ describe("describeActivity — public actions reach the feed (T-0274)", () => {
     expect(headline).toHaveTextContent("Red used a component");
     expect(headline.textContent).not.toMatch(/not_a_real_component|Not A Real Component/);
   });
+
+  it("a card_revealed fact with a planet names it in the feed line (T-0487)", () => {
+    const { lines } = renderEntry(
+      activity({
+        action: "tactical.activate",
+        subject: SYSTEM,
+        facts: [
+          { type: "system_token", player_id: "p1", value: SYSTEM },
+          {
+            type: "card_revealed",
+            player_id: "p1",
+            value: "aw1",
+            detail: "drawn",
+            planet: "lodor",
+            position: SYSTEM,
+          },
+        ],
+      }),
+    );
+    const line = lines.find((l) => l.includes("Abandoned Warehouses")) ?? "";
+    expect(line).toContain("on Lodor");
+    expect(line).not.toMatch(/lodor/);
+  });
+
+  it("a frontier card_revealed fact names the system (T-0487)", () => {
+    const frontier = renderEntry(
+      activity({
+        action: "tactical.activate",
+        subject: SYSTEM,
+        facts: [
+          { type: "system_token", player_id: "p1", value: SYSTEM },
+          {
+            type: "card_revealed",
+            player_id: "p1",
+            value: "urf1",
+            detail: "drawn",
+            planet: null,
+            position: SYSTEM,
+          },
+        ],
+      }),
+    );
+    const line = frontier.lines.find((l) => l.includes("drawn")) ?? "";
+    expect(line).toContain("in Mecatol Rex");
+  });
+
+  it("a card_revealed fact without a place renders as before (T-0487)", () => {
+    const plain = renderEntry(
+      activity({
+        action: "tactical.activate",
+        subject: SYSTEM,
+        facts: [
+          { type: "system_token", player_id: "p1", value: SYSTEM },
+          { type: "card_revealed", player_id: "p1", value: "urf1", detail: "drawn" },
+        ],
+      }),
+    );
+    const line = plain.lines.find((l) => l.includes("drawn")) ?? "";
+    expect(line).not.toMatch(/on |in Mecatol/);
+  });
 });

@@ -114,4 +114,50 @@ describe("card reveals resolved by the engine (core.card_reveal)", () => {
     expect(lines.join(" ")).not.toMatch(/crf1|arch_expedition|relic_fragment/);
     expect(revealOutcomeText("drawn")).toBe("drawn");
   });
+
+  it("an exploration reveal names the explored planet in the banner (T-0487)", () => {
+    const exploration = {
+      ...activity,
+      kind: "exploration",
+      action: "explore.draw",
+      subject: "aw1",
+      detail: "lodor",
+      facts: [
+        { type: "card_revealed", player_id: "p1", value: "aw1", detail: "drawn", planet: "lodor", position: "101" },
+      ],
+    } as unknown as Activity;
+    const reveal = revealFrom({ ...entry, activity: exploration });
+    expect(reveal?.planet).toBe("lodor");
+    expect(reveal?.position).toBe("101");
+    render(<CardRevealPanel reveal={reveal!} ctx={ctx} onClose={vi.fn()} />);
+    const region = screen.getByRole("region", { name: "Revealed cards" });
+    expect(within(region).getByRole("heading", { level: 4 })).toHaveTextContent(/on Lodor/);
+    expect(within(region).getByRole("heading", { level: 4 }).textContent).not.toMatch(/lodor/);
+  });
+
+  it("a frontier reveal names the system, and a fact without a place renders as before (T-0487)", () => {
+    const frontierCtx: ActivityContext = {
+      ...ctx,
+      systemName: (pos) => (pos === "42" ? "Krell" : pos),
+    };
+    const frontier = {
+      ...activity,
+      kind: "exploration",
+      action: "explore.draw",
+      subject: "urf1",
+      facts: [
+        { type: "card_revealed", player_id: "p1", value: "urf1", detail: "drawn", planet: null, position: "42" },
+      ],
+    } as unknown as Activity;
+    const reveal = revealFrom({ ...entry, activity: frontier });
+    expect(reveal?.planet).toBeNull();
+    expect(reveal?.position).toBe("42");
+    render(<CardRevealPanel reveal={reveal!} ctx={frontierCtx} onClose={vi.fn()} />);
+    const region = screen.getByRole("region", { name: "Revealed cards" });
+    expect(within(region).getByRole("heading", { level: 4 })).toHaveTextContent(/in Krell/);
+
+    const plain = revealFrom(entry);
+    expect(plain?.planet).toBeNull();
+    expect(plain?.position).toBeNull();
+  });
 });

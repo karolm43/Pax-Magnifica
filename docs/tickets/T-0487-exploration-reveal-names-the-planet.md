@@ -1,7 +1,7 @@
 ---
 id: T-0487
 title: An exploration reveal names the planet it was explored on
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-13
@@ -58,3 +58,48 @@ npx vitest --run src/domains/game-shell/components/ActivityPanel
 ## Out of scope
 
 - The banner's collapse/stacking behaviour (T-0491); other reveal kinds (relics, agendas, objectives).
+
+## Result
+
+- `src/core/activity.py`: the exploration-draw `card_revealed` fact now carries
+  `planet=cur.planet or None` and `position=exploring.position` (frontier draws have
+  `planet=""` in state, so they carry the position only). The engine-revealed path is untouched.
+- `frontend/.../ActivityPanel/describeActivity.tsx`: new `revealPlace` helper adds
+  " on <planet>" (Named planet, display name) or " in <system>" (frontier) to both
+  `card_revealed` renderings (explicit-fact headline and fact line); facts without a place
+  render exactly as before.
+- `frontend/.../ActivityPanel/CardRevealBanner.tsx`: `RevealView` gains `planet`/`position`
+  (read in `revealFrom` from the placed fact); the banner heading adds " — on <planet name>",
+  or " — in <system name>" for a frontier.
+- Tests appended: `tests/test_activity.py` (planet fact; frontier position-only),
+  `CardRevealBanner.test.tsx` (planet in heading, frontier system, placeless fact),
+  `describeActivity.publicActions.test.tsx` (planet line, frontier line, placeless line).
+
+### Anti-vacuity
+
+- Backend: with the two `activity.py` lines temporarily removed (edit tool only),
+  `test_exploration_draw_reveal_carries_the_explored_planet` failed with
+  `('abandonedkeel1', None, None) != ('abandonedkeel1', 'lodor', '101')`
+  (tests/test_activity.py:3349) and the frontier test with
+  `('urf1', None, None) != ('urf1', None, '42')` — 2 failed. Restored: green (below).
+- Frontend feed: with `revealPlace` temporarily returning null, the two new
+  `describeActivity.publicActions` tests failed
+  (`expected 'revealed Abandoned Warehouses — drawn' to contain 'on Lodor'`;
+  frontier: `... to contain 'in Mecatol Rex'`) — 2 failed. Restored: green.
+- Frontend banner: with the heading suffix temporarily commented out, both new
+  `CardRevealBanner` tests failed (2 failed, 5 passed). Restored: green.
+
+### QA (final run)
+
+- `uv run pytest -q tests/test_activity.py tests/test_exploration.py` — 180 passed.
+- `uv run ruff check src/core/activity.py tests/test_activity.py` — no issues.
+- `uv run mypy src/core/activity.py tests/test_activity.py` — success, no issues.
+- `npx tsc --noEmit -p tsconfig.app.json` — no errors. (An earlier run briefly showed two
+  unused-import errors in the parallel-edited `GameStatePanel.tsx`; gone on re-run, untouched here.)
+- `npx eslint src/domains/game-shell/components/ActivityPanel` — no issues.
+- `npx vitest --run src/domains/game-shell/components/ActivityPanel` — 31 files, 132 passed.
+
+Skipped: full suite / `tests/engine` per ticket QA scope. No commit (orchestrator owns it).
+Note: an exploration draw's own headline (`explore.draw`) already named the planet via
+`detail` (T-0274) and still suppresses the duplicate fact lines; the new suffix shows wherever
+the `card_revealed` fact itself renders, and always in the banner.

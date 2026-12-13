@@ -2005,6 +2005,8 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
                     player_id=exploring.player_id,
                     value=cur.card_id,
                     detail="drawn",
+                    planet=cur.planet or None,
+                    position=exploring.position,
                 )
             )
 

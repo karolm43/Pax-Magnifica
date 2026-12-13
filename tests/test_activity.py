@@ -3330,3 +3330,41 @@ def test_pax_tactical_bombardment_assail_bonus_reaches_the_feed(
     assert facts[0].player_id == "p1"
     assert (facts[0].detail or "").startswith("+1 to 1 Bombardment roll against ")
 
+
+def test_exploration_draw_reveal_carries_the_explored_planet() -> None:
+    """T-0487 (PT-18): the exploration ``card_revealed`` fact names its planet and system,
+    so the banner and the Activity line can say where the card was drawn."""
+    from src.core.game_state import ExplorationState, ExploreCurrent
+
+    before = _state()
+    after = before.clone()
+    after.exploration = ExplorationState(
+        player_id="p1",
+        position="101",
+        current=ExploreCurrent(planet="lodor", deck="industrial", card_id="abandonedkeel1"),
+    )
+    entry = derive_activity("exploration:draw:lodor", before, after)
+    assert entry is not None
+    revealed = [f for f in entry.facts if f.type == "card_revealed"]
+    assert [(f.value, f.planet, f.position) for f in revealed] == [
+        ("abandonedkeel1", "lodor", "101")
+    ]
+
+
+def test_frontier_draw_reveal_carries_position_and_no_planet() -> None:
+    """T-0487: a frontier exploration has no planet (``planet=""`` in state) - the fact
+    carries the system position only, never an empty planet id."""
+    from src.core.game_state import ExplorationState, ExploreCurrent
+
+    before = _state()
+    after = before.clone()
+    after.exploration = ExplorationState(
+        player_id="p1",
+        position="42",
+        current=ExploreCurrent(planet="", deck="frontier", card_id="urf1"),
+    )
+    entry = derive_activity("exploration:draw:frontier", before, after)
+    assert entry is not None
+    revealed = [f for f in entry.facts if f.type == "card_revealed"]
+    assert [(f.value, f.planet, f.position) for f in revealed] == [("urf1", None, "42")]
+
