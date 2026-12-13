@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 
 import tests.window_dump as window_dump
 from src.api.app import create_app
+from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 from tests.engine.fuzz import WINDOW_SURFACES, decision_window
 from tests.factions.flow_harness import Flow
@@ -174,6 +175,70 @@ def test_init_snapshots_count_their_setup_steps(
 
     assert len(steps) >= 2, steps
     assert 0 not in steps, steps
+
+
+def test_key_suffix_segments_all_land_in_key_and_segments(
+    registry: StaticDataRegistry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-0455 Attempt 2: every suffix segment lands in the key AND in ``segments``."""
+    monkeypatch.setenv(ENV_VAR, str(tmp_path))
+    flow = Flow(registry, "letnev")
+    flow.space_combat({"dreadnought": 1}, {"cruiser": 1})
+    assert flow._windows is not None  # noqa: SLF001 - the white-box subject of this test
+    state = GameState.model_validate(flow.state())
+    base = decision_window(state, registry)
+    assert base is not None, "the combat state shows no decision window"
+
+    flow._windows.snapshot(  # noqa: SLF001 - white-box subject
+        state, registry, step=999, app=flow.app,
+        key_suffix="board=heavy-tokens|variant=big",
+    )
+
+    key = f"{base.key}|board=heavy-tokens|variant=big"
+    entry = flow._windows.entries[key]  # noqa: SLF001
+    assert entry["segments"] == {
+        **base.segment, "board": "heavy-tokens", "variant": "big",
+    }, entry
+    assert (tmp_path / CONTENT / str(entry["file"])).is_file(), entry
+
+    # The merge keeps the suffixed save as its own key, next to the plain key.
+    index = json.loads(merge(tmp_path).read_text(encoding="utf-8"))
+    assert key in index["keys"], sorted(index["keys"])
+    assert base.key in index["keys"], sorted(index["keys"])
+
+
+def test_malformed_key_suffix_is_rejected_before_writing(
+    registry: StaticDataRegistry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-0455 Attempt 2: a malformed suffix raises ValueError and writes nothing."""
+    monkeypatch.setenv(ENV_VAR, str(tmp_path))
+    flow = Flow(registry, "letnev")
+    flow.space_combat({"dreadnought": 1}, {"cruiser": 1})
+    assert flow._windows is not None  # noqa: SLF001 - the white-box subject of this test
+    sink = flow._windows  # noqa: SLF001
+    state = GameState.model_validate(flow.state())
+    base = decision_window(state, registry)
+    assert base is not None, "the combat state shows no decision window"
+    before = dict(sink.entries)
+
+    malformed = (
+        "board",  # no '=' at all
+        "=heavy-tokens",  # empty field
+        "board=",  # empty value
+        "board=heavy tokens",  # whitespace in the value
+        "board=a=b",  # a second '='
+        "board=a||variant=b",  # an empty segment between the pipes
+        "board=a|board=b",  # a repeated field
+    )
+    for suffix in malformed:
+        with pytest.raises(ValueError, match="malformed window key suffix"):
+            sink.snapshot(state, registry, step=999, app=flow.app, key_suffix=suffix)
+    clash_field = next(iter(base.segment))
+    with pytest.raises(ValueError, match="already in the window key"):
+        sink.snapshot(
+            state, registry, step=999, app=flow.app, key_suffix=f"{clash_field}=other",
+        )
+    assert sink.entries == before, "a rejected suffix must not record an entry"
 
 
 def test_node_ids_sharing_a_prefix_get_distinct_files(

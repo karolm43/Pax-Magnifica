@@ -111,6 +111,40 @@ def _replace(staged: Path, target: Path, attempts: int = 20) -> None:
             time.sleep(0.02)
 
 
+def _parse_key_suffix(key_suffix: str) -> list[tuple[str, str]]:
+    """Parses a snapshot key suffix into ``(field, value)`` segments (T-0455, Attempt 2).
+
+    A suffix is one or more ``field=value`` segments joined by ``|`` (leading/trailing
+    pipes are tolerated); every segment is parsed fully into the key and the entry's
+    ``segments``. Anything malformed - a segment without ``=``, an empty field or value,
+    a second ``=``, whitespace, an empty segment, or a repeated field - raises
+    ``ValueError`` before anything is written, so a typo can never silently produce a
+    key that does not match its segments. The empty suffix parses to no segments.
+    """
+    cleaned = key_suffix.strip().strip("|").strip()
+    if not cleaned:
+        return []
+    parts: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for raw in cleaned.split("|"):
+        field, sep, value = raw.partition("=")
+        if (
+            not sep
+            or not field
+            or not value
+            or "=" in value
+            or any(char.isspace() for char in raw)
+            or field in seen
+        ):
+            raise ValueError(
+                f"malformed window key suffix segment {raw!r} in {key_suffix!r}: "
+                "expected non-empty field=value segments joined by '|'"
+            )
+        seen.add(field)
+        parts.append((field, value))
+    return parts
+
+
 class FlowWindows:
     """One ``Flow``'s window snapshots: first save per key, plus its index entries and errors.
 
@@ -129,18 +163,40 @@ class FlowWindows:
         self.errors: list[dict[str, Any]] = []
 
     def snapshot(
-        self, state: GameState, registry: StaticDataRegistry, *, step: int, app: FastAPI
+        self, state: GameState, registry: StaticDataRegistry, *, step: int, app: FastAPI,
+        key_suffix: str = "",
     ) -> None:
-        """Saves ``state`` the first time this scenario shows its decision-window key."""
+        """Saves ``state`` the first time this scenario shows its decision-window key.
+
+        ``key_suffix`` (e.g. ``board=heavy-tokens``) appends its ``field=value``
+        segment(s) - parsed and validated by :func:`_parse_key_suffix`, every segment
+        landing in the key and in ``segments`` - giving this save a key of its own: the
+        merge keeps the first two saves per key, so a special board state photographed
+        under an ordinary key could be pruned in favour of two normal saves of the same
+        window (T-0455). A suffix field that already names one of the window's own
+        segments is rejected too. The default (empty) suffix leaves the key - and every
+        existing caller's behaviour - unchanged.
+        """
         from tests.engine.driver import BotTable
         from tests.engine.fuzz import decision_window, window_stem, write_window_save
 
+        suffix_parts = _parse_key_suffix(key_suffix)
         window = decision_window(state, registry)
-        if window is None or window.key in self.entries:
+        if window is None:
             return
+        clash = [field for field, _ in suffix_parts if field in window.segment]
+        if clash:
+            raise ValueError(
+                f"window key suffix field(s) {clash} already in the window key {window.key!r}"
+            )
+        key = window.key + "".join(f"|{field}={value}" for field, value in suffix_parts)
+        if key in self.entries:
+            return
+        segments = dict(window.segment)
+        segments.update(suffix_parts)
         folder = self.root / CONTENT
         folder.mkdir(parents=True, exist_ok=True)
-        name = f"{window_stem(window.key)}__{self.tag}.db"
+        name = f"{window_stem(key)}__{self.tag}.db"
         staged = folder / f".{name}.{os.getpid()}.tmp"
         try:
             # ``write_window_save`` reads the map meta off the table only when no ``meta`` is
@@ -148,12 +204,12 @@ class FlowWindows:
             # that path. Written to a temp file and renamed: a reader never sees a partial save.
             write_window_save(
                 staged, state, cast(BotTable, SimpleNamespace(app=app)),
-                label=f"flow:window:{window.key}",
+                label=f"flow:window:{key}",
             )
             _replace(staged, folder / name)
         finally:
             staged.unlink(missing_ok=True)
-        self.entries[window.key] = {
+        self.entries[key] = {
             "file": name,
             "seed": 0,
             "scenario": self.node,
@@ -163,7 +219,7 @@ class FlowWindows:
             "step": step,
             "round": state.round_number,
             "phase": state.phase.value,
-            "segments": window.segment,
+            "segments": segments,
             # ``content`` is the FOLDER the save lives in (the fuzzer groups its index by it), so
             # a flow row must name the flows folder - never the game's content set, or the merge
             # would write into (and prune) the official/PAX fuzz index.

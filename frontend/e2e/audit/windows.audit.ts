@@ -25,7 +25,10 @@
  * snapshots were generated, at least one window rendered and at least one screenshot was taken.
  *
  * The backend runs in local (host) mode: every seat's decision window is visible on screen, so the
- * index `seat` is recorded as metadata rather than used to switch seats. `adminFastMode` (the
+ * index `seat` is recorded as metadata rather than used to switch seats. One exception (T-0455):
+ * a key carrying `board=heavy-tokens` also opens the Player tab, so its shot shows the viewer's
+ * command-sheet token piles (the decision overlays mount outside the tabs and stay visible).
+ * `adminFastMode` (the
  * Settings → Testing switch that skips intro/replay cinematics) and the persisted "tips off" flag
  * are set before the app boots, so a screenshot shows the window at rest, not a transition.
  *
@@ -883,6 +886,47 @@ function shotName(snapshot: Snapshot): string {
   return snapshot.file.replace(/\.db$/i, "");
 }
 
+/**
+ * T-0455: a snapshot whose board state matters (heavy command-token pools) also opens the
+ * Player tab, because the command sheet lives there and the map tab never shows it. The
+ * desk player is the turn player, which is the heavy-token seat in that scenario.
+ */
+const HEAVY_TOKENS_SUFFIX = "board=heavy-tokens";
+
+async function openPlayerBoard(page: Page): Promise<void> {
+  await page.getByRole("tab", { name: "Player", exact: true }).click();
+  // Not merely "a Command sheet exists": tabs are keepMounted, so the sheet's DOM
+  // can be present while its panel is hidden. Wait until the Player tab is the
+  // selected one AND the sheet is actually laid out (visible box, shown styles).
+  await page
+    .waitForFunction(
+      () => {
+        const tab = document.querySelector("[role='tab'][aria-selected='true']");
+        if ((tab?.textContent ?? "").trim() !== "Player") return false;
+        const sheet = document.querySelector("[aria-label='Command sheet']");
+        if (sheet === null) return false;
+        const rect = sheet.getBoundingClientRect();
+        const style = getComputedStyle(sheet);
+        return (
+          rect.width > 1 &&
+          rect.height > 1 &&
+          style.display !== "none" &&
+          style.visibility !== "hidden"
+        );
+      },
+      null,
+      { timeout: 20_000 },
+    )
+    .catch(() => undefined);
+  // At the narrower sweep size the sheet sits below the fold of the single-column
+  // board; bring it into the shot (a no-op at 1920, where it is already visible).
+  await page
+    .locator("[aria-label='Command sheet']")
+    .first()
+    .scrollIntoViewIfNeeded()
+    .catch(() => undefined);
+}
+
 function writeJson(file: string, value: unknown): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, "utf8");
@@ -1114,6 +1158,7 @@ for (const content of ["official", "flows", "pax"]) {
           if (loadError === null) {
             try {
               await page.setViewportSize({ width: size.width, height: size.height });
+              if (snapshot.key.includes(HEAVY_TOKENS_SUFFIX)) await openPlayerBoard(page);
               const settleStarted = Date.now();
               report = await settle(page, marker);
               if (process.env.AUDIT_DEBUG) {
