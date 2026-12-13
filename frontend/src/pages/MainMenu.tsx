@@ -22,6 +22,7 @@ import { homeLobbiesUrl, readHome } from "@/domains/network/lobbyNavigation";
 import { cleanName, usePlayerName } from "@/domains/network/playerName";
 import { useLobbies, useSaves } from "@/domains/network/useLobby";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import { hasUnseenWhatsNew } from "@/content/whatsNew";
 import { useSettingsStore } from "@/state/appStore";
 import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
 import LearnTiles from "./home/LearnTiles";
@@ -254,6 +255,7 @@ export default function MainMenu({
             <NavItem
               label="What's new"
               caption="News and recent changes"
+              badge={hasUnseenWhatsNew() ? "New" : undefined}
               onClick={onNews ?? (() => navigate("/news"))}
             />
             <NavItem

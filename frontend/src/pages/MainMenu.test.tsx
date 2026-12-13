@@ -8,6 +8,7 @@ import type { FactionInfo } from "@/api/useNewGame";
 import type { NetworkMe } from "@/domains/network/useNetworkMe";
 import { NETWORK_ME_KEY } from "@/domains/network/useNetworkMe";
 import { SAVES_KEY } from "@/domains/network/useLobby";
+import { markWhatsNewSeen } from "@/content/whatsNew";
 import { useSettingsStore } from "@/state/appStore";
 import MainMenu from "./MainMenu";
 
@@ -70,7 +71,10 @@ function setup(me: NetworkMe) {
 const button = (name: string) => screen.queryByRole("button", { name });
 
 describe("MainMenu", () => {
-  afterEach(() => sessionStorage.clear());
+  afterEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
 
   it("gives the host everything", () => {
     setup({ network: false, authenticated: true, player_id: null, host: true });
@@ -86,6 +90,19 @@ describe("MainMenu", () => {
     expect(button("Faction Codex")).toBeNull();
     fireEvent.click(button("What's new")!);
     expect(onNews).toHaveBeenCalled();
+  });
+
+  // T-0483 attempt 2: the "New" badge flags unseen news and hides once seen.
+  it("badges What's new as New while news is unseen in this browser", () => {
+    setup({ network: false, authenticated: true, player_id: null, host: true });
+    expect(within(button("What's new")!).getByText("New")).toBeVisible();
+  });
+
+  it("shows no New badge on What's new once the news is marked seen", () => {
+    markWhatsNewSeen();
+    setup({ network: false, authenticated: true, player_id: null, host: true });
+    expect(button("What's new")).toBeEnabled();
+    expect(within(button("What's new")!).queryByText("New")).toBeNull();
   });
 
   it("starts a training game from the menu", () => {
