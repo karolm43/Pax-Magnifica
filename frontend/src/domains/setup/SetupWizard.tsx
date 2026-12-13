@@ -1,23 +1,16 @@
-// Kontener kreatora setupu (Setup_Wizard).
+// Setup wizard container: one screen now — the lobby room (T-0474).
 //
-// Odpowiedzialności (zadanie 11.3):
-//  1. Renderuje BIEŻĄCY krok wg uporządkowanej sekwencji `SETUP_STEPS` (R14.1). Mapowanie
-//     „id kroku → komponent" trzyma lekki rejestr `STEP_COMPONENTS` (Step_Players —
-//     gracze/mapa/sterowanie, Step_Faction — wybór frakcji, Step_SeatColor — miejsce
-//     i kolor z podpowiedzią kolorów frakcji). Wszystkie kroki są
-//     pełnoekranowymi scenami (bez ramki kreatora) i same rysują pasek górny z akcjami
-//     nawigacji (`StageActions`). Wybór technologii startowych jest wbudowany w panel
-//     podglądu frakcji (`FactionSummary`).
-//  2. Blokuje „Dalej"/„Start" przy niespełnionej walidacji (R7.4–R7.6, R9.2/R9.5, R10.2)
-//     — logika w czystej funkcji `validateSetup` ze store'a.
-//  3. Mapuje stan store'a na `NewGameRequest` (`toNewGameRequest`) i wysyła `/game/new`.
-//
-// Kontener jest celowo „cienki": cała walidacja i mapowanie żyją w `useSetupStore.ts`
-// (testowalne bez Reacta), tu zostaje tylko spięcie stanu z UI i obsługa wysyłki.
+// The wizard used to walk three full-screen steps (players/map, faction,
+// seat colour); the room screen replaced them with one layout whose logic
+// lives in the T-0473 hooks (`room/useLobbyRoom.ts`, `useLobbyChat.ts`).
+// This container keeps only what is not the room's: the faction list, the
+// lobby sync (`useSetupSync`), the map-seat faction defaults, and the
+// submit → `GameIntro` → `/game` path — for the host after Start, and for a
+// guest when the host's start lands (the same intro, then the game).
 
-import { seatLobbyPlayers, useLobbyRole, useSetupSync } from "@/domains/network/setupSync";
+import { useLobbyRole, useSetupSync } from "@/domains/network/setupSync";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
-import { useEffect, useMemo, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { stopMenuTheme } from "@/shared/audio/music";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -26,88 +19,22 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { prefetchGameDocument } from "@/api/usePlayerData";
 import { useContentSetVariantData } from "@/api/useContentSetVariantData";
 import { withVariant } from "@/entities/lookup/variantData";
-import {
-  useFactions,
-  useEngineConfig,
-  createNewGame,
-  type FactionInfo,
-} from "@/api/useNewGame";
-import { SETUP_STEPS, type SetupStepId } from "./setupSteps";
-import {
-  currentStep,
-  toNewGameRequest,
-  useSetupStore,
-  validateSetup,
-  validateStep,
-} from "./useSetupStore";
-import Step_Players from "./steps/Step_Players";
-import Step_Faction from "./steps/Step_Faction";
-import Step_SeatColor from "./steps/Step_SeatColor";
+import { useFactions, useEngineConfig, type FactionInfo } from "@/api/useNewGame";
+import { useSetupStore } from "./useSetupStore";
 import GameIntro from "./GameIntro";
 import { loadIntroPlayers, type IntroPlayer } from "./introPlayers";
 import { useMapSeatInfo } from "./useMapSeatInfo";
+import { LobbyRoom } from "./room/LobbyRoom";
 
 /**
- * Propsy współdzielone przez komponenty kroków. Każdy krok dostaje listę frakcji
- * (z `/factions`) i mapę po id — reszta danych (sloty, akcje) pochodzi bezpośrednio ze
- * store'a przez `useSetupStore`, więc kroki nie potrzebują prop-drillingu stanu.
- */
-export interface SetupStepProps {
-  factions: FactionInfo[];
-  factionById: Map<string, FactionInfo>;
-  /** Akcje nawigacji paska górnego sceny (każdy krok jest sceną pełnoekranową). */
-  stage?: StageActions;
-}
-
-/**
- * Akcje paska górnego sceny pełnoekranowej (kroki nie mają ramki kreatora, więc
- * „Wstecz", „Dalej" i „Start gry" renderują same w swoim pasku).
- */
-export interface StageActions {
-  /** Krok wstecz; na pierwszym kroku wraca do menu głównego. */
-  onBack: () => void;
-  /** Przejście do następnego kroku (na ostatnim kroku — to samo co `onSubmit`). */
-  onNext: () => void;
-  onSubmit: () => void;
-  submitting: boolean;
-  /** Czy to ostatni krok (przycisk akcji = „Start game", nie „Next"). */
-  isLastStep: boolean;
-  /** Czy bieżący krok przeszedł walidację (przycisk akcji aktywny). */
-  canSubmit: boolean;
-  /** Komunikat walidacji / błąd wysyłki (albo `null`). */
-  message: string | null;
-  /**
-   * Otwiera wspólne okno Ustawień. Gość w lobby nie widzi menu głównego ani
-   * paska narzędzi mapy, więc bez tego nie miał gdzie włączyć np. obrotu planszy.
-   */
-  onSettings?: () => void;
-}
-
-/** Kroki rysowane na całym ekranie, poza ramką kreatora (sceny) — dziś wszystkie. */
-export const STAGE_STEP_IDS: ReadonlySet<SetupStepId> = new Set([
-  "players",
-  "faction",
-  "seat-color",
-]);
-
-/**
- * Rejestr „id kroku → komponent". Każdy krok kreatora ma tu swój komponent; dodanie
- * nowego kroku (np. przyszły draft slice) = nowy wpis bez zmian w samym kontenerze.
- */
-const STEP_COMPONENTS: Record<SetupStepId, ComponentType<SetupStepProps>> = {
-  players: Step_Players,
-  faction: Step_Faction,
-  "seat-color": Step_SeatColor,
-};
-
-/**
- * Kreator setupu nowej gry. Steruje nawigacją po krokach (`SETUP_STEPS`) i — na ostatnim
- * kroku — wysyła konfigurację do backendu, po czym przechodzi do widoku planszy.
+ * The game-setup screen.
  *
- * @param onExit wywoływane przez „Wstecz" na pierwszym kroku (powrót do menu głównego).
- * @param onSettings otwiera wspólne okno Ustawień z paska górnego każdego kroku.
- * @param live the wizard is on screen: only then it follows the shared lobby draft and the host's
- *   start (a guest browsing the main menu must not be pulled into the intro).
+ * @param onExit called by the room's Leave/Close button (back to the menu /
+ *   out of the lobby).
+ * @param onSettings opens the shared Settings window from the room top bar.
+ * @param live the wizard is on screen: only then it follows the shared lobby
+ *   draft and the host's start (a guest browsing the main menu must not be
+ *   pulled into the intro).
  */
 export default function SetupWizard({
   onExit,
@@ -125,12 +52,7 @@ export default function SetupWizard({
   const seatPositions = engineConfig?.seats;
 
   const slots = useSetupStore((s) => s.slots);
-  const mapString = useSetupStore((s) => s.mapString);
   const pax = useSetupStore((s) => s.pax);
-  const paxShardCopies = useSetupStore((s) => s.paxShardCopies);
-  const currentStepIndex = useSetupStore((s) => s.currentStepIndex);
-  const nextStep = useSetupStore((s) => s.nextStep);
-  const prevStep = useSetupStore((s) => s.prevStep);
 
   // The faction picker shows the content set's cards before a game exists (the network lobby
   // feeds the same `pax` through the shared draft). `loading` is in the memo deps so the
@@ -141,24 +63,21 @@ export default function SetupWizard({
     [factions, pax, paxLoading],
   );
 
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Uczestnicy do planszy otwierającej; `null` = intro nie jest pokazywane.
+  // Participants for the opening board; `null` = intro not shown.
   const [introPlayers, setIntroPlayers] = useState<IntroPlayer[] | null>(null);
-  // Intro ma własną muzykę — motyw menu wygasa, gdy plansza otwierająca rusza.
+  // The intro has its own music — the menu theme fades when it starts.
   useEffect(() => {
     if (introPlayers) stopMenuTheme();
   }, [introPlayers]);
-  // Tryb administratora (szybkie testy) pomija planszę otwierającą i wchodzi prosto do gry.
+  // Admin fast mode (quick tests) skips the intro and goes straight to the game.
   const adminFastMode = useSettingsStore((s) => s.settings.adminFastMode);
-  // Lobby sieciowe (RULES.md 44.5a): ten sam kreator, wspólny na żywo. Host prowadzi kroki,
-  // gość wybiera tylko swoją frakcję/kolor/miejsce.
+  // Network lobby (RULES.md 44.5a): the same room, shared live.
   const { data: me } = useNetworkMe();
   const networkLobby = me?.network === true;
-  // Gość: host wystartował grę → ta sama plansza otwierająca co u hosta, potem gra.
+  // Guest: the host started the game → the same opening board as the host, then the game.
   const [guestStarted, setGuestStarted] = useState(false);
   useSetupSync(networkLobby && live, () => {
-    queryClient.removeQueries({ queryKey: ["playerData"] }); // same as the host's submit
+    queryClient.removeQueries({ queryKey: ["playerData"] }); // same as the host's start
     void prefetchGameDocument(queryClient, DEFAULT_GAME_ID);
     setGuestStarted(true);
   });
@@ -166,90 +85,37 @@ export default function SetupWizard({
   const enterGame = () => navigate("/game", { state: { newGame: true } });
   const isGuest = useLobbyRole((r) => r.active && r.isGuest);
 
-  // Mapa frakcji po id — do walidacji (liczba wymaganych tech) i mapowania żądania.
   const factionById = useMemo(() => {
     const map = new Map<string, FactionInfo>();
     for (const f of factionList) map.set(f.id, f);
     return map;
   }, [factionList]);
 
-  const step = currentStep(currentStepIndex);
-  const isLastStep = currentStepIndex >= SETUP_STEPS.length - 1;
-
-  // Walidacja bieżącego kroku — blokuje „Dalej". Sprawdza TYLKO reguły tego kroku,
-  // więc np. brak wyboru technologii (krok późniejszy) nie blokuje wyjścia z kroku
-  // graczy. To była przyczyna „nie da się przejść dalej" dla frakcji z wyborem tech.
-  // Gotowa mapa (domy w map stringu): frakcja jedzie z miejscem; nieznane kafelki blokują.
-  const { seatFactions, unknownTiles } = useMapSeatInfo();
-  const mapError =
-    unknownTiles.length > 0 ? `Map string: unknown tiles ${unknownTiles.join(", ")}.` : null;
-  const stepError = useMemo(
-    () =>
-      (step.id === "players" ? mapError : null) ??
-      validateStep(step.id, slots, factionById, mapString),
-    [step.id, slots, factionById, mapString, mapError],
-  );
-
-  // Pełna walidacja — wymagana dopiero przy „Start" (ostatni krok): komplet reguł.
-  const fullError = useMemo(
-    () => mapError ?? validateSetup(slots, factionById, mapString),
-    [slots, factionById, mapString, mapError],
-  );
-
-  // Miejsce na domu z mapy = domyślnie frakcja tego domu (Auto, docs/RULES.md 2a). Tylko
-  // przy zmianie miejsc lub mapy — nie przy wyborze frakcji, żeby nie cofać wyboru gracza.
-  // W lobby robi to host (gość zmienia tylko swój slot).
+  // A seat on a home system of a ready map defaults to that home's faction; only
+  // on seat/map change, not on faction choice (so a player's pick is never undone).
+  // In a lobby the host does this (a guest changes only their own slot).
+  const { seatFactions } = useMapSeatInfo();
   const seatKey = slots.map((s) => s.seat).join(",");
   const seatFactionsKey = seatFactions?.join(",") ?? "";
   useEffect(() => {
     if (!seatFactions || isGuest) return;
     useSetupStore.getState().applySeatFactions(seatFactions);
-    // Klucze opisują zmianę; `seatFactions` jest ich źródłem.
+    // The keys describe the change; `seatFactions` is their source.
   }, [seatKey, seatFactionsKey, isGuest]);
 
-  // Komunikat pod krokiem: na ostatnim kroku pokazuje pełny błąd (co jeszcze brakuje),
-  // na wcześniejszych — błąd bieżącego kroku.
-  const validationError = isLastStep ? fullError : stepError;
-
-  const StepComponent = STEP_COMPONENTS[step.id];
-
-  const handleSubmit = async () => {
-    if (!factions || validationError) return;
-    setError(null);
-    setSubmitting(true);
-    try {
-      const request = toNewGameRequest(
-        slots,
-        mapString,
-        factionById,
-        seatPositions,
-        pax,
-        paxShardCopies,
-      );
-      await createNewGame(request);
-      // Lobby: właściciele slotów (host, goście) siadają jako p{i+1}; goście same wchodzą do gry.
-      if (networkLobby) await seatLobbyPlayers();
-      // New game = new state: drop the cached web-data (staleTime: Infinity), otherwise the
-      // game page would show the previous game's board until the refetch lands.
-      queryClient.removeQueries({ queryKey: ["playerData"] });
-      void prefetchGameDocument(queryClient, DEFAULT_GAME_ID);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unknown error while creating the game.");
-      setSubmitting(false);
-      return;
-    }
-    // Plansza otwierająca (tytuł, kronika, uczestnicy) przed pierwszą fazą strategii.
-    // To tylko oprawa: gdy nie da się pobrać uczestników, wchodzimy prosto do gry.
-    // Tryb administratora (szybkie testy) świadomie pomija intro — od razu do gry.
+  /** Host start landed: new game = new state (drop the cached web-data), then the intro. */
+  const handleStarted = async () => {
+    queryClient.removeQueries({ queryKey: ["playerData"] });
+    void prefetchGameDocument(queryClient, DEFAULT_GAME_ID);
     if (!adminFastMode) {
       try {
         const players = await loadIntroPlayers(factionById);
         if (players.length > 0) {
-          setIntroPlayers(players); // `submitting` zostaje, dopóki intro się nie skończy
+          setIntroPlayers(players);
           return;
         }
       } catch {
-        /* intro pominięte */
+        /* the intro is garnish only */
       }
     }
     enterGame();
@@ -269,49 +135,27 @@ export default function SetupWizard({
         else enterGame();
       })
       .catch(() => {
-        if (!cancelled) enterGame(); // intro to tylko oprawa
+        if (!cancelled) enterGame(); // the intro is garnish only
       });
     return () => {
       cancelled = true;
     };
-    // Jednorazowo po starcie gry (frakcje są już wczytane — gość właśnie je wybierał).
+    // Once per game start (the factions are loaded — the guest just picked one).
   }, [guestStarted]);
 
-  // Plansza otwierająca nakłada się na kreator (portal) aż do wejścia w grę.
-  const intro = introPlayers && (
-    <GameIntro players={introPlayers} onFinish={enterGame} />
-  );
+  // The opening board overlays the room (portal) until the game starts.
+  const intro = introPlayers && <GameIntro players={introPlayers} onFinish={enterGame} />;
 
   return (
     <>
-      <StepComponent
+      <LobbyRoom
         factions={factionList}
         factionById={factionById}
-        stage={
-          isGuest
-            ? {
-                // Gość: kroki prowadzi host; „Wstecz" = wyjście z lobby.
-                onBack: onExit ?? (() => undefined),
-                onNext: () => undefined,
-                onSubmit: () => undefined,
-                submitting: false,
-                isLastStep,
-                canSubmit: false,
-                message: "The host moves everyone to the next step.",
-                onSettings,
-              }
-            : {
-                // Pierwszy krok nie ma „poprzedniego" — wraca do menu głównego.
-                onBack: currentStepIndex === 0 ? (onExit ?? (() => undefined)) : prevStep,
-                onNext: nextStep,
-                onSubmit: () => void handleSubmit(),
-                submitting,
-                isLastStep,
-                canSubmit: validationError === null && !!factions,
-                message: error ?? validationError,
-                onSettings,
-              }
-        }
+        seatPositions={seatPositions}
+        networkLobby={networkLobby}
+        onExit={onExit}
+        onSettings={onSettings}
+        onStarted={() => void handleStarted()}
       />
       {intro}
     </>

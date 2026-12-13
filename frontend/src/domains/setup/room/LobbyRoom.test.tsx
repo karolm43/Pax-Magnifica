@@ -1,0 +1,524 @@
+/*
+ * The one-screen lobby room (T-0474): host settings editable, guest settings
+ * read-only (shown), the portrait faction picker with quote + lore + summary,
+ * draw-two cards, colour/seat popovers, start blockers in a status region,
+ * the speaker clamp on shrink, and spectators kept out of the room.
+ * Stores are seeded directly and fetch is stubbed — no server needed.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useLobbyRole } from "@/domains/network/setupSync";
+import { useSettingsStore } from "@/state/appStore";
+import type { FactionInfo } from "@/api/useNewGame";
+import {
+  AVAILABLE_COLORS,
+  RANDOM_FACTION,
+  useSetupStore,
+  type SetupSlot,
+} from "../useSetupStore";
+import { LobbyRoom } from "./LobbyRoom";
+
+const SOL_QUOTE = "Show them what the children of Jord can do!";
+
+function makeFaction(id: string, name: string, patch: Partial<FactionInfo> = {}): FactionInfo {
+  return {
+    id,
+    name,
+    source: "base",
+    home_system: null,
+    home_planets: [],
+    starting_fleet: null,
+    preferred_colours: [],
+    starting_tech_options: [],
+    starting_tech_amount: 0,
+    starting_tech: [],
+    abilities: [],
+    faction_tech: [],
+    leaders: [],
+    units: [],
+    promissory_notes: [],
+    commodities: 4,
+    complexity: "Low",
+    breakthrough: null,
+    starting_units: [],
+    implemented: true,
+    ...patch,
+  } as FactionInfo;
+}
+
+const FACTIONS: FactionInfo[] = [
+  makeFaction("sol", "The Federation of Sol"),
+  makeFaction("hacan", "The Emirates of Hacan"),
+  makeFaction("winnu", "The House Winnu"),
+];
+function makeSlot(index: number, patch: Partial<SetupSlot> = {}): SetupSlot {
+  return {
+    name: "",
+    color: AVAILABLE_COLORS[index % AVAILABLE_COLORS.length],
+    seat: index,
+    factionId: RANDOM_FACTION,
+    startingTech: [],
+    controlType: "HUMAN",
+    difficulty: null,
+    personality: null,
+    ...patch,
+  };
+}
+
+function fetchPayload(url: string): unknown {
+  if (url.includes("/network/me")) return { network: true, authenticated: true, host: false, player_id: null, spectator: false };
+  if (url.includes("/lobby/chat")) return { messages: [] };
+  if (url.includes("/lobby")) {
+    return {
+      open: false,
+      name: "Friday game",
+      host_name: "Olek",
+      listed: true,
+      members: [],
+      game_started: false,
+      addresses: [],
+      save_name: null,
+      chat_seq: 0,
+    };
+  }
+  return {};
+}
+
+function stubFetch() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(fetchPayload(url)),
+        text: () => Promise.resolve(JSON.stringify(fetchPayload(url))),
+      }),
+    ),
+  );
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+}
+
+function renderRoom(
+  opts: { onStarted?: () => void | Promise<void>; factions?: readonly FactionInfo[] } = {},
+) {
+  const factions = opts.factions ?? FACTIONS;
+  return render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <LobbyRoom
+        factions={factions}
+        factionById={new Map(factions.map((f) => [f.id, f]))}
+        onStarted={opts.onStarted}
+      />
+    </QueryClientProvider>,
+  );
+}
+
+function seedRole(patch: Partial<ReturnType<typeof useLobbyRole.getState>> = {}) {
+  useLobbyRole.setState({
+    active: true,
+    isGuest: false,
+    mySlot: 0,
+    owners: ["host", "m1"],
+    ownerNames: ["Olek", "Anna"],
+    links: ["http://10.147.17.5:8000"],
+    lobbyName: "Friday game",
+    hostName: "Olek",
+    listed: true,
+    pax: false,
+    paxShardCopies: 3,
+    factionOffers: {},
+    ...patch,
+  });
+}
+
+beforeEach(() => {
+  stubFetch();
+  // jsdom has no PointerEvent, which the PAX switch dispatches.
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  useSettingsStore.getState().updateSettings({ paxDefault: false, paxShardCopies: 3 });
+  useSetupStore.getState().reset();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  useLobbyRole.setState({ active: false, isGuest: false, mySlot: null, owners: [], links: [] });
+});
+
+describe("LobbyRoom", () => {
+  it("host sees enabled settings radios and can change the victory points", async () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole();
+    renderRoom();
+    const user = userEvent.setup();
+
+    const points = screen.getByRole("radio", { name: "12" });
+    expect(points).not.toBeDisabled();
+    await user.click(points);
+    expect(useSetupStore.getState().vpsToWin).toBe(12);
+  });
+
+  it("a guest sees the host settings read-only, and only their own row editable", () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole({ isGuest: true, mySlot: 1 });
+    renderRoom();
+
+    expect(screen.getByRole("radio", { name: "12" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Faction for seat 1/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Faction for seat 2/ })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: /Colour for seat 1/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Colour for seat 2/ })).not.toBeDisabled();
+    // Start is host-gated for the guest.
+    expect(screen.getByRole("button", { name: /Start game/ })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("Waiting for the host");
+  });
+
+  it("opening a faction plate shows the dialog with cards, the quote and the summary", async () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole();
+    renderRoom();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: /Faction for seat 1: Random/ }));
+    const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
+    expect(within(dialog).getByRole("option", { name: "The Federation of Sol" })).toBeTruthy();
+
+    // Clicking the Sol card puts its portrait, quote and summary on stage.
+    await user.click(within(dialog).getByRole("option", { name: "The Federation of Sol" }));
+    expect(dialog.textContent).toContain(SOL_QUOTE);
+    expect(within(dialog).getByText("Commodities")).toBeTruthy();
+
+    await user.click(within(dialog).getByRole("button", { name: "Choose for seat 1" }));
+    expect(useSetupStore.getState().slots[0].factionId).toBe("sol");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("draw two shows only the seat's two offers as cards", async () => {
+    useSetupStore.setState({
+      slots: [makeSlot(0), makeSlot(1)],
+      playerCount: 2,
+      drawTwo: true,
+    });
+    seedRole({ factionOffers: { "0": ["sol", "hacan"] } });
+    renderRoom();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: /Faction for seat 1/ }));
+    const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
+    const options = within(dialog).getAllByRole("option");
+    expect(options).toHaveLength(2);
+    expect(within(dialog).getByRole("option", { name: "The Emirates of Hacan" })).toBeTruthy();
+    expect(within(dialog).queryByRole("option", { name: "The House Winnu" })).toBeNull();
+  });
+
+  it("Start is disabled with the blocker text in the status region", () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole({ owners: ["host", null], ownerNames: ["Olek", null] });
+    renderRoom();
+
+    expect(screen.getByRole("button", { name: /Start game/ })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Seats 2 need a player or a bot",
+    );
+  });
+
+  it("shrinking the player count resets a fixed speaker outside the seats", async () => {
+    useSetupStore.setState({
+      slots: [makeSlot(0), makeSlot(1), makeSlot(2), makeSlot(3)],
+      playerCount: 4,
+    });
+    seedRole({ owners: ["host", "m1", "m2", "m3"], ownerNames: ["Olek", "A", "B", "C"] });
+    useSetupStore.getState().setSpeakerIndex(3);
+    renderRoom();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("radio", { name: /^2$/ }));
+    expect(useSetupStore.getState().playerCount).toBe(2);
+    expect(useSetupStore.getState().speakerIndex).toBeNull();
+  });
+
+  it("the colour popover picks a colour with the unit preview", async () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole();
+    renderRoom();
+    const user = userEvent.setup();
+
+    const swatch = screen.getByRole("button", { name: /Colour for seat 1:/ });
+    await user.click(swatch);
+    expect(swatch).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("Unit preview")).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: /^Blue($| ·)/ }));
+    expect(useSetupStore.getState().slots[0].color).toBe("blu");
+  });
+
+  it("the seat popover moves the seat on the board", async () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole();
+    renderRoom();
+    const user = userEvent.setup();
+
+    const chip = screen.getByRole("button", { name: /Seat position for seat 1/ });
+    await user.click(chip);
+    expect(chip).toHaveAttribute("aria-expanded", "true");
+    // The settings column shows the same board as a preview; the popover's
+    // board is the later one in the document.
+    const seatButtons = screen.getAllByRole("button", {
+      name: /Seat 2.*click to swap|Seat 2.*click to sit/,
+    });
+    await user.click(seatButtons[seatButtons.length - 1]);
+    expect(useSetupStore.getState().slots[0].seat).toBe(1);
+  });
+
+  it("a spectator is not in the room", async () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole({ isGuest: true, mySlot: null });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve(
+              url.includes("/network/me")
+                ? { network: true, authenticated: true, host: false, player_id: null, spectator: true }
+                : fetchPayload(url),
+            ),
+          text: () => Promise.resolve("{}"),
+        }),
+      ),
+    );
+    renderRoom();
+    expect(await screen.findByText(/You are watching this game/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Start game/ })).toBeNull();
+  });
+
+  // ── Re-covered Step_Players cases (deleted with the old step scenes) ──
+
+  const seatRow = (n: number) => within(screen.getByRole("article", { name: `Seat ${n}` }));
+
+  function seedThree() {
+    useSetupStore.setState({
+      slots: [makeSlot(0), makeSlot(1), makeSlot(2)],
+      playerCount: 3,
+    });
+    seedRole({ owners: ["host", "m1", null], ownerNames: [null, "Ania", null] });
+  }
+
+  it("shows the lobby name, the host and the taken seats", () => {
+    seedThree();
+    renderRoom();
+    expect(screen.getByLabelText("Lobby name")).toHaveValue("Friday game");
+    expect(screen.getByText(/Hosted by Olek/)).toBeTruthy();
+    expect(screen.getByText(/2\/3 seated/)).toBeTruthy();
+    expect(seatRow(2).getByText("Ania")).toBeTruthy();
+  });
+
+  it("lets the host fill an open seat with a bot", async () => {
+    seedThree();
+    renderRoom();
+    const user = userEvent.setup();
+    expect(seatRow(3).getByText("Open seat")).toBeTruthy();
+    await user.click(seatRow(3).getByRole("button", { name: "Add a bot as seat 3" }));
+    expect(useSetupStore.getState().slots[2].controlType).toBe("BOT");
+    expect(screen.queryByText("Open seat")).toBeNull();
+  });
+
+  it("lets the host remove a guest", async () => {
+    seedThree();
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        calls.push(url);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(fetchPayload(url)),
+          text: () => Promise.resolve(JSON.stringify(fetchPayload(url))),
+        });
+      }),
+    );
+    renderRoom();
+    const user = userEvent.setup();
+    await user.click(seatRow(2).getByRole("button", { name: "Remove Ania from the lobby" }));
+    await waitFor(() => expect(calls).toContain("/bot/lobby/kick/m1"));
+  });
+
+  it("gives a guest no host tools", () => {
+    seedThree();
+    seedRole({ isGuest: true, mySlot: 1, owners: ["host", "m1", null], ownerNames: [null, "Ania", null], links: [] });
+    renderRoom();
+    expect(screen.queryByRole("button", { name: /Remove|Add a bot/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Invite friends" })).toBeNull();
+    expect(screen.getByRole("button", { name: "← Leave lobby" })).toBeTruthy();
+  });
+
+  it("offers invites only while a seat is open", async () => {
+    seedThree();
+    renderRoom();
+    const user = userEvent.setup();
+    const invites = screen.getByRole("region", { name: "Invite friends" });
+    expect(within(invites).getByRole("button", { name: "Copy http://10.147.17.5:8000" })).toBeTruthy();
+    await user.click(seatRow(3).getByRole("button", { name: "Add a bot as seat 3" }));
+    expect(screen.queryByRole("region", { name: "Invite friends" })).toBeNull();
+  });
+
+  it("prefills the PAX switch and shard copies from the menu default", () => {
+    useSettingsStore.getState().updateSettings({ paxDefault: true, paxShardCopies: 2 });
+    useSetupStore.getState().reset();
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole();
+    renderRoom();
+    expect(screen.getByRole("switch", { name: "PAX" })).toBeChecked();
+    const group = screen.getByRole("radiogroup", { name: "Shard of the Throne copies" });
+    expect(within(group).getByRole("radio", { name: "2" })).toBeChecked();
+  });
+
+  it("shows the shard chips only with PAX on and writes them to the setup", async () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole();
+    renderRoom();
+    const user = userEvent.setup();
+    expect(screen.queryByRole("radiogroup", { name: "Shard of the Throne copies" })).toBeNull();
+    await user.click(screen.getByRole("switch", { name: "PAX" }));
+    expect(useSetupStore.getState().pax).toBe(true);
+    const group = screen.getByRole("radiogroup", { name: "Shard of the Throne copies" });
+    await user.click(within(group).getByRole("radio", { name: "1" }));
+    expect(useSetupStore.getState().paxShardCopies).toBe(1);
+  });
+
+  it("keeps the PAX switch from a guest", () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole({ isGuest: true, mySlot: 1 });
+    renderRoom();
+    expect(screen.getByRole("switch", { name: "PAX" })).toHaveAttribute("data-disabled");
+  });
+
+  it("shows a guest the PAX badge carried by the lobby draft, and none in an official lobby", () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole({ isGuest: true, mySlot: 1, pax: true, paxShardCopies: 2 });
+    const first = renderRoom();
+    expect(screen.getByLabelText("PAX 1.0 game")).toBeTruthy();
+    first.unmount();
+
+    seedRole({ isGuest: true, mySlot: 1, pax: false });
+    renderRoom();
+    expect(screen.queryByLabelText("PAX 1.0 game")).toBeNull();
+  });
+
+  it("local mode: an ownerless human seat is not an open seat", () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    useLobbyRole.setState({ active: false, isGuest: false, mySlot: null, owners: [], ownerNames: [] });
+    renderRoom();
+    expect(screen.queryByText("Open seat")).toBeNull();
+    expect(screen.getByText(/2 players · local game/)).toBeTruthy();
+    expect(screen.queryByText(/0\/2 seated/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "New game" })).toBeTruthy();
+    expect(seatRow(1).getByText("Player 1")).toBeTruthy();
+  });
+
+  it("quick setup: Preferred colours assigns the faction preference", async () => {
+    const factions = [
+      makeFaction("sol", "The Federation of Sol", { preferred_colours: ["blu"] }),
+      makeFaction("hacan", "The Emirates of Hacan"),
+    ];
+    useSetupStore.setState({
+      slots: [
+        makeSlot(0, { factionId: "sol", color: AVAILABLE_COLORS[1] }),
+        makeSlot(1, { color: "blu" }),
+      ],
+      playerCount: 2,
+    });
+    seedRole();
+    renderRoom({ factions });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Preferred colours" }));
+    // Seat 1 takes its (free) preference; seat 2 keeps a free colour, no dup.
+    const colors = useSetupStore.getState().slots.map((s) => s.color);
+    expect(colors[0]).toBe("blu");
+    expect(new Set(colors).size).toBe(2);
+  });
+
+  it("quick setup: Shuffle colours really swaps (deterministic RNG)", async () => {
+    const spy = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      useSetupStore.setState({
+        slots: [makeSlot(0, { color: "red" }), makeSlot(1, { color: "grn" })],
+        playerCount: 2,
+      });
+      seedRole();
+      renderRoom();
+      const user = userEvent.setup();
+      const before = useSetupStore.getState().slots.map((s) => s.color);
+      await user.click(screen.getByRole("button", { name: "Shuffle colours" }));
+      const after = useSetupStore.getState().slots.map((s) => s.color);
+      expect(after).toEqual([before[1], before[0]]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("quick setup: Random factions rolls distinct factions on explicit click only", async () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole();
+    renderRoom();
+    // Nothing rolled automatically on open.
+    expect(useSetupStore.getState().slots.every((s) => s.factionId === RANDOM_FACTION)).toBe(true);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Random factions" }));
+    const ids = useSetupStore.getState().slots.map((s) => s.factionId);
+    expect(ids.every((id) => id !== RANDOM_FACTION)).toBe(true);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it("double-clicking Start posts once and stays locked while the intro takes over", async () => {
+    useSetupStore.setState({
+      slots: [makeSlot(0, { factionId: "sol" }), makeSlot(1, { factionId: "hacan" })],
+      playerCount: 2,
+    });
+    seedRole();
+    const posts: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url.includes("/game/new")) posts.push(url);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(fetchPayload(url)),
+          text: () => Promise.resolve(JSON.stringify(fetchPayload(url))),
+        });
+      }),
+    );
+    let releaseStarted: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      releaseStarted = resolve;
+    });
+    const onStarted = vi.fn(() => started);
+    renderRoom({ onStarted });
+
+    const startButton = screen.getByRole("button", { name: /Start game/ });
+    fireEvent.click(startButton);
+    fireEvent.click(startButton);
+    await waitFor(() => expect(onStarted).toHaveBeenCalledTimes(1));
+    expect(posts).toHaveLength(1);
+    // Still locked: the intro (onStarted) has not resolved yet.
+    expect(startButton).toBeDisabled();
+    fireEvent.click(startButton);
+    expect(posts).toHaveLength(1);
+    releaseStarted();
+  });
+});
+

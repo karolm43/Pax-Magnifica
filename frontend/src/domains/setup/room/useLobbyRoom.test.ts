@@ -315,6 +315,74 @@ describe("useLobbyRoom — start", () => {
     expect(started).toBe(false);
     expect(onStart).not.toHaveBeenCalled();
   });
+
+  it("a second start while the first is in flight posts nothing, and success stays locked", async () => {
+    seedRoom([makeSlot(0, { factionId: "sol" }), makeSlot(1, { factionId: "hacan" })]);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const onStart = vi.fn(() => gate);
+    const { result } = renderHook(() => useLobbyRoom({ factions: FACTIONS, onStart }));
+
+    let first: Promise<boolean> = Promise.resolve(false);
+    let second: Promise<boolean> | null = null;
+    act(() => {
+      first = result.current.start();
+      second = result.current.start(); // same tick, before any re-render
+    });
+    expect(onStart).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      expect(await second).toBe(false);
+    });
+    act(() => release());
+    await act(async () => {
+      expect(await first).toBe(true);
+    });
+    // Locked until the intro/game takes over: still submitting, still refused.
+    expect(result.current.submitting).toBe(true);
+    let again = true;
+    await act(async () => {
+      again = await result.current.start();
+    });
+    expect(again).toBe(false);
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed start unlocks for a retry", async () => {
+    seedRoom([makeSlot(0, { factionId: "sol" }), makeSlot(1, { factionId: "hacan" })]);
+    const onStart = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValue(undefined);
+    const { result } = renderHook(() => useLobbyRoom({ factions: FACTIONS, onStart }));
+
+    let first = true;
+    let second = false;
+    await act(async () => {
+      first = await result.current.start();
+    });
+    expect(first).toBe(false);
+    expect(result.current.submitting).toBe(false);
+    await act(async () => {
+      second = await result.current.start();
+    });
+    expect(second).toBe(true);
+    expect(onStart).toHaveBeenCalledTimes(2);
+  });
+
+  it("shrinking the seats resets a fixed speaker that falls outside (hook clamp)", async () => {
+    seedRoom([makeSlot(0), makeSlot(1), makeSlot(2), makeSlot(3)]);
+    useSetupStore.getState().setSpeakerIndex(3);
+    const { result } = renderHook(() => useLobbyRoom({ factions: FACTIONS }));
+    expect(result.current.settings.speakerIndex).toBe(3);
+
+    act(() => {
+      result.current.setPlayerCount(2);
+    });
+    await waitFor(() => expect(useSetupStore.getState().speakerIndex).toBeNull());
+    expect(useSetupStore.getState().playerCount).toBe(2);
+  });
 });
 
 describe("useLobbyChat", () => {

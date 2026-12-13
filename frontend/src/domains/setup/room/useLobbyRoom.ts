@@ -9,7 +9,7 @@
  *
  * Layout is T-0474; this hook is logic only.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RANDOM_FACTION,
   toNewGameRequest,
@@ -208,6 +208,8 @@ export interface UseLobbyRoomResult {
   canEditSettings: boolean;
   setVpsToWin: (value: VpOption) => void;
   setSpeakerIndex: (value: SpeakerIndex) => void;
+  /** Resizes the seats; a fixed speaker outside the new count resets to Random. */
+  setPlayerCount: (count: number) => void;
   setUndoPolicy: (value: UndoPolicy) => void;
   setClock: (patch: Partial<ClockSettings>) => void;
   setFactionPool: (pool: FactionPool) => void;
@@ -249,6 +251,10 @@ export function useLobbyRoom(opts?: UseLobbyRoomOptions): UseLobbyRoomResult {
   const [dealError, setDealError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  // Synchronous start lock: state alone cannot stop a second click landing
+  // before the re-render, and on success the lock stays until the intro/game
+  // takes over (the wizard awaits the intro after `start()` resolves).
+  const startingRef = useRef(false);
 
   const isGuest = role.active && role.isGuest;
   const offers = role.factionOffers ?? {};
@@ -269,6 +275,18 @@ export function useLobbyRoom(opts?: UseLobbyRoomOptions): UseLobbyRoomResult {
     const next = applyBotOfferPicks(slots, offers, drawTwo);
     if (next !== slots) useSetupStore.setState({ slots: next });
   }, [slots, offers, drawTwo, isGuest]);
+
+  // The speaker clamp, in this one place: a fixed first speaker indexes
+  // `players` in request order, so shrinking the seat count below them would
+  // make the draft PUT invalid — reset to Random (the debounce in the sync
+  // layer sends after this effect has run). Guests never write it; the host's
+  // correction arrives through the draft.
+  useEffect(() => {
+    if (isGuest) return;
+    if (speakerIndex !== null && speakerIndex >= slots.length) {
+      useSetupStore.getState().setSpeakerIndex(null);
+    }
+  }, [isGuest, speakerIndex, slots.length]);
 
   const seats: LobbySeat[] = slots.map((slot, index) => {
     const owner = role.owners[index] ?? null;
@@ -389,19 +407,21 @@ export function useLobbyRoom(opts?: UseLobbyRoomOptions): UseLobbyRoomResult {
 
   const start = async (): Promise<boolean> => {
     // Only the host starts the game; a guest waits for the host (and the draft sync).
-    if (isGuest || submitting || startBlockers.length > 0) return false;
-    const request = toNewGameRequest(
-      slots,
-      mapString,
-      factionById ?? new Map<string, FactionInfo>(),
-      opts?.seatPositions,
-      pax,
-      paxShardCopies,
-      settings,
-    );
+    if (isGuest || startingRef.current || submitting || startBlockers.length > 0) return false;
+    startingRef.current = true;
     setSubmitting(true);
     setStartError(null);
     try {
+      // Built inside the try: a synchronous throw must unlock like any failure.
+      const request = toNewGameRequest(
+        slots,
+        mapString,
+        factionById ?? new Map<string, FactionInfo>(),
+        opts?.seatPositions,
+        pax,
+        paxShardCopies,
+        settings,
+      );
       if (opts?.onStart) {
         await opts.onStart(request);
       } else {
@@ -410,10 +430,12 @@ export function useLobbyRoom(opts?: UseLobbyRoomOptions): UseLobbyRoomResult {
       }
       return true;
     } catch (e) {
+      // Failure unlocks the button for a retry; success stays locked until the
+      // intro/game replaces this screen, so Start can never fire twice.
+      startingRef.current = false;
+      setSubmitting(false);
       setStartError(e instanceof Error ? e.message : "Starting the game failed.");
       return false;
-    } finally {
-      setSubmitting(false);
     }
   };
 
@@ -428,6 +450,9 @@ export function useLobbyRoom(opts?: UseLobbyRoomOptions): UseLobbyRoomResult {
     ),
     setSpeakerIndex: hostOnly((value: SpeakerIndex) =>
       useSetupStore.getState().setSpeakerIndex(value),
+    ),
+    setPlayerCount: hostOnly((count: number) =>
+      useSetupStore.getState().setPlayerCount(count),
     ),
     setUndoPolicy: hostOnly((value: UndoPolicy) =>
       useSetupStore.getState().setUndoPolicy(value),

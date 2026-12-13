@@ -1,17 +1,17 @@
 // Store konfiguracji kreatora setupu (Setup_Wizard) — Zustand.
 //
-// Trzyma PEŁNY, autorytatywny model slotu gracza (per gracz) oraz stan nawigacji po
-// krokach wg `SETUP_STEPS`. To ten store jest „jednym źródłem prawdy" konfiguracji nowej
-// gry na froncie: kroki (zadania 12.x) czytają i zapisują te same pola, a kontener
-// (`SetupWizard.tsx`) mapuje stan na `NewGameRequest` i wysyła do `/game/new`.
+// Trzyma PEŁNY, autorytatywny model slotu gracza (per gracz) oraz ustawienia lobby.
+// To ten store jest „jednym źródłem prawdy" konfiguracji nowej gry na froncie:
+// ekran pokoju lobby (`room/LobbyRoom.tsx`, przez `useLobbyRoom`) czyta i zapisuje
+// te same pola, a kontener (`SetupWizard.tsx`) mapuje stan na `NewGameRequest`
+// i wysyła do `/game/new`.
 //
-// Zgodnie z komentarzem w `setupSteps.ts`, tymczasowy `SlotConfig` z tamtego modułu jest
-// MINIMALNY (tylko `startingTechAmount` pod predykat `isApplicable`). Pełny model slotu
-// żyje TUTAJ (`SetupSlot`), a `setupSteps.ts` otrzymuje widok zawężony do `SlotConfig`
-// przez pomocniczą projekcję `toSlotConfig`.
+// The one-screen lobby room (T-0474) replaced the step scenes; `currentStepIndex`
+// and the step actions remain only because the network draft still syncs its
+// `step` field (`setupSync.ts`). The full slot model lives HERE (`SetupSlot`).
 
 import { create } from "zustand";
-import { SETUP_STEPS, type SetupStepDef, type SlotConfig } from "./setupSteps";
+import { SETUP_STEPS } from "./setupSteps";
 import { hasDeferredStartingTech } from "./deferredTech";
 import { familyOfVariant, variantMentor, VARIANT_FAMILIES } from "./factionVariants";
 import type { FactionInfo, NewGamePlayer } from "@/api/useNewGame";
@@ -91,16 +91,6 @@ export interface SetupSlot {
   controlType: ControlType;
   difficulty: string | null;
   personality: string | null;
-}
-
-/** Projekcja pełnego slotu do minimalnego `SlotConfig` wymaganego przez `setupSteps.ts`. */
-export function toSlotConfig(
-  slot: SetupSlot,
-  factionById: Map<string, FactionInfo>,
-): SlotConfig {
-  const faction =
-    slot.factionId !== RANDOM_FACTION ? factionById.get(slot.factionId) : undefined;
-  return { startingTechAmount: faction?.starting_tech_amount ?? 0 };
 }
 
 /**
@@ -594,9 +584,8 @@ function isNameLengthValid(name: string): boolean {
 }
 
 // Walidacje per reguła — każda zwraca komunikat (po polsku, wskazujący slot) albo
-// `null`. Rozbite na osobne funkcje, by walidacja „Dalej" mogła sprawdzać TYLKO
-// reguły bieżącego kroku (patrz `validateStep`), a nie wymagać np. technologii,
-// zanim gracz w ogóle dojdzie do kroku technologii (to blokowało przejście dalej).
+// `null`. Rozbite na osobne funkcje, by `validateSetup` mogła składać je w jedną
+// regułę naraz.
 
 /** Nazwy: długość + brak duplikatów niepustych (case-insensitive, po strip) — R7.4/R7.5. */
 function validateNames(slots: SetupSlot[]): string | null {
@@ -712,37 +701,6 @@ export function validateMapString(mapString: string): string | null {
   return bad === undefined
     ? null
     : `Map string: "${bad}" is not a tile number (use numbers separated by spaces).`;
-}
-
-/**
- * Waliduje reguły TYLKO danego kroku kreatora. Używane do blokady „Dalej": nie można
- * wymagać technologii startowych, zanim gracz dojdzie do kroku technologii, więc każdy
- * krok sprawdza wyłącznie SWOJE reguły. Zwraca komunikat błędu albo `null`.
- */
-export function validateStep(
-  stepId: SetupStepDef["id"],
-  slots: SetupSlot[],
-  factionById: Map<string, FactionInfo>,
-  mapString = "",
-): string | null {
-  switch (stepId) {
-    case "players":
-      // Krok „Gracze": nazwa, sterowanie (człowiek/bot) oraz kształt map stringa.
-      return (
-        validateNames(slots) ?? validateControl(slots) ?? validateMapString(mapString)
-      );
-    case "seat-color":
-      // Ostatni krok: miejsca przy stole i kolory (z uwzględnieniem frakcji).
-      return validateSeats(slots) ?? validateColors(slots);
-    case "faction":
-      // Wybór technologii startowych jest teraz wbudowany w krok frakcji (panel
-      // podglądu), więc tu walidujemy i frakcje, i komplet technologii startowych.
-      return (
-        validateFactions(slots) ?? validateStartingTech(slots, factionById)
-      );
-    default:
-      return null;
-  }
 }
 
 /**
@@ -864,7 +822,3 @@ export function toNewGameRequest(
   };
 }
 
-/** Bieżący krok wg `currentStepIndex` (bezpieczny względem zakresu). */
-export function currentStep(index: number): SetupStepDef {
-  return SETUP_STEPS[Math.max(0, Math.min(index, SETUP_STEPS.length - 1))];
-}

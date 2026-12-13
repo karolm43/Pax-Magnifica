@@ -285,3 +285,48 @@
   padding: 0;
   flex: none;
 }
+
+/* Lobby room column (T-0474): inline panel, not the floating game chat. */
+
+.lobbyPanel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  font-family: var(--ds-font-text);
+  font-size: 13px;
+}
+
+.lobbyHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 6px;
+  color: var(--ds-ink-hi);
+  border-bottom: 1px solid var(--ds-h14);
+}
+
+.lobbySender {
+  font-weight: 700;
+  color: var(--ds-ink-hi);
+  font-size: 12px;
+}
+
+.lobbySystem {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ds-ink-lo);
+  font-size: 12px;
+}
+
+.line[data-system] .text {
+  color: var(--ds-ink-lo);
+  font-style: italic;
+}
+
+.lobbyNote {
+  margin: 6px 0 0;
+  color: var(--ds-ink-lo);
+  font-size: 12px;
+}

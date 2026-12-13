@@ -1,0 +1,388 @@
+/*
+ * Lobby room shell (T-0474): 3-column grid, tabs under 1100 px. Same visual
+ * language as the old setup scenes (main-menu backdrop, glass panels, the
+ * orange→gold start button) on DS tokens. No window covers the top bar:
+ * the room itself owns the screen under it.
+ */
+
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(
+      ellipse 120% 80% at 50% -10%,
+      rgb(252 162 43 / 0.08),
+      transparent 60%
+    ),
+    linear-gradient(rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.72)),
+    url("/static/extra/main_menu.jpg") center / cover no-repeat,
+    var(--ds-page);
+  animation: stageIn 0.45s var(--ds-ease-standard) both;
+}
+
+@keyframes stageIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Top bar ─────────────────────────────────────────────────────────── */
+
+.topBar {
+  position: relative;
+  z-index: var(--z-app-header);
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-md);
+  flex-wrap: wrap;
+  padding: var(--ds-space-sm) var(--ds-space-lg);
+  background: color-mix(in oklab, var(--ds-ground) 70%, transparent);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--ds-h10);
+}
+
+.backButton {
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-ink-lo);
+  font-size: var(--ds-fz-sm);
+  cursor: pointer;
+}
+
+.backButton:hover,
+.backButton:focus-visible {
+  color: var(--ds-ink-hi);
+  border-color: var(--ds-h22);
+  outline: none;
+}
+
+.titleBlock {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.title {
+  margin: 0;
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: clamp(1.1rem, 1.6vw, 1.5rem);
+  letter-spacing: 0.06em;
+  color: var(--ds-ink-hi);
+}
+
+.nameInput {
+  width: 100%;
+  max-width: 420px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-ink-hi);
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: clamp(1.1rem, 1.6vw, 1.5rem);
+  letter-spacing: 0.06em;
+}
+
+.nameInput:hover,
+.nameInput:focus-visible {
+  border-color: var(--ds-h22);
+  background: var(--ds-socket);
+  outline: none;
+}
+
+.subtitle {
+  font-size: var(--ds-fz-xs);
+  color: var(--ds-ink);
+}
+
+.visibility {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+}
+
+.visibilityItem {
+  min-height: 38px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: calc(var(--ds-radius-md) - 2px);
+  background: transparent;
+  color: var(--ds-ink-lo);
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.visibilityItem:hover:not(:disabled) {
+  color: var(--ds-ink-hi);
+}
+
+.visibilityItem:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.visibilityOn {
+  background: rgb(252 162 43 / 0.2);
+  color: rgb(255 211 74);
+}
+
+.topAction {
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-ink);
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.topAction:hover:not(:disabled) {
+  color: var(--ds-ink-hi);
+  border-color: rgb(252 162 43 / 0.7);
+}
+
+.topAction:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.backButton:focus-visible,
+.topAction:focus-visible,
+.visibilityItem:focus-visible,
+.tab:focus-visible,
+.startButton:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+/* ── Tabs (narrow screens only) ──────────────────────────────────────── */
+
+.tabs {
+  display: none;
+}
+
+/* ── Columns ─────────────────────────────────────────────────────────── */
+
+.columns {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(280px, 24vw, 360px) minmax(0, 1fr) clamp(260px, 24vw, 340px);
+}
+
+.settingsColumn {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--ds-space-lg);
+  background: color-mix(in oklab, var(--ds-ground) 60%, transparent);
+  backdrop-filter: blur(10px);
+  border-right: 1px solid var(--ds-h10);
+}
+
+.tableColumn {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--ds-space-lg);
+  gap: var(--ds-space-md);
+  overflow: hidden;
+}
+
+.columnTitle {
+  margin: 0;
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-lg);
+  letter-spacing: 0.05em;
+  color: var(--ds-ink-hi);
+}
+
+.seatList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+  padding-right: 4px;
+}
+
+.chatColumn {
+  min-height: 0;
+  border-left: 1px solid var(--ds-h10);
+  background: color-mix(in oklab, var(--ds-ground) 60%, transparent);
+  backdrop-filter: blur(10px);
+  padding: var(--ds-space-sm);
+}
+
+/* ── Start zone ──────────────────────────────────────────────────────── */
+
+.startZone {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  padding-top: var(--ds-space-md);
+  border-top: 1px solid var(--ds-h10);
+}
+
+.startButton {
+  min-width: min(420px, 100%);
+  min-height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 34px;
+  border: 1px solid rgb(255 211 74 / 0.75);
+  border-radius: var(--ds-radius-md);
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-weight: 700;
+  font-size: clamp(1rem, 1.2vw, 1.3rem);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #1a0f05;
+  background: linear-gradient(180deg, #ffd34a, #fca22b 55%, #f6792a);
+  box-shadow:
+    0 0 24px rgb(246 121 42 / 0.45),
+    0 4px 14px rgb(0 0 0 / 0.5),
+    inset 0 1px 0 rgb(255 255 255 / 0.45);
+  cursor: pointer;
+  transition:
+    transform var(--ds-dur-fast) var(--ds-ease-standard),
+    filter var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.startButton:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+
+.startButton:disabled {
+  cursor: not-allowed;
+  color: var(--ds-ink-lo);
+  background: rgb(30 22 12 / 0.7);
+  border-color: rgb(252 162 43 / 0.35);
+  box-shadow: none;
+  filter: none;
+}
+
+.startArrow {
+  font-size: 1.1em;
+  line-height: 1;
+}
+
+.blockers {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  color: rgb(252 214 150);
+  text-align: center;
+  max-width: 640px;
+}
+
+.error {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  color: #ff8a8a;
+  text-align: center;
+}
+
+/* ── Spectator ───────────────────────────────────────────────────────── */
+
+.spectatorNote {
+  margin: auto;
+  max-width: 520px;
+  padding: var(--ds-space-xl);
+  text-align: center;
+}
+
+.spectatorTitle {
+  margin: 0 0 var(--ds-space-sm);
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  color: var(--ds-ink-hi);
+}
+
+.spectatorText {
+  margin: 0;
+  color: var(--ds-ink);
+  font-size: var(--ds-fz-md);
+  line-height: 1.5;
+}
+
+/* ── Narrow: tabs instead of three columns ───────────────────────────── */
+
+@media (max-width: 1100px) {
+  .tabs {
+    display: flex;
+    gap: 2px;
+    padding: var(--ds-space-sm) var(--ds-space-lg) 0;
+  }
+
+  .tab {
+    flex: 1;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid var(--ds-h14);
+    border-radius: var(--ds-radius-md) var(--ds-radius-md) 0 0;
+    border-bottom: 0;
+    background: var(--ds-socket);
+    color: var(--ds-ink-lo);
+    font-size: var(--ds-fz-sm);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+  }
+
+  .tab[aria-pressed="true"] {
+    background: color-mix(in oklab, var(--ds-ground) 72%, transparent);
+    color: rgb(255 211 74);
+  }
+
+  .columns {
+    grid-template-columns: 1fr;
+  }
+
+  .columns[data-tab="settings"] .tableColumn,
+  .columns[data-tab="settings"] .chatColumn,
+  .columns[data-tab="table"] .settingsColumn,
+  .columns[data-tab="table"] .chatColumn,
+  .columns[data-tab="chat"] .settingsColumn,
+  .columns[data-tab="chat"] .tableColumn {
+    display: none;
+  }
+
+  .settingsColumn,
+  .chatColumn {
+    border-right: 0;
+    border-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage {
+    animation: none;
+  }
+}

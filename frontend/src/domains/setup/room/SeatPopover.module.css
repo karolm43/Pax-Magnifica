@@ -1,0 +1,14 @@
+.popover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-xs);
+  padding: var(--ds-space-sm);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  color: var(--ds-ink-lo);
+  text-align: center;
+}

@@ -99,12 +99,12 @@ export async function startSoloGame(page: Page, faction = "The Federation of Sol
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("textbox", { name: "Your name" }).fill("Tester");
   await page.getByRole("button", { name: "Solo vs bots" }).click();
-  await page.getByRole("button", { name: "Choose factions" }).click();
+  await page.getByRole("button", { name: /Faction for seat 1/ }).click();
   // Kliknięcie w listę to tylko podgląd frakcji — wybór zatwierdza osobny przycisk.
-  await page.getByRole("option", { name: faction }).click();
-  await page.getByRole("button", { name: "Choose for player 1" }).click();
-  await expect(page.getByRole("tab").first()).toContainText(faction);
-  await page.getByRole("button", { name: "Choose colors" }).click();
+  const picker = page.getByRole("dialog", { name: /Faction for seat 1/ });
+  await picker.getByRole("option", { name: faction }).click();
+  await picker.getByRole("button", { name: "Choose for seat 1" }).click();
+  await expect(page.getByRole("button", { name: new RegExp("Faction for seat 1: " + faction) })).toBeVisible();
   await waitForTableCode(page);
   await page.getByRole("button", { name: "Start game" }).click();
   // "Skip" fades in with the intro; click it when a player could see it. The address changes

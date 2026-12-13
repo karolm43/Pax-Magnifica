@@ -1,0 +1,318 @@
+/*
+ * Faction picker modal (T-0474): cards left, portrait stage + lore + summary
+ * right. The stage reuses FactionBackdrop's absolute layers inside a fixed,
+ * positioned box; motion is off under prefers-reduced-motion (DS tokens).
+ */
+
+.modalContent {
+  display: flex;
+  flex-direction: column;
+  max-height: 92dvh;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 5fr) minmax(360px, 6fr);
+  gap: var(--ds-space-lg);
+  min-height: 0;
+  flex: 1;
+}
+
+.left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+  min-height: 0;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  min-height: 0;
+}
+
+.sectionHeader {
+  margin-top: var(--ds-space-xs);
+  font-size: var(--ds-fz-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ds-ink-lo);
+}
+
+.card {
+  display: flex;
+  gap: var(--ds-space-sm);
+  align-items: stretch;
+  width: 100%;
+  min-height: 76px;
+  padding: 8px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+  color: var(--ds-ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-standard),
+    background var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.card:hover {
+  border-color: var(--ds-h28);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+.cardPreview {
+  border-color: rgb(252 162 43 / 0.85);
+  box-shadow: inset 0 0 0 1px rgb(252 162 43 / 0.4);
+}
+
+.cardSelected {
+  background: rgb(252 162 43 / 0.1);
+}
+
+.cardLarge {
+  min-height: 150px;
+}
+
+.cardArt {
+  position: relative;
+  flex: none;
+  width: 64px;
+  min-height: 60px;
+  border-radius: var(--ds-radius-sm);
+  overflow: hidden;
+  background: var(--ds-ground-2);
+}
+
+.cardLarge .cardArt {
+  width: 110px;
+}
+
+.cardPortrait {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.cardSymbol {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.randomDie {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgb(255 211 74);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cardName {
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-md);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--ds-ink-hi);
+}
+
+.cardLarge .cardName {
+  font-size: var(--ds-fz-lg);
+}
+
+.cardSummary {
+  font-size: var(--ds-fz-xs);
+  line-height: 1.4;
+  color: var(--ds-ink-lo);
+}
+
+.cardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.complexity {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.pip {
+  width: 14px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ds-h22);
+}
+
+.pipOn {
+  background: linear-gradient(180deg, #ffd34a, #fca22b);
+}
+
+.complexityLabel {
+  font-size: var(--ds-fz-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ds-ink-lo);
+}
+
+.badge,
+.badgeTaken {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.badge {
+  color: #1a0f05;
+  background: linear-gradient(180deg, #ffd34a, #fca22b);
+}
+
+.badgeTaken {
+  border: 1px solid var(--ds-h28);
+  color: var(--ds-ink-lo);
+}
+
+.right {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-left: 1px solid var(--ds-h10);
+  padding-left: var(--ds-space-lg);
+}
+
+.stage {
+  position: relative;
+  flex: none;
+  height: 240px;
+  overflow: hidden;
+  border-radius: var(--ds-radius-md);
+  background:
+    radial-gradient(ellipse 90% 90% at 30% 40%, rgb(252 162 43 / 0.12), transparent 65%),
+    var(--ds-ground-2);
+  --portrait-w: 62%;
+  --t-portrait-fade: 1.2s;
+  --t-portrait-unblur: 0.8s;
+  --t-portrait-glow: 1.6s;
+}
+
+.loreSlot {
+  flex: none;
+  height: 150px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: var(--ds-space-sm);
+}
+
+.summary {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: var(--ds-space-sm);
+}
+
+.pickBar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--ds-space-xs);
+  padding-top: var(--ds-space-sm);
+  border-top: 1px solid var(--ds-h10);
+}
+
+.pickNote {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  color: rgb(252 162 43);
+}
+
+.pickButton {
+  min-height: 48px;
+  padding: 10px 18px;
+  border: 1px solid rgb(255 211 74 / 0.75);
+  border-radius: var(--ds-radius-md);
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-md);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #1a0f05;
+  background: linear-gradient(180deg, #ffd34a, #fca22b 55%, #f6792a);
+  cursor: pointer;
+  transition:
+    transform var(--ds-dur-fast) var(--ds-ease-standard),
+    filter var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.pickButton:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.pickButton:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+.pickButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  filter: grayscale(0.4);
+}
+
+.pickButtonDone {
+  cursor: default;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .right {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .cards,
+  .summary {
+    overflow: visible;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage {
+    --t-portrait-fade: 0s;
+    --t-portrait-unblur: 0s;
+    --t-portrait-glow: 0s;
+  }
+}

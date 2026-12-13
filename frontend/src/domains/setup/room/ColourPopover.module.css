@@ -1,0 +1,115 @@
+/* Colour popover (T-0474) — palette from Step_SeatColor, DS tokens only. */
+
+.popover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+  max-height: min(70dvh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--ds-space-sm);
+}
+
+.current {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  font-size: var(--ds-fz-sm);
+  color: var(--ds-ink-hi);
+}
+
+.currentChip {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.25);
+  flex: none;
+}
+
+.unitRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-height: 34px;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ds-ink-lo);
+}
+
+.swatchRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.swatch {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 2px solid rgb(255 255 255 / 0.18);
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    transform var(--ds-dur-fast) var(--ds-ease-standard),
+    border-color var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.swatch:hover {
+  transform: scale(1.1);
+  border-color: rgb(255 255 255 / 0.6);
+}
+
+.swatch:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+.swatchOn,
+.swatchOn:hover {
+  transform: scale(1.06);
+  border-color: #fff;
+  box-shadow:
+    0 0 0 2px rgb(0 0 0 / 0.6),
+    0 0 12px rgb(255 255 255 / 0.35);
+}
+
+.swatchPreferred {
+  box-shadow: inset 0 0 0 2px rgb(255 211 74 / 0.85);
+}
+
+.swatchOwner {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.78);
+  color: var(--ds-ink-hi);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  line-height: 1.4;
+  color: var(--ds-ink-lo);
+}

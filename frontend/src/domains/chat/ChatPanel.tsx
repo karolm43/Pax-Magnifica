@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import type { LobbyChatLine } from "@/domains/setup/room/useLobbyChat";
 import { createPortal } from "react-dom";
 import { IconLock, IconMessageCircle, IconMinus, IconSend } from "@tabler/icons-react";
 import { useBoardEditor, useActivityFeed, useChat, type ChatMessage } from "@/api/useBoardEditor";
@@ -280,6 +281,112 @@ export function ChatPanel() {
       )}
     </section>,
     document.body,
+  );
+}
+
+export interface LobbyChatSource {
+  lines: readonly LobbyChatLine[];
+  send: (text: string) => Promise<boolean>;
+}
+
+/**
+ * The lobby chat column (T-0474): the room screen's right column, fed by the
+ * lobby source (`useLobbyChat`) instead of the in-game chat. System lines
+ * (settings changes, joins) render muted; chat text is rendered as plain
+ * text nodes — never HTML. `disabled` (no network lobby, a spectator)
+ * explains itself under the disabled composer.
+ */
+export function LobbyChatPanel({
+  source,
+  disabled = false,
+  disabledReason,
+}: {
+  source: LobbyChatSource;
+  disabled?: boolean;
+  disabledReason?: string;
+}) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const listRef = useRef<HTMLOListElement | null>(null);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [source.lines.length]);
+
+  const send = async () => {
+    const body = text.trim();
+    if (!body || busy || disabled) return;
+    setBusy(true);
+    try {
+      if (await source.send(body)) setText("");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void send();
+    }
+  };
+
+  return (
+    <section className={styles.lobbyPanel} aria-label="Lobby chat">
+      <header className={styles.lobbyHead}>
+        <IconMessageCircle size={15} aria-hidden="true" />
+        <span className={styles.title}>Chat</span>
+      </header>
+      <ol className={styles.list} ref={listRef} aria-live="polite">
+        {source.lines.length === 0 ? (
+          <li className={styles.empty}>No messages yet. Say hello to the table.</li>
+        ) : (
+          source.lines.map((line) =>
+            line.display === "" ? null : (
+              <li
+                key={line.seq}
+                className={styles.line}
+                data-system={line.kind === "system" || undefined}
+              >
+                <span className={styles.meta}>
+                  {line.sender ? (
+                    <span className={styles.lobbySender}>{line.sender}</span>
+                  ) : (
+                    <span className={styles.lobbySystem}>System</span>
+                  )}
+                </span>
+                <span className={styles.text}>{line.display}</span>
+              </li>
+            ),
+          )
+        )}
+      </ol>
+      <div className={styles.compose}>
+        <div className={styles.inputRow}>
+          <input
+            className={styles.input}
+            value={text}
+            maxLength={500}
+            placeholder="Message the lobby…"
+            aria-label="Lobby message"
+            disabled={disabled}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={onKey}
+          />
+          <button
+            type="button"
+            className={buttonClass("primary", "sm", styles.send)}
+            disabled={busy || disabled || !text.trim()}
+            onClick={() => void send()}
+            aria-label="Send lobby message"
+          >
+            <IconSend size={15} aria-hidden="true" />
+          </button>
+        </div>
+        {disabled && disabledReason && <p className={styles.lobbyNote}>{disabledReason}</p>}
+      </div>
+    </section>
   );
 }
 

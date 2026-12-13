@@ -1,0 +1,103 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-md);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  line-height: 1.45;
+  color: var(--ds-ink);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+  max-height: 52dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+  color: var(--ds-ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-standard),
+    background var(--ds-dur-fast) var(--ds-ease-standard),
+    color var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.chip:hover {
+  border-color: var(--ds-h28);
+  color: var(--ds-ink-hi);
+}
+
+.chip:focus-visible,
+.action:focus-visible,
+.apply:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+.chipOn,
+.chipOn:hover {
+  border-color: rgb(252 162 43 / 0.8);
+  background: rgb(252 162 43 / 0.13);
+  color: var(--ds-ink-hi);
+  box-shadow: inset 0 0 0 1px rgb(252 162 43 / 0.35);
+}
+
+.chipName {
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-sm);
+  justify-content: flex-end;
+}
+
+.action,
+.apply {
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: var(--ds-radius-md);
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.action {
+  border: 1px solid var(--ds-h14);
+  background: transparent;
+  color: var(--ds-ink);
+}
+
+.action:hover {
+  color: var(--ds-ink-hi);
+  border-color: var(--ds-h28);
+}
+
+.apply {
+  border: 1px solid rgb(255 211 74 / 0.75);
+  background: linear-gradient(180deg, #ffd34a, #fca22b 55%, #f6792a);
+  color: #1a0f05;
+}
+
+.apply:hover {
+  filter: brightness(1.08);
+}

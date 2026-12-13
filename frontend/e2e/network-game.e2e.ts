@@ -43,23 +43,25 @@ async function joinTwoPlayerGame(host: Page, guest: Page, link: string): Promise
   await guest.getByRole("button", { name: "Play", exact: true }).click();
   await guest.getByRole("textbox", { name: "Your name" }).fill("Gosc");
   await guest.getByRole("button", { name: "Join Friday game" }).click();
-  await expect(guest.getByText(/Gosc \(you\)/).first()).toBeVisible();
-  await expect(host.getByText(/Gosc · joined/).first()).toBeVisible();
+  await expect(guest.getByRole("article", { name: "Seat 2" })).toContainText("Gosc");
+  await expect(host.getByRole("article", { name: "Seat 2" })).toContainText("Gosc");
   // Ustawienia partii należą do hosta.
-  await expect(guest.getByRole("button", { name: "Choose factions" })).toBeDisabled();
+  await expect(guest.getByRole("button", { name: "Start game" })).toBeDisabled();
 
   // Krok frakcji: każdy wybiera swoją, drugi widzi to od razu.
-  await host.getByRole("button", { name: "Choose factions" }).click();
-  await host.getByRole("option", { name: "The Federation of Sol" }).click();
-  await host.getByRole("button", { name: "Choose for player 1" }).click();
-  await expect(guest.getByRole("tab").first()).toContainText("The Federation of Sol");
+  await host.getByRole("button", { name: /Faction for seat 1/ }).click();
+  const hostPicker = host.getByRole("dialog", { name: /Faction for seat 1/ });
+  await hostPicker.getByRole("option", { name: "The Federation of Sol" }).click();
+  await hostPicker.getByRole("button", { name: "Choose for seat 1" }).click();
+  await expect(guest.getByRole("button", { name: /Faction for seat 1: The Federation of Sol/ })).toBeVisible();
 
-  await guest.getByRole("option", { name: "The Emirates of Hacan" }).click();
-  await guest.getByRole("button", { name: "Choose for player 2" }).click();
-  await expect(host.getByRole("tab").nth(1)).toContainText("The Emirates of Hacan");
+  await guest.getByRole("button", { name: /Faction for seat 2/ }).click();
+  const guestPicker = guest.getByRole("dialog", { name: /Faction for seat 2/ });
+  await guestPicker.getByRole("option", { name: "The Emirates of Hacan" }).click();
+  await guestPicker.getByRole("button", { name: "Choose for seat 2" }).click();
+  await expect(host.getByRole("button", { name: /Faction for seat 2: The Emirates of Hacan/ })).toBeVisible();
 
   // Start: tylko host prowadzi kreator dalej.
-  await host.getByRole("button", { name: "Choose colors" }).click();
   await Promise.all([waitForTableCode(host), waitForTableCode(guest)]);
   await host.getByRole("button", { name: "Start game" }).click();
 
@@ -237,13 +239,13 @@ test("gość z listy innego komputera: od razu w lobby, po wyjściu i zamknięci
 
   // The address a lobby list opens: joins by name at once, the parameters leave the address bar.
   await guest.goto(`${link}/?join=1&name=Ania`);
-  await expect(guest.getByText(/Ania \(you\)/).first()).toBeVisible();
+  await expect(guest.getByRole("article", { name: "Seat 2" })).toContainText("Ania");
   await expect(guest).toHaveURL(/\/$/);
 
   // Refresh = main menu, with a way back to the seat.
   await guest.reload();
   await guest.getByRole("button", { name: "Return to lobby" }).click();
-  await expect(guest.getByText(/Ania \(you\)/).first()).toBeVisible();
+  await expect(guest.getByRole("article", { name: "Seat 2" })).toContainText("Ania");
 
   // Leaving frees the seat for the host.
   await guest.getByRole("button", { name: "Leave lobby" }).click();
@@ -251,7 +253,7 @@ test("gość z listy innego komputera: od razu w lobby, po wyjściu i zamknięci
 
   // Back in; then the host closes the lobby and the guest lands in the list with a reason.
   await guest.getByRole("button", { name: "Join Friday game" }).click();
-  await expect(host.getByText(/Ania · joined/).first()).toBeVisible();
+  await expect(host.getByRole("article", { name: "Seat 2" })).toContainText("Ania");
   await host.getByRole("button", { name: "Close lobby" }).click();
   await expect(guest.getByText(/You are no longer in that lobby/)).toBeVisible();
   await expect(guest.getByText("The host has no open lobby")).toBeVisible();

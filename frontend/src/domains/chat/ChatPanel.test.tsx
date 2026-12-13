@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { vi } from "vitest";
 import type { ChatMessage } from "@/api/useBoardEditor";
 import { useAppStore } from "@/state/appStore";
-import { ChatPanel } from "./ChatPanel";
+import { ChatPanel, LobbyChatPanel } from "./ChatPanel";
 
 const sendChat = vi.fn(() => Promise.resolve());
 let messages: ChatMessage[] = [];
@@ -69,6 +69,32 @@ describe("ChatPanel - czat i szepty (RULES.md 47.6)", () => {
     act(() => useAppStore.getState().toggleChat());
     fireEvent.click(screen.getByRole("button", { name: /Open chat/ }));
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message" }));
+  });
+
+  it("lobby chat: system lines muted, chat text is plain text (never HTML), send works", async () => {
+    const send = vi.fn((_text: string) => Promise.resolve(true));
+    render(
+      <LobbyChatPanel
+        source={{
+          lines: [
+            { seq: 1, kind: "system", sender: null, display: "The host set the game to 12 victory points" },
+            { seq: 2, kind: "chat", sender: "Anna", display: "<img src=x onerror=alert(1)> hello" },
+          ],
+          send,
+        }}
+      />,
+    );
+    const panel = screen.getByRole("region", { name: "Lobby chat" });
+    // The markup is shown literally, not interpreted.
+    expect(panel.textContent).toContain("<img src=x onerror=alert(1)> hello");
+    expect(panel.querySelector("img")).toBeNull();
+    expect(panel.textContent).toContain("The host set the game to 12 victory points");
+
+    const input = screen.getByRole("textbox", { name: "Lobby message" });
+    fireEvent.change(input, { target: { value: "  <b>hi</b> table  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Send lobby message" }));
+    expect(send).toHaveBeenCalledWith("<b>hi</b> table");
+    await waitFor(() => expect((input as HTMLInputElement).value).toBe(""));
   });
 
   it("szept: wybór gracza chipem i wysłanie Enterem", async () => {
