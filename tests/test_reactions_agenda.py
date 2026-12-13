@@ -187,6 +187,65 @@ def test_reveal_window_open_with_prefilled_blocked_before_anyone_acts(
         assert _playable(revealed, registry, "p1", "imp_rider"), blocked_pid
 
 
+def _executive_opened(registry: StaticDataRegistry, deck: list[str]) -> GameState:
+    """An Executive Order agenda in the action phase, ``p2`` acting as the speaker."""
+    state = _state(registry, deck)
+    state.decks.content_set = variants.PAX
+    work = state.clone()
+    work.agenda = None
+    work.phase = Phase.ACTION
+    return agenda_phase.open_executive_agenda(work, registry, "p2")
+
+
+def test_reveal_window_closes_after_pax_unable_first_voter_passes_executive_order(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0461 (R51): under an Executive Order the first voter's unable pass closes the
+    "after the agenda is revealed" window just like in the agenda phase, without touching
+    the action-phase ``passed`` flag.
+    """
+    state = _executive_opened(registry, [LAW, DIRECTIVE, LAW])
+    # p3 (the first voter: the executive player p2 is the speaker, voting last) owns no planet.
+    del state.systems["101"].planet_owners[_planet(state, "p3")]
+    state.players["p3"].passed = True  # an action-phase pass that must not change
+    _hand(state, "p1", "veto", "imp_rider")
+    assert state.agenda is not None and state.agenda.executive == "p2"
+    assert agenda_phase.current_voter(state) == "p3"
+    assert _playable(state, registry, "p1", "veto")  # when revealed, before anyone acts
+    assert _playable(state, registry, "p1", "imp_rider")  # after revealed
+
+    after = agenda_phase.abstain(state, registry, "p3")
+    assert after.agenda is not None
+    assert "p3" in after.agenda.blocked and "p3" not in after.agenda.abstained
+    assert "p3" in after.agenda.unable_passed
+    assert after.players["p3"].passed is True  # Executive Order: ``passed`` unchanged
+    assert not _playable(after, registry, "p1", "veto")
+    assert not _playable(after, registry, "p1", "imp_rider")
+
+
+def test_reveal_window_open_with_blocked_voter_executive_order(
+    registry: StaticDataRegistry,
+) -> None:
+    """Control for T-0461: a voter blocked by a card from this window (rider/Assassinate)
+    has not acted, so the reveal window stays open even though the current voter moved on.
+    """
+    state = _executive_opened(registry, [LAW, DIRECTIVE, LAW])
+    _hand(state, "p1", "veto", "imp_rider")
+    assert agenda_phase.current_voter(state) == "p3"
+    blocked = agenda_phase.block_voter(state, registry, "p3")
+    assert blocked.agenda is not None
+    assert "p3" in blocked.agenda.blocked and not blocked.agenda.unable_passed
+    assert agenda_phase.current_voter(blocked) == "p1"
+    assert _playable(blocked, registry, "p1", "veto")
+    assert _playable(blocked, registry, "p1", "imp_rider")
+
+
+def test_agenda_state_without_unable_passed_still_loads() -> None:
+    """T-0461: saves written before the field existed load with it defaulting empty."""
+    agenda = AgendaPhaseState.model_validate({"agenda_id": LAW})
+    assert agenda.unable_passed == []
+
+
 # --- Ancient Burial Sites ---------------------------------------------------------------------
 
 

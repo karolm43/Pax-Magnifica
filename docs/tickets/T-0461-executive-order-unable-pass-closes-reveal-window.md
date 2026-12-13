@@ -1,7 +1,7 @@
 ---
 id: T-0461
 title: In an Executive Order agenda an unable first voter's pass closes the reveal window
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-13
@@ -60,3 +60,34 @@ uv run mypy src/core/agenda_phase.py src/core/hooks/reactions_agenda.py tests/te
 ## Out of scope
 
 - Official (non-PAX) voting, Executive Order's other clauses, frontend.
+
+## Result
+
+- `src/core/game_state.py` (agenda state dataclass): new `AgendaPhaseState.unable_passed`
+  (default empty), recording an unable pass per agenda independently of `passed`.
+- `src/core/agenda_phase.py`: `abstain` appends an unable voter to `unable_passed` (alongside
+  `blocked`); `_clear_round_of_voting` resets it with `blocked` for each new agenda.
+- `src/core/hooks/reactions_agenda.py`: `_reveal_window_open` closes on a non-empty
+  `unable_passed` in both the agenda phase and Executive Order; the Executive Order residual
+  branch now just falls through (the `passed` check remains as a fallback for pre-field saves
+  in the agenda phase). `passed` under an Executive Order is untouched.
+- `tests/test_reactions_agenda.py`: Executive Order (PAX) test — window open before anyone
+  acts, closed for Veto/rider after the unable first voter's pass, `passed` unchanged;
+  control — a card-blocked voter does not close the window; old-save load default test.
+- New state field: manual play needs a server restart; old saves still load (default empty).
+  QA (all run in this session):
+  - `uv run pytest -q tests/test_reactions_agenda.py tests/test_agenda_phase.py tests/factions/test_keleres.py tests/factions/test_flows_absol.py tests/test_reaction_pause.py` — 267 passed.
+  - `uv run ruff check src/core/agenda_phase.py src/core/hooks/reactions_agenda.py tests/test_reactions_agenda.py` — clean (also `src/core/game_state.py` — clean).
+  - `uv run mypy src/core/agenda_phase.py src/core/hooks/reactions_agenda.py tests/test_reactions_agenda.py` — clean (also `src/core/game_state.py` — clean).
+- Skipped: full suite and frontend (not in ticket QA); no other checks needed for this scope.
+
+### Anti-vacuity
+
+Reverted step 2 only (removed the `unable_passed` check in `_reveal_window_open`, restoring
+the Executive Order early-`True` behaviour, own-file edit, restored afterwards):
+`test_reveal_window_closes_after_pax_unable_first_voter_passes_executive_order` FAILED at
+tests/test_reactions_agenda.py:222 (`assert not _playable(after, registry, "p1", "veto")` —
+Veto still playable), while the blocked-voter control still passed. Restored: the three new
+tests pass (3 passed), and the full ticket QA above is green.
+
+Open questions: none.

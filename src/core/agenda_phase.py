@@ -1147,6 +1147,8 @@ def abstain(state: GameState, registry: StaticDataRegistry, player_id: str) -> G
     if unable:
         if player_id not in work.agenda.blocked:
             work.agenda.blocked = [*work.agenda.blocked, player_id]
+        if player_id not in work.agenda.unable_passed:
+            work.agenda.unable_passed = [*work.agenda.unable_passed, player_id]
     else:
         work.agenda.abstained.append(player_id)
     _refund_vote_effects(work, player_id)
@@ -1381,6 +1383,7 @@ def _clear_round_of_voting(work: GameState) -> None:
     agenda.votes = {}
     agenda.abstained = []
     agenda.blocked = []
+    agenda.unable_passed = []
     agenda.tied = []
     agenda.resolved_outcome = None
     agenda.decided_by_speaker = False

@@ -382,6 +382,12 @@ class AgendaPhaseState(BaseModel):
     votes: dict[str, AgendaVote] = Field(default_factory=dict)
     abstained: list[str] = Field(default_factory=list)
     blocked: list[str] = Field(default_factory=list)
+    # PAX (Absol 8.14b): players who passed while unable to vote on this agenda. Recorded
+    # separately from ``blocked`` (which also holds pre-blocked players who never acted) and
+    # from ``PlayerState.passed`` (which under an Executive Order carries the action-phase
+    # pass and must not change) so the "after the agenda is revealed" window can tell an
+    # unable pass from a block. Defaults empty so old saves still load.
+    unable_passed: list[str] = Field(default_factory=list)
     tied: list[str] = Field(default_factory=list)
     resolved_outcome: str | None = None
     decided_by_speaker: bool = False

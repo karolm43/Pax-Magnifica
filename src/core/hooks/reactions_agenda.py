@@ -119,16 +119,18 @@ def _reveal_window_open(state: GameState, agenda: AgendaPhaseState) -> bool:
     (T-0413, Absol 8.14b) - yet ``blocked`` alone cannot distinguish that case from a player
     blocked from the start of voting (``phase_blocked`` copied in when the card opens) or
     blocked by a card from this window (rider, Assassinate), who have not acted yet. Their
-    ``passed`` flags distinguish them: opening a card resets everyone's to False, and only an
-    actual vote/abstention sets it (including the "unable" one); ``block_voter`` does not.
-    Under an Executive Order ``passed`` means something else (action phase), so the old
-    vote/abstention proxy stays there.
+    ``unable_passed`` record distinguishes them in both the agenda phase and an Executive
+    Order agenda (T-0461, R51): it is set only by that unable pass, never by a block, and
+    unlike ``passed`` it does not carry the action-phase pass under an Executive Order. The
+    ``passed`` check below stays as a fallback for saves written before ``unable_passed``
+    existed: opening a card resets everyone's to False, and only an actual
+    vote/abstention sets it (including the "unable" one); ``block_voter`` does not.
     """
     if agenda.votes or agenda.abstained:
         return False
+    if agenda.unable_passed:
+        return False
     if agenda_phase.is_executive(state):
-        # Residual case: a PAX unable pass during an Executive Order agenda does not set
-        # ``passed`` there, so the reveal window stays open until the first vote/abstain.
         return True
     return not any(
         pid in agenda.blocked and state.players[pid].passed for pid in agenda.vote_order

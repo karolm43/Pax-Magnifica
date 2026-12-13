@@ -155,7 +155,7 @@
 | T-0457 minimized pills never overlap (shared tray, per-window positions) | designer | T-0456 (same `PromptDock.tsx`, `AppModal.tsx`) | `frontend/src/shared/ui/{AppModal.tsx,AppModal.module.css,DraggablePill.tsx}` + new tray file, `frontend/src/hooks/useDraggablePanel.ts`, `frontend/src/domains/strategy/PromptDock.tsx`, `frontend/src/domains/production/ProductionOverlay.{tsx,module.css}`, `frontend/src/domains/offers/AbilityPrompts.tsx` | open |
 | T-0458 trading table lays out by its window width (Trade primary 632 px) | designer | T-0457 (one designer at a time) | `frontend/src/domains/game-shell/components/TurnControls/{TransactionModal.module.css,TradingTable.tsx}` | open |
 | T-0460 R51: an unable voter's pass closes the reveal window (agenda phase + Executive Order) | scribe | - (parallel-safe vs T-0446: different R file) | `docs/rules/R51.md` | | done |
-| T-0461 Executive Order: unable first voter's pass closes the reveal window | builder | T-0460 | `src/core/agenda_phase.py` (+ agenda state dataclass), `src/core/hooks/reactions_agenda.py`, `tests/test_reactions_agenda.py` | open |
+| T-0461 Executive Order: unable first voter's pass closes the reveal window | builder | T-0460 | `src/core/agenda_phase.py` (+ agenda state dataclass), `src/core/hooks/reactions_agenda.py`, `tests/test_reactions_agenda.py` | | done (new `AgendaPhaseState.unable_passed`: restart) |
 | T-0462 waiting-window chip / pill restore moves focus into the window | builder | T-0457 (same `AppModal.tsx`) | `frontend/src/shared/ui/{AppModal.tsx,AppModal.test.tsx}` | open |
 | T-0463 M shortcut finds a Keleres player's home system | builder | - (frontend; parallel-safe) | `frontend/src/domains/map/components/hooks/useMapKeyboardShortcuts.ts`, `+.../hooks/useMapKeyboardShortcuts.test.ts` | open |
 | T-0459 verification window sweep + targeted eye review | orchestrator | T-0446..T-0458 and T-0460..T-0463 committed; compliance + gate regenerated; CPU alone | runs only; `+docs/audit/2026-12-13/WINDOWS_VERIFY.md`, `docs/audit/gate_manual.json` (`windows`), `docs/audit/GATE.md` | open |
@@ -214,6 +214,11 @@ behind a limit window' invariant (`timing.py:127-160`); `timing.interrupt` no-op
 limit check during the Favour window would be dropped (unreachable today: only Sabotage plays in an open window).
 Deferred branch skips `_auto_resolve_free` (no test for a declined Favour + queued secondary); step-offer snapshot
 (`:238`) takes every pending offer, not only this step's. Candidate: generalise the window stack invariant.
+
+Orchestrator note 2026-12-13 (for the director): 3 flow tests already fail at `d0b941d5` (before block 75), also
+serially: `test_flows_letnev.py::test_munitions_oferta_i_przerzut_sam_wyskakuje`,
+`test_flows_jolnar.py::test_sucaban_sam_wyskakuje_przy_platnym_badaniu`, `test_flows_titans.py::test_tellurian_w_oknie_przypisania_trafien`
+- the faction agent offer (`p1:<faction>agent`) is missing from `flow.available()`. Needs a ticket before T-0459.
 
 PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test file at once):
 
