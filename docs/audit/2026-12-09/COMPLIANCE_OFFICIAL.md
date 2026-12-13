@@ -22,7 +22,7 @@ Guards not passing: **0**. Their own verdict, next to the data audit:
 |---|---|---|
 | `tests/test_timing_reach.py` | ✅ pass | 10 passed |
 | `tests/test_ruling_coverage.py` | ✅ pass | 10 passed |
-| `tests/factions/test_flow_coverage.py` | ✅ pass | 3 passed |
+| `tests/factions/test_flow_coverage.py` | ✅ pass | 4 passed |
 | `uv run python -m src.audit` | ✅ pass | critical=0, unresolved=0, suspicious=98 |
 
 Guard descriptions: `tests/test_timing_reach.py` - every window reaches the player (RULES.md 54.8); `tests/test_ruling_coverage.py` - every ruling and card clause has a test (or a status); `tests/factions/test_flow_coverage.py` - every interactive component has an API scenario; `uv run python -m src.audit` - the data audit's own critical flag.
@@ -32,7 +32,7 @@ Guard descriptions: `tests/test_timing_reach.py` - every window reaches the play
 * `timing_catalog`: **652** components with a window, **349** reactions / gain effects.
 * `timing_reach`: dead hooks **0**, dead hand cards **0**, dead effects **0**.
 * `rules_hooks`: **746** component keys reach the engine, **744** of them through `covered_components`.
-* reachable universe: **843** of **870** catalog components are used by a faction or a deck; **25** not used, **2** token/marker duplicates.
+* reachable universe: **843** of **870** catalog components are used by a faction or a deck; **27** not used, **2** token/marker duplicates.
 * excluded from the game by `assets/excluded_components.json` (T-0260): **9** entries - `galactic_events:*`, `leaders:naaluagent`, `leaders:orlandohero`, `promissory_notes:rider`, `technologies:iihq`, `technologies:nekroc4r`, `technologies:nekroc4y`, `units:naalu_mech`, `units:naalu_mech_omega` (reasons in the file).
 
 ## Summary
@@ -40,14 +40,14 @@ Guard descriptions: `tests/test_timing_reach.py` - every window reaches the play
 | Severity | Components |
 |---|---:|
 | broken | 0 |
-| untested | 8 |
-| ok | 713 |
+| untested | 20 |
+| ok | 779 |
 | via-unit | 12 |
-| inline | 81 |
+| inline | 1 |
 | off-deck | 13 |
 | no-effect | 5 |
 | no-text | 11 |
-| not-used | 25 |
+| not-used | 27 |
 | token-of | 2 |
 | **total** | **870** |
 
@@ -59,15 +59,15 @@ Guard descriptions: `tests/test_timing_reach.py` - every window reaches the play
 | attachments | 0 | 0 | 0 | 22 | 22 |
 | border_anomalies | 0 | 0 | 0 | 1 | 1 |
 | breakthroughs | 0 | 0 | 31 | 0 | 31 |
-| explores | 0 | 6 | 74 | 0 | 80 |
+| explores | 0 | 0 | 80 | 0 | 80 |
 | genericcards | 0 | 0 | 5 | 5 | 10 |
 | leaders | 0 | 0 | 97 | 3 | 100 |
 | planets | 0 | 0 | 19 | 0 | 19 |
 | promissory_notes | 0 | 0 | 34 | 5 | 39 |
-| public_objectives | 0 | 0 | 0 | 40 | 40 |
+| public_objectives | 0 | 9 | 31 | 0 | 40 |
 | relics | 0 | 0 | 24 | 0 | 24 |
-| secret_objectives | 0 | 0 | 0 | 40 | 40 |
-| technologies | 0 | 2 | 89 | 8 | 99 |
+| secret_objectives | 0 | 11 | 29 | 0 | 40 |
+| technologies | 0 | 0 | 89 | 10 | 99 |
 | units | 0 | 0 | 77 | 10 | 87 |
 
 ## Broken (0)
@@ -102,99 +102,9 @@ A unit ability the engine implements on a unit-source hook without `covers`, or 
 | `sol_infantry2` | Spec Ops II | base | — | — | — | none | — | — | unit ability implemented through its upgrade technology (`so2`) · After this unit is destroyed, roll 1 die. If the result is 5 or greater, place the unit on this… |
 | `titans_pds2` | Hel-Titan II | pok | — | — | — | none | — | — | unit ability implemented through its upgrade technology (`ht2`) · This unit is treated as both a structure and a ground force. It cannot be transported. You may … |
 
-## Implemented inline, no coverage key (HOOK-CANDIDATE) (81)
+## Implemented inline, no coverage key (HOOK-CANDIDATE) (1)
 
 The component id is a string literal in a `src/core` rule module: the effect is coded inline (objective thresholds, unit aliases) without a `covered_components` key. Review only those that should react to an event.
-
-### public_objectives (40)
-
-| Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
-|---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `amass_wealth` | Amass Wealth | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Spend 3 influence, 3 resources, and 3 trade goods. |
-| `ancient_monuments` | Reclaim Ancient Monuments | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control 3 planets that have attachments. |
-| `become_legend` | Become a Legend | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have units in 4 systems that contain legendary planets, Mecatol Rex, or anomalies. |
-| `brain_trust` | Form Galactic Brain Trust | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control 5 planets that have technology specialties. |
-| `build_defenses` | Build Defenses | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 4 or more structures. |
-| `centralize_trade` | Centralize Galactic Trade | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Spend 10 trade goods. |
-| `command_armada` | Command an Armada | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 8 or more non-fighter ships in 1 system. |
-| `conquer` | Conquer the Weak | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control 1 planet that is in another player's home system. |
-| `control_borderlands` | Control the Borderlands | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have units in 5 systems on the edge of the game board other than your home system. |
-| `corner` | Corner the Market | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control 4 planets that each have the same planet trait. |
-| `deep_space` | Explore Deep Space | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have units in 3 systems that do not contain planets. |
-| `develop` | Develop Weaponry | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Own 2 unit upgrade technologies. |
-| `distant_lands` | Rule Distant Lands | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control 2 planets that are each in or adjacent to a different, other player's home system. |
-| `diversify` | Diversify Research | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Own 2 technologies in each of 2 colors. |
-| `engineer_marvel` | Engineer a Marvel | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have your flagship or a war sun on the game board. |
-| `expand_borders` | Expand Borders | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control 6 planets in non-home systems. |
-| `galvanize` | Galvanize the People | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Spend a total of 6 tokens from your tactic and/or strategy pools. |
-| `golden_age` | Found a Golden Age | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Spend 16 resources. |
-| `infrastructure` | Improve Infrastructure | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have structures on 3 planets outside of your home system. |
-| `intimidate` | Intimidate Council | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 1 or more ships in 2 systems that are adjacent to Mecatol Rex's system. |
-| `lead` | Lead From the Front | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Spend a total of 3 tokens from your tactic and/or strategy pools. |
-| `lost_outposts` | Discover Lost Outposts | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control 2 planets that have attachments. |
-| `make_history` | Make History | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have units in 2 systems that contain legendary planets, Mecatol Rex, or anomalies. |
-| `manipulate_law` | Manipulate Galactic Law | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Spend 16 influence. |
-| `massive_cities` | Construct Massive Cities | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 7 or more structures. |
-| `master_science` | Master the Sciences | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Own 2 technologies in each of 4 colors. |
-| `monument` | Erect a Monument | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Spend 8 resources. |
-| `outer_rim` | Populate the Outer Rim | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have units in 3 systems on the edge of the game board other than your home system. |
-| `protect_border` | Protect the Border | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have structures on 5 planets outside of your home system. |
-| `push_boundaries` | Push Boundaries | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control more planets than each of 2 of your neighbors. |
-| `raise_fleet` | Raise a Fleet | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 5 or more non-fighter ships in 1 system. |
-| `research_outposts` | Found Research Outposts | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control 3 planets that have technology specialties. |
-| `revolutionize` | Revolutionize Warfare | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Own 3 unit upgrade technologies. |
-| `subdue` | Subdue the Galaxy | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control 11 planets in non-home systems. |
-| `supremacy` | Achieve Supremacy | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have your flagship or war sun in another player's home system or the Mecatol Rex system. |
-| `sway_council` | Sway the Council | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Spend 8 influence. |
-| `trade_routes` | Negotiate Trade Routes | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Spend 5 trade goods. |
-| `unify_colonies` | Unify the Colonies | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control 6 planets that each have the same planet trait. |
-| `vast_reserves` | Hold Vast Reserves | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Spend 6 influence, 6 resources, and 6 trade goods. |
-| `vast_territories` | Patrol Vast Territories | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have units in 5 systems that do not contain planets. |
-
-### secret_objectives (40)
-
-| Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
-|---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `ans` | Adapt New Strategies | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Own 2 faction technologies. "Valefar Assimilator" technologies do not count toward this objecti… |
-| `baf` | Betray a Friend | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Win a combat against a player whose promissory note you had in your play area at the start of y… |
-| `bam` | Become a Martyr | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Lose control of a planet in a home system. |
-| `btgk` | Become the Gatekeeper | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 1 or more ships in a system that contains an alpha wormhole and 1 or more ships in a syste… |
-| `btv` | Brave the Void | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Win a combat in an anomaly. |
-| `csl` | Cut Supply Lines | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 1 or more ships in the same system as another player's space dock. |
-| `ctr` | Control the Region | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 1 or more ships in 6 systems. |
-| `dfat` | Defy Space and Time | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have units in the wormhole nexus. |
-| `dhw` | Destroy Heretical Works | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Purge 2 of your relic fragments of any type. |
-| `dp` | Dictate Policy | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · There are 3 or more laws in play. |
-| `dtd` | Drive the Debate | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · You or a planet you control are elected by an agenda. |
-| `dtgs` | Destroy Their Greatest Ship | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Destroy another player's war sun or flagship. |
-| `dts` | Darken the Skies | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Win a combat in another player's home system. |
-| `dyp` | Demonstrate Your Power | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 3 or more non-fighter ships in the active system at the end of a space combat. |
-| `eap` | Establish a Perimeter | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 4 PDS units on the game board. |
-| `eh` | Establish Hegemony | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control planets that have a combined influence value of at least 12. |
-| `faa` | Forge an Alliance | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control 4 cultural planets. |
-| `fc` | Foster Cohesion | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Be neighbors with all other players. |
-| `fsn` | Form a Spy Network | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Discard 5 action cards. |
-| `fwm` | Fuel the War Machine | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 3 space docks on the game board. |
-| `fwp` | Fight with Precision | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Destroy the last of a player's fighters in the active system during the anti-fighter barrage st… |
-| `gamf` | Gather a Mighty Fleet | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 5 dreadnoughts on the game board. |
-| `hrm` | Hoard Raw Materials | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control planets that have a combined resource value of at least 12. |
-| `lsc` | Learn the Secrets of the Cosmos | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 1 or more ships in 3 systems that are each adjacent to an anomaly. |
-| `mew` | Make an Example of Their World | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Destroy the last of a player's ground forces on a planet during the bombardment step. |
-| `mlp` | Master the Laws of Physics | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Own 4 technologies of the same color. |
-| `mp` | Monopolize Production | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control 4 industrial planets. |
-| `mrm` | Mine Rare Metals | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control 4 hazardous planets. |
-| `mtm` | Mechanize the Military | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 1 mech on each of 4 planets. |
-| `ose` | Occupy the Seat of the Empire | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control Mecatol Rex and have 3 or more ships in its system. |
-| `otf` | Occupy the Fringe | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 9 or more ground forces on a planet that does not contain 1 of your space docks. |
-| `pe` | Prove Endurance | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Be the last player to pass during a game round. |
-| `pem` | Produce en Masse | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have units with a combined PRODUCTION value of at least 8 in a single system. |
-| `sai` | Seize an Icon | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control a legendary planet. |
-| `sar` | Spark a Rebellion | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Win a combat against a player who has the most victory points. |
-| `sb` | Strengthen Bonds | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have another player's promissory note in your play area. |
-| `syc` | Stake Your Claim | pok | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Control a planet in a system that contains a planet controlled by another player. |
-| `te` | Threaten Enemies | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Have 1 or more ships in a system that is adjacent to another player's home system. |
-| `ttfd` | Turn Their Fleets to Dust | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Destroy the last of a player's non-fighter ships in the active system during the space cannon o… |
-| `uf` | Unveil Flagship | base | — | — | — | none | — | — | implemented inline in src/core, no coverage key (HOOK-CANDIDATE) · Win a space combat in a system that contains your flagship. You cannot score this objective if … |
 
 ### technologies (1)
 
@@ -274,7 +184,7 @@ A catalog entry that is the token/marker of a used component (same name in anoth
 |---|---|---|:---:|:---:|---|:---:|:---:|---|---|
 | `titanspn` | Terraform | pok | — | — | — | none | — | — | token or marker of `promissory_notes:terraform` ·  |
 
-## Not used by any faction or deck (25)
+## Not used by any faction or deck (27)
 
 No faction list and no deck of this content set references the entry: a newer entry of the same card family is used instead (`replaced by <id>`), the entry is homebrew for a faction this content set does not have, or nothing references it. Listed for review, never a fix ticket - the player cannot meet it.
 
@@ -304,9 +214,9 @@ No faction list and no deck of this content set references the entry: a newer en
 
 | Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
 |---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `redcreussagent` | "Who Knows?" | codex4 | ✔ | — | component action | rule+action | — | — | replaced by `leaders:crimsonagent` · [agent] Exhaust this card to choose 1 player. That player may swap the position of 2 of their s… |
-| `redcreusscommander` | "Total Mystery" | codex4 | ✔ | — | — | rule | — | — | replaced by `leaders:crimsoncommander` · [commander] Gain 1 commodity or convert 1 of your commodities to a trade good. |
-| `redcreusshero` | "A Tall Stranger" | codex4 | ✔ | — | — | rule | — | — | replaced by `leaders:crimsonhero` · [hero] You may place any of those ships onto this card. At the start of a space combat, you may… |
+| `redcreussagent` | "Who Knows?" | codex4 | ✔ | — | component action | rule+action | — | — | superseded by `leaders:crimsonagent` · [agent] Exhaust this card to choose 1 player. That player may swap the position of 2 of their s… |
+| `redcreusscommander` | "Total Mystery" | codex4 | ✔ | — | — | rule | — | — | superseded by `leaders:crimsoncommander` · [commander] Gain 1 commodity or convert 1 of your commodities to a trade good. |
+| `redcreusshero` | "A Tall Stranger" | codex4 | ✔ | — | — | rule | — | — | superseded by `leaders:crimsonhero` · [hero] You may place any of those ships onto this card. At the start of a space combat, you may… |
 
 ### promissory_notes (5)
 
@@ -318,12 +228,14 @@ No faction list and no deck of this content set references the entry: a newer en
 | `<color>_sftt` | Support for the Throne | base | ✔ | — | — | auto | — | test · gap 0 / req 0 | replaced by `promissory_notes:ms` · When you receive this card, if you are not the <color> player, you must place it faceup in your… |
 | `<color>_ta` | Trade Agreement | base | ✔ | — | economy.commodities_replenished/when | hand | — | test · gap 0 / req 0 | replaced by `promissory_notes:convoys` · When the <color> player replenishes commodities: The <color> player gives you all of their comm… |
 
-### technologies (2)
+### technologies (4)
 
 | Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
 |---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `md_base` | Magen Defense Grid | base | ✔ | — | — | rule | — | — | replaced by `technologies:md` · You may exhaust this card at the start of a round of ground combat on a planet that contains 1 … |
-| `x89_base` | X-89 Bacterial Weapon | base | ✔ | — | — | rule | — | — | replaced by `technologies:x89` · ACTION: Exhaust this card and choose 1 planet in a system that contains 1 or more of your ships… |
+| `md_base` | Magen Defense Grid | base | ✔ | — | — | rule | — | — | superseded by `technologies:md` · You may exhaust this card at the start of a round of ground combat on a planet that contains 1 … |
+| `md_c1` | Magen Defense Grid Ω | codex1 | ✔ | — | — | rule | — | — | superseded by `technologies:md` · At the start of ground combat on a planet that contains 1 or more of your structures, produce 1… |
+| `x89` | X-89 Bacterial Weapon Ω | codex1 | ✔ | — | — | rule | — | — | superseded by `technologies:x89c4` · After 1 or more of your units use BOMBARDMENT against a planet, if at least 1 of your opponent'… |
+| `x89_base` | X-89 Bacterial Weapon | base | ✔ | — | — | rule | — | — | superseded by `technologies:x89c4` · ACTION: Exhaust this card and choose 1 planet in a system that contains 1 or more of your ships… |
 
 ### units (3)
 
@@ -333,24 +245,36 @@ No faction list and no deck of this content set references the entry: a newer en
 | `mentak_cruiser3` | Corsair | thunders_edge | ✔ | — | — | mod | — | — | no faction or deck of this content set references it · If the active system contains another player's non-fighter ships, this unit can move through sy… |
 | `naaz_voltron` | Eidolon Maximum | thunders_edge | ✔ | — | — | none | — | — | replaced by `units:naaz_mech` · This unit is both a ship and ground force. It cannot be assigned hits from unit abilities. Repa… |
 
-## Untested (8)
+## Untested (20)
 
-Works, but neither an API flow scenario nor a `@ruling` test names the component (`@covers` / `@ruling`); a ruling status does not count. A ruling test is attributed through the card sections the guard maps (`C_action_cards`, `C_agendas`, `C_relics`, `C_technology`, `C_promissory_notes`, `C_events`) and the faction clauses; units and planets have no such section map, so only a flow scenario can mark them tested. Exploration archetypes whose tirules section is empty are credited through the explicit `ARCHETYPE_COVERS` mappings of the exploration tests (T-0428).
+Works, but neither an API flow scenario nor a `@ruling` test names the component (`@covers` / `@ruling`); a ruling status does not count. A ruling test is attributed through the card sections the guard maps (`C_action_cards`, `C_agendas`, `C_relics`, `C_technology`, `C_promissory_notes`, `C_events`) and the faction clauses; units and planets have no such section map, so only a flow scenario can mark them tested. Exploration archetypes whose tirules section is empty are credited through the explicit `ARCHETYPE_COVERS` mappings of the exploration tests (T-0428). In the PAX list a `@pax_ruling` test also credits the components its corpus point names through its `card` src tokens (T-0453); a PAX status alone never credits.
 
-### explores (6)
-
-| Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
-|---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `ent` | Entropic Field | codex3 | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Gain 1 command token and 2 trade goods. |
-| `gamma` | Gamma Relay | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Place a gamma wormhole token in this system. Then, purge this card. |
-| `lc1` | Lost Crew | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Draw 2 action cards. |
-| `lc2` | Lost Crew | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · Draw 2 action cards. |
-| `propulsion` | Propulsion Research Facility | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This planet has a blue technology specialty; if this planet already has a technology specialty,… |
-| `toe` | Tomb of Emphidia | pok | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · This planet's influence value is increased by 1. If the player who has the "Crown of Emphidia" … |
-
-### technologies (2)
+### public_objectives (9)
 
 | Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
 |---|---|---|:---:|:---:|---|:---:|:---:|---|---|
-| `md_c1` | Magen Defense Grid Ω | codex1 | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · At the start of ground combat on a planet that contains 1 or more of your structures, produce 1… |
-| `x89` | X-89 Bacterial Weapon Ω | codex1 | ✔ | — | — | rule | — | — | no flow scenario, no ruling test · After 1 or more of your units use BOMBARDMENT against a planet, if at least 1 of your opponent'… |
+| `build_defenses` | Build Defenses | pok | — | — | — | none | — | — | no flow scenario, no ruling test · Have 4 or more structures. |
+| `command_armada` | Command an Armada | pok | — | — | — | none | — | — | no flow scenario, no ruling test · Have 8 or more non-fighter ships in 1 system. |
+| `corner` | Corner the Market | base | — | — | — | none | — | — | no flow scenario, no ruling test · Control 4 planets that each have the same planet trait. |
+| `diversify` | Diversify Research | base | — | — | — | none | — | — | no flow scenario, no ruling test · Own 2 technologies in each of 2 colors. |
+| `engineer_marvel` | Engineer a Marvel | pok | — | — | — | none | — | — | no flow scenario, no ruling test · Have your flagship or a war sun on the game board. |
+| `massive_cities` | Construct Massive Cities | pok | — | — | — | none | — | — | no flow scenario, no ruling test · Have 7 or more structures. |
+| `master_science` | Master the Sciences | base | — | — | — | none | — | — | no flow scenario, no ruling test · Own 2 technologies in each of 4 colors. |
+| `raise_fleet` | Raise a Fleet | pok | — | — | — | none | — | — | no flow scenario, no ruling test · Have 5 or more non-fighter ships in 1 system. |
+| `unify_colonies` | Unify the Colonies | base | — | — | — | none | — | — | no flow scenario, no ruling test · Control 6 planets that each have the same planet trait. |
+
+### secret_objectives (11)
+
+| Id | Name | Source | Effect | Inputs | Provider | Channel | Flow | Rulings | Why / text |
+|---|---|---|:---:|:---:|---|:---:|:---:|---|---|
+| `csl` | Cut Supply Lines | base | — | — | — | none | — | — | no flow scenario, no ruling test · Have 1 or more ships in the same system as another player's space dock. |
+| `eap` | Establish a Perimeter | base | — | — | — | none | — | — | no flow scenario, no ruling test · Have 4 PDS units on the game board. |
+| `faa` | Forge an Alliance | base | — | — | — | none | — | — | no flow scenario, no ruling test · Control 4 cultural planets. |
+| `fwm` | Fuel the War Machine | base | — | — | — | none | — | — | no flow scenario, no ruling test · Have 3 space docks on the game board. |
+| `gamf` | Gather a Mighty Fleet | base | — | — | — | none | — | — | no flow scenario, no ruling test · Have 5 dreadnoughts on the game board. |
+| `mlp` | Master the Laws of Physics | base | — | — | — | none | — | — | no flow scenario, no ruling test · Own 4 technologies of the same color. |
+| `mp` | Monopolize Production | base | — | — | — | none | — | — | no flow scenario, no ruling test · Control 4 industrial planets. |
+| `mrm` | Mine Rare Metals | base | — | — | — | none | — | — | no flow scenario, no ruling test · Control 4 hazardous planets. |
+| `mtm` | Mechanize the Military | pok | — | — | — | none | — | — | no flow scenario, no ruling test · Have 1 mech on each of 4 planets. |
+| `ose` | Occupy the Seat of the Empire | base | — | — | — | none | — | — | no flow scenario, no ruling test · Control Mecatol Rex and have 3 or more ships in its system. |
+| `sai` | Seize an Icon | pok | — | — | — | none | — | — | no flow scenario, no ruling test · Control a legendary planet. |

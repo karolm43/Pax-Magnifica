@@ -1,42 +1,42 @@
 # Release gate
 
-Generated on 2026-12-12 by `uv run python -m src.audit.gate --write`.
+Generated on 2026-12-13 by `uv run python -m src.audit.gate --write`.
 Regenerate instead of editing: `uv run python -m src.audit.gate --write`.
 The gate reads existing artefacts only - it never starts a fuzz, arena or Playwright run. Slow rows (D, E, F) are refreshed by their own runs.
 A red row lists its top offenders below the table (capped at 20).
 
 | Row | Official | PAX | Target | Source | Measured | State |
 | --- | --- | --- | --- | --- | --- | --- |
-| A Content | 0 | 0 | 0 | src/audit/card_sources.find_leaks minus ALLOWED (single whole-tree count) | 2026-12-12 | GREEN |
-| B Card does what the text says | broken 0, untested 8 | broken 0, untested 13 | 0 broken, 0 untested | src/audit/compliance_sweep.collect(registry) per content set | 2026-12-12 | RED |
-| C Playable before the window closes | slips 0, unreachable 0 | slips 0, unreachable 0 | 0 slips, 0 unreachable | src/audit/action_card_windows.analyse_all + component_windows.analyse_all | 2026-12-12 | GREEN |
+| A Content | 0 | 0 | 0 | src/audit/card_sources.find_leaks minus ALLOWED (single whole-tree count) | 2026-12-13 | GREEN |
+| B Card does what the text says | broken 0, untested 20 | broken 0, untested 10 | 0 broken, 0 untested | src/audit/compliance_sweep.collect(registry) per content set | 2026-12-13 | RED |
+| C Playable before the window closes | slips 0, unreachable 0 | slips 0, unreachable 0 | 0 slips, 0 unreachable | src/audit/action_card_windows.analyse_all + component_windows.analyse_all | 2026-12-13 | GREEN |
 | D Game never stalls | 8 undated failure dumps (7 stalls) | 6 undated failure dumps (2 stalls) | 0 failures; at least one full PAX game and one 3-4 player game | fuzz_reports/official, fuzz_reports/pax, fuzz_reports/greedy (existing artefacts only) | 2026-12-09 | RED |
 | E Decision windows look right | 22 open findings | 22 open findings | 0 open findings | docs/audit/gate_manual.json (windows) | 2026-12-12 | RED |
 | F Human playtest | not run | not run | 0 open findings | docs/audit/gate_manual.json (playtest) | not run | not run |
 
 ## B Card does what the text says - top offenders
 
-- official ent - untested
-- official gamma - untested
-- official lc1 - untested
-- official lc2 - untested
-- official propulsion - untested
-- official toe - untested
-- official md_c1 - untested
-- official x89 - untested
-- PAX aw1 - untested
-- PAX aw2 - untested
-- PAX aw3 - untested
-- PAX aw4 - untested
-- PAX ent - untested
-- PAX frln1 - untested
-- PAX frln2 - untested
-- PAX frln3 - untested
-- PAX gamma - untested
-- PAX lc1 - untested
-- PAX lc2 - untested
-- PAX propulsion - untested
-- … and 1 more
+- official build_defenses - untested
+- official command_armada - untested
+- official corner - untested
+- official diversify - untested
+- official engineer_marvel - untested
+- official massive_cities - untested
+- official master_science - untested
+- official raise_fleet - untested
+- official unify_colonies - untested
+- official csl - untested
+- official eap - untested
+- official faa - untested
+- official fwm - untested
+- official gamf - untested
+- official mlp - untested
+- official mp - untested
+- official mrm - untested
+- official mtm - untested
+- official ose - untested
+- official sai - untested
+- … and 10 more
 
 ## D Game never stalls - top offenders
 
