@@ -1,25 +1,25 @@
 ## Stan
-HEAD `97c9f80d`. Bloki 73-74 domknięte: T-0420..T-0445 scommitowane, drzewo czyste. Gate rows B `0b220a45`: untested 96->8 official, 121->13 PAX, broken 0. Backend zmieniony (T-0421, T-0422, T-0439, T-0441) — restart serwera przed ręczną grą.
+HEAD `a23aac59`; niezacommitowane przy pisaniu: sekcja block 75 w `docs/PROGRESS.md` + ten plik. Block 75 domknięty: T-0446..T-0458 i T-0460..T-0465 scommitowane (`d0b941d5..HEAD`). Gate `3605de92`: A 0, B official untested 20 / PAX 10 (głównie objectives bez sekcji rulingów — bilety na testy pisze dyrektor), C 0, D/E stale. T-0459 IN PROGRESS: krok 1 i 2 gotowe, został krok 3.
 
 ## Zrobione
-- Fale okien T-0433..T-0444: jeden banner top slot, okna nigdy nie nakładają się ani nie zakrywają top baru, footery battle, przycięte panele (Harrow, Space Cannon, agenda), pełne nazwy, `--z-grant-window` (T-0440), jeden primary w ESTABLISH (T-0439).
-- Flow coverage T-0428..T-0432: scenariusze API dla action cards, tech/unit upgrades, agend, planet, relic i TE w obu setach.
-- Sweep T-0443 (`frontend/e2e/audit/windows.audit.ts`): checks banner-top-slot / stacked / no-clipped-button; harness T-0445 wychodzi z setup screena i loguje nieudane requesty (smoke 126 shots, brak zamrożonych klatek).
+- T-0446..T-0458, T-0460..T-0465: commity `d0b941d5..HEAD` (m.in. T-0455 heavy command-token board state, ostatni commit); gate `3605de92` w `docs/audit/GATE.md`.
+- T-0459 krok 1: stare shots/sheets przeniesione do `fuzz_reports/windows/shots_2026-12-13-pre` i `sheets_2026-12-13-pre`.
+- T-0459 krok 2: rebuild flows index (`CUSTODIAN_DUMP_WINDOWS` + `python -m tests.window_dump fuzz_reports/windows`); klucz heavy-tokens zweryfikowany w `fuzz_reports/windows/flows/index.json:3548`.
 
 ## Do zrobienia
-- T-0294: re-run sweep + eye review (checks T-0443 powinny być green po T-0434/T-0435). Visual checks odroczone przez T-0436/37/38/40/44; sweep nie ma stanu planszy z dużą liczbą żetonów.
-- T-0345: playtest — NAJPIERW wyczyść `fuzz_reports/playtest/<game>/` (986 starych sidecarów zostało w official-4p); harness z T-0445 działa.
-- T-0257 LAST, po T-0294 i T-0345. Każdy run sam na CPU.
+- T-0459 krok 3: `cd frontend && npm run e2e:windows` (~1 h, sam na CPU) + `scripts/window_sheets.py`, eye review (Ember czyta wszystkie sheets, jeden Opus explore weryfikuje), `WINDOWS_VERIFY.md`, `gate_manual.json`, `gate --write`.
+- Potem lobby block T-0466..T-0476, dalej T-0345, na końcu T-0257 (kolejność niżej).
+- Restart backendu przed ręczną grą: T-0447, T-0448, T-0449, T-0461 (nowe pole `AgendaPhaseState`), T-0463 (`web-data homePosition`).
 
 ## Decyzje
-- Routing: Muse Ember na limicie -> fallback builder = SubQ Savant (`opencode/subq-savant-1.4-free#high`); bezpośredni `deepseek/...` bez salda; `opencode-go/deepseek-v4.1-flash#high` działa.
-- Edycje biletów/QUEUE tylko przez Python, `encoding="utf-8"`, bez BOM — PowerShell 5 `Set-Content` dodaje BOM i psuje `tests/test_tickets.py`.
+- Kolejność (user 2026-12-13, zapisana w `docs/tickets/QUEUE.md`): T-0459 -> lobby T-0466..T-0476 -> T-0345 -> T-0257.
+- T-0472 (home page, designer) wstrzymany: Opus na limicie; user chce WYPRÓBOWAĆ Muse Ember (`opencode-go/muse-ember-1.1-free#high`) jako designera lobby UI (parametr `model` przy wywołaniu subagenta designer) — najpierw jeden mały ticket, porównanie jakości.
+- Edycje biletów/QUEUE tylko przez Python `encoding="utf-8"` bez BOM.
 
 ## Otwarte pytania
-- Follow-upy dyrektora w `docs/tickets/QUEUE.md`: per-set `@covers`; flake hacan xdist od `136a982c`/T-0381; PromptDock poza stosem floating; Trade table 632 px; wspólna pozycja pilla; bluff-probe 81x 422 `/bot/reaction-pause/release`; superseded `md_c1`/`x89` w sweepie.
-- Custodia Vigilia nieosiągalna (strict xfail, T-0431); oficjalny Assail +1 bez faktu w Activity. Właściciel: dyrektor.
+- Follow-upy dyrektora jako noty orchestratora w `docs/tickets/QUEUE.md`: T-0447 invariant `suspended_window`; T-0449 held-play 422; T-0464 Munitions-only COMBAT_ROUND/START + Doctor Carrina untested + asymetria offer/queue R54; T-0452 guard tylko literalne `pax=True`; T-0457 pill BattleOverlay na miejscu tray; T-0462 restore focus PromptDock.
 
 ## Pliki
-- docs/handoff/ACTIVE.md, docs/PROGRESS.md, docs/tickets/QUEUE.md + T-0420..T-0445-*.md
-- docs/audit/GATE.md, frontend/e2e/audit/{windows.audit.ts,playtest.playtest.ts}, scripts/playtest_sheets.py
-- frontend/src/{domains,styles} (fale T-0434..T-0444), src/core/faction_components.py, src/api/web_game.py
+- docs/handoff/ACTIVE.md, docs/PROGRESS.md, docs/tickets/QUEUE.md, docs/audit/GATE.md
+- docs/tickets/T-0446..T-0465-*.md (bez T-0459 w toku)
+- fuzz_reports/windows/flows/index.json, fuzz_reports/windows/{shots,sheets}_2026-12-13-pre

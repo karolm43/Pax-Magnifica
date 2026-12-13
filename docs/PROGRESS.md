@@ -516,3 +516,20 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   `md_c1`/`x89`, shared pill position.
 - Next: T-0294 window sweep re-run, then T-0345 playtest (clear old screenshots first), then T-0257.
 - Restart the backend before manual play (backend changed).
+
+## 2026-12-13, block 75: window fixes wave 2, regressions, per-set flow coverage
+
+- Custodia Vigilia Favour before Imperial secondary (T-0447).
+- Official Assail +1 reaches Activity incl. Harrow/PAX Tactical Bombardment (T-0448).
+- Early pause release: 200 `released=false`, not 422 (T-0449).
+- Executive Order unable-voter pass closes reveal window; R51 (T-0460/T-0461).
+- M via `web-data` `homePosition`, Keleres too (T-0463).
+- Regressions: T-0441 hid Sucaban/Tellurian/Munitions (T-0464); T-0422 stale Archon
+  test + crisis literal (T-0465); xdist registry flake (T-0450).
+- Windows: PromptDock in stack (T-0456); shared pill tray, minimized dock keeps
+  picks (T-0457); trade table by container width (T-0458); focus on restore (T-0462).
+- Audit: superseded techs/objectives swept (T-0451); per-set `@covers` (T-0452);
+  `@pax_ruling` credit (T-0453); exploration flows (T-0454); heavy-token sweep state (T-0455).
+- Gate B: official untested 20, PAX 10 (mostly objectives w/o ruling section).
+- Restart backend for manual play (T-0447, T-0448, T-0449, T-0461, T-0463).
+- Next: T-0459 (index rebuilt, run `e2e:windows`), lobby T-0466..T-0476, then T-0345/T-0257.
