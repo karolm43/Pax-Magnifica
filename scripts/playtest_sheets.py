@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import re
 import shutil
 import sys
 from dataclasses import dataclass
@@ -71,6 +72,8 @@ class Shot:
     has_errors: bool
     error_count: int
     failed_requests: tuple[FailedRequest, ...] = ()
+    # Victory stage number: 0 = the seq's main shot, 1 = `__end`, 2 = `__end2`, ... (T-0501).
+    end_stage: int = 0
 
 
 def _load_json(path: Path) -> dict[str, Any] | None:
@@ -108,12 +111,28 @@ def activity_text(last_activity: object) -> str:
 
 
 def caption_for(data: dict[str, Any], errors: tuple[str, ...]) -> str:
-    """`seq | phase round | active seat | last activity`, with an error suffix when flagged."""
+    """`seq | phase round | active seat | last activity`, with an error suffix when flagged.
+
+    T-0501 sidecar fields join the caption when present: the open window type
+    (`pendingWindow`), the offer counts (`pendingOffers`, plus `myOffers` for the viewer
+    seat) and the reaction-pause key (`reactionPause`). Old sidecars without the fields
+    (or with a null window/pause) keep the plain caption; a present-but-zero offer count
+    still shows, so a new-form sidecar is recognisable as such.
+    """
     seq = _int(data.get("seq"), 0)
     caption = (
         f"{seq:06d} | {_str(data.get('phase'))} round {_int(data.get('round'), 0)} | "
         f"{_str(data.get('activeSeat'))} | {activity_text(data.get('lastActivity'))}"
     )
+    window = data.get("pendingWindow")
+    if isinstance(window, str) and window:
+        caption += f" | window {window}"
+    offers = data.get("pendingOffers")
+    if isinstance(offers, int) and not isinstance(offers, bool):
+        caption += f" | offers {offers} (mine {_int(data.get('myOffers'), 0)})"
+    pause = data.get("reactionPause")
+    if isinstance(pause, str) and pause:
+        caption += f" | pause {pause}"
     if errors:
         caption += f" | CONSOLE ERRORS ({len(errors)})"
     return caption
@@ -183,19 +202,24 @@ def failed_request_groups(
 
 
 END_SUFFIX = "__end"
+_END_STEM = re.compile(r"^(\d+)__end(\d*)$")
 
 
-def _shot_seq(stem: str) -> tuple[int, bool] | None:
-    """(seq, is_end) from a sidecar stem, or None when the stem is not a shot name.
+def _shot_seq(stem: str) -> tuple[int, int] | None:
+    """(seq, end_stage) from a sidecar stem, or None when the stem is not a shot name.
 
-    Only numeric stems are shots: `<seq>` for the main shot and `<seq>__end` for the
-    end-screen shot. `STALL.json` carries a `seq` in its body but its stem does not parse,
-    so it (and any other non-shot JSON, e.g. a `__1366` alt-size name) is never a tile.
+    Only numeric stems are shots: `<seq>` for the main shot (end_stage 0) and
+    `<seq>__end`, `<seq>__end2`, ... for the Victory stages (T-0501: stage 1 is the bare
+    `__end`, stage n > 1 carries its number). `STALL.json` carries a `seq` in its body
+    but its stem does not parse, so it (and any other non-shot JSON, e.g. a `__1366`
+    alt-size name) is never a tile.
     """
     if stem.isdigit():
-        return int(stem), False
-    if stem.endswith(END_SUFFIX) and stem[: -len(END_SUFFIX)].isdigit():
-        return int(stem[: -len(END_SUFFIX)]), True
+        return int(stem), 0
+    match = _END_STEM.match(stem)
+    if match is not None:
+        stage_text = match.group(2)
+        return int(match.group(1)), int(stage_text) if stage_text else 1
     return None
 
 
@@ -204,7 +228,8 @@ def read_shot(game: str, json_path: Path) -> Shot | None:
     parsed = _shot_seq(json_path.stem)
     if parsed is None:
         return None
-    seq, is_end = parsed
+    seq, end_stage = parsed
+    is_end = end_stage > 0
     data = _load_json(json_path)
     if data is None:
         return None
@@ -212,7 +237,7 @@ def read_shot(game: str, json_path: Path) -> Shot | None:
     png_path = json_path.with_suffix(".png")
     caption = caption_for(data, errors)
     if is_end:
-        caption += " | END SCREEN"
+        caption += " | END SCREEN" if end_stage == 1 else f" | END SCREEN {end_stage}"
     return Shot(
         seq=seq,
         is_end=is_end,
@@ -224,6 +249,7 @@ def read_shot(game: str, json_path: Path) -> Shot | None:
         has_errors=bool(errors),
         error_count=len(errors),
         failed_requests=_failed_requests(data),
+        end_stage=end_stage,
     )
 
 
@@ -233,8 +259,9 @@ def collect_game(root: Path, game: str) -> list[Shot]:
     if not folder.is_dir():
         return []
     shots = [shot for path in sorted(folder.glob("*.json")) if (shot := read_shot(game, path))]
-    # Chronological: by seq, and the end-screen shot of a seq right after its main shot.
-    return sorted(shots, key=lambda shot: (shot.seq, shot.is_end))
+    # Chronological: by seq, then the end-screen stages of a seq in stage order (T-0501:
+    # `__end`, `__end2`, ...) right after its main shot.
+    return sorted(shots, key=lambda shot: (shot.seq, shot.end_stage))
 
 
 def collect_games(root: Path) -> dict[str, list[Shot]]:

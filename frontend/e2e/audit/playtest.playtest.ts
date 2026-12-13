@@ -9,7 +9,8 @@
  * console errors since the previous shot, viewport). Every 10th shot is also taken at
  * 1366x768 (`<seq:06d>__1366.png`, no sidecar of its own).
  *
- * Stops on: a winner (the end screen is photographed too, as `<seq:06d>__end.png` + sidecar),
+ * Stops on: a winner (each Victory stage is photographed as `<seq:06d>__end.png`,
+ * `<seq:06d>__end2.png`, ... + sidecars, waiting for the stage's advance button),
  * the VP threshold reached, a stall
  * (no seq change for 180 s -> `STALL.json` with the last seq and shot), or the time budget
  * (`PLAYTEST_MINUTES`, default 90 per game). Console errors are RECORDED in the sidecars, never
@@ -21,6 +22,14 @@
  * and every page response with status >= 400 is RECORDED as `failedRequests` in the sidecar
  * (`{method, url (path + query), status, detail}`, the server's `detail` cut to 300 chars), so a
  * bare console 422/404 can be traced to the request that failed.
+ *
+ * Honest frames (T-0501): a shot is taken only after the seq has been stable AND no
+ * animation is running any more (2 s cap); after every click the pointer is parked on a
+ * verified tooltip-free point; state/activity are fetched BEFORE the screenshot and the
+ * seq is re-checked after it (one re-shoot if it moved), so each sidecar describes the
+ * state its PNG shows. Sidecars also carry `pendingWindow` (window type or null),
+ * `pendingOffers` + `myOffers` (counts; "mine" = the viewer/active seat) and
+ * `reactionPause` (key or null).
  *
  * `PLAYTEST_GAMES=official-6p,official-4p,pax-6p,pax-3p` selects games (default: all four).
  * The `.playtest.ts` suffix keeps this file out of the windows sweep's audit glob (and out of
@@ -107,6 +116,11 @@ type StateBody = {
     winner_id: string | null;
     vps_to_win: number;
     players: Record<string, { victory_points: number }>;
+    // T-0501 sidecar window/offer fields, read from the raw GameState (`/bot/state`):
+    // the open timing window's type, every pending offer's decider, the reaction pause key.
+    pending_window?: { window_type: string } | null;
+    pending_offers?: { player_id: string }[];
+    reaction_pause?: { key: string } | null;
   };
 };
 
@@ -147,6 +161,79 @@ async function fetchState(page: Page): Promise<StateBody["state"] | null> {
   const response = await page.request.get("/bot/state");
   if (!response.ok()) return null;
   return ((await response.json()) as StateBody).state;
+}
+
+/** T-0501 sidecar window/offer facts from one fetched state (null state -> empty defaults). */
+function windowFieldsOf(state: StateBody["state"] | null) {
+  const offers = state?.pending_offers ?? [];
+  return {
+    pendingWindow: state?.pending_window?.window_type ?? null,
+    pendingOffers: offers.length,
+    // The viewer seat in this local all-bot table follows the active player (web-data
+    // projection with no explicit viewer), so "my" offers are the active seat's offers.
+    myOffers:
+      state?.active_player_id == null
+        ? 0
+        : offers.filter((offer) => offer.player_id === state.active_player_id).length,
+    reactionPause: state?.reaction_pause?.key ?? null,
+  };
+}
+
+/**
+ * T-0501: wait until no CSS/WAAPI animation is running (entry fade-ins done), capped at 2 s
+ * so a perpetual idle animation can never stall the harness. Best effort: a timeout (or a
+ * page already gone) just shoots the frame as it is.
+ */
+async function waitForAnimationsSettled(page: Page): Promise<void> {
+  await page
+    .waitForFunction(
+      () => document.getAnimations().every((animation) => animation.playState !== "running"),
+      null,
+      { timeout: 2_000 },
+    )
+    .catch(() => undefined);
+}
+
+/**
+ * T-0501: park the pointer on a neutral point after a click, so no planet/unit tooltip is
+ * left hanging over later shots. Candidate points are verified with `elementFromPoint`:
+ * the point under the pointer must not belong to a tooltip trigger (a planet circle, a map
+ * object, a `[data-tooltip]` or a `[title]` element). Best effort only - never fails a run.
+ */
+async function parkMouse(page: Page): Promise<void> {
+  try {
+    const size = page.viewportSize() ?? VIEWPORT;
+    const candidates: [number, number][] = [
+      [8, 8],
+      [size.width - 8, 8],
+      [8, size.height - 8],
+      [size.width - 8, size.height - 8],
+      [Math.floor(size.width / 2), 8],
+      [8, Math.floor(size.height / 2)],
+    ];
+    for (const [x, y] of candidates) {
+      await page.mouse.move(x, y);
+      const clear = await page
+        .evaluate(
+          ([cx, cy]) => {
+            const el = document.elementFromPoint(cx, cy);
+            if (el === null) return true;
+            return (
+              el.closest("[data-planet-circle], [data-map-object], [data-tooltip], [title]") ===
+              null
+            );
+          },
+          [x, y],
+        )
+        .catch(() => false);
+      if (clear) return;
+    }
+    // No verified-neutral point (the UI covers every corner): rest on the first one anyway,
+    // moving off the clicked element still drops its hover tooltip.
+    await page.mouse.move(candidates[0][0], candidates[0][1]);
+  } catch {
+    // Best effort: the next shot retries parking after its own click.
+  }
 }
 
 /** One failed page request (T-0445), recorded per shot in the sidecar's `failedRequests`. */
@@ -252,6 +339,7 @@ async function runGame(page: Page, game: GameSpec): Promise<void> {
     try {
       if (!(await button.isVisible())) return;
       await button.click({ timeout: 3_000 });
+      await parkMouse(page);
       await button.waitFor({ state: "hidden", timeout: 3_000 }).catch(() => undefined);
       console.log(`[playtest] ${game.id} dismissed the setup screen at seq=${seq ?? "?"}`);
     } catch {
@@ -284,10 +372,12 @@ async function runGame(page: Page, game: GameSpec): Promise<void> {
   });
   await page.setViewportSize({ ...VIEWPORT });
   await page.goto("/game");
-  // Click the intro's Skip button when one is offered (bounded: this is a best effort).
+  // Click the intro's Skip button when one is offered (bounded: this is a best effort),
+  // then park the pointer so no tooltip hangs over the first shots (T-0501).
   await page
     .getByRole("button", { name: "Skip", exact: true })
     .click({ timeout: 3_000 })
+    .then(() => parkMouse(page))
     .catch(() => undefined);
   // Wait for the table's Loading overlay to clear (like windows.audit.ts), so the first
   // shot is the table itself, not the spinner.
@@ -307,34 +397,51 @@ async function runGame(page: Page, game: GameSpec): Promise<void> {
   let lastShotPath: string | null = null;
   let shots = 0;
 
+  // `endStage` 0 = the seq's main shot; 1..n = the Victory stages (`__end`, `__end2`, ...).
   const shoot = async (
     seq: number,
     viewport: typeof VIEWPORT | typeof ALT_VIEWPORT,
     alt: boolean,
     count = true,
-    end = false,
+    endStage = 0,
   ): Promise<void> => {
-    const file = alt
-      ? `${seqName(seq)}__1366.png`
-      : end
-        ? `${seqName(seq)}__end.png`
-        : `${seqName(seq)}.png`;
-    const pngPath = path.join(outDir, file);
+    const fileFor = (shotSeq: number): string =>
+      alt
+        ? `${seqName(shotSeq)}__1366.png`
+        : endStage > 0
+          ? `${seqName(shotSeq)}__end${endStage === 1 ? "" : endStage}.png`
+          : `${seqName(shotSeq)}.png`;
     if (!alt) await dismissSetupScreen(seq);
+    // T-0501: settled frames only - entry animations must be over before the shutter.
+    await waitForAnimationsSettled(page);
+    // T-0501: read state/activity BEFORE the screenshot, so the sidecar describes the same
+    // state the PNG shows; if the seq moved during the shot, re-shoot exactly once.
+    let state = alt ? null : await fetchState(page);
+    let feed = alt ? null : await fetchActivity(page);
+    let shotSeq = feed?.current_seq ?? seq;
+    let pngPath = path.join(outDir, fileFor(shotSeq));
     await page.screenshot({ path: pngPath });
     if (alt) return;
+    const feedAfter = await fetchActivity(page).catch(() => null);
+    if (feedAfter?.current_seq != null && feedAfter.current_seq !== shotSeq) {
+      fs.rmSync(pngPath, { force: true });
+      state = await fetchState(page);
+      feed = feedAfter;
+      shotSeq = feedAfter.current_seq;
+      pngPath = path.join(outDir, fileFor(shotSeq));
+      await waitForAnimationsSettled(page);
+      await page.screenshot({ path: pngPath });
+    }
     if (count) shots += 1;
-    lastShotSeq = seq;
+    lastShotSeq = shotSeq;
     lastShotPath = pngPath;
-    const state = await fetchState(page);
-    const feed = await fetchActivity(page);
     const vpReached =
       state !== null &&
       state.vps_to_win > 0 &&
       Object.values(state.players).some((player) => player.victory_points >= state.vps_to_win);
     const drainedFailedRequests = await drainFailedRequests();
     const sidecar = {
-      seq,
+      seq: shotSeq,
       game: game.id,
       seed: game.seed,
       pax: game.pax,
@@ -344,16 +451,20 @@ async function runGame(page: Page, game: GameSpec): Promise<void> {
       activeSeat: state?.active_player_id ?? null,
       winnerId: state?.winner_id ?? null,
       vpReached,
-      endScreen: end,
+      endScreen: endStage > 0,
+      ...windowFieldsOf(state),
       lastActivity: lastActivityOf(feed),
       consoleErrors: drainErrors(),
       failedRequests: drainedFailedRequests,
       viewport: { ...viewport },
     };
-    const sidecarName = end ? `${seqName(seq)}__end.json` : `${seqName(seq)}.json`;
+    const sidecarName =
+      endStage > 0
+        ? `${seqName(shotSeq)}__end${endStage === 1 ? "" : endStage}.json`
+        : `${seqName(shotSeq)}.json`;
     fs.writeFileSync(path.join(outDir, sidecarName), JSON.stringify(sidecar, null, 2));
     console.log(
-      `[playtest] ${game.id} shot ${shots} seq=${seq} phase=${sidecar.phase ?? "?"} ` +
+      `[playtest] ${game.id} shot ${shots} seq=${shotSeq} phase=${sidecar.phase ?? "?"} ` +
         `round=${sidecar.round ?? "?"} errors=${sidecar.consoleErrors.length} ` +
         `failed=${sidecar.failedRequests.length}`,
     );
@@ -390,10 +501,58 @@ async function runGame(page: Page, game: GameSpec): Promise<void> {
         state.vps_to_win > 0 &&
         Object.values(state.players).some((player) => player.victory_points >= state.vps_to_win);
       if (state?.winner_id != null || vpReached) {
-        // Let the end screen render, then photograph it as its own `<seq>__end` shot with
-        // its own sidecar (the seq's main shot above stays untouched).
-        await page.waitForTimeout(1_200);
-        await shoot(candidateSeq, VIEWPORT, false, false, true);
+        // T-0501: the end shots wait for the Victory screen itself - stage 1 is photographed
+        // only once its Continue button is rendered (the winner line/VP/Continue appear
+        // seconds after the state flips), and each following stage is shot after clicking
+        // its advance button: Continue (triumph) -> "Read the epilogue" (vote; the bots
+        // vote on open, so the verdict button follows by itself) -> Skip (chronicle, whose
+        // crawl would otherwise hold the "Final standings" button for a long while). The
+        // summary stage has no advance button and ends the sequence. Every wait is bounded
+        // and best-effort: a stage that never renders still leaves the shots taken so far.
+        const dialog = page.getByRole("dialog", { name: "Victory" });
+        const waitVisible = async (
+          locator: ReturnType<typeof dialog.getByRole>,
+          timeout: number,
+        ): Promise<boolean> =>
+          locator
+            .waitFor({ state: "visible", timeout })
+            .then(() => true)
+            .catch(() => false);
+        const clickWhenVisible = async (name: string, timeout: number): Promise<boolean> => {
+          const button = dialog.getByRole("button", { name });
+          if (!(await waitVisible(button, timeout))) return false;
+          await button.click({ timeout: 3_000 }).catch(() => undefined);
+          await parkMouse(page);
+          return true;
+        };
+        await waitVisible(dialog.getByRole("button", { name: "Continue" }), 15_000);
+        await shoot(candidateSeq, VIEWPORT, false, false, 1);
+        let endStage = 1;
+        if (await clickWhenVisible("Continue", 3_000)) {
+          endStage += 1;
+          // Vote stage when the table has voters (the triumph Continue led there); without
+          // voters the same click lands on the chronicle instead. The bots vote on open,
+          // so the verdict's advance button follows by itself - shoot the vote stage as
+          // soon as it is up, then click through.
+          const voteIsUp = await waitVisible(
+            dialog.getByRole("heading", { name: "How was this victory won?" }),
+            3_000,
+          );
+          let onChronicle = !voteIsUp;
+          if (voteIsUp) {
+            await shoot(candidateSeq, VIEWPORT, false, false, endStage);
+            onChronicle = await clickWhenVisible("Read the epilogue", 15_000);
+            if (onChronicle) endStage += 1;
+          }
+          if (onChronicle) {
+            // Chronicle (epilogue crawl): shoot it mid-crawl, then Skip to the summary.
+            await shoot(candidateSeq, VIEWPORT, false, false, endStage);
+            if (await clickWhenVisible("Skip", 3_000)) {
+              endStage += 1;
+              await shoot(candidateSeq, VIEWPORT, false, false, endStage);
+            }
+          }
+        }
         console.log(
           `[playtest] ${game.id} finished: winner=${state.winner_id ?? "?"} ` +
             `reason=${vpReached ? "vp-threshold" : "game-over"} seq=${candidateSeq} shots=${shots}`,

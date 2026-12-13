@@ -50,6 +50,12 @@ def _write_shot(
         "round": 1 + seq // 4,
         "activeSeat": f"seat-{seq}",
         "lastActivity": {"kind": "note", "text": f"did thing {seq}"},
+        # T-0501 window/offer fields: seq 3 (the error shot) also has a window open,
+        # seq 4 has offers (one for the viewer seat), seq 6 a reaction pause.
+        "pendingWindow": "reaction" if seq == 3 else None,
+        "pendingOffers": 2 if seq == 4 else 0,
+        "myOffers": 1 if seq == 4 else 0,
+        "reactionPause": "pause-key-6" if seq == 6 else None,
         "consoleErrors": ["console: boom"] if seq == ERROR_SEQ else [],
         "failedRequests": failed_requests if failed_requests is not None else [],
         "viewport": {"width": 1920, "height": 1080},
@@ -115,21 +121,35 @@ def test_stall_json_is_not_a_shot_but_end_screen_is(tmp_path: Path) -> None:
     (folder / "000002__end.json").write_text(json.dumps(end_sidecar), encoding="utf-8")
     _tiny_png(folder / "000002__end.png")
 
+    # T-0501: the second Victory stage (`__end2`) is a shot too, ordered after `__end`.
+    (folder / "000002__end2.json").write_text(json.dumps(end_sidecar), encoding="utf-8")
+    _tiny_png(folder / "000002__end2.png")
+
     # A stall marker carries `seq` in its body but is NOT a shot (no phantom tile).
     stall = {"seq": 2, "lastShot": "000002.png", "shots": 2, "game": GAME, "seed": 340_401}
     (folder / "STALL.json").write_text(json.dumps(stall), encoding="utf-8")
 
     shots = collect_game(tmp_path, GAME)
-    assert [(shot.seq, shot.is_end) for shot in shots] == [(1, False), (2, False), (2, True)]
-    assert shots[-1].png_path.name == "000002__end.png"
-    assert shots[-1].json_path.name == "000002__end.json"
-    assert "END SCREEN" in shots[-1].caption
-    assert shots[-1].has_errors  # the end sidecar's own errors, not seq 2's (empty) ones
+    assert [(shot.seq, shot.is_end) for shot in shots] == [
+        (1, False),
+        (2, False),
+        (2, True),
+        (2, True),
+    ]
+    assert [shot.end_stage for shot in shots] == [0, 0, 1, 2]
+    assert shots[-2].png_path.name == "000002__end.png"
+    assert shots[-2].json_path.name == "000002__end.json"
+    assert "END SCREEN" in shots[-2].caption
+    assert shots[-1].png_path.name == "000002__end2.png"
+    assert shots[-1].json_path.name == "000002__end2.json"
+    assert "END SCREEN 2" in shots[-1].caption
+    assert shots[-1].has_errors  # the end sidecars' own errors, not seq 2's (empty) ones
 
     built = build_sheets(tmp_path, render=False)
     assert [path.name for path in built[GAME]] == ["sheet_001.png"]
     index = (folder / "sheets" / "index.md").read_text(encoding="utf-8")
     assert "000002__end.png" in index
+    assert "000002__end2.png" in index
     assert "STALL" not in index
     assert ERROR_COLOUR in sheet_html(1, 1, GAME, shots)
 
@@ -196,3 +216,51 @@ def test_caption_for_without_activity_or_errors() -> None:
     assert caption_for({"seq": 42, "phase": "agenda", "round": 2}, ()) == (
         "000042 | agenda round 2 | - | -"
     )
+
+
+def test_caption_carries_window_offer_and_pause_fields(tmp_path: Path) -> None:
+    # T-0501: the sidecar's window type, offer counts and pause key reach the caption;
+    # a present-but-zero offer count still shows (old sidecars without the fields do not).
+    for seq in range(1, 9):
+        _write_shot(tmp_path, seq)
+    shots = {shot.seq: shot for shot in collect_game(tmp_path, GAME)}
+
+    assert "window reaction" in shots[3].caption
+    assert "offers 0 (mine 0)" in shots[1].caption
+    assert "offers 2 (mine 1)" in shots[4].caption
+    assert "pause pause-key-6" in shots[6].caption
+    assert "window" not in shots[4].caption
+    assert "pause" not in shots[4].caption
+
+    full = caption_for(
+        {
+            "seq": 7,
+            "phase": "action",
+            "round": 2,
+            "activeSeat": "seat-7",
+            "lastActivity": {"kind": "note", "text": "did thing 7"},
+            "pendingWindow": "space_cannon",
+            "pendingOffers": 3,
+            "myOffers": 1,
+            "reactionPause": "r5:combat",
+        },
+        (),
+    )
+    assert full == (
+        "000007 | action round 2 | seat-7 | did thing 7"
+        " | window space_cannon | offers 3 (mine 1) | pause r5:combat"
+    )
+
+    # Absent or null fields (a pre-T-0501 sidecar) leave the plain caption untouched.
+    plain = caption_for(
+        {
+            "seq": 7,
+            "phase": "action",
+            "round": 2,
+            "pendingWindow": None,
+            "pendingOffers": None,
+            "reactionPause": None,
+        },
+        (),
+    )
+    assert plain == "000007 | action round 2 | - | -"

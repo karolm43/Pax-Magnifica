@@ -1,7 +1,7 @@
 ---
 id: T-0501
 title: Playtest harness - end shot after the Victory screen, settled frames, no parked mouse, sidecar matches the shot
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-13
@@ -63,3 +63,86 @@ npx eslint e2e/audit/playtest.playtest.ts
 ## Out of scope
 
 - Game UI code; the next full playtest run (scheduled after the fix tickets).
+
+## Result
+
+Changed files (only the three in-scope files + this ticket):
+
+- `frontend/e2e/audit/playtest.playtest.ts`
+  - End: waits (15 s) for the Victory dialog's Continue button, then photographs each
+    stage as `<seq>__end.png`, `<seq>__end2.png`, ... clicking Continue (triumph) ->
+    "Read the epilogue" (vote, bots vote on open) -> Skip (chronicle) between stages;
+    the summary stage ends the sequence. Every wait is bounded/best-effort.
+  - Settled frames: `waitForAnimationsSettled` (`document.getAnimations()` no running
+    animation, 2 s cap) runs before every screenshot.
+  - Parked mouse: after every harness click (setup dismissal, intro Skip, Victory
+    advances) `parkMouse` moves to a candidate point verified via `elementFromPoint`
+    to have no tooltip trigger (`[data-planet-circle]`, `[data-map-object]`,
+    `[data-tooltip]`, `[title]`) under it.
+  - Honest sidecars: state/activity are fetched BEFORE the screenshot; the seq is
+    re-checked after it and the shot is re-taken once if it moved (sidecar + filename
+    use the photographed seq). New sidecar fields: `pendingWindow` (type or null),
+    `pendingOffers`, `myOffers` (offers for the viewer seat = the active player, who
+    is the web-data viewer in this local all-bot table), `reactionPause` (key or null).
+- `scripts/playtest_sheets.py` - captions append `| window <type>`, `| offers <n> (mine <m>)`
+  and `| pause <key>` when the sidecar fields are present (old sidecars keep the plain
+  caption); `<seq>__end<n>` stems parse with an `end_stage` ordering key, caption suffix
+  `END SCREEN` / `END SCREEN <n>`.
+- `tests/test_playtest_sheets.py` - fixture gains the new fields; new
+  `test_caption_carries_window_offer_and_pause_fields`; the end-screen test now also
+  covers `__end2` (parse, order, caption, index).
+
+QA (all run in this session):
+
+- `uv run pytest -q tests/test_playtest_sheets.py` -> 7 passed.
+- `uv run ruff check scripts/playtest_sheets.py tests/test_playtest_sheets.py` -> clean.
+- `uv run mypy scripts/playtest_sheets.py tests/test_playtest_sheets.py` -> clean.
+- `cd frontend && npx tsc --noEmit -p tsconfig.app.json` -> clean. Note: that tsconfig
+  includes only `src/`, so the e2e file was additionally type-checked directly:
+  `npx tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler
+  --skipLibCheck e2e/audit/playtest.playtest.ts` -> clean.
+- `cd frontend && npx eslint e2e/audit/playtest.playtest.ts` -> clean (eslint does cover e2e).
+
+### Anti-vacuity
+
+- Python (edit-tool revert only, then restored): with the caption fragments disabled
+  (`if False and ...`) and `__end<n>` forced to stage 1 in `scripts/playtest_sheets.py`,
+  `uv run pytest -q tests/test_playtest_sheets.py` -> 2 failed, 5 passed:
+  `test_caption_carries_window_offer_and_pause_fields` failed at
+  `assert "window reaction" in shots[3].caption` and
+  `test_stall_json_is_not_a_shot_but_end_screen_is` failed at
+  `assert [shot.end_stage for shot in shots] == [0, 0, 1, 2]` (`[0, 0, 1, 1]`).
+  After restoring: 7 passed (output above).
+- TypeScript harness behaviour (end-stage waits, animation settle, mouse parking,
+  fetch-before-shot) has no unit test; it is exercised only by the smoke playtest run,
+  which was explicitly NOT run here (shared CPU) - see "Orchestrator run". tsc/eslint
+  above cannot prove the runtime behaviour, so this part is unverified until that run.
+
+### Orchestrator run (NOT run by the builder - CPU shared)
+
+Smoke: one short game (pax-3p, the smallest/fastest of the four) on an otherwise idle
+machine, from `frontend/` (PowerShell):
+
+```powershell
+$env:PLAYTEST_GAMES = "pax-3p"
+npm run e2e:playtest
+```
+
+(`PLAYTEST_MINUTES` unset = the 90 min default per game; a pax-3p game took ~34 min in
+the 2026-12-13 run.) Then verify and regenerate sheets:
+
+```powershell
+uv run python scripts/playtest_sheets.py
+```
+
+Checks: `fuzz_reports/playtest/pax-3p/*__end*.png` exist and show the Victory stages
+(triumph/vote/chronicle/summary), their sidecars carry `pendingWindow`, `pendingOffers`,
+`myOffers`, `reactionPause`, and regular sidecars carry the same fields. Report the shot
+count and whether the end shots show the Victory stages (ticket step 7).
+
+Skipped checks: the smoke playtest run (above, by instruction) and the full test suite
+(only the ticket's targeted QA was scoped).
+
+Open questions: none. Note for the reviewer: `myOffers` counts offers of the active
+player because the local-mode web-data viewer follows the active seat; if the viewer
+ever stops following it, this definition should change.
