@@ -1,7 +1,7 @@
 ---
 id: T-0446
 title: Rules summary R46 drops the stale Entropic Field TODO
-status: open
+status: done
 owner: scribe
 scope: rules
 created: 2026-12-13
@@ -41,3 +41,14 @@ uv run pytest -q tests/test_tickets.py
 ## Out of scope
 
 - Any code or test change; other R sections.
+
+## Result
+
+- `docs/rules/R46.md` (line 36): removed Entropic Field from the ⚠ TODO and stated it is implemented —
+  +1 command token to a chosen pool and +2 TG, empty reinforcements still give the TG, citing
+  `assets/data/explores/codex3.json:12-16`. Also removed Dead World from that TODO: the cited code shows it
+  implemented (`dw` in `src/core/hooks/explores.py:25-66`, `dead world` registered in
+  `src/core/exploration_frontier.py`, and listed as handled in `docs/rules/R57.md:13`). The rest of the TODO
+  ("explore" as a separate effect, relics, other non-base PoK cards, trading in the window) is kept unchanged.
+- QA: `uv run pytest -q tests/test_tickets.py` → 6 passed.
+- No commit made.
