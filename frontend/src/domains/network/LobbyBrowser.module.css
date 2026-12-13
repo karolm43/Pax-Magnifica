@@ -1,7 +1,7 @@
 /*
  * The "Play" screen - same visual language as the setup scenes (Step_Players.module.css):
  * menu artwork dimmed, glass top bar and side panel, TI4 amber for decoration, the DS blue
- * accent only for focus. Signature element: the seat ring, a table seen from above.
+ * accent only for focus. Lobby rows live in LobbyRow.module.css (T-0476).
  */
 
 .stage {
@@ -329,125 +329,143 @@
   list-style: none;
   overflow-y: auto;
   overscroll-behavior: contain;
+  padding-right: 2px;
 }
 
-.row {
-  flex-shrink: 0;
+/* ── Toolbar: tabs, search, filters ───────────────────────────────────── */
+
+.toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--ds-space-lg);
-  padding: 12px 18px 12px 14px;
+  gap: 8px;
+}
+
+.tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-lg);
+  background: color-mix(in oklab, var(--ds-ground) 78%, transparent);
+  box-shadow: var(--ds-bevel);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-md);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-standard),
+    background var(--ds-dur-fast) var(--ds-ease-standard),
+    color var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.tab:hover {
+  border-color: var(--ds-h22);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 1px;
+}
+
+.tabOn {
+  border-color: rgb(252 162 43 / 0.7);
+  background: linear-gradient(135deg, rgb(242 74 33 / 0.28), rgb(252 162 43 / 0.22) 55%, rgb(255 211 74 / 0.28));
+}
+
+.tabLabel {
+  font-size: var(--ds-fz-sm);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ds-ink-hi);
+  white-space: nowrap;
+}
+
+.tabCount {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ds-h14);
+  font-size: var(--ds-fz-xs);
+  font-weight: 700;
+  color: var(--ds-ink-hi);
+  text-align: center;
+}
+
+.tabOn .tabCount {
+  background: rgb(255 211 74 / 0.85);
+  color: #1c1405;
+}
+
+.searchInput {
+  flex: 1 1 180px;
+  width: auto;
+}
+
+.filtersBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 12px 14px;
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-lg);
   background: color-mix(in oklab, var(--ds-ground) 82%, transparent);
-  backdrop-filter: blur(8px);
-  transition: border-color var(--ds-dur) var(--ds-ease-standard);
-  animation: rowIn 0.4s var(--ds-ease) both;
+  box-shadow: var(--ds-bevel);
+  animation: filtersIn var(--ds-dur-enter) var(--ds-ease) both;
 }
 
-.row:hover {
-  border-color: rgb(252 162 43 / 0.6);
-}
-
-.rowOwn {
-  border-color: rgb(252 162 43 / 0.5);
-  background: color-mix(in oklab, rgb(60 36 10) 55%, var(--ds-ground) 35%);
-}
-
-@keyframes rowIn {
+@keyframes filtersIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(-4px);
   }
 }
 
-.ring {
-  flex-shrink: 0;
-  width: 68px;
-  height: 68px;
-}
-
-.ringCore {
-  fill: rgb(252 162 43 / 0.16);
-  stroke: rgb(252 162 43 / 0.55);
-  stroke-width: 1;
-}
-
-.ringTaken {
-  fill: #fca22b;
-  stroke: #ffd34a;
-  stroke-width: 1;
-}
-
-.ringOpen {
-  fill: rgb(0 0 0 / 0.5);
-  stroke: rgb(255 211 74 / 0.8);
-  stroke-width: 1.4;
-  stroke-dasharray: 3 2.4;
-}
-
-.ringBot {
-  fill: var(--ds-gray-7);
-  stroke: var(--ds-gray-6);
-  stroke-width: 1;
-}
-
-.ringUnused {
-  fill: none;
-  stroke: var(--ds-h14);
-  stroke-width: 1;
-}
-
-.rowClosed .ringTaken {
-  fill: var(--ds-gray-6);
-  stroke: var(--ds-gray-5);
-}
-
-.rowText {
-  flex: 1;
-  min-width: 0;
-}
-
-.rowName {
-  margin: 0 0 3px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 1.2rem;
-  font-weight: 600;
+.filterCheck,
+.filterField {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ds-fz-sm);
   color: var(--ds-ink-hi);
+  cursor: pointer;
 }
 
-.rowMeta {
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.filterCheck input {
+  width: 16px;
+  height: 16px;
+  accent-color: #fca22b;
+  cursor: pointer;
+}
+
+.filterSelect {
+  padding: 6px 9px;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+  color: var(--ds-ink-hi);
+  font: inherit;
   font-size: var(--ds-fz-sm);
-  color: var(--ds-ink);
+  cursor: pointer;
 }
 
-.status {
-  flex-shrink: 0;
-  font-size: var(--ds-fz-sm);
-  font-weight: 600;
+.filterSelect:hover {
+  border-color: var(--ds-h35);
 }
 
-.status_open {
-  color: var(--ds-green-4);
-}
-
-.status_full,
-.status_in_game {
-  color: var(--ds-ink-lo);
-}
-
-.rowActions {
-  flex-shrink: 0;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  min-width: 96px;
+.filterSelect:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 1px;
 }
 
 .createButton:disabled,
@@ -560,15 +578,12 @@
   .list {
     overflow: visible;
   }
-  .row {
-    flex-wrap: wrap;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .row,
   .scanDot,
-  .radarSweep {
+  .radarSweep,
+  .filtersBar {
     animation: none;
   }
 }

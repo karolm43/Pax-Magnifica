@@ -144,7 +144,39 @@ describe("LobbyBrowser", () => {
     expect(await screen.findByRole("button", { name: "Watch Running" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Join Running" })).toBeNull();
     const running = screen.getByRole("listitem", { name: "Running" });
-    expect(within(running).getByText("Hosted by Ania · 1 / 4 players · 2 bots")).toBeVisible();
+    expect(within(running).getByText("Hosted by Ania")).toBeVisible();
+    expect(within(running).getByText("1/6 seated · 3 free · 2 bots")).toBeVisible();
+  });
+
+  it("shows seats, round, map, tags, VP and age on a rich row, with the action named by the lobby", async () => {
+    setup(HOST, [
+      lobby({
+        name: "Rich game",
+        players: 2,
+        capacity: 4,
+        bots: 1,
+        vps_to_win: 10,
+        map_kind: "random",
+        tags: ["pok", "pax"],
+        seats: [
+          { kind: "human" },
+          { kind: "bot" },
+          { kind: "open" },
+          { kind: "human" },
+          { kind: "open" },
+        ],
+        spectators: 2,
+        last_move_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+      }),
+    ]);
+    const row = await screen.findByRole("listitem", { name: "Rich game" });
+    expect(within(row).getByRole("button", { name: "Join Rich game" })).toBeEnabled();
+    expect(within(row).getByText("Hosted by Ania · 2 watching · moved 5 min ago")).toBeVisible();
+    expect(within(row).getByText("2/5 seated · 2 free · 1 bot")).toBeVisible();
+    expect(within(row).getByText("Random map")).toBeVisible();
+    expect(within(row).getByText("10 VP")).toBeVisible();
+    expect(within(row).getByText("PoK")).toBeVisible();
+    expect(within(row).getByText("PAX")).toBeVisible();
   });
 
   it("offers the host's own open lobby back and blocks joining others meanwhile", async () => {

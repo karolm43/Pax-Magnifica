@@ -1,0 +1,227 @@
+/*
+ * Rich lobby rows (T-0476): name + host on the left, overlapping seat dots in
+ * the middle, round / map / VP / tags, then the one action on the right.
+ * DS tokens only; the orange→gold of the existing Play screen carries the
+ * accent, amber fills mark seated humans.
+ */
+
+.row {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) auto minmax(0, 1.15fr) auto;
+  grid-template-areas: "identity seats details actions";
+  align-items: center;
+  column-gap: var(--ds-space-lg);
+  row-gap: var(--ds-space-sm);
+  padding: 12px 18px 12px 16px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-lg);
+  background: color-mix(in oklab, var(--ds-ground) 82%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--ds-bevel);
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-standard),
+    background var(--ds-dur-fast) var(--ds-ease-standard);
+  animation: rowIn 0.4s var(--ds-ease) both;
+}
+
+.row:hover {
+  border-color: rgb(252 162 43 / 0.6);
+  background: color-mix(in oklab, var(--ds-ground-2) 78%, rgb(252 162 43 / 0.06));
+}
+
+.rowOwn {
+  border-color: rgb(252 162 43 / 0.5);
+  background: color-mix(in oklab, rgb(60 36 10) 55%, var(--ds-ground) 35%);
+}
+
+.rowSave {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "identity actions";
+}
+
+@keyframes rowIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* ── Identity ─────────────────────────────────────────────────────────── */
+
+.identity {
+  grid-area: identity;
+  min-width: 0;
+}
+
+.rowName {
+  margin: 0 0 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: 1.2rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ds-ink-hi);
+}
+
+.hostLine {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ds-fz-sm);
+  color: var(--ds-ink);
+}
+
+/* ── Seats ────────────────────────────────────────────────────────────── */
+
+.seats {
+  grid-area: seats;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dots {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.dot {
+  width: 26px;
+  height: 26px;
+  margin-left: -8px;
+  border: 2px solid var(--ds-ground);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.dot:first-child {
+  margin-left: 0;
+}
+
+.dot_human {
+  background: linear-gradient(135deg, #f24a21, #fca22b 55%, #ffd34a);
+}
+
+.dot_bot {
+  background: var(--ds-gray-7);
+}
+
+.botChip {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ds-gray-2);
+  border-radius: 2px;
+  background: var(--ds-gray-6);
+}
+
+.dot_open {
+  background: rgb(0 0 0 / 0.45);
+  border-style: dashed;
+  border-color: rgb(255 211 74 / 0.75);
+}
+
+.rowClosed .dot_human {
+  background: var(--ds-gray-6);
+}
+
+.seatSummary {
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+  white-space: nowrap;
+}
+
+/* ── Details: round, map, VP, tags, status ────────────────────────────── */
+
+.details {
+  grid-area: details;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.detailItem {
+  font-size: var(--ds-fz-sm);
+  color: var(--ds-ink);
+  white-space: nowrap;
+}
+
+.tag {
+  padding: 2px 7px;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-xs);
+  background: rgb(255 255 255 / 0.05);
+  font-size: var(--ds-fz-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ds-ink-hi);
+  white-space: nowrap;
+}
+
+.status {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--ds-fz-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.status_open {
+  border: 1px solid rgb(105 219 124 / 0.45);
+  background: rgb(105 219 124 / 0.12);
+  color: var(--ds-green-4);
+}
+
+.status_full,
+.status_in_game {
+  border: 1px solid var(--ds-h22);
+  background: rgb(255 255 255 / 0.05);
+  color: var(--ds-ink-lo);
+}
+
+/* ── Actions ──────────────────────────────────────────────────────────── */
+
+.rowActions {
+  grid-area: actions;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 96px;
+}
+
+/* ── Narrow ───────────────────────────────────────────────────────────── */
+
+@media (max-width: 800px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "identity actions"
+      "seats seats"
+      "details details";
+  }
+
+  .hostLine,
+  .rowName {
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    animation: none;
+  }
+}

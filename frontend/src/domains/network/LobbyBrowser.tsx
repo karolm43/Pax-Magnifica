@@ -31,7 +31,7 @@ import {
   type LobbyFilters,
   type LobbyTab,
 } from "./lobbyFilters";
-import { describeSave, formatSavePhase } from "./LobbyScreens";
+import { LobbyRow, LobbySaveRow } from "./LobbyRow";
 import { useNetworkMe } from "./useNetworkMe";
 import { useAppStore } from "@/state/appStore";
 import { buttonClass } from "@/ds";
@@ -58,84 +58,6 @@ export interface LobbyBrowserProps {
 }
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
-/** Corners of a flat-top hexagon, as an SVG `points` value. */
-function hexPoints(cx: number, cy: number, r: number): string {
-  return Array.from({ length: 6 }, (_, i) => {
-    const a = (Math.PI / 3) * i;
-    return `${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`;
-  }).join(" ");
-}
-
-/** The table seen from above: one hex per seat around Mecatol (taken, open, bot, unused). */
-function SeatRing({ lobby }: { lobby: LobbyListing }) {
-  const open = Math.max(0, (lobby.capacity ?? lobby.players) - lobby.players);
-  const total = Math.max(6, lobby.players + open + lobby.bots);
-  return (
-    <svg className={styles.ring} viewBox="0 0 72 72" aria-hidden>
-      <polygon className={styles.ringCore} points={hexPoints(36, 36, 10)} />
-      {Array.from({ length: total }, (_, i) => {
-        const angle = -Math.PI / 2 + (2 * Math.PI * i) / total;
-        const kind =
-          i < lobby.players
-            ? styles.ringTaken
-            : i < lobby.players + open
-              ? styles.ringOpen
-              : i < lobby.players + open + lobby.bots
-                ? styles.ringBot
-                : styles.ringUnused;
-        return (
-          <polygon
-            key={i}
-            className={kind}
-            points={hexPoints(36 + 24 * Math.cos(angle), 36 + 24 * Math.sin(angle), 8)}
-          />
-        );
-      })}
-    </svg>
-  );
-}
-
-const STATUS_LABEL = { open: "Open", full: "Full", in_game: "In game" } as const;
-
-function seatSummary(lobby: LobbyListing): string {
-  const humans =
-    lobby.capacity === null ? "Setting up" : `${lobby.players} / ${lobby.capacity} players`;
-  if (lobby.bots === 0) return humans;
-  return `${humans} · ${lobby.bots} ${lobby.bots === 1 ? "bot" : "bots"}`;
-}
-
-function LobbyRow({ lobby, children }: { lobby: LobbyListing; children: ReactNode }) {
-  return (
-    <li
-      className={`${styles.row} ${lobby.own ? styles.rowOwn : ""} ${
-        lobby.status === "open" ? "" : styles.rowClosed
-      }`}
-      aria-label={lobby.name}
-    >
-      <SeatRing lobby={lobby} />
-      <div className={styles.rowText}>
-        <h3 className={styles.rowName}>{lobby.name}</h3>
-        <p className={styles.rowMeta}>
-          {lobby.host_name ? `Hosted by ${lobby.host_name} · ` : ""}
-          {seatSummary(lobby)}
-          {lobby.vps_to_win != null && <> · {lobby.vps_to_win} VP</>}
-          {lobby.status === "in_game" && lobby.round != null && (
-            <> · Round {lobby.round} · {formatSavePhase(lobby.phase ?? null)}</>
-          )}
-          {(lobby.tags ?? []).length > 0 && (
-            <> · {(lobby.tags ?? []).map((t) => LOBBY_TAG_LABELS[t] ?? t).join(" · ")}</>
-          )}
-          {!!lobby.spectators && lobby.spectators > 0 && <> · {lobby.spectators} watching</>}
-        </p>
-      </div>
-      <span className={`${styles.status} ${styles[`status_${lobby.status}`]}`}>
-        {STATUS_LABEL[lobby.status]}
-      </span>
-      <div className={styles.rowActions}>{children}</div>
-    </li>
-  );
-}
 
 function EmptyList({ isGuest }: { isGuest: boolean }) {
   return (
@@ -542,13 +464,8 @@ export default function LobbyBrowser({
             </span>
           </header>
 
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-            <div
-              className={styles.segment}
-              style={{ gridTemplateColumns: "repeat(3, auto)" }}
-              role="tablist"
-              aria-label="Lobby browser tabs"
-            >
+          <div className={styles.toolbar}>
+            <div className={styles.tabs} role="tablist" aria-label="Lobby browser tabs">
               {(
                 [
                   { value: "open", label: "Open lobbies" },
@@ -561,18 +478,16 @@ export default function LobbyBrowser({
                   type="button"
                   role="tab"
                   aria-selected={tab === t.value}
-                  className={`${styles.segmentItem} ${tab === t.value ? styles.segmentItemOn : ""}`}
+                  className={`${styles.tab} ${tab === t.value ? styles.tabOn : ""}`}
                   onClick={() => setTab(t.value)}
                 >
-                  <span className={styles.segmentLabel}>
-                    {t.label} {counts[t.value]}
-                  </span>
+                  <span className={styles.tabLabel}>{t.label}</span>
+                  <span className={styles.tabCount}>{counts[t.value]}</span>
                 </button>
               ))}
             </div>
             <input
-              className={styles.input}
-              style={{ flex: "1 1 180px", width: "auto" }}
+              className={`${styles.input} ${styles.searchInput}`}
               type="search"
               aria-label="Search lobbies"
               placeholder="Search lobby or host"
@@ -598,12 +513,8 @@ export default function LobbyBrowser({
           </div>
 
           {filtersOpen && (
-            <div
-              role="group"
-              aria-label="Filters"
-              style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}
-            >
-              <label>
+            <div role="group" aria-label="Filters" className={styles.filtersBar}>
+              <label className={styles.filterCheck}>
                 <input
                   type="checkbox"
                   checked={filters.freeSeats}
@@ -611,9 +522,10 @@ export default function LobbyBrowser({
                 />{" "}
                 Free seats only
               </label>
-              <label>
+              <label className={styles.filterField}>
                 VP target{" "}
                 <select
+                  className={styles.filterSelect}
                   aria-label="VP target"
                   value={filters.vps ?? ""}
                   onChange={(e) =>
@@ -628,9 +540,10 @@ export default function LobbyBrowser({
                   ))}
                 </select>
               </label>
-              <label>
+              <label className={styles.filterField}>
                 Map kind{" "}
                 <select
+                  className={styles.filterSelect}
                   aria-label="Map kind"
                   value={filters.mapKind ?? ""}
                   onChange={(e) => setFilter({ mapKind: e.currentTarget.value || null })}
@@ -644,7 +557,7 @@ export default function LobbyBrowser({
                 </select>
               </label>
               {Object.entries(LOBBY_TAG_LABELS).map(([value, label]) => (
-                <label key={value}>
+                <label key={value} className={styles.filterCheck}>
                   <input
                     type="checkbox"
                     checked={filters.tags.includes(value)}
@@ -695,18 +608,9 @@ export default function LobbyBrowser({
             ) : (
               <ul className={styles.list} aria-label="Saved games">
                 {visibleSaves.map((save) => (
-                  <li key={save.name} className={styles.row} aria-label={save.name}>
-                    <div className={styles.rowText}>
-                      <h3 className={styles.rowName}>
-                        {save.players.length > 0 ? save.players.join(", ") : "Empty game"}
-                        {save.current ? " (current)" : ""}
-                      </h3>
-                      <p className={styles.rowMeta}>
-                        {describeSave(save)} · {new Date(save.modified * 1000).toLocaleString()}
-                      </p>
-                    </div>
-                    <div className={styles.rowActions}>{saveRowActions(save)}</div>
-                  </li>
+                  <LobbySaveRow key={save.name} save={save}>
+                    {saveRowActions(save)}
+                  </LobbySaveRow>
                 ))}
               </ul>
             )
