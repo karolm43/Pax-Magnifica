@@ -1,7 +1,7 @@
 ---
 id: T-0454
 title: API flow scenarios for the untested exploration cards in both content sets
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-13
@@ -75,3 +75,44 @@ uv run mypy tests/factions/test_flows_explores.py
 ## Out of scope
 
 - `src/` changes (findings go to the director), other explores, rulings status files.
+
+## Result
+
+- Changed files: `tests/factions/test_flows_explores.py` (new, 38 scenarios), this ticket, and one
+  neighbour line in `tests/factions/test_flow_coverage.py` (see Findings). No `src/` change, no xfail:
+  every card behaved as its asset text says.
+- Coverage per set (sweep regenerated locally, generated files NOT staged): official `## Untested`
+  contains no explores (was 6: `ent`, `gamma`, `lc1`, `lc2`, `propulsion`, `toe`); PAX `## Untested`
+  contains no explores (was 13: those 6 plus `aw1`-`aw4`, `frln1`-`frln3`). All 13 ids now carry an
+  official `@covers("explores:<id>")` scenario and a PAX `@covers("pax:explores:<id>")` scenario
+  (`Flow(..., pax=True)`), incl. the different-text pairs (official Warehouses gain/convert and
+  Freelancers at printed cost; PAX Warehouses +1 TG / convert-first / per-industrial with the
+  Terraform attachment counting, Freelancers at cost -1 with cruiser 2->1 and infantry 1->0).
+  Gamma is a frontier-deck card, so it is reached by Exploration Probe like Entropic Field and
+  Lost Crew; the scar case (tile 116) asserts no token with the card still purged. Tomb/Crown:
+  official offer only at status END, PAX at status START, and no offer in either set when the
+  holder does not control the planet.
+- QA: `uv run pytest -q tests/factions/test_flows_explores.py tests/factions/test_flow_coverage.py
+  tests/test_exploration.py tests/test_pax_exploration.py` -> 91 passed; after the ruff line-length
+  fixes the new file + coverage guard were re-run -> 42 passed. `uv run ruff check
+  tests/factions/test_flows_explores.py` -> all checks passed. `uv run mypy
+  tests/factions/test_flows_explores.py` -> no issues. `uv run python -m
+  src.audit.compliance_sweep --write` -> regenerated both lists (above). Nothing skipped.
+
+### Anti-vacuity
+
+Sampled as instructed (tests-only ticket, so the scenario assertion itself was broken and restored
+via the edit tool; no production code was touched). In `_entropic_field`:
+`assert int(after["trade_goods"]) == tg_before + 2` was temporarily changed to `tg_before + 3`.
+`test_entropic_field_gains_a_token_and_two_trade_goods` went red:
+`assert 2 == (0 + 3)` at `tests/factions/test_flows_explores.py:180`. Restored to `+ 2`; the same
+test passed again (1 passed), and the full file is green in the QA runs above.
+
+### Findings for the director
+
+- `tests/factions/test_flow_coverage.py::_known_keys` had no `ComponentCategory.EXPLORATION`, so
+  the guard rejected every `explores:<id>` key as unknown (verified failing before the fix:
+  `test_covers_wskazuje_prawdziwe_komponenty` listed all explores ids). One-line neighbour fix
+  added `EXPLORATION` to the known-categories tuple; the guard is green. This file is outside the
+  ticket's Steps list but named in its QA and required by Done-when.
+- No card misbehaved; no strict xfail was needed.

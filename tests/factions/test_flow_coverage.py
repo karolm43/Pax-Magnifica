@@ -206,6 +206,7 @@ def _known_keys(catalog_registry: StaticDataRegistry) -> set[str]:
     # set (the Absol ids exist only in the PAX set).
     for category in (
         ComponentCategory.AGENDA,
+        ComponentCategory.EXPLORATION,
         ComponentCategory.GENERIC_CARD,
         ComponentCategory.RELIC,
     ):
