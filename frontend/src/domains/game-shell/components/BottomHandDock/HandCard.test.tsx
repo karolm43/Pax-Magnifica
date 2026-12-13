@@ -104,9 +104,10 @@ describe("HandCard (hand dock card tile)", () => {
     expect(block(".cardArt")).toMatch(/width:\s*100%/);
   });
 
-  // T-0438 (review item 11): the longest catalog name wraps whole (3 hyphenated lines in the
-  // 84 px tile) instead of one line cut with "..."; the full name is the accessible name + tooltip.
-  it("long name: wraps to 3 lines at the 12 px floor, full name is the accessible name", () => {
+  // T-0438 (review item 11): the longest catalog name wraps whole instead of one line cut with
+  // "..."; the full name is the accessible name + tooltip. T-0492 (group G): it wraps only between
+  // words - the tile widens to its longest word (min 84 px) instead of hyphenating mid-word.
+  it("long name: wraps between words at the 12 px floor, full name is the accessible name", () => {
     const name = getActionCard("assassin")!.name;
     expect(name.length).toBeGreaterThan(22);
     render(<HandCard tab="actions" id="assassin" onDragChange={() => {}} />);
@@ -114,10 +115,16 @@ describe("HandCard (hand dock card tile)", () => {
     expect(card).toHaveAttribute("title", expect.stringContaining(name));
     const css = block(".cardName");
     expect(css).toMatch(/-webkit-line-clamp:\s*3/);
-    expect(css).toMatch(/hyphens:\s*auto/);
+    expect(css).toMatch(/hyphens:\s*manual/);
+    expect(css).toMatch(/overflow-wrap:\s*normal/);
+    expect(css).not.toMatch(/break-word|break-all|hyphens:\s*auto/);
     expect(css).toMatch(/font-size:\s*var\(--text-data\)/);
     expect(css).not.toMatch(/text-overflow|nowrap/);
-    expect(block(".card")).toMatch(/width:\s*84px/);
+    const tile = block(".card");
+    expect(tile).toMatch(/width:\s*min-content/);
+    expect(tile).toMatch(/min-width:\s*84px/);
+    // The ellipsis tag never widens the tile.
+    expect(dockCss).toMatch(/^\.cardTag\s*\{[^}]*contain:\s*inline-size/m);
   });
 
   it("reaction window: a static amber marker on the tile, no pulse (DecisionCenter holds the signal)", () => {

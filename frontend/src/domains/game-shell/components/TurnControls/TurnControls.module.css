@@ -32,6 +32,14 @@
   z-index: 180;
 }
 
+/* Strategy phase: the strategy-card table (its own marker, StrategyCardTable.tsx) is the place the
+   picks are shown, and in a 6-player game it slices the slot (PT-04). The slot steps out while the
+   table is on the page. `visibility` rather than `display`: the box keeps its size, so the
+   `--hud-right-w` slot it publishes stays true and the hand does not jump. */
+:global(body:has([aria-label="Strategy Cards on the table"])) .cardZone {
+  visibility: hidden;
+}
+
 /* Uchwyt do przesuwania boxa karty (nad kartą) — mała pastylka „grip". */
 .dragGrip {
   position: relative;

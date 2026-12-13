@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import cx from "clsx";
 import {
+  IconChevronRight,
   IconChevronUp,
   IconLayoutGrid,
   IconPlayerPlayFilled,
@@ -146,6 +147,71 @@ function TechFan({ player }: { player: PlayerData }) {
           ))}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Tiles of `fan` that end past its visible right edge (offsets are relative to the frame). */
+function tilesPastEdge(fan: HTMLElement): number {
+  const edge = fan.scrollLeft + fan.clientWidth + 1;
+  let past = 0;
+  for (const tile of Array.from(fan.children) as HTMLElement[]) {
+    if (tile.getAttribute("role") === "separator") continue;
+    if (tile.offsetLeft + tile.offsetWidth > edge) past += 1;
+  }
+  return past;
+}
+
+/**
+ * The horizontal card fan with a right-edge cue (PT-08): while tiles remain past the edge, the
+ * last visible one fades out and a "+N more" button scrolls one page right. `size` is the tile
+ * count, so a new card re-measures the fan.
+ */
+export function HandFan({ size, children }: { size: number; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [past, setPast] = useState(0);
+  useEffect(() => {
+    const fan = ref.current;
+    if (!fan) return;
+    const measure = () => setPast(fan.scrollWidth > fan.clientWidth + 1 ? tilesPastEdge(fan) : 0);
+    measure();
+    fan.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(fan);
+    return () => {
+      fan.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
+  }, [size]);
+  const scrollOn = () => {
+    const fan = ref.current;
+    if (!fan) return;
+    const step = Math.max(84, Math.round(fan.clientWidth * 0.8));
+    if (typeof fan.scrollBy === "function") {
+      const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      fan.scrollBy({ left: step, behavior: calm ? "auto" : "smooth" });
+    } else {
+      fan.scrollLeft += step;
+    }
+  };
+  return (
+    <div className={styles.fanFrame} data-more={past > 0 || undefined}>
+      <div ref={ref} className={styles.fan} role="tabpanel">
+        {children}
+      </div>
+      {past > 0 && (
+        <button
+          type="button"
+          className={styles.fanMore}
+          aria-label={`Show ${past} more card${past === 1 ? "" : "s"}`}
+          onClick={scrollOn}
+        >
+          +{past}
+          <IconChevronRight size={14} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }
@@ -458,6 +524,19 @@ export function BottomHandDock() {
         </div>
       </div>
 
+      {/* Hand limit: a row of the dock header (PT-07), so it counts in --hand-dock-clear and the
+          windows that stand above the hand stand above it too - never over their Confirm row. */}
+      {mustDiscard > 0 && (
+        <div className={styles.discardBanner} role="status">
+          <IconTrash size={14} aria-hidden="true" />
+          <span>
+            Hand limit {handLimit?.handLimit ?? 7}: drag {mustDiscard} action card
+            {mustDiscard === 1 ? "" : "s"} onto the discard pile.
+          </span>
+          {discardError && <b className={styles.discardError}>{discardError}</b>}
+        </div>
+      )}
+
       {/* The expanded part has a MINIMUM height (CSS ``.body``) and grows with extra rows
           (relic fragments / forge) instead of scrolling. */}
       {open && (
@@ -480,7 +559,7 @@ export function BottomHandDock() {
       {tab === "techs" && <TechFan player={active} />}
 
       {tab !== "techs" && (
-        <div className={styles.fan} role="tabpanel">
+        <HandFan size={ids.length + shownPublics.length}>
           {ids.length === 0 && shownPublics.length === 0 ? (
             <p className={styles.empty}>
               <IconLayoutGrid size={14} aria-hidden="true" />
@@ -555,20 +634,9 @@ export function BottomHandDock() {
           {shownPublics.map((o) => (
             <HandCard key={`${o.kind}-${o.id}`} tab={o.kind} id={o.id} />
           ))}
-        </div>
+        </HandFan>
       )}
       </div>
-      )}
-      {/* Limit ręki: plakietka NAD dokiem (nie zmienia jego wysokości). */}
-      {mustDiscard > 0 && (
-        <div className={styles.discardBanner} role="status">
-          <IconTrash size={14} aria-hidden="true" />
-          <span>
-            Hand limit {handLimit?.handLimit ?? 7}: drag {mustDiscard} action card
-            {mustDiscard === 1 ? "" : "s"} onto the discard pile.
-          </span>
-          {discardError && <b className={styles.discardError}>{discardError}</b>}
-        </div>
       )}
     </section>
 

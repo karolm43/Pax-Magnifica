@@ -11,6 +11,32 @@ function zIndex(css: string, selector: string): number {
   return Number(rule?.[1] ?? Number.NaN);
 }
 
+describe("the strategy-card table never slices the own slot (PT-04)", () => {
+  // The marker is the table's own accessible name (StrategyCardTable.tsx, owned by T-0496).
+  const MARKER = 'aria-label="Strategy Cards on the table"';
+
+  it("hides the Strategy Card slot while the table marker is on the page", () => {
+    expect(read("../StrategyCardTable/StrategyCardTable.tsx")).toContain(MARKER);
+    const css = read("./TurnControls.module.css");
+    const rule = new RegExp(
+      String.raw`:global\(body:has\(\[${MARKER.replace(/[[\]()]/g, "\\$&")}\]\)\)\s*\.cardZone\s*\{([^}]*)\}`,
+    ).exec(css);
+    expect(rule, "body:has(<table marker>) .cardZone rule").not.toBeNull();
+    // `visibility`, not `display`: the box keeps its size, so --hud-right-w (window width minus the
+    // slot's left edge) stays true and the hand does not jump while the slot is hidden.
+    expect(rule?.[1]).toMatch(/visibility:\s*hidden/);
+    expect(rule?.[1]).not.toMatch(/display:\s*none/);
+  });
+
+  it("the hand ends before the slot instead of centring under it", () => {
+    const dock = read("../BottomHandDock/BottomHandDock.module.css");
+    const rule = /\.dock\s*\{([^}]*)\}/.exec(dock)?.[1] ?? "";
+    expect(rule).toMatch(/--dock-right-clear:[^;]*--hud-right-w/);
+    expect(rule).toMatch(/left:\s*max\([\s\S]*--dock-left-min[\s\S]*--dock-right-clear/);
+    expect(rule).not.toMatch(/margin-inline:\s*auto/);
+  });
+});
+
 describe("the status window keeps its buttons clear", () => {
   it("puts the Strategy Card zone behind the status panel while the status phase runs", () => {
     // At 1366 the card used to lie on "Done scoring" / "Score nothing" - the click everybody waits for.

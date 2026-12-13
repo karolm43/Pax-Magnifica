@@ -1,7 +1,7 @@
 ---
 id: T-0492
 title: Hand dock area - own strategy card slot, hand-limit hint and long hands never overlap
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-13
@@ -60,3 +60,64 @@ npx vitest --run src/domains/game-shell/components/TurnControls src/domains/game
 
 - `StrategyCardTable.*` (T-0496), `HeldPlayBanner.module.css` (T-0494), `ReactionPauseBanner.tsx` (T-0484/T-0485),
   "Your cards" chip and dice toast (T-0493).
+
+## Progress
+
+- Diagnosis: at 1366x768 the slot is ~129 px wide at `right: 306px` -> `--hud-right-w` ~435 px; the dock's
+  symmetric `--dock-side` leaves 472 px so the 560 px floor wins and the centred dock runs ~30 px under the slot
+  (two cards: ~170 px). At 1920 one card fits, two cards overlap the same way. Fix = dock shifts left (clamped
+  between the left and right HUD slots) only when the centred position would cut the slot.
+- Plan: TurnControls CSS hides the slot (`visibility: hidden`, keeps the HUD metric valid) while
+  `[aria-label="Strategy Cards on the table"]` is in the page; dock CSS placement; `HandFan` with right fade + "more"
+  button; hand-limit hint as a row in the dock header; card name `min-content` tile width, no mid-word breaks
+  (12 px floor = no font step down).
+- Done: all steps 1-4 implemented, QA green; step 5 deferred by the orchestrator (see Result).
+
+## Result
+
+Files (frontend only):
+- `TurnControls/TurnControls.module.css` - `:global(body:has([aria-label="Strategy Cards on the table"])) .cardZone
+  { visibility: hidden }`: the slot steps out while the strategy table is on the page. `visibility`, not `display`,
+  so `--hud-right-w` stays valid and the dock does not jump. `TurnControls.tsx` needed no change.
+- `BottomHandDock/BottomHandDock.module.css` - `.dock` no longer `margin-inline: auto`: `--dock-w` (same width rule)
+  plus `left: max(--dock-left-min, min(centred, 100% - --dock-right-clear - --dock-w))`. The dock stays centred while
+  that fits and otherwise slides left to end 12 px before the slot (PT-04/PT-08: at 1366 the 560 px floor used to
+  centre it ~30 px under the slot, ~170 px with two cards). Also: new `.fanFrame` / `[data-more]::after` fade /
+  `.fanMore` cue; `.discardBanner` is a header row in the normal flow (no absolute); `.card` is
+  `width: min-content; min-width: 84px (68 px low screens); max-width: 128px`; `.cardName` is
+  `overflow-wrap: normal; hyphens: manual`; `.cardTag` is `contain: inline-size`; mobile `.dock` gets `left: 0`.
+- `BottomHandDock/BottomHandDock.tsx` - new exported `HandFan` (measures tiles past the right edge on scroll, resize
+  and ResizeObserver; "+N" button `Show N more cards` scrolls one page, smooth unless reduced motion). The hand-limit
+  `role="status"` hint moved between the header bar and the body, so it counts in `--hand-dock-clear` and every
+  window above the hand (AppModal, Status, overlays) clears it (PT-07).
+- Tests: `TurnControls/cardZoneLayering.test.ts` (+2: slot hidden by the table marker, and the marker exists in
+  `StrategyCardTable.tsx`; dock clears `--hud-right-w`). New `BottomHandDock/BottomHandDock.test.tsx` (HandFan cue
+  appears for 10 tiles in a 560 px strip, click scrolls, goes away at the end; the full dock with mocked hooks puts the
+  hint inside "Your hand" between the tablist and the tabpanel). `BottomHandDock/HandCard.test.tsx` long-name test
+  updated: it asserted the old `hyphens: auto` and `width: 84px`.
+
+QA (in `frontend/`):
+- `npx tsc --noEmit -p tsconfig.app.json` - exit 0.
+- `npx eslint src/domains/game-shell/components/TurnControls src/domains/game-shell/components/BottomHandDock` - clean.
+- `npx vitest --run src/domains/game-shell/components/TurnControls src/domains/game-shell/components/BottomHandDock`
+  - 23 files, 119 tests passed.
+
+### Anti-vacuity
+- With the step 1 rule renamed (`.cardZoneUnused`), `cardZoneLayering.test.ts` "hides the Strategy Card slot while
+  the table marker is on the page" fails (1 failed / 2 passed). File restored, test green again.
+- With `.discardBanner` back to `position: absolute` and the fade selector renamed, 2 of 3 tests in
+  `BottomHandDock.test.tsx` fail. File restored, 3/3 green.
+
+Skipped / deferred:
+- Step 5 visual check (1366x768, 1920x1080, 9+ cards, pending discard): deferred by the orchestrator to the one
+  narrowed sweep after T-0500. No Playwright run, no shots.
+- `npm run build`: not run (no imports, assets or Vite config moved).
+
+For the orchestrator:
+- The 12 px floor leaves no smaller font role for long names. Long words widen the tile instead (up to 128 px), so
+  "Archaeological" / "Representative" never break. The sweep should confirm the tile widths look right.
+- The slot keys on the table's `aria-label`. If T-0496 adds `data-fullscreen-overlay` / `data-decision-zone`, the
+  selector can switch to it; the test reads `StrategyCardTable.tsx` and fails if the label is renamed. While the
+  table is minimised the slot stays hidden too (the table is still "up").
+- If the tactical-action dock (`--hud-left-w`) and two strategy cards are both up at 1280, the left clamp wins and
+  the dock can still reach the slot. The slot then stays below the dock (z 200 < 3050). Confirm this in the sweep.

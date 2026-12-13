@@ -26,11 +26,20 @@
     calc(var(--hud-left-w, 0px) + 12px),
     calc(var(--hud-right-w, 0px) + 12px)
   );
-  left: 0;
-  right: 0;
-  margin-inline: auto;
-  width: min(1120px, max(560px, calc(100% - 2 * var(--dock-side))));
-  max-width: calc(100% - 24px);
+  /*
+   * PT-04 / PT-08: below ~1500 px (or with two strategy cards) the 560 px floor wins and a centred
+   * hand ran under the own strategy-card slot. The dock stays centred while that fits; otherwise
+   * it slides left until it ends 12 px before the slot (--hud-right-w), never past the left slot
+   * (--hud-left-w). The fan therefore ends at the slot's edge and scrolls (cue in `.fanMore`).
+   */
+  --dock-w: min(1120px, max(560px, calc(100% - 2 * var(--dock-side))), calc(100% - 24px));
+  --dock-left-min: max(12px, calc(var(--hud-left-w, 0px) + 12px));
+  --dock-right-clear: max(12px, calc(var(--hud-right-w, 0px) + 12px));
+  left: max(
+    var(--dock-left-min),
+    min(calc((100% - var(--dock-w)) / 2), calc(100% - var(--dock-right-clear) - var(--dock-w)))
+  );
+  width: var(--dock-w);
   /* Wąski dok (zapytanie kontenerowe niżej) chowa podpisy segmentów — zostają ikony i liczniki. */
   container-type: inline-size;
   container-name: hand-dock;
@@ -251,6 +260,62 @@
   scrollbar-width: thin;
 }
 
+/* Frame of the fan: anchors the right-edge fade and the "more" cue (PT-08). */
+.fanFrame {
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+.fanFrame > .fan {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Cards remain to the right: the last visible tile fades out instead of ending under the edge. */
+.fanFrame[data-more]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 56px;
+  background: linear-gradient(90deg, transparent, var(--ds-ground) 85%);
+  pointer-events: none;
+}
+
+/* "+N more" cue on the fade: a real button, one click scrolls the fan one page right. */
+.fanMore {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  z-index: 1;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 6px 0 10px;
+  font-size: var(--text-meta, 12px);
+  font-weight: var(--weight-title);
+  color: var(--ds-ink-hi);
+  background: color-mix(in oklab, var(--ds-ground) 85%, transparent);
+  border: 1px solid var(--ds-h22);
+  border-radius: 999px;
+  box-shadow: var(--ds-shadow-md);
+  cursor: pointer;
+}
+
+.fanMore:hover {
+  border-color: var(--ds-accent);
+}
+
+.fanMore:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
 /* "Objectives" tab: divider between secret objectives in hand and revealed public ones. */
 .fanDivider {
   flex: 0 0 1px;
@@ -291,7 +356,10 @@
   display: flex;
   flex-direction: column;
   flex: 0 0 auto;
-  width: 84px;
+  /* As wide as the longest word of the name, at least 84 px: names wrap only between words. */
+  width: min-content;
+  min-width: 84px;
+  max-width: 128px;
   padding: 5px 5px 6px;
   text-align: left;
   color: inherit;
@@ -310,7 +378,7 @@
 
 @media (max-height: 900px) {
   .card {
-    width: 68px;
+    min-width: 68px;
   }
 }
 
@@ -376,17 +444,18 @@
 }
 
 /* The name wraps whole at the 12 px floor (T-0438, review item 11) instead of ending in "...".
-   Three lines, not two: in the 84 px tile one 12 px line holds ~11 characters, so the longest
-   catalog names ("Archaeological Expedition", "Assassinate Representative") need a hyphenated
-   third line. The tile keeps its width and grows in height; the full name stays the button's
+   Words never break (T-0492, group G): "Archaeological" / "Representative" used to split
+   mid-word. The 12 px floor leaves no smaller font role, so the tile widens to its longest word
+   instead (`.card` width: min-content). Three lines at most; the full name stays the button's
    accessible name and tooltip. */
 .cardName {
   font-size: var(--text-data);
   font-weight: var(--weight-title);
   line-height: 1.2;
   color: var(--ds-ink-hi);
-  overflow-wrap: break-word;
-  hyphens: auto;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: manual;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   line-clamp: 3;
@@ -399,6 +468,8 @@
   align-items: center;
   gap: 3px;
   min-width: 0;
+  /* The tag (ellipsis) never sets the tile width - only the name's longest word does. */
+  contain: inline-size;
   font-family: var(--ds-label-font);
   font-size: var(--text-micro, 12px);
   letter-spacing: var(--ds-label-track);
@@ -430,6 +501,7 @@
 
 /* Na telefonie pasek dokuje się węziej i niżej, w zasięgu kciuka. */
 :global(.mobile) .dock {
+  left: 0;
   width: 100%;
   max-width: 100%;
   border-radius: 0;
@@ -526,18 +598,15 @@
   pointer-events: none;
 }
 
-/* Ręka ponad limitem: pasek z instrukcją nad wachlarzem kart. */
+/* Hand over the limit: the instruction is a row of the dock header (PT-07). It used to float above
+   the dock and land on a decision window's Confirm row; as part of the dock it counts in
+   --hand-dock-clear, so every window that stands above the hand also stands above the hint. */
 .discardBanner {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 8px);
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  margin: 0 12px 8px;
   padding: 6px 10px;
   font-size: var(--text-body);
   color: var(--ds-ink-hi);
