@@ -567,3 +567,26 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Next: T-0459 window sweep (CPU alone), then T-0345 agent playtest, then
   T-0257. Follow-ups for the director are in `docs/tickets/QUEUE.md` rows
   T-0469..T-0483.
+
+## 2026-12-13, block 77: window verification sweep and agent playtest (T-0459, T-0345)
+
+- T-0459 `1fcabbae`: verification window sweep after blocks 74-75: 537/537 saves,
+  0 failed loads, 1.1 h; Ember eye review + Opus verification. Old items: 14 gone,
+  7 still present, 1 not reached. 13 confirmed open findings (groups A-K plus S1 wrong
+  component "Riftmeld" for The Stillness of Stars offer, S2 invasion SCD buttons out of
+  reach). Gate row E 22 -> 13. Sweep artifact: flows saves keep quick reaction windows +
+  fake-clock `opened_at`, so ~25 flows reaction keys photograph with the pause already
+  released (fix sweep). Report `docs/audit/2026-12-13/WINDOWS_VERIFY.md`.
+- T-0345 `ee9da5b9`: agent playtest, four full bot games (official 4p/6p, PAX 3p/6p),
+  all ended with a winner, 0 stalls, 3.0 h; 518 sheets read by 28 Ember workers, one
+  Opus verifier per game. 21 confirmed findings PT-01..PT-21; top: PT-15 PAX public
+  objectives show official text next to PAX thresholds (Imperial/Status skip
+  `getPublicObjective`), PT-16 reaction banner names the follower as having played the
+  strategy card (`src/core/reaction_pause.py:239`), PT-03 strategy windows open over
+  unfinished exploration/relic scenes, PT-01 card reveal banner above decision windows.
+  Rejected: Keleres Ship cap, L1Z1X "[0.0.0]" names, Jol-Nar 9 cards (PAX Neural
+  Motivator). Harness fixes: end shot too early, 400 ms settle, parked mouse, sidecar
+  read after shot. Gate key `playtest_agent` = 21 (row F stays user's game). Report
+  `docs/audit/playtest_2026-12-13/REPORT.md`.
+- Next: director turns WINDOWS_VERIFY (13) and playtest (21) findings into fix tickets;
+  T-0257 greedy night run waits (its own condition: after window fixes) — user to confirm.
