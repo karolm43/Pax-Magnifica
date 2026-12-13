@@ -1542,7 +1542,10 @@ def _r39_archon_window(pax_registry: StaticDataRegistry, *, coexist: bool = True
             state = strategic_action.resolve_secondary(
                 state, pax_registry, responder, execute=False
             )
-    assert state.pending_window is not None
+    if coexist:
+        assert state.pending_window is not None
+        assert state.pending_window.current_responder == "p1"
+    # Without coexistence the token-less p1 is skipped (§30.1a) and the window closes.
     return state
 
 
@@ -1552,7 +1555,7 @@ def test_pax_archon_secondary_without_token_stays_optional(
 ) -> None:
     """Point 2: while coexisting on p2's planet, p1 may resolve p2's Diplomacy secondary with
     no strategy token in the pool - and may still pass (it stays optional). Without coexistence
-    the waiver does not apply and the token-less execute is refused."""
+    the waiver does not apply: the token-less respondent is skipped, not prompted (§30.1a)."""
     with bound_registry(pax_registry):
         passed = strategic_action.resolve_secondary(
             _r39_archon_window(pax_registry), pax_registry, "p1", execute=False
@@ -1564,11 +1567,17 @@ def test_pax_archon_secondary_without_token_stays_optional(
         )
         assert resolved.players["p1"].strategic_cc == 0
         assert resolved.pending_window is None
-        refused = _r39_archon_window(pax_registry, coexist=False)
-        with pytest.raises(ValueError, match="strategy pool"):
-            strategic_action.resolve_secondary(
-                refused, pax_registry, "p1", execute=True, payload={"planets": []}
-            )
+        skipped = _r39_archon_window(pax_registry, coexist=False)
+        # Without coexistence there is no waiver: per §30.1a the token-less respondent is
+        # skipped (not prompted-and-refused), with the cannot-pay note in the Activity feed.
+        assert skipped.pending_window is None  # p1 was last in the queue; the window closed
+        skips = [e for e in skipped.ability_notes if e.get("secondary_skipped")]
+        assert [(s["player"], s["detail"], s["initiative"]) for s in skips] == [
+            ("p1", "cannot_pay:no_strategy_token", "2")
+        ]
+        assert skipped.players["p1"].strategic_cc == 0
+        mine = skipped.players["p1"].controlled_planets[0]
+        assert mine in skipped.players["p1"].exhausted_planets  # the secondary never resolved
 
 
 @pax_ruling("C_technology/archon-s-gift/3")

@@ -2849,6 +2849,11 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "<module>": {
             "tactical": ("display", 1),
         },
+        "_token_unpayable": {
+            # internal window tag written by the _crisis outcome hook ("agenda": "crisis"),
+            # not a component lookup; that hook's registration gates the behaviour.
+            "crisis": ("display", 1),
+        },
     },
     "src/core/strategy_cards/common.py": {
         "<module>": {
