@@ -743,6 +743,13 @@ class Hook:
     # purge this card", PAX Darktalon Treilla). ``leaders`` trusts this declaration instead of
     # treating "any ROUND.END hook for the card" as a purge.
     purges_leader: str | None = None
+    # Stable identity (T-0486):
+    # ``"<module>.<qualname>|<point>|<source.kind>:<component_id>|<covers>|<variant>|<extra>"``
+    # (``extra`` = an event hook's ``where`` filter), independent of import/registration order,
+    # so a saved offer resolves to its own hook after a code update adds or removes an earlier
+    # hook (which shifts ``seq``). Empty for hooks constructed directly (tests); every
+    # registered hook gets one at registration.
+    hook_id: str = ""
 
 
 # Opis wyborów gracza dla efektu (formularz UI): (stan, rejestr, gracz) -> lista wejść.
@@ -777,6 +784,40 @@ _ABILITY_INPUTS: dict[str, InputsFn] = {}
 _loaded = False
 
 
+def _unique_hook_id(
+    fn: HookFn, point: str, source: HookSource, covers: str | None, variant: str | None,
+    extra: str = "",
+) -> str:
+    """Stable id for a hook being registered (T-0486): identity, not registration position.
+
+    ``"<module>.<qualname>|<point>|<source.kind>:<component_id>|<covers>|<variant>[|<extra>]"``
+    - the same hook computes the same id on older and newer code even when an earlier hook was
+    added or removed (which shifts every later ``seq``). ``extra`` carries what else makes a
+    registration distinct (an event hook's ``where`` filter: one function may serve several
+    ``where`` variants). A duplicate id is a programming error and raises - real (``src/``)
+    hooks must never silently get an order-dependent ``#n`` suffix. Only genuine test doubles
+    (lambdas, or functions defined in a test module) may reuse an id base with a ``#n`` suffix.
+    """
+    qualname = getattr(fn, "__qualname__", "") or type(fn).__name__
+    module = getattr(fn, "__module__", "") or ""
+    base = (
+        f"{module}.{qualname}|{point}"
+        f"|{source.kind}:{source.component_id}|{covers or ''}|{variant or ''}|{extra}"
+    )
+    taken = {h.hook_id for h in _REGISTRY}
+    if base not in taken:
+        return base
+    is_test_double = (
+        "<lambda>" in qualname or module == "tests" or module.startswith("tests.")
+    )
+    if not is_test_double:
+        raise ValueError(f"Duplicate hook id: {base}.")
+    suffix = 2
+    while f"{base}#{suffix}" in taken:
+        suffix += 1
+    return f"{base}#{suffix}"
+
+
 def register(
     point: str,
     source: HookSource,
@@ -795,7 +836,8 @@ def register(
 
     def decorate(fn: HookFn) -> HookFn:
         _REGISTRY.append(
-            Hook(point, source, kind, fn, len(_REGISTRY), covers, variant=variant)
+            Hook(point, source, kind, fn, len(_REGISTRY), covers, variant=variant,
+                 hook_id=_unique_hook_id(fn, point, source, covers, variant))
         )
         return fn
 
@@ -820,7 +862,8 @@ def register_cannot(
 
     def decorate(fn: HookFn) -> HookFn:
         _REGISTRY.append(
-            Hook(point, source, HookKind.FORBID, fn, len(_REGISTRY), covers, cannot=claim)
+            Hook(point, source, HookKind.FORBID, fn, len(_REGISTRY), covers, cannot=claim,
+                 hook_id=_unique_hook_id(fn, point, source, covers, None))
         )
         return fn
 
@@ -871,6 +914,10 @@ def on_event(
                 spend_forms.wrap_condition(condition), label,
                 spend_forms.wrap_offer_inputs(inputs, condition), decide, decider,
                 variant, purges_leader=purges_leader,
+                hook_id=_unique_hook_id(
+                    fn, event_point(event, moment), source, covers, variant,
+                    extra=repr(where_items),
+                ),
             )
         )
         return fn
@@ -1243,6 +1290,24 @@ def hook_by_seq(seq: int) -> Hook | None:
     """Hook o danym numerze rejestracji (do rozstrzygania ofert) albo ``None``."""
     _ensure_loaded()
     return next((h for h in _REGISTRY if h.seq == seq), None)
+
+
+def hook_by_id(hook_id: str) -> Hook | None:
+    """Hook o stabilnym id (T-0486) albo ``None`` - nie zależy od kolejności rejestracji."""
+    _ensure_loaded()
+    return next((h for h in _REGISTRY if h.hook_id == hook_id), None)
+
+
+def hook_by_id_or_seq(hook_id: str | None, seq: int) -> Hook | None:
+    """The ONE offer/boost resolution (T-0486): prefer the stable ``hook_id``.
+
+    ``hook_seq`` is used only when ``hook_id`` is missing (a save from older code); a present
+    but unknown ``hook_id`` resolves to ``None`` rather than to whatever hook now sits at that
+    seq - the wrong component resumed is worse than none.
+    """
+    if hook_id:
+        return hook_by_id(hook_id)
+    return hook_by_seq(seq)
 
 
 def declare_superseded(*component_keys: str) -> None:

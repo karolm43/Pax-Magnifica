@@ -379,6 +379,7 @@ def intercept(
             covers=covers,
             beneficiaries=targets,
             hook_seq=hook.seq,
+            hook_id=hook.hook_id or None,
             event=event.value,
             moment=moment.value,
             ctx=ctx,
@@ -426,7 +427,7 @@ def _component_key(key: str) -> tuple[str, str]:
 
 
 def _hook_live(state: GameState, boost: BoostOffer) -> bool:
-    hook = rules_hooks.hook_by_seq(boost.hook_seq)
+    hook = rules_hooks.hook_by_id_or_seq(boost.hook_id, boost.hook_seq)
     if hook is None or hook.source not in rules_hooks.owned_sources(state, boost.owner):
         return False
     return hook.condition is None or bool(hook.condition(state, boost.owner, boost.ctx))
@@ -671,8 +672,11 @@ def _turn_end_previews(state: GameState, requester: str) -> list[BoostOffer]:
             if requester not in targets or (owner in targets and not spec.mutual):
                 continue
             previews.append(BoostOffer(
-                id=f"{TURN_END_PREFIX}{owner}:{hook.seq}", owner=owner, covers=covers,
-                beneficiaries=[requester], hook_seq=hook.seq, event=GameEvent.TURN.value,
+                # Ephemeral id (rebuilt on every read): the stable hook id, not its seq (T-0486).
+                id=f"{TURN_END_PREFIX}{owner}:{hook.hook_id or hook.seq}", owner=owner,
+                covers=covers,
+                beneficiaries=[requester], hook_seq=hook.seq,
+                hook_id=hook.hook_id or None, event=GameEvent.TURN.value,
                 moment=Moment.END.value, ctx=ctx, label=hook.label,
             ))
     return previews
@@ -831,7 +835,7 @@ def _set_aside_own_copies(state: GameState, requester: str, source: str) -> Game
     from src.core import triggers  # local: triggers imports this module
 
     for offer in [o for o in state.pending_offers if o.player_id == requester]:
-        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        hook = rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
         if offer.mandatory or _deal(offer) is not None or hook is None or hook.covers != source:
             continue
         state = triggers.set_aside_offer(state, requester, offer.id)
@@ -895,6 +899,7 @@ def request(
         event=boost.event if boost is not None else "boost",
         moment=boost.moment if boost is not None else "request",
         hook_seq=boost.hook_seq if boost is not None else COMPONENT_HOOK,
+        hook_id=boost.hook_id if boost is not None else None,
         label=str(row["name"]),
         ctx={**(boost.ctx if boost is not None else {}), "decider": decider, DEAL: deal},
         owner_id=None if decider == owner else owner,
@@ -974,10 +979,11 @@ def accept(
     else:
         base = {k: v for k, v in offer.ctx.items() if k not in (DEAL, "decider")}
         probe = BoostOffer(id="", owner=owner, covers=source, hook_seq=offer.hook_seq,
+                           hook_id=offer.hook_id,
                            event=offer.event, moment=offer.moment, ctx=base)
         if not _hook_live(state, probe):
             raise ValueError("That effect can no longer be used.")
-        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        hook = rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
         inputs = (
             hook.inputs(state, registry, owner, offer.ctx)
             if hook is not None and hook.inputs is not None else []

@@ -185,6 +185,8 @@ class PendingOffer(BaseModel):
     event: str
     moment: str
     hook_seq: int
+    # Stable hook identity (T-0486); None only in saves from older code (fall back to hook_seq).
+    hook_id: str | None = None
     label: str = ""
     ctx: dict[str, Any] = Field(default_factory=dict)
     # Właściciel źródła hooka, gdy to NIE decydent (np. Assault Cannon: ofiara decyduje, kogo
@@ -1671,6 +1673,8 @@ class BoostOffer(BaseModel):
     covers: str
     beneficiaries: list[str] = Field(default_factory=list)
     hook_seq: int
+    # Stable hook identity (T-0486); None only in saves from older code (fall back to hook_seq).
+    hook_id: str | None = None
     event: str
     moment: str
     ctx: dict[str, Any] = Field(default_factory=dict)

@@ -81,7 +81,7 @@ def _deferred(state: GameState) -> bool:
     from src.core import rules_hooks  # local: rules_hooks loads hook modules importing this one
 
     for offer in state.pending_offers:
-        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        hook = rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
         if hook is not None and hook.covers in _DEFERRING:
             return True
     return False

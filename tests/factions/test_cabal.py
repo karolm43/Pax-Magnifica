@@ -21,6 +21,7 @@ from src.core import (
     fracture,
     leaders,
     movement,
+    offers,
     production,
     rules_hooks,
     technology,
@@ -33,6 +34,7 @@ from src.core.game_state import (
     ActiveCombat,
     GameState,
     HeldPlay,
+    PendingOffer,
     Phase,
     PlayerState,
     ReactionPause,
@@ -743,6 +745,25 @@ def test_agent_nie_dla_siebie(registry: StaticDataRegistry) -> None:
     state = _state()
     economy.replenish_commodities(state, "p1")
     assert not _offers(state, "p1", "The Stillness of Stars")
+
+
+def test_agent_offer_survives_hook_seq_shift(registry: StaticDataRegistry) -> None:
+    """T-0486: a Stillness of Stars offer saved on older code, reloaded after an earlier hook
+    was added (its ``hook_seq`` now points at a neighbour), still shows its own component -
+    resolution prefers the stable ``hook_id`` over the shifted seq."""
+    state = _state("mentak")
+    economy.replenish_commodities(state, "p2")
+    offer = _offers(state, "p1", "The Stillness of Stars")[0]
+    assert offer.hook_id is not None
+    data = offer.model_dump()
+    wrong = rules_hooks.hook_by_seq(offer.hook_seq + 1)  # the neighbour its seq shifted onto
+    assert wrong is not None and wrong.covers != offer.label
+    data["hook_seq"] = wrong.seq
+    reloaded = PendingOffer.model_validate(data)
+    state.pending_offers = [reloaded]
+    view = offers.offer_view(state, registry, reloaded)
+    assert view["name"] == "The Stillness of Stars"
+    assert view["source"] == f"leaders:{cabal.AGENT}"
 
 
 # ------------------------------------------------------------- That Which Molds Flesh

@@ -320,6 +320,7 @@ def _new_offer(
         event=event.value,
         moment=moment.value,
         hook_seq=hook.seq,
+        hook_id=hook.hook_id or None,
         label=_label(hook),
         ctx=_jsonable({**ctx, "decider": who}),
         owner_id=None if who == pid else pid,
@@ -417,12 +418,23 @@ def offer_new_source(state: GameState, player_id: str, covers: str) -> list[Pend
     except ValueError:
         return []
     context = {**window.event_ctx, "event": event.value, "moment": moment.value}
-    offered = {o.hook_seq for o in state.pending_offers if o.player_id == player_id}
+    # Identity of an already-offered hook, symmetric (T-0486 attempt 2): an offer WITH a
+    # hook_id blocks the hook with that id; a legacy offer without one (old save) blocks the
+    # hook now at its seq. Keying the two sides differently would never match a legacy offer.
+    offered_ids = {
+        o.hook_id for o in state.pending_offers
+        if o.player_id == player_id and o.hook_id
+    }
+    offered_seqs = {
+        o.hook_seq for o in state.pending_offers
+        if o.player_id == player_id and not o.hook_id
+    }
     new = [
         _new_offer(state, player_id, hook, event, moment, context)
         for hook in rules_hooks.hooks_at(event_point(event, moment), state, player_id)
         if hook.covers == covers and hook.optional and hook.kind is HookKind.TRIGGER
-        and hook.seq not in offered and _matches(hook, context)
+        and hook.hook_id not in offered_ids and hook.seq not in offered_seqs
+        and _matches(hook, context)
         and (hook.condition is None or hook.condition(state, player_id, context))
     ]
     if not new:
@@ -464,7 +476,7 @@ def restore_offers(
     kept: list[PendingOffer] = []
     for offer in offers:
         owner = offer.owner_id or offer.player_id
-        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        hook = rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
         if hook is None or hook.source not in rules_hooks.owned_sources(state, owner):
             continue
         if hook.condition is not None and not hook.condition(state, owner, offer.ctx):
@@ -517,7 +529,7 @@ def withdraw_component_offers(
         offer.id
         for offer in state.pending_offers
         if (existing is None or offer.id in existing)
-        and (hook := rules_hooks.hook_by_seq(offer.hook_seq)) is not None
+        and (hook := rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)) is not None
         and rules_hooks.hook_component_key(hook) == component_key
     }
     if not ids:
@@ -542,7 +554,7 @@ def _offer_has_answer(
     deal = cooperative.deal_view(offer)
     hook = (
         None if offer.hook_seq == cooperative.COMPONENT_HOOK
-        else rules_hooks.hook_by_seq(offer.hook_seq)
+        else rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
     )
     inputs: list[dict[str, Any]] = []
     if hook is not None and hook.inputs is not None:
@@ -582,7 +594,7 @@ def _mandatory_lapse_reason(
     and breakthroughs need it, so without one the check would wrongly call them gone.
     """
     deal = offer.hook_seq == cooperative.COMPONENT_HOOK
-    hook = None if deal else rules_hooks.hook_by_seq(offer.hook_seq)
+    hook = None if deal else rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
     if hook is None and not deal:
         return LAPSE_NO_ANSWER  # the component left play: nothing can resolve
     owner = offer.owner_id or offer.player_id
@@ -603,7 +615,7 @@ def _lapsed_component(offer: PendingOffer) -> str:
         return str(terms["source"])
     hook = (
         None if offer.hook_seq == cooperative.COMPONENT_HOOK
-        else rules_hooks.hook_by_seq(offer.hook_seq)
+        else rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
     )
     return (rules_hooks.hook_component_key(hook) if hook is not None else None) or offer.label
 
@@ -862,7 +874,7 @@ def _require_explored_before_control_abilities(state: GameState, offer_id: str) 
         != (GameEvent.PLANET_CONTROL_GAINED.value, Moment.AFTER.value)
     ):
         return
-    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    hook = rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
     if hook is not None and hook.covers in _BEFORE_EXPLORATION:
         return
     planet = offer.ctx.get("planet")
@@ -902,7 +914,7 @@ def _drop_stale_offers(state: GameState, resolved: PendingOffer) -> None:
             else:
                 ability_notes.lapsed(state, other.player_id, _lapsed_component(other), reason)
         else:
-            hook = rules_hooks.hook_by_seq(other.hook_seq)
+            hook = rules_hooks.hook_by_id_or_seq(other.hook_id, other.hook_seq)
             if (
                 hook is not None and hook.condition is not None
                 and not hook.condition(state, other.owner_id or other.player_id, other.ctx)
@@ -943,7 +955,7 @@ def accept_offer(
             ability_notes.lapsed(work, offer.player_id, _lapsed_component(offer), reason)
             _advance_window(work, player_id)
             return work
-    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    hook = rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
     if hook is None or hook.source not in rules_hooks.owned_sources(work, owner):
         raise ValueError("The source of this ability is no longer in play.")
     # Odpowiedź gracza sprawdzamy względem legalnych opcji liczonych TERAZ przez silnik.
@@ -989,7 +1001,7 @@ def _reopen_for_decliners(state: GameState, resolved: PendingOffer, resolver: st
             kept.append(offer)
             continue
         owner = offer.owner_id or offer.player_id
-        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        hook = rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
         if hook is None or hook.source not in rules_hooks.owned_sources(state, owner):
             continue
         if hook.condition is not None and not hook.condition(state, owner, offer.ctx):

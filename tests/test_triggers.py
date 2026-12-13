@@ -297,6 +297,36 @@ def _register_offer_hooks() -> tuple[int, int]:
     return _hook_seq("Empty form"), _hook_seq("Real form")
 
 
+def test_offer_new_source_nie_ponawia_legacy_oferty_bez_hook_id() -> None:
+    """T-0486 attempt 2: a pending LEGACY offer (``hook_id=None``, correct seq from an old save)
+    already offers its hook in the open REACTION window - ``offer_new_source`` must not offer
+    it a second time (the dedupe keys the offer by seq and the hook by id, symmetrically)."""
+    state = _state()
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, covers="abilities:legacy_test",
+            label="Legacy test",
+        )(lambda *_a: None)
+        hook = next(h for h in rules_hooks.all_hooks() if h.covers == "abilities:legacy_test")
+        assert hook.hook_id  # the registered hook itself carries the stable id
+        legacy = PendingOffer(
+            id="of-legacy", player_id="p1", event="turn", moment="end",
+            hook_seq=hook.seq,  # correct seq, but no hook_id (an old save)
+        )
+        assert legacy.hook_id is None
+        state.pending_offers = [legacy]
+        state.pending_window = TimingWindow(
+            window_type=WindowType.REACTION, queue=["p1"], cursor=0,
+            context={"event": "turn", "moment": "end"}, event_ctx={"subject": "p1"},
+        )
+        assert triggers.offer_new_source(state, "p1", "abilities:legacy_test") == []
+        assert state.pending_offers == [legacy]
+        # Control: without the legacy offer the same hook IS offered.
+        state.pending_offers = []
+        offered = triggers.offer_new_source(state, "p1", "abilities:legacy_test")
+        assert [o.hook_seq for o in offered] == [hook.seq]
+
+
 def test_nieodpowiadalna_decyzja_przesuwa_okno_reaction(registry: StaticDataRegistry) -> None:
     state = _state()
     with rules_hooks.temporary_hooks():

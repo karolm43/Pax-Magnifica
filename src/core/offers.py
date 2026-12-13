@@ -31,7 +31,7 @@ def offer_view(
     deal = cooperative.deal_view(offer)
     hook = (
         None if offer.hook_seq == cooperative.COMPONENT_HOOK
-        else rules_hooks.hook_by_seq(offer.hook_seq)
+        else rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
     )
     inputs: list[dict[str, Any]] = []
     name, text, kind = ("", "", "")
