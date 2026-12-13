@@ -1,7 +1,7 @@
 ---
 id: T-0491
 title: Card reveal banner collapses to a chip and never covers a decision window or the reaction banner
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-13
@@ -64,3 +64,42 @@ npx vitest --run src/domains/game-shell/components/ActivityPanel src/domains/gam
 ## Out of scope
 
 - Reveal content/wording (T-0487), the phase notice panel, the reaction banner itself.
+
+## Progress
+
+- Done: steps 1-3, QA, anti-vacuity. Not done: step 4 visual check (see Result).
+
+## Result
+
+Files:
+- `frontend/src/domains/game-shell/components/ActivityPanel/CardRevealBanner.tsx` - new `CardRevealDock`
+  (expanded / chip), `REVEAL_AUTO_COLLAPSE_MS = 6000`, `revealChipText`; `CardRevealPanel` gets an optional
+  `onCollapse` ("Collapse revealed cards" button). Collapses after 6 s or when `useOtherWindowOpen` (reused from
+  `DecisionColumn.tsx`, which already exported `OTHER_WINDOW_SELECTOR` + the hook - no edit there) reports a
+  window; a reveal that arrives while a window is open starts as the chip; chip click expands with no timer
+  (the player asked to read it); X dismisses in both states; a newer seq expands again. T-0487 planet/position kept.
+- `CardRevealBanner.module.css` - `.chip`, `.chipExpand` pill.
+- `Notifications/NotificationArea.module.css` - `.area` top = `max(today's offset, var(--banner-slot-h) + 8px)`,
+  also in the full-screen and reaction-over-full-screen rules; the fixed `+88px` reaction+decision-zone rule is
+  removed (replaced by the measured slot). Council rule untouched. Layers unchanged (`--z-toast`; modals 3500
+  stay above the chip).
+- `Notifications/NotificationArea.tsx` - doc comment only.
+- `CardRevealBanner.test.tsx` - 5 new tests: timer collapse (fake timers), `data-ds-window` collapse, chip
+  expand + X in both states (no timer after a manual expand), newer reveal expands, chip text.
+
+QA (in `frontend/`):
+- `npx tsc --noEmit -p tsconfig.app.json` - no errors.
+- `npx eslint src/domains/game-shell/components/ActivityPanel src/domains/game-shell/components/Notifications` - clean.
+- `npx vitest --run .../ActivityPanel .../Notifications` - 31 files, 137 tests passed (CardRevealBanner 12/12 after lint fix).
+
+### Anti-vacuity
+
+Mutated `CardRevealDock` so a window opening no longer collapses (`expanded: s.expanded`): "collapses as soon
+as a decision window (data-ds-window) opens" FAILED (1 failed / 11 passed); restored, 12/12 green.
+
+Skipped:
+- Step 4 visual check at 1366x768 / 1920x1080 - not run (needs a live game with a reveal + Status window +
+  reaction banner; no screenshot taken). Orchestrator: run it in the next playtest sweep or a visual pass.
+- `npm run build` - no new assets/Vite changes; one new cross-domain import (`@/domains/offers/DecisionColumn`).
+
+For the orchestrator: manual expand deliberately has no auto-collapse timer (the "Collapse" button folds it).

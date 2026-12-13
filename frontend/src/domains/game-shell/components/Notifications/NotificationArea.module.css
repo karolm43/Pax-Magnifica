@@ -5,7 +5,12 @@
  */
 .area {
   position: fixed;
-  top: calc(var(--app-header-height, 60px) + var(--map-tabs-height, 54px) + 12px);
+  /* Never under a floating reaction banner: it publishes its bottom edge as `--banner-slot-h`
+     (ReactionBannerShell, 0 without one), so the column starts below it (T-0491, PT-02). */
+  top: max(
+    calc(var(--app-header-height, 60px) + var(--map-tabs-height, 54px) + 12px),
+    calc(var(--banner-slot-h, 0px) + 8px)
+  );
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--z-toast, 3100);
@@ -19,17 +24,12 @@
 
 /* Okno pełnoekranowe zakrywa nagłówek — komunikaty na środku jego paska tytułu. */
 :global(body:has([data-fullscreen-overlay])) .area {
-  top: 12px;
+  top: max(12px, calc(var(--banner-slot-h, 0px) + 8px));
 }
 
-/* Baner okna reakcji przeniesiony na górę przez strefę decyzji (HeldPlayBanner.module.css):
-   komunikaty zjeżdżają pod niego, zamiast leżeć jedno na drugim. */
-:global(body:has([data-reaction-banner]):has([data-decision-zone])) .area {
-  top: calc(var(--app-header-height, 60px) + var(--map-tabs-height, 54px) + 88px);
-}
-
+/* A reaction banner over a full-screen window: below it (its measured bottom edge when it floats). */
 :global(body:has([data-reaction-banner]):has([data-fullscreen-overlay])) .area {
-  top: 86px;
+  top: max(86px, calc(var(--banner-slot-h, 0px) + 8px));
 }
 
 /* The Galactic Council: the agenda card stands in the middle, so messages use the column of the

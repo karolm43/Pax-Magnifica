@@ -1,9 +1,15 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Activity, ActivityEntry } from "@/api/useBoardEditor";
 import { getExploration } from "@/entities/lookup/explorations";
 import { getActionCard } from "@/entities/lookup/actionCards";
-import { CardRevealPanel, revealFrom } from "./CardRevealBanner";
+import {
+  CardRevealDock,
+  CardRevealPanel,
+  REVEAL_AUTO_COLLAPSE_MS,
+  revealChipText,
+  revealFrom,
+} from "./CardRevealBanner";
 import { describeActivity, revealOutcomeText, type ActivityContext } from "./describeActivity";
 
 const ctx: ActivityContext = {
@@ -159,5 +165,73 @@ describe("card reveals resolved by the engine (core.card_reveal)", () => {
     const plain = revealFrom(entry);
     expect(plain?.planet).toBeNull();
     expect(plain?.position).toBeNull();
+  });
+});
+
+describe("the reveal folds into a chip (T-0491, PT-01)", () => {
+  const reveal = revealFrom(entry)!;
+  const chipName = new RegExp(`^Revealed: ${getExploration("crf1")!.name} \\+1$`);
+
+  afterEach(() => {
+    vi.useRealTimers();
+    document.querySelectorAll("[data-ds-window]").forEach((el) => el.remove());
+  });
+
+  it("collapses to a chip after the auto-collapse timer", () => {
+    vi.useFakeTimers();
+    render(<CardRevealDock reveal={reveal} ctx={ctx} onDismiss={vi.fn()} />);
+    expect(screen.getByRole("region", { name: "Revealed cards" })).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(REVEAL_AUTO_COLLAPSE_MS - 100); });
+    expect(screen.getByRole("region", { name: "Revealed cards" })).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(screen.queryByRole("region", { name: "Revealed cards" })).toBeNull();
+    expect(screen.getByRole("button", { name: chipName })).toBeInTheDocument();
+  });
+
+  it("collapses as soon as a decision window (data-ds-window) opens", async () => {
+    render(<CardRevealDock reveal={reveal} ctx={ctx} onDismiss={vi.fn()} />);
+    expect(screen.getByRole("region", { name: "Revealed cards" })).toBeInTheDocument();
+    const win = document.createElement("div");
+    win.setAttribute("data-ds-window", "modal");
+    act(() => {
+      document.body.appendChild(win);
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Revealed cards" })).toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: chipName })).toBeInTheDocument();
+  });
+
+  it("the chip expands on click and X dismisses it in either state", () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    render(<CardRevealDock reveal={reveal} ctx={ctx} onDismiss={onDismiss} />);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse revealed cards" }));
+    fireEvent.click(screen.getByRole("button", { name: chipName }));
+    const region = screen.getByRole("region", { name: "Revealed cards" });
+    // Expanded on request: no auto-collapse timer.
+    act(() => { vi.advanceTimersByTime(REVEAL_AUTO_COLLAPSE_MS * 2); });
+    expect(region).toBeInTheDocument();
+    fireEvent.click(within(region).getByRole("button", { name: "Close revealed cards" }));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse revealed cards" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close revealed cards" }));
+    expect(onDismiss).toHaveBeenCalledTimes(2);
+  });
+
+  it("a newer reveal expands again", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<CardRevealDock reveal={reveal} ctx={ctx} onDismiss={vi.fn()} />);
+    act(() => { vi.advanceTimersByTime(REVEAL_AUTO_COLLAPSE_MS + 1); });
+    expect(screen.queryByRole("region", { name: "Revealed cards" })).toBeNull();
+    rerender(<CardRevealDock reveal={{ ...reveal, seq: 9 }} ctx={ctx} onDismiss={vi.fn()} />);
+    expect(screen.getByRole("region", { name: "Revealed cards" })).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(REVEAL_AUTO_COLLAPSE_MS + 1); });
+    expect(screen.queryByRole("region", { name: "Revealed cards" })).toBeNull();
+  });
+
+  it("chip text names the first card and counts the rest", () => {
+    expect(revealChipText({ ...reveal, cards: [{ card: "dyson_sphere", outcome: null }] })).toBe(
+      `Revealed: ${getExploration("dyson_sphere")?.name ?? "Dyson Sphere"}`,
+    );
   });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { IconCards, IconX } from "@tabler/icons-react";
+import { IconCards, IconMinus, IconX } from "@tabler/icons-react";
+import { useOtherWindowOpen } from "@/domains/offers/DecisionColumn";
 import { useActivityFeed, type ActivityEntry } from "@/api/useBoardEditor";
 import { getExploration } from "@/entities/lookup/explorations";
 import { getActionCard } from "@/entities/lookup/actionCards";
@@ -59,10 +60,13 @@ export function CardRevealPanel({
   reveal,
   ctx,
   onClose,
+  onCollapse,
 }: {
   reveal: RevealView;
   ctx: ActivityContext;
   onClose: () => void;
+  /** Folds the panel into its chip (`CardRevealDock`); no button without it. */
+  onCollapse?: () => void;
 }) {
   const who = reveal.player ? ctx.players[reveal.player] : undefined;
   const whoName = playerName(ctx, reveal.player);
@@ -83,6 +87,16 @@ export function CardRevealPanel({
             <small> — in {ctx.systemName(reveal.position)}</small>
           )}
         </h4>
+        {onCollapse && (
+          <button
+            type="button"
+            className={classes.close}
+            aria-label="Collapse revealed cards"
+            onClick={onCollapse}
+          >
+            <IconMinus size={16} />
+          </button>
+        )}
         <button
           type="button"
           className={classes.close}
@@ -120,10 +134,99 @@ export function CardRevealPanel({
   );
 }
 
+/** How long a fresh reveal stays expanded before it folds into its chip (user decision 2026-12-13). */
+export const REVEAL_AUTO_COLLAPSE_MS = 6000;
+
+/** Display name of a revealed card (exploration, else action card, else a prettified id). */
+function cardName(card: string): string {
+  return getExploration(card)?.name ?? getActionCard(card)?.name ?? prettifyId(card);
+}
+
+/** Chip text: "Revealed: Dyson Sphere", "Revealed: Dyson Sphere +1" for more cards. */
+export function revealChipText(reveal: RevealView): string {
+  const [first, ...rest] = reveal.cards;
+  const more = rest.length > 0 ? ` +${rest.length}` : "";
+  return `Revealed: ${first ? cardName(first.card) : ""}${more}`;
+}
+
+/**
+ * One reveal, expanded or folded into a chip (T-0491, PT-01): a fresh reveal opens expanded and
+ * folds after `REVEAL_AUTO_COLLAPSE_MS` or as soon as a decision window opens (the markers the
+ * Decisions column yields to, `OTHER_WINDOW_SELECTOR`). A reveal that arrives while a window is
+ * open starts as the chip. Clicking the chip expands it again (no timer then - the player asked to
+ * read it); X dismisses it in either state; a newer reveal expands again.
+ */
+export function CardRevealDock({
+  reveal,
+  ctx,
+  onDismiss,
+}: {
+  reveal: RevealView;
+  ctx: ActivityContext;
+  onDismiss: () => void;
+}) {
+  const windowOpen = useOtherWindowOpen(null, true);
+  const [state, setState] = useState(() => ({
+    seq: reveal.seq,
+    expanded: !windowOpen,
+    manual: false,
+    windowOpen,
+  }));
+  // Adjust state during render (no effect round-trip): a newer reveal, or a window that just opened.
+  if (state.seq !== reveal.seq) {
+    setState({ seq: reveal.seq, expanded: !windowOpen, manual: false, windowOpen });
+  } else if (state.windowOpen !== windowOpen) {
+    setState((s) => ({ ...s, windowOpen, expanded: windowOpen ? false : s.expanded }));
+  }
+
+  const autoTimer = state.expanded && !state.manual;
+  useEffect(() => {
+    if (!autoTimer) return;
+    const id = window.setTimeout(
+      () => setState((s) => (s.seq === reveal.seq ? { ...s, expanded: false } : s)),
+      REVEAL_AUTO_COLLAPSE_MS,
+    );
+    return () => window.clearTimeout(id);
+  }, [autoTimer, reveal.seq]);
+
+  if (state.expanded) {
+    return (
+      <CardRevealPanel
+        reveal={reveal}
+        ctx={ctx}
+        onClose={onDismiss}
+        onCollapse={() => setState((s) => ({ ...s, expanded: false, manual: false }))}
+      />
+    );
+  }
+  return (
+    <div className={classes.chip} role="group" aria-label="Revealed cards (collapsed)">
+      <button
+        type="button"
+        className={classes.chipExpand}
+        aria-expanded={false}
+        onClick={() => setState((s) => ({ ...s, expanded: true, manual: true }))}
+      >
+        <IconCards size={16} aria-hidden="true" />
+        <span>{revealChipText(reveal)}</span>
+      </button>
+      <button
+        type="button"
+        className={classes.close}
+        aria-label="Close revealed cards"
+        onClick={onDismiss}
+      >
+        <IconX size={14} />
+      </button>
+    </div>
+  );
+}
+
 /**
  * Reveal banner: whenever the engine reveals cards face up and resolves them itself
  * (``core.card_reveal`` - Archaeological Expedition), EVERY player - also the one who revealed
- * them - sees the cards and the fate of each until they close it. Entries present when the page
+ * them - sees the cards and the fate of each until they close it, folded into a chip after a few
+ * seconds or when a decision window opens (`CardRevealDock`). Entries present when the page
  * opens are not news.
  */
 export function CardRevealBanner() {
@@ -149,5 +252,5 @@ export function CardRevealBanner() {
   }, [data]);
 
   if (!reveal) return null;
-  return <CardRevealPanel reveal={reveal} ctx={ctx} onClose={() => setReveal(null)} />;
+  return <CardRevealDock reveal={reveal} ctx={ctx} onDismiss={() => setReveal(null)} />;
 }

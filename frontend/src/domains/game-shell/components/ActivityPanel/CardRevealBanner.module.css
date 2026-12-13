@@ -42,6 +42,47 @@
   cursor: pointer;
 }
 
+/* Folded reveal (T-0491): one small pill, the latest reveal's card name + X. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 2px 4px 2px 2px;
+  color: var(--ds-ink);
+  border: 1px solid var(--ds-h14);
+  border-radius: 999px;
+  background: rgb(12 16 27 / 0.96);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
+  pointer-events: auto;
+}
+
+.chipExpand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 8px;
+  color: inherit;
+  font: inherit;
+  font-size: max(var(--text-data), 0.8rem);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.chipExpand span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chipExpand:hover,
+.chipExpand:focus-visible {
+  background: var(--ds-h14);
+}
+
 .cards {
   display: flex;
   flex-wrap: wrap;

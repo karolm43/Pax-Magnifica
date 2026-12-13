@@ -14,7 +14,9 @@ import classes from "./NotificationArea.module.css";
  * Top-centre column, under the header/tab strip, between the game state panel
  * (left) and the map toolbar (right), so it covers neither. A full-screen window
  * (battle, invasion, agenda…) has no notice bar of its own; this column rides
- * over its header instead. Mounted once on the game page.
+ * over its header instead. It always starts below a floating reaction banner
+ * (`--banner-slot-h`), and the reveal folds into a chip while a decision window
+ * is open (T-0491). Mounted once on the game page.
  */
 export function NotificationArea() {
   return createPortal(
