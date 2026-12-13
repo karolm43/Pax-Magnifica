@@ -26,6 +26,21 @@ import {
   PLAYER_COLOR_OPTIONS,
   preferredColorsOf,
 } from "./playerColors";
+import {
+  DEFAULT_LOBBY_SETTINGS,
+  isUndoPolicy,
+  isVpOption,
+  normalizeClock,
+  normalizeFactionPool,
+  resolveClock,
+  type ClockSettings,
+  type FactionPool,
+  type SpeakerIndex,
+  type UndoPolicy,
+  type VpOption,
+} from "./room/lobbySettings";
+
+export type { ClockSettings, FactionPool, SpeakerIndex, UndoPolicy, VpOption } from "./room/lobbySettings";
 
 /** Typ sterowania graczem — odwzorowuje `ControlType` z backendu (R10.1). */
 export type ControlType = "HUMAN" | "BOT";
@@ -180,13 +195,18 @@ export function resolveRandomFactions(
   slots: readonly SetupSlot[],
   factions: readonly FactionInfo[],
   rng: () => number = Math.random,
+  pool: FactionPool = null,
 ): SetupSlot[] {
   const keyOf = (id: string) => familyOfVariant(id) ?? id;
   const seated = slots
     .filter((s) => s.factionId !== RANDOM_FACTION)
     .map((s) => s.factionId);
   const taken = new Set(seated.map(keyOf));
-  const free = factions.filter((f) => !taken.has(keyOf(f.id)));
+  // The host's random pool (T-0469) limits the DRAW only: explicit picks outside the
+  // pool stay, and mentor lookups below still see the full faction list.
+  const drawable =
+    pool === null ? factions : factions.filter((f) => pool.includes(f.id));
+  const free = drawable.filter((f) => !taken.has(keyOf(f.id)));
   // Najpierw frakcje zrobione w silniku (decyzja użytkownika 2026-11-18); gdy ich zabraknie
   // — pozostałe grywalne.
   const ready = free.filter((f) => f.implemented);
@@ -212,9 +232,9 @@ export function resolveRandomFactions(
   /** One draw from the pool; `null` when no family has a usable variant left. */
   const draw = (): FactionInfo | null => {
     for (;;) {
-      const pool = ready.length > 0 ? ready : rest;
-      if (pool.length === 0) return null;
-      const [candidate] = pool.splice(pickIndex(pool.length), 1);
+      const drawPool = ready.length > 0 ? ready : rest;
+      if (drawPool.length === 0) return null;
+      const [candidate] = drawPool.splice(pickIndex(drawPool.length), 1);
       // Reszta wariantów tej samej rodziny wypada z puli (jedna frakcja na grę).
       const key = keyOf(candidate.id);
       for (const list of [ready, rest]) {
@@ -230,7 +250,7 @@ export function resolveRandomFactions(
       const family = familyOfVariant(candidate.id);
       const siblings = family === null ? [] : (VARIANT_FAMILIES[family] ?? []);
       const fit = siblings
-        .map((id) => factions.find((f) => f.id === id))
+        .map((id) => drawable.find((f) => f.id === id))
         .find((f): f is FactionInfo => f !== undefined && fits(f));
       if (fit !== undefined) return fit;
       // No sibling fits — the whole family sits this game out.
@@ -295,6 +315,16 @@ export interface SetupStore {
   pax: boolean;
   /** Shard of the Throne copies in a PAX relic deck (1-3). */
   paxShardCopies: number;
+  /** Lobby house settings (T-0473, `room/lobbySettings.ts`); host-only in a network lobby. */
+  vpsToWin: VpOption;
+  /** Index into `players` (request order) of the first speaker; `null` = random. */
+  speakerIndex: SpeakerIndex;
+  undoPolicy: UndoPolicy;
+  clock: ClockSettings;
+  /** Random faction pool (`null` = all playable); limits the Random draw, T-0469. */
+  factionPool: FactionPool;
+  /** "Draw two, pick one": the server deals two offers per seat (T-0469). */
+  drawTwo: boolean;
   /** Indeks bieżącego kroku w `SETUP_STEPS` (0-bazowy). */
   currentStepIndex: number;
 
@@ -331,8 +361,11 @@ export interface SetupStore {
   applySeatFactions: (seatFactions: readonly (string | null)[]) => void;
   /** Dobiera kolory wg preferencji frakcji (patrz `assignPreferredColors`). */
   applyPreferredColors: (factionById: Map<string, FactionInfo>) => void;
-  /** Losuje frakcje graczom z „Random" (patrz `resolveRandomFactions`). */
-  rollRandomFactions: (factions: readonly FactionInfo[]) => void;
+  /**
+   * Losuje frakcje graczom z „Random" (patrz `resolveRandomFactions`), honouring the
+   * store's faction pool (`factionPool`) — the lobby room calls this, not a step.
+   */
+  rollRandomFactions: (factions: readonly FactionInfo[], rng?: () => number) => void;
   /** Losowo tasuje kolory między istniejącymi slotami (zbiór kolorów bez zmian). */
   shuffleColors: () => void;
   /**
@@ -340,6 +373,15 @@ export interface SetupStore {
    * zostaje człowiekiem, reszta to boty (typowa gra solo z botami).
    */
   applyControlPreset: (preset: "HUMAN" | "BOT") => void;
+  setVpsToWin: (value: VpOption) => void;
+  /** `null` = random speaker; a number indexes `players` in request order. */
+  setSpeakerIndex: (value: SpeakerIndex) => void;
+  setUndoPolicy: (value: UndoPolicy) => void;
+  /** Merges a clock patch (preset and/or custom minutes/increment, clamped). */
+  setClock: (patch: Partial<ClockSettings>) => void;
+  /** Host's random faction pool (`null` = all playable). */
+  setFactionPool: (pool: FactionPool) => void;
+  setDrawTwo: (value: boolean) => void;
   setMapString: (value: string) => void;
   /** PAX switch in the game setup (host only; prefilled from the menu default). */
   setPax: (value: boolean) => void;
@@ -370,6 +412,8 @@ export const useSetupStore = create<SetupStore>((set) => ({
   slots: initialSlots(),
   mapString: "",
   ...initialPax(),
+  ...DEFAULT_LOBBY_SETTINGS,
+  clock: { ...DEFAULT_LOBBY_SETTINGS.clock },
   currentStepIndex: 0,
 
   setPlayerCount: (count) =>
@@ -451,9 +495,9 @@ export const useSetupStore = create<SetupStore>((set) => ({
   applyPreferredColors: (factionById) =>
     set((state) => ({ slots: assignPreferredColors(state.slots, factionById) })),
 
-  rollRandomFactions: (factions) =>
+  rollRandomFactions: (factions, rng) =>
     set((state) => {
-      const next = resolveRandomFactions(state.slots, factions);
+      const next = resolveRandomFactions(state.slots, factions, rng, state.factionPool);
       const changed = next.some((slot, i) => slot !== state.slots[i]);
       return changed ? { slots: next } : state;
     }),
@@ -481,6 +525,27 @@ export const useSetupStore = create<SetupStore>((set) => ({
         };
       }),
     })),
+
+  setVpsToWin: (value) => {
+    if (isVpOption(value)) set({ vpsToWin: value });
+  },
+
+  setSpeakerIndex: (value) =>
+    set({
+      speakerIndex:
+        value === null || !Number.isFinite(value) ? null : Math.max(0, Math.trunc(value)),
+    }),
+
+  setUndoPolicy: (value) => {
+    if (isUndoPolicy(value)) set({ undoPolicy: value });
+  },
+
+  setClock: (patch) =>
+    set((state) => ({ clock: normalizeClock({ ...state.clock, ...patch }) })),
+
+  setFactionPool: (pool) => set({ factionPool: normalizeFactionPool(pool) }),
+
+  setDrawTwo: (value) => set({ drawTwo: value === true }),
 
   setMapString: (value) => set({ mapString: value }),
 
@@ -515,6 +580,8 @@ export const useSetupStore = create<SetupStore>((set) => ({
       slots: initialSlots(),
       mapString: "",
       ...initialPax(),
+      ...DEFAULT_LOBBY_SETTINGS,
+      clock: { ...DEFAULT_LOBBY_SETTINGS.clock },
       currentStepIndex: 0,
     }),
 }));
@@ -711,6 +778,15 @@ export function validateSetup(
  * - Technologie startowe dołączamy tylko gdy frakcja wymaga wyboru i gracz coś zaznaczył.
  * - HUMAN nie wysyła `difficulty` (R10.4).
  */
+/** Lobby house settings carried by the new-game request (T-0467/T-0468/T-0473). */
+export interface NewGameLobbySettings {
+  vpsToWin?: number;
+  /** Index into `players` (request order); `null`/omitted = random speaker. */
+  speakerIndex?: SpeakerIndex;
+  undoPolicy?: UndoPolicy;
+  clock?: ClockSettings;
+}
+
 export function toNewGameRequest(
   slots: SetupSlot[],
   mapString: string,
@@ -718,13 +794,32 @@ export function toNewGameRequest(
   seatPositions?: readonly string[],
   pax = false,
   paxShardCopies = 3,
+  settings?: NewGameLobbySettings,
 ): {
   players: NewGamePlayer[];
   map_string?: string;
   random_map?: boolean;
   pax: boolean;
   pax_shard_copies?: number;
+  vps_to_win: VpOption;
+  speaker_index?: number;
+  undo_policy: UndoPolicy;
+  chess_clock?: { total_minutes: number; increment_seconds: number };
 } {
+  const house = {
+    vps_to_win: isVpOption(settings?.vpsToWin) ? settings.vpsToWin : DEFAULT_LOBBY_SETTINGS.vpsToWin,
+    undo_policy: isUndoPolicy(settings?.undoPolicy)
+      ? settings.undoPolicy
+      : DEFAULT_LOBBY_SETTINGS.undoPolicy,
+    // A fixed speaker indexes `players` in request order (T-0467); random = omitted.
+    ...(settings?.speakerIndex !== null && settings?.speakerIndex !== undefined
+      ? { speaker_index: settings.speakerIndex }
+      : {}),
+    // Clock Off = omitted on the wire (`undefined` also overrides the settings-store
+    // clock in `createNewGame`'s spread); no `settings` argument = legacy path, the
+    // settings-store clock applies, so the key stays absent entirely.
+    ...(settings?.clock ? { chess_clock: resolveClock(settings.clock) ?? undefined } : {}),
+  };
   const players: NewGamePlayer[] = slots.map((slot) => {
     const name = slot.name.trim();
     const isRandom = slot.factionId === RANDOM_FACTION;
@@ -757,6 +852,7 @@ export function toNewGameRequest(
       random_map: true,
       pax,
       ...(pax ? { pax_shard_copies: resolvePaxShardCopies(paxShardCopies) } : {}),
+      ...house,
     };
   }
   return {
@@ -764,6 +860,7 @@ export function toNewGameRequest(
     map_string: mapString.trim() || undefined,
     pax,
     ...(pax ? { pax_shard_copies: resolvePaxShardCopies(paxShardCopies) } : {}),
+    ...house,
   };
 }
 

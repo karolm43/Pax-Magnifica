@@ -5,7 +5,10 @@ Szkic to stan kreatora współdzielony przez hosta i gości::
     {"slots": [...], "owners": [...], "mapString": str, "step": int,
      "pax": bool, "paxShardCopies": int, "version": int,
      "factionPool": list[str] | None, "drawTwo": bool,
-     "factionOffers": {seat: [faction_id, ...]}}
+     "factionOffers": {seat: [faction_id, ...]},
+     "vpsToWin": 10 | 12 | 14, "speakerIndex": int | None, "undoPolicy": str,
+     "clockPreset": str,
+     "chessClock": {"total_minutes": int, "increment_seconds": int} | None}
 
 - ``slots`` — pola jak ``SetupSlot`` we froncie (nazwa, człowiek/bot, frakcja, technologie,
   kolor, miejsce…). Serwer zna tylko klucze potrzebne do pilnowania reguł lobby.
@@ -27,6 +30,16 @@ from src.core import variants
 RANDOM_FACTION = "__random__"  # jak ``RANDOM_FACTION`` w kreatorze frontu
 GUEST_FIELDS = frozenset({"factionId", "startingTech", "color", "seat", "name"})
 """Pola slotu, które gość może zmieniać (tylko w swoim slocie)."""
+
+# Host-only lobby house settings (T-0467/T-0468/T-0473): validated here, carried in the
+# draft so every guest sees the host's choices live. Ranges mirror
+# ``api/schemas/setup.py`` (``NewGameRequest`` / ``ChessClockConfig``).
+VP_OPTIONS = (10, 12, 14)
+UNDO_POLICIES = frozenset({"everyone", "host", "off"})
+CLOCK_PRESETS = frozenset({"off", "blitz", "standard", "relaxed", "custom"})
+DEFAULT_VPS_TO_WIN = 10
+DEFAULT_UNDO_POLICY = "everyone"
+DEFAULT_CLOCK_PRESET = "off"
 
 Draft = dict[str, Any]
 
@@ -99,6 +112,74 @@ def clean_offers(raw: object, slot_count: int) -> dict[str, list[str]]:
     return offers
 
 
+def _clean_int(raw: object, field: str) -> int:
+    """An int draft field (bools are not ints here). Raises: ``ValueError``."""
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        raise ValueError(f"The draft field {field!r} must be a number.")
+    return raw
+
+
+def clean_vps_to_win(raw: object) -> int:
+    """VP target of the game (10 official, 12/14 house options, T-0467)."""
+    if raw is None:
+        return DEFAULT_VPS_TO_WIN
+    value = _clean_int(raw, "vpsToWin")
+    if value not in VP_OPTIONS:
+        raise ValueError("The victory-point target must be 10, 12 or 14.")
+    return value
+
+
+def clean_speaker_index(raw: object, slot_count: int) -> int | None:
+    """First speaker: index into ``players`` (request order), or ``None`` = random (T-0467)."""
+    if raw is None:
+        return None
+    value = _clean_int(raw, "speakerIndex")
+    if not 0 <= value < slot_count:
+        raise ValueError(
+            f"speaker_index {value} is out of range for {slot_count} players."
+        )
+    return value
+
+
+def clean_undo_policy(raw: object) -> str:
+    """Who may undo in the game: everyone / host / off (T-0468)."""
+    if raw is None:
+        return DEFAULT_UNDO_POLICY
+    if not isinstance(raw, str) or raw not in UNDO_POLICIES:
+        raise ValueError("The undo policy must be 'everyone', 'host' or 'off'.")
+    return raw
+
+
+def clean_clock_preset(raw: object) -> str:
+    """Time-limit preset id (R58 lobby presets, T-0473); the values ride ``chessClock``."""
+    if raw is None:
+        return DEFAULT_CLOCK_PRESET
+    if not isinstance(raw, str) or raw not in CLOCK_PRESETS:
+        raise ValueError(
+            "The clock preset must be 'off', 'blitz', 'standard', 'relaxed' or 'custom'."
+        )
+    return raw
+
+
+def clean_chess_clock(raw: object) -> dict[str, int] | None:
+    """Resolved clock ``{total_minutes, increment_seconds}`` or ``None`` (Off), R58.1 ranges."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or set(raw) - {"total_minutes", "increment_seconds"}:
+        raise ValueError("The chess clock must have total_minutes and increment_seconds.")
+    total = raw.get("total_minutes")
+    if total is None:
+        raise ValueError("The chess clock must have total_minutes and increment_seconds.")
+    minutes = _clean_int(total, "chessClock.total_minutes")
+    seconds_raw = raw.get("increment_seconds", 0)
+    seconds = _clean_int(seconds_raw, "chessClock.increment_seconds")
+    if not 1 <= minutes <= 1440:
+        raise ValueError("The chess clock total minutes must be between 1 and 1440.")
+    if not 0 <= seconds <= 3600:
+        raise ValueError("The chess clock increment must be between 0 and 3600 seconds.")
+    return {"total_minutes": minutes, "increment_seconds": seconds}
+
+
 def new_draft(raw: Draft, previous_version: int) -> Draft:
     """Pełny szkic od hosta (start lobby / zmiana liczby graczy). Raises: ``ValueError``."""
     slots = raw.get("slots")
@@ -120,6 +201,12 @@ def new_draft(raw: Draft, previous_version: int) -> Draft:
         "factionPool": clean_pool(raw.get("factionPool")),
         "drawTwo": clean_bool(raw.get("drawTwo"), "drawTwo"),
         "factionOffers": {},
+        # Host-only lobby house settings (T-0473), validated like the other host keys.
+        "vpsToWin": clean_vps_to_win(raw.get("vpsToWin")),
+        "speakerIndex": clean_speaker_index(raw.get("speakerIndex"), len(slots)),
+        "undoPolicy": clean_undo_policy(raw.get("undoPolicy")),
+        "clockPreset": clean_clock_preset(raw.get("clockPreset")),
+        "chessClock": clean_chess_clock(raw.get("chessClock")),
         "version": previous_version + 1,
     }
     check_unique(draft)
@@ -154,6 +241,18 @@ def apply_patch(draft: Draft, who: str, is_host: bool, patch: Draft) -> Draft:
         result["drawTwo"] = clean_bool(patch["drawTwo"], "drawTwo")
         if not result["drawTwo"]:
             result["factionOffers"] = {}  # toggling draw-two off clears the offers
+    if is_host and "vpsToWin" in patch:
+        result["vpsToWin"] = clean_vps_to_win(patch["vpsToWin"])
+    if is_host and "speakerIndex" in patch:
+        result["speakerIndex"] = clean_speaker_index(
+            patch["speakerIndex"], len(result["slots"])
+        )
+    if is_host and "undoPolicy" in patch:
+        result["undoPolicy"] = clean_undo_policy(patch["undoPolicy"])
+    if is_host and "clockPreset" in patch:
+        result["clockPreset"] = clean_clock_preset(patch["clockPreset"])
+    if is_host and "chessClock" in patch:
+        result["chessClock"] = clean_chess_clock(patch["chessClock"])
     if is_host and "factionOffers" in patch:
         # Written by the server deal endpoint (host identity); guests never reach
         # here — any top-level patch key from a guest is rejected above.

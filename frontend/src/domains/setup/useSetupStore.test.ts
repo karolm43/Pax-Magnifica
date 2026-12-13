@@ -361,6 +361,108 @@ describe("gotowa mapa z domami (applySeatFactions)", () => {
   });
 });
 
+describe("lobby settings (T-0473)", () => {
+  const settings = {
+    vpsToWin: 12 as const,
+    speakerIndex: 1,
+    undoPolicy: "host" as const,
+    clock: { preset: "blitz" as const, customMinutes: 120, customIncrementSeconds: 60 },
+  };
+
+  it("resolveRandomFactions honours the pool (draw only, explicit picks stay)", () => {
+    const f = (id: string) =>
+      ({ id, name: id, starting_tech_amount: 0, starting_tech_options: [] }) as unknown as FactionInfo;
+    const factions = [f("sol"), f("hacan"), f("winnu")];
+    const slots = [slot("winnu", "red"), slot(RANDOM_FACTION, "blu"), slot(RANDOM_FACTION, "grn")];
+    const out = resolveRandomFactions(slots, factions, () => 0, ["sol", "hacan"]);
+    expect(out[0].factionId).toBe("winnu"); // explicit pick outside the pool stays
+    expect(out.map((s) => s.factionId)).toEqual(["winnu", "sol", "hacan"]);
+    // A pool smaller than the Random seats leaves the rest Random (backend draws later).
+    const short = resolveRandomFactions(slots, factions, () => 0, ["sol"]);
+    expect(short[1].factionId).toBe("sol");
+    expect(short[2].factionId).toBe(RANDOM_FACTION);
+  });
+
+  it("rollRandomFactions draws from the store's faction pool", () => {
+    useSetupStore.getState().reset();
+    useSetupStore.getState().setPlayerCount(2);
+    useSetupStore.getState().setFactionPool(["hacan"]);
+    const factions = [
+      { id: "sol", name: "sol", starting_tech_amount: 0, starting_tech_options: [] } as unknown as FactionInfo,
+      { id: "hacan", name: "hacan", starting_tech_amount: 0, starting_tech_options: [] } as unknown as FactionInfo,
+    ];
+    useSetupStore.getState().rollRandomFactions(factions, () => 0);
+    expect(useSetupStore.getState().slots.map((s) => s.factionId)).toEqual([
+      "hacan",
+      RANDOM_FACTION,
+    ]);
+  });
+
+  it("toNewGameRequest carries VP, speaker, undo policy and clock exactly as chosen", () => {
+    const a = slot("sol", "red");
+    const b = slot("hacan", "blu");
+    const request = toNewGameRequest([a, b], "", NO_FACTION_DATA, undefined, false, 3, settings);
+    expect(request.vps_to_win).toBe(12);
+    expect(request.speaker_index).toBe(1); // request order, per T-0467
+    expect(request.undo_policy).toBe("host");
+    expect(request.chess_clock).toEqual({ total_minutes: 60, increment_seconds: 30 });
+  });
+
+  it("clock Off is omitted from the request; random speaker is omitted too", () => {
+    const request = toNewGameRequest([slot("sol", "red")], "", NO_FACTION_DATA, undefined, false, 3, {
+      ...settings,
+      speakerIndex: null,
+      clock: { preset: "off", customMinutes: 120, customIncrementSeconds: 60 },
+    });
+    expect(request.chess_clock).toBeUndefined();
+    expect(JSON.stringify(request)).not.toContain("chess_clock");
+    expect(request.speaker_index).toBeUndefined();
+    expect(request.vps_to_win).toBe(12);
+  });
+
+  it("defaults without settings: 10 VP, everyone undo, no fixed speaker", () => {
+    const request = toNewGameRequest([slot("sol", "red")], "", NO_FACTION_DATA);
+    expect(request.vps_to_win).toBe(10);
+    expect(request.undo_policy).toBe("everyone");
+    expect(request.speaker_index).toBeUndefined();
+    expect(request.chess_clock).toBeUndefined();
+  });
+
+  it("custom clock is clamped to the backend ranges (1-1440 min, 0-3600 s)", () => {
+    const request = toNewGameRequest([slot("sol", "red")], "", NO_FACTION_DATA, undefined, false, 3, {
+      clock: { preset: "custom", customMinutes: 5000, customIncrementSeconds: -5 },
+    });
+    expect(request.chess_clock).toEqual({ total_minutes: 1440, increment_seconds: 0 });
+  });
+
+  it("setters validate and reset restores the lobby defaults", () => {
+    const store = useSetupStore.getState();
+    store.reset();
+    store.setVpsToWin(14);
+    store.setSpeakerIndex(2.9);
+    store.setUndoPolicy("off");
+    store.setClock({ preset: "custom", customMinutes: 45 });
+    store.setFactionPool(["sol", "sol", "hacan"]);
+    store.setDrawTwo(true);
+    let state = useSetupStore.getState();
+    expect(state.vpsToWin).toBe(14);
+    expect(state.speakerIndex).toBe(2);
+    expect(state.undoPolicy).toBe("off");
+    expect(state.clock).toEqual({ preset: "custom", customMinutes: 45, customIncrementSeconds: 60 });
+    expect(state.factionPool).toEqual(["sol", "hacan"]);
+    expect(state.drawTwo).toBe(true);
+
+    store.reset();
+    state = useSetupStore.getState();
+    expect(state.vpsToWin).toBe(10);
+    expect(state.speakerIndex).toBeNull();
+    expect(state.undoPolicy).toBe("everyone");
+    expect(state.clock.preset).toBe("off");
+    expect(state.factionPool).toBeNull();
+    expect(state.drawTwo).toBe(false);
+  });
+});
+
 describe("swapPlayers", () => {
   it("zamienia całe sloty (osoba zachowuje miejsce, zmienia numer)", () => {
     useSetupStore.getState().reset();

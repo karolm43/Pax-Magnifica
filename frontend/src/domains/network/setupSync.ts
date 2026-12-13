@@ -17,7 +17,21 @@ import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import { FORBIDDEN_EVENT } from "@/api/actorIdentity";
-import { useSetupStore, type SetupSlot } from "@/domains/setup/useSetupStore";
+import { RANDOM_FACTION, useSetupStore, type SetupSlot } from "@/domains/setup/useSetupStore";
+import {
+  DEFAULT_LOBBY_SETTINGS,
+  isTimePresetId,
+  isUndoPolicy,
+  isVpOption,
+  normalizeClock,
+  normalizeFactionPool,
+  presetForClock,
+  resolveClock,
+  type ChessClockRequest,
+  type ClockSettings,
+  type LobbySettings,
+  type UndoPolicy,
+} from "@/domains/setup/room/lobbySettings";
 import { LOBBY_KEY, useLobby, type LobbyView } from "./useLobby";
 import { NETWORK_ME_KEY } from "./useNetworkMe";
 
@@ -31,6 +45,20 @@ export type LobbyDraft = {
   pax?: boolean;
   /** Shard of the Throne copies (1-3) for the PAX relic deck. */
   paxShardCopies?: number;
+  /** Host-only lobby settings (T-0473); camelCase as in the store / web-data. */
+  vpsToWin?: number;
+  /** Index into `players` (request order) of the first speaker; `null` = random. */
+  speakerIndex?: number | null;
+  undoPolicy?: UndoPolicy;
+  /** Clock preset id (`off`/`blitz`/`standard`/`relaxed`/`custom`); see `chessClock`. */
+  clockPreset?: string;
+  /** Resolved clock for the preset (`null` = Off). */
+  chessClock?: ChessClockRequest | null;
+  /** Host's random faction pool (`null`/absent = all playable, T-0469). */
+  factionPool?: string[] | null;
+  drawTwo?: boolean;
+  /** Server-dealt draw-two offers by seat index (T-0469); written only by the deal. */
+  factionOffers?: Record<string, string[]>;
   version: number;
 };
 
@@ -55,6 +83,8 @@ type LobbyRole = {
   /** Host's PAX choice as carried by the lobby draft (guests render the badge from it). */
   pax: boolean;
   paxShardCopies: number;
+  /** Server-dealt draw-two offers by seat index (read-only; `{}` = no deal live). */
+  factionOffers?: Record<string, string[]>;
 };
 
 export const useLobbyRole = create<LobbyRole>(() => ({
@@ -69,6 +99,7 @@ export const useLobbyRole = create<LobbyRole>(() => ({
   listed: true,
   pax: false,
   paxShardCopies: 3,
+  factionOffers: {},
 }));
 
 /** Przyjęcie szkicu z serwera do kreatora — ustawiane przez aktywny `useSetupSync`. */
@@ -100,7 +131,21 @@ type Snapshot = {
   step: number;
   pax: boolean;
   paxShardCopies: number;
+  /** Absent in older snapshots (defaults then apply in `rebase`). */
+  settings?: LobbySettings;
 };
+
+function settingsOfStore(): LobbySettings {
+  const s = useSetupStore.getState();
+  return {
+    vpsToWin: s.vpsToWin,
+    speakerIndex: s.speakerIndex,
+    undoPolicy: s.undoPolicy,
+    clock: s.clock,
+    factionPool: s.factionPool,
+    drawTwo: s.drawTwo,
+  };
+}
 
 function snapshot(): Snapshot {
   const s = useSetupStore.getState();
@@ -110,6 +155,99 @@ function snapshot(): Snapshot {
     step: s.currentStepIndex,
     pax: s.pax,
     paxShardCopies: s.paxShardCopies,
+    settings: settingsOfStore(),
+  };
+}
+
+/** Wire fields of the lobby settings for a full draft PUT (host-only on the server). */
+export function lobbySettingsWire(
+  settingsInput: LobbySettings | undefined,
+): Record<string, unknown> {
+  const settings = settingsInput ?? DEFAULT_LOBBY_SETTINGS;
+  return {
+    vpsToWin: settings.vpsToWin,
+    speakerIndex: settings.speakerIndex,
+    undoPolicy: settings.undoPolicy,
+    clockPreset: settings.clock.preset,
+    chessClock: resolveClock(settings.clock),
+    factionPool: settings.factionPool,
+    drawTwo: settings.drawTwo,
+  };
+}
+
+/** The host-only PATCH fields that changed between two settings snapshots (T-0473). */
+export function lobbySettingsPatch(
+  beforeInput: LobbySettings | undefined,
+  nowInput: LobbySettings | undefined,
+): Record<string, unknown> {
+  const before = beforeInput ?? DEFAULT_LOBBY_SETTINGS;
+  const now = nowInput ?? DEFAULT_LOBBY_SETTINGS;
+  const patch: Record<string, unknown> = {};
+  if (now.vpsToWin !== before.vpsToWin) patch.vpsToWin = now.vpsToWin;
+  if (now.speakerIndex !== before.speakerIndex) patch.speakerIndex = now.speakerIndex;
+  if (now.undoPolicy !== before.undoPolicy) patch.undoPolicy = now.undoPolicy;
+  if (JSON.stringify(now.clock) !== JSON.stringify(before.clock)) {
+    patch.clockPreset = now.clock.preset;
+    patch.chessClock = resolveClock(now.clock);
+  }
+  if (JSON.stringify(now.factionPool) !== JSON.stringify(before.factionPool)) {
+    patch.factionPool = now.factionPool;
+  }
+  if (now.drawTwo !== before.drawTwo) patch.drawTwo = now.drawTwo;
+  return patch;
+}
+
+const asChessClock = (value: unknown): ChessClockRequest | null | undefined => {
+  if (value === null) return null;
+  if (typeof value !== "object") return undefined;
+  const raw = value as { total_minutes?: unknown; increment_seconds?: unknown };
+  if (typeof raw.total_minutes !== "number" || !Number.isFinite(raw.total_minutes)) {
+    return undefined;
+  }
+  return {
+    total_minutes: raw.total_minutes,
+    increment_seconds:
+      typeof raw.increment_seconds === "number" && Number.isFinite(raw.increment_seconds)
+        ? raw.increment_seconds
+        : 0,
+  };
+};
+
+/**
+ * The lobby settings carried by a server draft, over the current store values: fields a
+ * draft does not carry yet (older drafts) keep the local choice instead of resetting.
+ * The log aliases (`vps`/`victoryPoints`, `speaker`) are accepted too (T-0470).
+ */
+export function settingsFromDraft(d: LobbyDraft, current: LobbySettings): LobbySettings {
+  const raw = d as unknown as Record<string, unknown>;
+  const vps = [d.vpsToWin, raw.victoryPoints, raw.vps].find(isVpOption) ?? current.vpsToWin;
+  // Explicit `speakerIndex: null` (random) must override a stale fixed speaker, so
+  // presence of the key wins over the `speaker` alias (nullish coalescing would not).
+  const speakerRaw = "speakerIndex" in d ? d.speakerIndex : raw.speaker;
+  const speakerIndex =
+    speakerRaw === null
+      ? null
+      : typeof speakerRaw === "number" && Number.isFinite(speakerRaw) && speakerRaw >= 0
+        ? Math.trunc(speakerRaw)
+        : current.speakerIndex;
+  const chess = asChessClock(d.chessClock);
+  const preset = isTimePresetId(d.clockPreset)
+    ? d.clockPreset
+    : chess !== undefined
+      ? presetForClock(chess)
+      : current.clock.preset;
+  const clock: ClockSettings = normalizeClock({
+    preset,
+    customMinutes: chess?.total_minutes ?? current.clock.customMinutes,
+    customIncrementSeconds: chess?.increment_seconds ?? current.clock.customIncrementSeconds,
+  });
+  return {
+    vpsToWin: vps,
+    speakerIndex,
+    undoPolicy: isUndoPolicy(d.undoPolicy) ? d.undoPolicy : current.undoPolicy,
+    clock,
+    factionPool: "factionPool" in d ? normalizeFactionPool(d.factionPool) : current.factionPool,
+    drawTwo: typeof d.drawTwo === "boolean" ? d.drawTwo : current.drawTwo,
   };
 }
 
@@ -129,6 +267,16 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  */
 export function rebase(server: Snapshot, sent: Snapshot, now: Snapshot): Snapshot {
   const resized = now.slots.length !== sent.slots.length;
+  const withDefaults = (s: LobbySettings | undefined): LobbySettings => ({
+    ...DEFAULT_LOBBY_SETTINGS,
+    ...(s ?? {}),
+    clock: s?.clock ?? { ...DEFAULT_LOBBY_SETTINGS.clock },
+  });
+  const nowSettings = withDefaults(now.settings);
+  const sentSettings = withDefaults(sent.settings);
+  const serverSettings = withDefaults(server.settings);
+  const pickSettings = <K extends keyof LobbySettings>(key: K): LobbySettings[K] =>
+    same(nowSettings[key], sentSettings[key]) ? serverSettings[key] : nowSettings[key];
   return {
     step: now.step !== sent.step ? now.step : server.step,
     mapString: now.mapString !== sent.mapString ? now.mapString : server.mapString,
@@ -137,6 +285,14 @@ export function rebase(server: Snapshot, sent: Snapshot, now: Snapshot): Snapsho
       now.paxShardCopies !== sent.paxShardCopies
         ? now.paxShardCopies
         : server.paxShardCopies,
+    settings: {
+      vpsToWin: pickSettings("vpsToWin"),
+      speakerIndex: pickSettings("speakerIndex"),
+      undoPolicy: pickSettings("undoPolicy"),
+      clock: pickSettings("clock"),
+      factionPool: pickSettings("factionPool"),
+      drawTwo: pickSettings("drawTwo"),
+    },
     slots: resized
       ? now.slots
       : server.slots.map((slot, i) => {
@@ -222,6 +378,8 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       ...(draft
         ? draftPax(draft)
         : { pax: false, paxShardCopies: useSetupStore.getState().paxShardCopies }),
+      // Server-dealt draw-two offers (read-only here; the deal writes them, T-0469).
+      factionOffers: draft?.factionOffers ?? {},
     });
   }, [enabled, lobby, draft, isHost]);
 
@@ -242,6 +400,8 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       currentStepIndex: d.step,
       // The draft carries the host's PAX choice, so guests show the same badge as the host.
       ...draftPax(d),
+      // Host-only lobby settings ride the draft too (T-0473; absent = keep local values).
+      ...settingsFromDraft(d, settingsOfStore()),
     });
     applying.current = false;
     synced.current = snapshot();
@@ -255,6 +415,7 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       ownerNames: d.ownerNames ?? me.ownerNames,
       mySlot: mine >= 0 ? mine : me.mySlot,
       ...draftPax(d),
+      factionOffers: d.factionOffers ?? {},
     });
   };
   applyServerDraft = apply;
@@ -271,6 +432,8 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
         mapString: d.mapString,
         step: d.step,
         ...draftPax(d),
+        // `apply(d)` just wrote the draft's settings to the store: that is the server side.
+        settings: settingsOfStore(),
       },
       sent,
       now,
@@ -282,6 +445,7 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       currentStepIndex: next.step,
       pax: next.pax,
       paxShardCopies: next.paxShardCopies,
+      ...next.settings,
     });
   };
   const answer = useRef(applyAnswer);
@@ -311,6 +475,7 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
           step: s.step,
           pax: s.pax,
           paxShardCopies: s.paxShardCopies,
+          ...lobbySettingsWire(s.settings),
         },
       })
         .then((view) => {
@@ -365,6 +530,7 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
             step: now.step,
             pax: now.pax,
             paxShardCopies: now.paxShardCopies,
+            ...lobbySettingsWire(now.settings),
           },
         });
       } else {
@@ -378,6 +544,20 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
             if (role.isGuest && !GUEST_FIELDS.has(key)) continue;
             if (!same(slot[key], prev[key])) changed[key] = slot[key];
           }
+          // Draw two (T-0469): a guest's pick is limited to the offers dealt to their
+          // seat — anything else never leaves this client (the server would 422 it).
+          if (role.isGuest && typeof changed.factionId === "string") {
+            const offer = role.factionOffers?.[String(i)] ?? [];
+            const picked = changed.factionId;
+            if (
+              offer.length > 0 &&
+              picked !== "" &&
+              picked !== RANDOM_FACTION &&
+              !offer.includes(picked)
+            ) {
+              delete changed.factionId;
+            }
+          }
           if (Object.keys(changed).length > 0) slots[String(i)] = changed as Partial<SetupSlot>;
         });
         if (Object.keys(slots).length > 0) patch.slots = slots;
@@ -388,6 +568,8 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
         if (!role.isGuest && now.paxShardCopies !== before.paxShardCopies) {
           patch.paxShardCopies = now.paxShardCopies;
         }
+        // Host-only lobby settings (VP, speaker, undo, clock, pool, draw two).
+        if (!role.isGuest) Object.assign(patch, lobbySettingsPatch(before.settings, now.settings));
         if (Object.keys(patch).length > 0) request = send("PATCH", patch);
       }
       if (!request) return;

@@ -2,7 +2,17 @@
  * Lobby na żywo (RULES.md 44.5a): kto może edytować który slot kreatora.
  */
 import { describe, expect, it } from "vitest";
-import { canEditSlot } from "./setupSync";
+import {
+  canEditSlot,
+  lobbySettingsPatch,
+  lobbySettingsWire,
+  settingsFromDraft,
+  type LobbyDraft,
+} from "./setupSync";
+import {
+  DEFAULT_LOBBY_SETTINGS,
+  type LobbySettings,
+} from "@/domains/setup/room/lobbySettings";
 
 const base = {
   owners: [],
@@ -14,6 +24,147 @@ const base = {
   pax: false,
   paxShardCopies: 3,
 };
+
+const currentSettings: LobbySettings = {
+  ...DEFAULT_LOBBY_SETTINGS,
+  vpsToWin: 12,
+  speakerIndex: 1,
+  undoPolicy: "host",
+  clock: { preset: "custom", customMinutes: 90, customIncrementSeconds: 45 },
+  factionPool: ["sol"],
+  drawTwo: true,
+};
+
+describe("lobbySettingsWire", () => {
+  it("carries every host setting in wire shape (defaults)", () => {
+    expect(lobbySettingsWire(DEFAULT_LOBBY_SETTINGS)).toEqual({
+      vpsToWin: 10,
+      speakerIndex: null,
+      undoPolicy: "everyone",
+      clockPreset: "off",
+      chessClock: null,
+      factionPool: null,
+      drawTwo: false,
+    });
+  });
+
+  it("resolves presets and custom clocks to chessClock values", () => {
+    expect(
+      lobbySettingsWire({ ...DEFAULT_LOBBY_SETTINGS, clock: { ...DEFAULT_LOBBY_SETTINGS.clock, preset: "blitz" } })
+        .chessClock,
+    ).toEqual({ total_minutes: 60, increment_seconds: 30 });
+    expect(lobbySettingsWire(currentSettings).chessClock).toEqual({
+      total_minutes: 90,
+      increment_seconds: 45,
+    });
+    expect(lobbySettingsWire(undefined)).toEqual(lobbySettingsWire(DEFAULT_LOBBY_SETTINGS));
+  });
+});
+
+describe("lobbySettingsPatch", () => {
+  it("is empty when nothing changed (including undefined inputs)", () => {
+    expect(lobbySettingsPatch(currentSettings, { ...currentSettings })).toEqual({});
+    expect(lobbySettingsPatch(undefined, undefined)).toEqual({});
+  });
+
+  it("emits only the changed host fields, clock as preset + resolved values", () => {
+    const changed: LobbySettings = {
+      ...currentSettings,
+      vpsToWin: 14,
+      speakerIndex: null,
+      undoPolicy: "off",
+      clock: { preset: "relaxed", customMinutes: 90, customIncrementSeconds: 45 },
+      factionPool: null,
+      drawTwo: false,
+    };
+    expect(lobbySettingsPatch(currentSettings, changed)).toEqual({
+      vpsToWin: 14,
+      speakerIndex: null,
+      undoPolicy: "off",
+      clockPreset: "relaxed",
+      chessClock: { total_minutes: 240, increment_seconds: 120 },
+      factionPool: null,
+      drawTwo: false,
+    });
+  });
+
+  it("undo/VP-only changes do not touch the other fields", () => {
+    expect(
+      lobbySettingsPatch(currentSettings, { ...currentSettings, undoPolicy: "everyone" }),
+    ).toEqual({ undoPolicy: "everyone" });
+  });
+});
+
+describe("settingsFromDraft", () => {
+  it("maps a full draft onto the settings", () => {
+    const draft: LobbyDraft = {
+      slots: [],
+      owners: [],
+      ownerNames: [],
+      mapString: "",
+      step: 0,
+      version: 1,
+      vpsToWin: 14,
+      speakerIndex: 0,
+      undoPolicy: "off",
+      clockPreset: "standard",
+      chessClock: { total_minutes: 120, increment_seconds: 60 },
+      factionPool: ["sol", "hacan"],
+      drawTwo: false,
+    };
+    expect(settingsFromDraft(draft, currentSettings)).toEqual({
+      vpsToWin: 14,
+      speakerIndex: 0,
+      undoPolicy: "off",
+      clock: { preset: "standard", customMinutes: 120, customIncrementSeconds: 60 },
+      factionPool: ["sol", "hacan"],
+      drawTwo: false,
+    });
+  });
+
+  it("explicit speakerIndex null (random) overrides a stale fixed speaker", () => {
+    const draft = { speakerIndex: null } as unknown as LobbyDraft;
+    expect(settingsFromDraft(draft, currentSettings).speakerIndex).toBeNull();
+  });
+
+  it("absent and invalid fields keep the current values", () => {
+    const draft = {
+      vpsToWin: 11,
+      undoPolicy: "nobody",
+      clockPreset: "turbo",
+    } as unknown as LobbyDraft;
+    expect(settingsFromDraft(draft, currentSettings)).toEqual(currentSettings);
+  });
+
+  it("factionPool present-null clears the pool; absent keeps it", () => {
+    const cleared = { factionPool: null } as unknown as LobbyDraft;
+    expect(settingsFromDraft(cleared, currentSettings).factionPool).toBeNull();
+    const absent = {} as unknown as LobbyDraft;
+    expect(settingsFromDraft(absent, currentSettings).factionPool).toEqual(["sol"]);
+  });
+
+  it("a chessClock without a preset key infers the preset (custom when unmatched)", () => {
+    const blitz = {
+      chessClock: { total_minutes: 60, increment_seconds: 30 },
+    } as unknown as LobbyDraft;
+    expect(settingsFromDraft(blitz, currentSettings).clock.preset).toBe("blitz");
+    const custom = {
+      chessClock: { total_minutes: 33, increment_seconds: 7 },
+    } as unknown as LobbyDraft;
+    expect(settingsFromDraft(custom, currentSettings).clock).toEqual({
+      preset: "custom",
+      customMinutes: 33,
+      customIncrementSeconds: 7,
+    });
+  });
+
+  it("log aliases (vps / speaker) are accepted too", () => {
+    const draft = { vps: 14, speaker: 2 } as unknown as LobbyDraft;
+    const next = settingsFromDraft(draft, currentSettings);
+    expect(next.vpsToWin).toBe(14);
+    expect(next.speakerIndex).toBe(2);
+  });
+});
 
 describe("canEditSlot", () => {
   it("tryb lokalny i host: każdy slot", () => {

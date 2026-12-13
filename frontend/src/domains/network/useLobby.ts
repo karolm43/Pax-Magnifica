@@ -52,6 +52,8 @@ export type LobbyView = {
   draft?: unknown;
   /** Kim jestem w szkicu: "host" albo mój member_id. */
   you?: string | null;
+  /** Highest lobby-chat seq (T-0470): poll `/lobby/chat?after=<chat_seq>` on growth. */
+  chat_seq?: number;
 };
 
 export type SaveEntry = {
