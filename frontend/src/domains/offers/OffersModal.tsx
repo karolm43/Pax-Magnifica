@@ -255,6 +255,22 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
 }
 
 /**
+ * The offers the viewer can act on: theirs (`forPlayer` = my seat; `null` = every offer,
+ * as in local play), minus the ones another window already shows. The one filter behind
+ * `useDecisionOffers` - exported so other surfaces (the game-state panel) reuse the same
+ * selector instead of filtering a second time (T-0502).
+ */
+export function decisionOffersForPlayer(
+  offers: readonly OfferView[] | undefined,
+  forPlayer: string | null,
+  shownElsewhere: readonly string[] = [],
+): OfferView[] {
+  return (offers ?? []).filter(
+    (o) => (!forPlayer || o.player_id === forPlayer) && !shownElsewhere.includes(o.id),
+  );
+}
+
+/**
  * Decyzje graczy (RULES.md 56): technologie i zdolności z „may" oraz wybory celu (np. ofiara
  * Assault Cannon, cel Magen Defense Grid, naprawa Duranium Armor). Kolejka z
  * `gameState.pendingOffers`; pierwsza decyzja to karta w centrum decyzji (`DecisionCenter`),
@@ -277,9 +293,7 @@ export function useDecisionOffers(
   }, [gameState, pending, refetch]);
 
   // Gra sieciowa: decyzja cudzego gracza nie jest moją - nie pokazujemy jej (`forPlayer` = moje miejsce).
-  const mine = (offers ?? []).filter(
-    (o) => (!forPlayer || o.player_id === forPlayer) && !shownElsewhere.includes(o.id),
-  );
+  const mine = decisionOffersForPlayer(offers, forPlayer, shownElsewhere);
   if (!pending || mine.length === 0) return { first: null, queued: 0 };
   // Decyzja badania czeka na końcu: najpierw zdolności „przed zapłatą” (Doctor Sucaban zdejmuje
   // piechotę), potem pełne okno badania z obniżonym kosztem.

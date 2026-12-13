@@ -58,6 +58,8 @@ import { useCrowdedOut } from "@/domains/navigation/hudRoom";
 import { jumpToArea, jumpToSeatOnBoard } from "@/domains/navigation/tableNav";
 import { useStepAside } from "@/domains/navigation/useTableView";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import { useDecisionOffers } from "@/domains/offers/OffersModal";
+import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { AgendaRow } from "./GameStateAgenda";
 import { StrategyCardPicker } from "@/shared/ui/StrategyCardPicker";
 import { getPlayerDisplayName, playerNameForColor } from "./gameStatePlayers";
@@ -264,9 +266,10 @@ function useGameStatePanelOpen(): [boolean, (next: boolean) => void] {
 
 const DETAILS_ID = "game-state-panel-details";
 
-function PlateHeader({
+export function PlateHeader({
   label,
   meta,
+  metaTitle,
   isOpen,
   onToggle,
   onHandlePointerDown,
@@ -274,6 +277,8 @@ function PlateHeader({
 }: {
   label: string;
   meta: ReactNode;
+  /** Full text of the (possibly ellipsised) meta, shown on hover - the collapsed plate's player name (PT-10). */
+  metaTitle?: string;
   isOpen: boolean;
   onToggle: () => void;
   onHandlePointerDown: (event: ReactPointerEvent) => void;
@@ -294,7 +299,9 @@ function PlateHeader({
       </span>
       <span className={styles.phaseDot} aria-hidden="true" />
       <span className={cx(hud.plateTitle, styles.phaseLabel)}>{label}</span>
-      <span className={styles.headerMeta}>{meta}</span>
+      <span className={styles.headerMeta} title={metaTitle}>
+        {meta}
+      </span>
       <UnstyledButton
         data-no-drag
         className={styles.collapseBtn}
@@ -645,6 +652,7 @@ function PlateBody({
       {gameState.pendingWindow && (
         <WindowSection
           window={gameState.pendingWindow}
+          playerData={playerData}
           variant={variant}
         />
       )}
@@ -751,15 +759,24 @@ const WINDOW_RESOLVED_ELSEWHERE: Record<string, string> = {
  * efekty konkretnych okien (secondary zużywa żeton, assign-hits usuwa jednostki)
  * dojdą od T3.
  */
-function WindowSection({
+export function WindowSection({
   window,
+  playerData,
   variant = "full",
 }: {
   window: NonNullable<GameState["pendingWindow"]>;
+  playerData: PlayerData[];
   variant?: PanelVariant;
 }) {
   const { strategySecondary, closeWindow } = useBoardEditor();
   const [busy, setBusy] = useState(false);
+  // Offers the viewer can act on, through the one selector `AbilityPrompts` uses
+  // (my seat in a network game, every offer in local play). The REACTION line below
+  // points at the offers window only when that selector returns an offer for the
+  // viewer - otherwise the panel says who the game is waiting for (T-0502).
+  const { data: me } = useNetworkMe();
+  const mySeat = me?.network ? (me.player_id ?? "") : null;
+  const hasOwnOffer = useDecisionOffers(mySeat).first !== null;
   // God-Mode (Settings → Testing): odsłania wentyl „Close window" dla okien,
   // które mają własny panel rozstrzygania.
   const godMode = useSettingsStore((s) => s.settings.skipPhases);
@@ -767,6 +784,19 @@ function WindowSection({
   const isInfo = variant === "info";
   const label = WINDOW_LABELS[window.windowType] ?? window.windowType;
   const elsewhere = WINDOW_RESOLVED_ELSEWHERE[window.windowType] ?? null;
+  // REACTION (T-0502): "Decide on the pending offers…" only when the viewer really
+  // has an offer to decide; otherwise name the current responder we are waiting
+  // for (the "Waiting for…" wording of TurnStatusChip).
+  const responderById = playerData.find((p) => p.discordId === window.currentResponderId);
+  const waitingName = window.currentResponder
+    ? playerNameForColor(playerData, window.currentResponder)
+    : responderById
+      ? getPlayerDisplayName(responderById, window.currentResponderId ?? "")
+      : window.currentResponderId;
+  const reactionLine =
+    window.windowType === "REACTION" && !hasOwnOffer && waitingName
+      ? `Waiting for ${waitingName}.`
+      : elsewhere;
   // Przyciski odpowiedzi tylko dla secondary karty strategii (jedyne okno rozstrzygane w tym
   // panelu); okno nieznanego typu pokazuje tylko stan kolejki.
   const isSecondary = window.windowType === "STRATEGY_SECONDARY";
@@ -821,8 +851,8 @@ function WindowSection({
             Remaining in queue: {window.remaining}
           </span>
           {/* Okno z własnym panelem: tu tylko wskazówka, gdzie je rozstrzygnąć. */}
-          {elsewhere && !godMode && (
-            <span className={styles.label}>{elsewhere}</span>
+          {reactionLine && !godMode && (
+            <span className={styles.label}>{reactionLine}</span>
           )}
           {/* Odpowiedź w oknie = klikalne akcje → tylko w trybie pełnym (i tylko dla okien
               bez własnego panelu, chyba że God-Mode). */}
@@ -1335,18 +1365,31 @@ function PhaseControls({
   );
 }
 
-function headerMeta(
-  round: number | undefined,
-  gameState: GameState,
-  playerData: PlayerData[],
-  isOpen: boolean,
-): string {
-  const parts: string[] = [];
-  if (round) parts.push(`R${round}`);
-  if (!isOpen && gameState.activePlayer) {
-    parts.push(playerNameForColor(playerData, gameState.activePlayer));
-  }
-  return parts.join(" · ");
+/**
+ * Header lines of the plate (PT-10). Open: the full phase label and the round as
+ * meta, as before. Collapsed to its one-line plate: the label shortens first
+ * ("Action phase" -> "Action · R2") so the active player's name gets the
+ * remaining width on its own - ellipsised only at the very end, with the full
+ * name in `metaTitle`. Exported for tests.
+ */
+export function plateHeaderText({
+  label,
+  round,
+  isOpen,
+  activeName,
+}: {
+  label: string;
+  round: number | undefined;
+  isOpen: boolean;
+  activeName: string | null;
+}): { label: string; meta: string; metaTitle?: string } {
+  if (isOpen) return { label, meta: round ? `R${round}` : "" };
+  const shortLabel = label.replace(/ phase$/i, "");
+  return {
+    label: round ? `${shortLabel} · R${round}` : shortLabel,
+    meta: activeName ?? "",
+    metaTitle: activeName ?? undefined,
+  };
 }
 
 /**
@@ -1389,6 +1432,14 @@ function GameStatePanelContent({
   const config = PHASE_CONFIGS[phase];
   const tone = activeCombat ? TONE.combat : config.tone;
   const label = activeCombat ? "Combat" : config.label;
+  const header = plateHeaderText({
+    label,
+    round,
+    isOpen: open,
+    activeName: gameState.activePlayer
+      ? playerNameForColor(playerData, gameState.activePlayer)
+      : null,
+  });
 
   return (
     <>
@@ -1420,8 +1471,9 @@ function GameStatePanelContent({
         data-draggable-panel
       >
         <PlateHeader
-          label={label}
-          meta={headerMeta(round, gameState, playerData, open)}
+          label={header.label}
+          meta={header.meta}
+          metaTitle={header.metaTitle}
           isOpen={open}
           onToggle={() => (crowded ? setOpenAnyway(!open) : setIsOpen(!open))}
           onHandlePointerDown={dragEnabled ? drag.onHandlePointerDown : () => {}}

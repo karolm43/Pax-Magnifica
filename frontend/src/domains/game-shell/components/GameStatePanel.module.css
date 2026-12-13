@@ -64,6 +64,9 @@
 }
 
 .headerMeta {
+  /* The name gets whatever width the (shortened) phase label leaves; it is the
+     only header text allowed to shrink, ellipsising at its own end (PT-10). */
+  flex: 1 1 auto;
   min-width: 0;
   font-family: var(--font-data);
   font-size: var(--text-meta);

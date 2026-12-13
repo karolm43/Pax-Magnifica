@@ -1,7 +1,7 @@
 ---
 id: T-0502
 title: Left panel says "decide on pending offers" only when you have one; collapsed plate shows the full name
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-13
@@ -53,6 +53,59 @@ npx tsc --noEmit -p tsconfig.app.json
 npx eslint src/domains/game-shell/components src/domains/offers
 npx vitest --run src/domains/game-shell/components src/domains/offers
 ```
+
+## Result
+
+- `frontend/src/domains/offers/OffersModal.tsx` - the `mine` filter behind `useDecisionOffers` extracted as the
+  exported selector `decisionOffersForPlayer(offers, forPlayer, shownElsewhere)`; the hook now calls it
+  (behaviour unchanged, its existing tests still green). No other change in that file.
+- `frontend/src/domains/game-shell/components/GameStatePanel.tsx`:
+  - `WindowSection` (now exported for tests, takes `playerData` from `PlateBody`) resolves the viewer's seat the
+    same way `AbilityPrompts` does (`useNetworkMe`, network seat or `null` locally) and asks `useDecisionOffers`
+    - no second filter. The REACTION line is "Decide on the pending offers in the offers window." only when that
+    returns an offer for the viewer; otherwise it is "Waiting for <current responder>." (name via the existing
+    `playerNameForColor`, falling back to the responder id). Other window types and the God-Mode close vent are
+    unchanged.
+  - Collapsed plate (PT-10): `headerMeta` replaced by the exported `plateHeaderText` - open keeps the full label
+    + `R<n>` meta; collapsed shortens the label first ("Action phase" -> "Action · R2") and puts the active
+    player's full name in the meta with `metaTitle`. `PlateHeader` (exported) renders the meta with that `title`.
+- `frontend/src/domains/game-shell/components/GameStatePanel.module.css` - `.headerMeta` gains `flex: 1 1 auto`
+  (min-width 0 and the ellipsis rule already existed), so the name takes the remaining width and is the only
+  header text that ellipsises.
+- `+frontend/src/domains/game-shell/components/GameStatePanel.test.tsx` (4 tests):
+  REACTION + only another player's offer -> no offers line, "Waiting for The Vuil'Raith.";
+  REACTION + own offer -> offers line shown, no waiting line;
+  collapsed plate -> label "Action · R2", full name present with `title="The Vuil'Raith"`;
+  open plate -> full label + "R2" meta unchanged.
+  The reaction tests run the real `useDecisionOffers`/`decisionOffersForPlayer` selector (only
+  `useGameState`/`useOffers`/`useNetworkMe`/`useBoardEditor` are mocked).
+
+### Anti-vacuity
+
+Temporarily reverted step 1 only (`reactionLine` forced back to the unconditional `elsewhere` text, edited back
+afterwards - no git commands used):
+
+- `npx vitest --run src/domains/game-shell/components/GameStatePanel.test.tsx` FAILED as expected:
+  `GameStatePanel reaction line (T-0502) > no own offers -> no 'Decide on the pending offers', names who we wait for`
+  - `AssertionError: expected <span class="_label_39318b"></span> to be null` at
+    `expect(screen.queryByText(/Decide on the pending offers/)).toBeNull()` (received the offers line), 1 failed / 3 passed.
+- Change restored; the same file green again (see QA).
+
+### QA (inside `frontend/`)
+
+- `npx tsc --noEmit -p tsconfig.app.json` - exit 0 ("TypeScript: No errors found"). (One mid-session run briefly
+  showed a single error in the parallel T-0487 builder's `CardRevealBanner.tsx`; green on re-run, file not touched here.)
+- `npx eslint src/domains/game-shell/components src/domains/offers` - exit 0, no findings.
+- `npx vitest --run src/domains/game-shell/components src/domains/offers` - 112 test files, 678 tests, all passed.
+  (First folder run showed 1 failure in the parallel T-0487 builder's
+  `describeActivity.publicActions.test.tsx`; green on re-run after they finished - not touched here.)
+- No backend QA (ticket is frontend-only).
+
+### Open questions
+
+- None. Note: the waiting line names the window's current responder (from `pendingWindow`) rather than rendering
+  `waitText` - in a REACTION window the generic wait-reason text is neutralised to "Reaction window: …" for
+  non-deciders (T-0334), which would not say who we wait for; the responder name satisfies the Goal wording.
 
 ## Out of scope
 
