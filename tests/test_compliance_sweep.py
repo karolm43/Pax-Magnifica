@@ -522,11 +522,12 @@ def test_flow_scenarios_are_the_guards_own() -> None:
 # ------------------------------------------- flow coverage per content set (T-0452)
 
 
-def test_pax_changed_component_covered_only_by_an_official_scenario_is_untested_in_pax(
+def test_pax_changed_component_covered_only_by_an_official_scenario_has_no_pax_flow_credit(
     sweeps: Sweeps,
 ) -> None:
     """Direct Hit `dh1`: the official scenario exists, but the PAX text differs and the PAX copies
-    (`dh2`-`dh4`) carry their own `pax:` scenarios - so `dh1` is tested officially, untested PAX."""
+    (`dh2`-`dh4`) carry their own `pax:` scenarios - so the official scenario gives `dh1` no flow
+    credit in PAX (T-0452). Its PAX row is `ok` through its `@pax_ruling` tests (T-0453)."""
     _, official_sweep = sweeps[variants.OFFICIAL]
     _, pax_sweep = sweeps[variants.PAX]
     official_row = _row(official_sweep, "action_cards:dh1")
@@ -535,8 +536,9 @@ def test_pax_changed_component_covered_only_by_an_official_scenario_is_untested_
     assert "action_cards:dh1" in sweep_module.scenario_covers()[variants.OFFICIAL]
     assert "action_cards:dh1" not in sweep_module.scenario_covers()[variants.PAX]
     assert official_row.flow and official_row.severity == sweep_module.OK
-    assert not pax_row.flow and not pax_row.rulings_tested and not pax_row.archetype_tested
-    assert pax_row.severity == sweep_module.UNTESTED, pax_row.reason
+    assert not pax_row.flow and not pax_row.archetype_tested
+    assert pax_row.rulings_tested
+    assert pax_row.severity == sweep_module.OK, pax_row.reason
 
 
 def test_pax_changed_component_with_a_pax_key_is_ok_in_pax(sweeps: Sweeps) -> None:
@@ -590,6 +592,62 @@ def test_flow_credit_rule_per_content_set() -> None:
         "abilities:y", content_set=variants.PAX, official_covers=official_only,
         pax_covers=pax_only, same_text_as_official=False,
     )
+
+
+# ------------------------------------------- PAX ruling tests per content set (T-0453)
+
+
+def test_pax_ruling_marks_are_the_guards_own() -> None:
+    """The sweep must see exactly the IDs the PAX ruling guard sees."""
+    from tests.test_pax_ruling_coverage import marked_ids
+
+    expected = frozenset(marked_ids())
+    assert sweep_module.pax_ruling_marks() == expected
+    assert len(expected) >= 1000
+
+
+def test_pax_ruling_point_credits_only_its_own_component(sweeps: Sweeps) -> None:
+    """`C_exploration_cards/abandoned-warehouses/1` names `bsp_abandoned_warehouses1`, so it
+    credits `explores:aw1` - and no other copy - in the PAX set (T-0453)."""
+    registry, pax_sweep = sweeps[variants.PAX]
+    known = frozenset(row.key for row in pax_sweep.rows)
+    prefixes = sweep_module._pax_ruling_prefixes(registry, known)
+    point = "C_exploration_cards/abandoned-warehouses/1"
+    assert point in prefixes["explores:aw1"]
+    for cid in ("aw2", "aw3", "aw4"):
+        assert point not in prefixes.get(f"explores:{cid}", frozenset()), cid
+    row = _row(pax_sweep, "explores:aw1")
+    assert row.rulings_tested
+    assert row.severity == sweep_module.OK, (row.key, row.severity, row.reason)
+
+
+def test_pax_ruling_mark_gives_no_credit_in_the_official_set(sweeps: Sweeps) -> None:
+    """Overrule's PAX points are cited by `@pax_ruling` tests (`bsp_overrule`): credited in
+    PAX, while the official row keeps `rulings_tested` False - the PAX mark must not leak
+    into the official set (its ids reuse the tirules id shape) (T-0453)."""
+    _, official_sweep = sweeps[variants.OFFICIAL]
+    _, pax_sweep = sweeps[variants.PAX]
+    pax_row = _row(pax_sweep, "action_cards:overrule")
+    official_row = _row(official_sweep, "action_cards:overrule")
+    assert pax_row.rulings_tested
+    assert pax_row.severity == sweep_module.OK, (pax_row.key, pax_row.severity, pax_row.reason)
+    assert not official_row.rulings_tested
+
+
+def test_a_pax_status_alone_gives_no_pax_ruling_credit(sweeps: Sweeps) -> None:
+    """A `covered-by-flow` status is not a test: the point below is named by no
+    `@pax_ruling` test, so it contributes no PAX ruling credit to any component -
+    in particular not to the Sardakk commander its partner `card` token names (T-0453)."""
+    from tests.test_pax_ruling_coverage import statuses
+
+    point = "C_technology/valkyrie-particle-weave/2"
+    assert statuses()[point]["status"] == "covered-by-flow"
+    assert point not in sweep_module.pax_ruling_marks()
+    registry, _ = sweeps[variants.PAX]
+    known = frozenset(row.key for row in sweeps[variants.PAX][1].rows)
+    prefixes = sweep_module._pax_ruling_prefixes(registry, known)
+    assert point not in prefixes.get("leaders:sardakkcommander", frozenset())
+    assert all(point not in ids for ids in prefixes.values())
 
 
 def test_a_ruling_status_is_not_a_test(sweeps: Sweeps) -> None:
@@ -669,11 +727,10 @@ def _mapped_explore_keys() -> frozenset[str]:
 # The T-0359 archetypes (17 ids) plus Dead World, Volatile Fuel Source x3, Expedition
 # x3, the three remaining research facilities and Gamma Wormhole: 28 ids in total.
 EXPECTED_ARCHETYPE_COUNT = 28
-# Explore ids no test in the two scoped exploration files proves: the Entropic Field
-# test lives in ``tests/test_frontier_cards.py``, the Gamma Relay / Lost Crew behaviour
-# in ``tests/test_technologies_actions.py`` and the Tomb of Emphidia attachment in the
-# Crown-of-Emphidia relic tests - none of them names its card through an attribution
-# the sweep reads, so these stay untested until their test files carry the mapping.
+# Explore ids no archetype test in the two scoped exploration files proves (the Entropic
+# Field test lives in ``tests/test_frontier_cards.py``, the Gamma Relay / Lost Crew
+# behaviour in ``tests/test_technologies_actions.py`` and the Tomb of Emphidia attachment
+# in the Crown-of-Emphidia relic tests): credited by API flow scenarios instead (T-0454).
 UNTESTED_EXPLORES = ("ent", "gamma", "lc1", "lc2", "propulsion", "toe")
 
 
@@ -694,15 +751,17 @@ def test_archetype_credited_explores_are_not_untested(
 
 
 @pytest.mark.parametrize("content_set", variants.CONTENT_SETS)
-def test_explore_without_an_archetype_test_still_is_untested(
+def test_explore_without_an_archetype_test_is_flow_credited(
     sweeps: Sweeps, content_set: str
 ) -> None:
-    """An explore with no archetype test in the scoped files stays untested (T-0428)."""
+    """An explore with no archetype test in the scoped files (T-0428) is credited by its API
+    flow scenario instead (T-0454): not archetype-tested, but flow-tested and `ok`."""
     _, sweep = sweeps[content_set]
     for cid in UNTESTED_EXPLORES:
         row = _row(sweep, f"explores:{cid}")
         assert not row.archetype_tested, cid
-        assert row.severity == sweep_module.UNTESTED, (cid, row.severity, row.reason)
+        assert row.flow, cid
+        assert row.severity == sweep_module.OK, (cid, row.severity, row.reason)
 
 
 def test_archetype_mapping_names_real_tests_and_existing_ids(sweeps: Sweeps) -> None:
@@ -736,11 +795,15 @@ def test_archetype_mapping_names_real_tests_and_existing_ids(sweeps: Sweeps) -> 
                     getattr(pax_card, "type", None),
                 ), key
     # The PAX Abandoned Warehouses / Freelancers carry different texts (see the catalog),
-    # so the official tests must never credit them in the PAX set.
+    # so the official archetype tests must never credit them in the PAX set. They are
+    # credited there by their own `@pax_ruling` tests instead (T-0453, below).
     credited = sweep_module.archetype_covers()
     for cid in ("aw1", "frln1"):
         assert f"explores:{cid}" not in credited, cid
-        assert _row(pax_sweep, f"explores:{cid}").severity == sweep_module.UNTESTED, cid
+        row = _row(pax_sweep, f"explores:{cid}")
+        assert not row.archetype_tested, cid
+        assert row.rulings_tested, cid
+        assert row.severity == sweep_module.OK, (cid, row.severity, row.reason)
 
 
 def test_main_prints_utf8_on_a_cp1250_console(

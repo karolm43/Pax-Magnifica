@@ -30,7 +30,11 @@ Every cell comes from an existing source; the guard readers are reused, not copi
   (the sweep's catalog body) is identical to the official one;
 * the ruling test and the ``gap`` / ``requires`` counts - ``tests.test_ruling_coverage``
   (its ``marked_ids`` / ``statuses``) with the contract of ``tests/rulings.py``. A status is
-  NOT a test: a ``gap`` or ``na`` entry never makes a component ``ok``;
+  NOT a test: a ``gap`` or ``na`` entry never makes a component ``ok``. In the PAX set only,
+  a ``@pax_ruling`` test (``tests.test_pax_ruling_coverage.marked_ids``, T-0453) likewise
+  credits the components its corpus point names - the point's guard-validated ``card``
+  ``src`` tokens, resolved through the registry's variant ``id_map``; a PAX status
+  (``covered-by-flow`` / ``todo`` / ``not-engine``) credits nothing;
 * the exploration archetype tests - the explicit ``ARCHETYPE_COVERS`` mappings of
   ``tests/test_exploration.py`` and ``tests/rulings_general/test_rulings_exploration.py``
   (T-0428): their tirules sections are empty, so no ``@ruling`` ID exists to credit them;
@@ -364,6 +368,14 @@ def ruling_mark_tests() -> dict[str, frozenset[str]]:
 
 
 @cache
+def pax_ruling_marks() -> frozenset[str]:
+    """PAX ruling point IDs a test names - the PAX guard's own ``marked_ids`` (T-0453)."""
+    from tests.test_pax_ruling_coverage import marked_ids
+
+    return frozenset(marked_ids())
+
+
+@cache
 def ruling_statuses() -> dict[str, dict[str, object]]:
     """Explicit ruling statuses (``na`` / ``gap`` / ``requires``) - the guard's own table."""
     from tests.test_ruling_coverage import statuses
@@ -468,6 +480,46 @@ def _ruling_prefixes(registry: StaticDataRegistry) -> dict[str, frozenset[str]]:
                 prefixes[key].add(ruling_id)
     for key, values in _objective_prefixes(registry).items():
         prefixes[key].update(values)
+    return {key: frozenset(values) for key, values in prefixes.items()}
+
+
+def _pax_ruling_prefixes(
+    registry: StaticDataRegistry, known_keys: frozenset[str]
+) -> dict[str, frozenset[str]]:
+    """``component key -> PAX point IDs a ``@pax_ruling`` test cites for it`` (T-0453).
+
+    A point names the components of its ``card <category>/<id>`` ``src`` tokens: the PAX
+    corpus guard requires every ``src`` token to resolve, so those ids are the point's own
+    declared components - no card-name matching (PAX names carry copy suffixes such as
+    ``Abandoned Warehouses (1)`` and asset spelling variants, which a name match miscounts).
+    A variant asset id (``bsp_abandoned_warehouses1``) resolves through the registry's own
+    ``variant_plan.id_map`` to the canonical key of this content set (``explores:aw1``);
+    only keys the sweep lists are credited, so template ids such as ``<color>_ps`` credit
+    nothing. Only a point a test actually cites counts - a status entry
+    (``covered-by-flow`` / ``todo`` / ``not-engine``) is not a test and credits nothing.
+    The caller applies this map in the PAX set only: PAX point ids reuse the tirules
+    ``<stem>/<section>/<index>`` shape, so the marks must never leak into the official set.
+    """
+    from tests.test_pax_ruling_coverage import IN_FORCE, parse_corpus
+
+    marks = pax_ruling_marks()
+    prefixes: dict[str, set[str]] = defaultdict(set)
+    id_map = registry.variant_plan.id_map
+    for point in parse_corpus()[0]:
+        if point.cls not in IN_FORCE or point.id not in marks:
+            continue
+        for token in point.src.split(";"):
+            token = token.strip()
+            if not token.startswith("card "):
+                continue
+            category, _, component_id = token[5:].strip().partition("/")
+            if not category or not component_id:
+                continue
+            for candidate in (component_id, id_map.get(component_id, component_id)):
+                key = f"{category}:{candidate}"
+                if key in known_keys:
+                    prefixes[key].add(point.id)
+                    break
     return {key: frozenset(values) for key, values in prefixes.items()}
 
 
@@ -1099,6 +1151,8 @@ def collect(registry: StaticDataRegistry) -> Sweep:
     official_bodies = _official_bodies() if registry.content_set == variants.PAX else {}
     archetypes = archetype_covers()
     marks = ruling_marks()
+    # T-0453: `@pax_ruling` credit exists in the PAX set only (never the official set).
+    pax_marks = pax_ruling_marks() if registry.content_set == variants.PAX else frozenset()
     upgrade_evidence = ruling_mark_tests().get(_UNIT_UPGRADE_RULING, frozenset())
     statuses = ruling_statuses()
     literals = _core_literals()
@@ -1106,6 +1160,11 @@ def collect(registry: StaticDataRegistry) -> Sweep:
     universe = reachable_universe(registry)
     used = tuple(component for component in components if component.key in universe)
     prefixes = _ruling_prefixes(registry)
+    pax_prefixes = (
+        _pax_ruling_prefixes(registry, frozenset(component.key for component in components))
+        if registry.content_set == variants.PAX
+        else {}
+    )
     agenda_deck = frozenset(variants.game_deck_ids(registry, "agenda"))
     with _bound(registry):
         superseded = rules_hooks.superseded_components()
@@ -1134,7 +1193,9 @@ def collect(registry: StaticDataRegistry) -> Sweep:
                     official_body is not None and official_body.strip() == component.body.strip()
                 ),
             )
-            tested = flow_tested or _named_by(named, marks) or archetype_tested
+            pax_named = pax_prefixes.get(component.key, frozenset())
+            rulings_tested = _named_by(named, marks) or _named_by(pax_named, pax_marks)
+            tested = flow_tested or rulings_tested or archetype_tested
             gaps, requires = _status_totals(named, statuses) if named else (0, 0)
             pax_status = _pax_status(registry, component.key)
             if pax_status is not None:
@@ -1177,7 +1238,7 @@ def collect(registry: StaticDataRegistry) -> Sweep:
                     action=action,
                     dead=component.key in dead,
                     flow=flow_tested,
-                    rulings_tested=_named_by(named, marks),
+                    rulings_tested=rulings_tested,
                     gaps=gaps,
                     requires=requires,
                     pax_status=pax_status,
@@ -1512,7 +1573,9 @@ _SECTION_NOTES: Mapping[str, tuple[str, str]] = {
         "`C_technology`, `C_promissory_notes`, `C_events`) and the faction clauses; units and "
         "planets have no such section map, so only a flow scenario can mark them tested. "
         "Exploration archetypes whose tirules section is empty are credited through the "
-        "explicit `ARCHETYPE_COVERS` mappings of the exploration tests (T-0428).",
+        "explicit `ARCHETYPE_COVERS` mappings of the exploration tests (T-0428). "
+        "In the PAX list a `@pax_ruling` test also credits the components its corpus point "
+        "names through its `card` src tokens (T-0453); a PAX status alone never credits.",
     ),
     UNUSED: (
         "Not used by any faction or deck",
