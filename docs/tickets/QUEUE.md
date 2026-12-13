@@ -13,7 +13,7 @@
 | T-0285 overnight text-vs-code review (DeepSeek, suspects only) | orchestrator | T-0284 | `+docs/audit/text_vs_code/**` | done |
 | T-0286 reviewer gets an open shell (runs QA itself) | orchestrator | - | `.opencode/agents/reviewer.md` (applied by the user) | done |
 | T-0287 stdout reconfigure clean for mypy + Pylance | builder | - | `src/audit/text_vs_code.py`, `tests/rulings.py`, `scripts/kiro_memories.py` | done |
-| T-0257 overnight: fuzz corpus ONCE (`--corpus --jobs 8`) + greedy full games to 10 VP (PAX, 3/4p, rotation) | orchestrator | T-0288, T-0289, T-0292, T-0293, T-0294 and its window-fix follow-ups committed (user decision 2026-12-09; corpus 31/31 OK already) | runs only | open |
+| T-0257 overnight: fuzz corpus ONCE (`--corpus --jobs 8`) + greedy full games to 10 VP (PAX, 3/4p, rotation) | orchestrator | T-0288, T-0289, T-0292, T-0293, T-0294 and its window-fix follow-ups committed (user decision 2026-12-09; corpus 31/31 OK already); then T-0447 (Custodia fix), T-0459 and T-0345 - LAST | runs only | open |
 | T-0288 Sling Relay grant paid with commodities as TG can always be finished (fuzz seed 16 stall) | builder | after T-0257/T-0285 (CPU) | `src/engine/legal.py`, `src/engine/legal_tactical.py`, `src/core/hooks/technologies_actions.py`, `src/core/hooks/technologies_pax.py`, `tests/engine/test_legal_windows.py`, `tests/rulings_general/test_rulings_economy.py` | done |
 | T-0289 no "speaker advancing the phase" wait / tutorial line after auto advance | builder | after T-0257/T-0285 (CPU) | `src/core/actor.py`, `tests/test_wait_reasons.py`, `frontend/src/domains/tutorial/coachHint.ts`, `frontend/src/domains/tutorial/coachHint.test.ts` | done |
 | T-0290 rules summaries state the 2026-12-09 commodity cap decision | scribe | - | `docs/rules/R51.md`, `docs/rules/R46.md`, `docs/rules/R59.md`, `docs/rules/R02.md` | done |
@@ -72,7 +72,7 @@
 | T-0343 fix dev-only ~1s lag after every action (socket liveness / dev render parity) | builder | T-0341 (same `useBackendPush.ts` onclose logic) | `frontend/src/domains/network/useBackendPush.ts`, `frontend/src/domains/network/useBackendPush.test.ts`, `src/api/__main__.py`, `packaging/launcher.py`, `frontend/vite.config.ts` (cause-2 branch only) | done (user confirmed "Live" 2026-12-12) |
 | T-0087 player-facing error messages (no raw ids, humanizer register) | builder | the serial chain T-0316..T-0338 committed (touches many `src/core/` messages) | `src/core/**` message strings only, `src/api/routers/**` `detail=` strings, tests asserting those texts | done |
 | T-0344 agent playtest harness (full bot games in the real UI, one shot per state change) | builder | - (parallel-safe: new files + one `package.json` script) | `+frontend/e2e/audit/playtest.playtest.ts` (renamed from `playtest.audit.ts` so the windows glob skips it), `+frontend/e2e/audit/playwright.playtest.config.ts`, `frontend/package.json` (script line), `+scripts/playtest_sheets.py`, `+tests/test_playtest_sheets.py` | done (step-6 smoke 2026-12-12: 118 shots in 5.3 min, exit 0; 63x 422 console errors for T-0345) |
-| T-0345 agent playtest run: 4 games, Ember reads every sheet, Opus verifies + 10% sample | orchestrator | T-0344, T-0445 (harness blocker), and AFTER every open code ticket above is committed (shots must show final code); CPU alone | runs only; `+docs/audit/playtest_2026-12-11/**`, `docs/audit/gate_manual.json` (`playtest_agent`), `docs/audit/GATE.md` | open |
+| T-0345 agent playtest run: 4 games, Ember reads every sheet, Opus verifies + 10% sample | orchestrator | T-0344, T-0445 (harness blocker), T-0459, and AFTER every open code ticket above is committed (shots must show final code); first clear `fuzz_reports/playtest/` (9845 old files, keep a dated copy); CPU alone | runs only; `+docs/audit/playtest_2026-12-11/**`, `docs/audit/gate_manual.json` (`playtest_agent`), `docs/audit/GATE.md` | open |
 | T-0346 grouped pass record never reveals who held a playable card (BLOCKER from Opus review of T-0333) | builder (Opus reviewer) | T-0353 committed (same `activity.py`, `faction_components.py`, `test_activity.py`) | `src/core/reaction_window.py`, `src/core/reaction_pause.py`, `src/core/activity.py`, `src/core/faction_components.py`, `src/core/game_state.py` (comment), `tests/test_activity.py`, `tests/rulings_status.json` (one note) | done |
 | T-0348 combat pauses: one per moment, planet in keys, DONE group, round-1 pause survives Ambush (Opus review of T-0312) | builder (Opus reviewer) | T-0353 and T-0346 committed; BEFORE T-0324 (same `tests/test_reaction_pause.py`) and after T-0346 (pytest batches serial) | `src/core/reaction_pause.py`, `src/core/timing_view.py`, `src/core/battle.py`, `src/core/hooks/reactions_combat.py`, `src/core/hooks/reactions_invasion.py` (docstring), `tests/test_reaction_pause.py`, `docs/audit/2026-12-09/ACTION_CARD_WINDOWS.md` (regenerated) | done |
 | T-0347 Reactions panel copy matches quick windows default | builder | - (parallel-safe) | `frontend/src/domains/game-shell/components/TurnControls/ReactionSettings.tsx`, `ReactionSettings.test.tsx` | done |
@@ -141,6 +141,20 @@
 | T-0443 window sweep: banner-top-slot, stacked decision windows, clipped buttons | builder | - (parallel-safe) | `frontend/e2e/audit/windows.audit.ts` (+ helper test) | done (checks banner-top-slot / stacked / no-clipped-button; banner-top-slot expected RED until T-0434; clipped-button cannot catch a button inside a scrollable well - N6 was a missing-cue issue, fixed by T-0437) |
 | T-0444 command token piles stay inside their pool / player area | designer | - (parallel-safe) | `frontend/src/domains/player/components/**` (CommandWing, CCPool, PlayerCardShared, UnitCard) + `PlayerBoard.test.tsx` | done (visual check at 1280x800/1920x1080 deferred to T-0294; the sweep has no high-token-count player board state yet - director: add one) |
 | T-0445 playtest harness clicks "Begin the Strategy Phase" + records failing requests (T-0345 blocker) | builder | - (parallel-safe; its 6-min smoke run needs the CPU alone, no pytest batch at the same time) | `frontend/e2e/audit/playtest.playtest.ts`, `scripts/playtest_sheets.py`, `tests/test_playtest_sheets.py` | done (smoke 126 shots, setup dismissed, no frozen frames; failing requests: 81x 422 `/bot/reaction-pause/release` 'The reaction window is still open.' = bluff probe, 1x 404 graphic; director: ticket the probe 422; T-0345 must clear old shots) |
+| T-0446 R46 drops the stale Entropic Field TODO | scribe | - (FIRST; parallel-safe) | `docs/rules/R46.md` | open |
+| T-0447 Custodia Vigilia's Favour reachable when a rival scores Imperial | builder | - | `src/core/strategy_cards/imperial.py`, `src/core/strategic_action.py`, `tests/factions/test_flows_planets.py`, `tests/test_strategy_diplomacy_politics_imperial.py` | open |
+| T-0448 official Assail +1 in the Activity feed | builder | - (parallel-safe vs T-0447) | `src/core/hooks/factions/firmament.py`, `src/core/battle_units.py`, `src/core/battle.py`, `src/core/space_cannon.py`, `src/core/invasion_bombard.py`, `tests/test_activity.py` (append), `tests/factions/test_flows_generic_cards.py` | open |
+| T-0449 early reaction-pause release answers 200 `released: false`, not 422 | builder | - (parallel-safe vs T-0447/T-0448) | `src/core/reaction_pause.py`, `src/api/routers/reaction_pause.py`, `tests/test_reaction_pause.py`, `tests/test_status_api.py`, `tests/test_queued_plays.py`, `tests/factions/flow_harness.py` | open |
+| T-0450 tests restore the bound registry (Hacan xdist flake) | builder | - (parallel-safe) | `tests/conftest.py`, `tests/factions/test_flows_pax_notes.py` | open |
+| T-0451 compliance sweep: superseded techs out, objectives credited | builder | - (parallel-safe vs T-0447..T-0450) | `src/audit/compliance_sweep.py`, `tests/test_compliance_sweep.py` | open |
+| T-0452 flow coverage counted per content set (`pax:` keys) | builder | T-0447, T-0448, T-0449, T-0450, T-0451 committed (shares flow files, `flow_harness.py`, sweep) | `tests/factions/flow_harness.py`, `tests/factions/test_flow_coverage.py`, `tests/factions/test_flows_*.py` (`@covers` keys only), `src/audit/compliance_sweep.py`, `tests/test_compliance_sweep.py`, one shared same-text helper in `src/audit/` if needed | open |
+| T-0453 compliance sweep credits `@pax_ruling` tests in PAX | builder | T-0452 (same sweep files) | `src/audit/compliance_sweep.py`, `tests/test_compliance_sweep.py` | open |
+| T-0454 flow scenarios for the 21 untested exploration cards, both sets | builder | T-0446, T-0452 (`pax:` keys); parallel-safe vs T-0453 (disjoint files; pytest batches not at once) | `+tests/factions/test_flows_explores.py` | open |
+| T-0455 window sweep: heavy command-token board state | builder | - (parallel-safe; its narrowed Playwright run needs the CPU alone) | `+tests/factions/test_flows_board_states.py`, `tests/window_dump.py`, `frontend/e2e/audit/windows.audit.ts` | open |
+| T-0456 strategy primary dock joins the floating window stack | designer | - (frontend; parallel-safe vs every backend ticket) | `frontend/src/domains/strategy/{PromptDock.tsx,StrategyPrompt.module.css}`, `+frontend/src/domains/strategy/PromptDock.test.tsx`, `frontend/src/shared/ui/AppModal.tsx` (only if needed) | open |
+| T-0457 minimized pills never overlap (shared tray, per-window positions) | designer | T-0456 (same `PromptDock.tsx`, `AppModal.tsx`) | `frontend/src/shared/ui/{AppModal.tsx,AppModal.module.css,DraggablePill.tsx}` + new tray file, `frontend/src/hooks/useDraggablePanel.ts`, `frontend/src/domains/strategy/PromptDock.tsx`, `frontend/src/domains/production/ProductionOverlay.{tsx,module.css}`, `frontend/src/domains/offers/AbilityPrompts.tsx` | open |
+| T-0458 trading table lays out by its window width (Trade primary 632 px) | designer | T-0457 (one designer at a time) | `frontend/src/domains/game-shell/components/TurnControls/{TransactionModal.module.css,TradingTable.tsx}` | open |
+| T-0459 verification window sweep + targeted eye review | orchestrator | T-0446..T-0458 committed; compliance + gate regenerated; CPU alone | runs only; `+docs/audit/2026-12-13/WINDOWS_VERIFY.md`, `docs/audit/gate_manual.json` (`windows`), `docs/audit/GATE.md` | open |
 
 Block 73 notes (director, 2026-12-12, from the tionline.app comparison and the user's answers):
 - Generated reports (`docs/audit/2026-12-09/COMPLIANCE_*.md`, `docs/audit/GATE.md`) are regenerated by the
@@ -165,6 +179,23 @@ findings + the user's command-token report):
   then T-0435 -> T-0438 / T-0442 / T-0439; T-0440 after T-0434 and T-0426.
 - T-0294 (window sweep re-run) and then T-0345 run AFTER Block 73 and T-0433..T-0444 are committed.
 - Ticket-file status drift to fix at the next commit: T-0348 and T-0353 files say `review`, queue says done.
+
+Block 75 notes (director, 2026-12-13, before the verification sweep; user: "rozpisz wszystko"):
+- Order. Wave 1 (parallel, disjoint files): T-0446 (scribe), T-0447, T-0448, T-0449, T-0450, T-0451, T-0455 and the
+  designer chain T-0456 -> T-0457 -> T-0458 (one designer at a time). Pytest batches never overlap each other or a
+  Playwright run (T-0455's narrowed sweep). Wave 2: T-0452 after all of wave 1's backend tickets; then T-0453 and
+  T-0454 (disjoint files, batches serial). Then the orchestrator regenerates `compliance_sweep --write` + `gate --write`
+  ONCE and commits them; builders only report counts. Then T-0459 -> T-0345 -> T-0257.
+- Expected: T-0452 makes PAX row B redder (official scenarios stop crediting PAX-changed cards) and T-0451 adds
+  untested objectives. That is the real picture; the director writes the test tickets from the regenerated report.
+  These test tickets do not block T-0459/T-0345 (no UI change); T-0257 waits only for T-0447.
+- User decision 2026-12-13: official Assail's +1 gets one Activity entry per roll group (T-0448), a UI choice with no
+  rules source.
+- Custodia Vigilia (T-0447): the Favour offer resolves before Imperial's secondary window (ruling custodia-vigilia/8).
+- Backend restart needed after T-0447, T-0448, T-0449 for manual play.
+- Still open for the director (not ticketed): PAX unable pass under Executive Order leaves the reveal window open
+  (T-0419 note, R51 states no reading - needs a user decision); focus lost on chip click (T-0435 nit); Keleres home
+  tile for the M shortcut (T-0425 nit).
 
 PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test file at once):
 
