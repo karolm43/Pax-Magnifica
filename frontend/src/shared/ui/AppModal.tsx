@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { IconArrowsMaximize, IconMinus, IconStack2 } from "@tabler/icons-react";
 import { create } from "zustand";
 import { ActionIcon, Modal, type ModalProps } from "@/ds";
@@ -98,7 +106,7 @@ export function useWindowStack(shown: boolean, label: string, minimizable: boole
     () => (front ? order.filter((e) => e.id !== windowId && e.minimizable) : []),
     [front, order, windowId],
   );
-  return { waiting, waitingBehind, raise: () => raiseWindow(windowId) };
+  return { waiting, waitingBehind, front, raise: () => raiseWindow(windowId) };
 }
 
 /** Header handle of the front window: one per minimizable window waiting behind it. */
@@ -122,6 +130,40 @@ export function WaitingWindows({ entries }: { entries: StackEntry[] }) {
       ))}
     </>
   );
+}
+
+/** Typing target (chat textbox, board search...): the same pattern `useKeyboardShortcuts` guards with. */
+function isTypingFocus(el: Element | null): boolean {
+  return (
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement ||
+    (el instanceof HTMLElement && el.isContentEditable)
+  );
+}
+
+/**
+ * Move keyboard focus into a just-restored dialog (T-0462). Returns whether focus ended up
+ * inside it. A restore the player did not cause by clicking the chip/pill - the window in
+ * front closed and this one took its place - must not pull focus out of a field the player
+ * is typing in, nor out of the reaction banner (`[data-reaction-banner]`).
+ */
+function focusRestoredDialog(dialog: HTMLElement): boolean {
+  const active = document.activeElement;
+  if (active instanceof Node && dialog.contains(active)) return true;
+  if (isTypingFocus(active)) return false;
+  if (active instanceof HTMLElement && active.closest("[data-reaction-banner]")) return false;
+  dialog.focus();
+  if (document.activeElement !== dialog) {
+    dialog
+      .querySelector<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), ' +
+          'textarea:not([disabled]), [contenteditable]:not([contenteditable="false"]), ' +
+          '[tabindex]:not([tabindex="-1"])',
+      )
+      ?.focus();
+  }
+  return document.activeElement instanceof Node && dialog.contains(document.activeElement);
 }
 
 /**
@@ -154,7 +196,34 @@ export function AppModal({
     typeof minimizable === "string" ? minimizable : (title ?? "Window");
   const stackLabel = typeof label === "string" ? label : "Window";
   const inStack = floating && opened && !(canMinimize && minimized);
-  const { waiting, waitingBehind, raise } = useWindowStack(inStack, stackLabel, canMinimize);
+  const { waiting, waitingBehind, front, raise } = useWindowStack(inStack, stackLabel, canMinimize);
+
+  // Restoring a waiting/minimized window (chip click, pill restore, or the window in front
+  // closing) must move keyboard focus into it (T-0462): today focus drops to the body, so
+  // Tab / Enter / Esc answer nothing. The restored frame only becomes visible on the next
+  // render, so this runs in an effect on becoming front, never in the click handler. The
+  // dialog itself takes focus (the same target the Modal uses on open), which keeps the
+  // window-level Enter/Esc shortcuts working; a first focusable element is the fallback
+  // when the dialog cannot take focus. The marker class finds this window's dialog in the
+  // portal (the Modal forwards `classNames.content` onto it). No retry loop: a minimized
+  // window's popup remounts deferred, but Base UI's `initialFocus` focuses it on open, and
+  // a waiting window's popup is already mounted - so one attempt at the front render is all
+  // that is live (T-0462 review).
+  const dialogClass = `app-modal-window-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const wasHiddenRef = useRef(false);
+  useEffect(() => {
+    const hiddenNow = waiting || (opened && canMinimize && minimized);
+    const wasHidden = wasHiddenRef.current;
+    // Consume the flag only on the front render (or on close): restoring from minimized
+    // takes two renders - re-registering in the stack, then becoming front - and clearing
+    // the flag on the intermediate non-front render would lose the restore.
+    if (hiddenNow) wasHiddenRef.current = true;
+    else if (!opened) wasHiddenRef.current = false;
+    if (!wasHidden || hiddenNow || !front || !opened) return;
+    wasHiddenRef.current = false;
+    const dialog = document.querySelector<HTMLElement>(`.${dialogClass}`);
+    if (dialog) focusRestoredDialog(dialog);
+  }, [waiting, minimized, front, opened, canMinimize, dialogClass]);
 
   // Minimalizacja stoi w prawym górnym rogu, tuż obok zamknięcia (×) - w nagłówku okna
   // albo we własnym nagłówku treści (<WindowControls />, np. PromptShell).
@@ -189,7 +258,11 @@ export function AppModal({
         yOffset={yOffset}
         floating={floating}
         headerActions={headerActions}
-        classNames={{ ...classNames, header: cx("overlay-modal-header", classNames.header) }}
+        classNames={{
+          ...classNames,
+          content: cx(dialogClass, classNames.content),
+          header: cx("overlay-modal-header", classNames.header),
+        }}
         styles={{
           ...slotStyles,
           inner,

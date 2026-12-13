@@ -3,7 +3,7 @@
  * the newest floating window is the one shown, an older minimizable one waits as its pill, and a
  * floating frame starts below `--map-viewport-top`.
  */
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppModal, useFloatingStack } from "./AppModal";
@@ -84,6 +84,48 @@ describe("AppModal stacking (T-0435 step 4)", () => {
     expect(screen.getByRole("dialog", { name: "Construction - primary" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Fleet pool exceeded" })).toBeNull();
     expect(screen.getByRole("button", { name: "Fleet pool exceeded" })).toBeInTheDocument();
+  });
+
+  it("clicking the waiting chip moves focus into the restored window (T-0462)", async () => {
+    render(<Pair second />);
+    const front = screen.getByRole("dialog", { name: "Fleet pool exceeded" });
+    fireEvent.click(
+      within(front).getByRole("button", { name: "Show waiting window: Construction - primary" }),
+    );
+    const restored = screen.getByRole("dialog", { name: "Construction - primary" });
+    await waitFor(() => expect(restored.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("restoring the waiting pill moves focus into the restored window (T-0462)", async () => {
+    render(<Pair second />);
+    fireEvent.click(screen.getByRole("button", { name: "Construction - primary" }));
+    const restored = screen.getByRole("dialog", { name: "Construction - primary" });
+    await waitFor(() => expect(restored.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("a restore not from a click does not pull focus out of a textbox (T-0462 review)", () => {
+    const view = render(
+      <>
+        <input aria-label="Chat message" />
+        <Pair second />
+      </>,
+    );
+    const textbox = screen.getByLabelText("Chat message");
+    textbox.focus();
+    expect(document.activeElement).toBe(textbox);
+    // The front window closes (no chip/pill click): the waiting one becomes front by itself.
+    act(() =>
+      view.rerender(
+        <>
+          <input aria-label="Chat message" />
+          <Pair second={false} />
+        </>,
+      ),
+    );
+    expect(screen.getByRole("dialog", { name: "Construction - primary" })).toBeInTheDocument();
+    expect(document.activeElement).toBe(textbox);
   });
 
   it("minimizing the front window gives the front back to the one below", () => {
