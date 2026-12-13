@@ -19,8 +19,9 @@ import type {
   StatusPhaseData,
   StatusStepName,
 } from "@/entities/data/types";
-import { publicObjectives } from "@/entities/data/publicObjectives";
+import { getPublicObjective } from "@/entities/lookup/publicObjectives";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
+import { reasonText } from "@/domains/victory/endReason";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { FleetPoolStatusMeter } from "@/domains/map/components/FleetPoolWarning";
@@ -61,8 +62,6 @@ const STEP_TITLES = [
   "Return strategy cards",
 ];
 
-const publicText = new Map(publicObjectives.map((o) => [o.alias, o.text]));
-
 /** Który krok jest teraz bieżący (1–8) dla danego etapu interakcji. */
 function currentStepNumber(step: StatusStepName): number {
   if (step === "SCORE_OBJECTIVES") return 1;
@@ -90,6 +89,9 @@ export function StatusPhasePanel() {
   // Gra sieciowa (RULES.md 44.3): każdy klient decyduje tylko za siebie; reszta = „czeka na”.
   const canActAs = useCanActAs();
   const { data: networkMe } = useNetworkMe();
+  // PT-11: position -> system name from the live board (same lookup ExcessNotice uses),
+  // so the fleet-pool meter names the system instead of printing the raw position.
+  const { systemName } = useActivityContext(undefined);
   const [busy, setBusy] = useState(false);
   const [allocs, setAllocs] = useState<Record<string, Alloc>>({});
 
@@ -189,7 +191,8 @@ export function StatusPhasePanel() {
           <p className={styles.winner}>
             <IconTrophy size={18} aria-hidden="true" />
             <span>
-              Game over — <b>{getPlayerFactionDisplayName(winner)}</b> wins.
+              Game over — <b>{getPlayerFactionDisplayName(winner)}</b> wins.{" "}
+              {reasonText(gameState, webData?.vpsToWin ?? 0, webData?.gameRound ?? 0)}
             </span>
           </p>
         )}
@@ -250,7 +253,7 @@ export function StatusPhasePanel() {
                         onChange={set}
                       />
                       {/* Fleet pool (RULES.md 42): podgląd floty względem planowanej puli. */}
-                      <FleetPoolStatusMeter pool={alloc.f} ships={ships} />
+                      <FleetPoolStatusMeter pool={alloc.f} ships={ships} systemName={systemName} />
                       <button
                         type="button"
                         className={buttonClass("primary", "lg", styles.finish)}
@@ -328,8 +331,8 @@ function countsText(
     .map(([id, n]) => `${nameOf(id)}: ${n} ${unit}`);
 }
 
-/** Zawartość podpowiedzi kroku: reguła + (gdy już się odbył) co dokładnie się stało. */
-function StepTip({
+/** Zawartość podpowiedzi kroku: reguła + (gdy już się odbył) co dokładnie się stało. Eksportowana do testów (PT-15). */
+export function StepTip({
   n,
   state,
   status,
@@ -362,7 +365,7 @@ function StepTip({
       card = {
         name: objective?.name ?? key,
         points: objective?.pointValue ?? 1,
-        text: publicText.get(key),
+        text: getPublicObjective(key)?.text,
       };
     } else if (entry.label === "game_end_no_objectives") {
       lines.push("No public objectives left — the game ended.");
@@ -621,7 +624,7 @@ export function ScoreStep({
             <ObjectiveRow
               key={option.key}
               name={objective?.name ?? option.key}
-              text={publicText.get(option.key)}
+              text={getPublicObjective(option.key)?.text}
               points={points}
               option={option}
               stage={points >= 2 ? "blue" : "orange"}

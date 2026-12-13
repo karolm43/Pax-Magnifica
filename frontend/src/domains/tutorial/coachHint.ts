@@ -6,12 +6,19 @@
  */
 import type { ChapterId } from "./tutorialContent";
 import { TUTORIAL_TARGETS, type TutorialTargetId } from "./targets";
+import { endReasonText, type EndReason } from "@/domains/victory/endReason";
 
 export type CoachContext = {
   phase: string;
   /** Starting setup (secret objectives, Custodians) is in progress before the first round. */
   setupPending: boolean;
   winner: boolean;
+  /** Why the game ended (PT-19); absent/unknown = a neutral "game has ended" line. */
+  endReason?: EndReason | null;
+  /** Victory-point goal and round counters for the end-reason sentence. */
+  vpsToWin?: number;
+  round?: number;
+  maxRounds?: number | null;
   /** Whose turn it is (display name); null = no player has the turn. */
   turnName: string | null;
   /** The turn belongs to the player at the screen. */
@@ -110,7 +117,9 @@ export function coachHint(c: CoachContext): CoachHint {
   if (c.winner) {
     return {
       title: "The game is over",
-      lines: ["Someone reached the victory point goal. Check the victory screen and the epilogue."],
+      lines: [
+        `${endReasonText(c.endReason, { vpsToWin: c.vpsToWin, round: c.round, maxRounds: c.maxRounds })} Check the victory screen and the epilogue.`,
+      ],
       chapter: "goal",
       act: false,
     };

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { IconAlertTriangle, IconArrowLeft, IconCheck, IconGavel } from "@tabler/icons-react";
 import { Button } from "@/ds";
-import { publicObjectives } from "@/entities/data/publicObjectives";
+import { getPublicObjective } from "@/entities/lookup/publicObjectives";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { ComponentInfoButton } from "@/domains/cards/components/ComponentInfo";
 import type {
@@ -22,8 +22,6 @@ import type { PrimaryViewProps, SecondaryViewProps } from "./types";
  * postępu co panel punktowania fazy statusu. Limit 3 tajnych: nadmiar wymaga zwrotu
  * jednego NIEzdobytego celu (albo świeżo dobranego, "drawn").
  */
-
-const objectiveInfo = new Map(publicObjectives.map((o) => [o.alias, o]));
 
 function optionsOf(prompt: StrategyPrompt): StatusObjectiveOption[] {
   const raw = prompt.options.public_options;
@@ -166,7 +164,7 @@ export function ImperialPrimary({ prompt, shell, busy, submit }: PrimaryViewProp
           <span className={statusStyles.empty}>No revealed objectives left to score.</span>
         )}
         {rows.map((option) => {
-          const info = objectiveInfo.get(option.key);
+          const info = getPublicObjective(option.key);
           const points = info?.points ?? 1;
           return (
             <ObjectiveRow

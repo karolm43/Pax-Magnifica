@@ -1,11 +1,48 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import type { PlayerData, StatusObjectiveOption, StatusPhaseData } from "@/entities/data/types";
-import { ObjectiveRow, ScoreStep } from "./StatusPhasePanel";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type {
+  Objective,
+  PlayerData,
+  StatusObjectiveOption,
+  StatusPhaseData,
+} from "@/entities/data/types";
+import { setVariantData } from "@/entities/lookup/variantData";
+import { ObjectiveRow, ScoreStep, StatusPhasePanel, StepTip } from "./StatusPhasePanel";
 
 vi.mock("@/shared/ui/CircularFactionIcon", () => ({ CircularFactionIcon: () => null }));
+
+/** Full-panel renders (PT-11/PT-19): the data hooks return the fixtures set per test. */
+const mocks = vi.hoisted(() => ({
+  gameState: null as unknown,
+  webData: null as unknown,
+}));
+
+vi.mock("@/api/useGameState", () => ({
+  useGameState: () => ({ data: mocks.gameState }),
+}));
+
+vi.mock("@/api/usePlayerData", () => ({
+  usePlayerData: (_gameId: string, opts?: { select?: (d: never) => unknown }) => ({
+    data: opts?.select && mocks.webData ? opts.select(mocks.webData as never) : mocks.webData,
+  }),
+}));
+
+vi.mock("@/api/useBoardEditor", () => ({
+  useBoardEditor: () => ({
+    statusScore: vi.fn(),
+    statusFinishScoring: vi.fn(),
+    statusRedistribute: vi.fn(),
+  }),
+  useFleetPool: () => ({ data: undefined }),
+}));
+
+vi.mock("@/domains/network/useNetworkMe", () => ({
+  useCanActAs: () => () => true,
+  useNetworkMe: () => ({ data: undefined }),
+}));
 
 /**
  * An objective not coded for the content set (a PAX card with no logic) is inert: the backend
@@ -121,5 +158,189 @@ describe("ScoreStep finish bar (T-0437, N6)", () => {
     expect(bar).toMatch(
       /margin:\s*-6px calc\(-1 \* var\(--section-pad-x\)\) calc\(-1 \* var\(--section-pad-bottom\)\)/,
     );
+  });
+});
+
+/**
+ * PT-15 (T-0488): the Status scoring step shows the PAX (variant) text of a public objective,
+ * not the official card text.
+ */
+describe("ScoreStep - PAX public objective text (PT-15)", () => {
+  afterEach(() => {
+    cleanup();
+    setVariantData(null);
+  });
+
+  it("shows the PAX variant text and hides the official one", () => {
+    setVariantData({
+      variants: ["pax"],
+      badges: {},
+      entries: {
+        public_objectives: {
+          corner: {
+            alias: "corner",
+            text: "PAX TEXT: control 3 planets sharing a trait.",
+          },
+        },
+      },
+      decks: {},
+    });
+    const withCorner: StatusPhaseData = {
+      ...status(),
+      publicOptions: { p1: [option({ key: "corner" })] },
+      secretOptions: { p1: [] },
+    };
+    render(
+      <ScoreStep
+        scorer={scorer}
+        status={withCorner}
+        objectivesByKey={new Map()}
+        busy={false}
+        onScore={() => {}}
+        onFinish={() => {}}
+      />,
+    );
+    expect(screen.getByText(/PAX TEXT: control 3 planets sharing a trait/)).toBeTruthy();
+    expect(
+      screen.queryByText(/Control 4 planets that each have the same planet trait/),
+    ).toBeNull();
+  });
+});
+
+/**
+ * PT-15 (T-0488, attempt 2): the step tooltip's "revealed" card also shows the PAX text of
+ * the newly revealed public objective, not the official one.
+ */
+describe("StepTip revealed card - PAX public objective text (PT-15)", () => {
+  afterEach(() => {
+    cleanup();
+    setVariantData(null);
+  });
+
+  it("shows the PAX variant text for the revealed objective", () => {
+    setVariantData({
+      variants: ["pax"],
+      badges: {},
+      entries: {
+        public_objectives: {
+          corner: {
+            alias: "corner",
+            text: "PAX TEXT: control 3 planets sharing a trait.",
+          },
+        },
+      },
+      decks: {},
+    });
+    const withReveal: StatusPhaseData = {
+      ...status(),
+      log: [{ step: 2, label: "revealed", objective: "corner" }],
+    };
+    const objectivesByKey = new Map<string, Objective>([
+      [
+        "corner",
+        { key: "corner", name: "Corner the Market", pointValue: 1 } as unknown as Objective,
+      ],
+    ]);
+    render(
+      <StepTip
+        n={2}
+        state="done"
+        status={withReveal}
+        nameOf={(id) => id}
+        objectivesByKey={objectivesByKey}
+        custodiansRemoved={false}
+      />,
+    );
+    expect(screen.getByText("Revealed")).toBeTruthy();
+    expect(screen.getByText(/PAX TEXT: control 3 planets sharing a trait/)).toBeTruthy();
+    expect(
+      screen.queryByText(/Control 4 planets that each have the same planet trait/),
+    ).toBeNull();
+  });
+});
+
+/** Full StatusPhasePanel fixtures for PT-11 (fleet meter) and PT-19 (game-over reason). */
+function panelPlayer(): PlayerData {
+  return {
+    discordId: "p1",
+    faction: "letnev",
+    color: "red",
+    totalVps: 10,
+    tacticalCC: 2,
+    fleetCC: 3,
+    strategicCC: 1,
+  } as unknown as PlayerData;
+}
+
+function panelGameState(over: Record<string, unknown>) {
+  return {
+    phase: "status.scoring",
+    activeTurnPlayer: "red",
+    winnerId: null,
+    endReason: null,
+    maxRounds: 10,
+    status: {
+      step: "REDISTRIBUTE",
+      scoredPublic: [],
+      scoredSecret: [],
+      done: [],
+      unassignedCc: { p1: 0 },
+      fleetExcess: {},
+      fleetShips: { p1: { "101": 2 } },
+      scoreablePublic: {},
+      scoreableSecret: {},
+      publicOptions: {},
+      secretOptions: {},
+      homeControlled: { p1: true },
+      log: [],
+      isComplete: false,
+      custodiansRemoved: false,
+    },
+    ...over,
+  };
+}
+
+function panelWebData() {
+  return {
+    playerData: [panelPlayer()],
+    objectives: { allObjectives: [] },
+    gameRound: 10,
+    vpsToWin: 10,
+    tilePositions: ["101:18"],
+  };
+}
+
+function renderPanel() {
+  return render(
+    <MemoryRouter>
+      <StatusPhasePanel />
+    </MemoryRouter>,
+  );
+}
+
+afterEach(cleanup);
+
+describe("StatusPhasePanel - fleet meter system name and game-over reason (PT-11, PT-19)", () => {
+  it("names the system in the fleet-pool meter instead of the raw position", () => {
+    mocks.webData = panelWebData();
+    mocks.gameState = panelGameState({});
+    renderPanel();
+    // Tile 18 is Mecatol Rex; position 101 holds it on this board.
+    expect(screen.getByText(/Largest fleet: 2 in Mecatol Rex/)).toBeTruthy();
+    expect(screen.queryByText(/in 101/)).toBeNull();
+  });
+
+  it("says the game ended because no objectives remain", () => {
+    mocks.webData = panelWebData();
+    mocks.gameState = panelGameState({
+      winnerId: "p1",
+      endReason: "no_objectives",
+      status: { ...(panelGameState({}).status as object), step: "SCORE_OBJECTIVES" },
+    });
+    renderPanel();
+    const line = screen.getByText(/Game over/);
+    expect(line.textContent).toContain("wins.");
+    expect(line.textContent).toContain("No public objectives remain");
+    expect(line.textContent).not.toContain("victory points");
   });
 });

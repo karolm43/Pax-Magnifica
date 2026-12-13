@@ -46,6 +46,7 @@ import {
   DEFAULT_EPILOGUE_AUTHOR,
   type EpilogueBlock,
 } from "./factionEpilogues";
+import { reasonText } from "./endReason";
 import { AchievementBoard, type AchievementData, type AchievementPlayer } from "./AchievementCard";
 import { Podium, type PodiumPlace } from "./Podium";
 import { buildAwards, summarize } from "./gameStats";
@@ -77,22 +78,6 @@ const CHOICE_LABEL: Record<EpilogueChoice, string> = {
 
 function isBot(player: PlayerData | undefined): boolean {
   return player?.controlType === "BOT";
-}
-
-/** Powód końca gry — jedno zdanie pod nagłówkiem „Victory". */
-function reasonText(
-  gameState: GameState,
-  vpsToWin: number,
-  round: number,
-): string {
-  switch (gameState.endReason) {
-    case "round_limit":
-      return `Round ${gameState.maxRounds ?? round} has ended. The highest score takes the throne.`;
-    case "no_objectives":
-      return "No public objectives remain. The highest score takes the throne.";
-    default:
-      return `Reached ${vpsToWin} victory points in round ${round}.`;
-  }
 }
 
 function Crest({ factionId, size }: { factionId: string; size: number }) {

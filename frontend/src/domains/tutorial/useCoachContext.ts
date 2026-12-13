@@ -74,6 +74,11 @@ export function useCoachContext(): CoachContext | null {
     phase: gameState.phase ?? "unknown",
     setupPending: gameState.setup != null,
     winner: gameState.winnerId != null || gameState.phase === "finished",
+    // PT-19 (T-0488): why the game ended, so the winner hint names the real reason.
+    endReason: gameState.endReason ?? null,
+    vpsToWin: gameData?.vpsToWin,
+    round: gameData?.gameRound,
+    maxRounds: gameState.maxRounds ?? null,
     turnName: turn ? getPlayerFactionDisplayName(turn) : null,
     myTurn: turn != null && mine != null && turn.color === mine.color,
     /** The player at the screen (`player_id`), for the parts of the tutorial that need it. */

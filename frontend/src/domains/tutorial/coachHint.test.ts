@@ -190,6 +190,27 @@ describe("coachHint", () => {
     expect(ends[4].lines.join(" ")).toContain("by itself");
   });
 
+  it("game over names the real end reason, not always the VP goal (PT-19)", () => {
+    const noObjectives = hint({ winner: true, endReason: "no_objectives" });
+    expect(noObjectives.lines.join(" ")).toContain("No public objectives remain");
+    expect(noObjectives.lines.join(" ")).not.toContain("victory point goal");
+
+    const roundLimit = hint({ winner: true, endReason: "round_limit", round: 10, maxRounds: 10 });
+    expect(roundLimit.lines.join(" ")).toContain("Round 10 has ended");
+
+    const roundLimitNoNumbers = hint({ winner: true, endReason: "round_limit" });
+    expect(roundLimitNoNumbers.lines.join(" ")).toContain("round limit was reached");
+
+    const points = hint({ winner: true, endReason: "victory_points", vpsToWin: 10, round: 7 });
+    expect(points.lines.join(" ")).toContain("Reached 10 victory points in round 7");
+
+    // No reason carried (older callers): neutral wording, never an invented VP win.
+    const unknown = hint({ winner: true, vpsToWin: 10, round: 7 }).lines.join(" ");
+    expect(unknown).toContain("The game has ended");
+    expect(unknown).not.toContain("victory point goal");
+    expect(unknown).not.toContain("Reached 10 victory points");
+  });
+
   it("every hint points at an existing chapter", () => {
     const ids = new Set(CHAPTERS.map((c) => c.id));
     const phases = ["strategy", "action", "status.scoring", "agenda.voting", "unknown"];

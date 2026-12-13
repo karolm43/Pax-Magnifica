@@ -1,0 +1,111 @@
+/*
+ * PT-19 (T-0488, attempt 2): useCoachContext must carry the real end reason into the coach
+ * hint, so a game ended by the round limit / running out of objectives does not tell the
+ * player "someone reached the victory point goal". Rendered through CoachSection (the real
+ * useCoachContext hook, only its data hooks mocked) and asserted by visible text.
+ */
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CoachSection } from "./CoachSection";
+import { useTutorialStore } from "./tutorialStore";
+
+const mocks = vi.hoisted(() => ({
+  gameState: null as unknown,
+  gameData: null as unknown,
+}));
+
+vi.mock("@/api/useGameState", () => ({
+  useGameState: () => ({ data: mocks.gameState }),
+}));
+
+vi.mock("@/api/useBoardEditor", () => ({
+  useStrategyCards: () => ({ data: [] }),
+}));
+
+vi.mock("@/state/useGameContext", () => ({
+  useGameData: () => mocks.gameData,
+}));
+
+vi.mock("@/domains/network/useNetworkMe", () => ({
+  useNetworkMe: () => ({ data: undefined }),
+  useCanActAs: () => () => true,
+}));
+
+vi.mock("@/domains/map/unitHandStore", () => ({
+  useUnitHand: (sel: (s: { hand: null }) => unknown) => sel({ hand: null }),
+}));
+
+vi.mock("@/domains/agenda/AgendaMapPick", () => ({
+  isPlanetAgenda: (kind: string) => kind.startsWith("planet") && kind !== "planet_trait",
+}));
+
+function finishedGame(endReason: string) {
+  mocks.gameState = {
+    phase: "finished",
+    winnerId: "p1",
+    endReason,
+    maxRounds: 10,
+    activeTurnPlayer: "red",
+    activeSystem: null,
+    tacticalStep: null,
+    activeCombat: null,
+    pendingWindow: null,
+    status: null,
+    agendaPhase: null,
+    setup: null,
+    speaker: "red",
+    canAdvancePhase: false,
+  };
+  mocks.gameData = {
+    playerData: [
+      { discordId: "p1", faction: "letnev", color: "red", controlType: "HUMAN" },
+    ],
+    vpsToWin: 10,
+    gameRound: 9,
+  };
+}
+
+function renderCoach() {
+  return render(
+    <MemoryRouter>
+      <CoachSection />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  act(() => useTutorialStore.setState({ coachOpen: true, pulseTarget: null }));
+});
+
+afterEach(() => {
+  cleanup();
+  act(() => useTutorialStore.setState({ coachOpen: false, pulseTarget: null }));
+});
+
+describe("useCoachContext end reason reaches the coach hint (PT-19)", () => {
+  it("no_objectives: the hint says no public objectives remain", () => {
+    finishedGame("no_objectives");
+    renderCoach();
+    expect(screen.getByText("The game is over")).toBeInTheDocument();
+    expect(
+      screen.getByText(/No public objectives remain\. The highest score takes the throne\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/victory point goal/)).toBeNull();
+  });
+
+  it("round_limit: the hint names the finished round from maxRounds, not the VP goal", () => {
+    finishedGame("round_limit");
+    renderCoach();
+    // maxRounds is 10 while the current round counter is 9: the limit must win.
+    expect(screen.getByText(/Round 10 has ended\. The highest score takes the throne\./)).toBeInTheDocument();
+    expect(screen.queryByText(/victory point goal/)).toBeNull();
+    expect(screen.queryByText(/Reached 10 victory points/)).toBeNull();
+  });
+
+  it("victory_points: the hint names the VP goal and the round it was reached in", () => {
+    finishedGame("victory_points");
+    renderCoach();
+    expect(screen.getByText(/Reached 10 victory points in round 9\./)).toBeInTheDocument();
+  });
+});
