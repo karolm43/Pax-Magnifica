@@ -69,6 +69,21 @@ class UndoTarget:
     reason: str | None = None
 
 
+def undo_allowed(state: GameState, player_id: str, is_host_seat: bool) -> str | None:
+    """Per-game undo policy (R44.7): refusal reason for ``player_id``, or ``None`` if allowed.
+
+    The single central point for the policy: ``everyone`` allows every seat, ``host`` only the
+    host's own seat, ``off`` nobody. The host's full-history undo (``/undo``) is not governed
+    here. ``player_id`` is part of the decision's context (and future policies); today only
+    ``is_host_seat`` distinguishes players.
+    """
+    if state.undo_policy == "off":
+        return "Undo is turned off in this game"
+    if state.undo_policy == "host" and not is_host_seat:
+        return "Undo is limited to the host in this game"
+    return None
+
+
 def batch_tag(label: str) -> str | None:
     """Flight-plan tag of a move snapshot (``tactical:move:<from>:b<n>``), else ``None``."""
     parts = label.split(":")

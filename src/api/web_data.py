@@ -302,6 +302,9 @@ def _build_web_data_uncached(
         "gameRound": projected.round_number,
         "ringCount": _ring_count(grid),
         "vpsToWin": vps_to_win if vps_to_win is not None else projected.vps_to_win,
+        # Per-game undo policy (R44.7): "everyone" / "host" / "off" — the undo buttons read
+        # GET /undo/mine for availability; this just publishes the lobby choice.
+        "undoPolicy": projected.undo_policy,
         # Wersja schematu danych oczekiwana przez frontend (ti4_web). Poniżej tej
         # wartości frontend blokuje render ekranem "Update Needed". Trzymamy stałą
         # zgodną z REQUIRED_VERSION_SCHEMA w GameMapPage.tsx.

@@ -2088,6 +2088,11 @@ class GameState(BaseModel):
     action_card_limit_disabled: bool = False
     # Próg punktów zwycięstwa (R_victory_points: 10, albo 14 na drugiej stronie toru).
     vps_to_win: int = 10
+    # Per-game undo policy (R44.7, user decision 2026-12-13): who may take back a move —
+    # "everyone" (default, today's behaviour), "host" (only the host's own seat) or "off"
+    # (no player undo; the host's full-history /undo stays as a recovery tool). The default
+    # keeps saves from before this field loading unchanged.
+    undo_policy: Literal["everyone", "host", "off"] = "everyone"
     # Zwycięzca (koniec gry) — None, dopóki gra trwa.
     winner_id: str | None = None
     # Limit rund (projektowy, NIE reguła TI4): po zakończeniu tylu rund gra się kończy,

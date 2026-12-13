@@ -7,7 +7,8 @@ i kładzie ją w ``request.state.identity``. Tu zamieniamy ją na:
   tryb sieciowy = gracz z tokenu (nagłówek ``X-Actor-Id`` jest ignorowany), host bez miejsca
   = operator (tryb zaufany);
 - ``HostOnly`` — God-Mode / operator: tryb sieciowy wymaga roli host (inaczej 403);
-- ``require_view`` / ``viewer_player`` — czyje prywatne dane wolno pokazać w GET (RULES.md 44.3).
+- ``require_view`` / ``viewer_player`` — czyje prywatne dane wolno pokazać w GET (RULES.md 44.3);
+- ``is_host_seat`` — czy dany gracz to miejsce hosta (polityka undo „host only", RULES.md 44.7).
 
 Każdy endpoint zmieniający stan ma DOKŁADNIE jedną z zależności ``ActorId`` / ``HostOnly``
 (pilnuje ``tests/test_actor_guard.py``).
@@ -61,6 +62,24 @@ def require_view(request: Request, player_id: str | None) -> None:
         return
     if player_id != identity.player_id:
         raise ActorError(f"You can only see your own private information, not {player_id!r}.")
+
+
+def is_host_seat(request: Request, *, host_seat: str | None, player_id: str) -> bool:
+    """Whether ``player_id`` is the host's own seat (R44.7 undo policy "host").
+
+    ``host_seat`` is the seat registered on the seat registry (``ctx.seats.host_seat``, set when
+    the host sits at the table from the lobby); a request whose identity is the host seated as
+    this player counts too. In local/trusted mode (no network) the local user operates the
+    server, so it is the host — with no registered host seat every local request passes; once a
+    host seat is registered, only that seat does. A network host-operator without a seat is
+    nobody's seat here — it keeps the full-history ``/undo`` instead.
+    """
+    identity = identity_of(request)
+    if not identity.network and host_seat is None:
+        return True
+    if identity.host and identity.player_id == player_id:
+        return True
+    return host_seat == player_id
 
 
 def viewer_player(request: Request, requested: str | None) -> str | None:

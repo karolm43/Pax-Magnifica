@@ -121,6 +121,9 @@ class NewGameOptions:
     vps_to_win: Literal[10, 12, 14] = 10
     # First speaker (R24): index into ``players`` (input order); None = random draw.
     speaker_index: int | None = None
+    # Per-game undo policy (R44.7): "everyone" (default), "host" (only the host's own seat)
+    # or "off" (no player undo; host full-history /undo stays).
+    undo_policy: Literal["everyone", "host", "off"] = "everyone"
 
 
 @dataclass
@@ -201,6 +204,11 @@ def create_game(
             f"speaker_index {options.speaker_index} is out of range for "
             f"{len(options.players)} players."
         )
+    if options.undo_policy not in ("everyone", "host", "off"):
+        raise ValueError(
+            f"Invalid undo_policy {options.undo_policy!r}. "
+            "Allowed values: everyone, host, off."
+        )
 
     players = _copy_players(options.players)
     map_string = options.map_string or DEFAULT_MAP_STRING
@@ -241,6 +249,7 @@ def create_game(
 
     new_state = GameState()
     new_state.vps_to_win = options.vps_to_win
+    new_state.undo_policy = options.undo_policy
     # Legacy arena callers pass module ids; the only non-official set left is PAX.
     content_set = validate_content_set(
         PAX if options.variant_ids else (options.content_set or OFFICIAL)

@@ -29,7 +29,7 @@ def _start(registry: StaticDataRegistry) -> tuple[str, str]:
     return pos, grid.system_id_at(pos)
 
 
-def _client(registry: StaticDataRegistry) -> TestClient:
+def _client(registry: StaticDataRegistry, *, undo_policy: str = "everyone") -> TestClient:
     start, system_id = _start(registry)
     state = GameState(
         phase=Phase.ACTION,
@@ -44,6 +44,7 @@ def _client(registry: StaticDataRegistry) -> TestClient:
                 position=start, system_id=system_id, space_units={"p1": {"carrier": 1}}
             )
         },
+        undo_policy=undo_policy,  # type: ignore[arg-type]
     )
     return TestClient(
         create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
@@ -82,6 +83,39 @@ def test_active_player_undoes_own_move(registry: StaticDataRegistry) -> None:
     # Ostatnia zmiana nie jest już ruchem — nic do cofnięcia.
     again = client.post("/tactical/undo-move", headers={ACTOR_HEADER: "p1"})
     assert again.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("policy", "host_seat", "expected", "reason"),
+    [
+        ("off", "p1", 422, "turned off"),
+        ("host", "p2", 422, "limited to the host"),
+        # Local/trusted mode with no host seat registered: the local user is the host.
+        ("host", None, 200, None),
+        ("host", "p1", 200, None),
+        ("everyone", "p2", 200, None),
+    ],
+)
+def test_undo_move_respects_undo_policy(
+    registry: StaticDataRegistry, policy: str, host_seat: str | None, expected: int,
+    reason: str | None,
+) -> None:
+    """R44.7 undo policy gates /tactical/undo-move too: off refuses everyone, host only the
+    host's own seat (the active player here), everyone keeps today's behaviour."""
+    client = _client(registry, undo_policy=policy)
+    if host_seat is not None:
+        seated = client.post("/network/host-seat", json={"player_id": host_seat})
+        assert seated.status_code == 200, seated.text
+    start, _ = _start(registry)
+    _move(client, start)
+    assert _carrier_at(client, "000") == 1
+    res = client.post("/tactical/undo-move", headers={ACTOR_HEADER: "p1"})
+    assert res.status_code == expected, res.text
+    if reason is not None:
+        assert reason in res.text
+        assert _carrier_at(client, "000") == 1  # the move stands
+    else:
+        assert _carrier_at(client, start) == 1 and _carrier_at(client, "000") == 0
 
 
 def test_hand_limit_can_be_disabled(registry: StaticDataRegistry) -> None:

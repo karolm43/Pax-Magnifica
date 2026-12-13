@@ -244,6 +244,10 @@ class NewGameRequest(BaseModel):
     # First speaker (R24): index into ``players``; None = random draw (the official rule).
     # A fixed seat is a host house option (user decision 2026-12-13).
     speaker_index: int | None = None
+    # Per-game undo policy (R44.7, user decision 2026-12-13): "everyone" (default, today's
+    # behaviour), "host" (only the host's own seat may undo) or "off" (no player undo; the
+    # host's full-history /undo stays available as a recovery tool).
+    undo_policy: Literal["everyone", "host", "off"] = "everyone"
 
     @model_validator(mode="after")
     def _validate_speaker_index(self) -> NewGameRequest:

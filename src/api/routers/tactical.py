@@ -8,9 +8,9 @@ fizycznie i wprowadzają wynik (decyzja projektowa; patrz docs/RULES.md 19).
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
-from src.api.actor import ActorId, HostOnly
+from src.api.actor import ActorId, HostOnly, is_host_seat
 from src.api.commits import commit_map, commit_state, commit_steps
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
@@ -190,7 +190,7 @@ async def post_tactical_move_batch(
 
 @router.post("/tactical/undo-move", response_model=StateEnvelope)
 async def post_tactical_undo_move(
-    actor: ActorId, ctx: AppContext = Depends(get_ctx)
+    actor: ActorId, fastapi_request: Request, ctx: AppContext = Depends(get_ctx)
 ) -> StateEnvelope:
     """„Undo last move” w kroku ruchu — dla AKTYWNEGO gracza, nie tylko hosta.
 
@@ -202,6 +202,18 @@ async def post_tactical_undo_move(
     """
     state = ctx.service.current_state()
     actor_rules.require(state, actor, [state.active_player_id], "Undo move")
+    # Per-game undo policy (R44.7): "off" refuses everyone, "host" only the host's own seat.
+    refusal = player_undo.undo_allowed(
+        state,
+        str(state.active_player_id),
+        is_host_seat(
+            fastapi_request,
+            host_seat=ctx.seats.host_seat,
+            player_id=str(state.active_player_id),
+        ),
+    )
+    if refusal is not None:
+        raise HTTPException(status_code=422, detail=f"You cannot undo: {refusal}.")
     # "I'm back" presence snapshots (any player's request) are not game steps: look past them.
     steps = ctx.service.recent_steps(player_undo.CHAIN_LIMIT)
     presence_on_top = 0
