@@ -39,6 +39,7 @@ from src.core import (
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     GameState,
+    PendingOffer,
     Phase,
     QueuedSecondary,
     StrategyResolution,
@@ -195,6 +196,23 @@ def _begin_steps(
     spec.on_begin(state, ctx, owner_id, pending.draft)
 
 
+def _open_offers_window_for(state: GameState, offers: list[PendingOffer]) -> None:
+    """Opens the REACTION window for offers published without one (MUTATES ``state``).
+
+    Reuses :func:`triggers.open_offers_window` (the after-primary path) with a FireResult
+    carrying exactly ``offers``; the window's event/moment come from the first offer.
+    """
+    if not offers:
+        return
+    first = offers[0]
+    triggers.open_offers_window(
+        state,
+        triggers.FireResult(offers=list(offers)),
+        GameEvent(first.event),
+        Moment(first.moment),
+    )
+
+
 def _finish_primary(
     state: GameState,
     ctx: CardContext,
@@ -213,6 +231,11 @@ def _finish_primary(
     bez okna secondary dla pozostałych graczy.
     """
     spec = _spec(initiative)
+    # Offers published during the primary STEPS (before this call - e.g. Custodian's Favour,
+    # fired by Imperial's last step with ``open_window=False``) resolve BEFORE the secondary
+    # window opens, so a token they grant can be spent on the secondary in the same strategic
+    # action (custodia-vigilia/8). Offers this call itself publishes keep the existing paths.
+    step_offers = list(state.pending_offers)
     action_ctx = {"player": owner_id, "initiative": initiative, "ability": "primary"}
     if not draft.pop(_WHEN_FIRED, False):
         triggers.fire(
@@ -227,8 +250,11 @@ def _finish_primary(
         open_window=False,
     )
     state.pending_strategy = None
+    still_pending = {offer.id for offer in state.pending_offers}
+    step_offers = [offer for offer in step_offers if offer.id in still_pending]
+    after_offers = [offer for offer in after.offers if offer.id in still_pending]
     if not open_secondary:
-        triggers.open_offers_window(state, after, GameEvent.STRATEGIC_ACTION, Moment.AFTER)
+        _open_offers_window_for(state, step_offers + after_offers)
         return state
 
     queue = timing.build_response_queue(state, owner_id)
@@ -238,9 +264,12 @@ def _finish_primary(
         # (ci MUSZĄ je rozstrzygnąć — F_winnu/mathis-mathinus-imperial-seal/2).
         queue = [p for p in queue if p in secondary_players or p in chosen_free]
     if not queue:
-        triggers.open_offers_window(state, after, GameEvent.STRATEGIC_ACTION, Moment.AFTER)
+        _open_offers_window_for(state, step_offers + after_offers)
         return state
     free = [p for p in queue if p in chosen_free]
+    # Defer only when primary-step offers are still waiting and no window opened meanwhile
+    # (a WHEN/primary fire that already opened one keeps the previous behaviour).
+    defer = bool(step_offers) and state.pending_window is None
     opened = timing.open_window(
         state,
         WindowType.STRATEGY_SECONDARY,
@@ -255,7 +284,23 @@ def _finish_primary(
             **({HERO_KEY: 1} if secondary_players is not None else {}),
         },
     )
-    return _auto_resolve_free(opened, ctx)
+    if not defer:
+        return _auto_resolve_free(opened, ctx)
+    # Primary-step offers resolve first (custodia-vigilia/8): park the secondary window in
+    # the suspended slot - the same slot ``timing.interrupt`` uses - behind their REACTION
+    # window. The generic reaction close (``triggers._settle_queue`` ->
+    # ``timing.set_pending_window(state, None)``) restores it, and only then is the queue
+    # reached, so a token granted by the offer can pay for the secondary. ``_auto_resolve_free``
+    # must NOT run yet: it would skip a respondent who cannot pay before the offer resolves.
+    secondary_window = opened.pending_window
+    assert secondary_window is not None
+    timing.set_pending_window(opened, None)
+    _open_offers_window_for(opened, step_offers)
+    if opened.pending_window is None or opened.pending_window is secondary_window:
+        timing.set_pending_window(opened, secondary_window)
+        return _auto_resolve_free(opened, ctx)
+    opened.suspended_window = secondary_window
+    return opened
 
 
 def queue_order(state: GameState) -> tuple[int, list[str]] | None:

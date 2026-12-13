@@ -98,9 +98,12 @@ def _on_step(
         if not blocked:
             objectives.award_points(state, owner_id, 1, source=objectives.SOURCE_IMPERIAL)
             draft["gained"] = "victory_point"
+            # ``open_window=False``: this runs inside ``on_step``, and ``_finish_primary``
+            # opens the Favour offer's REACTION window before the secondary window
+            # (custodia-vigilia/8) - opening one here collided with STRATEGY_SECONDARY.
             triggers.fire(
                 state, GameEvent.IMPERIAL_VICTORY_POINT, Moment.AFTER, subject=owner_id,
-                ctx={"player": owner_id},
+                ctx={"player": owner_id}, open_window=False,
             )
         else:
             # PAX Affirmation of Divine Right "Against": the Mecatol Rex point is blocked, but the

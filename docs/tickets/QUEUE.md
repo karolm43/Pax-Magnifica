@@ -142,7 +142,7 @@
 | T-0444 command token piles stay inside their pool / player area | designer | - (parallel-safe) | `frontend/src/domains/player/components/**` (CommandWing, CCPool, PlayerCardShared, UnitCard) + `PlayerBoard.test.tsx` | done (visual check at 1280x800/1920x1080 deferred to T-0294; the sweep has no high-token-count player board state yet - director: add one) |
 | T-0445 playtest harness clicks "Begin the Strategy Phase" + records failing requests (T-0345 blocker) | builder | - (parallel-safe; its 6-min smoke run needs the CPU alone, no pytest batch at the same time) | `frontend/e2e/audit/playtest.playtest.ts`, `scripts/playtest_sheets.py`, `tests/test_playtest_sheets.py` | done (smoke 126 shots, setup dismissed, no frozen frames; failing requests: 81x 422 `/bot/reaction-pause/release` 'The reaction window is still open.' = bluff probe, 1x 404 graphic; director: ticket the probe 422; T-0345 must clear old shots) |
 | T-0446 R46 drops the stale Entropic Field TODO | scribe | - (FIRST; parallel-safe) | `docs/rules/R46.md` | done |
-| T-0447 Custodia Vigilia's Favour reachable when a rival scores Imperial | builder | - | `src/core/strategy_cards/imperial.py`, `src/core/strategic_action.py`, `tests/factions/test_flows_planets.py`, `tests/test_strategy_diplomacy_politics_imperial.py` | open |
+| T-0447 Custodia Vigilia's Favour reachable when a rival scores Imperial | builder | - | `src/core/strategy_cards/imperial.py`, `src/core/strategic_action.py`, `tests/factions/test_flows_planets.py`, `tests/test_strategy_diplomacy_politics_imperial.py` | | done |
 | T-0448 official Assail +1 in the Activity feed | builder | - (parallel-safe vs T-0447) | `src/core/hooks/factions/firmament.py`, `src/core/battle_units.py`, `src/core/battle.py`, `src/core/space_cannon.py`, `src/core/invasion_bombard.py`, `tests/test_activity.py` (append), `tests/factions/test_flows_generic_cards.py` | open |
 | T-0449 early reaction-pause release answers 200 `released: false`, not 422 | builder | - (parallel-safe vs T-0447/T-0448) | `src/core/reaction_pause.py`, `src/api/routers/reaction_pause.py`, `tests/test_reaction_pause.py`, `tests/test_status_api.py`, `tests/test_queued_plays.py`, `tests/factions/flow_harness.py` | done |
 | T-0450 tests restore the bound registry (Hacan xdist flake) | builder | - (parallel-safe) | `tests/conftest.py`, `tests/factions/test_flows_pax_notes.py` | open |
@@ -207,6 +207,13 @@ Orchestrator note 2026-12-13 (T-0449 review, for the director): an early `/react
 held play (e.g. Sabotage) is open still answers 422 - `_held_allowed` in `src/api/app.py:286-314` does not match the
 route (pre-existing); T-0345 may still log a few. Nits: `tests/test_reaction_pause.py:229,265` deadline asserts are
 `None == None` (quick windows off); `docs/rules/R54.md:75` could say a still-open probe answers 200 `released: false`.
+
+Orchestrator note 2026-12-13 (T-0447 review nits, for the director): `src/core/strategic_action.py:302` parks the
+Imperial secondary in `suspended_window` directly, outside `timing.set_pending_window` and against the 'suspended only
+behind a limit window' invariant (`timing.py:127-160`); `timing.interrupt` no-ops while anything is suspended, so a
+limit check during the Favour window would be dropped (unreachable today: only Sabotage plays in an open window).
+Deferred branch skips `_auto_resolve_free` (no test for a declined Favour + queued secondary); step-offer snapshot
+(`:238`) takes every pending offer, not only this step's. Candidate: generalise the window stack invariant.
 
 PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test file at once):
 

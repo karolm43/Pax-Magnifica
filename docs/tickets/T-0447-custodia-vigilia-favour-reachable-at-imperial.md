@@ -1,7 +1,7 @@
 ---
 id: T-0447
 title: Custodia Vigilia's Favour reaches the holder when another player scores Imperial
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-13
@@ -74,3 +74,58 @@ uv run mypy src/core/strategy_cards/imperial.py src/core/strategic_action.py tes
 
 - The Favour amount when reinforcements run short (engine-derived `min(2, reinforcements)`, keep it).
 - Other strategy cards, the hook itself, frontend. Backend restart is needed for manual play (note it in `## Result`).
+
+## Result
+
+Changed files (only the in-scope ones):
+
+- `src/core/strategy_cards/imperial.py` - the Mecatol VP fire now passes `open_window=False`, so
+  no REACTION window opens inside `on_step` (that collision with `STRATEGY_SECONDARY` discarded
+  the whole primary-step clone, VP included).
+- `src/core/strategic_action.py` - `_finish_primary` snapshots the offers published during the
+  primary steps. When such offers are still pending and a secondary queue exists, it opens their
+  REACTION window first (via the existing `triggers.open_offers_window` path, wrapped in
+  `_open_offers_window_for`) and parks the built `STRATEGY_SECONDARY` window in the suspended slot;
+  the generic reaction close (`triggers._settle_queue` -> `timing.set_pending_window(state, None)`)
+  restores it, so the secondary opens only after the offers resolve (ruling custodia-vigilia/8) and
+  `_auto_resolve_free` does not skip a not-yet-tokened respondent before that. No Imperial-specific
+  branch. The `open_secondary=False` and empty-queue branches now open the window for step offers
+  plus after-primary offers together (previously step offers got no window there). Offers published
+  by `_finish_primary` itself (WHEN/primary/AFTER, e.g. Peace Accords) keep their existing paths.
+- `tests/factions/test_flows_planets.py` - strict xfail removed. The holder now starts with
+  `strategic_cc=0`; the scenario asserts the VP scored, `pending_window` is REACTION with the
+  secondary suspended behind it, tokens land (tactical 3->4, strategic 0->1, reinf 4->2, cc fact in
+  Activity), then the secondary window opens and the holder follows Imperial paying the gained
+  token (strategic back to 0, one secret drawn, window closed).
+- `tests/test_strategy_diplomacy_politics_imperial.py` - new regression test: Imperial primary
+  with no Custodia holder still opens `STRATEGY_SECONDARY` directly (no offers, nothing suspended).
+
+QA (exactly the ticket's `## QA` commands, this session):
+
+- `uv run pytest -q tests/factions/test_flows_planets.py tests/test_legendary_planets.py tests/factions/test_keleres.py tests/test_strategy_diplomacy_politics_imperial.py tests/test_strategic_action.py tests/test_activity.py tests/factions/test_flow_coverage.py`
+  -> `312 passed in 16.96s`
+- `uv run ruff check src/core/strategy_cards/imperial.py src/core/strategic_action.py tests/factions/test_flows_planets.py tests/test_strategy_diplomacy_politics_imperial.py`
+  -> `Ruff: No issues found`
+- `uv run mypy src/core/strategy_cards/imperial.py src/core/strategic_action.py tests/factions/test_flows_planets.py tests/test_strategy_diplomacy_politics_imperial.py`
+  -> `Success: no issues found in 4 source files`
+
+### Anti-vacuity
+
+- Reverted step 1 only (removed `open_window=False` from the Imperial fire, via edit), then ran
+  `uv run pytest -q tests/factions/test_flows_planets.py::test_custodia_vigilia_favour_tokens_when_rival_scores_imperial_vp`:
+  FAILED - `AssertionError: /strategy/primary-step: {"detail": "Another timing window is already open - cannot open a new one."}`
+  at `flow.post("/strategy/primary-step", ...)` (the original 422).
+- Restored the fix and re-ran that test plus the new no-holder test: `2 passed in 1.91s`
+  (also green inside the 312-test QA run above).
+
+Skipped checks: none from `## QA`. No full-suite run (per orchestrator instruction).
+
+Open questions / notes for the reviewer:
+
+- The deferred secondary reuses `suspended_window`, whose `timing.py` invariant text describes
+  limit windows only; transiently (until the REACTION window closes) `window_invariant_violations`
+  would flag it. Generalising that invariant text is outside this ticket's file scope.
+- In the deferred case `_auto_resolve_free` does not run at secondary-open (it must not skip
+  respondents before the Favour resolves); a head-of-queue free/queued respondent is then prompted
+  normally instead of being auto-resolved. Imperial has no free secondaries, so ruling /8 is exact.
+- Backend restart is needed for manual play to pick up the change.

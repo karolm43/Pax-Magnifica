@@ -226,6 +226,24 @@ def test_imperial_mecatol_gives_victory_point_not_secret(registry: StaticDataReg
         )
 
 
+def test_imperial_without_custodia_holder_opens_secondary_directly(
+    registry: StaticDataRegistry,
+) -> None:
+    """No Custodia Vigilia holder: the Mecatol VP opens the secondary window at once
+    (no deferred REACTION window, nothing suspended) - T-0447 regression guard."""
+    state = _state(8)
+    state.decks.secret_objective_deck = ["s1", "s2"]
+    state = strategic_action.play_strategy_card(state, registry, "p1", 8)
+    state = strategic_action.submit_primary_step(state, registry, "p1", {"objective": None})
+    assert state.players["p1"].victory_points == 1
+    assert state.pending_offers == []
+    assert state.suspended_window is None
+    assert state.pending_window is not None
+    assert state.pending_window.window_type.value == "STRATEGY_SECONDARY"
+    assert state.pending_window.queue == ["p2", "p3"]
+    assert state.pending_window.context["initiative"] == 8
+
+
 def test_imperial_without_mecatol_draws_secret(registry: StaticDataRegistry) -> None:
     state = _state(8)
     state.systems["000"].planet_owners = {"mecatolrex": "p2"}

@@ -324,19 +324,12 @@ def test_tempesta_ionian_refinery_lets_a_destroyer_move_two_systems(
 
 
 @covers("planets:custodiavigilia")
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Finding for the director (T-0431): scoring the Imperial VP through "
-        "/strategy/primary-step returns 422 'Another timing window is already open' "
-        "when Custodia Vigilia's decide offer is created mid-step, so the Favour "
-        "cannot be collected through the real API (core unit test passes)."
-    ),
-)
 def test_custodia_vigilia_favour_tokens_when_rival_scores_imperial_vp(
     registry: StaticDataRegistry,
 ) -> None:
-    """Custodian's Favour: another player's Imperial VP gives the holder 2 command tokens."""
+    """Custodian's Favour: another player's Imperial VP gives the holder 2 command tokens,
+    resolved BEFORE the secondary window (custodia-vigilia/8), so the token gained into the
+    strategy pool pays for following Imperial's secondary in the same strategic action."""
     flow = Flow(registry, "sol", other="letnev")
     try:
         position, mecatol = flow.plain_pair()
@@ -348,7 +341,8 @@ def test_custodia_vigilia_favour_tokens_when_rival_scores_imperial_vp(
                 held for held in holder.get("exhausted_legendaries", [])
                 if held != "custodiavigilia"
             ]
-            holder.update(tactical_cc=3, strategic_cc=2, cc_reinf=4)
+            # No strategy-pool token: the Favour's strategic token is the one that pays below.
+            holder.update(tactical_cc=3, strategic_cc=0, cc_reinf=4)
             system = state["systems"][position]
             system["planet_owners"]["custodiavigilia"] = flow.other
             system.setdefault("added_planets", []).append("custodiavigilia")
@@ -374,16 +368,32 @@ def test_custodia_vigilia_favour_tokens_when_rival_scores_imperial_vp(
         assert flow.has_offer("Custodian's Favour", flow.other), flow.offers(flow.other)
         offer = flow.offer("Custodian's Favour", flow.other)
         assert offer["source"] == "planets:custodiavigilia", offer
+        # The Favour's REACTION window is open BEFORE the secondary window (ruling /8):
+        # the secondary waits suspended until the offer is resolved.
+        before = flow.state()
+        assert before["pending_window"]["window_type"] == "REACTION", before["pending_window"]
+        assert before["suspended_window"]["window_type"] == "STRATEGY_SECONDARY", (
+            before["suspended_window"]
+        )
         flow.accept("Custodian's Favour", {"pools": ["tactical", "strategic"]},
                     pid=flow.other)
         player = flow.state()["players"][flow.other]
-        assert (player["tactical_cc"], player["strategic_cc"]) == (4, 3)
+        assert (player["tactical_cc"], player["strategic_cc"]) == (4, 1)
         assert player["cc_reinf"] == 2
         assert any(
             f["type"] == "cc" and f["value"] == "tactical_cc" and f["delta"] == 1
             and f["player_id"] == flow.other
             for f in _facts(flow)
         )
+        # Resolving the offer opened the secondary window (ruling /8): the holder follows
+        # Imperial, paying the strategy-pool token the Favour just granted.
+        assert flow.state()["pending_window"]["window_type"] == "STRATEGY_SECONDARY"
+        secrets_before = len(player["private"]["secret_objectives"])
+        flow.post("/strategy/secondary", {"player_id": flow.other, "execute": True})
+        player = flow.state()["players"][flow.other]
+        assert player["strategic_cc"] == 0
+        assert len(player["private"]["secret_objectives"]) == secrets_before + 1
+        assert flow.state()["pending_window"] is None
     finally:
         flow.close()
 
