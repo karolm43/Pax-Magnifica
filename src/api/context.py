@@ -85,6 +85,11 @@ class AppContext:
         self.bug_reports_dir = bug_reports_dir
         # Card lab (T-0281): katalog zapisów „karta jest używalna" + ``index.json``.
         self.lab_dir = lab_dir if lab_dir is not None else DEFAULT_LAB_DIR
+        # Window-sweep server only (T-0500): when True, a loaded save's reaction pause /
+        # held play is re-stamped to now on load, so a window dumped with an old
+        # ``opened_at`` does not expire before its screenshot. Default off (production
+        # loads unchanged); only scripts/e2e_server.py --seed-saves turns it on.
+        self.restamp_windows_on_load = False
         self._restore_grid = restore_grid
         self.save_name: str | None = None
         self.manager = manager
@@ -249,6 +254,8 @@ class AppContext:
             raise ValueError(f"Cannot load {path.name}: {exc}") from exc
         network = self.seats.network
         self.service.swap_store(store).close()
+        if self.restamp_windows_on_load:
+            self._restamp_loaded_windows(store)
         self.save_name = path.name
         if self._restore_grid is not None:
             self._grid = self._restore_grid(store)
@@ -256,6 +263,25 @@ class AppContext:
         self.seats.load(store.get_meta(SEATS_META_KEY))
         if self.seats.network != network:
             self.seats.set_network(network)
+
+    def _restamp_loaded_windows(self, store: EventStore) -> None:
+        """Re-open a loaded reaction pause / held play at ``now`` (sweep server, T-0500).
+
+        ``auto_pass_at`` / ``closes_after`` are offsets from ``opened_at``, so re-stamping
+        that one field re-bases the whole window. The current snapshot is amended in place
+        (``EventStore.amend_current``): same ``seq``/label, no history step, so the sweep
+        does not grow the loaded game's history.
+        """
+        state = self.service.current_state()
+        if state.reaction_pause is None and state.held_play is None:
+            return
+        now = self.service.now()
+        restamped = state.clone()
+        if restamped.reaction_pause is not None:
+            restamped.reaction_pause.opened_at = now
+        if restamped.held_play is not None:
+            restamped.held_play.opened_at = now
+        store.amend_current(restamped)
 
     def set_map(self, grid: HexGrid) -> None:
         """Podmienia mapę i zapisuje ją w pliku partii (wznowienie po restarcie)."""

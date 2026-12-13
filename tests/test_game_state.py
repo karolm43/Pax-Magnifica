@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any, cast
+
+import pytest
+
 from src.core.event_store import EventStore
 from src.core.game_state import AskRecord, GameState, Phase, PlayerState, SystemState
 
@@ -61,6 +65,47 @@ def test_commit_and_current() -> None:
     current = store.current()
     assert current is not None
     assert current.players["p1"].victory_points == 0
+    store.close()
+
+
+def test_amend_current_rewrites_in_place() -> None:
+    """T-0500: amend_current rewrites only the current snapshot - same seq/label/created_at."""
+    store = EventStore()
+    store.commit(_state_with_vp(0), "start")
+    store.commit(_state_with_vp(5), "scored")
+    rows_before = store.activity_rows()
+    history_before = store.history()
+
+    assert store.amend_current(_state_with_vp(7)) is True
+
+    assert store.history() == history_before  # no history step
+    assert store.activity_rows() == rows_before  # same seq, label and created_at
+    current = store.current()
+    assert current is not None
+    assert current.players["p1"].victory_points == 7
+    restored = store.undo()  # earlier snapshot untouched
+    assert restored is not None
+    assert restored.players["p1"].victory_points == 0
+    store.close()
+
+
+def test_amend_current_without_snapshot_returns_false() -> None:
+    store = EventStore()
+    assert store.amend_current(_state_with_vp(1)) is False
+    assert store.current() is None
+    store.close()
+
+
+def test_amend_current_rolls_back_on_failure() -> None:
+    store = EventStore()
+    store.commit(_state_with_vp(3), "start")
+    broken = cast(Any, object())  # model_dump_json() raises inside amend_current
+    with pytest.raises(AttributeError):
+        store.amend_current(broken)
+    current = store.current()
+    assert current is not None
+    assert current.players["p1"].victory_points == 3  # snapshot left as it was
+    assert store.history() == [(1, "start", True)]
     store.close()
 
 

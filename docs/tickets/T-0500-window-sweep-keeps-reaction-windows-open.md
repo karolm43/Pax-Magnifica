@@ -1,7 +1,7 @@
 ---
 id: T-0500
 title: Window sweep keeps loaded reaction windows open until the screenshot
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-13
@@ -60,3 +60,120 @@ uv run mypy scripts/e2e_server.py src/api/context.py tests/test_e2e_sweep_clock.
 ## Out of scope
 
 - The window UI, quick-window logic, the dump format; the full sweep re-run (next verification block).
+
+## Result
+
+Changed files (only the ticket's scope):
+
+- `src/api/context.py` - `AppContext` gains `restamp_windows_on_load` (init param, default
+  `False`). When on, `load_state_file` re-stamps the loaded `reaction_pause.opened_at` and
+  `held_play.opened_at` to `service.now()` right after `swap_store`, rewriting the current
+  snapshot row in place (same `seq`/label - no history step; `EventStore` has no
+  amend-current API). `auto_pass_at`/`closes_after` are offsets from open, so they re-base
+  with it. Flag off: nothing changes.
+- `scripts/e2e_server.py` - with `--seed-saves`, `create_app` gets a frozen clock
+  (`SWEEP_NOW = 1_000_000.0`, the dump clock) and the server flips
+  `app.state.ctx.restamp_windows_on_load = True` on its AppContext (create_app has no such
+  parameter). Without `--seed-saves`: `now=None` (real clock) and the flag stays off -
+  normal server behaviour unchanged.
+- `tests/test_e2e_sweep_clock.py` - new: flag on, a save dumped at `opened_at=1_000_000.0`
+  loads with both windows `opened_at == now()` (2_000_000.0), neither expired
+  (`reaction_pause.expired` / `card_hold.expired`), history still `[(1, "dump", True)]`;
+  flag off, `opened_at` stays 1_000_000.0 and both windows read expired at `now()`.
+
+QA (run this session):
+
+- `uv run pytest -q tests/test_e2e_sweep_clock.py tests/test_flow_window_dump.py tests/test_save_story.py`
+  -> `19 passed` (also re-run green after the anti-vacuity restore).
+- `uv run ruff check scripts/e2e_server.py src/api/context.py tests/test_e2e_sweep_clock.py`
+  -> `Ruff: No issues found`.
+- `uv run mypy scripts/e2e_server.py src/api/context.py tests/test_e2e_sweep_clock.py`
+  -> `Success: no issues found in 3 source files`.
+- Skipped per orchestrator instruction: the narrowed Playwright sweep (step 4) - command
+  under "Orchestrator run" below; not run here (shared CPU). Its banner count for the ~25
+  keys is therefore still open until that run.
+
+### Anti-vacuity
+
+- Disabled step 2 only (`if self.restamp_windows_on_load:` -> `if False:` in
+  `AppContext.load_state_file`, edited in place, no git commands), then
+  `uv run pytest -q tests/test_e2e_sweep_clock.py` ->
+  `1 failed, 1 passed`;
+  failing assertion:
+  `assert state.reaction_pause.opened_at == NOW` ->
+  `AssertionError: assert 1000000.0 == 2000000.0` (tests/test_e2e_sweep_clock.py:77).
+  The flag-off test still passed, as expected.
+- Restored the condition; the full ticket QA command above went green again
+  (`19 passed`, ruff/mypy clean).
+
+### Orchestrator run
+
+Run with the CPU alone (per instruction, not run by this builder):
+
+```powershell
+cd frontend
+$env:AUDIT_ONLY="reactionPause,heldPlay"; npm run e2e:windows
+```
+
+This uses `e2e/audit/playwright.audit.config.ts` (backend
+`scripts/e2e_server.py --seed-saves fuzz_reports/windows`, so the frozen clock + re-stamp
+flag are active) and narrows to flows keys containing `reactionPause` / `heldPlay`; then
+report how many of the ~25 artifact keys now show the banner (compare
+`docs/audit/2026-12-13/WINDOWS_VERIFY.md` here-doc "Sweep artifact").
+
+Open questions: none blocking. Note: a held play frozen at dump time (`frozen_at` set) is
+not re-stamped (ticket step 2 literal: `opened_at` only); under the frozen sweep clock its
+`frozen_at` age is `SWEEP_NOW - frozen_at` - the dump clock only advances from
+1_000_000.0, so the age is <= 0, far below `FREEZE_MAX_SECONDS`, and it does not expire
+either. (Attempt 1 wording "age stays 0" was wrong for dumps taken after the clock had
+advanced; corrected in attempt 2.)
+
+### Attempt 2
+
+Reviewer CHANGES_REQUESTED addressed:
+
+- SHOULD_FIX: new public `EventStore.amend_current(state)` in `src/core/event_store.py` -
+  rewrites the current snapshot's `state_json`/`schema_version` in place under the store's
+  own lock, same `seq`/label/`created_at`, `try`/`except BaseException` with rollback;
+  returns `False` when there is no current snapshot. `AppContext._restamp_loaded_windows`
+  now calls it - the raw-SQL `EventStore._conn`/`_lock` access (and the `save_migrations`
+  import in context.py) is gone.
+- NIT: dropped the unused `restamp_windows_on_load` ctor parameter; the attribute defaults
+  to `False` in `AppContext.__init__` and only `scripts/e2e_server.py --seed-saves` flips
+  it - one way to turn it on.
+- NIT: removed the dead `self._grid_cache = None` from `_restamp_loaded_windows` (the
+  restore-grid step right after it in `load_state_file` already clears the cache).
+- NIT: `scripts/e2e_server.py` comment now states `SWEEP_NOW` mirrors
+  `tests/factions/flow_harness.py:130` and that the re-stamp is defensive for saves dumped
+  under another clock; the `frozen_at` age wording above is corrected (age <= 0, not 0).
+
+Tests: three new `amend_current` tests in `tests/test_game_state.py` (the EventStore test
+file): in-place rewrite (same history/`activity_rows`, earlier snapshot untouched, undo
+still lands on it), empty store returns `False`, and a broken state rolls back leaving the
+snapshot unchanged. The sweep test passes unchanged through the new method.
+
+QA (run this session):
+
+- `uv run pytest -q tests/test_e2e_sweep_clock.py tests/test_flow_window_dump.py tests/test_save_story.py tests/test_lab.py tests/test_game_state.py`
+  -> `45 passed` (also re-run green after the anti-vacuity restore).
+- `uv run ruff check scripts/e2e_server.py src/api/context.py src/core/event_store.py tests/test_e2e_sweep_clock.py tests/test_game_state.py`
+  -> `Ruff: No issues found`.
+- `uv run mypy scripts/e2e_server.py src/api/context.py src/core/event_store.py tests/test_e2e_sweep_clock.py tests/test_game_state.py`
+  -> `Success: no issues found in 5 source files`.
+- No Playwright run (per instruction); the "Orchestrator run" command above still stands.
+
+#### Anti-vacuity (attempt 2)
+
+- Disabled `amend_current` only (early `return True` before the UPDATE, edited in place, no
+  git commands), then:
+  `uv run pytest -q tests/test_game_state.py -k amend_current tests/test_e2e_sweep_clock.py`
+  -> `2 failed, 1 passed, 13 deselected`, failing assertions:
+  `assert current.players["p1"].victory_points == 7` -> `AssertionError: assert 5 == 7`
+  (tests/test_game_state.py:85) and `with pytest.raises(AttributeError)` ->
+  `Failed: DID NOT RAISE AttributeError` (tests/test_game_state.py:103;
+  the empty-store test passed, as expected).
+  The sweep integration test, run explicitly while disabled, also failed:
+  `assert state.reaction_pause.opened_at == NOW` -> `assert 1000000.0 == 2000000.0`
+  (tests/test_e2e_sweep_clock.py:77).
+- Restored the UPDATE; the full QA command above went green again
+  (`45 passed`, ruff/mypy clean).

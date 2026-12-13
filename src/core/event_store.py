@@ -190,6 +190,29 @@ class EventStore:
                 raise
             return seqs
 
+    def amend_current(self, state: GameState) -> bool:
+        """Rewrites the CURRENT snapshot's state in place (T-0500).
+
+        Same ``seq``, label and ``created_at`` - no new history step, earlier snapshots
+        untouched. Used by the window-sweep server to re-stamp a loaded save's reaction
+        windows without changing its history. Returns ``False`` when there is no current
+        snapshot; a failed write rolls back, leaving the snapshot as it was.
+        """
+        with self._lock:
+            seq = self._current_seq()
+            if seq is None:
+                return False
+            try:
+                self._conn.execute(
+                    "UPDATE snapshots SET state_json = ?, schema_version = ? WHERE seq = ?",
+                    (state.model_dump_json(), save_migrations.CURRENT_SAVE_VERSION, seq),
+                )
+                self._conn.commit()
+            except BaseException:
+                self._conn.rollback()
+                raise
+            return True
+
     def current(self) -> GameState | None:
         """Zwraca stan na bieżącej pozycji wskaźnika (lub None, gdy pusty)."""
         with self._lock:

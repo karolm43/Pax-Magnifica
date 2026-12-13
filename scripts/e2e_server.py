@@ -31,6 +31,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.api.app import create_app  # noqa: E402
 from src.core.registry import StaticDataRegistry  # noqa: E402
 
+# Frozen server clock for the seeded window sweep (T-0500). SWEEP_NOW mirrors the dump
+# clock the snapshot saves were written with (tests/factions/flow_harness.py:130, also the
+# fuzz driver), so a dumped window's age at this ``now`` starts near zero. With
+# ``--seed-saves`` every loaded window is additionally re-stamped to this moment
+# (AppContext.restamp_windows_on_load) - defensive for saves dumped under another clock -
+# and ``now`` never advances, so no reaction pause / held play expires before its shot.
+SWEEP_NOW = 1_000_000.0
+
 
 def indexed_saves(source: Path) -> set[str] | None:
     """The save files the snapshot indexes under ``source`` name, or ``None`` when there are none.
@@ -135,13 +143,20 @@ def main() -> None:
             if args.bots
             else None
         )
+        frozen_now = (lambda: SWEEP_NOW) if seeded else None
         app = create_app(
             registry=registry,
             saves_dir=saves_dir,
             bug_reports_dir=saves_dir / "bug_reports",
             bots=args.bots,
             bot_config=bot_config,
+            now=frozen_now,
         )
+        if seeded:
+            # Sweep-only opt-in (T-0500): re-stamp a loaded save's reaction windows to the
+            # frozen now. create_app has no such parameter, so the seeded server flips the
+            # flag on its AppContext directly; every other server keeps the default (off).
+            app.state.ctx.restamp_windows_on_load = True
         print(f"[e2e] Fresh backend on 127.0.0.1:{args.port} (saves: {saves_dir})")
         uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
     finally:
