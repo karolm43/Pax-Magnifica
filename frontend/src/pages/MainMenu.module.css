@@ -4,7 +4,7 @@
  * bohater „Incoming transmission" (Transmission: portret frakcji po lewej, z cytatem
  * i głosem, na oryginalnej grafice menu z StartScreen), na nim po PRAWEJ
  * logo/pitch/nawigacja/statystyki; pod bohaterem sekcja Learn,
- * „Recent games" i sekcja DLC; na końcu stopka.
+ * okładka sagi (SagaCard) i sekcja DLC; na końcu stopka.
  * Kolory: dekoracje w cieple TI4 (bursztyn / gradient czerwień→złoto), niebieski akcent
  * DS wyłącznie jako sygnał interakcji (focus). Bez ozdobnych pasków u góry ekranu.
  */
@@ -316,7 +316,7 @@
   color: rgb(252 162 43 / 0.9);
 }
 
-/* ── Pod bohaterem: Learn tiles + recent games + DLC ───────────────────── */
+/* ── Pod bohaterem: Learn tiles + saga cover + DLC ─────────────────────── */
 
 .below {
   flex: none;
@@ -332,93 +332,6 @@
   );
 }
 
-.belowRow {
-  display: grid;
-  grid-template-columns: minmax(320px, 440px) minmax(0, 1fr);
-  align-items: start;
-  gap: clamp(28px, 4vw, 64px);
-}
-
-/* Guest view has no Recent games panel: the lone DLC section spans the row
-   instead of sitting in the narrow first column. */
-.belowRow > :only-child {
-  grid-column: 1 / -1;
-}
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-sm);
-  padding: var(--ds-space-md) var(--ds-space-lg);
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-lg);
-  background: color-mix(in oklab, var(--ds-ground) 72%, transparent);
-  backdrop-filter: blur(8px);
-  box-shadow: var(--ds-shadow-lg);
-  animation: rise 0.6s var(--ds-ease) 0.3s both;
-}
-
-.panelTitle {
-  margin: 0;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--ds-h10);
-  font-family: var(--ds-font-display);
-  font-size: var(--text-data);
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: rgb(252 162 43 / 0.9);
-}
-
-.empty {
-  margin: 0;
-  font-size: var(--ds-fz-xs);
-  line-height: 1.45;
-  color: var(--ds-ink-lo);
-}
-
-.saveList {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.saveRow {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-sm);
-  padding: 8px 10px;
-  border: 1px solid var(--ds-h10);
-  border-radius: var(--ds-radius-md);
-  background: rgb(0 0 0 / 0.28);
-}
-
-.saveText {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.savePlayers {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--ds-fz-sm);
-  font-weight: 600;
-  color: var(--ds-ink-hi);
-}
-
-.saveMeta {
-  font-size: var(--text-data);
-  color: var(--ds-ink-lo);
-}
-
-.saveButton,
 .signIn {
   flex-shrink: 0;
   padding: 5px 12px;
@@ -436,44 +349,19 @@
     border-color var(--ds-dur-fast) var(--ds-ease-standard);
 }
 
-.saveButton:hover:not(:disabled),
 .signIn:hover:not(:disabled) {
   background: rgb(252 162 43 / 0.22);
   border-color: rgb(252 162 43);
 }
 
-.saveButton:focus-visible,
-.signIn:focus-visible,
-.linkButton:focus-visible {
+.signIn:focus-visible {
   outline: 2px solid var(--ds-accent);
   outline-offset: 2px;
 }
 
-.saveButton:disabled,
 .signIn:disabled {
   cursor: not-allowed;
   opacity: 0.5;
-}
-
-.linkButton {
-  align-self: flex-end;
-  padding: 2px 4px;
-  border: 0;
-  background: transparent;
-  color: var(--ds-ink);
-  font-size: var(--ds-fz-xs);
-  letter-spacing: 0.04em;
-  cursor: pointer;
-}
-
-.linkButton:hover {
-  color: var(--ds-ink-hi);
-}
-
-.error {
-  margin: 4px 0 0;
-  font-size: var(--ds-fz-xs);
-  color: var(--ds-red-4);
 }
 
 /* ── Profil (lewy górny róg, nad portretem transmisji) ─────────────────── */
@@ -596,8 +484,7 @@
 /* Reduced-motion: zostaje sam spokojny fade (bez ruchu), hover bez przesunięcia. */
 @media (prefers-reduced-motion: reduce) {
   .brand,
-  .nav > *,
-  .panel {
+  .nav > * {
     animation-name: fadeIn;
   }
   .navItem:hover:not(:disabled),
@@ -645,9 +532,6 @@
     overflow: visible;
     justify-content: flex-start;
     padding-top: 28px;
-  }
-  .belowRow {
-    grid-template-columns: 1fr;
   }
   .footerNote {
     display: none;

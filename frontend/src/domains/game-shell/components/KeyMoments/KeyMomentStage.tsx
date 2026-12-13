@@ -24,12 +24,10 @@ import { useDiceGate } from "@/domains/dice/diceGate";
 import {
   STELLAR_CONVERTER,
   VOID_TETHER,
+  keyMomentCaption,
   momentsForEntry,
   signatureMapUnits,
-  type CrimsonFx,
   type KeyMoment,
-  type ObsidianFx,
-  type RalNelFx,
   type SignatureUnits,
 } from "./keyMoments";
 import {
@@ -60,11 +58,7 @@ import type { HeroFxRecipe } from "./heroBoardFx";
 import type { BattleFxRecipe } from "@/domains/battle/battleSignatureStore";
 import { useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
 import { getRelicData } from "@/entities/lookup/relics";
-import {
-  isCreussWormholeToken,
-  wormholeTokenImage,
-  wormholeTokenName,
-} from "@/entities/lookup/wormholeTokens";
+import { wormholeTokenImage, wormholeTokenName } from "@/entities/lookup/wormholeTokens";
 import styles from "./KeyMomentStage.module.css";
 
 /** Czas sceny (ms) bez wygaszania. */
@@ -171,6 +165,9 @@ function Who({ player, id, prefix }: { player: ActivityPlayer | undefined; id: s
 
 function HeroScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "hero" }>; player: ActivityPlayer | undefined }) {
   const leader = getLeaderById(moment.leaderId);
+  const caption = keyMomentCaption(moment, {
+    leaderName: (id) => getLeaderById(id)?.name ?? id,
+  });
   const { data: factions } = useFactions();
   // Portret frakcji ze sceny wyboru frakcji (ten sam komponent i kadr co ekran zwycięstwa):
   // postać przy lewej i dolnej krawędzi, tekst zaczyna się przy prawej krawędzi sylwetki.
@@ -199,7 +196,7 @@ function HeroScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "her
         className={styles.heroCopy}
         style={figureCx !== null ? ({ "--figure-cx": `${figureCx}px` } as CSSProperties) : undefined}
       >
-        <span className={styles.eyebrow}>Hero unleashed</span>
+        <span className={styles.eyebrow}>{caption.eyebrow}</span>
         <h2 className={styles.heroName}>{leader?.name ?? moment.leaderId}</h2>
         {leader?.title && <span className={styles.heroTitle}>{leader.title}</span>}
         <span className={styles.rule} />
@@ -414,6 +411,7 @@ const ALRAITH_TEAR =
  * not the generic crack across the screen that follows a roll.
  */
 function AlraithFractureScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "fracture" }>; player: ActivityPlayer | undefined }) {
+  const caption = keyMomentCaption(moment);
   return (
     <>
       <div className={styles.alraithStatic} data-part="static">
@@ -428,11 +426,11 @@ function AlraithFractureScene({ moment, player }: { moment: Extract<KeyMoment, {
         <path className={styles.riftCore} d={ALRAITH_TEAR} />
       </svg>
       <div className={styles.centerCopy}>
-        <span className={styles.eyebrow}>Al&apos;raith Ix Ianovar</span>
+        <span className={styles.eyebrow}>{caption.eyebrow}</span>
         <h2 className={styles.fractureTitle} data-text="The Fracture">
-          The Fracture
+          {caption.title}
         </h2>
-        <span className={styles.subline}>enters play without a roll</span>
+        <span className={styles.subline}>{caption.detail}</span>
         <Who player={player} id={moment.player} prefix="Opened by" />
       </div>
     </>
@@ -441,6 +439,7 @@ function AlraithFractureScene({ moment, player }: { moment: Extract<KeyMoment, {
 
 export function FractureScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "fracture" }>; player: ActivityPlayer | undefined }) {
   if (moment.via) return <AlraithFractureScene moment={moment} player={player} />;
+  const caption = keyMomentCaption(moment);
   return (
     <>
       <div className={styles.riftFlash} />
@@ -454,11 +453,11 @@ export function FractureScene({ moment, player }: { moment: Extract<KeyMoment, {
         ))}
       </div>
       <div className={styles.centerCopy}>
-        <span className={styles.eyebrow}>Thunder&apos;s Edge</span>
+        <span className={styles.eyebrow}>{caption.eyebrow}</span>
         <h2 className={styles.fractureTitle} data-text="The Fracture">
-          The Fracture
+          {caption.title}
         </h2>
-        <span className={styles.subline}>has entered play</span>
+        <span className={styles.subline}>{caption.detail}</span>
         <Who player={player} id={moment.player} prefix="Opened by" />
       </div>
     </>
@@ -470,6 +469,9 @@ export function BreakthroughScene({ moment, player }: { moment: Extract<KeyMomen
   const bt =
     (moment.breakthroughId ? getBreakthroughData(moment.breakthroughId) : undefined) ??
     breakthroughs.find((b) => b.faction === player?.faction);
+  const caption = keyMomentCaption(moment, {
+    breakthroughName: () => bt?.displayName ?? bt?.name ?? null,
+  });
   return (
     <>
       <div className={styles.rings}>
@@ -478,8 +480,8 @@ export function BreakthroughScene({ moment, player }: { moment: Extract<KeyMomen
         <i />
       </div>
       <div className={styles.centerCopy}>
-        <span className={styles.eyebrow}>Breakthrough</span>
-        <h2 className={styles.centerTitle}>{bt?.displayName ?? bt?.name ?? "Breakthrough"}</h2>
+        <span className={styles.eyebrow}>{caption.eyebrow}</span>
+        <h2 className={styles.centerTitle}>{caption.title}</h2>
         {bt?.text && (
           <p className={styles.abilityText} data-center data-full>
             {bt.text}
@@ -492,6 +494,7 @@ export function BreakthroughScene({ moment, player }: { moment: Extract<KeyMomen
 }
 
 function CustodiansScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "custodians" }>; player: ActivityPlayer | undefined }) {
+  const caption = keyMomentCaption(moment);
   return (
     <>
       <div className={styles.rings} data-gold>
@@ -500,9 +503,9 @@ function CustodiansScene({ moment, player }: { moment: Extract<KeyMoment, { kind
       </div>
       <div className={styles.centerCopy}>
         <img className={styles.token} src={assetUrl("/tokens/token_custodianvp.png")} alt="" />
-        <span className={styles.eyebrow}>Mecatol Rex</span>
-        <h2 className={styles.centerTitle}>The Custodians stand down</h2>
-        <span className={styles.subline}>Custodians token removed · +1 victory point</span>
+        <span className={styles.eyebrow}>{caption.eyebrow}</span>
+        <h2 className={styles.centerTitle}>{caption.title}</h2>
+        <span className={styles.subline}>{caption.detail}</span>
         <Who player={player} id={moment.player} />
       </div>
     </>
@@ -515,7 +518,10 @@ function CustodiansScene({ moment, player }: { moment: Extract<KeyMoment, { kind
  */
 function ConverterCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: "converter" }>; player: ActivityPlayer | undefined }) {
   const relic = getRelicData(STELLAR_CONVERTER);
-  const planet = getPlanetData(moment.planet)?.name ?? moment.planet;
+  const caption = keyMomentCaption(moment, {
+    planetName: (id) => getPlanetData(id)?.name ?? id,
+    relicName: relic?.name,
+  });
   return (
     <div
       className={styles.boardCaption}
@@ -523,9 +529,9 @@ function ConverterCaption({ moment, player }: { moment: Extract<KeyMoment, { kin
       role="status"
       aria-live="polite"
     >
-      <span className={styles.eyebrow}>Relic</span>
-      <h2 className={styles.captionTitle}>{relic?.name ?? "Stellar Converter"}</h2>
-      <span className={styles.subline}>{planet} is destroyed</span>
+      <span className={styles.eyebrow}>{caption.eyebrow}</span>
+      <h2 className={styles.captionTitle}>{caption.title}</h2>
+      <span className={styles.subline}>{caption.detail}</span>
       <Who player={player} id={moment.player} />
     </div>
   );
@@ -538,10 +544,8 @@ function ConverterCaption({ moment, player }: { moment: Extract<KeyMoment, { kin
 function WormholeCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: "wormhole" }>; player: ActivityPlayer | undefined }) {
   const image = wormholeTokenImage(moment.token);
   // A unit's wormhole (Hil Colish's delta) is not a token: "Delta wormhole", moving with the ship.
-  const token = isCreussWormholeToken(moment.token);
-  const title = token
-    ? wormholeTokenName(moment.token)
-    : wormholeTokenName(moment.token).replace(/ token$/, "");
+  // The caption words (incl. that distinction) come from `keyMomentCaption`.
+  const caption = keyMomentCaption(moment, { wormholeName: wormholeTokenName });
   return (
     <div
       className={styles.boardCaption}
@@ -549,14 +553,12 @@ function WormholeCaption({ moment, player }: { moment: Extract<KeyMoment, { kind
       role="status"
       aria-live="polite"
     >
-      <span className={styles.eyebrow}>Creuss wormhole</span>
+      <span className={styles.eyebrow}>{caption.eyebrow}</span>
       <h2 className={styles.captionTitle}>
         {image && <img src={assetUrl(image)} alt="" width={28} height={28} style={{ verticalAlign: "middle", marginRight: 8 }} />}
-        {title}
+        {caption.title}
       </h2>
-      <span className={styles.subline}>
-        {!token ? "Moves with the ship" : moment.from ? "Moved to a new system" : "Opened in a system"}
-      </span>
+      <span className={styles.subline}>{caption.detail}</span>
       <Who player={player} id={moment.player} />
     </div>
   );
@@ -567,6 +569,7 @@ function WormholeCaption({ moment, player }: { moment: Extract<KeyMoment, { kind
  * board and a small caption names the token and who placed or moved it.
  */
 function TetherCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: "tether" }>; player: ActivityPlayer | undefined }) {
+  const caption = keyMomentCaption(moment);
   return (
     <div
       className={styles.boardCaption}
@@ -574,34 +577,16 @@ function TetherCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: 
       role="status"
       aria-live="polite"
     >
-      <span className={styles.eyebrow}>Empyrean breakthrough</span>
+      <span className={styles.eyebrow}>{caption.eyebrow}</span>
       <h2 className={styles.captionTitle}>
         <img src={assetUrl("/borders/void_tether.png")} alt="" width={28} height={28} style={{ verticalAlign: "middle", marginRight: 8 }} />
-        Void Tether
+        {caption.title}
       </h2>
-      <span className={styles.subline}>
-        {moment.from ? "Moved to a new border" : "Placed on a border"} — other players no longer treat these systems as adjacent
-      </span>
+      <span className={styles.subline}>{caption.detail}</span>
       <Who player={player} id={moment.player} />
     </div>
   );
 }
-
-const CRIMSON_CAPTION: Record<CrimsonFx, { eyebrow: string; title: string; text: string }> = {
-  breachopen: { eyebrow: "Breach", title: "A breach opens", text: "" },
-  breachignite: {
-    eyebrow: "Incursion",
-    title: "The breach is active",
-    text: "All systems that contain active breaches are adjacent",
-  },
-  breachquiet: { eyebrow: "Incursion", title: "The breach falls silent", text: "It no longer links systems" },
-  breachseal: { eyebrow: "Incursion", title: "The breach is sealed", text: "It returns to the reinforcements" },
-  sever: {
-    eyebrow: "Sever",
-    title: "The wormholes are cut",
-    text: "Wormholes in this system have no effect during movement",
-  },
-};
 
 /** Crimson Rebellion (RULES.md 62.28): board effect with a small caption. */
 function CrimsonCaption({
@@ -611,10 +596,7 @@ function CrimsonCaption({
   moment: Extract<KeyMoment, { kind: "crimson" }>;
   player: ActivityPlayer | undefined;
 }) {
-  const caption = CRIMSON_CAPTION[moment.fx];
-  const placed =
-    moment.side === "active" ? CRIMSON_CAPTION.breachignite.text : "Inactive: it does not link systems yet";
-  const text = moment.fx === "breachopen" ? placed : caption.text;
+  const caption = keyMomentCaption(moment);
   return (
     <div
       className={styles.boardCaption}
@@ -627,24 +609,11 @@ function CrimsonCaption({
         {caption.title}
         {moment.count > 1 ? ` × ${moment.count}` : ""}
       </h2>
-      <span className={styles.subline}>{text}</span>
+      <span className={styles.subline}>{caption.detail}</span>
       <Who player={player} id={moment.player} />
     </div>
   );
 }
-
-const RALNEL_CAPTION: Record<RalNelFx, { eyebrow: string; title: string; text: string }> = {
-  survival: {
-    eyebrow: "Survival Instinct",
-    title: "Ships answer the alarm",
-    text: "Moved in from an adjacent system",
-  },
-  dispatch: {
-    eyebrow: "Last Dispatch",
-    title: "A parting shot",
-    text: "The retreating flagship destroys a ship without SUSTAIN DAMAGE",
-  },
-};
 
 /** Ral Nel Consortium (RULES.md 62.29): board effect with a small caption. */
 function RalNelCaption({
@@ -654,7 +623,7 @@ function RalNelCaption({
   moment: Extract<KeyMoment, { kind: "ralnel" }>;
   player: ActivityPlayer | undefined;
 }) {
-  const caption = RALNEL_CAPTION[moment.fx];
+  const caption = keyMomentCaption(moment);
   return (
     <div
       className={styles.boardCaption}
@@ -667,19 +636,11 @@ function RalNelCaption({
         {caption.title}
         {moment.count > 1 ? ` × ${moment.count}` : ""}
       </h2>
-      <span className={styles.subline}>{caption.text}</span>
+      <span className={styles.subline}>{caption.detail}</span>
       <Who player={player} id={moment.player} />
     </div>
   );
 }
-
-const OBSIDIAN_CAPTION: Record<ObsidianFx, { eyebrow: string; title: string; text: string }> = {
-  orchestra: {
-    eyebrow: "The Blade's Orchestra",
-    title: "The puppets take the stage",
-    text: "Every plot is revealed · marionette strings to each puppeted home",
-  },
-};
 
 /** The Obsidian (RULES.md 62.30): board effect with a small caption. */
 function ObsidianCaption({
@@ -689,7 +650,7 @@ function ObsidianCaption({
   moment: Extract<KeyMoment, { kind: "obsidian" }>;
   player: ActivityPlayer | undefined;
 }) {
-  const caption = OBSIDIAN_CAPTION[moment.fx];
+  const caption = keyMomentCaption(moment);
   return (
     <div
       className={styles.boardCaption}
@@ -699,12 +660,7 @@ function ObsidianCaption({
     >
       <span className={styles.eyebrow}>{caption.eyebrow}</span>
       <h2 className={styles.captionTitle}>{caption.title}</h2>
-      <span className={styles.subline}>
-        {caption.text}
-        {moment.fx === "orchestra" && moment.puppets.length > 0
-          ? ` · ${moment.puppets.length} puppet${moment.puppets.length > 1 ? "s" : ""} on the strings`
-          : ""}
-      </span>
+      <span className={styles.subline}>{caption.detail}</span>
       <Who player={player} id={moment.player} />
     </div>
   );
@@ -712,9 +668,9 @@ function ObsidianCaption({
 
 /** Deepwrought Oceanbound / Eanautic (RULES.md 62.26): board effect with a small caption. */
 function OceanCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: "tide" | "dive" }>; player: ActivityPlayer | undefined }) {
-  const tide = moment.kind === "tide";
-  const planet = tide ? (getPlanetData(moment.planet)?.name ?? moment.planet) : "";
-  const card = tide && moment.card ? (getPlanetData(moment.card)?.name ?? moment.card) : null;
+  const caption = keyMomentCaption(moment, {
+    planetName: (id) => getPlanetData(id)?.name ?? id,
+  });
   return (
     <div
       className={styles.boardCaption}
@@ -722,11 +678,9 @@ function OceanCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: "
       role="status"
       aria-live="polite"
     >
-      <span className={styles.eyebrow}>{tide ? "Oceanbound" : "Eanautic"}</span>
-      <h2 className={styles.captionTitle}>{tide ? (card ?? "Coexistence") : "Returns home"}</h2>
-      <span className={styles.subline}>
-        {tide ? `Coexisting on ${planet}` : "The mech and its infantry dive back to their home system"}
-      </span>
+      <span className={styles.eyebrow}>{caption.eyebrow}</span>
+      <h2 className={styles.captionTitle}>{caption.title}</h2>
+      <span className={styles.subline}>{caption.detail}</span>
       <Who player={player} id={moment.player} />
     </div>
   );

@@ -6,29 +6,29 @@
  * kotwiczony po LEWEJ (z głosem i cytatem w pages/home/Transmission, zanika w prawo),
  * a po PRAWEJ logo, pitch, nawigacja (duże pozycje z podpisem; główna akcja w złotym
  * gradiencie TI4) i rząd prawdziwych statystyk. Lewy górny róg: profil.
- * Pod bohaterem: kafelki „Learn", „Recent games" (zapisy z serwera; karta sagi
- * T-0479 je zastąpi) oraz sekcja DLC. Stopka: status serwera (lokalny / lobby).
+ * Pod bohaterem: kafelki „Learn", karta sagi (T-0479 — ostatnia partia jako okładka
+ * kroniki z home/SagaCard; zastąpiła panel „Recent games") oraz sekcja DLC.
+ * Stopka: status serwera (lokalny / lobby).
  *
  * A guest on another player's server gets the SAME menu (RULES.md 44.5b) without the host-only
  * entries (Continue, Load game, saves), plus the way back to their lobby, game or own copy.
  * Logika przycisków (otwarcie lobby, okna) zostaje w `StartScreen` — tu tylko widok.
  */
-import { useId, type ReactNode } from "react";
+import { useId } from "react";
 import { useFactions } from "@/api/useNewGame";
-import { describeSave, LoadGameModal, useLoadSave } from "@/domains/network/LobbyScreens";
+import { describeSave, LoadGameModal } from "@/domains/network/LobbyScreens";
 import { homeLobbiesUrl, readHome } from "@/domains/network/lobbyNavigation";
 import { cleanName, usePlayerName } from "@/domains/network/playerName";
-import { useLobbies, useSaves, type SaveEntry } from "@/domains/network/useLobby";
+import { useLobbies, useSaves } from "@/domains/network/useLobby";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useSettingsStore } from "@/state/appStore";
 import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
 import LearnTiles from "./home/LearnTiles";
+import SagaCard from "./home/SagaCard";
 import Transmission from "./home/Transmission";
+import { useLastSaga } from "./home/useLastSaga";
 import startStyles from "./StartScreen.module.css";
 import styles from "./MainMenu.module.css";
-
-/** Ile ostatnich partii pokazuje panel boczny (reszta w oknie „Load game"). */
-const RECENT_LIMIT = 4;
 
 export interface MainMenuProps {
   isGuest: boolean;
@@ -91,66 +91,6 @@ function NavItem({
   );
 }
 
-/** Nagłówek sekcji panelu bocznego (mały, rozstrzelony, bursztynowy). */
-function PanelTitle({ children }: { children: ReactNode }) {
-  return <h2 className={styles.panelTitle}>{children}</h2>;
-}
-
-/** Krótka data zapisu: „dziś 14:05" albo pełna data lokalna. */
-function formatWhen(epochSeconds: number): string {
-  const d = new Date(epochSeconds * 1000);
-  const today = new Date();
-  const sameDay = d.toDateString() === today.toDateString();
-  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return sameDay ? `Today, ${time}` : `${d.toLocaleDateString()} ${time}`;
-}
-
-/** Panel „Recent games": ostatnie zapisy poza bieżącą partią (ta jest w „Continue"). */
-function RecentGames({ saves, onShowAll }: { saves: SaveEntry[]; onShowAll: () => void }) {
-  const { load, loading, loadError } = useLoadSave();
-  const recent = saves.filter((s) => !s.current).slice(0, RECENT_LIMIT);
-  return (
-    <section className={styles.panel} aria-label="Recent games">
-      <PanelTitle>Recent games</PanelTitle>
-      {recent.length === 0 ? (
-        <p className={styles.empty}>No other saved games yet. Finished and paused games appear here.</p>
-      ) : (
-        <ul className={styles.saveList}>
-          {recent.map((s) => (
-            <li key={s.name} className={styles.saveRow}>
-              <div className={styles.saveText}>
-                <span className={styles.savePlayers}>
-                  {s.players.length > 0 ? s.players.join(", ") : "Empty game"}
-                </span>
-                <span className={styles.saveMeta}>
-                  {describeSave(s)} · {formatWhen(s.modified)}
-                </span>
-              </div>
-              <button
-                type="button"
-                className={styles.saveButton}
-                disabled={s.broken || loading !== null}
-                aria-label={`Load game: ${s.players.join(", ") || s.name}`}
-                onClick={() => void load(s.name)}
-              >
-                {loading === s.name ? "Loading…" : "Load"}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {loadError && (
-        <p className={styles.error} role="alert">
-          {loadError}
-        </p>
-      )}
-      <button type="button" className={styles.linkButton} onClick={onShowAll}>
-        All saved games →
-      </button>
-    </section>
-  );
-}
-
 /**
  * Profile in the top right corner: the name remembered on this computer. Accounts (sign in,
  * game history, statistics) are the next stage, so the button is disabled with a reason.
@@ -198,6 +138,9 @@ export default function MainMenu({
   const updateSettings = useSettingsStore((state) => state.handlers.updateSettings);
   // Zapisy widzi tylko host / tryb lokalny (`/saves` = HostOnly).
   const { data: saves } = useSaves(!isGuest);
+  // Ostatnia partia jako okładka sagi (T-0479): ten sam warunek gościa co zapisy —
+  // gość na cudzym serwerze nie dostaje karty ani zaproszenia do sagi na cudzych zapisach.
+  const sagaResult = useLastSaga({ enabled: !isGuest });
   // Factions for the transmission hero + the stats row (cached query from StartScreen).
   const { data: factions, isLoading: factionsLoading } = useFactions();
   // Network lobbies for the stats row — only scanned in network mode, only
@@ -324,26 +267,30 @@ export default function MainMenu({
         <ProfileChip isGuest={isGuest} />
       </section>
 
-      {/* Below the hero: Learn tiles, recent games (the saga card slot for
-          T-0479) and the Expansions (DLC) switch. */}
+      {/* Below the hero: Learn tiles, the saga cover (T-0479, replacing the old
+          Recent games panel) and the Expansions (DLC) switch. */}
       <div className={styles.below}>
         <LearnTiles />
 
-        <div className={styles.belowRow}>
-          {!isGuest && saves?.enabled && (
-            <RecentGames saves={saves.saves} onShowAll={onLoad} />
-          )}
+        {!isGuest && (
+          <SagaCard
+            result={sagaResult}
+            factions={factions}
+            onPlay={onPlay}
+            onTraining={onTraining}
+            onAllSaves={onLoad}
+          />
+        )}
 
-          {/* Expansions (DLC): the PAX 1.0 tile sets the default for new games (T-0081). */}
-          <section className={styles.dlc} aria-label="Expansions (DLC)">
-            <h2 className={styles.dlcTitle}>Expansions (DLC)</h2>
-            <PaxDlcTile
-              enabled={paxDefault}
-              onChange={(on) => updateSettings({ paxDefault: on })}
-              description="On by default for every new game you host."
-            />
-          </section>
-        </div>
+        {/* Expansions (DLC): the PAX 1.0 tile sets the default for new games (T-0081). */}
+        <section className={styles.dlc} aria-label="Expansions (DLC)">
+          <h2 className={styles.dlcTitle}>Expansions (DLC)</h2>
+          <PaxDlcTile
+            enabled={paxDefault}
+            onChange={(on) => updateSettings({ paxDefault: on })}
+            description="On by default for every new game you host."
+          />
+        </section>
       </div>
 
       <footer className={styles.footer}>

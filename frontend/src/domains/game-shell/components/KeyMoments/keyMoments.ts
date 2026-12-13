@@ -813,3 +813,163 @@ export function phaseNotice(
   const label = PHASE_LABEL[next.phase];
   return label ? `${label} begins` : null;
 }
+
+/**
+ * The words of a moment's caption (T-0479 attempt 2): the ONE source for the
+ * eyebrow / title / detail strings both the `KeyMomentStage` scenes and
+ * captions and the home saga cover's beats show. Pure — display names are
+ * injected through `KeyMomentCaptionNames` (planet / leader / breakthrough /
+ * wormhole name lookups live with the callers, as they already did), so this
+ * file gains no data imports. Strings are the stage's originals, unchanged.
+ */
+export type KeyMomentCaption = { eyebrow: string; title: string; detail: string };
+
+/** Display-name resolvers for {@link keyMomentCaption}; every field is optional. */
+export type KeyMomentCaptionNames = {
+  planetName?: (id: string) => string;
+  leaderName?: (id: string) => string;
+  breakthroughName?: (id: string | null | undefined) => string | null;
+  /** The Stellar Converter relic's display name; defaults to "Stellar Converter". */
+  relicName?: string;
+  wormholeName?: (token: string) => string;
+  /** The moment owner's display name, used where the stage shows no other detail. */
+  ownerName?: string | null;
+};
+
+const CRIMSON_CAPTIONS: Record<CrimsonFx, { eyebrow: string; title: string; text: string }> = {
+  breachopen: { eyebrow: "Breach", title: "A breach opens", text: "" },
+  breachignite: {
+    eyebrow: "Incursion",
+    title: "The breach is active",
+    text: "All systems that contain active breaches are adjacent",
+  },
+  breachquiet: { eyebrow: "Incursion", title: "The breach falls silent", text: "It no longer links systems" },
+  breachseal: { eyebrow: "Incursion", title: "The breach is sealed", text: "It returns to the reinforcements" },
+  sever: {
+    eyebrow: "Sever",
+    title: "The wormholes are cut",
+    text: "Wormholes in this system have no effect during movement",
+  },
+};
+
+const RALNEL_CAPTIONS: Record<RalNelFx, { eyebrow: string; title: string; text: string }> = {
+  survival: {
+    eyebrow: "Survival Instinct",
+    title: "Ships answer the alarm",
+    text: "Moved in from an adjacent system",
+  },
+  dispatch: {
+    eyebrow: "Last Dispatch",
+    title: "A parting shot",
+    text: "The retreating flagship destroys a ship without SUSTAIN DAMAGE",
+  },
+};
+
+/** The eyebrow / title / detail of one key moment (see the file header's caption note above). */
+export function keyMomentCaption(
+  moment: KeyMoment,
+  names: KeyMomentCaptionNames = {},
+): KeyMomentCaption {
+  const planet = (id: string) => names.planetName?.(id) ?? id;
+  const owner = names.ownerName ?? "";
+  switch (moment.kind) {
+    case "hero":
+      return {
+        eyebrow: "Hero unleashed",
+        title: names.leaderName?.(moment.leaderId) ?? moment.leaderId,
+        detail: owner,
+      };
+    case "custodians":
+      return {
+        eyebrow: "Mecatol Rex",
+        title: "The Custodians stand down",
+        detail: "Custodians token removed · +1 victory point",
+      };
+    case "fracture":
+      return moment.via
+        ? { eyebrow: "Al'raith Ix Ianovar", title: "The Fracture", detail: "enters play without a roll" }
+        : { eyebrow: "Thunder's Edge", title: "The Fracture", detail: "has entered play" };
+    case "breakthrough":
+      return {
+        eyebrow: "Breakthrough",
+        title: names.breakthroughName?.(moment.breakthroughId) ?? "Breakthrough",
+        detail: owner,
+      };
+    case "converter":
+      return {
+        eyebrow: "Relic",
+        title: names.relicName ?? "Stellar Converter",
+        detail: `${planet(moment.planet)} is destroyed`,
+      };
+    case "wormhole": {
+      const token = isCreussWormholeToken(moment.token);
+      const raw = wormholeRawName(moment.token, names);
+      return {
+        eyebrow: "Creuss wormhole",
+        title: token ? raw : raw.replace(/ token$/, ""),
+        detail: !token
+          ? "Moves with the ship"
+          : moment.from
+            ? "Moved to a new system"
+            : "Opened in a system",
+      };
+    }
+    case "tether":
+      return {
+        eyebrow: "Empyrean breakthrough",
+        title: "Void Tether",
+        detail: `${moment.from ? "Moved to a new border" : "Placed on a border"} — other players no longer treat these systems as adjacent`,
+      };
+    case "tide":
+      return {
+        eyebrow: "Oceanbound",
+        title: moment.card ? planet(moment.card) : "Coexistence",
+        detail: `Coexisting on ${planet(moment.planet)}`,
+      };
+    case "dive":
+      return {
+        eyebrow: "Eanautic",
+        title: "Returns home",
+        detail: "The mech and its infantry dive back to their home system",
+      };
+    case "icon":
+      return { eyebrow: "The Icon", title: "The fleet rallies", detail: owner };
+    case "crimson": {
+      const caption = CRIMSON_CAPTIONS[moment.fx];
+      // A breach that OPENED already active reads with the ignite line (the stage's
+      // original `placed` logic); inactive it does not link systems yet.
+      const text =
+        moment.fx === "breachopen"
+          ? moment.side === "active"
+            ? CRIMSON_CAPTIONS.breachignite.text
+            : "Inactive: it does not link systems yet"
+          : caption.text;
+      return { eyebrow: caption.eyebrow, title: caption.title, detail: text };
+    }
+    case "ralnel": {
+      const caption = RALNEL_CAPTIONS[moment.fx];
+      return { eyebrow: caption.eyebrow, title: caption.title, detail: caption.text };
+    }
+    case "obsidian": {
+      const base = "Every plot is revealed · marionette strings to each puppeted home";
+      const suffix =
+        moment.puppets.length > 0
+          ? ` · ${moment.puppets.length} puppet${moment.puppets.length > 1 ? "s" : ""} on the strings`
+          : "";
+      return { eyebrow: "The Blade's Orchestra", title: "The puppets take the stage", detail: base + suffix };
+    }
+    case "signature": {
+      const tail = moment.ability.split(":").pop() ?? moment.ability;
+      return {
+        eyebrow: "Signature ability",
+        title: tail.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+        detail: owner,
+      };
+    }
+  }
+}
+
+/** The wormhole's raw display name through the caller's resolver (the token id when none). */
+function wormholeRawName(token: string, names: KeyMomentCaptionNames): string {
+  return names.wormholeName?.(token) ?? token;
+}

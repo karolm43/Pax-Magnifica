@@ -1,0 +1,20 @@
+/*
+ * Shared Chronicle look (T-0479 attempt 2): the palette and typography of the
+ * ChronicleBook (`ChronicleBook.module.css`), defined ONCE here and consumed
+ * by every Chronicle-styled surface — the book modal and the home saga cover
+ * (`frontend/src/pages/home/SagaCard.module.css`). Imported for its custom
+ * properties by the components that use them (`ChronicleBook.tsx`,
+ * `SagaCard.tsx`); values are the book's original literals, so swapping a
+ * literal for `var(--chronicle-*)` changes nothing visually.
+ */
+
+:root {
+  /* One gold source: the rgb triple; --chronicle-gold (#e9c46a) derives from it. */
+  --chronicle-gold-rgb: 233 196 106;
+  --chronicle-gold: rgb(var(--chronicle-gold-rgb));
+  --chronicle-ink: #e8e0cf;
+  --chronicle-font: Georgia, "Times New Roman", serif;
+  --chronicle-node-bg: #1b160c;
+  --chronicle-gold-hi: #fff3d0;
+  --chronicle-danger: #e5645c;
+}

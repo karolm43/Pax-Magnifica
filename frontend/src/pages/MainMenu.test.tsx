@@ -171,6 +171,26 @@ describe("MainMenu", () => {
     );
   });
 
+  // T-0479: with no saves the host gets the saga invitation under the hero
+  // (Play / Training under their own names, so the nav locators stay unique).
+  it("invites the host to begin a saga when there are no saves", () => {
+    const { onPlay, onTraining } = setup({ network: false, authenticated: true, player_id: null, host: true });
+    expect(screen.getByRole("heading", { name: "Your saga has not begun" })).toBeInTheDocument();
+    fireEvent.click(button("Play a new game")!);
+    expect(onPlay).toHaveBeenCalled();
+    fireEvent.click(button("Start a training game")!);
+    expect(onTraining).toHaveBeenCalled();
+  });
+
+  // T-0479: a guest sees no saga card at all (saves are HostOnly — the invitation
+  // would point at somebody else's saves).
+  it("shows no saga card to a guest", () => {
+    setup({ network: true, authenticated: false, player_id: null, host: false });
+    expect(screen.queryByRole("heading", { name: "Your saga has not begun" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Your saga" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Play a new game" })).toBeNull();
+  });
+
   // T-0472 attempt 3: the transmission controls live outside the menu column,
   // so they stay reachable (never under the nav) at every viewport width.
   it("keeps the transmission controls outside the main navigation", () => {

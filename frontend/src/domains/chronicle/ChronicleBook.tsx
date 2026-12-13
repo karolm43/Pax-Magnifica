@@ -32,6 +32,7 @@ import { attribution, quoted, typeset } from "@/entities/lore/typography";
 import { useChronicle, useChronicleUnread } from "./useChronicle";
 import { useChronicleStore } from "./useChronicleStore";
 import classes from "./ChronicleBook.module.css";
+import "./chronicleTokens.css";
 
 type Glyph = ComponentType<{ size?: number; stroke?: number }>;
 

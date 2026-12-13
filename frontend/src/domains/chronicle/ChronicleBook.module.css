@@ -3,15 +3,16 @@
   align-items: center;
   gap: 10px;
   padding: 4px 0 4px 18px;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--chronicle-font);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #e9c46a;
+  color: var(--chronicle-gold);
 }
 
 .book {
-  --gold: #e9c46a;
-  --ink: #e8e0cf;
+  /* Local aliases over the shared Chronicle tokens (chronicleTokens.css). */
+  --gold: var(--chronicle-gold);
+  --ink: var(--chronicle-ink);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -19,7 +20,7 @@
   max-height: 78vh;
   overflow-y: auto;
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(233, 196, 106, 0.08), transparent 60%),
+    radial-gradient(ellipse at 50% 0%, rgb(var(--chronicle-gold-rgb) / 0.08), transparent 60%),
     linear-gradient(180deg, rgba(20, 16, 10, 0.55), rgba(10, 10, 14, 0.2));
   color: var(--ink);
 }
@@ -35,7 +36,7 @@
   padding: 12px 22px;
   background: rgba(14, 12, 10, 0.92);
   backdrop-filter: blur(6px);
-  border-bottom: 1px solid rgba(233, 196, 106, 0.25);
+  border-bottom: 1px solid rgb(var(--chronicle-gold-rgb) / 0.25);
 }
 
 .chips {
@@ -49,9 +50,9 @@
   min-width: 28px;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid rgba(233, 196, 106, 0.3);
+  border: 1px solid rgb(var(--chronicle-gold-rgb) / 0.3);
   border-radius: 6px;
-  background: rgba(233, 196, 106, 0.05);
+  background: rgb(var(--chronicle-gold-rgb) / 0.05);
   color: var(--ink);
   font: inherit;
   font-size: 12px;
@@ -59,9 +60,9 @@
 }
 
 .chip[aria-selected="true"] {
-  background: rgba(233, 196, 106, 0.25);
+  background: rgb(var(--chronicle-gold-rgb) / 0.25);
   border-color: var(--gold);
-  color: #fff3d0;
+  color: var(--chronicle-gold-hi);
 }
 
 .nav {
@@ -95,7 +96,7 @@
 
 .chapterTitle {
   margin: 4px 0 6px;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--chronicle-font);
   font-size: 26px;
   font-weight: 400;
   letter-spacing: 0.2em;
@@ -107,7 +108,7 @@
 .opener {
   max-width: 640px;
   margin: 0 auto 18px;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--chronicle-font);
   font-style: italic;
   font-size: 15px;
   line-height: 1.6;
@@ -145,8 +146,8 @@
   background: linear-gradient(
     180deg,
     transparent,
-    rgba(233, 196, 106, 0.55) 8%,
-    rgba(233, 196, 106, 0.55) 92%,
+    rgb(var(--chronicle-gold-rgb) / 0.55) 8%,
+    rgb(var(--chronicle-gold-rgb) / 0.55) 92%,
     transparent
   );
 }
@@ -154,7 +155,7 @@
 .entry {
   position: relative;
   padding: 10px 14px;
-  border: 1px solid rgba(233, 196, 106, 0.16);
+  border: 1px solid rgb(var(--chronicle-gold-rgb) / 0.16);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
   animation: rise 0.5s ease both;
@@ -174,7 +175,7 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #1b160c;
+  background: var(--chronicle-node-bg);
   border: 1px solid var(--gold);
   color: var(--gold);
 }
@@ -183,14 +184,14 @@
 .entry[data-kind="conquest"] .node,
 .entry[data-kind="homeworld"] .node,
 .entry[data-kind="fall"] .node {
-  border-color: #e5645c;
-  color: #e5645c;
+  border-color: var(--chronicle-danger);
+  color: var(--chronicle-danger);
 }
 
 .entry[data-kind="victory"] {
   border-color: var(--gold);
-  background: rgba(233, 196, 106, 0.1);
-  box-shadow: 0 0 24px rgba(233, 196, 106, 0.18);
+  background: rgb(var(--chronicle-gold-rgb) / 0.1);
+  box-shadow: 0 0 24px rgb(var(--chronicle-gold-rgb) / 0.18);
 }
 
 .entryHead {
@@ -221,7 +222,7 @@
 .text {
   text-wrap: pretty;
   margin: 0;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--chronicle-font);
   font-size: 15px;
   line-height: 1.65;
 }
@@ -229,8 +230,8 @@
 .epigraph {
   margin: 10px 0 0;
   padding-left: 10px;
-  border-left: 2px solid rgba(233, 196, 106, 0.4);
-  font-family: Georgia, "Times New Roman", serif;
+  border-left: 2px solid rgb(var(--chronicle-gold-rgb) / 0.4);
+  font-family: var(--chronicle-font);
   font-style: italic;
   font-size: 13px;
   line-height: 1.5;
@@ -278,9 +279,9 @@
 .closing {
   margin-top: 20px;
   padding-top: 12px;
-  border-top: 1px solid rgba(233, 196, 106, 0.25);
+  border-top: 1px solid rgb(var(--chronicle-gold-rgb) / 0.25);
   text-align: center;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--chronicle-font);
   font-style: italic;
   font-size: 14px;
 }
