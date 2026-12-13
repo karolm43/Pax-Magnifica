@@ -24,6 +24,7 @@ from src.api.actor import HostOnly, LobbyParty, PublicJoin, identity_of
 from src.api.context import AppContext, get_ctx
 from src.api.lobby_discovery import LobbyAd, build_ad, display_name, local_addresses
 from src.api.lobby_draft import RANDOM_FACTION, DraftPermissionError, settings_events
+from src.api.schemas import ActivityEntry, ActivityFeed, ActivityPlayer
 from src.core import chat as core_chat
 from src.core import faction_deal
 from src.core.actor import ActorError
@@ -828,6 +829,82 @@ def get_saves(ctx: AppContext = Depends(get_ctx)) -> SavesResponse:
             SaveEntry(**vars(info), current=info.name == ctx.save_name)
             for info in ctx.saves.list()
         ],
+    )
+
+
+class SaveStoryPlayer(BaseModel):
+    """One player's public line in a save's story (no hands or other secrets)."""
+
+    id: str
+    name: str
+    faction_id: str | None = None
+    color: str | None = None
+    victory_points: int = 0
+    is_bot: bool = False
+
+
+class SaveStoryResponse(BaseModel):
+    """A save's story preview: standings plus the recent activity feed.
+
+    ``activity`` is the exact ``ActivityFeed`` shape ``/history/activity`` serves, so the
+    frontend Chronicle builder runs on it unchanged.
+    """
+
+    name: str
+    broken: bool = False
+    round_number: int | None = None
+    phase: str | None = None
+    vps_to_win: int | None = None
+    players: list[SaveStoryPlayer] = Field(default_factory=list)
+    activity: ActivityFeed = Field(default_factory=ActivityFeed)
+
+
+@router.get("/saves/{name}/story", dependencies=[HostOnly], response_model=SaveStoryResponse)
+def get_save_story(name: str, ctx: AppContext = Depends(get_ctx)) -> SaveStoryResponse:
+    """Preview a saved game's story without loading it into the running game (host only)."""
+    if ctx.saves is None:
+        raise HTTPException(status_code=404, detail="Save not found")
+    story = ctx.saves.story(name)
+    if story is None:
+        raise HTTPException(status_code=404, detail="Save not found")
+    return SaveStoryResponse(
+        name=story.name,
+        broken=story.broken,
+        round_number=story.round_number,
+        phase=story.phase,
+        vps_to_win=story.vps_to_win,
+        players=[
+            SaveStoryPlayer(
+                id=player.id,
+                name=player.name,
+                faction_id=player.faction_id,
+                color=player.color,
+                victory_points=player.victory_points,
+                is_bot=player.is_bot,
+            )
+            for player in story.players
+        ],
+        activity=ActivityFeed(
+            current_seq=story.current_seq,
+            entries=[
+                ActivityEntry(
+                    seq=entry.seq,
+                    is_current=entry.seq == story.current_seq,
+                    created_at=entry.created_at,
+                    activity=entry.activity,
+                )
+                for entry in story.entries
+            ],
+            players={
+                player.id: ActivityPlayer(
+                    faction=player.faction_id,
+                    color=player.color,
+                    display_name=player.name,
+                    is_bot=player.is_bot,
+                )
+                for player in story.players
+            },
+        ),
     )
 
 

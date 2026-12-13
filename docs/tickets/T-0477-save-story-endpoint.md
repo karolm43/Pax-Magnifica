@@ -1,7 +1,7 @@
 ---
 id: T-0477
 title: Read a saved game's story (players, standings, activity) without loading it
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-13
@@ -54,3 +54,46 @@ uv run mypy src/api/saves.py src/api/routers/network.py tests/test_save_story.py
 
 - Frontend (T-0478, T-0479).
 - Changing the save format.
+
+## Result
+
+- `src/api/saves.py`: `SaveManager.story(name, limit=400) -> SaveStory | None` (plus
+  `SaveStoryPlayer`/`SaveStoryEntry` dataclasses). Opens the save SQLite read-only
+  (`mode=ro` URI — no `EventStore` schema init, no writes, no lock past the call), checks the
+  name against the existing pattern and that the resolved file sits directly in the saves
+  directory, reads the current snapshot through `save_migrations.load_state` (old saves
+  migrate, never spuriously "broken") and the last `limit` activity rows at or before
+  `current_seq`, in order. Unknown/invalid/traversal names return `None`; an existing but
+  unreadable file returns `SaveStory(broken=True)`. Only public facts are copied out
+  (player id/name/faction/color/VP/`is_bot`, round, phase, `vps_to_win`, activity entries —
+  the same feed `/history/activity` serves); nothing from `private` state is read.
+- `src/api/routers/network.py`: `GET /saves/{name}/story` (HostOnly, like `/saves`) →
+  `SaveStoryResponse{name, broken, round_number, phase, vps_to_win, players[], activity}`
+  where `activity` is the exact `ActivityFeed` DTO (`entries`/`players`/`current_seq`), so
+  `buildChronicle` runs unchanged on T-0478's side. Unknown name (or saves disabled) → 404;
+  broken save → 200 with `broken: true`. `phase` uses the same casing as the `/saves` list.
+- `tests/test_save_story.py` (new, 6 tests): story facts + feed order/shape, no-secret leak,
+  running game and save-file bytes unchanged, `limit`, unknown/traversal → 404, broken save,
+  legacy (pre-versioning) save, guest → 403.
+
+### QA
+
+- `uv run pytest -q tests/test_save_story.py tests/test_save_resume.py tests/test_save_migrations.py tests/test_actor_guard.py tests/test_network_game.py`
+  → **409 passed** (run twice: before and after the anti-vacuity restore).
+- `uv run ruff check src/api/saves.py src/api/routers/network.py tests/test_save_story.py` → no issues.
+- `uv run mypy src/api/saves.py src/api/routers/network.py tests/test_save_story.py` → no issues.
+- Skipped: frontend QA (out of scope, T-0478/T-0479).
+
+### Anti-vacuity
+
+- Disabled the route by editing only `src/api/routers/network.py` (temporary
+  `raise HTTPException(404, "ANTI-VACUITY DISABLED")` at the top of `get_save_story`), then:
+  `uv run pytest -q tests/test_save_story.py::test_story_returns_public_facts_and_leaves_running_game_and_file_untouched`
+  → **1 failed**: `AssertionError: {"detail":"ANTI-VACUITY DISABLED"}` at
+  `assert res.status_code == 200, res.text` (tests/test_save_story.py:114), `assert 404 == 200`.
+- Restored the route (edit back) and re-ran the full QA set → **409 passed**, ruff/mypy clean.
+  No git stash/checkout/restore was used.
+
+### Open questions
+
+- None. Host-only access follows the ticket (`GET`, HostOnly like `/saves`; guest → 403 test).
