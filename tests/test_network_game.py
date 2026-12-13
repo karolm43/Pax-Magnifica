@@ -715,3 +715,222 @@ def test_lobby_draft_settings_events_diff() -> None:
     ]
     assert settings_events(before, dict(before)) == []
     assert settings_events(None, after) == []
+
+
+# --- Spectator watch (T-0471) ---------------------------------------------------------------
+
+
+def test_watch_before_start_is_422(registry: StaticDataRegistry) -> None:
+    """T-0471: nobody may watch a game that has not started (no players yet)."""
+    app = create_app(registry=registry, store=EventStore(":memory:"), network=True, host_token=HOST)
+    client = enter_client(app)
+    res = client.post("/lobby/watch", json={"name": "Watcher"}, headers=REMOTE)
+    assert res.status_code == 422, res.text
+    assert "token" not in res.json()
+
+
+def test_spectator_token_is_observer_only_and_cannot_act(client: TestClient) -> None:
+    """T-0471: a watch token opens the redacted observer view; every mutation refuses it."""
+    service = client.app.state.service  # type: ignore[attr-defined]
+    state = service.current_state().clone()
+    state.players["p2"].private.secret_objectives = ["zz_p2_secret_obj"]
+    state.players["p2"].private.promissory_notes = ["zz_p2_note"]
+    service.replace_state(state, label="test:spectator")
+
+    res = client.post("/lobby/watch", json={"name": "  Watcher "}, headers=REMOTE)
+    assert res.status_code == 200, res.text
+    watch = res.json()
+    assert (watch["name"], watch["spectator"]) == ("Watcher", True)
+    assert watch["token"]
+    watcher = {SEAT_TOKEN_HEADER: watch["token"], **REMOTE}
+
+    me = client.get("/network/me", headers=watcher).json()
+    assert (me["spectator"], me["player_id"], me["authenticated"]) == (True, None, True)
+
+    # The observer projection: no other player's hand, secret objective or held note.
+    for path in ("/state", "/api/public/game/local/web-data"):
+        doc = client.get(path, headers=watcher)
+        assert doc.status_code == 200, doc.text
+        for secret in (P2_SECRET, "zz_p1_card", "zz_p2_secret_obj", "zz_p2_note", DECK_CARD):
+            assert secret not in doc.text, (path, secret)
+    # Private GETs for another player refuse outright.
+    assert client.get("/action-card/playable?player_id=p2", headers=watcher).status_code == 403
+
+    # No mutation: game actions, host ops and lobby party routes all refuse the spectator.
+    assert client.post("/turn/pass", headers=watcher).status_code == 403
+    assert client.post("/undo", headers=watcher).status_code == 403
+    assert client.post("/game/new", json={"players": []}, headers=watcher).status_code == 403
+    assert client.post("/network/seats", headers=watcher).status_code == 403
+    assert client.post("/lobby/chat", json={"text": "hi"}, headers=watcher).status_code == 403
+    assert client.patch("/lobby/draft", json={"step": 1}, headers=watcher).status_code == 403
+    # Attempt 2: leaving releases the watch token (the one lobby action a
+    # spectator may take) — afterwards the token is dead.
+    assert client.post("/lobby/leave", headers=watcher).status_code == 200
+    assert client.get("/state", headers=watcher).status_code == 401
+    assert client.get("/lobby").json()["spectators"] == 0
+
+
+def test_spectator_private_views_are_empty(client: TestClient) -> None:
+    """T-0471 attempt 2 (privacy): hand/offers/transactions/thunders-edge give a
+    spectator nothing private — never the active player's view. Positive
+    controls (the active seat / host) prove the data really is there."""
+    from src.core.game_state import PendingOffer
+
+    service = client.app.state.service  # type: ignore[attr-defined]
+    state = service.current_state().clone()
+    state.players["p2"].private.secret_objectives = ["zz_p2_secret_obj"]
+    state.players["p2"].private.promissory_notes = ["zz_p2_note"]
+    state.players["p1"].trade_goods = 7
+    state.pending_offers = [
+        PendingOffer(
+            id="zz_offer",
+            player_id="p1",
+            event="zz_event",
+            moment="when",
+            hook_seq=0,
+            label="zz_offer_label",
+        )
+    ]
+    service.replace_state(state, label="test:spectator-views")
+
+    p1 = _as(_tokens(client)["p1"])
+    host = _as(HOST)
+    watch = client.post("/lobby/watch", json={"name": "Watcher"}, headers=REMOTE).json()
+    watcher = {SEAT_TOKEN_HEADER: watch["token"], **REMOTE}
+
+    # Positive controls: the data exists for its owner / the host operator.
+    assert "zz_p1_card" in client.get("/api/game/local/hand", headers=p1).text
+    assert "zz_offer" in client.get("/offers", headers=p1).text
+    assert client.get("/transactions/state", headers=p1).json()["partners"]
+    assert client.get("/thunders-edge", headers=host).json()["payment"]["tradeGoods"] == 7
+
+    # Hand: empty lists, no fallback to the active player.
+    hand = client.get("/api/game/local/hand", headers=watcher)
+    assert hand.status_code == 200, hand.text
+    body = hand.json()
+    assert body["actionCards"] == [] and body["secretObjectives"] == []
+    assert body["promissoryNotes"] == [] and body["agendaPeek"] == []
+    assert body["revealedSecrets"] == {} and body["claimableObjectives"] == []
+    for secret in ("zz_p1_card", P2_SECRET, "zz_p2_secret_obj", "zz_p2_note"):
+        assert secret not in hand.text
+
+    # Offers: none (``offers_view(None)`` would list everyone's otherwise).
+    offers = client.get("/offers", headers=watcher)
+    assert offers.status_code == 200, offers.text
+    assert offers.json()["offers"] == []
+    assert "zz_offer" not in offers.text
+
+    # Transactions: an empty state, not the active player's table partners.
+    tx = client.get("/transactions/state", headers=watcher)
+    assert tx.status_code == 200, tx.text
+    view = tx.json()
+    assert view["tables"] == [] and view["partners"] == []
+    assert view["myPlanets"] == [] and view["dealPlayers"] == []
+
+    # Thunder's Edge: board facts stay, but no payment wallet is handed over.
+    te = client.get("/thunders-edge", headers=watcher)
+    assert te.status_code == 200, te.text
+    payment = te.json()["payment"]
+    assert payment["tradeGoods"] == 0 and payment["commodities"] == 0
+    assert payment["resources"] == {} and payment["influence"] == {}
+
+
+def test_watch_dedupes_resent_token_and_caps_spectators(client: TestClient) -> None:
+    """T-0471 attempt 2: re-sending a watch token returns the same spectator;
+    beyond ``MAX_SPECTATORS`` new watchers are refused (422)."""
+    from src.api.seats import MAX_SPECTATORS
+
+    first = client.post("/lobby/watch", json={"name": "Watcher"}, headers=REMOTE)
+    assert first.status_code == 200, first.text
+    again = client.post(
+        "/lobby/watch",
+        json={"name": "Watcher", "token": first.json()["token"]},
+        headers=REMOTE,
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["member_id"] == first.json()["member_id"]
+    assert again.json()["token"] == first.json()["token"]
+    assert client.get("/lobby").json()["spectators"] == 1
+
+    for index in range(MAX_SPECTATORS - 1):
+        res = client.post("/lobby/watch", json={"name": f"W{index}"}, headers=REMOTE)
+        assert res.status_code == 200, res.text
+    assert client.get("/lobby").json()["spectators"] == MAX_SPECTATORS
+    full = client.post("/lobby/watch", json={"name": "Late"}, headers=REMOTE)
+    assert full.status_code == 422, full.text
+    # ... but the watcher already in still gets back in (dedup beats the cap).
+    back = client.post(
+        "/lobby/watch",
+        json={"name": "Watcher", "token": first.json()["token"]},
+        headers=REMOTE,
+    )
+    assert back.status_code == 200, back.text
+    assert back.json()["member_id"] == first.json()["member_id"]
+
+
+def test_watch_after_game_end_is_422(client: TestClient) -> None:
+    """T-0471 attempt 2 nit: a finished game cannot be newly watched."""
+    service = client.app.state.service  # type: ignore[attr-defined]
+    state = service.current_state().clone()
+    state.winner_id = "p1"
+    service.replace_state(state, label="test:spectator-ended")
+    res = client.post("/lobby/watch", json={"name": "Watcher"}, headers=REMOTE)
+    assert res.status_code == 422, res.text
+
+
+def test_spectator_not_counted_as_player_and_listed(registry: StaticDataRegistry) -> None:
+    """T-0471: watchers inflate neither seats nor bots; lobby/listing show the count."""
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    client.post("/lobby/open", json={"reset": True})
+    draft = {"slots": [_slot("Host"), _slot("")], "mapString": "random", "step": 0}
+    assert client.put("/lobby/draft", json={"draft": draft}).status_code == 200
+    joined = client.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE).json()
+
+    players = [{"faction_id": "sol"}, {"faction_id": "arborec"}]
+    assert client.post("/game/new", json={"players": players}).status_code == 200
+    assignments = {"assignments": {"p1": "host", "p2": joined["member_id"]}}
+    assert client.post("/lobby/assign", json=assignments).status_code == 200
+
+    watch = client.post("/lobby/watch", json={"name": "Watcher"}, headers=REMOTE)
+    assert watch.status_code == 200, watch.text
+    assert client.post("/lobby/watch", json={"name": "Second"}, headers=REMOTE).status_code == 200
+
+    view = client.get("/lobby").json()
+    assert view["spectators"] == 2
+    assert [m["name"] for m in view["members"]] == ["Ania"]  # watchers are not members
+    assert view["draft"]["owners"] == ["host", joined["member_id"]]  # ... nor slot owners
+
+    entry = client.get("/lobbies").json()["lobbies"][0]
+    assert entry["spectators"] == 2
+    assert entry["seats"] == [{"kind": "human"}, {"kind": "human"}]
+    assert (entry["players"], entry["bots"], entry["capacity"]) == (2, 0, 2)
+    assert entry["map_kind"] == "random"
+    assert entry["vps_to_win"] == 10
+    assert isinstance(entry["round"], int) and entry["phase"]
+    assert entry["last_move_at"] and "T" in entry["last_move_at"]
+    assert "pok" in entry["tags"] and "thunders_edge" in entry["tags"]
+
+    # The host can throw a spectator out; their token dies at once.
+    watcher = {SEAT_TOKEN_HEADER: watch.json()["token"], **REMOTE}
+    assert client.get("/state", headers=watcher).status_code == 200
+    assert client.post(f"/lobby/kick/{watch.json()['member_id']}").status_code == 200
+    assert client.get("/state", headers=watcher).status_code == 401
+    assert client.get("/lobby").json()["spectators"] == 1
+
+
+def test_spectator_survives_seat_registry_roundtrip() -> None:
+    """T-0471 unit: a watch token persists in the seats JSON and resolves seatless."""
+    from src.api.seats import SeatRegistry
+
+    seats = SeatRegistry(network=True)
+    watcher = seats.watch("Watcher")
+    restored = SeatRegistry(saved=seats.to_json())
+    identity = restored.resolve(watcher.token, local=False)
+    assert identity is not None
+    assert (identity.spectator, identity.player_id, identity.member_id) == (
+        True,
+        None,
+        watcher.member_id,
+    )
+    assert restored.spectator_count() == 1
+    assert restored.members() == []  # a spectator is never a lobby member

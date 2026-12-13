@@ -25,6 +25,8 @@ from src.api.lobby_draft import Draft
 SEAT_TOKEN_HEADER = "X-Seat-Token"
 TOKEN_QUERY = "token"
 MAX_MEMBERS = 8
+MAX_SPECTATORS = 16
+"""Cap on simultaneous watchers of one running game (T-0471 attempt 2)."""
 MAX_NAME = 40
 
 
@@ -38,6 +40,13 @@ class Identity:
     member_id: str | None = None
     bot: bool = False
     """Runner bota (``api/bot_runner``): aktor = nagłówek ``X-Actor-Id`` (miejsce bota)."""
+    spectator: bool = False
+    """Watching a running game without a seat (T-0471): seatless observer identity.
+
+    A spectator still has a ``member_id`` (their watch token), but never a
+    ``player_id`` — so every action guard refuses them and web-data gives them
+    the strict observer projection, exactly like a seatless lobby member.
+    """
 
     @property
     def sees_everything(self) -> bool:
@@ -136,6 +145,18 @@ class SeatRegistry:
                 if isinstance(raw, dict):
                     m = Member(str(raw["member_id"]), str(raw["name"]), str(raw["token"]))
                     self._members[m.member_id] = m
+        # Spectators (T-0471) live apart from lobby members, so they can never be
+        # seated by the draft reseating or counted as players/bots. Saves from
+        # before this field simply have none.
+        spectators = data.get("spectators")
+        self._spectators: dict[str, Member] = {}
+        if isinstance(spectators, list):
+            for raw in spectators:
+                if isinstance(raw, dict) and raw.get("member_id") and raw.get("token"):
+                    watcher = Member(
+                        str(raw["member_id"]), str(raw.get("name") or ""), str(raw["token"])
+                    )
+                    self._spectators[watcher.member_id] = watcher
         if self.host_token != stored_host:
             self._save()
 
@@ -148,6 +169,7 @@ class SeatRegistry:
                 "seats": self._seat_tokens,
                 "host_seat": self.host_seat,
                 "members": [vars(m) for m in self._members.values()],
+                "spectators": [vars(m) for m in self._spectators.values()],
                 "host_home": self.host_home,
                 "lobby_name": self.lobby_name,
                 "host_name": self.host_name,
@@ -194,6 +216,16 @@ class SeatRegistry:
                     )
             if member_id is not None:
                 return Identity(network=True, member_id=member_id)
+            spectator_id = next(
+                (
+                    watcher.member_id
+                    for watcher in self._spectators.values()
+                    if hmac.compare_digest(token, watcher.token)
+                ),
+                None,
+            )
+            if spectator_id is not None:
+                return Identity(network=True, member_id=spectator_id, spectator=True)
         return self._host() if local else None
 
     def _host(self) -> Identity:
@@ -252,14 +284,59 @@ class SeatRegistry:
         self._save()
         return member
 
+    def watch(self, name: str, *, token: str | None = None) -> Member:
+        """A spectator joins a running game to watch (T-0471). Raises: ``ValueError``.
+
+        Spectators are stored apart from lobby members: they never own a draft
+        slot, never count toward seats or bots, and get no reseating. Whether a
+        game is actually running is the caller's check (``POST /lobby/watch``).
+
+        Re-sending an existing watch ``token`` returns that same spectator
+        (a reconnecting client must not pile up duplicates); beyond
+        ``MAX_SPECTATORS`` new watchers are refused.
+        """
+        if not self.network:
+            raise ValueError("No network game is open on this server.")
+        if token:
+            existing = next(
+                (
+                    watcher
+                    for watcher in self._spectators.values()
+                    if hmac.compare_digest(token, watcher.token)
+                ),
+                None,
+            )
+            if existing is not None:
+                return existing
+        clean = clean_name(name)
+        if not clean:
+            raise ValueError("Enter your name.")
+        if len(self._spectators) >= MAX_SPECTATORS:
+            raise ValueError("Too many spectators are already watching this game.")
+        watcher = Member(
+            member_id=f"s{secrets.token_hex(4)}", name=clean, token=_new_token()
+        )
+        self._spectators[watcher.member_id] = watcher
+        self._save()
+        return watcher
+
+    def spectators(self) -> list[Member]:
+        return list(self._spectators.values())
+
+    def spectator_count(self) -> int:
+        return len(self._spectators)
+
     def kick(self, member_id: str) -> None:
         """Usuwa członka lobby (jego token przestaje działać, także jako token miejsca)."""
         member = self._members.pop(member_id, None)
+        watcher = self._spectators.pop(member_id, None)
         if member is not None:
             self._seat_tokens = {
                 pid: tok for pid, tok in self._seat_tokens.items() if tok != member.token
             }
             self._reseat_draft()
+            self._save()
+        elif watcher is not None:
             self._save()
 
     def leave(self, identity: Identity) -> None:
@@ -268,6 +345,10 @@ class SeatRegistry:
         Raises: ``ValueError`` when the host has to close the lobby instead, or when the
         started game already seated this guest (a closed tab must not lose a seat).
         """
+        if identity.spectator and identity.member_id in self._spectators:
+            del self._spectators[identity.member_id]
+            self._save()
+            return
         if identity.host or identity.member_id is None:
             raise ValueError("The host closes the lobby instead.")
         if self.member_seat(identity.member_id) is not None:
@@ -279,6 +360,7 @@ class SeatRegistry:
     def reset_lobby(self) -> None:
         """Nowe lobby („Play"): bez gości, miejsc i szkicu — stare tokeny gości wygasają."""
         self._members = {}
+        self._spectators = {}
         self._seat_tokens = {}
         self.host_seat = None
         self.host_home = None

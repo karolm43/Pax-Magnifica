@@ -19,7 +19,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from src.api.seats import MAX_NAME, SeatRegistry
 
@@ -40,13 +40,25 @@ CACHE_TTL = 2.0
 Status = Literal["open", "full", "in_game"]
 STATUSES: frozenset[str] = frozenset({"open", "full", "in_game"})
 
+MAP_KINDS: frozenset[str] = frozenset({"default", "random", "custom"})
+"""Listing ``map_kind`` values (T-0471): the setup wizard's map modes."""
+TAGS: frozenset[str] = frozenset({"pok", "thunders_edge", "pax"})
+"""Content-set labels a listing may carry (T-0471)."""
+SeatKind = Literal["human", "bot", "open"]
+"""Per-seat listing kinds (T-0471): a seated human, a bot, or a still-open seat."""
+SEAT_KINDS: frozenset[str] = frozenset({"human", "bot", "open"})
+
 _QUERY_KIND = "query"
 _REPLY_KIND = "reply"
 
 
 @dataclass(frozen=True)
 class LobbyAd:
-    """Public facts of one lobby (what travels over UDP, nothing private)."""
+    """Public facts of one lobby (what travels over UDP, nothing private).
+
+    The T-0471 detail fields default to "unknown", so ads built by older code
+    (and replies from older servers) stay valid.
+    """
 
     id: str
     name: str
@@ -55,6 +67,16 @@ class LobbyAd:
     capacity: int | None
     bots: int
     status: str
+    vps_to_win: int | None = None
+    map_kind: str = "default"
+    tags: tuple[str, ...] = ()
+    round_number: int | None = None
+    phase: str | None = None
+    last_move_at: str | None = None
+    """ISO timestamp of the last committed move; ``None`` before the game starts."""
+    seats: tuple[SeatKind, ...] = ()
+    """One kind per seat (``human`` / ``bot`` / ``open``), in seat order."""
+    spectators: int = 0
 
 
 @dataclass(frozen=True)
@@ -87,6 +109,50 @@ def _count(raw: object) -> int | None:
     return max(0, min(int(raw), MAX_SLOTS))
 
 
+def _big_count(raw: object, *, ceiling: int) -> int | None:
+    """Optional wire count (VP target, round, spectators) clamped to ``0..ceiling``."""
+    if not isinstance(raw, int) or isinstance(raw, bool):
+        return None
+    return max(0, min(int(raw), ceiling))
+
+
+def _map_kind(raw: object) -> str:
+    return raw if isinstance(raw, str) and raw in MAP_KINDS else "default"
+
+
+def _tags(raw: object) -> tuple[str, ...]:
+    """Content-set labels, filtered to the known set and de-duplicated (order kept)."""
+    if not isinstance(raw, (list, tuple)):
+        return ()
+    seen: list[str] = []
+    for entry in raw:
+        if isinstance(entry, str) and entry in TAGS and entry not in seen:
+            seen.append(entry)
+    return tuple(seen)
+
+
+def _seat_kinds(raw: object) -> tuple[SeatKind, ...]:
+    """Per-seat kinds in seat order (repeats kept — one entry per seat)."""
+    if not isinstance(raw, (list, tuple)):
+        return ()
+    kinds: list[SeatKind] = []
+    for entry in raw:
+        kind = entry.get("kind") if isinstance(entry, dict) else entry
+        if isinstance(kind, str) and kind in SEAT_KINDS:
+            kinds.append(cast(SeatKind, kind))
+        if len(kinds) >= MAX_SLOTS:
+            break
+    return tuple(kinds)
+
+
+def _short_text(raw: object, *, limit: int) -> str | None:
+    """Optional short wire text (phase, timestamp): cleaned, cut, ``None`` when empty."""
+    text = _text(raw) if isinstance(raw, str) else None
+    if not text:
+        return None
+    return text[:limit]
+
+
 def display_name(name: str | None, host_name: str | None) -> str:
     """Advertised lobby name: stored name, else ``"<host>'s lobby"``, else ``"Open lobby"``."""
     clean = _text(name) if name else ""
@@ -100,10 +166,47 @@ def _human_slot(slot: object) -> bool:
     return isinstance(slot, dict) and slot.get("controlType", "HUMAN") != "BOT"
 
 
-def build_ad(seats: SeatRegistry, server_id: str) -> LobbyAd | None:
+def _draft_map_kind(draft: dict[str, Any] | None) -> str:
+    """Map mode from the draft ``mapString`` (wizard modes: empty / random / custom)."""
+    raw = str(draft.get("mapString") or "").strip() if draft else ""
+    if raw == "random":
+        return "random"
+    return "custom" if raw else "default"
+
+
+def _draft_seat_kinds(draft: dict[str, Any] | None) -> tuple[SeatKind, ...]:
+    """Seat kinds from the draft: bot slots, owned human slots, still-open human slots."""
+    if draft is None:
+        return ()
+    owners = draft.get("owners") or []
+    kinds: list[SeatKind] = []
+    for index, slot in enumerate(draft.get("slots") or []):
+        if not _human_slot(slot):
+            kinds.append("bot")
+        elif index < len(owners) and owners[index] is not None:
+            kinds.append("human")
+        else:
+            kinds.append("open")
+    return tuple(kinds[:MAX_SLOTS])
+
+
+def build_ad(
+    seats: SeatRegistry,
+    server_id: str,
+    *,
+    vps_to_win: int | None = None,
+    round_number: int | None = None,
+    phase: str | None = None,
+    last_move_at: str | None = None,
+    tags: Any = None,
+    seat_kinds: Any = None,
+) -> LobbyAd | None:
     """Public facts of this server's lobby; ``None`` when no network game is open.
 
-    Shared by ``GET /lobbies`` and the UDP responder, so both always agree.
+    Shared by ``GET /lobbies`` and the UDP responder, so both always agree. The
+    game-state details (T-0471) are supplied by the caller, who owns the state;
+    ``map_kind``, the draft-derived seat kinds and the PAX tag fall back to the
+    lobby draft when the caller does not pass them.
     """
     if not seats.network:
         return None
@@ -127,6 +230,11 @@ def build_ad(seats: SeatRegistry, server_id: str) -> LobbyAd | None:
         status = "full"
     else:
         status = "open"
+    kinds = _seat_kinds(seat_kinds) if seat_kinds is not None else _draft_seat_kinds(draft)
+    if tags is not None:
+        clean_tags = _tags(tags)
+    else:
+        clean_tags = _tags(["pax"] if draft and draft.get("pax") else [])
     return LobbyAd(
         id=_text(server_id) or str(server_id),
         name=name,
@@ -135,6 +243,14 @@ def build_ad(seats: SeatRegistry, server_id: str) -> LobbyAd | None:
         capacity=capacity,
         bots=bots,
         status=status,
+        vps_to_win=_big_count(vps_to_win, ceiling=999),
+        map_kind=_draft_map_kind(draft),
+        tags=clean_tags,
+        round_number=_big_count(round_number, ceiling=999),
+        phase=_short_text(phase, limit=20),
+        last_move_at=_short_text(last_move_at, limit=40),
+        seats=kinds,
+        spectators=max(0, min(seats.spectator_count(), 999)),
     )
 
 
@@ -188,6 +304,14 @@ def encode_reply(ad: LobbyAd, http_port: int) -> bytes:
             "capacity": capacity,
             "bots": _count(ad.bots),
             "status": ad.status if ad.status in STATUSES else "open",
+            "vps_to_win": _big_count(ad.vps_to_win, ceiling=999),
+            "map_kind": _map_kind(ad.map_kind),
+            "tags": list(_tags(ad.tags)),
+            "round": _big_count(ad.round_number, ceiling=999),
+            "phase": _short_text(ad.phase, limit=20),
+            "last_move_at": _short_text(ad.last_move_at, limit=40),
+            "seats": list(_seat_kinds(ad.seats)),
+            "spectators": _big_count(ad.spectators, ceiling=999) or 0,
             "port": int(http_port),
         }
     )
@@ -231,6 +355,8 @@ def parse_reply(data: bytes, sender_ip: str) -> LobbyReply | None:
     address = str(sender_ip or "").strip()
     if not address:
         return None
+    # The T-0471 detail fields are optional: a reply from an older server (or
+    # with a malformed detail) still lists, just without that detail.
     return LobbyReply(
         ad=LobbyAd(
             id=lobby_id,
@@ -240,6 +366,14 @@ def parse_reply(data: bytes, sender_ip: str) -> LobbyReply | None:
             capacity=capacity,
             bots=bots,
             status=status,
+            vps_to_win=_big_count(header.get("vps_to_win"), ceiling=999),
+            map_kind=_map_kind(header.get("map_kind")),
+            tags=_tags(header.get("tags")),
+            round_number=_big_count(header.get("round"), ceiling=999),
+            phase=_short_text(header.get("phase"), limit=20),
+            last_move_at=_short_text(header.get("last_move_at"), limit=40),
+            seats=_seat_kinds(header.get("seats")),
+            spectators=_big_count(header.get("spectators"), ceiling=999) or 0,
         ),
         address=address,
         port=int(port),

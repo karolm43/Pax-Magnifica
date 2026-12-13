@@ -273,7 +273,7 @@ def create_app(
     # Bez tokenu w trybie sieciowym wolno pobrać tylko dane statyczne (assety, reguły, frakcje,
     # komponenty) i ``/network/me`` (front sprawdza, czy to gra sieciowa) — nic ze stanu gry.
     # Lobby otwarte: anonim może zobaczyć lobby i do niego dołączyć (dostaje token członka).
-    _lobby_paths = re.compile(r"^/lobby(/join)?$")
+    _lobby_paths = re.compile(r"^/lobby(/join|/watch)?$")
     _public_paths = re.compile(
         r"^/(static|components|rules|factions|engine/config|timing-specs|network/me|audio/manifest"
         r"|lobbies|docs|redoc|openapi\.json)(/|$)"
@@ -438,7 +438,7 @@ def create_app(
         ctx.discovery = LobbyDiscovery(
             server_id=ctx.server_id,
             http_port=public_port,
-            ad=lambda: build_ad(seats, ctx.server_id),
+            ad=lambda: build_ad(seats, ctx.server_id, **network_routes.listing_details(ctx)),
             listed=lambda: seats.listed,
             port=discovery_port,
         )

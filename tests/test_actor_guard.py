@@ -58,8 +58,8 @@ _ROUTES = _mutating_routes()
 @pytest.mark.parametrize("route", _ROUTES, ids=[_route_id(r) for r in _ROUTES])
 def test_route_has_exactly_one_actor_class(route: APIRoute) -> None:
     calls = list(_calls(route.dependant))
-    if public_join in calls:  # jedyna trasa publiczna: dołączenie do lobby (RULES.md 44.6)
-        assert route.path == "/lobby/join", route.path
+    if public_join in calls:  # trasy publiczne: lobby join + spectator watch (T-0471)
+        assert route.path in ("/lobby/join", "/lobby/watch"), route.path
         return
     if require_lobby_party in calls:  # szkic kreatora na żywo — host lub gość lobby (44.5a)
         assert route.path in ("/lobby/draft", "/lobby/leave", "/lobby/chat"), route.path

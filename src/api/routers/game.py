@@ -7,7 +7,7 @@ from typing import cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from src.api.actor import HostOnly, identity_of, viewer_player
+from src.api.actor import HostOnly, identity_of, seatless_viewer, viewer_player
 from src.api.context import AppContext, get_ctx
 from src.api.pax_status import annotate_variant_payload
 from src.api.schemas import (
@@ -180,7 +180,9 @@ def get_player_hand(
     """
     player = viewer_player(request, player)  # RULES.md 44.3
     state = ctx.service.current_state()
-    player_id = player or state.active_player_id
+    # A seatless network viewer (spectator) gets no hand at all — never the
+    # active player's. The active-player fallback is local/host mode only.
+    player_id = player or (None if seatless_viewer(request) else state.active_player_id)
     target = state.players.get(player_id) if player_id else None
     if target is None:
         return PlayerHandResponse()

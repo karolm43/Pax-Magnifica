@@ -11,7 +11,7 @@ from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from src.api.actor import ActorId, viewer_player
+from src.api.actor import ActorId, seatless_viewer, viewer_player
 from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
@@ -142,7 +142,10 @@ async def get_transaction_state(
     """Stoły oglądającego (zawartość tylko dla stron) + gracze, z którymi może usiąść."""
     state = ctx.service.current_state()
     grid = ctx.current_grid
-    viewer = viewer_player(request, player) or state.active_player_id
+    # A seatless viewer (spectator) never inherits the active player's table.
+    viewer = viewer_player(request, player) or (
+        None if seatless_viewer(request) else state.active_player_id
+    )
     if viewer is None or viewer not in state.players:
         return TransactionStateResponse()
     tables = [

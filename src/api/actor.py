@@ -90,6 +90,18 @@ def viewer_player(request: Request, requested: str | None) -> str | None:
     return identity.player_id
 
 
+def seatless_viewer(request: Request) -> bool:
+    """A network viewer with no seat: a spectator, or a lobby member before seating.
+
+    Such a viewer must never inherit the active player's perspective (the
+    local-mode fallback in hand/offers/transactions reads): their private
+    views are empty/observer-safe. Local mode and the host operator see
+    everything, so they keep the fallback — solo play is unchanged.
+    """
+    identity = identity_of(request)
+    return identity.network and not identity.sees_everything and identity.player_id is None
+
+
 ActorId = Annotated[str | None, Depends(get_actor)]
 """Parametr routera: aktor żądania (``None`` = tryb zaufany)."""
 
@@ -101,7 +113,8 @@ def public_join() -> None:
     """Znacznik trasy publicznej, zmieniającej tylko lobby (dołączenie imieniem, RULES.md 44.6).
 
     Nie dotyka ``GameState``; dozwolona bez tokenu wyłącznie przy otwartym lobby (middleware).
-    Strażnik ``tests/test_actor_guard.py`` przepuszcza ten znacznik tylko dla ``/lobby/join``.
+    Strażnik ``tests/test_actor_guard.py`` przepuszcza ten znacznik tylko dla ``/lobby/join``
+    i ``/lobby/watch`` (widz bez miejsca, T-0471).
     """
 
 
@@ -117,6 +130,10 @@ def require_lobby_party(request: Request) -> None:
     i ``/lobby/leave``.
     """
     identity = identity_of(request)
+    # Spectators may only leave (release their watch token); every other lobby
+    # party action (draft patch, lobby chat) stays refused.
+    if identity.spectator and not request.url.path.endswith("/lobby/leave"):
+        raise ActorError("Spectators cannot take part in the lobby.")
     if identity.network and not identity.host and identity.member_id is None:
         raise ActorError("Join the lobby first.")
 

@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from src.api.actor import ActorId, viewer_player
+from src.api.actor import ActorId, seatless_viewer, viewer_player
 from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
@@ -64,6 +64,9 @@ async def get_offers(
 ) -> OffersResponse:
     """Decyzje czekające na gracza (bez ``player_id`` - wszystkie), z legalnymi opcjami."""
     player_id = viewer_player(request, player_id)  # RULES.md 44.3
+    if seatless_viewer(request):
+        # No seat, no decisions: ``offers_view(None)`` would list everyone's.
+        return OffersResponse(offers=[])
     state = ctx.service.current_state()
     return OffersResponse(
         offers=[OfferView(**v) for v in offers.offers_view(state, ctx.registry, player_id)]

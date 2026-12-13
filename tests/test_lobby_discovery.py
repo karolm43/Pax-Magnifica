@@ -116,6 +116,13 @@ def test_lobbies_lists_own_lobby(registry: StaticDataRegistry) -> None:
     assert (entry["players"], entry["capacity"], entry["bots"]) == (1, None, 0)
     assert entry["status"] == "open"
     assert entry["id"] == app.state.ctx.server_id
+    # T-0471 detail fields exist (empty) before the game starts.
+    assert entry["vps_to_win"] is None
+    assert entry["map_kind"] == "default"
+    assert entry["round"] is None and entry["phase"] is None
+    assert entry["last_move_at"] is None
+    assert entry["seats"] == [] and entry["spectators"] == 0
+    assert "pok" in entry["tags"] and "thunders_edge" in entry["tags"]
 
     remote = client.get("/lobbies", headers=REMOTE).json()
     assert [listing["own"] for listing in remote["lobbies"]] == [True]
@@ -140,6 +147,11 @@ def test_lobbies_lists_own_lobby(registry: StaticDataRegistry) -> None:
     assert client.post("/lobby/seat").status_code == 200
     entry = client.get("/lobbies").json()["lobbies"][0]
     assert entry["status"] == "in_game"
+    # T-0471: the running game's details ride along.
+    assert entry["vps_to_win"] == 10
+    assert entry["seats"] == [{"kind": "human"}] * 3
+    assert isinstance(entry["round"], int) and entry["phase"]
+    assert entry["last_move_at"] and "T" in entry["last_move_at"]
 
 
 def test_unlisted_lobby_is_not_advertised(registry: StaticDataRegistry) -> None:
@@ -332,6 +344,104 @@ def test_parse_reply_clamps_counts_and_strips_text() -> None:
     assert (reply.ad.players, reply.ad.bots, reply.ad.capacity) == (8, 0, 8)
     assert reply.ad.name == "Evil Lobby"
     assert reply.ad.status == "full"
+
+
+def test_reply_round_trips_listing_details() -> None:
+    """T-0471: the detail fields (tags, seats, round, phase, ...) survive the wire."""
+    ad = LobbyAd(
+        id="srv-9",
+        name="Friday",
+        host_name="Karol",
+        players=2,
+        capacity=4,
+        bots=1,
+        status="in_game",
+        vps_to_win=14,
+        map_kind="custom",
+        tags=("pok", "pax"),
+        round_number=4,
+        phase="STATUS",
+        last_move_at="2026-12-13T10:20:30+00:00",
+        seats=("human", "bot", "open"),
+        spectators=3,
+    )
+    reply = parse_reply(encode_reply(ad, 8123), "10.0.0.5")
+    assert reply is not None
+    assert reply.port == 8123
+    assert reply.ad == ad
+
+
+def test_reply_without_details_uses_defaults() -> None:
+    """T-0471: a reply from an older server (no detail fields) still lists."""
+    reply = parse_reply(_raw_reply(), "10.0.0.5")
+    assert reply is not None
+    assert reply.ad.vps_to_win is None
+    assert reply.ad.map_kind == "default"
+    assert reply.ad.tags == ()
+    assert reply.ad.round_number is None
+    assert reply.ad.phase is None
+    assert reply.ad.last_move_at is None
+    assert reply.ad.seats == ()
+    assert reply.ad.spectators == 0
+
+
+def test_parse_reply_tolerates_malformed_details() -> None:
+    """T-0471: bad optional detail fields degrade to defaults; the lobby still lists."""
+    data = _raw_reply(
+        vps_to_win="12",
+        map_kind="weird",
+        tags="pok",
+        round=True,
+        phase=5,
+        last_move_at="",
+        seats=[{"kind": "bot"}, {"kind": "evil"}, 42, "open"],
+        spectators="many",
+    )
+    reply = parse_reply(data, "10.0.0.5")
+    assert reply is not None
+    assert reply.ad.vps_to_win is None
+    assert reply.ad.map_kind == "default"
+    assert reply.ad.tags == ()
+    assert reply.ad.round_number is None
+    assert reply.ad.phase is None
+    assert reply.ad.last_move_at is None
+    assert reply.ad.seats == ("bot", "open")
+    assert reply.ad.spectators == 0
+
+
+def test_build_ad_details_from_draft_and_caller() -> None:
+    """T-0471: map kind/seat kinds fall back to the draft; caller details win."""
+    seats = SeatRegistry(network=True)
+    seats.set_draft(
+        {
+            "slots": [_slot("Host"), _slot(""), _slot("", "BOT")],
+            "mapString": "random",
+            "step": 0,
+            "pax": True,
+        }
+    )
+    ad = build_ad(seats, "srv-1")
+    assert ad is not None
+    assert ad.map_kind == "random"
+    assert ad.seats == ("human", "open", "bot")
+    assert ad.tags == ("pax",)
+    assert ad.spectators == 0
+
+    detailed = build_ad(
+        seats,
+        "srv-1",
+        vps_to_win=12,
+        round_number=3,
+        phase="ACTION",
+        last_move_at="2026-12-13T10:00:00+00:00",
+        tags=["pok", "pax", "bogus"],
+        seat_kinds=["human", "bot", "bogus", "open"],
+    )
+    assert detailed is not None
+    assert (detailed.vps_to_win, detailed.round_number, detailed.phase) == (12, 3, "ACTION")
+    assert detailed.last_move_at == "2026-12-13T10:00:00+00:00"
+    assert detailed.tags == ("pok", "pax")
+    assert detailed.seats == ("human", "bot", "open")
 
 
 def test_reply_address_comes_from_the_sender() -> None:

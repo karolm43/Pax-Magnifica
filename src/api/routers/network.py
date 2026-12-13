@@ -14,7 +14,8 @@ import copy
 import json
 import random
 from dataclasses import replace
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -43,6 +44,8 @@ class NetworkMe(BaseModel):
     host: bool = False
     member_id: str | None = None
     name: str | None = None
+    spectator: bool = False
+    """``True`` when watching a running game without a seat (T-0471): read-only."""
 
 
 @router.get("/network/me", response_model=NetworkMe)
@@ -54,14 +57,24 @@ def get_me(request: Request, ctx: AppContext = Depends(get_ctx)) -> NetworkMe:
     member = next(
         (m for m in ctx.seats.members() if m.member_id == identity.member_id), None
     )
-    authenticated = identity.host or identity.player_id is not None or member is not None
+    watcher = next(
+        (m for m in ctx.seats.spectators() if m.member_id == identity.member_id), None
+    )
+    authenticated = (
+        identity.host
+        or identity.player_id is not None
+        or member is not None
+        or watcher is not None
+    )
+    found = member or watcher
     return NetworkMe(
         network=ctx.seats.network,
         authenticated=authenticated,
         player_id=identity.player_id,
         host=identity.host,
         member_id=identity.member_id,
-        name=member.name if member else None,
+        name=found.name if found is not None else None,
+        spectator=identity.spectator,
     )
 
 
@@ -92,6 +105,8 @@ class LobbyView(BaseModel):
     """Kim jest pytający w szkicu: ``"host"`` albo ``member_id`` (gość)."""
     chat_seq: int = 0
     """Highest lobby-chat seq so far (T-0470): poll ``GET /lobby/chat?after=<chat_seq>``."""
+    spectators: int = 0
+    """How many seatless watchers a running game has (T-0471); never players/bots."""
 
 
 # --- Lobby chat + settings log (T-0470) ---------------------------------------------------
@@ -276,6 +291,7 @@ def _lobby(request: Request, ctx: AppContext) -> LobbyView:
         draft=seats.draft_view(),
         you="host" if identity.host or not identity.network else identity.member_id,
         chat_seq=int(_lobby_log(ctx)["seq"]),
+        spectators=ctx.seats.spectator_count(),
     )
 
 
@@ -432,6 +448,8 @@ class JoinResponse(BaseModel):
     member_id: str
     name: str
     token: str
+    spectator: bool = False
+    """``True`` for a watch token (T-0471): the holder has no seat and can never act."""
 
 
 @router.post("/lobby/join", dependencies=[PublicJoin], response_model=JoinResponse)
@@ -443,6 +461,44 @@ async def post_lobby_join(request: JoinRequest, ctx: AppContext = Depends(get_ct
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     _append_system(ctx, "member_joined", {"name": member.name})
     return JoinResponse(member_id=member.member_id, name=member.name, token=member.token)
+
+
+class WatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    token: str | None = None
+    """An existing watch token being re-sent (reconnect): returns that same spectator."""
+
+
+@router.post("/lobby/watch", dependencies=[PublicJoin], response_model=JoinResponse)
+async def post_lobby_watch(
+    request: WatchRequest, ctx: AppContext = Depends(get_ctx)
+) -> JoinResponse:
+    """Watch a running game without a seat (T-0471) → a spectator token.
+
+    Works only while a game is running; the token resolves to a seatless
+    spectator identity, which every action guard refuses and which web-data
+    projects as an observer (no hands, no secret objectives). Spectators do
+    not count toward seats or bots.
+    """
+    state = ctx.service.current_state()
+    if not state.players:
+        raise HTTPException(
+            status_code=422,
+            detail="The game has not started yet — watching opens once it is running.",
+        )
+    if state.winner_id is not None:
+        raise HTTPException(
+            status_code=422, detail="The game has ended — watching is closed."
+        )
+    try:
+        watcher = ctx.seats.watch(request.name, token=request.token)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return JoinResponse(
+        member_id=watcher.member_id, name=watcher.name, token=watcher.token, spectator=True
+    )
 
 
 @router.post("/lobby/kick/{member_id}", dependencies=[HostOnly], response_model=LobbyView)
@@ -480,6 +536,12 @@ async def post_lobby_leave(
 # --- Lobby browser (LAN / ZeroTier discovery, RULES.md 44.5b) -----------------------------
 
 
+class SeatKindSummary(BaseModel):
+    """One seat in a listing (T-0471): who steers it — a human, a bot, or nobody yet."""
+
+    kind: Literal["human", "bot", "open"]
+
+
 class LobbyListing(BaseModel):
     """One lobby in the browser: public facts plus where it lives."""
 
@@ -493,12 +555,75 @@ class LobbyListing(BaseModel):
     url: str | None = None
     """``http://<ip>:<port>`` of another server; ``None`` for this server's own lobby."""
     own: bool = False
+    vps_to_win: int | None = None
+    """VP target of the running game (T-0467); ``None`` before the game starts."""
+    map_kind: str = "default"
+    """``"default" | "random" | "custom"`` (the setup wizard's map modes)."""
+    tags: list[str] = Field(default_factory=list)
+    """Content-set labels: ``pok``, ``thunders_edge``, ``pax``."""
+    round: int | None = None
+    phase: str | None = None
+    last_move_at: str | None = None
+    """ISO timestamp of the last committed move; ``None`` before the game starts."""
+    seats: list[SeatKindSummary] = Field(default_factory=list)
+    spectators: int = 0
 
 
 class LobbiesResponse(BaseModel):
     scanned: bool
     """Did this request scan the network? Only the host / local mode ever does."""
     lobbies: list[LobbyListing] = Field(default_factory=list)
+
+
+def _listing_tags(ctx: AppContext, state: Any) -> list[str]:
+    """Content-set labels for the listing: enabled sources plus the PAX choice."""
+    tags: list[str] = []
+    sources = ctx.registry.enabled_sources
+    if "pok" in sources:
+        tags.append("pok")
+    if "thunders_edge" in sources:
+        tags.append("thunders_edge")
+    draft = ctx.seats.draft_view()
+    if state.decks.content_set == "pax-1.0" or (draft is not None and draft.get("pax")):
+        tags.append("pax")
+    return tags
+
+
+def _last_move_at(ctx: AppContext) -> str | None:
+    """ISO time of the current snapshot's commit (the last move), from the feed rows."""
+    for _seq, _label, is_current, created_at, _entry in reversed(ctx.service.activity_feed()):
+        if is_current:
+            if created_at is None:
+                return None
+            return datetime.fromtimestamp(created_at, tz=UTC).isoformat()
+    return None
+
+
+def listing_details(ctx: AppContext) -> dict[str, Any]:
+    """Game-state details for ``build_ad`` (T-0471), shared by ``GET /lobbies``
+    and the UDP discovery responder (wired in ``app.py``).
+
+    Before a game starts only the content tags are known; once players exist
+    the VP target, round, phase, last-move time and per-seat kinds come from
+    the live state.
+    """
+    state = ctx.service.current_state()
+    details: dict[str, Any] = {"tags": _listing_tags(ctx, state)}
+    if not state.players:
+        return details
+    details.update(
+        vps_to_win=state.vps_to_win,
+        round_number=state.round_number,
+        phase=str(getattr(state.phase, "value", state.phase)),
+        last_move_at=_last_move_at(ctx),
+        seat_kinds=[
+            "bot"
+            if str(getattr(player.control_type, "value", player.control_type)).upper() == "BOT"
+            else "human"
+            for player in state.players.values()
+        ],
+    )
+    return details
 
 
 def _listing(ad: LobbyAd, *, url: str | None, own: bool) -> LobbyListing:
@@ -512,6 +637,14 @@ def _listing(ad: LobbyAd, *, url: str | None, own: bool) -> LobbyListing:
         status=ad.status,
         url=url,
         own=own,
+        vps_to_win=ad.vps_to_win,
+        map_kind=ad.map_kind,
+        tags=list(ad.tags),
+        round=ad.round_number,
+        phase=ad.phase,
+        last_move_at=ad.last_move_at,
+        seats=[SeatKindSummary(kind=kind) for kind in ad.seats],
+        spectators=ad.spectators,
     )
 
 
@@ -523,7 +656,7 @@ def get_lobbies(request: Request, ctx: AppContext = Depends(get_ctx)) -> Lobbies
     gets ``[]``; only the host / local mode scans (RULES.md 44.5b).
     """
     identity = identity_of(request)
-    own_ad = build_ad(ctx.seats, ctx.server_id)
+    own_ad = build_ad(ctx.seats, ctx.server_id, **listing_details(ctx))
     lobbies: list[LobbyListing] = []
     if own_ad is not None:
         lobbies.append(_listing(own_ad, url=None, own=True))

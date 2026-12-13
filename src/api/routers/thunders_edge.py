@@ -6,9 +6,9 @@ broadcast → mapowanie ``ValueError`` na HTTP 422. Żadnej logiki gry w endpoin
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
-from src.api.actor import ActorId, HostOnly
+from src.api.actor import ActorId, HostOnly, seatless_viewer
 from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
@@ -47,7 +47,7 @@ def _payment_options(ctx: AppContext, state: GameState) -> PaymentOptions:
     )
 
 
-def _build(ctx: AppContext, state: GameState) -> ThundersEdgeView:
+def _build(ctx: AppContext, state: GameState, *, seatless: bool = False) -> ThundersEdgeView:
     grid = ctx.current_grid
     registry = ctx.registry
     exp = state.expeditions
@@ -77,7 +77,8 @@ def _build(ctx: AppContext, state: GameState) -> ThundersEdgeView:
         placement_counts=dict(placement.counts) if placement else {},
         placement_leaders=list(placement.leaders) if placement else [],
         thunders_edge_position=exp.thunders_edge_position,
-        payment=_payment_options(ctx, state),
+        # A seatless viewer has no wallet here: never the active player's options.
+        payment=PaymentOptions() if seatless else _payment_options(ctx, state),
         players=entity_key_map(state),
         log=list(state.fracture.log),
     )
@@ -91,9 +92,11 @@ def _actor(state: GameState, actor_id: str | None) -> str:
 
 
 @router.get("/thunders-edge", response_model=ThundersEdgeView, response_model_by_alias=True)
-async def get_thunders_edge(ctx: AppContext = Depends(get_ctx)) -> ThundersEdgeView:
+async def get_thunders_edge(
+    request: Request, ctx: AppContext = Depends(get_ctx)
+) -> ThundersEdgeView:
     """Stan ekspedycji, The Fracture (rzut, oczekujące ingress) i Thunder's Edge."""
-    return _build(ctx, ctx.service.current_state())
+    return _build(ctx, ctx.service.current_state(), seatless=seatless_viewer(request))
 
 
 @router.post("/expeditions/perform", response_model=StateEnvelope)
