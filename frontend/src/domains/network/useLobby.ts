@@ -26,6 +26,17 @@ export type LobbyListing = {
   /** Address of that player's game; `null` = the server this page comes from. */
   url: string | null;
   own: boolean;
+  /** VP target of the running game (T-0471); `null`/absent before it starts or on old servers. */
+  vps_to_win?: number | null;
+  /** Wire map kind (T-0471): `"default" | "random" | "custom"`. */
+  map_kind?: string;
+  /** Content-set labels (T-0471): `pok` / `thunders_edge` / `pax`. */
+  tags?: string[];
+  round?: number | null;
+  phase?: string | null;
+  last_move_at?: string | null;
+  seats?: { kind: string }[];
+  spectators?: number;
 };
 
 export type LobbiesResponse = { scanned: boolean; lobbies: LobbyListing[] };
@@ -54,6 +65,8 @@ export type LobbyView = {
   you?: string | null;
   /** Highest lobby-chat seq (T-0470): poll `/lobby/chat?after=<chat_seq>` on growth. */
   chat_seq?: number;
+  /** Seatless watchers of the running game (T-0471); never players/bots. */
+  spectators?: number;
 };
 
 export type SaveEntry = {
@@ -71,12 +84,7 @@ export const LOBBIES_KEY = ["network", "lobbies"] as const;
 export const SAVES_KEY = ["network", "saves"] as const;
 const LOBBIES_REFRESH_MS = 3000;
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/bot${path}`, {
-    method: body === undefined ? "GET" : "POST",
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+async function readBody<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const raw = await res.text().catch(() => "");
     let message = raw || `Error ${res.status}`;
@@ -90,6 +98,18 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   }
   return (await res.json()) as T;
 }
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`/bot${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return readBody<T>(res);
+}
+
+/** A watch/join answer from `POST /lobby/watch` (T-0471): a seatless spectator token. */
+export type WatchResponse = { member_id: string; name: string; token: string; spectator: boolean };
 
 /** Stan lobby (odświeżany co 2 s, gdy otwarte — widać dołączających). */
 export function useLobby(enabled = true) {
@@ -151,6 +171,16 @@ export function useLobbyActions() {
       storeSeatToken(joined.token);
       await refresh();
       return joined;
+    },
+    /**
+     * Watch this server's running game without a seat (T-0471): the spectator token lands in
+     * this tab exactly like a member token, so `/network/me` reports `spectator: true`.
+     */
+    watch: async (name: string) => {
+      const watcher = await call<WatchResponse>("/lobby/watch", { name });
+      storeSeatToken(watcher.token);
+      await refresh();
+      return watcher;
     },
     loadSave: async (name: string) => {
       await call("/saves/load", { name });

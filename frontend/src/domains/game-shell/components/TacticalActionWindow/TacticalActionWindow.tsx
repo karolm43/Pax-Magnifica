@@ -9,6 +9,7 @@ import { useHudMetric } from "@/hooks/useHudMetric";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import { useIsSpectator } from "@/domains/network/useIsSpectator";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { FoldTab } from "@/domains/navigation/FoldTab";
@@ -61,7 +62,10 @@ export function TacticalActionWindow() {
   useHudMetric(drag.el, "--hud-left-w", (rect) => rect.right, !drag.isMoved && !folded);
   useTacticalRoom(drag.el !== null && !drag.isMoved && !minimized);
 
+  const spectator = useIsSpectator();
   const activeSystem = gameState?.activeSystem ?? null;
+  // A spectator has no desk player, so the desk check below cannot hide this wizard for them.
+  if (spectator) return null;
   if (!activeSystem) return null;
   const turnColor = gameState?.activeTurnPlayer ?? gameState?.activePlayer ?? null;
   if (me?.network && desk && turnColor && desk.color !== turnColor) return null;

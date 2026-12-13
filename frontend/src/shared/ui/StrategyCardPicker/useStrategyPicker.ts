@@ -27,6 +27,7 @@ import { DEFAULT_GAME_ID } from "@/config";
 import type { PlayerData } from "@/entities/data/types";
 import { filterPlayersWithAssignedFaction } from "@/entities/game/playerUtils";
 import { useCanActAs } from "@/domains/network/useNetworkMe";
+import { useIsSpectator } from "@/domains/network/useIsSpectator";
 
 export type StrategyPicker = {
   /** Cards of the active set, in initiative order (empty while loading). */
@@ -71,7 +72,9 @@ export function useStrategyPicker(): StrategyPicker {
   const { data: cards } = useStrategyCards();
   const gameData = useGameData();
   const { pickStrategyCard, skipPhase, setSpeaker } = useBoardEditor();
-  const godMode = useSettingsStore((s) => s.settings.skipPhases);
+  const spectator = useIsSpectator();
+  // God-Mode vents are never offered to a spectator (the local setting may still be on).
+  const godMode = useSettingsStore((s) => s.settings.skipPhases) && !spectator;
   const canActAs = useCanActAs();
 
   // Block a second request until the first one resolves (same guard the two

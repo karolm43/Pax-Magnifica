@@ -24,7 +24,8 @@ export function useSecretHandAccess(playerDataOverride?: PlayerData[] | null) {
     playerData?.some((player) => player.discordId === userDiscordId),
   );
   const isLocalPlay = networkMe?.network === false;
-  const canViewSecretHand = (isUserAuthenticated && isInGame) || isLocalPlay;
+  // A spectator (T-0475) never sees a secret hand, not even the desk player's.
+  const canViewSecretHand = !networkMe?.spectator && ((isUserAuthenticated && isInGame) || isLocalPlay);
 
   return { userId, userDiscordId, canViewSecretHand, isLocalPlay };
 }

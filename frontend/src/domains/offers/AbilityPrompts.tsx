@@ -13,6 +13,7 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { FactionComponentUseModal } from "@/domains/game-shell/components/TurnControls/FactionComponentUseModal";
 import { ActionCardPlayModal } from "@/domains/game-shell/components/TurnControls/ActionCardPlayModal";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import { useIsSpectator } from "@/domains/network/useIsSpectator";
 import { HandReactionRows, type HandPlay } from "./HandReactionPrompts";
 import { DecisionColumn } from "./DecisionColumn";
 import { TransactionOfferPrompt } from "./TransactionOfferPrompt";
@@ -194,6 +195,11 @@ export function DecisionCenter() {
   });
   const docked = battleSlot !== null;
   const showPill = ((minimized && !docked) || (yielded && waiting > 0)) && !using && !playing;
+
+  // A spectator watches only: no offer, invite or available-now row is actionable for them
+  // (the server already sends none; this keeps the center from ever offering one).
+  const spectator = useIsSpectator();
+  if (spectator) return null;
 
   return (
     <>

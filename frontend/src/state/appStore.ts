@@ -365,6 +365,13 @@ type AppStore = {
   transactionAvailable: boolean;
   setTransactionAvailable: (available: boolean) => void;
   /**
+   * Read-only spectator (T-0475): watching a running game without a seat. Synced from
+   * `/network/me` (`spectator`) by the game shell; while set, the hand, turn controls and
+   * every other action surface stay hidden (the server refuses the actions anyway).
+   */
+  isSpectator: boolean;
+  setSpectator: (spectator: boolean) => void;
+  /**
    * Shift+E end turn (T-0425): TurnControls registers a handler that runs the
    * button's own `run(() => endTurn())` path. Registered only while the End
    * turn button is enabled, so the shortcut is a no-op otherwise.
@@ -642,6 +649,8 @@ export const useAppStore = create<AppStore>((set, get) => {
       set((s) => (s.transactionAvailable ? { transactionOpen: !s.transactionOpen } : {})),
     transactionAvailable: false,
     setTransactionAvailable: (available: boolean) => set({ transactionAvailable: available }),
+    isSpectator: false,
+    setSpectator: (spectator: boolean) => set({ isSpectator: spectator }),
     endTurnHandler: null,
     setEndTurnHandler: (handler: (() => void) | null) => set({ endTurnHandler: handler }),
     requestEndTurn: () => get().endTurnHandler?.(),

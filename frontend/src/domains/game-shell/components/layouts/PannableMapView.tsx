@@ -25,6 +25,7 @@ import { useScrollToPlanet } from "@/hooks/useScrollToPlanet";
 import { TryUnitDecalsSidebar } from "../TryUnitDecalsSidebar/TryUnitDecalsSidebar";
 import { BottomHandDock } from "@/domains/game-shell/components/BottomHandDock";
 import { TurnControls } from "@/domains/game-shell/components/TurnControls";
+import { SpectatorPill } from "@/domains/game-shell/components/SpectatorPill";
 import { StatusPhasePanel } from "@/domains/game-shell/components/StatusPhasePanel";
 import {
   SpaceCannonResponseWindow,
@@ -300,6 +301,9 @@ export function PannableMapView({ gameId }: { gameId: string }) {
           Karta strategii jako obrazek (Play na hover) + Pass / End turn /
           Next phase. Sam gatuje widoczność po fazie / aktywnym graczu. */}
       <TurnControls />
+
+      {/* Read-only watch (T-0475): "Spectating · Leave" pill; null for seated players. */}
+      <SpectatorPill />
 
       {/* Panel fazy statusu (RULES.md 41): 8 kroków, punktowanie celów i rozdział
           żetonów dowodzenia. Sam gatuje widoczność po fazie i stanie statusu. */}

@@ -13,6 +13,8 @@ export type NetworkMe = {
   /** Członek lobby (dołączył imieniem), także zanim dostał miejsce. */
   member_id?: string | null;
   name?: string | null;
+  /** Watching a running game without a seat (T-0471): read-only, never acts. */
+  spectator?: boolean;
 };
 
 export const NETWORK_ME_KEY = ["network", "me"] as const;

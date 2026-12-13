@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import { useIsSpectator } from "@/domains/network/useIsSpectator";
 import { useParams } from "react-router-dom";
 import {
   IconBolt,
@@ -216,13 +217,16 @@ export function TurnControls() {
   // Efekt żyje TU (TurnControls jest zamontowany przez całą fazę akcji), niezależnie
   // od tego, którą zakładkę pokazuje GameStatePanel — dzięki temu przycisk „Activate
   // system" z rogu działa zawsze (Blok A). Hook wołany ZAWSZE (przed early-return).
+  const spectator = useIsSpectator();
   useEffect(() => {
+    if (spectator) return; // a spectator never consumes (or posts) an activation
     if (!activateRequest) return;
     const position = activateRequest;
     clearActivateRequest();
     if (activateMode) toggleActivateMode();
     void activateSystem(position);
   }, [
+    spectator,
     activateRequest,
     activateMode,
     activateSystem,

@@ -5,6 +5,7 @@ import { useGameData } from "@/state/useGameContext";
 import { getPlayerDisplayName } from "@/domains/game-shell/components/gameStatePlayers";
 import type { PlayerData } from "@/entities/data/types";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import { useIsSpectator } from "@/domains/network/useIsSpectator";
 
 /** Czy gracz jest „posadzony" (ma frakcję, nie jest talią/neutralny). */
 function isSeated(player: PlayerData): boolean {
@@ -38,6 +39,11 @@ export function useDeskPlayer(): PlayerData | undefined {
   const gameData = useGameData();
   const players = gameData?.playerData ?? [];
   const { data: me } = useNetworkMe();
+  const spectator = useIsSpectator();
+
+  // Spectator (T-0475): no seat, no desk — the hand dock and the turn controls both
+  // render from this hook, so returning `undefined` hides every action surface at once.
+  if (spectator) return undefined;
 
   // Gra sieciowa (RULES.md 44.2): biurko to ZAWSZE moje miejsce (z tokenu), nie gracz z turą —
   // moja ręka i moje przyciski; poza moją turą kontrolki tury same się wyłączają.

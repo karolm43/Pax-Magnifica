@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { joinUrl, normalizeAddress, readStartEntry, safeHome } from "./lobbyNavigation";
+import {
+  joinUrl,
+  normalizeAddress,
+  readStartEntry,
+  readWatchEntry,
+  safeHome,
+  watchUrl,
+} from "./lobbyNavigation";
 
 const HERE = { protocol: "http:", port: "8000" };
 
@@ -13,6 +20,24 @@ describe("lobby navigation", () => {
       home: "http://localhost:8001",
       lobbies: false,
     });
+  });
+
+  it("carries a watch intent (name + home) to a friend's server, no seat token", () => {
+    const url = new URL(watchUrl("http://10.147.17.5:8000", "Ania & Olek", "http://localhost:8001"));
+    expect(url.origin).toBe("http://10.147.17.5:8000");
+    expect(url.pathname).toBe("/");
+    expect(readWatchEntry(url.search)).toEqual({
+      watch: true,
+      name: "Ania & Olek",
+      home: "http://localhost:8001",
+    });
+    expect(url.searchParams.has("token")).toBe(false);
+    expect(url.searchParams.has("join")).toBe(false);
+  });
+
+  it("reads no watch intent from a plain link", () => {
+    expect(readWatchEntry("")).toEqual({ watch: false, name: "", home: null });
+    expect(readWatchEntry("?watch=0&name=Olek")).toEqual({ watch: false, name: "Olek", home: null });
   });
 
   it("opens the main menu for a plain invite link", () => {

@@ -767,6 +767,8 @@ export function useUnitDrag(data: UnitDragData | null) {
     const start = (clientX: number, clientY: number) => {
       const info = dataRef.current;
       if (!info) return;
+      // Spectator (T-0475): read-only — no tactical or god-mode unit drag at all.
+      if (networkMeRef.current?.spectator) return;
       justDragged.current = false;
       drag.current = {
         startX: clientX,

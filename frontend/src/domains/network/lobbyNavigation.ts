@@ -44,7 +44,7 @@ export function readStartEntry(search: string): StartEntry {
 /** Removes the one-time entry parameters, so a refresh opens the main menu. */
 export function stripStartEntry(): void {
   const url = new URL(window.location.href);
-  const keys = ["join", "name", "home", "lobbies"];
+  const keys = ["join", "name", "home", "lobbies", "watch"];
   if (!keys.some((key) => url.searchParams.has(key))) return;
   for (const key of keys) url.searchParams.delete(key);
   window.history.replaceState(window.history.state, "", url.toString());
@@ -69,6 +69,27 @@ export function readHome(): string | null {
 
 export function joinUrl(origin: string, name: string, home: string): string {
   return `${origin}/?${new URLSearchParams({ join: "1", name, home }).toString()}`;
+}
+
+/**
+ * Watch intent for another server (T-0475 attempt 2): like `joinUrl`, but the host page is
+ * asked to mint a spectator token itself (`?watch=1&name=...`) instead of this origin
+ * POSTing cross-origin (the backend's CORS allows only the local dev origin).
+ */
+export function watchUrl(origin: string, name: string, home: string): string {
+  return `${origin}/?${new URLSearchParams({ watch: "1", name, home }).toString()}`;
+}
+
+export type WatchEntry = { watch: boolean; name: string; home: string | null };
+
+/** A `?watch=1` arrival on this server: watch the running game under `name`, no seat. */
+export function readWatchEntry(search: string): WatchEntry {
+  const params = new URLSearchParams(search);
+  return {
+    watch: params.get("watch") === "1",
+    name: params.get("name") ?? "",
+    home: safeHome(params.get("home")),
+  };
 }
 
 export const homeLobbiesUrl = (home: string): string => `${home}/?lobbies=1`;

@@ -7,12 +7,33 @@
  * On somebody else's server (I came through a link) there is nothing to host: the left panel
  * offers the way back to my own game instead. View switching stays in `StartScreen`.
  */
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SetupToolbar } from "@/domains/setup/SetupToolbar";
-import { joinUrl, homeLobbiesUrl, normalizeAddress, readHome } from "./lobbyNavigation";
+import {
+  joinUrl,
+  homeLobbiesUrl,
+  normalizeAddress,
+  readHome,
+  readWatchEntry,
+  stripStartEntry,
+  watchUrl,
+} from "./lobbyNavigation";
 import { cleanName, MAX_PLAYER_NAME, usePlayerName } from "./playerName";
-import { useLobbies, useLobbyActions, type LobbyListing } from "./useLobby";
+import { useLobbies, useLobbyActions, useSaves, type LobbyListing } from "./useLobby";
+import {
+  EMPTY_LOBBY_FILTERS,
+  filterListings,
+  filterSaves,
+  LOBBY_TAG_LABELS,
+  MAP_KIND_LABELS,
+  partitionListings,
+  tabCounts,
+  type LobbyFilters,
+  type LobbyTab,
+} from "./lobbyFilters";
+import { describeSave, formatSavePhase } from "./LobbyScreens";
 import { useNetworkMe } from "./useNetworkMe";
+import { useAppStore } from "@/state/appStore";
 import { buttonClass } from "@/ds";
 import styles from "./LobbyBrowser.module.css";
 
@@ -98,6 +119,14 @@ function LobbyRow({ lobby, children }: { lobby: LobbyListing; children: ReactNod
         <p className={styles.rowMeta}>
           {lobby.host_name ? `Hosted by ${lobby.host_name} · ` : ""}
           {seatSummary(lobby)}
+          {lobby.vps_to_win != null && <> · {lobby.vps_to_win} VP</>}
+          {lobby.status === "in_game" && lobby.round != null && (
+            <> · Round {lobby.round} · {formatSavePhase(lobby.phase ?? null)}</>
+          )}
+          {(lobby.tags ?? []).length > 0 && (
+            <> · {(lobby.tags ?? []).map((t) => LOBBY_TAG_LABELS[t] ?? t).join(" · ")}</>
+          )}
+          {!!lobby.spectators && lobby.spectators > 0 && <> · {lobby.spectators} watching</>}
         </p>
       </div>
       <span className={`${styles.status} ${styles[`status_${lobby.status}`]}`}>
@@ -137,7 +166,10 @@ export default function LobbyBrowser({
 }: LobbyBrowserProps) {
   const { data: me } = useNetworkMe();
   const isGuest = me != null && !me.host;
-  const { data, error: listError } = useLobbies(active);
+  const { data, error: listError, refetch } = useLobbies(active);
+  // Saved games feed the "Your games" tab (same source as the menu's recent games).
+  const { data: savesData } = useSaves(active && !isGuest);
+  const saves = savesData?.saves ?? [];
   const actions = useLobbyActions();
   const { name, setName } = usePlayerName();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -150,8 +182,19 @@ export default function LobbyBrowser({
   const [nameMissing, setNameMissing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<LobbyTab>("open");
+  const [filters, setFilters] = useState<LobbyFilters>(EMPTY_LOBBY_FILTERS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const setFilter = (patch: Partial<LobbyFilters>) => setFilters((f) => ({ ...f, ...patch }));
 
   const lobbies = data?.lobbies ?? [];
+  const partition = useMemo(() => partitionListings(lobbies), [lobbies]);
+  const counts = useMemo(() => tabCounts(lobbies, saves), [lobbies, saves]);
+  const visibleListings =
+    tab === "open"
+      ? filterListings(partition.open, filters)
+      : filterListings(partition.watch, filters);
+  const visibleSaves = filterSaves(saves, filters.query);
   const own = lobbies.find((l) => l.own);
   // My lobby still waits for players: go back to it or close it before hosting / joining another.
   const hosting = !isGuest && own != null && own.status !== "in_game";
@@ -180,6 +223,26 @@ export default function LobbyBrowser({
       setBusy(null);
     }
   };
+
+  // Arrived on this server through a friend's Watch button (`?watch=1&name=...`, attempt 2):
+  // mint the spectator token HERE (same-origin), then enter the game read-only. One-shot:
+  // the entry parameters are stripped so a refresh does not watch again.
+  const [watchEntry] = useState(() => readWatchEntry(window.location.search));
+  const watchHandled = useRef(false);
+  useEffect(() => {
+    if (!watchEntry.watch || watchHandled.current) return;
+    watchHandled.current = true;
+    stripStartEntry();
+    const playerName = cleanName(watchEntry.name);
+    if (!playerName) return;
+    void actions
+      .watch(playerName)
+      .then(() => {
+        useAppStore.getState().setSpectator(true);
+        onEnterGame();
+      })
+      .catch((e: unknown) => setError(errorText(e)));
+  }, [watchEntry, actions, onEnterGame]);
 
   const create = (solo: boolean, confirmed = false) => {
     const hostName = requireName();
@@ -212,6 +275,33 @@ export default function LobbyBrowser({
     const origin = lobby.url ? normalizeAddress(lobby.url) : null;
     if (origin) window.location.assign(joinUrl(origin, playerName, window.location.origin));
   };
+
+  /**
+   * Watch a running game read-only (T-0475). On this server the spectator token is minted
+   * here and stored like a member token; on a friend's server we navigate there with a
+   * watch intent (`watchUrl`) and that page mints the token same-origin (attempt 2: a
+   * cross-origin POST would be blocked by the backend's CORS policy).
+   */
+  const watch = (lobby: LobbyListing) => {
+    const playerName = requireName();
+    if (!playerName) return;
+    const origin = lobby.url ? normalizeAddress(lobby.url) : null;
+    if (origin) {
+      window.location.assign(watchUrl(origin, playerName, window.location.origin));
+      return;
+    }
+    void run(`watch-${lobby.id}`, async () => {
+      await actions.watch(playerName);
+      useAppStore.getState().setSpectator(true);
+      onEnterGame();
+    });
+  };
+
+  const loadSave = (name: string) =>
+    void run(`load-${name}`, async () => {
+      await actions.loadSave(name);
+      onEnterGame();
+    });
 
   const joinByAddress = (event: FormEvent) => {
     event.preventDefault();
@@ -250,6 +340,19 @@ export default function LobbyBrowser({
         </>
       );
     }
+    if (lobby.status === "in_game") {
+      return (
+        <button
+          type="button"
+          className={buttonClass("default", "md")}
+          disabled={busy !== null}
+          aria-label={`Watch ${lobby.name}`}
+          onClick={() => watch(lobby)}
+        >
+          {busy === `watch-${lobby.id}` ? "Opening…" : "Watch"}
+        </button>
+      );
+    }
     return (
       <button
         type="button"
@@ -263,6 +366,18 @@ export default function LobbyBrowser({
       </button>
     );
   };
+
+  const saveRowActions = (save: (typeof saves)[number]): ReactNode => (
+    <button
+      type="button"
+      className={buttonClass("default", "md")}
+      disabled={save.broken || busy !== null}
+      aria-label={`${save.current ? "Continue" : "Load"} ${save.name}`}
+      onClick={() => loadSave(save.name)}
+    >
+      {busy === `load-${save.name}` ? "Loading…" : save.current ? "Continue" : "Load"}
+    </button>
+  );
 
   return (
     <div className={styles.stage}>
@@ -427,6 +542,133 @@ export default function LobbyBrowser({
             </span>
           </header>
 
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+            <div
+              className={styles.segment}
+              style={{ gridTemplateColumns: "repeat(3, auto)" }}
+              role="tablist"
+              aria-label="Lobby browser tabs"
+            >
+              {(
+                [
+                  { value: "open", label: "Open lobbies" },
+                  { value: "yours", label: "Your games" },
+                  { value: "watch", label: "Watch" },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.value}
+                  className={`${styles.segmentItem} ${tab === t.value ? styles.segmentItemOn : ""}`}
+                  onClick={() => setTab(t.value)}
+                >
+                  <span className={styles.segmentLabel}>
+                    {t.label} {counts[t.value]}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <input
+              className={styles.input}
+              style={{ flex: "1 1 180px", width: "auto" }}
+              type="search"
+              aria-label="Search lobbies"
+              placeholder="Search lobby or host"
+              value={filters.query}
+              onChange={(e) => setFilter({ query: e.currentTarget.value })}
+            />
+            <button
+              type="button"
+              className={buttonClass("default", "md")}
+              aria-expanded={filtersOpen}
+              aria-haspopup="true"
+              onClick={() => setFiltersOpen((open) => !open)}
+            >
+              Filters
+            </button>
+            <button
+              type="button"
+              className={buttonClass("default", "md")}
+              onClick={() => void refetch()}
+            >
+              Refresh
+            </button>
+          </div>
+
+          {filtersOpen && (
+            <div
+              role="group"
+              aria-label="Filters"
+              style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}
+            >
+              <label>
+                <input
+                  type="checkbox"
+                  checked={filters.freeSeats}
+                  onChange={(e) => setFilter({ freeSeats: e.currentTarget.checked })}
+                />{" "}
+                Free seats only
+              </label>
+              <label>
+                VP target{" "}
+                <select
+                  aria-label="VP target"
+                  value={filters.vps ?? ""}
+                  onChange={(e) =>
+                    setFilter({ vps: e.currentTarget.value ? Number(e.currentTarget.value) : null })
+                  }
+                >
+                  <option value="">Any</option>
+                  {[10, 12, 14].map((vp) => (
+                    <option key={vp} value={vp}>
+                      {vp} VP
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Map kind{" "}
+                <select
+                  aria-label="Map kind"
+                  value={filters.mapKind ?? ""}
+                  onChange={(e) => setFilter({ mapKind: e.currentTarget.value || null })}
+                >
+                  <option value="">Any map</option>
+                  {Object.entries(MAP_KIND_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {Object.entries(LOBBY_TAG_LABELS).map(([value, label]) => (
+                <label key={value}>
+                  <input
+                    type="checkbox"
+                    checked={filters.tags.includes(value)}
+                    onChange={(e) =>
+                      setFilter({
+                        tags: e.currentTarget.checked
+                          ? [...filters.tags, value]
+                          : filters.tags.filter((t) => t !== value),
+                      })
+                    }
+                  />{" "}
+                  {label}
+                </label>
+              ))}
+              <button
+                type="button"
+                className={buttonClass("default", "md")}
+                onClick={() => setFilters(EMPTY_LOBBY_FILTERS)}
+              >
+                Clear filters
+              </button>
+            </div>
+          )}
+
           {(error ?? notice) && (
             <p className={styles.notice} role="alert">
               {error ?? notice}
@@ -438,11 +680,46 @@ export default function LobbyBrowser({
             </p>
           )}
 
-          {lobbies.length === 0 ? (
+          {tab === "yours" ? (
+            visibleSaves.length === 0 ? (
+              <div className={styles.empty}>
+                <h3 className={styles.emptyTitle}>
+                  {saves.length === 0 ? "No saved games yet" : "No saved games match"}
+                </h3>
+                <p className={styles.emptyText}>
+                  {saves.length === 0
+                    ? "Games saved on this computer will appear here."
+                    : "Try a different search."}
+                </p>
+              </div>
+            ) : (
+              <ul className={styles.list} aria-label="Saved games">
+                {visibleSaves.map((save) => (
+                  <li key={save.name} className={styles.row} aria-label={save.name}>
+                    <div className={styles.rowText}>
+                      <h3 className={styles.rowName}>
+                        {save.players.length > 0 ? save.players.join(", ") : "Empty game"}
+                        {save.current ? " (current)" : ""}
+                      </h3>
+                      <p className={styles.rowMeta}>
+                        {describeSave(save)} · {new Date(save.modified * 1000).toLocaleString()}
+                      </p>
+                    </div>
+                    <div className={styles.rowActions}>{saveRowActions(save)}</div>
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : lobbies.length === 0 ? (
             <EmptyList isGuest={isGuest} />
+          ) : visibleListings.length === 0 ? (
+            <div className={styles.empty}>
+              <h3 className={styles.emptyTitle}>No lobbies match</h3>
+              <p className={styles.emptyText}>Try a different search or clear the filters.</p>
+            </div>
           ) : (
             <ul className={styles.list} aria-label="Lobbies">
-              {lobbies.map((lobby) => (
+              {visibleListings.map((lobby) => (
                 <LobbyRow key={lobby.id} lobby={lobby}>
                   {rowActions(lobby)}
                 </LobbyRow>

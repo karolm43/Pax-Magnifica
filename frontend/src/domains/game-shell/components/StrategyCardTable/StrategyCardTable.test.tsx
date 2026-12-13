@@ -48,6 +48,8 @@ vi.mock("@/state/useGameContext", () => ({
 vi.mock("@/domains/network/useNetworkMe", () => ({
   useCanActAs: () => (playerId: string | null | undefined) =>
     mockState.canActAsPlayerId === null || mockState.canActAsPlayerId === playerId,
+  // `useIsSpectator` reads the identity through here; these tests are never a spectator.
+  useNetworkMe: () => ({ data: { network: false, spectator: false } }),
 }));
 
 describe("StrategyCardTable - kto wybrał jaką kartę", () => {
