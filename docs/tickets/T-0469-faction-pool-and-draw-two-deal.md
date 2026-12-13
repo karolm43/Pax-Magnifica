@@ -1,7 +1,7 @@
 ---
 id: T-0469
 title: Lobby faction pool and "draw two, pick one" deal on the server
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-13
@@ -69,3 +69,55 @@ uv run mypy src/core/faction_deal.py src/api/lobby_draft.py src/api/routers/netw
 - Milty draft, slices, position drafting (not ordered).
 - Frontend (T-0473 / T-0474).
 - `src/engine/` (bots get their seat's first offer through the lobby UI in T-0473).
+
+## Result
+
+Changed files (in scope only):
+
+- `src/core/faction_deal.py` (new): pure `validate_pool` / `deal_offers` over the
+  registry catalog. Unknown or unplayable ids and pools with fewer distinct
+  families than `seats * per_seat` raise `ValueError`; a tight pool (exactly as
+  many families as offers) that contains a variant together with its mentor
+  (the Keleres + Argent/Mentak/Xxcha case) is rejected. The deal is distinct by
+  family, never deals a variant with its mentor, and draws only from the
+  injected seeded RNG.
+- `src/api/lobby_draft.py`: host-only draft fields `factionPool`
+  (`list[str] | null`, null = all playable) and `drawTwo`, plus server-written
+  `factionOffers` keyed by seat index. Changing the pool or toggling `drawTwo`
+  off clears the offers; offers follow their slot on a player swap; with offers
+  live, setting a seat's `factionId` outside its own offers is a `ValueError`
+  (422) — clearing/`__random__` still allowed.
+- `src/api/routers/network.py`: `POST /lobby/deal-factions` (`HostOnly`, hence
+  guest → 403): validates the pool (422), deals with the server RNG (optional
+  `seed` body for tests), stores the offers via the host draft patch (version
+  bumped, persisted by `SeatRegistry`), and clears any picked `factionId` no
+  longer offered. Dealing while `drawTwo` is off → 422.
+- `tests/test_faction_deal.py` (new) and an API scenario in
+  `tests/test_network_game.py` (host deals; guest picks one of their two → 200,
+  a third faction → 422; guest deal → 403; redeal, pool-change and toggle-off
+  clearing).
+
+QA (run in this session):
+
+- `uv run pytest -q tests/test_faction_deal.py tests/test_network_game.py tests/test_actor_guard.py tests/test_setup_factions.py` → **407 passed**.
+- `uv run ruff check src/core/faction_deal.py src/api/lobby_draft.py src/api/routers/network.py tests/test_faction_deal.py tests/test_network_game.py` → no issues.
+- `uv run mypy src/core/faction_deal.py src/api/lobby_draft.py src/api/routers/network.py tests/test_faction_deal.py` → success, no issues.
+- Skipped: full suite (per instructions; other builders' in-flight edits to
+  `setup.py`/`new_game.py`/`game.py` were not touched).
+
+### Anti-vacuity
+
+Temporarily disabled the mentor constraint in `deal_offers` and the
+offer check in `apply_patch` (edit-tool on own files only), ran the new tests:
+
+- `test_keleres_is_never_dealt_together_with_its_mentor` FAILED —
+  `tests/test_faction_deal.py:71: AssertionError: (1, ['sol', 'mentak', 'keleresa', ...])`;
+  `assert 'argent' not in ['sol', 'mentak', 'keleresa', ...]`.
+- `test_draw_two_deal_guest_picks_only_from_own_offers` FAILED —
+  `tests/test_network_game.py:557: AssertionError` with `assert 200 == 422`
+  (a foreign dealt faction was accepted).
+
+Both edits restored; the same tests then pass (407 passed above).
+
+Open questions: none. Note `seats.py` needed no change — the deal endpoint
+writes the offers through the existing host `patch_draft` path.

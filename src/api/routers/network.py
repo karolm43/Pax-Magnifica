@@ -10,6 +10,8 @@ Tokeny żyją w ``AppContext.seats`` i w metadanych pliku partii, nigdy w ``Game
 
 from __future__ import annotations
 
+import random
+from dataclasses import replace
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -18,7 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.api.actor import HostOnly, LobbyParty, PublicJoin, identity_of
 from src.api.context import AppContext, get_ctx
 from src.api.lobby_discovery import LobbyAd, build_ad, display_name, local_addresses
-from src.api.lobby_draft import DraftPermissionError
+from src.api.lobby_draft import RANDOM_FACTION, DraftPermissionError
+from src.core import faction_deal
 from src.core.actor import ActorError
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
@@ -167,6 +170,61 @@ async def patch_lobby_draft(
     """Zmiana szkicu na żywo: host — wszystko, gość — swoja frakcja, kolor, miejsce."""
     try:
         ctx.seats.patch_draft(identity_of(request), patch)
+    except DraftPermissionError as exc:
+        raise ActorError(str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _lobby(request, ctx)
+
+
+class DealFactionsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    seed: int | None = None
+    """Seed for the server RNG (tests); ``null`` deals from system entropy."""
+
+
+@router.post("/lobby/deal-factions", dependencies=[HostOnly], response_model=LobbyView)
+async def post_lobby_deal_factions(
+    request: Request, body: DealFactionsRequest | None = None, ctx: AppContext = Depends(get_ctx)
+) -> LobbyView:
+    """Host deals "draw two" offers (R28 house option, T-0469): validates the pool,
+    deals with the server RNG, stores the offers in the draft (version bumped by
+    the patch) and clears any ``factionId`` that is no longer offered."""
+    draft = ctx.seats.draft_view()
+    if draft is None:
+        raise HTTPException(status_code=422, detail="The host has not set up the game yet.")
+    if not draft.get("drawTwo"):
+        raise HTTPException(
+            status_code=422, detail="Turn on draw two before dealing the factions."
+        )
+    registry = ctx.registry
+    pool_raw = draft.get("factionPool")
+    pool = list(pool_raw) if pool_raw else faction_deal.playable_faction_ids(registry)
+    seat_count = len(draft["slots"])
+    seed = body.seed if body is not None else None
+    rng = random.Random(seed) if seed is not None else random.Random()
+    try:
+        faction_deal.validate_pool(
+            pool, registry, seat_count, faction_deal.DRAW_TWO_OFFERS_PER_SEAT
+        )
+        offers_list = faction_deal.deal_offers(
+            pool, seat_count, faction_deal.DRAW_TWO_OFFERS_PER_SEAT, rng, registry
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    patch: dict[str, Any] = {
+        "factionOffers": {str(i): list(offer) for i, offer in enumerate(offers_list)}
+    }
+    slots_patch: dict[str, dict[str, str]] = {}
+    for index, slot in enumerate(draft["slots"]):
+        picked = slot.get("factionId")
+        if picked and picked != RANDOM_FACTION and picked not in offers_list[index]:
+            slots_patch[str(index)] = {"factionId": ""}
+    if slots_patch:
+        patch["slots"] = slots_patch
+    try:
+        ctx.seats.patch_draft(replace(identity_of(request), host=True), patch)
     except DraftPermissionError as exc:
         raise ActorError(str(exc)) from exc
     except ValueError as exc:

@@ -504,3 +504,82 @@ def test_host_swaps_player_numbers_with_owners(registry: StaticDataRegistry) -> 
     assert [s["name"] for s in view["slots"]] == ["Ania", "Host"]
     assert [s["seat"] for s in view["slots"]] == [1, 0]
     assert client.patch("/lobby/draft", json={"swap": [0, 7]}).status_code == 422
+
+
+def test_draw_two_deal_guest_picks_only_from_own_offers(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0469: the host deals two factions per seat; a guest may pick only one of
+    their own two; a guest cannot deal (403); changing the pool clears offers."""
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    client.post("/lobby/open", json={"reset": True})
+    draft = {
+        "slots": [_slot("Host", factionId="sol"), _slot(""), _slot("", "BOT")],
+        "mapString": "",
+        "step": 0,
+        "factionPool": None,
+        "drawTwo": True,
+    }
+    put = client.put("/lobby/draft", json={"draft": draft})
+    assert put.status_code == 200, put.text
+    assert put.json()["draft"]["factionPool"] is None
+    assert put.json()["draft"]["drawTwo"] is True
+    assert put.json()["draft"]["factionOffers"] == {}
+
+    joined = client.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE).json()
+    ania = {SEAT_TOKEN_HEADER: joined["token"], **REMOTE}
+
+    assert client.post("/lobby/deal-factions", json={"seed": 7}, headers=ania).status_code == 403
+
+    dealt = client.post("/lobby/deal-factions", json={"seed": 7})
+    assert dealt.status_code == 200, dealt.text
+    view = dealt.json()["draft"]
+    offers = view["factionOffers"]
+    assert set(offers) == {"0", "1", "2"}
+    assert all(len(seat) == 2 for seat in offers.values())
+    flat = [fid for seat in offers.values() for fid in seat]
+    assert len(set(flat)) == len(flat)
+    # A pre-deal pick that is no longer offered is cleared by the deal.
+    assert view["slots"][0]["factionId"] in ("", *offers["0"])
+
+    # The guest picks one of her own two (200) ...
+    mine = offers["1"][0]
+    picked = client.patch(
+        "/lobby/draft", json={"slots": {"1": {"factionId": mine}}}, headers=ania
+    )
+    assert picked.status_code == 200, picked.text
+    assert picked.json()["draft"]["slots"][1]["factionId"] == mine
+    # ... a third faction, even one dealt to another seat, is refused (422).
+    foreign = offers["0"][0]
+    refused = client.patch(
+        "/lobby/draft", json={"slots": {"1": {"factionId": foreign}}}, headers=ania
+    )
+    assert refused.status_code == 422, refused.text
+    other_seat = client.patch(
+        "/lobby/draft", json={"slots": {"1": {"factionId": offers["2"][1]}}}, headers=ania
+    )
+    assert other_seat.status_code == 422, other_seat.text
+    # The guest cannot change the pool or the toggle either.
+    pool_patch = client.patch("/lobby/draft", json={"factionPool": ["sol"]}, headers=ania)
+    assert pool_patch.status_code == 403
+    assert client.patch("/lobby/draft", json={"drawTwo": False}, headers=ania).status_code == 403
+
+    # The host can redeal (same seed -> same deal).
+    again = client.post("/lobby/deal-factions", json={"seed": 7})
+    assert again.status_code == 200, again.text
+    assert again.json()["draft"]["factionOffers"] == offers
+
+    # Changing the pool clears the offers; so does toggling draw-two off.
+    pool = sorted(
+        fid for fid, faction in registry.factions.items() if faction.is_playable
+    )[:8]
+    changed = client.patch("/lobby/draft", json={"factionPool": pool})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["draft"]["factionPool"] == pool
+    assert changed.json()["draft"]["factionOffers"] == {}
+    client.post("/lobby/deal-factions", json={"seed": 3})
+    off = client.patch("/lobby/draft", json={"drawTwo": False})
+    assert off.status_code == 200, off.text
+    assert off.json()["draft"]["factionOffers"] == {}
+    # With draw-two off there is nothing to deal.
+    assert client.post("/lobby/deal-factions", json={"seed": 3}).status_code == 422
