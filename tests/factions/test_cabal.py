@@ -586,6 +586,42 @@ def test_riftmeld_not_offered_outside_its_research_window(
             rules_hooks.bind_registry(previous)
 
 
+def test_window_component_live_in_pause_listed_despite_printed_point_mismatch(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-0464: a window component whose live check passes in the open pause is
+    listed even when its printed point differs from the pause's queue group.
+
+    Riftmeld's printed point is ``technology.research/when``; the after-research
+    pause (``technology.research/after``) blocks the next research decision, so
+    a research-window component live at that decision gets its "Use" row - the
+    queue group (``_in_pause_group``) does not contain the WHEN point, only the
+    wider offer scope does. A live check that refuses keeps the row hidden."""
+    def _always(_state: GameState, _registry: StaticDataRegistry, _pid: str) -> str | None:
+        return None
+
+    def _never(_state: GameState, _registry: StaticDataRegistry, _pid: str) -> str | None:
+        return "Not in this window."
+
+    monkeypatch.setitem(
+        faction_components._WINDOW_USES,  # noqa: SLF001 - pin the central registry
+        faction_components.effect_key("ability", "riftmeld"),
+        _always,
+    )
+    state = _state()
+    state.players["p1"].captured_units = {"p2": {"cruiser": 1}}
+    state.reaction_pause = _pause("technology.research", "after")
+    assert [r["name"] for r in faction_components.available_now(state, registry, ["p1"])] \
+        == ["Riftmeld"]
+
+    monkeypatch.setitem(
+        faction_components._WINDOW_USES,  # noqa: SLF001 - pin the central registry
+        faction_components.effect_key("ability", "riftmeld"),
+        _never,
+    )
+    assert faction_components.available_now(state, registry, ["p1"]) == []
+
+
 # ---------------------------------------------------------------------------- Vortex
 
 

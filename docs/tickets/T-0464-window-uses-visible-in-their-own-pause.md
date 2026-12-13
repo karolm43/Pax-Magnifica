@@ -1,7 +1,7 @@
 ---
 id: T-0464
 title: Faction window uses stay visible in the pause where they can be used (T-0441 regression)
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-13
@@ -73,3 +73,48 @@ uv run mypy src/core/faction_components.py src/core/reaction_pause.py tests/fact
 - Frontend (`AbilityPrompts.tsx`) - the list comes from the backend.
 - Changing the flow tests.
 - Queued-play ordering (T-0353 contract) beyond what the scoping needs.
+
+## Result
+
+Fix (offer scope only, no faction/card branch): in `src/core/faction_components.py`,
+`available_now` now scopes a pause row through `_offer_in_pause_group` instead of the bare
+queue-group predicate. The queue group (`_in_pause_group`, also used by `would_queue`) decides
+first - unchanged, so these uses still resolve immediately as before T-0441. Beyond it, a pause
+point may carry extra offer points (`_OFFER_EXTRA_POINTS`) for components whose printed window
+names the preceding moment of the step decision the pause blocks: `technology.research/after`
+also offers `technology.research/when` and `economy.resources_spent/when` (Sucaban); the grouped
+roll-after points (`combat.roll/after`, `combat.step/after`) also offer `combat.round/start`
+(Munitions Reserves) and `combat.hits_assigned/before` (Tellurian - the point that already
+shares that pause's key in `reaction_pause.window_key`). The row reaching the predicate is
+already `playable`, i.e. the component's own live `window_use` check passed (plus blockers and
+a legal answer), so a component whose check fails in the pause stays hidden; an unrelated
+pause (commodities) matches neither the group nor the extras, so the T-0441 guard stands
+unchanged. `src/core/reaction_pause.py` needed no change: widening `PAUSE_POINTS` itself would
+have moved these components into the queue group and broken their immediate resolution.
+
+Changed files: `src/core/faction_components.py` (the offer predicate + point table),
+`tests/factions/test_cabal.py` (new test next to the T-0441 guard), this ticket. The three
+flow tests are unchanged. `tests/conftest.py` and `tests/factions/test_flows_pax_notes.py`
+(T-0450) untouched.
+
+QA (exact ticket commands):
+- `uv run pytest -q tests/factions/test_flows_jolnar.py tests/factions/test_flows_titans.py tests/factions/test_flows_letnev.py tests/factions/test_cabal.py tests/test_queued_plays.py tests/test_reaction_pause.py tests/factions/test_flow_coverage.py` - 184 passed.
+- `uv run pytest -q -n auto --dist worksteal tests/factions` - 2125 passed, 2 xfailed in 118.29s.
+- `uv run ruff check src/core/faction_components.py src/core/reaction_pause.py tests/factions/test_cabal.py` - clean (after wrapping one long line; targeted re-run green).
+- `uv run mypy src/core/faction_components.py src/core/reaction_pause.py tests/factions/test_cabal.py` - Success: no issues found in 3 source files.
+- Skipped: none of the ticket QA. Before the fix the three flow tests failed (3 failed, T-0441 guard parametrizations passed); after, all pass.
+
+### Anti-vacuity
+
+New test `test_window_component_live_in_pause_listed_despite_printed_point_mismatch`
+(Riftmeld synthetic live check passes; the open pause is `technology.research/after`, whose
+queue group does not contain Riftmeld's printed `technology.research/when` point).
+Temporarily disabled the extra offer points in `_offer_in_pause_group` (own file edited only,
+early `return False` after the group check), ran the new test:
+
+```
+tests/factions/test_cabal.py:614: AssertionError: assert [] == ['Riftmeld']
+FAILED ...::test_window_component_live_in_pause_listed_despite_printed_point_mismatch - 1 failed
+```
+
+Restored the expansion and re-ran: new test + T-0441 guard + the three flow tests - 6 passed.

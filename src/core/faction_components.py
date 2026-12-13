@@ -648,15 +648,18 @@ def available_now(
             if pause is not None and not standing:
                 # T-0441: during a reaction pause only components whose own window
                 # belongs to that pause's group are offered (e.g. a research-window
-                # ability never gets a "Use" row beside a commodities pause). The
-                # component's classified point decides; components without one keep
-                # the moment fallback of ``_in_pause_group``. Standing windows span
-                # the phase, so they stay offered. ``play`` legality is unchanged -
-                # this scopes only the automatic offer.
+                # ability never gets a "Use" row beside a commodities pause). Standing
+                # windows span the phase, so they stay offered. ``play`` legality is
+                # unchanged - this scopes only the automatic offer. T-0464: the offer
+                # scope is wider than the queue group for pauses that block a step
+                # decision (see ``_offer_in_pause_group``) - the row is already
+                # ``playable``, i.e. the component's own live window check passed.
                 moment = component_moment(
                     registry, row["kind"], row["component_id"], pause.moment
                 )
-                if not _in_pause_group(state, registry, row["kind"], row["component_id"], moment):
+                if not _offer_in_pause_group(
+                    state, registry, row["kind"], row["component_id"], moment
+                ):
                     continue
             _, text = describe(registry, row["kind"], row["component_id"])
             found.append({
@@ -913,6 +916,59 @@ def _in_pause_group(
     if point is not None:
         return point in group
     return any(point_moment.value == moment_value for _event, point_moment in group)
+
+
+# T-0464: extra classified points an ``available_now`` offer may match for a pause
+# point, beyond the queue group of ``_in_pause_group``. A protective pause blocks
+# the STEP decision it protects (the next research decision; assigning the hits
+# of the rolled combat round), and a component whose printed window names the
+# preceding moment of that same step is usable at that decision even though its
+# classified point is outside the pause's queue group: "when a player spends
+# resources to research" / "when you research" at the after-research pause, and
+# "at the start of each combat round" / "before a hit would be assigned" at the
+# after-the-roll pause (the hits point already shares that pause's key in
+# ``reaction_pause.window_key``). Offer scope only: queue scoping
+# (``would_queue``) is unchanged, so such uses still resolve immediately, and
+# the row reaching this predicate is already playable - the component's own
+# live window check passed - so a component whose check fails stays hidden.
+_OFFER_EXTRA_POINTS: dict[tuple[GameEvent, Moment], tuple[tuple[GameEvent, Moment], ...]] = {
+    (GameEvent.TECHNOLOGY_RESEARCH, Moment.AFTER): (
+        (GameEvent.TECHNOLOGY_RESEARCH, Moment.WHEN),
+        (GameEvent.RESOURCES_SPENT, Moment.WHEN),
+    ),
+    (GameEvent.COMBAT_ROLL, Moment.AFTER): (
+        (GameEvent.COMBAT_ROUND, Moment.START),
+        (GameEvent.HITS_ASSIGNED, Moment.BEFORE),
+    ),
+    (GameEvent.COMBAT_STEP, Moment.AFTER): (
+        (GameEvent.COMBAT_ROUND, Moment.START),
+        (GameEvent.HITS_ASSIGNED, Moment.BEFORE),
+    ),
+}
+
+
+def _offer_in_pause_group(
+    state: GameState, registry: StaticDataRegistry, kind: str, component: str, moment_value: str
+) -> bool:
+    """Is a playable window component offered beside the open pause? (T-0441 as widened by T-0464).
+
+    The queue group decides first; the pause point's extra offer points (above)
+    widen it for the components described there. Unclassified components keep
+    the moment fallback of ``_in_pause_group``.
+    """
+    if _in_pause_group(state, registry, kind, component, moment_value):
+        return True
+    pause = state.reaction_pause
+    if pause is None:
+        return False
+    try:
+        pause_point = (GameEvent(pause.event), Moment(pause.moment))
+    except ValueError:
+        return False
+    extra = _OFFER_EXTRA_POINTS.get(pause_point)
+    if not extra:
+        return False
+    return _component_point(registry, kind, component, moment_value) in extra
 
 
 def would_queue(
