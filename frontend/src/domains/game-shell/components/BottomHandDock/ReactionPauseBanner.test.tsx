@@ -132,6 +132,25 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
     expect(banner).toHaveTextContent("Secondary — you may follow:");
   });
 
+  it("pauza secondary karty strategii: follower podąża za właścicielem, nie „played” (T-0484)", () => {
+    pauseRef.current = pause({
+      event: "strategy.action",
+      label: "When a strategic action would be performed",
+      subject: "p2",
+      strategyCard: 1,
+      playedBy: "p2",
+      strategyAbility: "secondary",
+      cardOwnerId: "p1",
+    });
+    show("p1");
+    const banner = screen.getByRole("status", { name: "Reaction window" });
+    expect(banner).toHaveTextContent("p2");
+    expect(banner).toHaveTextContent("follows");
+    expect(banner).toHaveTextContent("p1");
+    expect(banner).toHaveTextContent("Leadership");
+    expect(banner).not.toHaveTextContent("played");
+  });
+
   it("queued play (54.17): the viewer who queued sees the queued line instead of the react prompt", () => {
     pauseRef.current = pause({ passed: ["p1"] });
     queuedRef.current = [{ kind: "action_card", id: "sabo1", name: "Sabotage" }];

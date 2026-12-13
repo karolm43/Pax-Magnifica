@@ -1104,6 +1104,10 @@ export type ReactionPauseData = {
   /** Strategic action only: initiative of the strategy card played and who played it. */
   strategyCard?: number | null;
   playedBy?: string | null;
+  /** Strategic action only: "primary" or "secondary" (a secondary's player FOLLOWS the card). */
+  strategyAbility?: string | null;
+  /** Strategic action only: holder of the strategy card (the owner a follower follows). */
+  cardOwnerId?: string | null;
   openedAt: number;
   /** Stała długość okna w s (ustawienie hosta + „More time”, RULES.md 54.11). */
   pauseSeconds: number;

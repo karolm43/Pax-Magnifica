@@ -87,12 +87,29 @@ export function ReactionPauseBanner({
         {strategy && pause.playedBy ? (
           <>
             <b>
-              <PlayerTag playerId={pause.playedBy} size={14} /> played{" "}
-              <Named
-                kind="strategy"
-                id={String(strategy.initiative)}
-                idMap={gameData?.strategyCardIdMap}
-              />
+              {pause.strategyAbility === "secondary" &&
+              pause.cardOwnerId &&
+              pause.cardOwnerId !== pause.playedBy ? (
+                <>
+                  <PlayerTag playerId={pause.playedBy} size={14} /> follows{" "}
+                  <PlayerTag playerId={pause.cardOwnerId} size={14} />
+                  {"'s "}
+                  <Named
+                    kind="strategy"
+                    id={String(strategy.initiative)}
+                    idMap={gameData?.strategyCardIdMap}
+                  />
+                </>
+              ) : (
+                <>
+                  <PlayerTag playerId={pause.playedBy} size={14} /> played{" "}
+                  <Named
+                    kind="strategy"
+                    id={String(strategy.initiative)}
+                    idMap={gameData?.strategyCardIdMap}
+                  />
+                </>
+              )}
             </b>
             <small className={styles.strategyAbilities}>
               <span>

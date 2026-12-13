@@ -68,6 +68,7 @@ import json
 
 from src.core import (
     bot_seat,
+    exhaust,
     reaction_cards,
     reaction_prefs,
     reaction_window,
@@ -225,18 +226,25 @@ _KEY_IGNORED = ("base_type", "count", "hits_on")
 STRATEGY_POINT: Point = (_E.STRATEGIC_ACTION, _M.WHEN)
 
 
-def _strategy_context(window: OpenWindow) -> tuple[int | None, str | None]:
-    """``(strategy card initiative, player)`` for an announced strategic action; None otherwise.
+def _strategy_context(
+    state: GameState, window: OpenWindow
+) -> tuple[int | None, str | None, str | None, str | None]:
+    """``(card initiative, player, ability, card owner)`` for a strategic action; Nones otherwise.
 
-    The window context (``reactions_stop.strategic_action_declared``) carries ``player``,
-    ``initiative`` and ``declared``; the card is already public, so the banner can name it and its
-    owner.
+    The window context carries ``player``, ``initiative`` and (for a fired ability, e.g. a
+    secondary) ``ability``; the declared/primary window has no ``ability`` key and defaults to
+    ``"primary"``. ``player`` is the subject (the owner for a primary, the follower for a
+    secondary); the card owner is the holder of the card with that initiative
+    (``exhaust.strategy_card_owner`` - the one lookup), so the banner can say a follower
+    "follows <owner>'s <card>" instead of naming them as the card's player (T-0484).
     """
     if (window.event, window.moment) != STRATEGY_POINT:
-        return None, None
+        return None, None, None, None
     raw = window.ctx.get("initiative")
     card = int(raw) if isinstance(raw, int) or (isinstance(raw, str) and raw.isdigit()) else None
-    return card, window.subject
+    ability = window.ctx.get("ability")
+    owner = exhaust.strategy_card_owner(state, card) if card is not None else None
+    return card, window.subject, str(ability) if ability else "primary", owner
 
 
 def _combat_key_data(state: GameState, window: OpenWindow, *, include_kind: bool) -> str:
@@ -555,7 +563,7 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
         involved = reaction_prefs.involved_players(
             state, eligible, subject=window.subject, ctx=window.ctx, category=category
         )
-        strategy_card, played_by = _strategy_context(window)
+        strategy_card, played_by, strategy_ability, card_owner = _strategy_context(state, window)
         # The strategic action keeps its own short pause; every other point uses the general one.
         seconds = (
             reaction_window.strategy_window_seconds(state)
@@ -570,6 +578,8 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
             subject=window.subject,
             strategy_card=strategy_card,
             played_by=played_by,
+            strategy_ability=strategy_ability,
+            card_owner=card_owner,
             opened_at=float(now),
             eligible=eligible,
             seconds=float(seconds),

@@ -125,6 +125,8 @@ def test_ogloszona_akcja_strategiczna_pauza_dla_innych(registry: StaticDataRegis
     assert state.reaction_pause.seconds == 4
     assert state.reaction_pause.strategy_card == 1
     assert state.reaction_pause.played_by == "p1"
+    assert state.reaction_pause.strategy_ability == "primary"
+    assert state.reaction_pause.card_owner == "p1"
     with pytest.raises(ValueError, match="react"):
         strategic_action.submit_primary_step(state, registry, "p1", {})
 
@@ -167,6 +169,58 @@ def test_web_contract_nazywa_karte_i_gracza(registry: StaticDataRegistry) -> Non
     other = _reaction_pause(visibility.project_strict(agenda, "p2"))
     assert other is not None
     assert other["strategyCard"] is None and other["playedBy"] is None
+    assert other["strategyAbility"] is None and other["cardOwnerId"] is None
+
+
+def test_secondary_pauza_nosi_followera_wlasciciela_i_zdolnosc() -> None:
+    """T-0484 (PT-16): a follower's secondary opens its own pause; the pause names the
+    follower as ``played_by``, the ability as ``"secondary"`` and the card's holder as
+    ``card_owner``, and the web payload carries both new fields."""
+    from src.api.web_game import _reaction_pause
+    from src.core import visibility
+
+    # The secondary window provider is PAX-only (Military Support): give the follower p2 a
+    # pending STRATEGIC_ACTION/WHEN secondary on p1's Leadership (initiative 1).
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(pax)
+    try:
+        state = strategic_action.play_strategy_card(_action_state(["coup"]), pax, "p1", 1)
+        state = strategic_action.submit_primary_step(state, pax, "p1", {})
+        state = strategic_action.submit_primary_step(state, pax, "p1", {"tactical": 3})
+        assert state.pending_window is not None
+        assert state.pending_window.current_responder == "p2"  # the follower
+        state.players["p1"].private.action_cards = ["coup"]
+        reaction_pause.sync(state, pax, now=100.0)
+        pause = state.reaction_pause
+        assert pause is not None
+        assert pause.strategy_card == 1
+        assert pause.played_by == "p2"
+        assert pause.strategy_ability == "secondary"
+        assert pause.card_owner == "p1"
+        payload = _reaction_pause(visibility.project_strict(state, "p1"))
+        assert payload is not None
+        assert payload["playedBy"] == "p2"
+        assert payload["strategyAbility"] == "secondary"
+        assert payload["cardOwnerId"] == "p1"
+    finally:
+        rules_hooks.bind_registry(previous)
+
+
+def test_stary_zapis_pauzy_bez_nowych_pol_dostaje_none() -> None:
+    """T-0484: an old save's pause (no ``strategy_ability``/``card_owner``) loads with None."""
+    from src.core.game_state import ReactionPause
+
+    pause = ReactionPause.model_validate(
+        {
+            "key": "1|strategy.action|when|{}",
+            "event": "strategy.action",
+            "moment": "when",
+            "label": "When a strategic action would be performed",
+            "opened_at": 100.0,
+        }
+    )
+    assert pause.strategy_ability is None and pause.card_owner is None
 
 
 def test_stary_zapis_bez_pola_dostaje_domyslne_8_s() -> None:

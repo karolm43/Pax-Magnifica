@@ -1577,9 +1577,13 @@ class ReactionPause(BaseModel):
     label: str  # angielska etykieta okna (``timing_view.label``)
     subject: str | None = None
     # Strategic action declaration only: the initiative of the strategy card played and who
-    # played it, so the banner can name both and show the card's abilities.
+    # played it, so the banner can name both and show the card's abilities. ``strategy_ability``
+    # is ``"primary"`` or ``"secondary"``; for a secondary, ``played_by`` is the follower and
+    # ``card_owner`` the holder of the card (T-0484). Defaults keep old saves loading.
     strategy_card: int | None = None
     played_by: str | None = None
+    strategy_ability: str | None = None
+    card_owner: str | None = None
     opened_at: float
     eligible: list[str] = Field(default_factory=list)
     # Kto nie reaguje (pas ręczny albo auto-pas silnika, RULES.md 54.11) - PRYWATNE: projekcja

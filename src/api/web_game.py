@@ -321,6 +321,8 @@ def _reaction_pause(state: GameState) -> dict[str, Any] | None:
         # banner can name both and show the card's abilities (user decision 2026-12-05).
         "strategyCard": pause.strategy_card,
         "playedBy": pause.played_by,
+        "strategyAbility": pause.strategy_ability,
+        "cardOwnerId": pause.card_owner,
         "openedAt": pause.opened_at,
         "pauseSeconds": pause.seconds,
         "eligible": list(pause.eligible),
