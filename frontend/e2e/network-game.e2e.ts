@@ -185,7 +185,10 @@ test("host + gość: ręka gospodarza nad tym samym kaflem, choć gość ma inny
     await expect.poll(async () => (await whoseTurn()) !== null, { timeout: 20_000 }).toBe(true);
     const page = (await whoseTurn())!;
     const before = await pickedCards(page).count();
+    // Select-then-confirm (T-0427): a single click only selects; the "Take <card>"
+    // button confirms, and only then does the server-picked card count rise.
     await freeCard(page).click();
+    await page.getByRole("button", { name: /^Take / }).click();
     await expect.poll(() => pickedCards(page).count()).toBe(before + 1);
   }
 
@@ -195,9 +198,17 @@ test("host + gość: ręka gospodarza nad tym samym kaflem, choć gość ma inny
     .getByRole("button", { name: "Not now" })
     .click();
 
-  // The strategy picker lies over the board while it waits for the host's pick; collapsing it is
-  // the player's way to see the table again ("Collapse strategy cards" in its banner).
-  await host.getByRole("button", { name: "Collapse strategy cards" }).click();
+  // The strategy picker lies over the board while it waits for a pick; collapsing it is the
+  // player's way to see the table again ("Collapse strategy cards" in its banner). After the
+  // fourth pick the phase has already moved on and the picker is gone on its own — the board
+  // is clear either way, so collapse only if it is still up.
+  const collapseCards = host.getByRole("button", { name: "Collapse strategy cards" });
+  try {
+    await collapseCards.waitFor({ timeout: 5_000 });
+    await collapseCards.click();
+  } catch {
+    // No picker over the board: nothing to collapse.
+  }
 
   // The host's pointer rests on the centre of their home tile (RULES.md 44.8).
   const pointedAt = await tileCentre(host, "000");

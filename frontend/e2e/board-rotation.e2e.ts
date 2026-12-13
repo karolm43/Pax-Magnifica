@@ -61,6 +61,9 @@ async function paintingRotation(page: Page) {
 test("seat rotation moves tile positions and leaves the painting upright", async ({
   page,
 }) => {
+  // First spec alphabetically: pays the cold Vite transform cost for the whole
+  // game graph (~40 s for the GameMapPage import), so the 60 s default is too tight.
+  test.setTimeout(180_000);
   await seatAtBottom(page);
   await startSoloGame(page);
   // The setup dialog keeps the board hidden; "Skip setup (random)" needs

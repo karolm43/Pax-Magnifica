@@ -50,7 +50,9 @@ test("the training game starts from the menu and the guide leads to the first ca
   await expect(page.getByRole("heading", { name: "Pick a Strategy Card" })).toBeVisible();
   const cards = page.getByRole("list", { name: "Strategy cards" });
   const firstCard = cards.getByRole("listitem").first();
-  // One press: it opens the card's hover details and picks the card in the same gesture.
+  // Select-then-confirm (T-0427): one press only selects the card; the "Take <card>"
+  // button confirms it, and only then does the server-picked `data-picked` land.
   await firstCard.click();
+  await page.getByRole("button", { name: /^Take / }).click();
   await expect(firstCard).toHaveAttribute("data-picked", "true");
 });
