@@ -1,0 +1,6 @@
+/* Framing line between the timeline and the full chapters (T-0482). */
+.chaptersIntro {
+  margin: var(--ds-space-lg) 0 0;
+  color: var(--ds-ink-lo);
+  font-size: var(--ds-fz-sm);
+}
