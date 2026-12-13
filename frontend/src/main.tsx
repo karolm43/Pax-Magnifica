@@ -134,6 +134,43 @@ const router = createBrowserRouter([
         Component: m.RulesBrowserPage,
       })),
   },
+  {
+    // Public reference pages (T-0480): shareable addresses for the faction
+    // codex, the component encyclopedia, the round guide and news.
+    path: "/codex",
+    lazy: () =>
+      import("./pages/public/CodexPage").then((m) => ({ Component: m.CodexPage })),
+  },
+  {
+    path: "/codex/:faction",
+    lazy: () =>
+      import("./pages/public/CodexPage").then((m) => ({ Component: m.CodexPage })),
+  },
+  {
+    path: "/library",
+    lazy: () =>
+      import("./pages/public/LibraryPage").then((m) => ({ Component: m.LibraryPage })),
+  },
+  {
+    path: "/library/:section",
+    lazy: () =>
+      import("./pages/public/LibraryPage").then((m) => ({ Component: m.LibraryPage })),
+  },
+  {
+    path: "/library/:section/:id",
+    lazy: () =>
+      import("./pages/public/LibraryPage").then((m) => ({ Component: m.LibraryPage })),
+  },
+  {
+    path: "/round",
+    lazy: () =>
+      import("./pages/public/RoundPage").then((m) => ({ Component: m.RoundPage })),
+  },
+  {
+    path: "/news",
+    lazy: () =>
+      import("./pages/public/NewsPage").then((m) => ({ Component: m.NewsPage })),
+  },
 ]);
 
 document.body.classList.toggle("mobile", isMobileDevice());

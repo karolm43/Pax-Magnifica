@@ -53,6 +53,7 @@ function setup(me: NetworkMe) {
     onGuide: vi.fn(),
     onRules: vi.fn(),
     onComponents: vi.fn(),
+    onNews: vi.fn(),
     onContinue: vi.fn(),
     onLoadClose: vi.fn(),
   };
@@ -73,9 +74,18 @@ describe("MainMenu", () => {
 
   it("gives the host everything", () => {
     setup({ network: false, authenticated: true, player_id: null, host: true });
-    for (const name of ["Play", "Training game", "Load game", "How to play", "Rules", "Components", "Settings"]) {
+    for (const name of ["Play", "Training game", "Load game", "How to play", "Rules", "Components", "What's new", "Settings"]) {
       expect(button(name)).toBeEnabled();
     }
+  });
+
+  // T-0480 attempt 2: "What's new" is a menu entry to /news; the Faction Codex
+  // stays only on its Learn tile, so the menu must not duplicate it as a button.
+  it("opens What's new from the menu, without a duplicate Faction Codex button", () => {
+    const { onNews } = setup({ network: false, authenticated: true, player_id: null, host: true });
+    expect(button("Faction Codex")).toBeNull();
+    fireEvent.click(button("What's new")!);
+    expect(onNews).toHaveBeenCalled();
   });
 
   it("starts a training game from the menu", () => {

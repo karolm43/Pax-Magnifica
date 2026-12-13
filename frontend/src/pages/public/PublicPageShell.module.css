@@ -1,0 +1,57 @@
+/* Plain shell for the public reference pages (T-0480); content pages fill it later. */
+
+.root {
+  min-height: 100vh;
+  background: var(--ds-page);
+  color: var(--ds-ink);
+  font-family: var(--ds-font-text);
+}
+
+.topBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-sm) var(--ds-space-md);
+  border-bottom: 1px solid rgb(var(--ti-gold-rgb) / 0.32);
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-xs);
+}
+
+.navLink {
+  padding: var(--ds-space-xs) var(--ds-space-sm);
+  border-radius: var(--ds-radius-md);
+  color: var(--ds-ink);
+  font-size: var(--text-body);
+  text-decoration: none;
+}
+
+.navLink:hover {
+  background: var(--ds-ground);
+  color: var(--ds-ink-hi);
+}
+
+.navLinkActive {
+  color: var(--ds-ink-hi);
+  background: rgb(var(--ds-accent-rgb) / 0.14);
+}
+
+.main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--ds-space-lg) var(--ds-space-md);
+}
+
+.title {
+  margin: 0 0 var(--ds-space-md);
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-fz-lg);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ds-ink-hi);
+}

@@ -15,6 +15,7 @@
  * Logika przycisków (otwarcie lobby, okna) zostaje w `StartScreen` — tu tylko widok.
  */
 import { useId } from "react";
+import { useNavigate } from "react-router-dom";
 import { useFactions } from "@/api/useNewGame";
 import { describeSave, LoadGameModal } from "@/domains/network/LobbyScreens";
 import { homeLobbiesUrl, readHome } from "@/domains/network/lobbyNavigation";
@@ -44,6 +45,8 @@ export interface MainMenuProps {
   onRules: () => void;
   /** Biblioteka komponentów: frakcje, talie, technologie, jednostki (bez partii). */
   onComponents: () => void;
+  /** The `/news` page (T-0480); when omitted the menu navigates to the route itself. */
+  onNews?: () => void;
   /** „Continue" — bieżąca partia jest już wczytana w backendzie, więc tylko wejście do gry. */
   onContinue: () => void;
   loadOpen: boolean;
@@ -128,10 +131,12 @@ export default function MainMenu({
   onGuide,
   onRules,
   onComponents,
+  onNews,
   onContinue,
   loadOpen,
   onLoadClose,
 }: MainMenuProps) {
+  const navigate = useNavigate();
   const { data: me } = useNetworkMe();
   // PAX 1.0 default for new games (this computer): the one DLC switch in the menu.
   const paxDefault = useSettingsStore((state) => state.settings.paxDefault);
@@ -244,6 +249,12 @@ export default function MainMenu({
               label="Components"
               caption="Every faction, deck, technology and unit"
               onClick={onComponents}
+            />
+            {/* No Faction Codex entry here: the Learn tile below the hero links /codex. */}
+            <NavItem
+              label="What's new"
+              caption="News and recent changes"
+              onClick={onNews ?? (() => navigate("/news"))}
             />
             <NavItem
               label="Settings"

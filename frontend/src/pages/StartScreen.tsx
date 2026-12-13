@@ -23,7 +23,6 @@ import { NETWORK_ME_KEY, useNetworkMe } from "@/domains/network/useNetworkMe";
 import { MenuMusic } from "@/shared/audio/MenuMusic";
 import { HowToPlayModal, useTutorialStore } from "@/domains/tutorial";
 import { useTrainingGameStore } from "@/domains/setup/trainingGameStore";
-import { ComponentsLibrary } from "@/domains/library/ComponentsLibrary";
 
 /**
  * Pełnoekranowy ekran rozruchu — pokazywany, dopóki ładujemy dane gry (frakcje)
@@ -142,8 +141,6 @@ export default function StartScreen() {
     setView(next);
   };
   const [settingsOpen, setSettingsOpen] = useState(false);
-  // Biblioteka komponentów (frakcje, talie, technologie, jednostki).
-  const [componentsOpen, setComponentsOpen] = useState(false);
   const [loadOpen, setLoadOpen] = useState(false);
 
   // Host = the computer running the server; guest = a visitor on somebody else's server.
@@ -291,7 +288,8 @@ export default function StartScreen() {
             onSettings={() => setSettingsOpen(true)}
             onGuide={() => openGuide()}
             onRules={() => navigate("/rules")}
-            onComponents={() => setComponentsOpen(true)}
+            onComponents={() => navigate("/library")}
+            onNews={() => navigate("/news")}
             loadOpen={loadOpen}
             onLoadClose={() => setLoadOpen(false)}
           />
@@ -345,10 +343,6 @@ export default function StartScreen() {
           administratora (szybkie testy) dało się włączyć JESZCZE przed startem gry,
           zanim pojawi się intro. Stan jest współdzielony przez `useSettingsStore`. */}
       <HowToPlayModal />
-      <ComponentsLibrary
-        opened={componentsOpen}
-        onClose={() => setComponentsOpen(false)}
-      />
       <SettingsModal
         opened={settingsOpen}
         onClose={() => setSettingsOpen(false)}

@@ -15,11 +15,20 @@
  *   gdy kontekstu nie ma (wejście z menu głównego).
  */
 export function topicHref(slug: string, searchParams: URLSearchParams): string {
+  return withReturnContext(`/rules/${encodeURIComponent(slug)}`, searchParams);
+}
+
+/**
+ * Appends the return context (`from`, `game`) of the current address to any
+ * path, so pages opened from a game (the rules browser, the public pages of
+ * T-0480) keep their way back across in-page navigation.
+ */
+export function withReturnContext(path: string, searchParams: URLSearchParams): string {
   const params = new URLSearchParams();
   const from = searchParams.get("from");
   const game = searchParams.get("game");
   if (from) params.set("from", from);
   if (game) params.set("game", game);
   const query = params.toString();
-  return `/rules/${encodeURIComponent(slug)}${query ? `?${query}` : ""}`;
+  return `${path}${query ? `?${query}` : ""}`;
 }
