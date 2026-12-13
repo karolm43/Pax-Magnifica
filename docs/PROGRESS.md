@@ -533,3 +533,37 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Gate B: official untested 20, PAX 10 (mostly objectives w/o ruling section).
 - Restart backend for manual play (T-0447, T-0448, T-0449, T-0461, T-0463).
 - Next: T-0459 (index rebuilt, run `e2e:windows`), lobby T-0466..T-0476, then T-0345/T-0257.
+
+## 2026-12-13, block 76: lobby, home and public pages (T-0466..T-0483)
+
+- Commits `a94639c9..952fa7f2`. T-0466 rules: lobby house options (VP 10/12/14,
+  host-fixed or random first speaker, faction pool, draw two, undo policy, time
+  presets) in R24/R28/R41/R44/R58.
+- Backend: T-0467 VP target + `speaker_index` on new game; T-0468 undo policy
+  Everyone/Host only/Off (new `GameState.undo_policy`; local mode counts as host);
+  T-0469 faction pool + server-dealt draw two (`POST /lobby/deal-factions`);
+  T-0470 lobby chat + settings log.
+- Backend: T-0471 richer listings + read-only spectator watch (`POST /lobby/watch`,
+  `MAX_SPECTATORS` 16, seatless viewers get empty hand/offers/transactions — a
+  private-hand leak found in review was fixed before commit); T-0477
+  `GET /saves/{name}/story` read-only public save story.
+- Frontend: T-0472 Transmission home hero (random faction order seeded once,
+  whole portraits, speaker icon, auto channel change with pause); T-0473 lobby
+  room state hooks + draft persists host settings; T-0474 one-screen lobby room
+  replacing the step wizard; T-0475 lobby browser tabs/search/filters/spectating;
+  T-0476 rich lobby rows.
+- Frontend: T-0478/T-0479 "Your saga" chronicle cover card with shared
+  `chronicleTokens.css` and `keyMomentCaption()`; T-0480 shareable `/codex`,
+  `/library`, `/round`, `/news` routes; T-0481 Faction Codex; T-0482 How a round
+  works timeline; T-0483 What's new page.
+- e2e: 3 pre-existing failures fixed in specs (Take-button strategy pick after
+  T-0427, board-rotation cold-start timeout); full e2e 12/12.
+- Model trial: designer tickets ran on Muse Ember
+  (`opencode-go/muse-ember-1.1-free#high`) instead of Opus; reviewer scores
+  6-9/10 — good on small/medium UI with review rounds, weak at noticing what a
+  large rewrite drops (T-0474 first pass 6/10) and at visual issues only seen
+  on screen.
+- Restart the backend before playing (new routes and `GameState` field).
+- Next: T-0459 window sweep (CPU alone), then T-0345 agent playtest, then
+  T-0257. Follow-ups for the director are in `docs/tickets/QUEUE.md` rows
+  T-0469..T-0483.

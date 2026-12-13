@@ -1,25 +1,24 @@
 ## Stan
-HEAD `a23aac59`; niezacommitowane przy pisaniu: sekcja block 75 w `docs/PROGRESS.md` + ten plik. Block 75 domknięty: T-0446..T-0458 i T-0460..T-0465 scommitowane (`d0b941d5..HEAD`). Gate `3605de92`: A 0, B official untested 20 / PAX 10 (głównie objectives bez sekcji rulingów — bilety na testy pisze dyrektor), C 0, D/E stale. T-0459 IN PROGRESS: krok 1 i 2 gotowe, został krok 3.
-
+HEAD `952fa7f2`; niezacommitowany: block 76 w `docs/PROGRESS.md` (pisze scribe) — orchestrator commituje go razem z tym plikiem. Lobby T-0466..T-0483 domknięte i scommitowane (`a94639c9..952fa7f2`); szczegóły per ticket w wierszach `docs/tickets/QUEUE.md`.
 ## Zrobione
-- T-0446..T-0458, T-0460..T-0465: commity `d0b941d5..HEAD` (m.in. T-0455 heavy command-token board state, ostatni commit); gate `3605de92` w `docs/audit/GATE.md`.
-- T-0459 krok 1: stare shots/sheets przeniesione do `fuzz_reports/windows/shots_2026-12-13-pre` i `sheets_2026-12-13-pre`.
-- T-0459 krok 2: rebuild flows index (`CUSTODIAN_DUMP_WINDOWS` + `python -m tests.window_dump fuzz_reports/windows`); klucz heavy-tokens zweryfikowany w `fuzz_reports/windows/flows/index.json:3548`.
-
+- T-0466..T-0483 (lobby): commity `a94639c9..952fa7f2`, w tym T-0476 rich rows w lobby browserze (HEAD).
+- T-0459 kroki 1-2 zrobione wcześniej: stare shots do `fuzz_reports/windows/shots_2026-12-13-pre`, flows index przebudowany — ale frontend od tego czasu mocno się zmienił.
 ## Do zrobienia
-- T-0459 krok 3: `cd frontend && npm run e2e:windows` (~1 h, sam na CPU) + `scripts/window_sheets.py`, eye review (Ember czyta wszystkie sheets, jeden Opus explore weryfikuje), `WINDOWS_VERIFY.md`, `gate_manual.json`, `gate --write`.
-- Potem lobby block T-0466..T-0476, dalej T-0345, na końcu T-0257 (kolejność niżej).
-- Restart backendu przed ręczną grą: T-0447, T-0448, T-0449, T-0461 (nowe pole `AgendaPhaseState`), T-0463 (`web-data homePosition`).
-
+- T-0459 krok 3: `cd frontend && npm run e2e:windows` (~1 h, sam na CPU) + `scripts/window_sheets.py`, eye review (Ember czyta wszystkie sheets, jeden Opus explore weryfikuje), `WINDOWS_VERIFY.md`, `gate_manual.json`, `gate --write`; przebudować flows index ponownie, jeśli ticket wymaga zgodności indexu z kodem.
+- Potem T-0345 agent playtest (`fuzz_reports/playtest` najpierw wyczyścić, zachować datowaną kopię), na końcu T-0257.
+- Restart backendu przed ręczną grą: nowe routes `/lobby/deal-factions`, `/lobby/chat`, `/lobby/watch`, `/saves/{name}/story` oraz `GameState.undo_policy`.
 ## Decyzje
-- Kolejność (user 2026-12-13, zapisana w `docs/tickets/QUEUE.md`): T-0459 -> lobby T-0466..T-0476 -> T-0345 -> T-0257.
-- T-0472 (home page, designer) wstrzymany: Opus na limicie; user chce WYPRÓBOWAĆ Muse Ember (`opencode-go/muse-ember-1.1-free#high`) jako designera lobby UI (parametr `model` przy wywołaniu subagenta designer) — najpierw jeden mały ticket, porównanie jakości.
-- Edycje biletów/QUEUE tylko przez Python `encoding="utf-8"` bez BOM.
-
+- Kolejność (user 2026-12-13, `docs/tickets/QUEUE.md`): T-0459 krok 3 -> T-0345 -> T-0257.
+- Designer trial na Muse Ember (`model=opencode-go/muse-ember-1.1-free#high`) działa dla małego/średniego UI (7-9/10 po rundach review), ale duży rewrite lobby-room T-0474 dostał 6/10 (porzucone testy/features) — dla dużych rewrite'ów Opus albo ekstra runda review.
+- Preferencje designu usera: home portrait po lewej z fade-right, przyciski po prawej, tło `main_menu.jpg` musi zostać widoczne, portrety nigdy nieprzycięte (`object-fit: contain`, gentle zoom 1.05), losowa kolejność niewidoczna, styl Chronicle mile widziany (wspólny `frontend/src/domains/chronicle/chronicleTokens.css`).
+- Edycje biletów/QUEUE: Python/PowerShell UTF-8 bez BOM.
 ## Otwarte pytania
-- Follow-upy dyrektora jako noty orchestratora w `docs/tickets/QUEUE.md`: T-0447 invariant `suspended_window`; T-0449 held-play 422; T-0464 Munitions-only COMBAT_ROUND/START + Doctor Carrina untested + asymetria offer/queue R54; T-0452 guard tylko literalne `pax=True`; T-0457 pill BattleOverlay na miejscu tray; T-0462 restore focus PromptDock.
-
+- T-0469: `factionOffers` widoczne dla każdego seatu w `GET /lobby` (czy oferty są prywatne?) + host PATCH bypass.
+- T-0470: lobby log forkuje własny store zamiast `core.chat.ChatLog`; T-0471: listing tags z globalnych źródeł, UDP responder bez locka, spectator slots nigdy nie wygasają, brak noty R44 dla watch.
+- T-0475: one-frame flash kontrolek przy cold reload `/game` dla spectators; `?watch=1` nadpisuje istniejący seat token.
+- T-0481: prop `FactionSummary hideLeaders` + export library `LabAction`; T-0482: DS `Tabs.List` nie przekazuje `activateOnFocus`; T-0476: „N/M seated” liczy tylko humans.
+- Starsze (szczegóły w QUEUE / poprzednim ACTIVE): T-0447, T-0449, T-0464, T-0452, T-0457, T-0462.
 ## Pliki
-- docs/handoff/ACTIVE.md, docs/PROGRESS.md, docs/tickets/QUEUE.md, docs/audit/GATE.md
-- docs/tickets/T-0446..T-0465-*.md (bez T-0459 w toku)
-- fuzz_reports/windows/flows/index.json, fuzz_reports/windows/{shots,sheets}_2026-12-13-pre
+- docs/handoff/ACTIVE.md
+- docs/PROGRESS.md (block 76, niezacommitowany)
+- docs/tickets/QUEUE.md (wiersze T-0466..T-0483 + follow-upy dyrektora)
