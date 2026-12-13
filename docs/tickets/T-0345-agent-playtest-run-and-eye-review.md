@@ -1,7 +1,7 @@
 ---
 id: T-0345
 title: Agent playtest run - four full bot games photographed, every sheet read by Muse Ember, Opus spot-check
-status: open
+status: done
 owner: orchestrator
 scope: docs
 created: 2026-12-11
@@ -77,3 +77,27 @@ git status --short
 
 - Any fix; animations; trailer; the decision-window sweep (T-0294); the greedy stall audit counts (T-0257 owns
   row D - but a stall seen here is still reported with its shot).
+
+## Result
+
+- Ran all four games to a recorded end (official-4p winner p2; official-6p winner p5 Arborec on the
+  round-limit initiative tie-break; pax-3p winner p3 at round limit; pax-6p winner p6 Sardakk Norr, 2 VP,
+  objective deck ran out in round 9): 3092 shots in total, 3.0 h wall time, 518 contact sheets.
+- 0 stalls (no STALL.json in any game); console errors grouped in the report (11x 404
+  `production_bg.jpg`, 15x 422 reaction-pause/held release races across the four games, PT-21).
+- Method: 28 Muse Ember workers read every sheet; one Opus worker per game verified every Ember row and
+  re-read a random clean sample. Overall strict hit 59/126 = 47%; most clean-sample misses are recurrences
+  of defects Ember reported elsewhere.
+- 21 confirmed open findings after deduplication across games (PT-01..PT-21), with recurrences mapped to
+  the existing WINDOWS_VERIFY groups A, C, E, G, J, K (not counted). Most important for the director:
+  PT-15 (PAX public objectives show official text), PT-16 (reaction banner says the follower "played" the
+  card), PT-03 (strategy window over an unfinished Exploration/relic scene) and PT-01 (reveal banner over
+  all decision windows).
+- Report: `docs/audit/playtest_2026-12-13/REPORT.md` (the folder is `playtest_2026-12-13`, not the planned
+  `playtest_2026-12-11`, because the run date moved to 2026-12-13); `docs/audit/gate_manual.json` gained the
+  `playtest_agent` key with `open_findings: 21` (`playtest` left `null`, so gate row F is unchanged).
+- Harness fixes for the director (listed in the report): wait for the Continue button instead of 1.2 s on
+  the end shot, longer settle than 400 ms to skip fade-ins, move the parked mouse, read the sidecar before
+  the screenshot, and stop the local viewer following the active seat / never closing popups.
+- Open question left untraced: official-6p seqs 474 and 647 say "decide on pending offers" with no offers
+  window on screen.
