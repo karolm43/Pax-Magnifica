@@ -127,4 +127,29 @@ describe("MainMenu", () => {
     vi.unstubAllGlobals();
     useSettingsStore.getState().updateSettings({ paxDefault: false });
   });
+
+  // T-0472: stats come from live data only (saved games are preset in setup),
+  // and the three Learn tiles link to their routes below the hero.
+  it("shows the real stats row and the three Learn tile links", () => {
+    setup({ network: false, authenticated: true, player_id: null, host: true });
+    const stats = screen.getByRole("list", { name: "Game at a glance" });
+    expect(within(stats).getByText(/saved games/)).toBeInTheDocument();
+
+    expect(screen.getByRole("link", { name: /Rules/ })).toHaveAttribute("href", "/rules");
+    expect(screen.getByRole("link", { name: /Faction Codex/ })).toHaveAttribute("href", "/codex");
+    expect(screen.getByRole("link", { name: /How a round works/ })).toHaveAttribute(
+      "href",
+      "/round",
+    );
+  });
+
+  // T-0472 attempt 3: the transmission controls live outside the menu column,
+  // so they stay reachable (never under the nav) at every viewport width.
+  it("keeps the transmission controls outside the main navigation", () => {
+    setup({ network: false, authenticated: true, player_id: null, host: true });
+    const nav = screen.getByRole("navigation", { name: "Main menu" });
+    expect(within(nav).queryByRole("button", { name: "Next channel" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Next channel" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Previous channel" })).toBeEnabled();
+  });
 });

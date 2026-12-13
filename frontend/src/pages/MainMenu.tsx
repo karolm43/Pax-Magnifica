@@ -1,25 +1,29 @@
 /*
  * Menu główne Custodian Engine (ekran tytułowy na „/").
  *
- * Układ jak w dużych grach strategicznych:
- *   - lewa kolumna na przyciemnionym szkle: logo + nawigacja (duże pozycje z podpisem),
- *     główna akcja w złotym gradiencie TI4;
- *   - prawa kolumna: „Recent games" (zapisy z serwera, wczytanie jednym kliknięciem);
- *   - prawy górny róg: profil (imię z tego komputera — konta i historia gier to następny etap);
- *   - stopka: status serwera (lokalny / lobby sieciowe).
+ * Układ (T-0472, attempt 2): pełnoekranowy bohater „Incoming transmission" na
+ * oryginalnej grafice menu (`main_menu.jpg` z StartScreen `.root`): portret frakcji
+ * kotwiczony po LEWEJ (z głosem i cytatem w pages/home/Transmission, zanika w prawo),
+ * a po PRAWEJ logo, pitch, nawigacja (duże pozycje z podpisem; główna akcja w złotym
+ * gradiencie TI4) i rząd prawdziwych statystyk. Lewy górny róg: profil.
+ * Pod bohaterem: kafelki „Learn", „Recent games" (zapisy z serwera; karta sagi
+ * T-0479 je zastąpi) oraz sekcja DLC. Stopka: status serwera (lokalny / lobby).
  *
  * A guest on another player's server gets the SAME menu (RULES.md 44.5b) without the host-only
  * entries (Continue, Load game, saves), plus the way back to their lobby, game or own copy.
  * Logika przycisków (otwarcie lobby, okna) zostaje w `StartScreen` — tu tylko widok.
  */
 import { useId, type ReactNode } from "react";
+import { useFactions } from "@/api/useNewGame";
 import { describeSave, LoadGameModal, useLoadSave } from "@/domains/network/LobbyScreens";
 import { homeLobbiesUrl, readHome } from "@/domains/network/lobbyNavigation";
 import { cleanName, usePlayerName } from "@/domains/network/playerName";
-import { useSaves, type SaveEntry } from "@/domains/network/useLobby";
+import { useLobbies, useSaves, type SaveEntry } from "@/domains/network/useLobby";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useSettingsStore } from "@/state/appStore";
 import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
+import LearnTiles from "./home/LearnTiles";
+import Transmission from "./home/Transmission";
 import startStyles from "./StartScreen.module.css";
 import styles from "./MainMenu.module.css";
 
@@ -194,110 +198,153 @@ export default function MainMenu({
   const updateSettings = useSettingsStore((state) => state.handlers.updateSettings);
   // Zapisy widzi tylko host / tryb lokalny (`/saves` = HostOnly).
   const { data: saves } = useSaves(!isGuest);
+  // Factions for the transmission hero + the stats row (cached query from StartScreen).
+  const { data: factions } = useFactions();
+  // Network lobbies for the stats row — only scanned in network mode, only
+  // shown once the scan actually returned a number.
+  const { data: lobbiesData } = useLobbies(me?.network === true);
   const current = saves?.saves.find((s) => s.current && !s.broken && s.players.length > 0);
   const lobbyOpen = me?.network === true;
   const seated = isGuest && me?.player_id != null;
   const inLobby = isGuest && !seated && me?.authenticated === true;
   const home = isGuest ? readHome() : null;
 
+  // Stats row under the hero actions: real numbers only (never placeholders).
+  const stats: { value: number; label: string }[] = [];
+  if (factions && factions.length > 0) {
+    stats.push({ value: factions.length, label: "playable factions" });
+  }
+  if (lobbiesData) {
+    stats.push({ value: lobbiesData.lobbies.length, label: "lobbies on the network" });
+  }
+  if (!isGuest && saves) {
+    stats.push({ value: saves.saves.length, label: "saved games" });
+  }
+
   return (
     <div className={styles.layout}>
-      <ProfileChip isGuest={isGuest} />
+      {/* Hero: the faction transmission broadcast, with title/nav/stats over it. */}
+      <section className={styles.hero}>
+        <Transmission factions={factions} />
 
-      <div className={styles.left}>
-        <div className={styles.brand}>
-          <h1 className={`${startStyles.menuTitle} ${styles.logo}`}>
-            Custodian Engine
-          </h1>
-          <span className={styles.logoRule} aria-hidden />
-          <p className={styles.tagline}>Twilight Imperium 4, web edition</p>
+        <div className={styles.menuColumn}>
+          <div className={styles.brand}>
+            <h1 className={`${startStyles.menuTitle} ${styles.logo}`}>
+              Custodian Engine
+            </h1>
+            <span className={styles.logoRule} aria-hidden />
+            <p className={styles.tagline}>Twilight Imperium 4, web edition</p>
+            <p className={styles.pitch}>
+              Command a faction, bargain with rivals, and take Mecatol Rex — with friends
+              online, or against the bots.
+            </p>
+          </div>
+
+          <nav className={styles.nav} aria-label="Main menu">
+            {current && (
+              <NavItem
+                label="Continue"
+                caption={`${describeSave(current)} · ${current.players.join(", ")}`}
+                primary
+                onClick={onContinue}
+              />
+            )}
+            {seated && (
+              <NavItem
+                label="Return to game"
+                caption="Your seat at the table is waiting"
+                primary
+                onClick={onContinue}
+              />
+            )}
+            {inLobby && (
+              <NavItem
+                label="Return to lobby"
+                caption={`You are in the lobby as ${me?.name ?? "a player"}`}
+                primary
+                onClick={onReturnToLobby}
+              />
+            )}
+            <NavItem
+              label="Play"
+              caption="Create a lobby, join friends, or face the bots"
+              primary={!current && !seated && !inLobby}
+              onClick={onPlay}
+            />
+            {!isGuest && (
+              <NavItem
+                label="Training game"
+                caption="Learn by playing a small game against bots"
+                onClick={onTraining}
+              />
+            )}
+            {!isGuest && (
+              <NavItem label="Load game" caption="Resume a saved game" onClick={onLoad} />
+            )}
+            {home && (
+              <NavItem
+                label="Back to my game"
+                caption="Leave this server and open your own copy"
+                onClick={() => window.location.assign(homeLobbiesUrl(home))}
+              />
+            )}
+            <NavItem
+              label="Game history"
+              caption="Your past games and statistics (requires an account)"
+              badge="Soon"
+              disabled
+            />
+            <span className={styles.navDivider} aria-hidden />
+            <NavItem label="How to play" caption="Interactive guide to the game" onClick={onGuide} />
+            <NavItem label="Rules" caption="Living Rules Reference and rulings" onClick={onRules} />
+            <NavItem
+              label="Components"
+              caption="Every faction, deck, technology and unit"
+              onClick={onComponents}
+            />
+            <NavItem
+              label="Settings"
+              caption="Game rules, clocks, map display and sound"
+              onClick={onSettings}
+            />
+          </nav>
+
+          {stats.length > 0 && (
+            <ul className={styles.stats} aria-label="Game at a glance">
+              {stats.map((stat) => (
+                <li key={stat.label} className={styles.stat}>
+                  <span className={styles.statValue}>{stat.value}</span>{" "}
+                  <span className={styles.statLabel}>{stat.label}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
-        <nav className={styles.nav} aria-label="Main menu">
-          {current && (
-            <NavItem
-              label="Continue"
-              caption={`${describeSave(current)} · ${current.players.join(", ")}`}
-              primary
-              onClick={onContinue}
-            />
-          )}
-          {seated && (
-            <NavItem
-              label="Return to game"
-              caption="Your seat at the table is waiting"
-              primary
-              onClick={onContinue}
-            />
-          )}
-          {inLobby && (
-            <NavItem
-              label="Return to lobby"
-              caption={`You are in the lobby as ${me?.name ?? "a player"}`}
-              primary
-              onClick={onReturnToLobby}
-            />
-          )}
-          <NavItem
-            label="Play"
-            caption="Create a lobby, join friends, or face the bots"
-            primary={!current && !seated && !inLobby}
-            onClick={onPlay}
-          />
-          {!isGuest && (
-            <NavItem
-              label="Training game"
-              caption="Learn by playing a small game against bots"
-              onClick={onTraining}
-            />
-          )}
-          {!isGuest && (
-            <NavItem label="Load game" caption="Resume a saved game" onClick={onLoad} />
-          )}
-          {home && (
-            <NavItem
-              label="Back to my game"
-              caption="Leave this server and open your own copy"
-              onClick={() => window.location.assign(homeLobbiesUrl(home))}
-            />
-          )}
-          <NavItem
-            label="Game history"
-            caption="Your past games and statistics (requires an account)"
-            badge="Soon"
-            disabled
-          />
-          <span className={styles.navDivider} aria-hidden />
-          <NavItem label="How to play" caption="Interactive guide to the game" onClick={onGuide} />
-          <NavItem label="Rules" caption="Living Rules Reference and rulings" onClick={onRules} />
-          <NavItem
-            label="Components"
-            caption="Every faction, deck, technology and unit"
-            onClick={onComponents}
-          />
-          <NavItem
-            label="Settings"
-            caption="Game rules, clocks, map display and sound"
-            onClick={onSettings}
-          />
-        </nav>
+        <ProfileChip isGuest={isGuest} />
+      </section>
 
-        {/* Expansions (DLC): the PAX 1.0 tile sets the default for new games (T-0081). */}
-        <section className={styles.dlc} aria-label="Expansions (DLC)">
-          <h2 className={styles.dlcTitle}>Expansions (DLC)</h2>
-          <PaxDlcTile
-            enabled={paxDefault}
-            onChange={(on) => updateSettings({ paxDefault: on })}
-            description="On by default for every new game you host."
-          />
-        </section>
+      {/* Below the hero: Learn tiles, recent games (the saga card slot for
+          T-0479) and the Expansions (DLC) switch. */}
+      <div className={styles.below}>
+        <LearnTiles />
+
+        <div className={styles.belowRow}>
+          {!isGuest && saves?.enabled && (
+            <RecentGames saves={saves.saves} onShowAll={onLoad} />
+          )}
+
+          {/* Expansions (DLC): the PAX 1.0 tile sets the default for new games (T-0081). */}
+          <section className={styles.dlc} aria-label="Expansions (DLC)">
+            <h2 className={styles.dlcTitle}>Expansions (DLC)</h2>
+            <PaxDlcTile
+              enabled={paxDefault}
+              onChange={(on) => updateSettings({ paxDefault: on })}
+              description="On by default for every new game you host."
+            />
+          </section>
+        </div>
       </div>
-
-      {!isGuest && (
-        <aside className={styles.right}>
-          {saves?.enabled && <RecentGames saves={saves.saves} onShowAll={onLoad} />}
-        </aside>
-      )}
 
       <footer className={styles.footer}>
         <span className={styles.status}>
