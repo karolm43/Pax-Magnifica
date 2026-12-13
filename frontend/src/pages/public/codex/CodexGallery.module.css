@@ -1,0 +1,159 @@
+/*
+ * Faction Codex gallery (T-0481): tall portrait cards. Portraits are framed
+ * uncropped (`object-fit: contain`, left-bottom) so the whole figure shows
+ * (T-0472). Type stays at or above the 12 px floor (`--ds-fz-xs` is 0.75rem).
+ */
+
+.gallery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-lg);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ds-space-md);
+}
+
+.filterGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-xs);
+}
+
+.chip {
+  min-height: 44px;
+  padding: var(--ds-space-xs) var(--ds-space-md);
+  border: 1px solid var(--ds-h28);
+  border-radius: 999px;
+  background: var(--ds-socket);
+  color: var(--ds-ink);
+  font-family: var(--ds-font-text);
+  font-size: var(--ds-fz-sm);
+  cursor: pointer;
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-standard),
+    background var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.chip:hover {
+  border-color: var(--ds-accent);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+.chipActive {
+  border-color: var(--chronicle-gold, var(--ds-accent));
+  background: rgb(var(--ds-accent-rgb) / 0.18);
+  color: var(--ds-ink-hi);
+  font-weight: 700;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--ds-space-md);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.gridItem {
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+  height: 100%;
+  padding: var(--ds-space-sm);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+  color: var(--ds-ink);
+  text-decoration: none;
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-standard),
+    transform var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.card:hover {
+  border-color: var(--chronicle-gold, var(--ds-h28));
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+.cardArt {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--ds-radius-sm);
+  background:
+    radial-gradient(ellipse 90% 80% at 35% 45%, rgb(var(--ds-accent-rgb) / 0.14), transparent 65%),
+    var(--ds-ground-2);
+}
+
+/* Whole figure, never cropped: contain, anchored left-bottom (T-0472). */
+.cardPortrait {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: left bottom;
+}
+
+.cardSymbol {
+  position: absolute;
+  left: var(--ds-space-xs);
+  bottom: var(--ds-space-xs);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cardName {
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-md);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  color: var(--ds-ink-hi);
+}
+
+.cardMeta {
+  font-size: var(--ds-fz-xs);
+  line-height: 1.4;
+  color: var(--ds-ink-lo);
+}
+
+.empty {
+  margin: 0;
+  font-size: var(--ds-fz-md);
+  color: var(--ds-ink-lo);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .chip {
+    transition: none;
+  }
+}

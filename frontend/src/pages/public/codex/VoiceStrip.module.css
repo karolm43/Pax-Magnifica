@@ -1,0 +1,55 @@
+/* Voices strip (T-0481): click-only play buttons for the faction's real clips. */
+
+.strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-md) 0;
+}
+
+.heading {
+  margin: 0;
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-lg);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ds-ink-hi);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-sm);
+}
+
+.playButton {
+  min-height: 44px;
+  padding: var(--ds-space-xs) var(--ds-space-md);
+  border: 1px solid var(--chronicle-gold, var(--ds-h28));
+  border-radius: 999px;
+  background: var(--ds-socket);
+  color: var(--ds-ink-hi);
+  font-family: var(--ds-font-text);
+  font-size: var(--ds-fz-sm);
+  cursor: pointer;
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-standard),
+    background var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.playButton:hover {
+  border-color: var(--ds-accent);
+  background: var(--ds-ground);
+}
+
+.playButton:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playButton {
+    transition: none;
+  }
+}

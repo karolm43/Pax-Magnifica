@@ -1,0 +1,203 @@
+/*
+ * Faction character page (T-0481): portrait stage (the setup picker's stage
+ * box, taller), lore, leader art and the shared summary. Portraits are never
+ * cropped — leader art uses `object-fit: contain`; the stage figure comes
+ * from `FactionPortraitLayer` (shared chain, soft edge). Motion is off under
+ * prefers-reduced-motion via the stage timing variables (picker pattern).
+ */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-lg);
+}
+
+.topRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-sm);
+}
+
+.backLink {
+  color: var(--ds-ink-hi);
+  font-size: var(--ds-fz-md);
+  text-decoration: none;
+}
+
+.backLink:hover {
+  text-decoration: underline;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+.tryIt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-sm);
+}
+
+.tryItError {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  color: var(--chronicle-danger, var(--ds-ink-hi));
+}
+
+/* The picker's stage, page-height: the shared portrait layer reads
+   `--portrait-w`; `FactionHeader` centres over the figure inside it. */
+.stage {
+  position: relative;
+  height: clamp(340px, 54vh, 540px);
+  overflow: hidden;
+  border-radius: var(--ds-radius-md);
+  border: 1px solid color-mix(in oklab, var(--accent, #fca22b) 45%, transparent);
+  background:
+    radial-gradient(ellipse 90% 90% at 30% 40%, rgb(252 162 43 / 0.12), transparent 65%),
+    var(--ds-ground-2);
+  --portrait-w: 58%;
+  --t-portrait-fade: 1.2s;
+  --t-portrait-unblur: 0.8s;
+  --t-portrait-glow: 1.6s;
+}
+
+.sectionHeading {
+  margin: 0 0 var(--ds-space-sm);
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-lg);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ds-ink-hi);
+}
+
+/* Long-form lore below the stage: natural height (the shared `FactionLore`
+   fits its font size to this box, 12 px floor) instead of the picker's
+   scrolled slot. `overflow-x: clip` keeps the lore scrim inside the page. */
+.loreSection {
+  overflow-x: clip;
+}
+
+.loreSlot {
+  padding: var(--ds-space-xs) 0;
+}
+
+.leadersSection,
+.summarySection {
+  min-width: 0;
+}
+
+.leaderRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--ds-space-md);
+}
+
+.leaderFigure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-xs);
+  padding: var(--ds-space-sm);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+}
+
+.leaderArt {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-ground-2);
+}
+
+/* Whole figure, never cropped (T-0472). */
+.leaderPortrait {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.leaderSymbol {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.leaderCaption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.leaderName {
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-md);
+  font-weight: 700;
+  color: var(--ds-ink-hi);
+}
+
+.leaderRole {
+  font-size: var(--ds-fz-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ds-ink-lo);
+}
+
+.prevNext {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-sm);
+  padding-top: var(--ds-space-md);
+  border-top: 1px solid var(--ds-h10);
+}
+
+.prevNextLink {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--ds-space-xs) var(--ds-space-md);
+  border: 1px solid var(--ds-h28);
+  border-radius: 999px;
+  background: var(--ds-socket);
+  color: var(--ds-ink-hi);
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-md);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.prevNextLink:hover {
+  border-color: var(--chronicle-gold, var(--ds-accent));
+}
+
+.prevNextLink:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 700px) {
+  .stage {
+    --portrait-w: 80%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage {
+    --t-portrait-fade: 0s;
+    --t-portrait-unblur: 0s;
+    --t-portrait-glow: 0s;
+  }
+}

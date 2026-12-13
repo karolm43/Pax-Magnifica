@@ -1,0 +1,475 @@
+/**
+ * Faction Codex pages (T-0481), queried by ARIA role:
+ * - `/codex/hacan` shows the faction-name heading, its quote, an Abilities
+ *   region (real ability names from the lookup) and leader portraits with
+ *   alt text, plus prev/next navigation in the gallery order.
+ * - The Voices strip plays through the mocked `sayVoice` on click only.
+ * - A faction stubbed without lore renders without the Lore block.
+ * - "Try it" appears only where the lab index has a save for the faction.
+ * - The gallery filters (search, expansion, complexity) narrow the cards.
+ * - With PAX on (menu), gallery, header, leaders strip and summary all show
+ *   the PAX variant; from a running game the game's own content set governs
+ *   and the menu content-set payload is never fetched.
+ * - The Keleres family collapses to one gallery card and one prev/next slot.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FactionInfo } from "@/api/useNewGame";
+import { fetchLabIndex, loadLab, openLabGame } from "@/domains/library/labApi";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
+import {
+  setVariantData,
+  variantEntry,
+  type VariantPayload,
+} from "@/entities/lookup/variantData";
+import { useSettingsStore } from "@/state/appStore";
+import { sayVoice } from "@/shared/audio/voices";
+import { CodexPage } from "../CodexPage";
+import { CodexGallery } from "./CodexGallery";
+import { FactionCodexPage } from "./FactionCodexPage";
+
+vi.mock("@/shared/audio/voices", () => ({
+  hasVoice: vi.fn(() => true),
+  sayVoice: vi.fn(() => true),
+  sayTransmission: vi.fn(() => true),
+  loadVoices: vi.fn(() => Promise.resolve()),
+  voiceCategory: (file: string) => {
+    const key = file.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z]/g, "");
+    return /^special[a-z]?$/.test(key) ? "special" : key;
+  },
+  buildVoiceBank: vi.fn((voices: Record<string, string[]>) => {
+    const bank: Record<string, Record<string, string[]>> = {};
+    for (const [faction, list] of Object.entries(voices)) {
+      bank[faction] = {};
+      for (const file of list) {
+        const key = file.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z]/g, "");
+        const category = /^special[a-z]?$/.test(key) ? "special" : key;
+        (bank[faction][category] ??= []).push(file);
+      }
+    }
+    return bank;
+  }),
+}));
+
+vi.mock("@/shared/audio/audioManifest", () => ({
+  audioManifest: vi.fn(() =>
+    Promise.resolve({
+      voices: {
+        hacan: ["battle-1.mp3", "battle-2.mp3", "joke1.mp3"],
+        sol: [],
+      },
+      transmissions: [],
+      music: {},
+      ui: [],
+    }),
+  ),
+  voiceUrl: (faction: string, file: string) => `/static/voices/${faction}/${file}`,
+  transmissionUrl: (file: string) => `/static/voices/transmissions/${file}`,
+  musicUrl: (mood: string, file: string) => `/static/music/${mood}/${file}`,
+  uiUrl: (file: string) => `/static/extra/sfx/ui/${file}`,
+}));
+
+vi.mock("@/domains/library/labApi", () => ({
+  fetchLabIndex: vi.fn(() => Promise.resolve({})),
+  loadLab: vi.fn(() => Promise.resolve({ seat: "p1", content: null })),
+  openLabGame: vi.fn(),
+}));
+
+function makeFaction(overrides: Partial<FactionInfo>): FactionInfo {
+  return {
+    id: "hacan",
+    name: "The Emirates of Hacan",
+    source: "base",
+    home_system: null,
+    home_planets: [],
+    starting_fleet: null,
+    preferred_colours: [],
+    starting_tech_options: [],
+    starting_tech_amount: 0,
+    starting_tech: [],
+    abilities: [],
+    faction_tech: [],
+    leaders: [],
+    units: [],
+    promissory_notes: [],
+    commodities: 6,
+    complexity: "Low",
+    breakthrough: null,
+    starting_units: [],
+    ...overrides,
+  };
+}
+
+const HACAN = makeFaction({
+  abilities: ["arbiters", "guild_ships"],
+  leaders: ["hacanagent", "hacancommander", "hacanhero"],
+  units: ["hacan_flagship", "hacan_mech"],
+});
+const SOL = makeFaction({
+  id: "sol",
+  name: "Federation of Sol",
+  complexity: "Medium",
+  commodities: 4,
+});
+const ARBOREC = makeFaction({
+  id: "arborec",
+  name: "The Arborec",
+  source: "pok",
+  complexity: "High",
+  commodities: 3,
+});
+const ALL = [HACAN, SOL, ARBOREC];
+
+const KELERESM = makeFaction({
+  id: "keleresm",
+  name: "The Council Keleres - Mentak",
+  source: "codex3",
+  complexity: "Medium",
+});
+const KELERESX = makeFaction({
+  id: "keleresx",
+  name: "The Council Keleres - Xxcha",
+  source: "codex3",
+  complexity: "Medium",
+});
+const KELERESA = makeFaction({
+  id: "keleresa",
+  name: "The Council Keleres - Argent",
+  source: "codex3",
+  complexity: "Medium",
+});
+const KELERES_ALL = [KELERESM, KELERESX, KELERESA, SOL, HACAN];
+
+function renderCodex(
+  faction: FactionInfo,
+  factions: readonly FactionInfo[] = ALL,
+  pax = false,
+) {
+  // `FactionSummary` reads its derived-faction preview through React Query.
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[`/codex/${faction.id}`]}>
+        <FactionCodexPage faction={faction} factions={factions} pax={pax} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+/** Renders the real `CodexPage` routed, so the content-set wiring is exercised end to end. */
+function renderCodexRoute(path: string) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/codex" element={<CodexPage />} />
+          <Route path="/codex/:faction" element={<CodexPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+function json(body: unknown) {
+  return Promise.resolve(
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+}
+
+function urlOf(input: RequestInfo | URL): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+}
+
+/** PAX payload: renames Sol, changes its complexity and leader list, renames its agent. */
+const PAX_PAYLOAD: VariantPayload = {
+  variants: [PAX_CONTENT_SET],
+  badges: {},
+  entries: {
+    factions: {
+      sol: {
+        id: "sol",
+        name: "Federation of Sol (PAX)",
+        complexity: "PAX Medium",
+        leaders: ["solagent"],
+      },
+    },
+    leaders: { solagent: { id: "solagent", name: "PAX Agent" } },
+  },
+  decks: {},
+};
+
+const SOL_SOURCE = makeFaction({
+  id: "sol",
+  name: "Federation of Sol",
+  complexity: "Low",
+  leaders: ["solagent", "solcommander"],
+});
+
+/** Stubs fetch for the codex routes; returns every requested URL, in order. */
+function mockCodexFetch(factions: readonly FactionInfo[]) {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      calls.push(url);
+      if (url.endsWith("/factions")) return json(factions);
+      if (url.includes("/api/public/variant-data/")) return json(PAX_PAYLOAD);
+      if (url.includes("/web-data")) return json({ cardPool: { variants: [] } });
+      return json({});
+    }),
+  );
+  return calls;
+}
+
+function renderGallery(factions: readonly FactionInfo[] = ALL) {
+  return render(
+    <MemoryRouter initialEntries={["/codex"]}>
+      <CodexGallery factions={factions} />
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setVariantData(null);
+  useSettingsStore.getState().updateSettings({ paxDefault: false });
+});
+
+beforeEach(() => {
+  // The shared portrait/lore layers measure boxes with ResizeObserver (jsdom has none).
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.mocked(fetchLabIndex).mockResolvedValue({});
+  vi.mocked(loadLab).mockResolvedValue({ seat: "p1", content: null });
+  vi.mocked(openLabGame).mockClear();
+  vi.mocked(sayVoice).mockClear();
+});
+
+describe("faction codex page", () => {
+  it("shows the name heading, quote, Abilities region and leader portraits on /codex/hacan", async () => {
+    renderCodex(HACAN);
+
+    expect(
+      screen.getByRole("heading", { name: "The Emirates of Hacan" }),
+    ).toBeVisible();
+    expect(screen.getByText(/no price too great for the Hacan/)).toBeVisible();
+
+    const abilities = screen.getByRole("region", { name: /abilities/i });
+    expect(abilities).toHaveTextContent("Arbiters");
+    expect(abilities).toHaveTextContent("Guild Ships");
+
+    // Leader art at page size, alt text = the leader's real name from the lookup.
+    expect(screen.getByRole("img", { name: "Carth of Golden Sands" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Gila the Silvertongue" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Harrugh Gefhara" })).toBeVisible();
+
+    // Prev/next walk the collapsed gallery order (by label), wrapping at the ends:
+    // Federation of Sol < The Arborec < The Emirates of Hacan.
+    expect(screen.getByRole("link", { name: "Previous faction: The Arborec" })).toHaveAttribute(
+      "href",
+      "/codex/arborec",
+    );
+    expect(screen.getByRole("link", { name: "Next faction: Federation of Sol" })).toHaveAttribute(
+      "href",
+      "/codex/sol",
+    );
+
+    // The real hacan lore is long-form text under its own heading.
+    expect(screen.getByRole("heading", { name: "Lore" })).toBeVisible();
+    expect(await screen.findByText(/trade embargoes as punishment/)).toBeVisible();
+  });
+
+  it("plays a voice clip through sayVoice when its button is clicked", async () => {
+    const user = userEvent.setup();
+    renderCodex(HACAN);
+
+    const battle = await screen.findByRole("button", { name: /battle voice clip/i });
+    expect(screen.getByRole("button", { name: /joke voice clip/i })).toBeVisible();
+    // No special clips in the mock manifest: no such button.
+    expect(screen.queryByRole("button", { name: /special voice clip/i })).toBeNull();
+
+    await user.click(battle);
+    expect(sayVoice).toHaveBeenCalledWith("hacan", "battle");
+  });
+
+  it("renders without the lore block for a faction stubbed without lore", async () => {
+    const stub = makeFaction({ id: "testfaction", name: "Test Faction" });
+    renderCodex(stub, [stub]);
+
+    expect(
+      await screen.findByRole("heading", { name: "Test Faction" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Lore" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Lore" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Voices" })).toBeNull();
+    // A single-entry list has no neighbours to navigate to.
+    expect(screen.queryByRole("navigation", { name: "Faction navigation" })).toBeNull();
+  });
+
+  it("shows Try it only where the lab has a save, and loads it on click", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchLabIndex).mockResolvedValue({
+      "abilities:arbiters": [
+        { file: "arbiters.json", test: "t", seat: "p1", content: null, name: "Arbiters" },
+      ],
+    });
+    renderCodex(HACAN);
+
+    const tryIt = await screen.findByRole("button", { name: /try it/i });
+    await user.click(tryIt);
+    await waitFor(() => expect(loadLab).toHaveBeenCalledWith("abilities:arbiters"));
+    expect(openLabGame).toHaveBeenCalledWith("p1");
+  });
+
+  it("shows no Try it when the lab index has no save for this faction", async () => {
+    renderCodex(HACAN);
+    // Let the lab effect settle: the button must stay absent, not just not-yet-rendered.
+    await waitFor(() => expect(fetchLabIndex).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: /try it/i })).toBeNull();
+  });
+});
+
+describe("codex gallery filters", () => {
+  it("narrows the cards by search, expansion and complexity", async () => {
+    const user = userEvent.setup();
+    renderGallery();
+
+    expect(screen.getByRole("link", { name: "The Emirates of Hacan" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Federation of Sol" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "The Arborec" })).toBeVisible();
+
+    const search = screen.getByLabelText("Search factions");
+    await user.type(search, "sol");
+    expect(screen.getByRole("link", { name: "Federation of Sol" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "The Emirates of Hacan" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "The Arborec" })).toBeNull();
+
+    await user.clear(search);
+    await user.click(screen.getByRole("button", { name: "Prophecy of Kings" }));
+    expect(screen.getByRole("link", { name: "The Arborec" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "The Emirates of Hacan" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Federation of Sol" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "All expansions" }));
+    await user.click(screen.getByRole("button", { name: "Low" }));
+    expect(screen.getByRole("link", { name: "The Emirates of Hacan" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "The Arborec" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Federation of Sol" })).toBeNull();
+  });
+
+  it("shows an empty state when no faction matches", async () => {
+    const user = userEvent.setup();
+    renderGallery();
+    await user.type(screen.getByLabelText("Search factions"), "zz-no-match");
+    expect(screen.getByText("No factions match the current filters.")).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Federation of Sol/ })).toBeNull();
+  });
+
+  it("words the empty state differently when no filter is set", () => {
+    renderGallery([]);
+    expect(screen.getByText("No factions are available yet.")).toBeVisible();
+    expect(screen.queryByText("No factions match the current filters.")).toBeNull();
+  });
+
+  it("collapses the Keleres family to one card linking its first variant", () => {
+    renderGallery(KELERES_ALL);
+    expect(screen.getByRole("link", { name: "The Council Keleres" })).toHaveAttribute(
+      "href",
+      "/codex/keleresm",
+    );
+    expect(screen.queryByRole("link", { name: /Mentak/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Xxcha/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Argent/ })).toBeNull();
+  });
+});
+
+describe("keleres family page", () => {
+  it("takes one prev/next slot for the whole family and switches variants in the summary", () => {
+    renderCodex(KELERESX, KELERES_ALL);
+
+    expect(
+      screen.getByRole("heading", { name: "The Council Keleres - Xxcha" }),
+    ).toBeVisible();
+
+    // Collapsed order by label: Federation of Sol < The Council Keleres < The Emirates of Hacan.
+    expect(screen.getByRole("link", { name: "Previous faction: Federation of Sol" })).toHaveAttribute(
+      "href",
+      "/codex/sol",
+    );
+    expect(
+      screen.getByRole("link", { name: "Next faction: The Emirates of Hacan" }),
+    ).toHaveAttribute("href", "/codex/hacan");
+
+    // The summary's variant switch shows all three, with the current one pressed.
+    expect(screen.getByRole("button", { name: "Mentak" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Xxcha" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Argent" })).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+describe("codex PAX content set", () => {
+  it("shows the PAX variant consistently in the gallery with PAX on from the menu", async () => {
+    useSettingsStore.getState().updateSettings({ paxDefault: true });
+    mockCodexFetch([SOL_SOURCE]);
+    renderCodexRoute("/codex");
+
+    expect(
+      await screen.findByRole("link", { name: "Federation of Sol (PAX)" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Federation of Sol" })).toBeNull();
+  });
+
+  it("shows the PAX variant consistently in header, leaders strip and summary", async () => {
+    useSettingsStore.getState().updateSettings({ paxDefault: true });
+    mockCodexFetch([SOL_SOURCE]);
+    renderCodexRoute("/codex/sol");
+
+    // Header (FactionHeader over the stage).
+    expect(
+      await screen.findByRole("heading", { name: "Federation of Sol (PAX)" }),
+    ).toBeVisible();
+    // Summary applies the same payload (its own complexity line).
+    expect(screen.getByText("Complexity: PAX Medium")).toBeVisible();
+    // Leaders strip follows the PAX leader list and the PAX leader name.
+    expect(screen.getByRole("img", { name: "PAX Agent" })).toBeVisible();
+    expect(screen.queryByRole("img", { name: "Evelyn DeLouis" })).toBeNull();
+  });
+
+  it("leaves a running game's content set alone when opened from the game", async () => {
+    // Menu default is PAX, and a stale PAX payload sits in the singleton (e.g. from
+    // the setup wizard): the game view must not keep or fetch it.
+    useSettingsStore.getState().updateSettings({ paxDefault: true });
+    setVariantData(PAX_PAYLOAD);
+    const calls = mockCodexFetch([SOL_SOURCE]);
+    renderCodexRoute("/codex/sol?from=game&game=local");
+
+    expect(
+      await screen.findByRole("heading", { name: "Federation of Sol" }),
+    ).toBeVisible();
+    await waitFor(() => expect(variantEntry("factions", "sol")).toBeUndefined());
+    expect(screen.queryByText(/Federation of Sol \(PAX\)/)).toBeNull();
+    expect(calls.some((url) => url.includes("/web-data"))).toBe(true);
+    expect(calls.some((url) => url.includes("/api/public/variant-data/"))).toBe(false);
+    expect(calls.some((url) => url.includes("/public/game/local/variant-data"))).toBe(false);
+  });
+});
