@@ -413,6 +413,9 @@ button.tradeCard:hover {
 
 /* Stół transakcji (RULES.md 47.1b): moja strona + strona partnera + Ready. */
 .table {
+  /* The board lays out by the width of the window it sits in (T-0458): the Trade primary
+     window is 632 px at 1280 wide, the Transaction window 1080 px. */
+  container: trading-table / inline-size;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -584,9 +587,21 @@ button.tradeCard:hover {
   align-self: center;
 }
 
-@media (max-width: 900px) {
+/* Narrow window (Trade primary, 632 px): You | On the table, the partner's seat below. */
+@container trading-table (max-width: 819px) {
   .board {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .board > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Very narrow: one column. */
+@container trading-table (max-width: 499px) {
+  .board {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
