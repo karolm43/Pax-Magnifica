@@ -459,6 +459,8 @@ async def post_new_game(
             )
         ),
         board_edge_ring=request.board_edge_ring,
+        vps_to_win=request.vps_to_win,
+        speaker_index=request.speaker_index,
         reaction_window_seconds=request.reaction_window_seconds,
         quick_reaction_windows=request.quick_reaction_windows,
         reaction_bluff_seconds=request.reaction_bluff_seconds,

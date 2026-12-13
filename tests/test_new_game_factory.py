@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from src.api.app import create_app
 from src.api.context import AppContext
 from src.api.schemas import NewGamePlayer
-from src.core import variants
+from src.core import objectives, variants
 from src.core.game_state import GameState
 from src.core.new_game import NewGameOptions, create_game
 from src.core.registry import StaticDataRegistry
@@ -90,6 +90,8 @@ def _options(payload: dict[str, Any]) -> NewGameOptions:
         include_center=bool(payload.get("include_center", True)),
         variant_ids=variant_ids,
         agenda_variant=agenda_variant,
+        vps_to_win=cast("Any", payload.get("vps_to_win", 10)),
+        speaker_index=cast("int | None", payload.get("speaker_index")),
     )
 
 
@@ -192,3 +194,109 @@ def test_create_game_does_not_mutate_the_input_players() -> None:
     create_game(StaticDataRegistry(), options, random.Random(21))
 
     assert [player.model_dump(mode="json") for player in players] == before
+
+
+def _four_player_options(**kwargs: Any) -> NewGameOptions:
+    players = [
+        NewGamePlayer(faction_id=fid) for fid in ("sol", "letnev", "hacan", "jolnar")
+    ]
+    return NewGameOptions(players=players, **kwargs)
+
+
+def test_default_vp_target_is_10_and_speaker_draw_is_seeded_random() -> None:
+    """No VP/speaker settings: 10 VP and the seeded random speaker draw (R24, R41.1a)."""
+    registry = StaticDataRegistry()
+    first_state, _ = create_game(registry, _four_player_options(), random.Random(7))
+    second_state, _ = create_game(registry, _four_player_options(), random.Random(7))
+
+    assert first_state.vps_to_win == 10
+    assert first_state.speaker_id is not None
+    assert first_state.speaker_id in first_state.seating_order
+    assert second_state.speaker_id == first_state.speaker_id
+
+
+def test_vp_target_12_ends_game_at_12_not_at_10() -> None:
+    """A 12-VP game does not end at 10; the 12th point wins (R41.1a)."""
+    state, _grid = create_game(
+        StaticDataRegistry(),
+        _four_player_options(vps_to_win=12),
+        random.Random(5),
+    )
+    assert state.vps_to_win == 12
+
+    objectives.award_points(state, "p1", 10)
+    assert state.winner_id is None
+
+    objectives.award_points(state, "p1", 2)
+    assert state.winner_id == "p1"
+    assert state.end_reason == "victory_points"
+
+
+def test_speaker_index_fixes_the_first_speaker() -> None:
+    """``speaker_index=2`` puts the token on the third player, regardless of seed (R24)."""
+    registry = StaticDataRegistry()
+    for seed in (5, 999):
+        state, _grid = create_game(
+            registry, _four_player_options(speaker_index=2), random.Random(seed)
+        )
+        assert state.speaker_id == "p3"
+
+
+def test_speaker_index_out_of_range_raises_value_error() -> None:
+    options = NewGameOptions(
+        players=[NewGamePlayer(faction_id="sol"), NewGamePlayer(faction_id="letnev")],
+        speaker_index=2,
+    )
+    with pytest.raises(ValueError, match="speaker_index 2 is out of range for 2 players"):
+        create_game(StaticDataRegistry(), options, random.Random(1))
+
+
+def test_invalid_vp_target_raises_value_error() -> None:
+    options = NewGameOptions(
+        players=[NewGamePlayer(faction_id="sol")],
+        vps_to_win=cast("Any", 11),
+    )
+    with pytest.raises(ValueError, match="Invalid vps_to_win 11"):
+        create_game(StaticDataRegistry(), options, random.Random(1))
+
+
+def test_new_game_api_forwards_vp_target_and_speaker_index(app: FastAPI) -> None:
+    payload: dict[str, Any] = {
+        "seed": 11,
+        "vps_to_win": 14,
+        "speaker_index": 1,
+        "players": [
+            {"faction_id": "sol"},
+            {"faction_id": "letnev"},
+            {"faction_id": "hacan"},
+        ],
+    }
+    state, _placements = _http_game(app, payload)
+
+    assert state.vps_to_win == 14
+    assert state.speaker_id == "p2"
+
+
+@pytest.mark.parametrize("speaker_index", [2, -1])
+def test_new_game_api_rejects_out_of_range_speaker_index(
+    app: FastAPI, speaker_index: int
+) -> None:
+    payload: dict[str, Any] = {
+        "speaker_index": speaker_index,
+        "players": [{"faction_id": "sol"}, {"faction_id": "letnev"}],
+    }
+
+    response = TestClient(app).post("/game/new", json=payload)
+
+    assert response.status_code == 422
+
+
+def test_new_game_api_rejects_invalid_vp_target(app: FastAPI) -> None:
+    payload: dict[str, Any] = {
+        "vps_to_win": 11,
+        "players": [{"faction_id": "sol"}, {"faction_id": "letnev"}],
+    }
+
+    response = TestClient(app).post("/game/new", json=payload)
+
+    assert response.status_code == 422

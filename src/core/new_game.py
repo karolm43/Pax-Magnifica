@@ -117,6 +117,10 @@ class NewGameOptions:
     # Seat autonomy (RULES.md 65.9): BOT seats are asked like people. Only BOT seats get it;
     # ``arena`` turns it on by default, a live game reads ``BotConfig.autonomy``.
     bot_autonomy: bool = False
+    # Victory-point target (R41.1a): 10 (official, default), 12 (house option) or 14.
+    vps_to_win: Literal[10, 12, 14] = 10
+    # First speaker (R24): index into ``players`` (input order); None = random draw.
+    speaker_index: int | None = None
 
 
 @dataclass
@@ -184,6 +188,20 @@ def create_game(
     # Card/asymmetry lookups during setup go through hooks bound to this registry.
     rules_hooks.bind_registry(registry)
 
+    # Per-game settings (R41.1a, R24): validated before any RNG is drawn so an illegal
+    # request fails without consuming the setup sequence.
+    if options.vps_to_win not in (10, 12, 14):
+        raise ValueError(
+            f"Invalid vps_to_win {options.vps_to_win!r}. Allowed values: 10, 12, 14."
+        )
+    if options.speaker_index is not None and not (
+        0 <= options.speaker_index < len(options.players)
+    ):
+        raise ValueError(
+            f"speaker_index {options.speaker_index} is out of range for "
+            f"{len(options.players)} players."
+        )
+
     players = _copy_players(options.players)
     map_string = options.map_string or DEFAULT_MAP_STRING
     if options.random_map:
@@ -222,6 +240,7 @@ def create_game(
     place_locked_mallice(grid, registry)
 
     new_state = GameState()
+    new_state.vps_to_win = options.vps_to_win
     # Legacy arena callers pass module ids; the only non-official set left is PAX.
     content_set = validate_content_set(
         PAX if options.variant_ids else (options.content_set or OFFICIAL)
@@ -271,9 +290,14 @@ def create_game(
     )
     # A random player gains the speaker token during setup (R_speaker/rules-reference/5).
     # The draw uses the setup RNG, so a seeded game keeps the same speaker on replay.
-    strategy_phase.set_speaker(
-        new_state, strategy_phase.draw_speaker(new_state.seating_order, rng)
-    )
+    # A host-fixed ``speaker_index`` (R24 house option) names the seat instead and does not
+    # consume the draw; ``None`` keeps the seeded draw (and its RNG order) unchanged.
+    speaker_id: str | None
+    if options.speaker_index is not None:
+        speaker_id = resolved_players[options.speaker_index].player_id
+    else:
+        speaker_id = strategy_phase.draw_speaker(new_state.seating_order, rng)
+    strategy_phase.set_speaker(new_state, speaker_id)
     new_state.active_player_id = strategy_phase.next_strategy_picker(new_state)
     # Objectives and decks (RULES.md 41.1): 5+5 public objectives, two stage I revealed, one
     # secret objective per player, shuffled action deck. Players, speaker and the Custodians

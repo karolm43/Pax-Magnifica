@@ -48,6 +48,14 @@ def test_new_game_deals_promissory_hands(client: TestClient) -> None:
     assert "ms" in sol  # frakcyjna notka Sol
 
 
+def test_new_game_web_data_shows_the_chosen_vp_target(client: TestClient) -> None:
+    """A 14-VP game exposes ``vpsToWin == 14`` in web-data (R41.1a)."""
+    client.post("/game/new", json={**PLAYERS, "vps_to_win": 14})
+
+    assert _web(client)["vpsToWin"] == 14
+    assert _state(client)["vps_to_win"] == 14
+
+
 def test_new_game_starts_in_secret_stage_with_two_candidates(client: TestClient) -> None:
     client.post("/game/new", json=PLAYERS)
     state = _state(client)

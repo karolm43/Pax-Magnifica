@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.core.objective_payment import ObjectivePayment
 
@@ -238,6 +238,22 @@ class NewGameRequest(BaseModel):
     # Optional seed for the setup randomness (random map, factions, objectives, secret deal);
     # None = system entropy. Makes bot/fuzzer games reproducible from a seed.
     seed: int | None = None
+    # Victory-point target (R41.1a, user decision 2026-12-13): 10 is official, 14 is the
+    # 14-space side of the track, 12 is a house option. Default 10.
+    vps_to_win: Literal[10, 12, 14] = 10
+    # First speaker (R24): index into ``players``; None = random draw (the official rule).
+    # A fixed seat is a host house option (user decision 2026-12-13).
+    speaker_index: int | None = None
+
+    @model_validator(mode="after")
+    def _validate_speaker_index(self) -> NewGameRequest:
+        """Reject a ``speaker_index`` outside ``players`` (422, not a silent clamp)."""
+        if self.speaker_index is not None and not 0 <= self.speaker_index < len(self.players):
+            raise ValueError(
+                f"speaker_index {self.speaker_index} is out of range for "
+                f"{len(self.players)} players."
+            )
+        return self
 
 
 class UnitChange(BaseModel):
