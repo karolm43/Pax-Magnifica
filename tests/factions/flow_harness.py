@@ -10,6 +10,11 @@ Każdy scenariusz oznacza ``@covers("<kategoria>:<id>", ...)`` komponenty, któr
 sprawdza. ``test_flow_coverage.py`` wymaga scenariusza dla KAŻDEGO interaktywnego komponentu
 każdej zaimplementowanej frakcji (oferta, użycie w oknie, ACTION, notka) - także przyszłych.
 
+Coverage is counted per content set (T-0452): an unprefixed key credits the official set, and a
+``pax:<kategoria>:<id>`` key credits the PAX set (a scenario that runs ``Flow(..., pax=True)``
+must use the prefixed form). The compliance sweep may still credit a PAX component from an
+unprefixed key when its PAX text is identical to the official one.
+
 With ``CUSTODIAN_DUMP_WINDOWS=<dir>`` set, every step also leaves a saved game behind the first
 time the scenario shows a decision-window key (T-0258): the night-audit screenshot sweep (T-0256)
 opens the windows random fuzz games rarely reach. The key and the save format come from the
@@ -47,6 +52,9 @@ Json = dict[str, Any]
 
 COVERS_ATTR = "__flow_covers__"
 
+PAX_KEY_PREFIX = "pax:"
+"""Prefix of a ``@covers`` key crediting the PAX set (T-0452): ``pax:<category>:<id>``."""
+
 LAB_ENV_VAR = "CUSTODIAN_LAB_DIR"
 """T-0281: set to a directory -> one "ready to play" save per ``@covers`` key of a scenario."""
 
@@ -60,7 +68,11 @@ FLOW_SEED = 2026
 
 
 def covers(*component_keys: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Oznacza scenariusz: sprawdza dostępność tych komponentów w prawdziwym przebiegu."""
+    """Oznacza scenariusz: sprawdza dostępność tych komponentów w prawdziwym przebiegu.
+
+    A key is ``"<category>:<id>"`` (official set) or ``"pax:<category>:<id>"`` (PAX set, T-0452);
+    a scenario running ``Flow(..., pax=True)`` must carry the prefixed form.
+    """
 
     def decorate(fn: Callable[..., Any]) -> Callable[..., Any]:
         setattr(fn, COVERS_ATTR, tuple(component_keys))
@@ -223,7 +235,8 @@ class Flow:
             lab.mkdir(parents=True, exist_ok=True)
             entries: list[Json] = []
             for key in keys:
-                category, _, component = key.partition(":")
+                bare = key[len(PAX_KEY_PREFIX) :] if key.startswith(PAX_KEY_PREFIX) else key
+                category, _, component = bare.partition(":")
                 name = f"{category}__{component}__{self._lab_tag}.db"
                 # ``write_window_save`` reads the map off the table only when no ``meta`` is
                 # given; a flow owns the app instead of a ``BotTable``, so a minimal holder

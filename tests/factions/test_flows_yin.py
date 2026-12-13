@@ -321,7 +321,7 @@ def pax_registry() -> StaticDataRegistry:
     return StaticDataRegistry(content_set=variants.PAX)
 
 
-@covers("leaders:yinhero")
+@covers("pax:leaders:yinhero")
 def test_pax_dannel_excludes_legendary_planets(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "yin", pax=True)
     flow.player(lambda p: p["leader_states"].update(yinhero="unlocked"))
@@ -335,7 +335,7 @@ def test_pax_dannel_excludes_legendary_planets(pax_registry: StaticDataRegistry)
     assert flow.state()["systems"][position]["planet_units"].get(planet, {}).get(flow.me)
 
 
-@covers("leaders:yinhero")
+@covers("pax:leaders:yinhero")
 @pax_ruling("C_leaders/dannel-of-the-tenth/9")
 def test_pax_dannel_keeps_space_cannon_defense(pax_registry: StaticDataRegistry) -> None:
     """The PAX card drops the official "players cannot use SPACE CANNON" clause (C_leaders)."""
@@ -362,7 +362,7 @@ def test_pax_dannel_keeps_space_cannon_defense(pax_registry: StaticDataRegistry)
 # ------------------------------------------------------------------ PAX technologies (T-0114)
 
 
-@covers("technologies:ic")
+@covers("pax:technologies:ic")
 def test_pax_impulse_core_hits_an_adjacent_system(pax_registry: StaticDataRegistry) -> None:
     """PAX Impulse Core ACTION: destroy 2 ships, 2 hits into the adjacent system."""
     flow = Flow(pax_registry, "yin", pax=True)
@@ -392,7 +392,7 @@ def test_pax_impulse_core_hits_an_adjacent_system(pax_registry: StaticDataRegist
     ] == 2
 
 
-@covers("technologies:yso")
+@covers("pax:technologies:yso")
 def test_pax_yin_spinner_pays_research_with_commodities(
     pax_registry: StaticDataRegistry,
 ) -> None:

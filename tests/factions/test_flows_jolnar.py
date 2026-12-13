@@ -118,7 +118,7 @@ def pax_registry() -> StaticDataRegistry:
     return StaticDataRegistry(content_set=variants.PAX)
 
 
-@covers("technologies:scc")
+@covers("pax:technologies:scc")
 def test_pax_spatial_conduit_reacts_to_any_activation(pax_registry: StaticDataRegistry) -> None:
     """PAX Spatial Conduit: exhaust after ANY player activates a system; structures are adjacent."""
     flow = Flow(pax_registry, "jolnar", pax=True)

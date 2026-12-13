@@ -117,7 +117,7 @@ def pax_registry() -> StaticDataRegistry:
     return StaticDataRegistry(content_set=variants.PAX)
 
 
-@covers("leaders:solagent")
+@covers("pax:leaders:solagent")
 def test_pax_evelyn_delouis_covers_the_whole_ground_combat(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -126,7 +126,7 @@ def test_pax_evelyn_delouis_covers_the_whole_ground_combat(
     assert flow.has_offer("Evelyn", flow.other)
 
 
-@covers("leaders:solcommander")
+@covers("pax:leaders:solcommander")
 @pax_ruling("C_leaders/claire-gibson/1", "C_leaders/claire-gibson/2")
 def test_pax_claire_gibson_transports_infantry_along_the_route(
     pax_registry: StaticDataRegistry,
@@ -242,7 +242,7 @@ def _pax_landing_move(
     return middle, target, middle_planet, target_planet
 
 
-@covers("leaders:solcommander")
+@covers("pax:leaders:solcommander")
 @pax_ruling("C_leaders/claire-gibson/3")
 def test_pax_claire_gibson_lands_on_an_intermediate_system(
     pax_registry: StaticDataRegistry,
@@ -271,7 +271,7 @@ def test_pax_claire_gibson_lands_on_an_intermediate_system(
     assert landed and landed[-1]["position"] == middle and landed[-1]["planet"] == middle_planet
 
 
-@covers("leaders:solcommander")
+@covers("pax:leaders:solcommander")
 @pax_ruling("C_leaders/claire-gibson/3")
 def test_pax_claire_gibson_skips_a_route_planet_of_another_player(
     pax_registry: StaticDataRegistry,
@@ -288,7 +288,7 @@ def test_pax_claire_gibson_skips_a_route_planet_of_another_player(
     assert f"{target}|{target_planet}" in values
 
 
-@covers("leaders:solcommander")
+@covers("pax:leaders:solcommander")
 @pax_ruling("C_leaders/claire-gibson/3")
 def test_pax_claire_gibson_no_offer_without_own_planet_on_the_route(
     pax_registry: StaticDataRegistry,
@@ -302,7 +302,7 @@ def test_pax_claire_gibson_no_offer_without_own_planet_on_the_route(
     assert flow.state()["systems"][target]["space_units"][flow.me]["infantry"] == 1
 
 
-@covers("leaders:solcommander")
+@covers("pax:leaders:solcommander")
 @pax_ruling("C_leaders/claire-gibson/3")
 def test_pax_claire_gibson_keeps_infantry_in_space_when_declined(
     pax_registry: StaticDataRegistry,

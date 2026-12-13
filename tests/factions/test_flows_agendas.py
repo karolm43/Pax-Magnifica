@@ -118,7 +118,7 @@ def _industrial_count(flow: Flow, pid: str) -> int:
 # ------------------------------------------------------------------ official 6
 
 
-@covers("agendas:conscription")
+@covers("pax:agendas:conscription")
 def test_regulated_conscription_pax_through_the_api(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -212,7 +212,7 @@ def test_incentive_program_reveals_stage_one_through_the_api(
         flow.close()
 
 
-@covers("agendas:incentive")
+@covers("pax:agendas:incentive")
 def test_incentive_program_pax_top_voter_draws_through_the_api(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -266,7 +266,7 @@ def test_minister_of_antiquities_elects_a_relic_holder(
         flow.close()
 
 
-@covers("agendas:minister_antiquities")
+@covers("pax:agendas:minister_antiquities")
 def test_minister_of_antiquities_pax_relic_instead_of_scoring(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -308,7 +308,7 @@ def test_minister_of_antiquities_pax_relic_instead_of_scoring(
         flow.close()
 
 
-@covers("agendas:minister_sciences")
+@covers("pax:agendas:minister_sciences")
 def test_minister_of_sciences_researches_for_free_next_round(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -424,7 +424,7 @@ def test_representative_government_one_vote_each_next_agenda(
         flow.close()
 
 
-@covers("agendas:rep_govt")
+@covers("pax:agendas:rep_govt")
 def test_representative_government_pax_speaker_and_planet_count(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -500,7 +500,7 @@ def test_unconventional_measures_for_draws_two_through_the_api(
 # ----------------------------------------------------------------------- PAX 8
 
 
-@covers("agendas:unconventional")
+@covers("pax:agendas:unconventional")
 def test_unconventional_measures_pax_against_voter_gains_a_token(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -526,7 +526,7 @@ def test_unconventional_measures_pax_against_voter_gains_a_token(
         flow.close()
 
 
-@covers("agendas:classified")
+@covers("pax:agendas:classified")
 def test_classified_document_leaks_pax_through_the_api(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -583,7 +583,7 @@ def test_classified_document_leaks_official_through_the_api(
         flow.close()
 
 
-@covers("agendas:grant_reallocation")
+@covers("pax:agendas:grant_reallocation")
 def test_research_grant_allocation_pax_through_the_api(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -652,7 +652,7 @@ def test_research_grant_allocation_official_pays_fleet_tokens(
         flow.close()
 
 
-@covers("agendas:absol_affirmation")
+@covers("pax:agendas:absol_affirmation")
 def test_affirmation_against_blocks_the_imperial_point(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -703,7 +703,7 @@ def test_affirmation_against_blocks_the_imperial_point(
         flow.close()
 
 
-@covers("agendas:absol_hyperlane")
+@covers("pax:agendas:absol_hyperlane")
 def test_hyperlane_for_researches_propulsion_through_the_api(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -736,7 +736,7 @@ def test_hyperlane_for_researches_propulsion_through_the_api(
         flow.close()
 
 
-@covers("agendas:absol_limits")
+@covers("pax:agendas:absol_limits")
 def test_term_limits_for_locks_the_speaker_out_of_the_token(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -768,7 +768,7 @@ def test_term_limits_for_locks_the_speaker_out_of_the_token(
         flow.close()
 
 
-@covers("agendas:absol_pax")
+@covers("pax:agendas:absol_pax")
 def test_pax_magnifica_for_pays_strategy_tokens(pax_registry: StaticDataRegistry) -> None:
     """For: Warfare is exhausted and the top "For" voter adds 2 command tokens
     to their strategy pool."""
@@ -799,7 +799,7 @@ def test_pax_magnifica_for_pays_strategy_tokens(pax_registry: StaticDataRegistry
         flow.close()
 
 
-@covers("agendas:absol_sites")
+@covers("pax:agendas:absol_sites")
 def test_preservation_for_pays_for_an_attached_planet(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -825,7 +825,7 @@ def test_preservation_for_pays_for_an_attached_planet(
         flow.close()
 
 
-@covers("agendas:absol_spending")
+@covers("pax:agendas:absol_spending")
 def test_discretionary_spending_against_halves_trade_goods(
     pax_registry: StaticDataRegistry,
 ) -> None:

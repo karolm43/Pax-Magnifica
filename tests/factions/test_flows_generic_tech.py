@@ -344,7 +344,7 @@ def pax_registry() -> StaticDataRegistry:
     return StaticDataRegistry(content_set=variants.PAX)
 
 
-@covers("technologies:md")
+@covers("pax:technologies:md")
 def test_pax_magen_shield_units_produce_hits(pax_registry: StaticDataRegistry) -> None:
     """Magen Defense Grid (PAX assets): each PLANETARY SHIELD unit on the planet produces 1 hit.
 
@@ -373,7 +373,7 @@ def test_pax_magen_shield_units_produce_hits(pax_registry: StaticDataRegistry) -
         flow.close()
 
 
-@covers("technologies:x89c4")
+@covers("pax:technologies:x89c4")
 def test_pax_x89_prevention_offer_in_ground_combat(pax_registry: StaticDataRegistry) -> None:
     """X-89 Bacterial Weapon (PAX assets, clause 2): half of the destroyed ground forces survive.
 
@@ -470,7 +470,7 @@ def test_x89_omega_literal_card_destroys_infantry_after_bombardment(
     pytest.fail("no seed produced a bombardment hit for the X-89 Ω scenario")
 
 
-@covers("technologies:dxa")
+@covers("pax:technologies:dxa")
 def test_pax_dacxive_replaces_destroyed_infantry(pax_registry: StaticDataRegistry) -> None:
     """Dacxive Animators (PAX assets differ): infantry destroyed on a planet is replaced there.
 
@@ -505,7 +505,7 @@ def test_pax_dacxive_replaces_destroyed_infantry(pax_registry: StaticDataRegistr
     pytest.fail("no seed made PAX Dacxive offer a replacement")
 
 
-@covers("technologies:inf2")
+@covers("pax:technologies:inf2")
 def test_pax_infantry_two_captured_units_return_at_turn_start(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -547,7 +547,7 @@ def test_pax_infantry_two_captured_units_return_at_turn_start(
         flow.close()
 
 
-@covers("technologies:sd2")
+@covers("pax:technologies:sd2")
 def test_pax_space_dock_two_production_is_resources_plus_five(
     pax_registry: StaticDataRegistry,
 ) -> None:

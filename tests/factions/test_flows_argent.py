@@ -293,7 +293,7 @@ def test_pax_trrakan_remote_bombardment(pax_registry: StaticDataRegistry) -> Non
 # ------------------------------------------------------------------ PAX technologies (T-0114)
 
 
-@covers("technologies:ah")
+@covers("pax:technologies:ah")
 def test_pax_hololattice_allows_a_passage(pax_registry: StaticDataRegistry) -> None:
     """PAX Aerie Hololattice: "unless you allow it" - the owner's allow offer is real.
 

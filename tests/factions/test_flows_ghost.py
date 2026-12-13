@@ -295,7 +295,7 @@ def test_iff_w_umowie_wiazace_tylko_gdy_notka_juz_w_rece(registry: StaticDataReg
 # ------------------------------------------------------------------ PAX leaders B (T-0118)
 
 
-@covers("leaders:ghostagent")
+@covers("pax:leaders:ghostagent")
 def test_pax_taivra_reshapes_wormholes(pax_registry: StaticDataRegistry) -> None:
     """PAX Emissary Taivra: the active system treats each type as present or absent."""
     flow = Flow(pax_registry, "ghost", pax=True)
@@ -313,7 +313,7 @@ def test_pax_taivra_reshapes_wormholes(pax_registry: StaticDataRegistry) -> None
     assert effects and effects[-1]["data"]["include"]
 
 
-@covers("leaders:ghostcommander")
+@covers("pax:leaders:ghostcommander")
 def test_pax_sai_seravus_may_allow_passage(pax_registry: StaticDataRegistry) -> None:
     """PAX Sai Seravus: the owner may let another player pass the flagship's system."""
     flow = Flow(pax_registry, "ghost", pax=True)
@@ -331,7 +331,7 @@ def test_pax_sai_seravus_may_allow_passage(pax_registry: StaticDataRegistry) -> 
 # ------------------------------------------------------------------ PAX technologies (T-0114)
 
 
-@covers("technologies:ds")
+@covers("pax:technologies:ds")
 def test_pax_dimensional_splicer_hits_per_wormhole(pax_registry: StaticDataRegistry) -> None:
     """PAX Dimensional Splicer: ceil(wormholes / 2) hits at the start of the space combat."""
     flow = Flow(pax_registry, "ghost", pax=True)

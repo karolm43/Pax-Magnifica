@@ -89,7 +89,7 @@ def test_promise_of_protection_blokuje_pillage_i_wraca(registry: StaticDataRegis
     assert note in state["players"][flow.me]["private"]["promissory_notes"]
 
 
-@covers("abilities:pillage", "promissory_notes:pop")
+@covers("pax:abilities:pillage", "pax:promissory_notes:pop")
 def test_pax_promise_of_protection_nie_blokuje_pillage(registry: StaticDataRegistry) -> None:
     """T-0107: the PAX Promise has no Pillage clause, so the official refusal must not run.
 
@@ -203,7 +203,7 @@ def pax_registry() -> StaticDataRegistry:
     return StaticDataRegistry(content_set=variants.PAX)
 
 
-@covers("leaders:mentakagent")
+@covers("pax:leaders:mentakagent")
 def test_pax_suffi_an_allows_an_exploration(pax_registry: StaticDataRegistry) -> None:
     """PAX Suffi An: both draw, then one of them may explore 1 of their planets."""
     from src.core import exploration
@@ -221,7 +221,7 @@ def test_pax_suffi_an_allows_an_exploration(pax_registry: StaticDataRegistry) ->
     assert state["players"][flow.me]["leader_states"]["mentakagent"] == "exhausted"
 
 
-@covers("leaders:mentakcommander")
+@covers("pax:leaders:mentakcommander")
 def test_pax_sula_mentarion_takes_note_and_card(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "mentak", pax=True)
     flow.player(lambda p: p["leader_states"].update(mentakcommander="unlocked"))
@@ -244,7 +244,7 @@ def test_pax_sula_mentarion_takes_note_and_card(pax_registry: StaticDataRegistry
     assert chosen["card"] in mine["private"]["action_cards"]
 
 
-@covers("leaders:mentakhero")
+@covers("pax:leaders:mentakhero")
 def test_pax_sleeper_cell_locks_ship_moving_abilities(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "mentak", pax=True)
 

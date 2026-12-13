@@ -133,7 +133,7 @@ def pax_registry() -> StaticDataRegistry:
     return StaticDataRegistry(content_set=variants.PAX)
 
 
-@covers("leaders:arboreccommander")
+@covers("pax:leaders:arboreccommander")
 def test_pax_dirzuga_reduces_the_cost_to_one(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "arborec", pax=True)
     flow.player(lambda p: p.update(
@@ -155,7 +155,7 @@ def test_pax_dirzuga_reduces_the_cost_to_one(pax_registry: StaticDataRegistry) -
 # ------------------------------------------------------------------ PAX technologies (T-0114)
 
 
-@covers("technologies:bio")
+@covers("pax:technologies:bio")
 def test_pax_bioplasmosis_moves_ground_forces_and_structures(
     pax_registry: StaticDataRegistry,
 ) -> None:

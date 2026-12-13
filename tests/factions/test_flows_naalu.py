@@ -175,7 +175,7 @@ def _finish_status_phase(flow: Flow) -> None:
     "C_promissory_notes/gift-of-prescience/5",
     "C_promissory_notes/gift-of-prescience/7",
 )
-@covers("promissory_notes:gift")
+@covers("pax:promissory_notes:gift")
 def test_pax_gift_of_prescience_is_placed_on_receipt(
     pax_registry: StaticDataRegistry,
 ) -> None:

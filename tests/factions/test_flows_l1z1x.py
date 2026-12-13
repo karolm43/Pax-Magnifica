@@ -187,7 +187,7 @@ def test_assimilate_i_fealty_uplink_po_inwazji(registry: StaticDataRegistry) -> 
     assert mine.get("infantry", 0) == survivors + influence  # ocalała piechota + Fealty Uplink
 
 
-@covers("technologies:sdn2")
+@covers("pax:technologies:sdn2")
 def test_pax_super_dreadnought_ready_technology_after_invasion() -> None:
     """PAX Super Dreadnought II: after the invasion, spend a strategy token to ready a technology.
 
@@ -304,7 +304,7 @@ def test_cybernetic_enhancements_w_fazie_statusu(registry: StaticDataRegistry) -
     assert "ce" in state["players"][flow.me]["private"]["promissory_notes"]
 
 
-@covers("leaders:l1z1xcommander")
+@covers("pax:leaders:l1z1xcommander")
 def test_pax_2ram_bonus_offer_at_space_combat_start(pax_registry: StaticDataRegistry) -> None:
     """PAX 2RAM: planets >= dreadnoughts in the active system opens its combat window."""
     flow = Flow(pax_registry, "l1z1x", pax=True)
@@ -320,7 +320,7 @@ def test_pax_2ram_bonus_offer_at_space_combat_start(pax_registry: StaticDataRegi
     flow.accept("2RAM: dreadnought bonus")
 
 
-@covers("leaders:l1z1xagent")
+@covers("pax:leaders:l1z1xagent")
 def test_pax_i48s_is_offered_after_bombardment_through_api(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -397,7 +397,7 @@ def test_pax_i48s_is_offered_after_bombardment_through_api(
 # ------------------------------------------------------------------ PAX technologies (T-0114)
 
 
-@covers("technologies:is")
+@covers("pax:technologies:is")
 def test_pax_inheritance_systems_gains_a_technology(pax_registry: StaticDataRegistry) -> None:
     """PAX Inheritance Systems: after the invasion, gain a non-faction technology of the owner.
 

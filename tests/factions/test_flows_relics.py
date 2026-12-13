@@ -104,7 +104,7 @@ def test_emphidia_explores_a_controlled_planet_after_a_tactical_action(
         flow.close()
 
 
-@covers("relics:emphidia")
+@covers("pax:relics:emphidia")
 def test_pax_emphidia_explores_a_planet_in_the_active_system(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -210,7 +210,7 @@ def test_metali_void_armaments_grants_afb_in_space_combat(
         flow.close()
 
 
-@covers("relics:metalivoidarmaments")
+@covers("pax:relics:metalivoidarmaments")
 def test_pax_metali_void_armaments_purges_to_roll_per_planetless_system(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -289,7 +289,7 @@ def test_obsidian_draws_a_secret_objective_when_gained(registry: StaticDataRegis
         flow.close()
 
 
-@covers("relics:obsidian")
+@covers("pax:relics:obsidian")
 def test_pax_obsidian_draws_a_secret_objective_when_gained(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -335,7 +335,7 @@ def test_quantumcore_grants_your_breakthrough_when_gained(
         flow.close()
 
 
-@covers("relics:quantumcore")
+@covers("pax:relics:quantumcore")
 def test_pax_quantumcore_grants_its_technology_when_gained(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -356,7 +356,7 @@ def test_pax_quantumcore_grants_its_technology_when_gained(
 # ------------------------------------------------------------------ Shard of the Throne
 
 
-@covers("relics:shard")
+@covers("pax:relics:shard")
 def test_pax_shard_gains_a_victory_point_and_two_votes(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -467,7 +467,7 @@ def test_titan_prototype_decline_gives_a_trade_good(registry: StaticDataRegistry
         flow.close()
 
 
-@covers("relics:titanprototype")
+@covers("pax:relics:titanprototype")
 def test_pax_titan_prototype_decline_pays_per_structure(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -503,7 +503,7 @@ def test_pax_titan_prototype_decline_pays_per_structure(
 # ------------------------------------------------------------------ PAX Absol relics
 
 
-@covers("relics:absol_luxarchtreatise")
+@covers("pax:relics:absol_luxarchtreatise")
 def test_pax_luxarch_treatise_places_out_of_play_and_purges(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -534,7 +534,7 @@ def test_pax_luxarch_treatise_places_out_of_play_and_purges(
         flow.close()
 
 
-@covers("relics:absol_plenaryorbital")
+@covers("pax:relics:absol_plenaryorbital")
 def test_pax_plenary_orbital_deploys_after_activation(pax_registry: StaticDataRegistry) -> None:
     """DEPLOY: after activating, place the Plenary dock on my planet in that system."""
     flow = Flow(pax_registry, "sol", other="arborec", pax=True)
@@ -557,7 +557,7 @@ def test_pax_plenary_orbital_deploys_after_activation(pax_registry: StaticDataRe
         flow.close()
 
 
-@covers("relics:absol_syncretone")
+@covers("pax:relics:absol_syncretone")
 def test_pax_syncretone_lets_ships_pass_foreign_ships(pax_registry: StaticDataRegistry) -> None:
     """After activating, purge the Syncretone to move through other players' ships."""
     flow = Flow(pax_registry, "sol", other="arborec", pax=True)
@@ -595,7 +595,7 @@ def test_pax_syncretone_lets_ships_pass_foreign_ships(pax_registry: StaticDataRe
         flow.close()
 
 
-@covers("relics:absol_tyrantslament")
+@covers("pax:relics:absol_tyrantslament")
 def test_pax_tyrants_lament_deploys_at_turn_end(pax_registry: StaticDataRegistry) -> None:
     """DEPLOY at end of turn: place the Lament in a system with my ships."""
     flow = Flow(pax_registry, "sol", other="arborec", pax=True)
@@ -616,7 +616,7 @@ def test_pax_tyrants_lament_deploys_at_turn_end(pax_registry: StaticDataRegistry
         flow.close()
 
 
-@covers("relics:sigma_forgotten")
+@covers("pax:relics:sigma_forgotten")
 def test_pax_the_forgotten_produces_and_changes_hands(pax_registry: StaticDataRegistry) -> None:
     """ACTION: produce 2 units at -4 resources in a dock system, then give the card away."""
     flow = Flow(pax_registry, "sol", other="arborec", pax=True)

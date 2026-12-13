@@ -231,7 +231,7 @@ def test_official_seethe_destroys_a_puppet_planet_on_reveal(
 # ================================================================== PAX texts
 
 
-@covers("genericcards:assail")
+@covers("pax:genericcards:assail")
 def test_pax_assail_destroys_half_the_named_ship_type(pax_registry: StaticDataRegistry) -> None:
     """PAX reveal: the puppet destroys half (rounded up) of one named ship type."""
     flow = Flow(pax_registry, "firmament", other="letnev", pax=True)
@@ -263,7 +263,7 @@ def test_pax_assail_destroys_half_the_named_ship_type(pax_registry: StaticDataRe
         flow.close()
 
 
-@covers("genericcards:enervate")
+@covers("pax:genericcards:enervate")
 def test_pax_enervate_borrows_one_strategic_action_on_reveal(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -291,7 +291,7 @@ def test_pax_enervate_borrows_one_strategic_action_on_reveal(
         flow.close()
 
 
-@covers("genericcards:siphon")
+@covers("pax:genericcards:siphon")
 def test_pax_siphon_takes_a_relic_on_reveal(pax_registry: StaticDataRegistry) -> None:
     """PAX reveal: take 1 of the puppeted player's relics."""
     flow = Flow(pax_registry, "firmament", other="letnev", pax=True)
@@ -313,7 +313,7 @@ def test_pax_siphon_takes_a_relic_on_reveal(pax_registry: StaticDataRegistry) ->
         flow.close()
 
 
-@covers("genericcards:extract")
+@covers("pax:genericcards:extract")
 def test_pax_extract_returns_then_gains_the_named_technology(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -336,7 +336,7 @@ def test_pax_extract_returns_then_gains_the_named_technology(
         flow.close()
 
 
-@covers("genericcards:seethe")
+@covers("pax:genericcards:seethe")
 def test_pax_seethe_captures_a_puppet_planet_on_reveal(pax_registry: StaticDataRegistry) -> None:
     """PAX reveal: capture each (capturable) unit on a non-home puppet planet."""
     flow = Flow(pax_registry, "firmament", other="letnev", pax=True)

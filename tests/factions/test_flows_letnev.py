@@ -92,7 +92,7 @@ def pax_registry() -> StaticDataRegistry:
     return StaticDataRegistry(content_set=variants.PAX)
 
 
-@covers("leaders:letnevagent")
+@covers("pax:leaders:letnevagent")
 def test_pax_viscount_chooses_a_non_fighter_ship(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "letnev", pax=True)
     flow.space_combat({"dreadnought": 1}, {"carrier": 1, "fighter": 2})
@@ -102,7 +102,7 @@ def test_pax_viscount_chooses_a_non_fighter_ship(pax_registry: StaticDataRegistr
     flow.accept("Viscount", {"ship": f"{flow.me}|dreadnought"})
 
 
-@covers("leaders:letnevcommander")
+@covers("pax:leaders:letnevcommander")
 def test_pax_farran_places_a_trade_good_pool(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "letnev", pax=True)
     flow.player(lambda p: p["leader_states"].update(letnevcommander="unlocked"))
@@ -112,7 +112,7 @@ def test_pax_farran_places_a_trade_good_pool(pax_registry: StaticDataRegistry) -
     assert pool and pool[0]["data"]["tg"] == 2
 
 
-@covers("leaders:letnevhero")
+@covers("pax:leaders:letnevhero")
 def test_pax_darktalon_offers_the_round_end_tokens(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "letnev", pax=True)
     flow.player(lambda p: p["leader_states"].update(letnevhero="unlocked"))

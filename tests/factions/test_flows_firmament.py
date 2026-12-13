@@ -347,7 +347,7 @@ def _pass_space_cannon(flow: Flow) -> None:
 # ------------------------------------------------------------------ PAX mechs / breakthroughs
 
 
-@covers("units:firmament_mech", "breakthroughs:firmamentbt")
+@covers("pax:units:firmament_mech", "pax:breakthroughs:firmamentbt")
 def test_pax_status_phase_end_viper_deploy_and_sowing(pax_registry: StaticDataRegistry) -> None:
     """PAX: at the END of the status phase The Sowing places trade goods and the Viper EX-23 is
     deployed into coexistence on a non-home planet of a player with no scored secrets."""
@@ -505,7 +505,7 @@ def test_pax_malevolency_is_revealed_with_an_empty_fleet_pool(
     )
 
 
-@covers("breakthroughs:firmamentbt")
+@covers("pax:breakthroughs:firmamentbt")
 def test_pax_sowing_counts_a_secret_scored_through_plots_within_plots(
     pax_registry: StaticDataRegistry,
 ) -> None:

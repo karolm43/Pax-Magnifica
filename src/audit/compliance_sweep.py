@@ -24,7 +24,10 @@ Every cell comes from an existing source; the guard readers are reused, not copi
 * the UI channel and the dead-window lists - ``timing_reach.analyse`` (RULES.md 54.8), plus the
   two PAX shapes the static analysis cannot see (a ``window_use`` of the version in play and a
   note the engine applies without a hand play - :func:`_apply_reach`, T-0280);
-* the flow scenario and the faction component kinds - ``tests.factions.test_flow_coverage``;
+* the flow scenario and the faction component kinds - ``tests.factions.test_flow_coverage``,
+  counted per content set (T-0452): unprefixed ``@covers`` keys credit the official set, ``pax:``
+  keys credit the PAX set, and an unprefixed key credits a PAX component only when its PAX text
+  (the sweep's catalog body) is identical to the official one;
 * the ruling test and the ``gap`` / ``requires`` counts - ``tests.test_ruling_coverage``
   (its ``marked_ids`` / ``statuses``) with the contract of ``tests/rulings.py``. A status is
   NOT a test: a ``gap`` or ``na`` entry never makes a component ``ok``;
@@ -299,11 +302,44 @@ class _Component:
 
 
 @cache
-def scenario_covers() -> frozenset[str]:
-    """Component keys an API flow scenario checks - the flow guard's own reader."""
+def scenario_covers() -> dict[str, frozenset[str]]:
+    """Component keys an API flow scenario checks, per content set - the flow guard's reader.
+
+    Keyed by content set (``variants.OFFICIAL`` / ``variants.PAX``), values stripped of any
+    ``pax:`` prefix (T-0452).
+    """
     from tests.factions.test_flow_coverage import scenario_covers as guard_scenarios
 
-    return frozenset(guard_scenarios())
+    return {content_set: frozenset(keys) for content_set, keys in guard_scenarios().items()}
+
+
+@cache
+def _official_bodies() -> dict[str, str]:
+    """``{component key: catalog body}`` of the official set - the same-text baseline (T-0452)."""
+    official = StaticDataRegistry(content_set=variants.OFFICIAL)
+    with _bound(official):
+        return {component.key: component.body for component in _components(official)}
+
+
+def _flow_credited(
+    key: str,
+    *,
+    content_set: str,
+    official_covers: frozenset[str],
+    pax_covers: frozenset[str],
+    same_text_as_official: bool,
+) -> bool:
+    """Does a flow scenario credit ``key`` in this content set? (T-0452)
+
+    Official: an unprefixed key only. PAX: a ``pax:`` key, or an unprefixed key when the
+    component's PAX text is identical to the official one (``same_text_as_official``; a
+    component with no official counterpart is never credited that way).
+    """
+    if content_set != variants.PAX:
+        return key in official_covers
+    if key in pax_covers:
+        return True
+    return same_text_as_official and key in official_covers
 
 
 @cache
@@ -1055,7 +1091,12 @@ def _snip(text: str) -> str:
 
 def collect(registry: StaticDataRegistry) -> Sweep:
     """Builds the list of one content set (pure with respect to the assets, no file writes)."""
-    covers = scenario_covers()
+    covers_by_set = scenario_covers()
+    official_covers = covers_by_set.get(variants.OFFICIAL, frozenset())
+    pax_covers = covers_by_set.get(variants.PAX, frozenset())
+    # T-0452: the same-text baseline is needed only for a PAX collect (an unprefixed key
+    # credits a PAX component only when its text is identical to the official one).
+    official_bodies = _official_bodies() if registry.content_set == variants.PAX else {}
     archetypes = archetype_covers()
     marks = ruling_marks()
     upgrade_evidence = ruling_mark_tests().get(_UNIT_UPGRADE_RULING, frozenset())
@@ -1083,9 +1124,17 @@ def collect(registry: StaticDataRegistry) -> Sweep:
             kinds = _channel_kinds(channels, action)
             named = prefixes.get(component.key, frozenset())
             archetype_tested = component.key in archetypes
-            tested = (
-                component.key in covers or _named_by(named, marks) or archetype_tested
+            official_body = official_bodies.get(component.key)
+            flow_tested = _flow_credited(
+                component.key,
+                content_set=registry.content_set,
+                official_covers=official_covers,
+                pax_covers=pax_covers,
+                same_text_as_official=(
+                    official_body is not None and official_body.strip() == component.body.strip()
+                ),
             )
+            tested = flow_tested or _named_by(named, marks) or archetype_tested
             gaps, requires = _status_totals(named, statuses) if named else (0, 0)
             pax_status = _pax_status(registry, component.key)
             if pax_status is not None:
@@ -1127,7 +1176,7 @@ def collect(registry: StaticDataRegistry) -> Sweep:
                     channels=_channel_kinds(channels, action),
                     action=action,
                     dead=component.key in dead,
-                    flow=component.key in covers,
+                    flow=flow_tested,
                     rulings_tested=_named_by(named, marks),
                     gaps=gaps,
                     requires=requires,

@@ -509,8 +509,87 @@ def test_ruling_marks_are_the_guards_own() -> None:
 def test_flow_scenarios_are_the_guards_own() -> None:
     from tests.factions.test_flow_coverage import scenario_covers as guard_scenarios
 
-    assert sweep_module.scenario_covers() == frozenset(guard_scenarios())
-    assert "promissory_notes:cavalry" in sweep_module.scenario_covers()
+    expected = {
+        content_set: frozenset(keys) for content_set, keys in guard_scenarios().items()
+    }
+    assert sweep_module.scenario_covers() == expected
+    assert "promissory_notes:cavalry" in expected[variants.OFFICIAL]
+    # T-0452: a PAX scenario's key lands (stripped) in the PAX set, not the official one.
+    assert "action_cards:dh2" in expected[variants.PAX]
+    assert "action_cards:dh2" not in expected[variants.OFFICIAL]
+
+
+# ------------------------------------------- flow coverage per content set (T-0452)
+
+
+def test_pax_changed_component_covered_only_by_an_official_scenario_is_untested_in_pax(
+    sweeps: Sweeps,
+) -> None:
+    """Direct Hit `dh1`: the official scenario exists, but the PAX text differs and the PAX copies
+    (`dh2`-`dh4`) carry their own `pax:` scenarios - so `dh1` is tested officially, untested PAX."""
+    _, official_sweep = sweeps[variants.OFFICIAL]
+    _, pax_sweep = sweeps[variants.PAX]
+    official_row = _row(official_sweep, "action_cards:dh1")
+    pax_row = _row(pax_sweep, "action_cards:dh1")
+    assert official_row.body.strip() != pax_row.body.strip()
+    assert "action_cards:dh1" in sweep_module.scenario_covers()[variants.OFFICIAL]
+    assert "action_cards:dh1" not in sweep_module.scenario_covers()[variants.PAX]
+    assert official_row.flow and official_row.severity == sweep_module.OK
+    assert not pax_row.flow and not pax_row.rulings_tested and not pax_row.archetype_tested
+    assert pax_row.severity == sweep_module.UNTESTED, pax_row.reason
+
+
+def test_pax_changed_component_with_a_pax_key_is_ok_in_pax(sweeps: Sweeps) -> None:
+    """Direct Hit `dh2` exists only in the PAX set; its `pax:` scenario credits it there."""
+    _, pax_sweep = sweeps[variants.PAX]
+    row = _row(pax_sweep, "action_cards:dh2")
+    assert "action_cards:dh2" in sweep_module.scenario_covers()[variants.PAX]
+    assert row.flow
+    assert row.severity == sweep_module.OK, row.reason
+
+
+def test_identical_text_component_covered_by_an_official_key_is_ok_in_both_sets(
+    sweeps: Sweeps,
+) -> None:
+    """Mentak Ambush: identical text in both sets and only an official ``@covers`` key, so the
+    PAX set inherits the credit (T-0452 same-text rule)."""
+    assert "abilities:ambush" in sweep_module.scenario_covers()[variants.OFFICIAL]
+    assert "abilities:ambush" not in sweep_module.scenario_covers()[variants.PAX]
+    for content_set in variants.CONTENT_SETS:
+        _, sweep = sweeps[content_set]
+        row = _row(sweep, "abilities:ambush")
+        assert row.flow, content_set
+        assert row.severity == sweep_module.OK, (content_set, row.reason)
+    official_body = _row(sweeps[variants.OFFICIAL][1], "abilities:ambush").body
+    pax_body = _row(sweeps[variants.PAX][1], "abilities:ambush").body
+    assert official_body.strip() == pax_body.strip()
+
+
+def test_flow_credit_rule_per_content_set() -> None:
+    """The pure rule behind the sweep rows (T-0452): official keys never credit a changed PAX
+    component, `pax:` keys never credit the official set, identical text inherits."""
+    official_only = frozenset({"abilities:x"})
+    pax_only = frozenset({"abilities:y"})
+    assert sweep_module._flow_credited(
+        "abilities:x", content_set=variants.OFFICIAL, official_covers=official_only,
+        pax_covers=pax_only, same_text_as_official=False,
+    )
+    assert not sweep_module._flow_credited(
+        "abilities:y", content_set=variants.OFFICIAL, official_covers=official_only,
+        pax_covers=pax_only, same_text_as_official=True,
+    )
+    assert not sweep_module._flow_credited(
+        "abilities:x", content_set=variants.PAX, official_covers=official_only,
+        pax_covers=pax_only, same_text_as_official=False,
+    )
+    assert sweep_module._flow_credited(
+        "abilities:x", content_set=variants.PAX, official_covers=official_only,
+        pax_covers=pax_only, same_text_as_official=True,
+    )
+    assert sweep_module._flow_credited(
+        "abilities:y", content_set=variants.PAX, official_covers=official_only,
+        pax_covers=pax_only, same_text_as_official=False,
+    )
 
 
 def test_a_ruling_status_is_not_a_test(sweeps: Sweeps) -> None:

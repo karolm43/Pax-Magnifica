@@ -422,7 +422,7 @@ def test_prototype_war_sun_two_strips_shield_and_moves_three(registry: StaticDat
     pytest.fail("no seed bombarded through the PDS with a Prototype War Sun II")
 
 
-@covers("units:mahact_infantry2")
+@covers("pax:units:mahact_infantry2")
 def test_pax_crimson_legionnaire_two_captured_returns_home(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -466,7 +466,7 @@ def test_pax_crimson_legionnaire_two_captured_returns_home(
         flow.close()
 
 
-@covers("units:l1z1x_dreadnought2")
+@covers("pax:units:l1z1x_dreadnought2")
 def test_pax_super_dreadnought_two_ready_after_invasion(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -535,7 +535,7 @@ def test_pax_super_dreadnought_two_ready_after_invasion(
         flow.close()
 
 
-@covers("units:muaat_warsun2")
+@covers("pax:units:muaat_warsun2")
 def test_pax_prototype_war_sun_two_supernova_offer(pax_registry: StaticDataRegistry) -> None:
     """Prototype War Sun II (PAX assets differ): assign a hit to treat a flagship system
     as a supernova for the action.

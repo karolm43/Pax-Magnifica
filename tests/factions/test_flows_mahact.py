@@ -123,7 +123,7 @@ def test_starlancer_konczy_ture_rywala(registry: StaticDataRegistry) -> None:
     assert flow.state()["active_player_id"] == flow.me  # the rival's turn ended
 
 
-@covers("technologies:cl2")
+@covers("pax:technologies:cl2")
 def test_pax_crimson_legionnaire_returns_captured_infantry(
     registry: StaticDataRegistry,
 ) -> None:

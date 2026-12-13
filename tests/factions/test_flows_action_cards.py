@@ -1274,7 +1274,7 @@ def test_overrule_performs_a_primary_without_exhausting_the_card(
 # ---------------------------------------------------------------- PAX-only copies (T-0429)
 
 
-@covers("action_cards:dh2", "action_cards:dh3", "action_cards:dh4")
+@covers("pax:action_cards:dh2", "pax:action_cards:dh3", "pax:action_cards:dh4")
 @pytest.mark.parametrize("card", ["dh2", "dh3", "dh4"])
 def test_pax_direct_hit_copies_destroy_the_sustaining_ship(
     pax_registry: StaticDataRegistry, card: str

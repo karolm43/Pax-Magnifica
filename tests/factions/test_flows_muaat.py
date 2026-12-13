@@ -177,7 +177,7 @@ def test_stellar_genesis_system_z_planetami(registry: StaticDataRegistry) -> Non
     assert "avernus" in flow.state()["systems"][target]["added_planets"]
 
 
-@covers("technologies:pws2")
+@covers("pax:technologies:pws2")
 def test_pax_prototype_war_sun_supernova() -> None:
     """PAX Prototype War Sun II: assign a hit (SUSTAIN DAMAGE) to make the flagship system a
     supernova for the rest of the action."""
@@ -202,7 +202,7 @@ def test_pax_prototype_war_sun_supernova() -> None:
     )
 
 
-@covers("technologies:pws2")
+@covers("pax:technologies:pws2")
 def test_pax_prototype_war_sun_supernova_after_a_destroying_hit() -> None:
     """PAX Prototype War Sun II: a hit assigned without SUSTAIN DAMAGE (the war sun is already
     damaged) destroys it and still opens the supernova offer for the rest of the action."""
@@ -241,7 +241,7 @@ def pax_registry() -> StaticDataRegistry:
     return StaticDataRegistry(content_set=variants.PAX)
 
 
-@covers("leaders:muaatcommander")
+@covers("pax:leaders:muaatcommander")
 def test_pax_magmus_gains_a_trade_good(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "muaat", pax=True)
     flow.player(lambda p: p.update(strategic_cc=1, trade_goods=0))
@@ -254,7 +254,7 @@ def test_pax_magmus_gains_a_trade_good(pax_registry: StaticDataRegistry) -> None
 # ------------------------------------------------------------------ PAX technologies (T-0114)
 
 
-@covers("technologies:mr")
+@covers("pax:technologies:mr")
 def test_pax_magmus_makes_a_supernova_a_producer(pax_registry: StaticDataRegistry) -> None:
     """PAX Magmus Reactor: a supernova with Muaat units gains PRODUCTION 5 in the
     production view."""
@@ -278,7 +278,7 @@ def test_pax_magmus_makes_a_supernova_a_producer(pax_registry: StaticDataRegistr
 # ------------------------------------------------------------------ PAX mechs (T-0116)
 
 
-@covers("units:muaat_mech")
+@covers("pax:units:muaat_mech")
 def test_pax_ember_colossus_answers_the_flagship_ability(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -309,7 +309,7 @@ TECHNOLOGY_CARD = 7
     "C_promissory_notes/fires-of-the-gashlai/3",
     "C_promissory_notes/fires-of-the-gashlai/4",
 )
-@covers("promissory_notes:fires")
+@covers("pax:promissory_notes:fires")
 def test_pax_fires_of_the_gashlai_runs_while_the_note_is_held(
     pax_registry: StaticDataRegistry,
 ) -> None:

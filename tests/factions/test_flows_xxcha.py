@@ -220,7 +220,7 @@ def pax_registry() -> StaticDataRegistry:
     return StaticDataRegistry(content_set=variants.PAX)
 
 
-@covers("leaders:xxchaagent")
+@covers("pax:leaders:xxchaagent")
 @pax_ruling("C_leaders/ggrocuto-rinn/1", "C_leaders/ggrocuto-rinn/5")
 def test_pax_ggrocuto_readies_any_planet(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "xxcha", pax=True)
@@ -235,7 +235,7 @@ def test_pax_ggrocuto_readies_any_planet(pax_registry: StaticDataRegistry) -> No
     assert planet not in flow.state()["players"][flow.me]["exhausted_planets"]
 
 
-@covers("leaders:xxchaagent")
+@covers("pax:leaders:xxchaagent")
 @pax_ruling(
     "C_leaders/ggrocuto-rinn/2", "C_leaders/ggrocuto-rinn/3", "C_leaders/ggrocuto-rinn/4",
     "C_leaders/ggrocuto-rinn/5",
@@ -275,7 +275,7 @@ def test_pax_ggrocuto_readies_an_opponents_planet_and_its_own_system(
     ) == 0
 
 
-@covers("leaders:xxchacommander")
+@covers("pax:leaders:xxchacommander")
 def test_pax_qanoj_vote_bonus(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "xxcha", pax=True)
     flow.player(lambda p: p["leader_states"].update(xxchacommander="unlocked"))
@@ -298,7 +298,7 @@ def test_pax_qanoj_vote_bonus(pax_registry: StaticDataRegistry) -> None:
     assert votes == influence + 1  # Qanoj: +1 vote per planet exhausted to vote
 
 
-@covers("leaders:xxchacommander")
+@covers("pax:leaders:xxchacommander")
 def test_pax_qanoj_moves_a_unit_into_coexistence(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "xxcha", pax=True)
     flow.player(lambda p: p["leader_states"].update(xxchacommander="unlocked"))
@@ -326,7 +326,7 @@ def test_pax_qanoj_moves_a_unit_into_coexistence(pax_registry: StaticDataRegistr
 # ------------------------------------------------------------------ PAX technologies (T-0114)
 
 
-@covers("technologies:it")
+@covers("pax:technologies:it")
 def test_pax_instinct_training_uses_its_own_window(pax_registry: StaticDataRegistry) -> None:
     """PAX Instinct Training cancels another player's action card without a strategy token."""
     flow = Flow(pax_registry, "xxcha", pax=True)

@@ -1,7 +1,7 @@
 ---
 id: T-0452
 title: Flow scenario coverage is counted per content set
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-13
@@ -67,3 +67,94 @@ uv run mypy tests/factions src/audit/compliance_sweep.py tests/test_compliance_s
 
 - Writing new scenarios for the newly untested PAX components (the director tickets them from `## Result`).
 - `@pax_ruling` credit (T-0453), objectives and superseded ids (T-0451).
+
+## Result
+
+Status: review. Flow-scenario coverage is now counted per content set: unprefixed `@covers` keys
+credit the official set only; `pax:<category>:<id>` keys credit the PAX set; an unprefixed key
+credits a PAX component only when its PAX text is identical to the official one.
+
+### Changed files
+
+- `tests/factions/flow_harness.py` - `PAX_KEY_PREFIX = "pax:"`; module/`covers` docstrings document
+  the per-set keys; the lab snapshot strips the prefix for its file name.
+- `tests/factions/test_flow_coverage.py` - `scenario_covers()` returns `{content_set: keys}`
+  (PAX keys stored stripped); catalog validation is per set (`_known_keys` over that set's
+  registry, bundle keys included - `interactive_components` alone misses e.g. the PAX
+  `leaders:xxchaagent`, an "At any time" window use); new AST guard
+  `test_pax_scenarios_carry_a_pax_key`. `test_kazdy_...` keeps the union of both sets on purpose:
+  it asks that a scenario exists at all (8 components only ever had a PAX scenario -
+  `technologies:ah`, `leaders:l1z1xcommander`, `technologies:is`, `technologies:sdn2`,
+  `technologies:cl2`, `technologies:mr`, `technologies:pws2`, `technologies:lgf`,
+  `leaders:xxchacommander`); demanding official keys there would mean writing new official
+  scenarios (out of scope). The per-set "tested" credit is the sweep's.
+- `tests/factions/test_flows_*.py` (23 files) - keys only: all 107 `@covers` decorators on
+  scenarios building `Flow(..., pax=True)` now carry `pax:` keys. No scenario builds both sets
+  (checked by AST: no mixed `Flow` calls, no `pax` parametrisation), so no both-keys case exists.
+- `src/audit/compliance_sweep.py` - `scenario_covers()` returns per-set frozensets;
+  `_flow_credited()` applies the rule in `collect()` for both `tested` and the row `flow` flag;
+  `_official_bodies()` (cached) is the same-text baseline. No new helper module: the same-text
+  check reuses the sweep's own component bodies (`_components`/`_catalog_text`, the same bodies
+  `text_vs_code` compares - its entries are built on the sweep list). The `component_windows`
+  identity (name+body+window+kind+optional, non-action-cards only) is broader than "text" and
+  cannot cover action cards, so it was not reused; no third copy was added.
+- `tests/test_compliance_sweep.py` - guard-reader test updated to the per-set shape; step-5 cases
+  on real components (below).
+- This ticket. `docs/audit` was regenerated locally for the counts below, then restored
+  (`git checkout -- docs/audit`); nothing generated is staged.
+
+Interpretation note for the reviewer: the AST guard covers scenarios that carry `@covers` (the
+counted ones). 86 PAX scenarios carry no `@covers` at all - they are `@pax_ruling`-only or
+uncounted by design and belong to T-0453 (out of scope here), so the guard does not demand a
+`pax:` key from them.
+
+### Before / after (gate row B, `compliance_sweep --write` + `gate --write`, then restored)
+
+- Official: broken 0, untested 26 -> broken 0, untested 26 (unchanged).
+- PAX: broken 0, untested 33 -> broken 0, untested 36 (ok 777 -> 774).
+
+Newly untested in PAX (official scenario only, PAX text changed, no ruling test):
+
+- `action_cards:dh1` (Direct Hit)
+- `action_cards:overrule` (Overrule)
+- `action_cards:salvage` (Salvage)
+
+Two more PAX components lost flow credit but stay `ok` through a ruling test:
+`technologies:lw2`, `technologies:so2`. No component gained flow credit.
+
+### QA
+
+- `uv run pytest -q tests/factions/test_flow_coverage.py tests/test_compliance_sweep.py tests/test_gate.py`
+  -> 72 passed.
+- `uv run pytest -q -n auto --dist worksteal tests/factions`
+  -> 2126 passed, 2 xfailed (summary line verbatim).
+- `uv run python -m src.audit.compliance_sweep --write` and `uv run python -m src.audit.gate --write`
+  -> ran; row B above; generated files restored afterwards, not staged.
+- `uv run ruff check tests/factions src/audit/compliance_sweep.py tests/test_compliance_sweep.py`
+  -> no issues.
+- `uv run mypy tests/factions src/audit/compliance_sweep.py tests/test_compliance_sweep.py`
+  -> success, no issues in 90 files.
+
+No QA command skipped.
+
+### Anti-vacuity
+
+Temporarily reverted `_flow_credited` in `src/audit/compliance_sweep.py` to the old union
+behaviour (`key in official_covers or key in pax_covers`, edit-tool only), then ran
+`uv run pytest -q tests/test_compliance_sweep.py -k "pax_changed or identical_text or flow_credit_rule"`:
+
+- `test_pax_changed_component_covered_only_by_an_official_scenario_is_untested_in_pax` FAILED at
+  `assert not pax_row.flow ...` (line 538: `pax_row.flow` was `True`, severity `ok`).
+- `test_flow_credit_rule_per_content_set` FAILED at the official-set case
+  (`abilities:y` credited by a `pax:` key under the union).
+- 2 failed, 2 passed (the `dh2` pax-key and identical-text `ambush` cases, which were also ok
+  before - they guard the other direction).
+
+Change restored; rerun of the new tests: 5 passed (including the guard-reader test). The full
+72-test batch above was rerun green after restoration.
+
+### Step-5 cases (real components, `tests/test_compliance_sweep.py`)
+
+- Changed + official-only -> PAX untested: `action_cards:dh1` (official ok, PAX `untested`, bodies differ).
+- Changed + `pax:` key -> PAX ok: `action_cards:dh2`.
+- Identical text + official key -> ok in both sets: `abilities:ambush` (no `pax:` key; bodies equal).

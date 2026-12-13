@@ -120,7 +120,7 @@ def pax_registry() -> StaticDataRegistry:
     return StaticDataRegistry(content_set=variants.PAX)
 
 
-@covers("leaders:winnuhero")
+@covers("pax:leaders:winnuhero")
 def test_pax_mathis_is_not_an_action(pax_registry: StaticDataRegistry) -> None:
     """PAX Mathis Mathinus is used after a secondary, so the ACTION button must be refused.
 
@@ -135,7 +135,7 @@ def test_pax_mathis_is_not_an_action(pax_registry: StaticDataRegistry) -> None:
     assert "works on its own" in str(row["reason"])
 
 
-@covers("leaders:winnuhero")
+@covers("pax:leaders:winnuhero")
 def test_pax_mathis_after_a_real_secondary(pax_registry: StaticDataRegistry) -> None:
     """After the real secondary window closes, the offer performs that card's primary."""
     flow = Flow(pax_registry, "winnu", pax=True)
@@ -174,7 +174,7 @@ def test_pax_mathis_after_a_real_secondary(pax_registry: StaticDataRegistry) -> 
 # ------------------------------------------------------------------ PAX technologies (T-0114)
 
 
-@covers("technologies:lgf")
+@covers("pax:technologies:lgf")
 def test_pax_lazax_gate_folding_action_lands_on_mecatol(pax_registry: StaticDataRegistry) -> None:
     """PAX Lazax Gate Folding ACTION: place and commit infantry to Mecatol Rex and invade it.
 
@@ -217,7 +217,7 @@ def test_pax_hegemonic_trade_policy_does_not_exhaust(pax_registry: StaticDataReg
 # ------------------------------------------------------------------ PAX mechs (T-0116)
 
 
-@covers("units:winnu_mech")
+@covers("pax:units:winnu_mech")
 def test_pax_reclaimer_places_an_infantry_on_mecatol_rex(
     pax_registry: StaticDataRegistry,
 ) -> None:

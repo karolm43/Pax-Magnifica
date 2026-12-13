@@ -111,7 +111,7 @@ def pax_registry() -> StaticDataRegistry:
     return StaticDataRegistry(content_set=variants.PAX)
 
 
-@covers("leaders:sardakkagent")
+@covers("pax:leaders:sardakkagent")
 def test_pax_tro_removes_the_command_token_instead(pax_registry: StaticDataRegistry) -> None:
     """PAX T'ro: instead of placing 2 infantry, remove fleet-pool tokens' worth of infantry."""
     flow = Flow(pax_registry, "sardakk", pax=True)
@@ -134,7 +134,7 @@ def test_pax_tro_removes_the_command_token_instead(pax_registry: StaticDataRegis
     assert flow.me not in system["command_tokens"]
 
 
-@covers("leaders:sardakkhero")
+@covers("pax:leaders:sardakkhero")
 def test_pax_shval_returns_ships_at_once(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "sardakk", pax=True)
     flow.player(lambda p: p["leader_states"].update(sardakkhero="unlocked"))
@@ -148,7 +148,7 @@ def test_pax_shval_returns_ships_at_once(pax_registry: StaticDataRegistry) -> No
     assert state["systems"][target]["space_units"].get(flow.me, {}).get("cruiser", 0) == 0
 
 
-@covers("leaders:sardakkhero")
+@covers("pax:leaders:sardakkhero")
 @pax_ruling("C_leaders/sh-val-harbinger/6")
 def test_pax_shval_hits_split_between_the_defenders_planets(
     pax_registry: StaticDataRegistry,

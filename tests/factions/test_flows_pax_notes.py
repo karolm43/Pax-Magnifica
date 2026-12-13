@@ -116,7 +116,7 @@ def _to_agenda_reveal(flow: Flow) -> None:
     flow.post("/agenda/reveal", {"player_id": str(state.speaker_id)})
 
 
-@covers("promissory_notes:antivirus")
+@covers("pax:promissory_notes:antivirus")
 def test_pax_antivirus_in_a_space_combat_round(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -136,7 +136,7 @@ def test_pax_antivirus_in_a_space_combat_round(
     assert bans and bans[-1]["owner"] == flow.third
 
 
-@covers("promissory_notes:iff")
+@covers("pax:promissory_notes:iff")
 def test_pax_iff_after_activation(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "ghost", other="sol", pax=True)
     note = _give(flow, "iff")
@@ -154,7 +154,7 @@ def test_pax_iff_after_activation(pax_registry: StaticDataRegistry) -> None:
 
 
 @pax_ruling("C_promissory_notes/military-support/3")
-@covers("promissory_notes:ms")
+@covers("pax:promissory_notes:ms")
 def test_pax_military_support_when_sol_performs_a_strategy_card(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -177,7 +177,7 @@ def test_pax_military_support_when_sol_performs_a_strategy_card(
     assert after == before + 2
 
 
-@covers("promissory_notes:convoys")
+@covers("pax:promissory_notes:convoys")
 def test_pax_trade_convoys_at_the_production_step(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -194,7 +194,7 @@ def test_pax_trade_convoys_at_the_production_step(
     assert note in flow.state()["players"][flow.me]["private"]["promissory_notes"]
 
 
-@covers("promissory_notes:convoys")
+@covers("pax:promissory_notes:convoys")
 def test_pax_trade_convoys_accepts_a_zero_reduction(pax_registry: StaticDataRegistry) -> None:
     """A 0 reduction is a legal play: no commodities, and the card still returns (C_notes)."""
     flow = Flow(pax_registry, "hacan", other="sol", pax=True)
@@ -210,7 +210,7 @@ def test_pax_trade_convoys_accepts_a_zero_reduction(pax_registry: StaticDataRegi
     assert note in flow.state()["players"][flow.me]["private"]["promissory_notes"]
 
 
-@covers("promissory_notes:spynet")
+@covers("pax:promissory_notes:spynet")
 def test_pax_spy_net_owner_shows_and_holder_picks(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -232,7 +232,7 @@ def test_pax_spy_net_owner_shows_and_holder_picks(
     assert note in flow.state()["players"][flow.me]["private"]["promissory_notes"]
 
 
-@covers("promissory_notes:spynet")
+@covers("pax:promissory_notes:spynet")
 def test_pax_spy_net_shows_two_copies_of_one_action_card(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -263,7 +263,7 @@ def test_pax_spy_net_shows_two_copies_of_one_action_card(
 
 
 @pax_ruling("C_promissory_notes/political-favor/2", "C_promissory_notes/political-favor/5")
-@covers("promissory_notes:favor")
+@covers("pax:promissory_notes:favor")
 def test_pax_political_favor_predicts_an_agenda_outcome(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -304,7 +304,7 @@ def test_pax_political_favor_needs_a_space_dock(
 
 
 @pax_ruling("C_promissory_notes/ragh-s-call/2", "C_promissory_notes/ragh-s-call/4")
-@covers("promissory_notes:ragh")
+@covers("pax:promissory_notes:ragh")
 def test_pax_ragh_moves_the_dock_onto_the_gained_planet(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -363,7 +363,7 @@ def test_pax_ragh_moves_the_dock_onto_the_gained_planet(
 
 
 @pax_ruling("C_promissory_notes/ragh-s-call/1")
-@covers("promissory_notes:ragh")
+@covers("pax:promissory_notes:ragh")
 def test_pax_ragh_refuses_a_planet_the_saar_player_controlled(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -405,7 +405,7 @@ def test_pax_ragh_refuses_a_planet_the_saar_player_controlled(
 
 
 @pax_ruling("C_promissory_notes/malevolency/1")
-@covers("promissory_notes:malevolency")
+@covers("pax:promissory_notes:malevolency")
 def test_pax_malevolency_gives_the_note_to_a_neighbor(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -427,7 +427,7 @@ def test_pax_malevolency_gives_the_note_to_a_neighbor(
     assert note not in (me.get("promissory_notes_in_play") or [])  # not their play area
 
 
-@covers("promissory_notes:tekklar")
+@covers("pax:promissory_notes:tekklar")
 def test_pax_tekklar_at_a_ground_combat_start(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -473,7 +473,7 @@ def test_pax_tekklar_at_a_ground_combat_start(
     "C_promissory_notes/promise-of-protection/3",
     "C_promissory_notes/promise-of-protection/4",
 )
-@covers("promissory_notes:pop")
+@covers("pax:promissory_notes:pop")
 def test_pax_promise_of_protection_against_a_third_player(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -506,7 +506,7 @@ def test_pax_promise_of_protection_against_a_third_player(
     assert note in state["players"][flow.me]["private"]["promissory_notes"]
 
 
-@covers("promissory_notes:pop")
+@covers("pax:promissory_notes:pop")
 def test_pax_promise_of_protection_takes_the_holders_ship_from_the_board(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -548,7 +548,7 @@ def test_pax_promise_of_protection_takes_the_holders_ship_from_the_board(
     assert note in state["players"][flow.me]["private"]["promissory_notes"]
 
 
-@covers("promissory_notes:war_funding")
+@covers("pax:promissory_notes:war_funding")
 def test_pax_war_funding_rerolls_only_your_dice(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -564,7 +564,7 @@ def test_pax_war_funding_rerolls_only_your_dice(
     assert note in flow.state()["players"][flow.me]["private"]["promissory_notes"]
 
 
-@covers("promissory_notes:ambuscade")
+@covers("pax:promissory_notes:ambuscade")
 def test_pax_ambuscade_when_rolling_against_a_third_player(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -907,7 +907,7 @@ def test_pax_malevolency_status_reveal_returns_a_fleet_token(
 
 
 @pax_ruling("C_promissory_notes/malevolency/4")
-@covers("promissory_notes:malevolency")
+@covers("pax:promissory_notes:malevolency")
 def test_pax_malevolency_at_the_end_of_any_players_tactical_action(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1000,7 +1000,7 @@ def test_pax_military_support_needs_a_controlled_planet(
 
 
 @pax_ruling("C_promissory_notes/political-favor/1")
-@covers("promissory_notes:favor")
+@covers("pax:promissory_notes:favor")
 def test_pax_political_favor_by_a_holder_who_cannot_vote(
     pax_registry: StaticDataRegistry,
 ) -> None:
