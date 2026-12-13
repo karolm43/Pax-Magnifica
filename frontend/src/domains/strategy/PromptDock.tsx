@@ -3,6 +3,7 @@ import { IconArrowsMaximize } from "@tabler/icons-react";
 import { WindowControlsHost } from "@/ds";
 import { DraggablePill } from "@/shared/ui/DraggablePill";
 import { MinimizeButton, WaitingWindows, useWindowStack } from "@/shared/ui/AppModal";
+import { pillStorageKey } from "@/shared/ui/PillTray";
 import modalStyles from "@/shared/ui/AppModal.module.css";
 import styles from "./StrategyPrompt.module.css";
 
@@ -16,6 +17,10 @@ import styles from "./StrategyPrompt.module.css";
  * decision window (fleet pool...) opens in front, the dock waits concealed - still mounted, so
  * its picks survive - as its pill and as a named handle in the front window's header, then
  * comes back when that window closes. `data-ds-window` makes the Decisions column yield to it.
+ *
+ * Minimized by the player (T-0457) it is concealed the same way rather than unmounted, so its
+ * picks survive minimizing too; a minimized dock drops `data-ds-window`, so the Decisions column
+ * comes back while only the pill (in the shared pill tray) is left.
  */
 export function PromptDock({ label, children }: { label: string; children: ReactNode }) {
   const [minimized, setMinimized] = useState(false);
@@ -29,27 +34,26 @@ export function PromptDock({ label, children }: { label: string; children: React
   );
   return (
     <>
-      {minimized ? null : (
-        <div
-          className={styles.topDock}
-          role="dialog"
-          aria-label={label}
-          data-ds-window=""
-          hidden={waiting || undefined}
-        >
-          <WindowControlsHost controls={controls}>
-            {(hosted) => (
-              <>
-                {hosted ? null : <div className={styles.dockBar}>{controls}</div>}
-                {children}
-              </>
-            )}
-          </WindowControlsHost>
-        </div>
-      )}
+      <div
+        className={styles.topDock}
+        role="dialog"
+        aria-label={label}
+        data-ds-window={minimized ? undefined : ""}
+        hidden={minimized || waiting || undefined}
+      >
+        <WindowControlsHost controls={controls}>
+          {(hosted) => (
+            <>
+              {hosted ? null : <div className={styles.dockBar}>{controls}</div>}
+              {children}
+            </>
+          )}
+        </WindowControlsHost>
+      </div>
       {minimized || waiting ? (
         <DraggablePill
-          storageKey="minimizedPill.pos.v1"
+          tray
+          storageKey={pillStorageKey(label)}
           className={modalStyles.pill}
           title="Restore the window"
           onRestore={() => {

@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
+import { usePillKey, usePillTray } from "./PillTray";
 
 /** Przesunięcie kursora (px), od którego gest to przeciągnięcie, a nie klik. */
 const DRAG_SLOP = 4;
@@ -9,22 +10,36 @@ const DRAG_SLOP = 4;
  * Pigułka zminimalizowanego okna (Decisions, okna ``AppModal minimizable``, dok karty
  * strategii): klik przywraca okno, przeciągnięcie przesuwa pigułkę (``useDraggablePanel``,
  * pozycja zapamiętana pod ``storageKey``).
+ *
+ * `tray` (T-0457): until the player drags it, the pill sits in the shared pill tray
+ * (`PillTray`) next to the other window pills instead of on top of them; once dragged it leaves
+ * the tray and stands at its own stored position (`storageKey` is one key per window; a second
+ * live pill with the same key gets `#2`, see `usePillKey`).
  */
 export function DraggablePill({
   storageKey,
   className,
   title,
   onRestore,
+  tray = false,
   children,
 }: {
   storageKey: string;
   className: string;
   title: string;
   onRestore: () => void;
+  tray?: boolean;
   children: ReactNode;
 }) {
-  const drag = useDraggablePanel(storageKey);
+  const ownKey = usePillKey(storageKey);
+  const drag = useDraggablePanel(ownKey);
   const start = useRef<{ x: number; y: number } | null>(null);
+  const inTray = tray && !drag.isMoved;
+  // A dragged-out pill lets go of the tray, so the last one out leaves no empty tray behind.
+  const trayEl = usePillTray(inTray);
+  // The tray exists after the first layout pass; the pill waits for it rather than flashing
+  // at the wrong spot.
+  if (inTray && !trayEl) return null;
 
   return createPortal(
     <button
@@ -55,6 +70,6 @@ export function DraggablePill({
     >
       {children}
     </button>,
-    document.body,
+    inTray && trayEl ? trayEl : document.body,
   );
 }

@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/state/appStore";
+import { AppModal, useFloatingStack } from "@/shared/ui/AppModal";
 import type { ProductionBody } from "./useProduction";
 
 /*
@@ -86,6 +87,9 @@ beforeEach(() => {
   state.canAct = true;
   useAppStore.setState({ productionHidden: true });
 });
+afterEach(() => {
+  act(() => useFloatingStack.setState({ order: [] }));
+});
 
 describe("production granted by a card", () => {
   it("shows the production dialog above a mounted battle dialog for the grant owner", async () => {
@@ -120,9 +124,31 @@ describe("production granted by a card", () => {
     await screen.findByRole("dialog", { name: /Production in/ });
     fireEvent.click(screen.getByRole("button", { name: "Hide" }));
     const pill = await screen.findByRole("button", { name: "Open production" });
-    // Nothing else reopens production during a combat step - the pill must stay on top.
-    expect(pill).toHaveAttribute("data-grant-window");
+    // Nothing else reopens production during a combat step - the pill must stay on top: it
+    // lives in the pill tray, whose layer (--z-minimized-pill) is above the battle window
+    // (order guarded by styles/zIndexVariables.test.ts).
+    expect(screen.getByRole("group", { name: "Minimized windows" })).toContainElement(pill);
     expect(screen.queryByRole("dialog", { name: /Production in/ })).toBeNull();
+  });
+
+  it("the Open production pill shares the pill tray with a minimized window (T-0457)", async () => {
+    state.combat = false;
+    render(
+      <>
+        <AppModal floating opened minimizable onClose={() => undefined} title="Fleet pool exceeded">
+          pool
+        </AppModal>
+        <ProductionOverlay />
+      </>,
+    );
+    const fleet = screen.getByRole("dialog", { name: "Fleet pool exceeded" });
+    fireEvent.click(within(fleet).getByRole("button", { name: "Minimize to see the board" }));
+    const production = await screen.findByRole("button", { name: "Open production" });
+    const tray = screen.getByRole("group", { name: "Minimized windows" });
+    // One row: both pills are visible side by side, neither covers the other.
+    expect(tray).toContainElement(production);
+    expect(within(tray).getByRole("button", { name: "Fleet pool exceeded" })).toBeInTheDocument();
+    expect(screen.getAllByRole("group", { name: "Minimized windows" })).toHaveLength(1);
   });
 
   it("does not show the grant window to a player who cannot act for it", async () => {

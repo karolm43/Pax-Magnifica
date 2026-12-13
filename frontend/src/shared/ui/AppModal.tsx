@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { ActionIcon, Modal, type ModalProps } from "@/ds";
 import cx from "clsx";
 import { DraggablePill } from "./DraggablePill";
+import { labelText, pillStorageKey } from "./PillTray";
 import styles from "./AppModal.module.css";
 
 type AppModalProps = ModalProps & {
@@ -198,7 +199,8 @@ export function AppModal({
       />
       {opened && canMinimize && (minimized || waiting) ? (
         <DraggablePill
-          storageKey="minimizedPill.pos.v1"
+          tray
+          storageKey={pillStorageKey(labelText(label))}
           className={styles.pill}
           title="Restore the window"
           onRestore={() => {

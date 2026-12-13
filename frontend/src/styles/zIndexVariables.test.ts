@@ -13,6 +13,7 @@ const productionCss = readFileSync(
   resolve(__dirname, "../domains/production/ProductionOverlay.module.css"),
   "utf-8",
 );
+const appModalCss = readFileSync(resolve(__dirname, "../shared/ui/AppModal.module.css"), "utf-8");
 
 /** The value of a declaration (line-anchored), never of a token-shaped comment. */
 function tokenIn(source: string, name: string): number {
@@ -30,13 +31,24 @@ describe("z-index layers", () => {
     expect(token("z-grant-window")).toBeGreaterThan(token("z-bottom-dock"));
   });
 
-  it("routes the granted production window and its reopen pill through the grant token", () => {
+  it("routes the granted production window through the grant token", () => {
     expect(productionCss).toMatch(
       /\.overlay\[data-grant-window\]\s*\{[^}]*z-index:\s*var\(--z-grant-window/,
     );
-    expect(productionCss).toMatch(
-      /\.returnPill\[data-grant-window\]\s*\{[^}]*z-index:\s*var\(--z-grant-window/,
-    );
+  });
+
+  // T-0457: window pills (minimized AppModal / PromptDock, "Open production" - the only way back
+  // into a hidden granted production) live in the shared pill tray on --z-minimized-pill.
+  it("routes the pill tray and dragged-out pills through the minimized-pill token", () => {
+    expect(appModalCss).toMatch(/\.tray\s*\{[^}]*z-index:\s*var\(--z-minimized-pill/);
+    expect(appModalCss).toMatch(/\.pill\s*\{[^}]*z-index:\s*var\(--z-minimized-pill/);
+  });
+
+  it("puts the pill tray above the battle and a granted production, below modals and the banner", () => {
+    expect(token("z-minimized-pill")).toBeGreaterThan(token("z-battle-overlay"));
+    expect(token("z-minimized-pill")).toBeGreaterThan(token("z-grant-window"));
+    expect(token("z-minimized-pill")).toBeLessThan(token("z-app-modal"));
+    expect(token("z-minimized-pill")).toBeLessThan(token("z-reaction-banner"));
   });
 
   it("keeps the granted production window below modals and the reaction banner", () => {

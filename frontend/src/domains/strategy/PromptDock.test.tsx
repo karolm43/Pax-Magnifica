@@ -5,7 +5,7 @@
  */
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppModal, useFloatingStack } from "@/shared/ui/AppModal";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
 import { DecisionColumn } from "@/domains/offers/DecisionColumn";
@@ -80,6 +80,66 @@ describe("PromptDock in the floating window stack (T-0456)", () => {
     fireEvent.click(screen.getByRole("button", { name: DOCK }));
     expect(screen.getByRole("dialog", { name: DOCK })).toBeInTheDocument();
     expect(useFloatingStack.getState().order.map((e) => e.label)).toEqual([DOCK]);
+  });
+
+  it("minimizing the dock keeps its picks and releases the Decisions column (T-0457)", async () => {
+    function WithColumn() {
+      return (
+        <>
+          <DecisionColumn
+            required={<DecisionFrame ariaLabel="Decision: A" title="A" onUse={() => {}} />}
+            optional={null}
+            onMinimize={() => {}}
+          />
+          <PromptDock label={DOCK}>
+            <Picker />
+          </PromptDock>
+        </>
+      );
+    }
+    render(<WithColumn />);
+    fireEvent.click(screen.getByRole("button", { name: "Pick a planet" }));
+    const region = screen.getByRole("region", { name: "Decisions" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(region).toHaveAttribute("data-collapsed");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Minimize to see the board" }));
+      await Promise.resolve();
+    });
+    // Concealed, not unmounted; a minimized dock is no window the column must yield to.
+    expect(screen.queryByRole("dialog", { name: DOCK })).toBeNull();
+    expect(screen.getByText("Picked Mecatol Rex")).not.toBeVisible();
+    expect(region).not.toHaveAttribute("data-collapsed");
+    // Its pill joins the shared tray; restoring brings the dock back with the pick.
+    const tray = screen.getByRole("group", { name: "Minimized windows" });
+    await act(async () => {
+      fireEvent.click(within(tray).getByRole("button", { name: DOCK }));
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "Picked Mecatol Rex" })).toBeVisible();
+  });
+
+  it("a minimized dock ignores Enter and Esc (T-0457)", () => {
+    const onUse = vi.fn();
+    const onSkip = vi.fn();
+    render(
+      <PromptDock label={DOCK}>
+        <DecisionFrame ariaLabel="Decision: Construction" title="Construction" onUse={onUse} onSkip={onSkip} />
+      </PromptDock>,
+    );
+    // Shown: the dock's frame answers its keys.
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onUse).toHaveBeenCalledTimes(1);
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    // Minimized: still mounted (picks kept), but a decision the player cannot see never answers.
+    fireEvent.click(screen.getByRole("button", { name: "Minimize to see the board" }));
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onUse).toHaveBeenCalledTimes(1);
+    expect(onSkip).toHaveBeenCalledTimes(1);
   });
 
   it("the Decisions column collapses to its bar while the dock is open", async () => {

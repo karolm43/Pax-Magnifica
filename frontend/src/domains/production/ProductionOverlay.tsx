@@ -67,6 +67,7 @@ import { IntegratedEconomySection } from "./IntegratedEconomy";
 import { TradeConvoysPrompt } from "./TradeConvoysPrompt";
 import { adjacentItems, trimMarks, type AdjacentMark } from "./integratedEconomyMath";
 import { tutorialTarget } from "@/domains/tutorial/targets";
+import { usePillTray } from "@/shared/ui/PillTray";
 import styles from "./ProductionOverlay.module.css";
 
 /* Grafika tła (podmienna, w `assets/extra/`, serwowana pod `/static`); brak pliku = gwiazdy + ciemne tło. */
@@ -935,22 +936,30 @@ export function ProductionOverlay() {
 
   if (!active || !view?.active || !canActAs(view.playerId) || !ready) return null;
   if (hidden) {
-    return createPortal(
-      <button
-        type="button"
-        className={buttonClass("primary", "lg", styles.returnPill)}
-        // A hidden grant window leaves this pill as the only way back in - it must stay
-        // above the battle window too (--z-grant-window), or the owner is stuck.
-        data-grant-window={view.grant ? "" : undefined}
-        onClick={() => setHidden(false)}
-      >
-        <IconBuildingFactory2 size={16} aria-hidden="true" />
-        Open production
-      </button>,
-      document.body,
-    );
+    return <ReturnPill onOpen={() => setHidden(false)} />;
   }
   return <ProductionWindow key={view.position} view={view} />;
+}
+
+/**
+ * "Open production": joins the shared pill tray (T-0457) next to minimized window pills, so it
+ * never sits on top of them. A hidden grant window leaves this pill as the only way back in, so
+ * it must stay above the battle window too (T-0440): the tray's layer (--z-minimized-pill) is.
+ */
+function ReturnPill({ onOpen }: { onOpen: () => void }) {
+  const tray = usePillTray();
+  if (!tray) return null;
+  return createPortal(
+    <button
+      type="button"
+      className={buttonClass("primary", "lg", styles.returnPill)}
+      onClick={onOpen}
+    >
+      <IconBuildingFactory2 size={16} aria-hidden="true" />
+      Open production
+    </button>,
+    tray,
+  );
 }
 
 export default ProductionOverlay;

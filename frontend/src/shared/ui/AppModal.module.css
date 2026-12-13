@@ -5,13 +5,34 @@
   color: var(--ds-ink);
 }
 
-.pill {
+/* The shared pill tray (PillTray.tsx, T-0457): one row of window pills at the default spot, so
+   two minimized windows never put their pills on top of each other. */
+.tray {
   position: fixed;
   left: 50%;
   /* Nad paskiem ręki - wysokość doku mierzy BottomHandDock (--hand-dock-clear). */
   bottom: calc(var(--hand-dock-clear, 54px) + 12px);
   transform: translateX(-50%);
   /* Pod oknami i ich tłem: pastylka nigdy nie zasłania innego otwartego okna. */
+  z-index: var(--z-minimized-pill, 3490);
+  display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  /* The row itself never catches clicks meant for the board; only its pills do. */
+  pointer-events: none;
+}
+
+.tray > * {
+  pointer-events: auto;
+}
+
+/* A pill sits in the tray until dragged; a dragged pill is fixed at its own stored spot
+   (useDraggablePanel style), on the same layer as the tray. */
+.pill {
   z-index: var(--z-minimized-pill, 3490);
   display: inline-flex;
   align-items: center;
@@ -70,7 +91,7 @@
 @keyframes pillIn {
   from {
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translateY(8px);
   }
 }
 

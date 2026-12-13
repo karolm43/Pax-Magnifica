@@ -59,7 +59,10 @@
   --z-header-menu: 3300;
   /* Guided UI Tour spotlight, callout and offer card: above the hand dock and dice, below modals. */
   --z-tutorial: 3400;
-  /* Pill of a minimized AppModal: above the board and hand dock, below every open modal. */
+  /* The shared pill tray (shared/ui/PillTray.tsx, T-0457) and dragged-out pills: minimized
+     AppModal and strategy PromptDock pills and "Open production". Above the board, hand dock,
+     battle window and a granted production (its hidden grant's only way back), below every open
+     modal and the reaction banner. */
   --z-minimized-pill: 3490;
   --z-app-modal: 3500;
   --z-smooth-popover: 3500;
