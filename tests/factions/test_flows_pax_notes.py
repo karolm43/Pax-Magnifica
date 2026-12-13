@@ -38,7 +38,7 @@ from src.core.game_state import (
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, covers
-from tests.pax_kit import bound_map_grid
+from tests.pax_kit import bound_map_grid, bound_registry
 from tests.test_pax_ruling_coverage import pax_ruling
 
 Json = dict[str, Any]
@@ -672,24 +672,24 @@ def test_pax_iff_wormhole_adjacency_types_delta_and_map_layer(
     """
     from src.core import board_graph
 
-    rules_hooks.bind_registry(pax_registry)
-    state = _iff_state()
-    grid = HexGrid()
-    assert action_adjacency.extra_adjacent(state, "101") == frozenset()
-    assert grid.neighbors("101") == set()
-    played = _core_play(state, pax_registry, "iff")
-    # A wormhole TOKEN counts as a wormhole; alpha, beta and gamma form one group.
-    assert board_graph.wormholes_at(played, pax_registry, "101") == {"ALPHA"}
-    assert action_adjacency.extra_adjacent(played, "101") == frozenset({"102", "103"})
-    assert action_adjacency.extra_adjacent(played, "102") == frozenset({"101", "103"})
-    assert action_adjacency.extra_adjacent(played, "103") == frozenset({"101", "102"})
-    # Delta (the Creuss home wormhole) and wormhole-free systems stay out of the group.
-    assert "104" not in action_adjacency.extra_adjacent(played, "101")
-    assert "105" not in action_adjacency.extra_adjacent(played, "101")
-    assert action_adjacency.extra_adjacent(played, "104") == frozenset()
-    # The map graph is untouched: the layer exists only while the effect does.
-    assert grid.neighbors("101") == set()
-    assert not grid.are_adjacent("101", "102")
+    with bound_registry(pax_registry):
+        state = _iff_state()
+        grid = HexGrid()
+        assert action_adjacency.extra_adjacent(state, "101") == frozenset()
+        assert grid.neighbors("101") == set()
+        played = _core_play(state, pax_registry, "iff")
+        # A wormhole TOKEN counts as a wormhole; alpha, beta and gamma form one group.
+        assert board_graph.wormholes_at(played, pax_registry, "101") == {"ALPHA"}
+        assert action_adjacency.extra_adjacent(played, "101") == frozenset({"102", "103"})
+        assert action_adjacency.extra_adjacent(played, "102") == frozenset({"101", "103"})
+        assert action_adjacency.extra_adjacent(played, "103") == frozenset({"101", "102"})
+        # Delta (the Creuss home wormhole) and wormhole-free systems stay out of the group.
+        assert "104" not in action_adjacency.extra_adjacent(played, "101")
+        assert "105" not in action_adjacency.extra_adjacent(played, "101")
+        assert action_adjacency.extra_adjacent(played, "104") == frozenset()
+        # The map graph is untouched: the layer exists only while the effect does.
+        assert grid.neighbors("101") == set()
+        assert not grid.are_adjacent("101", "102")
 
 
 @pax_ruling("C_promissory_notes/creuss-iff/5")
@@ -699,22 +699,22 @@ def test_pax_iff_move_bonus_from_a_wormhole_system(
     """A ship starting in a wormhole system gets +1 move (once); elsewhere unchanged."""
     from src.core import movement
 
-    rules_hooks.bind_registry(pax_registry)
-    state = _iff_state()
+    with bound_registry(pax_registry):
+        state = _iff_state()
 
-    def move_from(s: GameState, position: str) -> int | None:
-        return movement._effective_move_value(
-            s, HexGrid(), pax_registry, position, "cruiser", "p1",
-            boost=False, tempesta=False,
-        )
+        def move_from(s: GameState, position: str) -> int | None:
+            return movement._effective_move_value(
+                s, HexGrid(), pax_registry, position, "cruiser", "p1",
+                boost=False, tempesta=False,
+            )
 
-    assert move_from(state, "101") == 2  # printed cruiser value, no effect yet
-    played = _core_play(state, pax_registry, "iff")
-    assert move_from(played, "101") == 3  # +1, exactly once for this ship
-    assert move_from(played, "105") == 2  # no wormhole at the start system: no bonus
-    assert rules_hooks.modify(
-        rules_hooks.POINT_MOVEMENT_MOVE_VALUE, played, "p1", 0, {"from": "101"}
-    ) == 1
+        assert move_from(state, "101") == 2  # printed cruiser value, no effect yet
+        played = _core_play(state, pax_registry, "iff")
+        assert move_from(played, "101") == 3  # +1, exactly once for this ship
+        assert move_from(played, "105") == 2  # no wormhole at the start system: no bonus
+        assert rules_hooks.modify(
+            rules_hooks.POINT_MOVEMENT_MOVE_VALUE, played, "p1", 0, {"from": "101"}
+        ) == 1
 
 
 @pax_ruling("C_promissory_notes/creuss-iff/6")
@@ -722,33 +722,33 @@ def test_pax_iff_unstoppable_beats_the_travel_ban(
     pax_registry: StaticDataRegistry,
 ) -> None:
     """"Game effects cannot prevent you": the Enforced Travel Ban law does not stop the note."""
-    rules_hooks.bind_registry(pax_registry)
-    state = _iff_state()
-    state.decks.agenda_laws["travel_ban"] = "for"
-    ctx: dict[str, Any] = {"position": "101", "neighbor": "102"}
-    before = rules_hooks.forbidden(
-        rules_hooks.POINT_MOVEMENT_WORMHOLES_BLOCKED, state, "p1", ctx
-    )
-    assert before == frozenset({"ALPHA", "BETA"})
-    played = _core_play(state, pax_registry, "iff")
-    assert rules_hooks.permits(rules_hooks.POINT_MOVEMENT_WORMHOLE_LAWS_IMMUNE, played, "p1")
-    after = rules_hooks.forbidden(
-        rules_hooks.POINT_MOVEMENT_WORMHOLES_BLOCKED, played, "p1", ctx
-    )
-    assert after == frozenset()
-    assert "102" in action_adjacency.extra_adjacent(played, "101")
+    with bound_registry(pax_registry):
+        state = _iff_state()
+        state.decks.agenda_laws["travel_ban"] = "for"
+        ctx: dict[str, Any] = {"position": "101", "neighbor": "102"}
+        before = rules_hooks.forbidden(
+            rules_hooks.POINT_MOVEMENT_WORMHOLES_BLOCKED, state, "p1", ctx
+        )
+        assert before == frozenset({"ALPHA", "BETA"})
+        played = _core_play(state, pax_registry, "iff")
+        assert rules_hooks.permits(rules_hooks.POINT_MOVEMENT_WORMHOLE_LAWS_IMMUNE, played, "p1")
+        after = rules_hooks.forbidden(
+            rules_hooks.POINT_MOVEMENT_WORMHOLES_BLOCKED, played, "p1", ctx
+        )
+        assert after == frozenset()
+        assert "102" in action_adjacency.extra_adjacent(played, "101")
 
 
 @pax_ruling("C_promissory_notes/creuss-iff/1")
 def test_pax_iff_cannot_be_played_twice_in_one_window(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    rules_hooks.bind_registry(pax_registry)
-    played = _core_play(_iff_state(), pax_registry, "iff")
-    played.players["p1"].private.promissory_notes.append("iff")  # regained in the same action
-    row = _core_row(played, pax_registry, "iff")
-    assert not row["playable"]
-    assert "already in effect" in str(row["reason"])
+    with bound_registry(pax_registry):
+        played = _core_play(_iff_state(), pax_registry, "iff")
+        played.players["p1"].private.promissory_notes.append("iff")  # regained in the same action
+        row = _core_row(played, pax_registry, "iff")
+        assert not row["playable"]
+        assert "already in effect" in str(row["reason"])
 
 
 @pax_ruling("C_promissory_notes/fires-of-the-gashlai/5")
@@ -756,34 +756,36 @@ def test_pax_fires_cannot_be_used_when_the_upgrade_is_owned(
     pax_registry: StaticDataRegistry,
 ) -> None:
     """Already owning the war sun upgrade leaves nothing to research: the note is not spent."""
-    rules_hooks.bind_registry(pax_registry)
-    state = _core_state("muaat")
-    _core_hold(state, "fires")
-    technology.grant_technology(state, "p1", "ws")
-    researchable = {tech.id for tech in technology.researchable_techs(state, pax_registry, "p1")}
-    assert "ws" not in researchable
-    with pytest.raises(ValueError, match="already own"):
-        technology.research(state, pax_registry, "p1", "ws", [])
-    assert "fires" in state.players["p1"].private.promissory_notes
+    with bound_registry(pax_registry):
+        state = _core_state("muaat")
+        _core_hold(state, "fires")
+        technology.grant_technology(state, "p1", "ws")
+        researchable = {
+            tech.id for tech in technology.researchable_techs(state, pax_registry, "p1")
+        }
+        assert "ws" not in researchable
+        with pytest.raises(ValueError, match="already own"):
+            technology.research(state, pax_registry, "p1", "ws", [])
+        assert "fires" in state.players["p1"].private.promissory_notes
 
 
 @pax_ruling("C_promissory_notes/fires-of-the-gashlai/6")
 def test_pax_fires_any_research_uses_the_note(pax_registry: StaticDataRegistry) -> None:
     """The trigger is the act of research: a real research (and any source of it) spends it."""
-    rules_hooks.bind_registry(pax_registry)
-    state = _core_state("muaat")
-    _core_hold(state, "fires")
-    researched = technology.research(state, pax_registry, "p1", "ws", [])
-    assert "ws" in researched.players["p1"].technologies
-    assert "fires" in researched.players["p2"].private.promissory_notes
-    assert "fires" not in researched.players["p1"].private.promissory_notes
-    granted = _core_state("muaat")
-    _core_hold(granted, "fires")
-    triggers.fire(
-        granted, GameEvent.TECHNOLOGY_RESEARCH, Moment.AFTER, subject="p1",
-        ctx={"player": "p1", "technology": "ws", "source": "a card-granted research"},
-    )
-    assert "fires" in granted.players["p2"].private.promissory_notes
+    with bound_registry(pax_registry):
+        state = _core_state("muaat")
+        _core_hold(state, "fires")
+        researched = technology.research(state, pax_registry, "p1", "ws", [])
+        assert "ws" in researched.players["p1"].technologies
+        assert "fires" in researched.players["p2"].private.promissory_notes
+        assert "fires" not in researched.players["p1"].private.promissory_notes
+        granted = _core_state("muaat")
+        _core_hold(granted, "fires")
+        triggers.fire(
+            granted, GameEvent.TECHNOLOGY_RESEARCH, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "technology": "ws", "source": "a card-granted research"},
+        )
+        assert "fires" in granted.players["p2"].private.promissory_notes
 
 
 @pax_ruling("C_promissory_notes/gift-of-prescience/1")
@@ -791,19 +793,19 @@ def test_pax_gift_token_survives_losing_the_strategy_card(
     pax_registry: StaticDataRegistry,
 ) -> None:
     """The "0" token is the holder's, not the card's: losing/swapping the card keeps it."""
-    rules_hooks.bind_registry(pax_registry)
-    state = _core_state("naalu")
-    state.players["p1"].promissory_notes_in_play.append("gift")
-    state.players["p1"].strategy_cards = [3]
-    state.phase = Phase.STRATEGY
-    triggers.fire(state, GameEvent.PHASE, Moment.END, ctx={"phase": "strategy"})
-    assert initiative_zero.holder(state) == "p1"
-    state.players["p1"].strategy_cards = []  # the card it sat on is lost
-    assert initiative_zero.holder(state) == "p1"
-    assert initiative_zero.initiative(state, "p1") == 0
-    state.players["p1"].strategy_cards = [7]  # placed on another strategy card instead
-    assert initiative_zero.holder(state) == "p1"
-    assert initiative_zero.initiative(state, "p1") == 0
+    with bound_registry(pax_registry):
+        state = _core_state("naalu")
+        state.players["p1"].promissory_notes_in_play.append("gift")
+        state.players["p1"].strategy_cards = [3]
+        state.phase = Phase.STRATEGY
+        triggers.fire(state, GameEvent.PHASE, Moment.END, ctx={"phase": "strategy"})
+        assert initiative_zero.holder(state) == "p1"
+        state.players["p1"].strategy_cards = []  # the card it sat on is lost
+        assert initiative_zero.holder(state) == "p1"
+        assert initiative_zero.initiative(state, "p1") == 0
+        state.players["p1"].strategy_cards = [7]  # placed on another strategy card instead
+        assert initiative_zero.holder(state) == "p1"
+        assert initiative_zero.initiative(state, "p1") == 0
 
 
 @pax_ruling("C_promissory_notes/gift-of-prescience/2")
@@ -811,49 +813,49 @@ def test_pax_gift_placement_is_automatic_when_the_naalu_gave_it_away(
     pax_registry: StaticDataRegistry,
 ) -> None:
     """No choice is offered: the token is placed for the holder, not for the Naalu player."""
-    rules_hooks.bind_registry(pax_registry)
-    state = _core_state("naalu")
-    state.players["p1"].promissory_notes_in_play.append("gift")  # given away by p2 (Naalu)
-    state.players["p1"].strategy_cards = [3]
-    state.players["p2"].strategy_cards = [5]
-    state.phase = Phase.STRATEGY
-    triggers.fire(state, GameEvent.PHASE, Moment.END, ctx={"phase": "strategy"})
-    assert initiative_zero.holder(state) == "p1"
-    assert not any("Gift of Prescience" in str(o.label) for o in state.pending_offers)
+    with bound_registry(pax_registry):
+        state = _core_state("naalu")
+        state.players["p1"].promissory_notes_in_play.append("gift")  # given away by p2 (Naalu)
+        state.players["p1"].strategy_cards = [3]
+        state.players["p2"].strategy_cards = [5]
+        state.phase = Phase.STRATEGY
+        triggers.fire(state, GameEvent.PHASE, Moment.END, ctx={"phase": "strategy"})
+        assert initiative_zero.holder(state) == "p1"
+        assert not any("Gift of Prescience" in str(o.label) for o in state.pending_offers)
 
 
 @pax_ruling("C_promissory_notes/gift-of-prescience/4")
 def test_pax_gift_token_placement_timing(pax_registry: StaticDataRegistry) -> None:
     """End of the strategy phase, or (in action) after the highest-initiative player's turn."""
-    rules_hooks.bind_registry(pax_registry)
-    state = _core_state("naalu")
-    state.players["p1"].promissory_notes_in_play.append("gift")
-    state.players["p1"].strategy_cards = [3]
-    state.phase = Phase.STRATEGY
-    triggers.fire(state, GameEvent.PHASE, Moment.END, ctx={"phase": "strategy"})
-    assert initiative_zero.holder(state) == "p1"
+    with bound_registry(pax_registry):
+        state = _core_state("naalu")
+        state.players["p1"].promissory_notes_in_play.append("gift")
+        state.players["p1"].strategy_cards = [3]
+        state.phase = Phase.STRATEGY
+        triggers.fire(state, GameEvent.PHASE, Moment.END, ctx={"phase": "strategy"})
+        assert initiative_zero.holder(state) == "p1"
 
-    action = _core_state("naalu")
-    action.players["p1"].promissory_notes_in_play.append("gift")
-    action.players["p1"].strategy_cards = [1]  # highest initiative (lowest number)
-    action.players["p2"].strategy_cards = [5]
-    action.phase = Phase.ACTION
-    triggers.fire(action, GameEvent.TURN, Moment.END, subject="p2", ctx={"player": "p2"})
-    assert initiative_zero.holder(action) is None  # not their turn end yet
-    triggers.fire(action, GameEvent.TURN, Moment.END, subject="p1", ctx={"player": "p1"})
-    assert initiative_zero.holder(action) == "p1"
+        action = _core_state("naalu")
+        action.players["p1"].promissory_notes_in_play.append("gift")
+        action.players["p1"].strategy_cards = [1]  # highest initiative (lowest number)
+        action.players["p2"].strategy_cards = [5]
+        action.phase = Phase.ACTION
+        triggers.fire(action, GameEvent.TURN, Moment.END, subject="p2", ctx={"player": "p2"})
+        assert initiative_zero.holder(action) is None  # not their turn end yet
+        triggers.fire(action, GameEvent.TURN, Moment.END, subject="p1", ctx={"player": "p1"})
+        assert initiative_zero.holder(action) == "p1"
 
 
 @pax_ruling("C_promissory_notes/gift-of-prescience/6")
 def test_pax_gift_blocks_naalu_telepathic(pax_registry: StaticDataRegistry) -> None:
     from src.core.hooks.factions import naalu as naalu_hooks
 
-    rules_hooks.bind_registry(pax_registry)
-    state = _core_state("naalu")
-    state.players["p2"].strategy_cards = [5]
-    assert naalu_hooks._telepathic_ready(state, "p2", {})
-    state.players["p1"].promissory_notes_in_play.append("gift")
-    assert not naalu_hooks._telepathic_ready(state, "p2", {})
+    with bound_registry(pax_registry):
+        state = _core_state("naalu")
+        state.players["p2"].strategy_cards = [5]
+        assert naalu_hooks._telepathic_ready(state, "p2", {})
+        state.players["p1"].promissory_notes_in_play.append("gift")
+        assert not naalu_hooks._telepathic_ready(state, "p2", {})
 
 
 @pax_ruling("C_promissory_notes/malevolency/2")
@@ -861,24 +863,27 @@ def test_pax_malevolency_give_by_an_obsidian_holder(
     pax_registry: StaticDataRegistry,
 ) -> None:
     """The give clause is the official one, Obsidian included: 1 influence to a neighbour."""
-    rules_hooks.bind_registry(pax_registry)
-    state = _core_state("sol", p1_faction="obsidian", trade_goods=3)
-    state.players["p2"].faction = "sol"
-    _core_hold(state, "malevolency")
-    state.systems["101"].planet_owners["alioprima"] = "p1"
-    state.systems["101"].space_units["p2"] = {"destroyer": 1}
-    state.systems["102"].planet_units = {"planetA": {"p1": {"infantry": 1}}}
-    grid = state_grid.grid_from_state(state, pax_registry)
-    with bound_map_grid(grid):
-        from src.core.hooks import promissory_pax
+    with bound_registry(pax_registry):
+        state = _core_state("sol", p1_faction="obsidian", trade_goods=3)
+        state.players["p2"].faction = "sol"
+        _core_hold(state, "malevolency")
+        state.systems["101"].planet_owners["alioprima"] = "p1"
+        state.systems["101"].space_units["p2"] = {"destroyer": 1}
+        state.systems["102"].planet_units = {"planetA": {"p1": {"infantry": 1}}}
+        grid = state_grid.grid_from_state(state, pax_registry)
+        with bound_map_grid(grid):
+            from src.core.hooks import promissory_pax
 
-        promissory_pax.malevolency_give_pax(
-            state, pax_registry, "p1",
-            {"player": "p2", "planets": ["alioprima"], "trade_goods": 0, "__note": "malevolency"},
-        )
-    assert "malevolency" in state.players["p2"].private.promissory_notes
-    assert "malevolency" not in state.players["p1"].promissory_notes_in_play
-    assert "alioprima" in state.players["p1"].exhausted_planets  # the 1 influence was spent
+            promissory_pax.malevolency_give_pax(
+                state, pax_registry, "p1",
+                {
+                    "player": "p2", "planets": ["alioprima"], "trade_goods": 0,
+                    "__note": "malevolency",
+                },
+            )
+        assert "malevolency" in state.players["p2"].private.promissory_notes
+        assert "malevolency" not in state.players["p1"].promissory_notes_in_play
+        assert "alioprima" in state.players["p1"].exhausted_planets  # the 1 influence was spent
 
 
 @pax_ruling("C_promissory_notes/malevolency/3")
@@ -886,19 +891,19 @@ def test_pax_malevolency_status_reveal_returns_a_fleet_token(
     pax_registry: StaticDataRegistry,
 ) -> None:
     """End of status: a non-Obsidian holder reveals it, returns 1 fleet token, keeps the card."""
-    rules_hooks.bind_registry(pax_registry)
-    state = _core_state("firmament", p1_faction="sol")
-    state.players["p2"].fleet_cc = 2
-    state.players["p2"].private.promissory_notes.append("malevolency")
-    state.phase = Phase.STATUS
-    triggers.fire(state, GameEvent.PHASE, Moment.END, ctx={"phase": "status"})
-    assert state.players["p2"].fleet_cc == 1
-    assert "malevolency" in state.players["p2"].private.promissory_notes
-    assert any(
-        "malevolency" in str(note.get("component"))
-        and "revealed it and removed 1" in str(note.get("detail"))
-        for note in state.ability_notes
-    )
+    with bound_registry(pax_registry):
+        state = _core_state("firmament", p1_faction="sol")
+        state.players["p2"].fleet_cc = 2
+        state.players["p2"].private.promissory_notes.append("malevolency")
+        state.phase = Phase.STATUS
+        triggers.fire(state, GameEvent.PHASE, Moment.END, ctx={"phase": "status"})
+        assert state.players["p2"].fleet_cc == 1
+        assert "malevolency" in state.players["p2"].private.promissory_notes
+        assert any(
+            "malevolency" in str(note.get("component"))
+            and "revealed it and removed 1" in str(note.get("detail"))
+            for note in state.ability_notes
+        )
 
 
 @pax_ruling("C_promissory_notes/malevolency/4")
@@ -925,7 +930,6 @@ def test_pax_malevolency_at_the_end_of_any_players_tactical_action(
 
 
 def _ms_secondary_state(pax_registry: StaticDataRegistry) -> GameState:
-    rules_hooks.bind_registry(pax_registry)
     state = _core_state("sol", p1_faction="arborec")
     _core_hold(state, "ms")
     state.pending_window = TimingWindow(
@@ -938,13 +942,14 @@ def _ms_secondary_state(pax_registry: StaticDataRegistry) -> GameState:
 def test_pax_military_support_cannot_be_played_twice_in_one_window(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    state = _ms_secondary_state(pax_registry)
-    played = _core_play(state, pax_registry, "ms", {"planet": "planetA"})
-    assert "ms" in played.players["p2"].private.promissory_notes
-    played.players["p1"].private.promissory_notes.append("ms")  # regained in the same window
-    row = _core_row(played, pax_registry, "ms")
-    assert not row["playable"]
-    assert "already played" in str(row["reason"])
+    with bound_registry(pax_registry):
+        state = _ms_secondary_state(pax_registry)
+        played = _core_play(state, pax_registry, "ms", {"planet": "planetA"})
+        assert "ms" in played.players["p2"].private.promissory_notes
+        played.players["p1"].private.promissory_notes.append("ms")  # regained in the same window
+        row = _core_row(played, pax_registry, "ms")
+        assert not row["playable"]
+        assert "already played" in str(row["reason"])
 
 
 @pax_ruling("C_promissory_notes/military-support/2")
@@ -953,43 +958,45 @@ def test_pax_military_support_primary_and_secondary_windows(
 ) -> None:
     from src.core import strategic_action
 
-    rules_hooks.bind_registry(pax_registry)
-    primary = _core_state("sol", p1_faction="arborec")
-    _core_hold(primary, "ms")
-    primary.players["p2"].strategy_cards = [1]
-    primary.players["p2"].exhausted_strategy_cards = [1]
-    primary.active_player_id = "p2"  # the Sol player declares their strategy card
-    step = strategic_action.first_primary_step(1)
-    assert step is not None
-    primary.pending_strategy = StrategyResolution(
-        owner_id="p2", initiative=1, step=step, draft={}
-    )
-    assert _core_row(primary, pax_registry, "ms")["playable"]
-    secondary = _ms_secondary_state(pax_registry)
-    assert _core_row(secondary, pax_registry, "ms")["playable"]
+    with bound_registry(pax_registry):
+        primary = _core_state("sol", p1_faction="arborec")
+        _core_hold(primary, "ms")
+        primary.players["p2"].strategy_cards = [1]
+        primary.players["p2"].exhausted_strategy_cards = [1]
+        primary.active_player_id = "p2"  # the Sol player declares their strategy card
+        step = strategic_action.first_primary_step(1)
+        assert step is not None
+        primary.pending_strategy = StrategyResolution(
+            owner_id="p2", initiative=1, step=step, draft={}
+        )
+        assert _core_row(primary, pax_registry, "ms")["playable"]
+        secondary = _ms_secondary_state(pax_registry)
+        assert _core_row(secondary, pax_registry, "ms")["playable"]
 
 
 @pax_ruling("C_promissory_notes/military-support/4")
 def test_pax_military_support_needs_no_sol_strategy_token(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    state = _ms_secondary_state(pax_registry)
-    state.players["p2"].strategic_cc = 0  # the Sol player has no token in the strategy pool
-    assert _core_row(state, pax_registry, "ms")["playable"]
-    played = _core_play(state, pax_registry, "ms", {"planet": "planetA"})
-    assert played.systems["102"].planet_units["planetA"]["p1"]["infantry"] == 3
+    with bound_registry(pax_registry):
+        state = _ms_secondary_state(pax_registry)
+        state.players["p2"].strategic_cc = 0  # the Sol player has no token in the strategy pool
+        assert _core_row(state, pax_registry, "ms")["playable"]
+        played = _core_play(state, pax_registry, "ms", {"planet": "planetA"})
+        assert played.systems["102"].planet_units["planetA"]["p1"]["infantry"] == 3
 
 
 @pax_ruling("C_promissory_notes/military-support/5")
 def test_pax_military_support_needs_a_controlled_planet(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    state = _ms_secondary_state(pax_registry)
-    state.systems["102"].planet_units = {}
-    state.systems["102"].planet_owners = {}
-    row = _core_row(state, pax_registry, "ms")
-    assert not row["playable"]
-    assert "control no planet" in str(row["reason"])
+    with bound_registry(pax_registry):
+        state = _ms_secondary_state(pax_registry)
+        state.systems["102"].planet_units = {}
+        state.systems["102"].planet_owners = {}
+        row = _core_row(state, pax_registry, "ms")
+        assert not row["playable"]
+        assert "control no planet" in str(row["reason"])
 
 
 @pax_ruling("C_promissory_notes/political-favor/1")
@@ -1037,51 +1044,50 @@ def test_pax_favor_prediction_read_at_outcome_and_produces_paid(
     from src.core import active_effects, production
     from src.core.hooks import promissory_pax
 
-    rules_hooks.bind_registry(pax_registry)
-    state = _core_state("xxcha", trade_goods=10)
-    planet_id = pax_registry.systems["115"].planets[0]
-    state.systems["102"].planet_units = {planet_id: {"p1": {"spacedock": 1}}}
-    state.systems["102"].planet_owners = {planet_id: "p1"}
-    state.active_system = "101"  # the dock system is outside the active system
-    active_effects.add_effect(
-        state, promissory_pax.FAVOR_PREDICTION, Duration.AGENDA, owner="p1",
-        data={"outcome": "for"},
-    )
-    triggers.fire(
-        state, GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.DURING,
-        ctx={"agenda": "x", "outcome": "against", "kind": "for_against"},
-    )
-    assert state.production_grant is None  # a wrong prediction is read and grants nothing
-    triggers.fire(
-        state, GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.DURING,
-        ctx={"agenda": "x", "outcome": "for", "kind": "for_against"},
-    )
-    offer = next((o for o in state.pending_offers if "Political Favor" in o.label), None)
-    assert offer is not None
-    hook = rules_hooks.hook_by_seq(offer.hook_seq)
-    assert hook is not None
-    hook.fn(
-        state, offer.owner_id or offer.player_id,
-        {**offer.ctx, "params": {"position": "102"}},
-    )
-    grant = state.production_grant
-    assert grant is not None and grant.units == 1 and grant.position == "102"
-    assert grant.ships_only
-    grid = state_grid.grid_from_state(state, pax_registry)
-    with bound_map_grid(grid):
-        produced = production.produce(
-            state, grid, pax_registry, "p1", [production.ProductionOrder("destroyer", 1)]
+    with bound_registry(pax_registry):
+        state = _core_state("xxcha", trade_goods=10)
+        planet_id = pax_registry.systems["115"].planets[0]
+        state.systems["102"].planet_units = {planet_id: {"p1": {"spacedock": 1}}}
+        state.systems["102"].planet_owners = {planet_id: "p1"}
+        state.active_system = "101"  # the dock system is outside the active system
+        active_effects.add_effect(
+            state, promissory_pax.FAVOR_PREDICTION, Duration.AGENDA, owner="p1",
+            data={"outcome": "for"},
         )
-    assert produced.systems["102"].space_units.get("p1", {}).get("destroyer", 0) == 1
-    paid = 10 - produced.players["p1"].trade_goods
-    planet = pax_registry.planets[planet_id]
-    if planet_id in produced.players["p1"].exhausted_planets:
-        paid += int(planet.resources or 0)
-    assert paid == 2  # the destroyer's printed cost, paid normally
+        triggers.fire(
+            state, GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.DURING,
+            ctx={"agenda": "x", "outcome": "against", "kind": "for_against"},
+        )
+        assert state.production_grant is None  # a wrong prediction is read and grants nothing
+        triggers.fire(
+            state, GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.DURING,
+            ctx={"agenda": "x", "outcome": "for", "kind": "for_against"},
+        )
+        offer = next((o for o in state.pending_offers if "Political Favor" in o.label), None)
+        assert offer is not None
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        assert hook is not None
+        hook.fn(
+            state, offer.owner_id or offer.player_id,
+            {**offer.ctx, "params": {"position": "102"}},
+        )
+        grant = state.production_grant
+        assert grant is not None and grant.units == 1 and grant.position == "102"
+        assert grant.ships_only
+        grid = state_grid.grid_from_state(state, pax_registry)
+        with bound_map_grid(grid):
+            produced = production.produce(
+                state, grid, pax_registry, "p1", [production.ProductionOrder("destroyer", 1)]
+            )
+        assert produced.systems["102"].space_units.get("p1", {}).get("destroyer", 0) == 1
+        paid = 10 - produced.players["p1"].trade_goods
+        planet = pax_registry.planets[planet_id]
+        if planet_id in produced.players["p1"].exhausted_planets:
+            paid += int(planet.resources or 0)
+        assert paid == 2  # the destroyer's printed cost, paid normally
 
 
 def _pop_state(pax_registry: StaticDataRegistry, defender: str) -> GameState:
-    rules_hooks.bind_registry(pax_registry)
     state = _core_state("mentak", p3_faction="hacan")
     _core_hold(state, "pop")
     state.systems["101"].space_units = {"p2": {"cruiser": 1}}  # a Mentak ship on the board
@@ -1098,20 +1104,22 @@ def test_pax_promise_of_protection_has_no_effect_in_hand(
     from src.core import active_effects
     from src.core.hooks import promissory_pax
 
-    state = _pop_state(pax_registry, "p3")
-    assert _core_row(state, pax_registry, "pop")["playable"]  # a legal window, not yet played
-    assert not active_effects.has_effect(state, "p1", promissory_pax.POP_ACTIVE)
-    assert state.systems["101"].space_units["p2"]["cruiser"] == 1  # nothing removed yet
+    with bound_registry(pax_registry):
+        state = _pop_state(pax_registry, "p3")
+        assert _core_row(state, pax_registry, "pop")["playable"]  # a legal window, not yet played
+        assert not active_effects.has_effect(state, "p1", promissory_pax.POP_ACTIVE)
+        assert state.systems["101"].space_units["p2"]["cruiser"] == 1  # nothing removed yet
 
 
 @pax_ruling("C_promissory_notes/promise-of-protection/5")
 def test_pax_promise_of_protection_not_against_the_mentak(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    state = _pop_state(pax_registry, "p2")  # the opponent IS the Mentak owner
-    row = _core_row(state, pax_registry, "pop")
-    assert not row["playable"]
-    assert "other than the Mentak" in str(row["reason"])
+    with bound_registry(pax_registry):
+        state = _pop_state(pax_registry, "p2")  # the opponent IS the Mentak owner
+        row = _core_row(state, pax_registry, "pop")
+        assert not row["playable"]
+        assert "other than the Mentak" in str(row["reason"])
 
 
 @pax_ruling("C_promissory_notes/ragh-s-call/3")
@@ -1122,39 +1130,41 @@ def test_pax_ragh_destination_checked_like_a_structure(
     from src.core.hooks import promissory_pax
     from src.core.strategy_cards.common import DMZ_ATTACHMENT
 
-    rules_hooks.bind_registry(pax_registry)
-    state = _core_state("saar", p3_faction="hacan")
-    _core_hold(state, "ragh")
-    state.systems["101"].planet_units = {"planetB": {"p1": {"spacedock": 1}}}
-    state.systems["101"].planet_owners["planetB"] = "p1"
-    window = {"ctx": {"player": "p1", "planet": "planetA", "position": "102", "previous": "p3"}}
-    base_params: Json = {"dock": "planetB", "__owner": "p2", "__note": "ragh", "__window": window}
-    # The dock must come from the board: only faced board docks are offered.
-    options = [
-        str(o["value"])
-        for item in promissory_pax.ragh_inputs(state, pax_registry, "p1")
-        for o in item.get("options", [])
-    ]
-    assert options == ["planetB"]
-    with pytest.raises(ValueError, match="space docks on the game board"):
-        promissory_pax.ragh_call(
-            state.clone(), pax_registry, "p1", {**base_params, "dock": "planetA"}
-        )
-    # One dock per planet.
-    doubled = state.clone()
-    doubled.systems["102"].planet_units["planetA"]["p1"]["spacedock"] = 1
-    with pytest.raises(ValueError, match="already has the maximum"):
-        promissory_pax.ragh_call(doubled, pax_registry, "p1", base_params)
-    # No structure on a Demilitarized Zone planet.
-    dmz = state.clone()
-    dmz.planet_attachments["planetA"] = [DMZ_ATTACHMENT]
-    with pytest.raises(ValueError, match="Demilitarized Zone"):
-        promissory_pax.ragh_call(dmz, pax_registry, "p1", base_params)
-    # The destination must be controlled by the holder.
-    lost = state.clone()
-    lost.systems["102"].planet_owners["planetA"] = "p3"
-    with pytest.raises(ValueError, match="just gained"):
-        promissory_pax.ragh_call(lost, pax_registry, "p1", base_params)
+    with bound_registry(pax_registry):
+        state = _core_state("saar", p3_faction="hacan")
+        _core_hold(state, "ragh")
+        state.systems["101"].planet_units = {"planetB": {"p1": {"spacedock": 1}}}
+        state.systems["101"].planet_owners["planetB"] = "p1"
+        window = {"ctx": {"player": "p1", "planet": "planetA", "position": "102", "previous": "p3"}}
+        base_params: Json = {
+            "dock": "planetB", "__owner": "p2", "__note": "ragh", "__window": window,
+        }
+        # The dock must come from the board: only faced board docks are offered.
+        options = [
+            str(o["value"])
+            for item in promissory_pax.ragh_inputs(state, pax_registry, "p1")
+            for o in item.get("options", [])
+        ]
+        assert options == ["planetB"]
+        with pytest.raises(ValueError, match="space docks on the game board"):
+            promissory_pax.ragh_call(
+                state.clone(), pax_registry, "p1", {**base_params, "dock": "planetA"}
+            )
+        # One dock per planet.
+        doubled = state.clone()
+        doubled.systems["102"].planet_units["planetA"]["p1"]["spacedock"] = 1
+        with pytest.raises(ValueError, match="already has the maximum"):
+            promissory_pax.ragh_call(doubled, pax_registry, "p1", base_params)
+        # No structure on a Demilitarized Zone planet.
+        dmz = state.clone()
+        dmz.planet_attachments["planetA"] = [DMZ_ATTACHMENT]
+        with pytest.raises(ValueError, match="Demilitarized Zone"):
+            promissory_pax.ragh_call(dmz, pax_registry, "p1", base_params)
+        # The destination must be controlled by the holder.
+        lost = state.clone()
+        lost.systems["102"].planet_owners["planetA"] = "p3"
+        with pytest.raises(ValueError, match="just gained"):
+            promissory_pax.ragh_call(lost, pax_registry, "p1", base_params)
 
 
 

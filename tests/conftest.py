@@ -6,7 +6,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from src.core import board_graph, variants
+from src.core import board_graph, rules_hooks, variants
 from src.core.registry import StaticDataRegistry
 
 
@@ -21,6 +21,21 @@ def _restore_global_grid_provider() -> Iterator[None]:
     previous = board_graph.grid_provider()
     yield
     board_graph.bind_grid_provider(previous)
+
+
+@pytest.fixture(autouse=True)
+def _restore_bound_registry() -> Iterator[None]:
+    """No test inherits another test's bound static-data registry (T-0450).
+
+    ``rules_hooks`` holds one process-wide registry; a test that binds the PAX registry
+    (``tests/factions/test_flows_pax_notes.py`` used to bind it bare) leaked it into the next
+    test on the same xdist worker, where hook routing then read PAX data instead of the
+    registry that test's own fixtures had bound. Each test starts from the registry bound
+    before it and leaves exactly that one behind, mirroring ``_restore_global_grid_provider``.
+    """
+    previous = rules_hooks.bound_registry()
+    yield
+    rules_hooks.bind_registry(previous)
 
 
 @pytest.fixture(scope="session")
