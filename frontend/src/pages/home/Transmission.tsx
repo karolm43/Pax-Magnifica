@@ -28,7 +28,7 @@ import styles from "./Transmission.module.css";
 /** Idle auto-advance interval (~12 s per the ticket). */
 export const AUTO_ADVANCE_MS = 12_000;
 
-/** Voice categories tried in order for the "Play transmission" clip. */
+/** Voice categories tried in order for the speaker button's clip. */
 const VOICE_CATEGORIES = ["special", "battle", "joke"] as const;
 
 export interface TransmissionProps {
@@ -51,19 +51,31 @@ function channelsFromLore(ids?: string[]): Channel[] {
     }));
 }
 
+/** Fisher–Yates shuffle (copy). Channels are shuffled once when the list is
+ *  built — i.e. per mount in the menu, where the factions query is cached and
+ *  stable — so the opening channel is random too; ◀ ▶ then walk this order. */
+function shuffled<T>(list: readonly T[]): T[] {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 function useChannels(factions?: FactionInfo[]): Channel[] {
   return useMemo(() => {
     if (factions && factions.length > 0) {
       const withQuotes = factions.filter((f) => Boolean(getFactionLore(f.id)?.quote?.trim()));
       if (withQuotes.length > 0) {
-        return withQuotes.map((f) => ({ id: f.id, name: f.name, leaders: f.leaders }));
+        return shuffled(withQuotes.map((f) => ({ id: f.id, name: f.name, leaders: f.leaders })));
       }
       // Backend factions without lore quotes: fall back to lore-only channels
       // for the ids we were given (degrades gracefully, never crashes).
       const loreChannels = channelsFromLore(factions.map((f) => f.id));
-      if (loreChannels.length > 0) return loreChannels;
+      if (loreChannels.length > 0) return shuffled(loreChannels);
     }
-    return channelsFromLore();
+    return shuffled(channelsFromLore());
   }, [factions]);
 }
 
@@ -88,6 +100,17 @@ function quoteParts(factionId: string): { quote: string; author?: string } {
  * `--portrait-w` sizing fight this hero's Ken Burns wrapper. The candidate
  * chain itself is still the shared one.
  */
+/**
+ * Per-faction focal points for the standardised portrait frame (1792×2400,
+ * `object-fit: cover`). Measured from the files in `faction_portraits/`: 27 of
+ * 31 canvases are exactly 1792×2400, so the default `center top` needs no
+ * adjustment. Only muaat's canvas is narrower (1708×2400): cover would crop
+ * its feet, so it anchors bottom instead (cropping transparent headroom).
+ */
+const FOCAL_POSITION: Record<string, string> = {
+  muaat: "center bottom",
+};
+
 function BroadcastPortrait({ channel }: { channel: Channel }) {
   const candidates = useMemo(() => portraitCandidates(channel), [channel]);
   const [index, setIndex] = useState(0);
@@ -102,12 +125,19 @@ function BroadcastPortrait({ channel }: { channel: Channel }) {
     );
   }
   return (
-    <img
-      src={candidates[index]}
-      alt=""
-      className={`${styles.portrait} ${isIconFallback ? styles.portraitIcon : ""}`}
-      onError={() => setIndex((i) => i + 1)}
-    />
+    <div className={styles.portraitBox}>
+      <img
+        src={candidates[index]}
+        alt=""
+        className={`${styles.portrait} ${isIconFallback ? styles.portraitIcon : ""}`}
+        style={
+          isIconFallback
+            ? undefined
+            : { objectPosition: FOCAL_POSITION[channel.id] ?? "center top" }
+        }
+        onError={() => setIndex((i) => i + 1)}
+      />
+    </div>
   );
 }
 
@@ -140,9 +170,11 @@ export default function Transmission({ factions }: TransmissionProps) {
   const channels = useChannels(factions);
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(0);
-  // Hover/focus pauses the auto-advance while the pointer/keyboard is inside;
-  // `userPaused` is the persistent toggle below (WCAG 2.2.2) — either stops it.
+  // Hover and focus pause the auto-advance independently (separate flags, so
+  // leaving with the pointer while keyboard focus is still inside stays
+  // paused); `userPaused` is the persistent toggle below (WCAG 2.2.2).
   const [hoverPaused, setHoverPaused] = useState(false);
+  const [focusPaused, setFocusPaused] = useState(false);
   const [userPaused, setUserPaused] = useState(false);
   const [voicesReady, setVoicesReady] = useState(false);
 
@@ -181,10 +213,10 @@ export default function Transmission({ factions }: TransmissionProps) {
   // Idle auto-advance: every ~12 s, reset on every channel change, paused on
   // hover/focus or by the user's toggle, and off entirely under reduced motion.
   useEffect(() => {
-    if (reduced || hoverPaused || userPaused || channels.length < 2) return;
+    if (reduced || hoverPaused || focusPaused || userPaused || channels.length < 2) return;
     const timer = window.setTimeout(() => go(1, false), AUTO_ADVANCE_MS);
     return () => window.clearTimeout(timer);
-  }, [index, hoverPaused, userPaused, reduced, channels.length, go]);
+  }, [index, hoverPaused, focusPaused, userPaused, reduced, channels.length, go]);
 
   const { quote, author } = channel ? quoteParts(channel.id) : { quote: "" };
 
@@ -204,9 +236,9 @@ export default function Transmission({ factions }: TransmissionProps) {
       style={{ "--accent": accent } as CSSProperties}
       onMouseEnter={() => setHoverPaused(true)}
       onMouseLeave={() => setHoverPaused(false)}
-      onFocus={() => setHoverPaused(true)}
+      onFocus={() => setFocusPaused(true)}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHoverPaused(false);
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusPaused(false);
       }}
     >
       {/* Glow + left-anchored drifting portrait over the menu background (decorative). */}
@@ -222,15 +254,42 @@ export default function Transmission({ factions }: TransmissionProps) {
       {channel && <div key={`cut-${channel.id}`} className={styles.staticCut} aria-hidden />}
 
       <div className={styles.overlay}>
-        <p className={styles.channelLabel}>
-          Incoming transmission
-          {channel && (
-            <>
-              <span aria-hidden> · </span>
-              {channel.name}
-            </>
+        <div className={styles.channelRow}>
+          <p className={styles.channelLabel}>
+            Incoming transmission
+            {channel && (
+              <>
+                <span aria-hidden> · </span>
+                {channel.name}
+              </>
+            )}
+          </p>
+          {channel && voiceCategory && (
+            <button
+              type="button"
+              className={styles.speakerButton}
+              aria-label={`Play ${channel.name} voice line`}
+              onClick={playTransmission}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M11 5 6 9H2v6h4l5 4V5Z" fill="currentColor" stroke="none" />
+                <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+                <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+              </svg>
+            </button>
           )}
-        </p>
+        </div>
 
         {channel && quote && (
           <div className={styles.quoteBox}>
@@ -251,24 +310,14 @@ export default function Transmission({ factions }: TransmissionProps) {
           >
             <span aria-hidden>◀</span>
           </button>
-          {channel && voiceCategory && (
+          {!reduced && channels.length >= 2 && (
             <button
               type="button"
-              className={styles.playButton}
-              aria-label="Play transmission"
-              onClick={playTransmission}
-            >
-              Play transmission
-            </button>
-          )}
-          {channels.length >= 2 && (
-            <button
-              type="button"
-              className={styles.playButton}
+              className={styles.pauseButton}
               aria-pressed={userPaused}
               onClick={() => setUserPaused((p) => !p)}
             >
-              {userPaused ? "Resume auto-advance" : "Pause auto-advance"}
+              Pause auto-advance
             </button>
           )}
           <button

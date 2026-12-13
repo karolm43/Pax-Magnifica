@@ -76,11 +76,16 @@ beforeEach(() => {
   voices.sayTransmission.mockReturnValue(true);
   voices.loadVoices.mockResolvedValue(undefined);
   stubReducedMotion(false);
+  // Channels are shuffled per mount; pin Math.random near 1 so the shuffle is
+  // the identity (first channel stays the first faction) unless a test says
+  // otherwise.
+  vi.spyOn(Math, "random").mockReturnValue(0.999999);
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("Transmission", () => {
@@ -101,21 +106,33 @@ describe("Transmission", () => {
     expect(voices.sayTransmission).toHaveBeenCalledTimes(2);
   });
 
-  it("plays a real voice clip on Play transmission", async () => {
+  it("plays a real voice clip from the speaker button by the channel label", async () => {
     render(<Transmission factions={FACTIONS} />);
-    const play = await screen.findByRole("button", { name: "Play transmission" });
-    fireEvent.click(play);
+    const speaker = await screen.findByRole("button", {
+      name: "Play The Emirates of Hacan voice line",
+    });
+    fireEvent.click(speaker);
     expect(voices.sayVoice).toHaveBeenCalledWith("hacan", "special");
   });
 
-  it("hides the play button when the faction has no clip", async () => {
+  it("hides the speaker button when the faction has no clip", async () => {
     voices.hasVoice.mockReturnValue(false);
     render(<Transmission factions={FACTIONS} />);
     // loadVoices settles, then the (absent) clip keeps the button hidden.
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.queryByRole("button", { name: "Play transmission" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /voice line/ })).toBeNull();
+  });
+
+  it("shuffles the channel order per mount (injected Math.random)", () => {
+    // Fisher–Yates with random() = 0 swaps the pair: Letnev opens, and Next
+    // walks the shuffled order back to Hacan.
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    render(<Transmission factions={FACTIONS} />);
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    fireEvent.click(screen.getByRole("button", { name: "Next channel" }));
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
   });
 
   it("auto-advances after ~12 s while idle", () => {
@@ -136,14 +153,17 @@ describe("Transmission", () => {
     const toggle = screen.getByRole("button", { name: "Pause auto-advance" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(toggle);
-    const resume = screen.getByRole("button", { name: "Resume auto-advance" });
-    expect(resume).toHaveAttribute("aria-pressed", "true");
+    // Stable label: only aria-pressed changes.
+    expect(screen.getByRole("button", { name: "Pause auto-advance" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     act(() => {
       vi.advanceTimersByTime(AUTO_ADVANCE_MS * 3);
     });
     expect(channelLabelText()).toContain("The Emirates of Hacan");
     // Resuming restarts the idle timer.
-    fireEvent.click(resume);
+    fireEvent.click(toggle);
     act(() => {
       vi.advanceTimersByTime(AUTO_ADVANCE_MS);
     });
@@ -207,5 +227,7 @@ describe("Transmission", () => {
       vi.advanceTimersByTime(AUTO_ADVANCE_MS * 3);
     });
     expect(channelLabelText()).toContain("The Emirates of Hacan");
+    // No auto-advance under reduced motion ⇒ no pause toggle either.
+    expect(screen.queryByRole("button", { name: "Pause auto-advance" })).toBeNull();
   });
 });

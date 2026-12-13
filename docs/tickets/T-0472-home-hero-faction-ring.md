@@ -82,6 +82,9 @@ come the "Your saga" card (T-0479) and three big Learn tiles: Rules, Faction Cod
 - Next: QA — tsc, eslint src/pages, vitest src/pages src/styles, build.
 - Attempt 2 QA green (same four commands: tsc/eslint clean, 90 tests passed, build OK). See `### Attempt 2` under ## Result.
 - Attempt 3 QA green after final edit (tsc/eslint clean, 96 tests passed, build OK). See `### Attempt 3` under ## Result.
+- Attempt 4 (user feedback after commit b72566af; status back to review): measured `faction_portraits/*.png` — 27/31 are exactly 1792×2400 (aspect 0.747); outliers arborec .74, muaat .712, cabal .837, titans .88, deepwrought 1.072; alpha bboxes fill the canvas (x≈full, bottom 1.0, top 0–0.23). Standardise on one frame: height = hero height, `aspect-ratio: 1792/2400`, `object-fit: cover`, `object-position: center top` (muaat alone `center bottom` in one small map — its narrower canvas crops the top headroom instead of the feet). Also: shuffled channel order per mount (Fisher–Yates via Math.random; tests stub it), "Play transmission" replaced by a small speaker-icon button by the channel label, controls pinned (fixed-height bottom-anchored overlay + min-height quote box, incl. narrow strip), stable pause label with aria-pressed, separate hover/focus pause flags, pause toggle hidden under reduced motion, controls flex-wrap.
+- Next: implement, test, QA after final edit.
+- Attempt 4 QA green after final edit (tsc/eslint clean, 97 tests passed, build OK). See `### Attempt 4 (user feedback after commit)` under ## Result.
 - Attempt 3 (reviewer CHANGES_REQUESTED): (1) narrow <1100px — hero becomes a flex column in flow: Transmission root turns into a 330px strip (position:relative) on top, menu column below it, so quote/◀▶/Play can never sit under the full-height column; (2) persistent Pause/Resume auto-advance toggle (`aria-pressed`, WCAG 2.2.2) + test; nits: LearnTiles drops aria-label for aria-describedby to the blurb; `.belowRow` single child spans full width; tests for hover/focus pause, portrait→CircularFactionIcon fallback, MainMenu stats + 3 Learn links; hero JSX reindented; raw colours swapped to DS tokens where an equivalent exists (legacy warm palette rgb(252 162 43) has no exact token — kept). FactionPortraitLayer not adopted (see code comment in BroadcastPortrait): it needs a full FactionInfo (lore-fallback channels have none), returns null when exhausted (need CircularFactionIcon degrade), and its setup-stage entrance/float animations fight the Ken Burns wrapper; the shared `portraitCandidates` chain is still reused.
 - Next: QA after final edit — tsc, eslint src/pages, vitest src/pages src/styles, build.
 
@@ -228,3 +231,43 @@ Reviewer CHANGES_REQUESTED addressed; the attempt-2 layout is unchanged
   `npx vitest --run src/pages src/styles` — 11 files / 96 tests passed;
   `npm run build` built (pre-existing chunk-size warnings). No
   visual/browser pass (no backend run in this ticket).
+
+### Attempt 4 (user feedback after commit)
+
+Ticket was committed as b72566af (`status: done`); set back to `review` for
+this attempt per instruction.
+
+- Random faction order: the channel list is Fisher–Yates shuffled once when
+  built (per mount; the menu's factions query is cached/stable), so the
+  opening channel is random and ◀ ▶ / auto-advance walk that shuffled order.
+  Tests inject `Math.random` (identity shuffle by default; a dedicated test
+  with `random() = 0` proves the swapped order).
+- Speaker button: the "Play transmission" text button is removed. A small
+  speaker-icon button now sits by the channel label
+  (`aria-label="Play <faction> voice line"`), plays the same clip on click
+  only, and hides when the faction has no clip. Tests updated by role.
+- No jumping controls: the overlay is a fixed-height (240–320 px),
+  bottom-anchored flex block packed to its end, and the quote box reserves
+  `min-height: 108px` bottom-aligned — the ◀ ▶ / pause row (last child) is
+  pinned regardless of quote length. The ≤1100 px strip uses the same rule
+  (`height: calc(100% - 28px)` inside the 330 px strip). Controls wrap.
+- Pause polish (reviewer nits): the toggle label is now stable
+  ("Pause auto-advance", only `aria-pressed` changes, with a firmer plate
+  when pressed); hover and focus pauses are separate flags; the toggle is
+  hidden under reduced motion (no auto-advance there anyway).
+- Portrait framing standardised: measured all `faction_portraits/*.png` —
+  27 of 31 are exactly 1792×2400 (aspect 0.747); outliers arborec 0.74,
+  muaat 0.712, cabal 0.837, titans 0.88, deepwrought 1.072; alpha bboxes fill
+  the canvas width and reach the bottom, tops at 0–23%. One frame for all:
+  `.portraitBox` at hero height with `aspect-ratio: 1792 / 2400`,
+  `object-fit: cover`, `object-position: center top`. The single focal
+  exception lives in one map (`FOCAL_POSITION` in Transmission.tsx): muaat
+  alone gets `center bottom` because its narrower canvas would crop its feet
+  under `center top`. Left anchor, rightward fade mask and gap-free Ken
+  Burns (origin left-bottom) are unchanged.
+- QA run after the final code edit (all green): `npx tsc --noEmit -p
+  tsconfig.app.json` clean; `npx eslint src/pages` clean;
+  `npx vitest --run src/pages src/styles` — 11 files / 97 tests passed;
+  `npm run build` built (pre-existing chunk-size warnings). No
+  visual/browser pass (no backend run in this ticket) — portrait framing was
+  verified from the measured file dimensions/bboxes, not screenshots.
