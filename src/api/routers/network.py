@@ -10,17 +10,20 @@ Tokeny żyją w ``AppContext.seats`` i w metadanych pliku partii, nigdy w ``Game
 
 from __future__ import annotations
 
+import copy
+import json
 import random
 from dataclasses import replace
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.actor import HostOnly, LobbyParty, PublicJoin, identity_of
 from src.api.context import AppContext, get_ctx
 from src.api.lobby_discovery import LobbyAd, build_ad, display_name, local_addresses
-from src.api.lobby_draft import RANDOM_FACTION, DraftPermissionError
+from src.api.lobby_draft import RANDOM_FACTION, DraftPermissionError, settings_events
+from src.core import chat as core_chat
 from src.core import faction_deal
 from src.core.actor import ActorError
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
@@ -87,6 +90,170 @@ class LobbyView(BaseModel):
     """Wspólny szkic kreatora (``lobby_draft``) — sloty, właściciele, mapa, krok."""
     you: str | None = None
     """Kim jest pytający w szkicu: ``"host"`` albo ``member_id`` (gość)."""
+    chat_seq: int = 0
+    """Highest lobby-chat seq so far (T-0470): poll ``GET /lobby/chat?after=<chat_seq>``."""
+
+
+# --- Lobby chat + settings log (T-0470) ---------------------------------------------------
+#
+# Stored outside ``GameState`` in the save-file meta (like the in-game chat,
+# ``routers/chat.py``): a ``{"seq": int, "messages": [...]}`` JSON under
+# ``LOBBY_CHAT_META_KEY``, bounded to the last ``LOBBY_CHAT_LIMIT`` messages;
+# ``seq`` is the high-water mark and survives trimming/clearing so a polling
+# client's ``after`` never goes backwards. Entries reuse the in-game chat
+# shape (``seq``/``sender``/``text``/``at``) plus ``kind`` (``"chat"`` /
+# ``"system"``) and, for system lines, a stable ``code`` + ``params``.
+
+LOBBY_CHAT_META_KEY = "lobby_chat"
+LOBBY_CHAT_LIMIT = 200
+
+
+def _lobby_log(ctx: AppContext) -> dict[str, Any]:
+    raw = ctx.service.get_meta(LOBBY_CHAT_META_KEY)
+    if not raw:
+        return {"seq": 0, "messages": []}
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {"seq": 0, "messages": []}
+    if not isinstance(data, dict):
+        return {"seq": 0, "messages": []}
+    messages = [m for m in data.get("messages", []) if isinstance(m, dict)]
+    seq = data.get("seq")
+    high = int(seq) if isinstance(seq, int) else 0
+    return {"seq": max(high, int(messages[-1].get("seq", 0)) if messages else high),
+            "messages": messages}
+
+
+def _save_lobby_log(ctx: AppContext, log: dict[str, Any]) -> None:
+    ctx.service.set_meta(LOBBY_CHAT_META_KEY, json.dumps(log))
+
+
+def _append_lobby_log(ctx: AppContext, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Append ``entries`` (``kind``/``sender``/``text``/``code``/``params``) with seqs."""
+    if not entries:
+        return []
+    log = _lobby_log(ctx)
+    now = ctx.service.now()
+    created: list[dict[str, Any]] = []
+    for entry in entries:
+        log["seq"] = int(log["seq"]) + 1
+        message = {
+            "seq": log["seq"],
+            "kind": entry["kind"],
+            "sender": entry.get("sender"),
+            "text": entry.get("text"),
+            "code": entry.get("code"),
+            "params": entry.get("params") or {},
+            "at": now,
+        }
+        created.append(message)
+        log["messages"].append(message)
+    log["messages"] = log["messages"][-LOBBY_CHAT_LIMIT:]
+    _save_lobby_log(ctx, log)
+    return created
+
+
+def _append_system(ctx: AppContext, code: str, params: dict[str, Any]) -> None:
+    _append_lobby_log(
+        ctx, [{"kind": "system", "sender": None, "text": None, "code": code, "params": params}]
+    )
+
+
+def _append_settings_events(
+    ctx: AppContext, before: dict[str, Any] | None, after: dict[str, Any] | None
+) -> None:
+    _append_lobby_log(ctx, settings_events(before, after))
+
+
+def _clear_lobby_log(ctx: AppContext) -> None:
+    """Drop the lobby log (game started / fresh lobby); the seq high-water mark stays."""
+    log = _lobby_log(ctx)
+    log["messages"] = []
+    _save_lobby_log(ctx, log)
+
+
+def _lobby_sender(ctx: AppContext, request: Request) -> str:
+    """Display name of a lobby party (host / joined member); strangers → 403.
+
+    Local mode is the host computer (trusted, as everywhere in ``api/``); in
+    network mode a member token resolves to ``member_id`` and the host to
+    ``host``. An anonymous remote caller never reaches here (middleware 401).
+    Raises: ``ActorError`` (403).
+    """
+    identity = identity_of(request)
+    if not identity.network or identity.host:
+        return ctx.seats.host_name or "Host"
+    member = next(
+        (m for m in ctx.seats.members() if m.member_id == identity.member_id), None
+    )
+    if member is not None:
+        return member.name
+    if identity.player_id is not None:
+        return identity.player_id
+    raise ActorError("Join the lobby first.")
+
+
+class LobbyChatMessage(BaseModel):
+    """One lobby-log entry: a chat line or a system line (``code`` + ``params``)."""
+
+    seq: int
+    kind: str
+    sender: str | None = None
+    text: str | None = None
+    code: str | None = None
+    params: dict[str, Any] = Field(default_factory=dict)
+    at: float
+
+
+class LobbyChatResponse(BaseModel):
+    messages: list[LobbyChatMessage] = Field(default_factory=list)
+
+
+def _lobby_chat_response(ctx: AppContext, after: int = 0) -> LobbyChatResponse:
+    return LobbyChatResponse(
+        messages=[
+            LobbyChatMessage(**m) for m in _lobby_log(ctx)["messages"] if int(m["seq"]) > after
+        ]
+    )
+
+
+class LobbyChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+
+
+@router.get("/lobby/chat", response_model=LobbyChatResponse)
+def get_lobby_chat(
+    request: Request,
+    after: int = Query(default=0, ge=0),
+    ctx: AppContext = Depends(get_ctx),
+) -> LobbyChatResponse:
+    """Lobby log entries after ``after`` (lobby members only; poll on ``chat_seq`` growth)."""
+    _lobby_sender(ctx, request)
+    return _lobby_chat_response(ctx, after)
+
+
+@router.post("/lobby/chat", dependencies=[LobbyParty], response_model=LobbyChatResponse)
+async def post_lobby_chat(
+    body: LobbyChatRequest, request: Request, ctx: AppContext = Depends(get_ctx)
+) -> LobbyChatResponse:
+    """A lobby member posts a chat line (trimmed, 1..500 chars, like the in-game chat)."""
+    sender = _lobby_sender(ctx, request)
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="The message is empty.")
+    if len(text) > core_chat.MAX_LENGTH:
+        raise HTTPException(
+            status_code=422,
+            detail=f"The message is too long (max {core_chat.MAX_LENGTH} characters).",
+        )
+    _append_lobby_log(
+        ctx,
+        [{"kind": "chat", "sender": sender, "text": text, "code": None, "params": {}}],
+    )
+    return _lobby_chat_response(ctx)
 
 
 def _lobby(request: Request, ctx: AppContext) -> LobbyView:
@@ -108,6 +275,7 @@ def _lobby(request: Request, ctx: AppContext) -> LobbyView:
         save_name=ctx.save_name,
         draft=seats.draft_view(),
         you="host" if identity.host or not identity.network else identity.member_id,
+        chat_seq=int(_lobby_log(ctx)["seq"]),
     )
 
 
@@ -137,6 +305,7 @@ async def post_lobby_open(
     """Host otwiera grę sieciową: inni mogą dołączyć z adresu tego komputera."""
     if body is not None and body.reset:
         ctx.seats.reset_lobby()
+        _clear_lobby_log(ctx)
     if body is not None:
         ctx.seats.set_lobby_info(
             name=body.name, host_name=body.host_name, listed=body.listed
@@ -156,10 +325,12 @@ async def put_lobby_draft(
     body: DraftRequest, request: Request, ctx: AppContext = Depends(get_ctx)
 ) -> LobbyView:
     """Host wysyła pełny szkic kreatora (start lobby, zmiana liczby graczy)."""
+    before = copy.deepcopy(ctx.seats.draft_view())
     try:
         ctx.seats.set_draft(body.draft)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _append_settings_events(ctx, before, ctx.seats.draft_view())
     return _lobby(request, ctx)
 
 
@@ -168,12 +339,14 @@ async def patch_lobby_draft(
     patch: dict[str, Any], request: Request, ctx: AppContext = Depends(get_ctx)
 ) -> LobbyView:
     """Zmiana szkicu na żywo: host — wszystko, gość — swoja frakcja, kolor, miejsce."""
+    before = copy.deepcopy(ctx.seats.draft_view())
     try:
         ctx.seats.patch_draft(identity_of(request), patch)
     except DraftPermissionError as exc:
         raise ActorError(str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _append_settings_events(ctx, before, ctx.seats.draft_view())
     return _lobby(request, ctx)
 
 
@@ -229,6 +402,7 @@ async def post_lobby_deal_factions(
         raise ActorError(str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _append_system(ctx, "factions_dealt", {})
     return _lobby(request, ctx)
 
 
@@ -236,6 +410,7 @@ async def post_lobby_deal_factions(
 async def post_lobby_seat(request: Request, ctx: AppContext = Depends(get_ctx)) -> LobbyView:
     """Po utworzeniu gry: właściciele slotów szkicu siadają na swoich miejscach (``p{i+1}``)."""
     ctx.seats.bind_from_draft()
+    _clear_lobby_log(ctx)  # the game starts: the lobby log is dropped (T-0470)
     await ctx.service.broadcast()
     return _lobby(request, ctx)
 
@@ -266,6 +441,7 @@ async def post_lobby_join(request: JoinRequest, ctx: AppContext = Depends(get_ct
         member = ctx.seats.join(request.name)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _append_system(ctx, "member_joined", {"name": member.name})
     return JoinResponse(member_id=member.member_id, name=member.name, token=member.token)
 
 
@@ -274,7 +450,10 @@ async def post_lobby_kick(
     member_id: str, request: Request, ctx: AppContext = Depends(get_ctx)
 ) -> LobbyView:
     """Usuwa gracza z lobby (jego link/token przestaje działać)."""
+    kicked = next((m for m in ctx.seats.members() if m.member_id == member_id), None)
     ctx.seats.kick(member_id)
+    if kicked is not None:
+        _append_system(ctx, "member_kicked", {"name": kicked.name})
     return _lobby(request, ctx)
 
 
@@ -287,10 +466,14 @@ async def post_lobby_leave(
     request: Request, ctx: AppContext = Depends(get_ctx)
 ) -> LeaveResponse:
     """A guest leaves the lobby: their seat and name are freed (RULES.md 44.5b)."""
+    identity = identity_of(request)
+    leaving = next((m for m in ctx.seats.members() if m.member_id == identity.member_id), None)
     try:
-        ctx.seats.leave(identity_of(request))
+        ctx.seats.leave(identity)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if leaving is not None:
+        _append_system(ctx, "member_left", {"name": leaving.name})
     return LeaveResponse(left=True)
 
 
@@ -380,6 +563,7 @@ async def post_lobby_assign(
         ctx.seats.bind(body.assignments)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _clear_lobby_log(ctx)  # the game starts: the lobby log is dropped (T-0470)
     await ctx.service.broadcast()
     return _lobby(request, ctx)
 

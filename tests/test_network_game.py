@@ -583,3 +583,135 @@ def test_draw_two_deal_guest_picks_only_from_own_offers(
     assert off.json()["draft"]["factionOffers"] == {}
     # With draw-two off there is nothing to deal.
     assert client.post("/lobby/deal-factions", json={"seed": 3}).status_code == 422
+
+
+# --- Lobby chat + settings log (T-0470) ----------------------------------------------------
+
+
+def _lobby_log(client: TestClient, headers: dict[str, str], after: int = 0) -> list[dict]:
+    res = client.get(f"/lobby/chat?after={after}", headers=headers)
+    assert res.status_code == 200, res.text
+    return res.json()["messages"]
+
+
+def test_lobby_chat_members_exchange_and_system_log(registry: StaticDataRegistry) -> None:
+    """T-0470: two lobby members exchange messages; joins, host settings, kick/leave
+    appear as system entries with a stable code; strangers cannot post or read."""
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    client.post("/lobby/open", json={"reset": True})
+    draft = {"slots": [_slot("Host"), _slot("")], "mapString": "", "step": 0}
+    assert client.put("/lobby/draft", json={"draft": draft}).status_code == 200
+
+    ania = client.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE).json()
+    bartek = client.post("/lobby/join", json={"name": "Bartek"}, headers=REMOTE).json()
+    ania_h = {SEAT_TOKEN_HEADER: ania["token"], **REMOTE}
+    bartek_h = {SEAT_TOKEN_HEADER: bartek["token"], **REMOTE}
+
+    joined = [m for m in _lobby_log(client, bartek_h) if m["code"] == "member_joined"]
+    assert [(m["kind"], m["params"]) for m in joined] == [
+        ("system", {"name": "Ania"}),
+        ("system", {"name": "Bartek"}),
+    ]
+
+    seq_before = client.get("/lobby", headers=ania_h).json()["chat_seq"]
+    posted = client.post("/lobby/chat", json={"text": "  hello lobby  "}, headers=ania_h)
+    assert posted.status_code == 200, posted.text
+    chat = [m for m in posted.json()["messages"] if m["kind"] == "chat"]
+    assert [(m["sender"], m["text"]) for m in chat] == [("Ania", "hello lobby")]
+    assert client.get("/lobby", headers=bartek_h).json()["chat_seq"] > seq_before
+    # The second member reads only what is new after ``seq``.
+    fresh = _lobby_log(client, bartek_h, after=seq_before)
+    assert [(m["kind"], m["sender"], m["text"]) for m in fresh] == [
+        ("chat", "Ania", "hello lobby")
+    ]
+    assert _lobby_log(client, bartek_h, after=fresh[-1]["seq"]) == []
+
+    # Bounds: over-long and empty texts are refused, nothing appended.
+    seq_now = client.get("/lobby", headers=ania_h).json()["chat_seq"]
+    assert client.post("/lobby/chat", json={"text": "x" * 501}, headers=ania_h).status_code == 422
+    assert client.post("/lobby/chat", json={"text": "   "}, headers=ania_h).status_code == 422
+    assert client.get("/lobby", headers=ania_h).json()["chat_seq"] == seq_now
+
+    # Strangers (no / forged token) can neither post nor read.
+    assert client.post("/lobby/chat", json={"text": "hi"}, headers=REMOTE).status_code == 401
+    forged = {SEAT_TOKEN_HEADER: "forged", **REMOTE}
+    assert client.post("/lobby/chat", json={"text": "hi"}, headers=forged).status_code == 401
+    assert client.get("/lobby/chat", headers=REMOTE).status_code == 401
+
+    # A host map change yields exactly one system entry; a guest cannot change it;
+    # re-sending the same value adds nothing.
+    changed = client.patch("/lobby/draft", json={"mapString": "6p-random"})
+    assert changed.status_code == 200, changed.text
+    fresh = _lobby_log(client, bartek_h, after=seq_now)
+    assert [(m["code"], m["params"]) for m in fresh] == [
+        ("map_changed", {"mapString": "6p-random"})
+    ]
+    seq_now = fresh[-1]["seq"]
+    guest_map = client.patch("/lobby/draft", json={"mapString": "other"}, headers=ania_h)
+    assert guest_map.status_code == 403
+    assert client.patch("/lobby/draft", json={"mapString": "6p-random"}).status_code == 200
+    assert _lobby_log(client, bartek_h, after=seq_now) == []
+
+    # Kick and leave are logged; a kicked member loses access at once.
+    assert client.post(f"/lobby/kick/{bartek['member_id']}").status_code == 200
+    kicked = _lobby_log(client, ania_h, after=seq_now)
+    assert [(m["code"], m["params"]) for m in kicked] == [("member_kicked", {"name": "Bartek"})]
+    kicked_post = client.post("/lobby/chat", json={"text": "still here?"}, headers=bartek_h)
+    assert kicked_post.status_code == 401
+    seq_now = kicked[-1]["seq"]
+    assert client.post("/lobby/leave", headers=ania_h).status_code == 200
+    left = [m for m in _lobby_log(client, {}, after=seq_now) if m["code"] == "member_left"]
+    assert [(m["kind"], m["params"]) for m in left] == [("system", {"name": "Ania"})]
+
+    # Starting the game drops the lobby log.
+    players = [{"faction_id": "sol"}, {"faction_id": "arborec"}]
+    assert client.post("/game/new", json={"players": players}).status_code == 200
+    assert client.post("/lobby/seat").status_code == 200
+    assert _lobby_log(client, {}) == []
+
+
+def test_lobby_chat_player_count_and_deal_are_logged(registry: StaticDataRegistry) -> None:
+    """T-0470: a PUT that changes the player count and a faction deal are system lines."""
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    client.post("/lobby/open", json={"reset": True})
+    two = {"slots": [_slot("Host"), _slot("")], "mapString": "", "step": 0, "drawTwo": True}
+    assert client.put("/lobby/draft", json={"draft": two}).status_code == 200
+    three = {**two, "slots": [_slot("Host"), _slot(""), _slot("", "BOT")]}
+    assert client.put("/lobby/draft", json={"draft": three}).status_code == 200
+    counts = [m for m in _lobby_log(client, {}) if m["code"] == "player_count_changed"]
+    assert [m["params"] for m in counts] == [{"playerCount": 3}]
+
+    assert client.post("/lobby/deal-factions", json={"seed": 1}).status_code == 200
+    dealt = _lobby_log(client, {}, after=counts[-1]["seq"])
+    assert [(m["kind"], m["code"], m["params"]) for m in dealt] == [
+        ("system", "factions_dealt", {})
+    ]
+
+
+def test_lobby_chat_log_is_bounded(registry: StaticDataRegistry) -> None:
+    """T-0470: the lobby log keeps only the last 200 entries; seqs keep growing."""
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    client.post("/lobby/open", json={"reset": True})
+    for i in range(205):
+        res = client.post("/lobby/chat", json={"text": f"m{i}"})
+        assert res.status_code == 200, res.text
+    messages = _lobby_log(client, {})
+    assert len(messages) == 200
+    assert messages[0]["seq"] == 6 and messages[-1]["seq"] == 205
+    assert messages[0]["text"] == "m5"
+    assert client.get("/lobby").json()["chat_seq"] == 205
+
+
+def test_lobby_draft_settings_events_diff() -> None:
+    """T-0470 unit: ``settings_events`` diffs host fields, coalesces, ignores setup."""
+    from src.api.lobby_draft import settings_events
+
+    before = {"slots": [{}], "mapString": "", "pax": False, "drawTwo": False}
+    after = {"slots": [{}, {}], "mapString": "6p", "pax": False, "drawTwo": True}
+    assert settings_events(before, after) == [
+        {"kind": "system", "code": "player_count_changed", "params": {"playerCount": 2}},
+        {"kind": "system", "code": "map_changed", "params": {"mapString": "6p"}},
+        {"kind": "system", "code": "draw_two_changed", "params": {"drawTwo": True}},
+    ]
+    assert settings_events(before, dict(before)) == []
+    assert settings_events(None, after) == []

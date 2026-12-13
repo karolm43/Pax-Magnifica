@@ -1,7 +1,7 @@
 ---
 id: T-0470
 title: Lobby chat with a settings-change log
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-13
@@ -58,3 +58,57 @@ uv run mypy src/api/routers/network.py src/api/lobby_draft.py
 - Voice chat, friends list, Discord.
 - Frontend rendering (T-0474 reuses `frontend/src/domains/chat/ChatPanel.tsx`).
 - `src/api/routers/chat.py` behaviour in-game.
+
+## Result
+
+Changed files:
+
+- `src/api/routers/network.py` — lobby log stored outside `GameState` in save-file meta
+  (`lobby_chat`: `{"seq", "messages"}`, last 200 kept, seq high-water mark survives
+  trimming/clearing); `GET /lobby/chat?after=<seq>` and `POST /lobby/chat`
+  (`LobbyParty`, member-only, trimmed 1-500 chars via `core.chat.MAX_LENGTH`, else 422);
+  `LobbyView.chat_seq`; system entries on join/leave/kick, host draft changes (PUT/PATCH
+  diff), faction deal (`factions_dealt`); log dropped on `/lobby/seat`, `/lobby/assign`
+  and lobby reset. Entry shape reuses the in-game chat fields (`seq`/`sender`/`text`/`at`)
+  plus `kind`, and for system lines a stable `code` + `params`
+  (`member_joined`, `member_left`, `member_kicked`, `map_changed`, `pax_changed`,
+  `pax_shard_copies_changed`, `player_count_changed`, `faction_pool_changed`,
+  `draw_two_changed`, `vps_changed`, `speaker_changed`, `undo_policy_changed`,
+  `clock_preset_changed`, `factions_dealt`).
+- `src/api/lobby_draft.py` — pure `settings_events(before, after)` diff (one entry per
+  changed host field, identical consecutive coalesced, none for initial setup).
+- `tests/test_network_game.py` — member exchange + `after` polling, stranger 401,
+  >500/empty 422, one `map_changed` per host change (guest 403, re-send no-op),
+  kick/leave lines, player-count + deal lines, 200-entry bound, drop at game start,
+  `settings_events` unit test.
+- `tests/test_actor_guard.py` (one line, immediate neighbour): allow-list for
+  `require_lobby_party` gains `/lobby/chat` — without it the new member-only POST
+  cannot pass the guard (`ActorId` would reject pre-game lobby members, who have no
+  seat token yet). `src/api/actor.py` docstring still names only draft/leave; left
+  untouched as out of scope.
+
+QA (all run in this session):
+
+- `uv run pytest -q tests/test_chat.py tests/test_network_game.py tests/test_actor_guard.py tests/test_faction_deal.py`
+  → **413 passed**.
+- `uv run ruff check src/api/routers/network.py src/api/lobby_draft.py tests/test_network_game.py tests/test_actor_guard.py`
+  → no issues.
+- `uv run mypy src/api/routers/network.py src/api/lobby_draft.py` → no issues.
+
+Skipped: full suite (per instructions); frontend (T-0474).
+
+### Anti-vacuity
+
+Temporarily disabled `_append_lobby_log` in `src/api/routers/network.py`
+(`if True: return []`, edited by hand, then restored):
+
+- `uv run pytest -q tests/test_network_game.py -k "lobby_chat or settings_events"` →
+  3 failed, 1 passed: `test_lobby_chat_members_exchange_and_system_log`,
+  `test_lobby_chat_player_count_and_deal_are_logged`
+  (`assert [] == [{'playerCount': 3}]`), `test_lobby_chat_log_is_bounded`
+  (`assert 0 == 200`). The pure `settings_events` unit test stayed green (helper unchanged).
+- After restoring: the full QA command above → 413 passed.
+
+Open questions: none. Note for T-0474: system `params` carry the raw new field values
+(e.g. `mapString`), so the frontend formats labels; `vps`/`speaker`/`undoPolicy`/
+`clockPreset` log automatically once the draft carries those fields.

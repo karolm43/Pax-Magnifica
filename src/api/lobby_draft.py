@@ -254,6 +254,53 @@ def normalize_owners(draft: Draft, members: dict[str, str]) -> None:
         slots[free]["name"] = name
 
 
+# Host-only settings fields surfaced in the lobby log (T-0470): draft field ->
+# (system ``code``, params key). Aliases from the new-game setup (``schemas/setup.py``)
+# are listed too, so a field logs as soon as the draft starts carrying it.
+SETTING_FIELDS: tuple[tuple[str, str, str], ...] = (
+    ("mapString", "map_changed", "mapString"),
+    ("pax", "pax_changed", "pax"),
+    ("paxShardCopies", "pax_shard_copies_changed", "paxShardCopies"),
+    ("factionPool", "faction_pool_changed", "factionPool"),
+    ("drawTwo", "draw_two_changed", "drawTwo"),
+    ("vpsToWin", "vps_changed", "vpsToWin"),
+    ("victoryPoints", "vps_changed", "victoryPoints"),
+    ("vps", "vps_changed", "vps"),
+    ("speakerIndex", "speaker_changed", "speakerIndex"),
+    ("speaker", "speaker_changed", "speaker"),
+    ("undoPolicy", "undo_policy_changed", "undoPolicy"),
+    ("clockPreset", "clock_preset_changed", "clockPreset"),
+)
+
+
+def settings_events(before: Draft | None, after: Draft | None) -> list[dict[str, Any]]:
+    """System entries for host-only draft fields that changed (T-0470 lobby log).
+
+    Pure diff of two draft snapshots: one entry per changed field, identical
+    consecutive entries coalesced (a single PATCH yields at most one entry per
+    field). No draft yet (``before is None``) is setup, not a change → no entries.
+    Entry shape: ``{"kind": "system", "code": ..., "params": {...}}``.
+    """
+    if before is None or after is None:
+        return []
+    events: list[dict[str, Any]] = []
+
+    def emit(code: str, params: dict[str, Any]) -> None:
+        entry = {"kind": "system", "code": code, "params": params}
+        if not events or events[-1] != entry:
+            events.append(entry)
+
+    before_slots = before.get("slots")
+    after_slots = after.get("slots")
+    if isinstance(before_slots, list) and isinstance(after_slots, list):
+        if len(before_slots) != len(after_slots):
+            emit("player_count_changed", {"playerCount": len(after_slots)})
+    for field, code, param in SETTING_FIELDS:
+        if (field in before or field in after) and before.get(field) != after.get(field):
+            emit(code, {param: copy.deepcopy(after.get(field))})
+    return events
+
+
 def check_unique(draft: Draft) -> None:
     """Frakcja, kolor i miejsce przy stole — każde najwyżej raz. Raises: ``ValueError``."""
     for key, label in (("factionId", "faction"), ("color", "color"), ("seat", "seat")):
