@@ -146,7 +146,7 @@
 | T-0448 official Assail +1 in the Activity feed | builder | - (parallel-safe vs T-0447) | `src/core/hooks/factions/firmament.py`, `src/core/battle_units.py`, `src/core/battle.py`, `src/core/space_cannon.py`, `src/core/invasion_bombard.py`, `tests/test_activity.py` (append), `tests/factions/test_flows_generic_cards.py` | done (scope +`combat_bombardment.py` Harrow, +`action_cards_economy.py` PAX Tactical Bombardment; nits: bombard note names the planet owner not the coexistence target, PAX TB count = all dice, `assail_modifier` bypasses `rules_hooks`) |
 | T-0449 early reaction-pause release answers 200 `released: false`, not 422 | builder | - (parallel-safe vs T-0447/T-0448) | `src/core/reaction_pause.py`, `src/api/routers/reaction_pause.py`, `tests/test_reaction_pause.py`, `tests/test_status_api.py`, `tests/test_queued_plays.py`, `tests/factions/flow_harness.py` | done |
 | T-0450 tests restore the bound registry (Hacan xdist flake) | builder | - (parallel-safe) | `tests/conftest.py`, `tests/factions/test_flows_pax_notes.py` | open |
-| T-0451 compliance sweep: superseded techs out, objectives credited | builder | - (parallel-safe vs T-0447..T-0450) | `src/audit/compliance_sweep.py`, `tests/test_compliance_sweep.py` | open |
+| T-0451 compliance sweep: superseded techs out, objectives credited | builder | - (parallel-safe vs T-0447..T-0450) | `src/audit/compliance_sweep.py`, `tests/test_compliance_sweep.py` | | done (row B: official untested 8->26, PAX 13->33 = 20 untested objectives per set; nits: omega strip pools sections, test pins `build_defenses` as untested) |
 | T-0452 flow coverage counted per content set (`pax:` keys) | builder | T-0447, T-0448, T-0449, T-0450, T-0451 committed (shares flow files, `flow_harness.py`, sweep) | `tests/factions/flow_harness.py`, `tests/factions/test_flow_coverage.py`, `tests/factions/test_flows_*.py` (`@covers` keys only), `src/audit/compliance_sweep.py`, `tests/test_compliance_sweep.py`, one shared same-text helper in `src/audit/` if needed | open |
 | T-0453 compliance sweep credits `@pax_ruling` tests in PAX | builder | T-0452 (same sweep files) | `src/audit/compliance_sweep.py`, `tests/test_compliance_sweep.py` | open |
 | T-0454 flow scenarios for the 21 untested exploration cards, both sets | builder | T-0446, T-0452 (`pax:` keys); parallel-safe vs T-0453 (disjoint files; pytest batches not at once) | `+tests/factions/test_flows_explores.py` | open |
@@ -219,6 +219,11 @@ Orchestrator note 2026-12-13 (for the director): 3 flow tests already fail at `d
 serially: `test_flows_letnev.py::test_munitions_oferta_i_przerzut_sam_wyskakuje`,
 `test_flows_jolnar.py::test_sucaban_sam_wyskakuje_przy_platnym_badaniu`, `test_flows_titans.py::test_tellurian_w_oknie_przypisania_trafien`
 - the faction agent offer (`p1:<faction>agent`) is missing from `flow.available()`. Needs a ticket before T-0459.
+  Cause (explore, 2026-12-13): T-0441 `8b8a10db` filter `src/core/faction_components.py:647-660` (`_in_pause_group`
+  via `reaction_pause.PAUSE_POINTS`) hides window uses whose printed point is outside the open pause's group: Sucaban
+  (`RESOURCES_SPENT/WHEN` vs `TECHNOLOGY_RESEARCH/AFTER`), Tellurian (`HITS_ASSIGNED/BEFORE` missing from the roll-after
+  group although `window_key` `reaction_pause.py:284-292` shares it), Munitions (`COMBAT_ROUND/START` but usable after
+  the roll). Code wrong, tests right.
 
 PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test file at once):
 

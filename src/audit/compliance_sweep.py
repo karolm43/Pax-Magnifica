@@ -46,8 +46,10 @@ buckets apply only to catalog entries a faction of the content set or a deck rea
 ``broken``:
 
 * **not-used** - no faction list and no deck references the entry: ``replaced by `<id>``` (the
-  content set uses a newer entry of the same category and card family), a homebrew entry whose
-  faction has no data in the content set, or no reference at all;
+  content set uses a newer entry of the same category and card family), ``superseded by <winner>``
+  (the engine declares the entry superseded by errata, ``rules_hooks.declare_superseded`` - it
+  stays ``not-used`` even when an old deck still lists it), a homebrew entry whose faction has no
+  data in the content set, or no reference at all;
 * **token-of** - the entry is the token/marker of a used component (same name in another
   category, such as ``void_tether`` <-> ``empyreanbt``); reported under that component.
 
@@ -63,7 +65,9 @@ Severity and the review buckets (Step 1 of the ticket):
   unit-upgrade technology whose printed attributes live on its upgraded II unit (T-0362): listed,
   not broken;
 * **inline** - the component id is a string literal in a ``src/core`` rule module (the effect is
-  implemented inline) but there is no coverage key: HOOK-CANDIDATE, listed for review;
+  implemented inline) but there is no coverage key: HOOK-CANDIDATE, listed for review. Objectives
+  are the exception (T-0451): they are implemented inline and evaluated automatically, so they are
+  counted ``ok`` / ``untested`` by whether a ruling test names them, never ``inline``;
 * **off-deck** - a catalog agenda the content set does not put in its agenda deck: not playable,
   so not a fix ticket;
 * **no-effect** - the card text declares that it has no effect (mutated plot cards);
@@ -147,6 +151,12 @@ _EXTRA_CATALOG: tuple[ComponentCategory, ...] = (
 _SKIPPED_CATALOG: tuple[ComponentCategory, ...] = (
     ComponentCategory.TOKEN,
     ComponentCategory.DECK,
+)
+
+# Objective categories (T-0451): implemented inline, counted ok/untested by ruling test.
+_OBJECTIVE_CATEGORIES: tuple[ComponentCategory, ...] = (
+    ComponentCategory.PUBLIC_OBJECTIVE,
+    ComponentCategory.SECRET_OBJECTIVE,
 )
 
 # Generic/rule components (T-0261 Step 1): used by the game itself, never by one faction only.
@@ -373,6 +383,32 @@ def pax_corpus() -> PaxCorpus:
     return PaxCorpus(points=len(points), cited=cited, statuses=counts)
 
 
+def _objective_prefixes(registry: StaticDataRegistry) -> dict[str, frozenset[str]]:
+    """``objective key -> C_objectives/<section>`` prefixes (sweep-side map, T-0451).
+
+    ``C_objectives`` stays out of ``tests.rulings.CARD_FILES`` (adding it would turn every
+    objective section into a ruling-coverage requirement), so the sweep builds the
+    section -> component map itself, by card name, the way ``section_components`` does for
+    the card files: section slug ``amass-wealth`` -> ``Amass Wealth`` -> the objective key.
+    """
+    from tests.rulings import general_rulings, name_key
+
+    by_name: dict[str, list[str]] = defaultdict(list)
+    for category in _OBJECTIVE_CATEGORIES:
+        for component_id, component in registry.catalog.all(category).items():
+            if component.name:
+                by_name[name_key(component.name)].append(f"{category.value}:{component_id}")
+    prefixes: dict[str, set[str]] = defaultdict(set)
+    for identifier in general_rulings("C_objectives"):
+        section = identifier.split("/")[1]
+        key = section.replace("-", "")
+        while key not in by_name and key.endswith("omega"):
+            key = key[: -len("omega")]
+        for component_key in by_name.get(key, []):
+            prefixes[component_key].add(f"C_objectives/{section}")
+    return {key: frozenset(values) for key, values in prefixes.items()}
+
+
 def _ruling_prefixes(registry: StaticDataRegistry) -> dict[str, frozenset[str]]:
     """``component key -> ruling IDs that name it`` (faction clauses and ``C_*`` card sections)."""
     from tests.rulings import (  # the guard's contract: which ruling ID names which component
@@ -394,6 +430,8 @@ def _ruling_prefixes(registry: StaticDataRegistry) -> dict[str, frozenset[str]]:
             key = ruling_id.partition("#")[0]
             if ":" in key:
                 prefixes[key].add(ruling_id)
+    for key, values in _objective_prefixes(registry).items():
+        prefixes[key].update(values)
     return {key: frozenset(values) for key, values in prefixes.items()}
 
 
@@ -671,6 +709,15 @@ def _unused_reason(
     reachable_rows: tuple[_Component, ...],
 ) -> _Unused:
     """The T-0261 Step 2/3 reason for an entry no faction and no deck uses."""
+    superseded = rules_hooks.superseded_components()
+    if component.key in superseded:
+        # T-0451: an errata-superseded version is not-used even when an old deck lists it;
+        # the winner is the used, non-superseded entry of the same card family.
+        live = tuple(row for row in reachable_rows if row.key not in superseded)
+        winner = _replacement(registry, component, live)
+        if winner is not None:
+            return _Unused(UNUSED, f"superseded by `{winner}`")
+        return _Unused(UNUSED, "superseded by errata (no winning version in this content set)")
     replacement = _replacement(registry, component, reachable_rows)
     if replacement is not None:
         return _Unused(UNUSED, f"replaced by `{replacement}`")
@@ -982,6 +1029,14 @@ def _classify(
         return VIA_UNIT, via_unit
     if dead is not None:
         return BROKEN, dead
+    if category in _OBJECTIVE_CATEGORIES:
+        # T-0451: objectives are implemented inline in the core objective engine and evaluated
+        # automatically at scoring (no window, no coverage key), so the inline / no-channel
+        # branches below must not hide them: they count ok when a test names them, untested
+        # otherwise. Other categories keep the inline rule.
+        if not tested:
+            return UNTESTED, "no flow scenario, no ruling test"
+        return OK, ""
     if inline and not channels:
         return INLINE, "implemented inline in src/core, no coverage key (HOOK-CANDIDATE)"
     if not implemented:
@@ -1012,6 +1067,7 @@ def collect(registry: StaticDataRegistry) -> Sweep:
     prefixes = _ruling_prefixes(registry)
     agenda_deck = frozenset(variants.game_deck_ids(registry, "agenda"))
     with _bound(registry):
+        superseded = rules_hooks.superseded_components()
         engine, covered = _engine_keys(registry)
         source_only = engine - covered
         entries = timing_catalog.collect(registry)
@@ -1041,7 +1097,7 @@ def collect(registry: StaticDataRegistry) -> Sweep:
                 kinds=kinds, tested=tested, evidence_tests=upgrade_evidence,
             )
             duplicate_of: str | None = None
-            if component.key not in universe:
+            if component.key not in universe or component.key in superseded:
                 unused = _unused_reason(registry, component, used)
                 severity, reason = unused.severity, unused.reason
                 duplicate_of = unused.duplicate_of

@@ -1,7 +1,7 @@
 ---
 id: T-0451
 title: Compliance sweep drops superseded technologies and credits objective tests
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-13
@@ -66,3 +66,87 @@ uv run mypy src/audit/compliance_sweep.py tests/test_compliance_sweep.py
 ## Out of scope
 
 - Writing objective tests (the director tickets the untested list), the deck data, `rules_hooks.py`.
+
+## Result
+
+Changed files (only these):
+
+- `src/audit/compliance_sweep.py` — Step 1: `_unused_reason` returns `not-used` / `superseded by
+  <winner>` for every key in `rules_hooks.superseded_components()` (winner = the used,
+  non-superseded entry of the same card family via the existing `_replacement`; fallback reason
+  `superseded by errata ...` when no winner exists in the set), and `collect` routes superseded
+  keys there even when a deck lists them. Applies to `md_base`/`md_c1` (`superseded by
+  technologies:md`), `x89_base`/`x89` (`superseded by technologies:x89c4`) and the declared
+  `leaders:redcreuss*` (winner `leaders:crimson*`, unchanged bucket). Step 2: sweep-side
+  `_objective_prefixes` maps `C_objectives/<section>` by card name (slug -> `name_key(name)`,
+  like `section_components`; `C_objectives` NOT added to `CARD_FILES`, so
+  `test_ruling_coverage` is untouched) into `_ruling_prefixes`, and `_classify` counts objective
+  categories `ok` when a test names them, `untested` otherwise — after the dead-window check,
+  before/instead of the `inline` rule. Other categories keep the inline rule.
+- `tests/test_compliance_sweep.py` — new cases `test_superseded_technologies_are_not_used`,
+  `test_objective_named_by_a_ruling_test_is_ok` (`public_objectives:amass_wealth`),
+  `test_objective_without_a_test_is_untested` (`public_objectives:build_defenses` + no objective
+  stays `inline`), parametrized over both content sets. Adjusted invariants that the new spec
+  supersedes: `test_a_ruling_status_is_not_a_test` (x89/md_c1 now `not-used` superseded, still
+  never `rulings_tested`), `test_review_buckets_are_listed` (expand_borders now `ok`, ff2 still
+  `inline`), `test_only_the_universe_has_severity_buckets` (superseded-in-universe rows are
+  `not-used`), and the ok/untested invariants exempt objective categories from the
+  effect/channel requirements (inline-implemented, evaluated automatically at scoring) while
+  keeping the tested-ness assertions for them.
+
+Counts (live `collect()` before -> after; gate row B reads the same numbers):
+
+| set | broken | untested | ok | inline | not-used | objectives |
+|---|---|---|---|---|---|---|
+| official before | 0 | 8 | 713 | 81 | 25 | inline 80 (40 public + 40 secret) |
+| official after | 0 | 26 | 773 | 1 | 27 | public ok 31 / untested 9, secret ok 29 / untested 11 |
+| pax-1.0 before | 0 | 13 | 719 | 85 | 25 | inline 80 |
+| pax-1.0 after | 0 | 33 | 777 | 5 | 27 | public ok 31 / untested 9, secret ok 29 / untested 11 |
+
+`md_c1` and `x89` left `untested` in both sets (`not-used`, `superseded by technologies:md` /
+`technologies:x89c4`). Gate row B after `--write`: official `broken 0, untested 26`, PAX
+`broken 0, untested 33` (before: 0/8 and 0/13). The 20 untested objectives (both sets):
+`public_objectives:build_defenses, command_armada, corner, diversify, engineer_marvel,
+massive_cities, master_science, raise_fleet, unify_colonies`, `secret_objectives:csl, eap, faa,
+fwm, gamf, mlp, mp, mrm, mtm, ose, sai`; the other 60 objectives are `ok`.
+
+QA (exactly the ticket's `## QA`, all run this session):
+
+- `uv run pytest -q tests/test_compliance_sweep.py tests/test_gate.py tests/test_ruling_coverage.py`
+  -> `74 passed in 55.43s`
+- `uv run python -m src.audit.compliance_sweep --write` -> wrote both COMPLIANCE reports
+  (official untested 26 / ok 773 / inline 1 / not-used 27; PAX 33 / 777 / 5 / 27)
+- `uv run python -m src.audit.gate --write` -> wrote `docs/audit/GATE.md`, row B:
+  official `broken 0, untested 26`, PAX `broken 0, untested 33`, RED
+- `uv run ruff check src/audit/compliance_sweep.py tests/test_compliance_sweep.py` -> no issues
+- `uv run mypy src/audit/compliance_sweep.py tests/test_compliance_sweep.py` -> success, no issues
+
+Generated reports were restored afterwards (`git checkout -- docs/audit`, only the three files
+the two `--write` runs touched) per the orchestrator note: `docs/audit/` is clean in
+`git status`; the orchestrator regenerates and commits them once. Skipped checks: none.
+
+### Anti-vacuity
+
+Temporarily disabled Steps 1-2 in `src/audit/compliance_sweep.py` by editing only that file
+(superseded branch in `_unused_reason`, superseded routing in `collect`, the `_objective_prefixes`
+merge in `_ruling_prefixes`, and the objective branch in `_classify`), then ran the new tests:
+
+```
+uv run pytest -q tests/test_compliance_sweep.py::test_superseded_technologies_are_not_used \
+  tests/test_compliance_sweep.py::test_objective_named_by_a_ruling_test_is_ok \
+  tests/test_compliance_sweep.py::test_objective_without_a_test_is_untested
+-> 6 failed
+   test_superseded_technologies_are_not_used[official/pax-1.0] FAILED
+   test_objective_named_by_a_ruling_test_is_ok[official/pax-1.0] FAILED
+   test_objective_without_a_test_is_untested:
+     AssertionError: ('public_objectives:build_defenses', 'inline',
+       'implemented inline in src/core, no coverage key (HOOK-CANDIDATE)')
+     assert 'inline' == 'untested'   (tests/test_compliance_sweep.py:564)
+```
+
+Restored all four hunks by editing the same file and re-ran the same three tests:
+`6 passed in 10.83s`. The same reverted state also reproduced the "before" counts above
+(official untested 8 / inline 81; PAX untested 13 / inline 85), confirming the after-counts are
+the effect of Steps 1-2, not of the regenerated reports.
+
+Open questions: none.

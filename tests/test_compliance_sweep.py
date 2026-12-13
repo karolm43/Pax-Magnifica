@@ -16,7 +16,7 @@ import pytest
 
 from src.audit import compliance_sweep as sweep_module
 from src.audit import timing_reach
-from src.core import variants
+from src.core import rules_hooks, variants
 from src.core.components import ComponentCategory
 from src.core.registry import StaticDataRegistry
 
@@ -44,6 +44,10 @@ EXPECTED_CATEGORIES = {
 # (T-0260): the sweep lists it only when the catalog still has the entries.
 EXCLUDED_CATEGORY = "galactic_events"
 STRUCTURAL_CATEGORIES = (ComponentCategory.TOKEN, ComponentCategory.DECK)
+# T-0451: objectives are implemented inline and evaluated automatically (no engine key, no
+# window channel), so the ok/untested invariants below exempt them from the effect/channel
+# requirements - their tested-ness still comes only from a flow scenario or a ruling test.
+OBJECTIVE_CATEGORIES = {"public_objectives", "secret_objectives"}
 
 
 @pytest.fixture(scope="module")
@@ -154,7 +158,8 @@ def test_untested_rows_work_but_no_test_names_them(
     untested = sweep.of(sweep_module.UNTESTED)
     assert untested
     for row in untested:
-        assert row.effect and row.channels, row.key
+        if row.category not in OBJECTIVE_CATEGORIES:
+            assert row.effect and row.channels, row.key
         assert not row.flow and not row.rulings_tested and not row.archetype_tested, row.key
 
 
@@ -164,7 +169,8 @@ def test_ok_rows_have_a_test(sweeps: Sweeps, content_set: str) -> None:
     ok = sweep.of(sweep_module.OK)
     assert ok
     for row in ok:
-        assert row.effect and row.channels, row.key
+        if row.category not in OBJECTIVE_CATEGORIES:
+            assert row.effect and row.channels, row.key
         assert row.flow or row.rulings_tested or row.archetype_tested, row.key
 
 
@@ -220,7 +226,8 @@ def test_review_buckets_are_listed(sweeps: Sweeps) -> None:
     """The false `broken` rows of the review land in their own, listed buckets."""
     _, sweep = sweeps[variants.OFFICIAL]
     assert _row(sweep, "technologies:ff2").severity == sweep_module.INLINE
-    assert _row(sweep, "public_objectives:expand_borders").severity == sweep_module.INLINE
+    # T-0451: objectives leave the inline bucket - expand_borders is named by a ruling test.
+    assert _row(sweep, "public_objectives:expand_borders").severity == sweep_module.OK
     assert _row(sweep, "units:cabal_spacedock2").severity == sweep_module.VIA_UNIT
     assert _row(sweep, "genericcards:mutated_assail").severity == sweep_module.NO_EFFECT
     assert _row(sweep, "agendas:core_mining").severity == sweep_module.OFF_DECK
@@ -371,9 +378,13 @@ def test_only_the_universe_has_severity_buckets(
     """Every row is either used (any bucket but not-used/token-of) or listed separately."""
     registry, sweep = sweeps[content_set]
     universe = sweep_module.reachable_universe(registry)
+    superseded = rules_hooks.superseded_components()
     for row in sweep.rows:
-        if row.key in universe:
+        if row.key in universe and row.key not in superseded:
             assert row.severity not in (sweep_module.UNUSED, sweep_module.TOKEN_OF), row.key
+        elif row.key in superseded:
+            # T-0451: superseded even when a deck lists it (md_c1 / x89 stay in the universe).
+            assert row.severity == sweep_module.UNUSED, row.key
         else:
             assert row.severity in (sweep_module.UNUSED, sweep_module.TOKEN_OF), row.key
     assert sweep.severity[sweep_module.UNUSED]
@@ -503,13 +514,57 @@ def test_flow_scenarios_are_the_guards_own() -> None:
 
 
 def test_a_ruling_status_is_not_a_test(sweeps: Sweeps) -> None:
-    """`na` / `gap` / `requires` suppresses the guard, but never makes a component ok."""
+    """`na` / `gap` / `requires` suppresses the guard, but never makes a component ok.
+
+    T-0451: x89 / md_c1 are errata-superseded (see ``test_superseded_technologies_are_not_used``),
+    so their status-bearing rows are ``not-used`` rather than ``untested`` - still never ``ok``.
+    """
     _, sweep = sweeps[variants.OFFICIAL]
     assert sweep_module.ruling_statuses()
     for key in ("technologies:x89", "technologies:md_c1"):
         row = _row(sweep, key)
         assert not row.rulings_tested, key
-        assert row.severity == sweep_module.UNTESTED, (key, row.severity)
+        assert row.severity == sweep_module.UNUSED, (key, row.severity)
+        assert "superseded by" in row.reason, (key, row.reason)
+
+
+# ------------------------------------------- superseded technologies and objectives (T-0451)
+
+
+@pytest.mark.parametrize("content_set", variants.CONTENT_SETS)
+def test_superseded_technologies_are_not_used(sweeps: Sweeps, content_set: str) -> None:
+    """md_c1 / x89 are errata-superseded: ``not-used`` with the winning version as the reason,
+    even though the old ``techs_pok`` deck still lists them."""
+    _, sweep = sweeps[content_set]
+    for key, winner in (
+        ("technologies:md_c1", "technologies:md"),
+        ("technologies:x89", "technologies:x89c4"),
+    ):
+        row = _row(sweep, key)
+        assert row.severity == sweep_module.UNUSED, (key, row.severity, row.reason)
+        assert row.reason == f"superseded by `{winner}`", (key, row.reason)
+        assert row.key in sweep_module.reachable_universe(sweeps[content_set][0]), key
+
+
+@pytest.mark.parametrize("content_set", variants.CONTENT_SETS)
+def test_objective_named_by_a_ruling_test_is_ok(sweeps: Sweeps, content_set: str) -> None:
+    """`C_objectives/amass-wealth/*` marks credit `public_objectives:amass_wealth` (T-0451)."""
+    _, sweep = sweeps[content_set]
+    row = _row(sweep, "public_objectives:amass_wealth")
+    assert row.rulings_tested, row.key
+    assert row.severity == sweep_module.OK, (row.key, row.severity, row.reason)
+
+
+@pytest.mark.parametrize("content_set", variants.CONTENT_SETS)
+def test_objective_without_a_test_is_untested(sweeps: Sweeps, content_set: str) -> None:
+    """An objective no test names is `untested`, listed - never hidden in `inline` (T-0451)."""
+    _, sweep = sweeps[content_set]
+    row = _row(sweep, "public_objectives:build_defenses")
+    assert not row.flow and not row.rulings_tested and not row.archetype_tested, row.key
+    assert row.severity == sweep_module.UNTESTED, (row.key, row.severity, row.reason)
+    objectives = [item for item in sweep.rows if item.category in OBJECTIVE_CATEGORIES]
+    assert objectives
+    assert all(item.severity != sweep_module.INLINE for item in objectives)
 
 
 # ------------------------------------------------------- exploration archetype credit (T-0428)
