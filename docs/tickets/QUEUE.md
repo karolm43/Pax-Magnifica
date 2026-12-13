@@ -144,7 +144,7 @@
 | T-0446 R46 drops the stale Entropic Field TODO | scribe | - (FIRST; parallel-safe) | `docs/rules/R46.md` | done |
 | T-0447 Custodia Vigilia's Favour reachable when a rival scores Imperial | builder | - | `src/core/strategy_cards/imperial.py`, `src/core/strategic_action.py`, `tests/factions/test_flows_planets.py`, `tests/test_strategy_diplomacy_politics_imperial.py` | open |
 | T-0448 official Assail +1 in the Activity feed | builder | - (parallel-safe vs T-0447) | `src/core/hooks/factions/firmament.py`, `src/core/battle_units.py`, `src/core/battle.py`, `src/core/space_cannon.py`, `src/core/invasion_bombard.py`, `tests/test_activity.py` (append), `tests/factions/test_flows_generic_cards.py` | open |
-| T-0449 early reaction-pause release answers 200 `released: false`, not 422 | builder | - (parallel-safe vs T-0447/T-0448) | `src/core/reaction_pause.py`, `src/api/routers/reaction_pause.py`, `tests/test_reaction_pause.py`, `tests/test_status_api.py`, `tests/test_queued_plays.py`, `tests/factions/flow_harness.py` | open |
+| T-0449 early reaction-pause release answers 200 `released: false`, not 422 | builder | - (parallel-safe vs T-0447/T-0448) | `src/core/reaction_pause.py`, `src/api/routers/reaction_pause.py`, `tests/test_reaction_pause.py`, `tests/test_status_api.py`, `tests/test_queued_plays.py`, `tests/factions/flow_harness.py` | done |
 | T-0450 tests restore the bound registry (Hacan xdist flake) | builder | - (parallel-safe) | `tests/conftest.py`, `tests/factions/test_flows_pax_notes.py` | open |
 | T-0451 compliance sweep: superseded techs out, objectives credited | builder | - (parallel-safe vs T-0447..T-0450) | `src/audit/compliance_sweep.py`, `tests/test_compliance_sweep.py` | open |
 | T-0452 flow coverage counted per content set (`pax:` keys) | builder | T-0447, T-0448, T-0449, T-0450, T-0451 committed (shares flow files, `flow_harness.py`, sweep) | `tests/factions/flow_harness.py`, `tests/factions/test_flow_coverage.py`, `tests/factions/test_flows_*.py` (`@covers` keys only), `src/audit/compliance_sweep.py`, `tests/test_compliance_sweep.py`, one shared same-text helper in `src/audit/` if needed | open |
@@ -202,6 +202,11 @@ Block 75 notes (director, 2026-12-13, before the verification sweep; user: "rozp
   M-shortcut nit (T-0425) are ticketed in this block (T-0462, T-0463). T-0461 adds an agenda state field: restart.
 - Wave placement: T-0460, T-0463 join wave 1; T-0461 after T-0460 (its pytest batch serial with the others);
   T-0462 after T-0457 in the frontend chain (builder, but same `AppModal.tsx`, so after the designer is done there).
+
+Orchestrator note 2026-12-13 (T-0449 review, for the director): an early `/reaction-pause/release` while a
+held play (e.g. Sabotage) is open still answers 422 - `_held_allowed` in `src/api/app.py:286-314` does not match the
+route (pre-existing); T-0345 may still log a few. Nits: `tests/test_reaction_pause.py:229,265` deadline asserts are
+`None == None` (quick windows off); `docs/rules/R54.md:75` could say a still-open probe answers 200 `released: false`.
 
 PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test file at once):
 

@@ -19,6 +19,16 @@ from src.core import reaction_pause
 router = APIRouter()
 
 
+class ReactionPauseReleaseEnvelope(StateEnvelope):
+    """State envelope plus whether this call actually released the pause.
+
+    An early (bluff-probe) release answers ``released: false`` with the current state
+    and commits/broadcasts nothing - "still open" is a normal answer, not HTTP 422.
+    """
+
+    released: bool
+
+
 @router.post("/reaction-pause/pass", response_model=StateEnvelope)
 async def post_pause_pass(
     actor: ActorId, request: HeldActionRequest, ctx: AppContext = Depends(get_ctx)
@@ -47,17 +57,30 @@ async def post_pause_wait(
     return await commit_state(ctx, new_state, "reaction-wait")
 
 
-@router.post("/reaction-pause/release", response_model=StateEnvelope)
+@router.post("/reaction-pause/release", response_model=ReactionPauseReleaseEnvelope)
 async def post_pause_release(
     actor: ActorId, request: HeldActionRequest, ctx: AppContext = Depends(get_ctx)
-) -> StateEnvelope:
+) -> ReactionPauseReleaseEnvelope:
     """Koniec pauzy po czasie (sprawdza zegar serwera; nadmiarowe wywołania są niegroźne).
 
     Każdy gracz może poprosić o zwolnienie - decyduje zegar serwera, nie tożsamość.
+    A still-open pause is not an error: it answers ``released: false`` (200, no commit,
+    no broadcast) so the once-per-second bluff probe stops logging 422s. No pause at
+    all still answers 422.
     """
     actor_rules.merge_claimed(actor, request.actor_id)
     try:
-        new_state = reaction_pause.release(ctx.service.current_state(), ctx.service.now())
+        new_state, released = reaction_pause.try_release(
+            ctx.service.current_state(), ctx.service.now()
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await commit_state(ctx, new_state, "reaction-pause:release")
+    if not released:
+        envelope = ctx.service.envelope()
+        return ReactionPauseReleaseEnvelope(
+            state=envelope.state, history=envelope.history, released=False
+        )
+    committed = await commit_state(ctx, new_state, "reaction-pause:release")
+    return ReactionPauseReleaseEnvelope(
+        state=committed.state, history=committed.history, released=True
+    )

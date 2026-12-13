@@ -683,17 +683,20 @@ def ask_for_time(state: GameState, player_id: str) -> GameState:
     return new_state
 
 
-def release(state: GameState, now: float) -> GameState:
-    """Kończy pauzę po czasie (zegar serwera). Nowy stan.
+def try_release(state: GameState, now: float) -> tuple[GameState, bool]:
+    """Non-raising release attempt: a still-open pause is a normal outcome, not an error.
+
+    Returns ``(state, False)`` unchanged while the pause has not expired yet (the bluff
+    probe polls once per second, R54.13); ``(new_state, True)`` once it has.
 
     Raises:
-        ValueError: Brak pauzy albo czas jeszcze nie minął.
+        ValueError: Brak pauzy (asking when nobody is waiting stays an error).
     """
     pause = state.reaction_pause
     if pause is None:
         raise ValueError("Nobody is waiting for reactions right now.")
     if not expired(pause, now):
-        raise ValueError("The reaction window is still open.")
+        return state, False
     new_state = state.clone()
     reaction_window.record_pause_passed(
         new_state, label=pause.label,
@@ -702,4 +705,16 @@ def release(state: GameState, now: float) -> GameState:
     new_state.reaction_pause = None
     # Upływ czasu bez reakcji uprawnionego = strajk AFK (po kilku silnik pasuje za niego).
     reaction_window.record_timeout(new_state, pause)
+    return new_state, True
+
+
+def release(state: GameState, now: float) -> GameState:
+    """Kończy pauzę po czasie (zegar serwera). Nowy stan.
+
+    Raises:
+        ValueError: Brak pauzy albo czas jeszcze nie minął.
+    """
+    new_state, released = try_release(state, now)
+    if not released:
+        raise ValueError("The reaction window is still open.")
     return new_state

@@ -44,6 +44,7 @@ def _pass_pauses(client: TestClient, clock: list[float]) -> None:
         clock[0] += float(pause["seconds"]) + 1
         released = client.post("/reaction-pause/release", json={"actor_id": "p1"})
         assert released.status_code == 200, released.text
+        assert released.json()["released"] is True  # T-0449
         pause = client.get("/state").json()["state"].get("reaction_pause")
 
 

@@ -103,6 +103,11 @@ def test_pauza_trwa_staly_czas_hosta(registry: StaticDataRegistry) -> None:
     assert state.reaction_pause is not None and state.reaction_pause.seconds == 6
     with pytest.raises(ValueError, match="still open"):
         reaction_pause.release(state, now=105.0)
+    # T-0449: try_release reports "not yet" without raising and leaves the state alone.
+    untouched, released_yet = reaction_pause.try_release(state, now=105.0)
+    assert released_yet is False and untouched.reaction_pause is not None
+    with pytest.raises(ValueError, match="waiting"):
+        reaction_pause.try_release(GameState(), now=105.0)
     released = reaction_pause.release(state, now=106.0)
     assert released.reaction_pause is None
 
@@ -214,12 +219,60 @@ def test_api_czas_mija_wg_zegara_serwera(registry: StaticDataRegistry) -> None:
     clock[0] = 102.0
     blocked = client.post("/agenda/abstain", json=body)
     assert blocked.status_code == 422 and "react" in blocked.text
+    pauses_deadline = service.current_state().reaction_pause
+    assert pauses_deadline is not None
     early = client.post("/reaction-pause/release", json={"actor_id": "p1"})
-    assert early.status_code == 422
+    # T-0449: a still-open window is a normal answer for the bluff probe, not a 422.
+    assert early.status_code == 200, early.text
+    assert early.json()["released"] is False
+    after_early = service.current_state().reaction_pause
+    assert after_early is not None and after_early.closes_after == pauses_deadline.closes_after
     clock[0] = 105.0
     ok = client.post("/agenda/abstain", json=body)
     assert ok.status_code == 200, ok.text
     assert service.current_state().reaction_pause is None
+
+
+def test_api_early_release_answers_released_false_until_expiry(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0449: an early release is 200 ``released: false`` with no commit; after the
+    server clock passes the deadline the same call releases; no pause at all is 422."""
+    clock = [100.0]
+    app = create_app(
+        registry=registry, store=EventStore(":memory:"), initial_state=GameState(),
+        now=lambda: clock[0],
+    )
+    client = TestClient(app)
+    service = app.state.service
+
+    no_pause = client.post("/reaction-pause/release", json={"actor_id": "p1"})
+    assert no_pause.status_code == 422, no_pause.text
+
+    state = _agenda(registry)
+    state.reaction_window_seconds = 5
+    state.quick_reaction_windows = False
+    service.replace_state(state, label="agenda:reveal")
+    pause = service.current_state().reaction_pause
+    assert pause is not None
+    seq_before = service.current_seq()
+
+    early = client.post("/reaction-pause/release", json={"actor_id": "p1"})
+    assert early.status_code == 200, early.text
+    assert early.json()["released"] is False
+    assert service.current_seq() == seq_before  # nothing committed/broadcast
+    still_open = service.current_state().reaction_pause
+    assert still_open is not None and still_open.closes_after == pause.closes_after
+
+    clock[0] = 105.0
+    released = client.post("/reaction-pause/release", json={"actor_id": "p1"})
+    assert released.status_code == 200, released.text
+    assert released.json()["released"] is True
+    assert released.json()["state"]["reaction_pause"] is None
+    assert service.current_state().reaction_pause is None
+
+    gone = client.post("/reaction-pause/release", json={"actor_id": "p1"})
+    assert gone.status_code == 422, gone.text
 
 
 # --- T-0307: start of the agenda phase (Ancient Burial Sites) and the strategy-card return -------

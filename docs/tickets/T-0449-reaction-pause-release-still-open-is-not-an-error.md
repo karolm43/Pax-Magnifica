@@ -1,7 +1,7 @@
 ---
 id: T-0449
 title: Asking to release a still-open reaction pause answers "not yet", not HTTP 422
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-13
@@ -52,3 +52,49 @@ uv run mypy src/core/reaction_pause.py src/api/routers/reaction_pause.py tests/t
 ## Out of scope
 
 - The bluff timing itself, the frontend polling, the held-play release route.
+
+## Result
+
+Changed files:
+
+- `src/core/reaction_pause.py` - new `try_release(state, now) -> (state, released)`:
+  returns the unchanged state with `False` while the pause has not expired (no raise),
+  the released clone with `True` after expiry, and still raises `ValueError` when
+  there is no pause. `release()` is now a thin raising wrapper over it (same messages),
+  so existing core/API/engine callers are unchanged.
+- `src/api/routers/reaction_pause.py` - `POST /reaction-pause/release` keeps its
+  `actor: ActorId` + `merge_claimed` guard, now answers through a
+  `ReactionPauseReleaseEnvelope(StateEnvelope)` with a `released` flag: early call ->
+  200 `released: false` with the current envelope and no commit/broadcast; expired ->
+  today's commit path with `released: true`; no pause -> 422.
+- `tests/test_reaction_pause.py` - existing early-release assertion updated to
+  200/`released` false/deadline unchanged; new
+  `test_api_early_release_answers_released_false_until_expiry` (no-pause 422, early
+  200 + `released` false + no commit (`current_seq` unchanged) + deadline unchanged,
+  after expiry 200 `released` true + pause gone, then 422 again); `try_release`
+  asserted in `test_pauza_trwa_staly_czas_hosta`.
+- `tests/test_status_api.py`, `tests/test_queued_plays.py`, `tests/factions/flow_harness.py`
+  - post-expiry release call sites now also assert `released is True`.
+
+QA (exactly the ticket's commands):
+
+- `uv run pytest -q tests/test_reaction_pause.py tests/test_status_api.py tests/test_queued_plays.py tests/test_actor_guard.py tests/test_reaction_bluff.py`
+  -> `464 passed in 18.01s`
+- `uv run ruff check src/core/reaction_pause.py src/api/routers/reaction_pause.py tests/test_reaction_pause.py tests/test_status_api.py tests/test_queued_plays.py tests/factions/flow_harness.py`
+  -> `All checks passed!`
+- `uv run mypy src/core/reaction_pause.py src/api/routers/reaction_pause.py tests/test_reaction_pause.py tests/test_status_api.py tests/test_queued_plays.py tests/factions/flow_harness.py`
+  -> `Success: no issues found in 6 source files`
+
+Skipped: none of the ticket's QA (full suite intentionally not run, per instructions).
+
+### Anti-vacuity
+
+- Temporarily reverted step 2 in the router only (early branch raised
+  `HTTPException(422, "The reaction window is still open.")` again, by edit tool):
+  `test_api_early_release_answers_released_false_until_expiry` FAILED at
+  `tests/test_reaction_pause.py:261: assert early.status_code == 200` with
+  `AssertionError: {"detail": "The reaction window is still open."}` / `assert 422 == 200`.
+- Restored the production change (edit tool) and reran: the test passes (included in
+  the 464-passed QA run above).
+
+Open questions: none.

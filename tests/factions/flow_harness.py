@@ -351,6 +351,7 @@ class Flow:
         self.clock[0] += float(pause["seconds"]) + 1
         resp = self.client.post("/reaction-pause/release", json={"actor_id": self.me})
         assert resp.status_code == 200, resp.text
+        assert resp.json()["released"] is True  # T-0449: the clock already passed
 
     def finish_hold(self) -> None:
         """Okno Sabotage: nikt nie anuluje karty, upływa stały czas okna (54.11)."""

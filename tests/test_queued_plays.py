@@ -1077,6 +1077,7 @@ def test_promissory_play_via_api_is_silent_until_it_resolves(registry: StaticDat
     clock[0] = 105.0
     resp = client.post("/reaction-pause/release", json={"actor_id": "p1"})
     assert resp.status_code == 200, resp.text
+    assert resp.json()["released"] is True  # T-0449
     labels = [e["label"] for e in client.get("/history").json()["entries"]]
     assert not any("favor" in label for label in labels)  # history never names it either
     assert any(
@@ -1117,6 +1118,7 @@ def test_component_play_via_api_is_silent_until_it_resolves(registry: StaticData
     clock[0] = 105.0
     resp = client.post("/reaction-pause/release", json={"actor_id": "p1"})
     assert resp.status_code == 200, resp.text
+    assert resp.json()["released"] is True  # T-0449
     assert any(
         fact.get("type") == "queued_played" and fact.get("value") == "ability:quash"
         and fact.get("player_id") == "p1"
