@@ -95,10 +95,19 @@ def test_official_assail_adds_one_to_rolls_against_the_puppet(
 
         flow.fight(stop=boosted)
         assert boosted(), flow.battle().get("log")
-        # Finding (T-0431 review): the +1 roll modifier itself produces no Activity
-        # fact - combat dice reach the Activity feed only as cannon_shot facts, so
-        # there is nothing honest to assert on /history/activity for this clause.
-        # The reveal above is asserted through its plot_revealed fact.
+        # T-0448: the +1 reaches the feed once per roll group (my 2 carriers = 1 group).
+        assail_facts = [
+            f for f in _facts(flow)
+            if f["type"] == "ability_used" and f["value"] == "genericcards:assail"
+            and f["player_id"] == flow.me
+        ]
+        # Exactly one fact: ``fight`` stopped at the first boosted round, whose single
+        # carrier group is the only roll group against the puppeted player so far.
+        assert len(assail_facts) == 1, assail_facts
+        assert all(
+            (f["detail"] or "").startswith("+1 to ") and "combat" in (f["detail"] or "")
+            for f in assail_facts
+        ), assail_facts
     finally:
         flow.close()
 

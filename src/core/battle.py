@@ -866,6 +866,10 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
     """Anti-Fighter Barrage obu stron jednocześnie (W4): trafienia niszczą myśliwce przeciwnika."""
     timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
     timing.require_no_limit_window(state)  # nadwyżka puli floty najpierw (RULES.md 42.1)
+    # HOOK-CANDIDATE (T-0448): the Assail feed note is written at each AFB roll group below
+    # (local import: the faction hooks module sits above this layer).
+    from src.core.hooks.factions import firmament
+
     combat = _combat(state)
     if combat.step is not CombatStep.AFB:
         raise ValueError("Anti-Fighter Barrage is not the current combat step.")
@@ -891,11 +895,10 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
             assert unit.afb_hits_on is not None
             # Assail (RULES.md 62.30): +1 to unit ability rolls against the puppeted player; the
             # owner's own abilities skip a unit immune to them (PAX Tyrant's Lament).
+            ignore_owner = unit_immunity.ignores_owner_abilities(new_state, pid, unit.base_type)
             vs = rules_hooks.roll_vs(
                 new_state, pid, opponent_id, "afb",
-                without_owner_unit_sources=unit_immunity.ignores_owner_abilities(
-                    new_state, pid, unit.base_type
-                ),
+                without_owner_unit_sources=ignore_owner,
             )
             extra = bonus.get(unit.base_type, 0)
             # The champion rolls its own AFB below (The Cavalry, RULES.md 62.21).
@@ -903,6 +906,14 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
             # Galvanized units roll 1 additional AFB die each (RULES.md 62.27).
             extra += min(unit.galvanized_dice, rolling)
             new_state, dice = roll_dice(new_state, rolling * unit.afb_dice + extra)
+            # Only Assail's share of ``vs``, not the whole ``roll_vs_player`` sum (T-0448 review).
+            firmament.note_assail(
+                new_state, pid, opponent_id, "afb", len(dice),
+                firmament.assail_modifier(
+                    new_state, pid, opponent_id,
+                    without_owner_unit_sources=ignore_owner,
+                ),
+            )
             hits = count_hits([d + vs for d in dice], unit.afb_hits_on)
             total += hits
             # Modyfikatory combat (Fragile) nie dotyczą AFB (F_jol_nar): przerzut liczy bez nich.
@@ -913,13 +924,19 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
         for unit in all_units:
             if unit.champion_afb_hits_on is None or unit.count <= 0:
                 continue
+            ignore_owner = unit_immunity.ignores_owner_abilities(new_state, pid, unit.base_type)
             vs = rules_hooks.roll_vs(
                 new_state, pid, opponent_id, "afb",
-                without_owner_unit_sources=unit_immunity.ignores_owner_abilities(
-                    new_state, pid, unit.base_type
-                ),
+                without_owner_unit_sources=ignore_owner,
             )
             new_state, dice = roll_dice(new_state, unit.champion_afb_dice)
+            firmament.note_assail(
+                new_state, pid, opponent_id, "afb", len(dice),
+                firmament.assail_modifier(
+                    new_state, pid, opponent_id,
+                    without_owner_unit_sources=ignore_owner,
+                ),
+            )
             hits = count_hits([d + vs for d in dice], unit.champion_afb_hits_on)
             total += hits
             entry = _roll_entry(unit, dice, unit.champion_afb_hits_on, hits, modifier=vs)
@@ -930,15 +947,21 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
         # already given to the same base type in the combat system is not granted twice.
         for position, unit in remote:
             assert unit.afb_hits_on is not None
+            ignore_owner = unit_immunity.ignores_owner_abilities(new_state, pid, unit.base_type)
             vs = rules_hooks.roll_vs(
                 new_state, pid, opponent_id, "afb",
-                without_owner_unit_sources=unit_immunity.ignores_owner_abilities(
-                    new_state, pid, unit.base_type
-                ),
+                without_owner_unit_sources=ignore_owner,
             )
             extra = 0 if unit.base_type in local_types else bonus.get(unit.base_type, 0)
             extra += min(unit.galvanized_dice, unit.count)
             new_state, dice = roll_dice(new_state, unit.count * unit.afb_dice + extra)
+            firmament.note_assail(
+                new_state, pid, opponent_id, "afb", len(dice),
+                firmament.assail_modifier(
+                    new_state, pid, opponent_id,
+                    without_owner_unit_sources=ignore_owner,
+                ),
+            )
             hits = count_hits([d + vs for d in dice], unit.afb_hits_on)
             total += hits
             entry = _roll_entry(unit, dice, unit.afb_hits_on, hits, modifier=vs)
@@ -1477,6 +1500,10 @@ def roll_round(
     """
     timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
     timing.require_no_limit_window(state)  # nadwyżka puli floty najpierw (RULES.md 42.1)
+    # HOOK-CANDIDATE (T-0448): Assail's feed note per rolled combat group (local import: the
+    # faction hooks module sits above this layer).
+    from src.core.hooks.factions import firmament
+
     _require_ships_picked(state)
     combat = _combat(state)
     if combat.step is not CombatStep.ROLL:
@@ -1508,6 +1535,11 @@ def roll_round(
                 rules_hooks.POINT_COMBAT_REROLL_MISSES, state, pid, {"base_type": unit.base_type}
             ):
                 new_state, dice = _reroll_misses(new_state, unit, dice)
+            firmament.note_assail(
+                new_state, pid,
+                combat.defender if pid == combat.attacker else combat.attacker,
+                "combat", len(dice), unit.assail_bonus,
+            )
             bonus = _dice_bonus(unit, len(dice))
             hits = sum(
                 1 for d, b in zip(dice, bonus, strict=False)

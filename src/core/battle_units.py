@@ -86,6 +86,10 @@ class CombatUnit:
     # C_technology assault-cannon 6): the galvanized dice double with the rest, but
     # only in ``total_dice`` - the galvanized AFB dice stay single.
     roll_twice: bool = False
+    # Assail's isolated ``roll_vs`` share of ``modifier`` (T-0448): ``battle.roll_round`` notes
+    # it in the Activity feed after this group's dice are rolled, never here (``combat_units``
+    # also builds previews/odds, which must not write feed notes).
+    assail_bonus: int = 0
 
     @property
     def states(self) -> unit_states.States:
@@ -254,16 +258,19 @@ def combat_units(
             "kind": kind, "position": position, "planet": planet,
             "defender": defender, "base_type": base_type,
         }
+        # HOOK-CANDIDATE (T-0448): isolated so the actual roll in ``battle.roll_round`` can note
+        # Assail's +1 once per group; the sum below is unchanged.
+        assail_bonus = rules_hooks.roll_vs(
+            state, player_id, _opponent(state, player_id), "combat",
+            without_owner_unit_sources=ignore_owner,
+        )
         modifier = (
             (0 if anomaly_immune else nebula_bonus)
             + rules_hooks.modify(
                 rules_hooks.POINT_COMBAT_ROLL_MODIFIER, state, player_id, 0, hook_ctx,
                 without_owner_unit_sources=ignore_owner,
             )
-            + rules_hooks.roll_vs(
-                state, player_id, _opponent(state, player_id), "combat",
-                without_owner_unit_sources=ignore_owner,
-            )
+            + assail_bonus
         )
         extra_dice = rules_hooks.modify(
             rules_hooks.POINT_COMBAT_EXTRA_DICE, state, player_id, 0, hook_ctx,
@@ -330,6 +337,7 @@ def combat_units(
                 galvanized=states.all_galvanized,
                 galvanized_damaged=states.both,
                 roll_twice=roll_twice,
+                assail_bonus=assail_bonus,
                 **_champion_fields(
                     champion, unit.sustain_damage, no_sustain, group_damaged + spent, scar
                 ),

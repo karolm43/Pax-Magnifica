@@ -324,6 +324,10 @@ def _pax_bombard_rolls(
     read with the modifier of the owner whose planet it is assigned to, so a system with several
     owners gets one hit count per owner (a die may hit one owner and miss another).
     """
+    # HOOK-CANDIDATE (T-0448): Assail's feed note per target owner (local import: the faction
+    # hooks module sits beside this one and is loaded with the registry).
+    from src.core.hooks.factions import firmament
+
     groups = targets.bombardment_groups_in(state, registry, player_id, position)
     if not groups:
         raise ValueError("Choose a system with 1 or more of your units with Bombardment.")
@@ -334,6 +338,13 @@ def _pax_bombard_rolls(
         owner: _pax_bombard_modifier(state, player_id, owner)
         for owner in sorted(targets.battle_ready_planets(state, position, player_id))
     }
+    # One note per owner the dice were read against (the same dice, per-owner modifier);
+    # only the puppeted owner's Assail share is > 0, so only that owner gets a fact.
+    for owner in modifiers:
+        firmament.note_assail(
+            state, player_id, owner, "bombardment", total,
+            firmament.assail_modifier(state, player_id, owner),
+        )
     hits: dict[str, int] = {}
     for owner, modifier in modifiers.items():
         owner_hits = 0

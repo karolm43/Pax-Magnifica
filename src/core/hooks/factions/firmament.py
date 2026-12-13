@@ -728,6 +728,55 @@ def assail(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
     return 1 if str(ctx.get("opponent") or "") in puppeted(state, player_id, ASSAIL) else 0
 
 
+def assail_modifier(
+    state: GameState,
+    roller: str,
+    opponent: str | None,
+    *,
+    without_owner_unit_sources: bool = False,
+) -> int:
+    """Assail's own share of a ``roll_vs`` sum (T-0448 review): the pure hook's value, or 0
+    when the rolling unit ignores its owner's faction abilities (PAX Tyrant's Lament)."""
+    if without_owner_unit_sources or not opponent:
+        return 0
+    return int(assail(state, roller, {"opponent": opponent}))
+
+
+_ASSAIL_ROLL_LABELS = {
+    "combat": "combat",
+    "afb": "AFB",
+    "space_cannon": "Space Cannon",
+    "bombardment": "Bombardment",
+}
+
+
+def note_assail(
+    state: GameState,
+    roller: str,
+    opponent: str | None,
+    roll_kind: str,
+    count: int,
+    modifier: int,
+) -> None:
+    """One Activity note for a roll group Assail's +1 touched (T-0448, user decision 2026-12-13).
+
+    Called once per roll group AFTER its dice are rolled, with the group's dice count and
+    Assail's own share of the modifier actually applied (``assail_modifier``; 0 when a unit
+    ignores the owner's faction abilities). The MODIFY hook above stays pure; this writes the public
+    ``genericcards:assail`` ability note (both content sets register the same hook).
+    """
+    if modifier <= 0 or count <= 0 or not opponent or roller not in state.players:
+        return
+    if opponent not in puppeted(state, roller, ASSAIL):
+        return
+    label = _ASSAIL_ROLL_LABELS.get(roll_kind, roll_kind)
+    noun = "roll" if count == 1 else "rolls"
+    ability_notes.note(
+        state, roller, f"genericcards:{ASSAIL}",
+        f"+1 to {count} {label} {noun} against {_player_name(state, opponent)}",
+    )
+
+
 # --- Extract
 
 

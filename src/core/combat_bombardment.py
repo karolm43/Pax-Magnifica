@@ -135,6 +135,10 @@ def roll(
     Raises:
         ValueError: Brak walki naziemnej, celu albo jednostek z Bombardment.
     """
+    # HOOK-CANDIDATE (T-0448): Assail's feed note per rolled group (local import: the faction
+    # hooks module sits above this layer).
+    from src.core.hooks.factions import firmament
+
     # This roll closes Ambuscade's before-the-roll window (Harrow): the pause waits (T-0401).
     timing.require_no_reaction_pause(state)
     combat = ground_combat(state)
@@ -153,12 +157,18 @@ def roll(
     multiplier = rules_hooks.modify(
         rules_hooks.POINT_COMBAT_HIT_MULTIPLIER, state, player_id, 1, {"kind": ABILITY},
     )
+    # The opponent ``bombard_modifier`` read Assail against: the planet's owner (T-0448).
+    planet_owner = state.systems[combat.position].planet_owners.get(planet)
     rng = next_rng(state)
     entries: list[dict[str, Any]] = []
     hits = 0
     for group in rolling:
         extra = bonus.get(group.base_type, 0)
         dice = [rng.randint(1, DIE_SIDES) for _ in range(group.total_dice + extra)]
+        firmament.note_assail(
+            state, player_id, planet_owner, ABILITY, len(dice),
+            firmament.assail_modifier(state, player_id, planet_owner),
+        )
         group_hits = count_hits([d + modifier for d in dice], group.hits_on) * multiplier
         hits += group_hits
         entry: dict[str, Any] = {
@@ -205,6 +215,10 @@ def fixed_roll(
     modifiers) so the window draws the right side without guessing (T-0156). Returns the hits
     that ``against`` must assign.
     """
+    # HOOK-CANDIDATE (T-0448): Assail's feed note for this roll group (local import: the
+    # faction hooks module sits above this layer).
+    from src.core.hooks.factions import firmament
+
     combat = ground_combat(state)
     if combat is None or not combat.planet:
         raise ValueError("This BOMBARDMENT roll needs an ongoing ground combat.")
@@ -215,6 +229,12 @@ def fixed_roll(
     )
     rng = next_rng(state)
     dice = [rng.randint(1, DIE_SIDES) for _ in range(max(0, dice_count))]
+    planet_owner = state.systems[combat.position].planet_owners.get(planet)
+    firmament.note_assail(
+        state, player_id, planet_owner, ABILITY, len(dice),
+        firmament.assail_modifier(state, player_id, planet_owner)
+        if against != player_id else 0,
+    )
     produced = count_hits([d + modifier for d in dice], hits_on) * multiplier
     cancelled = invasion_bombard.cancelled_hits(state, planet, against, combat.position, produced)
     hits = produced - cancelled

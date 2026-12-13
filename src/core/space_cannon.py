@@ -647,6 +647,10 @@ def roll_cannon(
     Raises:
         ValueError: ``plasma_unit`` nie wskazuje strzelającej grupy albo brak Plasma Scoring.
     """
+    # HOOK-CANDIDATE (T-0448): Assail's feed note per shooter group (local import: the faction
+    # hooks module sits above this layer).
+    from src.core.hooks.factions import firmament
+
     bonus = cannon_extra(state, shooters, plasma_unit, extra_picks)
     rolled = state
     results: list[CannonRoll] = []
@@ -665,6 +669,10 @@ def roll_cannon(
         target_ignores = unit_immunity.all_ignore_owner_abilities(
             state, target_id, target_units
         )
+        assail_bonus = rules_hooks.roll_vs(
+            state, shooter.player_id, target_id, "space_cannon",
+            without_owner_unit_sources=ignore_owner,
+        )
         modifier = rules_hooks.modify(
             rules_hooks.POINT_SPACE_CANNON_ROLL_MODIFIER, state, target_id, 0,
             {"shooter": shooter.player_id, "base_type": shooter.base_type},
@@ -678,11 +686,11 @@ def roll_cannon(
                 "target": target_id,
             },
             without_owner_unit_sources=ignore_owner,
-        ) + rules_hooks.roll_vs(
-            state, shooter.player_id, target_id, "space_cannon",
-            without_owner_unit_sources=ignore_owner,
-        ) + gls_bonus
+        ) + assail_bonus + gls_bonus
         rolled, dice = roll_dice(rolled, shooter.total_dice + extra)
+        firmament.note_assail(
+            rolled, shooter.player_id, target_id, "space_cannon", len(dice), assail_bonus,
+        )
         hits = count_hits([d + modifier for d in dice], shooter.hits_on)
         total_hits += hits
         results.append(CannonRoll(shooter, dice, hits, extra, modifier))

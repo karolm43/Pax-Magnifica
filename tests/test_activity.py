@@ -3219,3 +3219,114 @@ def test_official_zero_vote_pass_stays_abstained() -> None:
         "scoring", "agenda.abstain", "p1"
     )
 
+
+# --- Official/PAX Assail +1 in the feed (T-0448) ----------------------------------------------
+
+
+def _assail_combat_entry(registry: StaticDataRegistry, *, with_plot: bool) -> Any:
+    """One space combat round: the Obsidian's 2 cruisers against p2's cruiser."""
+    state = _state()
+    state.players["p1"].faction = "obsidian"
+    if with_plot:
+        state.players["p1"].plots = [PlotCard(identifier=1, tokens=["p2"], plot="assail")]
+    state.active_system = "101"
+    state.tactical_step = TacticalStep.SPACE_COMBAT
+    state.rng_seed = 11
+    state.systems["101"] = SystemState(
+        position="101", system_id="27",
+        space_units={"p1": {"cruiser": 2}, "p2": {"cruiser": 1}},
+    )
+    with bound_registry(registry):
+        before = battle.start_combat(state, HexGrid(), registry).clone()
+        assert before.active_combat is not None
+        assert before.active_combat.step is CombatStep.ROLL
+        after = battle.roll_round(before, HexGrid(), registry)
+    # ``None`` = the round produced no feed facts at all (the non-puppeted case below).
+    return derive_activity("battle:roll", before, after)
+
+
+def test_official_assail_bonus_reaches_the_feed_once_per_roll_group(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0448: 2 cruisers = 1 roll group = exactly 1 ``genericcards:assail`` fact (not per die)."""
+    entry = _assail_combat_entry(registry, with_plot=True)
+    facts = [
+        f for f in (entry.facts if entry is not None else [])
+        if f.type == "ability_used" and f.value == "genericcards:assail"
+    ]
+    assert len(facts) == 1, facts
+    assert facts[0].player_id == "p1"
+    assert (facts[0].detail or "").startswith("+1 to 2 combat rolls against ")
+
+
+def test_pax_assail_bonus_reaches_the_feed_once_per_roll_group(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0448: the PAX Assail reuses the same MODIFY hook, so it gets the same feed note."""
+    entry = _assail_combat_entry(pax_registry, with_plot=True)
+    facts = [
+        f for f in (entry.facts if entry is not None else [])
+        if f.type == "ability_used" and f.value == "genericcards:assail"
+    ]
+    assert len(facts) == 1, facts
+    assert facts[0].player_id == "p1"
+    assert (facts[0].detail or "").startswith("+1 to 2 combat rolls against ")
+
+
+def test_assail_no_feed_note_against_a_non_puppeted_player(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0448: without a revealed Assail on the opponent there is no Assail fact at all."""
+    entry = _assail_combat_entry(registry, with_plot=False)
+    # The identical setup WITH the plot yields the fact (tests above), so a ``None`` entry
+    # here (no facts produced) or an entry without the fact both prove the gate.
+    assert entry is None or not any(
+        f.type == "ability_used" and f.value == "genericcards:assail"
+        for f in entry.facts
+    )
+
+
+def test_harrow_assail_bonus_reaches_the_feed(registry: StaticDataRegistry) -> None:
+    """T-0448 review: Harrow's in-combat Bombardment (``combat_bombardment.roll``) notes
+    Assail once per rolled group - here the dreadnought's single die."""
+    from src.core import combat_bombardment
+    from tests.factions.test_l1z1x import _harrow_state
+
+    state = _harrow_state()
+    state.players["p1"].faction = "obsidian"
+    state.players["p1"].plots = [PlotCard(identifier=1, tokens=["p2"], plot="assail")]
+    before = state.clone()
+    with bound_registry(registry):
+        combat_bombardment.roll(state, registry, "p1")
+    entry = derive_activity("misc:update", before, state)
+    facts = [
+        f for f in (entry.facts if entry is not None else [])
+        if f.type == "ability_used" and f.value == "genericcards:assail"
+    ]
+    assert len(facts) == 1, facts
+    assert facts[0].player_id == "p1"
+    assert (facts[0].detail or "").startswith("+1 to 1 Bombardment roll against ")
+
+
+def test_pax_tactical_bombardment_assail_bonus_reaches_the_feed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0448 review: PAX Tactical Bombardment notes Assail per target owner - only the
+    puppeted p2 (not p3) gets the fact, for the single die rolled."""
+    from src.core import action_cards as cards
+    from tests.test_pax_action_cards import _die_seed, _tactical_mixed_owner_state
+
+    before = _tactical_mixed_owner_state(_die_seed(4))
+    with bound_registry(pax_registry):
+        after, _implemented = cards.play_action_card(
+            before, pax_registry, "p1", "tactical", {"position": "000"}
+        )
+    entry = derive_activity("action-card:tactical", before, after)
+    facts = [
+        f for f in (entry.facts if entry is not None else [])
+        if f.type == "ability_used" and f.value == "genericcards:assail"
+    ]
+    assert len(facts) == 1, facts
+    assert facts[0].player_id == "p1"
+    assert (facts[0].detail or "").startswith("+1 to 1 Bombardment roll against ")
+

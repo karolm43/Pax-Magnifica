@@ -432,6 +432,10 @@ def bombard(
         for a in assignments
     ]
 
+    # HOOK-CANDIDATE (T-0448): Assail's feed note per bombardment assignment (local import: the
+    # faction hooks module sits above this layer).
+    from src.core.hooks.factions import firmament
+
     rolled = state
     by_planet: dict[str, dict[str, Any]] = {}
     # Dodatkowe kości dla JEDNEJ jednostki na źródło (Plasma Scoring, commander Argent,
@@ -463,6 +467,13 @@ def bombard(
         galvanized_left[item.base_type] = galvanized_left.get(item.base_type, 0) - charged
         rolled, dice = roll_dice(rolled, item.count * group.dice_per_unit + bonus + charged)
         modifier = bombard_modifier(state, item.planet)
+        # The opponent whose Assail share ``bombard_modifier`` applied (the planet's owner).
+        planet_owner = _system(state).planet_owners.get(item.planet)
+        firmament.note_assail(
+            rolled, _inv(state).attacker, planet_owner, "bombardment", len(dice),
+            rules_hooks.roll_vs(state, _inv(state).attacker, planet_owner, "bombardment")
+            if planet_owner else 0,
+        )
         # Hook MODIFY: mnożnik trafień bombardowania (X-89 ΩΩ: podwójne trafienia).
         hits = count_hits([d + modifier for d in dice], group.hits_on) * rules_hooks.modify(
             rules_hooks.POINT_COMBAT_HIT_MULTIPLIER, state, _inv(state).attacker, 1,
