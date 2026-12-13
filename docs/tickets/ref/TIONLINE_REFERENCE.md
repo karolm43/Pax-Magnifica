@@ -1,4 +1,4 @@
-# tionline.app - visual reference for T-0472, T-0474, T-0476
+# tionline.app - visual reference for T-0474, T-0476 (and what NOT to take for T-0472)
 
 Observed 2026-12-13 in the in-app browser (DOM, computed styles, a11y tree; no screenshots). This is
 **inspiration for structure, rhythm and motion only**. Never copy their art, logo, fonts or colours. Every
@@ -7,16 +7,14 @@ Observed 2026-12-13 in the in-app browser (DOM, computed styles, a11y tree; no s
 ## Lead with our strengths (user decision 2026-12-13)
 
 Not a 1:1 port. Take from tionline.app only what works: one-screen room, clear seat rows, segmented
-settings, rich list rows, a hero that shows factions. Then make it **ours**, led by our two strengths:
+settings, rich list rows, shareable reference pages. Then make it **ours**, led by our two strengths:
 
 1. **Our character art.** Full faction portraits (`frontend/public/faction_portraits/`), leader art
    (`frontend/public/leaders/`), `FactionPortraitLayer` / `portraitCandidates`
    (`frontend/src/domains/setup/FactionBackdrop.tsx`), quotes and lore (`FACTION_LORE`,
    `frontend/src/entities/lore/factionLore.ts`). Their faction art is small thumbnails in hexes and cards.
    Ours should be big and atmospheric: portraits as large plates and stage backgrounds, the quote set in our
-   display font, lore one click away. Where they show a 170 px hex, we may show a tall portrait card. The
-   hex ring is an idea, not a requirement. Any composition that puts our portraits front and centre is
-   better.
+   display font, lore one click away. Our portraits go big: tall plates, stage backgrounds, cinematic drift.
 2. **Our UI.** Our existing look wins every tie: DS components (`frontend/src/ds/`), Ambroise Firmin /
    Handel Gothic, the orange→gold accent, our player panel, `CircularFactionIcon`, unit sprites in the colour
    picker, `GameIntro`-style portrait staging. Reuse these and extend them. Do not restyle them toward
@@ -43,33 +41,12 @@ section below was recorded from a lobby the director opened and closed on 2026-1
 | Panels | `rgba(12,18,34,.92)`, 1 px line `#22304f`, radius 10-16 px, inset top highlight `inset 0 1px 0 rgba(255,255,255,.04)` | DS `--ds-ground` surfaces, DS line colour, same radii |
 | Primary button | solid gold fill, dark text, radius 10 px, 48 px tall, uppercase, lift on hover (transform 0.18 s `cubic-bezier(.2,.8,.2,1)`) | our orange→gold gradient button, same size and easing |
 
-## Home (T-0472)
+## Home - NOT a reference (user decision 2026-12-13)
 
-- **Hero, two columns** (stacks under ~900 px), about 780 px tall:
-  - Left: eyebrow "PLAY TWILIGHT IMPERIUM ONLINE" (small caps label) → 2-line title "CLAIM THE THRONE OF /
-    MECATOL REX" (second line gold) → 2-3 line lede → two buttons (primary "Play tutorial", secondary
-    "Watch a game") → stats row of 4 (big number over a tiny uppercase label).
-  - Right: the hex board, ~455 × 470 px.
-- **Hero sky:** two soft radial glows behind the board (blue at 72%/48%, faint gold at 85%/90%) over the
-  starfield.
-- **Hex board anatomy:**
-  - Centre: the Mecatol Rex planet image (~124 px) with a `drop-shadow` glow and a pulsing radial halo behind
-    it (3 s, opacity 1 → 0.3 → 1).
-  - Six flat-top hexes (~170 × 147 px) placed by CSS vars `--x/--y` as multiples of hex width/height:
-    (0, -1.07), (±0.8025, ±0.535), (0, +1.07).
-  - Each hex has two layers. The outer glow hex is a gold gradient
-    `linear-gradient(140deg, #ffd77a, #f5c451 40%, #7a5410)`, 184 px, and fades with `opacity 0.5s`. The
-    inner hex is the dark `#0a1122` fill with the faction portrait and the name in small uppercase with wide
-    tracking at the bottom.
-  - Every few seconds one hex swaps faction: inner layer `transform`+`opacity` 0.38 s
-    `cubic-bezier(.5,0,.5,1)`.
-  - Each hex is a `button` whose aria-label is "Faction: Ability: text".
-- **Below the hero:** "Learn & reference" has 4 tall tiles (~228 × 220 px, radius 16 px, inset 1 px line).
-  Each has a full-bleed art image (`object-fit: cover`, custom `object-position`), a bold title bottom-left,
-  a chevron, and a hover shadow/background transition of 0.18 s. We skip their news card and donation bar.
-- Ours: the same structure in our fonts and accent. The halo and glow become orange→gold. Portraits come
-  from `portraitCandidates`, quotes from `FACTION_LORE`. Stats show only real numbers (factions, lobbies on
-  network, saved games).
+Their hero (the Mecatol Rex centrepiece with a ring of faction hexes) is their signature. **Do not reproduce
+it, or any variation of it.** Our home is our own idea: the "Transmission" broadcast (T-0472) and the "Your
+saga" chronicle card (T-0479). The only things worth keeping from their home are generic: a clear primary
+CTA above the fold, real stats in small type, and big picture tiles leading to the reference pages.
 
 ## Lobby list (T-0475 logic, T-0476 visuals)
 
@@ -139,9 +116,6 @@ section below was recorded from a lobby the director opened and closed on 2026-1
 | Name | What | Timing |
 |---|---|---|
 | starfield drift | background-position shift | 120 s linear infinite |
-| Mecatol halo | opacity pulse | 3 s ease infinite |
-| hex swap | inner hex transform + opacity | 0.38 s `cubic-bezier(.5,0,.5,1)` |
-| hex glow | opacity | 0.5 s |
 | button lift | transform | 0.18 s `cubic-bezier(.2,.8,.2,1)` |
 | row hover | border-color, background | 0.12 s |
 | toast / modal in | fade + rise 4-8 px | ~0.2 s |

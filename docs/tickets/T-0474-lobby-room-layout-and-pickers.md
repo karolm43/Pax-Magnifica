@@ -51,7 +51,7 @@ the unit-sprite preview.
   (`frontend/src/styles/minFontSize.test.ts`). Style: Ambroise Firmin / Handel Gothic, orange→gold accent,
   dark DS surfaces. Take the layout idea from tionline.app, not its look.
 - Guest view: settings read-only (shown, not hidden), only own row editable.
-- Depends on T-0473 (hook) and T-0472 being finished first (one designer at a time).
+- Depends on T-0473 (hook) and T-0479 being finished first (one designer at a time).
 
 ## Steps
 

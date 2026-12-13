@@ -28,9 +28,9 @@ the tionline.app list, in our look.
 - Existing hex `SeatRing` in `LobbyBrowser.tsx:87-109` can stay as the seat glyph if it reads better than
   dots. Pick one, used the same way everywhere.
 - Styles: `frontend/src/domains/network/LobbyBrowser.module.css`, DS tokens `frontend/src/ds/tokens.css`,
-  fonts and accent as in T-0472. 12 px floor (`frontend/src/styles/minFontSize.test.ts`). Relative time
+  fonts and accent as in our DS. 12 px floor (`frontend/src/styles/minFontSize.test.ts`). Relative time
   uses the same formatter the save list uses (`LobbyScreens.tsx` `describeSave`).
-- Depends on T-0475 and T-0474 (one designer at a time).
+- Depends on T-0475 and T-0482 (one designer at a time).
 
 ## Steps
 
