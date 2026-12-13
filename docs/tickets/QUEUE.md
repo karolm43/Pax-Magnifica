@@ -227,6 +227,9 @@ serially: `test_flows_letnev.py::test_munitions_oferta_i_przerzut_sam_wyskakuje`
   group although `window_key` `reaction_pause.py:284-292` shares it), Munitions (`COMBAT_ROUND/START` but usable after
   the roll). Code wrong, tests right.
 
+User decision 2026-12-13 (run order, lobby block): T-0455 -> T-0459 (CPU alone) first; then the lobby block
+T-0466..T-0476; T-0345 and T-0257 after the lobby block so the playtest covers the new lobby.
+
 PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test file at once):
 
 | Ticket | Owner | Depends on | Owns (files) | Status |
