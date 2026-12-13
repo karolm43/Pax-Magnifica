@@ -65,8 +65,43 @@ function dropWindow(id: number): void {
   useFloatingStack.setState((s) => ({ order: s.order.filter((e) => e.id !== id) }));
 }
 
+/**
+ * Membership of one window in the floating stack. `shown` = opened and not minimized by the
+ * player. Returns whether the window waits behind a newer one (`waiting`: keep it mounted but
+ * concealed, show its pill), the minimizable windows waiting behind it while it is in front
+ * (`waitingBehind`: name them in its header) and `raise` (bring it to the front). Shared by
+ * `AppModal` and the strategy `PromptDock` (T-0456): one stack, never a second one.
+ */
+export function useWindowStack(shown: boolean, label: string, minimizable: boolean) {
+  const [windowId] = useState(() => ++nextWindowId);
+  const entry = useRef<StackEntry>({ id: windowId, label, minimizable });
+  entry.current = { id: windowId, label, minimizable };
+  useEffect(() => {
+    if (!shown) return;
+    raiseWindow(windowId, entry.current);
+    return () => dropWindow(windowId);
+  }, [shown, windowId]);
+  // A new label updates the entry in place: renaming never changes which window is in front.
+  useEffect(() => {
+    useFloatingStack.setState((s) =>
+      s.order.some((e) => e.id === windowId && (e.label !== label || e.minimizable !== minimizable))
+        ? { order: s.order.map((e) => (e.id === windowId ? { ...e, label, minimizable } : e)) }
+        : s,
+    );
+  }, [windowId, label, minimizable]);
+  const order = useFloatingStack((s) => s.order);
+  const listed = order.some((e) => e.id === windowId);
+  const front = listed && order.at(-1)?.id === windowId;
+  const waiting = minimizable && shown && listed && !front;
+  const waitingBehind = useMemo(
+    () => (front ? order.filter((e) => e.id !== windowId && e.minimizable) : []),
+    [front, order, windowId],
+  );
+  return { waiting, waitingBehind, raise: () => raiseWindow(windowId) };
+}
+
 /** Header handle of the front window: one per minimizable window waiting behind it. */
-function WaitingWindows({ entries }: { entries: StackEntry[] }) {
+export function WaitingWindows({ entries }: { entries: StackEntry[] }) {
   if (entries.length === 0) return null;
   return (
     <>
@@ -114,34 +149,11 @@ export function AppModal({
   const canMinimize = minimizable !== undefined && minimizable !== false;
   // A shown floating window takes the front of the stack; minimizing or closing it gives the
   // front back to the window opened before it.
-  const [windowId] = useState(() => ++nextWindowId);
   const label: ReactNode =
     typeof minimizable === "string" ? minimizable : (title ?? "Window");
   const stackLabel = typeof label === "string" ? label : "Window";
   const inStack = floating && opened && !(canMinimize && minimized);
-  const entry = useRef<StackEntry>({ id: windowId, label: stackLabel, minimizable: canMinimize });
-  entry.current = { id: windowId, label: stackLabel, minimizable: canMinimize };
-  useEffect(() => {
-    if (!inStack) return;
-    raiseWindow(windowId, entry.current);
-    return () => dropWindow(windowId);
-  }, [inStack, windowId]);
-  // A new label updates the entry in place: renaming never changes which window is in front.
-  useEffect(() => {
-    useFloatingStack.setState((s) =>
-      s.order.some((e) => e.id === windowId && (e.label !== stackLabel || e.minimizable !== canMinimize))
-        ? { order: s.order.map((e) => (e.id === windowId ? { ...e, label: stackLabel, minimizable: canMinimize } : e)) }
-        : s,
-    );
-  }, [windowId, stackLabel, canMinimize]);
-  const order = useFloatingStack((s) => s.order);
-  const listed = order.some((e) => e.id === windowId);
-  const front = listed && order.at(-1)?.id === windowId;
-  const waiting = canMinimize && inStack && listed && !front;
-  const waitingBehind = useMemo(
-    () => (front ? order.filter((e) => e.id !== windowId && e.minimizable) : []),
-    [front, order, windowId],
-  );
+  const { waiting, waitingBehind, raise } = useWindowStack(inStack, stackLabel, canMinimize);
 
   // Minimalizacja stoi w prawym górnym rogu, tuż obok zamknięcia (×) - w nagłówku okna
   // albo we własnym nagłówku treści (<WindowControls />, np. PromptShell).
@@ -191,7 +203,7 @@ export function AppModal({
           title="Restore the window"
           onRestore={() => {
             setMinimized(false);
-            raiseWindow(windowId);
+            raise();
           }}
         >
           <IconArrowsMaximize size={15} aria-hidden="true" />

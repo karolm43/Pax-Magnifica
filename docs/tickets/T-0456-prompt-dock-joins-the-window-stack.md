@@ -1,7 +1,7 @@
 ---
 id: T-0456
 title: Strategy primary dock steps join the floating window stack
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-13
@@ -56,6 +56,70 @@ npx tsc --noEmit -p tsconfig.app.json
 npx eslint src/domains/strategy src/shared/ui
 npx vitest --run src/domains/strategy src/shared/ui src/domains/offers src/domains/game-shell/components
 ```
+
+## Progress
+
+- Done: `useWindowStack` + exported `WaitingWindows` in `AppModal.tsx`; `PromptDock.tsx` uses them
+  (data-ds-window, hidden while waiting, pill); CSS top clears top bar/banner; `PromptDock.test.tsx` written.
+- QA green (see Result).
+
+## Result
+
+Approach: step 1 option B (register with the same stack) - rendering through `AppModal` would replace the
+dock's own top-centre frame and PromptShell-hosted controls with a modal header. One stack only: the stack
+membership logic moved out of `AppModal` into a shared hook, used by both.
+
+Files:
+- `frontend/src/shared/ui/AppModal.tsx` - new exported `useWindowStack(shown, label, minimizable)` (the former
+  inline raise/drop/rename/front/waiting logic, unchanged behaviour); `WaitingWindows` exported; `AppModal` uses them.
+- `frontend/src/domains/strategy/PromptDock.tsx` - registers in the stack while not minimized; stamps
+  `data-ds-window` (Decisions column yields); while waiting it stays mounted with `hidden` (picks survive) and
+  shows its pill; front-window handles (`WaitingWindows`) sit next to the "−" in the hosted header or dock bar;
+  restoring the pill raises it to the front.
+- `frontend/src/domains/strategy/StrategyPrompt.module.css` - `.topDock` top = max(70px, top bar + 8px,
+  banner slot + 8px); `.topDock[hidden] { display: none }`; `.dockBar` gap/align for the handle chips.
+  z-index unchanged (`--z-app-modal`).
+- `+frontend/src/domains/strategy/PromptDock.test.tsx` - 4 tests: dock waits behind fleet pool (concealed,
+  named in front header + pill, picks kept, back on close); handle swaps front; minimize leaves/restores the
+  stack; Decisions column collapses while the dock is open.
+
+QA (frontend/):
+- `npx tsc --noEmit -p tsconfig.app.json` - no errors.
+- `npx eslint src/domains/strategy src/shared/ui` - no issues.
+- `npx vitest --run src/domains/strategy src/shared/ui src/domains/offers src/domains/game-shell/components`
+  - 134 files, 820 tests passed.
+
+Skipped / deferred: visual check at 1280x800 deferred to T-0459. `npm run build` not run (no import/asset/Vite
+change outside typed modules). Backend QA not applicable.
+
+For the orchestrator: minimizing the dock still unmounts its content (pre-existing behaviour, unchanged);
+only the *waiting* state keeps picks. Say if minimize should keep picks too.
+(Orchestrator: routed to T-0457, not changed here.)
+
+### Attempt 2
+
+Reviewer SHOULD_FIX: anti-vacuity record. No code changes in this attempt.
+
+### Anti-vacuity
+
+Reverted `frontend/src/domains/strategy/PromptDock.tsx` and `StrategyPrompt.module.css` to `HEAD`
+(`git show HEAD:<file> > <file>`, `git diff --stat` empty for both; `AppModal.tsx` kept, since the test imports
+only `AppModal` / `useFloatingStack`, which exist at HEAD too). `npx vitest --run src/domains/strategy/PromptDock.test.tsx`:
+4 of 4 failed:
+1. "waits behind a newer window..." - `AssertionError: expected <div class="_topDock_…"> to be null`: the old dock
+   stays a visible `dialog` behind the fleet pool (the overlap this ticket fixes).
+2. "the front window's handle brings the dock to the front..." - `TestingLibraryElementError: Unable to find …
+   button "Show waiting window: Construction - place a structure"`: the old dock is not in the stack, so the
+   front window does not name it.
+3. "minimizing the dock leaves the stack; restoring..." - `AssertionError: expected [] to deeply equal
+   [ 'Construction - place a structure' ]`: the old dock never registers.
+4. "the Decisions column collapses..." - `Expected the element to have attribute: data-collapsed`: the old dock
+   has no `data-ds-window`.
+
+Restore: both files copied back from a scratchpad backup; SHA-256 equal to the pre-revert values
+(PromptDock.tsx `C4BC7789…CCE70`, StrategyPrompt.module.css `C0AB4C95…3DFB`).
+`npx tsc --noEmit -p tsconfig.app.json` - no errors (exit 0).
+`npx vitest --run src/domains/strategy/PromptDock.test.tsx` - 1 file, 4 tests passed.
 
 ## Out of scope
 

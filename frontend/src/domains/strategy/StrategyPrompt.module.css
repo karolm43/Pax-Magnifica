@@ -549,7 +549,8 @@
 .topDock {
   position: fixed;
   left: 50%;
-  top: 70px;
+  /* Never over the top bar or an open reaction banner (layout rule 2026-12-09, T-0456). */
+  top: max(70px, calc(var(--map-viewport-top, 0px) + 8px), calc(var(--banner-slot-h, 0px) + 8px));
   transform: translateX(-50%);
   z-index: var(--z-app-modal, 3500);
   width: min(var(--decision-w-wide, 560px), calc(100vw - 32px));
@@ -562,8 +563,15 @@
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.55);
 }
 
+/* Waiting behind a newer floating window (T-0456): mounted, not drawn. */
+.topDock[hidden] {
+  display: none;
+}
+
 .dockBar {
   display: flex;
+  gap: 6px;
+  align-items: center;
   justify-content: flex-end;
   margin-bottom: 6px;
 }
