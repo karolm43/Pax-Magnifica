@@ -10,7 +10,9 @@ import {
   hasNoLegalOption,
   postAutoPass,
   postDiscardExcess,
+  postHeld,
   postPlayerUndo,
+  postReactionPause,
   postRevealActionCards,
   type ActionCardInput,
 } from "@/api/useActionCard";
@@ -270,5 +272,44 @@ describe("action-card hook errors show the server text, never raw fallbacks", ()
     await expect(postAutoPass("p1", true)).rejects.toThrow(
       "Auto-pass is not available right now.",
     );
+  });
+});
+
+describe("window release forwards the server key (T-0485)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function mockFetchCapture() {
+    const calls: { url: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: { body?: string }) => {
+        calls.push({ url, body: JSON.parse(init?.body ?? "{}") as Record<string, unknown> });
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      }),
+    );
+    return calls;
+  }
+
+  it("postHeld release sends the key verbatim; without a key the body has none", async () => {
+    const calls = mockFetchCapture();
+    await postHeld("release", "p1", "p1|sabo1|1000.0");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toContain("/action-card/held/release");
+    expect(calls[0]?.body).toEqual({ actor_id: "p1", key: "p1|sabo1|1000.0" });
+    await postHeld("pass", "p1");
+    expect(calls[1]?.body).toEqual({ actor_id: "p1" });
+  });
+
+  it("postReactionPause release sends the key; pass/wait send none", async () => {
+    const calls = mockFetchCapture();
+    await postReactionPause("release", "p2", "3|agenda.revealed|after|{}");
+    expect(calls[0]?.url).toContain("/reaction-pause/release");
+    expect(calls[0]?.body).toEqual({ actor_id: "p2", key: "3|agenda.revealed|after|{}" });
+    await postReactionPause("pass", "p2");
+    await postReactionPause("wait", "p2", null);
+    expect(calls[1]?.body).toEqual({ actor_id: "p2" });
+    expect(calls[2]?.body).toEqual({ actor_id: "p2" });
   });
 });

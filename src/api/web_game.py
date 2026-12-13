@@ -8,6 +8,7 @@ from typing import Any
 from src.api import web_agenda, web_objectives
 from src.core import (
     action_budget,
+    card_hold,
     component_text,
     faction_components,
     reaction_prefs,
@@ -373,6 +374,10 @@ def _held_play(state: GameState, registry: StaticDataRegistry) -> dict[str, Any]
         return None
     card = registry.catalog.get(ComponentCategory.ACTION_CARD, held.card_id)
     return {
+        # Server window identity (``card_hold.hold_key``): the client's automatic
+        # release sends it back, so a stale retry answers 200 ``released: false``
+        # instead of 422 (T-0485).
+        "key": card_hold.hold_key(held),
         "playerId": held.player_id,
         "playerColor": _color_of(state, held.player_id),
         "cardId": held.card_id,

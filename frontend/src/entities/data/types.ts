@@ -1059,6 +1059,8 @@ export type PendingWindow = {
  * dopasowuje gracza w UI; ``step`` mówi, jaki wybór jest teraz wymagany.
  */
 export type HeldPlayData = {
+  /** Server window key (``card_hold.hold_key``): sent back on automatic release so a stale retry is a no-op (T-0485). */
+  key?: string;
   /** Id graczy (jak ``actor_id``), nie kolory. */
   playerId: string;
   playerColor?: string;

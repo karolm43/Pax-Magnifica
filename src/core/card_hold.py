@@ -434,21 +434,65 @@ def ask_for_time(state: GameState, actor_id: str) -> GameState:
     return new_state
 
 
+def try_release(
+    state: GameState,
+    registry: StaticDataRegistry,
+    actor_id: str,
+    *,
+    now: float,
+    key: str | None = None,
+) -> tuple[GameState, bool]:
+    """Non-raising release attempt, mirroring ``reaction_pause.try_release`` (T-0485).
+
+    Returns ``(state, False)`` unchanged while the window has not expired yet (the
+    client's countdown/bluff probe asks early by design), or when ``key`` names a
+    stale window - no held play at all, or a different window than the one open -
+    so an automatic retry after another client already closed the window is a
+    harmless no-op. Returns ``(new_state, True)`` once the window has expired.
+
+    Raises:
+        ValueError: No held play and no ``key`` given (releasing nothing stays an
+            error), or an unknown actor on the live window.
+    """
+    held = state.held_play
+    if held is None:
+        if key is not None:
+            return state, False
+        raise ValueError("There is no card waiting for a response.")
+    if key is not None and key != hold_key(held):
+        return state, False
+    if actor_id not in state.players:
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
+    if not expired(held, now):
+        return state, False
+    result = resolve(state, registry)
+    reaction_window.record_timeout(result, held)  # AFK: eligible who never reacted (54.12)
+    return result, True
+
+
 def release(
-    state: GameState, registry: StaticDataRegistry, actor_id: str, *, now: float
+    state: GameState,
+    registry: StaticDataRegistry,
+    actor_id: str,
+    *,
+    now: float,
+    key: str | None = None,
 ) -> GameState:
     """Zwolnienie okna: wykonuje efekt karty, gdy minął stały czas okna.
 
     Raises:
-        ValueError: Brak okna, nieznany gracz albo okno jeszcze trwa.
+        ValueError: Brak okna (także dla przestarzałego klucza okna), nieznany gracz,
+            niezgodny klucz okna albo okno jeszcze trwa.
     """
-    held = _held(state)
-    if actor_id not in state.players:
-        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
-    if not expired(held, now):
+    if key is not None:  # say WHICH stale case this is, not a blanket "still open"
+        held = state.held_play
+        if held is None:
+            raise ValueError("There is no card waiting for a response.")
+        if key != hold_key(held):
+            raise ValueError("The window key does not match the open window.")
+    result, released = try_release(state, registry, actor_id, now=now, key=key)
+    if not released:
         raise ValueError("The response window is still open.")
-    result = resolve(state, registry)
-    reaction_window.record_timeout(result, held)  # AFK: eligible who never reacted (54.12)
     return result
 
 

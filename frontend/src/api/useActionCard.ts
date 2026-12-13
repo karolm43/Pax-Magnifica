@@ -451,12 +451,18 @@ export function useHoldCandidates(playerId: string | null, enabled: boolean) {
 }
 
 /** Pas / zwolnienie okna Sabotage (``held_play``). Błędy (np. za wcześnie) są ignorowane. */
-/** Pas / zwolnienie pauzy ochronnej w kluczowym oknie reakcji (RULES.md 54.10). */
-export async function postReactionPause(action: "pass" | "release" | "wait", actorId: string): Promise<void> {
+/** Pas / zwolnienie pauzy ochronnej w kluczowym oknie reakcji (RULES.md 54.10).
+ *  Release sends the server window ``key`` when known: a stale release (the window
+ *  already closed elsewhere) answers 200 ``released: false`` instead of 422 (T-0485). */
+export async function postReactionPause(
+  action: "pass" | "release" | "wait",
+  actorId: string,
+  key?: string | null,
+): Promise<void> {
   await fetch(`${BOT_ROOT}/reaction-pause/${action}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ actor_id: actorId }),
+    body: JSON.stringify(key ? { actor_id: actorId, key } : { actor_id: actorId }),
   }).catch(() => undefined);
 }
 
@@ -538,11 +544,12 @@ export async function postReactionJitter(seconds: number): Promise<void> {
 export async function postHeld(
   action: "pass" | "release" | "wait" | "freeze" | "unfreeze",
   actorId: string,
+  key?: string | null,
 ): Promise<void> {
   await fetch(`${BOT_ROOT}/action-card/held/${action}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ actor_id: actorId }),
+    body: JSON.stringify(key ? { actor_id: actorId, key } : { actor_id: actorId }),
   }).catch(() => undefined);
 }
 

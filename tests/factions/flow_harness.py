@@ -362,7 +362,9 @@ class Flow:
         assert pause is not None, "no reaction pause to release"
         self._snapshot()  # the pause itself is the decision window
         self.clock[0] += float(pause["seconds"]) + 1
-        resp = self.client.post("/reaction-pause/release", json={"actor_id": self.me})
+        resp = self.client.post(
+            "/reaction-pause/release", json={"actor_id": self.me, "key": pause.get("key")}
+        )
         assert resp.status_code == 200, resp.text
         assert resp.json()["released"] is True  # T-0449: the clock already passed
 
@@ -372,8 +374,13 @@ class Flow:
         if held:
             self._snapshot()  # the held play is the decision window
             self.clock[0] += float(held["seconds"]) + 1
-            resp = self.client.post("/action-card/held/release", json={"actor_id": self.me})
+            # T-0485: send the server window key (``card_hold.hold_key``) like the UI does.
+            held_key = f"{held['player_id']}|{held['card_id']}|{held['opened_at']}"
+            resp = self.client.post(
+                "/action-card/held/release", json={"actor_id": self.me, "key": held_key}
+            )
             assert resp.status_code == 200, resp.text
+            assert resp.json()["released"] is True
 
     def post(self, path: str, body: Json | None = None, ok: bool = True) -> Any:
         if not path.startswith(self._REACTING):

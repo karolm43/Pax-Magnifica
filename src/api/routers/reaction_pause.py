@@ -19,6 +19,19 @@ from src.core import reaction_pause
 router = APIRouter()
 
 
+class ReactionPauseReleaseRequest(HeldActionRequest):
+    """Release of a protective pause (``/reaction-pause/release``).
+
+    ``key`` is the server window key (``ReactionPause.key``, sent in the
+    ``reactionPause`` payload): when it does not match the open pause - or no
+    pause is open - the release is a stale automatic retry and answers 200
+    ``released: false`` (T-0485). Without a key, releasing with nobody waiting
+    stays a 422.
+    """
+
+    key: str | None = None
+
+
 class ReactionPauseReleaseEnvelope(StateEnvelope):
     """State envelope plus whether this call actually released the pause.
 
@@ -59,19 +72,28 @@ async def post_pause_wait(
 
 @router.post("/reaction-pause/release", response_model=ReactionPauseReleaseEnvelope)
 async def post_pause_release(
-    actor: ActorId, request: HeldActionRequest, ctx: AppContext = Depends(get_ctx)
+    actor: ActorId, request: ReactionPauseReleaseRequest, ctx: AppContext = Depends(get_ctx)
 ) -> ReactionPauseReleaseEnvelope:
     """Koniec pauzy po czasie (sprawdza zegar serwera; nadmiarowe wywołania są niegroźne).
 
     Każdy gracz może poprosić o zwolnienie - decyduje zegar serwera, nie tożsamość.
     A still-open pause is not an error: it answers ``released: false`` (200, no commit,
-    no broadcast) so the once-per-second bluff probe stops logging 422s. No pause at
-    all still answers 422.
+    no broadcast) so the once-per-second bluff probe stops logging 422s. A stale key
+    (no pause, or a different pause than the one open) is the same harmless no-op.
+    No key and no pause at all still answers 422.
     """
     actor_rules.merge_claimed(actor, request.actor_id)
+    state = ctx.service.current_state()
+    if request.key is not None and (
+        state.reaction_pause is None or state.reaction_pause.key != request.key
+    ):
+        envelope = ctx.service.envelope()
+        return ReactionPauseReleaseEnvelope(
+            state=envelope.state, history=envelope.history, released=False
+        )
     try:
         new_state, released = reaction_pause.try_release(
-            ctx.service.current_state(), ctx.service.now()
+            state, ctx.service.now()
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

@@ -47,7 +47,7 @@ export function ReactionPauseBanner({
     key,
     pause?.pauseSeconds ?? 0,
     () => {
-      if (asker) void postReactionPause("release", asker);
+      if (asker) void postReactionPause("release", asker, key);
     },
     false,
     bluffProbe(gameState),

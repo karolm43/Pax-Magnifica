@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from src.api.actor import ACTOR_HEADER
 from src.api.app import create_app
 from src.core import action_cards, card_hold, exploration, reaction_window
 from src.core.event_store import EventStore
@@ -354,11 +355,16 @@ def test_api_play_pass_release_i_blokada(registry: StaticDataRegistry) -> None:
     assert client.post("/turn/end", json={"player_id": "p1"}).status_code == 422
     assert client.post("/phase/next").status_code == 422
     assert client.post("/tactical/activate", json={"position": "101"}).status_code == 422
-    # zagrywający nie pasuje za innych; za wcześnie na zwolnienie
+    # zagrywający nie pasuje za innych; za wcześnie na zwolnienie (T-0485: 200, nie 422)
     assert client.post("/action-card/held/pass", json={"actor_id": "p1"}).status_code == 422
-    assert client.post("/action-card/held/release", json={"actor_id": "p1"}).status_code == 422
+    early = client.post("/action-card/held/release", json={"actor_id": "p1"})
+    assert early.status_code == 200, early.text
+    assert early.json()["released"] is False
+    assert client.get("/state").json()["state"]["held_play"] is not None
     clock[0] = NOW + WINDOW + 1
-    assert client.post("/action-card/held/release", json={"actor_id": "p1"}).status_code == 200
+    done = client.post("/action-card/held/release", json={"actor_id": "p1"})
+    assert done.status_code == 200, done.text
+    assert done.json()["released"] is True
     assert client.get("/state").json()["state"]["held_play"] is None
 
 
@@ -377,9 +383,129 @@ def test_api_web_data_pokazuje_held_a_pas_nie_skraca(registry: StaticDataRegistr
     assert held["playerId"] == "p1" and held["cardId"] == card
     assert held["eligible"] == ["p2"] and held["passed"] == []
     assert held["holdSeconds"] == WINDOW and held["openedAt"] == NOW
+    # T-0485: the payload carries the server window key the client sends back on release.
+    current_held = client.app.state.ctx.service.current_state().held_play  # type: ignore[attr-defined]
+    assert current_held is not None and held["key"] == card_hold.hold_key(current_held)
     assert held["cardName"] and held["text"]
     assert client.post("/action-card/held/pass", json={"actor_id": "p2"}).status_code == 200
     assert client.app.state.ctx.service.current_state().held_play is not None  # type: ignore[attr-defined]
+
+
+def test_api_stale_lub_klucz_release_nie_jest_bledem(registry: StaticDataRegistry) -> None:
+    """T-0485 (PT-21): a stale-key automatic release is 200 ``released: false`` and
+    changes nothing - with no window, against a different window, and after the
+    window already closed. No key + nothing held stays 422; after expiry the
+    CORRECT key still releases."""
+    card, planets = _industrial(registry)
+    state = _state([card], ["sabo1"])
+    _own(state, planets)
+    clock = [NOW]
+    client = _client(state, clock)
+
+    # Nothing held: no key -> 422 (real misuse); a stale key -> harmless no-op.
+    assert client.post("/action-card/held/release", json={"actor_id": "p1"}).status_code == 422
+    stale = client.post(
+        "/action-card/held/release", json={"actor_id": "p1", "key": "p1|gone|1.0"}
+    )
+    assert stale.status_code == 200, stale.text
+    assert stale.json()["released"] is False
+
+    resp = client.post(
+        "/action-card/play", json={"actor_id": "p1", "player_id": "p1", "card_id": card}
+    )
+    assert resp.status_code == 200 and resp.json()["held"] is True
+    from src.api.web_game import _held_play
+
+    payload = _held_play(client.app.state.ctx.service.current_state(), registry)  # type: ignore[attr-defined]
+    assert payload is not None and payload["key"]
+
+    # A different (stale) key never releases this window - not even after expiry.
+    clock[0] = NOW + WINDOW + 1
+    stale = client.post(
+        "/action-card/held/release", json={"actor_id": "p1", "key": "p1|other|999.0"}
+    )
+    assert stale.status_code == 200, stale.text
+    assert stale.json()["released"] is False
+    assert client.get("/state").json()["state"]["held_play"] is not None
+
+    # The correct server key releases exactly this window.
+    done = client.post(
+        "/action-card/held/release", json={"actor_id": "p1", "key": payload["key"]}
+    )
+    assert done.status_code == 200, done.text
+    assert done.json()["released"] is True
+    assert client.get("/state").json()["state"]["held_play"] is None
+
+    # Retrying with the now-closed window's key is again a no-op; without a key, 422.
+    stale = client.post(
+        "/action-card/held/release", json={"actor_id": "p1", "key": payload["key"]}
+    )
+    assert stale.status_code == 200 and stale.json()["released"] is False
+    assert client.post("/action-card/held/release", json={"actor_id": "p1"}).status_code == 422
+
+
+def test_api_wczesny_probe_held_release_nie_kasuje_afk(registry: StaticDataRegistry) -> None:
+    """T-0485 attempt 2: the once-per-second held-release bluff probe answers 200
+    ``released: false`` early, but it is the client's clock, not the player's
+    presence - it must NOT clear AFK strikes (R54.12), unlike a real action."""
+    card, planets = _industrial(registry)
+    state = _state([card], ["sabo1"])
+    _own(state, planets)
+    client = _client(state, [NOW])
+    resp = client.post(
+        "/action-card/play", json={"actor_id": "p1", "player_id": "p1", "card_id": card}
+    )
+    assert resp.status_code == 200 and resp.json()["held"] is True
+    service = client.app.state.ctx.service  # type: ignore[attr-defined]
+    planted = service.current_state().clone()
+    prefs = planted.players["p1"].private.reaction_prefs
+    prefs.afk_strikes = 2
+    prefs.responded = False
+    service.replace_state(planted, label="test:afk", settle=False)
+
+    probe = client.post(
+        "/action-card/held/release",
+        json={"actor_id": "p1"},
+        headers={ACTOR_HEADER: "p1"},
+    )
+    assert probe.status_code == 200, probe.text
+    assert probe.json()["released"] is False  # early: the window is still open
+    after = service.current_state().players["p1"].private.reaction_prefs
+    assert (after.afk_strikes, after.responded) == (2, False)
+
+    # Control: a real successful action by the same player still marks presence.
+    assert client.post(
+        "/chat/send", json={"player_id": "p1", "text": "hi"}, headers={ACTOR_HEADER: "p1"}
+    ).status_code == 200
+    after = service.current_state().players["p1"].private.reaction_prefs
+    assert after.afk_strikes == 0 and after.responded is True
+
+
+def test_core_try_release_wczesne_i_stale_klucz(registry: StaticDataRegistry) -> None:
+    """T-0485 core mirror of ``reaction_pause.try_release``: early/stale -> (state,
+    False) unchanged; expired -> (new state, True); ``release`` still raises."""
+    held_state = _held_industrial(registry)
+    assert held_state.held_play is not None
+    key = card_hold.hold_key(held_state.held_play)
+    untouched, released = card_hold.try_release(
+        held_state, registry, "p1", now=NOW + WINDOW - 1, key=key
+    )
+    assert released is False and untouched is held_state
+    untouched, released = card_hold.try_release(
+        held_state, registry, "p1", now=NOW + WINDOW + 1, key="stale"
+    )
+    assert released is False and untouched is held_state
+    done, released = card_hold.try_release(
+        held_state, registry, "p1", now=NOW + WINDOW, key=key
+    )
+    assert released is True and done.held_play is None
+    with pytest.raises(ValueError, match="still open"):
+        card_hold.release(held_state, registry, "p1", now=NOW + WINDOW - 1)
+    # Attempt 2 nit: the raising wrapper names the stale case, not "still open".
+    with pytest.raises(ValueError, match="does not match the open window"):
+        card_hold.release(held_state, registry, "p1", now=NOW + WINDOW + 1, key="stale")
+    with pytest.raises(ValueError, match="no card waiting"):
+        card_hold.release(done, registry, "p1", now=NOW + WINDOW + 1, key=key)
 
 
 # --- zatrzymanie zegara na czas zagrywania Sabotage ---------------------------------------------

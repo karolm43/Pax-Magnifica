@@ -302,6 +302,12 @@ def test_api_early_release_answers_released_false_until_expiry(
 
     no_pause = client.post("/reaction-pause/release", json={"actor_id": "p1"})
     assert no_pause.status_code == 422, no_pause.text
+    # T-0485: with a (stale) key, no pause at all is a harmless no-op, not a 422.
+    stale_no_pause = client.post(
+        "/reaction-pause/release", json={"actor_id": "p1", "key": "stale-key"}
+    )
+    assert stale_no_pause.status_code == 200, stale_no_pause.text
+    assert stale_no_pause.json()["released"] is False
 
     state = _agenda(registry)
     state.reaction_window_seconds = 5
@@ -318,15 +324,34 @@ def test_api_early_release_answers_released_false_until_expiry(
     still_open = service.current_state().reaction_pause
     assert still_open is not None and still_open.closes_after == pause.closes_after
 
+    # T-0485: a stale key never releases this pause, not even past its deadline.
     clock[0] = 105.0
-    released = client.post("/reaction-pause/release", json={"actor_id": "p1"})
+    stale = client.post(
+        "/reaction-pause/release", json={"actor_id": "p1", "key": "another-window"}
+    )
+    assert stale.status_code == 200, stale.text
+    assert stale.json()["released"] is False
+    assert service.current_seq() == seq_before
+    assert service.current_state().reaction_pause is not None
+
+    released = client.post(
+        "/reaction-pause/release", json={"actor_id": "p1", "key": pause.key}
+    )
     assert released.status_code == 200, released.text
     assert released.json()["released"] is True
     assert released.json()["state"]["reaction_pause"] is None
     assert service.current_state().reaction_pause is None
+    seq_after = service.current_seq()
 
+    # No key + nothing waiting stays 422; the closed window's key is a no-op (T-0485).
     gone = client.post("/reaction-pause/release", json={"actor_id": "p1"})
     assert gone.status_code == 422, gone.text
+    stale_closed = client.post(
+        "/reaction-pause/release", json={"actor_id": "p1", "key": pause.key}
+    )
+    assert stale_closed.status_code == 200, stale_closed.text
+    assert stale_closed.json()["released"] is False
+    assert service.current_seq() == seq_after  # nothing committed/broadcast
 
 
 # --- T-0307: start of the agenda phase (Ancient Burial Sites) and the strategy-card return -------

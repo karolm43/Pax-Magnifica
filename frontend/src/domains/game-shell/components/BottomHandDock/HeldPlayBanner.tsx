@@ -41,13 +41,17 @@ export function HeldPlayBanner({
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
   const held = gameState?.heldPlay ?? null;
   const key = held ? `${held.cardId}:${held.openedAt}` : null;
+  // Server window key (``card_hold.hold_key`` from the payload) - sent verbatim: a
+  // client-rebuilt key would not match for integral timestamps (Python ``100.0`` vs
+  // JS ``100``). Without a payload key the release sends none (older fixtures only).
+  const releaseKey = held?.key ?? null;
   const owner = held?.playerId ?? "";
   const frozen = Boolean(held?.frozen);
   const left = useWindowCountdown(
     key,
     held?.holdSeconds ?? 0,
     () => {
-      if (owner) void postHeld("release", owner);
+      if (owner) void postHeld("release", owner, releaseKey);
     },
     frozen || playing,
     bluffProbe(gameState),

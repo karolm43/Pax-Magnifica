@@ -13,6 +13,7 @@ from src.api.schemas import (
     ActionCardPlayabilityResponse,
     DiscardExcessRequest,
     HeldActionRequest,
+    HeldReleaseRequest,
     PlayActionCardRequest,
     PlayActionCardResponse,
     RevealActionCardsRequest,
@@ -220,18 +221,44 @@ async def post_held_unfreeze(
     return await commit_state(ctx, new_state, "reaction-unfreeze")
 
 
-@router.post("/action-card/held/release", response_model=StateEnvelope)
+class HeldReleaseEnvelope(StateEnvelope):
+    """State envelope plus whether this call actually released the held play.
+
+    An early or stale-key release answers ``released: false`` with the current
+    state and commits/broadcasts nothing - the client's countdown expiring after
+    another client (or the server) already closed the window is a normal
+    outcome, not HTTP 422 (T-0485, mirroring ``ReactionPauseReleaseEnvelope``).
+    """
+
+    released: bool
+
+
+@router.post("/action-card/held/release", response_model=HeldReleaseEnvelope)
 async def post_held_release(
     actor: ActorId,
-    request: HeldActionRequest, ctx: AppContext = Depends(get_ctx)
-) -> StateEnvelope:
-    """Zwalnia okno hold-play, gdy minął jego stały czas wg zegara serwera."""
+    request: HeldReleaseRequest, ctx: AppContext = Depends(get_ctx)
+) -> HeldReleaseEnvelope:
+    """Zwalnia okno hold-play, gdy minął jego stały czas wg zegara serwera.
+
+    Stale (``key`` sent, no held play or a different window) and early (server
+    clock still inside the window) releases answer 200 ``released: false`` with
+    no commit; no key and nothing held stays 422.
+    """
     # Aktor z nagłówka i pole actor_id w treści muszą się zgadzać (RULES.md 44.1a).
     request.actor_id = actor_rules.merge_claimed(actor, request.actor_id)
     try:
-        new_state = card_hold.release(
-            ctx.service.current_state(), ctx.registry, request.actor_id, now=ctx.service.now()
+        new_state, released = card_hold.try_release(
+            ctx.service.current_state(), ctx.registry, request.actor_id,
+            now=ctx.service.now(), key=request.key,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await commit_state(ctx, new_state, "action-card:held-release")
+    if not released:
+        envelope = ctx.service.envelope()
+        return HeldReleaseEnvelope(
+            state=envelope.state, history=envelope.history, released=False
+        )
+    committed = await commit_state(ctx, new_state, "action-card:held-release")
+    return HeldReleaseEnvelope(
+        state=committed.state, history=committed.history, released=True
+    )

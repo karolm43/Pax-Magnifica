@@ -163,6 +163,18 @@ class HeldActionRequest(BaseModel):
     actor_id: str
 
 
+class HeldReleaseRequest(HeldActionRequest):
+    """Release of a hold-play window (``/action-card/held/release``).
+
+    ``key`` is the server window key (``card_hold.hold_key``, sent in the held-play
+    payload): when it does not match the open window - or no window is open - the
+    release is a stale automatic retry and answers 200 ``released: false`` (T-0485).
+    Without a key, releasing nothing held stays a 422.
+    """
+
+    key: str | None = None
+
+
 class AutoPassRequest(BaseModel):
     """„Skip all reactions” gracza (``/reaction-settings/auto-pass``, RULES.md 54.11)."""
 
@@ -380,6 +392,7 @@ __all__ = [
     "DebtTokensRequest",
     "DiscardExcessRequest",
     "HeldActionRequest",
+    "HeldReleaseRequest",
     "OpenTimingWindow",
     "OpenTimingWindowsResponse",
     "PlayActionCardResponse",

@@ -355,12 +355,15 @@ def create_app(
             response = await call_next(request)
             # „I'm back” (RULES.md 54.12 e): akcja gracza w UI zeruje jego strajki AFK. Dopiero po
             # UDANEJ akcji - żądanie odrzucone (403/422/404) nie zostawia już migawki obecności
-            # (H10; undo-move nie musi jej omijać). Zwolnienie okna po czasie to zegar klienta.
+            # (H10; undo-move nie musi jej omijać). Zwolnienie okna po czasie to zegar klienta:
+            # sondy zwalniające pauzy i okna hold-play (co sekundę, bluff 54.13) odpowiadają
+            # 200 ``released: false`` wcześnie/stale (T-0485) i NIE są obecnością gracza.
             if (
                 request.method == "POST"
                 and author
                 and not identity.bot
                 and not request.url.path.endswith("/reaction-pause/release")
+                and not request.url.path.endswith("/action-card/held/release")
                 and response.status_code < 400
             ):
                 current = service.current_state()
