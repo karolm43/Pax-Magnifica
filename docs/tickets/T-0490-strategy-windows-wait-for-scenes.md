@@ -1,7 +1,7 @@
 ---
 id: T-0490
 title: Strategy windows wait until an exploration or relic scene is finished; loading shows the card header
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-13
@@ -66,3 +66,52 @@ npx vitest --run src/hooks src/domains/exploration src/domains/relics src/domain
 ## Out of scope
 
 - `AppModal.tsx` (T-0495), `DecisionColumn.tsx` (T-0496), the reveal banner (T-0491), backend.
+
+## Result
+
+- `+frontend/src/hooks/useBlockingScene.ts` - `useBlockingSceneOpen()` (MutationObserver on
+  `body`, `[data-blocking-scene]`, `useOtherWindowOpen` shape; initial value read synchronously).
+- `+frontend/src/hooks/useBlockingScene.test.tsx` - false -> true when a marker enters the DOM,
+  false again when it leaves; a marker already present at mount is seen.
+- `ExplorationOverlay.tsx` - `data-blocking-scene` on the fullscreen window, on the hidden
+  "Exploration - show" portal button (kept while hidden), and a hidden marker span while the
+  window steps aside for the map pick (`awaitingMapPick`).
+- `RelicRevealScene.tsx` - root carries `data-blocking-scene`.
+- `StrategyPrimaryStepModal.tsx` - while `useBlockingSceneOpen()` the window stays mounted but
+  hidden: modal mode via `concealed` passed to `AppModal` only while blocked (so AppModal's own
+  stack-waiting concealment is not overridden by `concealed={false}`), dock/overlay modes under
+  a `hidden` wrapper (PromptDock pattern). PT-09: the loading body now renders `PromptShell`
+  (card name + hue) above "Loading...".
+- `SecondaryDecisionModal.tsx` - same treatment for the main modal, the drawn-cards modal, and
+  the dock/overlay input views.
+- `StrategyPrimaryStepModal.test.tsx` - dialog present but not visible while a scene marker is
+  in the DOM, visible again (with its pick state intact) once the marker is removed; loading
+  body shows the card name (`POLITICS`) and hue (`#fff200`).
+
+### Anti-vacuity
+
+- With step 4 reverted (`const blocked = false` in `StrategyPrimaryStepModal.tsx`, edited only
+  in that file, then restored): the "hidden while a scene is open" test FAILED -
+  `expect(dialog).not.toBeVisible()` at `StrategyPrimaryStepModal.test.tsx:85`,
+  "Received element is visible" (1 failed, 2 passed).
+- Restored: the same test passes (3/3 in the file).
+
+### QA (inside `frontend/`)
+
+- `npx tsc --noEmit -p tsconfig.app.json` - exit 0.
+- `npx eslint src/hooks src/domains/exploration src/domains/relics src/domains/game-shell/components`
+  - exit 0 (an earlier run showed 2 errors in `StatusPhasePanel.tsx` from a parallel builder's
+  in-progress work; the rerun after they finished was clean, and eslint on this ticket's own
+  changed files alone is clean).
+- `npx vitest --run src/hooks src/domains/exploration src/domains/relics src/domains/game-shell/components`
+  - 100 test files, 602 tests, all passed.
+
+### Skipped / deferred
+
+- Visual check deferred to the next playtest (per Done-when).
+- Residual: the `overlay` mode views (technology tree) portal to `body`, so the `hidden`
+  wrapper cannot reach their portal content; the modal and dock modes (the PT-03 cases) are
+  fully concealed while preserving picks. Fixing the portal case needs a concealed-style prop
+  on those overlay components, outside this ticket's file scope.
+
+- Open questions: none.

@@ -67,6 +67,7 @@ import type { CardShell } from "@/domains/strategy/cards/types";
 import { useStrategyPrompt, type PromptPlayer } from "@/domains/strategy/strategyPrompt";
 import { useCanActAs } from "@/domains/network/useNetworkMe";
 import { PHASE_WINDOW } from "@/hooks/useDecisionZone";
+import { useBlockingSceneOpen } from "@/hooks/useBlockingScene";
 import { DECISION_WIDTH } from "@/shared/ui/DecisionFrame";
 import { HelpPopover } from "@/domains/tutorial/HelpPopover";
 import { tutorialTarget } from "@/domains/tutorial/targets";
@@ -112,6 +113,9 @@ export function SecondaryDecisionModal() {
   const [tokenPool, setTokenPool] = useState<string | null>(null);
   // Jae Mir Kan (RULES.md 62.23): the active player's token from the board instead of yours.
   const [tokenAlt, setTokenAlt] = useState<TokenAltChoice | null>(null);
+  // An unfinished exploration / relic reveal owns the screen (T-0490, PT-03): the
+  // secondary window stays mounted (picks survive) but hidden until it closes.
+  const blocked = useBlockingSceneOpen();
 
   const window = gameState?.pendingWindow ?? null;
   const canActAs = useCanActAs();
@@ -280,15 +284,20 @@ export function SecondaryDecisionModal() {
     <>
     <StrategyPrimaryStepModal />
     {inDock && inputView ? (
-      <PromptDock label={`${cardName} - secondary`}>{inputView}</PromptDock>
+      <div hidden={blocked || undefined}>
+        <PromptDock label={`${cardName} - secondary`}>{inputView}</PromptDock>
+      </div>
     ) : null}
-    {inOverlay && inputView ? inputView : null}
+    {inOverlay && inputView ? (
+      <div hidden={blocked || undefined}>{inputView}</div>
+    ) : null}
     <AppModal
       floating
       opened={drawn != null}
       onClose={() => setDrawn(null)}
       title="Action cards drawn"
       size={DECISION_WIDTH.standard}
+      {...(blocked ? { concealed: true } : {})}
     >
       <Stack gap="md">
         <Text size="sm">
@@ -313,6 +322,10 @@ export function SecondaryDecisionModal() {
       // Krok z widokiem karty ma własny nagłówek (PromptShell: karta + plakietka Secondary).
       title={inputView ? undefined : "Strategy Card — secondary ability"}
       size={composing ? DECISION_WIDTH.wide : DECISION_WIDTH.standard}
+      // Concealed keeps the dialog mounted but not drawn (picks survive). Passed
+      // only while blocked: `concealed={false}` would override AppModal's own
+      // stack-waiting concealment.
+      {...(blocked ? { concealed: true } : {})}
     >
       {inputView ? (
         inputView

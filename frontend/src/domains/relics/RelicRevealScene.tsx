@@ -48,6 +48,7 @@ export function RelicRevealScene({ reveal, who, rgb, names, onClose }: Props) {
   return (
     <div
       className={styles.stage}
+      data-blocking-scene=""
       data-source={reveal.source}
       data-empty={empty || undefined}
       style={{ "--who": rgb } as CSSProperties}

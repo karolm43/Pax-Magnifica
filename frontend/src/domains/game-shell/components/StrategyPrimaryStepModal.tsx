@@ -14,6 +14,8 @@ import type { CardShell } from "@/domains/strategy/cards/types";
 import { useStrategyPrompt, type PromptPlayer } from "@/domains/strategy/strategyPrompt";
 import { useCanActAs } from "@/domains/network/useNetworkMe";
 import { DECISION_WIDTH } from "@/shared/ui/DecisionFrame";
+import { useBlockingSceneOpen } from "@/hooks/useBlockingScene";
+import { PromptShell } from "@/domains/strategy/PromptParts";
 
 /**
  * Okno kroku WIELOETAPOWEGO primary karty strategii (RULES.md 30.5).
@@ -33,6 +35,9 @@ export function StrategyPrimaryStepModal() {
   const gameData = useGameData();
   const { strategyPrimaryStep } = useBoardEditor();
   const [busy, setBusy] = useState(false);
+  // An unfinished exploration / relic reveal owns the screen (T-0490, PT-03): this
+  // window stays mounted (picks survive) but hidden until the scene closes.
+  const blocked = useBlockingSceneOpen();
 
   const canActAs = useCanActAs();
   const pendingRaw = gameState?.pendingStrategy ?? null;
@@ -86,6 +91,19 @@ export function StrategyPrimaryStepModal() {
         busy={busy}
         submit={submit}
       />
+    ) : shell ? (
+      // PT-09: while the step loads, show the card's own header (name + hue) instead
+      // of an empty "Loading..." box.
+      <PromptShell
+        hue={shell.hue}
+        initiative={shell.initiative}
+        title={shell.title}
+        badge="Primary"
+      >
+        <Text size="sm" c="dimmed">
+          {!View ? `Unsupported card: ${pending.initiative}` : "Loading..."}
+        </Text>
+      </PromptShell>
     ) : (
       <Text size="sm" c="dimmed">
         {!View ? `Unsupported card: ${pending.initiative}` : "Loading..."}
@@ -93,8 +111,17 @@ export function StrategyPrimaryStepModal() {
     );
 
   const label = `${shell?.title ?? "Strategic action"} - primary`;
-  if (mode === "dock") return <PromptDock label={label}>{body}</PromptDock>;
-  if (mode === "overlay") return body; // widok sam rysuje pełnoekranowe okno
+  // While a blocking scene plays the window stays mounted under `hidden` (the
+  // PromptDock pattern, T-0456) so picks made so far survive; it reappears as soon
+  // as the scene closes (T-0490).
+  if (mode === "dock")
+    return (
+      <div hidden={blocked || undefined}>
+        <PromptDock label={label}>{body}</PromptDock>
+      </div>
+    );
+  if (mode === "overlay")
+    return <div hidden={blocked || undefined}>{body}</div>; // widok sam rysuje pełnoekranowe okno
 
   return (
     <AppModal
@@ -109,6 +136,10 @@ export function StrategyPrimaryStepModal() {
       // accessible name comes from ariaLabel, with no extra header chrome.
       ariaLabel={label}
       size={PRIMARY_MODAL_SIZE[pending.initiative] ?? DECISION_WIDTH.wide}
+      // Concealed keeps the dialog mounted but not drawn (picks survive). Passed
+      // only while blocked: `concealed={false}` would override AppModal's own
+      // stack-waiting concealment.
+      {...(blocked ? { concealed: true } : {})}
     >
       {body}
     </AppModal>

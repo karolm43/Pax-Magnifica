@@ -90,12 +90,16 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
   // (offers dock), so the full-screen window steps aside until the next card is revealed.
   const awaitingMapPick =
     !view.current && view.queue.length === 0 && (view.frontierPending ?? 0) > 0;
-  if (awaitingMapPick) return null;
+  // Unfinished exploration is a blocking scene (T-0490): strategy windows wait for it
+  // even while it steps aside for the map pick, and even while the player hid it to
+  // the "Exploration - show" button below - the exploration is still unfinished.
+  if (awaitingMapPick) return <span hidden data-blocking-scene="" />;
 
   if (hidden) {
     return createPortal(
       <button
         type="button"
+        data-blocking-scene=""
         className={buttonClass("primary", "lg", styles.restore)}
         onClick={() => setHidden(false)}
       >
@@ -117,6 +121,7 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
       className={styles.overlay}
       // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
       data-fullscreen-overlay=""
+      data-blocking-scene=""
       label={`Exploration of ${systemName ?? ""}`}
       style={{ "--att-rgb": player?.rgb ?? "148 163 184" } as CSSProperties}
     >
