@@ -1,8 +1,10 @@
-/* Wynik rzutu spoza walki (Fracture, karty akcji) - pokazuje się PO wylądowaniu kości. */
+/* Result of a roll outside combat (Fracture, action cards) - shown AFTER the dice land. */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 96px;
+  /* Above the hand dock, whatever its height (BottomHandDock publishes --hand-dock-clear), so
+     the result never lies on the hand cards (PT-06). */
+  bottom: calc(var(--hand-dock-clear, 84px) + 12px);
   z-index: var(--z-table-roll, 3150);
   display: flex;
   align-items: center;

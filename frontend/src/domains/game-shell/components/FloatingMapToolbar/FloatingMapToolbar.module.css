@@ -53,9 +53,20 @@
 }
 
 /* Hand ------------------------------------------------------------------ */
+/*
+ * The chip shares the bottom-right corner with the turn panel (TurnControls .actionZone), which
+ * publishes its top edge as `--hud-action-top` (hooks/useHudMetric.ts) while it stands in its
+ * default place. The chip stands 12 px above that edge, so neither covers the other (PT-05). A
+ * moved or folded panel gives the slot back and the chip returns to the corner.
+ */
+.hand,
+.handPanel {
+  --hand-chip-bottom: max(16px, calc(100vh - var(--hud-action-top, 100vh) + 12px));
+}
+
 .hand {
   position: fixed;
-  bottom: 16px;
+  bottom: var(--hand-chip-bottom);
   z-index: var(--z-floating-toolbar);
   display: flex;
   align-items: center;
@@ -142,9 +153,13 @@
 /* One fixed height for every tab, so switching tabs never resizes the panel;
    the list scrolls inside it. */
 .handPanel {
-  bottom: 70px;
+  /* Opens just above the chip (chip ~48 px tall + 6 px gap), wherever the chip stands. */
+  bottom: calc(var(--hand-chip-bottom) + 54px);
   width: min(380px, calc(100vw - 96px));
-  height: min(520px, calc(100vh - var(--map-viewport-top) - 96px));
+  height: min(
+    520px,
+    max(240px, calc(100vh - var(--map-viewport-top) - var(--hand-chip-bottom) - 80px))
+  );
 }
 
 .panelHeader {
