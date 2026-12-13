@@ -199,7 +199,7 @@ export default function MainMenu({
   // Zapisy widzi tylko host / tryb lokalny (`/saves` = HostOnly).
   const { data: saves } = useSaves(!isGuest);
   // Factions for the transmission hero + the stats row (cached query from StartScreen).
-  const { data: factions } = useFactions();
+  const { data: factions, isLoading: factionsLoading } = useFactions();
   // Network lobbies for the stats row — only scanned in network mode, only
   // shown once the scan actually returned a number.
   const { data: lobbiesData } = useLobbies(me?.network === true);
@@ -225,7 +225,7 @@ export default function MainMenu({
     <div className={styles.layout}>
       {/* Hero: the faction transmission broadcast, with title/nav/stats over it. */}
       <section className={styles.hero}>
-        <Transmission factions={factions} />
+        <Transmission factions={factions} ready={!factionsLoading} />
 
         <div className={styles.menuColumn}>
           <div className={styles.brand}>

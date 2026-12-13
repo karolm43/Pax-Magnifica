@@ -14,7 +14,7 @@
  * `FACTION_LORE`/`getFactionLore` quotes, `CircularFactionIcon` fallback,
  * `hasVoice`/`sayVoice`/`sayTransmission`/`loadVoices` (voices.ts).
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { FactionInfo } from "@/api/useNewGame";
 import { portraitCandidates, useFactionAccent } from "@/domains/setup/FactionBackdrop";
@@ -32,9 +32,17 @@ export const AUTO_ADVANCE_MS = 12_000;
 const VOICE_CATEGORIES = ["special", "battle", "joke"] as const;
 
 export interface TransmissionProps {
-  /** Playable factions (from `useFactions` in the menu). When empty or absent,
-   *  channels are derived from `FACTION_LORE` entries that carry a quote. */
+  /** Playable factions (from `useFactions` in the menu). When empty or absent
+   *  (and `ready`), channels are derived from `FACTION_LORE` entries that
+   *  carry a quote. */
   factions?: FactionInfo[];
+  /**
+   * False while the factions query is still loading: renders a neutral
+   * placeholder (channel label only, no portrait/quote) and seeds NOTHING, so
+   * the order is seeded from the real faction list when it arrives and the
+   * first faction shown is never replaced. Defaults to true.
+   */
+  ready?: boolean;
 }
 
 /** Enough of a faction to broadcast: id, display name and leader ids. */
@@ -51,9 +59,7 @@ function channelsFromLore(ids?: string[]): Channel[] {
     }));
 }
 
-/** Fisher–Yates shuffle (copy). Channels are shuffled once when the list is
- *  built — i.e. per mount in the menu, where the factions query is cached and
- *  stable — so the opening channel is random too; ◀ ▶ then walk this order. */
+/** Fisher–Yates shuffle (copy), used exactly once to seed the channel order. */
 function shuffled<T>(list: readonly T[]): T[] {
   const copy = [...list];
   for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -63,20 +69,48 @@ function shuffled<T>(list: readonly T[]): T[] {
   return copy;
 }
 
-function useChannels(factions?: FactionInfo[]): Channel[] {
-  return useMemo(() => {
-    if (factions && factions.length > 0) {
-      const withQuotes = factions.filter((f) => Boolean(getFactionLore(f.id)?.quote?.trim()));
-      if (withQuotes.length > 0) {
-        return shuffled(withQuotes.map((f) => ({ id: f.id, name: f.name, leaders: f.leaders })));
-      }
-      // Backend factions without lore quotes: fall back to lore-only channels
-      // for the ids we were given (degrades gracefully, never crashes).
-      const loreChannels = channelsFromLore(factions.map((f) => f.id));
-      if (loreChannels.length > 0) return shuffled(loreChannels);
+/** The unshuffled channel list for the current props (factions, else lore). */
+function baseChannels(factions?: FactionInfo[]): Channel[] {
+  if (factions && factions.length > 0) {
+    const withQuotes = factions.filter((f) => Boolean(getFactionLore(f.id)?.quote?.trim()));
+    if (withQuotes.length > 0) {
+      return withQuotes.map((f) => ({ id: f.id, name: f.name, leaders: f.leaders }));
     }
-    return shuffled(channelsFromLore());
-  }, [factions]);
+    // Backend factions without lore quotes: fall back to lore-only channels
+    // for the ids we were given (degrades gracefully, never crashes).
+    const loreChannels = channelsFromLore(factions.map((f) => f.id));
+    if (loreChannels.length > 0) return loreChannels;
+  }
+  return channelsFromLore();
+}
+
+/**
+ * Channels in a random order that is INVISIBLE: the order of ids is seeded
+ * once — and only once `ready` (the real faction list has arrived; while
+ * loading this returns an empty list and the component shows a neutral
+ * placeholder, so no faction is ever shown-then-replaced) — and never
+ * reshuffled. Later lists (a refetch, a new array identity) are merely
+ * reordered by the stored ids, so the channel on screen — above all the
+ * first one — cannot flicker or swap under the viewer. ◀ ▶ walk the seeded
+ * order; ids not in the seed append in list order.
+ */
+function useChannels(factions: FactionInfo[] | undefined, ready: boolean): Channel[] {
+  const base = useMemo(() => baseChannels(factions), [factions]);
+  const seedRef = useRef<string[] | null>(null);
+  if (seedRef.current === null && ready && base.length > 0) {
+    seedRef.current = shuffled(base.map((c) => c.id));
+  }
+  if (!ready) return [];
+  const seed = seedRef.current;
+  if (!seed) return base;
+  const byId = new Map(base.map((c) => [c.id, c]));
+  const ordered = seed
+    .filter((id) => byId.has(id))
+    .map((id) => byId.get(id) as Channel);
+  for (const channel of base) {
+    if (!seed.includes(channel.id)) ordered.push(channel);
+  }
+  return ordered;
 }
 
 /** Quote/author with the same trimming `FactionHeader` applies. */
@@ -100,17 +134,6 @@ function quoteParts(factionId: string): { quote: string; author?: string } {
  * `--portrait-w` sizing fight this hero's Ken Burns wrapper. The candidate
  * chain itself is still the shared one.
  */
-/**
- * Per-faction focal points for the standardised portrait frame (1792×2400,
- * `object-fit: cover`). Measured from the files in `faction_portraits/`: 27 of
- * 31 canvases are exactly 1792×2400, so the default `center top` needs no
- * adjustment. Only muaat's canvas is narrower (1708×2400): cover would crop
- * its feet, so it anchors bottom instead (cropping transparent headroom).
- */
-const FOCAL_POSITION: Record<string, string> = {
-  muaat: "center bottom",
-};
-
 function BroadcastPortrait({ channel }: { channel: Channel }) {
   const candidates = useMemo(() => portraitCandidates(channel), [channel]);
   const [index, setIndex] = useState(0);
@@ -130,11 +153,6 @@ function BroadcastPortrait({ channel }: { channel: Channel }) {
         src={candidates[index]}
         alt=""
         className={`${styles.portrait} ${isIconFallback ? styles.portraitIcon : ""}`}
-        style={
-          isIconFallback
-            ? undefined
-            : { objectPosition: FOCAL_POSITION[channel.id] ?? "center top" }
-        }
         onError={() => setIndex((i) => i + 1)}
       />
     </div>
@@ -166,8 +184,8 @@ function DecodeQuote({ quote }: { quote: string }) {
   );
 }
 
-export default function Transmission({ factions }: TransmissionProps) {
-  const channels = useChannels(factions);
+export default function Transmission({ factions, ready = true }: TransmissionProps) {
+  const channels = useChannels(factions, ready);
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(0);
   // Hover and focus pause the auto-advance independently (separate flags, so

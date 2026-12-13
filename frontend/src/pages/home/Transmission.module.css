@@ -40,24 +40,32 @@
   display: flex;
   align-items: flex-end;
   justify-content: flex-start;
-  /* Left/bottom origin + scale ≥ 1.06 + translate only leftwards/upwards:
-     the left edge stays covered for the whole drift (never a gap). */
+  /* Left/bottom origin; `kenburns` scales 1 → 1.05 with a −0.3% vertical
+     drift, so the anchored left/bottom edges never move (never a gap). */
   transform-origin: left bottom;
   animation: kenburns 26s ease-in-out infinite alternate;
   will-change: transform;
 }
 
 /*
- * Standardised portrait frame (attempt 4): height = hero (drift) height and
- * the canvases' own aspect (27 of 31 files are 1792×2400), so every portrait
- * renders at the same scale in the same box. `cover` fills the box; the
- * per-faction focal point overrides `object-position` inline when needed.
+ * Standardised portrait frame (attempts 4–5): one box for every faction —
+ * 94% of the hero height (slack at the top for the Ken Burns growth), the
+ * canvases' own aspect (27 of 31 files are 1792×2400), bottom-anchored.
+ * `object-fit: contain` shows the WHOLE portrait (heads, wing tips, weapons
+ * and all — the files are full-bleed compositions: firmament/yin touch the
+ * canvas top, cabal/titans touch the sides, muaat's feet touch the bottom);
+ * the wider outliers (deepwrought 1.07, cabal, titans) letterbox inside the
+ * box and anchor left-bottom by the default position, so no per-faction
+ * focal map is needed. Attempt 4's `cover` + 1.12 zoom cropped exactly
+ * those edges; at the new max zoom (1.05 about the left-bottom origin, see
+ * `kenburns`) the image top grows ~4.7% of hero height into the 6% slack —
+ * the whole figure stays in frame, on the desktop hero and in the strip.
  */
 .portraitBox {
   display: flex;
   align-items: flex-end;
-  justify-content: center;
-  height: 100%;
+  justify-content: flex-start;
+  height: 94%;
   aspect-ratio: 1792 / 2400;
   max-width: 100%;
 }
@@ -66,8 +74,8 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center top;
+  object-fit: contain;
+  object-position: left bottom;
   filter: drop-shadow(0 24px 48px rgb(0 0 0 / 0.65));
   /* Fade out towards the right/centre so the figure melts into the menu art,
      plus a soft bottom edge (same two-mask composite as FactionBackdrop). */
@@ -103,14 +111,18 @@
   filter: drop-shadow(0 0 40px color-mix(in oklab, var(--accent) 40%, transparent));
 }
 
-/* Subtle drift: small scale/translate around the left-bottom origin, so the
-   anchored left edge never opens a gap against the menu background. */
+/*
+ * Gentle drift: scale 1.0 → 1.05 about the left-bottom origin (the figure's
+ * anchor corner). The anchored left/bottom edges never move; the top grows
+ * ~5% of the box height into the 6% headroom above the 94%-height box, so
+ * heads and silhouettes stay fully in frame even at maximum zoom.
+ */
 @keyframes kenburns {
   from {
-    transform: scale(1.06) translate(0%, -0.8%);
+    transform: scale(1) translate(0%, 0%);
   }
   to {
-    transform: scale(1.12) translate(-1.2%, 0.6%);
+    transform: scale(1.05) translate(0%, -0.3%);
   }
 }
 

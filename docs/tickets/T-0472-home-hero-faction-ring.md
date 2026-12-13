@@ -85,6 +85,12 @@ come the "Your saga" card (T-0479) and three big Learn tiles: Rules, Faction Cod
 - Attempt 4 (user feedback after commit b72566af; status back to review): measured `faction_portraits/*.png` — 27/31 are exactly 1792×2400 (aspect 0.747); outliers arborec .74, muaat .712, cabal .837, titans .88, deepwrought 1.072; alpha bboxes fill the canvas (x≈full, bottom 1.0, top 0–0.23). Standardise on one frame: height = hero height, `aspect-ratio: 1792/2400`, `object-fit: cover`, `object-position: center top` (muaat alone `center bottom` in one small map — its narrower canvas crops the top headroom instead of the feet). Also: shuffled channel order per mount (Fisher–Yates via Math.random; tests stub it), "Play transmission" replaced by a small speaker-icon button by the channel label, controls pinned (fixed-height bottom-anchored overlay + min-height quote box, incl. narrow strip), stable pause label with aria-pressed, separate hover/focus pause flags, pause toggle hidden under reduced motion, controls flex-wrap.
 - Next: implement, test, QA after final edit.
 - Attempt 4 QA green after final edit (tsc/eslint clean, 97 tests passed, build OK). See `### Attempt 4 (user feedback after commit)` under ## Result.
+- Attempt 5 (user feedback on 6831e855): randomness must be invisible — order seeded ONCE (useRef lazy seed from the first channel list; later bases are reordered by the stored ids, never reshuffled) and no shuffle UI exists. Portraits: actually viewed all 31 PNGs (two contact sheets, temp) + measured bboxes — figures fill the canvas edge-to-edge (heads at canvas top for firmament/yin/empyrean wings/naalu fan/mentak gun/yssaril spear; deepwrought is a small central figure in a wide canvas; nekro a small drone at y≈0.23–0.77 with a beam; cabal/titans/muaat full-bleed). Attempt-4 `cover` + scale-1.12 Ken Burns cropped exactly those edges. New framing: `object-fit: contain` in a box at 94% of hero height (bottom-anchored headroom), zoom 1.0→1.05 about left-bottom origin (whole figure stays in frame at max zoom, desktop and 330px strip), fade mask unchanged. No per-faction focal exceptions needed under contain (letterboxing of the wide outliers is anchored by the default left-bottom position — see Result).
+- Next: implement, test (rerender stability), QA after final edit.
+- Attempt 5 QA green after final edit (tsc/eslint clean, 98 tests passed, build OK). See `### Attempt 5` under ## Result.
+- Attempt 6 (reviewer APPROVE 9/10, two fixes): (1) seed only from the real faction list — new `ready` prop on Transmission (MainMenu passes `!factionsLoading`); while not ready it renders a neutral placeholder (label only, no portrait/quote) and seeds nothing, so the first faction shown is the head of the seeded order and can never swap on data arrival. Test covers loading→arrival→rerender. (2) stale `scale ≥ 1.06` comment at Transmission.module.css:43-44 updated to the 1→1.05 keyframes. StartScreen untouched.
+- Next: QA after final edit (tsc, eslint src/pages, vitest src/pages src/styles).
+- Attempt 6 QA green after final edit (tsc/eslint clean, 99 tests passed). See `### Attempt 6` under ## Result.
 - Attempt 3 (reviewer CHANGES_REQUESTED): (1) narrow <1100px — hero becomes a flex column in flow: Transmission root turns into a 330px strip (position:relative) on top, menu column below it, so quote/◀▶/Play can never sit under the full-height column; (2) persistent Pause/Resume auto-advance toggle (`aria-pressed`, WCAG 2.2.2) + test; nits: LearnTiles drops aria-label for aria-describedby to the blurb; `.belowRow` single child spans full width; tests for hover/focus pause, portrait→CircularFactionIcon fallback, MainMenu stats + 3 Learn links; hero JSX reindented; raw colours swapped to DS tokens where an equivalent exists (legacy warm palette rgb(252 162 43) has no exact token — kept). FactionPortraitLayer not adopted (see code comment in BroadcastPortrait): it needs a full FactionInfo (lore-fallback channels have none), returns null when exhausted (need CircularFactionIcon degrade), and its setup-stage entrance/float animations fight the Ken Burns wrapper; the shared `portraitCandidates` chain is still reused.
 - Next: QA after final edit — tsc, eslint src/pages, vitest src/pages src/styles, build.
 
@@ -271,3 +277,76 @@ this attempt per instruction.
   `npm run build` built (pre-existing chunk-size warnings). No
   visual/browser pass (no backend run in this ticket) — portrait framing was
   verified from the measured file dimensions/bboxes, not screenshots.
+
+### Attempt 5
+
+User feedback on 6831e855: the shuffle must be invisible (random order only),
+and the portraits are still cropped — look at the files, mind the Ken Burns
+growth. Ticket status set back to `review` while working.
+
+- Invisible randomness: there is no shuffle UI/animation/text (never was) and
+  the order is now seeded exactly once. `useChannels` stores the shuffled id
+  order in a `useRef` on first sight of a non-empty channel list (in the menu
+  the factions are already loaded at mount, so it seeds from the real list);
+  every later list — rerender, new array identity, data arriving after a
+  lore-fallback first render — is only reordered by those stored ids (new ids
+  append in list order), never reshuffled. The first channel shown is simply
+  the head of that order; StrictMode double render reuses the same ref seed.
+  New test: after Next → Letnev, rerenders (fresh array, changed
+  `Math.random`) keep Letnev on screen.
+- Portraits inspected as images: all 31 files in
+  `frontend/public/faction_portraits/` were viewed on two contact sheets
+  (plus the alpha-bbox measurements from attempt 4). The compositions are
+  full-bleed: firmament (star-map circle and robed figures) and yin touch the
+  canvas top; empyrean's wing tips, naalu's head-fan, mentak's gun,
+  yssaril's spear and sardakk's head reach the top/side edges; cabal and
+  titans touch the sides; muaat's machine touches top and bottom; deepwrought
+  is a small swimming figure with jellyfish in a wide 1.07 canvas; nekro is a
+  small drone (y≈0.23–0.77) with a thin beam to the bottom. Attempt 4's
+  `object-fit: cover` cropped the side-touching canvases and the 1.12 zoom
+  about left-bottom pushed heads/spear/wings out of frame.
+- New framing (all factions, no exceptions — see below): the whole portrait
+  is shown with `object-fit: contain`, `object-position: left bottom`, in the
+  same 1792/2400 box now at 94% of hero height (6% top slack). Ken Burns is
+  reduced to scale 1.0 → 1.05 (plus −0.3% vertical) about the left-bottom
+  origin: at maximum zoom the image top grows ≈4.7% of hero height into the
+  6% slack and the left/bottom edges stay anchored, so head and silhouette
+  remain fully in frame at the most-zoomed moment — on the desktop hero and
+  in the ≤1100 px strip (94% of 330px leaves 20px slack vs ≈16px growth).
+  Wider-than-box canvases (deepwrought, cabal, titans) letterbox inside the
+  box and sit left-bottom by the default position; narrower ones (muaat,
+  arborec) fill the height. Exceptions needed: none — the attempt-4
+  per-faction focal map (`muaat: center bottom`, a `cover` workaround) was
+  removed because `contain` needs no focal points; this is recorded in the
+  CSS comment at `.portraitBox`.
+- QA run after the final code edit (all green): `npx tsc --noEmit -p
+  tsconfig.app.json` clean; `npx eslint src/pages` clean;
+  `npx vitest --run src/pages src/styles` — 11 files / 98 tests passed;
+  `npm run build` built (pre-existing chunk-size warnings). No
+  visual/browser pass in the running app (contact sheets were inspected
+  instead of screenshots).
+
+### Attempt 6
+
+Reviewer APPROVE (9/10) on attempt 5; two small fixes before commit.
+
+- Seed only from the real faction list: `Transmission` gained a `ready`
+  prop (default true). While `ready` is false it renders a neutral
+  placeholder — the "Incoming transmission" label alone, no portrait, quote
+  or faction name — and `useChannels` seeds nothing and returns no channels.
+  `MainMenu` passes `ready={!factionsLoading}` from `useFactions`
+  (StartScreen untouched). The seed is taken on the first ready render from
+  the real list, so the first faction shown is the head of the seeded order
+  and can never be replaced when data arrives or on later rerenders (later
+  lists are still only reordered by the stored ids). New test: loading →
+  placeholder with no faction → factions arrive → first channel is the
+  seeded head and stays put across rerenders (even with a changed
+  `Math.random`). `MainMenu.test` now seeds the factions query so the hero
+  is ready there, as in the gated app.
+- Stale comment fixed: `Transmission.module.css` drift comment now describes
+  the actual `kenburns` animation (scale 1 → 1.05, −0.3% vertical, left-bottom
+  origin) instead of the old "scale ≥ 1.06" wording.
+- QA run after the final code edit (all green): `npx tsc --noEmit -p
+  tsconfig.app.json` clean; `npx eslint src/pages` clean;
+  `npx vitest --run src/pages src/styles` — 11 files / 99 tests passed.
+  (`npm run build` was not in this attempt's QA list.)

@@ -4,6 +4,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { FactionInfo } from "@/api/useNewGame";
 import type { NetworkMe } from "@/domains/network/useNetworkMe";
 import { NETWORK_ME_KEY } from "@/domains/network/useNetworkMe";
 import { SAVES_KEY } from "@/domains/network/useLobby";
@@ -16,6 +17,33 @@ function setup(me: NetworkMe) {
   });
   client.setQueryData(NETWORK_ME_KEY, me);
   client.setQueryData(SAVES_KEY, { enabled: true, saves: [] });
+  // Factions already loaded (as StartScreen gates the menu on them), so the
+  // transmission hero is ready and seeded from this list.
+  const faction = (id: string, name: string): FactionInfo => ({
+    id,
+    name,
+    source: "base",
+    home_system: null,
+    home_planets: [],
+    starting_fleet: null,
+    preferred_colours: [],
+    starting_tech_options: [],
+    starting_tech_amount: 0,
+    starting_tech: [],
+    abilities: [],
+    faction_tech: [],
+    leaders: [],
+    units: [],
+    promissory_notes: [],
+    commodities: 0,
+    complexity: null,
+    breakthrough: null,
+    starting_units: [],
+  });
+  client.setQueryData(["factions"], [
+    faction("hacan", "The Emirates of Hacan"),
+    faction("letnev", "The Barony of Letnev"),
+  ]);
   const handlers = {
     onPlay: vi.fn(),
     onTraining: vi.fn(),

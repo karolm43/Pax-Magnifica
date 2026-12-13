@@ -218,6 +218,35 @@ describe("Transmission", () => {
     expect(container.querySelector('img[src*="faction_portraits"]')).toBeNull();
   });
 
+  it("keeps the same channel across rerenders — the shuffle is seeded once, invisibly", () => {
+    const { rerender } = render(<Transmission factions={FACTIONS} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next channel" }));
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    // A rerender with a fresh array identity (and even a different Math.random
+    // afterwards) must not reshuffle or swap the visible channel.
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    rerender(<Transmission factions={[...FACTIONS]} />);
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    rerender(<Transmission factions={FACTIONS} />);
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+  });
+
+  it("shows no faction while loading, then seeds once and never swaps the first channel", () => {
+    const { container, rerender } = render(<Transmission ready={false} />);
+    // Neutral placeholder: the label alone, no portrait, no quote, no name.
+    expect(channelLabelText()).toBe("Incoming transmission");
+    expect(container.querySelector('img[src*="faction_portraits"]')).toBeNull();
+    expect(screen.queryByText(/no price too great/i)).toBeNull();
+
+    // Data arrives (identity shuffle is pinned in beforeEach): Hacan is the
+    // head of the seeded order and becomes — and stays — the first channel.
+    rerender(<Transmission ready factions={FACTIONS} />);
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    rerender(<Transmission ready factions={[...FACTIONS]} />);
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+  });
+
   it("does not auto-advance under reduced motion", () => {
     stubReducedMotion(true);
     vi.useFakeTimers();
