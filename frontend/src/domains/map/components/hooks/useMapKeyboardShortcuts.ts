@@ -9,11 +9,26 @@ import { useTableNav } from "@/domains/navigation/tableNav";
 import { getPlanetData } from "@/entities/lookup/planets";
 import type { Tile } from "@/entities/game/types";
 
-/** Board position of the tile holding `faction`'s homeworld, or null. */
+/**
+ * Board position of `faction`'s home system, or null.
+ *
+ * The engine's home position first: web-data `homePosition` (`PlayerState.home_position`,
+ * passed from the viewer seat) - the tile at that board position, whatever planets it
+ * currently holds. This is the only faction-agnostic link for Council Keleres seats
+ * (`keleresa`/`keleresm`/`keleresx`), whose home tile is a distinct system (e.g. `94new`
+ * with `mollprimusk`) and must never be guessed from planet data or a faction table.
+ * Fallback (older snapshots without the field, seats built without setup): the tile
+ * holding this faction's homeworld planet.
+ */
 export function homeSystemPosition(
   tiles: Record<string, Tile>,
   faction: string,
+  homePosition?: string | null,
 ): string | null {
+  if (homePosition) {
+    const home = tiles[homePosition];
+    if (home) return home.position;
+  }
   const tile = Object.values(tiles).find((candidate) =>
     Object.keys(candidate.planets).some(
       (planetId) => getPlanetData(planetId)?.factionHomeworld === faction,
@@ -60,19 +75,21 @@ export function useMapKeyboardShortcuts({
   const gameData = useGameData();
   const viewer = useViewerSeat();
   const viewerFaction = viewer?.faction;
+  const viewerHomePosition = viewer?.homePosition;
 
-  // M: centre on the viewing player's home system - the board tile holding
-  // their homeworld planet, as in `jumpToSeatOnBoard` for a faction hex.
+  // M: centre on the viewing player's home system - the engine's home position
+  // when present, else the board tile holding their homeworld planet, as in
+  // `jumpToSeatOnBoard` for a faction hex.
   const jumpToMyHome = useCallback(() => {
     if (!viewerFaction || !gameData) return;
-    const position = homeSystemPosition(gameData.tiles, viewerFaction);
+    const position = homeSystemPosition(gameData.tiles, viewerFaction, viewerHomePosition);
     if (!position) return;
     const hits = findSearchHits([searchKey("system", position)]);
     const hit = hits.find((h) => h.dataset.searchScope?.startsWith("map")) ?? hits[0];
     if (!hit) return;
     useTableNav.setState({ spot: null, boardPlace: null });
     jumpToSearchHit(hit);
-  }, [gameData, viewerFaction]);
+  }, [gameData, viewerFaction, viewerHomePosition]);
 
   useKeyboardShortcuts({
     toggleOverlays: handlers.toggleOverlays,

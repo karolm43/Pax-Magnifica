@@ -887,6 +887,34 @@ def test_keleres_leaders_typed_from_data(client: TestClient) -> None:
         assert hero["locked"] is True
 
 
+def test_player_data_exposes_home_position(client: TestClient) -> None:
+    # T-0463: web-data sends ``PlayerState.home_position`` per seat (``homePosition``)
+    # so the frontend M shortcut can centre on the home system without guessing
+    # from planet data. Real ids: keleresm's home is system 94new / planet
+    # mollprimusk; the seat's homePosition must be the tile holding that planet.
+    client.post(
+        "/game/new",
+        json={"players": [{"faction_id": "keleresm"}, {"faction_id": "sol"}]},
+    )
+    data = _web_data(client)
+    by_faction = {p["faction"]: p for p in data["playerData"]}
+    keleres = by_faction["keleresm"]
+    assert keleres["planets"] == ["mollprimusk"]
+    home_tile = next(
+        pos
+        for pos, tile in data["tileUnitData"].items()
+        if "mollprimusk" in tile["planets"]
+    )
+    assert keleres["homePosition"] == home_tile
+    sol = by_faction["sol"]
+    sol_home_tile = next(
+        pos
+        for pos, tile in data["tileUnitData"].items()
+        if "jord" in tile["planets"]
+    )
+    assert sol["homePosition"] == sol_home_tile
+
+
 def test_factions_expose_starting_tech_choice(client: TestClient) -> None:
     factions = client.get("/factions").json()
     winnu = next(f for f in factions if f["id"] == "winnu")

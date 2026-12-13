@@ -533,6 +533,10 @@ def _build_player_data(
                 "factionTechs": faction_techs,
                 "notResearchedFactionTechs": not_researched_ft,
                 "planets": controlled,
+                # Home slot position (``PlayerState.home_position``): follows the home
+                # tile on a system swap (``system_swap``), unlike ``seat_position``
+                # (the stat-area anchor). The M shortcut centres on it (T-0463).
+                "homePosition": player.home_position,
                 # Relic cards spent as planet cards (The Triad): values live only here, never in
                 # ``planets`` - no control, attachment, objective or unit placement sees them.
                 "pseudoPlanets": pseudo_planets,

@@ -1268,6 +1268,8 @@ export type PlayerData = {
   factionTechs: string[];
   notResearchedFactionTechs: string[];
   planets: string[];
+  /** Board position of this seat's home system (web-data `homePosition`, T-0463); null/absent = unknown (older snapshots). */
+  homePosition?: string | null;
   /** Relics spent as planet cards (The Triad) - never part of `planets`. */
   pseudoPlanets?: PseudoPlanet[];
   exhaustedPlanets: string[];
