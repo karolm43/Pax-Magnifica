@@ -547,3 +547,34 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Next: T-0499 -> T-0520 -> T-0521 (designer, Muse Ember), then backend
   T-0510 -> T-0511 -> T-0512 -> T-0513, T-0515, T-0519, T-0504 (CPU alone), T-0257 last.
 - Restart the backend before manual play (save schema 3 from T-0506).
+
+## Block 79 part 2 + block 80 (2026-12-14): lobby draft table, faction preview, scene shell
+
+- Lobby offers/start (T-0511 `5a4f35d4`): draw-two offers secret per seat, host cannot
+  rewrite them, families dealt fairly; start refused (422) until each human picks
+  from its own offers (bots exempt).
+- Lobby lifecycle/chat (T-0512 `4db0cb68`, T-0513 `a92ebd53`): persisted `game_started`
+  blocks join/chat/draft after start (409); spectators expire after 120 s, speaker in seating
+  order, `?watch=1` never overwrites a seat token; chat log on `core.chat.ChatLog`, `seq` monotonic.
+- Lobby draft table (T-0527 `a94e87ed`, T-0528 `a7734c30`): dark seat list left with
+  Start pinned, portrait faction board centre, map right with Settings/Chat tabs under
+  it; old picker removed -- a tile opens the faction preview.
+- Faction preview/starting techs (T-0525 `93211b61`, T-0526 `72921807`): router-free
+  `FactionPreview` shared by Codex and lobby -- large flush portrait, one scrolling
+  column, pinned prev/Choose for seat N/next; Winnu picks 1, Argent 2 starting techs.
+- HUD/windows (T-0499 `3951e87c`): production max badge in flow, never over a unit name;
+  Status gets a more-below cue; Technology panels are a clip frame with padded inner
+  scroll, clear of the cut corners. Bottom stack fits at 1280 (T-0520 `b1bbbac3`).
+- Focus/scene shell (T-0515 `b4167c61`, T-0529 `0ea96111`): focus returns after scenes
+  and pill restores; exploration/relic reveal on shared `FullscreenWindow layout="scene"`
+  -- centred below top bar/banner, one scroll with a more-below cue.
+- Public pages (T-0519 `392619bc`, T-0526): Codex leaders once per faction (Obsidian
+  included), spaced voice labels, lore contrast fixed; lobby rows count bots as filled.
+- Audits (T-0523 `45dc83ce`/`8085d93f`, T-0524 `a8472157`): `e2e:shell` 6/6, 0 findings,
+  window sweep gains a `centred` check; `docs/audit/2026-12-14/SHELL_REVIEW.md` covers
+  menu/lobby/codex/scenes at 1366/1920 (SH/SC/AG lists).
+- Designers and reviewers ran on Muse Ember this session (user decision 2026-12-14).
+- Restart needed: backend restart before manual play (T-0510, T-0511, T-0512, T-0513).
+- Next: director menu ticket + scene-shell migrations from SHELL_REVIEW (SC-01 banner
+  narrow column, SC-17/18 hidden windows under production); T-0521 in progress, then
+  T-0504 and T-0257 with the CPU alone. Milty draft is next block (user decision).
