@@ -213,6 +213,7 @@ function entriesFrom(entry: ActivityEntry, ctx: Ctx, seenLeaders: Set<string>): 
       attacker: ctx.nm(a.actor_id),
       defender: ctx.nm(a.target_id),
       winner: winnerId === a.actor_id ? "attacker" : winnerId === a.target_id ? "defender" : null,
+      retreated: a.facts.some((f) => f.type === "battle_retreat"),
       rounds,
       attackerLost: lost(a.actor_id),
       defenderLost: lost(a.target_id),

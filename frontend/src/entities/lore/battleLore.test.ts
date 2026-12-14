@@ -28,6 +28,61 @@ describe("classifyBattle", () => {
     expect(classifyBattle({ ...base, winner: null, attackerLost: 0, defenderLost: 0 })).toBe(
       "standoff",
     );
+    // T-0561: a retreat-ended draw is a withdrawal, not an annihilation.
+    expect(
+      classifyBattle({ ...base, winner: null, attackerLost: 2, defenderLost: 3, retreated: true }),
+    ).toBe("withdrawal");
+    expect(
+      classifyBattle({ ...base, winner: null, attackerLost: 0, defenderLost: 0, retreated: true }),
+    ).toBe("withdrawal");
+  });
+
+  it("withdrawal reads as a withdrawal in both kinds, without leftover placeholders", () => {
+    for (let seed = 0; seed < 40; seed++) {
+      for (const kind of ["space", "ground"] as const) {
+        const out = describeBattle({
+          ...base,
+          kind,
+          winner: null,
+          retreated: true,
+          attackerLost: 2,
+          defenderLost: 3,
+          rounds: 2,
+          seed,
+        });
+        expect(out.cls).toBe("withdrawal");
+        expect(out.headline.length).toBeGreaterThan(0);
+        expect(out.text).not.toMatch(/\{\w*\}|undefined|NaN/);
+      }
+    }
+  });
+
+  it("no ground template rendered for a defender win assumes the attacker won", () => {
+    const banned = ["fell", "landing", "is taken", "dug in"];
+    for (let seed = 0; seed < 60; seed++) {
+      for (const [aLost, dLost, rounds] of [
+        [6, 0, 1],
+        [4, 1, 2],
+        [3, 4, 4],
+        [5, 3, 3],
+        [1, 1, 1],
+        [4, 4, 2],
+      ] as const) {
+        const out = describeBattle({
+          ...base,
+          kind: "ground",
+          winner: "defender",
+          attackerLost: aLost,
+          defenderLost: dLost,
+          rounds,
+          seed,
+        });
+        const text = out.text.toLowerCase();
+        for (const phrase of banned) {
+          expect(text, `${phrase} in "${out.text}"`).not.toContain(phrase);
+        }
+      }
+    }
   });
 });
 

@@ -943,6 +943,26 @@ def test_zamkniecie_walki_daje_podsumowanie() -> None:
     assert ("units", "p1", "cruiser", -1, None) in got
 
 
+def test_zamkniecie_walki_z_odwrotem_daje_fakt_battle_retreat() -> None:
+    """T-0561: a Skilled Retreat draw carries one ``battle_retreat`` fact per retreated player."""
+    before, _ = _battle_states()
+    assert before.active_combat is not None
+    before.active_combat.log = [
+        {"round": 1, "phase": "COMBAT", "losses": {"p1": {"cruiser": 1}, "p2": {"destroyer": 1}}},
+    ]
+    before.active_combat.winner = None
+    before.active_combat.outcome = "draw"
+    # Two retreated players, inserted out of order: facts come out sorted by player.
+    before.active_combat.retreated = {"p2": "000", "p1": "102"}
+    after = before.clone()
+    after.active_combat = None
+    entry = derive_activity("battle:close", before, after)
+    assert entry is not None
+    assert entry.action == "combat.end"
+    retreats = [(f.player_id, f.value) for f in entry.facts if f.type == "battle_retreat"]
+    assert retreats == [("p1", "102"), ("p2", "000")]
+
+
 def test_rider_pokazuje_przewidziany_wynik() -> None:
     """RULES.md 51.6: zagrany rider jest jawny - feed mówi, NA JAKI wynik go zagrano."""
     from src.core.game_state import ActiveEffect

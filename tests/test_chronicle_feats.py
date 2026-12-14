@@ -133,6 +133,30 @@ def test_oathbreaker_and_vulture(registry: StaticDataRegistry) -> None:
     assert feats["vulture"]["players"] == ["p2"]
 
 
+def test_skilled_retreat_draw_is_not_mutual_destruction(registry: StaticDataRegistry) -> None:
+    """T-0561: a draw ended by a withdrawal (ships left) is not mutual destruction."""
+    state = _state()
+    chronicle.record_battle(
+        state,
+        _combat(
+            "p1", "p2", None,
+            {"p1": {"fighter": 2}, "p2": {"fighter": 1}},
+            retreated={"p1": "102"},
+        ),
+    )
+    assert "mutual_destruction" not in _keys(state, registry)
+
+
+def test_real_mutual_destruction_still_counts(registry: StaticDataRegistry) -> None:
+    """T-0561: a winner-less battle with losses and no retreat still counts."""
+    state = _state()
+    chronicle.record_battle(
+        state,
+        _combat("p1", "p2", None, {"p1": {"fighter": 2}, "p2": {"fighter": 1}}),
+    )
+    assert _keys(state, registry)["mutual_destruction"]["players"] == ["p1", "p2"]
+
+
 def test_kingmaker_by_support_for_the_throne(registry: StaticDataRegistry) -> None:
     state = _state()
     state.players["p1"].promissory_notes_in_play.append("p3_sftt")

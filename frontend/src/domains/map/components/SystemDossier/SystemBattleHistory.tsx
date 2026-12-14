@@ -51,6 +51,7 @@ export function SystemBattleHistory({
             attacker: nameOf(b.attacker),
             defender: nameOf(b.defender),
             winner: b.winner === b.attacker ? "attacker" : b.winner === b.defender ? "defender" : null,
+            retreated: (b.retreated?.length ?? 0) > 0,
             rounds: b.rounds,
             attackerLost,
             defenderLost,

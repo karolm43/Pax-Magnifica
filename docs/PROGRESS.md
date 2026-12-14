@@ -592,3 +592,6 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Assail vs neutral (T-0556): AFB, combat, Space Cannon and Bombardment against neutral units
   no longer crash with Obsidian/Firmament in the game; Assail only applies between real players.
   Found on replay: Tarrock's prediction offer crashes with `ref kind 'player'` (T-0552) - to ticket.
+- Battle lore (T-0561): a Skilled Retreat draw reads as a withdrawal in the battle summary,
+  system battle history and Chronicle (new `battle_retreat` Activity fact); ground texts that
+  only fit an attacker win moved to attacker pools; the mutual-destruction feat skips withdrawals.

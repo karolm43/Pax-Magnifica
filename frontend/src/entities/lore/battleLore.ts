@@ -20,7 +20,8 @@ export type BattleClass =
   | "pyrrhic"
   | "skirmish"
   | "annihilation"
-  | "standoff";
+  | "standoff"
+  | "withdrawal";
 
 export type BattleLoreInput = {
   kind: BattleKind;
@@ -30,6 +31,8 @@ export type BattleLoreInput = {
   defender: string;
   /** Strona, która utrzymała pole; `null` = remis / odwrót. */
   winner: "attacker" | "defender" | null;
+  /** T-0561: battle ended by one side's withdrawal (a draw with ships left) — not an annihilation. */
+  retreated?: boolean;
   rounds: number;
   attackerLost: number;
   defenderLost: number;
@@ -172,24 +175,34 @@ const POOLS: Record<BattleKind, Record<BattleClass, Pool>> = {
         "The stare-down above {where} ended without damage. {A} and {D} withdrew with every ship intact.",
       ],
     },
+    withdrawal: {
+      any: [
+        "At {where}, the fight ended after {rounds} when the fleets drew apart. {A} had lost {lostW} and {D} had lost {lostL}.",
+        "{A} and {D} broke off the fight above {where} in {rounds}. Losses stood at {lostW} for {A} and {lostL} for {D}, and ships on both sides survived.",
+        "The battle above {where} ended in a withdrawal after {rounds}. {A} lost {lostW} and {D} lost {lostL}, and ships from both fleets left the field.",
+        "Neither fleet was destroyed at {where}. After {rounds}, {A} had lost {lostW} and {D} had lost {lostL}, and the ships of both sides withdrew.",
+        "Neither side was destroyed above {where}. The fight closed after {rounds} with {lostW} lost for {A} and {lostL} lost for {D}.",
+        "At {where}, {A} and {D} separated after {rounds}. The withdrawal left {A} short {lostW} and {D} short {lostL}, and ships remained in flight on both sides.",
+      ],
+    },
   },
   ground: {
     crushing: {
       any: [
-        "The ground of {where} belonged to {W} within the hour: {lostL} of {L} fell, while every soldier of {W} walked away whole.",
-        "{L} dug in on {where} until {W} overran the defenses, destroyed {typesL} of the defenders, and lost no troops.",
-        "{W} overran the defenses of {L} on {where} and lost no troops. The defenders lost {lostL}.",
         "Trenches and walls on {where} did not stop {W}. {L} lost {typesL} in the assault.",
         "The battle for {where} went one way from the first volley. {W} lost nothing and {L} lost {lostL}.",
-        "Drop-pods landed on {where} and {L}'s line broke under the assault. {W} lost no troops taking the ground. The losing side lost {lostL}.",
         "Medics for {W} packed away their kits unused on {where}, while {L} lost {typesL} and every position it held.",
-        "The spaceports on {where} opened to {W} once {L} had lost {typesL}. The winners lost no troops.",
-        "{W} made one concentrated push on {where} and destroyed {typesL} in {rounds}. No garrison held the ground afterward.",
-        "{L} prepared defenses on {where} for a long fight. {W} broke through quickly and took the surface without losses.",
       ],
       attacker: [
         "{A} landed on {where} and overran the defenses. {D} lost {lostL}, and the landing force lost none.",
         "{A} came down the drop-ramps on {where} and destroyed {typesL} of {D}'s garrison before it could form a line.",
+        "The ground of {where} belonged to {W} within the hour: {lostL} of {L} fell, while every soldier of {W} walked away whole.",
+        "{L} dug in on {where} until {W} overran the defenses, destroyed {typesL} of the defenders, and lost no troops.",
+        "{W} overran the defenses of {L} on {where} and lost no troops. The defenders lost {lostL}.",
+        "Drop-pods landed on {where} and {L}'s line broke under the assault. {W} lost no troops taking the ground. The losing side lost {lostL}.",
+        "The spaceports on {where} opened to {W} once {L} had lost {typesL}. The winners lost no troops.",
+        "{W} made one concentrated push on {where} and destroyed {typesL} in {rounds}. No garrison held the ground afterward.",
+        "{L} prepared defenses on {where} for a long fight. {W} broke through quickly and took the surface without losses.",
       ],
       defender: [
         "{A} attacked into prepared fire on {where}. {D} destroyed {lostL} of the attackers and lost no defenders.",
@@ -206,16 +219,16 @@ const POOLS: Record<BattleKind, Record<BattleClass, Pool>> = {
         "{W} pushed through {L}'s perimeter on {where}, destroyed {typesL}, and secured the spaceports.",
         "After {rounds} of fighting on {where}, the survivors of {L} gave up their positions and yielded the ground to {W}.",
         "{L}'s command posts on {where} went dark one by one as {W} cleared {lostL} in {rounds}.",
-        "By the time {W}'s columns reached the capital of {where}, {L} had already lost {typesL}.",
-        "The governors of {where} swore allegiance to {W} after the fighting destroyed {typesL} of {L}.",
       ],
       attacker: [
         "{A} fought its way across {where} and broke the defenders of {D}: {lostL} destroyed, {lostW} lost.",
         "{A} dropped behind {D}'s positions on {where}, destroyed {typesL}, and took the high ground.",
+        "By the time {W}'s columns reached the capital of {where}, {L} had already lost {typesL}.",
+        "The governors of {where} swore allegiance to {W} after the fighting destroyed {typesL} of {L}.",
       ],
       defender: [
-        "{D} held {where} against {A}'s landing. The attackers lost {typesL} and withdrew from the ground.",
-        "{D} pinned {A} on the landing zones of {where} and broke the assault in {rounds}. The attackers lost {lostL}.",
+        "{D} held {where} against {A}'s assault. The attackers lost {typesL} and withdrew from the ground.",
+        "{D} pinned {A} in the drop zones of {where} and broke the assault in {rounds}. The attackers lost {lostL}.",
       ],
     },
     hard_fought: {
@@ -225,7 +238,6 @@ const POOLS: Record<BattleKind, Record<BattleClass, Pool>> = {
         "{W} outlasted {L} on {where} in a close fight measured in ruined positions. The winner lost {lostW}.",
         "The fighting at {where} went on for {rounds}. When it ended, {W} stood on ground littered with {typesL} of {L}.",
         "The survivors on {where} said little about the fight afterward. {W} held the ground at the end.",
-        "Artillery flattened half the landing zones on {where} before {W} finally destroyed {typesL} of {L} in {rounds}.",
         "The trenches on {where} changed hands twice before {W} outlasted {L}. The winner paid {lostW} for {lostL}.",
         "{W} kept {where} after {rounds} under smoke-filled skies, destroying {typesL} of {L} and losing {lostW}.",
         "Veterans of {where} still flinch at the sound of drop-pods. {W} took the ground at the cost of {lostW}.",
@@ -233,6 +245,7 @@ const POOLS: Record<BattleKind, Record<BattleClass, Pool>> = {
       ],
       attacker: [
         "{A} fought through {D}'s bunkers on {where} bunker by bunker. Silencing {typesL} cost the attackers {lostW}.",
+        "Artillery flattened half the landing zones on {where} before {W} finally destroyed {typesL} of {L} in {rounds}.",
       ],
       defender: [
         "{D} held the ruins of {where}, lost {lostW}, and destroyed {typesL} of {A} before the assault failed.",
@@ -240,15 +253,17 @@ const POOLS: Record<BattleKind, Record<BattleClass, Pool>> = {
     },
     pyrrhic: {
       any: [
-        "{W} holds {where} after losing {lostW} taking it. The garrison left behind is thin for the next attack.",
         "A bitter win: {L} lost {lostL} on {where}, and {W} lost even more ({lostW}).",
+        "Med-evac shuttles flew run after run over {where} while {W} lost {lostW} destroying {typesL} of {L}.",
+        "Markers for {W}'s fallen stand on the hills of {where}. Taking the hills cost {W} heavily.",
+      ],
+      attacker: [
+        "{W} holds {where} after losing {lostW} taking it. The garrison left behind is thin for the next attack.",
         "{where} is taken, but {W} lost {lostW} taking it and has few troops left to hold the ground.",
         "Headquarters celebrated the capture of {where} by {W}. The casualty list that followed ran to {lostW}.",
         "{L} defended every ridge on {where} and made {W} pay heavily for each. The planet fell, but {W}'s assault force was shattered.",
         "Command called the landing on {where} a success, though {lostW} of {W}'s troops never lived to hear the broadcast.",
         "{W} began the occupation of {where} after losing {lostW} and driving out the defenders, who lost {lostL}.",
-        "Med-evac shuttles flew run after run over {where} while {W} lost {lostW} destroying {typesL} of {L}.",
-        "Markers for {W}'s fallen stand on the hills of {where}. Taking the hills cost {W} heavily.",
         "{W} raised its banner over {where} after {rounds}. It had lost {lostW} along the approach.",
       ],
     },
@@ -257,13 +272,15 @@ const POOLS: Record<BattleKind, Record<BattleClass, Pool>> = {
         "A short, ugly fight on {where}. {W} prevailed over {L} with {lostW} lost and {lostL} destroyed.",
         "Troops fought briefly on {where}. {W} secured the ground and moved on.",
         "{L} resisted briefly on {where}, and {W} ended the fight quickly.",
-        "{W} sent a small patrol onto {where} and took the ground after brief fire.",
         "Rifle fire echoed across {where} for {rounds} before {L} broke off, leaving {lostL} behind.",
         "A probing raid on {where} ended swiftly with {W} holding the ridge and {L} falling back.",
         "Patrol squads met outside the spaceport on {where}, and {W} came away owning the ground after {rounds}.",
         "{W} brushed aside {L}'s forward pickets on {where} with minimal fuss.",
         "Civilians on {where} were in the shelters before {W} finished the brief firefight.",
         "{W} cleared {L} from the approach to {where} in {rounds} after a brief fight.",
+      ],
+      attacker: [
+        "{W} sent a small patrol onto {where} and took the ground after brief fire.",
       ],
     },
     annihilation: {
@@ -290,6 +307,11 @@ const POOLS: Record<BattleKind, Record<BattleClass, Pool>> = {
         "Rain fell across {where} while {A} and {D} held their positions and did not attack the ridge.",
         "Snipers watched the ruins of {where} while {A} and {D} kept their troops behind their own lines.",
         "The skirmish lines on {where} held steady until nightfall without a single soldier falling.",
+      ],
+    },
+    withdrawal: {
+      any: [
+        "The fight on {where} ended without a victor after {rounds}. {A} lost {lostW} and {D} lost {lostL}.",
       ],
     },
   },
@@ -352,6 +374,7 @@ const HEADLINES: Record<BattleClass, string[]> = {
     "Nobody Blinked",
     "Deadlock",
   ],
+  withdrawal: ["A Withdrawal", "No Victor", "Broken Off"],
 };
 
 /** Deterministyczny skrót tekstu → liczba (wybór wariantu bez losowania). */
@@ -403,10 +426,12 @@ function describeTypes(
 /** Rodzaj rozstrzygnięcia z samych strat i długości walki (progi stałe, patrz testy). */
 export function classifyBattle(input: Pick<
   BattleLoreInput,
-  "winner" | "rounds" | "attackerLost" | "defenderLost"
+  "winner" | "rounds" | "attackerLost" | "defenderLost" | "retreated"
 >): BattleClass {
-  const { winner, rounds, attackerLost, defenderLost } = input;
+  const { winner, rounds, attackerLost, defenderLost, retreated } = input;
   const total = attackerLost + defenderLost;
+  // T-0561: a draw ended by a withdrawal (Skilled Retreat) is not an annihilation.
+  if (winner === null && retreated) return "withdrawal";
   if (winner === null) return total === 0 ? "standoff" : "annihilation";
   const winnerLost = winner === "attacker" ? attackerLost : defenderLost;
   const loserLost = winner === "attacker" ? defenderLost : attackerLost;

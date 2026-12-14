@@ -2646,6 +2646,25 @@ function describeFact(
         text: fact.detail === "winner" ? <>Victory after {rounds}</> : <>Draw after {rounds}</>,
       };
     }
+    case "battle_retreat": {
+      // T-0561: a retreat that ended the battle as a draw (Skilled Retreat) — who withdrew and where.
+      const dest = fact.value ?? "";
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}withdrew
+            {dest && (
+              <>
+                {" "}to{" "}
+                <Named kind="system" id={dest} name={ctx.systemName(dest)} systemText={ctx.systemHint(dest)} />
+              </>
+            )}
+          </>
+        ),
+      };
+    }
     case "winner":
       return { key, tone: "good", text: <>{<b>{playerName(ctx, fact.player_id)}</b>} won the game</> };
     case "area":

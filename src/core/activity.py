@@ -182,6 +182,9 @@ class ActivityFact(BaseModel):
     # T-0422: "secondary_skipped" (player_id = the skipped respondent, value = the card
     # initiative, detail = "no_strategy_token"): recorded by ``strategic_action`` when the
     # queue reaches a player who cannot pay the secondary's token (RULES.md 30.1a).
+    # T-0561: "battle_retreat" (one per player who withdrew when a battle ended as a draw,
+    # e.g. Skilled Retreat: player_id = who withdrew, value = destination system). Emitted by
+    # ``_battle_summary`` at battle close, so the Chronicle reads a withdrawal, not annihilation.
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -472,6 +475,10 @@ def _battle_summary(combat: ActiveCombat) -> list[ActivityFact]:
                 facts.append(
                     ActivityFact(type="units", player_id=pid, value=base_type, delta=-count)
                 )
+    # T-0561: a retreat-ended draw (Skilled Retreat) names who withdrew and where,
+    # so the Chronicle can tell a withdrawal from a real mutual destruction.
+    for pid, destination in sorted(combat.retreated.items()):
+        facts.append(ActivityFact(type="battle_retreat", player_id=pid, value=destination))
     return facts
 
 

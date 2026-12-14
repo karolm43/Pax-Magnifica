@@ -169,6 +169,8 @@ def battle_history(state: GameState) -> list[dict[str, Any]]:
                 "losses": dict(b["losses"]),
                 "lostTypes": {pid: dict(t) for pid, t in b.get("lost_types", {}).items()},
                 "betrayal": bool(b.get("betrayal")),
+                # T-0561: who withdrew - the lore reads a withdrawal, not annihilation.
+                "retreated": list(b.get("retreated") or []),
             }
         )
     return out
@@ -548,7 +550,12 @@ def highlights(state: GameState, registry: StaticDataRegistry) -> list[dict[str,
                 stat=f"{pair_fights[rivalry]} clashes",
             )
 
-        mutual = [b for b in battles if b["winner"] is None and sum(b["losses"].values()) > 0]
+        # T-0561: a retreat-ended draw leaves ships flying - not mutual destruction.
+        mutual = [
+            b
+            for b in battles
+            if b["winner"] is None and sum(b["losses"].values()) > 0 and not b.get("retreated")
+        ]
         if mutual:
             m = max(mutual, key=lambda b: sum(b["losses"].values()))
             add(

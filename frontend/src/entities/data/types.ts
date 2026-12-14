@@ -724,6 +724,8 @@ export type BattleHistoryEntry = {
   /** Straty wg player_id → typ bazowy → liczba. */
   lostTypes: Record<string, Record<string, number>>;
   betrayal: boolean;
+  /** T-0561: player_ids of the sides that withdrew (a retreat-ended draw); empty for a real annihilation. */
+  retreated?: string[];
 };
 
 export type GameHighlight = {

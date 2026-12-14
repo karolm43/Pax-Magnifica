@@ -75,6 +75,7 @@ export function BattleSummary({
             ? "attacker"
             : "defender"
           : null,
+      retreated: view.retreated ? Object.keys(view.retreated).length > 0 : false,
       rounds,
       attackerLost,
       defenderLost,
