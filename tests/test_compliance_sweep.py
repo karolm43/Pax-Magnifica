@@ -151,16 +151,16 @@ def test_pax_shapes_the_static_window_analysis_could_not_see_are_ok(sweeps: Swee
 
 
 @pytest.mark.parametrize("content_set", variants.CONTENT_SETS)
-def test_untested_rows_work_but_no_test_names_them(
-    sweeps: Sweeps, content_set: str
-) -> None:
+def test_no_row_is_untested(sweeps: Sweeps, content_set: str) -> None:
+    """No component in either set is left untested (gate row B, T-0503).
+
+    Officially the condition tests credit the last 20 objectives; in PAX the
+    ten different-text objectives keep their own rulings credit (attempt 2
+    removes only the archetype credit), so neither set has an untested row.
+    """
     _, sweep = sweeps[content_set]
     untested = sweep.of(sweep_module.UNTESTED)
-    assert untested
-    for row in untested:
-        if row.category not in OBJECTIVE_CATEGORIES:
-            assert row.effect and row.channels, row.key
-        assert not row.flow and not row.rulings_tested and not row.archetype_tested, row.key
+    assert not untested, [row.key for row in untested]
 
 
 @pytest.mark.parametrize("content_set", variants.CONTENT_SETS)
@@ -693,15 +693,22 @@ def test_objective_named_by_a_ruling_test_is_ok(sweeps: Sweeps, content_set: str
 
 
 @pytest.mark.parametrize("content_set", variants.CONTENT_SETS)
-def test_objective_without_a_test_is_untested(sweeps: Sweeps, content_set: str) -> None:
-    """An objective no test names is `untested`, listed - never hidden in `inline` (T-0451)."""
+def test_every_objective_has_a_test_and_none_is_inline(
+    sweeps: Sweeps, content_set: str
+) -> None:
+    """Every objective is named by a test and listed - never hidden in `inline` (T-0451).
+
+    `build_defenses` was the T-0451 example of an objective no test named; since
+    T-0503 its condition test credits it, so the invariant is now the whole deck:
+    no objective row is untested and none is inline.
+    """
     _, sweep = sweeps[content_set]
-    row = _row(sweep, "public_objectives:build_defenses")
-    assert not row.flow and not row.rulings_tested and not row.archetype_tested, row.key
-    assert row.severity == sweep_module.UNTESTED, (row.key, row.severity, row.reason)
     objectives = [item for item in sweep.rows if item.category in OBJECTIVE_CATEGORIES]
     assert objectives
     assert all(item.severity != sweep_module.INLINE for item in objectives)
+    assert all(item.severity != sweep_module.UNTESTED for item in objectives)
+    for item in objectives:
+        assert item.flow or item.rulings_tested or item.archetype_tested, item.key
 
 
 # ------------------------------------------------------- exploration archetype credit (T-0428)
@@ -724,9 +731,72 @@ def _mapped_explore_keys() -> frozenset[str]:
     return frozenset(keys)
 
 
+def _mapped_objective_keys() -> frozenset[str]:
+    import importlib
+
+    module = importlib.import_module("tests.test_objective_conditions")
+    keys: set[str] = set()
+    for mapped in module.OBJECTIVE_COVERS.values():
+        keys.update(mapped)
+    return frozenset(keys)
+
+
 # The T-0359 archetypes (17 ids) plus Dead World, Volatile Fuel Source x3, Expedition
 # x3, the three remaining research facilities and Gamma Wormhole: 28 ids in total.
 EXPECTED_ARCHETYPE_COUNT = 28
+# T-0503: the 20 objectives (9 public, 11 secret) whose condition tests prove the
+# threshold boundary - the gate's official Untested list before this ticket.
+EXPECTED_OBJECTIVE_CONDITION_KEYS = frozenset({
+    "public_objectives:build_defenses",
+    "public_objectives:command_armada",
+    "public_objectives:corner",
+    "public_objectives:diversify",
+    "public_objectives:engineer_marvel",
+    "public_objectives:massive_cities",
+    "public_objectives:master_science",
+    "public_objectives:raise_fleet",
+    "public_objectives:unify_colonies",
+    "secret_objectives:csl",
+    "secret_objectives:eap",
+    "secret_objectives:faa",
+    "secret_objectives:fwm",
+    "secret_objectives:gamf",
+    "secret_objectives:mlp",
+    "secret_objectives:mp",
+    "secret_objectives:mrm",
+    "secret_objectives:mtm",
+    "secret_objectives:ose",
+    "secret_objectives:sai",
+})
+# The subset of those 20 the PAX sweep listed as Untested (identical text/logic):
+# the other ten were already credited there by rulings or flow scenarios.
+PAX_OBJECTIVE_CONDITION_KEYS = frozenset({
+    "public_objectives:build_defenses",
+    "public_objectives:corner",
+    "public_objectives:massive_cities",
+    "public_objectives:unify_colonies",
+    "secret_objectives:csl",
+    "secret_objectives:eap",
+    "secret_objectives:faa",
+    "secret_objectives:mp",
+    "secret_objectives:mrm",
+    "secret_objectives:ose",
+})
+# The other ten mapped objectives: their PAX text differs from the official one
+# (the Black Spectrum replacements), so an official-text condition test must NOT
+# credit them in the PAX sweep (T-0503 attempt 2, the T-0452 same-text guard).
+PAX_DIFFERENT_TEXT_OBJECTIVE_KEYS = frozenset({
+    "public_objectives:command_armada",
+    "public_objectives:diversify",
+    "public_objectives:engineer_marvel",
+    "public_objectives:master_science",
+    "public_objectives:raise_fleet",
+    "secret_objectives:fwm",
+    "secret_objectives:gamf",
+    "secret_objectives:mlp",
+    "secret_objectives:mtm",
+    "secret_objectives:sai",
+})
 # Explore ids no archetype test in the two scoped exploration files proves (the Entropic
 # Field test lives in ``tests/test_frontier_cards.py``, the Gamma Relay / Lost Crew
 # behaviour in ``tests/test_technologies_actions.py`` and the Tomb of Emphidia attachment
@@ -741,13 +811,62 @@ def test_archetype_credited_explores_are_not_untested(
     """Every id of the ``ARCHETYPE_COVERS`` mappings leaves the Untested list (T-0428)."""
     _, sweep = sweeps[content_set]
     credited = _mapped_explore_keys()
+    objectives = _mapped_objective_keys()
     assert len(credited) == EXPECTED_ARCHETYPE_COUNT, sorted(credited)
-    # Equality, not subset: the sweep must read exactly the tests' mapping.
-    assert credited == sweep_module.archetype_covers()
+    assert objectives == EXPECTED_OBJECTIVE_CONDITION_KEYS, sorted(objectives)
+    # Equality, not subset: the sweep must read exactly the tests' mappings
+    # (exploration archetypes plus the T-0503 objective condition tests).
+    assert credited | objectives == sweep_module.archetype_covers()
     for key in sorted(credited):
         row = _row(sweep, key)
         assert row.archetype_tested, key
         assert row.severity == sweep_module.OK, (key, row.severity, row.reason)
+
+
+@pytest.mark.parametrize("content_set", variants.CONTENT_SETS)
+def test_objective_condition_credited_objectives_are_not_untested(
+    sweeps: Sweeps, content_set: str
+) -> None:
+    """The T-0503 condition tests take their objectives off the Untested list.
+
+    Officially all 20 mapped objectives; in the PAX set the 10 whose PAX text is
+    identical to the official one (the other 10 were already credited there).
+    """
+    _, sweep = sweeps[content_set]
+    if content_set == variants.PAX:
+        credited = PAX_OBJECTIVE_CONDITION_KEYS
+    else:
+        credited = EXPECTED_OBJECTIVE_CONDITION_KEYS
+    assert _mapped_objective_keys() == EXPECTED_OBJECTIVE_CONDITION_KEYS
+    for key in sorted(credited):
+        row = _row(sweep, key)
+        assert row.archetype_tested, key
+        assert row.severity == sweep_module.OK, (key, row.severity, row.reason)
+
+
+def test_pax_objective_with_different_text_is_not_archetype_tested(
+    sweeps: Sweeps,
+) -> None:
+    """Official-text condition tests never credit a PAX objective whose text differs.
+
+    The differing set is derived by comparing the PAX and official sweep bodies
+    for the mapped objective keys (assets data, not a hand-picked list), and it
+    must be exactly the ten Black Spectrum replacements. Each of them is coded
+    in PAX (director tickets their own tests), but the official condition test
+    proves a different card text, so `archetype_tested` stays False (T-0452
+    same-text guard, T-0503 attempt 2).
+    """
+    _, official_sweep = sweeps[variants.OFFICIAL]
+    _, pax_sweep = sweeps[variants.PAX]
+    differing = {
+        key
+        for key in _mapped_objective_keys()
+        if _row(pax_sweep, key).body.strip() != _row(official_sweep, key).body.strip()
+    }
+    assert differing == PAX_DIFFERENT_TEXT_OBJECTIVE_KEYS, sorted(differing)
+    for key in sorted(differing):
+        row = _row(pax_sweep, key)
+        assert not row.archetype_tested, (key, row.body)
 
 
 @pytest.mark.parametrize("content_set", variants.CONTENT_SETS)

@@ -1,7 +1,7 @@
 ---
 id: T-0503
 title: Condition tests for the 20 untested objectives + sweep credit for them
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-14
@@ -83,3 +83,119 @@ uv run python -m src.audit.gate --write
 
 - `src/core/objective_progress.py` and any other `src/core/` file (findings go to the director).
 - PAX objective logic, `tests/test_objective_progress.py`, `docs/rules_tirules/`.
+
+## Result
+
+Changed files:
+
+- `tests/test_objective_conditions.py` (new) - 14 test functions, 20 parametrized
+  cases, one per untested objective on the official registry. Each asserts the exact
+  `(progress, threshold, scoreable)` tuple one below the card text and at it
+  (threshold read via `objective_progress.threshold`, planet/tech ids from the
+  registry). Exclusions asserted: fighters do not count for `raise_fleet` /
+  `command_armada`; a space dock is not a PDS for `eap`; split traits / wrong-trait
+  planets do not count for `corner` / `unify_colonies` / `faa` / `mp` / `mrm`;
+  unit upgrades have no color for `mlp`; a surplus in one color does not fill
+  another for `diversify` / `master_science`; ordinary ships do not count for
+  `engineer_marvel` (flagship and war sun both score); own space dock and
+  infantry do not count for `csl`; 2 mechs on one planet count once for `mtm`;
+  controlling Mecatol Rex alone (0 and 2 ships) does not score `ose`; a plain
+  planet does not score `sai`. Module-level `OBJECTIVE_COVERS` maps each test
+  function to its component keys. No evaluator disagreement was found - all 20
+  conditions match the card text, so no `xfail` was needed and `src/core` was
+  not touched.
+- `src/audit/compliance_sweep.py` - `archetype_covers()` also reads
+  `OBJECTIVE_COVERS` from `tests.test_objective_conditions` (same stale-name
+  check); docstring updated. Nothing renamed.
+- `tests/test_compliance_sweep.py` - the archetype-credit test now expects the
+  explore keys (28) plus the 20 objective keys and equality with
+  `archetype_covers()`; new
+  `test_objective_condition_credited_objectives_are_not_untested` asserts the 20
+  official keys and the 10 PAX keys are `archetype_tested` and `ok`. Two older
+  tests that used `build_defenses` as the example of an untested objective were
+  updated to the new reality (no untested rows remain in either set; every
+  objective is test-named and none is `inline`).
+- `docs/audit/GATE.md` - regenerated (`uv run python -m src.audit.gate --write`).
+  Row B: official `broken 0, untested 0`, PAX `broken 0, untested 0` - GREEN.
+
+### Anti-vacuity
+
+Temporarily removed the `OBJECTIVE_COVERS` source line from
+`archetype_covers()` in `src/audit/compliance_sweep.py` (edit tool only), ran the
+new test:
+
+```
+uv run pytest -q tests/test_compliance_sweep.py::test_objective_condition_credited_objectives_are_not_untested
+2 failed in 13.12s
+tests\test_compliance_sweep.py:830: AssertionError
+assert row.archetype_tested, key
+E AssertionError: public_objectives:build_defenses  (severity='untested', archetype_tested=False)
+```
+
+Restored the line; the same test plus the archetype test pass (`4 passed`), and
+the full QA below is green.
+
+QA (all run in this session):
+
+- `uv run pytest -q tests/test_objective_conditions.py tests/test_compliance_sweep.py tests/test_objective_progress.py tests/test_gate.py`
+  -> `140 passed in 63.85s`
+- `uv run ruff check tests/test_objective_conditions.py src/audit/compliance_sweep.py tests/test_compliance_sweep.py`
+  -> `Ruff: No issues found`
+- `uv run mypy tests/test_objective_conditions.py src/audit/compliance_sweep.py tests/test_compliance_sweep.py`
+  -> `Success: no issues found in 3 source files` (after importing
+  `MECATOL_PLANETS` / `is_legendary` from their defining modules)
+- `uv run python -m src.audit.gate --write` -> `Wrote .../docs/audit/GATE.md`;
+  row B GREEN, `broken 0, untested 0` for both sets.
+
+Skipped: nothing in the ticket QA. Open questions: none. Note: parallel agents'
+uncommitted files in the tree were left untouched.
+
+### Attempt 2
+
+Reviewer CHANGES_REQUESTED addressed:
+
+- SHOULD_FIX (same-text guard): in `collect()` (`src/audit/compliance_sweep.py`),
+  archetype credit now applies either outside PAX or when the component body is
+  identical to the official one (`same_text_as_official`, the variable already
+  computed for the T-0452 flow credit; the official set has no baseline, so its
+  credit is unchanged). New test
+  `test_pax_objective_with_different_text_is_not_archetype_tested` derives the
+  differing set by comparing PAX vs official sweep bodies for the mapped
+  objective keys, asserts it is exactly the ten Black Spectrum replacements
+  (`command_armada`, `diversify`, `engineer_marvel`, `master_science`,
+  `raise_fleet`, `fwm`, `gamf`, `mlp`, `mtm`, `sai` - e.g. PAX `fwm` "Have 3
+  space docks in systems not adjacent to each other." vs official "Have 3 space
+  docks on the game board."), and asserts none is `archetype_tested` in PAX.
+  Anti-vacuity: the test was written and run BEFORE the guard - it failed with
+  `AssertionError: ('public_objectives:command_armada', ...)` / `assert not True`
+  on `archetype_tested` (tests/test_compliance_sweep.py:871); after the guard it
+  passes.
+- Measured counts after the guard: official `broken 0, untested 0`; PAX
+  `broken 0, untested 0` - i.e. PAX untested did NOT rise for the ten. Reason,
+  measured on the collected PAX sweep: all ten differing-text objectives carry
+  their own PAX rulings credit (`rulings_tested=True`, severity `ok`), so
+  removing the archetype credit changes only the credit channel, not the
+  severity. `docs/audit/GATE.md` row B therefore stays GREEN
+  (`broken 0, untested 0` in both sets) after regeneration. No PAX tests were
+  written for the ten here (director tickets them); the guard only stops the
+  official-text tests from claiming them.
+- NITs: the dead loop in the old untested-rows test was dropped and the test
+  renamed `test_no_row_is_untested` (asserts both sweeps have no untested row);
+  the redundant `severity != UNTESTED` assert after `severity == OK` in
+  `test_objective_condition_credited_objectives_are_not_untested` was removed;
+  in `tests/test_objective_conditions.py` the parametrized ids now live in
+  module tuples (`_STRUCTURE_OBJECTIVES`, `_FLEET_OBJECTIVES`,
+  `_SAME_TRAIT_OBJECTIVES`, `_TECH_COLOR_OBJECTIVES`, `_TRAIT_OBJECTIVES`) used
+  by both the `parametrize` decorators and the derived `OBJECTIVE_COVERS` keys,
+  so removing a case removes its credit too.
+
+QA re-run (this session):
+
+- `uv run pytest -q tests/test_objective_conditions.py tests/test_compliance_sweep.py tests/test_objective_progress.py tests/test_gate.py`
+  -> `141 passed in 51.43s`
+- `uv run ruff check tests/test_objective_conditions.py src/audit/compliance_sweep.py tests/test_compliance_sweep.py`
+  -> `Ruff: No issues found`
+- `uv run mypy tests/test_objective_conditions.py src/audit/compliance_sweep.py tests/test_compliance_sweep.py`
+  -> `Success: no issues found in 3 source files`
+- `uv run python -m src.audit.gate --write` -> row B GREEN, broken 0 / untested 0
+  in both sets (counts above).

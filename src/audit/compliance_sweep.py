@@ -385,27 +385,32 @@ def ruling_statuses() -> dict[str, dict[str, object]]:
 
 @cache
 def archetype_covers() -> frozenset[str]:
-    """Explore component keys an archetype test proves (T-0428) - the tests' own mapping.
+    """Component keys an archetype test proves (T-0428) - the tests' own mappings.
 
+    Covers exploration archetypes and objective condition tests (T-0503):
     ``ARCHETYPE_COVERS`` of ``tests/test_exploration.py`` and
     ``tests/rulings_general/test_rulings_exploration.py`` maps each test function name to
-    the explore keys it proves. The tirules sections of those archetypes are empty, so
-    no ``@ruling`` ID exists for the ruling credit above; the mapping is the explicit,
+    the explore keys it proves, and ``OBJECTIVE_COVERS`` of
+    ``tests/test_objective_conditions.py`` maps each test function name to the objective
+    keys it proves. The tirules sections of those archetypes and objectives are empty, so
+    no ``@ruling`` ID exists for the ruling credit above; the mappings are the explicit,
     checkable attribution instead of a fuzzy name match. A name that is not a test
     function in its module is a stale mapping and fails loudly here.
     """
     import importlib
 
     covered: set[str] = set()
-    for module_name in (
-        "tests.test_exploration",
-        "tests.rulings_general.test_rulings_exploration",
-    ):
+    sources = (
+        ("tests.test_exploration", "ARCHETYPE_COVERS"),
+        ("tests.rulings_general.test_rulings_exploration", "ARCHETYPE_COVERS"),
+        ("tests.test_objective_conditions", "OBJECTIVE_COVERS"),
+    )
+    for module_name, attribute in sources:
         module = importlib.import_module(module_name)
-        mapping = getattr(module, "ARCHETYPE_COVERS", {})
+        mapping = getattr(module, attribute, {})
         for test_name, keys in mapping.items():
             if not callable(getattr(module, test_name, None)):
-                raise ValueError(f"{module_name}.ARCHETYPE_COVERS: no test {test_name!r}")
+                raise ValueError(f"{module_name}.{attribute}: no test {test_name!r}")
             covered.update(keys)
     return frozenset(covered)
 
@@ -1182,16 +1187,23 @@ def collect(registry: StaticDataRegistry) -> Sweep:
             action = _action_channel(registry, component.category, component.component_id)
             kinds = _channel_kinds(channels, action)
             named = prefixes.get(component.key, frozenset())
-            archetype_tested = component.key in archetypes
             official_body = official_bodies.get(component.key)
+            same_text_as_official = (
+                official_body is not None and official_body.strip() == component.body.strip()
+            )
+            # T-0452 same-text guard, applied to archetype credit too (T-0503
+            # attempt 2): an official-text test never credits a PAX component
+            # whose PAX text differs. In the official set there is no baseline
+            # to compare against, so the credit stands as-is there.
+            archetype_tested = component.key in archetypes and (
+                registry.content_set != variants.PAX or same_text_as_official
+            )
             flow_tested = _flow_credited(
                 component.key,
                 content_set=registry.content_set,
                 official_covers=official_covers,
                 pax_covers=pax_covers,
-                same_text_as_official=(
-                    official_body is not None and official_body.strip() == component.body.strip()
-                ),
+                same_text_as_official=same_text_as_official,
             )
             pax_named = pax_prefixes.get(component.key, frozenset())
             rulings_tested = _named_by(named, marks) or _named_by(pax_named, pax_marks)
