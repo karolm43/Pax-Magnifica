@@ -9,7 +9,7 @@ created: 2026-12-14
 
 ## Goal
 
-While a Space Cannon hit assignment waits for a destruction offer (e.g. the Metali Void Armaments relic), the
+While a Space Cannon hit assignment waits for a destruction offer (e.g. the Metali Void Shielding relic: "purge this card to cancel that ship's destruction"), the
 shooter no longer sees "Your Space Cannon" fire / pass buttons that the server refuses (422). The panel shows a
 waiting note until the offer is answered.
 
