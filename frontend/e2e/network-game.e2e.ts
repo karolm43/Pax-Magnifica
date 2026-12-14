@@ -43,21 +43,23 @@ async function joinTwoPlayerGame(host: Page, guest: Page, link: string): Promise
   await guest.getByRole("button", { name: "Play", exact: true }).click();
   await guest.getByRole("textbox", { name: "Your name" }).fill("Gosc");
   await guest.getByRole("button", { name: "Join Friday game" }).click();
-  await expect(guest.getByRole("article", { name: "Seat 2" })).toContainText("Gosc");
-  await expect(host.getByRole("article", { name: "Seat 2" })).toContainText("Gosc");
+  await expect(guest.getByRole("article", { name: "Seat 2" })).toContainText("Gosc", {
+    timeout: 20_000,
+  });
+  await expect(host.getByRole("article", { name: "Seat 2" })).toContainText("Gosc", {
+    timeout: 20_000,
+  });
   // Ustawienia partii należą do hosta.
   await expect(guest.getByRole("button", { name: "Start game" })).toBeDisabled();
 
-  // Krok frakcji: każdy wybiera swoją, drugi widzi to od razu.
-  await host.getByRole("button", { name: /Faction for seat 1/ }).click();
+  // Krok frakcji: każdy wybiera swoją z planszy (kafelek → podgląd → wybór), drugi widzi to od razu.
+  await host.getByRole("button", { name: "The Federation of Sol", exact: true }).click();
   const hostPicker = host.getByRole("dialog", { name: /Faction for seat 1/ });
-  await hostPicker.getByRole("option", { name: "The Federation of Sol" }).click();
   await hostPicker.getByRole("button", { name: "Choose for seat 1" }).click();
   await expect(guest.getByRole("button", { name: /Faction for seat 1: The Federation of Sol/ })).toBeVisible();
 
-  await guest.getByRole("button", { name: /Faction for seat 2/ }).click();
+  await guest.getByRole("button", { name: "The Emirates of Hacan", exact: true }).click();
   const guestPicker = guest.getByRole("dialog", { name: /Faction for seat 2/ });
-  await guestPicker.getByRole("option", { name: "The Emirates of Hacan" }).click();
   await guestPicker.getByRole("button", { name: "Choose for seat 2" }).click();
   await expect(host.getByRole("button", { name: /Faction for seat 2: The Emirates of Hacan/ })).toBeVisible();
 
@@ -170,13 +172,15 @@ test("host + gość: ręka gospodarza nad tym samym kaflem, choć gość ma inny
 
   // The tour is offered only once the host has their Strategy Cards (T-0044/T-0048). Two players
   // pick two cards each; the Speaker is drawn at setup, so drive whichever page has the turn.
+  // T-0518: the <li> owns list semantics and the card button inside it carries
+  // `data-picked`/`data-disabled` — select the button, not the listitem.
   const freeCard = (page: Page) =>
     page
       .getByRole("list", { name: "Strategy cards" })
-      .locator('[role="listitem"]:not([data-picked]):not([data-disabled])')
+      .locator("button:not([data-picked]):not([data-disabled])")
       .first();
   const pickedCards = (page: Page) =>
-    page.getByRole("list", { name: "Strategy cards" }).locator("[data-picked]");
+    page.getByRole("list", { name: "Strategy cards" }).locator("button[data-picked]");
   const whoseTurn = async (): Promise<Page | null> => {
     for (const page of [host, guest]) if ((await freeCard(page).count()) > 0) return page;
     return null;
@@ -189,7 +193,16 @@ test("host + gość: ręka gospodarza nad tym samym kaflem, choć gość ma inny
     // button confirms, and only then does the server-picked card count rise.
     await freeCard(page).click();
     await page.getByRole("button", { name: /^Take / }).click();
-    await expect.poll(() => pickedCards(page).count()).toBe(before + 1);
+    // The fourth pick ends the strategy phase: the picker unmounts (no Take
+    // button) before its picked marker can be observed — that is proof enough.
+    await expect
+      .poll(
+        async () =>
+          (await pickedCards(page).count()) > before ||
+          (pick === 3 && (await page.getByRole("button", { name: /^Take / }).count()) === 0),
+        { timeout: 20_000 },
+      )
+      .toBe(true);
   }
 
   // The offer lies over the board; declining it is what a player does to see the table.

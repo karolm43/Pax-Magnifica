@@ -370,12 +370,20 @@ async function openLobbyRoomFourSeats(page: Page): Promise<void> {
     .toBeGreaterThanOrEqual(2);
 }
 
-async function openFactionPicker(page: Page): Promise<void> {
-  await page.getByRole("button", { name: /Faction for seat 1/ }).first().click();
+async function openFactionPreview(page: Page): Promise<void> {
+  // Draft table (T-0527): a board tile opens the full-screen faction preview.
+  await page.getByRole("button", { name: "The Federation of Sol", exact: true }).click();
   await expect(page.getByRole("dialog", { name: /Faction for seat 1/ })).toBeVisible();
 }
 
-type Screen = { id: string; label: string; picker: boolean; open: (page: Page) => Promise<void> };
+type Screen = {
+  id: string;
+  /** Shot file stem when it must stay stable across an id rename. */
+  shot?: string;
+  label: string;
+  picker: boolean;
+  open: (page: Page) => Promise<void>;
+};
 
 const SCREENS: Screen[] = [
   { id: "menu", label: "Main menu", picker: false, open: gotoMenu },
@@ -387,12 +395,15 @@ const SCREENS: Screen[] = [
     open: openLobbyRoomFourSeats,
   },
   {
-    id: "faction-picker",
-    label: "Faction picker (seat 1)",
+    // Renamed from "faction-picker" in T-0527 attempt 2 (the picker modal is
+    // gone); `shot` keeps the screenshot file names stable.
+    id: "faction-preview",
+    shot: "faction-picker",
+    label: "Faction preview (seat 1)",
     picker: true,
     open: async (page) => {
       await openLobbyRoomFourSeats(page);
-      await openFactionPicker(page);
+      await openFactionPreview(page);
     },
   },
   {
@@ -473,8 +484,9 @@ for (const screen of SCREENS) {
     const errors = pageErrors;
 
     for (const size of SIZES) {
-      const png = path.join(SHOTS, `${screen.id}__${size.width}.png`);
-      const json = path.join(SHOTS, `${screen.id}__${size.width}.json`);
+      const shotId = screen.shot ?? screen.id;
+      const png = path.join(SHOTS, `${shotId}__${size.width}.png`);
+      const json = path.join(SHOTS, `${shotId}__${size.width}.json`);
       const errorsBefore = errors.length;
       const requestsBefore = failedRequests.length;
       let harnessError: string | null = null;

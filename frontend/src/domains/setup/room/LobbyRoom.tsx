@@ -1,9 +1,16 @@
 /*
- * One-screen lobby room (T-0474): after creating or joining a lobby the
- * players land here — top bar (name, host, visibility, invite copy, leave),
- * the host's settings column, "players around the table" with the big Start
- * button and its blockers under it, and the lobby chat column. Under
- * 1100 px the columns collapse to Settings / Table / Chat tabs.
+ * One-screen lobby room (T-0474), reshaped as a draft table in T-0527:
+ * after creating or joining a lobby the players land here — top bar (name,
+ * host, visibility, invite copy, leave), then the `DraftTable` grid: seats
+ * left (each seat's picks, Start button under them), the Factions board in
+ * the centre tabs, the fixed map on the right with settings/chat tabs
+ * under it, and a pick-order strip slot on top (empty in Standard). Under
+ * 1100 px the slots collapse to Board / Seats / Map / Settings / Chat tabs.
+ *
+ * Clicking a faction tile (or a seat plate with a faction set) opens the
+ * full-screen faction preview, where the faction is chosen for the active
+ * seat: a guest always for their own seat, the host for the seat selected
+ * in the seat list (own seat by default; bots too).
  *
  * All state comes from the T-0473 hooks (`useLobbyRoom`, `useLobbyChat`) and
  * the setup store; this file only lays the screen out and forwards picks.
@@ -12,6 +19,7 @@
  */
 import { useMemo, useState } from "react";
 import { PaxBadge } from "@/shared/ui/PaxBadge";
+import { Tabs } from "@/ds";
 import { useLobby, useLobbyActions } from "@/domains/network/useLobby";
 import { useLobbyRole } from "@/domains/network/setupSync";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
@@ -24,10 +32,13 @@ import { useLobbyRoom } from "./useLobbyRoom";
 import { useLobbyChat } from "./useLobbyChat";
 import { SettingsColumn } from "./SettingsColumn";
 import { SeatRow } from "./SeatRow";
-import { FactionPickerModal } from "./FactionPickerModal";
+import { DraftTable } from "./DraftTable";
+import { FactionBoard } from "./FactionBoard.tsx";
+import { SeatBoard } from "./SeatBoard";
 import styles from "./LobbyRoom.module.css";
 
-type RoomTab = "settings" | "table" | "chat";
+type RoomTab = "board" | "seats" | "map" | "settings" | "chat";
+type SideTab = "settings" | "chat";
 
 export function LobbyRoom({
   factions,
@@ -62,8 +73,10 @@ export function LobbyRoom({
   const storePax = useSetupStore((s) => s.pax);
   const lobbyActions = useLobbyActions();
 
-  const [tab, setTab] = useState<RoomTab>("table");
-  const [pickerSeat, setPickerSeat] = useState<number | null>(null);
+  const [tab, setTab] = useState<RoomTab>("board");
+  const [sideTab, setSideTab] = useState<SideTab>("settings");
+  const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
+  const [preview, setPreview] = useState<{ factionId: string; seatIndex: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
 
@@ -129,9 +142,25 @@ export function LobbyRoom({
     if (await room.start()) await onStarted?.();
   };
 
-  const pickerSeatData =
-    pickerSeat !== null ? (room.seats[pickerSeat] ?? null) : null;
   const factionName = (id: string) => factionById.get(id)?.name ?? id;
+
+  // Active seat: the host's selection (own seat by default), a guest's own
+  // seat always. Clamped into the current seat count (players can shrink).
+  const ownSeat = room.mySlot ?? 0;
+  const activeSeat =
+    room.seats.length === 0
+      ? 0
+      : Math.min(Math.max(isGuest ? ownSeat : (selectedSeat ?? ownSeat), 0), room.seats.length - 1);
+  const selectSeat = (index: number) => {
+    if (isGuest) return;
+    setSelectedSeat(index);
+  };
+  const openTilePreview = (factionId: string) =>
+    setPreview({ factionId, seatIndex: activeSeat });
+  const openPlatePreview = (seatIndex: number, factionId: string) => {
+    selectSeat(seatIndex);
+    setPreview({ factionId, seatIndex });
+  };
 
   if (spectator) {
     return (
@@ -228,8 +257,10 @@ export function LobbyRoom({
       <nav className={styles.tabs} aria-label="Lobby room sections">
         {(
           [
+            ["board", "Board"],
+            ["seats", "Seats"],
+            ["map", "Map"],
             ["settings", "Settings"],
-            ["table", "Table"],
             ["chat", "Chat"],
           ] as [RoomTab, string][]
         ).map(([id, label]) => (
@@ -238,92 +269,144 @@ export function LobbyRoom({
             type="button"
             className={styles.tab}
             aria-pressed={tab === id}
-            onClick={() => setTab(id)}
+            onClick={() => {
+              setTab(id);
+              if (id === "settings" || id === "chat") setSideTab(id);
+            }}
           >
             {label}
           </button>
         ))}
       </nav>
 
-      {/* ── Three columns ────────────────────────────────────────────── */}
+      {/* ── Draft table ──────────────────────────────────────────────── */}
       <div className={styles.columns} data-tab={tab}>
-        <aside className={styles.settingsColumn} aria-label="Lobby settings" data-column="settings">
-          <SettingsColumn
-            room={room}
-            factions={factions}
-            factionById={factionById}
-            roleActive={role.active}
-            isGuest={isGuest}
-            rolePax={role.pax}
-            links={role.links}
-            listed={role.listed}
-            openSeats={openSeats}
-          />
-        </aside>
+        <DraftTable
+          seats={
+            <div className={styles.seatsInner}>
+              <h2 className={styles.columnTitle}>Players around the table</h2>
+              <div className={styles.seatList}>
+                {room.seats.map((seat) => (
+                  <SeatRow
+                    key={seat.index}
+                    seat={seat}
+                    room={room}
+                    factionById={factionById}
+                    bot={botOptions}
+                    seatFactions={seatFactions}
+                    factionName={factionName}
+                    onOpenFaction={openPlatePreview}
+                    onSelectSeat={selectSeat}
+                    active={seat.index === activeSeat}
+                    isSpeaker={room.settings.speakerIndex === seat.index}
+                  />
+                ))}
+              </div>
 
-        <main className={styles.tableColumn} aria-label="Players around the table" data-column="table">
-          <h2 className={styles.columnTitle}>Players around the table</h2>
-          <div className={styles.seatList}>
-            {room.seats.map((seat) => (
-              <SeatRow
-                key={seat.index}
-                seat={seat}
-                room={room}
-                factionById={factionById}
-                bot={botOptions}
+              <div className={styles.startZone}>
+                <button
+                  type="button"
+                  className={styles.startButton}
+                  disabled={startDisabled}
+                  onClick={() => void startGame()}
+                >
+                  {room.submitting ? "Starting…" : "Start game"}
+                  <span className={styles.startArrow} aria-hidden>
+                    →
+                  </span>
+                </button>
+                <p className={styles.blockers} role="status" aria-live="polite">
+                  {statusText}
+                </p>
+                {room.startError && (
+                  <p className={styles.error} role="alert">
+                    {room.startError}
+                  </p>
+                )}
+              </div>
+            </div>
+          }
+          tabs={[
+            {
+              id: "factions",
+              label: "Factions",
+              content: (
+                <FactionBoard
+                  factions={factions}
+                  factionById={factionById}
+                  seats={room.seats}
+                  activeSeat={activeSeat}
+                  drawTwo={room.settings.drawTwo}
+                  pax={paxShown}
+                  onPick={(index, factionId) => room.pickFaction(index, factionId)}
+                  onStartingTech={(index, techs) =>
+                    room.updateSeat(index, { startingTech: techs })
+                  }
+                  previewFactionId={preview?.factionId ?? null}
+                  previewSeatIndex={preview?.seatIndex ?? null}
+                  onTileOpen={openTilePreview}
+                  onPreviewNavigate={(factionId) =>
+                    setPreview((current) =>
+                      current ? { ...current, factionId } : current,
+                    )
+                  }
+                  onPreviewClose={() => setPreview(null)}
+                />
+              ),
+            },
+          ]}
+          map={
+            <>
+              <SeatBoard
+                slots={room.seats.map((s) => s.slot)}
+                activeIndex={activeSeat}
+                onPickSeat={(seat) => room.pickSeatPosition(activeSeat, seat)}
                 seatFactions={seatFactions}
                 factionName={factionName}
-                onOpenFaction={setPickerSeat}
               />
-            ))}
-          </div>
-
-          <div className={styles.startZone}>
-            <button
-              type="button"
-              className={styles.startButton}
-              disabled={startDisabled}
-              onClick={() => void startGame()}
-            >
-              {room.submitting ? "Starting…" : "Start game"}
-              <span className={styles.startArrow} aria-hidden>
-                →
-              </span>
-            </button>
-            <p className={styles.blockers} role="status" aria-live="polite">
-              {statusText}
-            </p>
-            {room.startError && (
-              <p className={styles.error} role="alert">
-                {room.startError}
+              <p className={styles.mapHint}>
+                Map preview — click a seat to move the selected seat&apos;s home position
+                there.
               </p>
-            )}
-          </div>
-        </main>
-
-        <aside className={styles.chatColumn} aria-label="Lobby chat column" data-column="chat">
-          <LobbyChatPanel
-            source={chat}
-            disabled={!role.active || spectator}
-            disabledReason={
-              spectator
-                ? "Spectators cannot write in the lobby chat."
-                : "Chat is available in a network lobby."
-            }
-          />
-        </aside>
+            </>
+          }
+          side={
+            <Tabs
+              value={sideTab}
+              onChange={(value) => setSideTab(value === "chat" ? "chat" : "settings")}
+            >
+              <Tabs.List aria-label="Settings and chat">
+                <Tabs.Tab value="settings">Settings</Tabs.Tab>
+                <Tabs.Tab value="chat">Chat</Tabs.Tab>
+              </Tabs.List>
+              <Tabs.Panel value="settings">
+                <SettingsColumn
+                  room={room}
+                  factions={factions}
+                  factionById={factionById}
+                  roleActive={role.active}
+                  isGuest={isGuest}
+                  rolePax={role.pax}
+                  links={role.links}
+                  listed={role.listed}
+                  openSeats={openSeats}
+                />
+              </Tabs.Panel>
+              <Tabs.Panel value="chat" className={styles.chatPanel}>
+                <LobbyChatPanel
+                  source={chat}
+                  disabled={!role.active || spectator}
+                  disabledReason={
+                    spectator
+                      ? "Spectators cannot write in the lobby chat."
+                      : "Chat is available in a network lobby."
+                  }
+                />
+              </Tabs.Panel>
+            </Tabs>
+          }
+        />
       </div>
-
-      <FactionPickerModal
-        seat={pickerSeatData}
-        seats={room.seats}
-        factions={factions}
-        factionById={factionById}
-        pax={role.active && isGuest ? role.pax : paxShown}
-        onClose={() => setPickerSeat(null)}
-        onPick={(index, factionId) => room.pickFaction(index, factionId)}
-        onStartingTech={(index, techs) => room.updateSeat(index, { startingTech: techs })}
-      />
     </div>
   );
 }

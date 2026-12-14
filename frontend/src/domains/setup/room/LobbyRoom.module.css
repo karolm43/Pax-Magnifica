@@ -1,8 +1,12 @@
 /*
- * Lobby room shell (T-0474): 3-column grid, tabs under 1100 px. Same visual
- * language as the old setup scenes (main-menu backdrop, glass panels, the
- * orange→gold start button) on DS tokens. No window covers the top bar:
- * the room itself owns the screen under it.
+ * Lobby room shell (T-0474; draft table T-0527): the grid itself lives in
+ * DraftTable.module.css; this file owns the top bar, the seats column
+ * contents (seat list + Start), the map hint and the under-1100 px tab
+ * fallback (Board / Seats / Map / Settings / Chat, hiding the other
+ * DraftTable slots by `data-slot`). Same visual language as the old
+ * setup scenes (main-menu backdrop, glass panels, the orange→gold start
+ * button) on DS tokens. No window covers the top bar: the room itself
+ * owns the screen under it.
  */
 
 .stage {
@@ -181,32 +185,33 @@
   display: none;
 }
 
-/* ── Columns ─────────────────────────────────────────────────────────── */
+/* ── Draft table wrapper + seats column ──────────────────────────────── */
 
 .columns {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: clamp(280px, 24vw, 360px) minmax(0, 1fr) clamp(260px, 24vw, 340px);
+  display: flex;
 }
 
-.settingsColumn {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--ds-space-lg);
-  background: color-mix(in oklab, var(--ds-ground) 60%, transparent);
-  backdrop-filter: blur(10px);
-  border-right: 1px solid var(--ds-h10);
-}
-
-.tableColumn {
-  min-height: 0;
+.seatsInner {
   display: flex;
   flex-direction: column;
-  padding: var(--ds-space-lg);
   gap: var(--ds-space-md);
-  overflow: hidden;
+  height: 100%;
+  min-height: 0;
+}
+
+.mapHint {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  line-height: 1.4;
+  color: var(--ds-ink-lo);
+  text-align: center;
+}
+
+.chatPanel {
+  min-height: 0;
+  height: 100%;
 }
 
 .columnTitle {
@@ -226,14 +231,6 @@
   flex-direction: column;
   gap: var(--ds-space-sm);
   padding-right: 4px;
-}
-
-.chatColumn {
-  min-height: 0;
-  border-left: 1px solid var(--ds-h10);
-  background: color-mix(in oklab, var(--ds-ground) 60%, transparent);
-  backdrop-filter: blur(10px);
-  padding: var(--ds-space-sm);
 }
 
 /* ── Start zone ──────────────────────────────────────────────────────── */
@@ -361,23 +358,23 @@
     color: rgb(255 211 74);
   }
 
-  .columns {
-    grid-template-columns: 1fr;
-  }
-
-  .columns[data-tab="settings"] .tableColumn,
-  .columns[data-tab="settings"] .chatColumn,
-  .columns[data-tab="table"] .settingsColumn,
-  .columns[data-tab="table"] .chatColumn,
-  .columns[data-tab="chat"] .settingsColumn,
-  .columns[data-tab="chat"] .tableColumn {
+  /* Show only the slot the narrow tab names (Board = centre/faction board). */
+  .columns[data-tab="board"] [data-slot="seats"],
+  .columns[data-tab="board"] [data-slot="map"],
+  .columns[data-tab="board"] [data-slot="side"],
+  .columns[data-tab="seats"] [data-slot="centre"],
+  .columns[data-tab="seats"] [data-slot="map"],
+  .columns[data-tab="seats"] [data-slot="side"],
+  .columns[data-tab="map"] [data-slot="seats"],
+  .columns[data-tab="map"] [data-slot="centre"],
+  .columns[data-tab="map"] [data-slot="side"],
+  .columns[data-tab="settings"] [data-slot="seats"],
+  .columns[data-tab="settings"] [data-slot="centre"],
+  .columns[data-tab="settings"] [data-slot="map"],
+  .columns[data-tab="chat"] [data-slot="seats"],
+  .columns[data-tab="chat"] [data-slot="centre"],
+  .columns[data-tab="chat"] [data-slot="map"] {
     display: none;
-  }
-
-  .settingsColumn,
-  .chatColumn {
-    border-right: 0;
-    border-left: 0;
   }
 }
 

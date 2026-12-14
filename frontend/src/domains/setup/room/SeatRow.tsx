@@ -1,11 +1,15 @@
 /*
- * One seat row of the room table (T-0474): position chip, name, Host/You/Bot
- * badges, the faction plate (portrait art), the colour swatch and — on an
- * open seat — "Add bot". Colour and position open small popovers anchored to
- * the row; the faction plate opens the picker modal (handled by LobbyRoom).
- * A guest edits only their own row; the host edits every row.
+ * One seat row of the draft table's left list (T-0474, reshaped T-0527):
+ * position chip, name, Host/You/Bot/Speaker badges, the faction plate
+ * (portrait art), the colour swatch and — on an open seat — "Add bot".
+ * A slice field is reserved here for the Milty draft (not rendered in
+ * Standard). Colour and position open small popovers anchored to the row.
+ * Clicking the row (host) or the plate selects the seat as the active
+ * seat; the plate opens the faction preview when a faction is set
+ * (handled by LobbyRoom, which owns the preview). A guest edits only
+ * their own row; the host edits every row.
  */
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { Popover } from "@/ds";
 import { IconDice5 } from "@tabler/icons-react";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon/CircularFactionIcon";
@@ -14,28 +18,11 @@ import { swapPlayers, useLobbyRole } from "@/domains/network/setupSync";
 import type { FactionInfo } from "@/api/useNewGame";
 import { MAX_NAME_LENGTH, RANDOM_FACTION } from "../useSetupStore";
 import { colorAccent, colorLabel, colorSwatchBackground } from "../playerColors";
-import { portraitCandidates } from "../FactionBackdrop";
+import { FactionThumb } from "./FactionThumb";
 import { ColourPopover } from "./ColourPopover";
 import { SeatPopover } from "./SeatPopover";
 import type { LobbySeat, UseLobbyRoomResult } from "./useLobbyRoom";
 import styles from "./SeatRow.module.css";
-
-/** Portrait thumb for the faction plate; walks the candidate chain on error. */
-function PlatePortrait({ faction }: { faction: FactionInfo }) {
-  const candidates = useMemo(() => portraitCandidates(faction), [faction]);
-  const [index, setIndex] = useState(0);
-  useEffect(() => setIndex(0), [faction.id]);
-  const src = candidates[Math.min(index, candidates.length - 1)];
-  return src ? (
-    <img
-      src={src}
-      alt=""
-      className={styles.platePortrait}
-      loading="lazy"
-      onError={() => setIndex((i) => i + 1)}
-    />
-  ) : null;
-}
 
 export interface BotOptions {
   difficulties: string[];
@@ -50,6 +37,9 @@ export function SeatRow({
   seatFactions,
   factionName,
   onOpenFaction,
+  onSelectSeat,
+  active = false,
+  isSpeaker = false,
 }: {
   seat: LobbySeat;
   room: UseLobbyRoomResult;
@@ -57,7 +47,12 @@ export function SeatRow({
   bot: BotOptions;
   seatFactions?: readonly (string | null)[] | null;
   factionName: (factionId: string) => string;
-  onOpenFaction: (seatIndex: number) => void;
+  /** Opens the faction preview for a seat that has a faction set. */
+  onOpenFaction: (seatIndex: number, factionId: string) => void;
+  /** Makes this seat the active seat (host only; guests stay on their own). */
+  onSelectSeat?: (seatIndex: number) => void;
+  active?: boolean;
+  isSpeaker?: boolean;
 }) {
   const [colourOpen, setColourOpen] = useState(false);
   const [seatOpen, setSeatOpen] = useState(false);
@@ -93,11 +88,26 @@ export function SeatRow({
     }
   };
 
+  const hasFaction =
+    seat.factionId !== RANDOM_FACTION && seat.factionId !== "";
+  // The plate is disabled only when there is nothing to preview and the
+  // seat cannot be edited; a set faction always opens its preview.
+  const plateDisabled = !seat.canEdit && !hasFaction;
+
+  const handlePlateClick = () => {
+    if (!room.isGuest) onSelectSeat?.(index);
+    if (hasFaction) onOpenFaction(index, seat.factionId);
+  };
+
   return (
     <article
-      className={`${styles.row} ${isOpen ? styles.rowOpen : ""}`}
+      className={`${styles.row} ${isOpen ? styles.rowOpen : ""} ${active ? styles.rowActive : ""}`}
       style={{ "--pc": colorAccent(seat.color) } as CSSProperties}
       aria-label={`Seat ${index + 1}`}
+      data-active={active || undefined}
+      onClick={() => {
+        if (!room.isGuest) onSelectSeat?.(index);
+      }}
     >
       <div className={styles.main}>
         {/* Position chip → seat popover */}
@@ -141,6 +151,7 @@ export function SeatRow({
                 {seat.owner === "host" && <span className={styles.badge}>Host</span>}
                 {seat.isMine && <span className={styles.badge}>You</span>}
                 {seat.isBot && <span className={styles.badge}>Bot</span>}
+                {isSpeaker && <span className={styles.badge}>Speaker</span>}
               </span>
               {seat.canEdit && (
                 <input
@@ -157,17 +168,17 @@ export function SeatRow({
           )}
         </div>
 
-        {/* Faction plate → picker modal */}
+        {/* Faction plate → select the seat; preview its faction when set */}
         <button
           type="button"
           className={styles.factionPlate}
           aria-label={`Faction for seat ${index + 1}: ${factionLabel}`}
-          disabled={!seat.canEdit}
-          onClick={() => onOpenFaction(index)}
+          disabled={plateDisabled}
+          onClick={handlePlateClick}
         >
           <span className={styles.plateArt} aria-hidden>
             {faction ? (
-              <PlatePortrait faction={faction} />
+              <FactionThumb faction={faction} imgClassName={styles.platePortrait} />
             ) : (
               <span className={styles.randomDie}>
                 <IconDice5 size={22} />
@@ -180,7 +191,7 @@ export function SeatRow({
               {seat.offer
                 ? "Draw two — pick one of your offers"
                 : seat.factionId === RANDOM_FACTION
-                  ? "Click to choose"
+                  ? "Click to choose on the board"
                   : `${colorLabel(seat.color)} controls`}
             </span>
           </span>

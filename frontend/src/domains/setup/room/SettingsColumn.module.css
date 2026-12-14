@@ -236,12 +236,6 @@
   color: var(--ds-ink-lo);
 }
 
-.mapPreview {
-  display: flex;
-  justify-content: center;
-  padding: var(--ds-space-sm) 0;
-}
-
 .inviteRow {
   display: flex;
   gap: 8px;

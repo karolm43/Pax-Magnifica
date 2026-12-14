@@ -1,8 +1,10 @@
 /*
- * The one-screen lobby room (T-0474): host settings editable, guest settings
- * read-only (shown), the portrait faction picker with quote + lore + summary,
- * draw-two cards, colour/seat popovers, start blockers in a status region,
- * the speaker clamp on shrink, and spectators kept out of the room.
+ * The lobby draft table (T-0474, reshaped T-0527): host settings editable,
+ * guest settings read-only (shown), the factions board with tile → preview
+ * → pick (own seat for a guest, the selected seat for the host), taken
+ * tiles, draw-two offers, the Random button, colour/seat popovers, the map
+ * preview moving home positions, start blockers in a status region, the
+ * speaker clamp on shrink, and spectators kept out of the room.
  * Stores are seeded directly and fetch is stubbed — no server needed.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -19,8 +21,6 @@ import {
   type SetupSlot,
 } from "../useSetupStore";
 import { LobbyRoom } from "./LobbyRoom";
-
-const SOL_QUOTE = "Show them what the children of Jord can do!";
 
 function makeFaction(id: string, name: string, patch: Partial<FactionInfo> = {}): FactionInfo {
   return {
@@ -52,6 +52,28 @@ const FACTIONS: FactionInfo[] = [
   makeFaction("sol", "The Federation of Sol"),
   makeFaction("hacan", "The Emirates of Hacan"),
   makeFaction("winnu", "The House Winnu"),
+];
+
+// Starting-tech choosers (attempt 2): real tech aliases from the tech data
+// (`amd` Antimass Deflectors, `gd` Gravity Drive, `det` Dark Energy Tap).
+const WINNU_TECH = makeFaction("winnu", "The House Winnu", {
+  starting_tech_amount: 1,
+  starting_tech_options: ["amd", "gd"],
+});
+const ARGENT_TECH = makeFaction("argent", "The Argent Flight", {
+  starting_tech_amount: 2,
+  starting_tech_options: ["amd", "gd", "det"],
+});
+const KELERES_TECH = makeFaction("keleresm", "The Council Keleres - Mentak", {
+  starting_tech_amount: 2,
+  starting_tech_options: ["amd", "gd"],
+});
+const TECH_FACTIONS: FactionInfo[] = [
+  makeFaction("sol", "The Federation of Sol"),
+  makeFaction("hacan", "The Emirates of Hacan"),
+  WINNU_TECH,
+  ARGENT_TECH,
+  KELERES_TECH,
 ];
 function makeSlot(index: number, patch: Partial<SetupSlot> = {}): SetupSlot {
   return {
@@ -184,19 +206,15 @@ describe("LobbyRoom", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Waiting for the host");
   });
 
-  it("opening a faction plate shows the dialog with cards, the quote and the summary", async () => {
+  it("a faction tile opens the preview and chooses the faction for the active seat", async () => {
     useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
     seedRole();
     renderRoom();
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: /Faction for seat 1: Random/ }));
+    expect(screen.getByText("Choosing for: seat 1")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "The Federation of Sol" }));
     const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
-    expect(within(dialog).getByRole("option", { name: "The Federation of Sol" })).toBeTruthy();
-
-    // Clicking the Sol card puts its portrait, quote and summary on stage.
-    await user.click(within(dialog).getByRole("option", { name: "The Federation of Sol" }));
-    expect(dialog.textContent).toContain(SOL_QUOTE);
     expect(within(dialog).getByText("Commodities")).toBeTruthy();
 
     await user.click(within(dialog).getByRole("button", { name: "Choose for seat 1" }));
@@ -204,7 +222,112 @@ describe("LobbyRoom", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("draw two shows only the seat's two offers as cards", async () => {
+  it("a seat plate with a faction set opens that faction's preview", async () => {
+    useSetupStore.setState({
+      slots: [makeSlot(0, { factionId: "sol" }), makeSlot(1)],
+      playerCount: 2,
+    });
+    seedRole();
+    renderRoom();
+    const user = userEvent.setup();
+
+    await user.click(
+      screen.getByRole("button", { name: /Faction for seat 1: The Federation of Sol/ }),
+    );
+    const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
+    expect(within(dialog).getByText("Commodities")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("a guest picks for their own seat via tile → preview → Choose for seat 2", async () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole({ isGuest: true, mySlot: 1 });
+    renderRoom();
+    const user = userEvent.setup();
+
+    expect(screen.getByText("Choosing for: seat 2")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "The Federation of Sol" }));
+    const dialog = screen.getByRole("dialog", { name: /Faction for seat 2/ });
+    await user.click(within(dialog).getByRole("button", { name: "Choose for seat 2" }));
+
+    expect(useSetupStore.getState().slots[1].factionId).toBe("sol");
+    expect(useSetupStore.getState().slots[0].factionId).toBe(RANDOM_FACTION);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("a guest cannot pick for another seat: the board stays on their own and a taken tile is blocked", async () => {
+    useSetupStore.setState({
+      slots: [makeSlot(0, { factionId: "sol" }), makeSlot(1)],
+      playerCount: 2,
+    });
+    seedRole({ isGuest: true, mySlot: 1 });
+    renderRoom();
+    const user = userEvent.setup();
+
+    // Clicking the other seat's row does not move the active seat.
+    await user.click(seatRow(1).getByText("Olek"));
+    expect(screen.getByText("Choosing for: seat 2")).toBeTruthy();
+
+    // The other seat's plate opens a preview-only dialog (no pick bar).
+    await user.click(
+      screen.getByRole("button", { name: /Faction for seat 1: The Federation of Sol/ }),
+    );
+    const plateDialog = screen.getByRole("dialog", { name: "The Federation of Sol" });
+    expect(within(plateDialog).queryByRole("button", { name: /Choose/ })).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Its tile is marked taken and the preview's pick is disabled.
+    await user.click(
+      screen.getByRole("button", { name: /The Federation of Sol, taken by seat 1/ }),
+    );
+    const dialog = screen.getByRole("dialog", { name: /Faction for seat 2/ });
+    expect(within(dialog).getByRole("button", { name: "Taken by seat 1" })).toBeDisabled();
+    expect(within(dialog).queryByRole("button", { name: "Choose for seat 2" })).toBeNull();
+    expect(useSetupStore.getState().slots[0].factionId).toBe("sol");
+  });
+
+  it("the host selects a bot seat and picks for it", async () => {
+    useSetupStore.setState({
+      slots: [makeSlot(0), makeSlot(1, { controlType: "BOT" })],
+      playerCount: 2,
+    });
+    seedRole();
+    renderRoom();
+    const user = userEvent.setup();
+
+    await user.click(seatRow(2).getByText("Anna"));
+    expect(screen.getByText("Choosing for: seat 2")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "The Emirates of Hacan" }));
+    const dialog = screen.getByRole("dialog", { name: /Faction for seat 2/ });
+    await user.click(within(dialog).getByRole("button", { name: "Choose for seat 2" }));
+
+    expect(useSetupStore.getState().slots[1].factionId).toBe("hacan");
+    expect(useSetupStore.getState().slots[0].factionId).toBe(RANDOM_FACTION);
+  });
+
+  it("a taken tile shows who took it and cannot be chosen again", async () => {
+    useSetupStore.setState({
+      slots: [makeSlot(0), makeSlot(1, { factionId: "hacan" })],
+      playerCount: 2,
+    });
+    seedRole();
+    renderRoom();
+    const user = userEvent.setup();
+
+    const tile = screen.getByRole("button", { name: /The Emirates of Hacan, taken by seat 2/ });
+    expect(tile.textContent).toContain("Taken by seat 2");
+
+    await user.click(tile);
+    const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
+    expect(within(dialog).getByRole("button", { name: "Taken by seat 2" })).toBeDisabled();
+    expect(within(dialog).queryByRole("button", { name: "Choose for seat 1" })).toBeNull();
+    expect(useSetupStore.getState().slots[0].factionId).toBe(RANDOM_FACTION);
+  });
+
+  it("draw two shows only the active seat's two dealt offers as tiles", async () => {
     useSetupStore.setState({
       slots: [makeSlot(0), makeSlot(1)],
       playerCount: 2,
@@ -214,12 +337,178 @@ describe("LobbyRoom", () => {
     renderRoom();
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: /Faction for seat 1/ }));
+    expect(screen.getByRole("button", { name: "The Federation of Sol" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "The Emirates of Hacan" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "The House Winnu" })).toBeNull();
+    // No search/filter/Random while a deal is live for the active seat.
+    expect(screen.queryByRole("textbox", { name: "Search factions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Random faction" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "The Emirates of Hacan" }));
     const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
-    const options = within(dialog).getAllByRole("option");
-    expect(options).toHaveLength(2);
-    expect(within(dialog).getByRole("option", { name: "The Emirates of Hacan" })).toBeTruthy();
-    expect(within(dialog).queryByRole("option", { name: "The House Winnu" })).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Choose for seat 1" }));
+    expect(useSetupStore.getState().slots[0].factionId).toBe("hacan");
+  });
+
+  it("picking Winnu keeps the preview open for its starting tech, and choosing 1 clears the blocker", async () => {
+    useSetupStore.setState({
+      slots: [makeSlot(0), makeSlot(1, { factionId: "hacan" })],
+      playerCount: 2,
+    });
+    seedRole();
+    renderRoom({ factions: TECH_FACTIONS });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "The House Winnu" }));
+    const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
+    await user.click(within(dialog).getByRole("button", { name: "Choose for seat 1" }));
+
+    // The preview stays open with the starting-tech chooser (old picker parity).
+    expect(useSetupStore.getState().slots[0].factionId).toBe("winnu");
+    expect(useSetupStore.getState().slots[0].startingTech).toEqual([]);
+    const pick = within(dialog).getByRole("button", { name: "Pick Antimass Deflectors" });
+    await user.click(pick);
+    expect(useSetupStore.getState().slots[0].startingTech).toEqual(["amd"]);
+    expect(pick).toHaveAttribute("aria-pressed", "true");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("status")).not.toHaveTextContent("starting technologies");
+    expect(screen.getByRole("button", { name: /Start game/ })).not.toBeDisabled();
+  });
+
+  it("Argent needs 2 starting techs: one still blocks, the second clears it", async () => {
+    useSetupStore.setState({
+      slots: [makeSlot(0), makeSlot(1, { factionId: "hacan" })],
+      playerCount: 2,
+    });
+    seedRole();
+    renderRoom({ factions: TECH_FACTIONS });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "The Argent Flight" }));
+    const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
+    await user.click(within(dialog).getByRole("button", { name: "Choose for seat 1" }));
+    await user.click(within(dialog).getByRole("button", { name: "Pick Antimass Deflectors" }));
+    expect(useSetupStore.getState().slots[0].startingTech).toEqual(["amd"]);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "choose exactly 2 starting technologies",
+    );
+    expect(screen.getByRole("button", { name: /Start game/ })).toBeDisabled();
+
+    // Reopening the seat's plate brings the chooser back for the second pick.
+    await user.click(
+      screen.getByRole("button", { name: /Faction for seat 1: The Argent Flight/ }),
+    );
+    const reopened = screen.getByRole("dialog", { name: /Faction for seat 1/ });
+    await user.click(within(reopened).getByRole("button", { name: "Pick Gravity Drive" }));
+    expect(useSetupStore.getState().slots[0].startingTech).toEqual(["amd", "gd"]);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("status")).not.toHaveTextContent("starting technologies");
+    expect(screen.getByRole("button", { name: /Start game/ })).not.toBeDisabled();
+  });
+
+  it("a deferred faction (Keleres) shows no starting-tech chooser and no blocker", async () => {
+    useSetupStore.setState({
+      slots: [makeSlot(0), makeSlot(1, { factionId: "hacan" })],
+      playerCount: 2,
+    });
+    seedRole();
+    renderRoom({ factions: TECH_FACTIONS });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "The Council Keleres" }));
+    const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
+    await user.click(within(dialog).getByRole("button", { name: "Choose for seat 1" }));
+    // Deferred: the preview closes on pick (no stay-open chooser).
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(useSetupStore.getState().slots[0].startingTech).toEqual([]);
+
+    await user.click(
+      screen.getByRole("button", { name: /Faction for seat 1: The Council Keleres/ }),
+    );
+    const reopened = screen.getByRole("dialog", { name: /Faction for seat 1/ });
+    expect(within(reopened).queryByRole("button", { name: /^Pick / })).toBeNull();
+    expect(within(reopened).getByText(/resolved in play/)).toBeTruthy();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("status")).not.toHaveTextContent("starting technologies");
+  });
+
+  it("with a live draw-two deal, another seat's board is preview-only for the host", async () => {
+    useSetupStore.setState({
+      slots: [makeSlot(0), makeSlot(1)],
+      playerCount: 2,
+      drawTwo: true,
+    });
+    // Only seat 1's offers are projected to the host (T-0511).
+    seedRole({ factionOffers: { "0": ["sol", "hacan"] } });
+    renderRoom();
+    const user = userEvent.setup();
+
+    await user.click(seatRow(2).getByText("Anna"));
+    expect(
+      screen.getByText("Draw-two offers for this seat are hidden — preview only."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Random faction" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "The Federation of Sol" }));
+    const dialog = screen.getByRole("dialog", { name: "The Federation of Sol" });
+    expect(within(dialog).queryByRole("button", { name: /Choose/ })).toBeNull();
+    expect(useSetupStore.getState().slots[1].factionId).toBe(RANDOM_FACTION);
+  });
+
+  it("Random faction on the board sets the sentinel for the active seat", async () => {
+    useSetupStore.setState({
+      slots: [makeSlot(0, { factionId: "sol" }), makeSlot(1)],
+      playerCount: 2,
+    });
+    seedRole();
+    renderRoom();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Random faction" }));
+    expect(useSetupStore.getState().slots[0].factionId).toBe(RANDOM_FACTION);
+    expect(useSetupStore.getState().slots[1].factionId).toBe(RANDOM_FACTION);
+  });
+
+  it("the map preview still moves the active seat's home position", async () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole();
+    renderRoom();
+    const user = userEvent.setup();
+
+    const map = screen.getByRole("group", { name: "Seats around the galaxy" });
+    await user.click(
+      within(map).getByRole("button", { name: /Seat 2.*click to swap/ }),
+    );
+    expect(useSetupStore.getState().slots[0].seat).toBe(1);
+  });
+
+  it("a seat row shows its faction, map position and speaker mark", () => {
+    useSetupStore.setState({
+      slots: [makeSlot(0, { factionId: "sol" }), makeSlot(1)],
+      playerCount: 2,
+    });
+    seedRole();
+    useSetupStore.getState().setSpeakerIndex(0);
+    renderRoom();
+
+    const row = seatRow(1);
+    expect(
+      row.getByRole("button", { name: /Faction for seat 1: The Federation of Sol/ }),
+    ).toBeTruthy();
+    expect(
+      row.getByRole("button", { name: /Seat position for seat 1, position 1/ }),
+    ).toHaveTextContent("Seat 1");
+    expect(row.getByText("Speaker")).toBeTruthy();
+    expect(seatRow(2).queryByText("Speaker")).toBeNull();
   });
 
   it("Start is disabled with the blocker text in the status region", () => {
@@ -271,12 +560,15 @@ describe("LobbyRoom", () => {
     const chip = screen.getByRole("button", { name: /Seat position for seat 1/ });
     await user.click(chip);
     expect(chip).toHaveAttribute("aria-expanded", "true");
-    // The settings column shows the same board as a preview; the popover's
+    // The fixed map on the right shows the same board; the popover's
     // board is the later one in the document.
-    const seatButtons = screen.getAllByRole("button", {
-      name: /Seat 2.*click to swap|Seat 2.*click to sit/,
-    });
-    await user.click(seatButtons[seatButtons.length - 1]);
+    const boards = screen.getAllByRole("group", { name: "Seats around the galaxy" });
+    const popoverBoard = boards[boards.length - 1];
+    await user.click(
+      within(popoverBoard).getByRole("button", {
+        name: /Seat 2.*click to swap|Seat 2.*click to sit/,
+      }),
+    );
     expect(useSetupStore.getState().slots[0].seat).toBe(1);
   });
 

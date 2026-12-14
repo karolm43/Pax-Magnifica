@@ -64,6 +64,13 @@ export interface FactionPreviewProps {
    * the preview switches variants locally.
    */
   onVariantSelect?: (factionId: string) => void;
+  /**
+   * Starting-technology choice for the shown faction (lobby picker only):
+   * passed through to `FactionSummary`, which renders its chooser only when
+   * the faction needs one. The caller gates it (own picked faction, not
+   * deferred) — the preview itself stays policy-free.
+   */
+  startingTech?: { value: string[]; onChange: (techs: string[]) => void };
 }
 
 /** One leader portrait at page size; a missing file degrades to the faction symbol + caption. */
@@ -105,6 +112,7 @@ export function FactionPreview({
   headerSlot,
   footerSlot,
   onVariantSelect,
+  startingTech,
 }: FactionPreviewProps) {
   // Local variant cycling when the caller does not own the selection.
   const [localVariantId, setLocalVariantId] = useState<string | null>(null);
@@ -223,6 +231,7 @@ export function FactionPreview({
           pax={pax}
           variantSwitch={variantSwitch}
           onActiveFactionChange={handleActiveFactionChange}
+          startingTech={startingTech}
           hideLeaders
         />
       </section>

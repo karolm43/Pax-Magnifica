@@ -15,6 +15,9 @@ test("menu startowe ładuje się bez błędów", async ({ page }) => {
 test("setup przeklikany ręcznie: tajny cel → Custodians → cele publiczne → faza strategii", async ({
   page,
 }) => {
+  // Manual setup flow on top of startSoloGame measured ~57 s warm (cold Vite
+  // module graph on top) — the 60 s default is too tight (T-0527 attempt 3).
+  test.setTimeout(180_000);
   await startSoloGame(page);
   const setup = page.getByRole("dialog", { name: "Game setup" });
 

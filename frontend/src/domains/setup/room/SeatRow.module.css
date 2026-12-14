@@ -18,6 +18,11 @@
   border-color: color-mix(in oklab, var(--pc, var(--ds-h22)) 55%, var(--ds-h22));
 }
 
+.rowActive {
+  border-color: rgb(252 162 43 / 0.7);
+  box-shadow: inset 0 0 0 1px rgb(252 162 43 / 0.35);
+}
+
 .rowOpen {
   border-style: dashed;
   border-color: var(--ds-h28);
@@ -27,7 +32,8 @@
 .main {
   display: flex;
   align-items: center;
-  gap: var(--ds-space-md);
+  flex-wrap: wrap;
+  gap: var(--ds-space-sm);
   min-width: 0;
 }
 

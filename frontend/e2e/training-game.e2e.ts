@@ -49,7 +49,8 @@ test("the training game starts from the menu and the guide leads to the first ca
   // The live guide is on by itself: the speaker picks first, and the card explains the pick.
   await expect(page.getByRole("heading", { name: "Pick a Strategy Card" })).toBeVisible();
   const cards = page.getByRole("list", { name: "Strategy cards" });
-  const firstCard = cards.getByRole("listitem").first();
+  // T-0518: `data-picked` lives on the card button inside the <li>, not the listitem.
+  const firstCard = cards.getByRole("button").first();
   // Select-then-confirm (T-0427): one press only selects the card; the "Take <card>"
   // button confirms it, and only then does the server-picked `data-picked` land.
   await firstCard.click();

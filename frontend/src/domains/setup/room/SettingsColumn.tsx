@@ -1,9 +1,11 @@
 /*
- * Left column of the lobby room (T-0474): the host's settings as segmented
- * chip groups — players, victory points, first speaker, undo, time limit
- * (with Custom fields), faction pool, draw two, PAX + shard copies and the
- * map choice with a preview. A guest sees every group read-only (the whole
- * column sits in a disabled fieldset); only their own seat row is editable.
+ * Settings panel of the lobby draft table (T-0474, moved under the map in
+ * T-0527): the host's settings as segmented chip groups — players, victory
+ * points, first speaker, undo, time limit (with Custom fields), faction
+ * pool, draw two, PAX + shard copies and the map choice. The map preview
+ * itself lives in the fixed right-hand map slot of the draft table. A
+ * guest sees every group read-only (the whole column sits in a disabled
+ * fieldset); only their own seat row is editable.
  *
  * Player-count changes go through `room.setPlayerCount`; the first-speaker
  * clamp for a shrunken table lives in `useLobbyRoom` (single place).
@@ -12,7 +14,6 @@ import { useState } from "react";
 import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
 import { useSetupStore, MAX_PLAYERS, MIN_PLAYERS, RANDOM_MAP } from "../useSetupStore";
 import { useMapSeatInfo } from "../useMapSeatInfo";
-import { SeatBoard } from "./SeatBoard";
 import { FactionPoolModal } from "./FactionPoolModal";
 import { VP_OPTIONS, UNDO_POLICIES, TIME_PRESETS, resolveClock } from "./lobbySettings";
 import type { UseLobbyRoomResult } from "./useLobbyRoom";
@@ -105,7 +106,6 @@ export function SettingsColumn({
     mapString.trim() === RANDOM_MAP ? "random" : mapString.trim() ? "custom" : "default",
   );
 
-  const factionName = (id: string) => factionById.get(id)?.name ?? id;
   const clock = settings.clock;
   const activeClock = resolveClock(clock);
   const paxShown = isGuest && roleActive ? rolePax : pax;
@@ -382,21 +382,9 @@ export function SettingsColumn({
           {mapMode === "custom" && seatFactions && (
             <p className={styles.hint}>
               This map has home systems: each player gets the faction of their seat by default
-              (changeable in the faction picker).
+              (changeable on the faction board).
             </p>
           )}
-          <div className={styles.mapPreview}>
-            <SeatBoard
-              slots={room.seats.map((s) => s.slot)}
-              activeIndex={room.mySlot ?? 0}
-              onPickSeat={(seat) => room.pickSeatPosition(room.mySlot ?? 0, seat)}
-              seatFactions={seatFactions}
-              factionName={factionName}
-            />
-          </div>
-          <p className={styles.hint}>
-            Map preview — click a seat to move your home position there.
-          </p>
         </section>
 
         <section className={styles.section}>
