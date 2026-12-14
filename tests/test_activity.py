@@ -3368,3 +3368,52 @@ def test_frontier_draw_reveal_carries_position_and_no_planet() -> None:
     revealed = [f for f in entry.facts if f.type == "card_revealed"]
     assert [(f.value, f.planet, f.position) for f in revealed] == [("urf1", None, "42")]
 
+
+def test_silence_use_is_one_legendary_ability_line() -> None:
+    """T-0551: Silence's cruiser placement names the planet, the ship and the system."""
+    before = _state()
+    before.systems["102"] = SystemState(position="102", system_id="46")
+    before.systems["102"].space_units["p1"] = {"carrier": 1}
+    after = before.clone()
+    after.systems["102"].space_units["p1"] = {"carrier": 1, "cruiser": 1}
+    after.players["p1"].exhausted_legendaries = ["silence"]
+    entry = derive_activity("offer:accept:of1", before, after)
+    assert entry is not None
+    found = [f for f in entry.facts if f.type == "legendary_ability"]
+    assert [(f.player_id, f.value, f.detail, f.position, f.units) for f in found] == [
+        ("p1", "silence", "cruiser", "102", {"cruiser": 1})
+    ]
+
+
+def test_echo_use_is_one_legendary_ability_line() -> None:
+    """T-0551: Echo's frontier token names the planet and the system it landed in."""
+    before = _state()
+    before.systems["103"] = SystemState(position="103", system_id="47")
+    after = before.clone()
+    after.systems["103"].frontier_token = True
+    after.players["p1"].exhausted_legendaries = ["echo"]
+    entry = derive_activity("offer:accept:of1", before, after)
+    assert entry is not None
+    found = [f for f in entry.facts if f.type == "legendary_ability"]
+    assert [(f.player_id, f.value, f.detail, f.position) for f in found] == [
+        ("p1", "echo", "frontier_token", "103")
+    ]
+
+
+def test_domna_use_is_one_legendary_ability_line() -> None:
+    """T-0551: Domna's ship move nets to zero in unit totals - the line names both systems."""
+    before = _state()
+    before.systems["102"] = SystemState(position="102", system_id="46")
+    before.systems["102"].space_units["p1"] = {"cruiser": 1}
+    before.systems["103"] = SystemState(position="103", system_id="47")
+    after = before.clone()
+    after.systems["102"].space_units["p1"] = {}
+    after.systems["103"].space_units["p1"] = {"cruiser": 1}
+    after.players["p1"].exhausted_legendaries = ["domna"]
+    entry = derive_activity("offer:accept:of1", before, after)
+    assert entry is not None
+    found = [f for f in entry.facts if f.type == "legendary_ability"]
+    assert [
+        (f.player_id, f.value, f.detail, f.source_position, f.position, f.units) for f in found
+    ] == [("p1", "domna", "cruiser", "102", "103", {"cruiser": 1})]
+

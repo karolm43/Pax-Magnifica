@@ -95,6 +95,10 @@ class ActivityFact(BaseModel):
     # "moved" (ruch floty: player_id, value = typ jednostki, delta = liczba, detail = pozycja celu —
     # ruch sam się znosi w sumach, więc dopisujemy go osobno), "landed" (desant: value = typ,
     # delta = liczba, detail = id planety).
+    # "legendary_ability" (T-0551, R60 60.7 DS legendaries: player_id = who used it,
+    # value = planet id, detail = ship type / "frontier_token", position = system the
+    # effect landed in, source_position = Domna's source system, units = the ship moved
+    # or placed).
     # "hero_planet" (value = planet id: the planet a hero acted on, from its effect's
     # ``data.planets`` - Devour World, RULES.md 62.24; KeyMoments aim the board FX at it),
     # "move_route" (one per fleet move: route/hops/anomalies, so every client replays the flight),
@@ -693,6 +697,7 @@ def _facts(before: GameState | None, after: GameState) -> list[ActivityFact]:
     facts.extend(_rider_result_facts(before, after))
     facts.extend(_hero_area_facts(before, after, facts))
     facts.extend(_pax_action_card_facts(before, after))
+    facts.extend(_legendary_ability_facts(before, after))
     return facts
 
 
@@ -1790,6 +1795,88 @@ def _frontier_token_facts(before: GameState, after: GameState) -> list[ActivityF
     """ONE fact "frontier_tokens" (delta = how many were placed) - not one line per system."""
     placed = _placed_frontier(before, after)
     return [ActivityFact(type="frontier_tokens", delta=len(placed))] if placed else []
+
+
+# Discordant Stars legendaries (R60 60.7, T-0551): one feed line per use, derived from the
+# exhausted-card diff of the same commit - Silence's placement also shows as a ``units``
+# fact, Echo's as ``frontier_tokens``, but Domna's ship move nets to zero in both, so the
+# use itself must name the systems.
+_DS_LEGENDARY_ABILITIES = frozenset({"silence", "echo", "domna"})
+
+
+def _space_ship_count(system: SystemState | None, pid: str, base_type: str) -> int:
+    return system.space_units.get(pid, {}).get(base_type, 0) if system is not None else 0
+
+
+def _legendary_ability_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """A use of a DS legendary ability (Silence / Echo / Domna, R60 60.7): the card newly
+    exhausted in this commit, with the system its effect landed in read from the board diff
+    (the cruiser Silence placed, the frontier token Echo placed, Domna's ship pair)."""
+    facts: list[ActivityFact] = []
+    for pid, new in after.players.items():
+        old = before.players.get(pid)
+        if old is None:
+            continue
+        for planet in sorted(set(new.exhausted_legendaries) - set(old.exhausted_legendaries)):
+            if planet not in _DS_LEGENDARY_ABILITIES:
+                continue
+            if planet == "echo":
+                placed = _placed_frontier(before, after)
+                facts.append(ActivityFact(
+                    type="legendary_ability", player_id=pid, value=planet,
+                    detail="frontier_token", position=placed[0] if placed else None,
+                ))
+            elif planet == "silence":
+                position = next(
+                    (
+                        pos for pos in sorted(after.systems)
+                        if _space_ship_count(after.systems[pos], pid, "cruiser")
+                        > _space_ship_count(before.systems.get(pos), pid, "cruiser")
+                    ),
+                    None,
+                )
+                facts.append(ActivityFact(
+                    type="legendary_ability", player_id=pid, value=planet,
+                    detail="cruiser", position=position, units={"cruiser": 1},
+                ))
+            else:  # domna: one ship type down in the source, up in the destination
+                source_position: str | None = None
+                destination: str | None = None
+                moved: str | None = None
+                for base_type in sorted({
+                    bt
+                    for system in after.systems.values()
+                    for bt in system.space_units.get(pid, {})
+                } | {
+                    bt
+                    for system in before.systems.values()
+                    for bt in system.space_units.get(pid, {})
+                }):
+                    down = next(
+                        (
+                            pos for pos in sorted(before.systems)
+                            if _space_ship_count(before.systems[pos], pid, base_type)
+                            > _space_ship_count(after.systems.get(pos), pid, base_type)
+                        ),
+                        None,
+                    )
+                    up = next(
+                        (
+                            pos for pos in sorted(after.systems)
+                            if _space_ship_count(after.systems[pos], pid, base_type)
+                            > _space_ship_count(before.systems.get(pos), pid, base_type)
+                        ),
+                        None,
+                    )
+                    if down is not None and up is not None:
+                        source_position, destination, moved = down, up, base_type
+                        break
+                facts.append(ActivityFact(
+                    type="legendary_ability", player_id=pid, value=planet,
+                    detail=moved, position=destination, source_position=source_position,
+                    units={moved: 1} if moved is not None else None,
+                ))
+    return facts
 
 
 def _faction_token_facts(before: GameState, after: GameState) -> list[ActivityFact]:

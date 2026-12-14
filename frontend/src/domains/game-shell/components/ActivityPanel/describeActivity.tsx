@@ -371,6 +371,7 @@ function factTier(type: string): number {
     case "leader":
     case "leader_tg":
     case "effect":
+    case "legendary_ability":
     case "ability_used":
     case "executive_agenda":
     case "laws_blanked":
@@ -394,6 +395,46 @@ function factTier(type: string): number {
     default:
       return 4;
   }
+}
+
+/**
+ * One DS legendary ability use (T-0551, R60 60.7), without the actor: the planet whose
+ * card was exhausted names the line, the fact's systems say where it landed.
+ * ``used Silence: placed 1 cruiser in System 102`` / ``used Echo: placed a frontier
+ * token in …`` / ``used Domna: moved 1 cruiser from … to …``.
+ */
+function legendaryAbilityText(fact: ActivityFact, ctx: ActivityContext): ReactNode {
+  const planet = (
+    <Named kind="planet" id={fact.value ?? ""} name={resolvePlanetName(fact.value ?? "")} />
+  );
+  const systemNode = (pos: string | null | undefined) =>
+    pos ? (
+      <Named kind="system" id={pos} name={ctx.systemName(pos)} systemText={ctx.systemHint(pos)} />
+    ) : null;
+  const ship = unitCount(1, fact.detail ?? "cruiser");
+  if (fact.value === "echo") {
+    return (
+      <>
+        used {planet}: placed a frontier token
+        {fact.position && <> in {systemNode(fact.position)}</>}
+      </>
+    );
+  }
+  if (fact.value === "domna") {
+    return (
+      <>
+        used {planet}: moved {ship}
+        {fact.source_position && <> from {systemNode(fact.source_position)}</>}
+        {fact.position && <> to {systemNode(fact.position)}</>}
+      </>
+    );
+  }
+  return (
+    <>
+      used {planet}: placed {ship}
+      {fact.position && <> in {systemNode(fact.position)}</>}
+    </>
+  );
 }
 
 /**
@@ -600,6 +641,8 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
       return fact.value
         ? withWho(<>used <b>{resolveEffectName(fact.value)}</b>{fact.detail && <>: {fact.detail}</>}</>)
         : null;
+    case "legendary_ability":
+      return fact.value ? withWho(legendaryAbilityText(fact, ctx)) : null;
     case "executive_agenda":
       return fact.value
         ? withWho(<>put <Named kind="agenda" id={fact.value} name={resolveAgendaName(fact.value)} /> to an immediate vote (<b>Executive Order</b>) and acts as the speaker</>)
@@ -1232,6 +1275,19 @@ function describeFact(
         text: (
           <>
             {delta} frontier token{delta === 1 ? "" : "s"} placed in systems without planets
+          </>
+        ),
+      };
+    case "legendary_ability":
+      // DS legendaries (T-0551): the named line - Echo's generic frontier_tokens line above
+      // still rides along, Silence's placed-unit and Domna's moved ship are named here.
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}
+            {legendaryAbilityText(fact, ctx)}
           </>
         ),
       };

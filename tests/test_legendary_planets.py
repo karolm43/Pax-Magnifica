@@ -6,6 +6,7 @@ Plus przejęcie planety w The Fracture dające relikt (RULES.md 50) także bez j
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pytest
 
@@ -25,6 +26,7 @@ from src.core import (
 )
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
+from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
 
@@ -499,6 +501,232 @@ def test_ionian_fuel_refinery_adds_one_to_the_boosted_ship_for_the_action(
     assert rules_hooks.modify(*args, {"tempesta": True}) == 2
     assert rules_hooks.modify(*args, {"tempesta": False, "boost": True}) == 1
     assert "tempesta" in done.players["p1"].exhausted_legendaries
+
+
+# ------------------------------------------------- DS legendaries (R60 60.7, T-0551)
+
+
+@contextmanager
+def _pax_game(pax_registry: StaticDataRegistry) -> Iterator[StaticDataRegistry]:
+    """Bind the PAX registry and its demo grid for this test (restored by the autouse fixtures)."""
+    rules_hooks.bind_registry(pax_registry)
+    board_graph.bind_grid_provider(lambda: build_demo_grid(pax_registry))
+    yield pax_registry
+
+
+def _planetless(pax_registry: StaticDataRegistry, position: str) -> bool:
+    grid = build_demo_grid(pax_registry)
+    definition = pax_registry.systems.get(grid.system_id_at(position))
+    return definition is not None and not definition.planets
+
+
+def test_silence_places_a_cruiser_with_own_ships_and_exhausts(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("silence",))
+        state.systems["102"].space_units["p1"] = {"carrier": 1}
+        offer_id = _end_turn_offer(state)
+        done = triggers.accept_offer(state, "p1", offer_id, {"position": "102"})
+        assert done.systems["102"].space_units["p1"] == {"carrier": 1, "cruiser": 1}
+        assert "silence" in done.players["p1"].exhausted_legendaries
+        # Wyczerpana karta nie daje drugiej oferty w tej rundzie.
+        triggers.fire(done, GameEvent.TURN, Moment.END, subject="p1", ctx={"player": "p1"})
+        assert not done.pending_offers
+
+
+def test_silence_rejects_a_system_without_own_ships(pax_registry: StaticDataRegistry) -> None:
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("silence",))
+        state.systems["102"].space_units["p1"] = {"carrier": 1}
+        offer_id = _end_turn_offer(state)
+        with pytest.raises(ValueError, match="valid option"):
+            triggers.accept_offer(state, "p1", offer_id, {"position": "103"})
+
+
+def test_silence_gives_no_offer_when_cruiser_reinforcements_are_empty(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("silence",))
+        # Wszystkie cruisery na planszy: rezerwa pusta (R60 60.7: placement, normalne limity).
+        state.systems["102"].space_units["p1"] = {"cruiser": 99}
+        triggers.fire(state, GameEvent.TURN, Moment.END, subject="p1", ctx={"player": "p1"})
+        assert not state.pending_offers
+
+
+def test_ds_legendaries_give_no_offer_in_the_official_registry(
+    registry: StaticDataRegistry,
+) -> None:
+    """Planety DS są tylko w rejestrze PAX (źródło uncharted_space): w grze oficjalnej ich
+    karty zdolności nie istnieją, więc koniec tury nie daje oferty (T-0551)."""
+    rules_hooks.bind_registry(registry)
+    assert "silence" not in registry.planets
+    state = _state(registry, owned=("silence",))
+    state.systems["102"].space_units["p1"] = {"carrier": 1}
+    triggers.fire(state, GameEvent.TURN, Moment.END, subject="p1", ctx={"player": "p1"})
+    assert not state.pending_offers
+
+
+def test_echo_places_a_frontier_token_in_a_planetless_system(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("echo",))
+        planetless = next(p for p in sorted(state.systems) if _planetless(pax_registry, p))
+        with_planets = next(p for p in sorted(state.systems) if not _planetless(pax_registry, p))
+        offer_id = _end_turn_offer(state)
+        # System z planetami nie jest legalnym celem.
+        with pytest.raises(ValueError, match="valid option"):
+            triggers.accept_offer(state, "p1", offer_id, {"position": with_planets})
+        done = triggers.accept_offer(state, "p1", offer_id, {"position": planetless})
+        assert done.systems[planetless].frontier_token is True
+        assert "echo" in done.players["p1"].exhausted_legendaries
+
+
+def test_echo_rejects_a_system_that_already_has_a_frontier_token(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("echo",))
+        # The demo board has one planetless system; add a second empty tile to the state.
+        empty_tile = next(
+            sid for sid, definition in sorted(pax_registry.systems.items())
+            if not definition.planets and (definition.name or "").lower() != "hyperlane"
+        )
+        state.systems["107"] = SystemState(position="107", system_id=empty_tile)
+        on_board = next(p for p in sorted(state.systems) if _planetless(pax_registry, p))
+        planetless = sorted([on_board, "107"])
+        state.systems[planetless[0]].frontier_token = True
+        offer_id = _end_turn_offer(state)
+        with pytest.raises(ValueError, match="valid option"):
+            triggers.accept_offer(state, "p1", offer_id, {"position": planetless[0]})
+        done = triggers.accept_offer(state, "p1", offer_id, {"position": planetless[1]})
+        assert done.systems[planetless[1]].frontier_token is True
+
+
+def test_echo_allows_a_station_only_system_but_not_a_real_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A system whose only "planet" is a space station has no planet, so Echo may place a
+    frontier token there (R_space_stations.md:25 "space stations are not planets", :30 a
+    frontier token is placed in such a system at setup); a system with a real planet may not."""
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("echo",))
+        with_planets = next(p for p in sorted(state.systems) if not _planetless(pax_registry, p))
+        # The Watchtower tile (117): its single planet entry is a space station, not a planet.
+        state.systems["108"] = SystemState(position="108", system_id="117")
+        offer_id = _end_turn_offer(state)
+        with pytest.raises(ValueError, match="valid option"):
+            triggers.accept_offer(state, "p1", offer_id, {"position": with_planets})
+        done = triggers.accept_offer(state, "p1", offer_id, {"position": "108"})
+        assert done.systems["108"].frontier_token is True
+        assert "echo" in done.players["p1"].exhausted_legendaries
+
+
+def test_domna_moves_one_ship_to_an_adjacent_system(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Tylko jeden statek się rusza: carrier i jego ładunek zostają (R60 60.7)."""
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("domna",))
+        grid = build_demo_grid(pax_registry)
+        source = "101"
+        destination = sorted(grid.neighbors(source) - {source})[0]
+        state.systems[source].space_units["p1"] = {"carrier": 1, "cruiser": 1, "infantry": 2}
+        offer_id = _end_turn_offer(state)
+        done = triggers.accept_offer(
+            state, "p1", offer_id, {"move": f"{source}|cruiser|{destination}"}
+        )
+        assert done.systems[source].space_units["p1"] == {"carrier": 1, "infantry": 2}
+        assert done.systems[destination].space_units["p1"] == {"cruiser": 1}
+        assert "domna" in done.players["p1"].exhausted_legendaries
+
+
+def test_domna_rejects_enemy_ships_at_the_destination_and_non_adjacent_systems(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("domna",))
+        grid = build_demo_grid(pax_registry)
+        source = "101"
+        adjacent = sorted(grid.neighbors(source) - {source})
+        enemy_held, far = adjacent[0], next(
+            p for p in sorted(state.systems) if p != source and p not in adjacent
+        )
+        state.systems[source].space_units["p1"] = {"cruiser": 1}
+        state.systems[enemy_held].space_units["p2"] = {"destroyer": 1}
+        offer_id = _end_turn_offer(state)
+        with pytest.raises(ValueError, match="valid option"):
+            triggers.accept_offer(
+                state, "p1", offer_id, {"move": f"{source}|cruiser|{enemy_held}"}
+            )
+        with pytest.raises(ValueError, match="valid option"):
+            triggers.accept_offer(state, "p1", offer_id, {"move": f"{source}|cruiser|{far}"})
+
+
+def test_domna_allows_a_destination_with_only_neutral_ships(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Neutral (Guardian) ships are not "another player's ships" - there is no neutral
+    player (R_neutral_units notes; ``core/neutral``), so a system holding only neutral
+    ships is a legal Fractal Gate destination (T-0551 attempt 2)."""
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("domna",))
+        grid = build_demo_grid(pax_registry)
+        source = "101"
+        destination = sorted(grid.neighbors(source) - {source})[0]
+        state.systems[source].space_units["p1"] = {"cruiser": 1}
+        state.systems[destination].space_units[NEUTRAL_PLAYER_ID] = {"destroyer": 1}
+        offer_id = _end_turn_offer(state)
+        done = triggers.accept_offer(
+            state, "p1", offer_id, {"move": f"{source}|cruiser|{destination}"}
+        )
+        assert done.systems[destination].space_units["p1"] == {"cruiser": 1}
+        assert done.systems[destination].space_units[NEUTRAL_PLAYER_ID] == {"destroyer": 1}
+        assert "domna" in done.players["p1"].exhausted_legendaries
+
+
+def test_domna_adjacency_includes_wormholes(pax_registry: StaticDataRegistry) -> None:
+    """Dwa systemy niesąsiadujące geometrycznie, połączone żetonem wormhole ALPHA, są
+    legalnym celem Fractal Gate (R60 60.7: adjacency incl. wormholes, R2)."""
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("domna",))
+        grid = build_demo_grid(pax_registry)
+        source, destination = "101", "104"
+        assert destination not in grid.neighbors(source)
+        state.systems[source].space_units["p1"] = {"destroyer": 1}
+        # Wszystkie geometryczne sąsiednie systemy trzyma rywal: bez wormhole'a nie ma celu.
+        for neighbor in grid.neighbors(source):
+            state.systems[neighbor].space_units["p2"] = {"destroyer": 1}
+        triggers.fire(state, GameEvent.TURN, Moment.END, subject="p1", ctx={"player": "p1"})
+        assert not state.pending_offers
+        state.systems[source].wormhole_tokens = ["ALPHA"]
+        state.systems[destination].wormhole_tokens = ["ALPHA"]
+        board_graph.bind_grid_provider(lambda: None)
+        offer_id = _end_turn_offer(state)
+        done = triggers.accept_offer(
+            state, "p1", offer_id, {"move": f"{source}|destroyer|{destination}"}
+        )
+        assert done.systems[destination].space_units["p1"] == {"destroyer": 1}
+        assert not done.systems[source].space_units.get("p1")
+
+
+def test_domna_offer_survives_a_save_load_round_trip(pax_registry: StaticDataRegistry) -> None:
+    """Oferta w trakcie (zapis gry) wraca po wczytaniu i da się ją przyjąć."""
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("domna",))
+        grid = build_demo_grid(pax_registry)
+        source = "101"
+        destination = sorted(grid.neighbors(source) - {source})[0]
+        state.systems[source].space_units["p1"] = {"cruiser": 1}
+        offer_id = _end_turn_offer(state)
+        restored = GameState.model_validate_json(state.model_dump_json())
+        assert [o.id for o in restored.pending_offers] == [offer_id]
+        done = triggers.accept_offer(
+            restored, "p1", offer_id, {"move": f"{source}|cruiser|{destination}"}
+        )
+        assert done.systems[destination].space_units["p1"] == {"cruiser": 1}
 
 
 def test_aeurex_mechanica_places_a_ship_matching_an_owned_upgrade(

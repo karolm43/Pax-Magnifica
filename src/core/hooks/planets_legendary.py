@@ -18,6 +18,7 @@ from typing import Any
 
 from src.core import (
     active_effects,
+    board_graph,
     card_draw,
     command_tokens,
     control,
@@ -38,11 +39,13 @@ from src.core.components import ComponentCategory
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, SystemState
+from src.core.hex_grid import HexGrid
 from src.core.hooks import card_labels
 from src.core.hooks import card_targets_economy as targets
 from src.core.hooks.card_helpers import controlled, require_reinforcements, system_of_planet
+from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.planet_abilities import blocker as planet_blocker
-from src.core.planet_stats import is_legendary
+from src.core.planet_stats import is_legendary, is_space_station
 from src.core.production import reinforcements_left
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
@@ -93,16 +96,19 @@ def _register_timed(
     *,
     text: str,
     extra: Callable[[GameState, StaticDataRegistry, str, str], bool] | None = None,
+    variant: str | None = None,
 ) -> None:
     """Rejestruje zdolność „exhaust this card at <moment>”: oferta dla właściciela karty.
 
     Oferta pojawia się tylko, gdy karta jest gotowa, a gracz ma legalną odpowiedź na każdy wybór.
     Efekt sprawdza gotowość jeszcze raz (stan mógł się zmienić do przyjęcia oferty) i wyczerpuje
-    kartę zdolności.
+    kartę zdolności. ``variant`` = źródło wariantu komponentu, który podmieniał go w grze
+    (planety DS są NOWYMI komponentami PAX - bramka ``variants.entry_active`` wymaga wersji
+    ze źródła ``uncharted_space``, rejestracja oficjalna byłaby nieaktywna).
     """
     event, moment = when
     for planet_id in planet_ids:
-        _register_one(planet_id, event, moment, effect, inputs, text, extra)
+        _register_one(planet_id, event, moment, effect, inputs, text, extra, variant)
 
 
 def _register_one(
@@ -113,6 +119,7 @@ def _register_one(
     inputs: InputsFn | None,
     text: str,
     extra: Callable[[GameState, StaticDataRegistry, str, str], bool] | None,
+    variant: str | None = None,
 ) -> None:
     def condition(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
         registry = bound_registry()
@@ -146,6 +153,7 @@ def _register_one(
         covers=f"planets:{planet_id}",
         label=f"{planet_id}: " + text.split(":", 1)[0],
         inputs=offer_inputs if inputs is not None else None,
+        variant=variant,
     )(run)
 
 
@@ -896,4 +904,251 @@ _register_timed(
         "Jupiter Brain: You may exhaust this card at the end of your turn to perform another "
         "action."
     ),
+)
+
+
+# --- Discordant Stars legendaries (PAX only, R60 60.7) ------------------------------------------
+# Card texts quoted verbatim from ``assets/planets/<id>.json`` (``legendaryAbilityText``);
+# the planets enter the registry only with the PAX content set (source ``uncharted_space``),
+# so no offer can appear in an official game. Timing is end of turn (R60 60.2).
+# The hooks register for the fan source itself: a DS planet is a NEW component of the PAX
+# set, and the variant gate (``variants.entry_active``) keeps an official (variant=None)
+# registration inactive for it in a PAX game.
+
+_DS_VARIANT = "uncharted_space"
+
+
+# --- Imperial Salvage Yard (Silence) ------------------------------------------------------------
+
+_SILENCE = "silence"
+_SILENCE_SHIP = "cruiser"  # „place 1 cruiser” (assets/planets/silence.json)
+
+
+def _silence_inputs(state: GameState, registry: StaticDataRegistry, pid: str, _p: str) -> Inputs:
+    return [
+        oi.choice(
+            "position", "System with your ships",
+            [
+                oi.option(pos, card_labels.describe_system(state, registry, pos))
+                for pos in _fleet_positions(state, pid)
+            ],
+        )
+    ]
+
+
+def _silence(
+    state: GameState, _registry: StaticDataRegistry, pid: str, _planet: str, params: Params
+) -> None:
+    """Imperial Salvage Yard: place 1 cruiser from reinforcements in a system with 1+ own ships.
+
+    A placement, not production (R60 60.7 user decision): normal reinforcement limits apply.
+    """
+    position = str(params.get("position", ""))
+    if position not in _fleet_positions(state, pid):
+        raise ValueError("Choose a system that contains 1 or more of your ships ('position').")
+    require_reinforcements(state, pid, _SILENCE_SHIP, 1)
+    unit_ops.place_units(state, state.systems[position], "space", pid, _SILENCE_SHIP, 1)
+
+
+def _silence_has_cruiser(
+    state: GameState, _registry: StaticDataRegistry, pid: str, _planet: str
+) -> bool:
+    """No cruiser in reinforcements: there is nothing to place, so no offer (R60 60.7)."""
+    left = reinforcements_left(state, pid, _SILENCE_SHIP)
+    return left is None or left > 0
+
+
+_register_timed(
+    (_SILENCE,), _TURN_END, _silence, _silence_inputs,
+    text=(
+        "Imperial Salvage Yard: You may exhaust this card at the end of your turn to place 1 "
+        "cruiser from your reinforcements in any system that contains 1 or more of your ships."
+    ),
+    extra=_silence_has_cruiser,
+    variant=_DS_VARIANT,
+)
+
+
+# --- Bi-Phasic Generators (Echo) ----------------------------------------------------------------
+
+_ECHO = "echo"
+
+
+def _echo_targets(state: GameState, registry: StaticDataRegistry) -> list[str]:
+    """Board systems that may take a frontier token (R60 60.7): real systems (no hyperlanes,
+    no purged tiles) without a planet and without a frontier token already.
+
+    "Without a planet" follows the one frontier rule of setup
+    (``game_setup.place_frontier_tokens``): a space station is not a planet, and a planet
+    destroyed by the Stellar Converter no longer counts (``planets_of_system``).
+    """
+    grid = board_graph.bound_grid()
+    found: list[str] = []
+    for position in board_graph.board_positions(state):
+        if position in state.purged_systems:
+            continue
+        definition = registry.systems.get(board_graph.system_id_at(state, position))
+        if definition is None or (definition.name or "").strip().lower() == "hyperlane":
+            continue
+        system = state.systems.get(position)
+        if system is not None and system.frontier_token:
+            continue
+        source = None if position in state.systems else grid
+        planets = planets_of_system(state, registry, position, source)
+        if any(not is_space_station(registry, planet) for planet in planets):
+            continue
+        found.append(position)
+    return found
+
+
+def _echo_inputs(state: GameState, registry: StaticDataRegistry, pid: str, _p: str) -> Inputs:
+    del pid
+    return [
+        oi.choice(
+            "position", "System without a planet for the frontier token",
+            [
+                oi.option(pos, card_labels.describe_system(state, registry, pos))
+                for pos in _echo_targets(state, registry)
+            ],
+        )
+    ]
+
+
+def _echo(
+    state: GameState, registry: StaticDataRegistry, _pid: str, _planet: str, params: Params
+) -> None:
+    """Bi-Phasic Generators: place 1 frontier token in a planetless system without one.
+
+    Any system on the board qualifies, not necessarily near the player (R60 60.7).
+    Only 1 frontier token can be in a system at any time (asset note).
+    """
+    position = str(params.get("position", ""))
+    if position not in _echo_targets(state, registry):
+        raise ValueError(
+            "Choose a system that does not contain a planet and has no frontier token "
+            "('position')."
+        )
+    # HOOK-CANDIDATE: frontier tokens have no single-place setter yet except setup
+    # (``game_setup.place_frontier_tokens``, all systems, cloning) - the direct flag set
+    # follows the Multiverse Shift precedent (``hooks/factions/empyrean``).
+    board_graph.ensure_system(state, position).frontier_token = True
+
+
+_register_timed(
+    (_ECHO,), _TURN_END, _echo, _echo_inputs,
+    text=(
+        "Bi-Phasic Generators: You may exhaust this card at the end of your turn to place 1 "
+        "frontier token in a system that does not contain a planet."
+    ),
+    variant=_DS_VARIANT,
+)
+
+
+# --- Fractal Gate (Domna) -----------------------------------------------------------------------
+
+_DOMNA = "domna"
+
+
+def _domna_grid(state: GameState, registry: StaticDataRegistry) -> HexGrid:
+    """The board graph for adjacency: the bound game grid, else the one rebuilt from state
+    (which syncs token/unit wormholes and The Fracture portals - ``state_grid``)."""
+    return board_graph.bound_grid() or grid_from_state(state, registry)
+
+
+def _domna_moves(
+    state: GameState, registry: StaticDataRegistry, pid: str
+) -> list[tuple[str, str, str]]:
+    """Legal Fractal Gate moves: ``(source position, ship type, destination position)``.
+
+    Only the one ship moves - units it transports stay (R60 60.7). "Adjacent" is the central
+    adjacency/wormhole layer for the player (R2: map graph + wormholes + portals, plus the
+    player's own adjacency hooks), checked SYMMETRICALLY with
+    ``board_graph.are_adjacent_for_player`` - the player's extra/cut adjacency is read from
+    both ends, never raw hex adjacency. The destination holds no other PLAYER's ships:
+    neutral (Guardian) ships do not count - there is no neutral player
+    (``core/neutral``; the coexistence precedent, ``coexistence.players_on``). "Place"
+    ignores anomaly restrictions (asset note), so no traversability layer applies.
+    """
+    grid = _domna_grid(state, registry)
+    moves: list[tuple[str, str, str]] = []
+    for source in sorted(state.systems):
+        ships = {
+            base_type: count
+            for base_type, count in state.systems[source].space_units.get(pid, {}).items()
+            if count > 0 and is_space_unit(base_type)
+        }
+        if not ships:
+            continue
+        destinations = [
+            destination
+            for destination in board_graph.board_positions(state)
+            if destination != source
+            and board_graph.are_adjacent_for_player(state, grid, pid, source, destination)
+        ]
+        for base_type in sorted(ships):
+            for destination in destinations:
+                if destination in state.purged_systems:
+                    continue
+                dest_system = state.systems.get(destination)
+                if dest_system is None:
+                    if destination not in grid.positions:
+                        continue  # not a system of this board
+                elif any(
+                    other != pid
+                    and other != NEUTRAL_PLAYER_ID
+                    and any(n > 0 and is_space_unit(bt) for bt, n in by_type.items())
+                    for other, by_type in dest_system.space_units.items()
+                ):
+                    continue
+                moves.append((source, base_type, destination))
+    return moves
+
+
+def _domna_inputs(state: GameState, registry: StaticDataRegistry, pid: str, _p: str) -> Inputs:
+    """One option per legal move (``"<source>|<ship>|<destination>"``), like The Acropolis:
+    every answer the form can produce is a legal move by construction."""
+    return [
+        oi.choice(
+            "move", "Ship to place in an adjacent system",
+            [
+                oi.option(
+                    f"{source}|{base_type}|{destination}",
+                    f"Move 1 {unit_name(state, registry, pid, base_type)} from "
+                    + card_labels.describe_system(state, registry, source)
+                    + " to "
+                    + card_labels.describe_system(state, registry, destination),
+                )
+                for source, base_type, destination in _domna_moves(state, registry, pid)
+            ],
+        )
+    ]
+
+
+def _domna(
+    state: GameState, registry: StaticDataRegistry, pid: str, _planet: str, params: Params
+) -> None:
+    """Fractal Gate: remove 1 of your ships and place that unit in an adjacent system
+    without another player's ships (R60 60.7)."""
+    source, _, rest = str(params.get("move", "")).partition("|")
+    base_type, _, destination = rest.partition("|")
+    if (source, base_type, destination) not in _domna_moves(state, registry, pid):
+        raise ValueError(
+            "Choose 1 of your ships and an adjacent system that does not contain another "
+            "player's ships ('move')."
+        )
+    unit_ops.transfer_units(
+        state, state.systems[source], "space",
+        board_graph.ensure_system(state, destination), "space",
+        pid, base_type, 1, unit_ops.UnitCause.MOVED,
+    )
+
+
+_register_timed(
+    (_DOMNA,), _TURN_END, _domna, _domna_inputs,
+    text=(
+        "Fractal Gate: You may exhaust this card at the end of your turn to remove 1 of your "
+        "ships from the game board and place that unit in an adjacent system that does not "
+        "contain another player’s ships."
+    ),
+    variant=_DS_VARIANT,
 )

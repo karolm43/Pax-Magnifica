@@ -539,6 +539,109 @@ def _fight(flow: Flow, rounds: int = 12) -> None:
     raise AssertionError("Combat did not finish.")
 
 
+# ------------------------------------------------------------------ DS legendaries (PAX, T-0551)
+
+
+@covers("pax:planets:silence")
+def test_silence_imperial_salvage_yard_places_a_cruiser_at_turn_end(
+    registry: StaticDataRegistry,
+) -> None:
+    """Silence (Imperial Salvage Yard): exhaust at end of turn to place 1 cruiser (from
+    reinforcements) in a system with my ships (``assets/planets/silence.json``; R60 60.7)."""
+    flow = Flow(registry, "sol", other="letnev", pax=True)
+    try:
+        position, _ = flow.plain_pair()
+        _give_planet(flow, "silence", position)
+        flow.space(position, flow.me, {"carrier": 1})
+        _end_turn_with_activate(flow, position)
+        assert flow.has_offer("Imperial Salvage Yard", flow.me), flow.offers(flow.me)
+        offer = flow.offer("Imperial Salvage Yard", flow.me)
+        assert offer["source"] == "planets:silence", offer
+        flow.accept("Imperial Salvage Yard", {"position": position})
+        state = flow.state()
+        assert state["systems"][position]["space_units"][flow.me] == {
+            "carrier": 1,
+            "cruiser": 1,
+        }
+        assert "silence" in state["players"][flow.me]["exhausted_legendaries"]
+        assert any(
+            f["type"] == "legendary_ability" and f["value"] == "silence"
+            and f["detail"] == "cruiser" and f["position"] == position
+            and f["player_id"] == flow.me
+            for f in _facts(flow)
+        ), _facts(flow)
+    finally:
+        flow.close()
+
+
+@covers("pax:planets:echo")
+def test_echo_bi_phasic_generators_places_a_frontier_token_at_turn_end(
+    registry: StaticDataRegistry,
+) -> None:
+    """Echo (Bi-Phasic Generators): exhaust at end of turn to place 1 frontier token in a
+    planetless system without one (``assets/planets/echo.json``; R60 60.7)."""
+    flow = Flow(registry, "sol", other="letnev", pax=True)
+    try:
+        position, _ = flow.plain_pair()
+        _give_planet(flow, "echo", position)
+        homes = {str(p["home_position"]) for p in flow.state()["players"].values()}
+        target = next(
+            pos for pos in sorted(flow.state()["systems"])
+            if pos != position and pos not in homes and not flow.planets(pos)
+        )
+        flow.edit(lambda s: s["systems"][target].__setitem__("frontier_token", False))
+        _end_turn_with_activate(flow, position)
+        assert flow.has_offer("Bi-Phasic Generators", flow.me), flow.offers(flow.me)
+        offer = flow.offer("Bi-Phasic Generators", flow.me)
+        assert offer["source"] == "planets:echo", offer
+        flow.accept("Bi-Phasic Generators", {"position": target})
+        state = flow.state()
+        assert state["systems"][target]["frontier_token"] is True
+        assert "echo" in state["players"][flow.me]["exhausted_legendaries"]
+        assert any(
+            f["type"] == "legendary_ability" and f["value"] == "echo"
+            and f["detail"] == "frontier_token" and f["position"] == target
+            and f["player_id"] == flow.me
+            for f in _facts(flow)
+        ), _facts(flow)
+    finally:
+        flow.close()
+
+
+@covers("pax:planets:domna")
+def test_domna_fractal_gate_moves_one_ship_to_an_adjacent_system(
+    registry: StaticDataRegistry,
+) -> None:
+    """Domna (Fractal Gate): exhaust at end of turn to place 1 of my ships in an adjacent
+    system without another player's ships; transported units stay
+    (``assets/planets/domna.json``; R60 60.7)."""
+    flow = Flow(registry, "sol", other="letnev", pax=True)
+    try:
+        source, destination = flow.plain_pair()
+        _give_planet(flow, "domna", source)
+        flow.space(source, flow.me, {"carrier": 1, "cruiser": 1, "infantry": 2})
+        _end_turn_with_activate(flow, source)
+        assert flow.has_offer("Fractal Gate", flow.me), flow.offers(flow.me)
+        offer = flow.offer("Fractal Gate", flow.me)
+        assert offer["source"] == "planets:domna", offer
+        flow.accept("Fractal Gate", {"move": f"{source}|cruiser|{destination}"})
+        state = flow.state()
+        assert state["systems"][source]["space_units"][flow.me] == {
+            "carrier": 1,
+            "infantry": 2,
+        }
+        assert state["systems"][destination]["space_units"][flow.me] == {"cruiser": 1}
+        assert "domna" in state["players"][flow.me]["exhausted_legendaries"]
+        assert any(
+            f["type"] == "legendary_ability" and f["value"] == "domna"
+            and f["detail"] == "cruiser" and f["source_position"] == source
+            and f["position"] == destination and f["player_id"] == flow.me
+            for f in _facts(flow)
+        ), _facts(flow)
+    finally:
+        flow.close()
+
+
 @covers("planets:styx")
 def test_styx_song_gains_and_loses_a_victory_point(registry: StaticDataRegistry) -> None:
     """A Song Like Marrow: gaining Styx grants 1 VP; losing it takes the point back."""
