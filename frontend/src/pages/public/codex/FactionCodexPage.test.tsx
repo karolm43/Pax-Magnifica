@@ -27,6 +27,7 @@ import {
 } from "@/entities/lookup/variantData";
 import { useSettingsStore } from "@/state/appStore";
 import { sayVoice } from "@/shared/audio/voices";
+import dsClasses from "@/ds/ds.module.css";
 import { CodexPage } from "../CodexPage";
 import { CodexGallery } from "./CodexGallery";
 import { FactionCodexPage } from "./FactionCodexPage";
@@ -122,6 +123,19 @@ const ARBOREC = makeFaction({
   commodities: 3,
 });
 const ALL = [HACAN, SOL, ARBOREC];
+
+const FIRMAMENT = makeFaction({
+  id: "firmament",
+  name: "The Firmament",
+  source: "thunders_edge",
+  leaders: ["firmamentagent", "firmamentcommander", "firmamenthero"],
+});
+const OBSIDIAN = makeFaction({
+  id: "obsidian",
+  name: "The Obsidian",
+  source: "thunders_edge",
+  leaders: ["obsidianagent", "obsidiancommander", "obsidianhero"],
+});
 
 const KELERESM = makeFaction({
   id: "keleresm",
@@ -282,6 +296,12 @@ describe("faction codex page", () => {
     expect(screen.getByRole("img", { name: "Carth of Golden Sands" })).toBeVisible();
     expect(screen.getByRole("img", { name: "Gila the Silvertongue" })).toBeVisible();
     expect(screen.getByRole("img", { name: "Harrugh Gefhara" })).toBeVisible();
+    // Leaders appear once: the summary's leader chips are hidden on this page
+    // (hideLeaders), so no summary chip button carries a leader's name.
+    for (const name of ["Carth of Golden Sands", "Gila the Silvertongue", "Harrugh Gefhara"]) {
+      expect(screen.getAllByRole("img", { name })).toHaveLength(1);
+      expect(screen.queryByRole("button", { name: new RegExp(name) })).toBeNull();
+    }
 
     // Prev/next walk the collapsed gallery order (by label), wrapping at the ends:
     // Federation of Sol < The Arborec < The Emirates of Hacan.
@@ -336,9 +356,48 @@ describe("faction codex page", () => {
     renderCodex(HACAN);
 
     const tryIt = await screen.findByRole("button", { name: /try it/i });
+    // The codex button keeps its pre-sharing size (sm); the library default is xs.
+    expect(tryIt).toHaveClass(dsClasses.btn_sm);
+    expect(tryIt).not.toHaveClass(dsClasses.btn_xs);
     await user.click(tryIt);
     await waitFor(() => expect(loadLab).toHaveBeenCalledWith("abilities:arbiters"));
     expect(openLabGame).toHaveBeenCalledWith("p1");
+  });
+
+  it("shows derived Obsidian leaders exactly once in the Firmament preview", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = urlOf(input);
+        if (url.endsWith("/bot/factions/obsidian")) return json(OBSIDIAN);
+        return json({});
+      }),
+    );
+    renderCodex(FIRMAMENT, [FIRMAMENT]);
+
+    // Base faction: its leaders fill the strip, once each.
+    expect(screen.getByRole("img", { name: "Myru Vos" })).toBeVisible();
+    expect(screen.queryByRole("img", { name: "Vos Hollow" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "View Obsidian" }));
+
+    // Derived preview: the strip follows the derived faction, so Obsidian's
+    // leaders appear (in the strip) exactly once - not zero times.
+    expect(await screen.findByRole("img", { name: "Vos Hollow" })).toBeVisible();
+    expect(screen.getAllByRole("img", { name: "Vos Hollow" })).toHaveLength(1);
+    expect(screen.getAllByRole("img", { name: "Aroz Hollow" })).toHaveLength(1);
+    expect(screen.getAllByRole("img", { name: "Sharsiss Hollow" })).toHaveLength(1);
+    // The summary hides its leader chips in the preview too (no duplicates),
+    // and the base faction's leaders leave the strip while previewing.
+    expect(screen.queryByRole("button", { name: /Vos Hollow/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Aroz Hollow/ })).toBeNull();
+    expect(screen.queryByRole("img", { name: "Myru Vos" })).toBeNull();
+
+    // Back to the base faction: its leaders are the strip again, once each.
+    await user.click(screen.getByRole("button", { name: /Back to The Firmament/ }));
+    expect(screen.getByRole("img", { name: "Myru Vos" })).toBeVisible();
+    expect(screen.queryByRole("img", { name: "Vos Hollow" })).toBeNull();
   });
 
   it("shows no Try it when the lab index has no save for this faction", async () => {
@@ -471,5 +530,35 @@ describe("codex PAX content set", () => {
     expect(calls.some((url) => url.includes("/web-data"))).toBe(true);
     expect(calls.some((url) => url.includes("/api/public/variant-data/"))).toBe(false);
     expect(calls.some((url) => url.includes("/public/game/local/variant-data"))).toBe(false);
+  });
+
+  it("shows the PAX variant from a running PAX game (from-game, positive)", async () => {
+    // PAX-positive counterpart of the test above: the game's own document
+    // says the content set is PAX (cardPool.variants), and its variant
+    // payload — fetched from the game, not the menu endpoint — governs.
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = urlOf(input);
+        calls.push(url);
+        if (url.endsWith("/factions")) return json([SOL_SOURCE]);
+        if (url.includes("/variant-data")) return json(PAX_PAYLOAD);
+        if (url.includes("/web-data")) return json({ cardPool: { variants: [PAX_CONTENT_SET] } });
+        return json({});
+      }),
+    );
+    renderCodexRoute("/codex/sol?from=game&game=local");
+
+    expect(
+      await screen.findByRole("heading", { name: "Federation of Sol (PAX)" }),
+    ).toBeVisible();
+    expect(screen.getByText("Complexity: PAX Medium")).toBeVisible();
+    expect(screen.getByRole("img", { name: "PAX Agent" })).toBeVisible();
+    expect(screen.queryByRole("img", { name: "Evelyn DeLouis" })).toBeNull();
+    await waitFor(() =>
+      expect(calls.some((url) => url.includes("/public/game/local/variant-data"))).toBe(true),
+    );
+    expect(calls.some((url) => url.includes("/api/public/variant-data/"))).toBe(false);
   });
 });

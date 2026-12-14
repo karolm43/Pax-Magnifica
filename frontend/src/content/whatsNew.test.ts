@@ -61,6 +61,18 @@ describe("whatsNew entries", () => {
     }
   });
 
+  it("describes reaction windows with the bluff delay, not an instant close for everyone", () => {
+    const entry = WHATS_NEW_ENTRIES.find((e) => e.id === "reaction-windows");
+    expect(entry, "reaction-windows entry").toBeDefined();
+    // R54:68,75: the early close (at once / bluff moment) applies only with
+    // Quick windows on; with Quick windows off every window lasts its full time.
+    expect(entry!.body).toMatch(/Quick windows on/);
+    expect(entry!.body).toMatch(/Quick windows off[^.]*full time/);
+    expect(entry!.body).toMatch(/bluff moment/);
+    expect(entry!.body).not.toMatch(/closes? as soon as everyone has passed/i);
+    expect(entry!.body).not.toMatch(/close as soon as everyone has passed/i);
+  });
+
   it("formats dates readably for players", () => {
     expect(formatWhatsNewDate("2026-12-13")).toBe("13 Dec 2026");
     expect(formatWhatsNewDate("2026-12-09")).toBe("9 Dec 2026");

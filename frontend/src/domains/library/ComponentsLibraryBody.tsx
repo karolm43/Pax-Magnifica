@@ -204,22 +204,25 @@ function useLabIndex(): LabIndex | null {
 }
 
 /** "Try it" on one card: load that card's save, then open the table as the seat that must act. */
-function LabAction({
+export function LabAction({
   componentKey,
   label,
   onClose,
   onError,
+  size = "xs",
 }: {
   componentKey: string;
   label: string;
   onClose: () => void;
   /** Why the load failed (the server's own message: 403 non-host, 404, 409 network, 422). */
   onError: (message: string | null) => void;
+  /** Button size; the library chips stay `xs`, the codex page passes `sm`. */
+  size?: "xs" | "sm" | "md" | "lg";
 }) {
   const [loading, setLoading] = useState(false);
   return (
     <Button
-      size="xs"
+      size={size}
       variant="light"
       loading={loading}
       aria-label={label}

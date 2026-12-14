@@ -145,7 +145,8 @@ describe("LobbyBrowser", () => {
     expect(screen.queryByRole("button", { name: "Join Running" })).toBeNull();
     const running = screen.getByRole("listitem", { name: "Running" });
     expect(within(running).getByText("Hosted by Ania")).toBeVisible();
-    expect(within(running).getByText("1/6 seated · 3 free · 2 bots")).toBeVisible();
+    // Filled counts humans + bots (1 + 2), matching the filled dots.
+    expect(within(running).getByText("3/6 filled · 3 free · 2 bots")).toBeVisible();
   });
 
   it("shows seats, round, map, tags, VP and age on a rich row, with the action named by the lobby", async () => {
@@ -172,7 +173,8 @@ describe("LobbyBrowser", () => {
     const row = await screen.findByRole("listitem", { name: "Rich game" });
     expect(within(row).getByRole("button", { name: "Join Rich game" })).toBeEnabled();
     expect(within(row).getByText("Hosted by Ania · 2 watching · moved 5 min ago")).toBeVisible();
-    expect(within(row).getByText("2/5 seated · 2 free · 1 bot")).toBeVisible();
+    // 2 humans + 1 bot are filled, matching the dots.
+    expect(within(row).getByText("3/5 filled · 2 free · 1 bot")).toBeVisible();
     expect(within(row).getByText("Random map")).toBeVisible();
     expect(within(row).getByText("10 VP")).toBeVisible();
     expect(within(row).getByText("PoK")).toBeVisible();

@@ -335,7 +335,7 @@ export default function Transmission({ factions, ready = true }: TransmissionPro
               aria-pressed={userPaused}
               onClick={() => setUserPaused((p) => !p)}
             >
-              Pause auto-advance
+              {userPaused ? "Resume auto-advance" : "Pause auto-advance"}
             </button>
           )}
           <button

@@ -80,7 +80,7 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     id: "reaction-windows",
     date: "2026-12-11",
     title: "Reaction windows are quicker and fairer",
-    body: "Reaction windows close as soon as everyone has passed, rather than waiting out the full window. While a window is open, other players see only a neutral waiting line — and when it closes, the activity feed lists who passed, all at once.",
+    body: "With Quick windows on (the default), reaction windows no longer wait out the full window once everyone has passed: they close at once after manual passes, or at the latest bluff moment when automatic passes are involved. With Quick windows off, every window lasts its full time. While a window is open, other players see only a neutral waiting line — and when it closes, the activity feed lists who passed, all at once.",
   },
   {
     id: "try-it",

@@ -219,17 +219,12 @@ export function RoundTimeline() {
         }}
         orientation={narrow ? "vertical" : "horizontal"}
       >
-        <Tabs.List className={styles.tablist} grow aria-label="Round phases">
+        <Tabs.List className={styles.tablist} grow activateOnFocus aria-label="Round phases">
           {STATIONS.map((entry, index) => (
             <Tabs.Tab
               key={entry.id}
               value={entry.id}
               className={styles.tab}
-              // Automatic activation: Base UI arrows move focus but select manual
-              // by default (activateOnFocus=false), and the DS Tabs.List wrapper
-              // does not forward that prop. Selecting on focus gives the ticket's
-              // "arrows move between phases" behaviour on the DS primitive.
-              onFocus={() => setSelected(entry.id)}
               leftSection={
                 <span className={styles.stationDisc} aria-hidden="true">
                   {index + 1}

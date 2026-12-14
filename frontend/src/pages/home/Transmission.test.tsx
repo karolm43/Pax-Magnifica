@@ -153,17 +153,21 @@ describe("Transmission", () => {
     const toggle = screen.getByRole("button", { name: "Pause auto-advance" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(toggle);
-    // Stable label: only aria-pressed changes.
-    expect(screen.getByRole("button", { name: "Pause auto-advance" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    // The label changes with the state (and aria-pressed mirrors it): a
+    // pressed toggle reads "Resume auto-advance".
+    const pressed = screen.getByRole("button", { name: "Resume auto-advance" });
+    expect(pressed).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Pause auto-advance" })).toBeNull();
     act(() => {
       vi.advanceTimersByTime(AUTO_ADVANCE_MS * 3);
     });
     expect(channelLabelText()).toContain("The Emirates of Hacan");
-    // Resuming restarts the idle timer.
-    fireEvent.click(toggle);
+    // Resuming restarts the idle timer (and the label flips back).
+    fireEvent.click(pressed);
+    expect(screen.getByRole("button", { name: "Pause auto-advance" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     act(() => {
       vi.advanceTimersByTime(AUTO_ADVANCE_MS);
     });
@@ -257,6 +261,6 @@ describe("Transmission", () => {
     });
     expect(channelLabelText()).toContain("The Emirates of Hacan");
     // No auto-advance under reduced motion ⇒ no pause toggle either.
-    expect(screen.queryByRole("button", { name: "Pause auto-advance" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /auto-advance/ })).toBeNull();
   });
 });

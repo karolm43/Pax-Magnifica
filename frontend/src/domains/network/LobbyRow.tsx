@@ -32,7 +32,11 @@ function seatKinds(lobby: LobbyListing): SeatKind[] {
   ];
 }
 
-/** "4/6 seated · 2 free · 1 bot"; "Setting up" while the capacity is unknown. */
+/**
+ * "4/6 filled · 2 free · 1 bot"; "Setting up" while the capacity is unknown.
+ * "Filled" counts every non-open dot — humans AND bots — because bot seats
+ * render filled too; counting humans only would disagree with the dots.
+ */
 function seatSummary(lobby: LobbyListing, kinds: SeatKind[]): string {
   const hasWireSeats = (lobby.seats?.length ?? 0) > 0;
   if (!hasWireSeats && lobby.capacity === null) {
@@ -43,9 +47,10 @@ function seatSummary(lobby: LobbyListing, kinds: SeatKind[]): string {
   const bots = kinds.filter((kind) => kind === "bot").length;
   const botText = bots > 0 ? ` · ${bots} ${bots === 1 ? "bot" : "bots"}` : "";
   const free = kinds.filter((kind) => kind === "open").length;
+  const filled = kinds.filter((kind) => kind !== "open").length;
   const total = kinds.length > 0 ? kinds.length : lobby.players + bots;
   const freeText = free > 0 ? ` · ${free} free` : "";
-  return `${lobby.players}/${total} seated${freeText}${botText}`;
+  return `${filled}/${total} filled${freeText}${botText}`;
 }
 
 /** "moved 5 min ago" from the listing's ISO `last_move_at`; `null` when unknown. */

@@ -8,17 +8,19 @@
  * promissory note, game start, complexity). Nothing here re-implements
  * those sections; a faction without lore simply omits the lore block.
  *
- * Leaders also appear as chips inside `FactionSummary`; the strip above it
- * is the art-first presentation (their `/leaders/<id>.webp` portraits at
- * page size, `object-fit: contain` so no figure is cropped) that the
- * codex exists to show big.
+ * The strip above the summary is the one leaders presentation on this page:
+ * `FactionSummary` runs with `hideLeaders`, so its leader chips do not
+ * duplicate the big-art strip (their `/leaders/<id>.webp` portraits at page
+ * size, `object-fit: contain` so no figure is cropped). The strip follows the
+ * stage faction, so in the derived preview (Firmament → Obsidian) it shows
+ * the derived faction's leaders - each faction's leaders appear exactly once.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Button } from "@/ds";
 import type { FactionInfo } from "@/api/useNewGame";
-import { fetchLabIndex, loadLab, openLabGame, type LabIndex } from "@/domains/library/labApi";
+import { LabAction } from "@/domains/library/ComponentsLibraryBody";
+import { fetchLabIndex, type LabIndex } from "@/domains/library/labApi";
 import { withReturnContext } from "@/domains/rules/topicHref";
 import {
   FactionHeader,
@@ -95,7 +97,6 @@ function labKeysFor(faction: FactionInfo): string[] {
  */
 function LabTryIt({ faction }: { faction: FactionInfo }) {
   const [index, setIndex] = useState<LabIndex | null>(null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -121,24 +122,13 @@ function LabTryIt({ faction }: { faction: FactionInfo }) {
 
   return (
     <div className={styles.tryIt}>
-      <Button
-        variant="light"
+      <LabAction
+        componentKey={componentKey}
+        label={`Try it: ${faction.name} lab scenario`}
+        onClose={() => undefined}
+        onError={setError}
         size="sm"
-        loading={loading}
-        aria-label={`Try it: ${faction.name} lab scenario`}
-        onClick={() => {
-          setLoading(true);
-          setError(null);
-          void loadLab(componentKey)
-            .then(({ seat }) => openLabGame(seat))
-            .catch((caught: unknown) => {
-              setLoading(false);
-              setError(caught instanceof Error ? caught.message : String(caught));
-            });
-        }}
-      >
-        Try it
-      </Button>
+      />
       {error && (
         <p className={styles.tryItError} role="status">
           {error}
@@ -180,16 +170,19 @@ export function FactionCodexPage({
   const loreBlocks = loreToBlocks(getFactionLore(stageFaction.id)?.lore);
   const hasLore = loreBlocks.length > 0;
 
+  // The strip follows the stage faction (derived preview included): the
+  // summary hides its leader chips, so this strip is each viewed faction's
+  // one leaders presentation.
   const orderedLeaders = useMemo(() => {
     const byType = (type: string) =>
-      faction.leaders.filter((id) => getLeaderById(id)?.type === type);
+      stageFaction.leaders.filter((id) => getLeaderById(id)?.type === type);
     return [
       ...LEADER_ORDER.flatMap((type) => byType(type)),
-      ...faction.leaders.filter(
+      ...stageFaction.leaders.filter(
         (id) => !LEADER_ORDER.includes(getLeaderById(id)?.type as (typeof LEADER_ORDER)[number]),
       ),
     ];
-  }, [faction.leaders]);
+  }, [stageFaction.leaders]);
 
   const entries = useMemo(() => codexEntries(factions), [factions]);
   const entryIndex = codexEntryOf(entries, faction.id);
@@ -249,7 +242,7 @@ export function FactionCodexPage({
           <h2 className={styles.sectionHeading}>Leaders</h2>
           <div className={styles.leaderRow}>
             {orderedLeaders.map((id) => (
-              <LeaderArt key={id} leaderId={id} factionId={faction.id} />
+              <LeaderArt key={id} leaderId={id} factionId={stageFaction.id} />
             ))}
           </div>
         </section>
@@ -262,6 +255,7 @@ export function FactionCodexPage({
           pax={pax}
           variantSwitch={variantSwitch}
           onActiveFactionChange={handleActiveFactionChange}
+          hideLeaders
         />
       </section>
 

@@ -5,7 +5,7 @@
  * degrades to the gradient alone when an image is missing.
  */
 import { Link } from "react-router-dom";
-import { useId, useState } from "react";
+import { useState } from "react";
 import styles from "./LearnTiles.module.css";
 
 interface LearnTile {
@@ -37,10 +37,11 @@ const TILES: LearnTile[] = [
 ];
 
 function Tile({ tile }: { tile: LearnTile }) {
-  const blurbId = useId();
   const [imageOk, setImageOk] = useState(true);
+  // No aria-describedby on the blurb: it is part of the link's own text, so
+  // pointing the description at it announced the blurb twice.
   return (
-    <Link to={tile.href} className={styles.tile} aria-describedby={blurbId}>
+    <Link to={tile.href} className={styles.tile}>
       {imageOk && (
         <img
           src={tile.image}
@@ -53,7 +54,7 @@ function Tile({ tile }: { tile: LearnTile }) {
       <span className={styles.tileShade} aria-hidden />
       <span className={styles.tileBody}>
         <span className={styles.tileTitle}>{tile.title}</span>
-        <span id={blurbId} className={styles.tileBlurb}>
+        <span className={styles.tileBlurb}>
           {tile.blurb}
         </span>
         <span className={styles.tileCta}>Open →</span>

@@ -39,11 +39,12 @@ function TabsRoot({ value, defaultValue, onChange, variant = "default", orientat
   );
 }
 
-function TabsList({ grow, className, children, ref, ...props }: BoxProps & { grow?: boolean; justify?: string; ref?: Ref<HTMLDivElement> }) {
+function TabsList({ grow, activateOnFocus, className, children, ref, ...props }: BoxProps & { grow?: boolean; justify?: string; activateOnFocus?: boolean; ref?: Ref<HTMLDivElement> }) {
   const { justify, ...rest } = props as BoxProps & { justify?: string };
   return (
     <BaseTabs.List
       ref={ref}
+      activateOnFocus={activateOnFocus}
       render={<Box {...rest} />}
       className={cx(classes.tabsList, grow && classes.tabsListGrow, className)}
       style={{ justifyContent: justify, ...rest.style }}

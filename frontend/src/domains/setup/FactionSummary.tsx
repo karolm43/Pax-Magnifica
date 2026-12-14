@@ -456,6 +456,11 @@ export interface FactionSummaryProps {
    * the component's `category` and `id`. Absent in the setup wizard: no action is rendered.
    */
   componentAction?: (category: string, id: string) => React.ReactNode;
+  /**
+   * Hide the Leaders section (the codex page shows leaders in its own
+   * big-art strip above the summary, so the chips would duplicate them).
+   */
+  hideLeaders?: boolean;
 }
 
 /**
@@ -472,6 +477,7 @@ export function FactionSummary({
   pax = false,
   keepDetailsOpen = false,
   componentAction,
+  hideLeaders = false,
 }: FactionSummaryProps) {
   // Id frakcji pochodnej aktualnie oglądanej (np. "obsidian") albo null.
   const [derivedId, setDerivedId] = useState<string | null>(null);
@@ -541,6 +547,7 @@ export function FactionSummary({
             pax={pax}
             keepDetailsOpen={keepDetailsOpen}
             componentAction={componentAction}
+            hideLeaders={hideLeaders}
           />
         )}
       </div>
@@ -560,6 +567,7 @@ export function FactionSummary({
         pax={pax}
         keepDetailsOpen={keepDetailsOpen}
         componentAction={componentAction}
+        hideLeaders={hideLeaders}
       />
       {footer && <div className={styles.footer}>{footer}</div>}
     </div>
@@ -576,6 +584,7 @@ function SummaryBody({
   pax = false,
   keepDetailsOpen = false,
   componentAction,
+  hideLeaders = false,
 }: {
   faction: FactionInfo;
   startingTech?: FactionSummaryProps["startingTech"];
@@ -585,6 +594,7 @@ function SummaryBody({
   pax?: boolean;
   keepDetailsOpen?: boolean;
   componentAction?: FactionSummaryProps["componentAction"];
+  hideLeaders?: boolean;
 }) {
   // The component detail the library keeps open across a content-set change, keyed by the
   // component's identity (the official id both versions share). Only the library controls it;
@@ -843,7 +853,7 @@ function SummaryBody({
           </Section>
         )}
 
-        {orderedLeaders.length > 0 && (
+        {!hideLeaders && orderedLeaders.length > 0 && (
           <Section title="Leaders">
             <div className={styles.leaderGrid}>
               {orderedLeaders.map((id) => {

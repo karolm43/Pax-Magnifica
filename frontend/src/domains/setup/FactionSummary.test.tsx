@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { FactionInfo } from "@/api/useNewGame";
 import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
@@ -157,6 +157,31 @@ describe("FactionSummary in a PAX setup", () => {
     expect(screen.getByText("PAX Only Agent")).toBeVisible();
     expect(screen.getByText("Not in this content set.")).toBeVisible();
     expect(screen.queryByText("PAX only ability.")).toBeNull();
+  });
+});
+
+describe("FactionSummary hideLeaders", () => {
+  it("hides the Leaders section when hideLeaders is set, and shows it by default", () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <FactionSummary faction={SOL} hideLeaders />
+      </QueryClientProvider>,
+    );
+    // No leader chip and no Leaders heading section.
+    expect(screen.queryByRole("button", { name: /Evelyn DeLouis/ })).toBeNull();
+    expect(screen.queryByText("Leaders")).toBeNull();
+
+    // Default (no prop): the leader chip is there.
+    rerender(
+      <QueryClientProvider client={client}>
+        <FactionSummary faction={SOL} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("button", { name: /Evelyn DeLouis/ })).toBeVisible();
+    expect(within(document.body).getByText("Leaders")).toBeVisible();
   });
 });
 
