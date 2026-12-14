@@ -28,7 +28,7 @@ from pydantic import BaseModel
 
 from src.core.game_state import GameState
 
-CURRENT_SAVE_VERSION = 2
+CURRENT_SAVE_VERSION = 3
 """Wersja schematu zapisywana w nowych migawkach."""
 
 
@@ -156,8 +156,36 @@ def number_relic_copies(raw: dict[str, Any]) -> dict[str, Any]:
     return raw
 
 
+def settle_legacy_afb_raid(raw: dict[str, Any]) -> dict[str, Any]:
+    """Marks pre-T-0506 Raid Formation entries as settled (schema 2 -> 3).
+
+    The old code settled Raid Formation when the AFB dice were produced, so a legacy
+    ``raid_formation`` effect entry (no ``fighters`` snapshot, no ``settled`` flag) was
+    already resolved in that save: its damage is on the board, or its ship-choice offer is
+    still pending. Marking it settled keeps the choice answerable (``pending`` is preserved)
+    without ever settling it a second time. Only the legacy shape is touched: an entry that
+    already carries the ``fighters`` snapshot is a current-shape entry (same test as
+    ``battle._afb_raid``) and is left exactly as saved. ``battle._afb_raid`` also skips
+    entries without the snapshot defensively."""
+    combat = raw.get("active_combat")
+    if not isinstance(combat, dict):
+        return raw
+    effects = combat.get("effects")
+    if not isinstance(effects, list):
+        return raw
+    for entry in effects:
+        if (
+            isinstance(entry, dict)
+            and entry.get("kind") == "raid_formation"
+            and "fighters" not in entry  # only the legacy shape; current entries keep theirs
+        ):
+            entry["settled"] = True
+    return raw
+
+
 STEPS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     0: lambda raw: prune_unknown(GameState, raw),
     1: number_relic_copies,
+    2: settle_legacy_afb_raid,
 }
 """Migracje ``wersja N -> N+1``. Klucz = wersja źródłowa (0 = brak wersji)."""

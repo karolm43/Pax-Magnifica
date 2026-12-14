@@ -734,6 +734,10 @@ def resume_after_triggers(
     if resume == _RESUME_AFB:
         combat.step = CombatStep.AFB
         return _apply_afb(new_state, grid, registry)
+    if resume == _RESUME_AFB_END:
+        # Raid Formation's choice at the end of the AFB step is answered; the step ends now.
+        combat.step = CombatStep.AFB
+        return _after_losses(new_state, grid, registry)
     if resume == _RESUME_ASSIGN:
         return _open_assign(new_state, grid, registry)
     if resume == _RESUME_ASSIGN_X89:
@@ -1241,32 +1245,78 @@ def raid_damage(state: GameState, victim: str, ships: dict[str, int]) -> None:
     for base_type, count in ships.items():
         now = damaged_count(system, "space", victim, base_type)
         set_damaged(system, "space", victim, base_type, now + count)
+    hurt = {bt: int(count) for bt, count in ships.items() if count > 0}
+    if hurt:
+        # The AFB log entry may already exist (the dice became final at assignment time);
+        # when Raid settles before the entry is created (``_apply_afb``), the caller reads
+        # the effect entries instead.
+        log_entry = next((e for e in reversed(combat.log) if e.get("phase") == "AFB"), None)
+        if log_entry is not None:
+            damaged = log_entry.setdefault("raidDamaged", {}).setdefault(victim, {})
+            for base_type, count in hurt.items():
+                damaged[base_type] = damaged.get(base_type, 0) + count
 
 
-def _raid_formation(
-    state: GameState, grid: HexGrid, registry: StaticDataRegistry, hits_by: dict[str, int]
-) -> bool:
-    """Raid Formation (RULES.md 62.11): trafienia AFB ponad myśliwce przeciwnika uszkadzają jego
-    statki z Sustain Damage. Wybór jest prawdziwy tylko, gdy nieuszkodzonych celów jest więcej
-    niż nadwyżki - wtedy decyzja gracza (``FACTION_ABILITY_USED``) i ``True`` (pauza).
+def _record_afb_raid(state: GameState) -> None:
+    """Raid Formation (RULES.md 62.11, F_argent raid-formation/2): snapshot each side's fighter
+    count at the moment the AFB dice are produced.
 
-    Liczone przy wyprodukowaniu trafień (po przerzutach, przed przypisaniem i przed zniszczeniem
-    myśliwców); Waylay nie zmienia nadwyżki (F_argent)."""
+    The excess is the FINAL hits (after a Scramble Frequency reroll) minus these fighters - the
+    fighters the AFB hits are about to destroy must not shrink the excess later, so the count is
+    frozen here, on the ``AFB_RAID`` effect entry, while the settlement itself waits for the
+    final dice (``_afb_raid``). Waylay does not change the excess (F_argent)."""
     combat = _combat(state)
     for pid, opponent in ((combat.attacker, combat.defender), (combat.defender, combat.attacker)):
         if any(e.get("kind") == AFB_RAID and e.get("player") == pid for e in combat.effects):
-            continue  # już rozstrzygnięte (także wznowienie po decyzji)
+            continue  # recorded already (także wznowienie po decyzji)
         if not rules_hooks.permits(rules_hooks.POINT_COMBAT_AFB_RAID, state, pid):
             continue
         fighters = _units_map(state.systems.get(combat.position), "space", opponent).get(
             _FIGHTER, 0
         )
-        excess = hits_by.get(pid, 0) - fighters
+        combat.effects.append(
+            {"kind": AFB_RAID, "player": pid, "target": opponent, "fighters": fighters}
+        )
+
+
+def _afb_raid(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry,
+    rollers: list[str] | None = None,
+) -> bool:
+    """Raid Formation from the FINAL AFB dice (MUTATES ``state``); ``True`` when a ship choice
+    was offered (the caller pauses before the hits are assigned).
+
+    A roll's dice are final once its reaction window closes - the start of the opponent's Assign
+    Hits action (``assign_combat_hits``/``sustain_one`` call this for the roller whose hits are
+    being assigned, exactly like Strike Wing Alpha II's infantry) or the end of the AFB step in
+    ``_after_losses``. A Scramble Frequency reroll before that point changes the excess
+    (F_argent raid-formation/2; final-dice timing: user decision 2026-12-14); cancelling the
+    assigned hits does not change it either (F_argent raid-formation/2). The
+    excess is the final hits minus the fighters snapshot at roll time (``_record_afb_raid``).
+    The choice is real only when undamaged targets outnumber the excess - then the player's
+    decision (``FACTION_ABILITY_USED``) and ``True``; otherwise every undamaged target is damaged
+    at once. Each entry settles once (``settled``), so a resumed flow cannot repeat it."""
+    combat = _combat(state)
+    offered = False
+    for entry in list(combat.effects):
+        if entry.get("kind") != AFB_RAID or entry.get("settled"):
+            continue
+        if "fighters" not in entry:
+            # Legacy entry from a save written before the snapshot existed: the old code
+            # already settled it when the dice were produced (damage applied or a choice
+            # offer pending in the save), so it must never settle again here.
+            entry["settled"] = True
+            continue
+        pid = str(entry["player"])
+        if rollers is not None and pid not in rollers:
+            continue
+        opponent = str(entry["target"])
+        hits = sum(int(e.get("hits", 0)) for e in combat.afb.get(pid, []))
+        excess = hits - int(entry.get("fighters", 0))
         fresh, hurt = raid_targets(state, grid, registry, opponent)
         count = min(max(excess, 0), sum(fresh.values()) + sum(hurt.values()))
-        entry: dict[str, Any] = {"kind": AFB_RAID, "player": pid, "target": opponent,
-                                 "count": count}
-        combat.effects.append(entry)
+        entry["count"] = count
+        entry["settled"] = True
         if count <= 0:
             continue
         if sum(fresh.values()) <= count:
@@ -1280,13 +1330,31 @@ def _raid_formation(
         entry["pending"] = True
         from src.core import faction_components  # lokalnie: unika cyklu przy ładowaniu
 
+        before = len(state.pending_offers)
         faction_components.ability_used(state, pid, AFB_RAID, opponent)
-        if state.pending_offers:
-            return True
-    return False
+        offered = offered or len(state.pending_offers) > before
+    return offered
+
+
+def _raid_choice_pending(state: GameState, roller: str) -> bool:
+    """Whether ``roller``'s Raid Formation ship choice is still awaiting an answer.
+
+    The choice is offered while the opponent's COMBAT_ASSIGN_HITS window stays open; while it
+    is pending the assignment must not proceed - Raid Formation damage lands BEFORE hit
+    assignment (RULES.md 62.11), never after it."""
+    combat = state.active_combat
+    if combat is None:
+        return False
+    return any(
+        entry.get("kind") == AFB_RAID
+        and entry.get("player") == roller
+        and entry.get("pending")
+        for entry in combat.effects
+    )
 
 
 _RESUME_AFB = "afb_apply"
+_RESUME_AFB_END = "afb_raid_end"  # po decyzji Raid Formation na końcu kroku AFB: ``_after_losses``
 _RESUME_ASSIGN = "assign"  # po ofertach „po rzucie”: otwórz przypisanie strat
 _RESUME_ASSIGN_X89 = "assign_x89"  # po ofertach X-89: otwórz przypisanie bez pytania drugi raz
 _RESUME_RETREAT = "retreat"  # po decyzjach ze strat (Brother Milor): krok Retreat albo koniec rundy
@@ -1416,10 +1484,43 @@ def _apply_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) ->
             "kind": _AFB_INFANTRY, "killed": {},
             "pending": [combat.attacker, combat.defender],
         })
-    if _raid_formation(new_state, grid, registry, hits_by):
+    # Raid Formation: snapshot the fighters now, settle from the FINAL dice later
+    # (``_afb_raid``) - a Scramble Frequency reroll in the assignment window must change the
+    # excess (F_argent raid-formation/2; user decision 2026-12-14). Rolls whose opponent will
+    # not assign (no hits to
+    # assign, or a neutral whose losses are automatic) have no window: they are final already.
+    _record_afb_raid(new_state)
+    pending_hits: dict[str, int] = {}
+    card_hits: dict[str, int] = {}
+    hit_targets: dict[str, dict[str, Any]] = {}
+    for pid in (combat.attacker, combat.defender):
+        pending, card, targets = _afb_hit_split(new_state, combat, pid, hits_by[pid])
+        pending_hits.update(pending)
+        for hit_player, amount in card.items():
+            card_hits[hit_player] = card_hits.get(hit_player, 0) + amount
+        hit_targets.update(targets)
+    saved_pending, saved_card = combat.pending_hits, combat.card_hits
+    combat.pending_hits = dict(pending_hits)
+    combat.card_hits = {**saved_card, **card_hits}
+    queued = {
+        pid
+        for pid in (combat.attacker, combat.defender)
+        if required_hits(new_state, grid, registry, pid) > 0
+    }
+    combat.pending_hits, combat.card_hits = saved_pending, saved_card
+    immediate = [
+        pid
+        for pid in (combat.attacker, combat.defender)
+        if (combat.defender if pid == combat.attacker else combat.attacker)
+        == NEUTRAL_PLAYER_ID
+        or (combat.defender if pid == combat.attacker else combat.attacker) not in queued
+    ]
+    if _afb_raid(new_state, grid, registry, immediate):
         combat.step = CombatStep.TRIGGERS
         combat.resume = _RESUME_AFB
         return new_state
+    for hit_player, amount in card_hits.items():
+        combat.card_hits[hit_player] = combat.card_hits.get(hit_player, 0) + amount
     raid: dict[str, dict[str, int]] = {}
     for entry in combat.effects:
         if entry.get("kind") == _AFB_INFANTRY:
@@ -1427,14 +1528,6 @@ def _apply_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) ->
                 losses.setdefault(str(victim), {})["infantry"] = int(n)
         if entry.get("kind") == AFB_RAID and entry.get("damaged"):
             raid[str(entry["target"])] = {str(k): int(v) for k, v in entry["damaged"].items()}
-    pending_hits: dict[str, int] = {}
-    hit_targets: dict[str, dict[str, Any]] = {}
-    for pid in (combat.attacker, combat.defender):
-        pending, card, targets = _afb_hit_split(new_state, combat, pid, hits_by[pid])
-        pending_hits.update(pending)
-        for hit_player, amount in card.items():
-            combat.card_hits[hit_player] = combat.card_hits.get(hit_player, 0) + amount
-        hit_targets.update(targets)
     log_entry: dict[str, Any] = {
         "round": combat.round, "phase": "AFB", "rolls": afb, "hits": hits_by,
         "losses": losses, "sustained": {},
@@ -2237,6 +2330,15 @@ def assign_combat_hits(
     # F_nekro technological-singularity/6.2).
     roller = combat.defender if player_id == combat.attacker else combat.attacker
     _afb_infantry(new_state, registry, [roller])
+    # Raid Formation settles from the same final dice, before the assigned losses; a ship choice
+    # pauses the assignment (the window stays open and the assigner retries after the answer).
+    if _afb_raid(new_state, grid, registry, [roller]):
+        return new_state
+    if _raid_choice_pending(new_state, roller):
+        raise ValueError(
+            "Raid Formation: the Argent player must choose the ships to damage "
+            "before hits are assigned."
+        )
 
     units = {u.base_type: u for u in assign_units(new_state, grid, registry, player_id)}
     required = required_hits(new_state, grid, registry, player_id)
@@ -2563,6 +2665,13 @@ def sustain_one(
     combat = _combat(new_state)
     roller = combat.defender if player_id == combat.attacker else combat.attacker
     _afb_infantry(new_state, registry, [roller])  # the roll is final once assignment starts
+    if _afb_raid(new_state, grid, registry, [roller]):
+        return new_state  # Raid Formation choice first; the sustain retries after the answer
+    if _raid_choice_pending(new_state, roller):
+        raise ValueError(
+            "Raid Formation: the Argent player must choose the ships to damage "
+            "before hits are assigned."
+        )
     if combat.hit_targets.get(player_id):
         raise ValueError("These hits must go to particular units - assign them all at once.")
     units = {u.base_type: u for u in assign_units(new_state, grid, registry, player_id)}
@@ -2702,6 +2811,13 @@ def _after_losses(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
         # The AFB step is over: no reroll of its dice can happen any more, so Strike Wing Alpha
         # II's infantry losses follow the final dice (F_argent strike-wing-alpha/2).
         _afb_infantry(new_state, registry)
+        # Raid Formation likewise settles from the final dice here when no assignment ever
+        # started for a roll (e.g. a Scramble reroll left nothing to assign); a ship choice
+        # parks the combat until the roller answers.
+        if _afb_raid(new_state, grid, registry):
+            combat.resume = _RESUME_AFB_END
+            combat.step = CombatStep.TRIGGERS
+            return new_state
     if combat.start_assign:
         # Straty z trafień startu walki (Ambush) przypisane - start walki biegnie dalej (AFB/runda),
         # bez zdarzeń końca rundy (to nie runda walki).

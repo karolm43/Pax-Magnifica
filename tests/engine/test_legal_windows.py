@@ -93,6 +93,42 @@ def test_assign_hits_window_yields_battle_assign(registry: StaticDataRegistry) -
     assert after.active_combat.pending_hits[pid] == 0
 
 
+def test_raid_choice_pending_blocks_battle_assign(registry: StaticDataRegistry) -> None:
+    """T-0506 attempt 3: while Argent's Raid Formation choice is pending, the bot must not
+    offer the assigner a ``battle_assign`` (core refuses it - the raid damage lands before
+    hit assignment); the offer owner's accept is offered instead, and assigning returns
+    once the choice is answered."""
+    from src.core.state_grid import grid_from_state
+    from tests.factions.test_argent import _afb_combat, _afb_roll
+    from tests.factions.test_argent import _apply as _raid_apply
+    from tests.factions.test_argent import _state as _argent_state
+
+    rules_hooks.bind_registry(registry)
+    rules_hooks.ensure_loaded()
+    state = _afb_combat(_argent_state(registry), {"destroyer": 1},
+                        {"fighter": 1, "dreadnought": 3}, [_afb_roll([9, 9, 1, 1])])
+    out = _raid_apply(state, registry)  # 2 hits vs 1 fighter: excess 1, choice deferred
+    grid = grid_from_state(out, registry)
+    ctx = act.EngineContext(registry=registry, grid=grid)
+    # The assigner starts: core surfaces the Raid Formation choice instead of assigning.
+    out = battle.assign_combat_hits(out, grid, registry, "p2", sustain={},
+                                    destroy={"fighter": 1}, destroy_damaged={})
+    offer = next(o for o in out.pending_offers if o.player_id == "p1")
+
+    assigner = legal_actions(observe(out, ctx, "p2"), ctx)
+    assert not any(a.kind == "battle_assign" for a in assigner)
+
+    owner = legal_actions(observe(out, ctx, "p1"), ctx)
+    assert any(a.kind == "offer_accept" for a in owner)
+
+    answered = act.apply_action(
+        out, ctx,
+        act.OfferAccept(player_id="p1", offer_id=offer.id, params={"ships": ["dreadnought#0"]}),
+    )
+    assigner = legal_actions(observe(answered, ctx, "p2"), ctx)
+    assert any(a.kind == "battle_assign" for a in assigner)
+
+
 @pytest.mark.parametrize(
     ("window_type", "kind"),
     [

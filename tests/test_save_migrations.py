@@ -148,6 +148,43 @@ def test_migration_counts_a_discard_and_an_out_of_play_copy() -> None:
         assert "relic_copy_queue" not in migrated["decks"], place
 
 
+def test_migration_settles_legacy_afb_raid_entries_and_keeps_the_choice() -> None:
+    """A schema-2 save mid-AFB: its ``raid_formation`` entry has no fighter snapshot and no
+    ``settled`` flag, but the old code had already settled it at roll time. The 2->3 step marks
+    it settled (never settled again: no double damage, no second offer) while a still-pending
+    choice stays pending and answerable."""
+    raw: dict[str, object] = json.loads(_state().model_dump_json())
+    raw["active_combat"] = {
+        "kind": "space",
+        "position": "000",
+        "attacker": "p1",
+        "defender": "p2",
+        "step": "ASSIGN",
+        "effects": [
+            {"kind": "raid_formation", "player": "p1", "target": "p2",
+             "count": 2, "pending": True},
+            {"kind": "raid_formation", "player": "p2", "target": "p1",
+             "fighters": 2, "count": 1},
+            {"kind": "something_else", "player": "p2"},
+        ],
+    }
+    migrated = save_migrations.migrate(raw, 2)
+    combat = migrated["active_combat"]
+    assert isinstance(combat, dict)
+    effects = combat["effects"]
+    assert isinstance(effects, list)
+    raid, current, other = effects
+    assert raid["settled"] is True
+    assert raid["pending"] is True  # the legacy choice remains answerable
+    assert "fighters" not in raid  # no snapshot is invented
+    assert "settled" not in current  # current-shape entry (has the snapshot): left alone
+    assert current["fighters"] == 2
+    assert "settled" not in other  # other effect entries are untouched
+    loaded = GameState.model_validate(migrated)
+    assert loaded.active_combat is not None
+    assert loaded.active_combat.effects[0]["settled"] is True
+
+
 def test_migration_leaves_an_official_save_without_copy_numbers() -> None:
     state = _state()
     state.decks.relic_deck = ["codex", "shard"]

@@ -44,6 +44,84 @@ def test_raid_formation_argent_wybiera_statki(registry: StaticDataRegistry) -> N
     pytest.fail("Żaden seed nie dał 1-2 trafień AFB.")
 
 
+def _assign_afb_fighters(flow: Flow, count: int) -> None:
+    """The current assigner covers the AFB hits with ``count`` fighters (no Sustain Damage)."""
+    view = flow.battle()
+    flow.post("/tactical/battle/assign", {
+        "faction": view["assigning"],
+        "sustain": [],
+        "destroy": [{"baseType": "fighter", "count": count}],
+        "destroyDamaged": [],
+    })
+
+
+@covers("abilities:raid_formation")
+def test_raid_formation_po_scramble_frequency(registry: StaticDataRegistry) -> None:
+    """AFB z nadwyżką ponad myśliwców przeciwnika: Scramble Frequency przerzuca kości AFB, a Raid
+    Formation liczy KOŃCOWE trafienia - po przerzucie inna liczba statków zostaje uszkodzona niż
+    dałby pierwszy rzut (F_argent raid-formation/2; user decision 2026-12-14)."""
+    fighters = 2
+    dreadnoughts = 3
+
+    def effective(hits: int) -> int:
+        return min(max(hits - fighters, 0), dreadnoughts)
+
+    def afb_hits(flow: Flow) -> int:
+        combat = flow.state()["active_combat"] or {}
+        return sum(int(e.get("hits") or 0) for e in (combat.get("afb") or {}).get(flow.me) or [])
+
+    for seed in range(1, 80):
+        flow = Flow(registry, "argent")
+        try:
+            flow.player(lambda p: p["technologies"].append("swa2"))
+            flow.player(lambda p: p["private"]["action_cards"].append("scramble"), pid=flow.other)
+            flow.client.post("/god-mode/patch", json={"rng_seed": seed})
+            position = flow.space_combat({"destroyer": 3},
+                                         {"fighter": fighters, "dreadnought": dreadnoughts})
+            flow.post("/tactical/battle/afb")
+            combat = flow.state()["active_combat"] or {}
+            if not combat.get("afb_assign"):
+                continue
+            before = afb_hits(flow)
+            if effective(before) == 0:
+                continue  # brak nadwyżki: Raid Formation nie ma czego przerzucać
+            rows = flow.client.get(
+                "/action-card/playable", params={"player_id": flow.other}
+            ).json()["cards"]
+            row = next(r for r in rows if r["card_id"] == "scramble")
+            if not row["playable"]:
+                continue
+            response = flow.post("/action-card/play", {
+                "player_id": flow.other, "card_id": "scramble",
+                "actor_id": flow.other, "params": {},
+            })
+            flow.finish_hold()
+            assert response.json()["implemented"] is True, response.text
+            flow.pass_reactions()  # the after-AFB pause elapses; the queued Scramble resolves
+            after = afb_hits(flow)
+            if after <= fighters or effective(after) == effective(before):
+                continue  # need the reroll to change how many ships Raid Formation damages
+            # The dice are final only now: before the assignment starts nothing is damaged and
+            # no Raid Formation choice has been offered.
+            assert _damaged(flow, position) == {}
+            assert not flow.has_offer("Raid Formation")
+
+            _assign_afb_fighters(flow, min(after, fighters))
+            if flow.has_offer("Raid Formation"):
+                offer = flow.offer("Raid Formation")
+                field = offer["inputs"][0]
+                assert field["min"] == field["max"] == effective(after)
+                picks = [o["value"] for o in field["options"]][: field["min"]]
+                flow.accept("Raid Formation", {"ships": picks})
+                _assign_afb_fighters(flow, min(after, fighters))
+            assert _damaged(flow, position) == {"dreadnought": effective(after)}
+            flow.fight()
+            return
+        finally:
+            flow.close()
+    pytest.fail("Żaden seed nie dał przerzutu AFB zmieniającego nadwyżkę Raid Formation.")
+
+
 @ruling("promissory_notes:ambuscade#1", "promissory_notes:ambuscade#2")
 @covers("promissory_notes:ambuscade")
 def test_ambuscade_dodatkowa_kosc_afb_i_zwrot(registry: StaticDataRegistry) -> None:

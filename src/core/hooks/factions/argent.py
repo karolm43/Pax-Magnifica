@@ -161,7 +161,7 @@ def zeal_votes(state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> int
 def raid_formation(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
     """Raid Formation: When 1 or more of your units uses ANTI-FIGHTER BARRAGE: for each hit
     produced in excess of your opponent's fighters, choose 1 of your opponent's ships that has
-    SUSTAIN DAMAGE to become damaged (rozstrzyganie: ``battle._raid_formation``)."""
+    SUSTAIN DAMAGE to become damaged (rozstrzyganie: ``battle._afb_raid``)."""
     return True
 
 

@@ -189,20 +189,25 @@ def test_raid_formation_bez_mysliwcow_uszkadza_statki(registry: StaticDataRegist
 
 @ruling("F_argent/raid-formation/2", "F_argent/raid-formation/4")
 def test_raid_formation_przed_przypisaniem_i_bez_sustain(registry: StaticDataRegistry) -> None:
-    """Uszkodzenie przy wyprodukowaniu trafień - nie jest użyciem Sustain Damage (bez okien Direct
-    Hit / Reflective Shielding), a późniejsze anulowanie trafień nic nie zmienia."""
+    """Uszkodzenie z końcowych kości AFB, zanim przypisane straty trafią na planszę - nie jest
+    użyciem Sustain Damage (bez okien Direct Hit / Reflective Shielding), a późniejsze
+    anulowanie trafień nic nie zmienia. Bez przerzutu skutek ten sam co dawniej, tylko w chwili,
+    gdy kości stają się ostateczne (początek przypisywania przez przeciwnika)."""
     state = _afb_combat(_state(registry), {"destroyer": 2}, {"fighter": 1, "dreadnought": 2},
                         [_afb_roll([9, 9, 1, 1, 1, 7])])
     out = _apply(state, registry)
     combat = out.active_combat
     assert combat is not None
-    assert out.systems["102"].damaged_units["space"]["p2"]["dreadnought"] == 2
-    assert combat.sustained_ships == []
+    # Kości nie są jeszcze ostateczne (okno Scramble Frequency trwa): nic nie jest uszkodzone.
+    assert not out.systems["102"].damaged_units.get("space", {}).get("p2")
     # Trafienie AFB w myśliwca przypisuje jego właściciel (krok ASSIGN, RULES.md 39 W4).
     assert combat.pending_hits == {"p2": 1} and combat.hit_targets["p2"]["types"] == ["fighter"]
     out = battle.assign_combat_hits(out, grid_from_state(out, registry), registry, "p2",
                                     sustain={}, destroy={"fighter": 1}, destroy_damaged={})
     assert out.systems["102"].space_units["p2"].get("fighter", 0) == 0
+    assert out.systems["102"].damaged_units["space"]["p2"]["dreadnought"] == 2
+    assert out.active_combat is not None and out.active_combat.sustained_ships == []
+    assert out.active_combat.log[-1]["raidDamaged"] == {"p2": {"dreadnought": 2}}
 
 
 @ruling("F_argent/raid-formation/2")
@@ -262,14 +267,34 @@ def test_raid_formation_z_waylay(registry: StaticDataRegistry) -> None:
                         {"fighter": 3, "dreadnought": 3}, [_afb_roll([9, 9, 9, 9, 9, 1])])
     active_effects.add_effect(state, "action_cards:waylay", Duration.COMBAT_ROUND, owner="p1")
     out = _apply(state, registry)
+    combat = out.active_combat
+    assert combat is not None
+    # Waylay hits wait for assignment, so the dice are not final: no choice and no damage yet.
+    assert combat.step is CombatStep.ASSIGN and combat.pending_hits == {"p2": 5}
+    assert not out.pending_offers
+    assert not out.systems["102"].damaged_units.get("space", {}).get("p2")
+    grid = grid_from_state(out, registry)
+    plan = {"sustain": {"dreadnought": 1}, "destroy": {"dreadnought": 1, "fighter": 3},
+            "destroy_damaged": {}}
+    # The rival starts assigning: the dice become final and Argent's choice is offered first -
+    # the assignment itself has not landed yet.
+    out = battle.assign_combat_hits(out, grid, registry, "p2", **plan)  # type: ignore[arg-type]
     offer = next(o for o in out.pending_offers if o.player_id == "p1")
+    assert out.systems["102"].space_units["p2"].get("fighter") == 3
     out = triggers.accept_offer(out, "p1", offer.id,
                                 {"ships": ["dreadnought#0", "dreadnought#1"]})
-    out = battle.resume_after_triggers(out, grid_from_state(out, registry), registry)
+    out = battle.resume_after_triggers(out, grid, registry)
     combat = out.active_combat
     assert combat is not None
     assert out.systems["102"].damaged_units["space"]["p2"] == {"dreadnought": 2}
     assert combat.step is CombatStep.ASSIGN and combat.pending_hits == {"p2": 5}
+    # The rival retries the assignment with the raid damage on the board.
+    out = battle.assign_combat_hits(
+        out, grid, registry, "p2", sustain={"dreadnought": 1}, destroy={"fighter": 3},
+        destroy_damaged={"dreadnought": 1},
+    )
+    assert out.systems["102"].space_units["p2"].get("fighter", 0) == 0
+    assert out.systems["102"].space_units["p2"].get("dreadnought") == 2  # 1 sustained, 1 destroyed
 
 
 @ruling("C_relics/metali-void-shielding/4")
@@ -279,6 +304,216 @@ def test_raid_formation_pomija_sustain_z_metali(registry: StaticDataRegistry) ->
     state.players["p2"].relics = ["metali_void_shielding"]
     out = _apply(state, registry)
     assert not out.systems["102"].damaged_units.get("space", {}).get("p2")
+
+
+def _afb_hits_of(state: GameState, pid: str = "p1") -> int:
+    combat = state.active_combat
+    assert combat is not None
+    return sum(int(e.get("hits", 0)) for e in combat.afb.get(pid, []))
+
+
+def _raid_entry_of(state: GameState, pid: str = "p1") -> dict[str, Any]:
+    combat = state.active_combat
+    assert combat is not None
+    return next(e for e in combat.effects
+                if e.get("kind") == battle.AFB_RAID and e.get("player") == pid)
+
+
+def _seek_scramble(
+    state: GameState, registry: StaticDataRegistry, ok: Any
+) -> tuple[GameState, int]:
+    """Scramble Frequency on ``state`` (AFB already rolled, assignment window open): the first
+    RNG seed whose reroll lands on ``ok(hits)``; returns the rerolled state and the hits before."""
+    hits_before = _afb_hits_of(state)
+    for seed in range(1, 500):
+        trial = state.clone()
+        trial.rng_seed = seed
+        trial.rng_counter = 0
+        try:
+            out = battle.reroll_afb(trial, registry, "p1")
+        except ValueError:
+            continue
+        if ok(_afb_hits_of(out)):
+            return out, hits_before
+    raise AssertionError("no seed produced the expected Scramble outcome")
+
+
+def _assign_fighter(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """p2 assigns the AFB hits to its fighter(s), answering a Raid Formation choice first."""
+    grid = grid_from_state(state, registry)
+
+    def attempt(current: GameState) -> GameState:
+        combat = current.active_combat
+        assert combat is not None
+        pending = combat.pending_hits.get("p2", 0)
+        return battle.assign_combat_hits(
+            current, grid, registry, "p2", sustain={},
+            destroy={"fighter": pending} if pending else {}, destroy_damaged={},
+        )
+
+    out = attempt(state)
+    offer = next((o for o in out.pending_offers if o.player_id == "p1"), None)
+    if offer is None:
+        return out
+    picks = [f"dreadnought#{i}" for i in range(int(_raid_entry_of(out)["count"]))]
+    out = triggers.accept_offer(out, "p1", offer.id, {"ships": picks})
+    return attempt(out)
+
+
+@ruling("F_argent/raid-formation/2")
+def test_raid_formation_po_przerzucie_mniej_trafien_mniej_statkow(
+    registry: StaticDataRegistry,
+) -> None:
+    """Scramble Frequency lowers the AFB hits: the FINAL dice set the excess (4-1=3 hits give no
+    longer 3 damaged ships; 2-1=1 does), not the dice as first rolled (F_argent
+    raid-formation/2; user decision 2026-12-14)."""
+    state = _afb_combat(_state(registry), {"destroyer": 1},
+                        {"fighter": 1, "dreadnought": 3}, [_afb_roll([9, 9, 9, 9, 1])])
+    applied = _apply(state, registry)
+    assert _afb_hits_of(applied) == 4
+    rerolled, _before = _seek_scramble(applied, registry, lambda hits: hits == 2)
+    assert _afb_hits_of(rerolled) == 2
+    # Still in the reaction window: nothing damaged yet, whatever the first roll produced.
+    assert not rerolled.systems["102"].damaged_units.get("space", {}).get("p2")
+    out = _assign_fighter(rerolled, registry)
+    assert _raid_entry_of(out)["count"] == 1
+    assert out.systems["102"].damaged_units["space"]["p2"] == {"dreadnought": 1}
+    assert out.active_combat is not None
+    assert out.active_combat.log[-1]["raidDamaged"] == {"p2": {"dreadnought": 1}}
+
+
+@ruling("F_argent/raid-formation/2")
+def test_raid_formation_po_przerzucie_wiecej_trafien_wiecej_statkow(
+    registry: StaticDataRegistry,
+) -> None:
+    """Scramble Frequency raises the AFB hits: more excess hits damage more ships (2-1=1 first
+    roll would damage 1; the rerolled 4-1=3 damages all 3 dreadnoughts)."""
+    state = _afb_combat(_state(registry), {"destroyer": 1},
+                        {"fighter": 1, "dreadnought": 3}, [_afb_roll([9, 9, 1, 1, 1])])
+    applied = _apply(state, registry)
+    assert _afb_hits_of(applied) == 2
+    rerolled, _before = _seek_scramble(applied, registry, lambda hits: hits >= 4)
+    assert not rerolled.systems["102"].damaged_units.get("space", {}).get("p2")
+    out = _assign_fighter(rerolled, registry)
+    assert not out.pending_offers  # the excess covers every undamaged target: no choice
+    assert out.systems["102"].damaged_units["space"]["p2"] == {"dreadnought": 3}
+    assert out.active_combat is not None
+    assert out.active_combat.log[-1]["raidDamaged"] == {"p2": {"dreadnought": 3}}
+
+
+@ruling("F_argent/raid-formation/2")
+def test_raid_formation_migawka_mysliwcow_z_chwili_rzutu(
+    registry: StaticDataRegistry,
+) -> None:
+    """The excess subtracts the fighters present when the dice were rolled, not the (by then
+    destroyed) fighters at settlement: 3 hits against 1 fighter excess 2, even if the fighter is
+    already gone when the dice become final."""
+    state = _afb_combat(_state(registry), {"destroyer": 1},
+                        {"fighter": 1, "dreadnought": 3}, [_afb_roll([9, 9, 9, 1])])
+    out = _apply(state, registry)
+    assert _raid_entry_of(out)["fighters"] == 1
+    out.systems["102"].space_units["p2"]["fighter"] = 0  # destroyed by the AFB hits themselves
+    assert battle._afb_raid(out, grid_from_state(out, registry), registry, ["p1"])
+    assert _raid_entry_of(out)["count"] == 2  # 3 hits - 1 snapshot fighter, not 3 - 0
+    assert not out.systems["102"].damaged_units.get("space", {}).get("p2")  # choice pending
+
+
+@ruling("F_argent/raid-formation/2", "F_argent/raid-formation/3")
+def test_raid_formation_wybor_dopiero_po_zamknieciu_okna(
+    registry: StaticDataRegistry,
+) -> None:
+    """The ship choice is offered only once the AFB dice are final (the assigner starts
+    assigning): before that the assignment window is open for Scramble Frequency, and starting
+    the assignment surfaces the choice without landing the assigned losses."""
+    state = _afb_combat(_state(registry), {"destroyer": 1},
+                        {"fighter": 1, "dreadnought": 3}, [_afb_roll([9, 9, 1, 1])])
+    out = _apply(state, registry)
+    combat = out.active_combat
+    assert combat is not None and combat.step is CombatStep.ASSIGN
+    assert not out.pending_offers
+    assert not out.systems["102"].damaged_units.get("space", {}).get("p2")
+    grid = grid_from_state(out, registry)
+    # Starting the assignment closes the window: the choice surfaces and the assigned fighter
+    # loss has NOT landed yet.
+    out = battle.assign_combat_hits(out, grid, registry, "p2", sustain={},
+                                    destroy={"fighter": 1}, destroy_damaged={})
+    offer = next(o for o in out.pending_offers if o.player_id == "p1")
+    assert out.systems["102"].space_units["p2"].get("fighter") == 1
+    combat = out.active_combat
+    assert combat is not None and combat.pending_hits == {"p2": 1}
+    # While the choice is pending the assignment is refused (Raid damage lands BEFORE hit
+    # assignment, RULES.md 62.11) - for both assignment entry points.
+    with pytest.raises(ValueError, match="Raid Formation"):
+        battle.assign_combat_hits(out, grid, registry, "p2", sustain={},
+                                  destroy={"fighter": 1}, destroy_damaged={})
+    with pytest.raises(ValueError, match="Raid Formation"):
+        battle.sustain_one(out, grid, registry, "p2", "fighter")
+    out = triggers.accept_offer(out, "p1", offer.id, {"ships": ["dreadnought#0"]})
+    assert out.systems["102"].damaged_units["space"]["p2"] == {"dreadnought": 1}
+    out = battle.assign_combat_hits(out, grid, registry, "p2", sustain={},
+                                    destroy={"fighter": 1}, destroy_damaged={})
+    assert out.systems["102"].space_units["p2"].get("fighter", 0) == 0
+
+
+@ruling("F_argent/raid-formation/2")
+def test_raid_formation_legacy_entry_nie_rostrzyga_sie_drugi_raz(
+    registry: StaticDataRegistry,
+) -> None:
+    """Legacy entry (save sprzed migawki myśliwców: brak ``fighters``/``settled``) was already
+    settled by the old code at roll time: ``_afb_raid`` must not damage anything again nor
+    offer a second choice, and a still-pending legacy choice stays answerable."""
+    settled = _afb_combat(_state(registry), {"destroyer": 1}, {"dreadnought": 2},
+                          [_afb_roll([7, 1, 1])], damaged={"dreadnought": 2})
+    combat = settled.active_combat
+    assert combat is not None
+    combat.effects.append({"kind": battle.AFB_RAID, "player": "p1", "target": "p2",
+                           "count": 1, "damaged": {"dreadnought": 1}})
+    assert not battle._afb_raid(settled, grid_from_state(settled, registry), registry, ["p1"])
+    assert settled.systems["102"].damaged_units["space"]["p2"] == {"dreadnought": 2}
+    assert not settled.pending_offers
+    assert _raid_entry_of(settled)["settled"] is True
+
+    pending = _afb_combat(_state(registry), {"destroyer": 1}, {"dreadnought": 3},
+                          [_afb_roll([9, 9, 1])])
+    combat = pending.active_combat
+    assert combat is not None
+    combat.effects.append({"kind": battle.AFB_RAID, "player": "p1", "target": "p2",
+                           "count": 2, "pending": True})
+    assert not battle._afb_raid(pending, grid_from_state(pending, registry), registry, ["p1"])
+    entry = _raid_entry_of(pending)
+    assert entry["settled"] is True and entry["pending"] is True  # the old choice is preserved
+    assert not pending.pending_offers  # no second offer was created
+    assert not pending.systems["102"].damaged_units.get("space", {}).get("p2")
+
+
+@ruling("F_argent/raid-formation/2", "F_argent/raid-formation/3")
+def test_raid_formation_koniec_kroku_afb_wznawia_po_wyborze(
+    registry: StaticDataRegistry,
+) -> None:
+    """The ``afb_raid_end`` resume: a choice first offered when the AFB step ends (no assignment
+    ever started the roll) parks the combat in TRIGGERS; answering it lands the damage and the
+    combat resumes instead of finishing the round early or repeating the settlement."""
+    state = _afb_combat(_state(registry), {"destroyer": 1},
+                        {"fighter": 1, "dreadnought": 3}, [_afb_roll([9, 9, 9, 1])])
+    out = _apply(state, registry)  # deferred: the opponent still has to assign
+    grid = grid_from_state(out, registry)
+    out = battle._after_losses(out, grid, registry)  # the AFB step ends here
+    combat = out.active_combat
+    assert combat is not None and combat.step is CombatStep.TRIGGERS
+    assert combat.resume == battle._RESUME_AFB_END
+    offer = next(o for o in out.pending_offers if o.player_id == "p1")
+    assert not out.systems["102"].damaged_units.get("space", {}).get("p2")
+    out = triggers.accept_offer(out, "p1", offer.id,
+                                {"ships": ["dreadnought#0", "dreadnought#1"]})
+    assert out.systems["102"].damaged_units["space"]["p2"] == {"dreadnought": 2}
+    out.pending_window = None  # the AFB step ended: its assign window is closed by now
+    out = battle.resume_after_triggers(out, grid, registry)
+    combat = out.active_combat
+    # Back through ``_after_losses``: the AFB step ends and the next round is announced
+    # (the fallthrough would restart at the AFB step instead).
+    assert combat is not None and combat.step is CombatStep.ANNOUNCE
+    assert out.systems["102"].damaged_units["space"]["p2"] == {"dreadnought": 2}  # settled once
+    assert not out.pending_offers
 
 
 # ======================================================================= Strike Wing Alpha II

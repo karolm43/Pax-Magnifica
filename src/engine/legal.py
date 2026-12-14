@@ -510,6 +510,13 @@ def research_payloads(
 
 def _assign_hits(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     """Pokrycie trafień: najpierw Sustain Damage, potem najsłabsze jednostki (⚠️ ZAŁOŻENIE)."""
+    combat = s.active_combat
+    if combat is not None:
+        roller = combat.defender if pid == combat.attacker else combat.attacker
+        if battle._raid_choice_pending(s, roller):
+            # Raid Formation's ship choice is still open: core refuses the assignment until
+            # the roller answers it (the damage lands before hit assignment, RULES.md 62.11).
+            return []
     # Hit shields (Quantum Manipulator, RULES.md 62.21) only cancel - they are used first.
     units = battle.assign_units(s, ctx.grid, ctx.registry, pid)
     required = battle.required_hits(s, ctx.grid, ctx.registry, pid)
