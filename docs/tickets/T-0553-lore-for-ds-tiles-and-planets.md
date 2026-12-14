@@ -1,7 +1,7 @@
 ---
 id: T-0553
 title: Lore for the 24 Discordant Stars map tiles and their 27 planets in cardLore.ts (humanizer)
-status: open
+status: done
 owner: scribe
 scope: frontend
 created: 2026-12-14
@@ -51,3 +51,20 @@ npx vitest --run src/entities/lore
 ## Out of scope
 
 - Editing existing entries (T-0554, T-0555); DS faction lore; asset `flavourText`.
+
+
+## Result
+
+Added lore for all 24 Discordant Stars tiles (`d100`-`d123`) and their 27 planets in
+`frontend/src/entities/lore/cardLore.ts` (insertions only, sorted by name like the neighbouring
+entries, two sentences each, no rules or numbers stated). Planet names, types and the five
+legendary names (Silence, Echo, Tarrock, Prism, Domna) come from `assets/planets/<id>.json`;
+tile names, wormholes and anomalies come from `assets/systems/d1xx.json`. All new texts were
+run through the `humanizer` skill.
+
+QA: `uv run pytest -q tests/test_gen_lore_template.py` (6 passed);
+`npx tsc --noEmit -p tsconfig.app.json` (clean); `npx vitest --run src/entities/lore`
+(24 passed). `scripts/gen_lore_template.py --check` parses all 51 new entries with text, so
+none is a missing slot; it prints the generic not-used warning for each, because its official
+`_used` set excludes the `uncharted_space` source (written texts are kept on `--write`).
+Full pytest suite not run, per instructions.

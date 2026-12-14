@@ -348,7 +348,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0550 PAX content set loads the DS map tiles and planets | builder | T-0549 | `src/core/registry.py`, `src/core/variants.py`, `assets/config/pax.json`, `+tests/test_pax_ds_tiles.py` | open |
 | T-0551 PAX legendaries Silence, Echo, Domna | builder | T-0550 | `src/core/hooks/planets_legendary.py`, `src/core/activity.py`, `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`, `tests/test_legendary_planets.py`, `tests/factions/test_flows_planets.py`, `tests/test_activity.py` | open |
 | T-0552 PAX legendaries Prism, Tarrock | builder | T-0551 (same files) | as T-0551 + `src/core/agenda_phase.py`, `frontend/src/domains/technology/**` (only if needed) | open |
-| T-0553 lore for DS tiles + planets in cardLore.ts (humanizer) | scribe | T-0549 | `frontend/src/entities/lore/cardLore.ts` (DS entries only) | open |
+| T-0553 lore for DS tiles + planets in cardLore.ts (humanizer) | scribe | T-0549 | `frontend/src/entities/lore/cardLore.ts` (DS entries only) | done |
 | T-0554 humanizer pass over all our lore (cards, PAX, factions, voice lines, chronicle, battles; official text untouched) | orchestrator | T-0553 (same file) | `frontend/src/entities/lore/{cardLore,paxLore,factionLore,factionVoiceLines,chronicleLore,battleLore}.ts`, `+docs/audit/2026-12-14/LORE_REVIEW.md` | open |
 | T-0555 Opus quality check of the lore | orchestrator | T-0554 | same six lore files, `docs/audit/2026-12-14/LORE_REVIEW.md` | open |
 
