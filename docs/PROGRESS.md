@@ -602,3 +602,32 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   finishes its step after the answer; while paused no reroll / cancel / fire / pass is offered to
   bots, the wait reason names the decider and Crash Landing still opens after a declined save.
   Panel buttons in that pause -> T-0575. Backend restart needed (new panel field).
+
+## Block 81 (2026-12-14): lobby creator, Milty draft, PAX Discordant Stars tiles and legendaries, lore pass, main menu
+
+- Lobby creator rules (T-0530 `4daab3f1`): Random and Milty lobby types and the Milty draft are written in R44.
+- Milty slices (T-0531 `5b5b7226`): balanced slices are generated in tiers, scored, limited as a whole draft, and rerolled from unused tiles.
+- Milty draft core (T-0532 `ccad1923`): six seats ban factions and snake-pick factions, slices and positions; bots act legally at once.
+- Lobby creator (T-0533 `603c299b`): the host picks Random or Milty and every game setting before opening the lobby; fixed settings lock, editable ones stay in game settings.
+- Milty lobby API (T-0534 `44bdb8e8`): the host previews and rerolls slices, accept is validated, and starting a finished draft deals the game with the snake order.
+- Milty in the creator (T-0535 `ff3704b3`): faction and slice counts, bans and a slice settings window; the lobby opens and lists only after a successful accept.
+- Milty draft in the lobby (T-0536 `34ad780e`): order strip with bans and snake picks, Slices / Factions / Positions tabs, positions picked on the map, live map preview.
+- Creator and Milty look (T-0537 `54af95e0`): readable slice chips and seat names, the creator fits one screen at 1366, and start blockers are listed.
+- PAX rules (T-0549 `16e0003e`): Discordant Stars tiles d100-d123 and the legendaries Silence, Echo, Tarrock, Prism and Domna enter R67/R60/R44.
+- Discordant Stars tiles (T-0550 `18fd5220`): PAX games load the 24 DS map tiles and their 27 planets; the official game never does.
+- Silence, Echo and Domna (T-0551 `148934c7`): end-of-turn offers with map picks and Activity entries for the three PAX legendaries.
+- Prism and Tarrock (T-0552 `2d23a8e5`): Prism swaps technology by prerequisite count in the Technology overlay; Tarrock predicts an agenda and draws a secret objective on a match.
+- Discordant Stars lore (T-0553 `c253415a`): lore for the 24 DS tiles and their 27 planets.
+- Lore pass (T-0554 `74b3ecb0`): our card, PAX, Keleres, voice, chronicle and battle texts read less machine-written; official texts untouched.
+- Lore check (T-0555 `94c61119`): battle templates read right with one lost unit, chronicle epithets are noun phrases, and DS planet lore is varied.
+- Main menu, simpler (T-0538 `4ff86c2e`): no stats row or showcase controls, one rotation timer, and per-faction portrait framing.
+- Main menu showcase (T-0539 `cb2e5d97`): every faction portrait sits in a common frame, with quote and caption centred under it.
+- Faction preview (T-0540 `376bb58c`): abilities, leaders, lore and voices read in the lobby and the Codex, quote above a centred portrait.
+- Lobby faction board (T-0541 `3fa5efc3`): the board scrolls smoothly, with static group headers and portraits that keep their size while loading.
+- Main menu transmission, quote block (T-0598 `60255494`): the quote block hugs its content, the title keeps the whole faction name over two lines, and the speaker sits under the author.
+- Milty creator prepares first (T-0599 `ac78aace`): preparing a lobby no longer lets a leftover lobby block the first generate, and a preparing lobby stays unlisted and unjoinable until accept.
+- Leader portraits (T-0600 `43dee154`): clicking a leader portrait opens its detail card in the lobby and the Codex.
+- Main menu transmission, unveil (T-0601 `ec99f25d`): a calm staged unveil with no layout jumps, the block at the screen bottom and portraits flush left.
+- Decisions (user 2026-12-14): Milty is 6 players only; starting technology is chosen in-game, not in the lobby draft (future ticket); DS tiles are PAX only, d105 low tier; Prism/Tarrock/Domna/Echo/Silence rulings per R60 60.7; official lore texts untouched.
+- Follow-ups: starting-tech choice in-game ticket for the director; T-0555 verdict items (chronicle epithet comma, attacker-only battle pools, annihilation classification — see QUEUE block 82 rows T-0559..T-0561); DS ability names missing in the Activity feed planet entity data; Domna offer cost on big maps ~0.5 s; menu transmission block width at 1280 px; faction portrait PNGs replaced in the working tree by the user and not yet committed.
+- Restart backend before manual play (new Milty routes, lobby draft fields, PAX DS tiles, `tarrock_predictions` state field; old saves load).
