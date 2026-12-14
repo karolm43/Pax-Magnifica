@@ -1,7 +1,9 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type CSSProperties,
@@ -12,6 +14,7 @@ import { create } from "zustand";
 import { ActionIcon, Modal, type ModalProps } from "@/ds";
 import cx from "clsx";
 import { DraggablePill } from "./DraggablePill";
+import { MoreBelowCue, useMoreBelow } from "./MoreBelow";
 import { labelText, pillStorageKey } from "./PillTray";
 import styles from "./AppModal.module.css";
 
@@ -48,6 +51,61 @@ function bannerClearTop(gap: string | number, floating: boolean): string {
   const own = typeof gap === "number" ? `${gap}px` : gap;
   const bar = floating ? ", calc(var(--map-viewport-top, 0px) + 8px)" : "";
   return `max(${own}${bar}, calc(var(--banner-slot-h, 0px) + 8px))`;
+}
+
+/**
+ * Anchor of the body's "More below" cue: the last child of the scrolling body, zero tall so it
+ * takes no room, stuck to the bottom of the visible part. The cue grows upward out of it.
+ */
+const CUE_ANCHOR: CSSProperties = {
+  position: "sticky",
+  bottom: 8,
+  height: 0,
+  display: "flex",
+  justifyContent: "center",
+  alignItems: "flex-end",
+  pointerEvents: "none",
+};
+
+/**
+ * "More below" cue of a floating window's body (T-0495). The window is bound to the free space
+ * (ds `.modalFloating`), so a tall decision scrolls inside it; this tells the player that Done /
+ * Confirm is further down. It lives inside the body (ds `Modal` owns that element), finds it as its
+ * parent, and re-measures when the content changes size without a render of the window.
+ */
+function FloatingBodyCue() {
+  const anchor = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLElement | null>(null);
+  // Before `useMoreBelow` subscribes (its effects are passive, this one is a layout effect).
+  useLayoutEffect(() => {
+    body.current = anchor.current?.parentElement ?? null;
+  }, []);
+  const [more, scrollOn] = useMoreBelow(body);
+  const [, remeasure] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const el = body.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const sizes = new ResizeObserver(() => remeasure());
+    const watch = () => {
+      sizes.disconnect();
+      for (const child of Array.from(el.children)) if (child !== anchor.current) sizes.observe(child);
+    };
+    watch();
+    const children = new MutationObserver(() => {
+      watch();
+      remeasure();
+    });
+    children.observe(el, { childList: true });
+    return () => {
+      sizes.disconnect();
+      children.disconnect();
+    };
+  }, []);
+  return (
+    <div ref={anchor} style={CUE_ANCHOR}>
+      {more ? <MoreBelowCue onClick={scrollOn} /> : null}
+    </div>
+  );
 }
 
 /**
@@ -181,6 +239,7 @@ export function AppModal({
   opened,
   yOffset = "5dvh",
   floating = false,
+  children,
   ...props
 }: AppModalProps) {
   const [minimized, setMinimized] = useState(false);
@@ -269,7 +328,11 @@ export function AppModal({
           header: { padding: "14px 16px 12px", ...slotStyles.header },
         }}
         {...props}
-      />
+      >
+        {children}
+        {/* A floating window fits the free space and its body scrolls: say when more is below. */}
+        {floating && !props.fullScreen ? <FloatingBodyCue /> : null}
+      </Modal>
       {opened && canMinimize && (minimized || waiting) ? (
         <DraggablePill
           tray

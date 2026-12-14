@@ -1,13 +1,18 @@
 /*
  * Decision windows never stack and never cover the top bar (T-0435, WINDOWS_REVIEW N2/N11):
  * the newest floating window is the one shown, an older minimizable one waits as its pill, and a
- * floating frame starts below `--map-viewport-top`.
+ * floating frame starts below `--map-viewport-top`. It is top-aligned, bound to the free space
+ * above the hand dock and scrolls its body with a "More below" cue (T-0495, finding C / N11).
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppModal, useFloatingStack } from "./AppModal";
 import { DecisionFrame } from "./DecisionFrame";
+
+const dsCss = readFileSync(resolve(__dirname, "../../ds/ds.module.css"), "utf8");
 
 /** Local state of a window's content (like Construction's `pick`): must survive waiting. */
 function Picker() {
@@ -180,6 +185,63 @@ describe("AppModal below the top bar (T-0435 step 3)", () => {
     expect(inner.style.paddingTop).toContain("--map-viewport-top");
     expect(inner.style.paddingTop).toContain("--banner-slot-h");
     expect(inner.style.getPropertyValue("--ds-modal-top")).toContain("--map-viewport-top");
+  });
+
+  it("a floating frame is top-aligned and its height is bound to the free space (T-0495)", () => {
+    render(
+      <AppModal floating opened onClose={() => undefined} title="Politics">
+        body
+      </AppModal>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Politics" });
+    const inner = dialog.parentElement as HTMLElement;
+    // The bound is measured from the same top the frame starts at.
+    expect(inner.style.getPropertyValue("--ds-modal-top")).toBe(inner.style.paddingTop);
+    const rule = (name: string) =>
+      dsCss.slice(dsCss.indexOf(`:where(.${name})`), dsCss.indexOf("}", dsCss.indexOf(`:where(.${name})`)));
+    expect(rule("modalInnerFloating")).toMatch(/align-items:\s*flex-start/);
+    const floatingMax = rule("modalFloating");
+    expect(floatingMax).toMatch(/max-height:[^;]*var\(--ds-modal-top/);
+    expect(floatingMax).toMatch(/max-height:[^;]*var\(--hand-dock-clear/);
+    // Both rules are zero-specificity `:where`: the floating bound must come after `.modal`'s own.
+    expect(dsCss.indexOf(":where(.modalFloating)")).toBeGreaterThan(dsCss.indexOf(":where(.modal) {"));
+    expect(dsCss).toMatch(/:where\(\.modalBody\)\s*\{[^}]*overflow-y:\s*auto[^}]*min-height:\s*0/);
+  });
+
+  it("a floating window taller than its space shows the 'More below' cue, which scrolls it on (T-0495)", () => {
+    let scrollTop = 0;
+    const proto = HTMLElement.prototype;
+    vi.spyOn(proto, "scrollHeight", "get").mockReturnValue(1200);
+    vi.spyOn(proto, "clientHeight", "get").mockReturnValue(400);
+    vi.spyOn(proto, "scrollTop", "get").mockImplementation(() => scrollTop);
+    vi.spyOn(proto, "scrollTop", "set").mockImplementation((value: number) => {
+      scrollTop = value;
+    });
+    try {
+      render(
+        <AppModal floating opened onClose={() => undefined} title="Politics">
+          <p>Put each agenda on the top or the bottom of the deck.</p>
+        </AppModal>,
+      );
+      const dialog = screen.getByRole("dialog", { name: "Politics" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "More below" }));
+      expect(scrollTop).toBeGreaterThan(0);
+      // Scrolled to the end: the cue goes.
+      scrollTop = 800;
+      fireEvent.scroll(screen.getByText(/Put each agenda/).parentElement as HTMLElement);
+      expect(within(dialog).queryByRole("button", { name: "More below" })).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("a floating window that fits shows no cue", () => {
+    render(
+      <AppModal floating opened onClose={() => undefined} title="Politics">
+        body
+      </AppModal>,
+    );
+    expect(screen.queryByRole("button", { name: "More below" })).toBeNull();
   });
 
   it("a modal (non-floating) window keeps its frame", () => {

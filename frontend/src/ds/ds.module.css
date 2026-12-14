@@ -121,10 +121,9 @@
 .modalInner[hidden] { display: none; }
 :where(.modalFull) { padding: 0; }
 /* Okno pływające (decyzje w grze): plansza pod spodem żyje; cień zamiast przyciemnienia tła. */
-:where(.modalInnerFloating) { filter: drop-shadow(0 14px 32px rgb(0 0 0 / 0.6)); overflow: visible; }
-/* `--ds-modal-top` (AppModal): the frame's top padding - below the top bar and an open banner
-   (T-0435). The window fits in what is left, so it never needs to reach over the top bar. */
-:where(.modalFloating) { max-height: min(86dvh, calc(100dvh - max(64px, var(--ds-modal-top, 0px) + var(--ds-space-md)))); }
+/* Top-aligned in the free space (T-0495): a centred window taller than that space spilled
+   upward over the top bar by half its overflow. */
+:where(.modalInnerFloating) { filter: drop-shadow(0 14px 32px rgb(0 0 0 / 0.6)); overflow: visible; align-items: flex-start; }
 :where(.modalHeaderDrag) { cursor: grab; user-select: none; touch-action: none; }
 :where(.modalHeaderDrag):active { cursor: grabbing; }
 /*
@@ -149,6 +148,13 @@
   overflow: hidden;
   outline: none;
   transition: opacity var(--ds-dur-slow) var(--ds-ease), transform var(--ds-dur-slow) var(--ds-ease);
+}
+/* A floating window fits the free space (T-0495): from `--ds-modal-top` (AppModal: below the top
+   bar and an open banner, T-0435) down to the hand dock (`--hand-dock-clear`) less a gap. Header
+   and footer stay; the body (`.modalBody`, `min-height: 0`) scrolls. This rule must come AFTER
+   `.modal`: both are zero-specificity `:where`, so the later max-height wins. */
+:where(.modalFloating) {
+  max-height: max(120px, calc(100dvh - var(--ds-modal-top, 0px) - var(--hand-dock-clear, 0px) - var(--ds-space-md)));
 }
 :where(.modal)::before, :where(.modal)::after {
   content: "";
