@@ -1,15 +1,23 @@
-/* Seat row (T-0474) — player colour bar on the left edge via --pc. */
+/*
+ * Seat row (T-0474; compact draft-table form T-0528) — player colour bar
+ * on the left edge via --pc. The row is a tight two-line card that fits the
+ * narrow left column without wrapping into dead gaps (SHELL_REVIEW
+ * SH-13/SH-15): identity + colour on the first line, the faction plate
+ * full-width under it, and the secondary controls (bot options, reorder)
+ * as one compact strip. The card background is a near-opaque dark glass
+ * so no text sits on the stage art (SH-16).
+ */
 
 .row {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-sm);
-  padding: var(--ds-space-md);
-  border: 1px solid var(--ds-h10);
+  gap: 4px;
+  padding: 7px 10px;
+  border: 1px solid var(--ds-h14);
   border-left: 4px solid var(--pc, var(--ds-h22));
   border-radius: var(--ds-radius-md);
-  background: color-mix(in oklab, var(--ds-ground) 78%, transparent);
+  background: color-mix(in oklab, var(--ds-ground) 90%, transparent);
   transition: border-color var(--ds-dur-fast) var(--ds-ease-standard);
 }
 
@@ -19,34 +27,42 @@
 }
 
 .rowActive {
-  border-color: rgb(252 162 43 / 0.7);
-  box-shadow: inset 0 0 0 1px rgb(252 162 43 / 0.35);
+  border-color: rgb(252 162 43 / 0.8);
+  background: color-mix(in oklab, var(--ds-ground) 84%, rgb(252 162 43 / 0.10));
+  box-shadow: inset 0 0 0 1px rgb(252 162 43 / 0.4);
 }
 
 .rowOpen {
   border-style: dashed;
   border-color: var(--ds-h28);
-  background: color-mix(in oklab, var(--ds-ground) 45%, transparent);
+  background: color-mix(in oklab, var(--ds-ground) 78%, transparent);
 }
 
+/* Line 1: position chip | identity | colour. Line 2: faction plate. */
 .main {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "pos identity colour"
+    "plate plate plate";
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--ds-space-sm);
+  column-gap: 8px;
+  row-gap: 4px;
   min-width: 0;
 }
 
 .positionChip {
+  grid-area: pos;
   flex: none;
-  min-height: 40px;
-  padding: 6px 12px;
+  min-height: 30px;
+  padding: 3px 9px;
   border: 1px solid var(--ds-h14);
   border-radius: 999px;
-  background: transparent;
+  background: color-mix(in oklab, var(--ds-socket) 70%, transparent);
   color: var(--ds-ink);
   font-size: var(--ds-fz-xs);
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -62,34 +78,43 @@
 }
 
 .identity {
+  grid-area: identity;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  flex: 1 1 160px;
+  align-items: stretch;
+  gap: 2px;
   min-width: 0;
 }
 
 .nameLine {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
+  flex: none;
 }
 
 .name {
+  min-width: 0;
   font-family: "Ambroise Firmin", var(--ds-font-display), serif;
-  font-size: var(--ds-fz-md);
+  font-size: 0.875rem;
   font-weight: 700;
   letter-spacing: 0.03em;
+  line-height: 1.15;
   color: var(--ds-ink-hi);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .badge {
-  padding: 1px 8px;
+  flex: none;
+  padding: 1px 6px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1.35;
   color: var(--ds-ink-hi);
   background: color-mix(in oklab, var(--pc, var(--ds-accent)) 32%, transparent);
   border: 1px solid color-mix(in oklab, var(--pc, var(--ds-accent)) 65%, transparent);
@@ -100,17 +125,23 @@
   font-size: var(--ds-fz-md);
   font-weight: 700;
   color: var(--ds-ink-hi);
+  white-space: nowrap;
 }
 
 .openHint {
+  min-width: 0;
   font-size: var(--ds-fz-xs);
-  color: var(--ds-ink-lo);
+  color: var(--ds-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .nameInput {
+  flex: none;
   width: 100%;
-  max-width: 220px;
-  padding: 5px 8px;
+  height: 24px;
+  padding: 2px 7px;
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-socket);
@@ -125,13 +156,13 @@
 }
 
 .factionPlate {
+  grid-area: plate;
   display: flex;
   align-items: center;
-  gap: var(--ds-space-md);
-  flex: 2 1 240px;
+  gap: var(--ds-space-sm);
   min-width: 0;
-  min-height: 64px;
-  padding: 6px 12px 6px 6px;
+  min-height: 44px;
+  padding: 4px 10px 4px 5px;
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-md);
   background: linear-gradient(100deg, color-mix(in oklab, var(--pc, transparent) 16%, var(--ds-socket)), var(--ds-socket));
@@ -163,8 +194,8 @@
 .plateArt {
   position: relative;
   flex: none;
-  width: 52px;
-  height: 52px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--ds-radius-sm);
   overflow: hidden;
   background: var(--ds-ground-2);
@@ -190,7 +221,7 @@
 .plateText {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
   flex: 1;
 }
@@ -199,13 +230,20 @@
   font-family: "Ambroise Firmin", var(--ds-font-display), serif;
   font-size: var(--ds-fz-md);
   font-weight: 700;
+  line-height: 1.15;
   color: var(--ds-ink-hi);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .plateSub {
   font-size: var(--ds-fz-xs);
-  color: var(--ds-ink-lo);
+  line-height: 1.3;
+  color: var(--ds-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .plateIcon {
@@ -214,10 +252,16 @@
   place-items: center;
 }
 
+.plateIcon img {
+  width: 26px;
+  height: 26px;
+}
+
 .colourSwatch {
+  grid-area: colour;
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: 34px;
+  height: 34px;
   border: 2px solid rgb(255 255 255 / 0.22);
   border-radius: 50%;
   cursor: pointer;
@@ -232,30 +276,36 @@
   cursor: default;
 }
 
+/* Bot options + reorder as a compact two-column strip (labels above the
+   selects), actions on the second line — no tall dead gaps. */
 .secondary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--ds-space-sm);
-  padding-left: calc(var(--ds-space-md) + 56px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  gap: 4px 8px;
 }
 
 .field {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
 }
 
 .fieldLabel {
   font-size: var(--ds-fz-xs);
+  line-height: 1.2;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  letter-spacing: 0.07em;
   color: var(--ds-ink-lo);
+  white-space: nowrap;
 }
 
 .select {
-  min-height: 34px;
-  padding: 4px 8px;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 3px 6px;
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-socket);
@@ -265,8 +315,8 @@
 }
 
 .action {
-  min-height: 34px;
-  padding: 6px 12px;
+  min-height: 30px;
+  padding: 4px 10px;
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-sm);
   background: transparent;
@@ -274,6 +324,7 @@
   font-size: var(--ds-fz-xs);
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .action:hover:not(:disabled) {
@@ -290,11 +341,12 @@
 .moveSet {
   display: inline-flex;
   gap: 2px;
+  justify-self: end;
 }
 
 .moveButton {
-  min-width: 30px;
-  min-height: 30px;
+  min-width: 28px;
+  min-height: 28px;
   padding: 2px 6px;
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-sm);
@@ -309,11 +361,107 @@
   cursor: default;
 }
 
-@media (max-width: 700px) {
-  .main {
-    flex-wrap: wrap;
+/* Short screens / narrow seat column: compress the chrome (smaller plate,
+   controls and gaps; the plate sub-line goes except the draw-two hint) so
+   every seat fits the column without scrolling it away (SHELL_REVIEW
+   SH-13). The rename input and the bot labels stay always visible: the
+   name is edited in a compact underlined input under the name line, and
+   Difficulty/Personality keep a small caption over their selects. */
+@media (max-width: 1500px) {
+  .positionChip {
+    min-height: 28px;
   }
+
+  .openHint {
+    display: none;
+  }
+
+  .row {
+    gap: 3px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .main {
+    row-gap: 3px;
+  }
+
+  .name {
+    font-size: 0.8125rem;
+  }
+
+  .nameInput {
+    height: 22px;
+    padding: 1px 2px;
+    border: 0;
+    border-bottom: 1px solid var(--ds-h28);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .nameInput:hover {
+    border-bottom-color: rgb(255 211 74 / 0.7);
+  }
+
+  .plateSub {
+    display: none;
+  }
+
+  .plateSubOffer {
+    display: block;
+  }
+
+  .plateArt {
+    width: 26px;
+    height: 26px;
+  }
+
+  .factionPlate {
+    min-height: 32px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+
+  .action {
+    min-height: 26px;
+  }
+
+  .moveButton {
+    min-width: 24px;
+    min-height: 24px;
+  }
+
+  .plateIcon img {
+    width: 22px;
+    height: 22px;
+  }
+
+  .colourSwatch {
+    width: 28px;
+    height: 28px;
+  }
+
+  .field {
+    gap: 2px;
+  }
+
+  .fieldLabel {
+    font-size: 12px;
+    line-height: 1.1;
+    letter-spacing: 0.04em;
+  }
+
+  .select {
+    height: 24px;
+  }
+}
+
+@media (max-width: 700px) {
   .secondary {
-    padding-left: 0;
+    grid-template-columns: 1fr;
+  }
+
+  .moveSet {
+    justify-self: start;
   }
 }

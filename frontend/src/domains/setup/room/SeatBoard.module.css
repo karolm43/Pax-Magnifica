@@ -1,9 +1,17 @@
-/* Mini-plansza miejsc: heksy płaskie (clip-path), pozycjonowane absolutnie. */
+/*
+ * Mini-plansza miejsc: heksy płaskie (clip-path), pozycjonowane w procentach
+ * planszy (SeatBoard.tsx), więc plansza skaluje się do szerokości kolumny
+ * (T-0528) zamiast trzymać stałe piksele. Rozmiary napisów i ikony idą za
+ * szerokością planszy jednostkami kontenera (cqw), z podłogą 12 px.
+ */
 
 .board {
   position: relative;
   flex-shrink: 0;
+  width: 100%;
+  max-width: 520px;
   margin: 0 auto;
+  container-type: inline-size;
 }
 
 .cell,
@@ -37,7 +45,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0;
+  gap: 1px;
   padding: 0;
   border: 0;
   background: rgb(255 255 255 / 0.14);
@@ -49,21 +57,42 @@
   filter: brightness(1.15);
 }
 
+.seatSpeaker {
+  filter: drop-shadow(0 0 7px rgb(255 211 74 / 0.95));
+}
+
+.seatSpeaker:hover {
+  filter: brightness(1.15) drop-shadow(0 0 7px rgb(255 211 74 / 0.95));
+}
+
 .seat:focus-visible {
   outline: 2px solid var(--ds-accent);
   outline-offset: -4px;
 }
 
+.seat img {
+  width: min(9cqw, 36px);
+  height: min(9cqw, 36px);
+}
+
+.speakerMark {
+  font-size: max(12px, 4.5cqw);
+  line-height: 1;
+  color: rgb(255 211 74);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+}
+
 .seatNumber {
   font-family: "Ambroise Firmin", var(--ds-font-display), serif;
-  font-size: 1.25rem;
+  font-size: max(12px, 6.5cqw);
   font-weight: 700;
   line-height: 1;
 }
 
 .seatName {
-  font-size: var(--text-data);
-  font-weight: 600;
+  font-size: max(12px, 4.2cqw);
+  font-weight: 700;
+  line-height: 1.1;
   letter-spacing: 0.04em;
 }
 

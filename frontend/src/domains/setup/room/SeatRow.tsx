@@ -130,6 +130,7 @@ export function SeatRow({
               activeIndex={index}
               seatFactions={seatFactions}
               factionName={factionName}
+              speakerIndex={room.settings.speakerIndex}
               onPickSeat={(target) => {
                 room.pickSeatPosition(index, target);
                 setSeatOpen(false);
@@ -187,7 +188,7 @@ export function SeatRow({
           </span>
           <span className={styles.plateText}>
             <span className={styles.plateName}>{factionLabel}</span>
-            <span className={styles.plateSub}>
+            <span className={`${styles.plateSub} ${seat.offer ? styles.plateSubOffer : ""}`}>
               {seat.offer
                 ? "Draw two — pick one of your offers"
                 : seat.factionId === RANDOM_FACTION

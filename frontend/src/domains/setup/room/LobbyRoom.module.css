@@ -48,7 +48,7 @@
   align-items: center;
   gap: var(--ds-space-md);
   flex-wrap: wrap;
-  padding: var(--ds-space-sm) var(--ds-space-lg);
+  padding: 8px var(--ds-space-lg);
   background: color-mix(in oklab, var(--ds-ground) 70%, transparent);
   backdrop-filter: blur(6px);
   border-bottom: 1px solid var(--ds-h10);
@@ -196,7 +196,7 @@
 .seatsInner {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-md);
+  gap: 8px;
   height: 100%;
   min-height: 0;
 }
@@ -204,24 +204,48 @@
 .mapHint {
   margin: 0;
   font-size: var(--ds-fz-xs);
-  line-height: 1.4;
-  color: var(--ds-ink-lo);
+  line-height: 1.35;
+  color: var(--ds-ink);
   text-align: center;
 }
 
-.chatPanel {
+/* Settings/chat under the map: the tab list stays put, the active panel
+   owns the scroll (side area height is whatever the map row leaves). */
+.sideTabs {
+  flex: 1;
   min-height: 0;
-  height: 100%;
+}
+
+.settingsPanel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: var(--ds-space-sm);
+  padding-right: 4px;
+}
+
+.chatPanel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .columnTitle {
   margin: 0;
+  flex: none;
   font-family: "Ambroise Firmin", var(--ds-font-display), serif;
-  font-size: var(--ds-fz-lg);
+  font-size: var(--ds-fz-md);
   letter-spacing: 0.05em;
   color: var(--ds-ink-hi);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
+/* The one seat-column scroll (the column itself no longer scrolls):
+   compact rows fit the screen, Start stays pinned below. */
 .seatList {
   flex: 1;
   min-height: 0;
@@ -229,8 +253,8 @@
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-sm);
-  padding-right: 4px;
+  gap: 6px;
+  padding-right: 2px;
 }
 
 /* ── Start zone ──────────────────────────────────────────────────────── */
@@ -240,19 +264,19 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--ds-space-sm);
-  padding-top: var(--ds-space-md);
+  gap: var(--ds-space-xs);
+  padding-top: var(--ds-space-sm);
   border-top: 1px solid var(--ds-h10);
 }
 
 .startButton {
-  min-width: min(420px, 100%);
-  min-height: 56px;
+  width: 100%;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 14px 34px;
+  padding: 10px 20px;
   border: 1px solid rgb(255 211 74 / 0.75);
   border-radius: var(--ds-radius-md);
   font-family: "Ambroise Firmin", var(--ds-font-display), serif;
@@ -293,10 +317,10 @@
 
 .blockers {
   margin: 0;
-  font-size: var(--ds-fz-sm);
+  font-size: var(--ds-fz-xs);
+  line-height: 1.35;
   color: rgb(252 214 150);
   text-align: center;
-  max-width: 640px;
 }
 
 .error {
@@ -326,6 +350,31 @@
   color: var(--ds-ink);
   font-size: var(--ds-fz-md);
   line-height: 1.5;
+}
+
+/* Short screens: trim the column chrome so the seat rows (rename input
+   always visible, T-0528 attempt 2) still fit without scrolling. */
+@media (max-width: 1500px) {
+  .topBar {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .seatsInner {
+    gap: 6px;
+  }
+
+  .seatList {
+    gap: 4px;
+  }
+
+  .startZone {
+    padding-top: 8px;
+  }
+
+  .startButton {
+    min-height: 40px;
+  }
 }
 
 /* ── Narrow: tabs instead of three columns ───────────────────────────── */

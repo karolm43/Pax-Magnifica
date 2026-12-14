@@ -16,11 +16,12 @@
  * Tile data comes from the pure `buildFactionBoard`; the preview state is
  * owned by LobbyRoom so a seat plate can open the same preview.
  */
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useRef, useState, type CSSProperties } from "react";
 import { TextInput } from "@/ds";
 import { IconDice5 } from "@tabler/icons-react";
 import type { FactionInfo } from "@/api/useNewGame";
 import { hasDeferredStartingTech } from "../deferredTech";
+import { colorAccent } from "../playerColors";
 import { EXPANSION_LABEL, EXPANSION_ORDER, familyOfVariant } from "../factionVariants";
 import { RANDOM_FACTION } from "../useSetupStore";
 import { FactionPreviewModal } from "../preview/FactionPreviewModal";
@@ -200,7 +201,12 @@ export function FactionBoard({
         </div>
       )}
 
-      <div className={styles.tiles} role="group" aria-label="Factions">
+      <div
+        className={styles.tiles}
+        role="group"
+        aria-label="Factions"
+        data-draw-two={dealLive || undefined}
+      >
         {board.groups.length === 0 && (
           <p className={styles.empty}>No factions match.</p>
         )}
@@ -217,6 +223,11 @@ export function FactionBoard({
                   <button
                     key={tile.id}
                     type="button"
+                    style={
+                      tile.taken
+                        ? ({ "--taken-colour": colorAccent(tile.taken.colour) } as CSSProperties)
+                        : undefined
+                    }
                     className={`${styles.tile} ${tile.taken ? styles.tileTaken : ""} ${
                       isChosenByActive(tile.id) ? styles.tileChosen : ""
                     }`}

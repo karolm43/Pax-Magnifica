@@ -13,12 +13,15 @@ export function SeatPopover({
   seatFactions,
   factionName,
   onPickSeat,
+  speakerIndex,
 }: {
   slots: readonly SetupSlot[];
   activeIndex: number;
   seatFactions?: readonly (string | null)[] | null;
   factionName?: (factionId: string) => string;
   onPickSeat: (seat: number) => void;
+  /** Player index of the first speaker — crowned on the popover board too. */
+  speakerIndex?: number | null;
 }) {
   return (
     <div className={styles.popover}>
@@ -28,6 +31,7 @@ export function SeatPopover({
         onPickSeat={onPickSeat}
         seatFactions={seatFactions}
         factionName={factionName}
+        speakerIndex={speakerIndex}
       />
       <p className={styles.hint}>Click a seat to move there (an occupied seat swaps).</p>
     </div>

@@ -20,6 +20,7 @@ import {
   useSetupStore,
   type SetupSlot,
 } from "../useSetupStore";
+import { colorAccent } from "../playerColors";
 import { LobbyRoom } from "./LobbyRoom";
 
 function makeFaction(id: string, name: string, patch: Partial<FactionInfo> = {}): FactionInfo {
@@ -319,6 +320,11 @@ describe("LobbyRoom", () => {
 
     const tile = screen.getByRole("button", { name: /The Emirates of Hacan, taken by seat 2/ });
     expect(tile.textContent).toContain("Taken by seat 2");
+    // The taken overlay is tinted with the holding seat's colour (T-0528):
+    // seat 2's slot colour is AVAILABLE_COLORS[1] (see makeSlot).
+    expect(tile.style.getPropertyValue("--taken-colour")).toBe(
+      colorAccent(AVAILABLE_COLORS[1]),
+    );
 
     await user.click(tile);
     const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
@@ -343,6 +349,11 @@ describe("LobbyRoom", () => {
     // No search/filter/Random while a deal is live for the active seat.
     expect(screen.queryByRole("textbox", { name: "Search factions" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Random faction" })).toBeNull();
+    // The tiles container flags the live deal so the pair renders large (T-0528).
+    expect(screen.getByRole("group", { name: "Factions" })).toHaveAttribute(
+      "data-draw-two",
+      "true",
+    );
 
     await user.click(screen.getByRole("button", { name: "The Emirates of Hacan" }));
     const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });

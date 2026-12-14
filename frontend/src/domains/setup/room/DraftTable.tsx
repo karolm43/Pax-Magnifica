@@ -56,7 +56,7 @@ export function DraftTable({
       </aside>
 
       <section className={styles.centre} data-slot="centre" aria-label="Draft board">
-        <Tabs value={activeTab ?? undefined} onChange={setActiveTab}>
+        <Tabs value={activeTab ?? undefined} onChange={setActiveTab} className={styles.centreTabs}>
           {tabs.length > 1 ? (
             <Tabs.List aria-label="Draft sections">
               {tabs.map((tab) => (

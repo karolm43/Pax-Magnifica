@@ -52,11 +52,14 @@ function hexBox(
   const { x, y } = center(q, r);
   const w = 2 * S * scale * shrink;
   const h = SQRT3 * S * scale * shrink;
+  // Percentages of the board box (T-0528): the board scales to its column
+  // via CSS `width: 100%` + the aspect-ratio below; fixed px here would
+  // pin it to its old 264px size in the wider right column.
   return {
-    width: w,
-    height: h,
-    left: WIDTH / 2 + x - w / 2,
-    top: HEIGHT / 2 + y - h / 2,
+    width: `${(w / WIDTH) * 100}%`,
+    height: `${(h / HEIGHT) * 100}%`,
+    left: `${((WIDTH / 2 + x - w / 2) / WIDTH) * 100}%`,
+    top: `${((HEIGHT / 2 + y - h / 2) / HEIGHT) * 100}%`,
   };
 }
 
@@ -66,6 +69,7 @@ export function SeatBoard({
   onPickSeat,
   seatFactions,
   factionName,
+  speakerIndex,
 }: {
   slots: readonly SetupSlot[];
   activeIndex: number;
@@ -74,11 +78,13 @@ export function SeatBoard({
   seatFactions?: readonly (string | null)[] | null;
   /** Pełna nazwa frakcji do opisu miejsca. */
   factionName?: (factionId: string) => string;
+  /** Indeks gracza (pozycja w `slots`) mówcy — korona na jego miejscu. */
+  speakerIndex?: number | null;
 }) {
   return (
     <div
       className={styles.board}
-      style={{ width: WIDTH, height: HEIGHT }}
+      style={{ aspectRatio: `${WIDTH} / ${HEIGHT}` }}
       role="group"
       aria-label="Seats around the galaxy"
     >
@@ -96,8 +102,9 @@ export function SeatBoard({
           : "empty";
         const home = seatFactions?.[seat] ?? null;
         const homeLabel = home ? ` · ${factionName?.(home) ?? home} home` : "";
+        const isSpeaker = occupant !== null && speakerIndex != null && occupantIndex === speakerIndex;
         const title = occupant
-          ? `Seat ${seat + 1}${homeLabel}: ${name} (${colorLabel(occupant.color)})${
+          ? `Seat ${seat + 1}${homeLabel}: ${name} (${colorLabel(occupant.color)})${isSpeaker ? " · Speaker" : ""}${
               mine ? "" : ", click to swap"
             }`
           : `Seat ${seat + 1}${homeLabel}: empty, click to sit here`;
@@ -112,7 +119,7 @@ export function SeatBoard({
             )}
             <button
               type="button"
-              className={styles.seat}
+              className={`${styles.seat} ${isSpeaker ? styles.seatSpeaker : ""}`}
               style={{
                 ...hexBox(q, r, SEAT_SCALE),
                 background: occupant ? colorSwatchBackground(occupant.color) : undefined,
@@ -123,6 +130,11 @@ export function SeatBoard({
               title={title}
               onClick={() => onPickSeat(seat)}
             >
+              {isSpeaker && (
+                <span className={styles.speakerMark} aria-hidden>
+                  ♛
+                </span>
+              )}
               {home ? (
                 <CircularFactionIcon faction={home} size={22} />
               ) : (

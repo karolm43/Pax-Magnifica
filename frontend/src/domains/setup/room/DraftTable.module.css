@@ -1,10 +1,18 @@
-/* Draft table grid (T-0527): structural only; the look is T-0528. */
+/*
+ * Draft table grid (T-0527 structure, T-0528 look): narrow seat list left,
+ * faction board centre, large map right with settings/chat under it, and a
+ * slim pick-order strip on top (height 0 when absent). One page, no page
+ * scroll: the board owns the centre scroll, the side tabs own theirs under
+ * the map, and the seat column never scrolls as a whole (its list does, if
+ * the table outgrows the screen). Panels are dark glass over the stage art
+ * so text never sits on the artwork (SHELL_REVIEW SH-16).
+ */
 
 .table {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: clamp(260px, 23vw, 340px) minmax(0, 1fr) clamp(280px, 26vw, 384px);
+  grid-template-columns: clamp(240px, 17vw, 300px) minmax(0, 1fr) clamp(340px, 26vw, 480px);
   grid-template-rows: minmax(0, auto) minmax(0, 1fr);
   grid-template-areas:
     "seats centre map"
@@ -24,15 +32,16 @@
   min-width: 0;
   padding: var(--ds-space-sm) var(--ds-space-lg);
   border-bottom: 1px solid var(--ds-h10);
+  background: color-mix(in oklab, var(--ds-ground) 82%, transparent);
+  backdrop-filter: blur(10px);
 }
 
 .seats {
   grid-area: seats;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--ds-space-lg);
-  background: color-mix(in oklab, var(--ds-ground) 60%, transparent);
+  overflow: hidden;
+  padding: 10px var(--ds-space-md) 12px;
+  background: color-mix(in oklab, var(--ds-ground) 82%, transparent);
   backdrop-filter: blur(10px);
   border-right: 1px solid var(--ds-h10);
 }
@@ -44,35 +53,58 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: var(--ds-space-lg);
+  padding: var(--ds-space-md) var(--ds-space-lg) var(--ds-space-lg);
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--ds-ground) 78%, transparent), color-mix(in oklab, var(--ds-ground) 88%, transparent));
+  backdrop-filter: blur(8px);
+}
+
+/* The centre Tabs fill the column; each panel is a flex cell whose content
+   (the faction board) owns the only centre scroll. */
+.centreTabs {
+  flex: 1;
+  min-height: 0;
 }
 
 .panel {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .map {
   grid-area: map;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--ds-space-sm);
-  padding: var(--ds-space-md) var(--ds-space-md) 0;
+  gap: var(--ds-space-xs);
+  overflow: hidden;
+  padding: var(--ds-space-md) var(--ds-space-md) var(--ds-space-sm);
+  background: color-mix(in oklab, var(--ds-ground) 60%, transparent);
+  backdrop-filter: blur(10px);
+  border-left: 1px solid var(--ds-h10);
 }
 
 .side {
   grid-area: side;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--ds-space-md) var(--ds-space-lg) var(--ds-space-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--ds-space-md) var(--ds-space-md);
   border-top: 1px solid var(--ds-h10);
-  background: color-mix(in oklab, var(--ds-ground) 60%, transparent);
+  background: color-mix(in oklab, var(--ds-ground) 82%, transparent);
   backdrop-filter: blur(10px);
+}
+
+@media (max-width: 1500px) {
+  .seats {
+    padding: 8px var(--ds-space-md) 8px;
+  }
 }
 
 @media (max-width: 1100px) {
@@ -100,5 +132,9 @@
   .seats,
   .side {
     border-right: 0;
+  }
+
+  .map {
+    border-left: 0;
   }
 }

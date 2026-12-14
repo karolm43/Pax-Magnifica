@@ -363,6 +363,7 @@ export function LobbyRoom({
                 onPickSeat={(seat) => room.pickSeatPosition(activeSeat, seat)}
                 seatFactions={seatFactions}
                 factionName={factionName}
+                speakerIndex={room.settings.speakerIndex}
               />
               <p className={styles.mapHint}>
                 Map preview — click a seat to move the selected seat&apos;s home position
@@ -374,12 +375,13 @@ export function LobbyRoom({
             <Tabs
               value={sideTab}
               onChange={(value) => setSideTab(value === "chat" ? "chat" : "settings")}
+              className={styles.sideTabs}
             >
               <Tabs.List aria-label="Settings and chat">
                 <Tabs.Tab value="settings">Settings</Tabs.Tab>
                 <Tabs.Tab value="chat">Chat</Tabs.Tab>
               </Tabs.List>
-              <Tabs.Panel value="settings">
+              <Tabs.Panel value="settings" className={styles.settingsPanel}>
                 <SettingsColumn
                   room={room}
                   factions={factions}

@@ -63,6 +63,33 @@ describe("DraftTable", () => {
     );
   });
 
+  it("hosts three centre tabs (Factions / Slices / Positions) and switches between them", async () => {
+    render(
+      <DraftTable
+        seats={<p>Seat list</p>}
+        tabs={[
+          { id: "factions", label: "Factions", content: <p>Factions board</p> },
+          { id: "slices", label: "Slices", content: <p>Slices board</p> },
+          { id: "positions", label: "Positions", content: <p>Positions board</p> },
+        ]}
+        map={<p>Map preview</p>}
+        side={<p>Settings and chat</p>}
+      />,
+    );
+    const user = userEvent.setup();
+
+    expect(screen.getByRole("tab", { name: "Factions" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Slices" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Positions" })).toBeTruthy();
+
+    await user.click(screen.getByRole("tab", { name: "Positions" }));
+    expect(screen.getByText("Positions board")).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Positions" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
   it("renders the order strip only when given", () => {
     const without = renderTable(1, false);
     expect(screen.queryByText("Pick order strip")).toBeNull();

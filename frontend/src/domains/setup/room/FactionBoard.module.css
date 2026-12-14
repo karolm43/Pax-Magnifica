@@ -1,10 +1,18 @@
-/* Factions board (T-0527): structural tiles; the look is T-0528.
-   Tile pieces adapted from the deleted FactionPickerModal (T-0474). */
+/*
+ * Factions board (T-0527 structure, T-0528 look): portrait tiles in the
+ * 3:4 family of the preview window — portrait art on top, a name band
+ * below (name, one-line summary, complexity). Expansion groups have a
+ * sticky header inside the board's own (only) scroll. A taken tile is
+ * desaturated with the holding seat's colour (`--taken-colour`, set from
+ * `tile.taken.colour` in FactionBoard.tsx) on its border and badge. With
+ * a live draw-two deal (`data-draw-two`) the two offered tiles are large
+ * and centred.
+ */
 
 .board {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-md);
+  gap: var(--ds-space-sm);
   min-height: 0;
   height: 100%;
 }
@@ -15,12 +23,20 @@
   justify-content: space-between;
   gap: var(--ds-space-md);
   flex-wrap: wrap;
+  flex: none;
 }
 
 .title {
   margin: 0;
-  font-size: var(--ds-fz-lg);
-  color: var(--ds-ink-hi);
+  padding: 6px 14px;
+  border: 1px solid rgb(252 162 43 / 0.55);
+  border-radius: 999px;
+  background: rgb(252 162 43 / 0.14);
+  font-size: var(--ds-fz-sm);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgb(255 211 74);
 }
 
 .randomButton {
@@ -31,7 +47,7 @@
   padding: 6px 14px;
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-md);
-  background: var(--ds-socket);
+  background: color-mix(in oklab, var(--ds-socket) 72%, transparent);
   color: var(--ds-ink);
   font-size: var(--ds-fz-sm);
   font-weight: 600;
@@ -50,14 +66,22 @@
 
 .controls {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--ds-space-sm);
+  flex: none;
+}
+
+.controls > * {
+  flex: 1 1 200px;
+  min-width: 0;
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  flex: 2 1 280px;
 }
 
 .chip {
@@ -65,8 +89,8 @@
   padding: 6px 14px;
   border: 1px solid var(--ds-h14);
   border-radius: 999px;
-  background: transparent;
-  color: var(--ds-ink-lo);
+  background: color-mix(in oklab, var(--ds-socket) 55%, transparent);
+  color: var(--ds-ink);
   font-size: var(--ds-fz-sm);
   font-weight: 600;
   cursor: pointer;
@@ -83,6 +107,13 @@
   outline-offset: 2px;
 }
 
+.previewOnlyNote {
+  margin: 0;
+  flex: none;
+  color: var(--ds-ink);
+  font-size: var(--ds-fz-sm);
+}
+
 .tiles {
   flex: 1;
   min-height: 0;
@@ -92,38 +123,53 @@
 }
 
 .sectionHeader {
-  margin-top: var(--ds-space-md);
+  position: sticky;
+  top: 0;
+  z-index: var(--z-app-header);
+  margin: var(--ds-space-sm) 0 0;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--ds-h10);
+  background: color-mix(in oklab, var(--ds-ground) 92%, transparent);
+  backdrop-filter: blur(8px);
   font-size: var(--ds-fz-xs);
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ds-ink-lo);
+  letter-spacing: 0.1em;
+  color: var(--ds-ink);
 }
 
 .groupTiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--ds-space-sm);
+  grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 11vw, 210px), 1fr));
+  gap: var(--ds-space-md);
   margin-top: var(--ds-space-sm);
 }
 
 .tile {
+  position: relative;
   display: flex;
-  gap: var(--ds-space-sm);
-  align-items: stretch;
+  flex-direction: column;
   width: 100%;
-  min-height: 96px;
-  padding: 8px;
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-socket);
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-lg);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--ds-socket) 84%, transparent), color-mix(in oklab, var(--ds-ground-2) 92%, transparent));
+  box-shadow: var(--ds-shadow-sm);
   color: var(--ds-ink);
   text-align: left;
   cursor: pointer;
+  transition:
+    transform var(--ds-dur-fast) var(--ds-ease-standard),
+    border-color var(--ds-dur-fast) var(--ds-ease-standard),
+    box-shadow var(--ds-dur-fast) var(--ds-ease-standard);
 }
 
 .tile:hover {
-  border-color: var(--ds-h28);
+  transform: translateY(-3px);
+  border-color: rgb(252 162 43 / 0.65);
+  box-shadow: var(--ds-shadow-md);
 }
 
 .tile:focus-visible {
@@ -132,20 +178,25 @@
 }
 
 .tileChosen {
-  background: rgb(252 162 43 / 0.1);
-  border-color: rgb(252 162 43 / 0.6);
+  border-color: rgb(252 162 43 / 0.85);
+  box-shadow:
+    inset 0 0 0 1px rgb(252 162 43 / 0.5),
+    var(--ds-shadow-sm);
 }
 
 .tileTaken {
-  opacity: 0.75;
+  border-color: color-mix(in oklab, var(--taken-colour, var(--ds-h35)) 75%, transparent);
+}
+
+.tileTaken .cardPortrait {
+  filter: grayscale(0.65) brightness(0.72);
 }
 
 .cardArt {
   position: relative;
-  flex: none;
-  width: 72px;
-  min-height: 64px;
-  border-radius: var(--ds-radius-sm);
+  flex: 1;
+  min-height: 0;
+  width: 100%;
   overflow: hidden;
   background: var(--ds-ground-2);
 }
@@ -161,42 +212,59 @@
 
 .cardSymbol {
   position: absolute;
-  left: 4px;
-  bottom: 4px;
+  left: 6px;
+  bottom: 6px;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: rgb(0 0 0 / 0.55);
+  background: rgb(0 0 0 / 0.6);
+  box-shadow: 0 0 0 1px var(--ds-h22);
+}
+
+.cardSymbol img {
+  width: 26px;
+  height: 26px;
 }
 
 .tileBody {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
+  flex: none;
   min-width: 0;
-  flex: 1;
+  padding: 8px 10px 9px;
+  border-top: 1px solid var(--ds-h10);
+  background: color-mix(in oklab, var(--ds-ground) 88%, transparent);
 }
 
 .tileName {
   font-family: "Ambroise Firmin", var(--ds-font-display), serif;
   font-size: var(--ds-fz-md);
   font-weight: 700;
+  line-height: 1.2;
   color: var(--ds-ink-hi);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tileSummary {
   font-size: var(--ds-fz-xs);
-  line-height: 1.4;
-  color: var(--ds-ink-lo);
+  line-height: 1.35;
+  color: var(--ds-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .tileMeta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: auto;
+  gap: 6px;
+  margin-top: 4px;
+  min-height: 18px;
 }
 
 .complexity {
@@ -218,40 +286,83 @@
 .complexityLabel {
   font-size: var(--ds-fz-xs);
   color: var(--ds-ink-lo);
+  white-space: nowrap;
 }
 
 .badge,
 .badgeTaken {
-  padding: 1px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
 }
 
 .badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
   color: #1a0f05;
   background: linear-gradient(180deg, #ffd34a, #fca22b);
+  box-shadow: var(--ds-shadow-sm);
 }
 
 .badgeTaken {
-  border: 1px solid var(--ds-h28);
-  color: var(--ds-ink-lo);
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #fff;
+  background: color-mix(in oklab, var(--taken-colour, #475569) 78%, black);
+  border: 1px solid color-mix(in oklab, var(--taken-colour, #475569) 90%, white 25%);
+  box-shadow: var(--ds-shadow-sm);
+}
+
+.tileChosen .badgeTaken {
+  right: 76px;
 }
 
 .empty {
   margin: 0;
-  color: var(--ds-ink-lo);
+  color: var(--ds-ink);
   font-size: var(--ds-fz-sm);
 }
 
-.previewOnlyNote {
-  margin: 0;
-  color: var(--ds-ink-lo);
-  font-size: var(--ds-fz-sm);
+/* Draw two live: the dealt pair, large and centred in the board. */
+.tiles[data-draw-two] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.tiles[data-draw-two] .sectionHeader {
+  position: static;
+  text-align: center;
+  border-bottom: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.tiles[data-draw-two] .groupTiles {
+  grid-template-columns: repeat(2, minmax(170px, 250px));
+  justify-content: center;
+}
+
+@media (max-width: 700px) {
+  .tileSummary {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .tile {
     transition: none;
+  }
+
+  .tile:hover {
+    transform: none;
   }
 }
