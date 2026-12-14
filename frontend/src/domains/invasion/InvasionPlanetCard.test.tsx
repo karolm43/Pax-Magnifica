@@ -1,0 +1,220 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { InvasionPlanetCard, type PlanetActions } from "./InvasionPlanetCard";
+import type { InvasionPlanet, InvasionView } from "./useInvasion";
+
+// Hooks the card and its `invasionUi` helpers read: a local (non-network) game at the
+// Sol seat, so every hit decision is "mine" and the player lookups resolve by faction.
+vi.mock("react-router-dom", () => ({ useParams: () => ({ mapid: "g" }) }));
+vi.mock("@/api/useGameState", () => ({
+  useGameState: () => ({ data: { speaker: null } }),
+}));
+vi.mock("@/state/useGameContext", () => ({
+  useGameData: () => ({
+    planetIdToPlanetTile: {},
+    tiles: {},
+    playerData: [
+      { faction: "sol", color: "red" },
+      { faction: "letnev", color: "blue" },
+    ],
+  }),
+}));
+vi.mock("@/domains/network/useNetworkMe", () => ({
+  useNetworkMe: () => ({ data: { network: false } }),
+}));
+vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
+  useDeskPlayer: () => ({ faction: "sol", color: "red" }),
+}));
+vi.mock("@/domains/dice/HoldRollButton", () => ({
+  HoldRollButton: ({
+    children,
+    disabled,
+  }: {
+    children?: React.ReactNode;
+    disabled?: boolean;
+  }) => (
+    <button type="button" disabled={disabled}>
+      {children}
+    </button>
+  ),
+}));
+vi.mock("@/domains/dice/diceStage", () => ({
+  soloHold: () => () => undefined,
+  useDiceStage: () => ({ throwDice: () => ({ pauseMs: 0 }) }),
+}));
+vi.mock("@/shared/ui/Unit", () => ({ Unit: () => null }));
+vi.mock("@/shared/ui/CircularFactionIcon", () => ({
+  CircularFactionIcon: () => null,
+}));
+vi.mock("@/shared/ui/ExtraDicePicker", () => ({
+  defaultPicks: () => ({}),
+  extraByGroup: () => ({}),
+  ExtraDicePicker: () => null,
+}));
+
+const unit = (
+  baseType: string,
+  asyncId: string,
+  name: string,
+  count: number,
+  extra: Partial<InvasionPlanet["forces"][string][number]> = {},
+) => ({
+  baseType,
+  asyncId,
+  name,
+  count,
+  damaged: 0,
+  sustain: false,
+  baseHitsOn: 8,
+  ...extra,
+});
+
+// T-0498 S2 sweep state: 19 defenders on the planet (17 infantry + 2 mech) while
+// Space Cannon Defense is open - the Fire / Don't fire buttons must stay reachable.
+const info: InvasionPlanet = {
+  planet: "faunus",
+  owner: "letnev",
+  shielded: false,
+  hasShield: false,
+  hasSpaceCannon: true,
+  forces: {
+    letnev: [
+      unit("infantry", "gf", "Infantry", 17, { damaged: 2 }),
+      unit("mech", "mf", "Mech", 2, { sustain: true, baseHitsOn: 6 }),
+    ],
+    sol: [unit("infantry", "gf", "Infantry", 3)],
+  },
+  structures: {
+    letnev: [unit("pds", "pds", "PDS", 1, { baseHitsOn: 6 })],
+  },
+  committed: { infantry: 3 },
+  contested: true,
+  bombardable: true,
+};
+
+const view: InvasionView = {
+  custodians: null,
+  active: true,
+  simple: false,
+  source: "",
+  phase: "SPACE_CANNON_DEFENSE",
+  position: "000",
+  attacker: "sol",
+  cargo: [],
+  planets: [info],
+  bombard: {
+    plasmaDice: 0,
+    groups: [],
+    targets: ["faunus"],
+    done: true,
+    pending: [],
+  },
+  defense: [
+    {
+      planet: "faunus",
+      shooters: [
+        {
+          baseType: "pds",
+          asyncId: "pds",
+          name: "PDS",
+          owner: "letnev",
+          count: 1,
+          hitsOn: 6,
+          dicePerUnit: 1,
+          key: "pds-faunus",
+          plasmaDice: 0,
+        },
+      ],
+      extraDice: [],
+      status: "open",
+      hits: 0,
+      required: 0,
+    },
+  ],
+  combatPlanets: [],
+  inCombat: false,
+  results: [],
+  log: [],
+  combatResults: {},
+};
+
+const actions: PlanetActions = {
+  busy: false,
+  stage: {},
+  bombardPlan: {},
+  bombardTargets: {},
+  onPickTarget: vi.fn(),
+  onBump: vi.fn(),
+  onLandAll: vi.fn(),
+  onFight: vi.fn(),
+  onDeclare: vi.fn(),
+  onDefenseFire: vi.fn(),
+  onDefensePass: vi.fn(),
+  dragging: false,
+  onDrag: vi.fn(),
+  bombardEditable: false,
+  onBombardMove: vi.fn(),
+  onAssignBombard: vi.fn(),
+  onAssignDefense: vi.fn(),
+  rollBatch: { from: 0, ms: 0 },
+};
+
+describe("InvasionPlanetCard with 19 defenders (T-0498 S2)", () => {
+  it("groups identical defenders into count chips instead of one token per unit", () => {
+    render(<InvasionPlanetCard view={view} info={info} actions={actions} />);
+
+    const defenders = screen.getByRole("region", { name: "Defending forces" });
+    // 17 infantry + 2 mechs read as two grouped rows, not nineteen tokens.
+    expect(within(defenders).getAllByRole("listitem")).toHaveLength(2);
+    expect(
+      within(defenders).getByRole("listitem", { name: /17 Infantry, 2 damaged/ }),
+    ).toBeTruthy();
+    expect(within(defenders).getByText("17×")).toBeTruthy();
+    expect(within(defenders).getByText("2×")).toBeTruthy();
+
+    const landed = screen.getByRole("region", { name: "Landed forces" });
+    expect(within(landed).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(landed).getByText("3×")).toBeTruthy();
+  });
+
+  it("keeps the Space Cannon Defense buttons in the document and enabled", () => {
+    render(<InvasionPlanetCard view={view} info={info} actions={actions} />);
+
+    const fire = screen.getByRole("button", { name: /^Fire$/ });
+    const dontFire = screen.getByRole("button", { name: /Don't fire/ });
+    expect(fire).toBeInTheDocument();
+    expect(fire).toHaveProperty("disabled", false);
+    expect(dontFire).toBeInTheDocument();
+    expect(dontFire).toHaveProperty("disabled", false);
+  });
+});
+
+/**
+ * The layout half of T-0498 cannot be seen in jsdom (no layout engine), so the CSS
+ * contract is asserted on the stylesheet text, like `unitDeath.test.ts` does:
+ * F - the hint carries a dark scrim; S2 - the force lists scroll inside the card
+ * (a small `min-height` floor + `overflow-y: auto`) while the footer never shrinks.
+ */
+describe("InvasionOverlay.module.css layout contract (T-0498)", () => {
+  const css = readFileSync(resolve(__dirname, "InvasionOverlay.module.css"), "utf8");
+  const block = (selector: string) =>
+    css.match(new RegExp(`\\${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+
+  it("F: the hint has a scrim background and the brightest ink over the planet art", () => {
+    const hint = block(".hint");
+    expect(hint).toMatch(/background:\s*rgba\(5, 7, 12, 0\.\d+\)/);
+    expect(hint).toMatch(/color:\s*var\(--ds-ink-hi\)/);
+  });
+
+  it("S2: the force sides shrink and scroll, the footer never does", () => {
+    // A small floor (heading + first chip row), not the content minimum: the sides must
+    // be able to shrink below a full garrison's height and scroll, never pushing `.foot` out.
+    const floor = Number(block(".sides").match(/min-height:\s*(\d+)px/)?.[1]);
+    expect(floor).toBeGreaterThan(0);
+    expect(floor).toBeLessThanOrEqual(120);
+    expect(block(".sides")).toMatch(/overflow-y:\s*auto/);
+    expect(block(".foot")).toMatch(/flex:\s*none/);
+  });
+});

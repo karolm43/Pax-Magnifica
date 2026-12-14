@@ -158,11 +158,22 @@
   outline-offset: 2px;
 }
 
+/* The hint sits over the planet backdrop art (T-0498 F): a dark scrim pill keeps the
+   brightest ink readable over any art, whatever the picture behind it shows. */
 .hint {
+  align-self: center;
+  width: min(920px, 100%);
   margin: 0;
+  padding: 6px 16px;
   font-size: 12.5px;
+  line-height: 1.45;
   text-align: center;
-  color: var(--ds-ink-lo);
+  color: var(--ds-ink-hi);
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-overlay);
+  background: rgba(5, 7, 12, 0.82);
+  box-shadow: var(--ds-shadow-sm);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
 /* Żeton Custodians (Mecatol Rex): baner nad kartami planet. */
@@ -238,6 +249,7 @@
    `shared/ui/PlanetCard` core; this module only owns the row's layout. */
 .planetHead {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
@@ -274,9 +286,16 @@
   display: inline-flex;
 }
 
+/* The force lists scroll inside the card instead of pushing the footer buttons under
+   the card's clip-path (T-0498 S2). The floor keeps the heading and the first chip row
+   whole - the stage above absorbs the rest of the deficit by shrinking, as it always
+   could; anything past the floor scrolls. */
 .sides {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 104px;
+  overflow-y: auto;
   gap: 10px;
 }
 
@@ -322,6 +341,45 @@
   border-radius: 6px;
   color: var(--ds-ink);
   background: rgba(255, 255, 255, 0.07);
+}
+
+/* Grouped force rows (T-0498 S2): one chip per unit type with its count, like the
+   structure chips above - a full garrison no longer grows the card token by token. */
+.forceList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.forceChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 4px;
+  font-size: var(--text-data);
+  color: var(--ds-ink);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.forceChip b {
+  color: var(--ds-ink-hi);
+  font-variant-numeric: tabular-nums;
+}
+
+.forceNote {
+  color: var(--ds-ink-lo);
+}
+
+/* Sprite fits the box through --unit-fit (unitSprites.css), never fixed width/height. */
+.forceSprite {
+  --unit-fit: 28px;
+  display: grid;
+  place-items: center;
 }
 
 /* --- Jednostki naziemne --- */
@@ -405,8 +463,10 @@ button.token {
 }
 
 /* --- Stopka karty (działania podkroku) --- */
+/* Never shrinks and never pushed out (T-0498 S2): the force lists above scroll instead. */
 .foot {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 7px;
   margin-top: auto;
@@ -770,6 +830,9 @@ button.token {
 }
 
 /* --- Scena planety: orbita + okrągły glob --- */
+/* The stage keeps its default shrink (the globe is anchored to its bottom, so a short
+   card just draws the orbit closer - T-0498 visual check); only the sides scroll so the
+   footer below them is never the thing that gives way. */
 .stage {
   position: relative;
   height: 350px;

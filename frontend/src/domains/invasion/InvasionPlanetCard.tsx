@@ -31,7 +31,7 @@ import {
   type OrbitItem,
 } from "./InvasionFx";
 import { Unit } from "@/shared/ui/Unit";
-import { DiceRow, GroundToken, expandForces, useHitDecider, usePlayerLook } from "./invasionUi";
+import { DiceRow, expandForces, useHitDecider, usePlayerLook } from "./invasionUi";
 import { decidesForNeutral } from "./hitDecider";
 import {
   remainingOf,
@@ -40,10 +40,57 @@ import {
   type BombardTargets,
   type Stage,
 } from "./invasionStage";
-import type { InvasionPlanet, InvasionView } from "./useInvasion";
+import type { InvasionPlanet, InvasionUnit, InvasionView } from "./useInvasion";
 import { buttonClass } from "@/ds";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./InvasionOverlay.module.css";
+
+/**
+ * A force list grouped by unit type (T-0498 S2): one chip per type with its count, the way
+ * the structure chips and the battle roster already show a garrison. A display list only -
+ * hit assignment (`AssignPanel`) still expands every unit into its own clickable token.
+ * Damaged / galvanized subsets stay visible as notes on the chip.
+ */
+function ForceChips({
+  units,
+  colorAlias,
+  faction,
+}: {
+  units: InvasionUnit[];
+  colorAlias: string;
+  faction: string;
+}) {
+  return (
+    <ul className={styles.forceList}>
+      {units
+        .filter((u) => u.count > 0)
+        .map((u) => {
+          const notes = [
+            ...(u.damaged > 0 ? [`${u.damaged} damaged`] : []),
+            ...((u.galvanized ?? 0) > 0 ? [`${u.galvanized} galvanized`] : []),
+          ];
+          return (
+            <li
+              key={u.baseType}
+              className={styles.forceChip}
+              title={`${u.count}× ${u.name}${notes.length > 0 ? ` (${notes.join(", ")})` : ""}`}
+              aria-label={`${u.count} ${u.name}${notes.length > 0 ? `, ${notes.join(", ")}` : ""}`}
+            >
+              <span className={styles.forceSprite} aria-hidden="true">
+                <Unit unitType={u.asyncId} colorAlias={colorAlias} faction={faction} scaleSprite />
+              </span>
+              <b>{u.count}×</b> {u.name}
+              {notes.map((note) => (
+                <span key={note} className={styles.forceNote}>
+                  {note}
+                </span>
+              ))}
+            </li>
+          );
+        })}
+    </ul>
+  );
+}
 
 const OUTCOME_LABEL: Record<string, string> = {
   captured: "Captured",
@@ -450,15 +497,8 @@ export function InvasionPlanetCard({
           {defenders.map((key) => {
             const p = look(key);
             return (
-              <div className={styles.tokens} key={key} style={{ "--c": p.rgb } as CSSProperties}>
-                {expandForces(key, info.forces[key]).map((ship) => (
-                  <GroundToken
-                    key={ship.id}
-                    ship={ship}
-                    colorAlias={p.colorAlias}
-                    faction={key}
-                  />
-                ))}
+              <div key={key} style={{ "--c": p.rgb } as CSSProperties}>
+                <ForceChips units={info.forces[key]} colorAlias={p.colorAlias} faction={key} />
               </div>
             );
           })}
@@ -477,16 +517,11 @@ export function InvasionPlanetCard({
           {(info.forces[attacker] ?? []).length === 0 ? (
             <span className={styles.empty}>—</span>
           ) : (
-            <div className={styles.tokens}>
-              {expandForces(attacker, info.forces[attacker]).map((ship) => (
-                <GroundToken
-                  key={ship.id}
-                  ship={ship}
-                  colorAlias={look(attacker).colorAlias}
-                  faction={attacker}
-                />
-              ))}
-            </div>
+            <ForceChips
+              units={info.forces[attacker]}
+              colorAlias={look(attacker).colorAlias}
+              faction={attacker}
+            />
           )}
         </section>
       </div>
