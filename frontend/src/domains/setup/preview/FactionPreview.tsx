@@ -1,9 +1,10 @@
 /**
  * Router-free faction preview (T-0525): the rich faction composition the
  * Codex page shows — portrait stage (`FactionPortraitLayer` + `FactionHeader`,
- * quote and author), click-only voices, long-form lore, a big-art leaders
- * strip and the full `FactionSummary` (abilities, breakthrough, technologies,
- * units, promissory note, game start, complexity).
+ * quote and author above the centred portrait, T-0540), the full
+ * `FactionSummary` (abilities, breakthrough, technologies, units, promissory
+ * note, game start, complexity) FIRST, then a big-art leaders strip, long-form
+ * lore and click-only voices at the bottom.
  *
  * Nothing here knows about routes: the caller supplies the variant-applied
  * faction list (`factions`), the id to show, and optional `headerSlot` /
@@ -73,12 +74,13 @@ export interface FactionPreviewProps {
    */
   startingTech?: { value: string[]; onChange: (techs: string[]) => void };
   /**
-   * `"page"` (default): stage, then voices, lore, leaders and summary stacked
+   * `"page"` (default): stage, then summary, leaders, lore and voices stacked
    * in the page scroll. `"scene"`: the near-fullscreen composition (T-0526) —
-   * a portrait column flush with the left/bottom edges and ONE scrolling
-   * content column (header plate/quote, voices, lore at natural height,
-   * leaders, summary); stacked into a single scroll with a portrait band
-   * only under 1200px. Used by the preview modal and the Codex page.
+   * the quote plate centred above the portrait in its starfield column
+   * (T-0540, figure centred, feet at the bottom), beside ONE scrolling
+   * content column (summary, leaders, lore at natural height, voices);
+   * stacked into a single scroll with a portrait band only under 1200px.
+   * Used by the preview modal and the Codex page.
    */
   layout?: "page" | "scene";
 }
@@ -246,18 +248,20 @@ export function FactionPreview({
     </section>
   );
 
-  // Scene: the figure alone fills the portrait column (flush left/bottom);
-  // the header plate (name + quote + author) heads the scrolling column, so
-  // it never covers the figure's head (SH-27).
+  // Scene (T-0540): the header plate (name + quote + author) is centred above
+  // the portrait in the portrait column, so the quote heads the figure and
+  // never covers its head (SH-27); the figure stands centred on the starfield.
+  // No `softEdge`: its one-sided right fade would eat into the centred figure;
+  // `centered` feathers both side edges (and the bottom) of the image box instead.
   const portraitBlock = (
-    <div className={styles.stageInner} key={stage.id}>
-      <FactionPortraitLayer faction={stage} softEdge />
-    </div>
-  );
-  const headerPlate = (
-    <div className={styles.sceneHeaderZone} key={`head-${stage.id}`}>
-      <FactionHeader faction={stage} />
-    </div>
+    <>
+      <div className={styles.sceneQuote} key={`head-${stage.id}`}>
+        <FactionHeader faction={stage} />
+      </div>
+      <div className={styles.stageInner} key={stage.id}>
+        <FactionPortraitLayer faction={stage} centered />
+      </div>
+    </>
   );
 
   if (layout === "scene") {
@@ -269,11 +273,10 @@ export function FactionPreview({
         <div className={styles.sceneSide}>
           <div className={styles.sceneScroll} ref={sideRef}>
             {headerSlot}
-            {headerPlate}
-            {voices}
-            {lore}
-            {leaders}
             {summary}
+            {leaders}
+            {lore}
+            {voices}
             {footerSlot}
           </div>
           {moreInSide && (
@@ -290,16 +293,17 @@ export function FactionPreview({
     <div className={styles.preview}>
       {headerSlot}
 
-      {/* Portrait stage: full-height figure with name + quote over it (picker pieces). */}
+      {/* Portrait stage: centred figure on the starfield, name + quote in the
+          reserved band above it (picker pieces). */}
       <div className={styles.stage} style={stageStyle} key={stage.id}>
-        <FactionPortraitLayer faction={stage} softEdge />
+        <FactionPortraitLayer faction={stage} centered />
         <FactionHeader faction={stage} />
       </div>
 
-      {voices}
-      {lore}
-      {leaders}
       {summary}
+      {leaders}
+      {lore}
+      {voices}
       {footerSlot}
     </div>
   );

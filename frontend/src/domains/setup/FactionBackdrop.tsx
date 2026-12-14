@@ -63,12 +63,21 @@ export function FactionPortraitLayer({
   faction,
   onFigureCenter,
   softEdge = false,
+  centered = false,
 }: {
   faction: FactionInfo;
   /** Środek widocznej sylwetki w px od lewej krawędzi strefy (`null` = brak/nieznany). */
   onFigureCenter?: (centerPx: number | null) => void;
   /** Szeroko zmiękczona prawa/górna krawędź obrazka (ukrywa ucięcie kadru). */
   softEdge?: boolean;
+  /**
+   * Centre the VISIBLE figure horizontally in its layer (feet still anchored at the
+   * bottom) instead of flush-left, drop the layer's right-edge fade, and feather the
+   * image box's left/right/bottom edges so it blends into the background. Opt-in for
+   * the faction preview's portrait column (T-0540); the picker/victory scenes keep
+   * the flush-left composition.
+   */
+  centered?: boolean;
 }) {
   const candidates = useMemo(() => portraitCandidates(faction), [faction]);
 
@@ -94,10 +103,14 @@ export function FactionPortraitLayer({
       return;
     }
     // Środek sylwetki uwzględnia to samo przesunięcie w prawo co inline `transform`
-    // obrazka, żeby nagłówek nadal centrował się dokładnie nad postacią.
+    // obrazka, żeby nagłówek nadal centrował się dokładnie nad postacią. W trybie
+    // `centered` transform dosuwa środek sylwetki do środka pudełka obrazka, więc
+    // środek = lewa krawędź pudełka + połowa jego szerokości.
     const report = () =>
       onFigureCenter(
-        (inset.width / 2 + PORTRAIT_NUDGE_X / 100) * img.offsetWidth,
+        centered
+          ? img.offsetLeft + img.offsetWidth / 2
+          : (inset.width / 2 + PORTRAIT_NUDGE_X / 100) * img.offsetWidth,
       );
     report();
     const observer = new ResizeObserver(report);
@@ -106,7 +119,7 @@ export function FactionPortraitLayer({
       observer.disconnect();
       onFigureCenter(null);
     };
-  }, [inset, index, exhausted, isIconFallback, onFigureCenter]);
+  }, [inset, index, exhausted, isIconFallback, onFigureCenter, centered]);
 
   if (exhausted) return null;
   // Ostatni kandydat to ikona frakcji — pokazujemy ją jako symbol, nie jako postać.
@@ -119,9 +132,16 @@ export function FactionPortraitLayer({
       className={
         isIconFallback
           ? styles.portraitIcon
-          : softEdge
-            ? `${styles.portrait} ${styles.portraitSoft}`
-            : styles.portrait
+          : [
+              styles.portrait,
+              softEdge ? styles.portraitSoft : null,
+              // Centred (preview): symmetric left/right/bottom feather on the image
+              // box so its hard edges blend into the starfield (T-0540 attempt 2);
+              // defined after `.portraitSoft`, so it wins if both are ever passed.
+              centered ? styles.portraitCentered : null,
+            ]
+              .filter(Boolean)
+              .join(" ")
       }
       style={
         isIconFallback
@@ -129,10 +149,13 @@ export function FactionPortraitLayer({
           : {
               // Dosuwamy sylwetkę do lewej krawędzi (pomiar alfy), ale zostawiamy mały
               // margines oddechu w prawo (PORTRAIT_NUDGE_X), żeby postać nie kleiła się
-              // do samej krawędzi ekranu.
-              transform: `translate(${-inset.left * 100 + PORTRAIT_NUDGE_X}%, ${
-                inset.bottom * 100
-              }%)`,
+              // do samej krawędzi ekranu. W trybie `centered` przesunięcie stawia
+              // środek WIDOCZNEJ sylwetki (a nie pudełka obrazka) na środku pudełka.
+              transform: `translate(${
+                centered
+                  ? 50 - (inset.left + inset.width / 2) * 100
+                  : -inset.left * 100 + PORTRAIT_NUDGE_X
+              }%, ${inset.bottom * 100}%)`,
             }
       }
       onLoad={(e) => {
@@ -145,7 +168,14 @@ export function FactionPortraitLayer({
     />
   );
   return (
-    <div className={styles.portraitLayer} aria-hidden>
+    <div
+      className={
+        centered
+          ? `${styles.portraitLayer} ${styles.portraitLayerCentered}`
+          : styles.portraitLayer
+      }
+      aria-hidden
+    >
       {/*
        * Delikatny „oddech" postaci jest na OSOBNEJ warstwie (`.portraitFloat`), a nie na
        * samym <img>. Obrazek ma własny inline `transform` (dosuwa sylwetkę do krawędzi po

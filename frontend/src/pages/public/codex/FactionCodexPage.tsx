@@ -1,7 +1,8 @@
 /**
  * Faction character page (T-0481): the codex entry for one faction. The rich
- * composition itself — portrait stage, voices, lore, leaders strip and the
- * full `FactionSummary` — is the shared, router-free `FactionPreview`
+ * composition itself — portrait stage with the quote above the figure, the
+ * full `FactionSummary`, leaders strip, lore and voices (T-0540 order) — is
+ * the shared, router-free `FactionPreview`
  * (T-0525); this page only owns what is route-shaped: the back link and the
  * lab "Try it" (header slot), prev/next navigation in the gallery order
  * (footer slot) and variant switching by navigation.

@@ -181,6 +181,53 @@ describe("FactionPreview", () => {
     expect(abilities).toHaveTextContent("Guild Ships");
   });
 
+  // T-0540: the preview reads top-down abilities/summary -> leaders -> lore ->
+  // voices (header slot first) in BOTH layouts, and in the scene the faction
+  // quote sits above the portrait, inside the portrait column itself.
+  it.each(["page", "scene"] as const)(
+    "orders summary -> leaders -> lore -> voices in the %s layout (T-0540)",
+    async (layout) => {
+      renderPreview({
+        layout,
+        headerSlot: <p>Header slot content</p>,
+      });
+
+      const summaryRegion = screen.getByRole("region", { name: /abilities/i });
+      const leadersRegion = screen.getByRole("region", { name: "Leaders" });
+      const loreRegion = screen.getByRole("region", { name: "Lore" });
+      const voicesRegion = await screen.findByRole("region", { name: "Voices" });
+      const headerSlot = screen.getByText("Header slot content");
+
+      const before = (a: Node, b: Node) =>
+        expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      before(headerSlot, summaryRegion);
+      before(summaryRegion, leadersRegion);
+      before(leadersRegion, loreRegion);
+      before(loreRegion, voicesRegion);
+    },
+  );
+
+  it("puts the quote above the portrait in the portrait column (scene, T-0540)", () => {
+    const { container } = renderPreview({ layout: "scene" });
+
+    const heading = screen.getByRole("heading", { name: "The Emirates of Hacan" });
+    const portrait = container.querySelector('img[src^="/faction_portraits/"]');
+    expect(portrait).not.toBeNull();
+
+    // Quote block precedes the portrait in the column...
+    expect(
+      heading.compareDocumentPosition(portrait!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // ...and shares a column container with it that does not hold the side
+    // column's summary (the portrait column, not the whole preview root).
+    let column: Element | null = heading.parentElement;
+    while (column && !column.contains(portrait)) column = column.parentElement;
+    expect(column).not.toBeNull();
+    expect(
+      column!.contains(screen.getByRole("region", { name: /abilities/i })),
+    ).toBe(false);
+  });
+
   it("passes a PAX variant payload through to header, leaders and summary", async () => {
     setVariantData(PAX_PAYLOAD);
     renderPreview({ factionId: "sol", factions: [SOL_SOURCE], pax: true });

@@ -58,6 +58,35 @@
 }
 
 /*
+ * Wariant wyśrodkowany (podgląd frakcji, T-0540): postać stoi na środku swojej kolumny
+ * (stopy przy dolnej krawędzi), więc warstwa NIE zanika przy prawej krawędzi (maska
+ * bazowa ścięłałaby sylwetkę) i poświata ląduje pod środkiem figury. Samo wyśrodkowanie
+ * pudełka robi flex; środek WIDOCZNEJ sylwetki dosuwa inline `transform` obrazka.
+ */
+.portraitLayerCentered {
+  justify-content: center;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.portraitLayerCentered .portraitFloat {
+  justify-content: center;
+}
+
+.portraitLayerCentered::before {
+  background: radial-gradient(
+    ellipse 70% 65% at 50% 55%,
+    rgb(252 162 43 / 0.18),
+    transparent 70%
+  );
+}
+
+/* Ikona-zapasowa też na środku kolumny (bazowy lewy margines ją przesuwał). */
+.portraitLayerCentered .portraitIcon {
+  margin: 0 0 22vh;
+}
+
+/*
  * Poświata rozjaśnia się TYLKO przez krycie. Wcześniej skalowała się (scale 0.7 → 1), a że
  * jej gradient sięga lewej krawędzi ekranu, skurczone pudełko odsłaniało po lewej widoczny
  * pasek, który się „zmieniał" w trakcie animacji.
@@ -123,6 +152,22 @@
     linear-gradient(to bottom, transparent 0%, #000 9%, #000 94%, transparent 99%);
   mask-image: linear-gradient(to right, #000 68%, transparent 97%),
     linear-gradient(to bottom, transparent 0%, #000 9%, #000 94%, transparent 99%);
+}
+
+/*
+ * Wariant wyśrodkowany (podgląd frakcji, T-0540 attempt 2): postać stoi na środku
+ * kolumny na starfieldzie, więc twarde pionowe/dolne brzegi pudełka obrazka muszą
+ * wtapiać się w tło po OBU stronach (nie tylko z prawej jak w `portraitSoft`).
+ * Maski są w procentach pudełka obrazka, więc działają tak samo dla portretu
+ * wąskiego (wysokość wiążąca) i szerokiego (szerokość wiążąca): piórko ~14% z każdej
+ * strony i ~7% u dołu, środek sylwetki zostaje w pełni widoczny. Koniec przezroczystości
+ * przed fizyczną krawędzią (99%) — jak w `.portrait`, przeciw białej kresce z cienia.
+ */
+.portraitCentered {
+  -webkit-mask-image: linear-gradient(to right, transparent 1%, #000 14%, #000 86%, transparent 99%),
+    linear-gradient(to bottom, #000 0%, #000 93%, transparent 99%);
+  mask-image: linear-gradient(to right, transparent 1%, #000 14%, #000 86%, transparent 99%),
+    linear-gradient(to bottom, #000 0%, #000 93%, transparent 99%);
 }
 /*
  * Wrapper „oddechu" postaci. Osobna warstwa, żeby animacja transformu NIE kolidowała z

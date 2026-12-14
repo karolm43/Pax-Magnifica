@@ -2,14 +2,14 @@
  * Faction preview (T-0525, extracted from the Codex page; layout T-0526):
  * two compositions over the same sections.
  *
- * Page variant (default): portrait stage, then voices, lore, leaders and
- * summary stacked in the caller scroll.
+ * Page variant (default): portrait stage, then summary, leaders, lore and
+ * voices stacked in the caller scroll (T-0540 order).
  *
- * Scene variant (preview modal + Codex page): a portrait column flush with
- * the left/bottom edges, and ONE scrolling content column holding the header
- * plate (name/quote), voices, lore at natural height, leaders and summary.
- * No nested scrollers at any width: the lore slot never scrolls. Under
- * 1200px the scene stacks (portrait band on top, the whole preview scrolls).
+ * Scene variant (preview modal + Codex page): the quote plate centred above
+ * the centred portrait in a starfield portrait column (T-0540), and ONE
+ * scrolling content column holding summary, leaders, lore at natural height
+ * and voices. No nested scrollers at any width: the lore slot never scrolls.
+ * Under 1200px the scene stacks (portrait band on top, the column scrolls).
  *
  * Local stacking inside the scene (cue, plate, portrait layers) uses small
  * z-index values scoped by `isolation: isolate` on `.previewScene`.
@@ -38,8 +38,11 @@
   --t-lore-dur: 0.8s;
 }
 
-/* The page stage: a tall figure panel with the header plate above the figure
-   in the reserved `--quote-h` band, so the plate never covers its head. */
+/* The page stage: a tall figure panel on the starfield (T-0540, the shared
+   `extra/starfield.png` — same asset as the Council window) with the header
+   plate above the centred figure in the reserved `--quote-h` band, so the
+   plate never covers its head. `--accent` (set inline per faction) is the
+   subtle glow behind the figure. */
 .stage {
   position: relative;
   height: clamp(360px, 64vh, 620px);
@@ -47,9 +50,14 @@
   border-radius: var(--ds-radius-md);
   border: 1px solid color-mix(in oklab, var(--accent, #fca22b) 45%, transparent);
   background:
-    radial-gradient(ellipse 90% 90% at 30% 40%, rgb(252 162 43 / 0.12), transparent 65%),
+    radial-gradient(
+      ellipse 80% 70% at 50% 68%,
+      color-mix(in oklab, var(--accent, #fca22b) 16%, transparent),
+      transparent 65%
+    ),
+    url("/static/extra/starfield.png") center / cover no-repeat,
     var(--ds-ground-2);
-  --portrait-w: 46%;
+  --portrait-w: 100%;
   --quote-h: clamp(150px, 23vh, 205px);
   --t-portrait-fade: 1.2s;
   --t-portrait-unblur: 0.8s;
@@ -169,7 +177,8 @@
 
 @media (max-width: 700px) {
   .stage {
-    --portrait-w: 80%;
+    /* The figure is height-bound, so the centred layer keeps the full width. */
+    --portrait-w: 100%;
   }
 }
 
@@ -187,24 +196,45 @@
   grid-template-columns: var(--portrait-col) minmax(0, 1fr);
   gap: 0;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse 80% 70% at 18% 60%, rgb(252 162 43 / 0.1), transparent 65%),
-    var(--ds-ground-2);
+  /* The starfield lives on the portrait column (`.sceneMain`); the scene
+     ground only shows through the translucent side column. */
+  background: var(--ds-ground-2);
 }
 
-/* The portrait column: full height, figure flush with the left and bottom
-   edges (the layer spans the column; the image is height/width contained). */
+/* The portrait column (T-0540): quote plate on top, centred figure below it
+   with its feet at the column's bottom edge, all on the starfield (shared
+   `extra/starfield.png`) with the faction accent kept as a subtle glow
+   behind the figure (`--accent` is set inline on `.sceneMain`). */
 .sceneMain {
   position: relative;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
   border-right: 1px solid var(--ds-h14);
+  background:
+    radial-gradient(
+      ellipse 75% 55% at 50% 72%,
+      color-mix(in oklab, var(--accent, #fca22b) 18%, transparent),
+      transparent 68%
+    ),
+    url("/static/extra/starfield.png") center / cover no-repeat,
+    var(--ds-ground-2);
+}
+
+/* The quote block: centred above the portrait in the column. */
+.sceneQuote {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: calc(var(--ds-space-lg) + 12px) var(--ds-space-md) var(--ds-space-sm);
 }
 
 .stageInner {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
   --portrait-w: 100%;
   --quote-h: 0px;
@@ -214,8 +244,8 @@
 }
 
 /* The content column: a flex column whose scrolling child is the scene's
-   ONE scroll (header plate, voices, lore at natural height — the slot never
-   scrolls — leaders, summary) and whose cue row sits below it, outside the
+   ONE scroll (summary, leaders, lore at natural height — the slot never
+   scrolls — voices; T-0540 order) and whose cue row sits below it, outside the
    scroll area, so the cue can never cover text (StatusPhasePanel pattern).
    `container-type` lets the lore drop to one column when the column itself
    is narrow (e.g. the Codex shell width), regardless of viewport. */
@@ -244,10 +274,11 @@
   scrollbar-color: rgb(252 162 43 / 0.35) transparent;
 }
 
-/* The header plate heads the scrolling column (element selector reaches the
-   shared `FactionHeader` plate, absolutely centred over a figure by default;
-   here it flows in-column at full column width). */
-.sceneHeaderZone > header {
+/* The header plate heads the portrait column, centred above the figure
+   (element selector reaches the shared `FactionHeader` plate, absolutely
+   centred over a figure by default; here it flows centred in `.sceneQuote`,
+   its text already centre-aligned inside the plate). */
+.sceneQuote > header {
   position: relative;
   left: 0;
   top: 0;
@@ -312,7 +343,12 @@
   }
 
   .stageInner {
-    --portrait-w: 58%;
+    /* Height-bound figure: the centred layer spans the band either way. */
+    --portrait-w: 100%;
+  }
+
+  .sceneQuote {
+    padding: var(--ds-space-sm) var(--ds-space-md);
   }
 
   .sceneSide {
@@ -324,7 +360,7 @@
 
 @media (max-width: 700px) {
   .stageInner {
-    --portrait-w: 78%;
+    --portrait-w: 100%;
   }
 
   .sceneScroll {

@@ -317,6 +317,16 @@ describe("faction codex page", () => {
     // The real hacan lore is long-form text under its own heading.
     expect(screen.getByRole("heading", { name: "Lore" })).toBeVisible();
     expect(await screen.findByText(/trade embargoes as punishment/)).toBeVisible();
+
+    // T-0540 reading order: abilities/summary -> leaders -> lore -> voices.
+    const before = (a: Node, b: Node) =>
+      expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    before(abilities, screen.getByRole("region", { name: "Leaders" }));
+    before(screen.getByRole("region", { name: "Leaders" }), screen.getByRole("region", { name: "Lore" }));
+    before(
+      screen.getByRole("region", { name: "Lore" }),
+      await screen.findByRole("region", { name: "Voices" }),
+    );
   });
 
   it("plays a voice clip through sayVoice when its button is clicked", async () => {
