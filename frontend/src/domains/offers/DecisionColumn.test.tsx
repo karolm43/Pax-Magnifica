@@ -1,14 +1,102 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Popover } from "@/ds";
+import type { GameSetup } from "@/entities/data/types";
+import { StrategyCardTable } from "@/domains/game-shell/components/StrategyCardTable/StrategyCardTable";
+import { GameSetupOverlay } from "@/domains/setup/GameSetupOverlay";
 import { AppModal } from "@/shared/ui/AppModal";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
 import { DecisionColumn } from "./DecisionColumn";
+
+/** Game the strategy table / Game setup read (T-0496); outside those tests nothing is open. */
+const game: { phase: string; setup: GameSetup | null } = { phase: "action", setup: null };
+
+vi.mock("@/api/useGameState", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/useGameState")>()),
+  useGameState: () => ({
+    data: {
+      phase: game.phase,
+      setup: game.setup,
+      activePlayer: "red",
+      speaker: "red",
+      seatingOrder: ["red"],
+      strategyPickCount: 1,
+    },
+    isPending: false,
+  }),
+}));
+vi.mock("@/api/useBoardEditor", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/useBoardEditor")>()),
+  useStrategyCards: () => ({
+    data: [
+      {
+        initiative: 1,
+        id: "pok1leadership",
+        name: "Leadership",
+        primary_texts: [],
+        secondary_texts: [],
+        colour_hex_code: null,
+        trade_goods: 0,
+        picked_by: null,
+        exhausted: false,
+      },
+    ],
+  }),
+  useBoardEditor: () => ({
+    pickStrategyCard: vi.fn(),
+    nextPhase: vi.fn(),
+    skipPhase: vi.fn(),
+    setSpeaker: vi.fn(),
+    setupSecret: vi.fn(),
+    setupCustodians: vi.fn(),
+    setupRevealObjectives: vi.fn(),
+    setupSkip: vi.fn(),
+  }),
+}));
+vi.mock("@/state/useGameContext", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/state/useGameContext")>()),
+  useGameData: () => ({
+    playerData: [
+      { discordId: "p-red", color: "red", faction: "sol", displayName: "Federation of Sol", scs: [] },
+    ],
+  }),
+}));
+vi.mock("@/domains/network/useNetworkMe", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/domains/network/useNetworkMe")>()),
+  useCanActAs: () => () => true,
+  useNetworkMe: () => ({ data: { network: false, spectator: false } }),
+}));
+
+afterEach(() => {
+  game.phase = "action";
+  game.setup = null;
+});
 
 /** A row source with nothing to show (no invite, no open window): renders nothing. */
 function Nothing() {
   return null;
 }
+
+/** The column with one required decision, next to the game's own windows. */
+function ColumnBesideGame() {
+  return (
+    <MemoryRouter>
+      <DecisionColumn
+        required={<DecisionFrame ariaLabel="Decision: A" title="A" onUse={() => {}} />}
+        optional={<Nothing />}
+        onMinimize={() => {}}
+      />
+      <StrategyCardTable />
+      <GameSetupOverlay />
+    </MemoryRouter>
+  );
+}
+
+const flush = () =>
+  act(async () => {
+    await Promise.resolve();
+  });
 
 describe("DecisionColumn (DecisionCenter layout)", () => {
   it("nothing pending: no column at all (no idle box, nothing for screen readers)", () => {
@@ -198,5 +286,93 @@ describe("DecisionColumn (DecisionCenter layout)", () => {
     expect(screen.getByRole("region", { name: "Decisions" })).toHaveAttribute("data-docked");
     expect(screen.getByRole("group", { name: "Decision: A" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Minimize decisions/ })).toBeNull();
+  });
+
+  it("yields to the strategy card table, and comes back while the table is minimized (T-0496 H)", async () => {
+    const view = render(<ColumnBesideGame />);
+    await flush();
+    const column = screen.getByRole("region", { name: "Decisions" });
+    expect(column).not.toHaveAttribute("data-collapsed");
+
+    game.phase = "strategy";
+    await act(async () => {
+      view.rerender(<ColumnBesideGame />);
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("region", { name: "Strategy Cards on the table" })).toBeInTheDocument();
+    expect(column).toHaveAttribute("data-collapsed");
+    expect(screen.getByRole("button", { name: "Show decisions (1 waiting)" })).toBeInTheDocument();
+
+    // Only the table's bar is left: no window to give way to.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Collapse strategy cards" }));
+      await Promise.resolve();
+    });
+    expect(column).not.toHaveAttribute("data-collapsed");
+  });
+
+  it("yields to the Game setup window (T-0496 I)", async () => {
+    game.setup = {
+      stage: "CUSTODIANS",
+      speakerId: "p-red",
+      chooserId: null,
+      pending: [],
+      simultaneous: false,
+      candidatesFor: null,
+      players: [
+        { id: "p-red", name: "Red", color: "red", faction: "sol", isBot: false, chosen: true },
+      ],
+      candidates: [],
+      custodiansPlaced: false,
+      stage1Hidden: 5,
+      stage2Hidden: 5,
+    };
+    render(<ColumnBesideGame />);
+    await flush();
+    expect(screen.getByRole("dialog", { name: "Game setup" })).toBeInTheDocument();
+    // The setup window is modal: the column is outside the accessibility tree, so `hidden: true`.
+    const column = screen.getByRole("region", { name: "Decisions", hidden: true });
+    expect(column).toHaveAttribute("data-collapsed");
+    expect(screen.getByRole("group", { name: "Decision: A", hidden: true })).not.toBeVisible();
+  });
+
+  it("cards cut at the lower edge: a 'More below' row under the scrolling body (T-0496 E)", async () => {
+    render(
+      <DecisionColumn
+        required={
+          <>
+            <DecisionFrame ariaLabel="Decision: A" title="A" onUse={() => {}} />
+            <DecisionFrame ariaLabel="Decision: B" title="B" onUse={() => {}} />
+          </>
+        }
+        optional={<Nothing />}
+      />,
+    );
+    await flush();
+    expect(screen.queryByRole("button", { name: "More below" })).toBeNull();
+
+    // jsdom has no layout: the body (the scroller) reports 600 px of cards in a 200 px slot.
+    const body = screen.getByRole("group", { name: "Required decisions" }).parentElement as HTMLElement;
+    Object.defineProperty(body, "scrollHeight", { configurable: true, value: 600 });
+    Object.defineProperty(body, "clientHeight", { configurable: true, value: 200 });
+    const scrollBy = vi.fn();
+    body.scrollBy = scrollBy;
+    await act(async () => {
+      fireEvent.scroll(body);
+      await Promise.resolve();
+    });
+    const cue = screen.getByRole("button", { name: "More below" });
+    // Its own row: never on top of a card's sticky Skip / Use footer.
+    expect(body.contains(cue)).toBe(false);
+    fireEvent.click(cue);
+    expect(scrollBy).toHaveBeenCalledWith({ top: 140, behavior: "smooth" });
+
+    // Scrolled to the end: the cue goes.
+    body.scrollTop = 400;
+    await act(async () => {
+      fireEvent.scroll(body);
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("button", { name: "More below" })).toBeNull();
   });
 });

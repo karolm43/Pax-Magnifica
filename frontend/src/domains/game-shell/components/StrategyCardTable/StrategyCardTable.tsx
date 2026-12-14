@@ -97,6 +97,10 @@ export function StrategyCardTable(): ReactElement | null {
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) return;
       const fix = clampDragDelta(rect, 0, 0);
+      // Never back up over the top of the slot (the top bar / a reaction banner, T-0496 D): a
+      // fan taller than the slot keeps its head visible and lets its empty bottom padding go.
+      const slotTop = el.parentElement?.getBoundingClientRect().top;
+      if (slotTop !== undefined) fix.dy = Math.max(fix.dy, Math.min(0, slotTop - rect.top));
       if (fix.dx === 0 && fix.dy === 0) return;
       setOffset((cur) => ({ dx: cur.dx + fix.dx, dy: cur.dy + fix.dy }));
     };
@@ -120,18 +124,31 @@ export function StrategyCardTable(): ReactElement | null {
   if (gameState?.phase !== "strategy") return null;
   if (!cards || cards.length === 0) return null;
 
+  const hidden = inAreas && !myPick;
+
   return (
     // Full-screen wrapper centring the table; it lets events through
     // (``pointer-events: none``) and only the table itself is interactive.
     <div
       className={styles.overlay}
-      style={inAreas && !myPick ? { display: "none" } : undefined}
+      style={hidden ? { display: "none" } : undefined}
       data-chrome={myPick ? undefined : ""}
     >
+      {/*
+       * A decision window (T-0496, finding H): the Decisions column yields to it and map
+       * tooltips stay off it. Marked on the table box, not the full-screen wrapper, so only the
+       * real fan counts as covered. `data-collapsed` while minimized: the bar alone is no window
+       * the column has to give way to. Not marked while hidden over the player areas.
+       * `data-decision-zone` rather than `data-fullscreen-overlay`: the latter would collapse the
+       * hand, hide the notifications and pad the overlay for the dock, none of which fit a fan.
+       */}
       <div
         ref={tableRef}
         className={styles.table}
         data-minimized={minimized || undefined}
+        data-decision-zone={hidden ? undefined : ""}
+        data-collapsed={minimized || undefined}
+        role="region"
         aria-label="Strategy Cards on the table"
         {...tutorialTarget(TUTORIAL_TARGETS.strategyCards)}
         style={{

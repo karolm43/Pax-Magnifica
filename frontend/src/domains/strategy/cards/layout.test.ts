@@ -20,8 +20,9 @@ describe("strategy window layout (T-0435)", () => {
     expect(SIDE_HUD_CLEAR).toContain("--hud-right-w");
   });
 
-  it("the strategy card fan starts below the top bar", () => {
+  it("the strategy card fan starts below the top bar and below a reaction banner (T-0496 D)", () => {
     const overlay = /\.overlay\s*\{([^}]*)\}/.exec(tableCss)?.[1] ?? "";
-    expect(overlay).toMatch(/inset:\s*var\(--map-viewport-top/);
+    // The top inset is the larger of the top bar and the banner slot, so neither is covered.
+    expect(overlay).toMatch(/inset:\s*max\(\s*var\(--map-viewport-top[^;]*--banner-slot-h/);
   });
 });

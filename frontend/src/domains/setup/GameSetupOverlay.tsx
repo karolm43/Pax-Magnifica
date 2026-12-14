@@ -225,7 +225,8 @@ export function GameSetupOverlay() {
   })();
 
   return (
-    <FullscreenWindow className={styles.overlay} label="Game setup">
+    // A full-screen window like the others (T-0496, finding I): the Decisions column yields to it.
+    <FullscreenWindow className={styles.overlay} label="Game setup" data-fullscreen-overlay="">
       <div className={styles.panel}>
         <header className={styles.header}>
           <p className={styles.kicker}>Game setup</p>

@@ -1,11 +1,16 @@
 import {
+  useCallback,
+  useEffect,
   useLayoutEffect,
+  useReducer,
+  useRef,
   useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { IconChevronDown, IconChevronUp, IconGripHorizontal, IconMinus } from "@tabler/icons-react";
+import { MoreBelowCue, useMoreBelow } from "@/shared/ui/MoreBelow";
 import styles from "./AbilityPrompts.module.css";
 
 /**
@@ -112,6 +117,18 @@ export function DecisionColumn({
   }, [otherOpen]);
   const collapsed = otherOpen && !peek;
   const waiting = requiredCount + optionalCount;
+  // The body scrolls inside the column's free slot (above the turn panel); a card cut at its lower
+  // edge gets the shared "More below" cue in a row of its own under the body, so it never covers
+  // the sticky Skip / Use footer of that card (T-0496, finding E).
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const bindBody = useCallback((el: HTMLDivElement | null) => {
+    bodyRef.current = el;
+    setBody(el);
+  }, []);
+  const [moreBelow, scrollOn] = useMoreBelow(bodyRef);
+  useContentResize(body, !docked && !inline);
+  const showCue = moreBelow && !collapsed && !docked && !inline;
   return (
     <div
       ref={setColumn}
@@ -168,7 +185,7 @@ export function DecisionColumn({
           )}
         </div>
       )}
-      <div className={styles.body} hidden={collapsed}>
+      <div ref={bindBody} className={styles.body} hidden={collapsed}>
         <div
           ref={setRequiredNode}
           className={styles.section}
@@ -202,6 +219,32 @@ export function DecisionColumn({
           </div>
         </section>
       </div>
+      {showCue ? <MoreBelowCue onClick={scrollOn} className={styles.cueRow} /> : null}
     </div>
   );
+}
+
+/**
+ * Re-renders the column when its content changes size without a render of its own (a row
+ * expands, a frame grows): the rows are other components, and once the body hits the column's
+ * max-height its own box no longer resizes, so `useMoreBelow` would not hear about it.
+ */
+function useContentResize(body: HTMLElement | null, enabled: boolean) {
+  const [, remeasure] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!body || !enabled || typeof ResizeObserver === "undefined") return;
+    const sizes = new ResizeObserver(() => remeasure());
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(body);
+      for (const child of Array.from(body.children)) sizes.observe(child);
+    };
+    watch();
+    const children = new MutationObserver(watch);
+    children.observe(body, { childList: true });
+    return () => {
+      sizes.disconnect();
+      children.disconnect();
+    };
+  }, [body, enabled]);
 }

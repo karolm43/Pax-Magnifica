@@ -87,6 +87,21 @@ describe("StrategyCardTable - kto wybrał jaką kartę", () => {
     expect(screen.queryByText("Now picking:")).toBeNull();
   });
 
+  it("is a decision window the Decisions column yields to; minimized it is only a bar (T-0496 H)", () => {
+    render(
+      <MemoryRouter>
+        <StrategyCardTable />
+      </MemoryRouter>,
+    );
+    const table = screen.getByRole("region", { name: "Strategy Cards on the table" });
+    expect(table).toHaveAttribute("data-decision-zone");
+    expect(table).not.toHaveAttribute("data-collapsed");
+    act(() => {
+      screen.getByRole("button", { name: "Collapse strategy cards" }).click();
+    });
+    expect(table).toHaveAttribute("data-collapsed");
+  });
+
   it("announces the Action Phase by itself once all cards are picked (no Next phase button)", () => {
     mockState.players = [
       { discordId: "p-red", color: "red", faction: "sol", displayName: "Federation of Sol", scs: [1] },

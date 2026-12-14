@@ -13,19 +13,21 @@
   right: 16px;
   top: var(--decisions-top);
   z-index: var(--z-app-modal, 3500);
-  display: grid;
-  align-content: start;
+  /* Bar, the scrolling body, the cue row: the body alone shrinks to the slot (T-0496). */
+  display: flex;
+  flex-direction: column;
   gap: 6px;
   width: min(var(--decision-w, 460px), calc(100vw - 32px));
+  /* The free slot above the turn panel, never more (T-0496, finding E): the old 240 px floor
+     ran the column under the panel at 1366. The floor left only keeps the bar and the top of a
+     card when there is no slot at all; anything longer scrolls with a "More below" cue. */
   max-height: max(
-    240px,
+    96px,
     calc(
       min(var(--hud-action-top, calc(100vh - 360px)), var(--hud-card-top, 100vh)) -
         var(--decisions-top) - 12px
     )
   );
-  overflow: auto;
-  overscroll-behavior: contain;
   /* Przezroczysta reszta kolumny nie łapie kliknięć nad mapą - tylko pasek i karty. */
   pointer-events: none;
 }
@@ -83,6 +85,14 @@
   background: var(--ds-deck);
 }
 
+/* "More below" (shared/ui/MoreBelow): its own row under the scrolling body, so it never lies on
+   the sticky Skip / Use footer of the card it cuts (that is finding B in the battle window). */
+.cueRow {
+  flex: none;
+  display: flex;
+  justify-content: center;
+}
+
 /* Dev gallery: the same column in the page flow. */
 .stack[data-inline] {
   position: relative;
@@ -105,9 +115,24 @@
   user-select: none;
 }
 
+/* The scrolling part of the column: shrinks to the free slot (min-height 0), the bar stays. */
 .body {
   display: grid;
+  align-content: start;
   gap: 8px;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.bar {
+  flex: none;
+}
+
+.stack[data-inline] .body,
+.stack[data-docked] .body {
+  overflow: visible;
 }
 
 .section {
