@@ -533,7 +533,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     thanks: [
       "That wisdom belongs in our chamber. Thank you.",
-      "Gratitude from King Ceryuss and Archon Ren.",
+      "Gratitude from King Ceryuss and all of Archon Ren.",
     ],
     greet: [
       "Curb your haste and walk through the gardens of Klkaj with us a moment.",
@@ -597,7 +597,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     threat: [
       "Check your command deck before threatening the Guild of Spies.",
-      "What does the Guild want Ssruu to meet next? Think carefully before answering.",
+      "Ssruu keeps asking the Guild who to visit next. Think carefully before you answer.",
     ],
     thanks: [
       "A useful favor. Haarsath Station keeps accurate ledgers.",
@@ -880,7 +880,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
       "Greetings from Arcturus. Help me keep the future intact.",
     ],
     plead: [
-      "Trust me, firing on the Memoria now ruins everyone's survival!",
+      "Trust me, fire on the Memoria now and none of us walks away!",
       "Spare the messenger! There is a far worse catastrophe brewing across the rim!",
     ],
   },

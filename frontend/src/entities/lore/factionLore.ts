@@ -1572,7 +1572,7 @@ lore:[
     quoteAuthor: "Tribunii Kuuasi Aun Jalatai",
     lore: [{
     kind: "paragraph",
-    text: "When the Galactic Council first chartered the Keleres, most senators had pictured a modest bureau to settle trade disputes and police the spacelanes. The agency got every crisis the Great Civilizations had neither the stomach nor a shared agreement to face themselves. Mahact kings woke along the rim, dimensional tears opened, and the Council Chambers sat deadlocked in mutual suspicion.",
+    text: "When the Galactic Council first chartered the Keleres, most senators had pictured a modest bureau to settle trade disputes and police the spacelanes. Instead the agency inherited every crisis the Great Civilizations lacked the stomach, or the votes, to face themselves. Mahact kings woke along the rim, dimensional tears opened, and the Council Chambers sat deadlocked in mutual suspicion.",
   },
   {
     kind: "heading",
