@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Activity, ActivityEntry, ActivityFact } from "@/api/useBoardEditor";
-import { buildChronicle } from "./buildChronicle";
+import { buildChronicle, fill } from "./buildChronicle";
+import {
+  FACTION_EPITHET,
+  OPENERS,
+  POOLS,
+  REPEAL,
+  STANDINGS_LEAD,
+  STANDINGS_TIE,
+  type Pool,
+} from "@/entities/lore/chronicleLore";
 
 const players = {
   p1: { faction: "sol", color: "blue", display_name: "Ann", is_bot: false, faction_name: "The Federation of Sol" },
@@ -121,6 +130,107 @@ describe("buildChronicle", () => {
     expect(r2.opener.text).toMatch(/System 101|Federation|Hacan|battle/);
     expect(r3.opener.text).toContain("The Emirates of Hacan");
     expect(new Set([r1, r2, r3].map((c) => c.opener.author)).size).toBe(3);
+  });
+});
+
+const ALL_POOLS: { name: string; pool: Pool }[] = [
+  ...Object.entries(POOLS).map(([name, pool]) => ({ name: `POOLS.${name}`, pool })),
+  ...Object.entries(OPENERS).map(([name, pool]) => ({ name: `OPENERS.${name}`, pool })),
+  { name: "REPEAL", pool: REPEAL },
+  { name: "STANDINGS_LEAD", pool: STANDINGS_LEAD },
+  { name: "STANDINGS_TIE", pool: STANDINGS_TIE },
+];
+
+const epithetTemplates = ALL_POOLS.flatMap(({ name, pool }) =>
+  pool
+    .filter((t) => /\{Ae\}|\{Be\}/.test(t))
+    .map((template) => ({ name, template })),
+);
+
+const VARS: Record<string, string> = {
+  A: "Alpha",
+  B: "Beta",
+  planet: "Jord",
+  system: "System",
+  place: "Place",
+  obj: "Objective",
+  law: "Law",
+  tech: "Tech",
+  relic: "Relic",
+  leader: "Leader",
+  card: "Card",
+  detail: "Detail",
+  lead: "Lead",
+  n: "1",
+  vp: "1",
+  round: "1",
+  ordinal: "first",
+};
+
+/** Naive substitution + sentence capitalisation (the pre-fix behaviour), as oracle for bare names. */
+function naiveFill(template: string, vars: Record<string, string>): string {
+  const text = template.replace(/\{(\w+)\}/g, (_, key: string) => vars[key] ?? "");
+  return text.replace(/(^|[.!?]\s+)([a-z])/g, (_, lead: string, c: string) => lead + c.toUpperCase());
+}
+
+describe("epithet closing comma (T-0560)", () => {
+  const epithet = FACTION_EPITHET.arborec; // "the Arborec, children of the Symphony"
+
+  it("(a) every epithet template closes the appositive before a following word", () => {
+    expect(epithet).toBe("the Arborec, children of the Symphony");
+    const failures: string[] = [];
+    for (const { name, template } of epithetTemplates) {
+      const filled = fill([template], "seed", { ...VARS, Ae: epithet, Be: epithet });
+      for (const m of filled.matchAll(/children of the Symphony/g)) {
+        const next = filled[m.index + m[0].length];
+        if (next !== undefined && !",.!?;:".includes(next)) {
+          failures.push(`${name}: ${template} => ${filled}`);
+        }
+      }
+    }
+    expect(
+      failures,
+      `${failures.length} epithet template(s) without a closing comma:\n${failures.join("\n")}`,
+    ).toEqual([]);
+    // Sanity: the corpus really contains epithet templates to check.
+    expect(epithetTemplates.length).toBeGreaterThan(0);
+  });
+
+  it("(b) bare names never gain a stray comma", () => {
+    const failures: string[] = [];
+    for (const { name, template } of epithetTemplates) {
+      const vars = { ...VARS, Ae: "Sol", Be: "Sol" };
+      const filled = fill([template], "seed", vars);
+      if (filled !== naiveFill(template, vars)) {
+        failures.push(`${name}: ${template} => ${filled} (expected ${naiveFill(template, vars)})`);
+      }
+      // The naive-equality check above is exactly (b): a "Sol, " + lowercase word
+      // the template did not have would make filled differ from the naive oracle.
+    }
+    expect(failures, failures.join("\n")).toEqual([]);
+  });
+
+  it("(c) no template uses {Ae}'s / {Be}'s", () => {
+    const offenders = ALL_POOLS.flatMap(({ name, pool }) =>
+      pool.filter((t) => /\{(Ae|Be)\}'s/.test(t)).map((t) => `${name}: ${t}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("fill() appends the comma only before whitespace + word/digit/placeholder", () => {
+    const e = epithet;
+    expect(fill(["{Ae} took Jord"], "s", { Ae: e })).toBe("The Arborec, children of the Symphony, took Jord");
+    expect(fill(["{Ae} 2 took"], "s", { Ae: e })).toBe("The Arborec, children of the Symphony, 2 took");
+    expect(fill(["{Ae} {planet} fell"], "s", { Ae: e, planet: "Jord" })).toBe(
+      "The Arborec, children of the Symphony, Jord fell",
+    );
+    expect(fill(["{Ae}."], "s", { Ae: e })).toBe("The Arborec, children of the Symphony.");
+    expect(fill(["{Ae}: Jord"], "s", { Ae: e })).toBe("The Arborec, children of the Symphony: Jord");
+    expect(fill(["{Ae}'s flag"], "s", { Ae: e })).toBe("The Arborec, children of the Symphony's flag");
+    expect(fill(['{Ae} "Jord"'], "s", { Ae: e })).toBe('The Arborec, children of the Symphony "Jord"');
+    expect(fill(["{Ae}"], "s", { Ae: e })).toBe("The Arborec, children of the Symphony");
+    expect(fill(["{Ae} took Jord"], "s", { Ae: "Sol" })).toBe("Sol took Jord");
+    expect(fill(["{Be} took Jord"], "s", { Be: e })).toBe("The Arborec, children of the Symphony, took Jord");
   });
 });
 

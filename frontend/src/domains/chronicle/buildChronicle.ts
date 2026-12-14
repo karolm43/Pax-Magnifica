@@ -90,9 +90,18 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
-function fill(pool: Pool, seed: string, vars: Record<string, string>): string {
+export function fill(pool: Pool, seed: string, vars: Record<string, string>): string {
   const template = pool[hash(seed) % pool.length];
-  const text = template.replace(/\{(\w+)\}/g, (_, key: string) => vars[key] ?? "");
+  const text = template.replace(/\{(\w+)\}/g, (match, key: string, offset: number) => {
+    const value = vars[key] ?? "";
+    // An epithet appositive ("the Arborec, children of the Symphony") closes its own
+    // comma when a word, digit or another placeholder follows in the template.
+    if ((key === "Ae" || key === "Be") && value.includes(", ")) {
+      const after = template.slice(offset + match.length);
+      if (/^\s+[\p{L}0-9{]/u.test(after)) return `${value},`;
+    }
+    return value;
+  });
   // Zdanie zawsze zaczyna się wielką literą (przydomki są pisane małą: „the Arborec…").
   return text.replace(/(^|[.!?]\s+)([a-z])/g, (_, lead: string, c: string) => lead + c.toUpperCase());
 }

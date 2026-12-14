@@ -1,7 +1,7 @@
 ---
 id: T-0560
 title: Chronicle epithet placeholder closes its own appositive comma
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-14
@@ -56,3 +56,28 @@ npx vitest --run src/domains/chronicle src/entities/lore
 ## Out of scope
 
 - Template wording, `FACTION_EPITHET` values, battle lore (T-0561).
+
+## Result
+
+Changed files:
+- `frontend/src/domains/chronicle/buildChronicle.ts` — `fill()` only (plus exporting it for tests): for `Ae`/`Be` whose value contains ", ", append "," when the template text after the placeholder matches whitespace + letter/digit/`{`; punctuation, `'s`, quote and end get no comma; values without ", " (bare names) never get one. Capitalisation pass unchanged.
+- `frontend/src/domains/chronicle/buildChronicle.test.ts` — new `epithet closing comma (T-0560)` suite: (a) every `{Ae}`/`{Be}` template in `POOLS`/`OPENERS`/`REPEAL`/`STANDINGS_*` filled with the Arborec epithet has "children of the Symphony" followed by `, . ! ? ; :` or end; (b) same templates with bare "Sol" equal the naive substitution (no stray comma); (c) guard against `{Ae}'s`/`{Be}'s`; plus direct `fill()` branch cases (word, digit, `{`, `.`, `:`, `'s`, quote, end, bare name, `Be`).
+- `frontend/src/entities/lore/chronicleLore.ts` — header placeholder comment only: notes `{Ae}`/`{Be}` epithets close their own appositive comma. No template or `FACTION_EPITHET` changes.
+
+### Anti-vacuity
+
+- Before the fix (HEAD logic, tests added first, only `fill` exported): test (a) failed for **42** epithet templates — vitest: `42 epithet template(s) without a closing comma: ... expected [ …(42) ] to deeply equal []`, e.g. `POOLS.conquest: {Ae} took {planet}... => The Arborec, children of the Symphony took Jord...`. (Ticket cites 43 from the lore review; measured on current HEAD templates is 42.)
+- Re-verified by temporarily disabling the comma hunk in `fill()` (edit-tool revert, no git): `npx vitest --run src/domains/chronicle/buildChronicle.test.ts` → 2 failed / 7 passed, same `42 epithet template(s)...` assertion and the `fill()` branch test failing at `expected 'The Arborec, children of the Symphony…' to be 'The Arborec, children of the Symphony,…'`.
+- Restored the hunk: all green (below).
+
+QA (inside `frontend/`):
+- `npx vitest --run src/domains/chronicle src/entities/lore` → 5 files, 33 tests passed.
+- `npx tsc --noEmit -p tsconfig.app.json` → exit 0, no errors.
+- `npx eslint src/domains/chronicle src/entities/lore` → exit 0, no issues.
+
+Skipped: none of the ticket QA. Open questions: none.
+
+### Orchestrator verification
+
+- Reviewer (Muse Ember): VERDICT: APPROVE; 42 word-following templates confirmed by an independent count (the review's 43 was off by one). NITs only: newline after the placeholder untested, provenance-blind `", "` trigger as specified.
+- QA rerun: `tsc` clean, eslint clean, vitest chronicle + lore 33/33.

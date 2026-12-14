@@ -6,6 +6,7 @@
  * Znaczniki w tekście (nieznane zostają puste):
  *   {A} główny bohater zdarzenia   {Ae} to samo, ale z przydomkiem („the Federation of Sol")
  *   {B} druga strona               {Be} jej przydomek
+ *   {Ae}/{Be} with an epithet close their own appositive comma when a word follows (see fill() in buildChronicle.ts)
  *   {planet} planeta               {system} system             {obj} cel (punktowany)
  *   {law} prawo/agenda             {tech} technologia          {relic} relikt
  *   {leader} lider                 {card} karta                {n} liczba
