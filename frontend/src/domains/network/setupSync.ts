@@ -59,6 +59,8 @@ export type LobbyDraft = {
   drawTwo?: boolean;
   /** Server-dealt draw-two offers by seat index (T-0469); written only by the deal. */
   factionOffers?: Record<string, string[]>;
+  /** Per dealt seat: has it picked one of its offers? (T-0511; booleans only, no ids). */
+  factionPicked?: Record<string, boolean>;
   version: number;
 };
 
@@ -85,6 +87,8 @@ type LobbyRole = {
   paxShardCopies: number;
   /** Server-dealt draw-two offers by seat index (read-only; `{}` = no deal live). */
   factionOffers?: Record<string, string[]>;
+  /** Per dealt seat: has it picked one of its offers? (T-0511; public booleans). */
+  factionPicked?: Record<string, boolean>;
 };
 
 export const useLobbyRole = create<LobbyRole>(() => ({
@@ -100,6 +104,7 @@ export const useLobbyRole = create<LobbyRole>(() => ({
   pax: false,
   paxShardCopies: 3,
   factionOffers: {},
+  factionPicked: {},
 }));
 
 /** Przyjęcie szkicu z serwera do kreatora — ustawiane przez aktywny `useSetupSync`. */
@@ -380,6 +385,7 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
         : { pax: false, paxShardCopies: useSetupStore.getState().paxShardCopies }),
       // Server-dealt draw-two offers (read-only here; the deal writes them, T-0469).
       factionOffers: draft?.factionOffers ?? {},
+      factionPicked: draft?.factionPicked ?? {},
     });
   }, [enabled, lobby, draft, isHost]);
 
@@ -416,6 +422,7 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       mySlot: mine >= 0 ? mine : me.mySlot,
       ...draftPax(d),
       factionOffers: d.factionOffers ?? {},
+      factionPicked: d.factionPicked ?? {},
     });
   };
   applyServerDraft = apply;

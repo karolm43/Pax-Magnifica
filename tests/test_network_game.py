@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -514,7 +516,11 @@ def test_draw_two_deal_guest_picks_only_from_own_offers(
     client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
     client.post("/lobby/open", json={"reset": True})
     draft = {
-        "slots": [_slot("Host", factionId="sol"), _slot(""), _slot("", "BOT")],
+        "slots": [
+            _slot("Host", factionId="sol"),
+            _slot(""),
+            _slot("", "BOT", startingTech=["zz_tech"]),
+        ],
         "mapString": "",
         "step": 0,
         "factionPool": None,
@@ -534,13 +540,22 @@ def test_draw_two_deal_guest_picks_only_from_own_offers(
     dealt = client.post("/lobby/deal-factions", json={"seed": 7})
     assert dealt.status_code == 200, dealt.text
     view = dealt.json()["draft"]
-    offers = view["factionOffers"]
-    assert set(offers) == {"0", "1", "2"}
-    assert all(len(seat) == 2 for seat in offers.values())
-    flat = [fid for seat in offers.values() for fid in seat]
+    # T-0511: the deal response is projected per caller — the host sees only
+    # his own seat's offers. The full deal lives server-side only.
+    full_offers = client.app.state.ctx.seats.draft_view()["factionOffers"]  # type: ignore[attr-defined]
+    assert set(full_offers) == {"0", "1", "2"}
+    assert all(len(seat) == 2 for seat in full_offers.values())
+    flat = [fid for seat in full_offers.values() for fid in seat]
     assert len(set(flat)) == len(flat)
+    assert view["factionOffers"] == {"0": full_offers["0"]}
+    offers = full_offers
     # A pre-deal pick that is no longer offered is cleared by the deal.
     assert view["slots"][0]["factionId"] in ("", *offers["0"])
+    # A bot seat takes its first offer at deal time (T-0473/T-0511: the pick is
+    # server-side now, since no client may read the bot seat's offers) and its
+    # starting tech resets with the faction, as the old room helper did.
+    assert view["slots"][2]["factionId"] == offers["2"][0]
+    assert view["slots"][2]["startingTech"] == []
 
     # The guest picks one of her own two (200) ...
     mine = offers["1"][0]
@@ -564,10 +579,11 @@ def test_draw_two_deal_guest_picks_only_from_own_offers(
     assert pool_patch.status_code == 403
     assert client.patch("/lobby/draft", json={"drawTwo": False}, headers=ania).status_code == 403
 
-    # The host can redeal (same seed -> same deal).
+    # The host can redeal (same seed -> same deal; his view stays own-seat only).
     again = client.post("/lobby/deal-factions", json={"seed": 7})
     assert again.status_code == 200, again.text
-    assert again.json()["draft"]["factionOffers"] == offers
+    assert again.json()["draft"]["factionOffers"] == {"0": offers["0"]}
+    assert client.app.state.ctx.seats.draft_view()["factionOffers"] == offers  # type: ignore[attr-defined]
 
     # Changing the pool clears the offers; so does toggling draw-two off.
     pool = sorted(
@@ -585,13 +601,148 @@ def test_draw_two_deal_guest_picks_only_from_own_offers(
     assert client.post("/lobby/deal-factions", json={"seed": 3}).status_code == 422
 
 
+def test_draw_two_offers_are_secret_per_seat(registry: StaticDataRegistry) -> None:
+    """T-0511: each seat (host included) sees only its own offers in every lobby
+    view; spectators and unseated callers see none; a draft PATCH cannot rewrite
+    the offers for anyone."""
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    client.post("/lobby/open", json={"reset": True})
+    draft = {
+        "slots": [_slot("Host"), _slot(""), _slot("", "BOT")],
+        "mapString": "",
+        "step": 0,
+        "factionPool": None,
+        "drawTwo": True,
+    }
+    assert client.put("/lobby/draft", json={"draft": draft}).status_code == 200
+    ania = client.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE).json()
+    ania_h = {SEAT_TOKEN_HEADER: ania["token"], **REMOTE}
+
+    assert client.post("/lobby/deal-factions", json={"seed": 7}).status_code == 200
+    full = client.app.state.ctx.seats.draft_view()["factionOffers"]  # type: ignore[attr-defined]
+    assert set(full) == {"0", "1", "2"}
+
+    # Host: only his own seat (slot 0), even though he dealt the offers.
+    host_view = client.get("/lobby").json()
+    assert host_view["draft"]["factionOffers"] == {"0": full["0"]}
+    # Seat B (Ania, slot 1): only hers — no host or bot offers leak.
+    ania_view = client.get("/lobby", headers=ania_h).json()
+    assert ania_view["draft"]["factionOffers"] == {"1": full["1"]}
+    assert not set(full["0"]) & set(ania_view["draft"]["factionOffers"].get("1", []))
+    # Unseated/anonymous remote caller: the lobby is public, the offers are not.
+    anon_view = client.get("/lobby", headers=REMOTE).json()
+    assert anon_view["draft"]["factionOffers"] == {}
+
+    # Attempt 2: the view publishes only a per-seat picked boolean (no ids) so
+    # the room can name unpicked seats; Ania's pick flips just her seat.
+    assert host_view["draft"]["factionPicked"] == {"0": False, "1": False, "2": True}
+    picked = client.patch(
+        "/lobby/draft", json={"slots": {"1": {"factionId": full["1"][0]}}}, headers=ania_h
+    )
+    assert picked.status_code == 200, picked.text
+    assert picked.json()["draft"]["factionPicked"] == {"0": False, "1": True, "2": True}
+    assert full["1"][0] not in str(client.get("/lobby").json()["draft"]["factionOffers"])
+
+    # Neither the host nor a guest can rewrite offers through the draft PATCH,
+    # and the internal server-deal marker is not client-sendable either.
+    forged = {"factionOffers": {"1": ["sol", "hacan"]}}
+    assert client.patch("/lobby/draft", json=forged).status_code == 422
+    assert client.patch("/lobby/draft", json=forged, headers=ania_h).status_code == 422
+    step_before = client.get("/lobby").json()["draft"]["step"]
+    assert (
+        client.patch("/lobby/draft", json={"__serverDeal": True, "step": 9}).status_code
+        == 422
+    )
+    assert client.get("/lobby").json()["draft"]["step"] == step_before
+    assert client.app.state.ctx.seats.draft_view()["factionOffers"] == full  # type: ignore[attr-defined]
+
+    # A spectator of the started game still gets no offers.
+    picks = [full[str(i)][0] for i in range(3)]
+    players = [{"faction_id": fid} for fid in picks]
+    assert client.post("/game/new", json={"players": players}).status_code == 200
+    assert client.post("/lobby/seat").status_code == 200
+    watch = client.post("/lobby/watch", json={"name": "Watcher"}, headers=REMOTE).json()
+    watcher = {SEAT_TOKEN_HEADER: watch["token"], **REMOTE}
+    spectator_view = client.get("/lobby", headers=watcher).json()
+    assert spectator_view["draft"]["factionOffers"] == {}
+
+
+def test_draw_two_start_refused_until_every_human_picked(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0511 attempt 2: with a deal live, POST /game/new refuses (422, naming the
+    seat) while a human seat's faction is missing/random or not one of its
+    offers — instead of setup silently drawing a random faction. Bots exempt."""
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    client.post("/lobby/open", json={"reset": True})
+    draft = {
+        "slots": [_slot("Host"), _slot("Ania"), _slot("", "BOT")],
+        "mapString": "",
+        "step": 0,
+        "factionPool": None,
+        "drawTwo": True,
+    }
+    assert client.put("/lobby/draft", json={"draft": draft}).status_code == 200
+    ania = client.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE).json()
+    ania_h = {SEAT_TOKEN_HEADER: ania["token"], **REMOTE}
+    assert client.post("/lobby/deal-factions", json={"seed": 7}).status_code == 200
+    full = client.app.state.ctx.seats.draft_view()["factionOffers"]  # type: ignore[attr-defined]
+
+    def start(players: list[dict[str, object]]) -> Any:
+        return client.post("/game/new", json={"players": players})
+
+    # Ania (seat 1) would start with the bot seat's faction — not one of hers.
+    refused = start(
+        [
+            {"faction_id": full["0"][0]},
+            {"faction_id": full["2"][0]},
+            {"faction_id": full["2"][0]},
+        ]
+    )
+    assert refused.status_code == 422, refused.text
+    assert "Ania has not picked a faction yet" in refused.json()["detail"]
+    assert client.get("/state").json()["state"]["players"] == {}
+
+    # Host (seat 0) has not picked either (random = None): refused, naming him.
+    refused = start(
+        [{"faction_id": None}, {"faction_id": full["1"][0]}, {"faction_id": full["2"][0]}]
+    )
+    assert refused.status_code == 422, refused.text
+    assert "Host has not picked a faction yet" in refused.json()["detail"]
+
+    # Everyone picked from their own offers → the start goes through.
+    assert (
+        client.patch(
+            "/lobby/draft", json={"slots": {"1": {"factionId": full["1"][0]}}}, headers=ania_h
+        ).status_code
+        == 200
+    )
+    assert (
+        client.patch(
+            "/lobby/draft", json={"slots": {"0": {"factionId": full["0"][1]}}}
+        ).status_code
+        == 200
+    )
+    started = start(
+        [
+            {"faction_id": full["0"][1]},
+            {"faction_id": full["1"][0]},
+            {"faction_id": full["2"][0]},
+        ]
+    )
+    assert started.status_code == 200, started.text
+
+
 # --- Lobby chat + settings log (T-0470) ----------------------------------------------------
 
 
-def _lobby_log(client: TestClient, headers: dict[str, str], after: int = 0) -> list[dict]:
+def _lobby_log(
+    client: TestClient, headers: dict[str, str], after: int = 0
+) -> list[dict[str, Any]]:
     res = client.get(f"/lobby/chat?after={after}", headers=headers)
     assert res.status_code == 200, res.text
-    return res.json()["messages"]
+    messages: list[dict[str, Any]] = res.json()["messages"]
+    return messages
 
 
 def test_lobby_chat_members_exchange_and_system_log(registry: StaticDataRegistry) -> None:

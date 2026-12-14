@@ -28,6 +28,9 @@ from typing import Any
 from src.core import variants
 
 RANDOM_FACTION = "__random__"  # jak ``RANDOM_FACTION`` w kreatorze frontu
+SERVER_DEAL_KEY = "__serverDeal"
+"""Internal marker on the deal endpoint's patch (``True``): the only patch allowed
+to carry ``factionOffers``. Never sent by clients — the router rejects the key."""
 GUEST_FIELDS = frozenset({"factionId", "startingTech", "color", "seat", "name"})
 """Pola slotu, które gość może zmieniać (tylko w swoim slocie)."""
 
@@ -219,6 +222,65 @@ def slot_of(draft: Draft, who: str | None) -> int | None:
     return owners.index(who) if who is not None and who in owners else None
 
 
+def project_offers(draft: Draft, who: str | None) -> Draft:
+    """A copy of ``draft`` whose ``factionOffers`` carry only ``who``'s own seat.
+
+    Draw-two offers are secret per seat until the game starts (T-0511): the
+    host is a player like any other here, and spectators / unseated callers
+    (``who`` owns no slot) get no offers at all. The stored draft is untouched.
+
+    The view additionally publishes ``factionPicked`` — per dealt seat, whether
+    that seat has picked one of its offers (a bare boolean, no faction ids):
+    the room needs it to name unpicked seats now that other seats' offers are
+    hidden, and the picked faction itself is public draft state (R28).
+    """
+    view = copy.deepcopy(draft)
+    offers: dict[str, list[str]] = view.get("factionOffers") or {}
+    slots: list[Draft] = view.get("slots") or []
+    picked: dict[str, bool] = {}
+    for key, offer in offers.items():
+        try:
+            index = int(key)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= index < len(slots):
+            picked[str(index)] = slots[index].get("factionId") in offer
+    view["factionPicked"] = picked
+    mine = slot_of(view, who)
+    view["factionOffers"] = (
+        {str(mine): list(offers[str(mine)])}
+        if mine is not None and str(mine) in offers
+        else {}
+    )
+    return view
+
+
+def check_draw_two_picks(draft: Draft, factions: list[str | None]) -> None:
+    """Start guard (T-0511 attempt 2): with a draw-two deal live, every HUMAN
+    seat's starting ``factions[index]`` must be one of its dealt offers.
+
+    ``factions`` is the start request's per-seat faction ids (request order =
+    draft slot order in the lobby flow). Raises ``ValueError`` (api → 422)
+    naming the first seat that has not picked. No deal live → no-op.
+    """
+    if not draft.get("drawTwo"):
+        return
+    offers: dict[str, list[str]] = draft.get("factionOffers") or {}
+    if not offers:
+        return
+    slots: list[Draft] = draft.get("slots") or []
+    for index, slot in enumerate(slots):
+        if slot.get("controlType", "HUMAN") == "BOT":
+            continue  # bots take their first offer at deal time (server-side)
+        offer = offers.get(str(index))
+        if not offer:
+            continue
+        faction = factions[index] if index < len(factions) else None
+        if faction in (None, "", RANDOM_FACTION) or faction not in offer:
+            name = str(slot.get("name") or "").strip() or f"Player {index + 1}"
+            raise ValueError(f"{name} has not picked a faction yet.")
+
+
 def apply_patch(draft: Draft, who: str, is_host: bool, patch: Draft) -> Draft:
     """Zmiana szkicu (na kopii). Raises: ``ValueError`` (reguły), ``DraftPermissionError``."""
     result = copy.deepcopy(draft)
@@ -253,9 +315,14 @@ def apply_patch(draft: Draft, who: str, is_host: bool, patch: Draft) -> Draft:
         result["clockPreset"] = clean_clock_preset(patch["clockPreset"])
     if is_host and "chessClock" in patch:
         result["chessClock"] = clean_chess_clock(patch["chessClock"])
-    if is_host and "factionOffers" in patch:
-        # Written by the server deal endpoint (host identity); guests never reach
-        # here — any top-level patch key from a guest is rejected above.
+    if "factionOffers" in patch:
+        # Offers are secret per seat and written ONLY by the server deal
+        # endpoint, which marks its internal patch with ``SERVER_DEAL_KEY``.
+        # The HTTP draft PATCH never carries the marker (the router rejects
+        # ``factionOffers`` outright), so neither the host nor a guest can
+        # rewrite another seat's offers through a draft patch.
+        if not (is_host and patch.get(SERVER_DEAL_KEY) is True):
+            raise ValueError("Faction offers are dealt by the server and cannot be patched.")
         result["factionOffers"] = clean_offers(patch["factionOffers"], len(result["slots"]))
     if is_host and "swap" in patch:
         _swap_players(result, patch["swap"])

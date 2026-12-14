@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from pathlib import Path
 
 import pytest
 
@@ -88,6 +89,36 @@ def test_tight_pool_with_keleres_and_every_mentor_cannot_be_dealt(
         faction_deal.validate_pool(pool, registry, seats=1, per_seat=4)
     with pytest.raises(ValueError, match="mentor"):
         faction_deal.deal_offers(pool, 1, 4, random.Random(0), registry)
+
+
+def test_keleres_family_weight_is_one_not_three(registry: StaticDataRegistry) -> None:
+    """T-0511: the default pool must not favour the Keleres family — with three
+    variant ids in the pool it would be dealt ~3x as often as a single-faction
+    family. One seat dealt two offers: a fair family draw hits Keleres in
+    2/30 of deals (~133/2000); id-weighted dealing would hit ~360/2000."""
+    pool = faction_deal.playable_faction_ids(registry)
+    hits = 0
+    for seed in range(2000):
+        offers = faction_deal.deal_offers(pool, 1, 2, random.Random(seed), registry)
+        if "keleres" in _families(registry, offers[0]):
+            hits += 1
+    assert hits < 200, hits
+
+
+def test_tight_pool_error_names_factions_from_the_catalog(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0511: error messages name factions from the registry catalog, never a
+    hardcoded display literal."""
+    pool = ["keleresm", "mentak", "argent", "xxcha"]
+    with pytest.raises(ValueError) as excinfo:
+        faction_deal.validate_pool(pool, registry, seats=1, per_seat=4)
+    message = str(excinfo.value)
+    assert registry.factions["keleresm"].name in message
+    assert registry.factions["mentak"].name in message
+    assert "Tribunii" not in message
+    source = Path(faction_deal.__file__).read_text(encoding="utf-8")
+    assert "Tribunii" not in source
 
 
 def test_pool_with_a_faction_to_spare_deals_around_the_mentor(

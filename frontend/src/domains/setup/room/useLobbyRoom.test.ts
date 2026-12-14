@@ -81,6 +81,7 @@ beforeEach(() => {
     pax: false,
     paxShardCopies: 3,
     factionOffers: {},
+    factionPicked: {},
   });
 });
 
@@ -124,6 +125,38 @@ describe("computeStartBlockers", () => {
     });
     expect(blockers).toContain("Anna has not picked a faction yet");
     expect(blockers).toHaveLength(1);
+  });
+
+  it("draw two under secret offers: the picked boolean names the unpicked seat (T-0511)", () => {
+    // The host's projected view: only his own offers arrive ("0"), the other
+    // seats are represented by the published picked booleans alone.
+    const slots = [
+      makeSlot(0, { name: "Hosty", factionId: "sol" }),
+      makeSlot(1, { name: "Anna" }),
+      makeSlot(2, { controlType: "BOT", factionId: "winnu" }),
+    ];
+    const blockers = computeStartBlockers(slots, {
+      active: true,
+      owners: ["host", "m1", null],
+      ownerNames: ["Hosty", "Anna", null],
+      drawTwo: true,
+      offers: { "0": ["sol", "hacan"] },
+      picked: { "0": true, "1": false, "2": true },
+    });
+    expect(blockers).toEqual(["Anna has not picked a faction yet"]);
+
+    // Once every human seat reports picked, nothing blocks.
+    const pickedSlots = [slots[0], makeSlot(1, { name: "Anna", factionId: "hacan" }), slots[2]];
+    expect(
+      computeStartBlockers(pickedSlots, {
+        active: true,
+        owners: ["host", "m1", null],
+        ownerNames: ["Hosty", "Anna", null],
+        drawTwo: true,
+        offers: { "0": ["sol", "hacan"] },
+        picked: { "0": true, "1": true, "2": true },
+      }),
+    ).toEqual([]);
   });
 
   it("two seats with the same colour block with their own message", () => {
@@ -215,6 +248,29 @@ describe("useLobbyRoom — guest editing", () => {
       expect(result.current.pickFaction(1, "sol")).toBe(true);
     });
     expect(useSetupStore.getState().slots[1].factionId).toBe("sol");
+  });
+
+  it("host room: projected offers + picked booleans block the start until the guest picks (T-0511)", () => {
+    seedRoom([
+      makeSlot(0, { name: "Hosty", factionId: "sol" }),
+      makeSlot(1, { name: "Anna" }),
+      makeSlot(2, { controlType: "BOT", factionId: "winnu" }),
+    ]);
+    useSetupStore.getState().setDrawTwo(true);
+    useLobbyRole.setState({
+      active: true,
+      isGuest: false,
+      mySlot: 0,
+      owners: ["host", "m1", null],
+      ownerNames: ["Hosty", "Anna", null],
+      factionOffers: { "0": ["sol", "hacan"] },
+      factionPicked: { "0": true, "1": false, "2": true },
+    });
+    const { result } = renderHook(() => useLobbyRoom({ factions: FACTIONS }));
+
+    expect(result.current.startBlockers).toContain("Anna has not picked a faction yet");
+    expect(result.current.canStart).toBe(false);
+    expect(result.current.startBlockers.some((b) => b.includes("Player 3"))).toBe(false);
   });
 });
 

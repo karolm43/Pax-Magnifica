@@ -104,6 +104,8 @@ export interface StartBlockerOptions {
   ownerNames?: readonly (string | null)[];
   drawTwo: boolean;
   offers?: Record<string, string[]>;
+  /** Per dealt seat: has it picked one of its offers? (T-0511; booleans only). */
+  picked?: Record<string, boolean>;
   speakerIndex?: SpeakerIndex;
   factionById?: Map<string, FactionInfo>;
   mapString?: string;
@@ -133,18 +135,44 @@ export function computeStartBlockers(
     }
   }
 
-  if (opts.drawTwo && opts.offers) {
-    slots.forEach((slot, i) => {
-      // A bot seat takes its first offer (see `applyBotOfferPicks`) — never a blocker.
-      if (slot.controlType === "BOT") return;
-      const offer = opts.offers?.[String(i)] ?? [];
-      if (offer.length === 0) return;
-      if (slot.factionId === RANDOM_FACTION || slot.factionId === "" || !offer.includes(slot.factionId)) {
-        blockers.push(
-          `${seatDisplayName(slot, i, opts.ownerNames?.[i])} has not picked a faction yet`,
-        );
-      }
-    });
+  if (opts.drawTwo && (opts.offers || opts.picked)) {
+    // Offers are secret per seat (T-0511): this client normally sees only its
+    // own seat's offer list. A deal is live when any offer or picked entry is
+    // present; other seats are judged by the published picked boolean (and,
+    // when it is absent, by whether their slot still holds no concrete pick).
+    const dealLive =
+      (opts.offers && Object.keys(opts.offers).length > 0) ||
+      (opts.picked && Object.keys(opts.picked).length > 0);
+    if (dealLive) {
+      slots.forEach((slot, i) => {
+        // A bot seat takes its first offer (see `applyBotOfferPicks`) — never a blocker.
+        if (slot.controlType === "BOT") return;
+        const offer = opts.offers?.[String(i)] ?? [];
+        const notPicked = () =>
+          blockers.push(
+            `${seatDisplayName(slot, i, opts.ownerNames?.[i])} has not picked a faction yet`,
+          );
+        if (offer.length > 0) {
+          if (
+            slot.factionId === RANDOM_FACTION ||
+            slot.factionId === "" ||
+            !offer.includes(slot.factionId)
+          ) {
+            notPicked();
+          }
+          return;
+        }
+        const picked = opts.picked?.[String(i)];
+        if (picked === false) {
+          notPicked();
+        } else if (
+          picked === undefined &&
+          (slot.factionId === RANDOM_FACTION || slot.factionId === "")
+        ) {
+          notPicked();
+        }
+      });
+    }
   }
 
   const seenColors = new Set<string>();
@@ -317,11 +345,12 @@ export function useLobbyRoom(opts?: UseLobbyRoomOptions): UseLobbyRoomResult {
         ownerNames: role.ownerNames,
         drawTwo,
         offers,
+        picked: role.factionPicked ?? {},
         speakerIndex,
         factionById,
         mapString,
       }),
-    [slots, role.active, role.owners, role.ownerNames, drawTwo, offers, speakerIndex, factionById, mapString],
+    [slots, role.active, role.owners, role.ownerNames, drawTwo, offers, role.factionPicked, speakerIndex, factionById, mapString],
   );
 
   const updateSeat = (index: number, patch: Partial<SetupSlot>): boolean => {
@@ -393,9 +422,17 @@ export function useLobbyRoom(opts?: UseLobbyRoomOptions): UseLobbyRoomResult {
         setDealError(message);
         return false;
       }
-      const view = (await res.json()) as { draft?: { factionOffers?: Record<string, string[]> } };
+      const view = (await res.json()) as {
+        draft?: {
+          factionOffers?: Record<string, string[]>;
+          factionPicked?: Record<string, boolean>;
+        };
+      };
       const dealt = view.draft?.factionOffers;
       if (dealt) useLobbyRole.setState({ factionOffers: dealt });
+      if (view.draft?.factionPicked) {
+        useLobbyRole.setState({ factionPicked: view.draft.factionPicked });
+      }
       return true;
     } catch (e) {
       setDealError(e instanceof Error ? e.message : "Dealing the factions failed.");

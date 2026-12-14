@@ -7,6 +7,7 @@ from typing import cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from src.api import lobby_draft
 from src.api.actor import HostOnly, identity_of, seatless_viewer, viewer_player
 from src.api.context import AppContext, get_ctx
 from src.api.pax_status import annotate_variant_payload
@@ -473,6 +474,14 @@ async def post_new_game(
         bot_autonomy=ctx.bot_config.autonomy,
     )
     try:
+        # Draw-two start guard (T-0511 attempt 2): with a lobby deal live, a
+        # human seat that has not picked one of its offers blocks the start
+        # instead of silently drawing a random faction at setup.
+        draft = ctx.seats.draft_view()
+        if draft is not None:
+            lobby_draft.check_draw_two_picks(
+                draft, [player.faction_id for player in request.players]
+            )
         new_state, grid = create_game(registry, options, setup_rng)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

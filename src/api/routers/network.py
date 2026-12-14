@@ -23,7 +23,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.api.actor import HostOnly, LobbyParty, PublicJoin, identity_of
 from src.api.context import AppContext, get_ctx
 from src.api.lobby_discovery import LobbyAd, build_ad, display_name, local_addresses
-from src.api.lobby_draft import RANDOM_FACTION, DraftPermissionError, settings_events
+from src.api.lobby_draft import (
+    RANDOM_FACTION,
+    SERVER_DEAL_KEY,
+    DraftPermissionError,
+    project_offers,
+    settings_events,
+)
 from src.api.schemas import ActivityEntry, ActivityFeed, ActivityPlayer
 from src.core import chat as core_chat
 from src.core import faction_deal
@@ -275,6 +281,13 @@ async def post_lobby_chat(
 def _lobby(request: Request, ctx: AppContext) -> LobbyView:
     identity = identity_of(request)
     seats = ctx.seats
+    # Draw-two offers are secret per seat (T-0511): every lobby view — GET and
+    # the views returned by mutating endpoints alike — carries only the
+    # caller's own offers. The host is a player like any other here; a
+    # spectator or an unseated caller owns no slot and gets none.
+    who = "host" if identity.host or not identity.network else identity.member_id
+    raw_draft = seats.draft_view()
+    draft = project_offers(raw_draft, who) if raw_draft is not None else None
     return LobbyView(
         open=seats.network,
         name=display_name(seats.lobby_name, seats.host_name),
@@ -289,8 +302,8 @@ def _lobby(request: Request, ctx: AppContext) -> LobbyView:
         game_started=bool(ctx.service.current_state().players),
         addresses=local_addresses() if identity.host or not identity.network else [],
         save_name=ctx.save_name,
-        draft=seats.draft_view(),
-        you="host" if identity.host or not identity.network else identity.member_id,
+        draft=draft,
+        you=who,
         chat_seq=int(_lobby_log(ctx)["seq"]),
         spectators=ctx.seats.spectator_count(),
     )
@@ -356,6 +369,13 @@ async def patch_lobby_draft(
     patch: dict[str, Any], request: Request, ctx: AppContext = Depends(get_ctx)
 ) -> LobbyView:
     """Zmiana szkicu na żywo: host — wszystko, gość — swoja frakcja, kolor, miejsce."""
+    if SERVER_DEAL_KEY in patch or "factionOffers" in patch:
+        # Only POST /lobby/deal-factions writes the offers (T-0511); neither the
+        # host nor a guest may rewrite them through the draft PATCH, and the
+        # internal deal marker is not a client-sendable key at all.
+        raise HTTPException(
+            status_code=422, detail="Faction offers are dealt by the server."
+        )
     before = copy.deepcopy(ctx.seats.draft_view())
     try:
         ctx.seats.patch_draft(identity_of(request), patch)
@@ -404,12 +424,24 @@ async def post_lobby_deal_factions(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     patch: dict[str, Any] = {
-        "factionOffers": {str(i): list(offer) for i, offer in enumerate(offers_list)}
+        SERVER_DEAL_KEY: True,
+        "factionOffers": {str(i): list(offer) for i, offer in enumerate(offers_list)},
     }
-    slots_patch: dict[str, dict[str, str]] = {}
+    slots_patch: dict[str, dict[str, Any]] = {}
     for index, slot in enumerate(draft["slots"]):
         picked = slot.get("factionId")
-        if picked and picked != RANDOM_FACTION and picked not in offers_list[index]:
+        if slot.get("controlType", "HUMAN") == "BOT":
+            if picked not in offers_list[index]:
+                # Bots take their first offer (T-0473), now server-side: no
+                # client may read a bot seat's offers (T-0511), so the pick
+                # cannot happen in the room UI. The picked faction itself is
+                # public draft state. Starting tech resets with the faction
+                # (as the old room helper did).
+                slots_patch[str(index)] = {
+                    "factionId": offers_list[index][0],
+                    "startingTech": [],
+                }
+        elif picked and picked != RANDOM_FACTION and picked not in offers_list[index]:
             slots_patch[str(index)] = {"factionId": ""}
     if slots_patch:
         patch["slots"] = slots_patch
