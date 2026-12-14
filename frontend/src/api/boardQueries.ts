@@ -695,11 +695,13 @@ export type ActivityFact = {
   /** Only `cannon_shot` (`delta` = hits): dice the roll group threw; `value` = target player,
    *  `detail` = shooter zone (`space` / planet id), `route` = [shooter system, active system]. */
   dice?: number | null;
-  /** Only `faction_token(_removed)` / `unit_wormhole(_removed)`: the system (Creuss wormholes).
-   *  `ability_used`: the system a signature moment happens in (RULES.md 64.5, may be null). */
+  /** The system a fact is anchored in: `faction_token(_removed)` / `unit_wormhole(_removed)`
+   *  placement (Creuss wormholes); `ability_used`: the system a signature moment happens in
+   *  (RULES.md 64.5, may be null); an exploration `card_revealed` draw's system (T-0487). */
   position?: string | null;
   /** `ability_used`: the planet inside that system where the effect happens (RULES.md 64.5); the
-   *  mark is drawn on it, the flash spreads from it. Also `obsidian_fx` (Seethe burns one planet). */
+   *  mark is drawn on it, the flash spreads from it. Also `obsidian_fx` (Seethe burns one planet)
+   *  and an exploration `card_revealed` draw (T-0487: the explored planet; frontier: position only). */
   planet?: string | null;
   /** Only `ability_used`: the system the acting units came FROM when the effect happens in another
    *  system (PAX Trrakan remote ANTI-FIGHTER BARRAGE / BOMBARDMENT, T-0235); `position` stays the

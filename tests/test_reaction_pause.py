@@ -264,8 +264,10 @@ def test_api_czas_mija_wg_zegara_serwera(registry: StaticDataRegistry) -> None:
     service = app.state.service
     state = _agenda(registry)
     state.reaction_window_seconds = 5
-    # Full-length expiry under test here; quick closing is covered in the T-0332 section.
-    state.quick_reaction_windows = False
+    # T-0510: quick windows ON so the bluff deadline below is a real timestamp
+    # (with quick off ``closes_after``/``auto_pass_at`` were ``None``/``{}`` and
+    # the deadline assert compared ``None == None``).
+    state.quick_reaction_windows = True
     service.replace_state(state, label="agenda:reveal")
     assert service.current_state().reaction_pause is not None
     voter = agenda_phase.current_voter(service.current_state())
@@ -275,12 +277,18 @@ def test_api_czas_mija_wg_zegara_serwera(registry: StaticDataRegistry) -> None:
     assert blocked.status_code == 422 and "react" in blocked.text
     pauses_deadline = service.current_state().reaction_pause
     assert pauses_deadline is not None
+    deadline = pauses_deadline.opened_at + pauses_deadline.seconds
+    assert deadline == 105.0  # a real timestamp, not None == None (T-0510)
+    assert pauses_deadline.auto_pass_at["p3"] > 0.0  # the real bluff moment
     early = client.post("/reaction-pause/release", json={"actor_id": "p1"})
     # T-0449: a still-open window is a normal answer for the bluff probe, not a 422.
     assert early.status_code == 200, early.text
     assert early.json()["released"] is False
     after_early = service.current_state().reaction_pause
-    assert after_early is not None and after_early.closes_after == pauses_deadline.closes_after
+    assert after_early is not None
+    assert after_early.opened_at + after_early.seconds == deadline == 105.0
+    assert after_early.auto_pass_at == pauses_deadline.auto_pass_at
+    assert after_early.closes_after == pauses_deadline.closes_after
     clock[0] = 105.0
     ok = client.post("/agenda/abstain", json=body)
     assert ok.status_code == 200, ok.text
@@ -311,10 +319,14 @@ def test_api_early_release_answers_released_false_until_expiry(
 
     state = _agenda(registry)
     state.reaction_window_seconds = 5
-    state.quick_reaction_windows = False
+    # T-0510: quick windows ON so the deadline assert below compares real
+    # timestamps (with quick off it compared ``None == None``).
+    state.quick_reaction_windows = True
     service.replace_state(state, label="agenda:reveal")
     pause = service.current_state().reaction_pause
     assert pause is not None
+    deadline = pause.opened_at + pause.seconds
+    assert deadline == 105.0 and pause.auto_pass_at["p3"] > 0.0
     seq_before = service.current_seq()
 
     early = client.post("/reaction-pause/release", json={"actor_id": "p1"})
@@ -322,7 +334,10 @@ def test_api_early_release_answers_released_false_until_expiry(
     assert early.json()["released"] is False
     assert service.current_seq() == seq_before  # nothing committed/broadcast
     still_open = service.current_state().reaction_pause
-    assert still_open is not None and still_open.closes_after == pause.closes_after
+    assert still_open is not None
+    assert still_open.opened_at + still_open.seconds == deadline == 105.0
+    assert still_open.auto_pass_at == pause.auto_pass_at
+    assert still_open.closes_after == pause.closes_after
 
     # T-0485: a stale key never releases this pause, not even past its deadline.
     clock[0] = 105.0
@@ -501,7 +516,10 @@ def test_bez_abs_i_stability_nowa_pauza_sie_nie_otwiera(registry: StaticDataRegi
 
 def test_domyslnie_quick_z_bluffem_8_s() -> None:
     """New games default to quick windows with an 8 s bluff range (no UI options needed)."""
-    state = GameState()
+    # Two human seats: bluffing needs >= 2 humans (T-0510); an empty state has none.
+    state = GameState(players={
+        pid: PlayerState(player_id=pid) for pid in ("p1", "p2")
+    })
     assert state.quick_reaction_windows is True
     assert state.reaction_jitter_seconds == 8.0
     assert state.reaction_jitter_seconds == reaction_window.DEFAULT_BLUFF_SECONDS

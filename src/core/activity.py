@@ -198,13 +198,14 @@ class ActivityFact(BaseModel):
     anomalies: dict[str, list[str]] | None = None
     # Only "cannon_shot": how many dice the roll group threw (``delta`` = how many hit).
     dice: int | None = None
-    # Only "faction_token" / "faction_token_removed" / "unit_wormhole" / "unit_wormhole_removed":
-    # the system position of the token / wormhole (the map animates Creuss wormholes there,
-    # RULES.md 62.19).
+    # The system a fact is anchored in: a "faction_token" / "unit_wormhole" placement
+    # (the map animates Creuss wormholes there, RULES.md 62.19), an "ability_used" effect's
+    # system, or an exploration "card_revealed" draw's system (T-0487).
     position: str | None = None
     # "ability_used": the planet inside that system where the effect happens (RULES.md 64.5);
     # the signature draws its mark on the planet, the flash spreads from it. Also "obsidian_fx"
-    # (Seethe burns one planet).
+    # (Seethe burns one planet) and an exploration "card_revealed" draw (T-0487: the explored
+    # planet; a frontier draw carries ``position`` only).
     planet: str | None = None
     # Only "ability_used": the system the acting units came FROM when the effect happens in
     # another system (PAX Trrakan remote ANTI-FIGHTER BARRAGE / BOMBARDMENT, T-0235).

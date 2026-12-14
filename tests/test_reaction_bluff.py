@@ -15,7 +15,7 @@ from src.core import (
     visibility,
 )
 from src.core.event_store import EventStore
-from src.core.game_state import ControlType, EliminatedPlayer, GameState, Phase, PlayerState
+from src.core.game_state import ControlType, GameState, Phase, PlayerState
 from src.core.registry import StaticDataRegistry
 from tests.test_card_hold import _industrial, _own, _play, _state
 from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
@@ -209,9 +209,11 @@ def test_human_seat_count_counts_only_active_humans(registry: StaticDataRegistry
     assert bot_seat.human_seat_count(state) == 2
     state.players["p3"].control_type = ControlType.BOT
     assert bot_seat.human_seat_count(state) == 1
-    # An eliminated human no longer holds a seat.
+    # T-0510: elimination deletes the player from ``players`` (no separate filter),
+    # so an eliminated human is simply absent from the count: 2 -> 1 on ``del``.
     state.players["p3"].control_type = ControlType.HUMAN
-    state.eliminated_players = [EliminatedPlayer(player_id="p3")]
+    assert bot_seat.human_seat_count(state) == 2
+    del state.players["p3"]
     assert bot_seat.human_seat_count(state) == 1
 
 
@@ -294,6 +296,65 @@ def test_two_human_seats_keep_the_bluff_schedule(registry: StaticDataRegistry) -
     answered = reaction_pause.pass_pause(state, "p1")
     assert answered.reaction_pause is not None  # held to the bluff moment, as before
     assert answered.reaction_pause.closes_after == answered.reaction_pause.auto_pass_at["p3"]
+
+
+# --- bots-only game: no bluff delay at all (T-0510, R54 54.13) ------------------------------------
+
+
+def _bots_only_agenda(
+    registry: StaticDataRegistry,
+    *,
+    p1_hand: list[str],
+    p3_hand: list[str],
+    autonomous: bool = False,
+) -> GameState:
+    """Revealed agenda where every seat is a BOT (arena / playtest harness: no human)."""
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p1": p1_hand, "p3": p3_hand})
+    state.decks.action_card_deck = ["lead_rider"]  # keeps the agenda window live
+    state.quick_reaction_windows = True
+    state.reaction_jitter_seconds = 8.0
+    state.rng_seed = 42
+    for pid in ("p1", "p2", "p3"):
+        state.players[pid].control_type = ControlType.BOT
+        state.players[pid].bot_autonomy = autonomous
+    return state
+
+
+def test_bots_only_game_closes_reaction_window_without_bluff_delay(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0510: with zero human seats there is nobody to hide a hand from, so no
+    bluff moment is scheduled - passive bots close at open, an autonomous bot's
+    own pass closes at once (the old ``human_seat_count != 1`` gate scheduled a
+    bluff delay here, keeping the window open for seconds)."""
+    # Passive bots: everyone is engine-passed at open and the window closes then.
+    passive = _bots_only_agenda(
+        registry, p1_hand=["lead_rider"], p3_hand=["salvage"]
+    )
+    assert bot_seat.human_seat_count(passive) == 0
+    assert not reaction_window.bluffing(passive)
+    reaction_pause.sync(passive, registry, now=100.0)
+    assert passive.reaction_pause is None  # closed at open - no closes_after schedule
+
+    # Autonomous bots answer themselves; their pass still closes at once.
+    autonomous = _bots_only_agenda(
+        registry, p1_hand=["lead_rider"], p3_hand=["salvage"], autonomous=True
+    )
+    assert bot_seat.human_seat_count(autonomous) == 0
+    assert not reaction_window.bluffing(autonomous)
+    reaction_pause.sync(autonomous, registry, now=100.0)
+    pause = autonomous.reaction_pause
+    assert pause is not None and pause.passed == ["p3"]  # p1 (autonomous) is asked
+    assert pause.auto_pass_at == {} and pause.closes_after is None  # no bluff schedule
+    answered = reaction_pause.pass_pause(autonomous, "p1")
+    assert answered.reaction_pause is None  # resolved now - not held to a bluff moment
+
+    # Autonomous bot with nothing playable: auto-pass at open closes at once.
+    empty = _bots_only_agenda(
+        registry, p1_hand=["salvage"], p3_hand=["salvage"], autonomous=True
+    )
+    reaction_pause.sync(empty, registry, now=100.0)
+    assert empty.reaction_pause is None
 
 
 # --- host toggles mid-window (T-0338 step 2) ------------------------------------------------------

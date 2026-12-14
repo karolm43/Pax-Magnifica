@@ -1138,8 +1138,10 @@ def abstain(state: GameState, registry: StaticDataRegistry, player_id: str) -> G
     # recorded in ``blocked`` instead - the engine's "cannot vote (further) on this
     # agenda" list - which keeps ``current_voter`` past them and shows in the voting
     # record that they did not vote, without entering ``abstained`` (the list the
-    # outcome hooks read). The Activity feed is unaffected: it is built from the
-    # ``agenda:abstain:<player>`` commit label, not from this list. An official game
+    # outcome hooks read). The Activity feed is built from the
+    # ``agenda:abstain:<player>`` commit label, but (T-0418) it also reads this list:
+    # a newly ``blocked`` player gets ``agenda.cannot_vote`` ("could not vote"),
+    # not ``agenda.abstain``. An official game
     # keeps the old behaviour (R_agenda_phase: casting zero votes is abstaining).
     unable = exhaust.pax_rules_active(state) and _own_max_votes(state, registry, player_id) == 0
     work = state.clone()

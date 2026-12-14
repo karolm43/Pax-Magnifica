@@ -38,16 +38,14 @@ def autonomous(player: PlayerState | None) -> bool:
 
 
 def human_seat_count(state: GameState) -> int:
-    """How many active seats are human (RULES.md 54.13, user decision 2026-12-12).
+    """How many seats in ``state.players`` are human (RULES.md 54.13).
 
-    Eliminated players (``GameState.eliminated_players``) no longer hold a seat, so a
-    second human who left the game does not keep the bluff schedule alive.
+    No eliminated-player filter: elimination deletes the player from
+    ``GameState.players`` (``core/elimination.py``), so an eliminated human is
+    simply absent here.
     """
-    eliminated = {entry.player_id for entry in state.eliminated_players}
     return sum(
-        1
-        for player in state.players.values()
-        if player.control_type is ControlType.HUMAN and player.player_id not in eliminated
+        1 for player in state.players.values() if player.control_type is ControlType.HUMAN
     )
 
 
