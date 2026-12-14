@@ -14,6 +14,7 @@ import {
   IconSparkles,
   IconX,
 } from "@tabler/icons-react";
+import { useBlockingSceneOpen } from "@/hooks/useBlockingScene";
 import { getTechData } from "@/entities/lookup/tech";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 import { Tooltip, buttonClass } from "@/ds";
@@ -198,6 +199,15 @@ function TechTile({
 
 export function TechnologyOverlay(props: TechnologyOverlayProps) {
   const { options, busy } = props;
+  // A blocking scene owns the screen (T-0521, T-0490 residual): this overlay and its
+  // "Open technology research" pill portal to `document.body`, outside any `hidden`
+  // wrapper a scene-hiding parent could offer, so they paint under an exploration /
+  // relic / key-moment scene unless they wait themselves. While a scene is up they stay
+  // MOUNTED under a `hidden` wrapper (the StrategyPrimaryStepModal pattern): returning
+  // `null` would unmount the portal and lose the focused tile's DOM node (T-0515 focus
+  // restore needs it connected) and the `.panelScroll` scroll positions. The wrapper -
+  // not `.overlay` itself, whose `display:flex` would override `hidden` - carries it.
+  const sceneBlocked = useBlockingSceneOpen();
   const gain = options.gain;
   const [hidden, setHidden] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -342,14 +352,16 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
 
   if (hidden) {
     return createPortal(
-      <button
-        type="button"
-        className={buttonClass("primary", "lg", styles.returnPill)}
-        onClick={() => setHidden(false)}
-      >
-        <IconCpu size={16} aria-hidden="true" />
-        Open technology research
-      </button>,
+      <div hidden={sceneBlocked || undefined}>
+        <button
+          type="button"
+          className={buttonClass("primary", "lg", styles.returnPill)}
+          onClick={() => setHidden(false)}
+        >
+          <IconCpu size={16} aria-hidden="true" />
+          Open technology research
+        </button>
+      </div>,
       document.body,
     );
   }
@@ -357,6 +369,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
   const selectedText = selected ? getTechData(selected.id)?.text : undefined;
 
   return createPortal(
+    <div hidden={sceneBlocked || undefined}>
     <div
       className={styles.overlay}
       // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
@@ -1013,6 +1026,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           </button>
         </div>
       </footer>
+    </div>
     </div>,
     document.body,
   );

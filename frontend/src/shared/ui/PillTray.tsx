@@ -96,23 +96,31 @@ const liveKeys = new Map<string, number>();
 /**
  * This pill's own storage key: `base`, or `base#2`, `base#3`... when a pill already mounted
  * holds `base` (two windows with the same label, or several windows whose title is not text and
- * fall back to "Window"). The suffix is picked once at mount, so a pill never changes key, and it
- * is deterministic (the second same-named window always gets `#2`), so its stored spot is found
- * again the next time.
+ * fall back to "Window"). The suffix is picked once at mount, so a pill never changes key while
+ * mounted, and it is deterministic (the second same-named window always gets `#2`), so its
+ * stored spot is found again the next time. Returns `null` until the claim lands.
+ *
+ * The claim is taken in a layout effect, not in a `useState` initializer (T-0521 attempt 2):
+ * an initializer side effect leaks under StrictMode (the discarded double render's claim is
+ * never released, and the effect unmount/remount would release the committed claim without
+ * re-claiming), voiding uniqueness in the dev build the game is actually played in. Layout
+ * effects of siblings run in tree order within a commit, so two pills created together still
+ * claim atomically - the first takes `base`, the second `base#2` - and the cleanup/release +
+ * setup/re-claim pair survives StrictMode's simulated remount with no drift: a remounted pill
+ * whose key was released takes the first free number again (`base` when it is free).
  */
-export function usePillKey(base: string): string {
-  const [key] = useState(() => {
+export function usePillKey(base: string): string | null {
+  const [key, setKey] = useState<string | null>(null);
+  useLayoutEffect(() => {
     let candidate = base;
     for (let n = 2; liveKeys.has(candidate); n += 1) candidate = `${base}#${n}`;
-    return candidate;
-  });
-  useLayoutEffect(() => {
-    liveKeys.set(key, (liveKeys.get(key) ?? 0) + 1);
+    liveKeys.set(candidate, (liveKeys.get(candidate) ?? 0) + 1);
+    setKey(candidate);
     return () => {
-      const left = (liveKeys.get(key) ?? 1) - 1;
-      if (left > 0) liveKeys.set(key, left);
-      else liveKeys.delete(key);
+      const left = (liveKeys.get(candidate) ?? 1) - 1;
+      if (left > 0) liveKeys.set(candidate, left);
+      else liveKeys.delete(candidate);
     };
-  }, [key]);
+  }, [base]);
   return key;
 }

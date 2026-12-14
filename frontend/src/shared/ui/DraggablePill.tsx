@@ -32,11 +32,49 @@ export function DraggablePill({
   tray?: boolean;
   children: ReactNode;
 }) {
-  const ownKey = usePillKey(storageKey);
   // A blocking scene owns the screen (T-0490/T-0515): a pill underneath is inert -
   // announced as disabled and ignoring clicks/drags - so it cannot restore its window
   // over the scene. `aria-disabled` (not `disabled`) keeps it discoverable by keyboard.
   const sceneBlocked = useBlockingSceneOpen();
+  const ownKey = usePillKey(storageKey);
+  // Until the pill-key claim lands the pill renders nothing (T-0521 attempt 2): the inner
+  // component below is what mounts `useDraggablePanel`, which reads the stored position at
+  // mount - mounting it with an unsettled key (`null`, or a base a same-commit sibling also
+  // claimed) would read the wrong window's spot. `key={ownKey}` remounts the inner pill if
+  // the claimed key ever changes, so the stored spot always matches the final key.
+  if (ownKey === null) return null;
+  return (
+    <DraggablePillInner
+      key={ownKey}
+      ownKey={ownKey}
+      sceneBlocked={sceneBlocked}
+      className={className}
+      title={title}
+      onRestore={onRestore}
+      tray={tray}
+    >
+      {children}
+    </DraggablePillInner>
+  );
+}
+
+function DraggablePillInner({
+  ownKey,
+  sceneBlocked,
+  className,
+  title,
+  onRestore,
+  tray = false,
+  children,
+}: {
+  ownKey: string;
+  sceneBlocked: boolean;
+  className: string;
+  title: string;
+  onRestore: () => void;
+  tray?: boolean;
+  children: ReactNode;
+}) {
   const drag = useDraggablePanel(ownKey);
   const start = useRef<{ x: number; y: number } | null>(null);
   const inTray = tray && !drag.isMoved;

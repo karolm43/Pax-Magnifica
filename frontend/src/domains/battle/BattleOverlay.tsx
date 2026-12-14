@@ -6,8 +6,9 @@ import {
   useState,
   type CSSProperties,
   } from "react";
-import { createPortal } from "react-dom";
 import { FullscreenWindow, buttonClass } from "@/ds";
+import { DraggablePill } from "@/shared/ui/DraggablePill";
+import { pillStorageKey } from "@/shared/ui/PillTray";
 import { KEEPS_HAND } from "@/hooks/useDecisionZone";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -823,6 +824,37 @@ function freezeBattleSides(live: BattleView, before: BattleView): BattleView {
   };
 }
 
+/**
+ * The battle window's way back when it is minimized (or not yet joined): a pill in the shared
+ * pill tray like every other window pill (T-0521), draggable to its own stored spot and inert
+ * while a blocking scene owns the screen (`DraggablePill`, T-0515). One storage key for both
+ * the "join" and the "return" pill - they never exist at the same time.
+ */
+export function BattleReturnPill({
+  label,
+  title,
+  onRestore,
+}: {
+  label: string;
+  /** Hover title: "Return to the battle" for a minimized battle, "Join the battle" for a
+   *  spectator who has not joined yet (T-0521 attempt 2). */
+  title: string;
+  onRestore: () => void;
+}) {
+  return (
+    <DraggablePill
+      tray
+      storageKey={pillStorageKey("Battle in progress")}
+      className={buttonClass("primary", "lg", styles.returnPill)}
+      title={title}
+      onRestore={onRestore}
+    >
+      <IconSwords size={16} aria-hidden="true" />
+      {label}
+    </DraggablePill>
+  );
+}
+
 export function BattleOverlay() {
   const params = useParams<{ mapid: string }>();
   const gameId = params.mapid ?? DEFAULT_GAME_ID;
@@ -869,33 +901,25 @@ export function BattleOverlay() {
     me.player_id !== view.attacker.playerId &&
     me.player_id !== view.defender.playerId;
   if (spectator && joined !== combatKey) {
-    return createPortal(
-      <button
-        type="button"
-        className={buttonClass("primary", "lg", styles.returnPill)}
-        onClick={() => {
+    return (
+      <BattleReturnPill
+        label="Battle in progress — join"
+        title="Join the battle"
+        onRestore={() => {
           setJoined(combatKey);
           setHidden(false);
         }}
-      >
-        <IconSwords size={16} aria-hidden="true" />
-        Battle in progress — join
-      </button>,
-      document.body,
+      />
     );
   }
 
   if (hidden) {
-    return createPortal(
-      <button
-        type="button"
-        className={buttonClass("primary", "lg", styles.returnPill)}
-        onClick={() => setHidden(false)}
-      >
-        <IconSwords size={16} aria-hidden="true" />
-        Battle in progress — return
-      </button>,
-      document.body,
+    return (
+      <BattleReturnPill
+        label="Battle in progress — return"
+        title="Return to the battle"
+        onRestore={() => setHidden(false)}
+      />
     );
   }
   return (

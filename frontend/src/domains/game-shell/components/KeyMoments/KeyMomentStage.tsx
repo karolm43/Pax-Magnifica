@@ -1105,12 +1105,22 @@ export function KeyMomentStage() {
     Boolean(current) && (shown === "on" || (shown === "board" && blocks)),
   );
 
-  if (!current || shown === "wait") return null;
+  // A blocking moment is a blocking scene for the DOM-marker windows too (T-0521): from the
+  // dice wait before the portrait scene, through the scene itself, to the board effect, the
+  // marker stays in the DOM for the whole `sceneOn` span - the same span the `diceGate` holds
+  // new windows for - so strategy windows, pills and the Technology overlay wait it out
+  // instead of painting over the hero dice moment or its board effect. Tier B / micro moments
+  // (`sceneOn` false) and deferred heroes waiting for their own decision never mark.
+  const blockingMarker = sceneOn ? <span hidden data-blocking-scene="" /> : null;
+
+  if (!current) return null;
+  if (shown === "wait") return blockingMarker;
   const player = owner;
   if (shown === "board") {
     // Sama plansza gra efekt — zostaje dyskretny „Skip” (i podpis reliktu, który nie ma sceny).
     return (
       <>
+        {blockingMarker}
         {current.kind === "converter" && (
           <ConverterCaption moment={current} player={player} />
         )}
@@ -1133,8 +1143,9 @@ export function KeyMomentStage() {
   let scene: ReactNode;
   switch (current.kind) {
     case "hero":
-      // A continuation (Sleeper Cell's ships taken) has no portrait scene at all.
-      if (current.battleOnly) return null;
+      // A continuation (Sleeper Cell's ships taken) has no portrait scene at all. A
+      // battle-only moment never blocks (`sceneOn` false), so the marker is `null` here.
+      if (current.battleOnly) return blockingMarker;
       scene = <HeroScene moment={current} player={player} />;
       break;
     case "fracture":
@@ -1154,10 +1165,14 @@ export function KeyMomentStage() {
     case "crimson":
     case "ralnel":
     case "signature":
-      return null; // od razu plansza (`board`)
+      // Board-only kinds (and Seethe below) pass through here on their way to `board`:
+      // the blocking marker must stay up for the whole `sceneOn` span - returning `null`
+      // dropped it for the leaving beat and windows popped back over the effect (T-0521
+      // attempt 2).
+      return blockingMarker; // od razu plansza (`board`)
     case "obsidian":
       // The Blade's Orchestra gets the faction portraits; Seethe stays board-only.
-      if (current.fx !== "orchestra") return null;
+      if (current.fx !== "orchestra") return blockingMarker;
       scene = <ObsidianScene moment={current} player={player} still={reduced} />;
       break;
   }
@@ -1166,6 +1181,7 @@ export function KeyMomentStage() {
       key={momentSceneKey(current)}
       className={styles.stage}
       data-kind={current.kind}
+      data-blocking-scene={sceneOn ? "" : undefined}
       data-via={current.kind === "fracture" ? current.via : undefined}
       data-leaving={shown === "leaving" || undefined}
       style={player?.color ? seatColorStyle(player.color) : undefined}

@@ -3051,15 +3051,12 @@
   }
 }
 
-/* --- Plakietka powrotu (okno schowane) --- */
+/* --- Plakietka powrotu (okno schowane) ---
+   No position of its own (T-0521): `DraggablePill` portals it into the shared pill tray
+   (fixed at the default spot, over the hand dock) until the player drags it to its own
+   stored spot, where `useDraggablePanel` fixes it. Only the shadow stays. */
 .returnPill {
-  position: fixed;
-  left: 50%;
-  /* Sit above the hand dock even when expanded (--hand-dock-clear is set by BottomHandDock). */
-  bottom: calc(var(--hand-dock-clear, 54px) + 12px);
-  z-index: var(--z-minimized-pill, 3490);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
-  transform: translateX(-50%);
 }
 
 /* ================================ Animacje ================================ */

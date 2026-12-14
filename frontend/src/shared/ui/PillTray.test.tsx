@@ -3,9 +3,11 @@
  * dragged lines up in one shared tray, and a dragged pill stores its own position under its own
  * key, so it moves alone.
  */
+import { StrictMode } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AppModal, useFloatingStack } from "./AppModal";
+import { DraggablePill } from "./DraggablePill";
 import { focusFirstFocusable, pillStorageKey } from "./PillTray";
 
 function TwoMinimized() {
@@ -143,6 +145,130 @@ describe("pill tray (T-0457)", () => {
     minimize("Two");
     const tray = screen.getByRole("group", { name: "Minimized windows" });
     expect(within(tray).getByRole("button", { name: "Two" })).toBeInTheDocument();
+  });
+
+  it("two pills created in the same commit get different keys (unique #n, T-0521)", () => {
+    // Both pills mount in ONE render with the same base key: the claim must be atomic at
+    // creation - an effect-side claim would hand both of them `base`, so dragging one would
+    // store the shared spot and move the other pill with it.
+    render(
+      <>
+        <DraggablePill tray storageKey="t.same-commit" className="pill" title="Restore A" onRestore={() => {}}>
+          First window
+        </DraggablePill>
+        <DraggablePill tray storageKey="t.same-commit" className="pill" title="Restore B" onRestore={() => {}}>
+          Second window
+        </DraggablePill>
+      </>,
+    );
+    const tray = screen.getByRole("group", { name: "Minimized windows" });
+    const second = within(tray).getByRole("button", { name: "Second window" });
+    fireEvent.pointerDown(second, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 150 });
+    fireEvent.pointerUp(window);
+
+    // The dragged pill stored under its OWN key (`base#2` - it was created second) ...
+    expect(localStorage.getItem("t.same-commit")).toBeNull();
+    expect(localStorage.getItem("t.same-commit#2")).not.toBeNull();
+    // ... and the first pill never left the tray.
+    const first = screen.getByRole("button", { name: "First window" });
+    expect(screen.getByRole("group", { name: "Minimized windows" })).toContainElement(first);
+    expect(first.style.position).toBe("");
+    expect(screen.getByRole("button", { name: "Second window" }).style.position).toBe("fixed");
+  });
+
+  function dragOut(pill: HTMLElement) {
+    fireEvent.pointerDown(pill, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 150 });
+    fireEvent.pointerUp(window);
+  }
+
+  it("under StrictMode, two same-commit pills still get unique keys (T-0521 attempt 2)", () => {
+    render(
+      <StrictMode>
+        <DraggablePill tray storageKey="t.strict-pair" className="pill" title="Restore A" onRestore={() => {}}>
+          First window
+        </DraggablePill>
+        <DraggablePill tray storageKey="t.strict-pair" className="pill" title="Restore B" onRestore={() => {}}>
+          Second window
+        </DraggablePill>
+      </StrictMode>,
+    );
+    const tray = screen.getByRole("group", { name: "Minimized windows" });
+    dragOut(within(tray).getByRole("button", { name: "Second window" }));
+
+    expect(localStorage.getItem("t.strict-pair")).toBeNull();
+    expect(localStorage.getItem("t.strict-pair#2")).not.toBeNull();
+    const first = screen.getByRole("button", { name: "First window" });
+    expect(screen.getByRole("group", { name: "Minimized windows" })).toContainElement(first);
+    expect(first.style.position).toBe("");
+  });
+
+  it("under StrictMode, a pill mounted in a later commit still avoids a mounted sibling's key", () => {
+    // StrictMode's simulated unmount releases the first pill's claim and the remount must
+    // re-claim it; if it does not, this second pill (mounted afterwards, first still up)
+    // takes `base` too and both pills share one stored spot.
+    render(
+      <StrictMode>
+        <DraggablePill tray storageKey="t.strict-late" className="pill" title="Restore A" onRestore={() => {}}>
+          First window
+        </DraggablePill>
+      </StrictMode>,
+    );
+    render(
+      <StrictMode>
+        <DraggablePill tray storageKey="t.strict-late" className="pill" title="Restore B" onRestore={() => {}}>
+          Second window
+        </DraggablePill>
+      </StrictMode>,
+    );
+    dragOut(screen.getByRole("button", { name: "Second window" }));
+
+    expect(localStorage.getItem("t.strict-late")).toBeNull();
+    expect(localStorage.getItem("t.strict-late#2")).not.toBeNull();
+    const first = screen.getByRole("button", { name: "First window" });
+    expect(screen.getByRole("group", { name: "Minimized windows" })).toContainElement(first);
+  });
+
+  it("under StrictMode, a same-base pill remounted after unmount gets `base` again (no leaked claim)", () => {
+    const pill = () => (
+      <StrictMode>
+        <DraggablePill tray storageKey="t.strict-remount" className="pill" title="Restore" onRestore={() => {}}>
+          Only window
+        </DraggablePill>
+      </StrictMode>
+    );
+    const first = render(pill());
+    dragOut(screen.getByRole("button", { name: "Only window" }));
+    expect(localStorage.getItem("t.strict-remount")).not.toBeNull();
+    first.unmount();
+    localStorage.clear();
+
+    render(pill());
+    dragOut(screen.getByRole("button", { name: "Only window" }));
+    // A leaked claim from the discarded StrictMode render would hand this pill `#2`
+    // (and, with the claim released but never re-claimed, void uniqueness entirely).
+    expect(localStorage.getItem("t.strict-remount")).not.toBeNull();
+    expect(localStorage.getItem("t.strict-remount#2")).toBeNull();
+  });
+
+  it("under StrictMode, repeated mount/unmount cycles do not drift the numbering", () => {
+    const pill = () => (
+      <StrictMode>
+        <DraggablePill tray storageKey="t.strict-drift" className="pill" title="Restore" onRestore={() => {}}>
+          Cycling window
+        </DraggablePill>
+      </StrictMode>
+    );
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      const view = render(pill());
+      dragOut(screen.getByRole("button", { name: "Cycling window" }));
+      expect(localStorage.getItem("t.strict-drift")).not.toBeNull();
+      expect(localStorage.getItem("t.strict-drift#2")).toBeNull();
+      expect(localStorage.getItem("t.strict-drift#3")).toBeNull();
+      view.unmount();
+      localStorage.clear();
+    }
   });
 
   it("dragging the last pill out of the tray leaves no empty tray", () => {
