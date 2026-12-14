@@ -100,6 +100,40 @@ const DEFER_GRACE_MS = 900;
 const DEFER_POLL_MS = 250;
 
 /**
+ * React key of one moment's scene (T-0516): unique per moment, not just per entry. Two heroes
+ * purged at the end of a round (Ahk-Syl Siven + Darktalon Treilla, T-0302) share one entry
+ * `seq` and the `hero` kind, so a `seq-kind` key would make React reuse the first hero's scene
+ * DOM node for the second — its entry animations would not restart and the second purge would
+ * pass without its scene. The kind's own identity (the hero, the breakthrough, the planet…)
+ * is part of the key; the same moment always yields the same key.
+ */
+export function momentSceneKey(moment: KeyMoment): string {
+  const id =
+    moment.kind === "hero"
+      ? moment.leaderId
+      : moment.kind === "breakthrough"
+        ? (moment.breakthroughId ?? "")
+        : moment.kind === "converter"
+          ? moment.planet
+          : moment.kind === "wormhole"
+            ? `${moment.token}@${moment.position}`
+            : moment.kind === "tether"
+              ? `${moment.a}-${moment.b}`
+              : moment.kind === "tide"
+                ? `${moment.card ?? ""}@${moment.position}`
+                : moment.kind === "dive" || moment.kind === "icon"
+                  ? `${moment.from}-${moment.to}`
+                  : moment.kind === "crimson" || moment.kind === "ralnel" || moment.kind === "obsidian"
+                    ? `${moment.fx}@${moment.position}`
+                    : moment.kind === "signature"
+                      ? moment.ability
+                      : moment.kind === "fracture"
+                        ? (moment.via ?? "")
+                        : ""; // custodians: the player below is the identity
+  return `${moment.seq}-${moment.kind}-${moment.player ?? ""}-${id}`;
+}
+
+/**
  * Tier B and "Short": the mark stays, the scene around it goes - no dim, no sweep, no shadows,
  * at most {@link MICRO_MS}. Nothing here blocks input; the moment is a notification, not a cut.
  * Works for both surfaces (map recipes and in-battle ones, RULES.md 64.5).
@@ -1129,7 +1163,7 @@ export function KeyMomentStage() {
   }
   return (
     <div
-      key={`${current.seq}-${current.kind}`}
+      key={momentSceneKey(current)}
       className={styles.stage}
       data-kind={current.kind}
       data-via={current.kind === "fracture" ? current.via : undefined}
