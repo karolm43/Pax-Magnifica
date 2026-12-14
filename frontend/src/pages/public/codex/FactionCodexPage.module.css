@@ -5,10 +5,23 @@
  * and summary styles moved with the preview (`FactionPreview.module.css`).
  */
 
+/* The faction page uses the scene layout (T-0526 attempt 2, aligned in
+   attempt 3): it stays inside the shell's 1200px column — same left edge as
+   the "Faction Codex" heading above it (an earlier 96vw breakout left the
+   heading floating mid-page) — and takes the viewport height left under the
+   shell, so the portrait column stands full-height and the content column
+   is the page's one scroll. The 195px is the shell chrome above `.page`:
+   top bar (~57px incl. border) + main top padding (20px) + title block
+   (~78px: the `--ds-fz-lg` heading line + its 16px margin) + main bottom
+   padding (20px), confirmed against the 1366/1920 audit shots where
+   `.page` starts ~175px below the viewport top and the scene's bottom edge
+   lands just above the fold. */
 .page {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-lg);
+  height: calc(100dvh - 195px);
+  min-height: 480px;
 }
 
 .topRow {
@@ -39,6 +52,17 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-sm);
+}
+
+/* "Try it" is a primary call to action, not a 58x32 corner button (SH-30):
+   full touch height and page-size type next to the back link. */
+.tryIt button {
+  min-height: 44px;
+  padding: var(--ds-space-xs) var(--ds-space-lg);
+  font-size: var(--ds-fz-md);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .tryItError {

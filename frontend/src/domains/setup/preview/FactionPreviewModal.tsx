@@ -15,10 +15,16 @@
  * opener. Keyboard navigation never fires while typing in a field.
  * Caller contracts for `order` (collapsed variant families) and `seatLabel`
  * (verbatim wording) are pinned on the props below.
- * The visual layout is refined by T-0526; this file owns only the logic.
+ *
+ * Layout (T-0526): the near-fullscreen ds window (94vw capped at 1760px,
+ * 92dvh) with the scene preview inside and one pinned bottom bar —
+ * previous arrow, centred pick button, next arrow. The close control is
+ * hosted in the scene's top-right (`WindowControls`), so no header strip
+ * is reserved. Enter motion is the ds Modal transition (fade + slight
+ * scale), which the token layer already gates for reduced motion.
  */
 import { useCallback, useEffect, useMemo } from "react";
-import { Modal } from "@/ds";
+import { Modal, WindowControls } from "@/ds";
 import type { FactionInfo } from "@/api/useNewGame";
 import { variantData, withVariant } from "@/entities/lookup/variantData";
 import { familyOfVariant } from "../factionVariants";
@@ -168,10 +174,15 @@ export function FactionPreviewModal({
       opened={opened}
       onClose={onClose}
       ariaLabel={dialogName}
-      size={1100}
-      styles={{ content: { maxHeight: "92dvh" } }}
+      size="min(94vw, 1760px)"
+      classNames={{ content: styles.window, body: styles.windowBody }}
+      styles={{ content: { height: "92dvh", maxHeight: "92dvh" }, body: { padding: 0 } }}
     >
       <div className={styles.layout}>
+        <div className={styles.windowControls}>
+          <WindowControls />
+        </div>
+
         <div className={styles.previewScroll}>
           <FactionPreview
             factionId={factionId}
@@ -179,33 +190,24 @@ export function FactionPreviewModal({
             pax={pax}
             onVariantSelect={onNavigate}
             startingTech={startingTech}
+            layout="scene"
           />
         </div>
 
-        <div className={styles.navRow}>
+        <div className={styles.bottomBar}>
           <button
             type="button"
             className={styles.navButton}
             aria-label="Previous faction"
+            title="Previous faction"
             disabled={!canNavigate}
             onClick={() => go(-1)}
           >
-            <span aria-hidden>←</span> Previous faction
+            <span aria-hidden>←</span>
           </button>
-          <button
-            type="button"
-            className={styles.navButton}
-            aria-label="Next faction"
-            disabled={!canNavigate}
-            onClick={() => go(1)}
-          >
-            Next faction <span aria-hidden>→</span>
-          </button>
-        </div>
 
-        {picking && (
-          <div className={styles.pickBar}>
-            {isTaken ? (
+          {picking ? (
+            isTaken ? (
               <button type="button" className={styles.pickButton} disabled>
                 Taken by {taken}
               </button>
@@ -213,9 +215,22 @@ export function FactionPreviewModal({
               <button type="button" className={styles.pickButton} onClick={pick}>
                 {seat ? `Choose for ${seat}` : "Choose this faction"}
               </button>
-            )}
-          </div>
-        )}
+            )
+          ) : (
+            <span />
+          )}
+
+          <button
+            type="button"
+            className={styles.navButton}
+            aria-label="Next faction"
+            title="Next faction"
+            disabled={!canNavigate}
+            onClick={() => go(1)}
+          >
+            <span aria-hidden>→</span>
+          </button>
+        </div>
       </div>
     </Modal>
   );

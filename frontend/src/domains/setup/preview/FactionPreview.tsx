@@ -23,7 +23,7 @@
  * like `FactionSummary` does, so header, voices, leaders and summary cannot
  * disagree about the content set. Applying it twice is harmless.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { FactionInfo } from "@/api/useNewGame";
 import {
@@ -42,6 +42,7 @@ import { getFactionLore, loreToBlocks } from "@/entities/lore/factionLore";
 import { getLeaderById } from "@/entities/lookup/leaders";
 import { variantData, withVariant } from "@/entities/lookup/variantData";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon/CircularFactionIcon";
+import { MoreBelowCue, useMoreBelow } from "@/ds";
 import { VoiceStrip } from "./VoiceStrip";
 import styles from "./FactionPreview.module.css";
 
@@ -71,6 +72,15 @@ export interface FactionPreviewProps {
    * deferred) — the preview itself stays policy-free.
    */
   startingTech?: { value: string[]; onChange: (techs: string[]) => void };
+  /**
+   * `"page"` (default): stage, then voices, lore, leaders and summary stacked
+   * in the page scroll. `"scene"`: the near-fullscreen composition (T-0526) —
+   * a portrait column flush with the left/bottom edges and ONE scrolling
+   * content column (header plate/quote, voices, lore at natural height,
+   * leaders, summary); stacked into a single scroll with a portrait band
+   * only under 1200px. Used by the preview modal and the Codex page.
+   */
+  layout?: "page" | "scene";
 }
 
 /** One leader portrait at page size; a missing file degrades to the faction symbol + caption. */
@@ -113,7 +123,15 @@ export function FactionPreview({
   footerSlot,
   onVariantSelect,
   startingTech,
+  layout = "page",
 }: FactionPreviewProps) {
+  // The scene's ONE scroll container (T-0526 attempt 3): the content column
+  // beside the portrait, at every width. The More-below cue lives in its own
+  // non-scrolling row under it (StatusPhasePanel pattern), so it never
+  // covers text; thinner than 1200px the same column scrolls under the
+  // portrait band instead of beside it.
+  const sideRef = useRef<HTMLDivElement>(null);
+  const [moreInSide, scrollSideOn] = useMoreBelow(sideRef);
   // Local variant cycling when the caller does not own the selection.
   const [localVariantId, setLocalVariantId] = useState<string | null>(null);
   useEffect(() => setLocalVariantId(null), [factionId]);
@@ -192,6 +210,82 @@ export function FactionPreview({
 
   const stageStyle = { "--accent": accent } as CSSProperties;
 
+  const voices = <VoiceStrip factionId={faction.id} />;
+
+  const lore = hasLore ? (
+    <section aria-label="Lore" className={styles.loreSection}>
+      <h2 className={styles.sectionHeading}>Lore</h2>
+      <div className={styles.loreSlot} key={`lore-${stage.id}`}>
+        <FactionLore faction={stage} />
+      </div>
+    </section>
+  ) : null;
+
+  const leaders = orderedLeaders.length > 0 ? (
+    <section aria-label="Leaders" className={styles.leadersSection}>
+      <h2 className={styles.sectionHeading}>Leaders</h2>
+      <div className={styles.leaderRow}>
+        {orderedLeaders.map((id) => (
+          <LeaderArt key={id} leaderId={id} factionId={stage.id} />
+        ))}
+      </div>
+    </section>
+  ) : null;
+
+  const summary = (
+    <section aria-label="Abilities and faction components" className={styles.summarySection}>
+      <h2 className={styles.sectionHeading}>Abilities, technology &amp; game start</h2>
+      <FactionSummary
+        faction={faction}
+        pax={pax}
+        variantSwitch={variantSwitch}
+        onActiveFactionChange={handleActiveFactionChange}
+        startingTech={startingTech}
+        hideLeaders
+      />
+    </section>
+  );
+
+  // Scene: the figure alone fills the portrait column (flush left/bottom);
+  // the header plate (name + quote + author) heads the scrolling column, so
+  // it never covers the figure's head (SH-27).
+  const portraitBlock = (
+    <div className={styles.stageInner} key={stage.id}>
+      <FactionPortraitLayer faction={stage} softEdge />
+    </div>
+  );
+  const headerPlate = (
+    <div className={styles.sceneHeaderZone} key={`head-${stage.id}`}>
+      <FactionHeader faction={stage} />
+    </div>
+  );
+
+  if (layout === "scene") {
+    return (
+      <div className={`${styles.preview} ${styles.previewScene}`}>
+        <div className={styles.sceneMain} style={stageStyle}>
+          {portraitBlock}
+        </div>
+        <div className={styles.sceneSide}>
+          <div className={styles.sceneScroll} ref={sideRef}>
+            {headerSlot}
+            {headerPlate}
+            {voices}
+            {lore}
+            {leaders}
+            {summary}
+            {footerSlot}
+          </div>
+          {moreInSide && (
+            <div className={styles.sceneSideCue}>
+              <MoreBelowCue onClick={scrollSideOn} />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.preview}>
       {headerSlot}
@@ -202,40 +296,10 @@ export function FactionPreview({
         <FactionHeader faction={stage} />
       </div>
 
-      <VoiceStrip factionId={faction.id} />
-
-      {hasLore && (
-        <section aria-label="Lore" className={styles.loreSection}>
-          <h2 className={styles.sectionHeading}>Lore</h2>
-          <div className={styles.loreSlot} key={`lore-${stage.id}`}>
-            <FactionLore faction={stage} />
-          </div>
-        </section>
-      )}
-
-      {orderedLeaders.length > 0 && (
-        <section aria-label="Leaders" className={styles.leadersSection}>
-          <h2 className={styles.sectionHeading}>Leaders</h2>
-          <div className={styles.leaderRow}>
-            {orderedLeaders.map((id) => (
-              <LeaderArt key={id} leaderId={id} factionId={stage.id} />
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section aria-label="Abilities and faction components" className={styles.summarySection}>
-        <h2 className={styles.sectionHeading}>Abilities, technology &amp; game start</h2>
-        <FactionSummary
-          faction={faction}
-          pax={pax}
-          variantSwitch={variantSwitch}
-          onActiveFactionChange={handleActiveFactionChange}
-          startingTech={startingTech}
-          hideLeaders
-        />
-      </section>
-
+      {voices}
+      {lore}
+      {leaders}
+      {summary}
       {footerSlot}
     </div>
   );

@@ -116,6 +116,7 @@ export function FactionCodexPage({
         factionId={faction.id}
         factions={factions}
         pax={pax}
+        layout="scene"
         onVariantSelect={(id) =>
           navigate(withReturnContext(`/codex/${id}`, searchParams))
         }

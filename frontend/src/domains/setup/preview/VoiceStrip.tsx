@@ -14,9 +14,52 @@ import styles from "./VoiceStrip.module.css";
 /** Categories first, in the order a listener would look for them; the rest follow alphabetically. */
 const CATEGORY_ORDER = ["special", "battle", "homedefense", "homeinvasion", "joke"];
 
-/** Button label: the category name itself, capitalised — no invented names for what a clip is. */
+/**
+ * Button label: the category id as spaced words, capitalised — no invented
+ * names for what a clip is. The manifest ids are joined lowercase words
+ * (`homedefense`, `defenseoutnumbered`, `orbitaldrop`, SH-28), so known
+ * compounds are split back into their words; an unknown id falls back to a
+ * plain capitalisation.
+ */
+const CATEGORY_WORDS: Record<string, string> = {
+  battle: "Battle",
+  special: "Special",
+  joke: "Joke",
+  homedefense: "Home defense",
+  homeinvasion: "Home invasion",
+  defenseoutnumbered: "Defense outnumbered",
+  offensesuperior: "Offense superior",
+  orbitaldrop: "Orbital drop",
+};
+
+/** Greedy split on the words the voice bank uses, for ids not listed above. */
+const SEGMENT_WORDS = [
+  "outnumbered",
+  "superior",
+  "invasion",
+  "defense",
+  "offense",
+  "orbital",
+  "special",
+  "battle",
+  "home",
+  "drop",
+  "joke",
+];
+
 function categoryLabel(category: string): string {
-  return category.charAt(0).toUpperCase() + category.slice(1);
+  const known = CATEGORY_WORDS[category];
+  if (known) return known;
+  const words: string[] = [];
+  let rest = category;
+  while (rest.length > 0) {
+    const word = SEGMENT_WORDS.find((candidate) => rest.startsWith(candidate));
+    if (!word) break;
+    words.push(word);
+    rest = rest.slice(word.length);
+  }
+  const label = words.length > 0 && rest.length === 0 ? words.join(" ") : category;
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 function orderedCategories(categories: string[]): string[] {

@@ -339,6 +339,29 @@ describe("FactionPreviewModal pick bar", () => {
     expect(screen.queryByRole("button", { name: "Taken by seat 3" })).toBeNull();
   });
 
+  it("keeps the starting-technology chooser visible and usable in the modal (T-0527)", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const solTech = makeFaction({
+      starting_tech_amount: 1,
+      starting_tech_options: ["amd", "gd"],
+    });
+    renderModal({
+      onPick: vi.fn(() => true),
+      factions: [solTech, HACAN, ARBOREC],
+      startingTech: { value: [], onChange },
+    });
+    await openModal(user);
+
+    // The chooser renders inside the modal's summary (scene layout) and the
+    // pick buttons report the raw tech alias.
+    expect(screen.getByText(/chosen 0 of 1/)).toBeVisible();
+    await user.click(
+      screen.getByRole("button", { name: /Pick Antimass Deflectors/ }),
+    );
+    expect(onChange).toHaveBeenCalledWith(["amd"]);
+  });
+
   it("shows no pick bar in preview-only mode and names the dialog by the faction", async () => {
     const user = userEvent.setup();
     renderModal({ seatLabel: undefined });

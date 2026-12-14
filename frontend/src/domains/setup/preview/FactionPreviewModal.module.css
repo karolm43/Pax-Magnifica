@@ -1,15 +1,38 @@
 /*
- * Faction preview modal (T-0525): structural layout only — the preview
- * scrolls between a previous/next row and the pick bar. The visual design
- * is T-0526's.
+ * Faction preview modal (T-0526): near-fullscreen ds window (94vw capped at
+ * 1760px, 92dvh — size/height set on the ds `Modal` in the tsx), the scene
+ * preview filling it, and one pinned bottom bar: previous arrow, centred
+ * pick button, next arrow. Enter motion is the ds Modal transition
+ * (fade + slight scale; gated by the token layer for reduced motion).
+ * The modal body itself never scrolls — the scene owns its one scroll.
  */
 
+.window {
+  overflow: hidden;
+}
+
+.windowBody {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Isolation scopes the local z-index (hosted close control) to this window;
+   global layers come only from zIndexVariables.css. */
 .layout {
+  isolation: isolate;
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-sm);
   min-height: 0;
   height: 100%;
+}
+
+/* The hosted close control, top-right over the scene (no header strip). */
+.windowControls {
+  position: absolute;
+  top: var(--ds-space-sm);
+  right: var(--ds-space-sm);
+  z-index: 4;
 }
 
 .previewScroll {
@@ -19,32 +42,40 @@
   flex-direction: column;
 }
 
-.navRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ds-space-sm);
+.bottomBar {
   flex: none;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-sm) var(--ds-space-md);
+  border-top: 1px solid var(--ds-h14);
+  background:
+    linear-gradient(to top, rgb(0 0 0 / 0.45), transparent),
+    color-mix(in oklab, var(--ds-ground) 82%, transparent);
 }
 
 .navButton {
-  min-height: 44px;
+  width: 52px;
+  height: 52px;
   display: inline-flex;
   align-items: center;
-  gap: var(--ds-space-xs);
-  padding: var(--ds-space-xs) var(--ds-space-md);
+  justify-content: center;
   border: 1px solid var(--ds-h28);
   border-radius: 999px;
   background: var(--ds-socket);
   color: var(--ds-ink-hi);
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
-  font-size: var(--ds-fz-md);
-  font-weight: 700;
+  font-size: var(--ds-fz-lg);
+  line-height: 1;
   cursor: pointer;
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-standard),
+    background var(--ds-dur-fast) var(--ds-ease-standard);
 }
 
 .navButton:hover:not(:disabled) {
   border-color: var(--chronicle-gold, var(--ds-accent));
+  background: var(--ds-ground);
 }
 
 .navButton:focus-visible {
@@ -53,35 +84,39 @@
 }
 
 .navButton:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
 }
 
-.pickBar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--ds-space-sm);
-  flex: none;
-}
-
+/* The centred pick action: the old scene's warm primary button. */
 .pickButton {
-  min-height: 44px;
+  justify-self: center;
+  min-height: 52px;
   display: inline-flex;
   align-items: center;
-  padding: var(--ds-space-xs) var(--ds-space-lg);
-  border: 1px solid var(--ds-h28);
+  padding: var(--ds-space-sm) var(--ds-space-xl);
+  border: 1px solid rgb(255 211 74 / 0.75);
   border-radius: 999px;
-  background: var(--ds-socket);
-  color: var(--ds-ink-hi);
+  background: linear-gradient(180deg, #ffd34a, #fca22b 55%, #f6792a);
+  box-shadow:
+    0 0 24px rgb(246 121 42 / 0.4),
+    0 4px 14px rgb(0 0 0 / 0.5),
+    inset 0 1px 0 rgb(255 255 255 / 0.45);
+  color: #1a0f05;
   font-family: "Ambroise Firmin", var(--ds-font-display), serif;
-  font-size: var(--ds-fz-md);
+  font-size: var(--ds-fz-lg);
   font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   cursor: pointer;
+  transition:
+    transform var(--ds-dur-fast) var(--ds-ease-standard),
+    filter var(--ds-dur-fast) var(--ds-ease-standard);
 }
 
 .pickButton:hover:not(:disabled) {
-  border-color: var(--chronicle-gold, var(--ds-accent));
+  transform: translateY(-1px);
+  filter: brightness(1.08);
 }
 
 .pickButton:focus-visible {
@@ -89,7 +124,31 @@
   outline-offset: 2px;
 }
 
+/* Taken faction: a muted disabled chip in the same centred slot. */
 .pickButton:disabled {
-  opacity: 0.5;
+  background: rgb(30 22 12 / 0.7);
+  border-color: rgb(252 162 43 / 0.35);
+  box-shadow: none;
+  color: var(--ds-ink-lo);
   cursor: default;
+  transform: none;
+  filter: none;
+}
+
+@media (max-width: 700px) {
+  .pickButton {
+    padding: var(--ds-space-sm) var(--ds-space-md);
+    font-size: var(--ds-fz-md);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navButton,
+  .pickButton {
+    transition: none;
+  }
+
+  .pickButton:hover:not(:disabled) {
+    transform: none;
+  }
 }

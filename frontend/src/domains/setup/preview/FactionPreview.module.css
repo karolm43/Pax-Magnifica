@@ -1,11 +1,25 @@
 /*
- * Faction preview (T-0525, extracted from the Codex page): portrait stage
- * (the setup picker's stage box, taller), lore, leader art and the shared
- * summary. Structural CSS only — sections in one column; when a caller
- * bounds its height (the preview modal) this root is the one scroll
- * container. Portraits are never cropped — leader art uses
- * `object-fit: contain`; the stage figure comes from `FactionPortraitLayer`
- * (shared chain, soft edge). The detailed look is T-0526's.
+ * Faction preview (T-0525, extracted from the Codex page; layout T-0526):
+ * two compositions over the same sections.
+ *
+ * Page variant (default): portrait stage, then voices, lore, leaders and
+ * summary stacked in the caller scroll.
+ *
+ * Scene variant (preview modal + Codex page): a portrait column flush with
+ * the left/bottom edges, and ONE scrolling content column holding the header
+ * plate (name/quote), voices, lore at natural height, leaders and summary.
+ * No nested scrollers at any width: the lore slot never scrolls. Under
+ * 1200px the scene stacks (portrait band on top, the whole preview scrolls).
+ *
+ * Local stacking inside the scene (cue, plate, portrait layers) uses small
+ * z-index values scoped by `isolation: isolate` on `.previewScene`.
+ *
+ * Lore contrast/timing (SH-29): the shared `FactionLore` cascade defaults to
+ * a 4.2s delay, so text sat faded for seconds; the preview pulls the whole
+ * reveal forward (`--t-*` vars below) and strengthens body/heading colour
+ * and shadow over the page plate. Portraits are never cropped — leader art
+ * uses `object-fit: contain`; the stage figure comes from
+ * `FactionPortraitLayer` (shared chain, soft edge).
  */
 
 .preview {
@@ -14,20 +28,29 @@
   gap: var(--ds-space-lg);
   min-width: 0;
   overflow-y: auto;
+  /* Reveal timing for the shared backdrop pieces, pulled forward from the
+     picker-scene defaults (head 0.4s / quote 1.5s / lore 4.2s). */
+  --t-head-delay: 0.05s;
+  --t-quote-delay: 0.25s;
+  --t-author-delay: 0.4s;
+  --t-lore-delay: 0.35s;
+  --t-lore-step: 50ms;
+  --t-lore-dur: 0.8s;
 }
 
-/* The picker's stage, page-height: the shared portrait layer reads
-   `--portrait-w`; `FactionHeader` centres over the figure inside it. */
+/* The page stage: a tall figure panel with the header plate above the figure
+   in the reserved `--quote-h` band, so the plate never covers its head. */
 .stage {
   position: relative;
-  height: clamp(340px, 54vh, 540px);
+  height: clamp(360px, 64vh, 620px);
   overflow: hidden;
   border-radius: var(--ds-radius-md);
   border: 1px solid color-mix(in oklab, var(--accent, #fca22b) 45%, transparent);
   background:
     radial-gradient(ellipse 90% 90% at 30% 40%, rgb(252 162 43 / 0.12), transparent 65%),
     var(--ds-ground-2);
-  --portrait-w: 58%;
+  --portrait-w: 46%;
+  --quote-h: clamp(150px, 23vh, 205px);
   --t-portrait-fade: 1.2s;
   --t-portrait-unblur: 0.8s;
   --t-portrait-glow: 1.6s;
@@ -43,15 +66,37 @@
   color: var(--ds-ink-hi);
 }
 
-/* Long-form lore below the stage: natural height (the shared `FactionLore`
-   fits its font size to this box, 12 px floor) instead of the picker's
-   scrolled slot. `overflow-x: clip` keeps the lore scrim inside the page. */
+/* Long-form lore: natural height (the shared `FactionLore` fits its font
+   size to an unbounded box, so it reads at the window-scaled body size).
+   `overflow-x: clip` keeps the lore scrim inside the column. */
 .loreSection {
   overflow-x: clip;
 }
 
 .loreSlot {
   padding: var(--ds-space-xs) 0;
+}
+
+/* Lore legibility over the dark plate (SH-29): near-white body with a firm
+   shadow, bright amber sub-headings. Element selectors reach the shared
+   `FactionLore` article (its classes live in FactionBackdrop's module). */
+.loreSlot article {
+  color: #f8f0de;
+  text-shadow:
+    0 1px 4px rgb(0 0 0 / 0.9),
+    0 0 2px rgb(0 0 0 / 0.85);
+}
+
+.loreSlot article h3 {
+  color: #ffc65c;
+  text-shadow:
+    0 1px 4px rgb(0 0 0 / 0.9),
+    0 0 10px rgb(255 170 40 / 0.35);
+}
+
+.loreSlot article blockquote {
+  color: #ffe3ae;
+  border-left-color: rgb(255 198 92 / 0.8);
 }
 
 .leadersSection,
@@ -128,10 +173,180 @@
   }
 }
 
+/* ── Scene variant (modal + Codex page, T-0526) ────────────────────────── */
+
+/* Isolation scopes the small local z-index values below (cue/plate) to this
+   component; global layers come only from zIndexVariables.css. */
+.previewScene {
+  isolation: isolate;
+  --portrait-col: clamp(320px, 36vw, 600px);
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--portrait-col) minmax(0, 1fr);
+  gap: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 70% at 18% 60%, rgb(252 162 43 / 0.1), transparent 65%),
+    var(--ds-ground-2);
+}
+
+/* The portrait column: full height, figure flush with the left and bottom
+   edges (the layer spans the column; the image is height/width contained). */
+.sceneMain {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--ds-h14);
+}
+
+.stageInner {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  --portrait-w: 100%;
+  --quote-h: 0px;
+  --t-portrait-fade: 1.2s;
+  --t-portrait-unblur: 0.8s;
+  --t-portrait-glow: 1.6s;
+}
+
+/* The content column: a flex column whose scrolling child is the scene's
+   ONE scroll (header plate, voices, lore at natural height — the slot never
+   scrolls — leaders, summary) and whose cue row sits below it, outside the
+   scroll area, so the cue can never cover text (StatusPhasePanel pattern).
+   `container-type` lets the lore drop to one column when the column itself
+   is narrow (e.g. the Codex shell width), regardless of viewport. */
+.sceneSide {
+  container-type: inline-size;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in oklab, var(--ds-ground) 72%, transparent);
+}
+
+.sceneScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-lg);
+  /* Extra top room clears the modal's hosted close control (top-right). */
+  padding: calc(var(--ds-space-lg) + 28px) var(--ds-space-lg) var(--ds-space-lg);
+  scrollbar-width: thin;
+  scrollbar-color: rgb(252 162 43 / 0.35) transparent;
+}
+
+/* The header plate heads the scrolling column (element selector reaches the
+   shared `FactionHeader` plate, absolutely centred over a figure by default;
+   here it flows in-column at full column width). */
+.sceneHeaderZone > header {
+  position: relative;
+  left: 0;
+  top: 0;
+  transform: none;
+  max-width: 100%;
+}
+
+.sceneSide .loreSlot {
+  padding: 12px 4px;
+}
+
+/* Leaders in the column: compact wide cards (art + caption side by side). */
+.sceneSide .leaderRow {
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+
+.sceneSide .leaderFigure {
+  flex-direction: row;
+  align-items: center;
+  padding: var(--ds-space-xs) var(--ds-space-sm);
+}
+
+.sceneSide .leaderArt {
+  width: 104px;
+  flex: none;
+}
+
+/* The "more below" cue's own row under the scroll area (never overlapping
+   it): fixed height, separated by a hairline. Rendered only on overflow. */
+.sceneSideCue {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: var(--ds-space-xs) var(--ds-space-sm);
+  border-top: 1px solid var(--ds-h10);
+  background: color-mix(in oklab, var(--ds-ground-2) 72%, transparent);
+}
+
+/* One lore column when the content column itself is narrow (container
+   query on `.sceneSide`); still inside the same single scroll. */
+@container (max-width: 760px) {
+  .sceneSide .loreSlot article > div:last-of-type {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Under 1200px: the portrait becomes a top band and the content column
+   below it is still the single scroll (same inner scroll box, cue row
+   under it) — the scene root itself never scrolls. */
+@media (max-width: 1199px) {
+  .previewScene {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sceneMain {
+    flex: none;
+    height: clamp(260px, 36vh, 340px);
+    border-right: none;
+    border-bottom: 1px solid var(--ds-h14);
+  }
+
+  .stageInner {
+    --portrait-w: 58%;
+  }
+
+  .sceneSide {
+    flex: 1 1 auto;
+    min-height: 0;
+    border-left: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .stageInner {
+    --portrait-w: 78%;
+  }
+
+  .sceneScroll {
+    padding: var(--ds-space-md) var(--ds-space-md) var(--ds-space-md);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .stage {
+  .stage,
+  .stageInner {
     --t-portrait-fade: 0s;
     --t-portrait-unblur: 0s;
     --t-portrait-glow: 0s;
+  }
+
+  /* The shared reduced-motion lore cascade still waits 1.6s+ before fading
+     in (the picker scene's climax) — in a preview the lore is content, not a
+     reveal, so it lands promptly (opacity only, still reduced-motion safe). */
+  .loreSlot article p,
+  .loreSlot article h3,
+  .loreSlot article blockquote {
+    animation-duration: 0.45s;
+    animation-delay: 0.1s;
   }
 }
