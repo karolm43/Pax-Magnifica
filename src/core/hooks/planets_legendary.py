@@ -30,16 +30,19 @@ from src.core import (
     objectives,
     payment,
     secret_objectives,
+    technology,
     turn_flow,
     unit_ops,
 )
 from src.core import offer_inputs as oi
+from src.core.agenda_phase import TARROCK_RETURN_KEY
 from src.core.combat import resolve_unit_variant
 from src.core.components import ComponentCategory
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, SystemState
 from src.core.hex_grid import HexGrid
+from src.core.hooks import agendas_directives as _directives
 from src.core.hooks import card_labels
 from src.core.hooks import card_targets_economy as targets
 from src.core.hooks.card_helpers import controlled, require_reinforcements, system_of_planet
@@ -1152,3 +1155,203 @@ _register_timed(
     ),
     variant=_DS_VARIANT,
 )
+
+
+# --- Mystic Library (Prism) ---------------------------------------------------------------------
+
+_PRISM = "prism"
+
+
+def _prism_pairs(
+    state: GameState, registry: StaticDataRegistry, pid: str
+) -> dict[str, list[str]]:
+    """``{owned technology: legal gains}``: non-faction, non-unit-upgrade on both sides and the
+    same number of prerequisites (R60 60.7 user decision; prerequisites need not be met).
+
+    The gains come from the player's technology pool (``technology.tech_pool``, which already
+    excludes purged technologies and the generic upgrade a faction technology replaces);
+    owned, faction and unit-upgrade technologies never appear. Valefar Assimilator tokens and
+    the technologies they copy are skipped on the purge side, as in Radical Advancement.
+    """
+    player = state.players[pid]
+    owned = set(player.technologies)
+    skip = {*technology.ASSIMILATORS, *player.assimilated.values()}
+    gains_by_count: dict[int, list[str]] = {}
+    for tech in technology.tech_pool(state, registry, pid).values():
+        if (
+            tech.id in owned
+            or tech.faction
+            or technology.is_unit_upgrade(registry, tech.id)
+            or technology.is_superseded_technology(tech.id)
+        ):
+            continue
+        count = sum(technology.prerequisites(tech).values())
+        gains_by_count.setdefault(count, []).append(tech.id)
+    pairs: dict[str, list[str]] = {}
+    for old_id in player.technologies:
+        if old_id in skip:
+            continue
+        old = registry.technologies.get(old_id)
+        if old is None or old.faction or technology.is_unit_upgrade(registry, old_id):
+            continue
+        gains = gains_by_count.get(sum(technology.prerequisites(old).values()), [])
+        if gains:
+            pairs[old_id] = sorted(gains)
+    return pairs
+
+
+def _prism_tech_option(registry: StaticDataRegistry, tech_id: str) -> dict[str, Any]:
+    tech = registry.technologies.get(tech_id)
+    return oi.option(tech_id, (tech.name if tech is not None else None) or tech_id,
+                     ref=("tech", tech_id))
+
+
+def _prism_inputs(state: GameState, registry: StaticDataRegistry, pid: str, _p: str) -> Inputs:
+    """Purge first, then the gain that matches it (the Radical Advancement dependent-field
+    pattern): each ``gained_<purged>`` field applies only when that technology is picked, and
+    both fields are technology choices, so the UI picks them in the technology tree."""
+    pairs = _prism_pairs(state, registry, pid)
+    fields: Inputs = [
+        oi.choice(
+            "purged", "Technology to purge",
+            [_prism_tech_option(registry, tech_id) for tech_id in pairs],
+            always=True,
+        )
+    ]
+    fields += [
+        oi.choice(
+            f"gained_{old_id}", "Technology to gain",
+            [_prism_tech_option(registry, tech_id) for tech_id in gains],
+            always=True, when=oi.when_in("purged", old_id),
+        )
+        for old_id, gains in pairs.items()
+    ]
+    return fields
+
+
+def _prism(
+    state: GameState, registry: StaticDataRegistry, pid: str, _planet: str, params: Params
+) -> None:
+    """Mystic Library: purge a non-faction, non-unit upgrade technology you own and gain a
+    technology with the same number of prerequisites (any colour, prerequisites ignored)."""
+    purged = str(params.get("purged", ""))
+    gained = str(params.get(f"gained_{purged}", ""))
+    if gained not in _prism_pairs(state, registry, pid).get(purged, []):
+        raise ValueError(
+            "Purge a non-faction, non-unit upgrade technology you own and gain a technology "
+            "with the same number of prerequisites ('purged')."
+        )
+    technology.purge_technology(state, pid, purged)
+    technology.grant_technology(state, pid, gained)
+
+
+_register_timed(
+    (_PRISM,), _TURN_END, _prism, _prism_inputs,
+    text=(
+        "Mystic Library: You may exhaust this card at the end of your turn and purge a "
+        "non-faction, non-unit upgrade technology you own to gain 1 technology with the same "
+        "number of prerequisites."
+    ),
+    variant=_DS_VARIANT,
+)
+
+
+# --- Council Black Site (Tarrock) ----------------------------------------------------------------
+
+_TARROCK = "tarrock"
+
+
+def _tarrock_outcome_label(
+    state: GameState, registry: StaticDataRegistry, outcome: str
+) -> str:
+    """Offer label of one agenda outcome: For/Against, the elected player, planet or other."""
+    if outcome in ("for", "against"):
+        return outcome.capitalize()
+    if outcome in state.players:
+        return card_labels.describe_player(state, registry, outcome)
+    planet = registry.planets.get(outcome)
+    return planet.name if planet is not None else outcome
+
+
+def _tarrock_condition(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    """Tarrock controller, card ready, and the revealed agenda has outcomes to predict."""
+    registry = bound_registry()
+    if registry is None or not legendary_planets.is_ready(state, player_id, _TARROCK):
+        return False
+    agenda = state.agenda
+    return (
+        agenda is not None
+        and not agenda.unresolvable
+        and bool(agenda.outcomes)
+        and player_id not in agenda.tarrock_predictions
+    )
+
+
+def _tarrock_inputs(
+    state: GameState, registry: StaticDataRegistry, _decider: str, _ctx: Mapping[str, Any]
+) -> Inputs:
+    agenda = state.agenda
+    outcomes = list(agenda.outcomes) if agenda is not None else []
+    return [
+        oi.choice(
+            "outcome", "Predicted outcome",
+            [
+                oi.option(
+                    outcome, _tarrock_outcome_label(state, registry, outcome),
+                    ref=(
+                        ("player", outcome) if outcome in state.players
+                        else ("planet", outcome) if outcome in registry.planets
+                        else None
+                    ),
+                )
+                for outcome in outcomes
+            ],
+        )
+    ]
+
+
+@on_event(
+    GameEvent.AGENDA_REVEALED,
+    Moment.AFTER,
+    _src(_TARROCK),
+    optional=True,
+    condition=_tarrock_condition,
+    covers=f"planets:{_TARROCK}",
+    label="Council Black Site: predict the outcome of the agenda",
+    inputs=_tarrock_inputs,
+    variant=_DS_VARIANT,
+)
+def tarrock(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Council Black Site: After an agenda is revealed, you may exhaust this card to predict
+    aloud an outcome of that agenda. If your prediction is correct, draw 1 secret objective.
+
+    The prediction is stored on the agenda state (``tarrock_predictions``, public in the
+    Activity feed); ``agenda_phase._resolve`` pays it out when the outcome matches, and a
+    discarded agenda draws nothing (R60 60.7 user decisions).
+    """
+    registry = bound_registry()
+    if registry is None or not legendary_planets.is_ready(state, player_id, _TARROCK):
+        raise ValueError(f"{_TARROCK}: the legendary planet ability card is not ready.")
+    agenda = state.agenda
+    outcome = str((ctx.get("params") or {}).get("outcome", ""))
+    if agenda is None or outcome not in agenda.outcomes:
+        raise ValueError("Predict one of the possible outcomes of this agenda ('outcome').")
+    agenda.tarrock_predictions[player_id] = outcome
+    exhaust.exhaust_legendary(state, player_id, _TARROCK)
+
+
+# Tarrock over-the-limit return (R_objective_cards:48): the payout in ``agenda_phase._resolve``
+# draws with ``draw_to_hand`` and schedules the marker effect; this mandatory offer on the
+# AFTER pass is the shared Search Warrant return (``hooks.agendas_directives``: the player
+# chooses which unscored secret objective - a hand one or the drawn one - returns to the
+# shuffled deck).
+on_event(
+    GameEvent.AGENDA_OUTCOME_RESOLVED,
+    Moment.AFTER,
+    HookSource(SOURCE_EFFECT, TARROCK_RETURN_KEY),
+    covers=f"planets:{_TARROCK}",
+    decide=True,
+    inputs=_directives._return_inputs,  # noqa: SLF001 (shared over-the-limit form)
+    label="Council Black Site: return a secret objective over the limit",
+    variant=_DS_VARIANT,
+)(_directives._return_excess(_TARROCK))  # noqa: SLF001 (shared over-the-limit step)

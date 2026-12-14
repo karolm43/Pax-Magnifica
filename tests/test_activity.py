@@ -17,7 +17,7 @@ from src.core import (
     triggers,
     variants,
 )
-from src.core.activity import derive_activity, public_card_facts
+from src.core.activity import ActivityFact, derive_activity, public_card_facts
 from src.core.event_store import EventStore
 from src.core.game_events import Duration
 from src.core.game_state import (
@@ -3416,4 +3416,84 @@ def test_domna_use_is_one_legendary_ability_line() -> None:
     assert [
         (f.player_id, f.value, f.detail, f.source_position, f.position, f.units) for f in found
     ] == [("p1", "domna", "cruiser", "102", "103", {"cruiser": 1})]
+
+
+def test_prism_use_is_one_legendary_ability_line() -> None:
+    """T-0552: Prism's swap names the purged and gained technologies in one line."""
+    before = _state()
+    before.players["p1"].technologies = ["md"]
+    after = before.clone()
+    after.players["p1"].technologies = ["sr"]
+    after.players["p1"].exhausted_legendaries = ["prism"]
+    entry = derive_activity("offer:accept:of1", before, after)
+    assert entry is not None
+    found = [f for f in entry.facts if f.type == "legendary_ability"]
+    assert [(f.player_id, f.value, f.detail) for f in found] == [
+        ("p1", "prism", "md|sr")
+    ]
+
+
+def test_tarrock_prediction_is_public_in_the_feed() -> None:
+    """T-0552: the aloud prediction lands in the feed with the predicted outcome."""
+    from src.core.game_state import AgendaPhaseState, AgendaStep
+
+    before = _state()
+    before.agenda = AgendaPhaseState(
+        step=AgendaStep.VOTE, agenda_id="revolution", kind="for_against",
+        outcomes=["for", "against"],
+    )
+    after = before.clone()
+    assert after.agenda is not None
+    after.agenda.tarrock_predictions = {"p1": "for"}
+    after.players["p1"].exhausted_legendaries = ["tarrock"]
+    entry = derive_activity("offer:accept:of1", before, after)
+    assert entry is not None
+    found = [f for f in entry.facts if f.type == "legendary_ability"]
+    assert [(f.player_id, f.value, f.detail) for f in found] == [
+        ("p1", "tarrock", "for")
+    ]
+    # No resolution yet: no result fact rides along.
+    assert not [f for f in entry.facts if f.type == "tarrock_result"]
+
+
+def test_tarrock_result_correct_and_wrong() -> None:
+    """T-0552: the resolution commit settles the prediction - delta 1 drew a secret."""
+    from src.core.game_state import AgendaPhaseState, AgendaStep
+
+    def settled(outcome: str) -> list[ActivityFact]:
+        before = _state()
+        before.agenda = AgendaPhaseState(
+            step=AgendaStep.COUNTED, agenda_id="revolution", kind="for_against",
+            outcomes=["for", "against"], tarrock_predictions={"p1": "for"},
+        )
+        after = before.clone()
+        assert after.agenda is not None
+        after.agenda.tarrock_predictions = {}
+        after.agenda.resolved_outcome = outcome
+        entry = derive_activity("agenda:confirm:p1", before, after)
+        assert entry is not None
+        return [f for f in entry.facts if f.type == "tarrock_result"]
+
+    assert [(f.player_id, f.value, f.detail, f.delta) for f in settled("for")] == [
+        ("p1", "tarrock", "for", 1)
+    ]
+    assert [(f.player_id, f.value, f.detail, f.delta) for f in settled("against")] == [
+        ("p1", "tarrock", "for", 0)
+    ]
+
+
+def test_tarrock_over_limit_return_is_its_own_feed_entry() -> None:
+    """T-0552 attempt 2: the resolution commit announced the draw (hand +1); answering the
+    mandatory return offer is a separate entry (hand -1) through the existing hand facts."""
+    before = _state()
+    before.players["p1"].private.secret_objectives = ["s1", "s2", "s3", "sec_a"]
+    after = before.clone()
+    after.players["p1"].private.secret_objectives = ["s2", "s3", "sec_a"]
+    entry = derive_activity("offer:accept:of2", before, after)
+    assert entry is not None
+    found = [
+        f for f in entry.facts
+        if f.type == "hand" and f.value == "secret_objectives"
+    ]
+    assert [(f.player_id, f.delta) for f in found] == [("p1", -1)]
 

@@ -80,6 +80,74 @@ describe("describeActivity — DS legendary abilities (T-0551)", () => {
     expect(headline).toHaveTextContent("used Echo: placed a frontier token in System 103");
   });
 
+  it("Prism purges one technology and gains another (T-0552)", () => {
+    const headline = renderEntry(
+      activity({
+        facts: [
+          {
+            type: "legendary_ability",
+            player_id: "p1",
+            value: "prism",
+            detail: "md|sr",
+          },
+        ],
+      }),
+    );
+    expect(headline).toHaveTextContent(/purged/);
+    expect(headline).toHaveTextContent(/gained/);
+  });
+
+  it("Tarrock predicts an outcome aloud (T-0552)", () => {
+    const headline = renderEntry(
+      activity({
+        facts: [
+          {
+            type: "legendary_ability",
+            player_id: "p1",
+            value: "tarrock",
+            detail: "for",
+          },
+        ],
+      }),
+    );
+    expect(headline).toHaveTextContent("used Tarrock: predicted For");
+  });
+
+  it("Tarrock's correct prediction drew a secret objective (T-0552)", () => {
+    const headline = renderEntry(
+      activity({
+        facts: [
+          {
+            type: "tarrock_result",
+            player_id: "p1",
+            value: "tarrock",
+            detail: "for",
+            delta: 1,
+          },
+        ],
+      }),
+    );
+    expect(headline).toHaveTextContent(/correct/);
+    expect(headline).toHaveTextContent(/secret objective/);
+  });
+
+  it("Tarrock's wrong prediction drew nothing (T-0552)", () => {
+    const headline = renderEntry(
+      activity({
+        facts: [
+          {
+            type: "tarrock_result",
+            player_id: "p1",
+            value: "tarrock",
+            detail: "for",
+            delta: 0,
+          },
+        ],
+      }),
+    );
+    expect(headline).toHaveTextContent(/wrong/);
+  });
+
   it("Domna moves one ship from the source system to the destination", () => {
     const headline = renderEntry(
       activity({

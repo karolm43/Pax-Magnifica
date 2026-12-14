@@ -432,6 +432,12 @@ class AgendaPhaseState(BaseModel):
     # The component whose action opened it: its "after a component action" window (Suffi An)
     # opens only when the agenda is fully resolved.
     executive_source: str = ""
+    # Tarrock — Council Black Site (R60 60.7, PAX): {player_id: predicted outcome} for the
+    # agenda currently being voted on, recorded aloud right after it was revealed. Checked
+    # against the resolved outcome in ``agenda_phase._resolve`` (a match draws 1 secret
+    # objective) and cleared there, when the agenda is discarded/voided, and when the round
+    # of voting is cleared for the next agenda. Default empty so old saves still load.
+    tarrock_predictions: dict[str, str] = Field(default_factory=dict)
 
 
 class ObjectivesState(BaseModel):

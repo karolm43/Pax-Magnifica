@@ -740,3 +740,287 @@ def test_aeurex_mechanica_places_a_ship_matching_an_owned_upgrade(
         triggers.accept_offer(state, "p1", offer_id, {"ship": "cruiser", "position": "102"})
     done = triggers.accept_offer(state, "p1", offer_id, {"ship": "carrier", "position": "102"})
     assert done.systems["102"].space_units["p1"] == {"carrier": 2}
+
+
+# ------------------------------------------- DS legendaries Prism / Tarrock (R60 60.7, T-0552)
+
+
+def test_prism_purges_one_technology_and_gains_same_prerequisite_count(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Mystic Library: purge ``md`` (1 prerequisite, warfare) -> gain ``sr`` (1, propulsion).
+
+    Any colour and prerequisites ignored (R60 60.7): the player owns no propulsion technology.
+    """
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("prism",))
+        state.players["p1"].technologies = ["md"]
+        offer_id = _end_turn_offer(state)
+        done = triggers.accept_offer(
+            state, "p1", offer_id, {"purged": "md", "gained_md": "sr"}
+        )
+        assert done.players["p1"].technologies == ["sr"]
+        assert "md" in done.players["p1"].purged_technologies
+        assert "prism" in done.players["p1"].exhausted_legendaries
+
+
+def test_prism_refuses_a_different_prerequisite_count(pax_registry: StaticDataRegistry) -> None:
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("prism",))
+        state.players["p1"].technologies = ["md"]  # 1 prerequisite
+        offer_id = _end_turn_offer(state)
+        with pytest.raises(ValueError, match="valid option"):  # ``ps`` has 0 prerequisites
+            triggers.accept_offer(state, "p1", offer_id, {"purged": "md", "gained_md": "ps"})
+        with pytest.raises(ValueError, match="valid option"):  # ``da`` has 2
+            triggers.accept_offer(state, "p1", offer_id, {"purged": "md", "gained_md": "da"})
+
+
+def test_prism_refuses_faction_and_unit_upgrade_technologies(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """``sc`` is a faction technology and ``cv2`` a unit upgrade: neither may be purged, and
+    neither may be gained (a unit upgrade of the same count is never offered)."""
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("prism",))
+        state.players["p1"].technologies = ["md", "sc", "cv2"]
+        offer_id = _end_turn_offer(state)
+        for purged in ("sc", "cv2"):
+            with pytest.raises(ValueError, match="valid option"):
+                triggers.accept_offer(state, "p1", offer_id, {"purged": purged})
+        # Gaining a faction technology (``sc`` is unowned here) or a unit upgrade is refused.
+        state2 = _state(pax_registry, owned=("prism",))
+        state2.players["p1"].technologies = ["da"]  # 2 prerequisites, warfare
+        offer2 = _end_turn_offer(state2)
+        for gained in ("sc", "cv2"):
+            with pytest.raises(ValueError, match="valid option"):
+                triggers.accept_offer(
+                    state2, "p1", offer2, {"purged": "da", "gained_da": gained}
+                )
+
+
+def test_prism_refuses_an_owned_technology_and_prerequisites_are_ignored(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("prism",))
+        state.players["p1"].technologies = ["md", "sr"]  # both 1 prerequisite
+        offer_id = _end_turn_offer(state)
+        with pytest.raises(ValueError, match="valid option"):  # ``sr`` already owned
+            triggers.accept_offer(state, "p1", offer_id, {"purged": "md", "gained_md": "sr"})
+        # Prerequisites ignored: ``td`` (cybernetic, 2) is gained over the purged ``da``
+        # (warfare, 2) although the player owns no cybernetic technology at all.
+        state2 = _state(pax_registry, owned=("prism",))
+        state2.players["p1"].technologies = ["da"]
+        offer2 = _end_turn_offer(state2)
+        done = triggers.accept_offer(
+            state2, "p1", offer2, {"purged": "da", "gained_da": "td"}
+        )
+        assert done.players["p1"].technologies == ["td"]
+
+
+def test_prism_gives_no_offer_without_a_legal_pair(pax_registry: StaticDataRegistry) -> None:
+    """Only a faction technology owned -> nothing may be purged, so no offer appears."""
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("prism",))
+        state.players["p1"].technologies = ["sc"]
+        triggers.fire(state, GameEvent.TURN, Moment.END, subject="p1", ctx={"player": "p1"})
+        assert not state.pending_offers
+
+
+def _tarrock_agenda_state(
+    pax_registry: StaticDataRegistry,
+    *,
+    kind: str = "for_against",
+    outcomes: tuple[str, ...] = ("for", "against"),
+    predicted: str = "for",
+    agenda_id: str = "revolution",
+    hand: tuple[str, ...] = (),
+    scored: tuple[str, ...] = (),
+) -> GameState:
+    """A voting agenda with p1 predicting ``predicted``, ready to resolve."""
+    from src.core.game_state import AgendaPhaseState, AgendaStep
+
+    state = _state(pax_registry, owned=("tarrock",))
+    state.phase = Phase.AGENDA
+    state.seating_order = ["p1", "p2"]
+    state.speaker_id = "p1"
+    state.custodians_removed = True
+    state.decks.agenda_deck = ["revolution", "secret"]
+    state.decks.agenda_deck_seeded = True
+    state.decks.secret_objective_deck = ["sec_a", "sec_b"]
+    state.players["p1"].private.secret_objectives = list(hand)
+    state.players["p1"].scored_secrets = list(scored)
+    state.agenda = AgendaPhaseState(
+        step=AgendaStep.VOTE,
+        agenda_id=agenda_id,
+        kind=kind,
+        outcomes=list(outcomes),
+        vote_order=["p2", "p1"],
+        tarrock_predictions={"p1": predicted},
+    )
+    return state
+
+
+def _abstain_all_and_resolve(
+    state: GameState, registry: StaticDataRegistry, outcome: str
+) -> GameState:
+    from src.core import agenda_phase
+
+    done = agenda_phase.abstain(state, registry, "p2")
+    done = agenda_phase.abstain(done, registry, "p1")
+    done = agenda_phase.decide_tie(done, registry, "p1", outcome)
+    if done.agenda is not None and done.agenda.step.value == "COUNTED":
+        done = agenda_phase.confirm_outcome(done, registry, "p1")
+    return done
+
+
+def test_tarrock_correct_prediction_draws_a_secret_objective(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    from src.core import agenda_phase
+
+    with _pax_game(pax_registry):
+        state = _tarrock_agenda_state(pax_registry)
+        done = _abstain_all_and_resolve(state, pax_registry, "for")
+        assert done.agenda is not None and done.agenda.resolved_outcome == "for"
+        assert done.players["p1"].private.secret_objectives == ["sec_a"]
+        assert done.agenda.tarrock_predictions == {}  # checked and cleared at resolution
+        assert done.decks.secret_objective_deck == ["sec_b"]
+        _ = agenda_phase
+
+
+def test_tarrock_wrong_prediction_draws_nothing(pax_registry: StaticDataRegistry) -> None:
+    with _pax_game(pax_registry):
+        state = _tarrock_agenda_state(pax_registry)
+        done = _abstain_all_and_resolve(state, pax_registry, "against")
+        assert done.players["p1"].private.secret_objectives == []
+        assert done.agenda is not None and done.agenda.tarrock_predictions == {}
+
+
+def test_tarrock_discarded_agenda_draws_nothing_and_clears_the_prediction(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The agenda is discarded with no outcome (unresolvable): nothing is drawn."""
+    from src.core import agenda_phase
+
+    with _pax_game(pax_registry):
+        state = _tarrock_agenda_state(pax_registry)
+        assert state.agenda is not None
+        state.agenda.unresolvable = True
+        done = agenda_phase.discard_unresolvable(state, pax_registry, "p1")
+        assert done.players["p1"].private.secret_objectives == []
+        assert done.agenda is not None and done.agenda.tarrock_predictions == {}
+
+
+def test_tarrock_offer_right_after_the_agenda_is_revealed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Revealing the agenda offers the Tarrock controller the prediction; accepting it
+    exhausts the card and records the prediction on the agenda state."""
+    from src.core import agenda_phase
+    from src.core.game_state import AgendaPhaseState
+
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("tarrock",))
+        state.phase = Phase.AGENDA
+        state.seating_order = ["p1", "p2"]
+        state.speaker_id = "p1"
+        state.custodians_removed = True
+        state.decks.agenda_deck = ["revolution", "secret"]
+        state.decks.agenda_deck_seeded = True
+        state.agenda = AgendaPhaseState()
+        revealed = agenda_phase.reveal_agenda(state, pax_registry, "p1")
+        assert revealed.agenda is not None and revealed.agenda.outcomes == ["for", "against"]
+        offer = next((o for o in revealed.pending_offers if o.player_id == "p1"), None)
+        assert offer is not None, revealed.pending_offers
+        assert offer.label.startswith("Council Black Site"), offer.label
+        done = triggers.accept_offer(revealed, "p1", offer.id, {"outcome": "for"})
+        assert done.agenda is not None
+        assert done.agenda.tarrock_predictions == {"p1": "for"}
+        assert "tarrock" in done.players["p1"].exhausted_legendaries
+        # The prediction round-trips through a save mid-agenda.
+        restored = GameState.model_validate_json(done.model_dump_json())
+        assert restored.agenda is not None
+        assert restored.agenda.tarrock_predictions == {"p1": "for"}
+
+
+def _tarrock_return_offer(state: GameState):
+    """The pending mandatory over-limit return offer for p1 (labelled Council Black Site)."""
+    matches = [
+        o for o in state.pending_offers
+        if o.player_id == "p1" and o.label.startswith("Council Black Site: return")
+    ]
+    assert len(matches) == 1, [(o.id, o.label, o.mandatory) for o in state.pending_offers]
+    assert matches[0].mandatory
+    return matches[0]
+
+
+def test_tarrock_at_the_limit_must_return_a_secret_objective(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """At the limit (R_objective_cards:48) the correct prediction draws, then the player
+    MUST CHOOSE an unscored secret objective to return; returning a hand secret keeps the
+    drawn one."""
+    with _pax_game(pax_registry):
+        state = _tarrock_agenda_state(pax_registry, hand=("s1", "s2", "s3"))
+        done = _abstain_all_and_resolve(state, pax_registry, "for")
+        # The drawn card is in hand (4 > limit 3) and the return decision is open.
+        assert done.players["p1"].private.secret_objectives == ["s1", "s2", "s3", "sec_a"]
+        offer = _tarrock_return_offer(done)
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        assert hook is not None and hook.inputs is not None
+        options = hook.inputs(done, pax_registry, "p1", offer.ctx)[0]["options"]
+        assert {o["value"] for o in options} == {"s1", "s2", "s3", "sec_a"}
+        # Return a hand secret: the drawn one stays, the returned one is in the deck.
+        settled = triggers.accept_offer(done, "p1", offer.id, {"objectives": ["s1"]})
+        assert settled.players["p1"].private.secret_objectives == ["s2", "s3", "sec_a"]
+        assert "s1" in settled.decks.secret_objective_deck
+        assert not [e for e in settled.active_effects if e.key == "agendas:tarrock:return"]
+
+
+def test_tarrock_at_the_limit_may_return_the_drawn_secret(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The player may instead return the secret objective just drawn."""
+    with _pax_game(pax_registry):
+        state = _tarrock_agenda_state(pax_registry, hand=("s1", "s2", "s3"))
+        done = _abstain_all_and_resolve(state, pax_registry, "for")
+        offer = _tarrock_return_offer(done)
+        settled = triggers.accept_offer(done, "p1", offer.id, {"objectives": ["sec_a"]})
+        assert settled.players["p1"].private.secret_objectives == ["s1", "s2", "s3"]
+        assert "sec_a" in settled.decks.secret_objective_deck
+
+
+def test_tarrock_all_scored_returns_the_drawn_secret(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Three scored secrets (R_objective_cards:59): the player may draw a fourth but must
+    immediately return it. The drawn card is the only unscored secret in hand, so there is
+    exactly one legal answer and the engine applies it at once - no decision, hand back to
+    empty, drawn card shuffled into the deck."""
+    with _pax_game(pax_registry):
+        state = _tarrock_agenda_state(pax_registry, scored=("x1", "x2", "x3"))
+        done = _abstain_all_and_resolve(state, pax_registry, "for")
+        assert done.players["p1"].private.secret_objectives == []
+        assert done.players["p1"].scored_secrets == ["x1", "x2", "x3"]
+        assert "sec_a" in done.decks.secret_objective_deck
+        assert not done.pending_offers
+        assert not [e for e in done.active_effects if e.key == "agendas:tarrock:return"]
+
+
+def test_tarrock_elect_prediction_pays_on_match_only(pax_registry: StaticDataRegistry) -> None:
+    """Elect-planet agenda (``disarmament``): the prediction is a candidate id - electing
+    the predicted planet draws, electing another draws nothing (R60 60.7 "a candidate")."""
+    with _pax_game(pax_registry):
+        state = _tarrock_agenda_state(
+            pax_registry, kind="planet_non_home", outcomes=("mallice", "hopesend"),
+            predicted="mallice", agenda_id="disarmament",
+        )
+        done = _abstain_all_and_resolve(state, pax_registry, "mallice")
+        assert done.players["p1"].private.secret_objectives == ["sec_a"]
+        state2 = _tarrock_agenda_state(
+            pax_registry, kind="planet_non_home", outcomes=("mallice", "hopesend"),
+            predicted="mallice", agenda_id="disarmament",
+        )
+        done2 = _abstain_all_and_resolve(state2, pax_registry, "hopesend")
+        assert done2.players["p1"].private.secret_objectives == []

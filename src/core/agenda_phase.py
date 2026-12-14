@@ -43,6 +43,7 @@ from src.core import (
     planet_stats,
     relic_planets,
     rules_hooks,
+    secret_objectives,
     spend_scope,
     strategy_phase,
     timing,
@@ -79,6 +80,12 @@ EMERGENCY_SESSION_TYPE = "agenda phase"
 # PAX Pax Magnifica, Bellum Gloriosum "Against": after its outcome the phase jumps to the Ready
 # Planets step, so the remaining agendas (Emergency Session extras included) are not resolved.
 SKIP_TO_READY_KEY = "agenda:skip_to_ready"
+# Tarrock return-over-limit marker (T-0552): scheduled by the payout in ``_resolve`` when the
+# drawn secret objective puts the player over the limit; the mandatory return offer is the
+# hook registered for this effect source in ``hooks/planets_legendary`` (shared Search Warrant
+# form). The key matches ``hooks.agendas_common.effect_key("tarrock", "return")`` so the shared
+# apply step removes it by the same name.
+TARROCK_RETURN_KEY = "agendas:tarrock:return"
 # Maksymalna długość wyniku wpisywanego ręcznie (rodzaje wyników bez modelu - ``manual``).
 _MANUAL_MAX = 80
 
@@ -1239,6 +1246,25 @@ def _resolve(
                 exhaust.ready_technology(state, voter_id, PREDICTIVE_INTELLIGENCE, paid=0)
         elif vote.outcome != outcome:
             exhaust.exhaust_technology(state, voter_id, PREDICTIVE_INTELLIGENCE)
+    # Tarrock — Council Black Site (R60 60.7, PAX): the aloud prediction made right after this
+    # agenda was revealed pays out when the outcome resolves and matches it - draw 1 secret
+    # objective. A prediction that misses draws nothing. Over the hand limit the player MUST
+    # choose an unscored secret objective to return (R_objective_cards:48; all scored -> the
+    # drawn one goes back): ``draw_to_hand`` + the scheduled marker effect whose mandatory
+    # return offer the AFTER pass below opens (the Search Warrant pattern,
+    # ``hooks.agendas_directives``); the chosen card returns to the deck, shuffled
+    # (``secret_objectives.discard_unscored``).
+    predictions = dict(agenda.tarrock_predictions)
+    agenda.tarrock_predictions = {}
+    for predictor_id, predicted in predictions.items():
+        if predicted != outcome or predictor_id not in state.players:
+            continue
+        drawn = secret_objectives.draw_to_hand(state, predictor_id)
+        if drawn is not None and secret_objectives.excess(state, predictor_id) > 0:
+            active_effects.add_effect(
+                state, TARROCK_RETURN_KEY, Duration.PHASE, owner=predictor_id,
+                data={"drawn": drawn},
+            )
     agenda.tied = []
     agenda.step = AgendaStep.RESOLVED
     agenda.history.append(
@@ -1392,6 +1418,7 @@ def _clear_round_of_voting(work: GameState) -> None:
     agenda.last_vote_by = None
     agenda.pending_outcome = None
     agenda.pending_by_speaker = False
+    agenda.tarrock_predictions = {}
     agenda.pending_riders = []
     agenda.top_voter_order = {}
     agenda.deemed_top_voter = {}
@@ -2083,6 +2110,7 @@ def void_agenda(state: GameState) -> GameState:
     for pid in list(state.players):  # Operation Archon pays even for a voided agenda (62.25)
         rules_hooks.run_persistent(rules_hooks.POINT_AGENDA_VOIDED, state, pid, {"agenda": card})
     active_effects.expire(state, Duration.AGENDA)  # predykcje i zakazy tej agendy znikają
+    agenda.tarrock_predictions = {}  # voided agenda: no outcome, no Tarrock draw (R60 60.7)
     agenda.resolved_outcome = None
     agenda.decided_by_speaker = False
     agenda.pending_outcome = None

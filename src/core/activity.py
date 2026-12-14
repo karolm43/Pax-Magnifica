@@ -99,6 +99,9 @@ class ActivityFact(BaseModel):
     # value = planet id, detail = ship type / "frontier_token", position = system the
     # effect landed in, source_position = Domna's source system, units = the ship moved
     # or placed).
+    # "tarrock_result" (T-0552, R60 60.7: player_id = who predicted, value = "tarrock",
+    # detail = the predicted outcome, delta = 1 correct (a secret objective was drawn)
+    # / 0 missed). Prism's "legendary_ability" detail is "<purged tech>|<gained tech>".
     # "hero_planet" (value = planet id: the planet a hero acted on, from its effect's
     # ``data.planets`` - Devour World, RULES.md 62.24; KeyMoments aim the board FX at it),
     # "move_route" (one per fleet move: route/hops/anomalies, so every client replays the flight),
@@ -698,6 +701,7 @@ def _facts(before: GameState | None, after: GameState) -> list[ActivityFact]:
     facts.extend(_hero_area_facts(before, after, facts))
     facts.extend(_pax_action_card_facts(before, after))
     facts.extend(_legendary_ability_facts(before, after))
+    facts.extend(_tarrock_result_facts(before, after))
     return facts
 
 
@@ -1797,11 +1801,13 @@ def _frontier_token_facts(before: GameState, after: GameState) -> list[ActivityF
     return [ActivityFact(type="frontier_tokens", delta=len(placed))] if placed else []
 
 
-# Discordant Stars legendaries (R60 60.7, T-0551): one feed line per use, derived from the
-# exhausted-card diff of the same commit - Silence's placement also shows as a ``units``
-# fact, Echo's as ``frontier_tokens``, but Domna's ship move nets to zero in both, so the
-# use itself must name the systems.
-_DS_LEGENDARY_ABILITIES = frozenset({"silence", "echo", "domna"})
+# Discordant Stars legendaries (R60 60.7, T-0551/T-0552): one feed line per use, derived
+# from the exhausted-card diff of the same commit - Silence's placement also shows as a
+# ``units`` fact, Echo's as ``frontier_tokens``, but Domna's ship move nets to zero in
+# both, so the use itself must name the systems. Tarrock's prediction is public ("aloud",
+# R60 60.7): the fact carries the predicted outcome; Prism's carries the purged|gained pair
+# (the plain ``tech``/``tech_lost`` facts ride along).
+_DS_LEGENDARY_ABILITIES = frozenset({"silence", "echo", "domna", "prism", "tarrock"})
 
 
 def _space_ship_count(system: SystemState | None, pid: str, base_type: str) -> int:
@@ -1809,9 +1815,10 @@ def _space_ship_count(system: SystemState | None, pid: str, base_type: str) -> i
 
 
 def _legendary_ability_facts(before: GameState, after: GameState) -> list[ActivityFact]:
-    """A use of a DS legendary ability (Silence / Echo / Domna, R60 60.7): the card newly
-    exhausted in this commit, with the system its effect landed in read from the board diff
-    (the cruiser Silence placed, the frontier token Echo placed, Domna's ship pair)."""
+    """A use of a DS legendary ability (Silence / Echo / Domna / Prism / Tarrock, R60 60.7):
+    the card newly exhausted in this commit, with the system its effect landed in read from
+    the board diff (the cruiser Silence placed, the frontier token Echo placed, Domna's
+    ship pair, Prism's purged|gained technologies, Tarrock's predicted outcome)."""
     facts: list[ActivityFact] = []
     for pid, new in after.players.items():
         old = before.players.get(pid)
@@ -1838,6 +1845,26 @@ def _legendary_ability_facts(before: GameState, after: GameState) -> list[Activi
                 facts.append(ActivityFact(
                     type="legendary_ability", player_id=pid, value=planet,
                     detail="cruiser", position=position, units={"cruiser": 1},
+                ))
+            elif planet == "prism":
+                purged = next(
+                    (t for t in old.technologies if t not in new.technologies), None
+                )
+                gained = next(
+                    (t for t in new.technologies if t not in old.technologies), None
+                )
+                facts.append(ActivityFact(
+                    type="legendary_ability", player_id=pid, value=planet,
+                    detail=f"{purged}|{gained}" if purged and gained else None,
+                ))
+            elif planet == "tarrock":
+                predicted = (
+                    after.agenda.tarrock_predictions.get(pid)
+                    if after.agenda is not None else None
+                )
+                facts.append(ActivityFact(
+                    type="legendary_ability", player_id=pid, value=planet,
+                    detail=predicted,
                 ))
             else:  # domna: one ship type down in the source, up in the destination
                 source_position: str | None = None
@@ -1877,6 +1904,26 @@ def _legendary_ability_facts(before: GameState, after: GameState) -> list[Activi
                     units={moved: 1} if moved is not None else None,
                 ))
     return facts
+
+
+def _tarrock_result_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Tarrock's prediction settled (R60 60.7, T-0552): this commit resolved the agenda
+    (``resolved_outcome`` appeared) while a prediction from before the vote was on record -
+    one fact per predictor, ``delta`` 1 when the outcome matched (a secret objective was
+    drawn) and 0 when it missed. A discarded agenda never resolves, so it draws nothing
+    and leaves no result line."""
+    if before.agenda is None or after.agenda is None:
+        return []
+    if before.agenda.resolved_outcome is not None or after.agenda.resolved_outcome is None:
+        return []
+    outcome = after.agenda.resolved_outcome
+    return [
+        ActivityFact(
+            type="tarrock_result", player_id=pid, value="tarrock", detail=predicted,
+            delta=1 if predicted == outcome else 0,
+        )
+        for pid, predicted in sorted(before.agenda.tarrock_predictions.items())
+    ]
 
 
 def _faction_token_facts(before: GameState, after: GameState) -> list[ActivityFact]:

@@ -642,6 +642,96 @@ def test_domna_fractal_gate_moves_one_ship_to_an_adjacent_system(
         flow.close()
 
 
+@covers("pax:planets:prism")
+def test_prism_mystic_library_swaps_a_technology_at_turn_end(
+    registry: StaticDataRegistry,
+) -> None:
+    """Prism (Mystic Library): exhaust at end of turn, purge ``md`` and gain ``sr`` - the same
+    number of prerequisites (1), another colour, prerequisites ignored
+    (``assets/planets/prism.json``; R60 60.7)."""
+    flow = Flow(registry, "sol", other="letnev", pax=True)
+    try:
+        position, _ = flow.plain_pair()
+        _give_planet(flow, "prism", position)
+        flow.player(lambda p: p.update(technologies=[*p["technologies"], "md"]))
+        _end_turn_with_activate(flow, position)
+        assert flow.has_offer("Mystic Library", flow.me), flow.offers(flow.me)
+        offer = flow.offer("Mystic Library", flow.me)
+        assert offer["source"] == "planets:prism", offer
+        flow.accept("Mystic Library", {"purged": "md", "gained_md": "sr"})
+        player = flow.state()["players"][flow.me]
+        assert "md" not in player["technologies"] and "sr" in player["technologies"]
+        assert "md" in player["purged_technologies"]
+        assert "prism" in player["exhausted_legendaries"]
+        assert any(
+            f["type"] == "legendary_ability" and f["value"] == "prism"
+            and f["detail"] == "md|sr" and f["player_id"] == flow.me
+            for f in _facts(flow)
+        ), [f for f in _facts(flow) if f["type"] == "legendary_ability"]
+    finally:
+        flow.close()
+
+
+@covers("pax:planets:tarrock")
+def test_tarrock_council_black_site_prediction_draws_a_secret(
+    registry: StaticDataRegistry,
+) -> None:
+    """Tarrock (Council Black Site): right after the agenda is revealed, exhaust to predict
+    ``for`` aloud; when ``for`` resolves, draw 1 secret objective
+    (``assets/planets/tarrock.json``; R60 60.7)."""
+    flow = Flow(registry, "sol", other="letnev", pax=True)
+    try:
+        position, _ = flow.plain_pair()
+        _give_planet(flow, "tarrock", position)
+
+        # Agenda phase at REVEAL with a one-card seeded deck (the test_flows_agendas
+        # pattern: a full-state PUT, me as speaker).
+        data = flow.state()
+        data["phase"] = "AGENDA"
+        data["agenda"] = {"step": "REVEAL"}
+        data["decks"]["agenda_deck"] = ["revolution"]
+        data["decks"]["agenda_deck_seeded"] = True
+        if not data["decks"].get("secret_objective_deck"):
+            data["decks"]["secret_objective_deck"] = ["csl", "eap", "faa"]
+        data["speaker_id"] = flow.me
+        data["active_player_id"] = flow.me
+        data["players"][flow.me]["private"]["secret_objectives"] = []
+        resp = flow.client.put("/state", json=data)
+        assert resp.status_code == 200, resp.text
+        flow.post("/agenda/reveal", {"player_id": flow.me})
+        assert flow.has_offer("Council Black Site", flow.me), flow.offers(flow.me)
+        offer = flow.offer("Council Black Site", flow.me)
+        assert offer["source"] == "planets:tarrock", offer
+        flow.accept("Council Black Site", {"outcome": "for"})
+        state = flow.state()
+        assert state["agenda"]["tarrock_predictions"] == {flow.me: "for"}
+        assert "tarrock" in state["players"][flow.me]["exhausted_legendaries"]
+        assert any(
+            f["type"] == "legendary_ability" and f["value"] == "tarrock"
+            and f["detail"] == "for" and f["player_id"] == flow.me
+            for f in _facts(flow)
+        ), [f for f in _facts(flow) if f["type"] == "legendary_ability"]
+
+        for pid in list(state["agenda"]["vote_order"]):
+            flow.post("/agenda/abstain", {"player_id": pid})
+        flow.post("/agenda/decide", {"player_id": flow.me, "outcome": "for"})
+        if flow.state()["agenda"]["step"] == "COUNTED":
+            flow.post("/agenda/confirm", {"player_id": flow.me})
+        flow.pass_reactions()
+
+        state = flow.state()
+        assert state["agenda"]["resolved_outcome"] == "for"
+        assert state["agenda"]["tarrock_predictions"] == {}
+        assert len(state["players"][flow.me]["private"]["secret_objectives"]) == 1
+        assert any(
+            f["type"] == "tarrock_result" and f["value"] == "tarrock"
+            and f["detail"] == "for" and f["delta"] == 1 and f["player_id"] == flow.me
+            for f in _facts(flow)
+        ), [f for f in _facts(flow) if f["type"] == "tarrock_result"]
+    finally:
+        flow.close()
+
+
 @covers("planets:styx")
 def test_styx_song_gains_and_loses_a_victory_point(registry: StaticDataRegistry) -> None:
     """A Song Like Marrow: gaining Styx grants 1 VP; losing it takes the point back."""

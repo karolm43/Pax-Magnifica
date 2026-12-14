@@ -372,6 +372,7 @@ function factTier(type: string): number {
     case "leader_tg":
     case "effect":
     case "legendary_ability":
+    case "tarrock_result":
     case "ability_used":
     case "executive_agenda":
     case "laws_blanked":
@@ -426,6 +427,30 @@ function legendaryAbilityText(fact: ActivityFact, ctx: ActivityContext): ReactNo
         used {planet}: moved {ship}
         {fact.source_position && <> from {systemNode(fact.source_position)}</>}
         {fact.position && <> to {systemNode(fact.position)}</>}
+      </>
+    );
+  }
+  if (fact.value === "prism") {
+    // detail = "<purged tech>|<gained tech>" (T-0552).
+    const [purged, gained] = (fact.detail ?? "").split("|");
+    return (
+      <>
+        used {planet}: purged{" "}
+        {purged ? <Named kind="tech" id={purged} name={resolveTechName(purged)} /> : "a technology"}
+        {gained && (
+          <>
+            {" "}and gained{" "}
+            <Named kind="tech" id={gained} name={resolveTechName(gained)} />
+          </>
+        )}
+      </>
+    );
+  }
+  if (fact.value === "tarrock") {
+    // The prediction is made aloud (R60 60.7): the feed names the predicted outcome.
+    return (
+      <>
+        used {planet}: predicted <b>{agendaOutcomeName(ctx, fact.detail)}</b>
       </>
     );
   }
@@ -643,6 +668,15 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
         : null;
     case "legendary_ability":
       return fact.value ? withWho(legendaryAbilityText(fact, ctx)) : null;
+    case "tarrock_result":
+      // T-0552 (R60 60.7): delta 1 = the prediction matched (a secret objective was drawn).
+      return withWho(
+        delta === 1 ? (
+          <>Tarrock prediction <b>{agendaOutcomeName(ctx, fact.detail)}</b> was correct: drew a secret objective</>
+        ) : (
+          <>Tarrock prediction <b>{agendaOutcomeName(ctx, fact.detail)}</b> was wrong</>
+        ),
+      );
     case "executive_agenda":
       return fact.value
         ? withWho(<>put <Named kind="agenda" id={fact.value} name={resolveAgendaName(fact.value)} /> to an immediate vote (<b>Executive Order</b>) and acts as the speaker</>)
@@ -1288,6 +1322,20 @@ function describeFact(
           <>
             {prefix}
             {legendaryAbilityText(fact, ctx)}
+          </>
+        ),
+      };
+    case "tarrock_result":
+      // T-0552 (R60 60.7): the prediction's verdict - delta 1 drew a secret objective.
+      return {
+        key,
+        tone: delta === 1 ? "good" : "bad",
+        text: (
+          <>
+            {prefix}Tarrock prediction <b>{agendaOutcomeName(ctx, fact.detail)}</b>
+            {delta === 1
+              ? " was correct: drew 1 secret objective"
+              : " was wrong: no secret objective drawn"}
           </>
         ),
       };
