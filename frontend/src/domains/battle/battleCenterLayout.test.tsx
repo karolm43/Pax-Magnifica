@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BattleLogEntry, BattleRoll, BattleView } from "@/api/useBoardEditor";
 import { BattleCenter } from "./BattleCenter";
 import { WipedCaption } from "./BattleFleet";
@@ -252,6 +252,96 @@ describe("the centre column says when it scrolls (review item 6)", () => {
       expect(cue.classList.contains(cls), cls).toBe(true);
     }
     expect(rule(".scrollCueBtn")).not.toMatch(/font-size|background|border:/);
+  });
+});
+
+describe("the 'More below' strip never lies over content (T-0494, WINDOWS_VERIFY B)", () => {
+  it("is an in-flow opaque strip, not a fade laid over the column", () => {
+    const strip = rule(".scrollCue");
+    expect(strip).not.toMatch(/position:\s*absolute/);
+    expect(strip).not.toMatch(/gradient|transparent|pointer-events:\s*none/);
+    expect(strip).toMatch(/background:\s*var\(--center-floor\)/);
+  });
+
+  it("reserves its height in the dock at the column's end", () => {
+    const dock = rule(".cueDock");
+    expect(dock).toMatch(/position:\s*sticky/);
+    expect(dock).not.toMatch(/height:\s*0/);
+    expect(dock).not.toMatch(/margin-top:\s*-/);
+    expect(dock).toMatch(/background:\s*var\(--center-floor\)/);
+  });
+
+  it("is the first row of the assign-hits footer, above its text and buttons", () => {
+    renderCenter(assignView());
+    const box = screen.getByRole("group", { name: "Assign hits" });
+    scrollGeometry(box.parentElement!, { height: 1400, view: 640, top: 0 });
+    const cue = within(box).getByRole("button", { name: /More below/ });
+    expect(box.firstElementChild?.contains(cue)).toBe(true);
+    // Every other button of the box comes after the strip in flow.
+    for (const name of [/Auto/, /^Clear$/, /Confirm losses/]) {
+      const other = within(box).getByRole("button", { name });
+      expect(cue.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+});
+
+describe("the Round header clears the reaction banner (T-0494, WINDOWS_VERIFY A)", () => {
+  const root = document.documentElement;
+  afterEach(() => {
+    root.style.removeProperty("--banner-slot-h");
+    vi.restoreAllMocks();
+  });
+
+  it("drops the column below the banner's bottom edge and gives up that height", async () => {
+    // The field starts at y 100; the banner (fixed on the title bar) ends at y 200.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: 100 } as DOMRect);
+    renderCenter(assignView());
+    const center = screen.getByRole("region", { name: "Last volley" }).parentElement!;
+    expect(center.style.getPropertyValue("--banner-clear")).toBe("0px");
+
+    root.style.setProperty("--banner-slot-h", "200px");
+    // 200 - 100 + 8 px of air.
+    await waitFor(() => expect(center.style.getPropertyValue("--banner-clear")).toBe("108px"));
+
+    root.style.removeProperty("--banner-slot-h");
+    await waitFor(() => expect(center.style.getPropertyValue("--banner-clear")).toBe("0px"));
+
+    const col = rule(".center");
+    expect(col).toMatch(/margin-top:\s*var\(--banner-clear, 0px\)/);
+    expect(col).toMatch(/max-height:\s*calc\(100% - var\(--banner-clear, 0px\)\)/);
+    // Reduced motion: the column jumps below the banner instead of sliding.
+    expect(css).toMatch(/prefers-reduced-motion: reduce\)[^@]*\n {2}\.center \{\s*transition: none;/);
+  });
+
+  it("stops watching the banner and the window when the column unmounts", () => {
+    const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const { unmount } = renderCenter(assignView());
+    expect(disconnect).not.toHaveBeenCalled();
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+    expect(remove.mock.calls.filter(([type]) => type === "resize").length).toBeGreaterThan(0);
+    // After unmount a banner change writes nothing (no live observer left on <html>).
+    root.style.setProperty("--banner-slot-h", "300px");
+    expect(document.querySelector("[style*='--banner-clear']")).toBeNull();
+  });
+
+  it("never pushes the column when the banner ends above the field", () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: 300 } as DOMRect);
+    root.style.setProperty("--banner-slot-h", "200px");
+    renderCenter(assignView());
+    const center = screen.getByRole("region", { name: "Last volley" }).parentElement!;
+    expect(center.style.getPropertyValue("--banner-clear")).toBe("0px");
+  });
+});
+
+describe("battle unit tags show the whole name (T-0494, WINDOWS_VERIFY G)", () => {
+  it("wraps a long name instead of cutting it with an ellipsis", () => {
+    const tag = rule(".unitTag");
+    expect(tag).not.toMatch(/text-overflow|white-space:\s*nowrap/);
+    expect(tag).toMatch(/white-space:\s*normal/);
+    // As wide as its cap once wrapped, not squeezed to the longest word.
+    expect(tag).toMatch(/width:\s*max-content/);
   });
 });
 

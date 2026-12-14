@@ -1,5 +1,5 @@
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
 import {
   ExtraDicePicker,
   type ExtraDiceGroup,
@@ -34,6 +34,7 @@ import { PaxSeal } from "@/shared/ui/PaxCardMark";
 import { MoreBelowCue, useMoreBelow } from "@/shared/ui/MoreBelow";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { useBattleDecisionSlot } from "./battleDecisionSlot";
+import { BANNER_SLOT_VAR } from "@/domains/game-shell/components/BottomHandDock/ReactionBannerShell";
 import styles from "./BattleOverlay.module.css";
 
 /**
@@ -226,12 +227,52 @@ function pickHint(note: PickNote): string {
 }
 
 /**
- * The "more below" cue of the centre column (T-0436, review item 6): a fade over its lower edge and
- * the shared ds button (`shared/ui/MoreBelow`) that scrolls on. It rides the top edge of the sticky
- * footer (Close battle, assign hits) or, without one, the bottom edge of the column.
+ * The "more below" cue of the centre column (T-0436, review item 6): an opaque strip with the shared
+ * ds button (`shared/ui/MoreBelow`) that scrolls on. It is the first row of the sticky footer (Close
+ * battle, assign hits) or, without one, its own sticky dock at the column's end - in flow, so it
+ * never lies over a heading, row or button (T-0494, WINDOWS_VERIFY B).
  */
 function ScrollCue({ onClick }: { onClick: () => void }) {
   return <MoreBelowCue onClick={onClick} className={styles.scrollCue} buttonClassName={styles.scrollCueBtn} />;
+}
+
+/** CSS var on `.center`: how far its top must drop to clear the reaction banner (T-0494, A). */
+const BANNER_CLEAR_VAR = "--banner-clear";
+
+/**
+ * The reaction / held-play banner owns the top slot (layout rule 2026-12-09) and over a full-screen
+ * window it sits on the title bar (`HeldPlayBanner.module.css`), growing down over the field. The
+ * banner publishes its bottom edge as `--banner-slot-h` on `<html>`; this writes the part of it that
+ * reaches into the field as `--banner-clear` on the column, so the Round title and the step track
+ * start below the banner instead of under it. `0px` without a banner.
+ */
+function useBannerClearance(ref: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const field = el?.parentElement;
+    if (!el || !field) return;
+    const root = document.documentElement;
+    const write = () => {
+      const bottom = Number.parseFloat(root.style.getPropertyValue(BANNER_SLOT_VAR));
+      const clear =
+        Number.isFinite(bottom) && bottom > 0
+          ? Math.max(0, Math.ceil(bottom + 8 - field.getBoundingClientRect().top))
+          : 0;
+      el.style.setProperty(BANNER_CLEAR_VAR, `${clear}px`);
+    };
+    write();
+    // The banner writes the var on `<html>`'s style attribute when it opens, grows or closes.
+    const watch = new MutationObserver(write);
+    watch.observe(root, { attributes: true, attributeFilter: ["style"] });
+    const resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(write) : null;
+    resize?.observe(field);
+    window.addEventListener("resize", write);
+    return () => {
+      watch.disconnect();
+      resize?.disconnect();
+      window.removeEventListener("resize", write);
+    };
+  }, [ref]);
 }
 
 /**
@@ -355,6 +396,7 @@ export function BattleCenter({
   const ready = assigning !== null && readyProp;
   const centerRef = useRef<HTMLDivElement>(null);
   const [moreBelow, scrollOn] = useMoreBelow(centerRef);
+  useBannerClearance(centerRef);
   const assignCard = step === "ASSIGN" && assigning !== null && canDecide(assigning);
   // The sticky footer that carries the cue; without one the cue docks at the column's bottom.
   const footer = step === "DONE" || assignCard;
