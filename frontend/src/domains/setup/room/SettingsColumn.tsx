@@ -197,7 +197,7 @@ export function SettingsColumn({
           <button type="button" className={styles.action} onClick={() => shuffleColors()}>
             Shuffle colours
           </button>
-          {factionMode === "choose" && (
+          {factionMode === "choose" && lobbyType !== "milty" && (
             <button type="button" className={styles.action} onClick={() => room.rollRandomFactions()}>
               Random factions
             </button>

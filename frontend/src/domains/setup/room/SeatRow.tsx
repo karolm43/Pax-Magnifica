@@ -29,6 +29,16 @@ export interface BotOptions {
   personalities: string[];
 }
 
+export interface SeatRowMilty {
+  sliceLabel: string | null;
+  factionId: string | null;
+  position: number | null;
+  isSpeaker: boolean;
+  isCurrent: boolean;
+  /** Draft started: seat controls (bots/order) lock; name/colour stay. */
+  controlsLocked: boolean;
+}
+
 export function SeatRow({
   seat,
   room,
@@ -40,6 +50,7 @@ export function SeatRow({
   onSelectSeat,
   active = false,
   isSpeaker = false,
+  milty,
 }: {
   seat: LobbySeat;
   room: UseLobbyRoomResult;
@@ -53,6 +64,12 @@ export function SeatRow({
   onSelectSeat?: (seatIndex: number) => void;
   active?: boolean;
   isSpeaker?: boolean;
+  /**
+   * Milty draft (T-0536): this seat's draft picks. The faction plate shows
+   * the drafted faction, the position chip is read-only, and the speaker
+   * badge follows position 1 — the draft decides all three, not the slots.
+   */
+  milty?: SeatRowMilty | null;
 }) {
   const [colourOpen, setColourOpen] = useState(false);
   const [seatOpen, setSeatOpen] = useState(false);
@@ -64,10 +81,17 @@ export function SeatRow({
   // seat is just a seat waiting for its faction/colour, not "open".
   const roleActive = useLobbyRole((r) => r.active);
   const isOpen = roleActive && seat.owner === null && !seat.isBot && seat.controlType === "HUMAN";
+  const displayFactionId = milty ? (milty.factionId ?? "") : seat.factionId;
   const faction =
-    seat.factionId !== RANDOM_FACTION ? factionById.get(seat.factionId) : undefined;
-  const factionLabel = faction?.name ?? (seat.factionId === RANDOM_FACTION ? "Random faction" : seat.factionId);
-  const canReorder = !room.isGuest;
+    displayFactionId !== RANDOM_FACTION && displayFactionId !== ""
+      ? factionById.get(displayFactionId)
+      : undefined;
+  const factionLabel = milty
+    ? (faction?.name ?? (displayFactionId ? displayFactionId : "No faction yet"))
+    : (faction?.name ?? (seat.factionId === RANDOM_FACTION ? "Random faction" : seat.factionId));
+  const speakerShown = milty ? milty.isSpeaker : isSpeaker;
+  const controlsLocked = milty?.controlsLocked === true;
+  const canReorder = !room.isGuest && !milty;
 
   const colourOwners = useMemo(() => {
     const map = new Map<string, number>();
@@ -89,15 +113,22 @@ export function SeatRow({
   };
 
   const hasFaction =
-    seat.factionId !== RANDOM_FACTION && seat.factionId !== "";
+    displayFactionId !== RANDOM_FACTION && displayFactionId !== "";
   // The plate is disabled only when there is nothing to preview and the
   // seat cannot be edited; a set faction always opens its preview.
   const plateDisabled = !seat.canEdit && !hasFaction;
 
   const handlePlateClick = () => {
     if (!room.isGuest) onSelectSeat?.(index);
-    if (hasFaction) onOpenFaction(index, seat.factionId);
+    if (hasFaction) onOpenFaction(index, displayFactionId);
   };
+
+  const miltySub = milty
+    ? [
+        milty.sliceLabel ? `Slice ${milty.sliceLabel}` : "No slice yet",
+        milty.position !== null ? `Position ${milty.position}` : "No position yet",
+      ].join(" · ")
+    : null;
 
   return (
     <article
@@ -110,7 +141,12 @@ export function SeatRow({
       }}
     >
       <div className={styles.main}>
-        {/* Position chip → seat popover */}
+        {/* Position chip → seat popover (Milty: read-only, the draft decides) */}
+        {milty ? (
+          <span className={styles.positionChip} aria-label={`Draft position for seat ${index + 1}: ${milty.position !== null ? `position ${milty.position}` : "not picked yet"}`}>
+            {milty.position !== null ? `Position ${milty.position}` : "Position —"}
+          </span>
+        ) : (
         <Popover opened={seatOpen} onChange={setSeatOpen} position="bottom-start" width={330}>
           <Popover.Target>
             <button
@@ -138,6 +174,7 @@ export function SeatRow({
             />
           </Popover.Dropdown>
         </Popover>
+        )}
 
         <div className={styles.identity}>
           {isOpen ? (
@@ -152,7 +189,8 @@ export function SeatRow({
                 {seat.owner === "host" && <span className={styles.badge}>Host</span>}
                 {seat.isMine && <span className={styles.badge}>You</span>}
                 {seat.isBot && <span className={styles.badge}>Bot</span>}
-                {isSpeaker && <span className={styles.badge}>Speaker</span>}
+                {milty?.isCurrent && <span className={styles.badge}>Turn</span>}
+                {speakerShown && <span className={styles.badge}>Speaker</span>}
               </span>
               {seat.canEdit && (
                 <input
@@ -188,8 +226,10 @@ export function SeatRow({
           </span>
           <span className={styles.plateText}>
             <span className={styles.plateName}>{factionLabel}</span>
-            <span className={`${styles.plateSub} ${seat.offer ? styles.plateSubOffer : ""}`}>
-              {seat.offer
+            <span className={`${styles.plateSub} ${seat.offer && !milty ? styles.plateSubOffer : ""}`}>
+              {milty
+                ? miltySub
+                : seat.offer
                 ? "Draw two — pick one of your offers"
                 : seat.factionId === RANDOM_FACTION
                   ? "Click to choose on the board"
@@ -233,7 +273,7 @@ export function SeatRow({
       {/* Secondary controls: open-seat bot, bot options, reorder, remove guest. */}
       {(isOpen || seat.isBot || canReorder || (seat.owner && seat.owner !== "host" && !room.isGuest)) && (
         <div className={styles.secondary}>
-          {isOpen && seat.canEdit && (
+          {isOpen && seat.canEdit && !controlsLocked && (
             <button
               type="button"
               className={styles.action}
@@ -243,7 +283,7 @@ export function SeatRow({
               Add bot
             </button>
           )}
-          {seat.isBot && seat.canEdit && (
+          {seat.isBot && seat.canEdit && !controlsLocked && (
             <>
               <label className={styles.field}>
                 <span className={styles.fieldLabel}>Difficulty</span>
@@ -293,7 +333,7 @@ export function SeatRow({
               )}
             </>
           )}
-          {!seat.isBot && !isOpen && seat.canEdit && !room.isGuest && (
+          {!seat.isBot && !isOpen && seat.canEdit && !room.isGuest && !controlsLocked && (
             <button
               type="button"
               className={styles.action}

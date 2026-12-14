@@ -132,6 +132,19 @@
   align-self: flex-start;
 }
 
+/* Draft taken badge (T-0536): who picked this slice in the lobby draft. */
+.takenBadge {
+  margin: 0;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-pill, 999px);
+  font-size: var(--ds-fz-xs);
+  font-weight: 700;
+  color: var(--ds-ink-hi);
+  background: var(--ds-ground);
+}
+
 .factionRow {
   display: flex;
   flex-wrap: wrap;

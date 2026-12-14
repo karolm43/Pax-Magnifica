@@ -19,11 +19,26 @@ export function SliceCard({
   index,
   disabled,
   onReroll,
+  takenBy,
+  onPick,
+  pickDisabled,
+  pickLabel,
 }: {
   slice: MiltySliceView;
   index: number;
   disabled: boolean;
   onReroll: (index: number) => void;
+  /**
+   * Milty draft (T-0536): who took this slice ("seat 3 (Anna)"), shown as a
+   * badge; taken slices cannot be picked again. Absent in the host preview.
+   */
+  takenBy?: string | null;
+  /** Draft pick action; when given it replaces the Reroll button. */
+  onPick?: (index: number) => void;
+  /** Draft pick is not legal right now (not my turn / kind already held). */
+  pickDisabled?: boolean;
+  /** Pick button wording (defaults to "Take this slice"). */
+  pickLabel?: string;
 }) {
   const letter = sliceLetter(index);
   const { alpha, beta, otherWormholes, legendary, techSpecialties, anomalies } =
@@ -39,13 +54,17 @@ export function SliceCard({
   for (const anomaly of anomalies) chips.push(anomaly);
 
   return (
-    <article className={styles.sliceCard} aria-label={`Slice ${letter}`}>
+    <article
+      className={styles.sliceCard}
+      aria-label={takenBy ? `Slice ${letter}, taken by ${takenBy}` : `Slice ${letter}`}
+    >
       <div className={styles.sliceHead}>
         <h3 className={styles.sliceName}>Slice {letter}</h3>
         <span className={styles.sliceValue}>
           Value {formatMiltyValue(slice.value)}
         </span>
       </div>
+      {takenBy ? <p className={styles.takenBadge}>Taken by {takenBy}</p> : null}
 
       <SliceMiniMap tiles={slice.tiles} />
 
@@ -79,15 +98,28 @@ export function SliceCard({
         </table>
       </details>
 
-      <button
-        type="button"
-        className={`${buttonClass("default", "md")} ${styles.rerollButton}`}
-        aria-label={`Reroll slice ${letter}`}
-        disabled={disabled}
-        onClick={() => onReroll(index)}
-      >
-        Reroll
-      </button>
+      {onPick ? (
+        <button
+          type="button"
+          className={`${buttonClass("default", "md")} ${styles.rerollButton}`}
+          aria-label={pickLabel ?? `Take slice ${letter}`}
+          title={takenBy ? `Taken by ${takenBy}` : pickLabel}
+          disabled={disabled || pickDisabled === true || takenBy != null}
+          onClick={() => onPick(index)}
+        >
+          {pickLabel ?? "Take this slice"}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={`${buttonClass("default", "md")} ${styles.rerollButton}`}
+          aria-label={`Reroll slice ${letter}`}
+          disabled={disabled}
+          onClick={() => onReroll(index)}
+        >
+          Reroll
+        </button>
+      )}
     </article>
   );
 }

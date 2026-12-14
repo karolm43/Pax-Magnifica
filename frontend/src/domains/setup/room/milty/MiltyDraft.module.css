@@ -1,0 +1,156 @@
+/*
+ * Milty draft in the lobby (T-0536): order strip, slices/positions tabs.
+ * Structural CSS on the ds tokens only; the visual pass is T-0537.
+ */
+
+.strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-sm) var(--ds-space-md);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+}
+
+.stripHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ds-space-sm);
+}
+
+.phaseLabel {
+  font-size: var(--ds-fz-sm);
+  font-weight: 700;
+  color: var(--ds-ink-hi);
+}
+
+.turnLine {
+  font-size: var(--ds-fz-sm);
+  color: var(--ds-ink);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-pill, 999px);
+  background: var(--ds-ground);
+  font-size: 12px;
+  color: var(--ds-ink);
+}
+
+.chipCurrent {
+  border-color: rgb(252 162 43 / 0.8);
+  color: var(--ds-ink-hi);
+  font-weight: 700;
+}
+
+.chipDone {
+  opacity: 0.65;
+}
+
+.chipEmpty {
+  border-style: dashed;
+}
+
+.chipState {
+  font-size: 12px;
+  color: var(--ds-ink-lo);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.startRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-sm);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  line-height: 1.4;
+  color: var(--ds-ink-lo);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  color: #ff8a8a;
+}
+
+.tabBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-md);
+}
+
+.sliceGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--ds-space-md);
+}
+
+.positionGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--ds-space-md);
+}
+
+.positionChip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 56px;
+  padding: var(--ds-space-sm) var(--ds-space-md);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+  color: var(--ds-ink-hi);
+  text-align: left;
+  cursor: pointer;
+}
+
+.positionChip:hover:not(:disabled) {
+  border-color: rgb(252 162 43 / 0.7);
+}
+
+.positionChip:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+.positionChip:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.positionTaken {
+  border-style: dashed;
+}
+
+.positionName {
+  font-size: var(--ds-fz-md);
+  font-weight: 700;
+}
+
+.positionSub {
+  font-size: 12px;
+  color: var(--ds-ink-lo);
+}

@@ -814,5 +814,421 @@ describe("LobbyRoom", () => {
     expect(posts).toHaveLength(1);
     releaseStarted();
   });
+
+  // ── Milty draft (T-0536) ────────────────────────────────────────────────
+
+  type MiltyPost = { url: string; body: unknown };
+
+  function miltySliceView(n: number) {
+    return {
+      tiles: [`t${n}a`, `t${n}b`, `t${n}c`, `t${n}d`, `t${n}e`],
+      value: 10,
+      breakdown: [],
+      optimal: { resources: 4, influence: 5, flex: 0 },
+      features: {
+        alpha: 0,
+        beta: 0,
+        otherWormholes: [],
+        legendary: [],
+        techSpecialties: [],
+        anomalies: [],
+      },
+    };
+  }
+
+  function miltyPublic(patch: Record<string, unknown> = {}) {
+    return {
+      phase: "waiting",
+      slices: Array.from({ length: 7 }, (_, i) => miltySliceView(i + 1)),
+      factions: ["sol", "hacan", "winnu"],
+      bansEnabled: false,
+      banned: {} as Record<string, string>,
+      remainingFactions: ["sol", "hacan", "winnu"],
+      picks: Array.from({ length: 6 }, () => ({ slice: null, faction: null, position: null })),
+      order: [] as number[],
+      currentTurn: null as { seat: number; action: string } | null,
+      legalActions: null,
+      mapString: "",
+      ...patch,
+    };
+  }
+
+  function stubMiltyFetch(
+    initialMilty: unknown,
+    posts: MiltyPost[],
+    draftExtra: Record<string, unknown> = {},
+  ) {
+    const lobbyPayload = (milty: unknown) => ({
+      open: true,
+      name: "Friday game",
+      host_name: "Olek",
+      listed: true,
+      members: [],
+      game_started: false,
+      addresses: [],
+      save_name: null,
+      chat_seq: 0,
+      draft: { lobbyType: "milty", ...draftExtra },
+      milty,
+      miltyMap: (milty as { mapString?: string } | null)?.mapString ?? null,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: { body?: string }) => {
+        let payload: unknown;
+        if (url.includes("/network/me")) {
+          payload = { network: true, authenticated: true, host: false, player_id: null, spectator: false };
+        } else if (url.includes("/lobby/chat")) {
+          payload = { messages: [] };
+        } else if (url.includes("/lobby/milty/")) {
+          posts.push({ url, body: init?.body ? (JSON.parse(init.body) as unknown) : null });
+          payload = lobbyPayload(initialMilty);
+        } else if (url.includes("/lobby")) {
+          payload = lobbyPayload(initialMilty);
+        } else {
+          payload = {};
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(payload),
+          text: () => Promise.resolve(JSON.stringify(payload)),
+        });
+      }),
+    );
+  }
+
+  function seedMiltyRoom(opts: {
+    owners?: (string | null)[];
+    ownerNames?: (string | null)[];
+    botsFrom?: number;
+  } = {}) {
+    useSetupStore.setState({
+      slots: Array.from({ length: 6 }, (_, i) =>
+        makeSlot(i, opts.botsFrom !== undefined && i >= opts.botsFrom ? { controlType: "BOT" } : {}),
+      ),
+      playerCount: 6,
+      lobbyType: "milty",
+    });
+    seedRole({
+      owners: opts.owners ?? ["host", "m1", "m2", "m3", "m4", "m5"],
+      ownerNames: opts.ownerNames ?? ["Olek", "Anna", "Cid", "Dora", "Ela", "Filip"],
+    });
+  }
+
+  it("milty waiting: everyone sees slices and factions, Start draft is disabled with its reason", async () => {
+    const posts: MiltyPost[] = [];
+    stubMiltyFetch(miltyPublic(), posts);
+    seedMiltyRoom({ owners: ["host", null, null, null, null, null] });
+    renderRoom();
+    const user = userEvent.setup();
+
+    // The lobby poll delivers the accepted draft async; wait for the strip.
+    expect(await screen.findByRole("button", { name: "Start draft" })).toBeTruthy();
+    // Slices tab is the landing tab; picks are not open yet.
+    expect(screen.getByRole("group", { name: "Slices" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Take slice A" })).toBeDisabled();
+    await user.click(screen.getByRole("tab", { name: "Factions" }));
+    expect(screen.getByRole("button", { name: "The Federation of Sol" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Random faction" })).toBeNull();
+
+    // Start draft is host-only and names the empty seats; Start game is blocked.
+    const startDraft = screen.getByRole("button", { name: "Start draft" });
+    expect(startDraft).toBeDisabled();
+    expect(screen.getByText(/Seats 2, 3, 4, 5, 6 need a player or a bot/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Start game/ })).toBeDisabled();
+    expect(
+      screen.getAllByRole("status").some((el) => el.textContent?.includes("Milty draft is not complete")),
+    ).toBe(true);
+    expect(posts).toEqual([]);
+  });
+
+  it("milty before acceptance: a guest sees no slices or factions yet", () => {
+    stubMiltyFetch(null, []);
+    seedMiltyRoom();
+    seedRole({ isGuest: true, mySlot: 1 });
+    renderRoom();
+
+    expect(screen.getAllByText(/Waiting for the host to accept the Milty draft/).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Take slice A" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start draft" })).toBeNull();
+  });
+
+  it("milty: a guest on turn picks a slice once (double click fires one POST)", async () => {
+    // (async lobby poll: assertions below await the delivered draft)
+    const posts: MiltyPost[] = [];
+    stubMiltyFetch(
+      miltyPublic({
+        phase: "picking",
+        order: [1, 0, 2, 3, 4, 5],
+        currentTurn: { seat: 1, action: "pick" },
+      }),
+      posts,
+    );
+    seedMiltyRoom();
+    seedRole({ isGuest: true, mySlot: 1 });
+    renderRoom();
+
+    expect(await screen.findByText(/Your turn: pick a slice, a faction or a position/)).toBeTruthy();
+    const take = await screen.findByRole("button", { name: "Take slice C" });
+    expect(take).not.toBeDisabled();
+    fireEvent.click(take);
+    fireEvent.click(take);
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({
+      url: "/bot/lobby/milty/pick",
+      body: { kind: "slice", value: 2, seat: 1 },
+    });
+  });
+
+  it("milty: not on turn, pick controls are disabled and the strip names whose turn it is", async () => {
+    stubMiltyFetch(
+      miltyPublic({
+        phase: "picking",
+        order: [0, 1, 2, 3, 4, 5],
+        currentTurn: { seat: 0, action: "pick" },
+      }),
+      [],
+    );
+    seedMiltyRoom();
+    seedRole({ isGuest: true, mySlot: 1 });
+    renderRoom();
+
+    expect(await screen.findByText(/Waiting for seat 1 \(Olek\) to pick/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Take slice A" })).toBeDisabled();
+  });
+
+  it("milty: the host may pick for any seat", async () => {
+    const posts: MiltyPost[] = [];
+    stubMiltyFetch(
+      miltyPublic({
+        phase: "picking",
+        order: [2, 0, 1, 3, 4, 5],
+        currentTurn: { seat: 2, action: "pick" },
+      }),
+      posts,
+    );
+    seedMiltyRoom();
+    renderRoom();
+
+    expect(
+      await screen.findByText(/pick a slice, a faction or a position for seat 3/),
+    ).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Take slice A" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0].body).toEqual({ kind: "slice", value: 0, seat: 2 });
+  });
+
+  it("milty ban round: banned factions are marked and the preview action is Ban", async () => {
+    const posts: MiltyPost[] = [];
+    stubMiltyFetch(
+      miltyPublic({
+        phase: "banning",
+        bansEnabled: true,
+        order: [0, 1, 2, 3, 4, 5],
+        banned: { "1": "hacan" },
+        currentTurn: { seat: 0, action: "ban" },
+      }),
+      posts,
+    );
+    seedMiltyRoom();
+    renderRoom();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("tab", { name: "Factions" }));
+    const bannedTile = await screen.findByRole("button", {
+      name: /The Emirates of Hacan, banned by seat 2/,
+    });
+    expect(bannedTile.textContent).toContain("Banned by seat 2");
+
+    await user.click(screen.getByRole("button", { name: "The Federation of Sol" }));
+    const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
+    await user.click(within(dialog).getByRole("button", { name: "Ban faction" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({
+      url: "/bot/lobby/milty/ban",
+      body: { factionId: "sol", seat: 0 },
+    });
+  });
+
+  it("milty positions tab: the Speaker holder is marked and taken positions are disabled", async () => {
+    const picks: Array<{ slice: number | null; faction: string | null; position: number | null }> =
+      Array.from({ length: 6 }, () => ({ slice: null, faction: null, position: null }));
+    picks[2] = { slice: null, faction: null, position: 1 };
+    stubMiltyFetch(
+      miltyPublic({
+        phase: "picking",
+        order: [0, 1, 2, 3, 4, 5],
+        picks,
+        currentTurn: { seat: 0, action: "pick" },
+      }),
+      [],
+    );
+    seedMiltyRoom();
+    renderRoom();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("tab", { name: "Positions" }));
+    // Scoped to the tab's group: the map corner now carries the same label.
+    const speaker = await within(await screen.findByRole("group", { name: "Positions" })).findByRole(
+      "button",
+      { name: /Position 1 \(Speaker\), taken by seat 3/ },
+    );
+    expect(speaker).toBeDisabled();
+    expect(speaker.textContent).toContain("Taken by seat 3");
+    expect(screen.getByRole("button", { name: /Position 2.*free/ })).not.toBeDisabled();
+    // The seat row shows the same holder as Speaker.
+    expect(seatRow(3).getByText("Speaker")).toBeTruthy();
+  });
+
+  it("milty draft done: Start game is enabled for the host", async () => {
+    const pool = ["sol", "hacan", "winnu", "nekro", "xxcha", "yin"];
+    const picks = pool.map((faction, i) => ({ slice: i, faction, position: i + 1 }));
+    stubMiltyFetch(
+      miltyPublic({
+        phase: "done",
+        order: [0, 1, 2, 3, 4, 5],
+        factions: pool,
+        picks,
+        mapString: "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+      }),
+      [],
+    );
+    seedMiltyRoom({ botsFrom: 1 });
+    renderRoom();
+
+    expect(await screen.findByText(/Draft complete — the host can start the game/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Start game/ })).not.toBeDisabled();
+    expect(
+      screen.getAllByRole("status").some((el) => el.textContent?.includes("Milty draft is not complete")),
+    ).toBe(false);
+  });
+
+  it("milty map: clicking a free home picks the position; taken/off-turn homes are disabled (attempt 2)", async () => {
+    const posts: MiltyPost[] = [];
+    const picks: Array<{ slice: number | null; faction: string | null; position: number | null }> =
+      Array.from({ length: 6 }, () => ({ slice: null, faction: null, position: null }));
+    // Out of order mid-draft: seat 3 holds position 1 (Speaker), seat 1 holds 3.
+    picks[2].position = 1;
+    picks[0].position = 3;
+    stubMiltyFetch(
+      miltyPublic({
+        phase: "picking",
+        order: [1, 0, 2, 3, 4, 5],
+        picks,
+        currentTurn: { seat: 1, action: "pick" },
+      }),
+      posts,
+    );
+    seedMiltyRoom();
+    seedRole({ isGuest: true, mySlot: 1 });
+    renderRoom();
+
+    expect(await screen.findByText(/Your turn: pick a slice, a faction or a position/)).toBeTruthy();
+    const boardEl = await screen.findByRole("group", { name: "Seats around the galaxy" });
+    const board = within(boardEl);
+
+    const speakerHome = board.getByRole("button", {
+      name: /Position 1 \(Speaker\), taken by seat 3/,
+    });
+    expect(speakerHome).toBeDisabled();
+    expect(speakerHome.textContent).toContain("♛");
+    expect(board.getByRole("button", { name: /Position 3, taken by seat 1/ })).toBeDisabled();
+
+    const freeHome = board.getByRole("button", { name: /Pick position 2/ });
+    expect(freeHome).not.toBeDisabled();
+    fireEvent.click(freeHome);
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({
+      url: "/bot/lobby/milty/pick",
+      body: { kind: "position", value: 2, seat: 1 },
+    });
+    // No Random titles on the Milty corners.
+    expect(boardEl.textContent).not.toContain("click to swap");
+  });
+
+  it("milty: picking a tech-choosing faction closes the preview with NO starting-tech chooser (attempt 3)", async () => {
+    // User decision 2026-12-14: starting technology is chosen in-game, not
+    // in the lobby draft — a Milty faction pick never opens the chooser and
+    // never holds the preview open (Random keeps its chooser; see the
+    // Winnu/Argent tests above).
+    const posts: MiltyPost[] = [];
+    stubMiltyFetch(
+      miltyPublic({
+        phase: "picking",
+        order: [1, 0, 2, 3, 4, 5],
+        currentTurn: { seat: 1, action: "pick" },
+        factions: ["sol", "hacan", "winnu"],
+        remainingFactions: ["sol", "hacan", "winnu"],
+      }),
+      posts,
+    );
+    seedMiltyRoom();
+    seedRole({ isGuest: true, mySlot: 1 });
+    renderRoom({ factions: TECH_FACTIONS });
+    const user = userEvent.setup();
+
+    expect(await screen.findByText(/Your turn: pick/)).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "Factions" }));
+    await user.click(await screen.findByRole("button", { name: "The House Winnu" }));
+    const dialog = await screen.findByRole("dialog", { name: /Faction for seat 2/ });
+    expect(within(dialog).queryByRole("button", { name: "Pick Antimass Deflectors" })).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Choose for seat 2" }));
+
+    // The preview closes like any other Milty pick (does not stay open for
+    // a tech choice), the pick POSTed once, and no tech was written.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(posts).toEqual([
+      { url: "/bot/lobby/milty/pick", body: { kind: "faction", value: "winnu", seat: 1 } },
+    ]);
+    expect(useSetupStore.getState().slots[1].startingTech).toEqual([]);
+  });
+
+  it("milty: a drafted tech-choosing faction's plate shows NO starting-tech chooser (attempt 3)", async () => {
+    const picks: Array<{ slice: number | null; faction: string | null; position: number | null }> =
+      Array.from({ length: 6 }, () => ({ slice: null, faction: null, position: null }));
+    picks[1] = { slice: 0, faction: "winnu", position: null };
+    stubMiltyFetch(
+      miltyPublic({
+        phase: "picking",
+        order: [0, 1, 2, 3, 4, 5],
+        picks,
+        currentTurn: { seat: 0, action: "pick" },
+        factions: ["sol", "hacan", "winnu"],
+        remainingFactions: ["sol", "hacan"],
+      }),
+      [],
+    );
+    seedMiltyRoom();
+    seedRole({ isGuest: true, mySlot: 1 });
+    renderRoom({ factions: TECH_FACTIONS });
+    const user = userEvent.setup();
+
+    // The guest drafted Winnu earlier; reopening her plate is preview-only:
+    // no chooser anywhere (tech is chosen in-game), no pick bar off-turn.
+    expect(await screen.findByText(/Waiting for seat 1 \(Olek\) to pick/)).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: /Faction for seat 2: The House Winnu/ }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "The House Winnu" });
+    expect(within(dialog).queryByRole("button", { name: /^Pick / })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: /Choose/ })).toBeNull();
+    expect(useSetupStore.getState().slots[1].startingTech).toEqual([]);
+  });
+
+  it("milty: Start draft enablement follows the SERVER draft, not the local store (attempt 2)", async () => {
+    stubMiltyFetch(miltyPublic(), [], {
+      slots: Array.from({ length: 6 }, () => ({ controlType: "HUMAN" })),
+      owners: ["host", null, null, null, null, null],
+    });
+    // Locally every seat after the host is already a bot…
+    seedMiltyRoom({ botsFrom: 1 });
+    renderRoom();
+
+    // …but the server draft has none of them yet, so Start stays disabled
+    // with the seats named (no 422 race against the patch flush).
+    expect(await screen.findByRole("button", { name: "Start draft" })).toBeDisabled();
+    expect(screen.getByText(/Seats 2, 3, 4, 5, 6 need a player or a bot/)).toBeTruthy();
+  });
 });
 

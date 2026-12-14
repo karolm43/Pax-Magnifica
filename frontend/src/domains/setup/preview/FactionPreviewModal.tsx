@@ -61,6 +61,11 @@ export interface FactionPreviewModalProps {
   seatLabel?: string;
   /** Seat label holding this faction, or null when it is free. */
   takenBy?: (factionId: string) => string | null;
+  /**
+   * Pick button wording when it is not "Choose for <seatLabel>" (T-0536: the
+   * Milty ban round reads "Ban faction"); the dialog name is unchanged.
+   */
+  pickLabel?: string;
   /** Picks the faction; returns false to keep the modal open. Absent = preview only. */
   onPick?: (factionId: string) => boolean;
   /** Shows another faction (previous/next buttons, arrow keys, variant switch). */
@@ -101,6 +106,7 @@ export function FactionPreviewModal({
   pax = false,
   seatLabel,
   takenBy,
+  pickLabel,
   onPick,
   onNavigate,
   startingTech,
@@ -213,7 +219,7 @@ export function FactionPreviewModal({
               </button>
             ) : (
               <button type="button" className={styles.pickButton} onClick={pick}>
-                {seat ? `Choose for ${seat}` : "Choose this faction"}
+                {pickLabel ?? (seat ? `Choose for ${seat}` : "Choose this faction")}
               </button>
             )
           ) : (

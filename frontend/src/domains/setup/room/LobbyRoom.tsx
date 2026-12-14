@@ -35,6 +35,16 @@ import { SeatRow } from "./SeatRow";
 import { DraftTable } from "./DraftTable";
 import { FactionBoard } from "./FactionBoard.tsx";
 import { SeatBoard } from "./SeatBoard";
+import {
+  deriveMiltyModel,
+  miltyMapStringFromLobby,
+  miltyMapTiles,
+  miltyPublicFromLobby,
+} from "./milty/miltyView";
+import { OrderStrip } from "./milty/OrderStrip";
+import { SlicesTab } from "./milty/SlicesTab";
+import { PositionsTab } from "./milty/PositionsTab";
+import { useMiltyActions } from "./milty/useMiltyActions";
 import styles from "./LobbyRoom.module.css";
 
 type RoomTab = "board" | "seats" | "map" | "settings" | "chat";
@@ -59,10 +69,19 @@ export function LobbyRoom({
   /** After a successful start: the wizard shows the intro, then the game. */
   onStarted?: () => void | Promise<void>;
 }) {
-  const room = useLobbyRoom({ factions, seatPositions, networkLobby });
-  const role = useLobbyRole();
   const { data: lobbyView } = useLobby(true);
   const { data: me } = useNetworkMe();
+  // Milty (T-0536): the accepted draft rides the lobby view (top level and
+  // under `draft`); before acceptance there is none and guests see nothing
+  // of the host's preview. The room hook needs the phase for its start
+  // blocker, so the public draft is read before it runs.
+  const miltyPublic = miltyPublicFromLobby(lobbyView);
+  const draftLobbyType = (lobbyView?.draft as { lobbyType?: string } | null | undefined)
+    ?.lobbyType;
+  const miltyPhaseForRoom =
+    miltyPublic?.phase ?? (draftLobbyType === "milty" ? "waiting" : null);
+  const room = useLobbyRoom({ factions, seatPositions, networkLobby, miltyPhase: miltyPhaseForRoom });
+  const role = useLobbyRole();
   const spectator = me?.spectator === true;
   const chat = useLobbyChat({
     chatSeq: lobbyView?.chat_seq,
@@ -71,7 +90,44 @@ export function LobbyRoom({
   const { data: engineConfig } = useEngineConfig();
   const { seatFactions, unknownTiles } = useMapSeatInfo();
   const storePax = useSetupStore((s) => s.pax);
+  const storeLobbyType = useSetupStore((s) => s.lobbyType);
   const lobbyActions = useLobbyActions();
+  const miltyActions = useMiltyActions();
+
+  // Milty draft model (T-0536): the whole draft UI derives from the server's
+  // public lobby view — no client-only draft state, so a refresh or a server
+  // restart re-renders the exact draft. `isMiltyLobby` also covers the
+  // not-yet-accepted window (store/draft say Milty, no public draft yet).
+  const isMiltyLobby =
+    storeLobbyType === "milty" || draftLobbyType === "milty" || miltyPublic !== null;
+  const seatLabels = room.seats.map((s) => s.displayName);
+  const miltyModel = miltyPublic
+    ? deriveMiltyModel(miltyPublic, {
+        mySeat: room.mySlot,
+        isHost: !room.isGuest,
+        seatLabels,
+      })
+    : null;
+  // "Start draft" enablement from the SERVER lobby view when it carries a
+  // draft (attempt 2): the local store flips a seat to BOT at once, before
+  // the patch flushes — starting then would 422 on the server's copy. The
+  // store-based list is only the pre-poll fallback.
+  const serverDraftForSeats = (lobbyView?.draft ?? null) as {
+    slots?: Array<{ controlType?: string }>;
+    owners?: Array<string | null>;
+  } | null;
+  const emptySeatNumbers =
+    serverDraftForSeats?.slots && serverDraftForSeats.slots.length > 0
+      ? serverDraftForSeats.slots
+          .map((slot, i) =>
+            slot.controlType !== "BOT" && (serverDraftForSeats.owners?.[i] ?? null) === null
+              ? i + 1
+              : null,
+          )
+          .filter((n): n is number => n !== null)
+      : room.seats
+          .filter((s) => s.controlType === "HUMAN" && s.owner === null)
+          .map((s) => s.index + 1);
 
   const [tab, setTab] = useState<RoomTab>("board");
   const [sideTab, setSideTab] = useState<SideTab>("settings");
@@ -155,11 +211,102 @@ export function LobbyRoom({
     if (isGuest) return;
     setSelectedSeat(index);
   };
+  // Milty: the board acts for the seat whose turn it is (the host may act
+  // for any seat, a guest only for their own — the synthesized seats below
+  // carry that as `canEdit`); Random: the selected seat, as before.
+  const boardActiveSeat = miltyModel?.actingSeat ?? activeSeat;
   const openTilePreview = (factionId: string) =>
-    setPreview({ factionId, seatIndex: activeSeat });
+    setPreview({ factionId, seatIndex: boardActiveSeat });
   const openPlatePreview = (seatIndex: number, factionId: string) => {
     selectSeat(seatIndex);
     setPreview({ factionId, seatIndex });
+  };
+
+  // ── Milty board/map derivations ────────────────────────────────────────
+  // The Factions board reads taken/banned from the draft picks, not the
+  // slots (the server fixes slot factions while a draft exists): synthesize
+  // display seats whose faction is the drafted one and whose `canEdit` is
+  // the acting seat only. The map's home corners are the draft positions:
+  // synthesized slots sit their holder at corner `position - 1`.
+  const miltyBoardSeats =
+    miltyModel && miltyPublic
+      ? room.seats.map((seat) => {
+          const summary = miltyModel.seatSummaries[seat.index];
+          const editable =
+            miltyModel.actingSeat === seat.index &&
+            (miltyModel.currentAction === "ban" || miltyModel.canPickFaction);
+          return {
+            ...seat,
+            factionId: summary?.factionId ?? "",
+            canEdit: editable,
+          };
+        })
+      : // Before acceptance (or in Random) the board is preview-only for
+        // Milty: no seat is editable until the draft exists and it is theirs.
+        isMiltyLobby
+        ? room.seats.map((seat) => ({ ...seat, factionId: "", canEdit: false }))
+        : room.seats;
+  const miltyPoolFactions =
+    miltyPublic && isMiltyLobby
+      ? factions.filter((f) => miltyPublic.factions.includes(f.id))
+      : factions;
+  const miltyBannedLabels = miltyModel
+    ? new Map(
+        [...miltyModel.bannedBy.entries()].map(([factionId, seat]) => [
+          factionId,
+          `seat ${seat + 1} (${seatLabels[seat] ?? `seat ${seat + 1}`})`,
+        ]),
+      )
+    : undefined;
+  // Map corners by REAL lobby seat index (attempt 2): `slots` passed to
+  // SeatBoard stay in seat order; each corner names the seat holding that
+  // draft position. Pickable only when the acting seat still needs a
+  // position and the corner is free — taken/off-turn homes are disabled.
+  const miltyCorners = miltyModel
+    ? {
+        occupantsByCorner: Array.from({ length: 6 }, (_, i) => {
+          const taker = miltyModel.positionTaker.get(i + 1);
+          return taker !== undefined ? taker : null;
+        }),
+        pickableByCorner: Array.from(
+          { length: 6 },
+          (_, i) => miltyModel.canPickPosition && !miltyModel.positionTaker.has(i + 1),
+        ),
+      }
+    : undefined;
+  const miltySeatFactionsByPosition: (string | null)[] = Array.from({ length: 6 }, (_, i) => {
+    const taker = miltyModel?.positionTaker.get(i + 1);
+    const summaries = miltyModel?.seatSummaries;
+    return taker !== undefined && summaries ? (summaries[taker]?.factionId ?? null) : null;
+  });
+  const miltySpeakerSeat = miltyModel?.positionTaker.get(1) ?? null;
+  const miltyTiles = miltyMapTiles(miltyMapStringFromLobby(lobbyView, miltyPublic));
+
+  const miltySeatRowProps = (index: number) => {
+    if (!miltyModel) return null;
+    const summary = miltyModel.seatSummaries[index];
+    if (!summary) return null;
+    return {
+      sliceLabel: summary.sliceLabel,
+      factionId: summary.factionId,
+      position: summary.position,
+      isSpeaker: summary.isSpeaker,
+      isCurrent: summary.isCurrent,
+      controlsLocked: miltyModel.phase !== "waiting",
+    };
+  };
+
+  const miltyPickFaction = (seatIndex: number, factionId: string): boolean => {
+    if (!miltyModel) return false;
+    if (miltyModel.currentAction === "ban" && miltyModel.canBan) {
+      void miltyActions.ban(factionId, seatIndex);
+      return true;
+    }
+    if (miltyModel.canPickFaction) {
+      void miltyActions.pick("faction", factionId, seatIndex);
+      return true;
+    }
+    return false;
   };
 
   if (spectator) {
@@ -282,6 +429,28 @@ export function LobbyRoom({
       {/* ── Draft table ──────────────────────────────────────────────── */}
       <div className={styles.columns} data-tab={tab}>
         <DraftTable
+          orderStrip={
+            isMiltyLobby ? (
+              miltyModel && miltyPublic ? (
+                <OrderStrip
+                  model={miltyModel}
+                  seatLabels={seatLabels}
+                  isHost={!room.isGuest}
+                  emptySeats={emptySeatNumbers}
+                  onStartDraft={() => void miltyActions.startDraft()}
+                  startPending={miltyActions.pending}
+                  startError={miltyActions.error}
+                />
+              ) : (
+                <section className={styles.spectatorNote} aria-label="Draft order">
+                  <p className={styles.blockers} role="status">
+                    Waiting for the host to accept the Milty draft — slices and factions appear here
+                    for everyone once they are accepted.
+                  </p>
+                </section>
+              )
+            ) : undefined
+          }
           seats={
             <div className={styles.seatsInner}>
               <h2 className={styles.columnTitle}>Players around the table</h2>
@@ -298,7 +467,12 @@ export function LobbyRoom({
                     onOpenFaction={openPlatePreview}
                     onSelectSeat={selectSeat}
                     active={seat.index === activeSeat}
-                    isSpeaker={room.settings.speakerIndex === seat.index}
+                    isSpeaker={
+                      miltyModel
+                        ? (miltyModel.seatSummaries[seat.index]?.isSpeaker ?? false)
+                        : room.settings.speakerIndex === seat.index
+                    }
+                    milty={miltySeatRowProps(seat.index)}
                   />
                 ))}
               </div>
@@ -326,48 +500,137 @@ export function LobbyRoom({
               </div>
             </div>
           }
-          tabs={[
-            {
-              id: "factions",
-              label: "Factions",
-              content: (
-                <FactionBoard
-                  factions={factions}
-                  factionById={factionById}
-                  seats={room.seats}
-                  activeSeat={activeSeat}
-                  drawTwo={room.settings.drawTwo}
-                  pax={paxShown}
-                  onPick={(index, factionId) => room.pickFaction(index, factionId)}
-                  onStartingTech={(index, techs) =>
-                    room.updateSeat(index, { startingTech: techs })
-                  }
-                  previewFactionId={preview?.factionId ?? null}
-                  previewSeatIndex={preview?.seatIndex ?? null}
-                  onTileOpen={openTilePreview}
-                  onPreviewNavigate={(factionId) =>
-                    setPreview((current) =>
-                      current ? { ...current, factionId } : current,
-                    )
-                  }
-                  onPreviewClose={() => setPreview(null)}
-                />
-              ),
-            },
-          ]}
+          tabs={
+            isMiltyLobby
+              ? [
+                  {
+                    id: "slices",
+                    label: "Slices",
+                    content: miltyModel && miltyPublic ? (
+                      <SlicesTab
+                        slices={miltyPublic.slices}
+                        model={miltyModel}
+                        seatLabels={seatLabels}
+                        pending={miltyActions.pending}
+                        onPick={(sliceIndex) => {
+                          if (miltyModel.actingSeat !== null)
+                            void miltyActions.pick("slice", sliceIndex, miltyModel.actingSeat);
+                        }}
+                      />
+                    ) : (
+                      <p className={styles.mapHint} role="status">
+                        Waiting for the host to accept the Milty draft.
+                      </p>
+                    ),
+                  },
+                  {
+                    id: "factions",
+                    label: "Factions",
+                    content: miltyPublic ? (
+                      <FactionBoard
+                        factions={miltyPoolFactions}
+                        factionById={factionById}
+                        seats={miltyBoardSeats}
+                        activeSeat={boardActiveSeat}
+                        drawTwo={false}
+                        pax={paxShown}
+                        onPick={miltyPickFaction}
+                        onStartingTech={(index, techs) =>
+                          room.updateSeat(index, { startingTech: techs })
+                        }
+                        previewFactionId={preview?.factionId ?? null}
+                        previewSeatIndex={preview?.seatIndex ?? null}
+                        onTileOpen={openTilePreview}
+                        onPreviewNavigate={(factionId) =>
+                          setPreview((current) =>
+                            current ? { ...current, factionId } : current,
+                          )
+                        }
+                        onPreviewClose={() => setPreview(null)}
+                        bannedFactions={miltyBannedLabels}
+                        stayOpenForStartingTech={false}
+                        pickLabel={miltyModel?.phase === "banning" ? "Ban faction" : undefined}
+                        hideRandom
+                      />
+                    ) : (
+                      <p className={styles.mapHint} role="status">
+                        Waiting for the host to accept the Milty draft.
+                      </p>
+                    ),
+                  },
+                  {
+                    id: "positions",
+                    label: "Positions",
+                    content: miltyModel ? (
+                      <PositionsTab
+                        model={miltyModel}
+                        seatLabels={seatLabels}
+                        pending={miltyActions.pending}
+                        onPick={(position) => {
+                          if (miltyModel.actingSeat !== null)
+                            void miltyActions.pick("position", position, miltyModel.actingSeat);
+                        }}
+                      />
+                    ) : (
+                      <p className={styles.mapHint} role="status">
+                        Waiting for the host to accept the Milty draft.
+                      </p>
+                    ),
+                  },
+                ]
+              : [
+                  {
+                    id: "factions",
+                    label: "Factions",
+                    content: (
+                      <FactionBoard
+                        factions={factions}
+                        factionById={factionById}
+                        seats={room.seats}
+                        activeSeat={activeSeat}
+                        drawTwo={room.settings.drawTwo}
+                        pax={paxShown}
+                        onPick={(index, factionId) => room.pickFaction(index, factionId)}
+                        onStartingTech={(index, techs) =>
+                          room.updateSeat(index, { startingTech: techs })
+                        }
+                        previewFactionId={preview?.factionId ?? null}
+                        previewSeatIndex={preview?.seatIndex ?? null}
+                        onTileOpen={openTilePreview}
+                        onPreviewNavigate={(factionId) =>
+                          setPreview((current) =>
+                            current ? { ...current, factionId } : current,
+                          )
+                        }
+                        onPreviewClose={() => setPreview(null)}
+                      />
+                    ),
+                  },
+                ]
+          }
           map={
             <>
               <SeatBoard
                 slots={room.seats.map((s) => s.slot)}
-                activeIndex={activeSeat}
-                onPickSeat={(seat) => room.pickSeatPosition(activeSeat, seat)}
-                seatFactions={seatFactions}
+                activeIndex={miltyModel ? boardActiveSeat : activeSeat}
+                onPickSeat={(corner) =>
+                  miltyModel
+                    ? miltyModel.canPickPosition &&
+                      miltyModel.actingSeat !== null &&
+                      !miltyModel.positionTaker.has(corner + 1) &&
+                      void miltyActions.pick("position", corner + 1, miltyModel.actingSeat)
+                    : room.pickSeatPosition(activeSeat, corner)
+                }
+                seatFactions={miltyModel ? miltySeatFactionsByPosition : seatFactions}
                 factionName={factionName}
-                speakerIndex={room.settings.speakerIndex}
+                speakerIndex={miltyModel ? miltySpeakerSeat : room.settings.speakerIndex}
+                tileLayer={miltyModel ? miltyTiles : undefined}
+                milty={miltyCorners}
               />
               <p className={styles.mapHint}>
-                Map preview — click a seat to move the selected seat&apos;s home position
-                there.
+                {miltyModel
+                  ? "Map preview — slices fill in around each drafted home; click a home on your turn to take that position."
+                  : "Map preview — click a seat to move the selected seat's home position there."}
               </p>
             </>
           }

@@ -44,6 +44,10 @@ export function FactionBoard({
   onTileOpen,
   onPreviewNavigate,
   onPreviewClose,
+  bannedFactions,
+  pickLabel,
+  hideRandom = false,
+  stayOpenForStartingTech = true,
 }: {
   factions: readonly FactionInfo[];
   factionById: ReadonlyMap<string, FactionInfo>;
@@ -62,6 +66,23 @@ export function FactionBoard({
   onTileOpen: (factionId: string) => void;
   onPreviewNavigate: (factionId: string) => void;
   onPreviewClose: () => void;
+  /**
+   * Milty draft (T-0536): factions banned in the ban round, id -> banning
+   * seat label; banned tiles are marked and unpickable in the preview.
+   */
+  bannedFactions?: ReadonlyMap<string, string>;
+  /** Preview pick-button wording ("Ban faction" in the ban round). */
+  pickLabel?: string;
+  /** Milty: there is no Random sentinel in the draft pool. */
+  hideRandom?: boolean;
+  /**
+   * Keep the preview open after picking a tech-choosing faction so its
+   * starting-tech chooser is right there (Random parity, the default).
+   * Milty passes false: starting technology is chosen in-game, not in the
+   * lobby draft (user decision 2026-12-14), so a Milty faction pick closes
+   * the preview like any other pick and no chooser ever shows.
+   */
+  stayOpenForStartingTech?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [expansion, setExpansion] = useState<string>("all");
@@ -74,6 +95,7 @@ export function FactionBoard({
     activeSeat,
     drawTwo,
     filter: { text: query, expansion: expansion === "all" ? null : expansion },
+    bannedFactions,
   });
 
   const activeSeatData = seats.find((s) => s.index === activeSeat) ?? null;
@@ -108,6 +130,7 @@ export function FactionBoard({
     const ok = onPick(previewSeat, id);
     const picked = factionById.get(id);
     keepOpenAfterPickRef.current =
+      stayOpenForStartingTech &&
       ok &&
       picked !== undefined &&
       picked.starting_tech_amount > 0 &&
@@ -123,7 +146,10 @@ export function FactionBoard({
   };
 
   // Same-family holder other than the preview seat (the modal's taken wording).
+  // A banned faction (Milty) reads as taken by its banner, with the ban said.
   const takenBy = (factionId: string): string | null => {
+    const banner = bannedFactions?.get(factionId);
+    if (banner) return `${banner} (banned)`;
     const family = familyOfVariant(factionId);
     for (const seat of seats) {
       if (seat.index === previewSeat) continue;
@@ -148,7 +174,7 @@ export function FactionBoard({
     <div className={styles.board}>
       <div className={styles.header}>
         <h2 className={styles.title}>Choosing for: seat {activeSeat + 1}</h2>
-        {!dealLive && !board.previewOnly && canEditActive && (
+        {!dealLive && !board.previewOnly && canEditActive && !hideRandom && (
           <button
             type="button"
             className={styles.randomButton}
@@ -216,9 +242,11 @@ export function FactionBoard({
             <div className={styles.groupTiles}>
               {group.tiles.map((tile) => {
                 const faction = factionById.get(tile.id);
-                const label = tile.taken
-                  ? `${tile.name}, taken by ${tile.taken.label}`
-                  : tile.name;
+                const label = tile.bannedByLabel
+                  ? `${tile.name}, banned by ${tile.bannedByLabel}`
+                  : tile.taken
+                    ? `${tile.name}, taken by ${tile.taken.label}`
+                    : tile.name;
                 return (
                   <button
                     key={tile.id}
@@ -228,7 +256,7 @@ export function FactionBoard({
                         ? ({ "--taken-colour": colorAccent(tile.taken.colour) } as CSSProperties)
                         : undefined
                     }
-                    className={`${styles.tile} ${tile.taken ? styles.tileTaken : ""} ${
+                    className={`${styles.tile} ${tile.taken || tile.bannedByLabel ? styles.tileTaken : ""} ${
                       isChosenByActive(tile.id) ? styles.tileChosen : ""
                     }`}
                     aria-label={label}
@@ -264,11 +292,15 @@ export function FactionBoard({
                         {isChosenByActive(tile.id) && (
                           <span className={styles.badge}>Chosen</span>
                         )}
-                        {tile.taken && (
+                        {tile.bannedByLabel ? (
+                          <span className={styles.badgeTaken}>
+                            Banned by {tile.bannedByLabel}
+                          </span>
+                        ) : tile.taken ? (
                           <span className={styles.badgeTaken}>
                             Taken by {tile.taken.label}
                           </span>
-                        )}
+                        ) : null}
                       </span>
                     </span>
                   </button>
@@ -291,6 +323,7 @@ export function FactionBoard({
         pax={pax}
         seatLabel={canPickPreview ? `seat ${previewSeat + 1}` : undefined}
         takenBy={canPickPreview ? takenBy : undefined}
+        pickLabel={pickLabel}
         onPick={canPickPreview ? handlePreviewPick : undefined}
         onNavigate={onPreviewNavigate}
         startingTech={modalStartingTech}

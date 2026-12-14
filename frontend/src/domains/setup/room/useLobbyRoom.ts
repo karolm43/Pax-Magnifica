@@ -108,6 +108,13 @@ export interface StartBlockerOptions {
   speakerIndex?: SpeakerIndex;
   factionById?: Map<string, FactionInfo>;
   mapString?: string;
+  /**
+   * Milty lobby (T-0536): the accepted draft's phase, or null/undefined in a
+   * Random lobby. While set, the draft decides factions/map/speaker: the
+   * game cannot start until it is `done`, and the slot-based faction/tech/
+   * speaker validation below does not apply (slots carry no picks).
+   */
+  miltyPhase?: string | null;
 }
 
 /**
@@ -190,9 +197,14 @@ export function computeStartBlockers(
     if (seenFactions.has(key)) duplicateFaction = true;
     seenFactions.add(key);
   }
-  if (duplicateFaction) blockers.push("Two seats picked the same faction");
+  if (duplicateFaction && opts.miltyPhase == null) blockers.push("Two seats picked the same faction");
+
+  if (opts.miltyPhase != null && opts.miltyPhase !== "done") {
+    blockers.push("The Milty draft is not complete yet");
+  }
 
   if (
+    opts.miltyPhase == null &&
     opts.speakerIndex !== null &&
     opts.speakerIndex !== undefined &&
     (!Number.isInteger(opts.speakerIndex) ||
@@ -202,7 +214,7 @@ export function computeStartBlockers(
     blockers.push("The first speaker is not one of the seats");
   }
 
-  if (opts.factionById) {
+  if (opts.factionById && opts.miltyPhase == null) {
     const error = validateSetup([...slots], opts.factionById, opts.mapString ?? "");
     if (
       error !== null &&
@@ -225,6 +237,8 @@ export interface UseLobbyRoomOptions {
   networkLobby?: boolean;
   /** Replaces the default submit path (`createNewGame` + seating); tests inject this. */
   onStart?: (request: LobbyNewGameRequest) => Promise<void>;
+  /** Milty lobby: accepted draft phase from the lobby view (T-0536); null = Random. */
+  miltyPhase?: string | null;
 }
 
 export interface UseLobbyRoomResult {
@@ -346,8 +360,9 @@ export function useLobbyRoom(opts?: UseLobbyRoomOptions): UseLobbyRoomResult {
         speakerIndex,
         factionById,
         mapString,
+        miltyPhase: opts?.miltyPhase ?? null,
       }),
-    [slots, role.active, role.owners, role.ownerNames, drawTwo, offers, role.factionPicked, speakerIndex, factionById, mapString],
+    [slots, role.active, role.owners, role.ownerNames, drawTwo, offers, role.factionPicked, speakerIndex, factionById, mapString, opts?.miltyPhase],
   );
 
   const updateSeat = (index: number, patch: Partial<SetupSlot>): boolean => {

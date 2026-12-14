@@ -175,6 +175,29 @@ describe("computeStartBlockers", () => {
     });
     expect(blockers).toContain("The first speaker is not one of the seats");
   });
+
+  it("milty: an unfinished draft blocks the start, a done one does not (T-0536)", () => {
+    const slots = Array.from({ length: 6 }, (_, i) =>
+      makeSlot(i, i === 0 ? {} : { controlType: "BOT" as const }),
+    );
+    const base = {
+      active: true,
+      owners: ["host", null, null, null, null, null],
+      drawTwo: false,
+      // Slots carry no draft picks: the draft decides factions/speaker, so
+      // neither the duplicate-faction nor the speaker/validate checks apply.
+      speakerIndex: 9,
+      factionById: new Map(FACTIONS.map((f) => [f.id, f])),
+      mapString: "",
+    };
+    expect(computeStartBlockers(slots, { ...base, miltyPhase: "picking" })).toContain(
+      "The Milty draft is not complete yet",
+    );
+    expect(computeStartBlockers(slots, { ...base, miltyPhase: "waiting" })).toContain(
+      "The Milty draft is not complete yet",
+    );
+    expect(computeStartBlockers(slots, { ...base, miltyPhase: "done" })).toEqual([]);
+  });
 });
 
 describe("useLobbyRoom — guest editing", () => {

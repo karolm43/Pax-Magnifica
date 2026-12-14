@@ -77,6 +77,11 @@ export interface FactionBoardTile {
   id: string;
   name: string;
   taken: { seatIndex: number; label: string; colour: string } | null;
+  /**
+   * Milty ban round (T-0536): the label of the seat that banned this faction,
+   * or null. Banned factions are out of the pool and cannot be picked.
+   */
+  bannedByLabel: string | null;
   /** Complexity pips out of 3. */
   complexity: number;
   summary: string;
@@ -109,6 +114,8 @@ export interface BuildFactionBoardArgs {
   /** Dealt offers by seat index (string keys), as projected to this caller. */
   offers?: Record<string, readonly string[]> | null;
   filter?: FactionBoardFilter;
+  /** Milty bans (T-0536): faction id -> banning seat's label. */
+  bannedFactions?: ReadonlyMap<string, string>;
 }
 
 /** Offers known for one seat: the explicit map wins, then the seat's own projection. */
@@ -157,6 +164,7 @@ function toTile(
   name: string,
   seats: readonly FactionBoardSeat[],
   activeSeat: number,
+  bannedFactions?: ReadonlyMap<string, string>,
 ): FactionBoardTile {
   const holder = takenBySeat(seats, faction.id, activeSeat);
   return {
@@ -165,6 +173,7 @@ function toTile(
     taken: holder
       ? { seatIndex: holder.index, label: `seat ${holder.index + 1}`, colour: holder.color }
       : null,
+    bannedByLabel: bannedFactions?.get(faction.id) ?? null,
     complexity: complexityPips(faction),
     summary: factionCardSummary(faction),
   };
@@ -185,7 +194,7 @@ export function buildFactionBoard(args: BuildFactionBoardArgs): FactionBoard {
       label: EXPANSION_LABEL[group],
       tiles: offered
         .filter((f) => groupByExpansion([f])[0]?.group === group)
-        .map((f) => toTile(f, f.name, seats, activeSeat)),
+        .map((f) => toTile(f, f.name, seats, activeSeat, args.bannedFactions)),
     })).filter((g) => g.tiles.length > 0);
     return { groups, order: groups.flatMap((g) => g.tiles.map((t) => t.id)), previewOnly: false };
   }
@@ -209,7 +218,7 @@ export function buildFactionBoard(args: BuildFactionBoardArgs): FactionBoard {
       label: section.label,
       tiles: section.entries.flatMap((entry) => {
         if (entry.kind === "single") {
-          return [toTile(entry.faction, entry.faction.name, seats, activeSeat)];
+          return [toTile(entry.faction, entry.faction.name, seats, activeSeat, args.bannedFactions)];
         }
         // Collapsed family: one tile at the representative variant — the
         // active seat's own variant when it holds one, else the family's
@@ -231,6 +240,7 @@ export function buildFactionBoard(args: BuildFactionBoardArgs): FactionBoard {
             FAMILY_LABEL[entry.family] ?? representative.name,
             seats,
             activeSeat,
+            args.bannedFactions,
           ),
         ];
       }),
