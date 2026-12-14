@@ -1742,6 +1742,28 @@ def test_arbiter_overpaying_with_a_rich_planet_and_the_spend_cap(
             )
 
 
+@pax_ruling("C_agendas/imperial-arbiter/3")
+def test_arbiter_swap_accepts_initiative_below_the_influence_spent(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The card text allows initiative "equal to or less than" the influence spent:
+    spending 3 influence takes p2's initiative-1 card (the map summary's old
+    "equal to the influence spent" wording would refuse this)."""
+    state = _setup_arbiter(GameState(), pax_registry)
+    with BoundRegistry(pax_registry):
+        fired = _fire_strategy_chosen(state)
+        offer = fired.pending_offers[0]
+        planet = _planet_of(fired, "p1")  # influence 3
+        done = triggers.accept_offer(
+            fired, offer.player_id, offer.id,
+            {"mine": "2", "influence": 3, "swap": "1|p2", "planets": [planet], "trade_goods": 0},
+        )
+    assert done.players["p1"].strategy_cards == [1, 4]  # initiative 1 < 3 spent: accepted
+    assert done.players["p2"].strategy_cards == [2, 5]
+    assert planet in done.players["p1"].exhausted_planets
+    assert done.players["p1"].strategic_cc == 0  # the strategy token was spent too
+
+
 def _incentive_flow_state(
     registry: StaticDataRegistry, *, trade_goods: int, antiquities: bool = False
 ) -> GameState:

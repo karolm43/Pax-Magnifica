@@ -240,7 +240,7 @@
         "type": "Law",
         "target": "Elect Player",
         "text1": "The elected player gains this card and gives each other player who voted for them 1 promissory note from their hand (from most votes to least), if able.\nAt the end of the strategy phase, the owner of this card may spend 1 command token from their strategy pool and up to 8 influence to swap 1 of their strategy cards with a strategy card that has an initiative value equal to or less than the influence spent.",
-        "mapText": "Owner of this card may spend 1 command token from strategy pool and up to 8 influence to swap 1 of their strategy cards with a strategy card with an initiative value equal to the influence spent.",
+        "mapText": "Owner of this card may spend 1 command token from strategy pool and up to 8 influence to swap 1 of their strategy cards with a strategy card with an initiative value equal to or less than the influence spent.",
         "source": "absol"
     },
     {

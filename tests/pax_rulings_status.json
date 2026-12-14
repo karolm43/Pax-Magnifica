@@ -34,8 +34,8 @@
     "test": "tests.test_pax_agendas_1::test_judicial_abolishment_resolves_the_law_in_its_own_tally"
   },
   "C_agendas/publicize-weapon-schematics/1": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "not-engine",
+    "reason": "physical unused-colour marker has no backend field; the elected type is carried by the law's value (agenda_laws['schematics'] == 'cr2', asserted in tests.test_pax_agendas_4::test_pax_schematics_every_player_ignores_and_top_voter_gains_without_prerequisites) (T-0371)"
   },
   "C_agendas/research-grant-reallocation/2": {
     "status": "covered-by-flow",
@@ -43,8 +43,9 @@
     "test": "tests.test_pax_agendas_0::test_research_grant_uses_a_paid_prerequisite_skip"
   },
   "C_agendas/search-warrant/5": {
-    "status": "todo",
-    "reason": "user ruling 2026-12-12, test in the PAX slice"
+    "status": "covered-by-flow",
+    "reason": "body-checked (T-0507): speaker p2's token holder p2 is asked first, and the returned card p2 does not take passes to the next holder p3; p3's token was placed before p2's, so the order is not placement order",
+    "test": "tests.test_pax_agendas_3::test_search_warrant_every_token_holder_may_take_the_returned_secret"
   },
   "C_agendas/unconventional-measures/1": {
     "status": "covered-by-flow",
@@ -162,16 +163,19 @@
     "test": "tests.test_pax_tech_faction::test_scepter_of_emelpar_blocks_magmus"
   },
   "C_relics/tyrant-s-lament/6": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "body-checked (T-0507): the flow scenario asserts the Tyrant type is never offered by Assail (plots count as faction abilities; the untyped ship has no type to choose), destroyers are offered, and the Tyrant survives",
+    "test": "tests.factions.test_flows_firmament::test_pax_assail_cannot_name_the_tyrants_lament"
   },
   "C_relics/tyrant-s-lament/7": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "body-checked (T-0507): Siphon's offered relics exclude the Tyrant's Lament card (plots count as faction abilities), accepting it for that card is refused, and an ordinary relic (Quantumcore) is taken",
+    "test": "tests.test_pax_relic_immunity::test_siphon_cannot_take_a_relic_unit_card"
   },
   "C_relics/tyrant-s-lament/15": {
-    "status": "todo",
-    "reason": "no test yet"
+    "status": "covered-by-flow",
+    "reason": "body-checked (T-0507): the owner's own Scuttle inputs exclude the Tyrant (a destroyer is offered) and playing Scuttle on it raises ValueError - the immunity has no owner exception",
+    "test": "tests.test_pax_relic_immunity::test_scuttle_cannot_pick_the_tyrant"
   },
   "C_relics/metali-void-armaments/3": {
     "status": "covered-by-flow",
