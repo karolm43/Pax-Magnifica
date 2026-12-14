@@ -444,6 +444,9 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
 
       <div className={styles.grid}>
         <section className={styles.panel} aria-label="Technology tree" {...tutorialTarget("technology-tree")}>
+          {/* T-0499 (PT-13): the cut-corner frame is this non-scrolling section; the inner
+              box scrolls, padded clear of the cuts, so no row is sliced by a corner. */}
+          <div className={styles.panelScroll}>
           <div className={styles.tree}>
             {COLUMNS.map((c) => (
               <div
@@ -545,9 +548,11 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
             <span data-status="skippable">needs a specialty planet</span>
             <span data-status="locked">locked</span>
           </div>
+          </div>
         </section>
 
         <section className={styles.panel} aria-label="Selected technology">
+          <div className={styles.panelScroll}>
           {selected == null ? (
             <div className={styles.placeholder}>
               <IconCpu size={36} aria-hidden="true" />
@@ -934,6 +939,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
               )}
             </>
           )}
+          </div>
         </section>
       </div>
 

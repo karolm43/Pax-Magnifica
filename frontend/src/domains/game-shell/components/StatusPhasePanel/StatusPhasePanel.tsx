@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { useParams } from "react-router-dom";
 import {
   IconAlertTriangle,
@@ -35,6 +35,7 @@ import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { useActivityContext } from "@/domains/game-shell/components/ActivityPanel/useActivityContext";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { PHASE_WINDOW } from "@/hooks/useDecisionZone";
+import { MoreBelowCue, useMoreBelow } from "@/shared/ui/MoreBelow";
 
 /** Osiem kroków fazy statusu (R_status_phase): krótka etykieta + czy robi to silnik. */
 /** Rozdział żetonów dowodzenia w pulach (taktyczna / floty / strategii). */
@@ -94,6 +95,9 @@ export function StatusPhasePanel() {
   const { systemName } = useActivityContext(undefined);
   const [busy, setBusy] = useState(false);
   const [allocs, setAllocs] = useState<Record<string, Alloc>>({});
+  // T-0499 (K): the well scrolls on its own; this decides when content hides below it.
+  const wellRef = useRef<HTMLDivElement | null>(null);
+  const [moreBelow, scrollWellOn] = useMoreBelow(wellRef);
 
   const status: StatusPhaseData | null | undefined = gameState?.status;
   const players = useMemo(() => webData?.playerData ?? [], [webData?.playerData]);
@@ -186,7 +190,7 @@ export function StatusPhasePanel() {
         })}
       </ol>
 
-      <div className={styles.well}>
+      <div ref={wellRef} className={styles.well}>
         {winner && (
           <p className={styles.winner}>
             <IconTrophy size={18} aria-hidden="true" />
@@ -302,6 +306,11 @@ export function StatusPhasePanel() {
           </div>
         )}
       </div>
+
+      {/* T-0499 (K): the cue gets its own flex-none row under the well (the DecisionColumn
+          pattern), so it never lies over the well's sticky finish bar - "Score nothing" /
+          "Done scoring" stays visible at the well's bottom edge, above this row. */}
+      {moreBelow ? <MoreBelowCue onClick={scrollWellOn} className={styles.moreBar} /> : null}
     </aside>
   );
 }

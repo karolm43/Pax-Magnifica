@@ -10,6 +10,7 @@ import type {
   StatusPhaseData,
 } from "@/entities/data/types";
 import { setVariantData } from "@/entities/lookup/variantData";
+import { MORE_BELOW_SLACK } from "@/shared/ui/MoreBelow";
 import { ObjectiveRow, ScoreStep, StatusPhasePanel, StepTip } from "./StatusPhasePanel";
 
 vi.mock("@/shared/ui/CircularFactionIcon", () => ({ CircularFactionIcon: () => null }));
@@ -342,5 +343,76 @@ describe("StatusPhasePanel - fleet meter system name and game-over reason (PT-11
     expect(line.textContent).toContain("wins.");
     expect(line.textContent).toContain("No public objectives remain");
     expect(line.textContent).not.toContain("victory points");
+  });
+});
+
+/**
+ * T-0499 (K): a tall Status well (many objective rows, a second row of token cards) hid its
+ * lower content - a sliced Confirm, unseen secrets - with no sign that more was below. The well
+ * now measures itself (`useMoreBelow`) and shows the shared cue in its own row under the well,
+ * so the sticky finish bar inside the well is never covered by it.
+ */
+describe("StatusPhasePanel - more-below cue on the well (T-0499 K)", () => {
+  const CLIENT = 200;
+  let scrollTop = 0;
+  let scrollHeight = 0;
+
+  function geometry() {
+    const proto = HTMLElement.prototype;
+    vi.spyOn(proto, "scrollHeight", "get").mockImplementation(() => scrollHeight);
+    vi.spyOn(proto, "clientHeight", "get").mockReturnValue(CLIENT);
+    vi.spyOn(proto, "scrollTop", "get").mockImplementation(() => scrollTop);
+    vi.spyOn(proto, "scrollTop", "set").mockImplementation((value: number) => {
+      scrollTop = value;
+    });
+  }
+
+  function wellOf() {
+    const panel = screen.getByLabelText("Status phase");
+    // Header, steps, then the well is the panel's first <div> child (the cue row follows it).
+    const well = Array.from(panel.children).find((el) => el.tagName === "DIV");
+    expect(well, "well element").toBeTruthy();
+    return well as HTMLElement;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    scrollTop = 0;
+    scrollHeight = 0;
+  });
+
+  it("shows the cue while the well overflows and scrolls the well on click", () => {
+    geometry();
+    scrollHeight = 600;
+    mocks.webData = panelWebData();
+    mocks.gameState = panelGameState({});
+    renderPanel();
+    expect(screen.getByRole("button", { name: "More below" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "More below" }));
+    // jsdom has no element scrollBy: the hook falls back to scrollTop (70% of the box).
+    expect(scrollTop).toBe(CLIENT * 0.7);
+    scrollTop = scrollHeight - CLIENT;
+    fireEvent.scroll(wellOf());
+    expect(screen.queryByRole("button", { name: "More below" })).toBeNull();
+  });
+
+  it("shows no cue when the content fits the well", () => {
+    geometry();
+    scrollHeight = CLIENT + MORE_BELOW_SLACK;
+    mocks.webData = panelWebData();
+    mocks.gameState = panelGameState({});
+    renderPanel();
+    expect(screen.queryByRole("button", { name: "More below" })).toBeNull();
+  });
+
+  it("gives the cue its own non-shrinking row under the well, never over the finish bar", () => {
+    const bar = rule(".moreBar");
+    expect(bar).toMatch(/flex:\s*none/);
+    expect(bar).toMatch(/justify-content:\s*center/);
+    // The header and steps stay put too: only the well gives up room when the cue appears.
+    expect(rule(".header")).toMatch(/flex:\s*none/);
+    expect(rule(".steps")).toMatch(/flex:\s*none/);
+    expect(rule(".well")).toMatch(/flex:\s*1 1 auto/);
+    expect(rule(".well")).toMatch(/min-height:\s*0/);
   });
 });

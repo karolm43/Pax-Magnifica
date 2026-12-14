@@ -163,11 +163,16 @@
   gap: 12px;
 }
 
+/* T-0499 (PT-13): the panel is only the cut-corner frame and never scrolls itself; the
+   inner `.panelScroll` scrolls with its content padded clear of the cuts (--ti-cut at the
+   top-left and bottom-right), so breakthrough text and the UNIT UPGRADES row are never
+   sliced by a diagonal corner at any scroll position. */
 .panel {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  padding: 12px 14px 16px;
+  overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.12);
   /* Płyta TI: ścięte rogi + bursztynowa górna krawędź (styles/tiChrome.css). */
   border-radius: var(--ds-radius-xs);
@@ -182,6 +187,17 @@
   );
   background: linear-gradient(180deg, rgba(14, 18, 30, 0.84), rgba(8, 10, 18, 0.8));
   backdrop-filter: blur(3px);
+}
+
+.panelScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* Base padding plus one cut width on every side: the first row clears the top-left
+     diagonal unscrolled, and the last row (breakthrough text, UNIT UPGRADES) clears the
+     bottom-right diagonal when scrolled to the end. */
+  padding: calc(12px + var(--ti-cut)) calc(14px + var(--ti-cut)) calc(16px + var(--ti-cut))
+    calc(14px + var(--ti-cut));
 }
 
 .panel h3 {
@@ -771,7 +787,12 @@
     overflow-y: auto;
   }
 
+  /* The grid scrolls as one page here: neither the frame nor its inner box clips. */
   .panel {
+    overflow: visible;
+  }
+
+  .panelScroll {
     overflow: visible;
   }
 

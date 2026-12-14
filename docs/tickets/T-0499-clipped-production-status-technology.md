@@ -1,7 +1,7 @@
 ---
 id: T-0499
 title: Production badge, Status window and Technology panel never cut content without a cue
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-13
@@ -53,3 +53,47 @@ npx vitest --run src/domains/production src/domains/game-shell/components/Status
 ## Out of scope
 
 - Status window texts (T-0488); production rules or math.
+
+## Progress
+
+- Read ticket, audit WINDOWS_VERIFY J/K, PT-13 shot, MoreBelow hook/cue and DecisionColumn cue-row pattern.
+- Next: J badge inline after unit name in ProductionOverlay; K useMoreBelow on Status well with own flex-none cue row below the well (finishBar stays sticky inside well, header/steps/cue never shrink); PT-13 clip-path frame on outer Technology panel, inner scroller padded clear of --ti-cut.
+- Findings: StatusPhasePanel.tsx:189 well has no ref/cue; ScoreStep finishBar sticky at :690; REDISTRIBUTE Confirm buttons inside cards (:257). TechnologyOverlay.tsx:446/550 panels scroll themselves (:510 breakthrough, :514 UNIT UPGRADES near bottom-right cut).
+- Done: J badge moved in-flow after the unit name (ProductionOverlay.tsx nameLine, CSS .nameLine/.unitName, badge no longer absolute). K: useMoreBelow(wellRef) + MoreBelowCue in flex-none .moreBar row under the well; header/steps flex:none. PT-13: Technology panels are non-scrolling clip-path frames, inner .panelScroll scrolls with padding = base + var(--ti-cut) on every side (both panels wrapped in TechnologyOverlay.tsx).
+- Done: StatusPhasePanel.test.tsx cue describe (overflow shows cue + click scrolls + cue drops at end; fits = no cue; CSS non-shrink assertions).
+- Next: QA (tsc, eslint, vitest on the three folders), then step-5 visual shots.
+- QA done: tsc clean; eslint clean; vitest 10 files / 81 tests passed; `npm run build` passed. Step-5 shots taken (see Result).
+
+## Result
+
+- J (`ProductionOverlay.tsx`, `.module.css`): the "max +N" badge left absolute positioning and now sits in flow
+  after the unit name in a wrapping `.nameLine` row (name wraps above it when long). "Strike Wing Alpha I" is
+  fully readable in the shot, badge on the line below.
+- K (`StatusPhasePanel.tsx`, `.module.css`, `.test.tsx`): `useMoreBelow(wellRef)` on the well; `MoreBelowCue`
+  in its own `flex: none` `.moreBar` row under the well (DecisionColumn pattern), header/steps also
+  `flex: none`, so the cue never covers the sticky finish bar - "Score nothing" stays visible above the cue
+  row, and the cue scrolls the well. New tests prove the cue shows only while the well overflows, click
+  scrolls, and the row/CSS never shrink.
+- PT-13 (`TechnologyOverlay.module.css`, `.tsx` wrapper only): both panels are now non-scrolling clip-path
+  frames; inner `.panelScroll` scrolls with padding = base + `var(--ti-cut)` on every side, so the first row
+  clears the top-left diagonal and the last row (breakthrough text, UNIT UPGRADES) clears the bottom-right
+  diagonal at scroll end. At ≤1200px neither frame nor inner box clips (grid scrolls as one page).
+
+QA (in `frontend/`): `npx tsc --noEmit -p tsconfig.app.json` clean; `npx eslint src/domains/production
+src/domains/game-shell/components/StatusPhasePanel src/domains/technology` clean; `npx vitest --run
+src/domains/production src/domains/game-shell/components/StatusPhasePanel src/domains/technology` - 10 files,
+81 tests passed; `npm run build` passed (pre-existing chunk-size warning only).
+
+Step-5 shots (narrowed `AUDIT_ONLY` runs on :8100/:5273, 1366x768):
+- `fuzz_reports/windows/shots/official/pendingWindow-STRATEGY_SECONDARY-productionGrant-66e7bb59__official-mixed-seed2__1366.png` - J gone.
+- `fuzz_reports/windows/shots/official/status-SCORE_OBJECTIVES-7a446ea0__official-mixed-seed2__1366.png` - cue row under the well, "Score nothing" fully visible above it.
+- `fuzz_reports/windows/shots/official/status-REDISTRIBUTE-e0c73c61__official-mixed-seed2__1366.png` - cue row visible; token-card Confirm buttons scroll into view under the cue.
+- `fuzz_reports/windows/shots/pax/pendingStrategy-research-fe792815__pax-mixed-seed2__1366.png` - PT-13: tree columns sit clear of both cut corners at rest.
+
+Skipped: full windows sweep (only the narrowed AUDIT_ONLY runs above; 16 + 7 + 1 tests passed); a
+scrolled-to-end Technology screenshot (end clearance follows from the padding = base + `--ti-cut` rule and
+is visible at rest at the top-left corner). Backend QA skipped (frontend-only ticket).
+
+For the orchestrator: in REDISTRIBUTE each player's Confirm lives inside its token card, so a card below the
+fold still needs a scroll - now signed by the cue. If "Confirm always visible" is wanted literally there, that
+is a separate layout decision (sticky per-card footer), out of this ticket's steps.

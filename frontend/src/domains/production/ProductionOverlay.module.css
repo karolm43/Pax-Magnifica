@@ -466,10 +466,24 @@
   color: #93c5fd;
 }
 
+/* Name + max badge in one wrapping row (T-0499 J): the badge follows the name in flow and
+   wraps below a long one, so it never covers a glyph. */
+.nameLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.unitName {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
 .maxBadge {
-  position: absolute;
-  top: 8px;
-  right: 10px;
+  flex: none;
+  white-space: nowrap;
   padding: 1px 8px;
   font-size: var(--text-data);
   font-weight: 700;

@@ -308,7 +308,17 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
           />
         </div>
         <div className={styles.unitInfo}>
-          <b>{u.name}</b>
+          {/* max+N sits in flow after the name (T-0499 J): a long name wraps above it
+              instead of running underneath an absolutely-placed badge. */}
+          <span className={styles.nameLine}>
+            <b className={styles.unitName}>{u.name}</b>
+            <span
+              className={styles.maxBadge}
+              title="How many more you can add right now"
+            >
+              max +{more}
+            </span>
+          </span>
           <span className={styles.costLine} title="Resource cost">
             <b>{fmt(u.cost)}</b>
             <i>res{u.unitsPerCost > 1 ? ` for ${u.unitsPerCost}` : ""}</i>
@@ -323,9 +333,6 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
               : `Reserve: ${u.reinforcements - n}/${u.reinforcements}`}
           </small>
         </div>
-        <span className={styles.maxBadge} title="How many more you can add right now">
-          max +{more}
-        </span>
         <div className={styles.stepper}>
           <button
             type="button"
