@@ -527,3 +527,23 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   `uv run python scripts/playtest_sheets.py`); then T-0257.
 - Restart the backend before manual play (new `GameState` fields from T-0484/T-0486,
   routes from T-0485).
+
+## Block 79 part 1 (2026-12-14): playtest/window fixes, gate B green
+
+- T-0503 objective condition tests: gate row B green for official + PAX.
+- T-0505 rules notes in R44/R54/R28; T-0522 human playtest checklist.
+- T-0514 spectators see no offers; "Not now" is per game.
+- T-0516 round-end hero scenes via a stage key.
+- T-0494 battle window header/cue/tags; T-0517 shared Activity filter.
+- T-0495 floating windows bounded; T-0496 Decisions column yields.
+- T-0518 Leadership cap headline + picker a11y; picker test had been red since `95a09fe9`.
+- T-0506 Raid Formation resolves the final AFB dice; save schema 2 -> 3 and the bot
+  waits for the choice.
+- T-0507 0 PAX todo left; Arbiter map text fixed.
+- T-0508 superseded Codex originals filtered.
+- T-0509 Imperial deferred secondary goes through the timing API.
+- T-0497 strategy dock steps aside from map-pick targets; T-0498 invasion hint + grouped chips.
+- Designers from T-0498 on run on Muse Ember (user decision 2026-12-14).
+- Next: T-0499 -> T-0520 -> T-0521 (designer, Muse Ember), then backend
+  T-0510 -> T-0511 -> T-0512 -> T-0513, T-0515, T-0519, T-0504 (CPU alone), T-0257 last.
+- Restart the backend before manual play (save schema 3 from T-0506).
