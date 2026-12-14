@@ -1,7 +1,7 @@
 ---
 id: T-0531
 title: Milty slice geometry, slice value and slice generation in core
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-14
@@ -100,3 +100,113 @@ uv run python -m src.audit
 - Draft order, bans, picks, map assembly (T-0532); API and lobby (T-0533); any frontend.
 - `src/core/map_string.py` and `random_map_string` (unchanged).
 - Minor factions, Milty EQ, other player counts.
+
+## Result
+
+Changed files:
+
+- `+assets/data/milty/tile_tiers.json` - TI4 Lab / miltydraft.com tiers (source cited in the
+  file) plus the Discordant Stars `d100`-`d123` tiers from R44 44.5d / R67 67.15, ids as strings.
+- `+src/core/milty_slices.py` - pure core module: `slice_positions` computed from hex geometry
+  (slot 4 = nearest ring-2 system equidistant to this home and the next home clockwise, so
+  home `301` gives `[201, 101, 302, 318, 202]`), `slice_adjacency`, frozen `SliceSettings`
+  with `from_dict`/`to_dict` (camelCase keys, unknown keys refused, invalid ranges refused),
+  `tile_pool` / `tile_tiers` / `max_slice_count`, `planet_optimal`, `slice_optimal`,
+  `slice_value` (total + breakdown rows: optimal, techSpecialties, legendaries, tradeStations,
+  entropicScars, supernovaOnPath, nebulaOnPath, equidistant), `slice_features`,
+  `generate_slices` and `reroll_slice` (bounded tries, seedable `random.Random` passed in,
+  failure is `ValueError("No valid slices with these settings - loosen the limits.")` with no
+  partial result; reroll keeps the other slices untouched). The pool comes from the caller's
+  registry (blue/red, not Mecatol, not Fracture, not home systems), so the official game never
+  draws `d100`-`d123`; the red tier id `118` is a green tile in our data and is filtered out by
+  the pool, giving the documented maximum of 11 slices with today's sources.
+- `+tests/test_milty_slices.py` - 34 tests: geometry anchor + the six slices partition the 30
+  non-home ring 1-3 positions, real-neighbour adjacency, optimal/value cases (3/1, 1/2, 1/1,
+  nebula on path -1, slot 4 half, tech +0.5, Industrex +2, Hope's End +2, Emelpar +3, Oluz
+  Station +1), generation for seeds 1..20 at counts 6/7/11, determinism, count-11 timing
+  (< 2 s asserted), tiers-off seeds 1..20 with a pattern-breaking slice, quality counts
+  (safe path 6, high-quality adjacent 6, safe centre 6), impossible value 20-20 raising,
+  count above maximum raising, reroll keeping the other slices within the whole-draft limits,
+  settings round-trip/refusals, and tier coverage for the official and PAX (`pax-1.0`)
+  registries plus the `d100`-`d123` data files. Verified before coding: every active blue/red
+  tile in both registries already has a tier, so nothing had to be blocked.
+- This ticket file (status + this section).
+
+CamelCase settings keys (`SliceSettings.to_dict`): `useTiers`, `valueMin`, `valueMax`,
+`minOptimalResources`, `minOptimalInfluence`, `minAlphaWormholes`, `minBetaWormholes`,
+`minLegendaryPlanets`, `maxLegendaryPlanets`, `safePathToMecatol`, `highQualityAdjacent`,
+`safeCentreTile`, `techSpecialtyValue`, `tradeStationValue`, `entropicScarValue`,
+`equidistantMultiplier`, `hopesEndBonus`, `emelparBonus`, `industrexBonus`,
+`otherLegendaryBonus`, `supernovaOnPath`, `nebulaOnPath` (defaults per R44 44.5d).
+
+QA (all run in this session, targeted only - the full suite was not run, per instructions):
+
+- `uv run pytest -q tests/test_milty_slices.py` -> 34 passed.
+- `uv run ruff check src/core/milty_slices.py tests/test_milty_slices.py` -> no issues.
+- `uv run mypy src/core/milty_slices.py tests/test_milty_slices.py` -> no issues.
+- `uv run python -m src.audit` -> `Wynik: OK` (pre-existing warnings only).
+
+Skipped checks: none of the ticket QA; the full test suite was deliberately not run
+(another worker runs pytest in parallel, per the task instructions).
+
+### Anti-vacuity
+
+- Equidistant multiplier: temporarily set the slot-4 adjustment in `slice_value` to `* 0.0`,
+  then `uv run pytest -q tests/test_milty_slices.py -k test_equidistant` failed:
+  `test_equidistant_system_counts_half` - `assert 0.0 == 2.25` at
+  `tests/test_milty_slices.py:212`. Restored; the same run went green (2 passed).
+- Per-slice alpha check: temporarily changed the per-slice alpha limit in `_set_ok` from
+  `> 1` to `> 0`, then `test_generate_slices_seeds_1_to_20[6]` failed with
+  `ValueError: No valid slices with these settings - loosen the limits.` raised from
+  `generate_slices` (`src/core/milty_slices.py`). Restored; the same test passed again, and
+  the full file is green (34 passed) after restoration.
+
+Open questions: none. No commit made (the orchestrator owns it); other workers' uncommitted
+files in the tree were not touched. Backend restart is not needed for this ticket (no API or
+state changes), but T-0533+ routes will need one when they land.
+
+### Attempt 2
+
+Reviewer CHANGES_REQUESTED addressed (same four files only):
+
+- `_place_slices` no longer locks placements greedily per quality. Each slice's value-valid
+  permutations are grouped by the set of qualities they meet (at most eight patterns), and a
+  backtracking search (most-constrained slices first, suffix-potential pruning, bounded node
+  budget) picks one pattern per slice so all quality counts are met as a combination;
+  anomaly-pair preference is kept inside the chosen pattern. New parametrized test
+  `test_generate_combined_quality_counts`: safe-path + high-quality-adjacent (seeds 1..20),
+  safe-path + safe-centre and high-quality-adjacent + safe-centre (seeds 1..5), all three
+  qualities at 6 (seeds 1..20), and a mixed 3/4/2 case (seeds 1..5). Before the fix the new
+  tests failed against the old code (`4 failed, 4 passed` on the targeted run: the untiered
+  test plus the safe+high, high+centre and all-three parametrizations raised
+  `ValueError: No valid slices...`; a probe showed 0/10 seeds succeeding for safe+high and
+  all-three). After the fix the same cases pass for every seed tried (20/20 for safe+high and
+  all-three at count 6, also 20/20 at count 11 in a probe).
+- DS tiers are pinned exactly in `test_discordant_stars_tiles_are_tiered_in_the_data_file`
+  (high `d110 d111 d112 d113 d114 d116`; medium `d100 d101 d102 d103 d106 d107 d108 d109 d115`;
+  low `d105`; red `d104` + `d117`-`d123`, read from `tile_tiers.json`), so moving one tile
+  between tiers fails the test. `test_generate_draws_ds_tiles_only_when_the_registry_supplies_them`
+  injects the DS systems/planets into a fresh registry (normalising their `wormholes: null`),
+  asserts their pinned tiers, generates valid drafts that do draw `d*` tiles, and asserts the
+  official registry's drafts never draw one.
+- Reroll now draws only from tiles unused by ANY slice, the replaced slice's own tiles
+  included; the reroll test asserts disjointness over several seed/index pairs. Anti-vacuity:
+  temporarily making the replaced slice's tiles eligible again failed
+  `test_reroll_slice_keeps_others_and_meets_limits` (`assert False` on
+  `set(again[index]).isdisjoint(original[index])` at `tests/test_milty_slices.py:563`, the new
+  slice had reused tile `113`); restored and green.
+- `tile_tiers()` now raises a clear `ValueError` naming any active blue/red pool tile without
+  a tier instead of silently dropping it (test `test_tile_tiers_rejects_pool_tile_without_a_tier`
+  with an injected untiered tile `999`; this test also failed before the fix).
+- `tile_tiers.json` gained a `notes` field (ignored by the loader) recording that TI4 Lab also
+  lists `118` (green in our data) and `112` (Mecatol-type), both filtered from the pool.
+
+QA (targeted only, full suite not run):
+
+- `uv run pytest -q tests/test_milty_slices.py` -> 41 passed.
+- `uv run ruff check src/core/milty_slices.py tests/test_milty_slices.py` -> no issues.
+- `uv run mypy src/core/milty_slices.py tests/test_milty_slices.py` -> no issues.
+- `uv run python -m src.audit` -> `Wynik: OK` (pre-existing warnings only).
+- `uv run pytest -q tests/test_tickets.py` -> 6 passed.
+
+No commit made; no other files touched.
