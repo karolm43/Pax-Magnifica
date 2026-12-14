@@ -32,6 +32,10 @@ LEGACY_TABLES = {
     ComponentCategory.UNIT: "units",
     ComponentCategory.LEADER: "leaders",
     ComponentCategory.BREAKTHROUGH: "breakthroughs",
+    # Map content (R67 67.15): the DS tiles and their planets live in the registry
+    # tables, not in the component catalog (assets/systems, assets/planets).
+    ComponentCategory.PLANET: "planets",
+    ComponentCategory.SYSTEM: "systems",
 }
 DECK_TYPES = (
     "agenda",
@@ -49,14 +53,18 @@ def _pax() -> StaticDataRegistry:
 
 def _raw_entry(category: ComponentCategory, entry_id: str, source: str) -> dict[str, object]:
     """The raw asset entry of a PAX card (its own id and source)."""
-    for path in sorted((DATA_DIR / category.value).glob("*.json")):
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        for entry in raw if isinstance(raw, list) else [raw]:
-            if not isinstance(entry, dict):
-                continue
-            own = entry.get("alias") or entry.get("id")
-            if own == entry_id and entry.get("source") == source:
-                return entry
+    # Catalog cards live in assets/data/<category>/; map tiles and planets (R67 67.15)
+    # live in assets/<category>/ instead.
+    directories = (DATA_DIR / category.value, Path("assets") / category.value)
+    for directory in directories:
+        for path in sorted(directory.glob("*.json")):
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            for entry in raw if isinstance(raw, list) else [raw]:
+                if not isinstance(entry, dict):
+                    continue
+                own = entry.get("alias") or entry.get("id")
+                if own == entry_id and entry.get("source") == source:
+                    return entry
     raise AssertionError(f"Missing asset entry {category.value}/{entry_id} ({source}).")
 
 

@@ -146,8 +146,16 @@ def test_pax_shapes_the_static_window_analysis_could_not_see_are_ok(sweeps: Swee
         assert row.severity != sweep_module.BROKEN, (key, row.reason)
         assert key not in sweep.dead_effects, key
         assert not any(entry.partition(" @ ")[0] == key for entry in sweep.dead_hand), key
-    # The PAX content set has no component left that the sweep calls broken (the ticket's goal).
-    assert sweep.severity[sweep_module.BROKEN] == 0
+    # The PAX content set has no component left that the sweep calls broken (the ticket's
+    # goal) - except the five Discordant Stars legendary planets (R67 67.15), admitted by
+    # T-0550 and truthfully broken until their abilities land in T-0551/T-0552. Any other
+    # broken row fails here.
+    pending = {
+        f"planets:{planet_id}"
+        for planet_id in ("silence", "echo", "tarrock", "prism", "domna")
+    }
+    broken = {row.key for row in sweep.of(sweep_module.BROKEN)}
+    assert broken <= pending, broken - pending
 
 
 @pytest.mark.parametrize("content_set", variants.CONTENT_SETS)

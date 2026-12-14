@@ -353,7 +353,12 @@ def collect_rows(
             relic_techs[name] = entry_id
     rows: list[PaxRow] = []
     for category, chosen in manifest.cards.items():
-        table = tables[category]
+        # Map tiles and their planets (R67 67.15) are registry content, not cards:
+        # they have no stage or automation status here (tests/test_pax_ds_tiles.py
+        # covers that they load).
+        table = tables.get(category)
+        if table is None:
+            continue
         groups: dict[str, list[str]] = {}
         for entry_id in chosen:
             entry = table.get(entry_id)

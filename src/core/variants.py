@@ -121,7 +121,7 @@ class PaxManifest:
     )
 
     def sources(self) -> frozenset[str]:
-        """Wszystkie źródła użyte przez karty PAX (absol, black_spectrum)."""
+        """Wszystkie źródła użyte przez karty PAX (absol, black_spectrum, uncharted_space)."""
         return frozenset(src for by_id in self.cards.values() for src in by_id.values())
 
     @property

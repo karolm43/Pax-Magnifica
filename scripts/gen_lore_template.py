@@ -520,7 +520,10 @@ def pax_cards() -> list[PaxCard]:
     )
     out: list[PaxCard] = []
     for category, chosen in manifest.cards.items():
-        kind = CATEGORY_KIND[category]
+        # Map tiles and their planets (R67 67.15) have no lore card row.
+        kind = CATEGORY_KIND.get(category)
+        if kind is None:
+            continue
         table = tables[category]
         for entry_id in sorted(chosen):
             entry = table.get(entry_id)

@@ -271,8 +271,12 @@ class StaticDataRegistry:
             _iter_dir_entries(config.PLANETS_DIR), PlanetDef, "planets",
             ComponentCategory.PLANET,
         )
+        # Systems carry a category so the PAX overlay can admit its Discordant
+        # Stars tiles (source ``uncharted_space``, R67 67.15) exactly like planets;
+        # the official set has no overlay, so those entries stay filtered out.
         self.systems = self._collect(
-            _iter_dir_entries(config.SYSTEMS_DIR), SystemDef, "systems"
+            _iter_dir_entries(config.SYSTEMS_DIR), SystemDef, "systems",
+            ComponentCategory.SYSTEM,
         )
         self.factions = self._collect(
             _iter_dir_entries(config.FACTIONS_DATA_DIR), FactionDef, "factions",

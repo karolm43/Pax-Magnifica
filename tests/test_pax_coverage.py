@@ -68,9 +68,12 @@ def test_report_covers_every_manifest_id(pax: StaticDataRegistry) -> None:
     manifest = variants.pax_manifest()
     assert manifest is not None
     covered = {entry_id for row in _rows(pax) for entry_id in row.ids}
+    # Map tiles and their planets (R67 67.15) are not cards: the report covers the
+    # card categories only (their loading is covered by tests/test_pax_ds_tiles.py).
     missing = [
         entry_id
-        for by_id in manifest.cards.values()
+        for category, by_id in manifest.cards.items()
+        if category in pax_coverage._CATEGORIES  # noqa: SLF001
         for entry_id in by_id
         if entry_id not in covered
     ]

@@ -330,6 +330,13 @@ class SystemDef(_StaticModel):
     has_egress: bool = Field(default=False, alias="hasEgress")
     has_ingress: bool = Field(default=False, alias="hasIngress")
 
+    @field_validator("planets", "wormholes", "aliases", mode="before")
+    @classmethod
+    def _null_lists_are_empty(cls, value: object) -> object:
+        # The DS tile files (d100-d123) encode ``"wormholes": null`` where the
+        # official files omit the key; null means the same empty list.
+        return [] if value is None else value
+
     @property
     def anomalies(self) -> set[str]:
         """Zbiór nazw anomalii obecnych w systemie."""

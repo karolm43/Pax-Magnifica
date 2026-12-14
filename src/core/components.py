@@ -62,6 +62,7 @@ class ComponentCategory(StrEnum):
     # Kategorie już obecne w StaticDataRegistry (tylko do adresowania).
     FACTION = "factions"
     PLANET = "planets"  # tylko legendarne zdolności planet (RULES.md 60)
+    SYSTEM = "systems"  # address-only, like PLANET: systems live in StaticDataRegistry.systems
     LEADER = "leaders"
     ABILITY = "abilities"
     TECHNOLOGY = "technologies"
