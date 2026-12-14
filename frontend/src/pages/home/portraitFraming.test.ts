@@ -59,6 +59,30 @@ describe("portraitFraming", () => {
     expect(Object.keys(PORTRAIT_FRAMING)).toContain("sample");
   });
 
+  it("never pushes the portrait box right of the left edge (T-0601 flush-left)", () => {
+    // Box left edge, % of box width: centre-origin scale moves it by
+    // -50*(scale-1), the x shift by x. A positive value would leave a gap
+    // between the screen edge and the portrait box for that faction.
+    const entries = Object.entries(PORTRAIT_FRAMING);
+    expect(entries.length).toBeGreaterThanOrEqual(32); // anti-vacuity
+    for (const [id, framing] of entries) {
+      const boxLeftPct = framing.x - 50 * (framing.scale - 1);
+      expect(boxLeftPct, `${id} box left edge`).toBeLessThanOrEqual(0.01);
+    }
+    // The neutral default (hacan) sits exactly on the edge.
+    const hacan = framingFor("hacan");
+    expect(hacan.x - 50 * (hacan.scale - 1)).toBeLessThanOrEqual(0.01);
+    // Regression anchors from the 1920x1080 silhouette-gap measurement
+    // (winnu's figure floated +126px from the edge, keleres +56px).
+    expect(PORTRAIT_FRAMING.winnu?.x).toBe(-14.07);
+    expect(PORTRAIT_FRAMING.keleresa?.x).toBe(-8.85);
+    expect(PORTRAIT_FRAMING.arborec?.x).toBe(1.5);
+    expect(PORTRAIT_FRAMING.nekro?.x).toBe(-4.92);
+    // Channels already cropped by the edge keep their T-0539 centring.
+    expect(PORTRAIT_FRAMING.deepwrought?.x).toBe(13);
+    expect(PORTRAIT_FRAMING.yin?.x).toBe(-1.3);
+  });
+
   it("frames every lore-quote channel, derived from FACTION_LORE (T-0539 attempt 2)", () => {
     // Same derivation as Transmission.channelsFromLore: FACTION_LORE keys
     // carrying a quote. Derived rather than hardcoded, so a new faction

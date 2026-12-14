@@ -28,6 +28,16 @@
  * `.portraitBox`), which is why up-scaled figures carry a negative `y`:
  * `y ≈ -50·(scale-1)` keeps the bottom anchored instead of sinking the
  * figure below the hero edge.
+ *
+ * T-0601: `x` was re-derived so the figure's ALPHA SILHOUETTE (measured from
+ * each PNG, alpha > 128, then browser-measured at 1920x1080) touches the
+ * left screen edge instead of floating with a gap (worst: winnu +126px,
+ * keleres +56px, yssaril +46px). For every channel whose silhouette started
+ * right of the edge, `x` moved left by exactly that gap (`Δx = gap / boxW`,
+ * boxW = 758px at 1080p); channels already cropped by the edge (negative
+ * measured gap) keep their T-0539 centred values. Invariant for the whole
+ * table: the box's own left edge never sits right of the screen edge,
+ * `x - 50·(scale-1) <= 0` (portraitFraming.test.ts).
  */
 
 export interface PortraitFraming {
@@ -44,38 +54,38 @@ export const DEFAULT_PORTRAIT_FRAMING: PortraitFraming = { scale: 1, x: 0, y: 0 
 
 /** Framing overrides by faction id (see the header for how they were derived). */
 export const PORTRAIT_FRAMING: Record<string, PortraitFraming> = {
-  arborec: { scale: 1.03, x: 4.9, y: -1.5 },
+  arborec: { scale: 1.03, x: 1.5, y: -1.5 },
   argent: { scale: 1.094, x: 1, y: -4.7 },
-  bastion: { scale: 0.997, x: 3.9, y: 0.1 },
+  bastion: { scale: 0.997, x: -0.15, y: 0.1 },
   cabal: { scale: 1.123, x: 3.1, y: -6.1 },
-  crimson: { scale: 1.092, x: -1.9, y: -4.6 },
+  crimson: { scale: 1.092, x: -2.39, y: -4.6 },
   deepwrought: { scale: 1.38, x: 13, y: -16.5 },
-  empyrean: { scale: 1.081, x: -0.7, y: -4.1 },
-  firmament: { scale: 0.979, x: 0, y: 1.1 },
-  ghost: { scale: 1.014, x: -1, y: -0.7 },
-  jolnar: { scale: 1.023, x: 2.3, y: -1.2 },
-  keleresa: { scale: 1.011, x: -1.5, y: -0.5 },
-  keleresm: { scale: 1.011, x: -1.5, y: -0.5 },
-  keleresx: { scale: 1.011, x: -1.5, y: -0.5 },
-  l1z1x: { scale: 1.012, x: 0.9, y: -0.6 },
+  empyrean: { scale: 1.081, x: -2.22, y: -4.1 },
+  firmament: { scale: 0.979, x: -1.05, y: 1.1 },
+  ghost: { scale: 1.014, x: -1.33, y: -0.7 },
+  jolnar: { scale: 1.023, x: 1.15, y: -1.2 },
+  keleresa: { scale: 1.011, x: -8.85, y: -0.5 },
+  keleresm: { scale: 1.011, x: -8.85, y: -0.5 },
+  keleresx: { scale: 1.011, x: -8.85, y: -0.5 },
+  l1z1x: { scale: 1.012, x: -1.02, y: -0.6 },
   letnev: { scale: 1.064, x: -0.1, y: -3.2 },
-  mahact: { scale: 1.051, x: -0.1, y: -2.5 },
-  mentak: { scale: 0.999, x: -1.2, y: 0.1 },
+  mahact: { scale: 1.051, x: -3.02, y: -2.5 },
+  mentak: { scale: 0.999, x: -6.34, y: 0.1 },
   muaat: { scale: 1.058, x: 2.5, y: -2.9 },
-  naalu: { scale: 1.03, x: 0.6, y: -1.5 },
-  naaz: { scale: 1.028, x: 1.3, y: -0.4 },
-  nekro: { scale: 1.277, x: -2.4, y: -13.8 },
-  nomad: { scale: 1.068, x: -0.5, y: -3.4 },
+  naalu: { scale: 1.03, x: -2.72, y: -1.5 },
+  naaz: { scale: 1.028, x: 1.09, y: -0.4 },
+  nekro: { scale: 1.277, x: -4.92, y: -13.8 },
+  nomad: { scale: 1.068, x: -2.58, y: -3.4 },
   obsidian: { scale: 1.016, x: 0, y: -0.8 },
-  ralnel: { scale: 1.17, x: 0.5, y: -8.5 },
+  ralnel: { scale: 1.17, x: -2.85, y: -8.5 },
   saar: { scale: 1.052, x: -0.6, y: -2.6 },
   sardakk: { scale: 1.03, x: 0, y: -1.5 },
   sol: { scale: 1.018, x: 0, y: -0.9 },
   titans: { scale: 1.194, x: 4.3, y: -9.7 },
-  winnu: { scale: 1.012, x: 2.6, y: -0.6 },
-  xxcha: { scale: 1.03, x: 2.6, y: -1.5 },
+  winnu: { scale: 1.012, x: -14.07, y: -0.6 },
+  xxcha: { scale: 1.03, x: 1.5, y: -1.5 },
   yin: { scale: 1.125, x: -1.3, y: -6.2 },
-  yssaril: { scale: 1.004, x: 1.1, y: -0.2 },
+  yssaril: { scale: 1.004, x: -5.02, y: -0.2 },
 };
 
 /** Framing for a faction: its table entry, or the neutral default. */

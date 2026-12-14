@@ -4,7 +4,8 @@
  * right into the menu's own background. The root is TRANSPARENT — the
  * original menu art (`/static/extra/main_menu.jpg` on StartScreen `.root`)
  * shows through; only additive alpha glows sit above it. Ken Burns drift,
- * static-cut on channel change, decode-in quote.
+ * static-cut on channel change, title -> divider -> quote (line by line)
+ * -> author -> speaker unveil (T-0601).
  * Motion is CSS-only; `prefers-reduced-motion` (and the `.reduced` class the
  * component adds from the same media query) freezes the drift, shows the
  * quote at once and hides the static cut. Text floor: nothing under 12 px.
@@ -89,6 +90,13 @@
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
   backface-visibility: hidden;
+  /* T-0601, the thin line on the portrait's right edge: canvases whose art
+     touches their right side (yin, cabal, titans: right-column alpha ~100)
+     bleed that texel column 1px bright at the composited layer's right
+     edge even where the mask is already transparent (measured on yin at
+     1920x1080). Cutting the mask's transparent last 3% removes the seam
+     without changing anything visible. */
+  clip-path: inset(0 3% 0 0);
 }
 
 /* Fallback icon (last candidate): a glowing symbol on the left, not a figure. */
@@ -101,6 +109,8 @@
   filter: drop-shadow(0 0 44px color-mix(in oklab, var(--accent) 45%, transparent));
   -webkit-mask-image: none;
   mask-image: none;
+  /* The faction icon has no right-edge texel seam to hide (T-0601). */
+  clip-path: none;
 }
 
 .portraitFallback {
@@ -177,23 +187,36 @@
 .overlay {
   position: absolute;
   z-index: var(--z-ring-position);
-  left: clamp(0px, calc(35.08svh - 260px), calc(100vw - max(36vw, 440px) - 520px));
+  /* T-0601: the whole block sits 28px further left than the T-0539 portrait
+     centre (35.08svh - 260px), never closer than 12px to the screen edge. */
+  left: clamp(12px, calc(35.08svh - 288px), calc(100vw - max(36vw, 440px) - 520px));
   right: auto;
-  bottom: clamp(20px, 4.5vh, 48px);
+  /* T-0601: the speaker slot ends ~16px above the SCREEN bottom (no bottom
+     padding): was a 68px empty band at 1080p (48px offset + 20px padding).
+     The hero can be a few px taller than the viewport (at 1366x768 the menu
+     column makes it ~777px), so the overlap past 100svh is added back and
+     the block never slides under the screen edge. */
+  bottom: calc(max(0px, 100% - 100svh) + clamp(12px, 1.5vh, 18px));
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--ds-space-xs);
   width: min(520px, calc(100vw - 32px));
   box-sizing: border-box;
-  padding: var(--ds-space-lg) var(--ds-space-xl);
-  /* Radials only, reaching alpha 0 before every box edge — a linear layer
-     would end in a visible straight rectangle edge against the art. The
-     second, lower pool targets the quote/author lines specifically (e.g.
-     nekro's laser beam crossing the author). */
-  background:
-    radial-gradient(ellipse 78% 70% at 50% 55%, rgb(5 4 3 / 0.5), rgb(5 4 3 / 0.26) 55%, transparent 78%),
-    radial-gradient(ellipse 62% 46% at 50% 82%, rgb(5 4 3 / 0.5), rgb(5 4 3 / 0.22) 60%, transparent 82%);
+  padding: var(--ds-space-lg) var(--ds-space-xl) 0;
+  /* T-0601: ONE light radial pool (was two at 0.5), centred LEFT of the
+     text (where the portrait is), so the right side — already over the dark
+     menu art — carries almost no haze. It reaches alpha 0 before every box
+     edge (edge distance / radius: right 58/52, left 42/52, top 50/60,
+     bottom 50/60 — all past the 72% stop), so the box never clips it into a
+     1px step line (the T-0598 pools still held ~0.16 alpha at the
+     right/bottom edges: the line measured at x=639 on 1920px shots). */
+  background: radial-gradient(
+    ellipse 52% 60% at 42% 50%,
+    rgb(5 4 3 / 0.34),
+    rgb(5 4 3 / 0.16) 46%,
+    transparent 72%
+  );
   text-align: center;
   pointer-events: none;
 }
@@ -222,33 +245,50 @@
   text-transform: uppercase;
   text-align: center;
   color: color-mix(in oklab, var(--accent) 45%, #ffffff);
-  text-shadow:
-    0 1px 4px rgb(0 0 0 / 0.9), 0 0 16px color-mix(in oklab, var(--accent) 45%, transparent),
-    0 2px 10px rgb(0 0 0 / 0.8);
+  /* T-0601: a crisp contact shadow, a tight dark halo for busy art
+     (deepwrought's tentacles) and a soft accent glow. */
+  --title-shadow:
+    0 1px 2px rgb(0 0 0 / 0.95), 0 0 8px rgb(0 0 0 / 0.6),
+    0 0 14px color-mix(in oklab, var(--accent) 35%, transparent);
+  text-shadow: var(--title-shadow);
 }
 
+/* T-0601: trailing letter-spacing (0.22em) shifts the INK centre half a
+   tracking unit left of the box centre the speaker button is centred on.
+   These lines are shrink-to-fit flex items, so their box grows by the
+   indent itself; a full-tracking (0.22em) first-line indent therefore puts
+   the ink centre back on the box/button centre line (measured ~2px ink
+   offset before, at both shot sizes). The kicker fades and rises in
+   (`riseIn`: opacity/transform/filter only, so nothing re-lays out). */
 .channelKicker {
   font-size: var(--ds-fz-xs);
+  text-indent: 0.22em;
+  animation: riseIn 1.1s var(--ds-ease) var(--kicker-d, 0ms) both;
 }
 
 .channelName {
   font-size: var(--ds-fz-md);
   white-space: nowrap;
   hyphens: none;
+  text-indent: 0.22em;
+  animation: nameUnveil 1.3s var(--ds-ease-out) var(--name-d, 260ms) both;
 }
 
 /* Thin accent rule between title and quote, fading at both ends with a
-   small diamond at its centre — the block's one ornament (T-0598). */
+   small diamond at its centre — the block's one ornament (T-0598). It draws
+   out from the diamond (T-0601). */
 .divider {
   position: relative;
-  width: min(180px, 60%);
+  width: min(200px, 60%);
   height: 1px;
+  margin-block: 2px;
   background: linear-gradient(
     to right,
     transparent,
     color-mix(in oklab, var(--accent) 70%, rgb(255 255 255 / 0.35)) 50%,
     transparent
   );
+  animation: drawOut 1s var(--ds-ease) var(--divider-d, 620ms) both;
 }
 
 .divider::after {
@@ -261,6 +301,7 @@
   transform: translate(-50%, -50%) rotate(45deg);
   background: color-mix(in oklab, var(--accent) 75%, #ffffff);
   box-shadow: 0 0 8px color-mix(in oklab, var(--accent) 55%, transparent);
+  animation: diamondGlint 1.2s var(--ds-ease) calc(var(--divider-d, 620ms) + 120ms) both;
 }
 
 .quoteBox {
@@ -281,10 +322,16 @@
   font-style: italic;
   font-size: clamp(var(--ds-fz-md), 1.35vw, var(--ds-fz-xl));
   line-height: 1.5;
-  color: rgb(241 231 211);
-  text-shadow:
-    0 1px 3px rgb(0 0 0 / 0.92), 0 2px 14px rgb(0 0 0 / 0.88), 0 0 24px rgb(0 0 0 / 0.55);
+  /* T-0601: ink and shadow as variables, so the unveil's glint settles
+     exactly on them; the shadow is lighter (no 24px smear) — the haze is
+     the scrim's job. */
+  --quote-ink: rgb(241 231 211);
+  --quote-shadow: 0 1px 2px rgb(0 0 0 / 0.95), 0 1px 10px rgb(0 0 0 / 0.7);
+  color: var(--quote-ink);
+  text-shadow: var(--quote-shadow);
   white-space: pre-wrap;
+  /* Even line lengths: no single-word last line ("Yin!") under a full one. */
+  text-wrap: balance;
   /* Full-width block (centred text does the centring). Deepwrought's quote
      is one `~`-joined token: the decode layer puts a `<wbr/>` after every
      `~` (Transmission.tsx), so lines break only at the tildes, never inside
@@ -305,39 +352,141 @@
   text-transform: uppercase;
   text-align: center;
   color: color-mix(in oklab, var(--accent) 70%, #ffffff);
-  text-shadow:
-    0 1px 3px rgb(0 0 0 / 0.92), 0 1px 10px rgb(0 0 0 / 0.85), 0 0 18px rgb(0 0 0 / 0.5);
-  animation: decodeFade 0.9s var(--ds-ease) 0.7s both;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.95), 0 1px 8px rgb(0 0 0 / 0.7);
+  /* Same T-0601 tracking compensation as the title lines (see above). */
+  text-indent: 0.22em;
+  /* T-0601: after the quote's last line (delay set by the component from
+     the measured line count). */
+  animation: riseIn 1s var(--ds-ease) var(--author-d, 2660ms) both;
 }
 
-/* Letter-by-letter decode-in (decorative layer only; see Transmission.tsx). */
-.decodeLetter {
-  opacity: 0;
-  animation: decodeLetter 0.5s var(--ds-ease) var(--d, 0ms) both;
+/*
+ * The unveil (T-0601, decorative layer only — see Transmission.tsx). Every
+ * word is an inline-block (spaces stay text between them, so wrapping is
+ * the plain quote's) that rises a few pixels out of a soft blur while a warm
+ * glint passes over it and settles on the quote's own ink. The component
+ * staggers `--d` by line, then by position along the line: each line is
+ * swept left to right, one after the other.
+ */
+.word {
+  display: inline-block;
+  animation: wordUnveil 1.2s var(--ds-ease) var(--d, 980ms) both;
 }
 
-@keyframes decodeLetter {
+@keyframes wordUnveil {
   0% {
     opacity: 0;
-    filter: blur(6px);
-    text-shadow: 2px 0 rgb(255 80 60 / 0.7), -2px 0 rgb(60 200 255 / 0.6);
+    transform: translateY(0.4em);
+    filter: blur(3px);
+    color: color-mix(in oklab, var(--accent) 30%, #fff6e0);
+    text-shadow: var(--quote-shadow);
   }
-  55% {
+  32% {
     opacity: 1;
-    filter: blur(2px);
+    filter: blur(0);
+    color: color-mix(in oklab, var(--accent) 22%, #fff8ea);
+    text-shadow:
+      0 0 14px color-mix(in oklab, var(--accent) 60%, transparent),
+      var(--quote-shadow);
   }
   100% {
     opacity: 1;
-    filter: blur(0);
+    transform: none;
+    filter: none;
+    color: var(--quote-ink);
+    text-shadow: var(--quote-shadow);
   }
 }
 
-@keyframes decodeFade {
+/* Kicker and author: a soft fade and a few-pixel rise. Only opacity,
+   transform and filter move — nothing that changes layout, so the block
+   keeps its final size and position from the first frame (T-0601). */
+@keyframes riseIn {
   from {
     opacity: 0;
+    transform: translateY(6px);
+    filter: blur(2px);
+  }
+  to {
+    transform: none;
+    filter: none;
+  }
+}
+
+/* Faction name: a soft-edged mask sweeps it in left to right while a warm
+   glow swells and settles. The mask is dropped on the last frame, so it
+   never clips the resting text shadow. */
+@keyframes nameUnveil {
+  0% {
+    opacity: 0;
+    -webkit-mask-image: linear-gradient(90deg, #000 40%, transparent 60%);
+    mask-image: linear-gradient(90deg, #000 40%, transparent 60%);
+    -webkit-mask-size: 300% 100%;
+    mask-size: 300% 100%;
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  55% {
+    color: color-mix(in oklab, var(--accent) 25%, #ffffff);
+    text-shadow:
+      0 1px 3px rgb(0 0 0 / 0.85),
+      0 0 18px color-mix(in oklab, var(--accent) 75%, transparent);
+  }
+  99% {
+    -webkit-mask-image: linear-gradient(90deg, #000 40%, transparent 60%);
+    mask-image: linear-gradient(90deg, #000 40%, transparent 60%);
+    -webkit-mask-size: 300% 100%;
+    mask-size: 300% 100%;
+    -webkit-mask-position: 0 0;
+    mask-position: 0 0;
+  }
+  100% {
+    opacity: 1;
+    -webkit-mask-image: none;
+    mask-image: none;
+    text-shadow: var(--title-shadow);
+  }
+}
+
+@keyframes drawOut {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
   }
   to {
     opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes diamondGlint {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(45deg) scale(0.2);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(45deg) scale(1.25);
+    box-shadow: 0 0 16px color-mix(in oklab, var(--accent) 90%, transparent);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(45deg) scale(1);
+    box-shadow: 0 0 8px color-mix(in oklab, var(--accent) 55%, transparent);
+  }
+}
+
+@keyframes speakerIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -350,10 +499,12 @@
   height: var(--ds-btn-h-md);
   min-height: var(--ds-btn-h-md);
   padding: var(--ds-space-xs);
+  margin-top: 2px;
   border: 1px solid rgb(var(--ds-cta-rgb) / 0.55);
   border-radius: 999px;
-  background: rgb(10 8 6 / 0.55);
-  backdrop-filter: blur(6px);
+  /* T-0601: no backdrop blur (lighter block); a plain dark disc. */
+  background: rgb(10 8 6 / 0.6);
+  box-shadow: 0 0 12px rgb(var(--ds-cta-rgb) / 0.12);
   color: var(--ds-yellow-4);
   font-family: var(--ds-font-display);
   font-size: var(--ds-fz-xs);
@@ -362,12 +513,25 @@
   cursor: pointer;
   transition:
     background var(--ds-dur-fast) var(--ds-ease-standard),
-    border-color var(--ds-dur-fast) var(--ds-ease-standard);
+    border-color var(--ds-dur-fast) var(--ds-ease-standard),
+    box-shadow var(--ds-dur-fast) var(--ds-ease-standard);
+  animation: speakerIn 0.7s var(--ds-ease) var(--speaker-d, 3040ms) both;
+}
+
+/* Same outer box as .speakerButton (height + margin-top): the reserved slot
+   for a faction without a voice clip (T-0601). */
+.speakerSlot {
+  display: block;
+  flex: none;
+  width: var(--ds-btn-h-md);
+  height: var(--ds-btn-h-md);
+  margin-top: 2px;
 }
 
 .speakerButton:hover {
   background: rgb(var(--ds-cta-rgb) / 0.22);
   border-color: rgb(var(--ds-cta-rgb));
+  box-shadow: 0 0 16px rgb(var(--ds-cta-rgb) / 0.35);
 }
 
 .speakerButton:focus-visible {
@@ -389,17 +553,20 @@
 }
 
 /*
- * Reduced motion: static portrait, quote shown at once (letters final),
- * no static cut. The channel still changes on auto-advance (T-0538).
+ * Reduced motion: static portrait, every line of text shown at once (the
+ * component also renders the quote as plain text, no unveil pieces), no
+ * static cut. The channel still changes on auto-advance (T-0538).
  */
 @media (prefers-reduced-motion: reduce) {
   .drift,
-  .decodeLetter,
-  .author {
+  .channelKicker,
+  .channelName,
+  .divider,
+  .divider::after,
+  .word,
+  .author,
+  .speakerButton {
     animation: none;
-  }
-  .decodeLetter {
-    opacity: 1;
   }
   .staticCut {
     display: none;
@@ -407,13 +574,14 @@
 }
 
 .reduced .drift,
-.reduced .decodeLetter,
-.reduced .author {
+.reduced .channelKicker,
+.reduced .channelName,
+.reduced .divider,
+.reduced .divider::after,
+.reduced .word,
+.reduced .author,
+.reduced .speakerButton {
   animation: none;
-}
-
-.reduced .decodeLetter {
-  opacity: 1;
 }
 
 .reduced .staticCut {
@@ -447,7 +615,7 @@
     transform: translateX(-50%);
     width: min(92vw, 520px);
     max-width: min(92vw, 520px);
-    padding: var(--ds-space-sm) var(--ds-space-md);
+    padding: var(--ds-space-sm) var(--ds-space-md) var(--ds-space-xs);
   }
   .quote {
     font-size: 0.95rem;
