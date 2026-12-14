@@ -15,6 +15,16 @@ import { PlateHeader, WindowSection, plateHeaderText } from "./GameStatePanel";
 type OfferRow = { id: string; player_id: string; name: string; inputs: never[] };
 
 const offersState = vi.hoisted(() => ({ offers: [] as OfferRow[] }));
+type MeRow = {
+  network: boolean;
+  authenticated: boolean;
+  player_id: string | null;
+  host: boolean;
+  spectator?: boolean;
+};
+const meState = vi.hoisted(() => ({
+  me: { network: true, authenticated: true, player_id: "p1", host: false } as MeRow | undefined,
+}));
 
 vi.mock("react-router-dom", () => ({ useParams: () => ({}) }));
 vi.mock("@/api/useGameState", () => ({
@@ -26,9 +36,7 @@ vi.mock("@/api/useOffers", () => ({
   useOfferActions: () => ({}),
 }));
 vi.mock("@/domains/network/useNetworkMe", () => ({
-  useNetworkMe: () => ({
-    data: { network: true, authenticated: true, player_id: "p1", host: false },
-  }),
+  useNetworkMe: () => ({ data: meState.me }),
 }));
 vi.mock("@/api/useBoardEditor", () => ({
   useBoardEditor: () => ({ strategySecondary: vi.fn(), closeWindow: vi.fn() }),
@@ -57,21 +65,59 @@ function offer(id: string, playerId: string): OfferRow {
 
 beforeEach(() => {
   offersState.offers = [];
+  meState.me = { network: true, authenticated: true, player_id: "p1", host: false };
 });
 
 describe("GameStatePanel reaction line (T-0502)", () => {
   it("no own offers -> no 'Decide on the pending offers', names who we wait for", () => {
     offersState.offers = [offer("o1", "p2")];
     render(<WindowSection window={reactionWindow} playerData={playerData} variant="info" />);
-    expect(screen.queryByText(/Decide on the pending offers/)).toBeNull();
-    expect(screen.getByText("Waiting for The Vuil'Raith.")).toBeInTheDocument();
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Waiting for The Vuil'Raith.");
+    expect(status).not.toHaveTextContent("Decide on the pending offers");
   });
 
   it("with an own offer -> the offers line is shown", () => {
     offersState.offers = [offer("o1", "p1")];
     render(<WindowSection window={reactionWindow} playerData={playerData} variant="info" />);
-    expect(screen.getByText("Decide on the pending offers in the offers window.")).toBeInTheDocument();
-    expect(screen.queryByText(/Waiting for/)).toBeNull();
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Decide on the pending offers in the offers window.");
+    expect(status).not.toHaveTextContent("Waiting for");
+  });
+});
+
+describe("GameStatePanel reaction line for a seatless viewer (T-0514)", () => {
+  it("a spectator sees no offers line, by role", () => {
+    meState.me = {
+      network: true,
+      authenticated: true,
+      player_id: null,
+      host: false,
+      spectator: true,
+    };
+    offersState.offers = [offer("o1", "p1"), offer("o2", "p2")];
+    render(<WindowSection window={reactionWindow} playerData={playerData} variant="info" />);
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Waiting for The Vuil'Raith.");
+    expect(status).not.toHaveTextContent("Decide on the pending offers");
+  });
+
+  it("while /network/me is still loading, no foreign offers are shown (attempt 2)", () => {
+    meState.me = undefined;
+    offersState.offers = [offer("o1", "p1"), offer("o2", "p2")];
+    render(<WindowSection window={reactionWindow} playerData={playerData} variant="info" />);
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Waiting for The Vuil'Raith.");
+    expect(status).not.toHaveTextContent("Decide on the pending offers");
+  });
+
+  it("a seatless host sees no offers line, by role", () => {
+    meState.me = { network: true, authenticated: true, player_id: null, host: true };
+    offersState.offers = [offer("o1", "p1")];
+    render(<WindowSection window={reactionWindow} playerData={playerData} variant="info" />);
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Waiting for The Vuil'Raith.");
+    expect(status).not.toHaveTextContent("Decide on the pending offers");
   });
 });
 

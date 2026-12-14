@@ -28,7 +28,12 @@ import { PHASE_WINDOW_SELECTOR, useDomPresence } from "@/hooks/useDecisionZone";
 import { useBattleDecisionSlot } from "@/domains/battle/battleDecisionSlot";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import {
+  activateDismissalGame,
   bannerCoversPlayer,
+  dismissPromptKey,
+  dismissedPromptKeysFor,
+  pruneDismissedPromptKeys,
+  useDismissalStoreVersion,
   type ReactionComponent,
 } from "@/domains/game-shell/components/BottomHandDock/reactionPlayables";
 import { buttonClass } from "@/ds";
@@ -59,16 +64,6 @@ export const promptKey = (row: AvailableNow): string =>
   `${row.player_id}:${row.kind}:${row.component_id}`;
 
 /**
- * Odrzucone „Not now” wracają dopiero, gdy zdolność przestanie być dostępna i znów się pojawi
- * (nowe okno), zamiast wyskakiwać przy każdej zmianie stanu.
- */
-export function pruneDismissed(dismissed: Set<string>, available: AvailableNow[]): Set<string> {
-  const live = new Set(available.map(promptKey));
-  const kept = [...dismissed].filter((key) => live.has(key));
-  return kept.length === dismissed.size ? dismissed : new Set(kept);
-}
-
-/**
  * Rows the center actually shows: not dismissed, mine in a network game, and not already
  * named by an open reaction banner for that player (T-0423 attempt 2 — the banner's
  * "Use <component>" button and this frame/chip would prompt the same decision twice).
@@ -78,14 +73,20 @@ export function visibleAvailableNow(
   rows: AvailableNow[],
   opts: {
     dismissed: Set<string>;
+    /**
+     * My seat in a network game; empty/missing means NO seat (spectator or seatless
+     * host, T-0514) and shows nothing - unless `showAll` explicitly opts in.
+     */
     mySeat: string | null;
+    /** Explicit "every row" opt-in for local/solo play (several humans, one screen). */
+    showAll?: boolean;
     hidesFor: (playerId: string) => boolean;
   },
 ): AvailableNow[] {
   return rows.filter(
     (row) =>
       !opts.dismissed.has(promptKey(row)) &&
-      (opts.mySeat === null || row.player_id === opts.mySeat) &&
+      Boolean(opts.showAll || (opts.mySeat && row.player_id === opts.mySeat)) &&
       !opts.hidesFor(row.player_id),
   );
 }
@@ -120,18 +121,24 @@ export function DecisionCenter() {
         )
       ).components,
   });
-  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [using, setUsing] = useState<AvailableNow | null>(null);
   const [playing, setPlaying] = useState<HandPlay | null>(null);
   const [minimized, setMinimized] = useState(false);
   const drag = useDraggablePanel("decisionCenter.pos.v2");
   const { data: me } = useNetworkMe();
-  // Gra sieciowa: widzę tylko decyzje MOJEGO miejsca (cudze okna nic mi nie dają).
+  // Gra sieciowa: widzę tylko decyzje MOJEGO miejsca (cudze okna nic mi nie dają). Brak
+  // miejsca w grze sieciowej (widz / gospodarz bez miejsca) nie pokazuje NIC; lokalnie/solo
+  // jawny `showAll` pokazuje decyzje każdego człowieka przy tym ekranie (T-0514).
   const mySeat = me?.network ? (me.player_id ?? "") : null;
-  // Battle window open: the panel is docked in its centre column (never over a fleet).
+  // Conservative while `/network/me` loads (like `useIsHost`): never flash every
+  // offer to a network client before we know whether it even has a seat (attempt 2).
+  const showAll = me !== undefined && !me.network;
+  // Battle window open: the panel is docked in its centre column (never over a fleet), and
+  // the offer ids it already shows itself (`handled`) are excluded here - a battle offer
+  // is listed exactly once (T-0514).
   const battleSlot = useBattleDecisionSlot((s) => s.node);
-  const inBattle = useBattleDecisionSlot((s) => s.handled);
-  const offer = useDecisionOffers(mySeat, inBattle);
+  const battleHandled = useBattleDecisionSlot((s) => s.handled);
+  const offer = useDecisionOffers(mySeat, battleHandled, { showAll });
   const research = offer.first !== null && isResearchOffer(offer.first);
   const gameId = params.mapid ?? DEFAULT_GAME_ID;
   // Okna czasowe otwarte teraz - jawne, dla wszystkich (RULES.md 54.9).
@@ -144,9 +151,32 @@ export function DecisionCenter() {
   }, [gameState, refetch]);
 
   const available = useMemo(() => data ?? [], [data]);
+  // Component "Not now" dismissals live in the shared per-game store (T-0514), not in
+  // local state: they survive a remount of this center within the game, and a dismissal
+  // in game A never hides the same component in game B. The version counter re-renders
+  // this center whenever any dismissal changes; the set below reads each owner's bucket.
+  const dismissalVersion = useDismissalStoreVersion();
   useEffect(() => {
-    setDismissed((cur) => pruneDismissed(cur, available));
-  }, [available]);
+    activateDismissalGame(gameId);
+    for (const playerId of new Set(available.map((r) => r.player_id))) {
+      pruneDismissedPromptKeys(
+        playerId,
+        available.filter((r) => r.player_id === playerId).map(promptKey),
+        gameId,
+        // Only the component namespace: the hand owner's prune keeps its own keys,
+        // and this one must not delete hand-card dismissals (attempt 2).
+        "component",
+      );
+    }
+  }, [available, gameId]);
+  const dismissed = useMemo(() => {
+    void dismissalVersion;
+    const keys = new Set<string>();
+    for (const playerId of new Set(available.map((r) => r.player_id))) {
+      for (const key of dismissedPromptKeysFor(playerId, gameId)) keys.add(key);
+    }
+    return keys;
+  }, [available, dismissalVersion, gameId]);
 
   // The reaction banner exists only for the desk player (attempt 2): hide this center's
   // duplicate frame/chip only for that same viewer while the banner decides for them;
@@ -155,11 +185,13 @@ export function DecisionCenter() {
   const visible = visibleAvailableNow(available, {
     dismissed,
     mySeat,
+    showAll,
     hidesFor: (playerId) => bannerCoversPlayer(gameState, deskPlayerId, playerId),
   });
   const moments = visible.filter((row) => !row.standing);
   const standing = visible.filter((row) => row.standing);
-  const dismiss = (row: AvailableNow) => setDismissed((cur) => new Set(cur).add(promptKey(row)));
+  const dismiss = (row: AvailableNow) =>
+    dismissPromptKey(row.player_id, promptKey(row), gameId);
   const { data: feed } = useActivityFeed();
   // Lokalnie (kilku ludzi przy jednym ekranie) podpisujemy, czyja to zdolność.
   const severalHumans = new Set(available.map((r) => r.player_id)).size > 1 ||

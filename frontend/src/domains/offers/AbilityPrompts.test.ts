@@ -1,6 +1,15 @@
-import { describe, expect, it } from "vitest";
-import { promptKey, pruneDismissed, visibleAvailableNow, waitingDecisions, type AvailableNow } from "./AbilityPrompts";
-import { bannerCoversPlayer } from "@/domains/game-shell/components/BottomHandDock/reactionPlayables";
+import { beforeEach, describe, expect, it } from "vitest";
+import { promptKey, visibleAvailableNow, waitingDecisions, type AvailableNow } from "./AbilityPrompts";
+import {
+  bannerCoversPlayer,
+  clearDismissedReactionKeys,
+  dismissPromptKey,
+  dismissReactionKey,
+  dismissedPromptKeysFor,
+  dismissedReactionKeysFor,
+  pruneDismissedPromptKeys,
+  pruneDismissedReactionKeys,
+} from "@/domains/game-shell/components/BottomHandDock/reactionPlayables";
 
 const row = (component_id: string, over: Partial<AvailableNow> = {}): AvailableNow => ({
   player_id: "p1",
@@ -9,18 +18,6 @@ const row = (component_id: string, over: Partial<AvailableNow> = {}): AvailableN
   name: component_id,
   text: "",
   ...over,
-});
-
-describe("pruneDismissed", () => {
-  it("„Not now” trzyma, dopóki zdolność jest dostępna", () => {
-    const dismissed = new Set([promptKey(row("sardakkhero"))]);
-    expect(pruneDismissed(dismissed, [row("sardakkhero")])).toBe(dismissed);
-  });
-
-  it("po zamknięciu okna zdolność może wyskoczyć znowu w następnym", () => {
-    const dismissed = new Set([promptKey(row("sardakkhero"))]);
-    expect(pruneDismissed(dismissed, [row("letnevagent")]).size).toBe(0);
-  });
 });
 
 describe("visibleAvailableNow (T-0423 attempt 2: no duplicate with the banner)", () => {
@@ -34,6 +31,7 @@ describe("visibleAvailableNow (T-0423 attempt 2: no duplicate with the banner)",
     const visible = visibleAvailableNow(rows, {
       dismissed: new Set(),
       mySeat: null,
+      showAll: true,
       hidesFor: (playerId) => playerId === "p1",
     });
     expect(visible.map((r) => r.component_id)).toEqual(["theirs"]);
@@ -48,6 +46,7 @@ describe("visibleAvailableNow (T-0423 attempt 2: no duplicate with the banner)",
     const visible = visibleAvailableNow(rows, {
       dismissed: new Set(),
       mySeat: null,
+      showAll: true,
       hidesFor: (playerId) => bannerCoversPlayer(state, "p1", playerId),
     });
     expect(visible.map((r) => r.component_id)).toEqual(["theirs"]);
@@ -57,6 +56,7 @@ describe("visibleAvailableNow (T-0423 attempt 2: no duplicate with the banner)",
     const kept = visibleAvailableNow(rows, {
       dismissed: new Set(),
       mySeat: null,
+      showAll: true,
       hidesFor: () => false,
     });
     expect(kept).toEqual(rows);
@@ -66,6 +66,76 @@ describe("visibleAvailableNow (T-0423 attempt 2: no duplicate with the banner)",
       hidesFor: () => false,
     });
     expect(mineOnly.map((r) => r.component_id)).toEqual(["carth"]);
+  });
+
+  it("a seatless viewer (spectator / seatless host) sees no available-now rows (T-0514)", () => {
+    for (const mySeat of ["", null]) {
+      const visible = visibleAvailableNow(rows, {
+        dismissed: new Set(),
+        mySeat,
+        hidesFor: () => false,
+      });
+      expect(visible).toEqual([]);
+    }
+  });
+});
+
+describe("per-game Not-now dismissals (T-0514)", () => {
+  beforeEach(() => {
+    clearDismissedReactionKeys();
+  });
+
+  it("a component dismissal in game A does not hide the prompt in game B", () => {
+    dismissPromptKey("p1", promptKey(row("berekar")), "game-a");
+    expect(dismissedPromptKeysFor("p1", "game-a")).toContain(promptKey(row("berekar")));
+    expect(dismissedPromptKeysFor("p1", "game-b")).toEqual([]);
+    // The DecisionCenter reads exactly this set before filtering rows:
+    const visibleInB = visibleAvailableNow([row("berekar")], {
+      dismissed: new Set(dismissedPromptKeysFor("p1", "game-b")),
+      mySeat: "p1",
+      hidesFor: () => false,
+    });
+    expect(visibleInB).toHaveLength(1);
+    const visibleInA = visibleAvailableNow([row("berekar")], {
+      dismissed: new Set(dismissedPromptKeysFor("p1", "game-a")),
+      mySeat: "p1",
+      hidesFor: () => false,
+    });
+    expect(visibleInA).toEqual([]);
+  });
+
+  it("a hand-card dismissal in game A does not hide the same card in game B", () => {
+    dismissReactionKey("p1", "actions", "Sabotage", "game-a");
+    expect(dismissedReactionKeysFor("p1", "game-a")).toContain("actions:Sabotage");
+    expect(dismissedReactionKeysFor("p1", "game-b")).toEqual([]);
+  });
+
+  it("the two prune owners do not delete each other's dismissals (T-0514 attempt 2)", () => {
+    const componentKey = promptKey(row("berekar"));
+    dismissPromptKey("p1", componentKey, "game-a");
+    dismissReactionKey("p1", "actions", "Sabotage", "game-a");
+    // Hand owner prunes to its live hand keys - the component dismissal must survive:
+    pruneDismissedReactionKeys("p1", ["actions:Sabotage"], "game-a");
+    expect(dismissedPromptKeysFor("p1", "game-a")).toContain(componentKey);
+    expect(dismissedPromptKeysFor("p1", "game-a")).toContain("actions:Sabotage");
+    // Component owner prunes to its live component keys - the hand dismissal must survive:
+    pruneDismissedPromptKeys("p1", [componentKey], "game-a", "component");
+    expect(dismissedPromptKeysFor("p1", "game-a")).toContain(componentKey);
+    expect(dismissedPromptKeysFor("p1", "game-a")).toContain("actions:Sabotage");
+    // Each owner still prunes its OWN namespace when its window closes:
+    pruneDismissedReactionKeys("p1", [], "game-a");
+    expect(dismissedPromptKeysFor("p1", "game-a")).not.toContain("actions:Sabotage");
+    expect(dismissedPromptKeysFor("p1", "game-a")).toContain(componentKey);
+    pruneDismissedPromptKeys("p1", [], "game-a", "component");
+    expect(dismissedPromptKeysFor("p1", "game-a")).toEqual([]);
+  });
+
+  it("changing the game clears the previous game's dismissals", () => {
+    dismissPromptKey("p1", promptKey(row("berekar")), "game-a");
+    // First dismissal activity in game B switches the active game:
+    dismissPromptKey("p1", promptKey(row("carth")), "game-b");
+    expect(dismissedPromptKeysFor("p1", "game-a")).toEqual([]);
+    expect(dismissedPromptKeysFor("p1", "game-b")).toContain(promptKey(row("carth")));
   });
 });
 

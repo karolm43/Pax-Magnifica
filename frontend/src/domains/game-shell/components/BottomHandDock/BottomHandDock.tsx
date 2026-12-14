@@ -348,7 +348,7 @@ export function BottomHandDock() {
   }, [gameState]);
   // "Not now" dismissals from the hand DecisionFrames are shared (reactionPlayables store):
   // a card dismissed there stays hidden as a banner button in the same window (attempt 2).
-  const bannerDismissedKeys = useDismissedReactionKeys(active?.discordId);
+  const bannerDismissedKeys = useDismissedReactionKeys(active?.discordId, gameId);
   // Named play buttons for the reaction banners, from the desk player's own playability:
   // ready reaction cards/notes (muted ones excluded) plus available-now components. A card
   // click runs the same `setPlayingCard` path as dropping the card; a component click opens

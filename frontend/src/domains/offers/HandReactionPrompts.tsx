@@ -86,11 +86,12 @@ export function HandReactionRows({
   // „Not now” wycisza kartę do końca TEGO okna: gdy przestanie być zagrywalna i wróci, znów wyskoczy.
   // Wyciszona karta nie dostaje też komunikatu o zamknięciu (gracz świadomie ją pominął).
   // The dismissal set is shared with the banner buttons (reactionPlayables store), so a
-  // dismissed card does not reappear there either (T-0423 attempt 2).
-  const dismissed = new Set(useDismissedReactionKeys(playerId));
+  // dismissed card does not reappear there either (T-0423 attempt 2), and it is keyed by
+  // game (T-0514): a dismissal in game A never hides the same card in game B.
+  const dismissed = new Set(useDismissedReactionKeys(playerId, gameId));
   useEffect(() => {
-    pruneDismissedReactionKeys(playerId, [...rows, ...gone].map((r) => r.key));
-  }, [rows, gone, playerId]);
+    pruneDismissedReactionKeys(playerId, [...rows, ...gone].map((r) => r.key), gameId);
+  }, [rows, gone, playerId, gameId]);
   const missed = gone.filter(
     (r) =>
       !dismissed.has(r.key) &&
@@ -107,7 +108,7 @@ export function HandReactionRows({
           const text =
             when && r.text.startsWith(`${when}:`) ? r.text.slice(when.length + 1).trim() : r.text;
           const kind = r.tab === "notes" ? "Promissory note" : "Action card";
-          const notNow = () => dismissReactionKey(playerId, r.tab, r.name);
+          const notNow = () => dismissReactionKey(playerId, r.tab, r.name, gameId);
           return (
             <DecisionFrame
               key={r.key}

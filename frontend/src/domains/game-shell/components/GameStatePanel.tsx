@@ -775,8 +775,13 @@ export function WindowSection({
   // points at the offers window only when that selector returns an offer for the
   // viewer - otherwise the panel says who the game is waiting for (T-0502).
   const { data: me } = useNetworkMe();
+  // Network: my seat only (a seatless spectator/host gets no offers, T-0514); local/solo
+  // passes the explicit `showAll` flag through the one selector.
   const mySeat = me?.network ? (me.player_id ?? "") : null;
-  const hasOwnOffer = useDecisionOffers(mySeat).first !== null;
+  // Conservative while `/network/me` loads: `showAll` only once we KNOW it is local
+  // play, never during the loading flash (T-0514 attempt 2).
+  const hasOwnOffer =
+    useDecisionOffers(mySeat, [], { showAll: me !== undefined && !me.network }).first !== null;
   // God-Mode (Settings → Testing): odsłania wentyl „Close window" dla okien,
   // które mają własny panel rozstrzygania.
   const godMode = useSettingsStore((s) => s.settings.skipPhases);
@@ -852,7 +857,7 @@ export function WindowSection({
           </span>
           {/* Okno z własnym panelem: tu tylko wskazówka, gdzie je rozstrzygnąć. */}
           {reactionLine && !godMode && (
-            <span className={styles.label}>{reactionLine}</span>
+            <span className={styles.label} role="status">{reactionLine}</span>
           )}
           {/* Odpowiedź w oknie = klikalne akcje → tylko w trybie pełnym (i tylko dla okien
               bez własnego panelu, chyba że God-Mode). */}

@@ -254,19 +254,33 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
   );
 }
 
+/** Scope of `decisionOffersForPlayer` / `useDecisionOffers` (T-0514). */
+export type DecisionOfferScope = {
+  /**
+   * Explicit "every offer" opt-in for local/solo and God-Mode/dev surfaces. Without it an
+   * empty or missing seat (a spectator or a seatless host) sees NO offers - a falsy seat
+   * must never mean "show everything".
+   */
+  showAll?: boolean;
+};
+
 /**
- * The offers the viewer can act on: theirs (`forPlayer` = my seat; `null` = every offer,
- * as in local play), minus the ones another window already shows. The one filter behind
- * `useDecisionOffers` - exported so other surfaces (the game-state panel) reuse the same
- * selector instead of filtering a second time (T-0502).
+ * The offers the viewer can act on: theirs (`forPlayer` = my seat), minus the ones another
+ * window already shows. An empty/missing seat returns nothing unless the caller passes the
+ * explicit `showAll` flag above. The one filter behind `useDecisionOffers` - exported so
+ * other surfaces (the game-state panel) reuse the same selector instead of filtering a
+ * second time (T-0502, T-0514).
  */
 export function decisionOffersForPlayer(
   offers: readonly OfferView[] | undefined,
-  forPlayer: string | null,
+  forPlayer: string | null | undefined,
   shownElsewhere: readonly string[] = [],
+  scope: DecisionOfferScope = {},
 ): OfferView[] {
+  if (!scope.showAll && !forPlayer) return [];
   return (offers ?? []).filter(
-    (o) => (!forPlayer || o.player_id === forPlayer) && !shownElsewhere.includes(o.id),
+    (o) =>
+      (scope.showAll || o.player_id === forPlayer) && !shownElsewhere.includes(o.id),
   );
 }
 
@@ -280,6 +294,7 @@ export function useDecisionOffers(
   forPlayer: string | null = null,
   /** Decisions another window already shows with its own buttons (battle: "pick a unit"). */
   shownElsewhere: readonly string[] = [],
+  scope: DecisionOfferScope = {},
 ): { first: OfferView | null; queued: number } {
   const params = useParams<{ mapid: string }>();
   const gameId = params.mapid ?? DEFAULT_GAME_ID;
@@ -292,8 +307,9 @@ export function useDecisionOffers(
     if (pending) void refetch();
   }, [gameState, pending, refetch]);
 
-  // Gra sieciowa: decyzja cudzego gracza nie jest moją - nie pokazujemy jej (`forPlayer` = moje miejsce).
-  const mine = decisionOffersForPlayer(offers, forPlayer, shownElsewhere);
+  // Gra sieciowa: decyzja cudzego gracza nie jest moją - nie pokazujemy jej (`forPlayer` = moje miejsce);
+  // brak miejsca (widz / gospodarz bez miejsca) nie pokazuje nic, chyba że wywołujący jawnie poda `showAll`.
+  const mine = decisionOffersForPlayer(offers, forPlayer, shownElsewhere, scope);
   if (!pending || mine.length === 0) return { first: null, queued: 0 };
   // Decyzja badania czeka na końcu: najpierw zdolności „przed zapłatą” (Doctor Sucaban zdejmuje
   // piechotę), potem pełne okno badania z obniżonym kosztem.

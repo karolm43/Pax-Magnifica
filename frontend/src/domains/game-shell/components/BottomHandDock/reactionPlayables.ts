@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { ActionCardPlayability } from "@/api/useActionCard";
 import type { FactionComponentKind, PromissoryPlayability } from "@/api/useFactionComponents";
 import { readyReactions } from "./reactionReady";
@@ -168,85 +168,247 @@ export function bannerCoversPlayer(
 }
 
 /*
- * Shared "Not now" dismissals (T-0423 attempt 2). The hand DecisionFrames and the banner
- * buttons offer the same cards from two subtrees (DecisionCenter vs the hand dock), so the
- * dismissal set lives here, keyed per player by the hand rows' key (`"${tab}:${name}"`).
- * `HandReactionPrompts` writes/prunes it; the dock reads it via `useDismissedReactionKeys`
- * and passes it to `reactionPlayables`, so a dismissed card stays hidden in both places for
- * the rest of the window. Pruning mirrors the frames: an entry lives only while its row is
- * live (or recently gone), so the next window prompts again.
+ * Shared "Not now" dismissals (T-0423 attempt 2, per game since T-0514). The hand
+ * DecisionFrames and the banner buttons offer the same cards from two subtrees
+ * (DecisionCenter vs the hand dock), so the dismissal set lives here, keyed per
+ * player by the hand rows' key (`"${tab}:${name}"`) - and per GAME: a dismissal in
+ * game A must not hide the same card in game B. Switching the active game clears
+ * the other games' buckets. `HandReactionPrompts` writes/prunes it; the dock reads
+ * it via `useDismissedReactionKeys` and passes it to `reactionPlayables`, so a
+ * dismissed card stays hidden in both places for the rest of the window. Pruning
+ * mirrors the frames: an entry lives only while its row is live (or recently
+ * gone), so the next window prompts again. Component ("Available now") frames in
+ * `AbilityPrompts` use the same store via the generic prompt-key functions below.
+ *
+ * Callers pass their game id; a caller that does not falls back to the most
+ * recently activated game bucket, so both surfaces keep sharing one set. Pruning
+ * is namespace-aware (attempt 2): each owner prunes only its own sub-bucket.
  */
-const dismissedByPlayer = new Map<string, Set<string>>();
+const dismissedByBucket = new Map<string, Set<string>>();
 const dismissalSnapshots = new Map<string, readonly string[]>();
 const dismissalListeners = new Set<() => void>();
 const EMPTY_DISMISSED: readonly string[] = [];
+let activeDismissalGameId = "";
+let dismissalVersion = 0;
 
-function notifyDismissal(playerId: string): void {
-  dismissalSnapshots.delete(playerId);
+/**
+ * Which prompt surface a dismissal key belongs to (T-0514 attempt 2). Two owners prune
+ * the same per-player bucket with disjoint live-key sets - `HandReactionPrompts` to
+ * hand-card keys (`"actions:<name>"` / `"notes:<name>"`), `AbilityPrompts` to
+ * available-now component keys (`"<player>:<kind>:<component>"`) - so each namespace
+ * gets its own sub-bucket and a prune only ever drops keys of its own namespace.
+ */
+export type DismissalNamespace = "hand" | "component" | "other";
+
+const COMPONENT_KINDS: ReadonlySet<string> = new Set([
+  "leader",
+  "ability",
+  "breakthrough",
+  "technology",
+]);
+
+export function dismissalNamespaceOf(key: string): DismissalNamespace {
+  if (key.startsWith("actions:") || key.startsWith("notes:")) return "hand";
+  if (COMPONENT_KINDS.has(key.split(":")[1] ?? "")) return "component";
+  return "other";
+}
+
+function resolveGameId(gameId: string | null | undefined): string {
+  return gameId ?? activeDismissalGameId;
+}
+
+function bucketKey(
+  playerId: string,
+  gameId: string | null | undefined,
+  namespace: DismissalNamespace,
+): string {
+  return `${resolveGameId(gameId)}\u0000${playerId}\u0000${namespace}`;
+}
+
+/** Every sub-bucket of one player in one game (or only `namespace`'s, when given). */
+function subBucketKeys(
+  playerId: string,
+  gameId: string | null | undefined,
+  namespace?: DismissalNamespace,
+): string[] {
+  if (namespace) return [bucketKey(playerId, gameId, namespace)];
+  const prefix = `${resolveGameId(gameId)}\u0000${playerId}\u0000`;
+  return [...dismissedByBucket.keys()].filter((bucket) => bucket.startsWith(prefix));
+}
+
+function notifyDismissal(): void {
+  dismissalSnapshots.clear();
+  dismissalVersion += 1;
   dismissalListeners.forEach((listener) => listener());
 }
 
-function dismissedSnapshot(playerId: string | null | undefined): readonly string[] {
+/**
+ * Make `gameId` the active dismissal game, clearing every other game's bucket (a
+ * dismissal belongs to one game, T-0514). Returns whether the game changed.
+ */
+export function activateDismissalGame(gameId: string | null | undefined): boolean {
+  if (!gameId || gameId === activeDismissalGameId) return false;
+  activeDismissalGameId = gameId;
+  for (const bucket of [...dismissedByBucket.keys()]) {
+    if (!bucket.startsWith(`${gameId}\u0000`)) dismissedByBucket.delete(bucket);
+  }
+  dismissalSnapshots.clear();
+  notifyDismissal();
+  return true;
+}
+
+function dismissedSnapshot(
+  playerId: string | null | undefined,
+  gameId?: string | null,
+): readonly string[] {
   if (!playerId) return EMPTY_DISMISSED;
-  const cached = dismissalSnapshots.get(playerId);
+  // One merged snapshot per player+game across all namespaces (readers filter by key).
+  const snapshotId = `${resolveGameId(gameId)}\u0000${playerId}`;
+  const cached = dismissalSnapshots.get(snapshotId);
   if (cached) return cached;
-  const fresh = [...(dismissedByPlayer.get(playerId) ?? [])];
-  dismissalSnapshots.set(playerId, fresh);
+  const fresh: string[] = [];
+  for (const bucket of subBucketKeys(playerId, gameId)) {
+    fresh.push(...(dismissedByBucket.get(bucket) ?? []));
+  }
+  dismissalSnapshots.set(snapshotId, fresh);
   return fresh;
 }
 
-/** Dismiss one hand prompt ("Not now") for the rest of its window, in both prompt surfaces. */
-export function dismissReactionKey(playerId: string, tab: "actions" | "notes", name: string): void {
-  const key = `${tab}:${name}`;
-  let owned = dismissedByPlayer.get(playerId);
+/** Dismiss one prompt key ("Not now") for the rest of its window in this game, in both surfaces. */
+export function dismissPromptKey(
+  playerId: string,
+  key: string,
+  gameId?: string | null,
+): void {
+  activateDismissalGame(gameId);
+  const bucket = bucketKey(playerId, gameId, dismissalNamespaceOf(key));
+  let owned = dismissedByBucket.get(bucket);
   if (!owned) {
     owned = new Set();
-    dismissedByPlayer.set(playerId, owned);
+    dismissedByBucket.set(bucket, owned);
   }
   if (owned.has(key)) return;
   owned.add(key);
-  notifyDismissal(playerId);
+  notifyDismissal();
 }
 
-/** Drop dismissals whose hand row is no longer live (window closed) - next window re-prompts. */
-export function pruneDismissedReactionKeys(playerId: string, liveKeys: Iterable<string>): void {
-  const owned = dismissedByPlayer.get(playerId);
-  if (!owned || owned.size === 0) return;
+/**
+ * Drop dismissals whose row is no longer live (window closed) - next window re-prompts.
+ * With `namespace`, only that namespace's sub-bucket is pruned (T-0514 attempt 2): the
+ * hand owner's prune can never delete a component dismissal and vice versa. Without
+ * one, every namespace of this player+game is pruned (legacy single-owner callers).
+ */
+export function pruneDismissedPromptKeys(
+  playerId: string,
+  liveKeys: Iterable<string>,
+  gameId?: string | null,
+  namespace?: DismissalNamespace,
+): void {
+  activateDismissalGame(gameId);
   const live = new Set(liveKeys);
-  const kept = [...owned].filter((key) => live.has(key));
-  if (kept.length === owned.size) return;
-  if (kept.length === 0) dismissedByPlayer.delete(playerId);
-  else dismissedByPlayer.set(playerId, new Set(kept));
-  notifyDismissal(playerId);
+  let changed = false;
+  for (const bucket of subBucketKeys(playerId, gameId, namespace)) {
+    const owned = dismissedByBucket.get(bucket);
+    if (!owned || owned.size === 0) continue;
+    const kept = [...owned].filter((key) => live.has(key));
+    if (kept.length === owned.size) continue;
+    changed = true;
+    if (kept.length === 0) dismissedByBucket.delete(bucket);
+    else dismissedByBucket.set(bucket, new Set(kept));
+  }
+  if (changed) notifyDismissal();
 }
 
-/** Test/isolation helper: forget every dismissal (or one player's). */
+/** Test/isolation helper: forget every dismissal (or one player's, across games). */
 export function clearDismissedReactionKeys(playerId?: string): void {
   if (playerId) {
-    dismissedByPlayer.delete(playerId);
-    notifyDismissal(playerId);
+    for (const bucket of [...dismissedByBucket.keys()]) {
+      if (bucket.includes(`\u0000${playerId}\u0000`)) dismissedByBucket.delete(bucket);
+    }
+    dismissalSnapshots.clear();
+    notifyDismissal();
     return;
   }
-  const players = [...dismissedByPlayer.keys()];
-  dismissedByPlayer.clear();
-  players.forEach(notifyDismissal);
+  dismissedByBucket.clear();
+  dismissalSnapshots.clear();
+  notifyDismissal();
+}
+
+/** Current dismissed prompt keys for a player in a game (non-reactive read of the shared store). */
+export function dismissedPromptKeysFor(
+  playerId: string | null | undefined,
+  gameId?: string | null,
+): readonly string[] {
+  return dismissedSnapshot(playerId, gameId);
+}
+
+function subscribeDismissals(listener: () => void): () => void {
+  dismissalListeners.add(listener);
+  return () => {
+    dismissalListeners.delete(listener);
+  };
+}
+
+/** The viewer's dismissed prompt keys, reactive across both prompt surfaces. */
+export function useDismissedPromptKeys(
+  playerId: string | null | undefined,
+  gameId?: string | null,
+): readonly string[] {
+  useEffect(() => {
+    activateDismissalGame(gameId);
+  }, [gameId]);
+  return useSyncExternalStore(
+    subscribeDismissals,
+    () => dismissedSnapshot(playerId, gameId),
+    () => EMPTY_DISMISSED,
+  );
+}
+
+/**
+ * A counter that bumps on every dismissal change - for surfaces that read several
+ * players' buckets at once (the DecisionCenter's component frames), where a
+ * per-player hook cannot be called in a loop.
+ */
+export function useDismissalStoreVersion(): number {
+  return useSyncExternalStore(
+    subscribeDismissals,
+    () => dismissalVersion,
+    () => 0,
+  );
+}
+
+/** Dismiss one hand prompt ("Not now") for the rest of its window, in both prompt surfaces. */
+export function dismissReactionKey(
+  playerId: string,
+  tab: "actions" | "notes",
+  name: string,
+  gameId?: string | null,
+): void {
+  dismissPromptKey(playerId, `${tab}:${name}`, gameId);
+}
+
+/** Drop hand dismissals whose row is no longer live (window closed) - next window re-prompts. */
+export function pruneDismissedReactionKeys(
+  playerId: string,
+  liveKeys: Iterable<string>,
+  gameId?: string | null,
+): void {
+  // The hand owner only ever prunes the hand namespace (T-0514 attempt 2).
+  pruneDismissedPromptKeys(playerId, liveKeys, gameId, "hand");
 }
 
 /** Current dismissed hand-prompt keys for a player (non-reactive read of the shared store). */
-export function dismissedReactionKeysFor(playerId: string | null | undefined): readonly string[] {
-  return dismissedSnapshot(playerId);
+export function dismissedReactionKeysFor(
+  playerId: string | null | undefined,
+  gameId?: string | null,
+): readonly string[] {
+  return dismissedPromptKeysFor(playerId, gameId);
 }
 
 /** The viewer's dismissed hand-prompt keys, reactive across both prompt surfaces. */
-export function useDismissedReactionKeys(playerId: string | null | undefined): readonly string[] {
-  return useSyncExternalStore(
-    (listener) => {
-      dismissalListeners.add(listener);
-      return () => {
-        dismissalListeners.delete(listener);
-      };
-    },
-    () => dismissedSnapshot(playerId),
-    () => EMPTY_DISMISSED,
-  );
+export function useDismissedReactionKeys(
+  playerId: string | null | undefined,
+  gameId?: string | null,
+): readonly string[] {
+  return useDismissedPromptKeys(playerId, gameId);
 }
