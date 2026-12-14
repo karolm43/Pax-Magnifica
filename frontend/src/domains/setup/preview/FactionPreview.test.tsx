@@ -6,7 +6,7 @@
  * - a PAX variant payload passes through (header, leaders and summary agree).
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FactionInfo } from "@/api/useNewGame";
 import { sayVoice } from "@/shared/audio/voices";
@@ -170,9 +170,10 @@ describe("FactionPreview", () => {
     expect(screen.getByRole("button", { name: /joke voice clip/i })).toBeVisible();
 
     // Leaders appear once: the strip art, and no duplicated summary chips.
+    // Each strip entry IS the chip (T-0600): a button opening the leader detail.
     for (const name of ["Carth of Golden Sands", "Gila the Silvertongue", "Harrugh Gefhara"]) {
       expect(screen.getAllByRole("img", { name })).toHaveLength(1);
-      expect(screen.queryByRole("button", { name: new RegExp(name) })).toBeNull();
+      expect(screen.getByRole("button", { name: new RegExp(name) })).toBeVisible();
     }
 
     // Summary content.
@@ -242,6 +243,26 @@ describe("FactionPreview", () => {
     expect(screen.getByRole("img", { name: "PAX Agent" })).toBeVisible();
     expect(screen.queryByRole("img", { name: "Evelyn DeLouis" })).toBeNull();
   });
+
+  // T-0600: a leader chip in the strip opens the shared leader detail card
+  // (`LeaderDetailsCard`, as `LeaderChip` shows in game) in BOTH variants —
+  // page (lobby preview) and scene (Codex page / preview modal).
+  it.each(["page", "scene"] as const)(
+    "opens the leader detail on clicking a leader chip (%s layout, T-0600)",
+    async (layout) => {
+      renderPreview({ layout });
+
+      fireEvent.click(
+        screen.getByRole("button", { name: /Carth of Golden Sands/ }),
+      );
+
+      // Hacan agent's detail: title meta + ability text from LeaderDetailsCard.
+      expect(await screen.findByText("Tripartite Governor")).toBeVisible();
+      expect(
+        screen.getByText(/gain 2 commodities or replenish another player/),
+      ).toBeVisible();
+    },
+  );
 
   it("renders nothing for an unknown faction id", () => {
     renderPreview({ factionId: "no-such-faction", factions: ALL });

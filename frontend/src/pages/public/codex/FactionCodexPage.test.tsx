@@ -297,10 +297,11 @@ describe("faction codex page", () => {
     expect(screen.getByRole("img", { name: "Gila the Silvertongue" })).toBeVisible();
     expect(screen.getByRole("img", { name: "Harrugh Gefhara" })).toBeVisible();
     // Leaders appear once: the summary's leader chips are hidden on this page
-    // (hideLeaders), so no summary chip button carries a leader's name.
+    // (hideLeaders), so the only button carrying a leader's name is the strip
+    // entry itself (T-0600: it opens the leader detail) — no duplicate chip.
     for (const name of ["Carth of Golden Sands", "Gila the Silvertongue", "Harrugh Gefhara"]) {
       expect(screen.getAllByRole("img", { name })).toHaveLength(1);
-      expect(screen.queryByRole("button", { name: new RegExp(name) })).toBeNull();
+      expect(screen.getAllByRole("button", { name: new RegExp(name) })).toHaveLength(1);
     }
 
     // Prev/next walk the collapsed gallery order (by label), wrapping at the ends:
@@ -398,10 +399,11 @@ describe("faction codex page", () => {
     expect(screen.getAllByRole("img", { name: "Vos Hollow" })).toHaveLength(1);
     expect(screen.getAllByRole("img", { name: "Aroz Hollow" })).toHaveLength(1);
     expect(screen.getAllByRole("img", { name: "Sharsiss Hollow" })).toHaveLength(1);
-    // The summary hides its leader chips in the preview too (no duplicates),
-    // and the base faction's leaders leave the strip while previewing.
-    expect(screen.queryByRole("button", { name: /Vos Hollow/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Aroz Hollow/ })).toBeNull();
+    // The summary hides its leader chips in the preview too (no duplicates):
+    // the only matching button is the strip entry itself (T-0600), exactly
+    // once. And the base faction's leaders leave the strip while previewing.
+    expect(screen.getAllByRole("button", { name: /Vos Hollow/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /Aroz Hollow/ })).toHaveLength(1);
     expect(screen.queryByRole("img", { name: "Myru Vos" })).toBeNull();
 
     // Back to the base faction: its leaders are the strip again, once each.

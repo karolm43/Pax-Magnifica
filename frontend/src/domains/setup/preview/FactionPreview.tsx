@@ -40,8 +40,11 @@ import {
   VARIANT_LABEL,
 } from "@/domains/setup/factionVariants";
 import { getFactionLore, loreToBlocks } from "@/entities/lore/factionLore";
+import { LeaderDetailsCard } from "@/domains/cards/components/LeaderDetailsCard";
+import { useDisclosure } from "@/hooks/useDisclosure";
 import { getLeaderById } from "@/entities/lookup/leaders";
 import { variantData, withVariant } from "@/entities/lookup/variantData";
+import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon/CircularFactionIcon";
 import { MoreBelowCue, useMoreBelow } from "@/ds";
 import { VoiceStrip } from "./VoiceStrip";
@@ -85,35 +88,55 @@ export interface FactionPreviewProps {
   layout?: "page" | "scene";
 }
 
-/** One leader portrait at page size; a missing file degrades to the faction symbol + caption. */
+/**
+ * One leader portrait at page size; a missing file degrades to the faction
+ * symbol + caption. The whole figure is a button (T-0600): clicking it opens
+ * the shared `LeaderDetailsCard` popover, exactly like the clickable
+ * `LeaderChip` in `FactionSummary` (which this strip replaces via
+ * `hideLeaders`) and the other chips in the summary.
+ */
 function LeaderArt({ leaderId, factionId }: { leaderId: string; factionId: string }) {
   const [failed, setFailed] = useState(false);
+  const { opened, setOpened, toggle } = useDisclosure(false);
   const data = getLeaderById(leaderId);
   const name = data?.name ?? leaderId;
   const role = data?.type ?? "leader";
 
   return (
-    <figure className={styles.leaderFigure}>
-      <span className={styles.leaderArt}>
-        {failed ? (
-          <span className={styles.leaderSymbol} aria-hidden>
-            <CircularFactionIcon faction={factionId} size={72} />
+    <SmoothPopover opened={opened} onChange={setOpened}>
+      <SmoothPopover.Target>
+        <button
+          type="button"
+          className={styles.leaderFigure}
+          onClick={toggle}
+          title={name}
+          aria-label={`${name}, ${role}`}
+        >
+          <span className={styles.leaderArt}>
+            {failed ? (
+              <span className={styles.leaderSymbol} aria-hidden>
+                <CircularFactionIcon faction={factionId} size={72} />
+              </span>
+            ) : (
+              <img
+                src={`/leaders/${leaderId}.webp`}
+                alt={name}
+                className={styles.leaderPortrait}
+                loading="lazy"
+                onError={() => setFailed(true)}
+              />
+            )}
           </span>
-        ) : (
-          <img
-            src={`/leaders/${leaderId}.webp`}
-            alt={name}
-            className={styles.leaderPortrait}
-            loading="lazy"
-            onError={() => setFailed(true)}
-          />
-        )}
-      </span>
-      <figcaption className={styles.leaderCaption}>
-        <span className={styles.leaderName}>{name}</span>
-        <span className={styles.leaderRole}>{role}</span>
-      </figcaption>
-    </figure>
+          <span className={styles.leaderCaption}>
+            <span className={styles.leaderName}>{name}</span>
+            <span className={styles.leaderRole}>{role}</span>
+          </span>
+        </button>
+      </SmoothPopover.Target>
+      <SmoothPopover.Dropdown p={0}>
+        <LeaderDetailsCard leaderId={leaderId} />
+      </SmoothPopover.Dropdown>
+    </SmoothPopover>
   );
 }
 
