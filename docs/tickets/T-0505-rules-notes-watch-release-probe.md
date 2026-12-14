@@ -1,7 +1,7 @@
 ---
 id: T-0505
 title: Rules summaries note spectator watch, the 200 release answer and secret faction offers
-status: open
+status: done
 owner: scribe
 scope: rules
 created: 2026-12-14
@@ -48,3 +48,38 @@ uv run pytest -q tests/test_tickets.py tests/test_ruling_coverage.py
 ## Out of scope
 
 - Any code; `docs/rules_tirules/`; other sections.
+
+## Result
+
+Three bullets written, each with its source:
+
+- `docs/rules/R44.md` (44.5b, after "Leaving") - "Spectators (T-0471/T-0475)": `POST /lobby/watch` only while a game
+  is running and not ended (422 otherwise), seatless spectator token, observer projection only (no hands, secret
+  objectives or held notes), empty private views via `actor.seatless_viewer`, action guards refuse spectators (403),
+  `POST /lobby/leave` releases the token, no draft slot and no seat/bot count, `MAX_SPECTATORS` 16 with token
+  re-send dedupe (`src/api/routers/network.py`, `src/api/actor.py`, `src/api/seats.py`).
+- `docs/rules/R28.md` (the lobby house-options section itself, where "draw two, pick one" already lives) - secrecy
+  bullet: the offers are secret per seat until the game starts (user decision 2026-12-14); others see only the picked
+  faction and the host can neither read nor rewrite another seat's offers. Marked as the decision, with the
+  implementation ticket T-0511 named (T-0511 is still open, so the bullet does not claim the code already does this).
+- `docs/rules/R54.md` (54.13, after the bluff auto-pass bullet) - stale/early release bullet (T-0449, T-0485): a
+  release while the window is still open or after it closed (stale key included) changes nothing and answers
+  `200 {released: false}` for both the protective-pause and held-play releases; it is not player presence (no AFK
+  strike clearing); a no-key release with nothing open still errors (422).
+
+QA: `uv run pytest -q tests/test_tickets.py tests/test_ruling_coverage.py` - 16 passed. No code touched; no commits.
+
+### Attempt 2
+
+Reviewer CHANGES_REQUESTED fixes:
+
+1. SHOULD_FIX (`docs/rules/R28.md`): the secret draw-two bullet now carries the explicit marker "planned, not yet
+   in code (T-0511)", in the same convention as R44's "still PLAN", and states today's behaviour instead of the
+   present-tense decision: the code still shares the full `factionOffers` map and the host can rewrite it via
+   draft PATCH (`src/api/lobby_draft.py:256-259`).
+2. NIT (`docs/rules/R44.md` §44.2 and §44.2a): both places that called the observer an unconfirmed assumption /
+   "no observer role" now carry a one-line cross-reference to the seatless spectator watch in 44.5b
+   (T-0471/T-0475), so the file no longer contradicts the spectator bullet.
+
+QA: `uv run pytest -q tests/test_tickets.py tests/test_ruling_coverage.py` - 16 passed. T-0522 files untouched.
+No code touched; no commits.
