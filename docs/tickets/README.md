@@ -68,7 +68,7 @@ A finished ticket appends `## Result` (changed files, QA outcome, skipped checks
 
 Run `uv run python -m src.audit.gate --write`; the director writes fix tickets from the red
 rows of `docs/audit/GATE.md`; slow rows (D, E, F) are refreshed by their own runs (T-0257,
-T-0294, the user's game).
+T-0294, the user's game). Row F follows `docs/audit/PLAYTEST_CHECKLIST.md`.
 
 ## Lifecycle
 

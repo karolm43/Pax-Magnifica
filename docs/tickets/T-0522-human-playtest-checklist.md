@@ -1,7 +1,7 @@
 ---
 id: T-0522
 title: Checklist for the user's human playtest (gate row F) including the checks no sweep can reach
-status: open
+status: done
 owner: scribe
 scope: docs
 created: 2026-12-14
@@ -47,3 +47,26 @@ uv run pytest -q tests/test_tickets.py tests/test_gate.py
 ## Out of scope
 
 - Running the playtest (the user does); any code.
+
+## Result
+
+- `+docs/audit/PLAYTEST_CHECKLIST.md` - setup (backend restart for the T-0484/T-0486 `GameState` fields,
+  `start.cmd` with `--network`, 3–4 players incl. bots, one PAX game via the lobby Settings toggle), 8 numbered
+  moments with the expected result (T-0491 reveal chip, T-0492 hand dock zone, T-0485 stale/early release as a
+  `200 released: false` no-op that is not presence, T-0490 strategy windows waiting for exploration/relic scenes,
+  T-0506 Raid Formation counting the final AFB dice after a Scramble reroll, T-0511 secret draw-two offers,
+  T-0471/T-0475 spectator watch, old-save load), the three manual-only checks with how to reach them (N1:
+  Barony of Letnev, Munitions Reserves accepted then assign-hits with the reroll block open; T-0457: two minimized
+  windows plus the "Open production" pill; T-0458: Trade primary trading table at 1280×800), and how to file a
+  bug report (in-game Bug button -> `bug_reports/` on the host, never committed; promotion via
+  `scripts/bug_case.py`, T-0283). Items whose tickets are still open (T-0506, T-0511) are marked as such, with
+  the expected behaviour taken from R62.11/F_argent 2.1 and the 2026-12-14 user decision (R28).
+- `docs/audit/gate_manual.json` - `playtest` now points at the checklist
+  (`{"report": "docs/audit/PLAYTEST_CHECKLIST.md"}`) with no `open_findings`, so `_manual_row`
+  (`src/audit/gate.py`) still reports row F as `not run` until the user reports.
+- `docs/tickets/README.md` ("Release gate") - one line: row F follows `docs/audit/PLAYTEST_CHECKLIST.md`.
+
+QA: `uv run pytest -q tests/test_tickets.py tests/test_gate.py` - 19 passed. Per instruction from the
+orchestrator, `src.audit.gate --write` was **not** run and `docs/audit/GATE.md` was not touched (another
+ticket owns it; the orchestrator regenerates). Row F verified read-only instead:
+`_manual_row(..., "playtest")` -> `not run`, `not_run=True`. No code touched; no commits.
