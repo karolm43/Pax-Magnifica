@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import strategic_action, triggers
-from src.core.game_state import GameState, Phase, PlayerState, SystemState
+from src.core import strategic_action, timing, triggers
+from src.core.game_state import GameState, PendingOffer, Phase, PlayerState, SystemState
 from src.core.registry import StaticDataRegistry
 
 
@@ -242,6 +242,144 @@ def test_imperial_without_custodia_holder_opens_secondary_directly(
     assert state.pending_window.window_type.value == "STRATEGY_SECONDARY"
     assert state.pending_window.queue == ["p2", "p3"]
     assert state.pending_window.context["initiative"] == 8
+
+
+def _healthy(state: GameState) -> None:
+    """Ticket (c): the window invariant is clean at every step, deferral included."""
+    assert timing.window_invariant_violations(state) == []
+
+
+def _imperial_with_custodia_holder(registry: StaticDataRegistry) -> GameState:
+    """p1 plays Imperial holding Mecatol Rex; p2 holds Custodia Vigilia with no strategy-pool
+    token, so only the Favour's tokens could pay for p2's Imperial secondary."""
+    state = _state(8)
+    state.systems["101"].planet_owners["custodiavigilia"] = "p2"
+    holder = state.players["p2"]
+    holder.controlled_planets.append("custodiavigilia")
+    holder.tactical_cc, holder.fleet_cc, holder.strategic_cc, holder.cc_reinf = 3, 3, 0, 4
+    state.players["p3"].strategic_cc = 2
+    state.decks.secret_objective_deck = ["s1", "s2", "s3"]
+    state = strategic_action.play_strategy_card(state, registry, "p1", 8)
+    _healthy(state)
+    # p3 queues a "Don't follow" while the primary is still being resolved (RULES.md 30.13).
+    state = strategic_action.queue_secondary(state, "p3", execute=False)
+    _healthy(state)
+    return state
+
+
+def _submit_imperial_primary(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """p1's Imperial step: the Mecatol VP scores and the Favour offer defers the secondary."""
+    state = strategic_action.submit_primary_step(state, registry, "p1", {"objective": None})
+    _healthy(state)
+    assert state.players["p1"].victory_points == 1
+    assert state.pending_window is not None
+    assert state.pending_window.window_type.value == "REACTION"
+    assert state.suspended_window is not None
+    assert state.suspended_window.window_type.value == "STRATEGY_SECONDARY"
+    assert state.suspended_window.queue == ["p2", "p3"]
+    [offer] = [o for o in state.pending_offers if o.player_id == "p2"]
+    assert offer.label.startswith("Custodian's Favour")
+    return state
+
+
+def test_imperial_secondary_opens_after_favour_resolved_without_strategy_token(
+    registry: StaticDataRegistry,
+) -> None:
+    """(a) The Favour is answered without a strategy-pool token (the mandatory decide offer
+    cannot be declined outright - ``decline_offer`` rejects it, and the Custodia hook is out
+    of this ticket's scope - so the holder puts both tokens elsewhere): the deferred Imperial
+    secondary still opens for every other player in order, and p3's queued "Don't follow" is
+    applied when its turn comes."""
+    state = _submit_imperial_primary(_imperial_with_custodia_holder(registry), registry)
+    offer = state.pending_offers[0]
+    assert offer.mandatory
+    with pytest.raises(ValueError, match="mandatory"):
+        triggers.decline_offer(state, "p2", offer.id)
+    state = triggers.accept_offer(state, "p2", offer.id, {"pools": ["tactical", "fleet"]})
+    _healthy(state)
+    holder = state.players["p2"]
+    assert (holder.tactical_cc, holder.fleet_cc, holder.strategic_cc) == (4, 4, 0)
+    assert holder.cc_reinf == 2
+    # The secondary window is open again, in the original order, marker stripped.
+    assert state.suspended_window is None
+    assert state.pending_window is not None
+    assert state.pending_window.window_type.value == "STRATEGY_SECONDARY"
+    assert state.pending_window.queue == ["p2", "p3"]
+    assert state.pending_window.current_responder == "p2"
+    assert "deferred_behind_reaction" not in state.pending_window.context
+    # p2 passes (no strategy token was gained); p3's queued pass closes the window.
+    state = strategic_action.resolve_secondary(state, registry, "p2", execute=False)
+    _healthy(state)
+    assert state.pending_window is None
+    assert state.secondary_queue == {}
+    assert state.players["p2"].private.secret_objectives == []
+    assert state.players["p3"].private.secret_objectives == []
+
+
+def test_imperial_secondary_opens_after_favour_accepted_into_strategy_pool(
+    registry: StaticDataRegistry,
+) -> None:
+    """(b) The Favour is accepted into the strategy pool: the deferred secondary opens in
+    order and the holder follows it paying with the gained token (custodia-vigilia/8)."""
+    state = _submit_imperial_primary(_imperial_with_custodia_holder(registry), registry)
+    state = triggers.accept_offer(
+        state, "p2", state.pending_offers[0].id, {"pools": ["strategic", "tactical"]}
+    )
+    _healthy(state)
+    holder = state.players["p2"]
+    assert (holder.tactical_cc, holder.strategic_cc, holder.cc_reinf) == (4, 1, 2)
+    assert state.pending_window is not None
+    assert state.pending_window.window_type.value == "STRATEGY_SECONDARY"
+    assert state.pending_window.queue == ["p2", "p3"]
+    state = strategic_action.resolve_secondary(state, registry, "p2", execute=True)
+    _healthy(state)
+    holder = state.players["p2"]
+    assert holder.strategic_cc == 0
+    assert holder.private.secret_objectives == ["s1"]
+    # p3's queued "Don't follow" was applied on advance: the window closed.
+    assert state.pending_window is None
+    assert state.players["p3"].private.secret_objectives == []
+
+
+def test_imperial_deferred_secondary_invariant_rejects_unparked_suspension(
+    registry: StaticDataRegistry,
+) -> None:
+    """(c) During the deferral the invariant is clean only because the secondary was parked
+    through ``timing.park_deferred_secondary``: the same stack written directly (the old
+    ``suspended_window`` assignment, no deferred marker) is flagged."""
+    state = _submit_imperial_primary(_imperial_with_custodia_holder(registry), registry)
+    _healthy(state)
+    assert state.suspended_window is not None
+    unparked = state.clone()
+    assert unparked.suspended_window is not None
+    unparked.suspended_window.context = {
+        k: v for k, v in unparked.suspended_window.context.items()
+        if k != "deferred_behind_reaction"
+    }
+    assert timing.window_invariant_violations(unparked) != []
+
+
+def test_imperial_secondary_not_deferred_by_pre_existing_offer(
+    registry: StaticDataRegistry,
+) -> None:
+    """Only offers of THIS primary step defer the secondary (T-0509 snapshot): an offer that
+    was already pending before the steps began does not park the secondary behind it."""
+    state = _state(8)
+    state.systems["000"].planet_owners = {"mecatolrex": "p2"}  # no Mecatol VP, no Favour offer
+    state.decks.secret_objective_deck = ["s1", "s2"]
+    state.pending_offers.append(
+        PendingOffer(
+            id="pre1", player_id="p2", event="strategy.imperial_victory_point",
+            moment="after", hook_seq=0, label="pre-existing offer",
+        )
+    )
+    state = strategic_action.play_strategy_card(state, registry, "p1", 8)
+    state = strategic_action.submit_primary_step(state, registry, "p1", {})
+    _healthy(state)
+    assert state.pending_window is not None
+    assert state.pending_window.window_type.value == "STRATEGY_SECONDARY"
+    assert state.suspended_window is None
+    assert [o.id for o in state.pending_offers] == ["pre1"]
 
 
 def test_imperial_without_mecatol_draws_secret(registry: StaticDataRegistry) -> None:

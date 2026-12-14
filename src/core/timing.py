@@ -124,21 +124,96 @@ def interrupt(
     return open_window(held, window_type, queue, context=context)
 
 
+# Context marker of a STRATEGY_SECONDARY window parked behind a REACTION window by
+# ``park_deferred_secondary`` (T-0509: the Imperial secondary waiting for Custodian's Favour).
+# Only a window carrying it may sit suspended behind a REACTION window; the marker is stripped
+# again when the window is restored, so it never reaches the open-window UI.
+_DEFERRED_CONTEXT_KEY = "deferred_behind_reaction"
+
+
+def _is_deferred_secondary(window: TimingWindow | None) -> bool:
+    return (
+        window is not None
+        and window.window_type is WindowType.STRATEGY_SECONDARY
+        and window.context.get(_DEFERRED_CONTEXT_KEY) == 1
+    )
+
+
+def _strip_deferred_marker(window: TimingWindow) -> None:
+    if _DEFERRED_CONTEXT_KEY in window.context:
+        window.context = {k: v for k, v in window.context.items() if k != _DEFERRED_CONTEXT_KEY}
+
+
+def park_deferred_secondary(state: GameState, window: TimingWindow) -> None:
+    """Parks a built ``STRATEGY_SECONDARY`` window behind the open REACTION window (MUTATES).
+
+    The single writer of this stack shape (T-0509): the secondary built by
+    ``strategic_action._finish_primary`` waits in ``suspended_window`` while the primary-step
+    offers (Custodian's Favour, custodia-vigilia/8) resolve in their REACTION window, and the
+    generic reaction close (``set_pending_window(state, None)``) restores it. The deferred
+    marker on the parked window is what ``window_invariant_violations`` accepts - a secondary
+    suspended behind a REACTION window without it (a direct write) is a violation.
+
+    Raises:
+        ValueError: Not a secondary window, a window is already suspended, or a window other
+            than the REACTION window (or this secondary itself) is open.
+    """
+    if window.window_type is not WindowType.STRATEGY_SECONDARY:
+        raise ValueError("Only a strategy card secondary window can be deferred.")
+    if state.suspended_window is not None:
+        raise ValueError("A window is already suspended - cannot park another one.")
+    pending = state.pending_window
+    if (
+        pending is not None
+        and pending is not window
+        and pending.window_type is not WindowType.REACTION
+    ):
+        raise ValueError("A deferred secondary parks behind a reaction window only.")
+    window.context = {**window.context, _DEFERRED_CONTEXT_KEY: 1}
+    if state.pending_window is window:
+        state.pending_window = None
+    state.suspended_window = window
+
+
+def restore_deferred_secondary(state: GameState) -> bool:
+    """Restores a parked deferred secondary once its REACTION window is gone (MUTATES).
+
+    Returns whether a deferred secondary was restored. The reaction close normally restores it
+    through ``set_pending_window(state, None)``; this is the explicit counterpart of
+    ``park_deferred_secondary`` for callers that opened no REACTION window after all.
+    """
+    if state.pending_window is not None or not _is_deferred_secondary(state.suspended_window):
+        return False
+    set_pending_window(state, None)
+    return True
+
+
 def set_pending_window(state: GameState, window: TimingWindow | None) -> None:
     """The single writer of ``state.pending_window`` (audit 4: it used to be written directly in
     11 modules). Keeps the invariant "one open window, at most one suspended window, and a
-    suspended window only waits behind a limit window":
+    suspended window only waits behind a limit window - or as a deferred secondary (parked by
+    ``park_deferred_secondary``) behind a REACTION window":
 
-    - ``None`` closes the current window; a window suspended by ``interrupt`` returns in its
-      place (never orphaned);
-    - a non-limit window cannot be written while another one is suspended.
+    - ``None`` closes the current window; a suspended window returns in its place (never
+      orphaned), with the deferred marker stripped when a parked secondary comes back;
+    - a non-limit window cannot be written while another one is suspended, except a REACTION
+      window over a parked deferred secondary.
     """
     if window is None:
-        state.pending_window = state.suspended_window
+        restored = state.suspended_window
+        state.pending_window = restored
         state.suspended_window = None
+        if restored is not None:
+            _strip_deferred_marker(restored)
         return
     if state.suspended_window is not None and window.window_type not in LIMIT_WINDOWS:
-        raise ValueError("A window is suspended behind a limit window - resolve the limit first.")
+        if not (
+            window.window_type is WindowType.REACTION
+            and _is_deferred_secondary(state.suspended_window)
+        ):
+            raise ValueError(
+                "A window is suspended behind a limit window - resolve the limit first."
+            )
     state.pending_window = window
 
 
@@ -149,15 +224,29 @@ def clear_windows(state: GameState) -> None:
 
 
 def window_invariant_violations(state: GameState) -> list[str]:
-    """Human-readable breaches of the window invariant (empty = healthy)."""
+    """Human-readable breaches of the window invariant (empty = healthy).
+
+    A suspended window waits behind a limit window (``interrupt``), or - as the single
+    sanctioned second shape - a deferred ``STRATEGY_SECONDARY`` parked by
+    ``park_deferred_secondary`` waits behind its REACTION window (T-0509).
+    """
     if state.suspended_window is None:
         return []
-    current = state.pending_window
-    if current is None or current.window_type not in LIMIT_WINDOWS:
-        return ["suspended_window is set but pending_window is not a limit window"]
     if state.suspended_window.window_type in LIMIT_WINDOWS:
         return ["a limit window is suspended behind another limit window"]
-    return []
+    current = state.pending_window
+    if current is not None and current.window_type in LIMIT_WINDOWS:
+        return []
+    if (
+        current is not None
+        and current.window_type is WindowType.REACTION
+        and _is_deferred_secondary(state.suspended_window)
+    ):
+        return []
+    return [
+        "suspended_window is set but pending_window is not a limit window "
+        "or a reaction window over a parked deferred secondary"
+    ]
 
 
 def require_no_limit_window(state: GameState) -> None:
@@ -330,7 +419,11 @@ def close_window(state: GameState) -> GameState:
     (np. efekt przerywający okno). Gdy brak okna — bez zmian (idempotentne).
     """
     new_state = state.clone()
-    # Okno przerwane przez okno limitu wraca, gdy nadwyżka zniknęła (RULES.md 42.1).
-    new_state.pending_window = new_state.suspended_window
+    # Okno przerwane przez okno limitu wraca, gdy nadwyżka zniknęła (RULES.md 42.1); odparko-
+    # wane secondary wraca bez markera odroczenia (T-0509).
+    restored = new_state.suspended_window
+    new_state.pending_window = restored
     new_state.suspended_window = None
+    if restored is not None:
+        _strip_deferred_marker(restored)
     return new_state

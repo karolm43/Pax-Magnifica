@@ -170,6 +170,13 @@ def _free_players(context: dict[str, str | int]) -> set[str]:
 
 
 _WHEN_FIRED = "_when_fired"  # szkic: „when” karty już rozstrzygnięte przy starcie kroków
+# Draft key: ids of offers pending BEFORE the first primary step was submitted (T-0509).
+# ``_finish_primary`` defers the secondary only behind offers published by THIS card's steps -
+# an offer that was already waiting when the steps opened keeps its place and does not defer
+# the secondary. Recorded at the first submission, not in ``_begin_steps``: an empty draft is
+# how ``declared_strategic_action`` (reactions_stop) recognises an announced, not-yet-started
+# strategic action, and a baseline there would hide that window (and its pause).
+_STEP_OFFER_BASELINE = "_step_offer_baseline"
 
 
 def _begin_steps(
@@ -234,8 +241,17 @@ def _finish_primary(
     # Offers published during the primary STEPS (before this call - e.g. Custodian's Favour,
     # fired by Imperial's last step with ``open_window=False``) resolve BEFORE the secondary
     # window opens, so a token they grant can be spent on the secondary in the same strategic
-    # action (custodia-vigilia/8). Offers this call itself publishes keep the existing paths.
-    step_offers = list(state.pending_offers)
+    # action (custodia-vigilia/8). Only THIS step sequence's offers defer (T-0509): offers
+    # already pending when the steps began (the baseline recorded in the draft at the first
+    # step submission) are not step offers. Without a recorded baseline (a card without steps,
+    # an older save) every pending offer counts, as before. Offers this call itself publishes
+    # keep the existing paths.
+    baseline = draft.pop(_STEP_OFFER_BASELINE, None)
+    if baseline is None:
+        step_offers = list(state.pending_offers)
+    else:
+        baseline_ids = {str(offer_id) for offer_id in baseline}
+        step_offers = [offer for offer in state.pending_offers if offer.id not in baseline_ids]
     action_ctx = {"player": owner_id, "initiative": initiative, "ability": "primary"}
     if not draft.pop(_WHEN_FIRED, False):
         triggers.fire(
@@ -286,12 +302,13 @@ def _finish_primary(
     )
     if not defer:
         return _auto_resolve_free(opened, ctx)
-    # Primary-step offers resolve first (custodia-vigilia/8): park the secondary window in
-    # the suspended slot - the same slot ``timing.interrupt`` uses - behind their REACTION
-    # window. The generic reaction close (``triggers._settle_queue`` ->
-    # ``timing.set_pending_window(state, None)``) restores it, and only then is the queue
-    # reached, so a token granted by the offer can pay for the secondary. ``_auto_resolve_free``
-    # must NOT run yet: it would skip a respondent who cannot pay before the offer resolves.
+    # Primary-step offers resolve first (custodia-vigilia/8): park the secondary window behind
+    # their REACTION window through the timing API (``park_deferred_secondary``, T-0509 - the
+    # suspended slot, marked so the window invariant accepts exactly this stack). The generic
+    # reaction close (``triggers._settle_queue`` -> ``timing.set_pending_window(state, None)``)
+    # restores it, and only then is the queue reached, so a token granted by the offer can pay
+    # for the secondary. ``_auto_resolve_free`` must NOT run yet: it would skip a respondent
+    # who cannot pay before the offer resolves.
     secondary_window = opened.pending_window
     assert secondary_window is not None
     timing.set_pending_window(opened, None)
@@ -299,7 +316,7 @@ def _finish_primary(
     if opened.pending_window is None or opened.pending_window is secondary_window:
         timing.set_pending_window(opened, secondary_window)
         return _auto_resolve_free(opened, ctx)
-    opened.suspended_window = secondary_window
+    timing.park_deferred_secondary(opened, secondary_window)
     return opened
 
 
@@ -647,6 +664,10 @@ def submit_primary_step(
     new_state = state.clone()
     assert new_state.pending_strategy is not None  # zachowane przez clone
     current = new_state.pending_strategy
+    if _STEP_OFFER_BASELINE not in current.draft:
+        # Offers pending before the first step runs are not this step sequence's offers
+        # (T-0509): ``_finish_primary`` defers the secondary only behind later ones.
+        current.draft[_STEP_OFFER_BASELINE] = [offer.id for offer in new_state.pending_offers]
     spec.on_step(new_state, ctx, player_id, current.step, current.draft, payload)
 
     if spec.next_step is not None:
@@ -1072,7 +1093,8 @@ def step_options(
             "kind": "primary",
             "initiative": pending.initiative,
             "step": pending.step,
-            "draft": dict(pending.draft),
+            # The step-offer baseline is bookkeeping of ``_finish_primary``, not a choice.
+            "draft": {k: v for k, v in pending.draft.items() if k != _STEP_OFFER_BASELINE},
             "options": options,
         }
     window = state.pending_window
