@@ -15,7 +15,7 @@
  * `FACTION_LORE`/`getFactionLore` quotes, `CircularFactionIcon` fallback,
  * `hasVoice`/`sayVoice`/`loadVoices` (voices.ts).
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { FactionInfo } from "@/api/useNewGame";
 import { portraitCandidates, useFactionAccent } from "@/domains/setup/FactionBackdrop";
@@ -175,6 +175,11 @@ function BroadcastPortrait({ channel }: { channel: Channel }) {
  * Decorative decode-in layer for the quote: one span per letter, revealed in
  * sequence by CSS. The accessible quote is the visually-hidden full text next
  * to it (present from the start), so assistive tech never hears letter soup.
+ *
+ * T-0598 attempt 2: after every `~` a `<wbr/>` offers a line-break
+ * opportunity, so a `~`-joined quote (Deepwrought) wraps only at the tildes
+ * instead of splitting words mid-way. Presentation only: the lore text and
+ * the accessible copy are unchanged (`<wbr/>` contributes no text).
  */
 function DecodeQuote({ quote }: { quote: string }) {
   const letters = useMemo(() => [...quoted(quote)], [quote]);
@@ -183,13 +188,15 @@ function DecodeQuote({ quote }: { quote: string }) {
       <span className={styles.srOnly}>{quoted(quote)}</span>
       <span aria-hidden className={styles.decode}>
         {letters.map((ch, i) => (
-          <span
-            key={i}
-            className={styles.decodeLetter}
-            style={{ "--d": `${Math.min(i * 24, 1100)}ms` } as CSSProperties}
-          >
-            {ch}
-          </span>
+          <Fragment key={i}>
+            <span
+              className={styles.decodeLetter}
+              style={{ "--d": `${Math.min(i * 24, 1100)}ms` } as CSSProperties}
+            >
+              {ch}
+            </span>
+            {ch === "~" && <wbr />}
+          </Fragment>
         ))}
       </span>
     </>
@@ -267,52 +274,61 @@ export default function Transmission({ factions, ready = true }: TransmissionPro
       {channel && <div key={`cut-${channel.id}`} className={styles.staticCut} aria-hidden />}
 
       <div className={styles.overlay}>
-        <div className={styles.channelRow}>
-          <p className={styles.channelLabel}>
-            Incoming transmission
-            {channel && (
-              <>
-                <span aria-hidden> · </span>
-                {channel.name}
-              </>
-            )}
-          </p>
-          {channel && voiceCategory && (
-            <button
-              type="button"
-              className={styles.speakerButton}
-              aria-label={`Play ${channel.name} voice line`}
-              onClick={playTransmission}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <path d="M11 5 6 9H2v6h4l5 4V5Z" fill="currentColor" stroke="none" />
-                <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-                <path d="M18.5 5.5a9 9 0 0 1 0 13" />
-              </svg>
-            </button>
+        {/*
+          Title alone in its block, so it stays truly centred (T-0598), on two
+          deliberate lines (attempt 2): the small kicker, then the faction name
+          slightly larger. The rendered name's hyphens become non-breaking
+          hyphens so a wrap can never split inside a hyphenated name
+          ("Gene-Sorcerers"); CSS keeps the name on one line with a wrap
+          fallback for very long names / narrow strips.
+        */}
+        <p className={styles.channelLabel}>
+          <span className={styles.channelKicker}>Incoming transmission</span>
+          {channel && (
+            <span className={styles.channelName}>
+              {channel.name.replace(/-/g, "‑") /* U+2011 non-breaking hyphen */}
+            </span>
           )}
-        </div>
+        </p>
 
         {channel && quote && (
-          <div className={styles.quoteBox}>
-            <blockquote className={styles.quote}>
-              <DecodeQuote quote={quote} />
-            </blockquote>
-            {author && <p className={styles.author}>{attribution(author)}</p>}
-          </div>
+          <>
+            <span className={styles.divider} aria-hidden />
+            <div className={styles.quoteBox}>
+              <blockquote className={styles.quote}>
+                <DecodeQuote quote={quote} />
+              </blockquote>
+              {author && <p className={styles.author}>{attribution(author)}</p>}
+            </div>
+          </>
         )}
 
+        {/* Speaker centred under the quote/author, out of the title line. */}
+        {channel && voiceCategory && (
+          <button
+            type="button"
+            className={styles.speakerButton}
+            aria-label={`Play ${channel.name} voice line`}
+            onClick={playTransmission}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M11 5 6 9H2v6h4l5 4V5Z" fill="currentColor" stroke="none" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+              <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+            </svg>
+          </button>
+        )}
       </div>
     </section>
   );

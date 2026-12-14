@@ -168,6 +168,11 @@
  * at `100vw − max(36vw, 440px)`). A soft dark scrim behind the block keeps
  * the centred text legible over bright art (muaat's orb, nekro's laser
  * beam, ghost's teal swirls) while fading to transparent at its edges.
+ *
+ * T-0598: the block's height FOLLOWS its content (no fixed height): anchored
+ * at `bottom`, a short quote sits right under the title/divider instead of
+ * leaving an empty gap, and a long one grows upward. Title, divider, quote,
+ * author and the speaker button stack with even, tight token spacing.
  */
 .overlay {
   position: absolute;
@@ -177,89 +182,129 @@
   bottom: clamp(20px, 4.5vh, 48px);
   display: flex;
   flex-direction: column;
-  /* Fixed-height, bottom-anchored block packed to the end. */
-  height: clamp(240px, 38vh, 320px);
-  justify-content: flex-end;
   align-items: center;
-  gap: var(--ds-space-sm);
+  gap: var(--ds-space-xs);
   width: min(520px, calc(100vw - 32px));
   box-sizing: border-box;
-  padding: 20px 24px;
+  padding: var(--ds-space-lg) var(--ds-space-xl);
   /* Radials only, reaching alpha 0 before every box edge — a linear layer
      would end in a visible straight rectangle edge against the art. The
      second, lower pool targets the quote/author lines specifically (e.g.
      nekro's laser beam crossing the author). */
   background:
-    radial-gradient(ellipse 78% 66% at 50% 66%, rgb(5 4 3 / 0.5), rgb(5 4 3 / 0.26) 55%, transparent 78%),
-    radial-gradient(ellipse 62% 42% at 50% 86%, rgb(5 4 3 / 0.5), rgb(5 4 3 / 0.22) 60%, transparent 82%);
+    radial-gradient(ellipse 78% 70% at 50% 55%, rgb(5 4 3 / 0.5), rgb(5 4 3 / 0.26) 55%, transparent 78%),
+    radial-gradient(ellipse 62% 46% at 50% 82%, rgb(5 4 3 / 0.5), rgb(5 4 3 / 0.22) 60%, transparent 82%);
   text-align: center;
   pointer-events: none;
-}
-
-.channelRow {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ds-space-sm);
 }
 
 .overlay > * {
   pointer-events: auto;
 }
 
+/*
+ * Title on two deliberate, centred lines (T-0598 attempt 2): the small
+ * letter-spaced kicker, then the faction name slightly larger. The name
+ * never breaks inside a hyphenated word — the component renders its hyphens
+ * as non-breaking hyphens and this class keeps the name on one line; the
+ * ≤1100px strip below re-allows wrapping at spaces as the fallback for very
+ * long names on narrow screens.
+ */
 .channelLabel {
   margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   font-family: "Handel Gothic", var(--ds-font-display), sans-serif;
-  font-size: var(--ds-fz-sm);
   font-weight: 700;
   letter-spacing: 0.22em;
   text-transform: uppercase;
+  text-align: center;
   color: color-mix(in oklab, var(--accent) 45%, #ffffff);
   text-shadow:
     0 1px 4px rgb(0 0 0 / 0.9), 0 0 16px color-mix(in oklab, var(--accent) 45%, transparent),
     0 2px 10px rgb(0 0 0 / 0.8);
 }
 
+.channelKicker {
+  font-size: var(--ds-fz-xs);
+}
+
+.channelName {
+  font-size: var(--ds-fz-md);
+  white-space: nowrap;
+  hyphens: none;
+}
+
+/* Thin accent rule between title and quote, fading at both ends with a
+   small diamond at its centre — the block's one ornament (T-0598). */
+.divider {
+  position: relative;
+  width: min(180px, 60%);
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in oklab, var(--accent) 70%, rgb(255 255 255 / 0.35)) 50%,
+    transparent
+  );
+}
+
+.divider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: color-mix(in oklab, var(--accent) 75%, #ffffff);
+  box-shadow: 0 0 8px color-mix(in oklab, var(--accent) 55%, transparent);
+}
+
 .quoteBox {
   display: flex;
   flex-direction: column;
-  /* Box centred in the overlay, quote + author centred within the box. */
+  /* Box centred in the overlay, quote + author centred within the box.
+     Height follows the quote: no reserved min-height (T-0598). */
   align-items: center;
   width: 100%;
   text-align: center;
-  justify-content: flex-end;
-  /* Min-height reserved for the quote + author, so short quotes (1 line) and
-     long ones (4 lines) leave the author at the same height. */
-  min-height: 108px;
-  gap: 4px;
-  max-width: 48ch;
+  gap: var(--ds-space-xs);
+  max-width: 44ch;
 }
 
 .quote {
   margin: 0;
   font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
   font-style: italic;
-  font-size: clamp(0.95rem, 1.35vw, 1.2rem);
-  line-height: 1.35;
+  font-size: clamp(var(--ds-fz-md), 1.35vw, var(--ds-fz-xl));
+  line-height: 1.5;
   color: rgb(241 231 211);
   text-shadow:
     0 1px 3px rgb(0 0 0 / 0.92), 0 2px 14px rgb(0 0 0 / 0.88), 0 0 24px rgb(0 0 0 / 0.55);
   white-space: pre-wrap;
-  /* Full-width block (centred text does the centring) plus anywhere-wrapping:
-     deepwrought's quote is one `~`-joined token with no break opportunities,
-     which otherwise overflows the quote box as a single line. `anywhere`
-     only breaks words that do not fit the line, so normal quotes are
-     unaffected. */
+  /* Full-width block (centred text does the centring). Deepwrought's quote
+     is one `~`-joined token: the decode layer puts a `<wbr/>` after every
+     `~` (Transmission.tsx), so lines break only at the tildes, never inside
+     a word. `break-word` remains only as a last-resort fallback for a
+     segment longer than the whole line. The opening/closing marks come
+     from `quoted()` in the decode layer, so no ornament glyph is duplicated
+     here. */
   width: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .author {
   margin: 0;
-  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  font-family: var(--ds-font-display);
   font-size: var(--ds-fz-xs);
-  letter-spacing: 0.05em;
-  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  text-align: center;
+  color: color-mix(in oklab, var(--accent) 70%, #ffffff);
   text-shadow:
     0 1px 3px rgb(0 0 0 / 0.92), 0 1px 10px rgb(0 0 0 / 0.85), 0 0 18px rgb(0 0 0 / 0.5);
   animation: decodeFade 0.9s var(--ds-ease) 0.7s both;
@@ -296,11 +341,17 @@
   }
 }
 
+/* Small round speaker-icon button centred under the quote/author (T-0598):
+   out of the title line, so the title stays centred. Voice line on click. */
 .speakerButton {
+  display: grid;
+  place-items: center;
+  width: var(--ds-btn-h-md);
+  height: var(--ds-btn-h-md);
   min-height: var(--ds-btn-h-md);
-  padding: 6px 14px;
+  padding: var(--ds-space-xs);
   border: 1px solid rgb(var(--ds-cta-rgb) / 0.55);
-  border-radius: var(--ds-radius-md);
+  border-radius: 999px;
   background: rgb(10 8 6 / 0.55);
   backdrop-filter: blur(6px);
   color: var(--ds-yellow-4);
@@ -312,15 +363,6 @@
   transition:
     background var(--ds-dur-fast) var(--ds-ease-standard),
     border-color var(--ds-dur-fast) var(--ds-ease-standard);
-}
-
-/* Small speaker-icon button next to the channel label (voice line on click). */
-.speakerButton {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  min-height: 36px;
-  padding: 6px;
 }
 
 .speakerButton:hover {
@@ -396,15 +438,23 @@
     opacity: 0.6;
   }
   .overlay {
-    height: calc(100% - 28px);
+    /* Content-height (T-0598) in the strip too; capped so a very long quote
+       never grows past the strip's top edge. */
+    max-height: calc(100% - 28px);
     bottom: 14px;
     /* The strip layout (≤1100px) centres the block in the strip itself. */
     left: 50%;
     transform: translateX(-50%);
     width: min(92vw, 520px);
     max-width: min(92vw, 520px);
+    padding: var(--ds-space-sm) var(--ds-space-md);
   }
   .quote {
     font-size: 0.95rem;
+  }
+  /* Long faction names may wrap at spaces in the narrow strip (hyphenated
+     tokens still cannot split: their hyphens render non-breaking). */
+  .channelName {
+    white-space: normal;
   }
 }

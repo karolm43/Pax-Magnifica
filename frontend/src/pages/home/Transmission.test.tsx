@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FactionInfo } from "@/api/useNewGame";
+import { getFactionLore } from "@/entities/lore/factionLore";
 import Transmission, { AUTO_ADVANCE_MS } from "./Transmission";
 import { PORTRAIT_FRAMING } from "./portraitFraming";
 
@@ -119,13 +120,96 @@ describe("Transmission", () => {
     expect(screen.queryByRole("button", { name: /auto-advance/ })).toBeNull();
   });
 
-  it("plays a real voice clip from the speaker button by the channel label", async () => {
+  it("plays a real voice clip from the speaker button under the quote (T-0598)", async () => {
     render(<Transmission factions={FACTIONS} />);
     const speaker = await screen.findByRole("button", {
       name: "Play The Emirates of Hacan voice line",
     });
     fireEvent.click(speaker);
     expect(voices.sayVoice).toHaveBeenCalledWith("hacan", "special");
+  });
+
+  it("keeps the title alone on its line: divider, then quote, then speaker (T-0598)", async () => {
+    render(<Transmission factions={FACTIONS} />);
+    const speaker = await screen.findByRole("button", {
+      name: "Play The Emirates of Hacan voice line",
+    });
+    const label = screen.getByText(
+      (_content, element) =>
+        element?.tagName === "P" && (element.textContent ?? "").includes("Incoming transmission"),
+    );
+    // Overlay children in stack order: title <p>, divider <span>, quote box
+    // <div> (holding the blockquote), speaker <button> — the speaker is no
+    // longer a sibling sharing the title's row, so the title stays centred.
+    const siblings = [...(label.parentElement?.children ?? [])];
+    expect(siblings.map((el) => el.tagName)).toEqual(["P", "SPAN", "DIV", "BUTTON"]);
+    expect(siblings[1]?.textContent).toBe("");
+    expect(siblings[1]?.getAttribute("aria-hidden")).toBe("true");
+    expect(siblings[2]?.querySelector("blockquote")).not.toBeNull();
+    expect(speaker).toBe(siblings[3]);
+    const quote = screen.getByText(/no price too great for the Hacan/i);
+    expect(
+      quote.compareDocumentPosition(speaker) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("makes the overlay content-height and the speaker round (T-0598, CSS text)", () => {
+    const css = readFileSync(resolve(__dirname, "Transmission.module.css"), "utf-8");
+    const block = (selector: string): string =>
+      css.match(new RegExp(`${selector}\\s*\\{([^}]*)`))?.[1] ?? "";
+    // No fixed height / reserved quote height left to open a gap under the
+    // title for short quotes; the T-0539 left anchoring is kept.
+    expect(block("\\.overlay")).toContain("35.08svh");
+    expect(block("\\.overlay")).toContain("gap: var(--ds-space-xs)");
+    expect(css).not.toContain("height: clamp(240px");
+    expect(css).not.toContain("min-height: 108px");
+    expect(css).not.toContain(".channelRow");
+    // Ornament + small-caps author + round speaker.
+    expect(block("\\.divider")).toContain("height: 1px");
+    expect(block("\\.author")).toContain("text-transform: uppercase");
+    expect(block("\\.speakerButton")).toContain("border-radius: 999px");
+    // Attempt 2: two-line title (small kicker, larger unbreakable name) and
+    // the quote wraps at <wbr/>s, with break-word only as last-resort fallback.
+    expect(block("\\.channelKicker")).toContain("font-size: var(--ds-fz-xs)");
+    expect(block("\\.channelName")).toContain("font-size: var(--ds-fz-md)");
+    expect(block("\\.channelName")).toContain("white-space: nowrap");
+    expect(block("\\.channelName")).toContain("hyphens: none");
+    expect(block("\\.quote")).toContain("overflow-wrap: break-word");
+    expect(css).not.toContain("overflow-wrap: anywhere");
+  });
+
+  it("offers a break opportunity after every ~ in the quote, text unchanged (T-0598 attempt 2)", () => {
+    const { container } = render(
+      <Transmission factions={[faction("deepwrought", "The Deepwrought Scholarate")]} />,
+    );
+    const loreQuote = getFactionLore("deepwrought")?.quote?.trim() ?? "";
+    const tildes = [...loreQuote].filter((ch) => ch === "~").length;
+    expect(tildes).toBeGreaterThan(0);
+    const blockquote = container.querySelector("blockquote");
+    expect(blockquote).not.toBeNull();
+    const breaks = [...(blockquote?.querySelectorAll("wbr") ?? [])];
+    expect(breaks).toHaveLength(tildes);
+    // Each break sits immediately after its "~" letter span.
+    for (const wbr of breaks) {
+      expect(wbr.previousElementSibling?.textContent).toBe("~");
+    }
+    // Presentation only: the quote text itself is the lore text, unchanged.
+    expect(blockquote?.textContent).toContain(loreQuote);
+    expect(screen.getByText(/Together~sing~one~together/i)).toBeInTheDocument();
+  });
+
+  it("renders the title as kicker + faction name with non-breaking hyphens (T-0598 attempt 2)", () => {
+    render(<Transmission factions={[faction("mahact", "The Mahact Gene-Sorcerers")]} />);
+    const label = screen.getByText(
+      (_content, element) =>
+        element?.tagName === "P" && (element.textContent ?? "").includes("Incoming transmission"),
+    );
+    const [kicker, name] = [...label.querySelectorAll("span")];
+    expect(kicker?.textContent).toBe("Incoming transmission");
+    // Rendered with U+2011 non-breaking hyphens: no line break inside the
+    // hyphenated name, and the plain hyphen form is gone from the render.
+    expect(name?.textContent).toBe("The Mahact Gene‑Sorcerers");
+    expect(name?.textContent).not.toContain("Gene-Sorcerers");
   });
 
   it("hides the speaker button when the faction has no clip", async () => {

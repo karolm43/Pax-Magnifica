@@ -1,7 +1,7 @@
 ---
 id: T-0598
 title: Main menu quote block - no gap under the title, speaker button out of the title line, nicer quote
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-14
@@ -77,3 +77,10 @@ npm run e2e:shell
 
 - Opus shot check: gap gone, centred speaker good. Two findings to fix: (1) title wraps mid-word in hyphenated/long faction names ("GENE- / SORCERERS", "OF / MUAAT") — make the title two deliberate centred lines (kicker + larger faction name, no break inside a hyphenated name, fallback for very long names); (2) Deepwrought `~`-joined quote breaks inside words ("de/ep", "triump/hs") — insert a break opportunity after each `~` at render (presentation only, lore text unchanged), `overflow-wrap:anywhere` only as last-resort fallback.
 - Next: `Transmission.tsx` (kicker/name spans, non-breaking hyphen in rendered name, `<wbr/>` after `~` letters in the decode layer) + CSS (`.channelKicker`/`.channelName`, narrow-strip wrap fallback, `overflow-wrap: break-word`) + tests (tilde breaks + unchanged text), then re-shoot ×5 factions ×2 sizes (overwrite `t0598-menu-*`), full QA.
+- Done (attempt 2): title is now two centred lines — `.channelKicker` (`--ds-fz-xs`, letter-spaced) over `.channelName` (`--ds-fz-md`, `white-space: nowrap`, `hyphens: none`); rendered faction-name hyphens become U+2011 non-breaking hyphens; ≤1100px strip re-allows wrapping at spaces (`white-space: normal`) as the long-name fallback. `DecodeQuote` inserts `<wbr/>` after every `~` letter (presentation only; srOnly text untouched); quote CSS `overflow-wrap: anywhere` → `break-word` last-resort fallback.
+- Done (attempt 2): tests — `<wbr/>` after every `~` with lore text unchanged, kicker/name spans with U+2011 name, CSS guards (nowrap/hyphens/kicker size/break-word, no `anywhere`). `tsc` clean, `eslint` on changed files clean, `Transmission.test.tsx` 20 passed.
+- Next: re-shoot the five factions at both sizes (overwrite `t0598-menu-*`), eye-check, full QA (`eslint src/pages`, vitest home+styles, `e2e:shell` 0 findings).
+- Done (attempt 2): re-shot all five factions at 1366/1920 (same temp-script method, script deleted, ports waited on — never killed); all 10 frames eye-checked: title is two centred lines with the faction name whole on one line (Mahact "GENE-SORCERERS" and Muaat 1366 fixed), Deepwrought breaks only after `~` at both sizes ("sing~ / deep~…", "triumphs~death~" whole).
+- Done (attempt 2): full QA — `tsc --noEmit -p tsconfig.app.json` clean, `npx eslint src/pages` clean, `npx vitest --run src/pages/home src/styles` 63 passed (8 files), `npm run e2e:shell` 12 passed, gallery 0 findings. Status stays `review`.
+
+Opus shot check: attempt 1 found faction names split mid-word in the title (t0598-menu-mahact__1920 "GENE- / SORCERERS", t0598-menu-muaat__1366) and Deepwrought's quote broken inside words; attempt 2 OK (`fuzz_reports/shell/shots/t0598-menu-mahact__1920.png`, `t0598-menu-deepwrought__1366.png`): title in two lines, no gap under it, speaker centred under the author, quote breaks only at the tildes.
