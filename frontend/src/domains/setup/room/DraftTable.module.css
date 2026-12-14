@@ -12,7 +12,9 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: clamp(240px, 17vw, 300px) minmax(0, 1fr) clamp(340px, 26vw, 480px);
+  /* Seats floor raised 240px → 264px (attempt 2): player and faction names
+     must read at 1366px without wrapping to ellipses. */
+  grid-template-columns: clamp(264px, 18vw, 300px) minmax(0, 1fr) clamp(340px, 26vw, 480px);
   grid-template-rows: minmax(0, auto) minmax(0, 1fr);
   grid-template-areas:
     "seats centre map"
@@ -87,14 +89,14 @@
 }
 
 .centreTabs [role="tab"][data-active] {
-  color: rgb(255 211 74);
+  color: var(--ds-cta-hi);
 }
 
 .centreTabs [role="tab"][data-active]::after {
   left: 8px;
   right: 8px;
   height: 3px;
-  background: linear-gradient(90deg, #f6792a, #ffd34a);
+  background: linear-gradient(90deg, var(--ds-cta), var(--ds-cta-hi));
 }
 
 .panel {

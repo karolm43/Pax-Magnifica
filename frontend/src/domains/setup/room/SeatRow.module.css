@@ -123,15 +123,15 @@
 /* Milty draft badges (T-0537): the acting seat's Turn and the Speaker
    (position 1) must read at a glance in the narrow seats column. */
 .badgeTurn {
-  color: #1a0f05;
-  background: linear-gradient(180deg, #ffd34a, #fca22b);
-  border-color: rgb(255 211 74 / 0.9);
+  color: var(--ds-cta-ink);
+  background: linear-gradient(180deg, var(--ds-cta-hi), var(--ds-cta));
+  border-color: rgb(var(--ds-cta-rgb) / 0.9);
 }
 
 .badgeSpeaker {
-  color: rgb(255 211 74);
-  background: rgb(252 162 43 / 0.18);
-  border-color: rgb(255 211 74 / 0.7);
+  color: var(--ds-cta-hi);
+  background: rgb(var(--ds-cta-rgb) / 0.18);
+  border-color: rgb(var(--ds-cta-rgb) / 0.7);
 }
 
 .badgeSpeaker::before {
@@ -139,9 +139,9 @@
 }
 
 .positionChipSpeaker {
-  border-color: rgb(255 211 74 / 0.75);
-  color: rgb(255 211 74);
-  background: rgb(252 162 43 / 0.16);
+  border-color: rgb(var(--ds-cta-rgb) / 0.75);
+  color: var(--ds-cta-hi);
+  background: rgb(var(--ds-cta-rgb) / 0.16);
 }
 
 .openTitle {
@@ -410,8 +410,29 @@
     row-gap: 3px;
   }
 
+  .nameLine {
+    /* Badges wrap under the name instead of overflowing into the colour
+       swatch ("♛ Speake…" cut by the swatch, attempt 2). */
+    flex-wrap: wrap;
+  }
+
   .name {
     font-size: 0.8125rem;
+    /* Attempt 2: the player name wraps instead of truncating to "P…" in the
+       narrow column (the title carries the full name as a tooltip). */
+    white-space: normal;
+    overflow-wrap: anywhere;
+    flex: 1 1 56px;
+  }
+
+  .plateName {
+    /* Faction names wrap to a second line rather than ellipsising
+       ("The Nekro …") at compact widths. */
+    white-space: normal;
+  }
+
+  .badge {
+    padding: 1px 4px;
   }
 
   .nameInput {
@@ -439,6 +460,8 @@
      widths: it is the seat's whole draft state in the seats column. */
   .plateSubMilty {
     display: block;
+    /* The Milty sub-line wraps instead of ellipsising mid-word. */
+    white-space: normal;
   }
 
   .plateArt {

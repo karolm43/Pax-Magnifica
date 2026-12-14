@@ -81,9 +81,9 @@
 .example {
   margin: 0;
   padding: 10px 12px;
-  border: 1px solid rgb(255 211 74 / 0.4);
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.4);
   border-radius: var(--ds-radius-md);
-  background: rgb(252 162 43 / 0.08);
+  background: rgb(var(--ds-cta-rgb) / 0.08);
   font-size: var(--ds-fz-xs);
   font-family: var(--ds-font-data);
   line-height: 1.5;

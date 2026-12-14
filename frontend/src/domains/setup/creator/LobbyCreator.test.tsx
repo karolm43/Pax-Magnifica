@@ -109,6 +109,13 @@ describe("LobbyCreator (create)", () => {
     expect(screen.getByRole("radio", { name: "6" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "4" })).toBeDisabled();
     expect(screen.getByText("Milty seats six players.")).toBeTruthy();
+    // The hint is wired to its radiogroup (attempt 3).
+    const playersGroup = screen.getByRole("radiogroup", { name: "Number of players" });
+    const describedBy = playersGroup.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy ?? "")?.textContent).toContain(
+      "Milty seats six players.",
+    );
     expect(screen.getByRole("region", { name: "Milty draft settings" })).toBeTruthy();
     expect(screen.queryByRole("radiogroup", { name: "Faction mode" })).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Map source" })).toBeNull();

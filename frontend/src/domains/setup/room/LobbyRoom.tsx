@@ -323,10 +323,12 @@ export function LobbyRoom({
   }
 
   const startDisabled = isGuest || blockers.length > 0 || room.submitting;
+  // Attempt 2: one blocker per line/sentence (the joined string glued
+  // period-less blockers together without punctuation).
   const statusText = isGuest
     ? "Waiting for the host to start the game."
     : blockers.length > 0
-      ? blockers.join(" ")
+      ? null
       : "Everyone is ready — the host can start the game.";
 
   return (
@@ -489,9 +491,17 @@ export function LobbyRoom({
                     →
                   </span>
                 </button>
-                <p className={styles.blockers} role="status" aria-live="polite">
-                  {statusText}
-                </p>
+                {statusText !== null ? (
+                  <p className={styles.blockers} role="status" aria-live="polite">
+                    {statusText}
+                  </p>
+                ) : (
+                  <ul className={styles.blockerList} role="status" aria-live="polite">
+                    {blockers.map((blocker) => (
+                      <li key={blocker}>{blocker.endsWith(".") ? blocker : `${blocker}.`}</li>
+                    ))}
+                  </ul>
+                )}
                 {room.startError && (
                   <p className={styles.error} role="alert">
                     {room.startError}

@@ -11,8 +11,36 @@ import {
   sliceLetter,
   type MiltySliceView,
 } from "./miltySettings";
+import { prettifyId } from "@/domains/game-shell/components/GameEventPanel/eventFormatting";
 import { SliceMiniMap } from "./SliceMiniMap";
 import styles from "./MiltyPreview.module.css";
+
+/**
+ * Anomaly display names for the Milty wire ids (`ASTEROID_FIELD`, …). There is
+ * no exported anomaly-label helper keyed by these wire ids: the dossier's
+ * `ANOMALY_RULES` (`domains/map/components/SystemDossier/featureRules.ts`) is
+ * unexported and keyed by camelCase ids, and `ANOMALY_LABELS` in
+ * `domains/search/searchCategories.ts` is unexported and keyed by search
+ * types. The small map below is kept for sentence case on chips (the shared
+ * `prettifyId` fallback would title-case every word, "Asteroid Field");
+ * unknown ids fall back to `prettifyId`, which also labels tech specialties
+ * (same reuse as `agenda/Outcomes`).
+ */
+const ANOMALY_LABELS: Record<string, string> = {
+  ASTEROID_FIELD: "Asteroid field",
+  GRAVITY_RIFT: "Gravity rift",
+  ENTROPIC_SCAR: "Entropic scar",
+  SUPERNOVA: "Supernova",
+  NEBULA: "Nebula",
+};
+
+function anomalyLabel(id: string): string {
+  return ANOMALY_LABELS[id] ?? prettifyId(id.toLowerCase());
+}
+
+function specialtyLabel(id: string): string {
+  return prettifyId(id.toLowerCase());
+}
 
 export function SliceCard({
   slice,
@@ -51,10 +79,19 @@ export function SliceCard({
     chips.push({ kind: "wormhole", text: `${wormhole} wormhole` });
   }
   for (const name of legendary) chips.push({ kind: "legendary", text: `Legendary: ${name}` });
-  if (techSpecialties.length > 0) {
-    chips.push({ kind: "tech", text: `Tech: ${techSpecialties.join(", ")}` });
+  // One chip per specialty kind, with a count when a slice holds several
+  // planets of the same specialty ("Cybernetic ×2", never "CYBERNETIC, CYBERNETIC").
+  const specialtyCounts = new Map<string, number>();
+  for (const specialty of techSpecialties) {
+    specialtyCounts.set(specialty, (specialtyCounts.get(specialty) ?? 0) + 1);
   }
-  for (const anomaly of anomalies) chips.push({ kind: "anomaly", text: anomaly });
+  for (const [specialty, count] of specialtyCounts) {
+    const label = specialtyLabel(specialty);
+    chips.push({ kind: "tech", text: count > 1 ? `${label} ×${count}` : label });
+  }
+  for (const anomaly of anomalies) {
+    chips.push({ kind: "anomaly", text: anomalyLabel(anomaly) });
+  }
 
   return (
     <article

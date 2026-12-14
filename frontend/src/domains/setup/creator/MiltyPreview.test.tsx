@@ -36,8 +36,8 @@ function slice(tiles: string[], value: number): MiltySliceView {
       beta: 0,
       otherWormholes: [],
       legendary: ["Hope's End"],
-      techSpecialties: ["gd"],
-      anomalies: ["nebula"],
+      techSpecialties: ["CYBERNETIC", "CYBERNETIC", "PROPULSION"],
+      anomalies: ["ASTEROID_FIELD", "nebula"],
     },
   };
 }
@@ -98,6 +98,12 @@ describe("MiltyPreview", () => {
     expect(screen.getAllByText(/α wormhole/)[0]?.dataset.feature).toBe("wormhole");
     expect(screen.getAllByText(/Legendary: Hope's End/)[0]?.dataset.feature).toBe("legendary");
     expect(screen.getAllByText(/Legendary: Hope's End/).length).toBeGreaterThan(0);
+    // T-0537 attempt 2: wire ids render as readable labels, specialties deduped with a count.
+    expect(screen.getAllByText("Cybernetic ×2").length).toBe(2);
+    expect(screen.getAllByText("Propulsion").length).toBe(2);
+    expect(screen.getAllByText("Asteroid field").length).toBe(2);
+    expect(screen.getAllByText("Nebula").length).toBe(2);
+    expect(screen.queryByText(/ASTEROID_FIELD|CYBERNETIC|PROPULSION/)).toBeNull();
     expect(screen.getByRole("button", { name: "The Federation of Sol" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Accept and open lobby" })).toBeTruthy();
   });

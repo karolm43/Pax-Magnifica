@@ -16,7 +16,7 @@
  * preview (`onGenerateMilty`) shows slices/factions to the host only;
  * accepting it (`onAcceptMilty`) accepts the proposal and lists the lobby.
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { Switch, buttonClass } from "@/ds";
 import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
 import type { FactionInfo } from "@/api/useNewGame";
@@ -65,18 +65,29 @@ const PLAYER_COUNTS = Array.from(
 function SegmentedGroup({
   label,
   valueKey,
+  hint,
   children,
 }: {
   label: string;
   valueKey: string;
+  /** Rendered inside the group, under its segment (T-0537 attempt 2: a hint
+   *  as a grid sibling detached from its control in the Game panel). */
+  hint?: ReactNode;
   children: ReactNode;
 }) {
+  const hintId = useId();
   return (
     <section className={styles.section}>
       <h2 className={styles.sectionTitle}>{label}</h2>
-      <div className={styles.segment} role="radiogroup" aria-label={valueKey}>
+      <div
+        className={styles.segment}
+        role="radiogroup"
+        aria-label={valueKey}
+        aria-describedby={hint ? hintId : undefined}
+      >
         {children}
       </div>
+      {hint && <div id={hintId}>{hint}</div>}
     </section>
   );
 }
@@ -144,7 +155,9 @@ function FixedGroup({
       <fieldset disabled={disabled} className={styles.lockSet}>
         {children}
       </fieldset>
-      {disabled && <p className={styles.hint}>{reason}</p>}
+      {/* An empty reason suppresses the sibling hint (the group renders its
+          own hint inside its section instead — Players, T-0537 attempt 2). */}
+      {disabled && reason !== "" && <p className={styles.hint}>{reason}</p>}
     </>
   );
 }
@@ -370,6 +383,54 @@ export function LobbyCreator({
     );
   }
 
+  // The clock detail renders inside the Time limit group (attempt 2: as a
+  // grid sibling it detached from its preset chips in the Game panel).
+  const clockHint =
+    value.clock.preset === "custom" ? (
+      <div className={styles.customClock}>
+        <label className={styles.field}>
+          <span className={styles.fieldLabel}>Minutes</span>
+          <input
+            className={styles.input}
+            type="number"
+            min={1}
+            max={1440}
+            aria-label="Custom time in minutes"
+            value={value.clock.customMinutes}
+            onChange={(e) =>
+              patch({ clock: { ...value.clock, customMinutes: Number(e.currentTarget.value) } })
+            }
+          />
+        </label>
+        <label className={styles.field}>
+          <span className={styles.fieldLabel}>Increment (seconds)</span>
+          <input
+            className={styles.input}
+            type="number"
+            min={0}
+            max={3600}
+            aria-label="Custom increment in seconds"
+            value={value.clock.customIncrementSeconds}
+            onChange={(e) =>
+              patch({
+                clock: {
+                  ...value.clock,
+                  customIncrementSeconds: Number(e.currentTarget.value),
+                },
+              })
+            }
+          />
+        </label>
+      </div>
+    ) : activeClock ? (
+      <p className={styles.hint}>
+        {activeClock.total_minutes} minutes total, +{activeClock.increment_seconds}s after each
+        move.
+      </p>
+    ) : (
+      <p className={styles.hint}>No chess clock.</p>
+    );
+
   return (
     <form
       className={styles.root}
@@ -381,7 +442,7 @@ export function LobbyCreator({
     >
       <h1 className={styles.title}>{fixed ? "Game settings" : "Create lobby"}</h1>
 
-      <section className={styles.section}>
+      <section className={`${styles.section} ${styles.lobbySection}`}>
         <h2 className={styles.sectionTitle}>Lobby</h2>
         <label className={styles.field}>
           <span className={styles.fieldLabel}>Lobby name</span>
@@ -479,8 +540,12 @@ export function LobbyCreator({
           </section>
         </FixedGroup>
 
-        <FixedGroup disabled={fixed || milty} reason="Milty seats six players.">
-          <SegmentedGroup label="Players" valueKey="Number of players">
+        <FixedGroup disabled={fixed || milty} reason="">
+          <SegmentedGroup
+            label="Players"
+            valueKey="Number of players"
+            hint={milty ? <p className={styles.hint}>Milty seats six players.</p> : undefined}
+          >
             {PLAYER_COUNTS.map((n) => (
               <Segment
                 key={n}
@@ -503,7 +568,11 @@ export function LobbyCreator({
           ))}
         </SegmentedGroup>
 
-        <SegmentedGroup label="Time limit" valueKey="Time limit">
+        <SegmentedGroup
+          label="Time limit"
+          valueKey="Time limit"
+          hint={clockHint}
+        >
           {TIME_PRESETS.map((preset) => (
             <Segment
               key={preset.id}
@@ -513,54 +582,10 @@ export function LobbyCreator({
             />
           ))}
         </SegmentedGroup>
-        {value.clock.preset === "custom" ? (
-          <div className={styles.customClock}>
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>Minutes</span>
-              <input
-                className={styles.input}
-                type="number"
-                min={1}
-                max={1440}
-                aria-label="Custom time in minutes"
-                value={value.clock.customMinutes}
-                onChange={(e) =>
-                  patch({ clock: { ...value.clock, customMinutes: Number(e.currentTarget.value) } })
-                }
-              />
-            </label>
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>Increment (seconds)</span>
-              <input
-                className={styles.input}
-                type="number"
-                min={0}
-                max={3600}
-                aria-label="Custom increment in seconds"
-                value={value.clock.customIncrementSeconds}
-                onChange={(e) =>
-                  patch({
-                    clock: {
-                      ...value.clock,
-                      customIncrementSeconds: Number(e.currentTarget.value),
-                    },
-                  })
-                }
-              />
-            </label>
-          </div>
-        ) : activeClock ? (
-          <p className={styles.hint}>
-            {activeClock.total_minutes} minutes total, +{activeClock.increment_seconds}s after
-            each move.
-          </p>
-        ) : (
-          <p className={styles.hint}>No chess clock.</p>
-        )}
       </section>
 
       {milty ? (
-        <section className={`${styles.section} ${styles.wideSection}`} aria-label="Milty draft settings">
+        <section className={`${styles.section} ${styles.wideSection} ${styles.miltySection}`} aria-label="Milty draft settings">
           <h2 className={styles.sectionTitle}>Milty draft settings</h2>
           <FixedGroup disabled={fixed}>
             <div className={styles.customClock}>

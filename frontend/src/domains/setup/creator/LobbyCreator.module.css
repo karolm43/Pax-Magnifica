@@ -12,7 +12,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--ds-space-md);
-  width: min(1180px, 100%);
+  width: min(1280px, 100%);
   margin-inline: auto;
   padding: var(--ds-space-md) var(--ds-space-lg) var(--ds-space-lg);
 }
@@ -65,9 +65,11 @@
 }
 
 /* The Game panel's five groups pack denser than the type panels: three
-   columns at full-screen widths so the creator fits 1080p without scroll. */
+   columns at full-screen widths so the creator fits 1080p without scroll.
+   The Milty panel packs the same way (attempt 2: fit 1366x768). */
 @media (min-width: 900px) {
-  .section.wideSection.gameSection {
+  .section.wideSection.gameSection,
+  .section.wideSection.miltySection {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
@@ -82,6 +84,18 @@
 /* A wide panel's own groups are grid cells, not a stacked column. */
 .wideSection > .section {
   display: flex;
+}
+
+/* Lobby panel: name and visibility side by side (attempt 2 fit), instead
+   of stacked — saves a full row of height at 1366x768. */
+.section.lobbySection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+}
+
+.lobbySection > .sectionTitle {
+  grid-column: 1 / -1;
 }
 
 .sectionTitle {
@@ -154,8 +168,19 @@
 
 .segmentItemOn,
 .segmentItemOn:hover {
-  background: rgb(252 162 43 / 0.2);
-  color: rgb(255 211 74);
+  background: rgb(var(--ds-cta-rgb) / 0.2);
+  color: var(--ds-cta-hi);
+}
+
+/* Frozen groups (edit mode; Milty's fixed six players): chips must read as
+   disabled, not clickable (attempt 2). */
+.segmentItem:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.segmentItem:disabled:hover {
+  color: var(--ds-ink-lo);
 }
 
 .segmentItem:focus-visible,
@@ -222,7 +247,7 @@
 }
 
 .poolButton:hover {
-  border-color: rgb(252 162 43 / 0.7);
+  border-color: rgb(var(--ds-cta-rgb) / 0.7);
 }
 
 .dlcShards {
@@ -259,8 +284,8 @@
 
 .optionOn,
 .optionOn:hover {
-  border-color: rgb(252 162 43 / 0.8);
-  box-shadow: inset 0 0 0 1px rgb(252 162 43 / 0.4);
+  border-color: rgb(var(--ds-cta-rgb) / 0.8);
+  box-shadow: inset 0 0 0 1px rgb(var(--ds-cta-rgb) / 0.4);
 }
 
 .optionTitle {
@@ -275,10 +300,13 @@
   color: var(--ds-ink-lo);
 }
 
-/* The closing action bar: a solid panel at the end of the form (the host
-   scroll containers own any overflow; a pinned bar would cover panels). */
+/* The closing action bar: at the form's end, pinned to the bottom of the
+   scrolling host (setup screen or modal body) so Back / Generate draft are
+   always visible (attempt 2). When the form fits, the pin never engages. */
 .actions {
   grid-column: 1 / -1;
+  position: sticky;
+  bottom: 0;
   display: flex;
   gap: 8px;
   justify-content: flex-end;
@@ -319,51 +347,57 @@
    width) so the whole form fits 768px tall. */
 @media (max-height: 860px) {
   .root {
-    gap: var(--ds-space-sm);
-    padding-top: var(--ds-space-sm);
-    padding-bottom: var(--ds-space-sm);
+    gap: 6px;
+    padding-top: 8px;
+    padding-bottom: 8px;
   }
 
   .root > .section,
   .root > .lockSet > .section {
-    padding: var(--ds-space-sm) var(--ds-space-md);
+    padding: 8px var(--ds-space-md);
   }
 
   .wideSection {
-    gap: var(--ds-space-sm);
+    gap: 6px;
   }
 
   .segmentItem {
-    min-height: 32px;
-    padding-top: 4px;
-    padding-bottom: 4px;
+    min-height: 28px;
+    padding-top: 3px;
+    padding-bottom: 3px;
   }
 
   .root > .lockSet > .section .segmentItem {
-    min-height: 40px;
+    min-height: 36px;
   }
 
   .poolButton {
-    min-height: 38px;
-    padding-top: 7px;
-    padding-bottom: 7px;
+    min-height: 34px;
+    padding-top: 5px;
+    padding-bottom: 5px;
   }
 
   .section {
-    gap: 6px;
+    gap: 5px;
   }
 
   .sectionTitle {
     padding-bottom: 2px;
+    line-height: 1.25;
+  }
+
+  .hint {
+    line-height: 1.3;
   }
 
   .title {
-    font-size: 1.15rem;
+    font-size: 1.05rem;
   }
 
   .input {
-    padding-top: 6px;
-    padding-bottom: 6px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    line-height: 1.3;
   }
 
   .option {
@@ -372,6 +406,17 @@
 
   .textarea {
     min-height: 56px;
+  }
+
+  .actions {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+}
+
+@media (max-width: 560px) {
+  .section.lobbySection {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

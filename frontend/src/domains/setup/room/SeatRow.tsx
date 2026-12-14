@@ -185,7 +185,7 @@ export function SeatRow({
           ) : (
             <>
               <span className={styles.nameLine}>
-                <span className={styles.name}>{seat.displayName}</span>
+                <span className={styles.name} title={seat.displayName}>{seat.displayName}</span>
                 {seat.owner === "host" && <span className={styles.badge}>Host</span>}
                 {seat.isMine && <span className={styles.badge}>You</span>}
                 {seat.isBot && <span className={styles.badge}>Bot</span>}
@@ -225,7 +225,7 @@ export function SeatRow({
             )}
           </span>
           <span className={styles.plateText}>
-            <span className={styles.plateName}>{factionLabel}</span>
+            <span className={styles.plateName} title={factionLabel}>{factionLabel}</span>
             <span className={`${styles.plateSub} ${seat.offer && !milty ? styles.plateSubOffer : ""} ${milty ? styles.plateSubMilty : ""}`}>
               {milty
                 ? miltySub

@@ -25,7 +25,7 @@
 }
 
 .strip[data-phase="picking"] {
-  border-left-color: rgb(255 211 74 / 0.85);
+  border-left-color: rgb(var(--ds-cta-rgb) / 0.85);
 }
 
 .strip[data-phase="done"] {
@@ -52,7 +52,7 @@
 }
 
 .strip[data-phase="picking"] .phaseLabel {
-  color: rgb(255 211 74);
+  color: var(--ds-cta-hi);
 }
 
 .turnLine {
@@ -93,15 +93,15 @@
 /* The current seat: a filled gold plate, impossible to miss. */
 .chipCurrent,
 .chipCurrent[data-kind="ban"] {
-  border-color: rgb(255 211 74 / 0.9);
-  background: linear-gradient(180deg, #ffd34a, #fca22b);
-  box-shadow: 0 0 12px rgb(246 121 42 / 0.45);
-  color: #1a0f05;
+  border-color: rgb(var(--ds-cta-rgb) / 0.9);
+  background: linear-gradient(180deg, var(--ds-cta-hi), var(--ds-cta));
+  box-shadow: 0 0 12px rgb(var(--ds-cta-rgb) / 0.45);
+  color: var(--ds-cta-ink);
   font-weight: 700;
 }
 
 .chipCurrent .chipState {
-  color: #1a0f05;
+  color: var(--ds-cta-ink);
   background: rgb(255 255 255 / 0.35);
 }
 
@@ -191,7 +191,7 @@
 }
 
 .positionChip:hover:not(:disabled) {
-  border-color: rgb(252 162 43 / 0.7);
+  border-color: rgb(var(--ds-cta-rgb) / 0.7);
 }
 
 .positionChip:focus-visible {
@@ -211,18 +211,18 @@
 /* Position 1 is the Speaker: gold plate treatment (crown span added by
    PositionsTab) so the speaker's home reads at a glance on the tab too. */
 .positionSpeaker {
-  border-color: rgb(255 211 74 / 0.75);
-  background: linear-gradient(160deg, rgb(252 162 43 / 0.22), rgb(252 162 43 / 0.06));
+  border-color: rgb(var(--ds-cta-rgb) / 0.75);
+  background: linear-gradient(160deg, rgb(var(--ds-cta-rgb) / 0.22), rgb(var(--ds-cta-rgb) / 0.06));
 }
 
 .positionSpeaker .positionName {
-  color: rgb(255 211 74);
+  color: var(--ds-cta-hi);
 }
 
 .speakerCrown {
   margin-right: 6px;
   font-size: 1.05em;
-  color: rgb(255 211 74);
+  color: var(--ds-cta-hi);
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
 }
 
