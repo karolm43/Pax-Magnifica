@@ -25,10 +25,14 @@ component made it break. It answers "is a whole game playable from start to fini
 - The fuzz runs T-0252 / T-0253 may run at the same time: use `--jobs 6` at most.
 - Never touch or stage trailer files of the parallel session (`frontend/trailer/**`, `docs/trailer/**`).
 
+- Scope (user decision 2026-12-14, answers the open question in `## Result`): 3 and 4 players only - no 6-player
+  games (one 6p match is ~48 min). Starts only after T-0556 (Assail vs neutral regression) is committed; T-0557 and
+  T-0558 should be committed too so their dumps do not show up again as new findings.
+
 ## Steps
 
-1. Time 2 greedy games per content set (6 players, `--vp 10`) and size the run to about 45 minutes per set.
-2. Run for `official`, then `pax`: greedy against greedy, the sized number of games split between 3, 4 and 6
+1. Time 2 greedy games per content set (4 players, `--vp 10`) and size the run to about 45 minutes per set.
+2. Run for `official`, then `pax`: greedy against greedy, the sized number of games split between 3 and 4
    players, `--vp 10 --max-rounds 12 --save-games --jobs 6 --out fuzz_reports/greedy/<content>`. Factions rotate
    over every implemented faction (check how `--factions` / the lineup picks them; leave none out).
 3. For every invalid or unfinished match: replay it (`--replay`), record the round, phase, pending decision and

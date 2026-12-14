@@ -578,3 +578,9 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Next: director menu ticket + scene-shell migrations from SHELL_REVIEW (SC-01 banner
   narrow column, SC-17/18 hidden windows under production); T-0521 in progress, then
   T-0504 and T-0257 with the CPU alone. Milty draft is next block (user decision).
+
+## Block 82 (2026-12-14): T-0504 regressions, official lore restored, battle lore
+
+- Orchestrator loop (T-0542): Muse Ember builders, designer and reviewer; the reviewer
+  brief names save/load, backend restart and StrictMode cases; every designer ticket
+  closes only after an Opus screenshot check (`.opencode/agents/orchestrator.md`, user grant).

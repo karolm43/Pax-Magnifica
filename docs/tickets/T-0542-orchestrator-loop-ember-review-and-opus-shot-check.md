@@ -1,7 +1,7 @@
 ---
 id: T-0542
 title: Orchestrator loop - Muse Ember workers, edge-case review brief, Opus screenshot check for designers
-status: open
+status: done
 owner: orchestrator
 scope: docs
 created: 2026-12-14
@@ -72,3 +72,10 @@ git diff .opencode/agents/orchestrator.md
 - Any other agent file (`designer.md`, `reviewer.md` keep their default models; the model is passed per call).
 - `AGENTS.md` harness paragraph (it already says almost everything runs on Muse Ember).
 - Any application code.
+
+## Result
+
+- Steps 1-5 applied verbatim to `.opencode/agents/orchestrator.md` by the orchestrator with the user's explicit
+  grant (2026-12-14; the edit tool is denied by the agent's own permissions, applied via a Python text replace).
+  Step 4b sits after the step 4 bullets, before step 5. Permissions block unchanged.
+- QA: `uv run pytest -q tests/test_tickets.py` 6 passed; `git diff .opencode/agents/orchestrator.md` = 5 hunks only.
