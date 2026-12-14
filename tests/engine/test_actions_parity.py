@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from src.api.bot_http import HTTP
-from src.core import agenda_phase, fleet_pool
+from src.core import agenda_phase, fleet_pool, law_tokens
 from src.core.game_state import AgendaStep, GameState, Phase
 from src.core.registry import StaticDataRegistry
 from src.engine import actions as act
@@ -39,6 +39,10 @@ TARGETED_KINDS = {
     "table_open", "table_side", "table_ready", "table_close",
     "debt_give", "debt_return", "boost_request", "boost_withdraw",
     "reaction_pause_pass", "epilogue_vote",
+    # PAX Absol law-token spend (T-0125): test_law_token_spend_matches_http in this file
+    # (crafted law + control tokens in a PAX table); route/legality details also live in
+    # tests/test_pax_agendas_3.py.
+    "law_token_spend",
 }
 """Rodzaje sprawdzane celowanymi testami (ten plik, ``test_scoring_actions``, ``test_parity_*``)."""
 
@@ -210,6 +214,24 @@ def test_production_skip_after_construction_dock(registry: StaticDataRegistry) -
     # Primary wraca do drugiej struktury (krok ``place_structure_2``) - przepływ karty trwa.
     assert after.pending_strategy is not None
     assert after.pending_strategy.step == "place_structure_2"
+
+
+def test_law_token_spend_matches_http(pax_registry: StaticDataRegistry) -> None:
+    """PAX Absol law spend (T-0125): a crafted law in play with control tokens, spent by a
+    non-active token holder during ACTION - engine catalog vs the HTTP route."""
+    table = BotTable(pax_registry, FOUR, pax=True)
+    table.run(until_round=9, stop=lambda s: s.phase is Phase.ACTION)
+    state = table.state.clone()
+    assert state.phase is Phase.ACTION and state.active_player_id is not None
+    spender = next(pid for pid in state.seating_order if pid != state.active_player_id)
+    state.decks.agenda_laws = {"travel_ban": "for"}
+    state.decks.agenda_law_tokens = {"travel_ban": {spender: 2}}
+    table.inject(state)
+
+    action = act.LawTokenSpend(player_id=spender, law="travel_ban")
+
+    assert table.check(action) == []
+    assert law_tokens.count(table.state, "travel_ban", spender) == 1
 
 
 def test_fleet_pool_resolve_matches_http(registry: StaticDataRegistry) -> None:

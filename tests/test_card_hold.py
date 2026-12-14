@@ -10,7 +10,9 @@ from src.api.app import create_app
 from src.core import action_cards, card_hold, exploration, reaction_window
 from src.core.event_store import EventStore
 from src.core.game_state import GameState, Phase, PlayerState, SystemState, TacticalStep
+from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
+from src.engine.actions import EngineContext, HeldRelease, apply_and_settle
 
 NOW = 1000.0
 WINDOW = reaction_window.DEFAULT_SECONDS  # stała długość okna (54.11)
@@ -479,6 +481,24 @@ def test_api_wczesny_probe_held_release_nie_kasuje_afk(registry: StaticDataRegis
     ).status_code == 200
     after = service.current_state().players["p1"].private.reaction_prefs
     assert after.afk_strikes == 0 and after.responded is True
+
+
+def test_engine_held_release_nie_notuje_obecnosci(registry: StaticDataRegistry) -> None:
+    """T-0557: the engine path (``apply_and_settle``) must mirror the HTTP middleware,
+    which excludes ``/action-card/held/release`` from presence - a hold-window release
+    is the client's clock probe, not an \"I'm back\" (R54.12)."""
+    state = _held_industrial(registry)
+    assert state.held_play is not None
+    prefs = state.players["p1"].private.reaction_prefs
+    prefs.afk_strikes = 2
+    prefs.responded = False
+    ctx = EngineContext(registry=registry, grid=HexGrid(), now=NOW + WINDOW)
+
+    after = apply_and_settle(state, ctx, HeldRelease(player_id="p1"))
+
+    assert after.held_play is None  # the release really happened
+    prefs_after = after.players["p1"].private.reaction_prefs
+    assert (prefs_after.afk_strikes, prefs_after.responded) == (2, False)
 
 
 def test_core_try_release_wczesne_i_stale_klucz(registry: StaticDataRegistry) -> None:

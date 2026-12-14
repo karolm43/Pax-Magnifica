@@ -531,6 +531,12 @@ def apply_action(state: GameState, ctx: EngineContext, action: Action) -> GameSt
     return handler(state, ctx, action)
 
 
+# Kinds that are the client's clock, not a player action: the HTTP middleware records no
+# presence for them either (``src/api/app.py`` excludes ``/reaction-pause/release`` and
+# ``/action-card/held/release``), so the engine path must not record presence for them.
+_CLOCK_KINDS = frozenset({"reaction_pause_release", "held_release"})
+
+
 def step_label(action: Action) -> str:
     """Etykieta kroku jak w historii serwera (prefiks decyduje o zwolnieniach z limitów)."""
     if action.kind.startswith("setup_"):
@@ -553,8 +559,8 @@ def apply_and_settle(state: GameState, ctx: EngineContext, action: Action) -> Ga
     # successful action is "doing something in the UI"), so a window the action opened does not
     # leave the actor marked absent. The presence snapshot is settled like a step of its own
     # (``StateService.replace_state``), hence the second ``settle_step``.
-    # The release route is excluded in the middleware too (the clock is not a player action).
-    if action.kind == "reaction_pause_release":
+    # Release routes are excluded in the middleware too (the clock is not a player action).
+    if action.kind in _CLOCK_KINDS:
         return after
     present = reaction_prefs.with_presence(after, action.player_id)
     if present is after:

@@ -595,3 +595,6 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Battle lore (T-0561): a Skilled Retreat draw reads as a withdrawal in the battle summary,
   system battle history and Chronicle (new `battle_retreat` Activity fact); ground texts that
   only fit an attacker win moved to attacker pools; the mutual-destruction feat skips withdrawals.
+- Held-play release (T-0557): a bot or fuzz `held_release` no longer counts as the player being
+  back (same as HTTP); `law_token_spend` gets an engine-vs-HTTP parity test. Found on replay:
+  an `action_card_play` boosts parity mismatch (pax/mixed seed 16) - to ticket.
