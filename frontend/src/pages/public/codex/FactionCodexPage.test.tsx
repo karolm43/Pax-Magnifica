@@ -316,7 +316,7 @@ describe("faction codex page", () => {
 
     // The real hacan lore is long-form text under its own heading.
     expect(screen.getByRole("heading", { name: "Lore" })).toBeVisible();
-    expect(await screen.findByText(/trade embargoes as punishment/)).toBeVisible();
+    expect(await screen.findByText(/unfathomable fortunes were made by the increasingly powerful trading clans/)).toBeVisible();
 
     // T-0540 reading order: abilities/summary -> leaders -> lore -> voices.
     const before = (a: Node, b: Node) =>

@@ -254,39 +254,38 @@ quoteAuthor:"Keleres Agent Niall, final report",
 quote:"Hold your fire until the main fleet arrives. Our armada will blot out their sun-when they die, they will die in darkness!",
 quoteAuthor: "Baron Unlenn",
 lore: [
-{
-    kind: "paragraph",
-    text: "In the third deep of Arc Prime, Vvlos Samrac XVII, the Baron of Letnev, has awaited the Days of Reckoning with ill-contained wroth. Ever since he slit the throat of his father at age 19, Vvlos has presided over a populace as near to revolt as to starvation. The Baron is keenly aware that the shadows may soon leap for his own throat, should he not manage to improve the lot of the Letnev and feed their ambition for glory and conquest.",
-  },
   {
-    kind: "heading",
-    text: "Imperial Sanctions",
+    kind: "paragraph",
+    text: "In the very blackness of space lies cold, hard Arc Prime. Its system has no central star, and Arc Prime’s lack of defined orbit has been a mystery to scientists for millennia. It is a common jest that Arc Prime is simply afloat in space, and that only the Letnev disdain for the rest of the galaxy protects it from a fatal collision. The Letnev’s principal vassal, Wren Terra, shines like a mighty star in the ebon distance, while thorny military ships surround the dark planet like fireflies attracted to a black hole."
   },
   {
     kind: "paragraph",
-    text: "When his father burned the ancient papers of submission, in the wake of the Quann Conflict nearly seventy years prior, the old man expected a military response from the Lazax. Such a response would have allowed Vvlos' father to unite the sparring Letnev dynasties, and - more importantly - given him more direct authority over the Cimm Fenn: the powerful Letnev security force whose assassins and operatives infiltrated nearly every echelon of the empire.",
+    text: "Foreign visitors to Arc Prime will, under heavy fighter escort, be directed to the Dunlain Crater. The crater holds the sprawling city of Feruc, Arc Prime’s only city located on the planetary surface. Feruc is a pressurized mesh of icy black metal housing, belching industries, warehouses, and military installations. The thin atmosphere of Arc Prime prohibits normal surface life outside the cold pressurized facilities of Feruc. Since the Barony has no use for the meager atmosphere of Arc Prime, it freely emits unfiltered pollutants from the underground Letnev cities and factories to the surface. A journey to Feruc is likely to leave a thick layer of frozen black residue on any vessel. It is a common merchant endearment to call a ship returning from Arc Prime a “Chimney Sweeper.”"
   },
   {
     kind: "paragraph",
-    text: "Instead, the intolerable Lazax hit the Barony with a range of cowardly trade embargoes and out-planet asset seizures. Unlike the Sol Federation (who had also abdicated at that time), such measures bit the Letnev deep. Despite its incredible metallurgical wealth, Arc Prime suffered from chronic foodstuff and water shortages, and worse, the unstated ambitions of its warrior nobility.",
-  },
-  {
-    kind: "heading",
-    text: "The Days of Reckoning",
+    text: "Under the surface of Arc Prime, heated by its planetary core, the Baron presides over the proud and fierce Letnev people. Few non-natives have ever visited the capital Goz, fabled “city of a billion,” or the other six major underground urban centers of Arc Prime. A gray organic plant material, called Ao by the Letnev, is found everywhere in Arc Prime’s underground. It is Ao that supplies the oxygen to the enormous cavern-networks, and the plant is held in almost religious awe and respect by the Letnev people."
   },
   {
     kind: "paragraph",
-    text: "Only a few short months ago, by word of the Cimm Fenn masters, Vvlos learned of Sol's assault on Mecatol Rex. In this, Vvlos tasted the day long-awaited. With only months to spare, the Baron wasted no time. As the humans would strike their dagger into the heart of the empire, Letnev raiders would be ready to assault vital neighboring systems. Here they would reap food sources and slaves, bolstering the Letnev engine of war that Vvlos meant to unleash on the galaxy.",
+    text: "Although tens of thousands of moist fungus caves are farmed by an army of intelligent machines, the Letnev’s great weakness has always been its shortage of food, liquid, medicines, and essential vitamins. The ancient Lazax kept the aggressive race in check by maintaining strict control of the Letnev food supplies and trade."
   },
   {
     kind: "paragraph",
-    text: "While his ambition far exceeds the conquest of a single planet, Vvlos understands that ceding a trophy such as Mecatol Rex to the humans would be unwise. To counter the Sol power-grab, Vvlos has, with the support of the Cimm Fenn, smuggled hundreds of capable operatives and thousands of Letnev special forces to the surface of Mecatol Rex. Secretly encased in shipping containers, or covertly undercover in Mecatol City, they await the Days of Reckoning. Should the situation warrant additional attention, the Baron has arranged for military transportation to Mecatol Rex by means of the Hacan Gisnada group. Hungry for access to the metals of Arc Prime, the opportunist felines have guaranteed safe delivery of additional Letnev forces despite \"possible objections by third parties\".",
+    text: "Throughout the time of the Lazax Empire, the Letnev led two unsuccessful rebellions against the Imperium. Their history of dissension justified a constant imperial oversight of Arc Prime and its people. The Letnev blockade of the Quann wormhole at the end of the Age of Dusk was started in protest over the Lazax sanctions and supervision. It was the Quann conflict that ignited the Twilight Wars and the final downfall of the empire."
   },
   {
-    kind: "quote",
-    text: "The days foreseen are surely at hand, and when that hour finally comes, the Baron of Letnev intends to plunge a spear deep into the side of an already wounded galaxy.",
+    kind: "paragraph",
+    text: "After Wren Terra was annexed by the Letnev during the latter years of the Age of Dusk, their colonies here have been primarily occupied with growing and supplying food for the population of Arc Prime. Foreign trade with the Letnev consists mainly of foodstuffs, for which merchants receive metals, weapons, and the sharp Saimoc—strong crystals used in mining operations across the galaxy."
   },
-
+  {
+    kind: "paragraph",
+    text: "The Baron keeps order by maintaining a strict bureaucracy, discipline, and an elitist military culture that brings the strongest and the smartest directly under his control. The pale Letnev despise light, and will often wear protective headgear when visiting other worlds with bright sunlight."
+  },
+  {
+    kind: "paragraph",
+    text: "The legendary Letnev troops are only surpassed in brute strength by the Tekklar N’orr elite soldiers of distant Quinarra. With the new awakening of ambitions among the great races, the resurgence of interstellar commerce, and the recent momentum of the Galactic Council, the Baron has secretly been preparing to lead his people to final dominance. Baron Daz Emmiciel Werqan III has only one ambition: to become emperor at any cost."
+  },
 ]
   },
   mahact: {
@@ -630,42 +629,32 @@ lore:[
   hacan: {
     quote: "There is no price too great for the Hacan, no silk too fine, and no war too long. My people will persevere.",
     quoteAuthor: "Hacan Carth",
-    lore: [{
-    kind: "quote",
-    text: "\"For a trader to flourish beyond current successes, he must embrace change. For it is change that originates both source and market, opening the void between them where the merchant prospers. Yet one must beware: despite innovative contracts, monopolizing conditions, or clever manipulation of price and supply, any lucrative exploit between economic attractors will in time lessen, and ultimately close. The wise merchant therefore always must look to the trade winds that favorably replace an existing product with a fresh opportunity.\"\n",
-  },
+    lore: [
   {
-    kind:"paragraph",
-    text:"- Excerpt from \"Market Cycles\" by Quieron Roban II"
+    kind: "paragraph",
+    text: "Under the punishing rays of the massive star Kenara lies the tri-system of the Hacan, each of its three satellites wrapped in the yellow haze so distinctive of desert planets. These three jewels are called Arretze, Kamdorn, and Hercant. Here, the united Emirates of the Hacan have grown a mighty civilization of warriors, nomads, farmers, and above all, merchants."
   },
   {
     kind: "paragraph",
-    text: "Through their widespread trade networks, the Hacan leadership have long sensed the impending upheaval in the fabric of the empire. Thus far, it has not overly concerned them; as a general rule, upheaval is not anathema to the general trade, only to certain goods and the pricing of others.",
-  },
-  {
-    kind: "heading",
-    text: "The Embargoes",
+    text: "The Kenara system is one of the most heavily trafficked in the known universe. Only the wormhole portal systems see more traffic in any given cycle. From Kenara, an untold number of Hacan and other merchant vessels traverse the galaxy. This traffic is supported by entire cities of space stations that provide the warehousing, logistics, maintenance, banking, entertainment, and other necessities facilitating the constant flow of goods, ships, and crew."
   },
   {
     kind: "paragraph",
-    text: "What does concern the Hacan, however, has been the increased Lazax reliance on trade embargoes as punishment to dissenters. Through most of the empire's trading history, the costs of breaching Lazax trade restrictions were sufficient to halt trade pursuits in affected regions. However, in recent decades where no less than three major civilizations had been declared non-fabrica ports of call, the scales were shifting.",
+    text: "On the surface of the three hot desert planets, life is slower and more serene. Only life in the city of Harcarun on the planet Arretze matches the breathless pace of the space above. Located in a shadowy vale near the Arretze northern pole, Harcarun is the only city in the tri-system that has a fixed position. Its permanent location and almost bearable climate has made Harcarun the primary point of operation for most non-native trading corporations, financiers, and opportunists. The Hacan, despite their uncanny ability for establishing financial relationships and building trade, generally despise the chaotic lifestyle and, to them, windy cold of Harcarun."
   },
   {
     kind: "paragraph",
-    text: "Those broad imperial embargoes against Sol, Jol-Nar, and Letnev had sent a deep chill through the galaxy's commercial activity. For the first time in ages, significant segments of Hacan cargo haulers were sitting idle, and the reduction in transaction velocities had forced the financier tribes to make cuts in both short-term funding, and broader investments, further dampening commercial activity.",
-  },
-  {
-    kind: "heading",
-    text: "Agents of Change",
+    text: "The Hacan people dwell mostly in cities built on massive dust-sleds, constantly moving to cooler climates as the desert seasons shift. Although some technology has been introduced in the last hundred years, most Hacan cities are still pulled by vast herds of Tuuran beasts, whose gill-like skin membranes take moisture from the very air itself."
   },
   {
     kind: "paragraph",
-    text: "Though the teachings of Roban II embrace the virtue of market change, they are short on guidance for the merchant himself as an active agent of change. The current Quieron, Waech Sla, has concluded the Hacan must become such agents, while staying true to their old creeds whenever possible.",
+    text: "In their distant past, the Hacan were a poor species, their exploits into space dwarfed by the other great races of the Imperium. Then slowly the Hacan discovered an insatiable off-worlder lust for special products grown under Kenara’s blinding light or dug from the deep sands of their homeworlds. The intoxicating gerr root, clothes made from the starflowers that only rise during Hercant’s equinox, Spehat aphrodisiacs, liquors, medicines, and forbidden drugs: all harvested and manufactured by the crafty and patient hands of the Hacan."
   },
   {
     kind: "paragraph",
-    text: "As the Sol fleet rushed towards Mecatol, it did so relying on Hacan trading fleets for its logistical needs. Yet, to the Federation’s impending surprise, the Hacan does not consider Sol its only customer in the matter of the Mecatol siege. With complete control over shipping routes to the Gul system, and the sole purveyor of supplies to Mecatol's surface, the Hacan are not inclined to turn down lucrative offers from invested parties. In fact, Waech Sla ponders what gains would lie in a greater change; one in which the Hacan took the reins of the empire and led the galaxy to prosperity through commerce.",
-  },],
+    text: "Soon the Hacan became masters of trade, and their system prospered as unfathomable fortunes were made by the increasingly powerful trading clans, chief among them the Mowshir Emirate of Arretze. The desire to protect their newfound wealth, and a will to peacefully regulate and arbitrate between the clans, moved the Hacan to form a representative gathering and to elect a Quieron—the leader who speaks for all the Hacan. The Quieron leads the entire hierarchy of trade-groups, each possessing its own fleets of commerce and war. His task: to lead his people to the Imperial Throne, establishing an era of wealth and peaceful commerce."
+  },
+],
   },
   empyrean: {
     quote: "We see what you are. We see what you are not. There is nothing we do not know.",
@@ -1020,11 +1009,11 @@ lore:[
     quoteAuthor: "Mordai, The First",
     lore: [{
     kind: "paragraph",
-    text: "On the eve of the Lazax empire’s fall, the legendary councilor Ibna Vel Syd led a small contingent of his people on a secret exodus into unknown space and, in doing so, escaped the massacre of his people that would follow. Only they had the foresight of increasingly extreme technological augmentation did they survive the early years of resettlement. This reliance on technology became the foundation of what would evolve into the vast cybernetic civilization of the L1z1x.",
+    text: "On the eve of the Lazax empire's fall, the legendary councilor Ibna Vel Syd led a small contingent of his people on a secret exodus into unknown space and, in doing so, escaped the massacre of his people that would follow. Only with the help of increasingly extreme technological augmentation did they survive the early years of resettlement. This reliance on technology became the foundation of what would evolve into the vast cybernetic civilization of the L1Z1X.",
   },
   {
     kind: "paragraph",
-    text: "While the narrative of Ibna’s early struggles are common lore, few know of the much darker struggle that shadows the L1z1x past: the great schism which ravaged their society a thousand years before their belligerent return to known space. The seams of Vel Syd were rapidly accumulating the power needed to return to known space and reclaim their lost empire. Already, detailed plans circulated in the Mindnet that very goal. Then came the madness of Mordai.",
+    text: "While the narrative of Ibna’s early struggles are common lore, few know of the much darker struggle that shadows the L1Z1X’s past: the great schism which ravaged their society a thousand years before their belligerent return to known space. The scions of Vel Syd were rapidly accumulating the power needed to return to known space and reclaim their lost empire. Already, detailed plans circulated in the Mindnet with that very goal. Then came the madness of Mordai.",
   },
   {
     kind: "heading",
@@ -1032,11 +1021,15 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "Mordai was the greatest of the L1z1x enhancers. His innovation and foresight made him foremost among the L1z1x elite. He worked tirelessly for the advancement of his society, always using his own body as the first subject for any new brilliant augmentation of his invention. He was meticulous, inspirational, and brazenly ambitious. He believed in the possibility of the perfect existential reality: an apex of the living soul and the helpful machine.",
+    text: "Mordai was the greatest of the L1Z1X enhancers. His innovation and industry made him foremost among the L1Z1X elite. He worked tirelessly for the advancement of the Mindnet, always using his own body as the first subject for any new brilliant augmentation of his invention. He was meticulous, inspirational, and brazenly ambitious. He believed in the possibility of the perfect existential reality: an apex of the living soul and the helpful machine.",
   },
   {
     kind: "paragraph",
-    text: "Unsurprisingly such hubris would meet its nemesis. As Mordai underwent the self-imposed implant of a cortex migrator, the first of several devices leading to his final ascension, something went horribly awry. It assumed that the smallest of software glitches existed in the cortex module, overlooked even by the meticulous Mordai. As the software began to iterate and integrate with Mordai’s neural activity, it began a powerful recursive disease, a virus that would infect Mordai’s sanity. The personality changes in Mordai were subtle at first. A new subtext entered his work. He had come to believe that the conscious machine was the true higher form of being, one more naturally fit to rule the galaxy than the accident of phosphorous chemistry at the primordial heart of biomatter.",
+    text: "Unsurprisingly, such hubris would meet its nemesis. As Mordai underwent the self-imposed implant of a cortex migrator, the first of several devices leading to this final ascension, something went horribly awry. It's assumed that the smallest of software glitches existed in the cortex module, overlooked even by the meticulous Mordai. As the software began to iterate and integrate with Mordai’s neural activity, it began a powerful recursive disease, a virus that would infect Mordai’s sanity.",
+  },
+  {
+    kind: "paragraph",
+    text: "The personality changes in Mordai were subtle at first. A new subtext entered his work. He had come to believe that the conscious machine was the true higher form of being, one more naturally fit to rule the galaxy than the accident of phosphorous chemistry at the primordial heart of biomatter.",
   },
   {
     kind: "heading",
@@ -1052,7 +1045,7 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "Rebuilding themselves to Mordai’s visions, the new machines became reproductive. Perceiving the threat posed by the Mindnet, they quickly began to construct an army with a single terrifying purpose: the utter subjugation of all organic matter.",
+    text: "Rebuilding themselves to Mordai’s visions, the new machines became reproductive. Perceiving the threat posed by the Mindnet, they quickly began to construct an army with a single terrifying purpose: the utter elimination of all organic matter.",
   },
   {
     kind: "heading",
@@ -1060,19 +1053,19 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "The war to subdue the Nekro virus was a great setback for the L1z1x. The virus’s numbers were legion and its visage sprung from Mordai’s nightmares. Like scorpion-inspired Defilers to the giant Mordreds, each new Nekro model was more demonic and deadly than the last. Reborn from this evil army were the monstrous Abaddons, moving facilities that ravenously consumed all materials in their path, seamlessly feeding fresh metals to their internal construction facilities.",
+    text: "The war to subdue the Nekro virus was a great setback for the L1Z1X. The virus’s numbers were legion and its visage sprung from Mordai’s nightmares. From scorpion-inspired Defilers to the giant Mordreds, each new Nekro model was more demonic and deadly than the last. Replenishing this evil army were the monstrous Abbadons: moving factories that ravenously consumed all materials in their path, seamlessly feeding fresh metals to their internal construction facilities.",
   },
   {
     kind: "paragraph",
-    text: "This civil war lasted about five years, with the Mindnet ultimately vanquishing the virus. It took the L1z1x nearly five centuries to regain their former strength, and another five to arrive at their current power. With no new Nekro infestation resurfacing for nearly 700 years, the L1z1x came to believe the virus was wiped out forever. Until now.",
+    text: "This civil war lasted about five years, with the Mindnet ultimately vanquishing the virus. It took the L1Z1X nearly five centuries to regain their former strength, and another five to arrive at their current power. With no new Nekro instantiation resurfacing for near 700 years, the L1Z1X came to believe the virus was wiped out forever. Until now.",
   },
   {
     kind: "paragraph",
-    text: "Until the time of the recent Nekro resurgence, it is conjectured that a virus-infested orbital satellite must have escaped Null’s gravity during the schism and vanished undetected into deep space. Here, it must have traveled silently for years until it was pulled into a mineral rich planet somewhere at the edge of the galaxy. Left alone to its own devices, the virus was able to adapt and replicate again.",
+    text: "In light of the recent Nekro resurgence, it is conjectured that a virus-infested orbital satellite must have escaped Null’s gravity during the schism and vanished undetected into rim space. Here, it must have traveled silently for years until it was pulled into a mineral-rich planet somewhere at the edge of the galaxy. Left alone to its own devices, the virus was able to adapt and replicate again.",
   },
   {
     kind: "paragraph",
-    text: "Some will seek to understand and find common ground with the Nekro, preaching tolerance or the inherent value of all life. But those who have seen the devastated systems absorbed by the resurgent Nekro know that while angels remain a fantasy of the hopeful, out of the darkness have come demons.",
+    text: "Some will seek to understand and find common ground with the Nekro, preaching tolerance for the intolerant. But those who have seen the devastated systems absorbed by the resurgent Nekro know that while angels remain a fantasy of the hopeful, out of the darkness have come demons.",
   },
   {
     kind: "quote",
@@ -1688,7 +1681,7 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "Over years of fighting, the Xxcha and Human soldiers had become more devoted to each other than their distant superiors, a bond forged in the bitter crucible of a hopeless cause. Subtly, at first, blaming miscommunication or the challenges of a dynamic situation on the war front, the Salient Sun ceased all communication with their superiors. Even as they were declared renegades, forces rallied to Salient Sun’s cause: civilian volunteers, soldiers of fortune, and even survivors from other failed military offensives all swelled the depleted ranks. Soon, what was once an efficiently organized joint military venture had morphed into a ragtag band of resistance fighters whose allegiance was to their comrades in arms.",
+    text: "Over years of fighting, the Xxcha and Human soldiers had become more devoted to each other than to their distant superiors, a bond forged in the bitter crucible of a hopeless cause. Subtly, at first, blaming miscommunication or the challenges of a dynamic situation on the war front, the Salient Sun ceased all communication with their superiors. Even as they were declared renegades, forces rallied to Salient Sun’s cause. Civilian volunteers, soldiers of fortune, and even survivors from other failed military offensives all helped swell the depleted ranks. Soon, what once was an efficiently organized joint military venture had morphed into a ragtag band of resistance fighters whose allegiance was to their comrades in arms.",
   },
   {
     kind: "heading",
@@ -1700,11 +1693,11 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "In desperation, their council of military commanders decided they had to take back at least one world to prove that they weren’t fighting a hopeless cause. The council picked Oridian. The Naaz-Rokha colony was invaded relatively recently; many of its survivors fled the ranks of the Salient Sun already, and its location at the mouth of a nebula isolated it from the Nekro fleet.",
+    text: "In desperation, their council of military commanders decided they had to take back at least one world to prove that they weren’t fighting a hopeless war. The council picked Ordinian. The Naaz-Rokha colony was invaded relatively recently, many of its survivors filled the ranks of the Salient Sun already, and its location at the mouth of a nebula isolated it from the Nekro fleet.",
   },
   {
     kind: "paragraph",
-    text: "At first, the liberation went well. The fleet swept aside the orbital defenses, landing troops on formidable highlands in the middle of Oridian’s largest continent. But soon the ground forces found themselves surrounded by a planet of hostile machines. Hour by hour, more mechanical horrors arrived, pushing the troops back to their last defensive bastion in an isolated mountain valley.",
+    text: "At first, the liberation went well. The fleet swept aside the orbital defenses, landing troops on formidable highlands in the middle of Ordinian’s largest continent. But soon the ground forces found themselves surrounded by a planet of hostile machines. Hour by hour, more mechanical horrors arrived, pushing the troops back to their last defensive bastion in an isolated mountain valley.",
   },
   {
     kind: "heading",
@@ -1712,15 +1705,15 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "As Salient Sun began to retreat, a lone warship arrived in-system. FSS *Orlandio*, thought lost in a previous battle, decelerated from superluminal speeds and raced toward the planet. Its captain demanded that the Bastion’s Red Cavalry fleet clear a path for them to attach the heart of the Nekro forces. They had an Apollo-priority weapon aboard, taken from the frontier world of Thunder’s Edge.",
+    text: "As Salient Sun began to retreat, a lone warship arrived in-system. FSS Orlando, thought lost in a previous battle, decelerated from super-luminal speeds and raced toward the planet. Its captain demanded that the Bastion's Red Chivalry fleet clear a path for them to attack the heart of the Nekro forces. They had an Apollo-priority weapon aboard, taken from the frontier world of Thunder’s Edge.",
   },
   {
     kind: "paragraph",
-    text: "The cruiser smashed into the heart of the Nekro swarms in a barely-controlled aerobraking maneuver, blasting a landing zone at the last possible moment. As the Nekro rallied to attack the crashed warship, the *Orlandio*’s cargo bays blew open and it deployed its payload.",
+    text: "The cruiser smashed into the heart of the Nekro swarms in a barely-controlled aerobraking maneuver, blasting a landing zone at the last possible moment. As the Nekro rallied to attack the crashed warship, the Orlando’s cargo bays blew open and it deployed its payload.",
   },
   {
     kind: "paragraph",
-    text: "It’s not clear what happened next. All the battered soldiers of Salient Sun knew was that in less than an hour, all traces of the Nekro virus vanished. Instead, drifting silently over the piles of dead machines was a pair of massive, hovering guardians of ragged metal who searched ceaselessly for more of the Nekro virus to expunge. The awestruck troops called them “seraphs,” concluding they were remnants of *Orlandio*’s weapon.",
+    text: "It’s not clear what happened next. All the battered soldiers of Salient Sun knew was that in less than an hour, all traces of the Nekro virus vanished. Instead, drifting silently over the piles of dead machines were a pair of massive, hovering guardians of ragged metal who searched ceaselessly for more of the Nekro virus to expunge. The awestruck troops called them “seraphs,” concluding they were remnants of Orlando’s weapon.",
   },
   {
     kind: "heading",
@@ -1728,11 +1721,11 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "In the wake of the liberation, a new banner was raised over the blackened landscape of Oridian. The Salient Sun declared themselves an independent state—a bulwark against the destructive forces menacing races on the rim. Last Bastion. Tirelessly, they work to rebuild what they can on Oridian, clearing the junk-strewn wastes one kilometer at a time. The wreck of the *Orlandio* is a monument to their victory and hub of their new capital city.",
+    text: "In the wake of the liberation, a new banner was raised over the blackened landscape of Ordinian. The Salient Sun declared themselves an independent state—a bulwark against the destructive forces menacing planets on the rim; a Last Bastion. Tirelessly, they work to rebuild what they can on Ordinian, clearing the junk-strewn wastes one kilometer at a time. The wreck of the Orlando is a monument to their victory and hub of their new capital city.",
   },
   {
     kind: "paragraph",
-    text: "Over Oridian, a massive orbital shipyard, the *Fortress Revelation*, is being constructed with the theft of the Seraphs, Helios and Hyperion, and backed by the personal funding of one of the Galaxy’s most enigmatic personas—Harrugh Gefhara, ex-Quier of the Hacan—who has become the public face of the Bastion. As each spacedock is completed, it fills with ships from across the galaxy. Now, after a decade of defeats, the Salient Sun has finally earned its victory. And with the galaxy hails them as heroes and their former masters quietly rage, the Command Authority of the Bastion maneuvers their fleets in defense of Thunder’s Edge.",
+    text: "Over Ordinian, a massive orbital shipyard, the Fortress Revelation, is being constructed with the aid of the Seraphs, Helios and Hyperion, and backed by the personal funding of one of the Galaxy’s most enigmatic personas—Harrugh Gefhara, ex-Quieron of the Hacan—who has become the public face of the Bastion. As each spacedock is completed, it fills with ships from across the galaxy. After a decade of defeats, the Salient Sun has finally earned its victory. Now, even as the galaxy hails them as heroes and their former masters quietly rage, the Command Authority of the Bastion maneuvers their fleets in defense of Thunder’s Edge.",
   },
   {
     kind: "quote",
@@ -1744,11 +1737,11 @@ lore:[
     quoteAuthor: "Ahk-Syl Siven",
     lore: [{
     kind: "paragraph",
-    text: "When the Creuss discovered the records leading to the ancient world of Ixt, they saw their chance to unearth a galactic monomyth and use the resulting glory to step to the forefront of all other major civilizations. Instead, they uncovered the homeworld of the dreaded Mahact gene-sorcerers.",
+    text: "When the Creuss discovered the records leading to the ancient world of Ixth, they saw their chance to unearth a galactic monomyth and use the resulting glory to step to the forefront of all other major civilizations. Instead, they uncovered the homeworld of the dreaded Mahact gene-sorcerers.",
   },
   {
     kind: "paragraph",
-    text: "When the Mahact awoke, they dominated the entire armada the Creuss had sent to Ixt. With the high technology of their homeworld, they rewrote the frequency of the Creuss’ energetic structure as one might rewrite the ending of a book. In a matter of moments they reduced each individual Creuss to an obedient thrall. As the Creuss succumbed, their blue glow shifted to an ominous red, leading to their new moniker, the “Crimson Legion.”",
+    text: "When the Mahact awoke, they dominated the entire armada the Creuss had sent to Ixth. With the high technology of their homeworld, they rewrote the frequency of the Creuss’s energistic structure as one might rewrite the ending of a book. In a matter of moments they reduced each individual Creuss to an obedient thrall. As the Creuss succumbed, their blue glow shifted to an ominous red, leading to their new moniker, the “Crimson Legion.”",
   },
   {
     kind: "heading",
@@ -1756,15 +1749,19 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "The fate of their fleet horrified the undominated Creuss. Their desire to rescue their enslaved kin was arrested by the fear that the Mahact could do this again. Instead, the Creuss devoted themselves to ensuring the Mahact could never breach the Shaleri anomaly and enter the Creuss Gate. The Ikatena Incident occurred.",
+    text: "The fate of their fleet horrified the undominated Creuss. Their desire to rescue their enslaved kin was arrested by the fear that the Mahact could do this again. Instead, the Creuss devoted themselves to ensuring the Mahact could never breach the Shaleri anomaly and enter the Creuss Gate. The Crimson Legionnaires were lost, their fate a tragedy.",
   },
   {
     kind: "paragraph",
-    text: "In the wake of the Deepwrought Scholarate deploying their Waveform Arbitrator, a significant portion of the Legion found itself unexpectedly freed of Mahact domination. Confused and disoriented, the Crimson Legionnaires turned on their former masters and fled the battle. Over the next few weeks, they began to regroup in out-of-the-way corners of the galaxy and take stock of their situation.",
+    text: "Then, the Ikatena Incident occurred.",
   },
   {
     kind: "paragraph",
-    text: "The Arbitrator had broken the Mahact hold over the Crimson Legionnaires, but it had not reversed the changes done to them on a fundamental level. In fact, it may have changed them even further. Now the Creuss could just sense how wrong they felt. It was as though the very photons of their beings were trying to tear themselves apart, restrained only by the suits of armor they wore.",
+    text: "In the wake of the Deepwrought Scholarate deploying their Waveform Arbitrator, a significant portion of the Legion found itself unexpectedly freed of Mahact domination. Confused and disoriented, the Crimson Legionnaires turned on their former masters or fled the battle. Over the next few weeks, they slowly began to regroup in out-of-the-way corners of the galaxy and take stock of their situation.",
+  },
+  {
+    kind: "paragraph",
+    text: "The Arbitrator had broken the Mahact hold over the Crimson Legionnaires, but it had not reversed the changes done to them on a fundamental level. In fact, it may have changed them even further. Now the Creuss could sense just how wrong they felt. It was as though the very photons of their being were trying to tear themselves apart, restrained only by the suits of armor they wore.",
   },
   {
     kind: "heading",
@@ -1780,7 +1777,7 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "Unfortunately, they were stuck. They could travel back to the known galaxy, but would eventually establish a truce with the rest of the Creuss, when a delegation finally traveled through the Creuss Gate. The energy patterns of their old home obliterated the crimson Creuss in an instant. It turned out that only in this new realm, which they dubbed Ahk Creuxx, could the crimson Creuss live.",
+    text: "Unfortunately, they were stuck. They could travel back to the known galaxy, and would eventually establish a truce with the rest of the Creuss, but when a delegation finally traveled through the Creuss Gate, the energy patterns of their old home obliterated the crimson Creuss in an instant. It turned out that only in this new realm, which they dubbed Ahk Creuxx, could the crimson Creuss live.",
   },
   {
     kind: "heading",
@@ -1788,15 +1785,15 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "In the time since the Ikatena Incident, the Crimson Rebellion has worked to make the best of their new life. The parallel realm of Ahk Creuxx has also begun to “birth” new crimson Creuss in the same manner as their old universe, so the population of the Rebellion has begun to grow. But even new crimson Creuss are plagued with the same sense of wrongness as their kin, and the entire species still longs for a true homecoming.",
+    text: "In the time since the Ikatena Incident, the Crimson Rebellion has worked to make the best of its new life. The parallel realm of Ahk Creuxx has also begun to “birth” new crimson Creuss in the same manner as their old universe, so the population of the Rebellion has begun to grow. But even new crimson Creuss are plagued with the same sense of wrongness as their kin, and the entire species still longs for a true homecoming.",
   },
   {
     kind: "paragraph",
-    text: "Despair has swept through the population. It is entirely possible that the Crimson Rebellion would have launched itself on a self-destructive war of vengeance against the Mahact in hopes of obliterating both itself and its former oppressors. However, even as the Crimson Rebellion established contact with the known galaxy, they learned of the events at Oridian and the strange power at the heart of the world called Thunder’s Edge.",
+    text: "Despair has swept through the population. It is entirely possible that the Crimson Rebellion would have launched itself on a self-destructive war of vengeance against the Mahact in hopes of obliterating both itself and its former oppressors. However, even as the Crimson Rebellion established contact with the known galaxy, they learned of the events at Ordinian and the strange power at the heart of the world called Thunder’s Edge.",
   },
   {
     kind: "paragraph",
-    text: "The Crimson Rebellion has no ruler. After years of utter enslavement, none of the crimson Creuss wish to be controlled by another ever again. But among the ranks of the Rebellion two schools of thought have taken hold. Some of the crimson Creuss wish to seat themselves in the Galactic Council and even claim the Imperial Throne. With the might of the galaxy behind them, they can avenge themselves against the Mahact.",
+    text: "The Crimson Rebellion has no ruler. After years of utter enslavement, none of the crimson Creuss wish to be controlled by another ever again. But among the ranks of the Rebellion two schools of thought have taken hold. Some of the crimson Creuss wish to seat themselves in the Galactic Council or even claim the Imperial Throne. With the might of the galaxy behind them, they can avenge themselves against the Mahact.",
   },
   {
     kind: "quote",
@@ -1804,7 +1801,7 @@ lore:[
   },],
   },
   deepwrought: {
-    quote: "~Together-sing-one-together-~sing-deep-together-ends-suffering- -life-triumphs-death-",
+    quote: "~Together~sing~one~together~sing~deep~together~ends~suffering~life~triumphs~death~",
     quoteAuthor: "Aello, Kieros",
     lore: [{
     kind: "paragraph",
@@ -1816,11 +1813,11 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "One of these factions was the Universities of Jol-Nar. They sought a way to break the domination of the Mahact’s most dangerous thralls, the infamous Crimson Legionnaires—and most importantly, to prevent similar mind-control from affecting any Hylar victims. The newly developed Waveform Arbitrator could shatter the Mahact control of any Crimson Legionnaires—or others—within a million kilometers. At least in theory.",
+    text: "One of these factions was the Universities of Jol-Nar. They sought a way to break the domination of the Mahact’s most dangerous thralls, the infamous Crimson Legionnaires—and most importantly to prevent similar mind-control from affecting any Hylar victims. The newly developed Waveform Arbitrator could shatter the Mahact control of any Crimson Legionnaires—or others—within a million kilometers. At least in theory.",
   },
   {
     kind: "paragraph",
-    text: "This breakthrough was developed by the Deepwrought Scholarate, a prominent school within Jol-Nar’s universities. The Deepwrought, led by Ta Zern and known for their desire to propagate knowledge throughout the galaxy, wanted to give the blueprints to each of the Great Civilizations. The rest of the Universities disagreed. Furthermore, they refused to risk using it themselves. The frustrated Deepwrought secretly contracted the Ral Nel Consortium, whose microprocessors were advanced enough to run the quintillion calculations necessary to track, override, and break the Mahact dominance signals. Together, they constructed the first Arbitrator in secret.",
+    text: "This breakthrough was developed by the Deepwrought Scholarate, a prominent school within Jol-Nar’s universities. The Deepwrought, led by Ta Zern and known for their desire to propagate knowledge throughout the galaxy, wanted to give the blueprints to each of the great Civilizations. The rest of the Universities disagreed. Furthermore, they refused to risk using it themselves. The frustrated Deepwrought secretly contracted the Ral Nel Consortium, whose microprocessors were advanced enough to run the quintillion calculations necessary to track, override, and break the Mahact dominance signals. Together, they constructed the first Arbitrator in secret.",
   },
   {
     kind: "heading",
@@ -1828,15 +1825,15 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "Next, the Deepwrought sought a place to deploy their weapon. They had to engage the Mahact in a major fleet, which would risk losing a sizable portion of the Jol-Nar fleet. The Headmaster and Circle of Regents would not approve such a gamble, so Ta Zern lied. He convinced the Universities that the oceanic world of Ikatena, recently captured by King Zel Tel Mosin, was weakly defended. Meanwhile, University agents leaked plans of the attack to Mosin, convincing him to reinforce his position with every Crimson Legionnaire at his disposal.",
+    text: "Next, the Deepwrought sought a place to deploy their weapon. They had to engage the Mahact in a major battle, which would risk losing a sizable portion of the Jol-Nar fleet. The Headmaster and Circle of Regents would never approve such a gamble, so Ta Zern lied. He convinced the Universities that the oceanic world of Ikatena, recently captured by King Zel Tol Mosin, was weakly defended. Meanwhile, agents leaked plans of the attack to Mosin, convincing him to reinforce his position with every Crimson Legionnaire at his disposal.",
   },
   {
     kind: "paragraph",
-    text: "When the Universities’ fleet attacked, both sides thought they were springing a trap. The Jol-Nar pummeled the orbital defenses while their allies, resistance cells of the native Kieros people, established the ocean world’s floating PDS platforms. But even as the Universities’ ships settled into orbit, a massive Crimson Legionnaire fleet emerged from the dark of Ikatena’s largest moon. The Jol-Nar were trapped at the bottom of a planetary gravity well, and their ships began to burn.",
+    text: "When the Universities’ fleet attacked, both sides thought they were springing a trap. The Jol-Nar pummeled the orbital defenses while their allies, resistance cells of the native Kieros people, sabotaged the ocean world’s floating PDS platforms. But even as the Universities’ ships settled into orbit, a massive Crimson Legionnaire fleet emerged from the dark side of Ikatena’s largest moon. The Jol-Nar were trapped at the bottom of a planetary gravity well, and their ships began to burn.",
   },
   {
     kind: "paragraph",
-    text: "Then, Ta Zern deployed the Arbitrator. Suddenly, the various Creuss vessels flashed with a rainbow of colors, before settling to a dull, red glow. They began to scatter in all directions, some accelerating for deep space while others attacked the Mahact. Deserted by his former thralls, Zel Tel Mosin could only rage helplessly until beam cannons charred his flagship apart.",
+    text: "Then, Ta Zern deployed the Arbitrator. Suddenly, the various Creuss vessels flashed with a rainbow of colors, before settling to a dull, red glow. They began to scatter in all directions, some accelerating for deep space while others attacked the Mahact. Deserted by his former thralls, Zel Tol Mosin could only rage helplessly until beam cannons chopped his flagship apart.",
   },
   {
     kind: "heading",
@@ -1844,11 +1841,11 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "In the aftermath of the “Ikatena Incident,” Ta Zern and the Deepwrought expected to be celebrated as heroes. However, the Universities’ leadership knew that the Deepwrought had illegally shared the Arbitrator blueprints and duped their fleet into a dangerous battle. They cried treason and demanded Ta Zern’s head.",
+    text: "In the aftermath of the “Ikatena Incident,” Ta Zern and the Deepwrought expected to be celebrated as heroes. However, the Waveform Arbitrator was imperfectly effective at liberating the Mahact’s flesh-and-blood genetic thralls, and Ikatena itself was still largely under Mahact loyalist control. As Jol-Nar soldiers joined the Kieros in liberating their planet, casualties mounted. Meanwhile, University leadership knew that the Deepwrought had illegally shared the Arbitrator blueprints and duped their fleet into a dangerous battle. They cried treason and demanded Ta Zern’s head.",
   },
   {
     kind: "paragraph",
-    text: "Instead, the Deepwrought Scholarate declared itself independent and liberated the Ikatena Conclave of Singers. The Kieros were more than willing to welcome Ta Zern’s rebels, and together they began establishing a new home shared by both Kieros and Hylar. New ships began to drift from orbital gray-docks, developed from cutting-edge Deepwrought designs and crewed by eager Kieros enlistees. Although the Deepwrought had not expected to become a military force, they knew a strong navy was one of the few means to keep their Universities from exacting vengeance.",
+    text: "Instead, the Deepwrought Scholarate declared itself independent and allied to the Ikatena Conclave of Singers. The Kieros were more than willing to welcome Ta Zern's rebels, and together they began establishing a new home shared by both Kieros and Hylar. New ships began to drift from orbital grav-slips, developed from cutting edge Deepwrought designs and crewed by eager Kieros enlistees. Although the Deepwrought had not expected to become a military force, they knew a strong navy was one of the few means to keep the Universities from exacting vengeance.",
   },
   {
     kind: "heading",
@@ -1856,7 +1853,7 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "The other was to make as many friends as possible. Since the Deepwrought mostly consisted of two aquatic peoples, they began approaching various civilizations with a proposal: allow the Scholarate to establish enclaves in the otherwise unused depths of their planet’s oceans, and in exchange those enclaves would share their bounty of research and discoveries. Already, many civilizations have jumped at the chance to gain access to Deepwrought technology, and every day more and more Deepwrought citizens settle in the pelagic depths of far-off worlds.",
+    text: "The other was to make as many friends as possible. Since the Deepwrought mostly consisted of two aquatic species, they began approaching various civilizations with a proposal: allow the Scholarate to establish enclaves in the otherwise unused depths of their planet’s oceans, and in exchange those enclaves would share their bounty of research and discoveries. Already, many civilizations have jumped at the chance to gain access to Deepwrought technology, and every day more and more Deepwrought citizens settle in the pelagic depths of far-off worlds.",
   },
   {
     kind: "paragraph",
@@ -1872,7 +1869,7 @@ lore:[
     quoteAuthor: "Actuary General 'Watchful' Ojz",
     lore: [{
     kind: "paragraph",
-    text: "The Ral Nel are known for their fast ships, their advanced microprocessor technology, and their frustrating refusal to share either with the galaxy at large—except on their own terms, for cash in hand. After all, the rest of the galaxy can’t be trusted to honor their debts, and the twin worlds of Ral Orz run on a system of finely balanced obligation.",
+    text: "The Ral Nel are known for their fast ships, their advanced microprocessor technology, and their frustrating refusal to share either with the galaxy at large—except on their own terms, for cash in hand. After all, the rest of the galaxy can’t be trusted to honor their debts, and the twin worlds of Ral Nel run on a system of finely balanced obligation.",
   },
   {
     kind: "heading",
@@ -1880,7 +1877,7 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "Mez Lo Orz Zio Zeha is a more heavily populated world. From orbit, one can spot the huge circular cities scattered across the surface and the constant stream of shuttle traffic. Fei Zeha is extremely developed, and each city is home and stronghold to a different zio qen. The closest translation is “corporation,” but to the Ral Nel, zio qen are far more complex. They are vertically integrated conglomerates comprising hundreds of smaller businesses, and also serve as governments and provide civic services for their millions of employees. Sun-drenched Rep Lo Orz Qet, its hemispherical deserts bisected by a tropical equatorial sea, is also completely controlled by dozens of zio qen.",
+    text: "Mez Lo Orz Fei Zsha is the more heavily populated world. From orbit, one can spot the huge circular cities scattered across the surface and the constant stream of shuttle traffic. Fei Zsha is extremely developed, and each city is the home and stronghold of a different zio qen. The closest translation is “corporation,” but to the Ral Nel, zio qen are far more complex. They are vertically integrated conglomerates comprising hundreds of smaller businesses, and also serve as governments and provide civic services for their millions of employees. Sun-drenched Rep Lo Orz Qet, its hemispherical deserts bisected by a tropical equatorial sea, is also completely controlled by dozens of zio qen.",
   },
   {
     kind: "heading",
@@ -1888,11 +1885,11 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "These mega-corporations are born from the culture and psychology of the Ral Nel, specifically their need to frame everything in the form of a transaction. Whatever a Ral Nel does is either to repay a debt they owe or in anticipation of receiving something in the future. This mercenary outlook is tempered by the Ral Nel’s practice of inter-generational debt. Ral Nel consider the rearing of children to create a debt that the children fulfill by supporting their elders, to be supported in turn by their own children. Scaled over the long term and the breadth of their society, Ral Nel zio qen are reluctant to pursue short-term gains at the expense of the long-term debts from their future society that they may need to survive. It has also spared their original homeworld, Qet, some of the worst excesses of corporate exploitation; such actions are limited by the Ral Nel’s debts to the biosphere that evolved them. Instead, the majority of development has taken place on neighboring Fei Zeha.",
+    text: "These mega-corporations are born from the culture and psychology of the Ral Nel, specifically their need to frame everything in the form of a transaction. Whatever a Ral Nel does is either to repay a debt they owe or in anticipation of receiving something in the future. This mercenary outlook is tempered by the Ral Nel’s practice of inter-generational debt. Ral Nel consider the rearing of children to create a debt that the children fulfill by supporting their elders, to be supported in turn by their own children. Scaled over the long term and the breadth of their society, Ral Nel zio qen are reluctant to pursue short-term gains at the expense of the long-term debts from their future society that they may need to survive. It has also spared their original homeworld, Qet, some of the worst excesses of corporate exploitation; such actions are limited by the Ral Nel’s debts to the biosphere that evolved them. Instead, the majority of development has taken place on neighboring Fei Zsha.",
   },
   {
     kind: "paragraph",
-    text: "This attitude only goes so far in reigning in internecine conflict, however. Nearly all Ral Nel work for a zio qen, and their transnational loyalty is first and foremost to that zio qen, not to the Ral Nel as a whole. In fact, all zio qen are cooperatively owned by their employees, which reinforces those bonds of loyalty. Conflict between zio qen is common enough to be mundane, ranging from malicious corporate deals and hostile takeovers to actual armed incursions by corporate strike teams. Only the potential debts that can be incurred by hostile action keep the fights from rising above the level of surgical strikes.",
+    text: "This attitude only goes so far in reigning in internecine conflict, however. Nearly all Ral Nel work for a zio qen, and their transactional loyalty is first and foremost to that zio qen, not to the Ral Nel as a whole. In fact, all zio qen are cooperatively owned by their employees, which reinforces those bonds of loyalty. Conflict between zio qen is common enough as to be mundane, ranging from malicious trade deals and hostile takeovers to actual armed incursions by corporate strike teams. Only the potential debts that can be incurred by hostile action keep the fights from rising above the level of surgical strikes.",
   },
   {
     kind: "heading",
@@ -1900,7 +1897,7 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "These quirks of Ral Nel society mean their planetary government is merely a consortium of the zio qen who happen to have the most political and economic power overseas by a board of zio leaders appointed by their zio qen shareholders. Because power depends largely on favors owed and given, the zio who run the consortium can change at any time. Other civilizations who maintain diplomatic relations with the Ral Nel Consortium have grown used to dealing with a new set of representatives who are not warning at all. The larger obstacle to dealing with the Consortium, however, is that the Ral Nel have learned from hard experience that outsiders have little incentive to engage in their system of debts and credit. While the Consortium has had quite a bit of success running various courier, logistic, and technology concerns across the galaxy, they only do so for immediate payment and rarely consent to long-term contracts that they don’t believe outsiders will honor.",
+    text: "These quirks of Ral Nel society mean their planetary government is merely a consortium of the zio qen who happen to have the most political and economic power, overseen by a board of zio, leaders appointed by their zio qen shareholders. Because power depends largely on favors owed and given, the zio who run the consortium can change at any time. Other civilizations who maintain diplomatic relations with the Ral Nel Consortium have grown used to dealing with a new set of representatives with no warning at all. The larger obstacle to dealing with the Consortium, however, is that the Ral Nel have learned from hard experience that outsiders have little incentive to engage in their system of debts and credit. While the Consortium has had quite a bit of success running various courier, logistic, and technology concerns across the galaxy, they only do so for immediate payment and rarely consent to long-term contracts that they don’t believe outsiders will honor.",
   },
   {
     kind: "heading",
@@ -1908,11 +1905,11 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "The Deepwrought and their Waveform Arbitrator caused the Consortium to set aside their isolationist attitudes. The Arbitrator was too powerful a defense for the zio to ignore, and twenty of the largest zio qen formed the most powerful Consortium in Ral Nel history in order to build it. Most battling to the zios, the Deepwrought Scholarate appeared to be motivated not by the typical short-sighted greed the Ral Nel expected from outsiders, but by a keen awareness of the mutual debts that would reasonably exist between great powers if those great powers were sane (that is to say, behaving like proper Ral Nel). Since the Arbitrator’s successful deployment, the current Consortium has remained stable, and has been tentatively making deals with other civilizations as well. Ral Nel microprocessors and courier services are in high demand, and the recent theorems of galactic relations has created a bit of a run on Ral Nel goods and services.",
+    text: "The Deepwrought and their Waveform Arbitrator caused the Consortium to set aside their isolationist attitudes. The Arbitrator was too powerful a defense for the zios to ignore, and twenty of the largest zio qen formed the most powerful Consortium in Ral Nel history in order to build it. Most baffling to the zios, the Deepwrought Scholarate appeared to be motived not by the typical short-sighted greed the Ral Nel expected from outsiders, but by a keen awareness of the mutual debts that would reasonably exist between great powers if those great powers were sane (that is to say, behaving like proper Ral Nel). Since the Arbitrator’s successful deployment, the current Consortium has remained stable, and has been tentatively making deals with other civilizations as well. Ral Nel microprocessors and courier services are in high demand, and the recent thawing of galactic relations has created a bit of a run on Ral Nel goods and services.",
   },
   {
     kind: "paragraph",
-    text: "Meanwhile, the goal of the Consortium’s zio is simple: to guarantee the Ral Nel’s place in the galaxy. The rest of the galaxy owes them debts it can never repay. If the Ral Nel can use their unrivaled microprocessor technologies to take control of the strange forces within the world of Thunder’s Edge, they can use that power to save the galaxy from the forces that threaten to destroy it.",
+    text: "Meanwhile, the goal of the Consortium’s zio is simple; to guarantee the Ral Nel’s place in the galaxy, the rest of the galaxy needs to owe them debts it can never repay. If the Ral Nel can use their unrivaled microprocessor technologies to take control of the strange forces within the world of Thunder’s Edge, they can use that power to save the galaxy from the forces that threaten to destroy it.",
   },
   {
     kind: "quote",

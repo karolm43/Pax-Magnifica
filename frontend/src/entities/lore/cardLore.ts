@@ -698,7 +698,7 @@ const actionCard: LoreMap = {
   "courageous": "Coughing up blood and covered in burns, Havvat collapsed against the rapidly overheating ship core. She smiled. She would be remembered.", // Courageous to the End
   "crashlanding": "The Long Fall spiraled toward the surface of the rocky planet. Living up to its name, Connor thought dryly.", // Crash Landing
   "cripple": "Titanic vines burst forth from the ground, wrapping themselves around the system's primary firing cylinder, breaking it free from its moorings, and bringing it crashing down upon the installation below.", // Cripple Defenses
-  "crisis": "4X41A \"Apollo\" shrieked in the skies over Ordinian. Blazing shards of metal and fire rained down upon the planet's surface: the remains of Nekro hulls whose atoms were undergoing a rapid and violent disintegration.", // Crisis
+  "crisis": "4X41A \"Apollo\" shrieked in the skies over Ordinian. Blazing shards of metal and fire rained down upon the planet's surface—the remains of Nekro whose atoms were undergoing a rapid and violent disintegration.", // Crisis
   "deadly_plot": "The hooded envoy erupted into a nightmare of black metal, lunging at the shocked diplomats.", // Deadly Plot
   "decoy": "Enemy fire lashed the abandoned positions on the ridgeline as Trilossa's flock slipped unseen around their flanks.", // Decoy Operation
   "diplo_rider": "Ciel evaluated the other senators. Weak, all of them. This was his game to win.", // Diplomacy Rider
@@ -726,7 +726,7 @@ const actionCard: LoreMap = {
   "fs2": "There was a low-pitched hum throughout the station and the gigantic, bulky constructions on the hull spat blue flame. Massive ion thrusters! So this was how the Saar moved the damned things.", // Flank Speed
   "fs3": "Mendosa grinned at the young Mentak pilot's astonishment. \"Mobility-the Clan's greatest strength. Ye'd be amazed at how fast this thing ken go.\"", // Flank Speed
   "fs4": "With a sound like thunder and a flash of neon blue light, the thrusters accelerated full bore, nearly knocking Suffi off her feet.", // Flank Speed
-  "f_researched": "Stunned, Rin looked over the data, scarcely able to believe what she was seeing. It was nothing short of a major breakthrough. The Headmaster would be pleased.", // Focused Research
+  "f_researched": "Stunned, Rin looked over the data, scarcely able to believe what he was seeing. It was nothing short of a major breakthrough. The Headmaster would be pleased.", // Focused Research
   "fsb": "All eyes turned toward the darkening skies as the only surviving supply truck rolled through the gates. \"Get these checked in and send the last shipment to our allies!\" Harrugh yelled over the din of the engines.", // Forward Supply Base
   "f_deployment": "The soldiers poured fire on the writhing mass, but as each tendril vaporized, two more took its place. Panic wormed into the troopers' minds; was the creature growing?", // Frontline Deployment
   "ghost_ship": "Reports of Creuss vessels sighted in the area had surely been exaggerated. After all, the Creuss had no business this far from the Shaleri passage, and usually kept to themselves.", // Ghost Ship
@@ -770,7 +770,7 @@ const actionCard: LoreMap = {
   "stability": "The Winnu councilor breathed a sigh of relief. This opportunity would not be wasted. The peace of the Lazax was within grasp.", // Political Stability
   "politic_rider": "The Dirzuga had managed to negotiate themselves into a position of power amongst the other councilors, all of whom still looked terribly uncomfortable in their presence.", // Politics Rider
   "disgrace": "In the months that followed the report, the Council was quick to censure the Jol-Nar for their unethical practices.", // Public Disgrace
-  "puppetsonastring": "A red light flashed as the shattered remains of UNIT.DSGN.ASTAROTH, once thought destroyed, came once more to life. \"YOU THOUGHT. YOU BELIEVED YOUR VICTORY SECURE. BUT YOU WERE WRONG.\"", // Puppets on a String
+  "puppetsonastring": "A red light flashed as the pile that was once thought to be destroyed remains of UNIT_DSGN_ASTAROTH came once more to life. \"YOU THOUGHT. YOU BELIEVED YOUR VICTORY SECURE. BUT YOU WERE WRONG.\"", // Puppets on a String
   "rally": "The Federation advance would not be halted - not today. Claire set her broadcast to play on all open channels. She began, her voice fierce and unwavering \"Friends! On this day, our names shall be inscribed in the pages of legend!\"", // Rally
   "meltdown": "Flames engulfed the shipyard, a vortex of fire and shrapnel that left nothing untouched.", // Reactor Meltdown
   "refit": "Sek'kus leapt from the trenches, the plasma projectors on her Valkyrie exoskeleton howling as they scoured the field ahead of her.", // Refit Troops
@@ -781,7 +781,7 @@ const actionCard: LoreMap = {
   "reveal_prototype": "Varish and Cole completed the final linkages, activating the field harvester. The cruiser's beams roared with renewed power, cutting through the enemy ship.", // Reveal Prototype
   "reverse_engineer": "Xuange spread their hands over the captured harvester. Mirroring their careful gestures, dark energy fields unfolded and began delicately disassembling the device.", // Reverse Engineer
   "messiah": "Harrugh stood atop the dunes, looking down at the thousands of Hacan warriors mustered below. Gathering his strength, he let loose a mighty roar, the will of his people throughout the galaxy echoing forth from within.", // Rise of a Messiah
-  "rout": "Vuil'raith fleshships swarmed the weary defenders, sending unease and panic sweeping through the telepathic links. But Z'eu projected a powerful feeling of calm, and the Naalu fighters began to drive the Cabal back toward the rift.", // Rout
+  "rout": "Vuil'raith fleshships swarmed the weary defenders, sending unease and sweeping through the telepathic links. But Z'eu projected a powerful feeling of calm, and the Naalu fighters began to drive the Cabal back toward the rift.", // Rout
   "sabo1": "Q'uesh Sish tapped her claws impatiently. \"You were sssaying?\" But the confused Jol-Nar envoy stood silent. It was as if the words had escaped his thoughts entirely.", // Sabotage
   "sabo2": "trjn.desgn.ALIZARIN introduced itself to each data node, incorporating them into its platform, expunging any data it deemed a threat to the Virus.", // Sabotage
   "sabo3": "unit.desgn.BEELZEBUL followed the group of men through the winding hallways until they stopped at an intersection. Investigators would later find its cracked oculus at the center of a smoking crater, singed, but still functional.", // Sabotage
@@ -813,11 +813,11 @@ const actionCard: LoreMap = {
   "unexpected": "M'aban's voice was barely a whisper, cracking as hundreds of flashing lights appeared on her scanner. \"We've been tricked.\"", // Unexpected Action
   "unstable": "Another quake shook the planet, and a wave of dirt and rock rose up to swallow the Tekklar legion.", // Unstable Planet
   "upgrade": "\"More guns?\" Connor shook his head. \"Not more guns. Let's try something bigger.\"", // Upgrade
-  "uprising": "Harrugh leapt down from the ledge, gyro-spear blazing in the sunlight. In front, the L1Z1X began to take notice. Behind him, his warriors stood at the ready. Win or lose, this would be the end.", // Uprising
+  "uprising": "Harrugh leapt down from the ledge, gyro-spear blazing in the sunlight. In front, the L1Z1X began to take notice. Behind his warriors stood at the ready. Win or lose, this would be the end.", // Uprising
   "veto": "Magmus batted the now charred corpse aside with the back of his golden gauntlet. \"The Muaat reject your proposal.\"", // Veto
   "veto3": "\"The motion dies here,\" Elder Qanoj declared, laying the silver seal of Archon Ren across the Speaker's podium. \"Bring something worthy of the chamber tomorrow.\"", // Veto
   "veto4": "Suffi An tore the proposed charter cleanly down the middle and tossed both halves onto the voting table. \"Next item on the docket, councilors.\"", // Veto
-  "war_effort": "The N'orr are not the most proficient shipwrights, yet the willingness of their citizens to do their part far exceeds that of the other great races.", // War Effort
+  "war_effort": "The N'orr may not be the most proficient shipwrights, but the willingness of their citizens to do their part far exceeds that of the other great races.", // War Effort
   "war_machine1": "\"This would take weeks to replace if you had run it backwards,\" Varish called as she rotated the massive capacitor bank. \"Okay, fire it up.\"", // War Machine
   "war_machine2": "The station vibrated as the device sputtered to life, emitting a high-pitched buzz to Varish's ears. \"Micro-wormholes are cycling at 19 kilohertz,\" Cole read. \"The entropic field tap's stable.\"", // War Machine
   "war_machine3": "The station's production facilities spooled up to new intensities, lights flaring as the assembly line drones increased their speeds to keep up.", // War Machine
@@ -841,7 +841,7 @@ const relic: LoreMap = {
   "metalivoidarmaments": "The Metali, Empyrean artificers of legend, were said to have created weapons that harnessed the power of space itself.", // Metali Void Armaments
   "metalivoidshielding": "Capable of more than destruction, the Metali also wrapped their ships in nigh-indestructible plating unable to be replicated using today's methods.", // Metali Void Shielding
   "nanoforge": "Intended to bring prosperity, the forge was twisted into an instrument of war.", // Nano-Forge
-  "absol_nanoforge": "Intended to bring prosperity, the forge was twisted into an instrument of war. When anchored to a barren crust, its grey tide rewrites rock and atmosphere alike within a single cycle.", // Nano-Forge [Absol]
+  "absol_nanoforge": "Intended to bring prosperity, the forge was twisted into an instrument of war.\nThe planet heaved and shuddered as it merged with the Nano-forge, sputtering as its atmosphere became breathable for the first time.", // Nano-Forge [Absol]
   "neuraloop": "Knowledge. Creation. Control. Have a wonderful day.", // Neuraloop
   "absol_plenaryorbital": "Gashlai dockworkers praised the ring until Forgemaster Magmus inspected its unarmored docking struts and ordered the foundry barges to strip it for war sun plating.", // Plenary Orbital [Absol]
   "emelpar": "As the hilt began to fuse with the flesh of her hand, she worried that she should set the scepter aside. But the whispered suggestions in her mind were too useful and insightful to seriously consider such a rash and illogical act.", // Scepter of Emelpar
@@ -1286,7 +1286,7 @@ const planet: LoreMap = {
   "horizon": "Horizon's biomes are heavily stratified by elevation, with shallow seas, lowland forests, and arid, rocky highlands. Strong air currents at higher altitudes may be responsible.", // Horizon
   "ocean5": "Drylanders frequently discount the scientific opportunities to be found beneath their own polar ice sheets.", // Ice Shelf
   "ikatena": "With over a million small islands and shallow, warm seas, Ikatena is considered a paradise by many species. Its recent Mahact occupation has left the once-peaceful planet scarred, but resolute.", // Ikatena
-  "illusion": "Absent from every Council survey and invisible to long-range sweeps, Illusion reveals itself only at point-blank range, where its cloaked cities dispatch swarms of starfighters to drive off intruders.", // Illusion
+  "illusion": "Exists on no known charts and appears deserted to those who stumble across it. However, secretive locals live in cloaked cities heavily defended by swarms of starfighters.", // Illusion
   "inan": "Orbital barges load plate and cable under Inan's factory cranes while the night shift clocks in at the dome gates. Foremen paint the cargo tallies on the hulls themselves, because the yard office printer has been broken for a cycle.", // Inan
   "industrex": "With an unusually strong planetary magnetosphere, Industrex also sports an active and quite beautiful atmosphere full of auroras.", // Industrex
   "ixth": "A dry, dead world of black volcanic mountains and molten seas of lava. The great necropolis of Aior Dol Gorgos on the Plateau Imperia is the only evidence of civilization.", // Ixth
@@ -1339,7 +1339,7 @@ const planet: LoreMap = {
   "ordinian": "The Nekro Virus consumed this former Naaz-Rokha colony virtually down to its bedrock. Restoration efforts have only begun to restore its ravaged biosphere.", // Ordinian
   "ordinianc4": "The Nekro Virus scoured Ordinian down to gray bedrock. Survey crews still camp in the craters, marking out foundations for cities that may one day rise there again.", // Ordinian
   "perimeter": "Former garrison world with fond memories of the Lazax. Maintains formidable military with informal ties to the Winnu. Perpendicular rings make orbital navigation difficult.", // Perimeter
-  "phantasm": "Long-range sensors register only empty vacuum where Phantasm orbits, yet ships that stray too close discover veiled cities and relentless squadrons of starfighters rising from the mist.", // Phantasm
+  "phantasm": "Exists on no known charts and appears deserted to those who stumble across it. However, secretive locals live in cloaked cities heavily defended by swarms of starfighters.", // Phantasm
   "phlegethon": "A ruined planet for a ruined universe.", // Phlegethon
   "primor": "Large temperate world. Site of several pitched battles during the Twilight Wars due to abundant osmium deposits and a well-educated populace.", // Primor
   "prism": "Prism's crystal stacks rise through the Mystic Library dome, throwing colored light across the reading tables below. Archivists sort the crystal shards by hue and refuse, politely and completely, to lend them out.", // Prism

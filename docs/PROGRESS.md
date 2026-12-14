@@ -584,3 +584,6 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Orchestrator loop (T-0542): Muse Ember builders, designer and reviewer; the reviewer
   brief names save/load, backend restart and StrictMode cases; every designer ticket
   closes only after an Opus screenshot check (`.opencode/agents/orchestrator.md`, user grant).
+- Official lore restored (T-0559): Rout, Uprising, War Effort, Crisis, Puppets on a String,
+  Researched, Absol Nanoforge, Illusion and Phantasm read the asset text again; Nekro, Bastion,
+  Crimson, Deepwrought and Ral Nel lore fixed to the asset; Letnev and Hacan show the current lore.
