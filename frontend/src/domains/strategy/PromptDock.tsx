@@ -6,7 +6,7 @@ import { useAppStore, type MapPick } from "@/state/appStore";
 import { useGameData } from "@/state/useGameContext";
 import { DraggablePill } from "@/shared/ui/DraggablePill";
 import { MinimizeButton, WaitingWindows, useWindowStack } from "@/shared/ui/AppModal";
-import { pillStorageKey } from "@/shared/ui/PillTray";
+import { focusFirstFocusable, pillStorageKey } from "@/shared/ui/PillTray";
 import modalStyles from "@/shared/ui/AppModal.module.css";
 import styles from "./StrategyPrompt.module.css";
 
@@ -191,6 +191,17 @@ export function PromptDock({ label, children }: { label: string; children: React
   const shown = !minimized && !waiting;
   const { ref, side } = useDockSide(shown);
   const minimize = () => setMinimized(true);
+  // Restoring from the pill (T-0515): focus the dock's first focusable control once it
+  // is shown again - the pill unmounts on restore, which would strand focus on <body>.
+  // Only the pill path sets the flag; coming back from waiting behind a newer window
+  // must not steal focus.
+  const focusOnRestore = useRef(false);
+  useLayoutEffect(() => {
+    if (shown && focusOnRestore.current) {
+      focusOnRestore.current = false;
+      if (ref.current) focusFirstFocusable(ref.current);
+    }
+  }, [shown, ref]);
   const controls = (
     <>
       <WaitingWindows entries={waitingBehind} />
@@ -224,6 +235,7 @@ export function PromptDock({ label, children }: { label: string; children: React
           className={modalStyles.pill}
           title="Restore the window"
           onRestore={() => {
+            focusOnRestore.current = true;
             setMinimized(false);
             raise();
           }}

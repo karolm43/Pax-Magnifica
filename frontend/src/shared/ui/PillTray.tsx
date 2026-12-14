@@ -73,6 +73,23 @@ function collectText(node: ReactNode): string {
   return "";
 }
 
+/**
+ * Moves keyboard focus to the first focusable control inside `container` (T-0515):
+ * restoring a minimized window from its pill must land the keyboard player inside the
+ * window, not back on the page body (the pill unmounts as the window returns).
+ * Returns whether a control was focused.
+ */
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), ' +
+  'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export function focusFirstFocusable(container: HTMLElement): boolean {
+  const el = container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+  if (!el) return false;
+  el.focus();
+  return document.activeElement === el;
+}
+
 /** Storage keys held by mounted pills (key -> number of holders). */
 const liveKeys = new Map<string, number>();
 

@@ -6,7 +6,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AppModal, useFloatingStack } from "./AppModal";
-import { pillStorageKey } from "./PillTray";
+import { focusFirstFocusable, pillStorageKey } from "./PillTray";
 
 function TwoMinimized() {
   return (
@@ -158,6 +158,28 @@ describe("pill tray (T-0457)", () => {
     fireEvent.pointerUp(window);
     expect(screen.getByRole("button", { name: "Fleet pool exceeded" }).style.position).toBe("fixed");
     expect(screen.queryByRole("group", { name: "Minimized windows" })).toBeNull();
+  });
+
+  it("focusFirstFocusable focuses the first enabled control and skips disabled/hidden ones (T-0515)", () => {
+    render(
+      <div role="group" aria-label="Window">
+        <button type="button" disabled>
+          Disabled first
+        </button>
+        <input type="hidden" />
+        <button type="button">Real first</button>
+        <button type="button">Later</button>
+      </div>,
+    );
+    const container = screen.getByRole("group", { name: "Window" });
+    expect(focusFirstFocusable(container)).toBe(true);
+    expect(screen.getByRole("button", { name: "Real first" })).toBe(document.activeElement);
+  });
+
+  it("focusFirstFocusable reports false when there is nothing to focus (T-0515)", () => {
+    render(<div role="group" aria-label="Empty window">just text</div>);
+    expect(focusFirstFocusable(screen.getByRole("group", { name: "Empty window" }))).toBe(false);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("the tray goes away with the last pill", () => {

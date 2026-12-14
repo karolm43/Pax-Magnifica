@@ -35,12 +35,22 @@ export type KeyboardShortcutsProps = {
   jumpToMyHome?: () => void;
 };
 
+/**
+ * Input types that take typed characters (T-0515): only these silence the single-key
+ * shortcuts. A focused checkbox, radio or button is NOT a typing target - after ticking
+ * one, keys like "m" must still work (the checkbox keeps focus, and Space/Enter still
+ * toggle/press it natively).
+ */
+const TEXT_ENTRY_INPUT_TYPES = new Set(["text", "search", "number"]);
+
 function isTypingTarget(target: EventTarget | null) {
   return (
-    target instanceof HTMLInputElement ||
+    (target instanceof HTMLInputElement && TEXT_ENTRY_INPUT_TYPES.has(target.type)) ||
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLSelectElement ||
-    (target instanceof HTMLElement && target.isContentEditable)
+    // `contentEditable` covers engines without a working `isContentEditable` (jsdom).
+    (target instanceof HTMLElement &&
+      (target.isContentEditable || target.contentEditable === "true" || target.contentEditable === ""))
   );
 }
 

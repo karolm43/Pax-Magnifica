@@ -113,6 +113,52 @@ describe("useKeyboardShortcuts panel / end-turn keys (T-0425)", () => {
     expect(props.requestEndTurn).not.toHaveBeenCalled();
   });
 
+  it("a focused checkbox, radio or button is not a typing target (T-0515)", () => {
+    const props = makeProps();
+    renderHook(() => useKeyboardShortcuts(props));
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = true;
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    const buttonEl = document.createElement("button");
+    const inputButton = document.createElement("input");
+    inputButton.type = "button";
+    document.body.append(checkbox, radio, buttonEl, inputButton);
+
+    key(checkbox, { key: "l" });
+    key(radio, { key: "c" });
+    key(buttonEl, { key: "r" });
+    key(inputButton, { key: "m" });
+    key(checkbox, { key: "E", shiftKey: true });
+
+    expect(props.toggleActivityPanel).toHaveBeenCalledTimes(1);
+    expect(props.toggleChat).toHaveBeenCalledTimes(1);
+    expect(props.toggleTransaction).toHaveBeenCalledTimes(1);
+    expect(props.jumpToMyHome).toHaveBeenCalledTimes(1);
+    expect(props.requestEndTurn).toHaveBeenCalledTimes(1);
+  });
+
+  it("text-entry fields still swallow the shortcuts: text/search/number inputs, textarea, select, contenteditable (T-0515)", () => {
+    const props = makeProps();
+    renderHook(() => useKeyboardShortcuts(props));
+    const fields: HTMLElement[] = [];
+    for (const type of ["text", "search", "number"]) {
+      const input = document.createElement("input");
+      input.type = type;
+      fields.push(input);
+    }
+    fields.push(document.createElement("textarea"), document.createElement("select"));
+    const editable = document.createElement("div");
+    editable.contentEditable = "true";
+    fields.push(editable);
+    document.body.append(...fields);
+
+    for (const field of fields) key(field, { key: "l" });
+
+    expect(props.toggleActivityPanel).not.toHaveBeenCalled();
+  });
+
   it("nothing fires while a modal dialog is open", () => {
     const props = makeProps();
     renderHook(() => useKeyboardShortcuts(props));

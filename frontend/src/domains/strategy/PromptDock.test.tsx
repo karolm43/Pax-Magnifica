@@ -85,6 +85,18 @@ describe("PromptDock in the floating window stack (T-0456)", () => {
     expect(useFloatingStack.getState().order.map((e) => e.label)).toEqual([DOCK]);
   });
 
+  it("restoring the dock from its pill puts keyboard focus inside the dock (T-0515)", () => {
+    render(<PromptDock label={DOCK}><Picker /></PromptDock>);
+    fireEvent.click(screen.getByRole("button", { name: "Minimize to see the board" }));
+    fireEvent.click(screen.getByRole("button", { name: DOCK }));
+    const dock = screen.getByRole("dialog", { name: DOCK });
+    expect(dock).toBeVisible();
+    // Focus landed on a control of the restored window, not on the (unmounted) pill/body.
+    expect(document.activeElement).not.toBe(document.body);
+    expect(dock.contains(document.activeElement)).toBe(true);
+    expect(screen.getByRole("button", { name: "Minimize to see the board" })).toBe(document.activeElement);
+  });
+
   it("minimizing the dock keeps its picks and releases the Decisions column (T-0457)", async () => {
     function WithColumn() {
       return (

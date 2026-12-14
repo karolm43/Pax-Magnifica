@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
+import { useBlockingSceneOpen } from "@/hooks/useBlockingScene";
 import { usePillKey, usePillTray } from "./PillTray";
 
 /** Przesunięcie kursora (px), od którego gest to przeciągnięcie, a nie klik. */
@@ -32,6 +33,10 @@ export function DraggablePill({
   children: ReactNode;
 }) {
   const ownKey = usePillKey(storageKey);
+  // A blocking scene owns the screen (T-0490/T-0515): a pill underneath is inert -
+  // announced as disabled and ignoring clicks/drags - so it cannot restore its window
+  // over the scene. `aria-disabled` (not `disabled`) keeps it discoverable by keyboard.
+  const sceneBlocked = useBlockingSceneOpen();
   const drag = useDraggablePanel(ownKey);
   const start = useRef<{ x: number; y: number } | null>(null);
   const inTray = tray && !drag.isMoved;
@@ -55,11 +60,14 @@ export function DraggablePill({
         touchAction: "none",
       }}
       title={`${title} · drag to move`}
+      aria-disabled={sceneBlocked || undefined}
       onPointerDown={(event) => {
+        if (sceneBlocked) return;
         start.current = { x: event.clientX, y: event.clientY };
         drag.onHandlePointerDown(event);
       }}
       onClick={(event) => {
+        if (sceneBlocked) return;
         const from = start.current;
         start.current = null;
         const moved =
