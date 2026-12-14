@@ -39,6 +39,11 @@ import {
   type UndoPolicy,
   type VpOption,
 } from "./room/lobbySettings";
+import {
+  MILTY_DEFAULTS,
+  normalizeMiltySettings,
+  type MiltySettings,
+} from "./creator/miltySettings";
 
 export type { ClockSettings, FactionPool, SpeakerIndex, UndoPolicy, VpOption } from "./room/lobbySettings";
 
@@ -331,6 +336,8 @@ export interface SetupStore {
   lobbyType: LobbyType;
   /** Random lobby only: who picks factions (R44.5c); fixed once opened. */
   factionMode: FactionMode;
+  /** Milty creator settings (R44.5d, T-0535); stored in the draft at open, fixed after. */
+  miltySettings: MiltySettings;
   /** Indeks bieżącego kroku w `SETUP_STEPS` (0-bazowy). */
   currentStepIndex: number;
 
@@ -392,6 +399,8 @@ export interface SetupStore {
   setLobbyType: (value: LobbyType) => void;
   /** Random mode forces every slot to ``RANDOM_FACTION`` (the start draws). */
   setFactionMode: (value: FactionMode) => void;
+  /** Replaces the Milty creator settings (normalised; counts at least 6). */
+  setMiltySettings: (value: MiltySettings) => void;
   setMapString: (value: string) => void;
   /** PAX switch in the game setup (host only; prefilled from the menu default). */
   setPax: (value: boolean) => void;
@@ -426,6 +435,7 @@ export const useSetupStore = create<SetupStore>((set) => ({
   clock: { ...DEFAULT_LOBBY_SETTINGS.clock },
   lobbyType: DEFAULT_LOBBY_TYPE,
   factionMode: DEFAULT_FACTION_MODE,
+  miltySettings: { ...MILTY_DEFAULTS, sliceSettings: { ...MILTY_DEFAULTS.sliceSettings } },
   currentStepIndex: 0,
 
   setPlayerCount: (count) =>
@@ -607,6 +617,8 @@ export const useSetupStore = create<SetupStore>((set) => ({
 
   setMapString: (value) => set({ mapString: value }),
 
+  setMiltySettings: (value) => set({ miltySettings: normalizeMiltySettings(value) }),
+
   setPax: (value) => set({ pax: value }),
 
   setPaxShardCopies: (value) =>
@@ -642,6 +654,7 @@ export const useSetupStore = create<SetupStore>((set) => ({
       clock: { ...DEFAULT_LOBBY_SETTINGS.clock },
       lobbyType: DEFAULT_LOBBY_TYPE,
       factionMode: DEFAULT_FACTION_MODE,
+      miltySettings: { ...MILTY_DEFAULTS, sliceSettings: { ...MILTY_DEFAULTS.sliceSettings } },
       currentStepIndex: 0,
     }),
 }));

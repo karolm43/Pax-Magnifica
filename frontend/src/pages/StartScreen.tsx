@@ -20,6 +20,11 @@ import {
 import { cleanName, usePlayerName } from "@/domains/network/playerName";
 import { LobbyCreator } from "@/domains/setup/creator/LobbyCreator";
 import type { CreatorValue } from "@/domains/setup/creator/creatorModel";
+import type { MiltyProposal } from "@/domains/setup/creator/miltySettings";
+import {
+  commitCreatorSettings,
+  runMiltyAccept,
+} from "@/domains/setup/creator/miltyAccept";
 import { putInitialDraft } from "@/domains/network/setupSync";
 import { useLobby, useLobbyActions } from "@/domains/network/useLobby";
 import { NETWORK_ME_KEY, useNetworkMe } from "@/domains/network/useNetworkMe";
@@ -170,35 +175,28 @@ export default function StartScreen() {
     go("creator");
   };
 
+  // Once-only guard for the creator's open/accept sequence (T-0535): a double
+  // click or a StrictMode double event must not open two lobbies in a row.
+  const creatorOpenInFlight = useRef(false);
+
+  const openLobbyOptions = (value: CreatorValue, hostName: string) => ({
+    reset: true,
+    name: cleanName(value.lobbyName) || `${hostName}'s lobby`,
+    host_name: hostName,
+    listed: value.listed,
+  });
+
   // The creator's "Open lobby": commit its settings to the store, open the
   // lobby, send the first draft PUT with them, then enter the lobby room.
   const openLobbyFromCreator = async (value: CreatorValue) => {
     const pending = pendingCreate;
-    if (!pending) return;
-    const setup = useSetupStore.getState();
-    setup.setLobbyType(value.lobbyType);
-    setup.setPlayerCount(value.playerCount);
-    setup.setFactionMode(value.factionMode);
-    setup.setPax(value.pax);
-    setup.setPaxShardCopies(value.paxShardCopies);
-    setup.setVpsToWin(value.vpsToWin);
-    setup.setUndoPolicy(value.undoPolicy);
-    setup.setClock(value.clock);
-    setup.setFactionPool(value.factionPool);
-    setup.setDrawTwo(value.drawTwo);
-    // Milty carries no map/speaker choice of its own (R44.5c): send the neutral
-    // defaults the backend expects, never the Random block's leftovers.
-    setup.setMapString(value.lobbyType === "milty" ? "" : value.mapString);
-    setup.setSpeakerIndex(value.lobbyType === "milty" ? null : value.speakerIndex);
-    setup.updateSlot(0, { name: pending.hostName });
+    if (!pending || creatorOpenInFlight.current) return;
+    creatorOpenInFlight.current = true;
+    commitCreatorSettings(value);
+    useSetupStore.getState().updateSlot(0, { name: pending.hostName });
     setCreatorBusy(true);
     try {
-      await lobbyActions.open({
-        reset: true,
-        name: cleanName(value.lobbyName) || `${pending.hostName}'s lobby`,
-        host_name: pending.hostName,
-        listed: value.listed,
-      });
+      await lobbyActions.open(openLobbyOptions(value, pending.hostName));
       try {
         await putInitialDraft(queryClient);
       } catch {
@@ -206,6 +204,37 @@ export default function StartScreen() {
       }
     } finally {
       setCreatorBusy(false);
+      creatorOpenInFlight.current = false;
+    }
+    setPendingCreate(null);
+    go("setup");
+  };
+
+  // Milty (T-0535): accepting the host preview runs the sequence in
+  // `miltyAccept.ts` — commit settings, open the lobby invite-only, PUT the
+  // draft (storing `miltySettings`), accept the slices/factions, and only
+  // then flip `listed` to the creator's choice. On failure the lobby is
+  // closed again and the error stays in the preview.
+  const acceptMiltyFromCreator = async (value: CreatorValue, proposal: MiltyProposal) => {
+    const pending = pendingCreate;
+    if (!pending || creatorOpenInFlight.current) return;
+    creatorOpenInFlight.current = true;
+    setCreatorBusy(true);
+    try {
+      await runMiltyAccept(
+        {
+          open: lobbyActions.open,
+          close: lobbyActions.close,
+          putInitialDraft: () => putInitialDraft(queryClient),
+          accept: lobbyActions.miltyAccept,
+        },
+        value,
+        proposal,
+        pending.hostName,
+      );
+    } finally {
+      setCreatorBusy(false);
+      creatorOpenInFlight.current = false;
     }
     setPendingCreate(null);
     go("setup");
@@ -387,6 +416,8 @@ export default function StartScreen() {
                 go("lobbies");
               }}
               onSubmit={openLobbyFromCreator}
+              onGenerateMilty={(request) => lobbyActions.miltyGenerate(request)}
+              onAcceptMilty={acceptMiltyFromCreator}
             />
           )}
         </div>

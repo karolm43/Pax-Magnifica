@@ -7,6 +7,11 @@
  */
 import { MAX_PLAYERS, RANDOM_MAP, type FactionMode, type LobbyType } from "../useSetupStore";
 import {
+  clampMiltyCounts,
+  normalizeMiltySettings,
+  type MiltySettings,
+} from "./miltySettings";
+import {
   resolveClock,
   UNDO_POLICIES,
   type ClockSettings,
@@ -32,6 +37,8 @@ export interface CreatorValue {
   drawTwo: boolean;
   mapString: string;
   speakerIndex: SpeakerIndex;
+  /** Milty creator settings (R44.5d, T-0535); stored in the draft at open. */
+  miltySettings: MiltySettings;
 }
 
 /** Shown next to every field frozen when the lobby opened (R44.5c). */
@@ -43,7 +50,17 @@ export const FIXED_REASON = "Fixed when the lobby opened.";
  * neutral defaults); random factions cannot combine with draw-two. Applied when
  * the creator initializes and again on submit, so no path can smuggle either in.
  */
-export function normalizeCreatorValue(value: CreatorValue): CreatorValue {
+export function normalizeCreatorValue(
+  value: CreatorValue,
+  limits?: { maxFactions: number; maxSlices: number | null },
+): CreatorValue {
+  const miltySettings = limits
+    ? clampMiltyCounts(
+        normalizeMiltySettings(value.miltySettings),
+        limits.maxFactions,
+        limits.maxSlices,
+      )
+    : normalizeMiltySettings(value.miltySettings);
   if (value.lobbyType === "milty") {
     return {
       ...value,
@@ -51,11 +68,12 @@ export function normalizeCreatorValue(value: CreatorValue): CreatorValue {
       mapString: "",
       speakerIndex: null,
       drawTwo: false,
+      miltySettings,
     };
   }
   return value.factionMode === "random" && value.drawTwo
-    ? { ...value, drawTwo: false }
-    : value;
+    ? { ...value, drawTwo: false, miltySettings }
+    : { ...value, miltySettings };
 }
 
 /** The player count a lobby type seats: Milty is fixed at six (R44.5c). */
@@ -97,6 +115,8 @@ export interface SettingsSummaryInput {
   drawTwo: boolean;
   mapString: string;
   speakerIndex: SpeakerIndex;
+  /** Stored Milty settings (T-0535); absent/older lobbies show no Milty lines. */
+  miltySettings?: MiltySettings | null;
 }
 
 /** Label/value lines of the lobby's read-only settings summary (R44.5c). */
@@ -130,6 +150,24 @@ export function settingsSummaryLines(input: SettingsSummaryInput): { label: stri
               input.factionPoolCount === null ? "All factions" : `${input.factionPoolCount} factions`,
           },
           { label: "Draw two", value: input.drawTwo ? "On" : "Off" },
+        ]
+      : []),
+    ...(input.lobbyType === "milty" && input.miltySettings
+      ? [
+          {
+            label: "Milty slices",
+            value: `${input.miltySettings.sliceCount} slices`,
+          },
+          {
+            label: "Milty factions",
+            value: input.miltySettings.bans
+              ? `${input.miltySettings.factionCount} factions (+6 bans)`
+              : `${input.miltySettings.factionCount} factions`,
+          },
+          {
+            label: "Faction bans",
+            value: input.miltySettings.bans ? "On" : "Off",
+          },
         ]
       : []),
     { label: "Undo", value: undo },

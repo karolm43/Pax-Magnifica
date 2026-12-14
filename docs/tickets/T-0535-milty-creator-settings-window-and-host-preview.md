@@ -1,7 +1,7 @@
 ---
 id: T-0535
 title: Milty in the creator - faction/slice counts, bans, slice settings window, host-only preview with rerolls and accept
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-14
@@ -79,3 +79,134 @@ npx vitest --run src/domains/setup src/domains/network
 
 - The draft inside the lobby (T-0536); backend (T-0534); visual design (T-0537).
 - Manual tile editing in a slice, presets, saving drafts, minor factions.
+
+## Result
+
+Milty in the creator is implemented end to end on the frontend: configure counts/bans/pool/slice
+settings, generate the stateless host preview, reroll all / one slice / factions, and accept —
+only the accept opens the lobby (open -> first draft PUT carrying `miltySettings` -> 
+`/lobby/milty/accept`), in that order and exactly once.
+
+### Changed files
+
+- `frontend/src/domains/setup/creator/miltySettings.ts` (new) — `SliceSettings`/`MiltySettings`
+  mirroring the backend camelCase keys, `MILTY_DEFAULTS` (7 slices / 9 factions / bans off /
+  R44.5d slice defaults), `validateSliceSettings`, `normalizeMiltySettings` (older drafts without
+  the key render on defaults), wire types for generate/accept.
+- `frontend/src/domains/setup/creator/SliceSettingsModal.tsx` (+ css) — "Use Milty tiers" switch
+  (off = any 3 blue + 2 red, explained; max-slice hint from the reported `maxSliceCount`), Balance
+  (value range, min optimal R/I with "below 1 = off"), On the map (alpha/beta minima, legendary
+  range), Slice quality (three counts bounded by the slice count), What a slice is worth (all ten
+  modifiers) + a worked example computed from the current values; Reset to Milty defaults /
+  Cancel / Save, invalid ranges block the save with the reason.
+- `frontend/src/domains/setup/creator/MiltyPreview.tsx`, `SliceCard.tsx`, `SliceMiniMap.tsx`
+  (+ css) — host-only preview: slice cards (letter, mini map of tile art around an empty home in
+  R44 slot order, value + breakdown, optimal R/I/F, feature chips) each with Reroll, "Reroll all
+  slices", faction pool row (tiles open `FactionPreviewModal` read-only) with "Reroll factions",
+  "Accept and open lobby", "Back to the creator" (settings kept). Rerolls call the stateless
+  generate through props; a 422 shows its message and changes nothing; accepting locks every
+  reroll in the UI.
+- `frontend/src/domains/setup/creator/LobbyCreator.tsx` — Milty block: faction count
+  (default 9, 6..pool), slice count (default 7, 6..reported max), "Faction bans" toggle, faction
+  pool button, "Milty slice settings" button; players fixed at 6; create-mode submit reads
+  "Generate draft" and swaps to the preview. In edit mode the whole Milty block is fixed with
+  "Fixed when the lobby opened." Double generate/accept clicks are guarded (in-flight refs), so
+  StrictMode cannot double-fire.
+- `frontend/src/domains/setup/creator/creatorModel.ts` — `CreatorValue.miltySettings`,
+  normalization/clamping, Milty summary lines.
+- `frontend/src/domains/network/useLobby.ts` — `miltyGenerate` (stateless, no lobby refresh, so
+  nothing leaks to guests) and `miltyAccept` next to the other lobby actions.
+- `frontend/src/pages/StartScreen.tsx` — `acceptMiltyFromCreator`: commit store settings
+  (including `miltySettings`) -> `open` -> `putInitialDraft` -> `miltyAccept`, once-only guarded,
+  then enter the lobby room. Random "Open lobby" unchanged.
+- Tests: `SliceSettingsModal.test.tsx`, `MiltyPreview.test.tsx` (new), `LobbyCreator.test.tsx`
+  (Milty defaults 9/7 + Generate draft, double-click once-only, 422 changes nothing, edit mode
+  Milty block disabled with the reason), `setupSync.test.ts` (wire shape + old drafts).
+
+Strictly-necessary neighbours outside the listed scope: `frontend/src/domains/setup/useSetupStore.ts`
+(`miltySettings` state + setter, reset to defaults — the PUT reads the store),
+`frontend/src/domains/network/setupSync.ts` (`miltySettings` in snapshots, all full PUTs and
+draft apply/rebase; never PATCHed — fixed after open), `frontend/src/domains/setup/room/SettingsColumn.tsx`
+(one line passing the stored settings into the summary).
+
+### QA
+
+```bash
+cd frontend
+npx tsc --noEmit -p tsconfig.app.json                                    # clean
+npx eslint src/domains/setup src/domains/network src/pages              # clean
+npx vitest --run src/domains/setup/creator src/domains/network/setupSync.test.ts src/domains/network/useLobby.test.tsx
+# 5 files, 50 passed
+npx vitest --run src/domains/setup src/domains/network src/pages        # 434 passed, 2 failed (see below)
+npm run e2e                                                              # 11 passed, 1 failed flake; rerun of that spec 3/3 passed
+```
+
+- The 2 broader-suite failures are not this ticket: `FactionPreview.test.tsx` and
+  `FactionCodexPage.test.tsx` (hacan lore text) fail because the parallel T-0559 worktree edits
+  (`src/entities/lore/factionLore.ts`, `cardLore.ts`) are in the tree; both fail in isolation too.
+  Untouched by this ticket.
+- `npm run e2e` ports 8100/5273 were busy with the designer's parallel run; waited (no foreign
+  processes killed) until free, then ran. One presence spec failed under that load and passed on
+  re-run (`npx playwright test e2e/network-game.e2e.ts` — 3 passed).
+- Edge cases covered by tests: preview invisible pre-accept (generate is stateless, no lobby
+  refresh/open call), reroll locked after accept click, reopened Milty creator disabled with the
+  reason, "No valid slices with these settings - loosen the limits" shown with nothing changed,
+  double generate/accept fire once, Milty = 6 players fixed, old drafts without `miltySettings`.
+
+### Anti-vacuity
+
+- Disabled the slice index in `MiltyPreview.rerollSlice` (`index: 0`): `rerolling one slice sends
+  reroll slice + index...` FAILED at `expect(request?.index).toBe(1)` (got 0). Restored -> green.
+- Disabled the validation gate in `SliceSettingsModal.save` (`const problem = null`): `an invalid
+  value range blocks the save...` FAILED at `expect(onSave).not.toHaveBeenCalled()` (called once).
+  Restored -> green (50 passed above).
+
+### Open questions
+
+None. No backend changes (no restart needed beyond T-0534's); visual polish remains T-0537 and
+the in-lobby draft T-0536.
+
+### Attempt 2
+
+Reviewer SHOULD_FIX + NITs addressed.
+
+**Accept no longer opens a listed lobby (SHOULD_FIX 1).** The accept sequence moved to
+`frontend/src/domains/setup/creator/miltyAccept.ts` (`runMiltyAccept`, deps injected):
+commit creator settings to the store -> `open` with **`listed: false`** always -> first draft PUT
+(stores `miltySettings`) -> `miltyAccept` -> only on success, if the creator chose Listed, flip
+with `open({listed: true})`. On any failure the lobby is **closed** (chosen over leaving it
+unlisted: no half-open lobby exists at all, and a retry from the preview reopens a fresh lobby
+through the same sequence); the error propagates, so the host stays in the preview with the
+error shown. `StartScreen.acceptMiltyFromCreator` is now a thin busy/once-only wrapper around it.
+
+**Sequence test (SHOULD_FIX 2).** New `frontend/src/domains/setup/creator/miltyAccept.test.tsx`
+(real `useLobbyActions` + `putInitialDraft`, mocked fetch recording every request): asserts the
+exact order open(unlisted) -> PUT draft (body carries the committed `miltySettings`, store
+committed) -> accept -> open(listed), each exactly once; invite-only creators never flip; two
+concurrent calls under StrictMode run the sequence once; accept 422 -> close called, never
+listed, error propagates.
+
+**NITs.** `LobbyCreator` invalidates `maxSlices` when the PAX tile toggles and when the slice
+settings save changes `useTiers` (hint/modal stop quoting the previous pool's maximum; tests
+added). The slice-settings worked example now includes Industrex and other-legendary bonuses,
+computed from the current draft values (test asserts text + recomputation).
+
+QA (frontend):
+
+```bash
+npx tsc --noEmit -p tsconfig.app.json                       # clean
+npx eslint src/domains/setup src/domains/network src/pages # clean
+npx vitest --run src/domains/setup/creator/miltyAccept.test.tsx src/domains/setup/creator/LobbyCreator.test.tsx src/domains/setup/creator/SliceSettingsModal.test.tsx src/domains/setup/creator/MiltyPreview.test.tsx
+# 4 files, 35 passed
+npx vitest --run src/domains/setup src/domains/network src/pages   # 441 passed, 1 failed (below)
+npm run e2e                                                        # 12 passed (5.2m), ports were free
+```
+
+The one vitest failure is the known parallel-session lore edit
+(`FactionPreview.test.tsx` hacan lore) — confirmed in isolation, untouched here.
+
+Anti-vacuity (attempt 2): opening with `listed: value.listed` instead of `false` failed
+`opens unlisted, PUTs miltySettings, accepts, then flips listed` at
+`expected [ 'open listed', ... ] to deeply equal [ 'open unlisted', ... ]`; removing the
+`setMaxSlices(null)` in the PAX handler failed `toggling PAX forgets the reported slice
+maximum` (hint still showed "to 11"). Both restored -> green above.

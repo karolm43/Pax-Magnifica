@@ -6,9 +6,12 @@ import {
   canEditSlot,
   lobbySettingsPatch,
   lobbySettingsWire,
+  miltySettingsFromDraft,
+  miltySettingsWire,
   settingsFromDraft,
   type LobbyDraft,
 } from "./setupSync";
+import { MILTY_DEFAULTS } from "@/domains/setup/creator/miltySettings";
 import {
   DEFAULT_LOBBY_SETTINGS,
   type LobbySettings,
@@ -163,6 +166,35 @@ describe("settingsFromDraft", () => {
     const next = settingsFromDraft(draft, currentSettings);
     expect(next.vpsToWin).toBe(14);
     expect(next.speakerIndex).toBe(2);
+  });
+});
+
+describe("miltySettings (T-0535)", () => {
+  const custom = {
+    sliceCount: 8,
+    factionCount: 10,
+    bans: true,
+    sliceSettings: { ...MILTY_DEFAULTS.sliceSettings, useTiers: false },
+  };
+
+  it("the wire carries the stored miltySettings shape for the first PUT", () => {
+    expect(miltySettingsWire(custom)).toEqual({ miltySettings: custom });
+    expect(miltySettingsWire(undefined)).toEqual({ miltySettings: MILTY_DEFAULTS });
+  });
+
+  it("a draft with miltySettings reads them back (normalised)", () => {
+    const draft = { miltySettings: custom } as unknown as LobbyDraft;
+    expect(miltySettingsFromDraft(draft, MILTY_DEFAULTS).miltySettings).toEqual(custom);
+  });
+
+  it("an old lobby without miltySettings keeps the current defaults", () => {
+    const draft = {} as unknown as LobbyDraft;
+    expect(miltySettingsFromDraft(draft, MILTY_DEFAULTS).miltySettings).toEqual(MILTY_DEFAULTS);
+    const partial = { miltySettings: { sliceCount: 9 } } as unknown as LobbyDraft;
+    expect(miltySettingsFromDraft(partial, MILTY_DEFAULTS).miltySettings).toEqual({
+      ...MILTY_DEFAULTS,
+      sliceCount: 9,
+    });
   });
 });
 

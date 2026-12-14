@@ -40,6 +40,10 @@ import {
   type LobbySettings,
   type UndoPolicy,
 } from "@/domains/setup/room/lobbySettings";
+import {
+  normalizeMiltySettings,
+  type MiltySettings,
+} from "@/domains/setup/creator/miltySettings";
 import { LOBBY_KEY, useLobby, type LobbyView } from "./useLobby";
 import { NETWORK_ME_KEY } from "./useNetworkMe";
 
@@ -69,6 +73,8 @@ export type LobbyDraft = {
   lobbyType?: LobbyType;
   /** Random lobby's faction mode (R44.5c); absent in older drafts = `"choose"`. */
   factionMode?: FactionMode;
+  /** Stored Milty creator settings (R44.5d, T-0535); absent in older drafts = defaults. */
+  miltySettings?: MiltySettings;
   /** Server-dealt draw-two offers by seat index (T-0469); written only by the deal. */
   factionOffers?: Record<string, string[]>;
   /** Per dealt seat: has it picked one of its offers? (T-0511; booleans only, no ids). */
@@ -152,6 +158,8 @@ type Snapshot = {
    *  Optional only so pre-T-0533 snapshots/tests without them still typecheck. */
   lobbyType?: LobbyType;
   factionMode?: FactionMode;
+  /** Milty creator settings (T-0535); fixed after open, rides PUTs only. */
+  miltySettings?: MiltySettings;
   /** Absent in older snapshots (defaults then apply in `rebase`). */
   settings?: LobbySettings;
 };
@@ -178,7 +186,27 @@ function snapshot(): Snapshot {
     paxShardCopies: s.paxShardCopies,
     lobbyType: s.lobbyType,
     factionMode: s.factionMode,
+    miltySettings: s.miltySettings,
     settings: settingsOfStore(),
+  };
+}
+
+/** The stored Milty settings for a full draft PUT (normalised; defaults when absent). */
+export function miltySettingsWire(settings: MiltySettings | undefined): Record<string, unknown> {
+  return { miltySettings: normalizeMiltySettings(settings) };
+}
+
+/**
+ * The Milty settings carried by a server draft (T-0535): fixed when the lobby
+ * opened, so they ride PUTs only and never a PATCH. Older drafts without the
+ * key keep the current local choice (the Milty defaults on a fresh client).
+ */
+export function miltySettingsFromDraft(
+  d: LobbyDraft,
+  current: MiltySettings,
+): { miltySettings: MiltySettings } {
+  return {
+    miltySettings: "miltySettings" in d ? normalizeMiltySettings(d.miltySettings) : current,
   };
 }
 
@@ -326,6 +354,8 @@ export function rebase(server: Snapshot, sent: Snapshot, now: Snapshot): Snapsho
         : server.paxShardCopies,
     lobbyType: now.lobbyType !== sent.lobbyType ? now.lobbyType : server.lobbyType,
     factionMode: now.factionMode !== sent.factionMode ? now.factionMode : server.factionMode,
+    miltySettings:
+      same(now.miltySettings, sent.miltySettings) ? server.miltySettings : now.miltySettings,
     settings: {
       vpsToWin: pickSettings("vpsToWin"),
       speakerIndex: pickSettings("speakerIndex"),
@@ -391,6 +421,7 @@ export async function putInitialDraft(queryClient?: QueryClient): Promise<void> 
       lobbyType: s.lobbyType,
       factionMode: s.factionMode,
       ...lobbySettingsWire(s.settings),
+      ...miltySettingsWire(s.miltySettings),
     },
   });
   // Seed the lobby cache with the answer (T-0533 attempt 2): the room mounts
@@ -474,6 +505,8 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       ...settingsFromDraft(d, settingsOfStore()),
       // Creator fields (T-0533; absent in older drafts = keep local values).
       ...creatorFieldsFromDraft(d, useSetupStore.getState()),
+      // Stored Milty settings (T-0535; absent in older drafts = defaults/keep).
+      ...miltySettingsFromDraft(d, useSetupStore.getState().miltySettings),
     });
     applying.current = false;
     synced.current = snapshot();
@@ -508,6 +541,8 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
         // `apply(d)` just wrote the draft's settings to the store: that is the server side.
         lobbyType: useSetupStore.getState().lobbyType,
         factionMode: useSetupStore.getState().factionMode,
+        miltySettings: miltySettingsFromDraft(d, useSetupStore.getState().miltySettings)
+          .miltySettings,
         settings: settingsOfStore(),
       },
       sent,
@@ -522,6 +557,7 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       paxShardCopies: next.paxShardCopies,
       lobbyType: next.lobbyType,
       factionMode: next.factionMode,
+      ...(next.miltySettings ? { miltySettings: next.miltySettings } : {}),
       ...next.settings,
     });
   };
@@ -555,6 +591,7 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
           lobbyType: s.lobbyType,
           factionMode: s.factionMode,
           ...lobbySettingsWire(s.settings),
+      ...miltySettingsWire(s.miltySettings),
         },
       })
         .then((view) => {
@@ -612,6 +649,7 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
             lobbyType: now.lobbyType,
             factionMode: now.factionMode,
             ...lobbySettingsWire(now.settings),
+            ...miltySettingsWire(now.miltySettings),
           },
         });
       } else {

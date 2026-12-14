@@ -8,6 +8,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { clearSeatToken, getSeatToken, storeSeatToken } from "@/api/actorIdentity";
 import { watchTokenDecision } from "./lobbyNavigation";
+import type {
+  MiltyGenerateRequest,
+  MiltyProposal,
+} from "@/domains/setup/creator/miltySettings";
 import { NETWORK_ME_KEY, type NetworkMe } from "./useNetworkMe";
 
 export type LobbyMember = { member_id: string; name: string; player_id: string | null };
@@ -210,5 +214,27 @@ export function useLobbyActions() {
       await call("/saves/load", { name });
       await queryClient.invalidateQueries();
     },
+    /**
+     * Milty host preview (T-0534, R44.5d): stateless generate/reroll. Nothing
+     * is stored server-side, so this deliberately does NOT refresh the lobby —
+     * the proposal must stay invisible to guests until accept.
+     */
+    miltyGenerate: async (request: MiltyGenerateRequest) =>
+      call<MiltyProposal>("/lobby/milty/generate", request),
+    /**
+     * Accept the previewed slices/factions into the (already open) lobby.
+     * The lobby must already carry the creator's `miltySettings` (first draft
+     * PUT); the settings echoed here must match them exactly.
+     */
+    miltyAccept: async (request: {
+      sliceCount: number;
+      factionCount: number;
+      bans: boolean;
+      sliceSettings: MiltyGenerateRequest["sliceSettings"];
+      slices: string[][];
+      factions: string[];
+      pax: boolean;
+      factionPool: readonly string[] | null;
+    }) => refresh(await call<LobbyView>("/lobby/milty/accept", request)),
   };
 }

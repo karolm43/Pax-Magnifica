@@ -1,0 +1,93 @@
+/*
+ * One proposed slice in the host preview (R44.5d, T-0535): letter, mini map,
+ * value with a breakdown, optimal R / I / F, feature chips (wormholes,
+ * legendaries, tech specialties, anomalies) and its own Reroll button.
+ * Display only — tiles are never picked here.
+ */
+import { buttonClass } from "@/ds";
+import {
+  BREAKDOWN_LABELS,
+  formatMiltyValue,
+  sliceLetter,
+  type MiltySliceView,
+} from "./miltySettings";
+import { SliceMiniMap } from "./SliceMiniMap";
+import styles from "./MiltyPreview.module.css";
+
+export function SliceCard({
+  slice,
+  index,
+  disabled,
+  onReroll,
+}: {
+  slice: MiltySliceView;
+  index: number;
+  disabled: boolean;
+  onReroll: (index: number) => void;
+}) {
+  const letter = sliceLetter(index);
+  const { alpha, beta, otherWormholes, legendary, techSpecialties, anomalies } =
+    slice.features;
+  const chips: string[] = [];
+  if (alpha > 0) chips.push(`α wormhole ×${alpha}`);
+  if (beta > 0) chips.push(`β wormhole ×${beta}`);
+  for (const wormhole of otherWormholes) chips.push(`${wormhole} wormhole`);
+  for (const name of legendary) chips.push(`Legendary: ${name}`);
+  if (techSpecialties.length > 0) {
+    chips.push(`Tech: ${techSpecialties.join(", ")}`);
+  }
+  for (const anomaly of anomalies) chips.push(anomaly);
+
+  return (
+    <article className={styles.sliceCard} aria-label={`Slice ${letter}`}>
+      <div className={styles.sliceHead}>
+        <h3 className={styles.sliceName}>Slice {letter}</h3>
+        <span className={styles.sliceValue}>
+          Value {formatMiltyValue(slice.value)}
+        </span>
+      </div>
+
+      <SliceMiniMap tiles={slice.tiles} />
+
+      <p className={styles.optimalLine}>
+        Optimal R {slice.optimal.resources} · I {slice.optimal.influence} · F{" "}
+        {slice.optimal.flex}
+      </p>
+      <p className={styles.tileList}>{slice.tiles.join(" ")}</p>
+
+      {chips.length > 0 && (
+        <div className={styles.featureRow}>
+          {chips.map((chip) => (
+            <span key={chip} className={styles.featureChip}>
+              {chip}
+            </span>
+          ))}
+        </div>
+      )}
+
+      <details className={styles.breakdown}>
+        <summary>Value breakdown</summary>
+        <table className={styles.breakdownTable}>
+          <tbody>
+            {slice.breakdown.map((row) => (
+              <tr key={row.label}>
+                <td>{BREAKDOWN_LABELS[row.label] ?? row.label}</td>
+                <td>{formatMiltyValue(row.amount)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+
+      <button
+        type="button"
+        className={`${buttonClass("default", "md")} ${styles.rerollButton}`}
+        aria-label={`Reroll slice ${letter}`}
+        disabled={disabled}
+        onClick={() => onReroll(index)}
+      >
+        Reroll
+      </button>
+    </article>
+  );
+}

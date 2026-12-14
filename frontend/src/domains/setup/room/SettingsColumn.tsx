@@ -47,6 +47,7 @@ export function SettingsColumn({
   const factionMode = useSetupStore((s) => s.factionMode);
   const pax = useSetupStore((s) => s.pax);
   const paxShardCopies = useSetupStore((s) => s.paxShardCopies);
+  const miltySettings = useSetupStore((s) => s.miltySettings);
   const applyControlPreset = useSetupStore((s) => s.applyControlPreset);
   const applyPreferredColors = useSetupStore((s) => s.applyPreferredColors);
   const shuffleColors = useSetupStore((s) => s.shuffleColors);
@@ -80,6 +81,7 @@ export function SettingsColumn({
     drawTwo: settings.drawTwo,
     mapString,
     speakerIndex: settings.speakerIndex,
+    miltySettings,
   });
 
   // The creator in edit mode: commit ONLY the editable fields (points, undo,

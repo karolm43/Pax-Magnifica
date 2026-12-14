@@ -1,0 +1,95 @@
+/* Slice settings window (T-0535): structural layout only; look lands in T-0537. */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-md);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+}
+
+.sectionTitle {
+  margin: 0;
+  padding-bottom: 4px;
+  font-size: var(--ds-fz-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ds-ink-lo);
+  border-bottom: 1px solid var(--ds-h10);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  line-height: 1.4;
+  color: var(--ds-ink-lo);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--ds-space-sm);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  font-size: var(--ds-fz-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ds-ink-lo);
+}
+
+.input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-socket);
+  color: var(--ds-ink-hi);
+  font: inherit;
+  font-size: var(--ds-fz-sm);
+}
+
+.input:focus-visible {
+  outline: none;
+  border-color: var(--ds-accent);
+}
+
+.example {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ds-h10);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+  font-size: var(--ds-fz-xs);
+  line-height: 1.5;
+  color: var(--ds-ink);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  color: #ff8a8a;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.resetAction {
+  margin-right: auto;
+}

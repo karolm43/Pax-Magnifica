@@ -13,6 +13,11 @@ import { useSetupStore } from "../useSetupStore";
 import { DEFAULT_LOBBY_SETTINGS } from "../room/lobbySettings";
 import { LobbyCreator } from "./LobbyCreator";
 import {
+  MILTY_DEFAULTS,
+  type MiltyGenerateRequest,
+  type MiltyProposal,
+} from "./miltySettings";
+import {
   clampSpeakerIndex,
   mapModeOf,
   mapStringForMode,
@@ -22,13 +27,25 @@ import {
   type CreatorValue,
 } from "./creatorModel";
 
+// Thirty entries (ids beyond the first two are filler): the Milty faction
+// count defaults to 9 with a pool maximum of the available factions, so a
+// two-faction fixture would fail native form validation on the default.
 const FACTIONS = [
   { id: "sol", name: "The Federation of Sol" },
   { id: "hacan", name: "The Emirates of Hacan" },
+  ...Array.from({ length: 28 }, (_, i) => ({
+    id: `filler${i + 3}`,
+    name: `Filler Faction ${i + 3}`,
+  })),
 ] as unknown as readonly FactionInfo[];
 
 function renderCreator(
-  opts: { mode?: "create" | "edit"; onSubmit?: (value: CreatorValue) => void } = {},
+  opts: {
+    mode?: "create" | "edit";
+    onSubmit?: (value: CreatorValue) => void;
+    onGenerateMilty?: (request: MiltyGenerateRequest) => Promise<MiltyProposal>;
+    onAcceptMilty?: (value: CreatorValue, proposal: MiltyProposal) => Promise<void>;
+  } = {},
 ) {
   const onSubmit = opts.onSubmit ?? vi.fn();
   render(
@@ -37,10 +54,34 @@ function renderCreator(
       factions={FACTIONS}
       onSubmit={onSubmit}
       onCancel={() => undefined}
+      onGenerateMilty={opts.onGenerateMilty}
+      onAcceptMilty={opts.onAcceptMilty}
     />,
   );
   return onSubmit;
 }
+
+const PROPOSAL: MiltyProposal = {
+  slices: [
+    {
+      tiles: ["101", "102", "103", "104", "105"],
+      value: 11,
+      breakdown: [{ label: "optimal", amount: 11 }],
+      optimal: { resources: 5, influence: 4, flex: 2 },
+      features: {
+        alpha: 0,
+        beta: 0,
+        otherWormholes: [],
+        legendary: [],
+        techSpecialties: [],
+        anomalies: [],
+      },
+    },
+  ],
+  factions: ["sol"],
+  maxSliceCount: 11,
+  seed: 1,
+};
 
 const submitted = (onSubmit: unknown): CreatorValue =>
   (onSubmit as { mock: { calls: [CreatorValue][] } }).mock.calls.at(-1)?.[0] as CreatorValue;
@@ -56,7 +97,7 @@ afterEach(() => {
 });
 
 describe("LobbyCreator (create)", () => {
-  it("switching to Milty fixes the players at six and shows the placeholder only", async () => {
+  it("switching to Milty fixes the players at six and shows the Milty block", async () => {
     renderCreator();
     const user = userEvent.setup();
 
@@ -67,6 +108,110 @@ describe("LobbyCreator (create)", () => {
     expect(screen.getByRole("region", { name: "Milty draft settings" })).toBeTruthy();
     expect(screen.queryByRole("radiogroup", { name: "Faction mode" })).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Map source" })).toBeNull();
+  });
+
+  it("Milty defaults are 9 factions / 7 slices, bans off, and the submit reads Generate draft", async () => {
+    const onGenerateMilty = vi.fn((_request: MiltyGenerateRequest) => Promise.resolve(PROPOSAL));
+    const onAcceptMilty = vi.fn(
+      (_value: CreatorValue, _proposal: MiltyProposal) => Promise.resolve(),
+    );
+    renderCreator({ onGenerateMilty, onAcceptMilty });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("radio", { name: "Milty" }));
+    expect(screen.getByRole("spinbutton", { name: "Faction count" })).toHaveValue(9);
+    expect(screen.getByRole("spinbutton", { name: "Slice count" })).toHaveValue(7);
+    expect(screen.getByRole("switch", { name: "Faction bans" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Milty slice settings" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /factions · Choose/ })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Generate draft" }));
+    expect(onGenerateMilty).toHaveBeenCalledTimes(1);
+    expect(onGenerateMilty.mock.calls[0][0]).toMatchObject({
+      sliceCount: 7,
+      factionCount: 9,
+      bans: false,
+      reroll: "all",
+      sliceSettings: { useTiers: true, valueMin: 9, valueMax: 13 },
+    });
+    // The host preview replaces the creator; accepting hands over the proposal.
+    expect(await screen.findByRole("button", { name: "Accept and open lobby" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Accept and open lobby" }));
+    expect(onAcceptMilty).toHaveBeenCalledTimes(1);
+    expect(onAcceptMilty.mock.calls[0]?.[0].miltySettings).toMatchObject({
+      sliceCount: 7,
+      factionCount: 9,
+      bans: false,
+    });
+    expect(onAcceptMilty.mock.calls[0][1]).toBe(PROPOSAL);
+  });
+
+  it("a double Generate click fires the stateless generate exactly once", async () => {
+    let resolveGenerate!: (proposal: MiltyProposal) => void;
+    const onGenerateMilty = vi.fn(
+      () => new Promise<MiltyProposal>((resolve) => { resolveGenerate = resolve; }),
+    );
+    renderCreator({ onGenerateMilty, onAcceptMilty: () => Promise.resolve() });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("radio", { name: "Milty" }));
+    const generate = screen.getByRole("button", { name: "Generate draft" });
+    await user.click(generate);
+    await user.click(generate);
+    expect(onGenerateMilty).toHaveBeenCalledTimes(1);
+    resolveGenerate(PROPOSAL);
+    expect(await screen.findByRole("button", { name: "Accept and open lobby" })).toBeTruthy();
+  });
+
+  it("a failed generate shows the loosen-the-limits message and changes nothing", async () => {
+    const onGenerateMilty = vi.fn(() =>
+      Promise.reject(new Error("No valid slices with these settings - loosen the limits.")),
+    );
+    const onAcceptMilty = vi.fn(() => Promise.resolve());
+    const onSubmit = renderCreator({ onGenerateMilty, onAcceptMilty });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("radio", { name: "Milty" }));
+    await user.click(screen.getByRole("button", { name: "Generate draft" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/No valid slices/);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onAcceptMilty).not.toHaveBeenCalled();
+    // Still in the creator with the settings untouched.
+    expect(screen.getByRole("spinbutton", { name: "Faction count" })).toHaveValue(9);
+    expect(screen.getByRole("button", { name: "Generate draft" })).toBeTruthy();
+  });
+
+  it("toggling PAX forgets the reported slice maximum", async () => {
+    const onGenerateMilty = vi.fn((_request: MiltyGenerateRequest) => Promise.resolve(PROPOSAL));
+    renderCreator({ onGenerateMilty, onAcceptMilty: () => Promise.resolve() });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("radio", { name: "Milty" }));
+    await user.click(screen.getByRole("button", { name: "Generate draft" }));
+    await user.click(await screen.findByRole("button", { name: "Back to the creator" }));
+    expect(screen.getByText(/Slices from 6 to 11/)).toBeTruthy();
+
+    await user.click(screen.getByRole("switch", { name: "PAX" }));
+    expect(screen.queryByText(/to 11/)).toBeNull();
+    expect(screen.getByText(/up to what the tile pool allows/)).toBeTruthy();
+  });
+
+  it("toggling the tiers switch forgets the reported slice maximum", async () => {
+    const onGenerateMilty = vi.fn((_request: MiltyGenerateRequest) => Promise.resolve(PROPOSAL));
+    renderCreator({ onGenerateMilty, onAcceptMilty: () => Promise.resolve() });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("radio", { name: "Milty" }));
+    await user.click(screen.getByRole("button", { name: "Generate draft" }));
+    await user.click(await screen.findByRole("button", { name: "Back to the creator" }));
+    expect(screen.getByText(/Slices from 6 to 11/)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Milty slice settings" }));
+    await user.click(screen.getByRole("switch", { name: "Use Milty tiers" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.queryByText(/to 11/)).toBeNull();
+    expect(screen.getByText(/up to what the tile pool allows/)).toBeTruthy();
   });
 
   it("Random map modes write the map string (random / custom / default)", async () => {
@@ -185,6 +330,32 @@ describe("LobbyCreator (edit)", () => {
     await user.click(screen.getByRole("button", { name: "Save settings" }));
     expect(submitted(onSubmit).vpsToWin).toBe(12);
   });
+
+  it("reopening a Milty lobby keeps every Milty setting disabled with the fixed reason", async () => {
+    useSetupStore.getState().setLobbyType("milty");
+    useSetupStore.getState().setMiltySettings({
+      sliceCount: 8,
+      factionCount: 10,
+      bans: true,
+      sliceSettings: { ...MILTY_DEFAULTS.sliceSettings },
+    });
+    renderCreator({ mode: "edit" });
+    const user = userEvent.setup();
+
+    expect(screen.getByRole("spinbutton", { name: "Faction count" })).toBeDisabled();
+    expect(screen.getByRole("spinbutton", { name: "Faction count" })).toHaveValue(10);
+    expect(screen.getByRole("spinbutton", { name: "Slice count" })).toBeDisabled();
+    expect(screen.getByRole("spinbutton", { name: "Slice count" })).toHaveValue(8);
+    expect(screen.getByRole("switch", { name: "Faction bans" })).toBeChecked();
+    // The ds Switch renders a span: disabled shows as `data-disabled` (the PAX precedent).
+    expect(screen.getByRole("switch", { name: "Faction bans" })).toHaveAttribute("data-disabled");
+    expect(screen.getByRole("button", { name: "Milty slice settings" })).toBeDisabled();
+    expect(screen.getAllByText("Fixed when the lobby opened.").length).toBeGreaterThanOrEqual(1);
+
+    // The slice-settings window cannot be opened from the frozen block.
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(screen.queryByRole("dialog", { name: "Milty slice settings" })).toBeNull();
+  });
 });
 
 describe("creatorModel", () => {
@@ -204,6 +375,7 @@ describe("creatorModel", () => {
       drawTwo: true,
       mapString: "random",
       speakerIndex: 1,
+      miltySettings: { ...MILTY_DEFAULTS, sliceSettings: { ...MILTY_DEFAULTS.sliceSettings } },
     };
     expect(normalizeCreatorValue(base).drawTwo).toBe(false);
     const milty = normalizeCreatorValue({

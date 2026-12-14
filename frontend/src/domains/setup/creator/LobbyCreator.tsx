@@ -10,11 +10,13 @@
  * The controls are the setting groups moved out of the lobby's old
  * `SettingsColumn` (segmented chips, clock presets, PAX tile, map modes); this
  * component edits a local copy and hands the whole value back on submit, so
- * Cancel changes nothing. Milty's own options arrive in T-0535 — here the Milty
- * block is a placeholder heading only.
+ * Cancel changes nothing. With Milty chosen in create mode the submit button
+ * reads "Generate draft" instead: the stateless preview (`onGenerateMilty`)
+ * shows slices/factions to the host only, and accepting it (`onAcceptMilty`)
+ * opens the lobby — nothing reaches the server lobby before that.
  */
-import { useState, type ReactNode } from "react";
-import { buttonClass } from "@/ds";
+import { useRef, useState, type ReactNode } from "react";
+import { Switch, buttonClass } from "@/ds";
 import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
 import type { FactionInfo } from "@/api/useNewGame";
 import {
@@ -42,6 +44,16 @@ import {
   type CreatorValue,
   type MapMode,
 } from "./creatorModel";
+import {
+  MIN_MILTY_FACTIONS,
+  MIN_MILTY_SLICES,
+  normalizeMiltySettings,
+  type MiltyGenerateRequest,
+  type MiltyProposal,
+  type MiltySettings,
+} from "./miltySettings";
+import { MiltyPreview } from "./MiltyPreview";
+import { SliceSettingsModal } from "./SliceSettingsModal";
 import styles from "./LobbyCreator.module.css";
 
 const PLAYER_COUNTS = Array.from(
@@ -153,6 +165,7 @@ function valueFromStore(): CreatorValue {
     drawTwo: s.drawTwo,
     mapString: s.mapString,
     speakerIndex: s.speakerIndex,
+    miltySettings: normalizeMiltySettings(s.miltySettings),
   };
 }
 
@@ -162,6 +175,8 @@ export function LobbyCreator({
   initial,
   onSubmit,
   onCancel,
+  onGenerateMilty,
+  onAcceptMilty,
   busy = false,
 }: {
   mode: "create" | "edit";
@@ -170,6 +185,13 @@ export function LobbyCreator({
   initial?: Partial<CreatorValue>;
   onSubmit: (value: CreatorValue) => void | Promise<void>;
   onCancel: () => void;
+  /**
+   * Milty create flow (T-0535): the stateless preview generate. Absent (edit
+   * mode) the Milty block is fixed and submit saves settings as usual.
+   */
+  onGenerateMilty?: (request: MiltyGenerateRequest) => Promise<MiltyProposal>;
+  /** Accepting the preview: open the lobby with these settings + proposal. */
+  onAcceptMilty?: (value: CreatorValue, proposal: MiltyProposal) => Promise<void>;
   busy?: boolean;
 }) {
   const fixed = mode === "edit";
@@ -179,8 +201,37 @@ export function LobbyCreator({
   const [mapMode, setMapMode] = useState<MapMode>(() => mapModeOf(value.mapString));
   const [poolOpen, setPoolOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [sliceSettingsOpen, setSliceSettingsOpen] = useState(false);
+  /** Slice-count maximum reported by a generate (null until the first one). */
+  const [maxSlices, setMaxSlices] = useState<number | null>(null);
+  const [proposal, setProposal] = useState<MiltyProposal | null>(null);
+  const [previewValue, setPreviewValue] = useState<CreatorValue | null>(null);
+  const [previewKey, setPreviewKey] = useState(0);
+  const [generating, setGenerating] = useState(false);
+  const generateInFlight = useRef(false);
 
   const patch = (next: Partial<CreatorValue>) => setValue((v) => ({ ...v, ...next }));
+
+  /** Largest faction count the current pool can supply (bans draw six more). */
+  const factionCountMax = (pool: CreatorValue["factionPool"], bans: boolean) =>
+    Math.max(
+      MIN_MILTY_FACTIONS,
+      (pool === null ? factions.length : pool.length) - (bans ? 6 : 0),
+    );
+
+  const normalizeWithLimits = (v: CreatorValue): CreatorValue =>
+    normalizeCreatorValue(v, {
+      maxFactions: factionCountMax(v.factionPool, v.miltySettings.bans),
+      maxSlices,
+    });
+
+  const patchMilty = (next: Partial<MiltySettings>) =>
+    setValue((v) =>
+      normalizeWithLimits({
+        ...v,
+        miltySettings: { ...v.miltySettings, ...next },
+      }),
+    );
 
   const choosePlayerCount = (count: number) =>
     setValue((v) => ({
@@ -219,14 +270,79 @@ export function LobbyCreator({
       ? `All ${factions.length} factions · Choose`
       : `${value.factionPool.length} of ${factions.length} factions · Choose`;
 
+  const generateDraft = async () => {
+    if (!onGenerateMilty || generateInFlight.current) return;
+    generateInFlight.current = true;
+    setGenerating(true);
+    setSubmitError(null);
+    const current = normalizeWithLimits(value);
+    try {
+      const result = await onGenerateMilty({
+        sliceCount: current.miltySettings.sliceCount,
+        factionCount: current.miltySettings.factionCount,
+        bans: current.miltySettings.bans,
+        sliceSettings: current.miltySettings.sliceSettings,
+        pax: current.pax,
+        factionPool: current.factionPool,
+        reroll: "all",
+      });
+      setMaxSlices(result.maxSliceCount);
+      setPreviewValue(current);
+      setProposal(result);
+      setPreviewKey((k) => k + 1);
+    } catch (e) {
+      // Nothing changes: no lobby was opened and the settings stay as edited.
+      setSubmitError(
+        e instanceof Error ? e.message : "No valid slices with these settings - loosen the limits.",
+      );
+    } finally {
+      generateInFlight.current = false;
+      setGenerating(false);
+    }
+  };
+
   const submit = async () => {
+    if (milty && !fixed && onGenerateMilty && onAcceptMilty) {
+      await generateDraft();
+      return;
+    }
     setSubmitError(null);
     try {
-      await onSubmit(normalizeCreatorValue(value));
+      await onSubmit(normalizeWithLimits(value));
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : "Could not save the settings.");
     }
   };
+
+  if (proposal && previewValue && onAcceptMilty) {
+    return (
+      <MiltyPreview
+        key={previewKey}
+        config={{
+          sliceCount: previewValue.miltySettings.sliceCount,
+          factionCount: previewValue.miltySettings.factionCount,
+          bans: previewValue.miltySettings.bans,
+          sliceSettings: previewValue.miltySettings.sliceSettings,
+          pax: previewValue.pax,
+          factionPool: previewValue.factionPool,
+        }}
+        initialProposal={proposal}
+        factions={factions}
+        pax={previewValue.pax}
+        onGenerate={(request) => {
+          if (!onGenerateMilty) return Promise.reject(new Error("Milty generate unavailable."));
+          return onGenerateMilty(request);
+        }}
+        onAccept={async (next) => {
+          await onAcceptMilty(normalizeWithLimits(previewValue), next);
+        }}
+        onBack={() => {
+          setProposal(null);
+          setPreviewValue(null);
+        }}
+      />
+    );
+  }
 
   return (
     <form
@@ -306,7 +422,12 @@ export function LobbyCreator({
             <h2 className={styles.sectionTitle}>Expansions (DLC)</h2>
             <PaxDlcTile
               enabled={value.pax}
-              onChange={(pax) => patch({ pax })}
+              onChange={(pax) => {
+                // A different content set has a different tile pool: the
+                // reported slice maximum no longer applies (T-0535 attempt 2).
+                setMaxSlices(null);
+                patch({ pax });
+              }}
               disabled={fixed}
               description="PAX 1.0 fan cards and a PAX relic deck for this game."
             />
@@ -415,10 +536,73 @@ export function LobbyCreator({
       {milty ? (
         <section className={styles.section} aria-label="Milty draft settings">
           <h2 className={styles.sectionTitle}>Milty draft settings</h2>
-          <p className={styles.hint}>
-            Slice and faction draft options arrive with the Milty draft. For now the lobby opens
-            with six seats.
-          </p>
+          <FixedGroup disabled={fixed}>
+            <div className={styles.customClock}>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>Faction count</span>
+                <input
+                  className={styles.input}
+                  type="number"
+                  aria-label="Faction count"
+                  min={MIN_MILTY_FACTIONS}
+                  max={factionCountMax(value.factionPool, value.miltySettings.bans)}
+                  value={value.miltySettings.factionCount}
+                  onChange={(e) =>
+                    patchMilty({ factionCount: e.currentTarget.valueAsNumber })
+                  }
+                />
+              </label>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>Slice count</span>
+                <input
+                  className={styles.input}
+                  type="number"
+                  aria-label="Slice count"
+                  min={MIN_MILTY_SLICES}
+                  max={maxSlices ?? undefined}
+                  value={value.miltySettings.sliceCount}
+                  onChange={(e) =>
+                    patchMilty({ sliceCount: e.currentTarget.valueAsNumber })
+                  }
+                />
+              </label>
+            </div>
+            <p className={styles.hint}>
+              Factions {MIN_MILTY_FACTIONS}..{factionCountMax(value.factionPool, value.miltySettings.bans)}
+              {value.miltySettings.bans ? " (bans draw six more)" : ""}. Slices from{" "}
+              {MIN_MILTY_SLICES}
+              {maxSlices !== null ? ` to ${maxSlices}` : ", up to what the tile pool allows"}.
+            </p>
+
+            <Switch
+              aria-label="Faction bans"
+              label="Faction bans"
+              disabled={fixed}
+              checked={value.miltySettings.bans}
+              onChange={(e) => patchMilty({ bans: e.currentTarget.checked })}
+            />
+            <p className={styles.hint}>Each seat bans one faction before the snake draft.</p>
+
+            <section className={styles.section}>
+              <h2 className={styles.sectionTitle}>Faction pool</h2>
+              <button
+                type="button"
+                className={styles.poolButton}
+                onClick={() => setPoolOpen(true)}
+              >
+                {poolLabel}
+              </button>
+              <p className={styles.hint}>Limits the Milty faction draw.</p>
+            </section>
+
+            <button
+              type="button"
+              className={styles.poolButton}
+              onClick={() => setSliceSettingsOpen(true)}
+            >
+              Milty slice settings
+            </button>
+          </FixedGroup>
         </section>
       ) : (
         <section className={styles.section} aria-label="Random lobby settings">
@@ -541,8 +725,20 @@ export function LobbyCreator({
         <button type="button" className={buttonClass("default", "md")} onClick={onCancel}>
           Back
         </button>
-        <button type="submit" className={buttonClass("primary", "md")} disabled={busy}>
-          {busy ? "Opening…" : fixed ? "Save settings" : "Open lobby"}
+        <button
+          type="submit"
+          className={buttonClass("primary", "md")}
+          disabled={busy || generating}
+        >
+          {busy
+            ? "Opening…"
+            : generating
+              ? "Generating…"
+              : fixed
+                ? "Save settings"
+                : milty && onGenerateMilty && onAcceptMilty
+                  ? "Generate draft"
+                  : "Open lobby"}
         </button>
       </div>
 
@@ -551,7 +747,24 @@ export function LobbyCreator({
         factions={factions}
         pool={value.factionPool}
         onClose={() => setPoolOpen(false)}
-        onApply={(pool) => patch({ factionPool: pool })}
+        onApply={(pool) =>
+          setValue((v) => normalizeWithLimits({ ...v, factionPool: pool }))
+        }
+      />
+
+      <SliceSettingsModal
+        opened={sliceSettingsOpen}
+        value={value.miltySettings.sliceSettings}
+        sliceCount={value.miltySettings.sliceCount}
+        maxSliceCount={maxSlices}
+        onClose={() => setSliceSettingsOpen(false)}
+        onSave={(sliceSettings) => {
+          // Toggling tiers changes the pool arithmetic: forget the old maximum.
+          if (sliceSettings.useTiers !== value.miltySettings.sliceSettings.useTiers) {
+            setMaxSlices(null);
+          }
+          patchMilty({ sliceSettings });
+        }}
       />
     </form>
   );

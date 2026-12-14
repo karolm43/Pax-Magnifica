@@ -1,0 +1,217 @@
+/* Host Milty preview (T-0535): structural layout only; look lands in T-0537. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-lg);
+  width: min(880px, 100%);
+  margin-inline: auto;
+  padding: var(--ds-space-lg);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--ds-fz-lg);
+  color: var(--ds-ink-hi);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  line-height: 1.4;
+  color: var(--ds-ink-lo);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  color: #ff8a8a;
+}
+
+.sectionTitle {
+  margin: 0 0 var(--ds-space-sm);
+  padding-bottom: 4px;
+  font-size: var(--ds-fz-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ds-ink-lo);
+  border-bottom: 1px solid var(--ds-h10);
+}
+
+.sliceGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: var(--ds-space-md);
+}
+
+.sliceCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-md);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+}
+
+.sliceHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-space-sm);
+}
+
+.sliceName {
+  margin: 0;
+  font-size: var(--ds-fz-md);
+  font-weight: 700;
+  color: var(--ds-ink-hi);
+}
+
+.sliceValue {
+  font-size: var(--ds-fz-md);
+  font-weight: 700;
+  color: var(--ds-ink-hi);
+}
+
+.optimalLine {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  color: var(--ds-ink);
+}
+
+.tileList {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  color: var(--ds-ink-lo);
+  font-family: var(--ds-font-data);
+}
+
+.featureRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.featureChip {
+  padding: 2px 8px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-pill, 999px);
+  font-size: var(--ds-fz-xs);
+  color: var(--ds-ink);
+  background: var(--ds-ground);
+}
+
+.breakdown {
+  font-size: var(--ds-fz-xs);
+  color: var(--ds-ink);
+}
+
+.breakdown summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.breakdownTable {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 4px;
+}
+
+.breakdownTable td {
+  padding: 2px 0;
+}
+
+.breakdownTable td:last-child {
+  text-align: right;
+  font-family: var(--ds-font-data);
+}
+
+.rerollButton {
+  align-self: flex-start;
+}
+
+.factionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-sm);
+}
+
+.factionChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+  color: var(--ds-ink-hi);
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.factionChip:hover {
+  border-color: rgb(252 162 43 / 0.7);
+}
+
+.factionChip:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+/* --- SliceMiniMap ------------------------------------------------------- */
+
+.miniMap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 5 / 3.4;
+  border: 1px dashed var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-ground);
+}
+
+.miniTile {
+  position: absolute;
+  width: 30%;
+  aspect-ratio: 1 / 0.87;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.miniTile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.miniHome {
+  border: 2px solid var(--ds-h22);
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  background: var(--ds-socket);
+  color: var(--ds-ink-lo);
+  font-size: var(--ds-fz-xs);
+  font-weight: 700;
+}
+
+.miniFallback {
+  font-size: var(--ds-fz-xs);
+  font-family: var(--ds-font-data);
+  color: var(--ds-ink-hi);
+  background: var(--ds-socket);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-sm);
+  padding: 2px 6px;
+}
