@@ -8,7 +8,7 @@ import {
   revealFragments,
   revealHeadline,
 } from "./relicReveal";
-import { buttonClass } from "@/ds";
+import { FullscreenWindow, buttonClass } from "@/ds";
 import styles from "./RelicReveal.module.css";
 import { lookupLoreOr } from "@/entities/lore/lookupLore";
 
@@ -46,15 +46,22 @@ export function RelicRevealScene({ reveal, who, rgb, names, onClose }: Props) {
   const paragraphs = (relic?.text ?? "").split("\n").filter(Boolean);
 
   return (
+    <FullscreenWindow
+      layout="scene"
+      sceneZ="var(--z-relic-reveal)"
+      className={styles.overlay}
+      // The shell popup is the measured scene root (T-0529): `data-fullscreen-overlay` lets the
+      // windows audit `centred` check see this scene, and `data-blocking-scene` keeps
+      // useBlockingScene (T-0515) holding strategy windows back while the reveal is up.
+      data-fullscreen-overlay=""
+      data-blocking-scene=""
+      label={empty ? title : `Relic revealed: ${relicName}`}
+      style={{ "--who": rgb } as CSSProperties}
+    >
     <div
       className={styles.stage}
-      data-blocking-scene=""
       data-source={reveal.source}
       data-empty={empty || undefined}
-      style={{ "--who": rgb } as CSSProperties}
-      role="dialog"
-      aria-modal="true"
-      aria-label={empty ? title : `Relic revealed: ${relicName}`}
     >
       <div className={styles.backdrop} aria-hidden="true" />
 
@@ -147,5 +154,6 @@ export function RelicRevealScene({ reveal, who, rgb, names, onClose }: Props) {
         </button>
       </section>
     </div>
+    </FullscreenWindow>
   );
 }

@@ -2,14 +2,11 @@
  * OKNO EKSPLORACJI (RULES.md 46) - modal nad mapą i oknem inwazji (2800), pod polem bitwy
  * (2900). Styl zgodny z oknem inwazji: ciemne panele, cienkie złote ramki.
  * Kolor eksplorującego gracza: --att-rgb (składowe oddzielone SPACJAMI).
+ * Layout (fixed overlay, banner clearance, centring, the one scroll + cue) comes from the
+ * shared scene shell (`FullscreenWindow layout="scene"`, T-0529); this class is only the
+ * exploration skin of the overlay, and the panel below must not scroll itself.
  */
 .overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-exploration-overlay, 2850);
-  display: grid;
-  place-items: center;
-  padding: 20px;
   color: var(--ds-ink);
   background: radial-gradient(
       ellipse 70% 60% at 50% 40%,
@@ -35,10 +32,8 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  width: min(880px, 100%);
-  max-height: 100%;
+  width: min(960px, 100%);
   padding: 16px 18px 18px;
-  overflow-y: auto;
   border: 1px solid rgba(214, 178, 94, 0.32);
   /* Płyta TI: ścięte rogi + bursztynowa górna krawędź (styles/tiChrome.css). */
   border-radius: var(--ds-radius-xs);
@@ -148,9 +143,12 @@ h4 {
 }
 
 /* --- Karta + opcje --- */
+/* Balanced stage (T-0529): the card/options pair is centred as a group inside the panel and the
+   options column is capped at its content's needs instead of stretching to the panel edge. */
 .stage {
   display: grid;
-  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  grid-template-columns: minmax(260px, 340px) minmax(0, 420px);
+  justify-content: center;
   gap: 18px;
   align-items: start;
 }

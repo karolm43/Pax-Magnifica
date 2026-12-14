@@ -118,6 +118,8 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
 
   return (
     <FullscreenWindow
+      layout="scene"
+      sceneZ="var(--z-exploration-overlay)"
       className={styles.overlay}
       // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
       data-fullscreen-overlay=""

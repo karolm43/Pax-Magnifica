@@ -2,26 +2,38 @@
  * Scena odsłonięcia reliktu (RULES.md 59.8). Oś czasu sterują zmienne na .stage, zależnie
  * od źródła (data-source): --t-flash (błysk), --t-card (karta się pojawia), --t-flip (obrót
  * awersem), --t-info (opis + OK). Kolor zdobywcy: --who (składowe "r g b").
+ * Layout (fixed overlay, banner clearance, centring, the one scroll + cue, stacking layer
+ * `--z-relic-reveal`) comes from the shared scene shell (`FullscreenWindow layout="scene"`,
+ * T-0529): `.overlay` is only this scene's skin, `.stage` is the centred panel inside it.
+ * At 1366x768 the stack below is sized to fit without scrolling (attempt 3); where a banner
+ * slot still forces a scroll, the shell's token bottom reserve (dock clearance + 12px) plus
+ * this panel's bottom padding keep the cue clear of the text at the scroll end.
  */
+.overlay {
+  color: #f8f3e6;
+  font-family: var(--ds-font-text);
+}
+
 .stage {
   --gold: 234 179 8;
   --t-flash: 0.9s;
   --t-card: 0.3s;
   --t-flip: 1.2s;
   --t-info: 2s;
-  --card-w: min(230px, 52vw);
-  position: fixed;
-  inset: 0;
-  z-index: 3300;
+  /* Card height scales with the viewport height (T-0529 attempt 3): at 1366x768 the whole
+     stack (header + card + text + OK) fits the shell's free area without scrolling - the
+     "More below" cue must never sit on the relic name with OK below the fold. An open banner
+     slot (180px in the check) shrinks the card by a share of the slot too, so the stack still
+     fits under a banner instead of scrolling with the cue over the flavour text. At 1080p the
+     clamp caps near the old 230px-wide card, so the scene looks as before. */
+  --card-h: clamp(150px, calc(30vh - var(--banner-slot-h, 0px) * 0.35), 349px);
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 16px;
-  overflow-y: auto;
-  color: #f8f3e6;
-  font-family: var(--ds-font-text);
+  gap: clamp(8px, 1.4vh, 14px);
+  width: min(560px, 100%);
+  padding: clamp(10px, 1.4vh, 16px);
 }
 
 .stage[data-source="fragments"] {
@@ -39,8 +51,10 @@
   --t-info: 3.2s;
 }
 
+/* Fixed, not absolute: `.stage` is now the centred panel inside the shell, but the backdrop
+   still covers the whole viewport behind it (and does not scroll away with a tall panel). */
 .backdrop {
-  position: absolute;
+  position: fixed;
   inset: 0;
   background:
     radial-gradient(circle at 50% 45%, rgb(var(--gold) / 0.22), transparent 55%),
@@ -82,19 +96,25 @@
 .title {
   margin: 8px 0 0;
   font-family: var(--ds-font-display);
-  font-size: clamp(22px, 4vw, 34px);
+  /* Width- and height-driven (attempt 3 fit): 4vw alone ignored the 768px-tall free area. */
+  font-size: clamp(20px, min(4vw, 3.6vh), 34px);
   letter-spacing: 0.04em;
   text-shadow: 0 0 18px rgb(var(--gold) / 0.6);
 }
 
-/* Miejsce na kartę; efekty (fragmenty, pęknięcie, błysk) rysuje .center ze środka. */
+/* Miejsce na kartę; efekty (fragmenty, pęknięcie, błysk) rysuje .center ze środka.
+   Height-driven (attempt 3): the width derives from the clamped height on the card's
+   5 / 7.6 ratio instead of a pure vw width, so a short viewport shrinks the card (and with
+   it the whole stack) instead of pushing OK below the fold. */
 .hero {
   flex: none;
-  width: var(--card-w);
-  aspect-ratio: 5 / 7.6;
+  height: var(--card-h);
+  width: calc(var(--card-h) * 5 / 7.6);
 }
 
 .stage[data-empty] .hero {
+  height: auto;
+  width: min(230px, 52vw);
   aspect-ratio: 2 / 1;
 }
 
@@ -448,21 +468,21 @@
 }
 
 .relicName {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   font-family: var(--ds-font-display);
-  font-size: 24px;
+  font-size: clamp(19px, 2.6vh, 24px);
   color: rgb(var(--gold));
 }
 
 .effect {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   font-size: 14px;
-  line-height: 1.45;
+  line-height: 1.4;
 }
 
 .flavour {
   text-wrap: pretty;
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   font-size: 12px;
   font-style: italic;
   opacity: 0.7;
@@ -501,5 +521,5 @@
 
 .okPlace {
   min-width: 120px;
-  margin-top: 12px;
+  margin-top: 10px;
 }

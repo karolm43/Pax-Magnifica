@@ -57,6 +57,10 @@
 
   /* MODALS - Settings, shortcuts and popovers (3000-3999) */
   --z-header-menu: 3300;
+  /* Relic reveal scene (T-0529): was a hard-coded 3300 in RelicReveal.module.css; the token
+     keeps exactly that stacking - above the battle window and dock, below modals (3500) and the
+     reaction banner (3550). */
+  --z-relic-reveal: 3300;
   /* Guided UI Tour spotlight, callout and offer card: above the hand dock and dice, below modals. */
   --z-tutorial: 3400;
   /* The shared pill tray (shared/ui/PillTray.tsx, T-0457) and dragged-out pills: minimized

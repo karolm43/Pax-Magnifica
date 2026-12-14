@@ -62,6 +62,9 @@ export {
   type FloatingPosition,
 } from "./overlays";
 export { FullscreenWindow, type FullscreenWindowProps } from "./FullscreenWindow";
+export { MoreBelowCue } from "./MoreBelowCue";
+export { MoreBelowAnchor } from "./MoreBelowAnchor";
+export { MORE_BELOW_MIN_STEP, MORE_BELOW_SLACK, useMoreBelow } from "./useMoreBelow";
 export { PaxIcon, type PaxIconProps, type PaxIconVariant } from "./PaxIcon";
 export { ESCAPE_PRIORITY, useEscapeLayer, type EscapeHandler } from "./escapeLayer";
 export {

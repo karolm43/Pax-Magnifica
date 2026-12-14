@@ -3,10 +3,11 @@
  * backend puts the copy number in `relicReveal.copy`, the scene resolves that copy's own
  * name and lore.
  */
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { RelicRevealScene } from "./RelicRevealScene";
+import styles from "./RelicReveal.module.css";
 
 afterEach(() => {
   cleanup();
@@ -64,5 +65,34 @@ describe("RelicRevealScene - relic copies (T-0245)", () => {
       screen.getByRole("dialog", { name: "Relic revealed: Shard of the Throne (3)" }),
     ).toBeTruthy();
     expect(screen.getByText(/Old Winnaran chronicles/)).toBeTruthy();
+  });
+
+  // T-0529: the reveal rides the shared scene shell, so the audit's `centred` check can measure
+  // it (`data-fullscreen-overlay` on the shell popup, the stage as its panel child) and
+  // useBlockingScene keeps holding strategy windows back (`data-blocking-scene`).
+  it("renders on the scene shell with both markers, the relic layer and OK still closing", () => {
+    const onClose = vi.fn();
+    render(
+      <RelicRevealScene
+        reveal={{ seq: 1, playerId: "p1", relicId: null, source: "deck" }}
+        who="Sol Table"
+        rgb="255 0 0"
+        names={{}}
+        onClose={onClose}
+      />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Sol Table gains a relic" });
+    expect(dialog).toHaveAttribute("data-fullscreen-overlay");
+    expect(dialog).toHaveAttribute("data-blocking-scene");
+    expect(dialog.style.getPropertyValue("--scene-z")).toBe("var(--z-relic-reveal)");
+    // The panel the audit measures: the stage is the shell's first (content) child; the only
+    // other child is the shell's zero-height MoreBelow cue anchor.
+    expect(dialog.firstElementChild?.className.split(" ")).toContain(styles.stage);
+
+    // T-0529 attempt 2: focus on open matches the pre-shell scene, where OK carried autoFocus.
+    expect(screen.getByRole("button", { name: "OK" })).toBe(document.activeElement);
+
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

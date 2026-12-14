@@ -14,6 +14,10 @@ const productionCss = readFileSync(
   "utf-8",
 );
 const appModalCss = readFileSync(resolve(__dirname, "../shared/ui/AppModal.module.css"), "utf-8");
+const relicCss = readFileSync(
+  resolve(__dirname, "../domains/relics/RelicReveal.module.css"),
+  "utf-8",
+);
 
 /** The value of a declaration (line-anchored), never of a token-shaped comment. */
 function tokenIn(source: string, name: string): number {
@@ -54,6 +58,16 @@ describe("z-index layers", () => {
   it("keeps the granted production window below modals and the reaction banner", () => {
     expect(token("z-grant-window")).toBeLessThan(token("z-app-modal"));
     expect(token("z-reaction-banner")).toBeGreaterThan(token("z-grant-window"));
+  });
+
+  // T-0529: the relic reveal moved onto the shared scene shell; its layer is a token now, and
+  // the token keeps the scene's former hard-coded stacking (3300).
+  it("puts the relic reveal on its token at its former layer, below modals and the banner", () => {
+    expect(token("z-relic-reveal")).toBe(3300);
+    expect(token("z-relic-reveal")).toBeGreaterThan(token("z-battle-overlay"));
+    expect(token("z-relic-reveal")).toBeLessThan(token("z-app-modal"));
+    expect(token("z-relic-reveal")).toBeLessThan(token("z-reaction-banner"));
+    expect(relicCss).not.toMatch(/z-index:\s*\d/);
   });
 
   it("reads declarations, never a token-shaped comment", () => {

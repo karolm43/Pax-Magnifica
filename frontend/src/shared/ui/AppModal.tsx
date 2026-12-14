@@ -1,9 +1,7 @@
 import {
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
-  useReducer,
   useRef,
   useState,
   type CSSProperties,
@@ -11,10 +9,9 @@ import {
 } from "react";
 import { IconArrowsMaximize, IconMinus, IconStack2 } from "@tabler/icons-react";
 import { create } from "zustand";
-import { ActionIcon, Modal, type ModalProps } from "@/ds";
+import { ActionIcon, Modal, MoreBelowAnchor, type ModalProps } from "@/ds";
 import cx from "clsx";
 import { DraggablePill } from "./DraggablePill";
-import { MoreBelowCue, useMoreBelow } from "./MoreBelow";
 import { labelText, pillStorageKey } from "./PillTray";
 import styles from "./AppModal.module.css";
 
@@ -67,46 +64,10 @@ const CUE_ANCHOR: CSSProperties = {
   pointerEvents: "none",
 };
 
-/**
- * "More below" cue of a floating window's body (T-0495). The window is bound to the free space
- * (ds `.modalFloating`), so a tall decision scrolls inside it; this tells the player that Done /
- * Confirm is further down. It lives inside the body (ds `Modal` owns that element), finds it as its
- * parent, and re-measures when the content changes size without a render of the window.
+/*
+ * The floating body's "More below" cue (T-0495) is the shared ds `MoreBelowAnchor` with the
+ * anchor style above (extracted in T-0529 attempt 3; the shell uses the same helper).
  */
-function FloatingBodyCue() {
-  const anchor = useRef<HTMLDivElement>(null);
-  const body = useRef<HTMLElement | null>(null);
-  // Before `useMoreBelow` subscribes (its effects are passive, this one is a layout effect).
-  useLayoutEffect(() => {
-    body.current = anchor.current?.parentElement ?? null;
-  }, []);
-  const [more, scrollOn] = useMoreBelow(body);
-  const [, remeasure] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    const el = body.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const sizes = new ResizeObserver(() => remeasure());
-    const watch = () => {
-      sizes.disconnect();
-      for (const child of Array.from(el.children)) if (child !== anchor.current) sizes.observe(child);
-    };
-    watch();
-    const children = new MutationObserver(() => {
-      watch();
-      remeasure();
-    });
-    children.observe(el, { childList: true });
-    return () => {
-      sizes.disconnect();
-      children.disconnect();
-    };
-  }, []);
-  return (
-    <div ref={anchor} style={CUE_ANCHOR}>
-      {more ? <MoreBelowCue onClick={scrollOn} /> : null}
-    </div>
-  );
-}
 
 /**
  * Open floating windows in opening order (T-0435). Only the newest one is shown; an older
@@ -331,7 +292,7 @@ export function AppModal({
       >
         {children}
         {/* A floating window fits the free space and its body scrolls: say when more is below. */}
-        {floating && !props.fullScreen ? <FloatingBodyCue /> : null}
+        {floating && !props.fullScreen ? <MoreBelowAnchor style={CUE_ANCHOR} /> : null}
       </Modal>
       {opened && canMinimize && (minimized || waiting) ? (
         <DraggablePill
