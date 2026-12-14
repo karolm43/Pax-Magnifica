@@ -1,7 +1,7 @@
 ---
 id: T-0549
 title: Rules - PAX adds the Discordant Stars map tiles d100-d123 and their five legendary planets
-status: open
+status: done
 owner: scribe
 scope: rules
 created: 2026-12-14
@@ -67,3 +67,23 @@ uv run python -m src.audit
 ## Out of scope
 
 - Code, assets, lore (T-0550..T-0555). DS factions, DS homes, other DS content.
+
+## Result
+
+Done (rules only, no code/assets touched):
+
+- `docs/rules/R67.md` 67.15 "Discordant Stars map tiles": the 24 tiles `d100`-`d123` (16 blue, 8 red,
+  `"source": "uncharted_space"`, TI4 Lab aliases 4253-4276) and their planets are part of PAX and used by
+  Milty slices, the random map and map strings; DS factions and homes `d01`-`d36` excluded; official game
+  never loads them. Anomalies/wormholes listed from the assets (verified by script: counts, `tileBack`,
+  `isNebula`/`isAsteroidField`/`isGravityRift`/`isSupernova`, empty `d117`/`d118`).
+- `docs/rules/R60.md` 60.7: one entry per legendary (Silence, Echo, Tarrock, Prism, Domna) with the ability
+  text quoted verbatim from `assets/planets/<id>.json` (checked programmatically, including the
+  `legendaryNotes` of Echo and Domna), timing, the user decisions of 2026-12-14, and "PAX only (R67)".
+  No `⚠️ ASSUMPTION` for these five planets.
+- `docs/rules/R44.md` 44.5d: one bullet — in a PAX lobby the Milty tile pool includes the DS tiles with the
+  TI4 Lab tiers (high/medium listed, red listed) and `d105` = low by user decision.
+- This ticket: `status: review` + this section.
+
+QA: `uv run pytest -q tests/test_tickets.py` — 6 passed. `uv run python -m src.audit` — OK (same warnings
+as before / clean). Full suite not run, per instructions (another session uses the CPU).
