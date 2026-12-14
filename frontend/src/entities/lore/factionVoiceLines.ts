@@ -61,7 +61,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     greet: [
       "Do you hear the harmonies, flesh-thing? Breathe deep.",
-      "This vessel speaks for the Symphony. State your errand.",
+      "This hull speaks for the Symphony. Say why you came.",
     ],
     plead: [
       "Leave our groves unburned; we only tend what grows in the dark.",
@@ -82,7 +82,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
       "A fair exchange across the rift.",
     ],
     refuse: [
-      "We mean no offense, yet that door stays shut.",
+      "We mean no offense. The Gate stays shut to you.",
       "We will take a different wormhole, honored ambassador.",
     ],
     threat: [
@@ -125,7 +125,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     thanks: [
       "May your ledgers stay thick, friend.",
-      "A profitable arrangement. The Emirates remember.",
+      "Then we both profit from it. Fair dealing, friend.",
     ],
     greet: [
       "Peace and profit to your house!",
@@ -163,7 +163,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     greet: [
       "Try not to tap the glass on my tank.",
-      "Ah, a colleague. Let us discuss mutually useful experiments.",
+      "A colleague, then. What shall we experiment on?",
     ],
     plead: [
       "We are scholars, not soldiers! Surely a great mind is worth more to you alive?",
@@ -226,7 +226,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
       "My dreadnoughts are already fueled. Give Baron Vvlos an excuse.",
     ],
     thanks: [
-      "You have served the Barony well.",
+      "Thank you. You served the Barony well.",
       "A wise tribute. Arc Prime remembers its friends.",
     ],
     greet: [
@@ -295,11 +295,11 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     thanks: [
       "Your aid feeds the forge. The Gashlai remember.",
-      "Gratitude from the Embers of Muaat.",
+      "The Embers of Muaat thank you, and mean it.",
     ],
     greet: [
       "May the fires warm your path, traveler.",
-      "Keep your shields rated for thermal load and state your business.",
+      "Mind your shield heat, then state your business.",
     ],
     plead: [
       "We burned for our freedom once. Leave our forges in peace.",
@@ -486,7 +486,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
       "I brought a three-hour genealogy scroll if you wish to dispute my claim.",
     ],
     agree: [
-      "Your deference to the rightful heirs is noted. Agreed.",
+      "Your deference suits the rightful heirs. Agreed.",
       "The Throne accepts your cooperation.",
     ],
     refuse: [
@@ -499,7 +499,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     thanks: [
       "When the Throne is restored, your service will be rewarded.",
-      "A noble gesture. The stewards remember.",
+      "The stewards of the Empire note a noble gesture.",
     ],
     greet: [
       "Hail, cousin. Speak with proper respect.",
@@ -532,7 +532,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
       "Remember Archon Tau. We swore never to bend to invaders again.",
     ],
     thanks: [
-      "Your wisdom honors the Council. Thank you.",
+      "That wisdom belongs in our chamber. Thank you.",
       "Gratitude from King Ceryuss and Archon Ren.",
     ],
     greet: [
@@ -567,7 +567,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     thanks: [
       "May Darien bless your generosity.",
-      "The Brotherhood thanks you, dear friend.",
+      "Darien's Brotherhood thanks you, friend.",
     ],
     greet: [
       "Peace to you, future brother!",
@@ -634,7 +634,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
       "Cross Tribunii Jalatai and Overwing Zeta will darken your borders.",
     ],
     thanks: [
-      "Your civic duty is commended by the Council.",
+      "The Council commends civic duty done well.",
       "Thank you, citizen. Custodia Vigilia notes your aid.",
     ],
     greet: [
@@ -703,7 +703,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     thanks: [
       "Your cooperation strengthens the rule of law. Thank you.",
-      "Most gracious. Your standing with the Tribunal improves.",
+      "Gracious of you. The Tribunal notes your improved standing.",
     ],
     greet: [
       "Greetings from Custodia Vigilia. May statute guide our talks.",
@@ -717,7 +717,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
   argent: {
     taunt: [
       "Your fighter screens will burn in the first salvo! Behold the Argent wing!",
-      "You tread upon sacred ground! Prepare for swift and merciless defeat!",
+      "This ground is sacred. My wing will burn your screens first!",
     ],
     joke: [
       "We need no heavy dreadnoughts when a flock of destroyers shreds everything first.",
@@ -737,7 +737,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     thanks: [
       "You honor the Flight. May fair winds favor your hulls.",
-      "Gratitude, ally. Your virtue is noted on Avar.",
+      "Avar sees your virtue, ally. Gratitude.",
     ],
     greet: [
       "The Argent Vanguard greets you. State your intent clearly.",
@@ -801,7 +801,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     threat: [
       "Respect our borders, or vanish where no sensor can pierce.",
-      "Remember that there is nothing we do not know.",
+      "We already know what your sensors missed.",
     ],
     thanks: [
       "Your courtesy echoes warmly across the void.",
@@ -877,7 +877,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     greet: [
       "Keep up; history moves fast around Sumerian Station.",
-      "Greetings from Arcturus. Care to preserve the future together?",
+      "Greetings from Arcturus. Help me keep the future intact.",
     ],
     plead: [
       "Trust me, firing on the Memoria now ruins everyone's survival!",
@@ -906,11 +906,11 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
       "Keep crowding Naazir and we will tap every entropic field in the sector!",
     ],
     thanks: [
-      "You are the best! Next relic we find, we will think of you!",
+      "Top marks, partner! When we dig up the next relic, we think of you.",
       "Much appreciated, ally! May your scanners always ping gold!",
     ],
     greet: [
-      "Hey there, neighbor! Time for something new?",
+      "Hey there, neighbor! Ready to dig?",
       "Greetings from Naazir and Rokha! Found any forgotten vaults lately?",
     ],
     plead: [
@@ -949,7 +949,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     plead: [
       "Let us tend our quiet gardens on Elysium; we seek no quarrel with your house.",
-      "Every race has its place in the universe. Leave us to watch over ours.",
+      "Each race keeps its own place. Ours is here, watching.",
     ],
   },
   bastion: {
@@ -963,7 +963,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     agree: [
       "Solid terms. Go, we will handle your flank.",
-      "Agreed. Good allies are rare out here.",
+      "Agreed. The Rim needs steadier friends than most.",
     ],
     refuse: [
       "No deal. We did not hold Ordinian to fold now.",
@@ -1008,7 +1008,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
       "We shattered Mahact thralldom with the Arbitrator; do not mistake scholars for prey.",
     ],
     thanks: [
-      "Your aid illuminates the deep. Thank you.",
+      "Your aid lights our deep trenches. Thank you.",
       "~Together-ends-suffering-most generous. Ikatena notes your kindness.",
     ],
     greet: [
@@ -1081,7 +1081,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     greet: [
       "The beacons are out. Welcome to the hollow.",
-      "Something stirs beyond the Veil of Stars.",
+      "The Veil of Stars holds. Something behind it stirs.",
     ],
     plead: [
       "Look away from the Veil; you do not want to see what watches behind it.",
@@ -1149,7 +1149,7 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     greet: [
       "Ral Nel Consortium at your service! Cash in hand, or opening a line of credit?",
-      "Hail, valued client! What obligations can we balance for you today?",
+      "Hail, client! What obligation can we balance today?",
     ],
     plead: [
       "Whoa, easy! Firing on your own couriers defies both gravity and arithmetic!",

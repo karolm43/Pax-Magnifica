@@ -15,7 +15,7 @@ const leader: LoreMap = {};
 const agenda: LoreMap = {
   "absol_affirmation": "The clerk read the clause twice before inking it into the Roll of Sovereign Rights: whoever held the throne would collect one sealed writ from every delegation each cycle. Muad Di Faruuq stacked the envelopes without opening a single one.", // Affimation of Divine Right [ABS]
   "absol_spending": "The appropriations window opened at the third bell, and the delegations queued along the vault corridor with their tax rolls in hand. \"Draw what your worlds are worth,\" the clerk said, \"and not a chit more.\"", // Discretionary Spending [ABS]
-  "absol_emergency1": "An archive page ran the length of the lower corridor with a wax-sealed docket held against his chest, and the Speaker's staff opened the rotunda side door an hour after the lamps went out. \"The floor is not closed,\" he said, out of breath.", // Emergency Session [ABS]
+  "absol_emergency1": "An archive page ran the length of the lower corridor with a wax-sealed docket pressed to his chest. An hour after the lamps went out, the Speaker's staff opened the rotunda side door. \"The floor is not closed,\" he said, out of breath.", // Emergency Session [ABS]
   "absol_emergency2": "Only a handful of delegations remained in the rotunda as the Speaker's gavel came down again. The ushers had already begun stacking the unused voting slates when a clerk set one more sealed docket on the lectern.", // Emergency Session [ABS]
   "absol_emergency3": "A courier came in through the side gate with the new docket under a leather cover and would not set it down until the Speaker lifted her seal ring from the box. \"One more,\" she said, and broke the wax.", // Emergency Session [ABS]
   "absol_emergency4": "The gallery lamps were relit before dawn, and the pages carried fresh slates down every aisle. The Speaker turned the last sealed docket face up and waited for the chamber to wake.", // Emergency Session [ABS]
@@ -36,7 +36,7 @@ const secretObjective: LoreMap = {};
 
 /** Technologies. */
 const technology: LoreMap = {
-  "absol_techquantumcore": "The engineers on Wun-Escha folded the orbital dock out of the ring yard and reassembled it above the colony in a single night, bolts and all. When the enemy drop-pods entered the upper atmosphere, the core flared white and flung them back into the dark.", // Quantumcore [ABS]
+  "absol_techquantumcore": "The engineers on Wun-Escha took the orbital dock apart in the ring yard and put it back together above the colony in one night, bolts and all. When the enemy drop-pods entered the upper atmosphere, the core flared white and flung them back into the dark.", // Quantumcore [ABS]
 };
 
 /** Breakthroughs (Thunder's Edge). */
@@ -53,8 +53,8 @@ const feature: LoreMap = {};
 
 /** Faction units (flagships, mechs, unique ships/ground forces). */
 const unit: LoreMap = {
-  "plenaryorbital": "The ring was raised to seat every delegation of the Lazax Plenary at once, and its berths still hold that many hulls. No foreign writ has ever been served aboard it.", // Plenary Orbital [ABS]
-  "tyrantslament": "It keeps no admiral's doctrine and heeds no court's decree. Fleets that chart a way around a dying star find the black hull already waiting on the far side.", // Tyrant's Lament [ABS]
+  "plenaryorbital": "The ring was raised to seat every delegation of the Lazax Plenary at once, and its berths still hold that many hulls. No outside delegation has ever delivered a writ aboard it.", // Plenary Orbital [ABS]
+  "tyrantslament": "It takes no orders from any admiral or court. Fleets that chart a way around a dying star find the black hull already waiting on the far side.", // Tyrant's Lament [ABS]
 };
 
 /** Action cards. */
@@ -65,11 +65,11 @@ const actionCard: LoreMap = {
 /** Relics. */
 const relic: LoreMap = {
   "lightrailordnance": "A single sparkle was the only warning the Yin fleet had before a massive hole had been punched through the hull of the Van Hague.\nThen, searing light.", // Lightrail Ordnance [BSP]
-  "absol_luxarchtreatise": "The brass-bound Treatise lay open on the admiral's plotting table, its margins crowded with the fleet orders of a war ten thousand years old. She ran a finger down a Lazax supply route, then gave the order to throw the entire reserve fleet down it.", // Luxarch Treatise [ABS]
+  "absol_luxarchtreatise": "The brass-bound Treatise lay open on the admiral's plotting table, its margins crowded with the fleet orders of a war ten thousand years old. The admiral ran a finger down a Lazax supply route, then gave the order to throw the entire reserve fleet down it.", // Luxarch Treatise [ABS]
   "absol_plenaryorbital": "\"Every treaty of the Empire was signed beneath that ring,\" Elder Qanoj said, watching the Plenary settle into its new orbit. \"None of them was ever broken there.\"", // Plenary Orbital [ABS]
   "sigma_forgotten": "With the ability to access alternate realities, The Forgotten seemed to have a preference for those in which it remained undiscovered, at least for a few extra years.", // The Forgotten
-  "absol_syncretone": "The Syncretone sat on the clerk's tray like a dropped button, and the tally board above the chamber swung sharply the moment it was entered. Two days later, a Hacan convoy slipped through a Letnev blockade without a shot fired.", // The Syncretone [ABS]
-  "absol_tyrantslament": "The last emperor of the Lazax laid its keel to mourn a throne he had already lost. When the court fled Mecatol, the *Tyrant's Lament* stayed behind, and no decree written since has bound it.", // Tyrant's Lament [ABS]
+  "absol_syncretone": "The Syncretone sat on the clerk's tray like a dropped button, and the tally board above the chamber jumped the moment the clerk entered it. Two days later, a Hacan convoy slipped through a Letnev blockade without a shot fired.", // The Syncretone [ABS]
+  "absol_tyrantslament": "The Lazax's last emperor laid its keel after he had already lost the throne it was meant to mourn. When the court fled Mecatol, the *Tyrant's Lament* stayed behind. No decree written since has bound it.", // Tyrant's Lament [ABS]
 };
 
 /** Exploration cards. */

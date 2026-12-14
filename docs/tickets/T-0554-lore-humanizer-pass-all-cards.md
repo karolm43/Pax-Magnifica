@@ -1,7 +1,7 @@
 ---
 id: T-0554
 title: Humanizer pass over all our lore texts - cards, PAX, factions, voice lines, chronicle, battles (Muse Ember, batches)
-status: open
+status: done
 owner: orchestrator
 scope: frontend
 created: 2026-12-14
@@ -65,3 +65,19 @@ npx vitest --run src/entities/lore src/domains/chronicle src/domains/battle
 ## Out of scope
 
 - Asset `flavourText` and any official text; `lookupLore.ts`, `typography.ts`; tutorial and What's new copy; any code.
+
+## Result
+
+- Nine batches (Muse Ember `scribe` + `humanizer`): B1-B3 `cardLore.ts` (13-318, 319-963, 964-1410), B4 `paxLore.ts`,
+  B5-B6 `factionLore.ts` (1-1017, 1018-end), B7 `factionVoiceLines.ts`, B8 `chronicleLore.ts`, B9 `battleLore.ts`.
+  Per-batch counts, skipped-official ids and flagged ids for T-0555 are in `docs/audit/2026-12-14/LORE_REVIEW.md`.
+- Changed strings vs HEAD: cardLore 82, voice lines 25, chronicle 131, battle 111, factionLore 7 (Keleres variants
+  only), paxLore 7. `docs/PAX_LORE_AUDIT.md` regenerated (`gen_lore_template.py --pax --write`, lore cells only).
+- Official texts: 0 changed strings equal an asset `flavourText` (scripted check over all assets); near-official
+  variants were skipped and flagged.
+- Review round 1: CHANGES_REQUESTED (meaning drift in 6 cardLore entries, `{Ae}'s` after appositive epithets,
+  ungrammatical voice lines, unclear battle losses). Attempt 2 restored 8 cardLore entries to HEAD and fixed the
+  rest; review round 2: APPROVE.
+- QA: `tests/test_gen_lore_template.py` 6 passed; `tsc` clean; vitest lore/chronicle/battle 470 passed.
+- Open for T-0555: flagged near-official ids, garbled official-derived faction lore (nekro, bastion, ralnel, crimson,
+  deepwrought), plural epithets (titans, muaat), `{typesL}` singular breaks (battle :82, :185), annihilation wording.

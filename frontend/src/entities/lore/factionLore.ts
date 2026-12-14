@@ -1572,7 +1572,7 @@ lore:[
     quoteAuthor: "Tribunii Kuuasi Aun Jalatai",
     lore: [{
     kind: "paragraph",
-    text: "When the Galactic Council first chartered the Keleres, most senators envisioned a modest bureau to mediate trade disputes and police the spacelanes. Instead, the agency inherited every crisis the Great Civilizations lacked the stomach—or the consensus—to confront themselves. As dormant Mahact kings stirred and dimensional tears split open along the rim, the Council Chambers deadlocked in mutual suspicion.",
+    text: "When the Galactic Council first chartered the Keleres, most senators had pictured a modest bureau to settle trade disputes and police the spacelanes. The agency got every crisis the Great Civilizations had neither the stomach nor a shared agreement to face themselves. Mahact kings woke along the rim, dimensional tears opened, and the Council Chambers sat deadlocked in mutual suspicion.",
   },
   {
     kind: "heading",
@@ -1580,7 +1580,7 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "Drawn from the ranks of the Argent Flight, Tribunii Kuuasi Aun Jalatai treated the Keleres's dysfunction as a tactical problem. An agency staffed with the cast-offs, exiles, and dissidents of twenty species could never fight like a parade-ground army. So Jalatai stopped trying to make them march in step, pairing small investigative cells with rapid-response Shikrai strike wings seconded from the Atharal Torus.",
+    text: "Tribunii Kuuasi Aun Jalatai came from the Argent Flight and treated the Keleres's dysfunction as a tactical problem. An agency staffed with cast-offs, exiles, and dissidents from twenty species would never drill like a parade-ground army. Jalatai stopped trying to make them march in step and paired small investigative cells with rapid-response Shikrai strike wings seconded from the Atharal Torus.",
   },
   {
     kind: "paragraph",
@@ -1616,7 +1616,7 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "Left with a roster of cynical exiles and compromised informants, the Keleres had every reason to collapse under its own weight. Under Tribunii Harka Leeds, that motley crew became an asset. A longtime veteran of the Mentak Coalition, Leeds knew that polite procedures meant nothing in the Fringe; if the Council would only give him rogues and misfits, he would run them like a corsair fleet.",
+    text: "The Keleres had cynical exiles and compromised informants on its roster, reason enough to collapse under its own weight. Tribunii Harka Leeds made a working force of them instead. A longtime veteran of the Mentak Coalition, Leeds had no use for polite procedures in the Fringe. Give him rogues and misfits, he figured, and he could run them like a corsair fleet.",
   },
   {
     kind: "heading",
@@ -1624,7 +1624,7 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "When Senate committees freeze Keleres budgets or leak patrol schedules, Leeds works out of shadow ports and drydocks along the Moll Primus rim. His crews requisition smugglers' hulls, impound illicit cargoes to pay for fuel, and slip across unguarded borders without waiting for a formal seal. Time and again, Leeds stands before the Council to answer for another unauthorized raid, knowing the same delegates condemning him in public sleep easier for it at night.",
+    text: "When Senate committees freeze Keleres budgets or leak patrol schedules, Leeds works out of shadow ports and drydocks along the Moll Primus rim. His crews requisition smugglers' hulls, impound illicit cargoes to pay for fuel, and slip across unguarded borders without waiting for a formal seal. Time and again Leeds stands before the Council to answer for another unauthorized raid. The same delegates who condemn him in public sleep easier for it at night.",
   },
   {
     kind: "quote",
@@ -1636,7 +1636,7 @@ lore:[
     quoteAuthor: "Tribunii Odlynn Myrr",
     lore: [{
     kind: "paragraph",
-    text: "The Galactic Council elects three of its own to serve as the Tribunii, the supreme directors of the Keleres. Among the delegates on Mecatol Rex, appointment to the office is viewed with a mixture of ambition and dread. While the post grants rare authority to enforce Council law directly, the unruly nature of the Keleres guarantees a steady stream of diplomatic scandals and operational blunders that political rivals are quick to exploit.",
+    text: "The Galactic Council elects three of its own to serve as Tribunii, the Keleres's supreme directors. Delegates on Mecatol Rex wanted the seat and feared it in about equal measure. The post gave rare authority to enforce Council law directly, but the unruly Keleres produced diplomatic scandals and operational blunders, and political rivals were quick to use both against whoever held the seat.",
   },
   {
     kind: "heading",
@@ -1644,7 +1644,7 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "Few Councilors survive the seat for long. In the first five years following the agency's founding, seven different individuals held the title of Tribunii. Two resigned in disgrace after covert operations collapsed, one died in the borderlands, and another was assassinated in an inter-agency struggle within sight of the Imperial Palace.",
+    text: "Few Councilors lasted long in the seat: in the first five years after the agency was founded, seven different people held the title of Tribunii. Two resigned in disgrace after covert operations collapsed, one died in the borderlands, and another was assassinated in an inter-agency struggle within sight of the Imperial Palace.",
   },
   {
     kind: "paragraph",
@@ -1656,7 +1656,7 @@ lore:[
   },
   {
     kind: "paragraph",
-    text: "Every great power thought itself clever for slipping spies into the ranks of Keleres clerks, archivists, and junior attaches. Rather than purging those informants, Myrr cataloged every one of them—feeding harmless dispatches back to their handlers while setting the agency's exiled jurists and cast-off auditors to examine the Great Powers' own treaty violations. When an ambitious house moves toward war, it often finds its shipping charters frozen and a Keleres picket waiting in its lane before a single fleet order leaves the Promenade.",
+    text: "Every great power thought itself clever for slipping spies into the ranks of Keleres clerks, archivists, and junior attaches. Myrr left those informants in place and cataloged every one, feeding harmless dispatches back to their handlers while putting the agency's exiled jurists and cast-off auditors to work on the Great Powers' own treaty violations. When an ambitious house moves toward war, it often finds its shipping charters frozen and a Keleres picket waiting in its lane before a single fleet order leaves the Promenade.",
   },
   {
     kind: "quote",
