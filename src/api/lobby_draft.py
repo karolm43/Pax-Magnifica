@@ -7,7 +7,8 @@ Szkic to stan kreatora współdzielony przez hosta i gości::
      "factionPool": list[str] | None, "drawTwo": bool,
      "factionOffers": {seat: [faction_id, ...]},
      "vpsToWin": 10 | 12 | 14, "speakerIndex": int | None, "undoPolicy": str,
-     "clockPreset": str,
+     "clockPreset": str, "lobbyType": "random" | "milty",
+     "factionMode": "choose" | "random",
      "chessClock": {"total_minutes": int, "increment_seconds": int} | None}
 
 - ``slots`` — pola jak ``SetupSlot`` we froncie (nazwa, człowiek/bot, frakcja, technologie,
@@ -43,6 +44,27 @@ CLOCK_PRESETS = frozenset({"off", "blitz", "standard", "relaxed", "custom"})
 DEFAULT_VPS_TO_WIN = 10
 DEFAULT_UNDO_POLICY = "everyone"
 DEFAULT_CLOCK_PRESET = "off"
+
+# Lobby types and the Random lobby's faction mode (R44.5c, T-0533). Milty's own
+# options arrive in later tickets; here the type is only recorded (and fixed).
+LOBBY_TYPES = frozenset({"random", "milty"})
+FACTION_MODES = frozenset({"choose", "random"})
+DEFAULT_LOBBY_TYPE = "random"
+DEFAULT_FACTION_MODE = "choose"
+
+FIXED_AFTER_OPEN = frozenset(
+    {"lobbyType", "factionMode", "pax", "paxShardCopies", "factionPool", "drawTwo"}
+)
+"""Draft fields frozen once the lobby opened (R44.5c): a PUT/PATCH that changes one
+(or the player count) once a draft exists is refused; ``/lobby/open {reset}`` starts
+clean. Re-sending the same value is not a change and stays legal (idempotent retry)."""
+
+
+def fixed_message(field: str) -> str:
+    """The refusal for a fixed-field change (api -> 422)."""
+    if field == "playerCount":
+        return "The player count is fixed when the lobby opened."
+    return f"The {field} is fixed when the lobby opened."
 
 MAX_MAP_STRING_LENGTH = 1000
 """Cap on the draft ``mapString`` (T-0512): a real board is a few hundred
@@ -97,6 +119,69 @@ def clean_bool(raw: object, field: str) -> bool:
     if not isinstance(raw, bool):
         raise ValueError(f"The draft field {field!r} must be true or false.")
     return raw
+
+
+def clean_lobby_type(raw: object) -> str:
+    """Lobby type (R44.5c, T-0533): ``"random"`` (default) or ``"milty"``."""
+    if raw is None:
+        return DEFAULT_LOBBY_TYPE
+    if not isinstance(raw, str) or raw not in LOBBY_TYPES:
+        raise ValueError("The lobby type must be 'random' or 'milty'.")
+    return raw
+
+
+def clean_faction_mode(raw: object) -> str:
+    """Random-lobby faction mode (R44.5c): players choose (default) or all random."""
+    if raw is None:
+        return DEFAULT_FACTION_MODE
+    if not isinstance(raw, str) or raw not in FACTION_MODES:
+        raise ValueError("The faction mode must be 'choose' or 'random'.")
+    return raw
+
+
+def _clean_fixed(field: str, raw: object) -> object:
+    """The cleaned value of a ``FIXED_AFTER_OPEN`` field (missing = its default)."""
+    if field == "lobbyType":
+        return clean_lobby_type(raw)
+    if field == "factionMode":
+        return clean_faction_mode(raw)
+    if field == "pax":
+        return bool(raw)
+    if field == "paxShardCopies":
+        return shard_copies(raw)
+    if field == "factionPool":
+        return clean_pool(raw)
+    if field == "drawTwo":
+        return clean_bool(raw, "drawTwo")
+    raise KeyError(field)  # pragma: no cover - field comes from FIXED_AFTER_OPEN
+
+
+def _fixed_current(draft: Draft, field: str) -> object:
+    """A fixed field's current value in ``draft`` (older drafts lack the new keys)."""
+    return _clean_fixed(field, draft.get(field))
+
+
+def _check_fixed_unchanged(previous: Draft, candidate: Draft) -> None:
+    """Refuse a PUT that changes a fixed field (or the count) of a live draft.
+
+    ``previous`` is the stored draft; ``candidate`` was just cleaned by
+    ``new_draft``. Same values (a retried identical PUT) pass. Raises ``ValueError``.
+    """
+    for field in sorted(FIXED_AFTER_OPEN):
+        if candidate.get(field) != _fixed_current(previous, field):
+            raise ValueError(fixed_message(field))
+    previous_slots = previous.get("slots") or []
+    if len(candidate["slots"]) != len(previous_slots):
+        raise ValueError(fixed_message("playerCount"))
+    if _fixed_current(previous, "lobbyType") == "milty":
+        # Map and first speaker are editable after opening for Random ONLY
+        # (R44.5c); a Milty draft carries the neutral defaults and keeps them.
+        if candidate.get("mapString") != clean_map_string(previous.get("mapString")):
+            raise ValueError("The mapString is fixed for a Milty lobby.")
+        if candidate.get("speakerIndex") != clean_speaker_index(
+            previous.get("speakerIndex"), len(previous_slots) or 1
+        ):
+            raise ValueError("The speakerIndex is fixed for a Milty lobby.")
 
 
 def clean_offers(raw: object, slot_count: int) -> dict[str, list[str]]:
@@ -209,8 +294,13 @@ def clean_chess_clock(raw: object) -> dict[str, int] | None:
     return {"total_minutes": minutes, "increment_seconds": seconds}
 
 
-def new_draft(raw: Draft, previous_version: int) -> Draft:
-    """Pełny szkic od hosta (start lobby / zmiana liczby graczy). Raises: ``ValueError``."""
+def new_draft(raw: Draft, previous_version: int, previous: Draft | None = None) -> Draft:
+    """Pełny szkic od hosta (start lobby / zmiana liczby graczy). Raises: ``ValueError``.
+
+    ``previous`` is the stored draft when one exists (the seats registry passes it):
+    a PUT that changes a ``FIXED_AFTER_OPEN`` field or the player count is then
+    refused (R44.5c). ``None`` (a fresh lobby) imposes no freeze.
+    """
     slots = raw.get("slots")
     if not isinstance(slots, list) or not slots or not all(isinstance(s, dict) for s in slots):
         raise ValueError("The draft has no player slots.")
@@ -238,8 +328,31 @@ def new_draft(raw: Draft, previous_version: int) -> Draft:
         "undoPolicy": clean_undo_policy(raw.get("undoPolicy")),
         "clockPreset": clean_clock_preset(raw.get("clockPreset")),
         "chessClock": clean_chess_clock(raw.get("chessClock")),
+        # Lobby type + Random faction mode (R44.5c, T-0533); absent = defaults, so
+        # older clients/drafts round-trip unchanged.
+        "lobbyType": clean_lobby_type(raw.get("lobbyType")),
+        "factionMode": clean_faction_mode(raw.get("factionMode")),
         "version": previous_version + 1,
     }
+    if draft["lobbyType"] == "milty":
+        # Milty has no faction mode, map choice or first speaker of its own here
+        # (R44.5c; the draft decides map/speaker later): normalize to the neutral
+        # defaults instead of forcing random factions or honouring Random-only keys.
+        draft["factionMode"] = DEFAULT_FACTION_MODE
+        draft["mapString"] = ""
+        draft["speakerIndex"] = None
+    if draft["factionMode"] == "random" and draft["drawTwo"]:
+        # Random factions are dealt at start; there is nothing to deal two of.
+        raise ValueError("Draw two cannot be combined with random factions.")
+    if previous is not None:
+        _check_fixed_unchanged(previous, draft)
+    if draft["lobbyType"] == "random" and draft["factionMode"] == "random":
+        # Random faction mode (R44.5c): every seat is dealt at random at start;
+        # no seat carries a concrete pick or tech choice.
+        for slot in draft["slots"]:
+            slot["factionId"] = RANDOM_FACTION
+            if "startingTech" in slot:
+                slot["startingTech"] = []
     check_unique(draft)
     return draft
 
@@ -315,28 +428,56 @@ def apply_patch(draft: Draft, who: str, is_host: bool, patch: Draft) -> Draft:
     if not is_host and set(patch) - {"slots"}:
         raise DraftPermissionError("Only the host changes the map, the steps and the player order.")
     if is_host and "mapString" in patch:
-        result["mapString"] = clean_map_string(patch["mapString"])
+        map_value = clean_map_string(patch["mapString"])
+        if _fixed_current(result, "lobbyType") == "milty" and map_value != clean_map_string(
+            result.get("mapString")
+        ):
+            # Editable after opening for Random only (R44.5c, T-0533 attempt 2).
+            raise ValueError("The mapString is fixed for a Milty lobby.")
+        result["mapString"] = map_value
     if is_host and "step" in patch:
         result["step"] = int(patch["step"])
+    # Fixed-after-open fields (R44.5c): a draft exists by construction here, so a
+    # changed value is refused; re-sending the current value is a harmless no-op.
+    if is_host and "lobbyType" in patch:
+        value = clean_lobby_type(patch["lobbyType"])
+        if value != _fixed_current(result, "lobbyType"):
+            raise ValueError(fixed_message("lobbyType"))
+        result["lobbyType"] = value
+    if is_host and "factionMode" in patch:
+        value = clean_faction_mode(patch["factionMode"])
+        if value != _fixed_current(result, "factionMode"):
+            raise ValueError(fixed_message("factionMode"))
+        result["factionMode"] = value
     if is_host and "pax" in patch:
-        result["pax"] = bool(patch["pax"])
+        pax_value = bool(patch["pax"])
+        if pax_value != _fixed_current(result, "pax"):
+            raise ValueError(fixed_message("pax"))
+        result["pax"] = pax_value
     if is_host and "paxShardCopies" in patch:
-        result["paxShardCopies"] = shard_copies(patch["paxShardCopies"])
+        shard_value = shard_copies(patch["paxShardCopies"])
+        if shard_value != _fixed_current(result, "paxShardCopies"):
+            raise ValueError(fixed_message("paxShardCopies"))
+        result["paxShardCopies"] = shard_value
     if is_host and "factionPool" in patch:
         pool = clean_pool(patch["factionPool"])
-        if pool != result.get("factionPool"):
-            result["factionPool"] = pool
-            result["factionOffers"] = {}  # a new pool invalidates the dealt offers
+        if pool != _fixed_current(result, "factionPool"):
+            raise ValueError(fixed_message("factionPool"))
+        result["factionPool"] = pool
     if is_host and "drawTwo" in patch:
-        result["drawTwo"] = clean_bool(patch["drawTwo"], "drawTwo")
-        if not result["drawTwo"]:
-            result["factionOffers"] = {}  # toggling draw-two off clears the offers
+        draw_two_value = clean_bool(patch["drawTwo"], "drawTwo")
+        if draw_two_value != _fixed_current(result, "drawTwo"):
+            raise ValueError(fixed_message("drawTwo"))
+        result["drawTwo"] = draw_two_value
     if is_host and "vpsToWin" in patch:
         result["vpsToWin"] = clean_vps_to_win(patch["vpsToWin"])
     if is_host and "speakerIndex" in patch:
-        result["speakerIndex"] = clean_speaker_index(
-            patch["speakerIndex"], len(result["slots"])
-        )
+        speaker_value = clean_speaker_index(patch["speakerIndex"], len(result["slots"]))
+        if _fixed_current(result, "lobbyType") == "milty" and speaker_value != result.get(
+            "speakerIndex"
+        ):
+            raise ValueError("The speakerIndex is fixed for a Milty lobby.")
+        result["speakerIndex"] = speaker_value
     if is_host and "undoPolicy" in patch:
         result["undoPolicy"] = clean_undo_policy(patch["undoPolicy"])
     if is_host and "clockPreset" in patch:
@@ -371,6 +512,15 @@ def apply_patch(draft: Draft, who: str, is_host: bool, patch: Draft) -> Draft:
                 raise DraftPermissionError("You can only change your faction, color and seat.")
         slots[index].update(fields)
         if "factionId" in fields:
+            # Random faction mode (R44.5c, Random lobby only): no seat picks —
+            # the game start draws. A Milty lobby has no faction mode.
+            chosen_random = fields.get("factionId")
+            if (
+                _fixed_current(result, "lobbyType") == "random"
+                and clean_faction_mode(result.get("factionMode")) == "random"
+                and chosen_random not in (None, "", RANDOM_FACTION)
+            ):
+                raise ValueError("Factions are random in this lobby and cannot be picked.")
             # With a server deal live, a seat may only pick one of its own offers
             # (clearing it, or the random marker, always allowed).
             offers = result.get("factionOffers") or {}

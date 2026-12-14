@@ -522,7 +522,8 @@ class SeatRegistry:
     def set_draft(self, raw: Draft) -> None:
         """Host wysyła pełny szkic (start lobby, zmiana liczby graczy). Raises: ``ValueError``."""
         version = int(self._draft.get("version", 0)) if self._draft else 0
-        draft = lobby_draft.new_draft(raw, version)
+        # The stored draft travels along so a PUT cannot change a fixed field (T-0533).
+        draft = lobby_draft.new_draft(raw, version, self._draft)
         lobby_draft.normalize_owners(draft, self._member_names())
         self._draft = draft
         self._save()

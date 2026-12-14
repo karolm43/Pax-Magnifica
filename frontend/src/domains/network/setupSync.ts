@@ -14,10 +14,18 @@
  */
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import { FORBIDDEN_EVENT } from "@/api/actorIdentity";
-import { RANDOM_FACTION, useSetupStore, type SetupSlot } from "@/domains/setup/useSetupStore";
+import {
+  RANDOM_FACTION,
+  isFactionMode,
+  isLobbyType,
+  useSetupStore,
+  type FactionMode,
+  type LobbyType,
+  type SetupSlot,
+} from "@/domains/setup/useSetupStore";
 import {
   DEFAULT_LOBBY_SETTINGS,
   isTimePresetId,
@@ -57,6 +65,10 @@ export type LobbyDraft = {
   /** Host's random faction pool (`null`/absent = all playable, T-0469). */
   factionPool?: string[] | null;
   drawTwo?: boolean;
+  /** Creator's lobby type (R44.5c, T-0533); absent in older drafts = `"random"`. */
+  lobbyType?: LobbyType;
+  /** Random lobby's faction mode (R44.5c); absent in older drafts = `"choose"`. */
+  factionMode?: FactionMode;
   /** Server-dealt draw-two offers by seat index (T-0469); written only by the deal. */
   factionOffers?: Record<string, string[]>;
   /** Per dealt seat: has it picked one of its offers? (T-0511; booleans only, no ids). */
@@ -136,6 +148,10 @@ type Snapshot = {
   step: number;
   pax: boolean;
   paxShardCopies: number;
+  /** Creator fields (R44.5c, T-0533); fixed after open, so they ride only PUTs.
+   *  Optional only so pre-T-0533 snapshots/tests without them still typecheck. */
+  lobbyType?: LobbyType;
+  factionMode?: FactionMode;
   /** Absent in older snapshots (defaults then apply in `rebase`). */
   settings?: LobbySettings;
 };
@@ -160,6 +176,8 @@ function snapshot(): Snapshot {
     step: s.currentStepIndex,
     pax: s.pax,
     paxShardCopies: s.paxShardCopies,
+    lobbyType: s.lobbyType,
+    factionMode: s.factionMode,
     settings: settingsOfStore(),
   };
 }
@@ -256,6 +274,22 @@ export function settingsFromDraft(d: LobbyDraft, current: LobbySettings): LobbyS
   };
 }
 
+/**
+ * The creator fields carried by a server draft (R44.5c, T-0533). They live beside
+ * `LobbySettings` (not in it): the type/mode are fixed when the lobby opened, so
+ * they ride full PUTs only and never a PATCH. Older drafts without the keys keep
+ * the current local choice; invalid values fall back to the defaults.
+ */
+export function creatorFieldsFromDraft(
+  d: LobbyDraft,
+  current: { lobbyType: LobbyType; factionMode: FactionMode },
+): { lobbyType: LobbyType; factionMode: FactionMode } {
+  return {
+    lobbyType: "lobbyType" in d ? (isLobbyType(d.lobbyType) ? d.lobbyType : "random") : current.lobbyType,
+    factionMode: "factionMode" in d ? (isFactionMode(d.factionMode) ? d.factionMode : "choose") : current.factionMode,
+  };
+}
+
 /** Server PAX fields with pre-T-0084 drafts (no keys) mapped to the official game. */
 function draftPax(d: LobbyDraft): { pax: boolean; paxShardCopies: number } {
   return {
@@ -290,6 +324,8 @@ export function rebase(server: Snapshot, sent: Snapshot, now: Snapshot): Snapsho
       now.paxShardCopies !== sent.paxShardCopies
         ? now.paxShardCopies
         : server.paxShardCopies,
+    lobbyType: now.lobbyType !== sent.lobbyType ? now.lobbyType : server.lobbyType,
+    factionMode: now.factionMode !== sent.factionMode ? now.factionMode : server.factionMode,
     settings: {
       vpsToWin: pickSettings("vpsToWin"),
       speakerIndex: pickSettings("speakerIndex"),
@@ -333,6 +369,34 @@ async function send(method: "PUT" | "PATCH", body: unknown): Promise<LobbyView> 
     throw new Error(message);
   }
   return (await res.json()) as LobbyView;
+}
+
+/**
+ * The host's first full draft PUT, straight from the creator's "Open lobby"
+ * (T-0533): the store already holds the creator's settings. `useSetupSync` would
+ * send the same PUT on mount; sending it here makes the opening explicit, and a
+ * retry (a failed PUT, a remount) just re-sends identical fixed fields, which the
+ * server accepts as no change.
+ */
+export async function putInitialDraft(queryClient?: QueryClient): Promise<void> {
+  const s = snapshot();
+  const view = await send("PUT", {
+    draft: {
+      slots: s.slots,
+      owners: ["host"],
+      mapString: s.mapString,
+      step: s.step,
+      pax: s.pax,
+      paxShardCopies: s.paxShardCopies,
+      lobbyType: s.lobbyType,
+      factionMode: s.factionMode,
+      ...lobbySettingsWire(s.settings),
+    },
+  });
+  // Seed the lobby cache with the answer (T-0533 attempt 2): the room mounts
+  // right after and must see this draft at once — otherwise its first poll can
+  // re-PUT an identical draft, bumping the version and resetting factionOffers.
+  queryClient?.setQueryData(LOBBY_KEY, view);
 }
 
 /**
@@ -408,6 +472,8 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       ...draftPax(d),
       // Host-only lobby settings ride the draft too (T-0473; absent = keep local values).
       ...settingsFromDraft(d, settingsOfStore()),
+      // Creator fields (T-0533; absent in older drafts = keep local values).
+      ...creatorFieldsFromDraft(d, useSetupStore.getState()),
     });
     applying.current = false;
     synced.current = snapshot();
@@ -440,6 +506,8 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
         step: d.step,
         ...draftPax(d),
         // `apply(d)` just wrote the draft's settings to the store: that is the server side.
+        lobbyType: useSetupStore.getState().lobbyType,
+        factionMode: useSetupStore.getState().factionMode,
         settings: settingsOfStore(),
       },
       sent,
@@ -452,6 +520,8 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       currentStepIndex: next.step,
       pax: next.pax,
       paxShardCopies: next.paxShardCopies,
+      lobbyType: next.lobbyType,
+      factionMode: next.factionMode,
       ...next.settings,
     });
   };
@@ -482,6 +552,8 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
           step: s.step,
           pax: s.pax,
           paxShardCopies: s.paxShardCopies,
+          lobbyType: s.lobbyType,
+          factionMode: s.factionMode,
           ...lobbySettingsWire(s.settings),
         },
       })
@@ -537,6 +609,8 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
             step: now.step,
             pax: now.pax,
             paxShardCopies: now.paxShardCopies,
+            lobbyType: now.lobbyType,
+            factionMode: now.factionMode,
             ...lobbySettingsWire(now.settings),
           },
         });
@@ -550,6 +624,17 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
           for (const key of Object.keys(slot) as (keyof SetupSlot)[]) {
             if (role.isGuest && !GUEST_FIELDS.has(key)) continue;
             if (!same(slot[key], prev[key])) changed[key] = slot[key];
+          }
+          // Random faction mode (R44.5c, T-0533): no seat picks — a concrete
+          // factionId never leaves the client (the server would 422 it).
+          if (
+            role.isGuest &&
+            useSetupStore.getState().factionMode === "random" &&
+            typeof changed.factionId === "string" &&
+            changed.factionId !== "" &&
+            changed.factionId !== RANDOM_FACTION
+          ) {
+            delete changed.factionId;
           }
           // Draw two (T-0469): a guest's pick is limited to the offers dealt to their
           // seat — anything else never leaves this client (the server would 422 it).

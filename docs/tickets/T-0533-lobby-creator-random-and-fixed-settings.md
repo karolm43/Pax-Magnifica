@@ -1,7 +1,7 @@
 ---
 id: T-0533
 title: Lobby creator before the lobby - lobby type, every game setting; lobby keeps seats only; fixed vs editable settings
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-14
@@ -101,3 +101,145 @@ npm run e2e
 - Milty options, slice settings window, host preview, draft (T-0534..T-0536).
 - Visual design of the creator (T-0537); main menu (T-0538, T-0539).
 - `FactionPoolModal` behaviour, the draw-two deal, `/game/new` for Random (unchanged).
+
+## Result
+
+Implemented R44.5c for Random (Milty selectable with the placeholder block only).
+
+Changed files:
+
+- `src/api/lobby_draft.py` — `lobbyType` (`random`|`milty`, default `random`) and
+  `factionMode` (`choose`|`random`, default `choose`) with cleaners;
+  `FIXED_AFTER_OPEN = {lobbyType, factionMode, pax, paxShardCopies, factionPool, drawTwo}`
+  plus the player count: once a draft exists, a PUT or PATCH changing any of them is
+  refused with `ValueError` (422, "... fixed when the lobby opened"); re-sending the same
+  value is allowed (idempotent retry); `/lobby/open {reset}` starts clean. With
+  `factionMode == "random"` every slot's `factionId` is forced to `RANDOM_FACTION` and a
+  concrete faction pick (guest or host) is refused. Editable PATCH fields unchanged
+  (`vpsToWin`, `undoPolicy`, `clockPreset`, `chessClock`, `mapString`, `speakerIndex`).
+  Older drafts without the new keys load/patch with the defaults.
+- `src/api/seats.py` (neighbour, 3 lines) — passes the stored draft to `new_draft` so
+  the PUT fixed-field check can compare; without it the ticket's PUT rule is unenforceable.
+- `tests/test_lobby_draft_settings.py` — fixed fields refused via PATCH (each one) and
+  via PUT, player count fixed via PUT, editable ones accepted, reset reopens them,
+  same-value re-send allowed, random mode forces `RANDOM_FACTION` and refuses picks,
+  old-shape draft round-trip; the T-0512 shrink test reworked to the first-PUT clamp
+  (intent kept).
+- `tests/test_network_game.py` (neighbour) — three scenarios that changed fixed fields
+  mid-lobby now assert the 422 refusal with their original intent kept (guest still sees
+  the host's PAX choice; draw-two deal still works and refuses pool/toggle changes;
+  deal-with-draw-two-off checked on a fresh lobby; player-count PUT refused, no log line).
+- `+frontend/src/domains/setup/creator/{LobbyCreator.tsx,creatorModel.ts,LobbyCreator.module.css,LobbyCreator.test.tsx}`
+  — creator sections (Lobby, Lobby type, Game, Random block, Milty placeholder);
+  `mode="create"|"edit"`; fixed fields disabled with "Fixed when the lobby opened."
+  in edit mode; Milty fixes players at 6. Controls moved from `SettingsColumn`.
+- `frontend/src/domains/setup/useSetupStore.ts` — `lobbyType`/`factionMode` fields,
+  setters (Milty resizes to 6; random forces `RANDOM_FACTION` slots), `setFaction`
+  refuses concrete picks in random mode, `reset()` defaults.
+- `frontend/src/domains/network/setupSync.ts` — draft/snapshot fields, `creatorFieldsFromDraft`
+  (absent in older drafts = keep local), both PUT sites carry them, PATCH never sends
+  them, guest faction picks stripped client-side in random mode, exported
+  `putInitialDraft()` for the creator's "Open lobby".
+- `frontend/src/domains/network/LobbyBrowser.tsx` (+ test updates) — "Create lobby" and
+  "Solo vs bots" now open the creator (name/visibility moved there); interrupt confirm kept.
+- `frontend/src/pages/StartScreen.tsx` — new `creator` view between `lobbies` and
+  `setup`; "Open lobby" commits creator settings, calls `/lobby/open {reset}`, sends the
+  first draft PUT, then enters the lobby. Back returns to the browser, nothing opened.
+- `frontend/src/domains/setup/room/SettingsColumn.tsx` (+ `.module.css` summary classes) —
+  read-only settings summary for everyone, host-only "Game settings" opening
+  `LobbyCreator mode="edit"` as a modal (saves patch only editable fields + lobby
+  name/visibility), invite links, quick seat presets and the draw-two Deal button stay.
+  `LobbyRoom.tsx` needed no change.
+- `frontend/src/domains/setup/room/LobbyRoom.test.tsx` — summary/host-button semantics;
+  PAX/shrink cases moved to the creator tests (covered there).
+- `frontend/e2e/{fixtures.ts,network-game.e2e.ts}` — solo/network flows go through the
+  creator; `frontend/e2e/audit/shell.audit.ts` — creator screen shot added
+  (`lobby-creator__1920/1366.png`, all checks ok).
+
+QA (all run in this session):
+
+- `uv run pytest -q tests/test_lobby_draft_settings.py tests/test_network_game.py tests/test_actor_guard.py`
+  → 456 passed.
+- `uv run ruff check src/api/lobby_draft.py tests/test_lobby_draft_settings.py` → clean.
+- `uv run mypy src/api/lobby_draft.py tests/test_lobby_draft_settings.py` → clean.
+- `npx tsc --noEmit -p tsconfig.app.json` → clean.
+- `npx eslint src/domains/setup src/domains/network src/pages e2e` → clean.
+- `npx vitest --run src/domains/setup src/domains/network src/pages` → 406 passed (44 files).
+- `npm run e2e` → 12 passed. Extra: `npm run e2e:shell` → 7 passed, creator shots all-ok.
+
+### Anti-vacuity
+
+- Backend: temporarily disabled the `lobbyType` fixed check in `apply_patch`
+  (`if False and ...`), ran
+  `test_fixed_fields_refused_after_open_via_patch[patch0]` → FAILED at
+  `assert res.status_code == 422` (`assert 200 == 422`, draft carried
+  `"lobbyType":"milty"`). Restored → `tests/test_lobby_draft_settings.py` 49 passed.
+- Frontend: temporarily rendered the creator's fixed `<fieldset disabled={false}>`,
+  ran `LobbyCreator.test.tsx -t "disables the fixed fields"` → FAILED at
+  `expect(... radio "Random").toBeDisabled()`. Restored → 9 passed.
+
+Skipped: full pytest suite (parallel builder runs it; ticket QA list used instead).
+
+Open questions / follow-ups:
+
+- `frontend/trailer/cinema.trailer.ts` still clicks "Solo vs bots" straight into the
+  lobby (now lands in the creator) — outside this ticket's owns list; needs a
+  one-line "Open lobby" click in that flow when the trailer next runs.
+- Deviations from the owns list, all forced neighbours: `src/api/seats.py` (PUT check
+  needs the previous draft), `tests/test_network_game.py` (step 2's intent fixes),
+  `SettingsColumn.module.css` (summary classes). No other files touched; parallel
+  workers' files untouched.
+
+### Attempt 2
+
+Reviewer CHANGES_REQUESTED fixes (seats.py kept as necessary/minimal):
+
+1. Milty map/speaker (backend): `apply_patch` refuses a changed `mapString`/
+   `speakerIndex` on a Milty draft (422, same-value/absent OK — map and speaker are
+   editable after opening for Random only, R44.5c); the PUT fixed check applies the
+   same rule. `new_draft` normalizes a Milty PUT to the neutral defaults
+   (`factionMode="choose"`, `mapString=""`, `speakerIndex=None`). Tests:
+   `test_milty_patch_of_map_and_speaker_refused`,
+   `test_milty_put_normalizes_random_only_fields`.
+2. `StartScreen` "Open lobby" commits `""`/`null` for map/speaker when the type is
+   Milty instead of the Random block's leftovers.
+3. Milty faction mode: creator/store reset it to "choose" on switching to Milty
+   (`normalizeCreatorValue`, store `setLobbyType`/`setFactionMode` guards); the backend
+   never forces `RANDOM_FACTION` slots for Milty (forcing is Random-lobby only) and the
+   settings summary labels Milty factions "Milty draft", never "Random factions".
+   Tests on both sides (creator switch + model, backend PUT normalization).
+4. Random + draw-two: the creator clears `drawTwo` when entering random mode
+   (`chooseFactionMode` via `normalizeCreatorValue`; store guards too) and `new_draft`
+   refuses the combination with 422. Tests on both sides.
+
+Nits: `SettingsColumn.saveCreator` sends one combined `lobbyActions.open` for
+name+visibility; `putInitialDraft(queryClient)` seeds `LOBBY_KEY` with the PUT
+response (StartScreen passes its client) so the room mount does not re-PUT —
+`setupSyncRace.test.tsx` asserts the seeded cache and exactly one PUT under
+StrictMode; the dead `useLobbyRoom` setters (`setPlayerCount`/`setFactionPool`/
+`setDrawTwo`, no production callers) are removed (its two test call sites now use
+the store directly, speaker clamp still covered).
+
+QA (attempt 2, all run in this session):
+
+- `uv run pytest -q tests/test_lobby_draft_settings.py tests/test_network_game.py tests/test_actor_guard.py`
+  → 459 passed.
+- `ruff` + `mypy` on `lobby_draft.py`, `seats.py`, `test_lobby_draft_settings.py` → clean.
+- `npx tsc --noEmit -p tsconfig.app.json` → clean.
+- `npx eslint src/domains/setup src/domains/network src/pages e2e` → clean.
+- `npx vitest --run src/domains/setup src/domains/network src/pages` → 414 passed;
+  after the eslint-driven mock tidy, the creator + sync-race files re-ran green (15 tests).
+- `npm run e2e` → 12 passed.
+
+### Anti-vacuity (attempt 2)
+
+- Backend: temporarily disabled the Milty `mapString` guard in `apply_patch`, ran
+  `test_milty_patch_of_map_and_speaker_refused` → FAILED at
+  `assert client.patch(..., {"mapString": "6p-random"}).status_code == 422`
+  (`200 == 422`). Restored → the three new backend tests pass.
+- Frontend: temporarily removed the draw-two clearing from `normalizeCreatorValue`,
+  ran `LobbyCreator.test.tsx -t "Random factions clears draw-two"` → FAILED at the
+  submitted `drawTwo` assertion. Restored → creator + sync-race files green (15 tests).
+
+Skipped: full pytest suite (another builder's lane). Open questions: none new;
+the trailer follow-up from attempt 1 stands.

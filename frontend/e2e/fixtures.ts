@@ -99,6 +99,9 @@ export async function startSoloGame(page: Page, faction = "The Federation of Sol
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("textbox", { name: "Your name" }).fill("Tester");
   await page.getByRole("button", { name: "Solo vs bots" }).click();
+  // T-0533: Solo opens the creator with Random preselected; "Open lobby" opens it.
+  await page.getByRole("heading", { name: "Create lobby" }).waitFor();
+  await page.getByRole("button", { name: "Open lobby" }).click();
   // Kafelek frakcji na planszy otwiera podgląd — wybór zatwierdza osobny przycisk.
   await page.getByRole("button", { name: faction, exact: true }).click();
   const picker = page.getByRole("dialog", { name: /Faction for seat 1/ });

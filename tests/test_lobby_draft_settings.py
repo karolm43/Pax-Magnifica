@@ -227,24 +227,23 @@ def test_host_setting_change_reaches_the_lobby_log(registry: StaticDataRegistry)
     )
 
 
-def test_shrinking_player_count_clamps_fixed_speaker(
+def test_first_put_clamps_a_stale_fixed_speaker(
     registry: StaticDataRegistry,
 ) -> None:
-    """T-0512: a PUT that shrinks the player count while still carrying the
-    old fixed ``speakerIndex`` clamps it to the last seat instead of 422ing
-    the whole count change; a PATCH out of range still 422s."""
+    """T-0512 (kept under T-0533): the FIRST PUT still clamps a fixed
+    ``speakerIndex`` past the last seat to the last seat instead of 422ing the
+    whole draft; a PATCH out of range still 422s. (Shrinking the count itself
+    after opening is now fixed — see the fixed-field tests below.)"""
     client = _client(registry)
-    _put_draft(client, speakerIndex=2)
-    two = {
+    draft = {
         "slots": [_slot("Host"), _slot("")],
         "mapString": "",
         "step": 0,
-        "speakerIndex": 2,  # stale: only two seats now
+        "speakerIndex": 5,  # stale: only two seats
     }
-    res = client.put("/lobby/draft", json={"draft": two})
+    res = client.put("/lobby/draft", json={"draft": draft})
     assert res.status_code == 200, res.text
     assert res.json()["draft"]["speakerIndex"] == 1
-    assert len(res.json()["draft"]["slots"]) == 2
     # The PATCH path stays strict (no silent clamp of a live edit).
     assert client.patch("/lobby/draft", json={"speakerIndex": 5}).status_code == 422
 
@@ -284,6 +283,263 @@ def test_custom_chess_clock_change_reaches_the_lobby_log(
     )
     fresh = client.get(f"/lobby/chat?after={seq}", headers=guest).json()["messages"]
     assert fresh == []
+
+
+# ── Fixed after open + lobby type / faction mode (R44.5c, T-0533) ─────────────
+
+FIXED_PATCHES: list[dict[str, object]] = [
+    {"lobbyType": "milty"},
+    {"factionMode": "random"},
+    {"pax": True},
+    {"paxShardCopies": 1},
+    {"factionPool": ["sol"]},
+    {"drawTwo": True},
+]
+
+
+def test_new_fields_default_and_round_trip(registry: StaticDataRegistry) -> None:
+    """An old-shape first PUT (no lobbyType/factionMode keys) is stored with the
+    defaults, and explicit values round-trip to the guest."""
+    client = _client(registry)
+    draft = _put_draft(client)  # no new keys
+    assert draft["lobbyType"] == "random"
+    assert draft["factionMode"] == "choose"
+
+    client2 = _client(registry)
+    draft2 = _put_draft(client2, lobbyType="random", factionMode="random")
+    assert draft2["lobbyType"] == "random"
+    assert draft2["factionMode"] == "random"
+    guest = _guest_headers(client2)
+    seen = client2.get("/lobby", headers=guest).json()["draft"]
+    assert seen["lobbyType"] == "random"
+    assert seen["factionMode"] == "random"
+    # (Milty + "random" normalizes to choose instead — attempt 2 test below.)
+
+
+@pytest.mark.parametrize("patch", FIXED_PATCHES)
+def test_fixed_fields_refused_after_open_via_patch(
+    registry: StaticDataRegistry, patch: dict[str, object]
+) -> None:
+    client = _client(registry)
+    before = _put_draft(client, pax=False, paxShardCopies=2, factionPool=None, drawTwo=False)
+    res = client.patch("/lobby/draft", json=patch)
+    assert res.status_code == 422, res.text
+    assert "fixed when the lobby opened" in res.json()["detail"]
+    after = client.get("/lobby").json()["draft"]
+    for key in patch:
+        assert after[key] == before[key]
+
+
+def test_fixed_fields_refused_after_open_via_put(registry: StaticDataRegistry) -> None:
+    client = _client(registry)
+    _put_draft(client, pax=True, lobbyType="random")
+    changed_type = {
+        "slots": [_slot("Host"), _slot(""), _slot("", "BOT")],
+        "mapString": "",
+        "step": 0,
+        "pax": True,
+        "lobbyType": "milty",
+    }
+    res = client.put("/lobby/draft", json={"draft": changed_type})
+    assert res.status_code == 422, res.text
+    assert client.get("/lobby").json()["draft"]["lobbyType"] == "random"
+
+    flipped_pax = {**changed_type, "lobbyType": "random", "pax": False}
+    res2 = client.put("/lobby/draft", json={"draft": flipped_pax})
+    assert res2.status_code == 422, res2.text
+
+
+def test_player_count_fixed_after_open_via_put(registry: StaticDataRegistry) -> None:
+    client = _client(registry)
+    _put_draft(client)
+    two = {"slots": [_slot("Host"), _slot("")], "mapString": "", "step": 0}
+    res = client.put("/lobby/draft", json={"draft": two})
+    assert res.status_code == 422, res.text
+    assert "player count is fixed" in res.json()["detail"]
+
+
+def test_editable_fields_still_patch_after_open(registry: StaticDataRegistry) -> None:
+    client = _client(registry)
+    _put_draft(client)
+    patches: list[dict[str, object]] = [
+        {"vpsToWin": 14},
+        {"undoPolicy": "host"},
+        {"clockPreset": "blitz"},
+        {"mapString": "6p-random"},
+        {"speakerIndex": 1},
+    ]
+    for patch in patches:
+        res = client.patch("/lobby/draft", json=patch)
+        assert res.status_code == 200, (patch, res.text)
+        for key, value in patch.items():
+            assert res.json()["draft"][key] == value
+
+
+def test_resending_same_fixed_values_is_allowed(registry: StaticDataRegistry) -> None:
+    """Idempotent retry (StrictMode double PUT / a client re-send): identical
+    fixed values are not a change."""
+    client = _client(registry)
+    first = _put_draft(client, lobbyType="milty", pax=True, paxShardCopies=2)
+    again = {
+        "slots": [_slot("Host"), _slot(""), _slot("", "BOT")],
+        "mapString": "",
+        "step": 0,
+        "lobbyType": "milty",
+        "pax": True,
+        "paxShardCopies": 2,
+        "vpsToWin": 12,
+    }
+    res = client.put("/lobby/draft", json={"draft": again})
+    assert res.status_code == 200, res.text
+    assert res.json()["draft"]["vpsToWin"] == 12
+    assert res.json()["draft"]["lobbyType"] == first["lobbyType"]
+    patch = client.patch("/lobby/draft", json={"lobbyType": "milty", "pax": True})
+    assert patch.status_code == 200, patch.text
+
+
+def test_reset_reopens_fixed_fields(registry: StaticDataRegistry) -> None:
+    client = _client(registry)
+    _put_draft(client, lobbyType="random", pax=False)
+    assert client.patch("/lobby/draft", json={"lobbyType": "milty"}).status_code == 422
+    assert client.post("/lobby/open", json={"reset": True}).status_code == 200
+    draft = _put_draft(client, lobbyType="milty", pax=True)
+    assert draft["lobbyType"] == "milty"
+    assert draft["pax"] is True
+
+
+def test_invalid_new_field_values_are_422(registry: StaticDataRegistry) -> None:
+    client = _client(registry)
+    _put_draft(client)
+    assert client.patch("/lobby/draft", json={"lobbyType": "texas"}).status_code == 422
+    assert client.patch("/lobby/draft", json={"factionMode": "bags"}).status_code == 422
+    raw = {"slots": [_slot("Host")], "mapString": "", "step": 0, "lobbyType": "texas"}
+    res = client.put("/lobby/draft", json={"draft": raw})
+    assert res.status_code == 422, res.text
+
+
+def test_random_faction_mode_forces_random_and_refuses_picks(
+    registry: StaticDataRegistry,
+) -> None:
+    client = _client(registry)
+    draft = {
+        "slots": [
+            _slot("Host"),
+            {**_slot("Ania"), "factionId": "sol", "startingTech": ["amd"]},
+            _slot("", "BOT"),
+        ],
+        "mapString": "",
+        "step": 0,
+        "factionMode": "random",
+    }
+    res = client.put("/lobby/draft", json={"draft": draft})
+    assert res.status_code == 200, res.text
+    for slot in res.json()["draft"]["slots"]:
+        assert slot["factionId"] == lobby_draft.RANDOM_FACTION
+
+    guest = _guest_headers(client)
+    refused = client.patch(
+        "/lobby/draft",
+        json={"slots": {"1": {"factionId": "hacan"}}},
+        headers=guest,
+    )
+    assert refused.status_code == 422, refused.text
+    refused_host = client.patch(
+        "/lobby/draft", json={"slots": {"0": {"factionId": "hacan"}}}
+    )
+    assert refused_host.status_code == 422, refused_host.text
+    # Clearing back to Random is not a pick and stays legal.
+    ok = client.patch(
+        "/lobby/draft",
+        json={"slots": {"1": {"factionId": lobby_draft.RANDOM_FACTION}}},
+        headers=guest,
+    )
+    assert ok.status_code == 200, ok.text
+
+
+def test_choose_mode_still_allows_guest_pick(registry: StaticDataRegistry) -> None:
+    client = _client(registry)
+    _put_draft(client)
+    guest = _guest_headers(client)
+    res = client.patch(
+        "/lobby/draft", json={"slots": {"1": {"factionId": "sol"}}}, headers=guest
+    )
+    assert res.status_code == 200, res.text
+
+
+def test_old_draft_without_new_fields_patches_with_defaults() -> None:
+    """A draft restored from an older save (no lobbyType/factionMode keys) still
+    patches: defaults are the current values, so only a real change refuses."""
+    draft = lobby_draft.new_draft(
+        {"slots": [_slot("Host"), _slot("")], "mapString": "", "step": 0}, 0
+    )
+    for key in ("lobbyType", "factionMode"):
+        draft.pop(key, None)  # simulate the older stored shape
+    patched = lobby_draft.apply_patch(draft, "host", True, {"vpsToWin": 12})
+    assert patched["vpsToWin"] == 12
+    with pytest.raises(ValueError, match="fixed when the lobby opened"):
+        lobby_draft.apply_patch(draft, "host", True, {"lobbyType": "milty"})
+
+
+# ── Attempt 2: Milty has no faction mode; map/speaker are Random-only edits ────
+
+
+def test_milty_patch_of_map_and_speaker_refused(registry: StaticDataRegistry) -> None:
+    """R44.5c: map and first speaker are editable after opening for Random ONLY;
+    on a Milty draft changing either is 422 (re-sending the value is fine)."""
+    client = _client(registry)
+    _put_draft(client, lobbyType="milty")
+    assert client.patch("/lobby/draft", json={"mapString": "6p-random"}).status_code == 422
+    assert client.patch("/lobby/draft", json={"speakerIndex": 1}).status_code == 422
+    assert client.patch("/lobby/draft", json={"mapString": ""}).status_code == 200
+    assert client.patch("/lobby/draft", json={"speakerIndex": None}).status_code == 200
+    # Editable fields still patch on Milty.
+    assert client.patch("/lobby/draft", json={"vpsToWin": 12}).status_code == 200
+
+
+def test_milty_put_normalizes_random_only_fields(
+    registry: StaticDataRegistry,
+) -> None:
+    """Milty has no faction mode: a PUT carrying factionMode="random" (plus a map
+    string / fixed speaker) is normalized — stored as choose with the neutral map
+    and speaker, and slot factions are NOT forced to RANDOM."""
+    client = _client(registry)
+    draft = {
+        "slots": [
+            {**_slot("Host"), "factionId": "sol"},
+            _slot(""),
+            _slot("", "BOT"),
+            _slot(""),
+            _slot(""),
+            _slot(""),
+        ],
+        "mapString": "23 49 77",
+        "step": 0,
+        "lobbyType": "milty",
+        "factionMode": "random",
+        "speakerIndex": 2,
+    }
+    res = client.put("/lobby/draft", json={"draft": draft})
+    assert res.status_code == 200, res.text
+    stored = res.json()["draft"]
+    assert stored["factionMode"] == "choose"
+    assert stored["mapString"] == ""
+    assert stored["speakerIndex"] is None
+    assert stored["slots"][0]["factionId"] == "sol"
+
+
+def test_random_factions_with_draw_two_is_refused(registry: StaticDataRegistry) -> None:
+    """The combination cannot be created: random factions are dealt at start."""
+    client = _client(registry)
+    raw = {
+        "slots": [_slot("Host"), _slot("")],
+        "mapString": "",
+        "step": 0,
+        "factionMode": "random",
+        "drawTwo": True,
+    }
+    res = client.put("/lobby/draft", json={"draft": raw})
+    assert res.status_code == 422, res.text
+    assert client.get("/lobby").json()["draft"] is None
 
 
 def test_clean_chess_clock_increment_defaults_to_zero() -> None:

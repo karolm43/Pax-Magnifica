@@ -4,11 +4,12 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSetupStore } from "@/domains/setup/useSetupStore";
-import { rebase, useSetupSync, type LobbyDraft } from "./setupSync";
+import { LOBBY_KEY, type LobbyView } from "./useLobby";
+import { putInitialDraft, rebase, useSetupSync, type LobbyDraft } from "./setupSync";
 
 type Body = { draft?: LobbyDraft; step?: number; slots?: Record<string, object> };
 
@@ -81,6 +82,59 @@ describe("setup sync under latency", () => {
     expect(useSetupStore.getState().slots[0].name).toBe("Olek");
     await waitFor(() => expect(server.draft()?.step).toBe(1));
     expect(server.draft()?.slots[0].name).toBe("Olek");
+  });
+
+  it("putInitialDraft seeds the lobby cache: mounting the sync sends no second PUT (StrictMode)", async () => {
+    // T-0533 attempt 2: the creator's PUT answer seeds LOBBY_KEY, so the room's
+    // first render already sees the draft and useSetupSync never re-PUTs.
+    let draft: LobbyDraft | null = null;
+    let puts = 0;
+    const view = (): LobbyView =>
+      ({
+        open: true,
+        name: "L",
+        host_name: "H",
+        listed: true,
+        members: [],
+        game_started: false,
+        addresses: [],
+        save_name: null,
+        draft,
+        you: "host",
+      }) as LobbyView;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_path: string, init?: { method?: string; body?: string }) => {
+        if (init?.method === "PUT") {
+          puts += 1;
+          const body = JSON.parse(init.body ?? "{}") as Body;
+          draft = { ...body.draft, ownerNames: [], version: 1 } as LobbyDraft;
+        }
+        return Promise.resolve(new Response(JSON.stringify(view()), { status: 200 }));
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    await act(async () => {
+      await putInitialDraft(client);
+    });
+    expect(puts).toBe(1);
+    expect(client.getQueryData<LobbyView>(LOBBY_KEY)?.draft).toMatchObject({ version: 1 });
+
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <StrictMode>
+        <QueryClientProvider client={client}>
+          <MemoryRouter>{children}</MemoryRouter>
+        </QueryClientProvider>
+      </StrictMode>
+    );
+    renderHook(() => useSetupSync(true), { wrapper });
+    // Let the double-mounted effects and the first poll settle.
+    await waitFor(() => expect(useSetupStore.getState().slots.length).toBeGreaterThan(0));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(puts).toBe(1);
   });
 
   it("merges my late change with what others changed on the server", () => {

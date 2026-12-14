@@ -20,9 +20,11 @@ async function hostLobbyFor2(page: Page): Promise<string | null> {
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("textbox", { name: "Your name" }).fill("Host");
-  await page.getByRole("textbox", { name: "Lobby name" }).fill("Friday game");
   await page.getByRole("button", { name: "Create lobby" }).click();
+  // T-0533: name, player count and every setting live in the creator now.
+  await page.getByRole("textbox", { name: "Lobby name" }).fill("Friday game");
   await page.getByRole("radio", { name: "2", exact: true }).click();
+  await page.getByRole("button", { name: "Open lobby" }).click();
   await page.getByRole("region", { name: "Invite friends" }).waitFor();
   const links = page.locator("code");
   if ((await links.count()) === 0) return null;

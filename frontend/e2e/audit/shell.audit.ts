@@ -351,22 +351,34 @@ async function openLobbyBrowser(page: Page): Promise<void> {
   await expect(page.getByRole("textbox", { name: "Your name" })).toBeVisible();
 }
 
+/** The lobby creator (T-0533): reached from Play before any lobby exists. */
+async function openLobbyCreator(page: Page): Promise<void> {
+  await closeLeftoverLobby(page);
+  await openLobbyBrowser(page);
+  await page.getByRole("textbox", { name: "Your name" }).fill("Auditor");
+  await page.getByRole("button", { name: "Create lobby" }).click();
+  await expect(page.getByRole("heading", { name: "Create lobby" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open lobby" })).toBeVisible();
+}
+
 /** The lobby room with 4 seats, the last two taken by bots (host + 2 bots + 1 open seat). */
 async function openLobbyRoomFourSeats(page: Page): Promise<void> {
   await closeLeftoverLobby(page);
   await openLobbyBrowser(page);
   await page.getByRole("textbox", { name: "Your name" }).fill("Auditor");
-  await page.getByRole("textbox", { name: "Lobby name" }).fill("Shell audit");
   await page.getByRole("button", { name: "Create lobby" }).click();
+  // T-0533: the name and player count live in the creator, before "Open lobby".
+  await page.getByRole("textbox", { name: "Lobby name" }).fill("Shell audit");
+  await page
+    .getByRole("radiogroup", { name: "Number of players" })
+    .getByRole("radio", { name: "4", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Open lobby" }).click();
   // Draft table landmarks (T-0527): seat list left, Factions board centre —
   // the old `main` "Players around the table" landmark is gone.
   await expect(page.getByRole("complementary", { name: "Seats" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Draft board" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Choosing for: seat 1" })).toBeVisible();
-  await page
-    .getByRole("radiogroup", { name: "Number of players" })
-    .getByRole("radio", { name: "4", exact: true })
-    .click();
   await expect(page.getByRole("article", { name: "Seat 4" })).toBeVisible();
   await page.getByRole("button", { name: "Add a bot as seat 3" }).click();
   await page.getByRole("button", { name: "Add a bot as seat 4" }).click();
@@ -396,6 +408,7 @@ type Screen = {
 const SCREENS: Screen[] = [
   { id: "menu", label: "Main menu", picker: false, open: gotoMenu },
   { id: "lobby-browser", label: "Lobby browser (Play)", picker: false, open: openLobbyBrowser },
+  { id: "lobby-creator", label: "Lobby creator", picker: false, open: openLobbyCreator },
   {
     id: "lobby-room",
     label: "Lobby room (4 seats, 2 bots)",

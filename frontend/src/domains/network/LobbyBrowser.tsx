@@ -52,7 +52,9 @@ export interface LobbyBrowserProps {
   notice: string | null;
   onBack: () => void;
   onSettings: () => void;
-  onCreate: (request: CreateLobbyRequest) => Promise<void>;
+  /** "Create lobby" / "Solo vs bots": opens the lobby creator (T-0533); the lobby
+   * itself opens only from the creator's "Open lobby". */
+  onCreate: (request: CreateLobbyRequest) => void;
   onEnterLobby: () => void;
   onEnterGame: () => void;
 }
@@ -97,8 +99,6 @@ export default function LobbyBrowser({
   const nameRef = useRef<HTMLInputElement>(null);
   const nameErrorId = useId();
 
-  const [lobbyName, setLobbyName] = useState("");
-  const [listed, setListed] = useState(true);
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState<string | null>(null);
   const [nameMissing, setNameMissing] = useState(false);
@@ -174,14 +174,14 @@ export default function LobbyBrowser({
       return;
     }
     setConfirming(null);
-    void run(solo ? "solo" : "create", () =>
-      onCreate({
-        hostName,
-        lobbyName: cleanName(lobbyName) || `${hostName}'s lobby`,
-        listed: listed && !solo,
-        solo,
-      }),
-    );
+    // The creator (next screen) collects the lobby name, visibility and every
+    // game setting; nothing opens here (T-0533).
+    onCreate({
+      hostName,
+      lobbyName: `${hostName}'s lobby`,
+      listed: !solo,
+      solo,
+    });
   };
 
   const join = (lobby: LobbyListing) => {
@@ -367,51 +367,21 @@ export default function LobbyBrowser({
             </section>
           ) : (
             <>
-              <form
-                className={styles.section}
-                aria-label="Create a lobby"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  create(false);
-                }}
-              >
+              <section className={styles.section} aria-label="Create a lobby">
                 <h2 className={styles.sectionTitle}>Create a lobby</h2>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Lobby name</span>
-                  <input
-                    className={styles.input}
-                    type="text"
-                    value={lobbyName}
-                    maxLength={MAX_PLAYER_NAME}
-                    placeholder={cleanName(name) ? `${cleanName(name)}'s lobby` : "Friday night game"}
-                    onChange={(e) => setLobbyName(e.currentTarget.value)}
-                  />
-                </label>
-                <div className={styles.segment} role="radiogroup" aria-label="Who can find it">
-                  {[
-                    { value: true, label: "Listed", text: "Friends see it in their list" },
-                    { value: false, label: "Invite only", text: "Only with your link" },
-                  ].map((option) => (
-                    <button
-                      key={option.label}
-                      type="button"
-                      role="radio"
-                      aria-checked={listed === option.value}
-                      aria-label={option.label}
-                      className={`${styles.segmentItem} ${
-                        listed === option.value ? styles.segmentItemOn : ""
-                      }`}
-                      onClick={() => setListed(option.value)}
-                    >
-                      <span className={styles.segmentLabel}>{option.label}</span>
-                      <span className={styles.segmentText}>{option.text}</span>
-                    </button>
-                  ))}
-                </div>
-                <button type="submit" className={buttonClass("primary", "xl", styles.createButton)} disabled={busy !== null}>
-                  {busy === "create" ? "Opening…" : "Create lobby"}
+                <p className={styles.hint}>
+                  Name the lobby and set every game option in the creator; the lobby then only
+                  handles seats.
+                </p>
+                <button
+                  type="button"
+                  className={buttonClass("primary", "xl", styles.createButton)}
+                  disabled={busy !== null}
+                  onClick={() => create(false)}
+                >
+                  Create lobby
                 </button>
-              </form>
+              </section>
 
               <section className={styles.section}>
                 <h2 className={styles.sectionTitle}>On your own</h2>

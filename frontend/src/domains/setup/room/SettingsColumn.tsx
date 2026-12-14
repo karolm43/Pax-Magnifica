@@ -1,68 +1,21 @@
 /*
- * Settings panel of the lobby draft table (T-0474, moved under the map in
- * T-0527): the host's settings as segmented chip groups — players, victory
- * points, first speaker, undo, time limit (with Custom fields), faction
- * pool, draw two, PAX + shard copies and the map choice. The map preview
- * itself lives in the fixed right-hand map slot of the draft table. A
- * guest sees every group read-only (the whole column sits in a disabled
- * fieldset); only their own seat row is editable.
- *
- * Player-count changes go through `room.setPlayerCount`; the first-speaker
- * clamp for a shrunken table lives in `useLobbyRoom` (single place).
+ * The lobby's settings column after T-0533 (R44.5c): the lobby itself only shows
+ * seats, the faction board, the map and chat — game settings were set in the
+ * creator before the lobby opened. What stays here is a read-only summary of
+ * those settings for everyone, the host's "Game settings" button (reopens the
+ * creator in edit mode, where only the editable fields change), the invite
+ * links, and the quick *seat* presets (they are about seats, not settings).
  */
 import { useState } from "react";
-import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
-import { useSetupStore, MAX_PLAYERS, MIN_PLAYERS, RANDOM_MAP } from "../useSetupStore";
-import { useMapSeatInfo } from "../useMapSeatInfo";
-import { FactionPoolModal } from "./FactionPoolModal";
-import { VP_OPTIONS, UNDO_POLICIES, TIME_PRESETS, resolveClock } from "./lobbySettings";
+import { Modal } from "@/ds";
+import { useLobbyActions } from "@/domains/network/useLobby";
+import { useLobbyRole } from "@/domains/network/setupSync";
+import { useSetupStore } from "../useSetupStore";
+import { settingsSummaryLines, type CreatorValue } from "../creator/creatorModel";
+import { LobbyCreator } from "../creator/LobbyCreator";
 import type { UseLobbyRoomResult } from "./useLobbyRoom";
 import type { FactionInfo } from "@/api/useNewGame";
 import styles from "./SettingsColumn.module.css";
-
-const PLAYER_COUNTS = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i);
-
-function SegmentedGroup({
-  label,
-  valueKey,
-  children,
-}: {
-  label: string;
-  valueKey: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className={styles.section}>
-      <h2 className={styles.sectionTitle}>{label}</h2>
-      <div className={styles.segment} role="radiogroup" aria-label={valueKey}>
-        {children}
-      </div>
-    </section>
-  );
-}
-
-function Segment({
-  selected,
-  label,
-  onPick,
-}: {
-  selected: boolean;
-  label: string;
-  onPick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      aria-label={label}
-      className={`${styles.segmentItem} ${selected ? styles.segmentItemOn : ""}`}
-      onClick={onPick}
-    >
-      {label}
-    </button>
-  );
-}
 
 export function SettingsColumn({
   room,
@@ -90,36 +43,20 @@ export function SettingsColumn({
   const canEdit = room.canEditSettings;
   const playerCount = useSetupStore((s) => s.playerCount);
   const mapString = useSetupStore((s) => s.mapString);
-  const setMapString = useSetupStore((s) => s.setMapString);
+  const lobbyType = useSetupStore((s) => s.lobbyType);
+  const factionMode = useSetupStore((s) => s.factionMode);
   const pax = useSetupStore((s) => s.pax);
-  const setPax = useSetupStore((s) => s.setPax);
   const paxShardCopies = useSetupStore((s) => s.paxShardCopies);
-  const setPaxShardCopies = useSetupStore((s) => s.setPaxShardCopies);
   const applyControlPreset = useSetupStore((s) => s.applyControlPreset);
   const applyPreferredColors = useSetupStore((s) => s.applyPreferredColors);
   const shuffleColors = useSetupStore((s) => s.shuffleColors);
+  const role = useLobbyRole();
+  const lobbyActions = useLobbyActions();
 
-  const { seatFactions, unknownTiles } = useMapSeatInfo();
-  const [poolOpen, setPoolOpen] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
-  const [mapMode, setMapMode] = useState<"default" | "random" | "custom">(
-    mapString.trim() === RANDOM_MAP ? "random" : mapString.trim() ? "custom" : "default",
-  );
+  const [creatorOpen, setCreatorOpen] = useState(false);
 
-  const clock = settings.clock;
-  const activeClock = resolveClock(clock);
   const paxShown = isGuest && roleActive ? rolePax : pax;
-
-  // The speaker clamp lives in `useLobbyRoom` (single place): shrinking the
-  // seats resets a fixed speaker outside them there.
-  const changePlayerCount = (count: number) => room.setPlayerCount(count);
-
-  const chooseMapMode = (mode: "default" | "random" | "custom") => {
-    setMapMode(mode);
-    if (mode === "default") setMapString("");
-    if (mode === "random") setMapString(RANDOM_MAP);
-    if (mode === "custom" && mapString.trim() === RANDOM_MAP) setMapString("");
-  };
 
   const copy = async (link: string) => {
     try {
@@ -130,10 +67,40 @@ export function SettingsColumn({
     }
   };
 
-  const poolLabel =
-    settings.factionPool === null
-      ? `All ${factions.length} factions · Choose`
-      : `${settings.factionPool.length} of ${factions.length} factions · Choose`;
+  const summary = settingsSummaryLines({
+    lobbyType,
+    factionMode,
+    playerCount,
+    vpsToWin: settings.vpsToWin,
+    undoPolicy: settings.undoPolicy,
+    clock: settings.clock,
+    pax: paxShown,
+    paxShardCopies,
+    factionPoolCount: settings.factionPool === null ? null : settings.factionPool.length,
+    drawTwo: settings.drawTwo,
+    mapString,
+    speakerIndex: settings.speakerIndex,
+  });
+
+  // The creator in edit mode: commit ONLY the editable fields (points, undo,
+  // clock, Random map + speaker) plus the lobby facts the top bar also owns.
+  // Fixed fields arrive disabled and are ignored here; the server refuses
+  // them besides.
+  const saveCreator = async (value: CreatorValue) => {
+    room.setVpsToWin(value.vpsToWin);
+    room.setUndoPolicy(value.undoPolicy);
+    room.setClock(value.clock);
+    if (value.lobbyType === "random") {
+      useSetupStore.getState().setMapString(value.mapString);
+      room.setSpeakerIndex(value.speakerIndex);
+    }
+    const name = value.lobbyName.trim();
+    const facts: { name?: string; listed?: boolean } = {};
+    if (name && name !== role.lobbyName) facts.name = name;
+    if (value.listed !== role.listed) facts.listed = value.listed;
+    if (Object.keys(facts).length > 0) await lobbyActions.open(facts);
+    setCreatorOpen(false);
+  };
 
   return (
     <div className={styles.column}>
@@ -166,128 +133,32 @@ export function SettingsColumn({
         </section>
       )}
 
-      <fieldset disabled={!canEdit} className={styles.lockSet}>
-        <SegmentedGroup label="Players" valueKey="Number of players">
-          {PLAYER_COUNTS.map((n) => (
-            <Segment
-              key={n}
-              label={String(n)}
-              selected={playerCount === n}
-              onPick={() => changePlayerCount(n)}
-            />
+      <section className={styles.section} aria-label="Game settings summary">
+        <h2 className={styles.sectionTitle}>Game settings</h2>
+        <dl className={styles.summaryList}>
+          {summary.map((line) => (
+            <div key={line.label} className={styles.summaryRow}>
+              <dt className={styles.summaryLabel}>{line.label}</dt>
+              <dd className={styles.summaryValue}>{line.value}</dd>
+            </div>
           ))}
-        </SegmentedGroup>
-
-        <SegmentedGroup label="Points" valueKey="Victory points">
-          {VP_OPTIONS.map((v) => (
-            <Segment
-              key={v}
-              label={String(v)}
-              selected={settings.vpsToWin === v}
-              onPick={() => room.setVpsToWin(v)}
-            />
-          ))}
-        </SegmentedGroup>
-
-        <SegmentedGroup label="Speaker" valueKey="First speaker">
-          <Segment
-            label="Random"
-            selected={settings.speakerIndex === null}
-            onPick={() => room.setSpeakerIndex(null)}
-          />
-          {room.seats.map((seat) => (
-            <Segment
-              key={seat.index}
-              label={`Player ${seat.index + 1}`}
-              selected={settings.speakerIndex === seat.index}
-              onPick={() => room.setSpeakerIndex(seat.index)}
-            />
-          ))}
-        </SegmentedGroup>
-        <p className={styles.hint}>
-          {settings.speakerIndex === null
-            ? "The first speaker is drawn at random."
-            : `Player ${settings.speakerIndex + 1} (${room.seats[settings.speakerIndex]?.displayName ?? "seat"}) speaks first.`}
-        </p>
-
-        <SegmentedGroup label="Undo" valueKey="Undo policy">
-          {UNDO_POLICIES.map((policy) => (
-            <Segment
-              key={policy.value}
-              label={policy.label}
-              selected={settings.undoPolicy === policy.value}
-              onPick={() => room.setUndoPolicy(policy.value)}
-            />
-          ))}
-        </SegmentedGroup>
-
-        <SegmentedGroup label="Time limit" valueKey="Time limit">
-          {TIME_PRESETS.map((preset) => (
-            <Segment
-              key={preset.id}
-              label={preset.label}
-              selected={clock.preset === preset.id}
-              onPick={() => room.setClock({ preset: preset.id })}
-            />
-          ))}
-        </SegmentedGroup>
-        {clock.preset === "custom" ? (
-          <div className={styles.customClock}>
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>Minutes</span>
-              <input
-                className={styles.input}
-                type="number"
-                min={1}
-                max={1440}
-                aria-label="Custom time in minutes"
-                value={clock.customMinutes}
-                onChange={(e) =>
-                  room.setClock({ customMinutes: Number(e.currentTarget.value) })
-                }
-              />
-            </label>
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>Increment (seconds)</span>
-              <input
-                className={styles.input}
-                type="number"
-                min={0}
-                max={3600}
-                aria-label="Custom increment in seconds"
-                value={clock.customIncrementSeconds}
-                onChange={(e) =>
-                  room.setClock({ customIncrementSeconds: Number(e.currentTarget.value) })
-                }
-              />
-            </label>
-          </div>
-        ) : activeClock ? (
-          <p className={styles.hint}>
-            {activeClock.total_minutes} minutes total, +{activeClock.increment_seconds}s after
-            each move.
-          </p>
-        ) : (
-          <p className={styles.hint}>No chess clock.</p>
-        )}
-
-        <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>Faction pool</h2>
-          <button type="button" className={styles.poolButton} onClick={() => setPoolOpen(true)}>
-            {poolLabel}
+        </dl>
+        {canEdit && (
+          <button
+            type="button"
+            className={styles.action}
+            aria-label="Game settings"
+            onClick={() => setCreatorOpen(true)}
+          >
+            Game settings
           </button>
-          <p className={styles.hint}>Limits the Random draw and the draw-two deal.</p>
-        </section>
-
-        <SegmentedGroup label="Draw two" valueKey="Draw two">
-          <Segment label="Off" selected={!settings.drawTwo} onPick={() => room.setDrawTwo(false)} />
-          <Segment label="On" selected={settings.drawTwo} onPick={() => room.setDrawTwo(true)} />
-        </SegmentedGroup>
-        {settings.drawTwo && (
+        )}
+        <p className={styles.hint}>
+          Set in the creator before the lobby opened. The host can still change the points, undo,
+          clock and (Random) the map and first speaker.
+        </p>
+        {settings.drawTwo && canEdit && (
           <div className={styles.dealBox}>
-            <p className={styles.hint}>
-              Each seat is dealt two factions and picks one. Bots take their first offer.
-            </p>
             <button
               type="button"
               className={styles.action}
@@ -303,127 +174,57 @@ export function SettingsColumn({
             )}
           </div>
         )}
+      </section>
 
-        <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>Expansions (DLC)</h2>
-          <PaxDlcTile
-            enabled={paxShown}
-            onChange={setPax}
-            disabled={isGuest}
-            description="PAX 1.0 fan cards and a PAX relic deck for this game."
-          />
-          {paxShown && (
-            <div className={styles.dlcShards}>
-              <span className={styles.fieldLabel}>Shard of the Throne copies</span>
-              <div className={styles.segment} role="radiogroup" aria-label="Shard of the Throne copies">
-                {[1, 2, 3].map((n) => (
-                  <Segment
-                    key={n}
-                    label={String(n)}
-                    selected={paxShardCopies === n}
-                    onPick={() => setPaxShardCopies(n)}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-
-        <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>Map</h2>
-          <div className={styles.optionList} role="radiogroup" aria-label="Map source">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={mapMode === "default"}
-              className={`${styles.option} ${mapMode === "default" ? styles.optionOn : ""}`}
-              onClick={() => chooseMapMode("default")}
-            >
-              <span className={styles.optionTitle}>Default map</span>
-              <span className={styles.optionText}>The built-in 6-player test layout.</span>
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={mapMode === "random"}
-              className={`${styles.option} ${mapMode === "random" ? styles.optionOn : ""}`}
-              onClick={() => chooseMapMode("random")}
-            >
-              <span className={styles.optionTitle}>Random map</span>
-              <span className={styles.optionText}>Random systems on every ring, new layout each game.</span>
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={mapMode === "custom"}
-              className={`${styles.option} ${mapMode === "custom" ? styles.optionOn : ""}`}
-              onClick={() => chooseMapMode("custom")}
-            >
-              <span className={styles.optionTitle}>Custom map string</span>
-              <span className={styles.optionText}>Paste an AsyncTI4 map string (tile numbers).</span>
-            </button>
-          </div>
-          {mapMode === "custom" && (
-            <textarea
-              className={`${styles.input} ${styles.textarea}`}
-              aria-label="Map string"
-              placeholder="e.g. 23 49 77 66 71 39 …"
-              rows={4}
-              spellCheck={false}
-              value={mapString}
-              onChange={(e) => setMapString(e.currentTarget.value)}
-            />
-          )}
-          {mapMode === "custom" && unknownTiles.length > 0 && (
-            <p className={styles.error}>
-              Unknown tiles (not in the enabled sources): {unknownTiles.join(", ")}
-            </p>
-          )}
-          {mapMode === "custom" && seatFactions && (
-            <p className={styles.hint}>
-              This map has home systems: each player gets the faction of their seat by default
-              (changeable on the faction board).
-            </p>
-          )}
-        </section>
-
-        <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>Quick setup</h2>
-          <div className={styles.actionList}>
-            <button type="button" className={styles.action} onClick={() => applyControlPreset("HUMAN")}>
-              All humans
-            </button>
-            <button type="button" className={styles.action} onClick={() => applyControlPreset("BOT")}>
-              Me vs. bots
-            </button>
-            <button
-              type="button"
-              className={styles.action}
-              onClick={() => applyPreferredColors(new Map(factionById))}
-            >
-              Preferred colours
-            </button>
-            <button type="button" className={styles.action} onClick={() => shuffleColors()}>
-              Shuffle colours
-            </button>
+      <section className={styles.section}>
+        <h2 className={styles.sectionTitle}>Quick setup</h2>
+        <div className={styles.actionList}>
+          <button type="button" className={styles.action} onClick={() => applyControlPreset("HUMAN")}>
+            All humans
+          </button>
+          <button type="button" className={styles.action} onClick={() => applyControlPreset("BOT")}>
+            Me vs. bots
+          </button>
+          <button
+            type="button"
+            className={styles.action}
+            onClick={() => applyPreferredColors(new Map(factionById))}
+          >
+            Preferred colours
+          </button>
+          <button type="button" className={styles.action} onClick={() => shuffleColors()}>
+            Shuffle colours
+          </button>
+          {factionMode === "choose" && (
             <button type="button" className={styles.action} onClick={() => room.rollRandomFactions()}>
               Random factions
             </button>
-          </div>
-          <p className={styles.hint}>
-            Picking a taken colour in a seat row swaps the two seats. “Random factions” rolls a
-            faction for every seat still on Random.
-          </p>
-        </section>
-      </fieldset>
+          )}
+        </div>
+        <p className={styles.hint}>
+          Picking a taken colour in a seat row swaps the two seats.
+          {factionMode === "choose" &&
+            " “Random factions” rolls a faction for every seat still on Random."}
+        </p>
+      </section>
 
-      <FactionPoolModal
-        opened={poolOpen}
-        factions={factions}
-        pool={settings.factionPool}
-        onClose={() => setPoolOpen(false)}
-        onApply={room.setFactionPool}
-      />
+      <Modal
+        opened={creatorOpen}
+        onClose={() => setCreatorOpen(false)}
+        title="Game settings"
+        ariaLabel="Game settings"
+        size={880}
+      >
+        {creatorOpen && (
+          <LobbyCreator
+            mode="edit"
+            factions={factions}
+            initial={{ lobbyName: role.lobbyName, listed: role.listed }}
+            onCancel={() => setCreatorOpen(false)}
+            onSubmit={saveCreator}
+          />
+        )}
+      </Modal>
     </div>
   );
 }

@@ -48,6 +48,18 @@ export type ControlType = "HUMAN" | "BOT";
 /** Specjalna wartość oznaczająca „losowa frakcja" (gdy gracz nie wybrał jawnie). */
 export const RANDOM_FACTION = "__random__";
 
+/** Lobby type chosen in the creator (R44.5c, T-0533); Milty options arrive in T-0535. */
+export type LobbyType = "random" | "milty";
+export const DEFAULT_LOBBY_TYPE: LobbyType = "random";
+export const isLobbyType = (value: unknown): value is LobbyType =>
+  value === "random" || value === "milty";
+
+/** Random-lobby faction mode (R44.5c): players pick, or every seat is random. */
+export type FactionMode = "choose" | "random";
+export const DEFAULT_FACTION_MODE: FactionMode = "choose";
+export const isFactionMode = (value: unknown): value is FactionMode =>
+  value === "choose" || value === "random";
+
 /**
  * Zbiór dostępnych kolorów graczy — WSZYSTKIE kolory AsyncTI4 (zwykłe, split,
  * specjalne; patrz `playerColors.ts`), jako aliasy kanoniczne. Backend akceptuje ten
@@ -315,6 +327,10 @@ export interface SetupStore {
   factionPool: FactionPool;
   /** "Draw two, pick one": the server deals two offers per seat (T-0469). */
   drawTwo: boolean;
+  /** Creator's lobby type (R44.5c, T-0533); fixed once the lobby opened. */
+  lobbyType: LobbyType;
+  /** Random lobby only: who picks factions (R44.5c); fixed once opened. */
+  factionMode: FactionMode;
   /** Indeks bieżącego kroku w `SETUP_STEPS` (0-bazowy). */
   currentStepIndex: number;
 
@@ -372,6 +388,10 @@ export interface SetupStore {
   /** Host's random faction pool (`null` = all playable). */
   setFactionPool: (pool: FactionPool) => void;
   setDrawTwo: (value: boolean) => void;
+  /** Milty seats exactly 6 players (R44.5c); Random keeps the count. */
+  setLobbyType: (value: LobbyType) => void;
+  /** Random mode forces every slot to ``RANDOM_FACTION`` (the start draws). */
+  setFactionMode: (value: FactionMode) => void;
   setMapString: (value: string) => void;
   /** PAX switch in the game setup (host only; prefilled from the menu default). */
   setPax: (value: boolean) => void;
@@ -404,6 +424,8 @@ export const useSetupStore = create<SetupStore>((set) => ({
   ...initialPax(),
   ...DEFAULT_LOBBY_SETTINGS,
   clock: { ...DEFAULT_LOBBY_SETTINGS.clock },
+  lobbyType: DEFAULT_LOBBY_TYPE,
+  factionMode: DEFAULT_FACTION_MODE,
   currentStepIndex: 0,
 
   setPlayerCount: (count) =>
@@ -418,11 +440,16 @@ export const useSetupStore = create<SetupStore>((set) => ({
     })),
 
   setFaction: (index, factionId) =>
-    set((state) => ({
-      slots: state.slots.map((slot, i) =>
-        i === index ? { ...slot, factionId, startingTech: [] } : slot,
-      ),
-    })),
+    set((state) => {
+      // Random faction mode (R44.5c): no seat picks — the game start draws; the
+      // server refuses a concrete pick too, so the store never takes one.
+      if (state.factionMode === "random" && factionId !== RANDOM_FACTION) return state;
+      return {
+        slots: state.slots.map((slot, i) =>
+          i === index ? { ...slot, factionId, startingTech: [] } : slot,
+        ),
+      };
+    }),
 
   setControlType: (index, controlType) =>
     set((state) => ({
@@ -535,7 +562,48 @@ export const useSetupStore = create<SetupStore>((set) => ({
 
   setFactionPool: (pool) => set({ factionPool: normalizeFactionPool(pool) }),
 
-  setDrawTwo: (value) => set({ drawTwo: value === true }),
+  setDrawTwo: (value) =>
+    set((state) => ({
+      // Random factions + draw-two is not a combinable pair (R44.5c attempt 2):
+      // entering random mode cleared it in the creator; the store refuses it too.
+      drawTwo:
+        value === true && state.lobbyType === "random" && state.factionMode === "random"
+          ? false
+          : value === true,
+    })),
+
+  setLobbyType: (value) =>
+    set((state) => {
+      if (!isLobbyType(value) || value === state.lobbyType) return state;
+      // Milty is a 6-player draft (R44.5c): seats resize to six and there is no
+      // faction mode — a Random choice resets to "choose" (T-0533 attempt 2).
+      return value === "milty"
+        ? {
+            lobbyType: value,
+            factionMode: DEFAULT_FACTION_MODE,
+            playerCount: MAX_PLAYERS,
+            slots: resizeSlots(state.slots, MAX_PLAYERS),
+          }
+        : { lobbyType: value };
+    }),
+
+  setFactionMode: (value) =>
+    set((state) => {
+      if (!isFactionMode(value) || value === state.factionMode) return state;
+      // Milty has no faction mode (R44.5c): "random" never applies to it.
+      if (state.lobbyType === "milty" && value === "random") return state;
+      return value === "random"
+        ? {
+            factionMode: value,
+            drawTwo: false,
+            slots: state.slots.map((slot) =>
+              slot.factionId === RANDOM_FACTION && slot.startingTech.length === 0
+                ? slot
+                : { ...slot, factionId: RANDOM_FACTION, startingTech: [] },
+            ),
+          }
+        : { factionMode: value };
+    }),
 
   setMapString: (value) => set({ mapString: value }),
 
@@ -572,6 +640,8 @@ export const useSetupStore = create<SetupStore>((set) => ({
       ...initialPax(),
       ...DEFAULT_LOBBY_SETTINGS,
       clock: { ...DEFAULT_LOBBY_SETTINGS.clock },
+      lobbyType: DEFAULT_LOBBY_TYPE,
+      factionMode: DEFAULT_FACTION_MODE,
       currentStepIndex: 0,
     }),
 }));

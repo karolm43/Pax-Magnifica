@@ -18,6 +18,9 @@ import {
   stripStartEntry,
 } from "@/domains/network/lobbyNavigation";
 import { cleanName, usePlayerName } from "@/domains/network/playerName";
+import { LobbyCreator } from "@/domains/setup/creator/LobbyCreator";
+import type { CreatorValue } from "@/domains/setup/creator/creatorModel";
+import { putInitialDraft } from "@/domains/network/setupSync";
 import { useLobby, useLobbyActions } from "@/domains/network/useLobby";
 import { NETWORK_ME_KEY, useNetworkMe } from "@/domains/network/useNetworkMe";
 import { MenuMusic } from "@/shared/audio/MenuMusic";
@@ -86,7 +89,7 @@ function BootScreen({
 }
 
 /** Start screens from the title to the table; a later one waits "ahead" of the camera. */
-const VIEWS = ["menu", "lobbies", "setup"] as const;
+const VIEWS = ["menu", "lobbies", "creator", "setup"] as const;
 type View = (typeof VIEWS)[number];
 
 /** Just after the "warp jump" (StartScreen.module.css), so loading does not stutter it. */
@@ -106,7 +109,7 @@ export default function StartScreen() {
   // Ładowanie frakcji trzymamy TUTAJ, by pokazać ekran rozruchu, zanim wejdziemy
   // w menu/kreator. `SetupWizard` korzysta z tego samego zapytania (react-query
   // cache), więc nie ma podwójnego pobrania.
-  const { isLoading, isError, refetch } = useFactions();
+  const { data: factionList, isLoading, isError, refetch } = useFactions();
 
   // Minimalny czas pokazania ekranu rozruchu. Lokalny backend odpowiada niemal
   // natychmiast, więc bez tego BootScreen tylko by „mignął". Dzięki temu rozruch
@@ -152,13 +155,59 @@ export default function StartScreen() {
   /** Why the player is back in the lobby browser (shown above the list). */
   const [notice, setNotice] = useState<string | null>(null);
 
-  const createLobby = async ({ hostName, lobbyName, listed, solo }: CreateLobbyRequest) => {
+  // "Create lobby" / "Solo vs bots" in the browser opens the creator (T-0533):
+  // reset the setup store, name the host's slot, preselect Random (solo also
+  // applies the bots preset) — nothing opens on the server yet.
+  const [pendingCreate, setPendingCreate] = useState<CreateLobbyRequest | null>(null);
+  const [creatorBusy, setCreatorBusy] = useState(false);
+  const openCreator = (request: CreateLobbyRequest) => {
     const setup = useSetupStore.getState();
     setup.reset();
-    setup.updateSlot(0, { name: hostName });
-    if (solo) setup.applyControlPreset("BOT");
-    await lobbyActions.open({ reset: true, name: lobbyName, host_name: hostName, listed });
+    setup.updateSlot(0, { name: request.hostName });
+    if (request.solo) setup.applyControlPreset("BOT");
+    setPendingCreate(request);
     setNotice(null);
+    go("creator");
+  };
+
+  // The creator's "Open lobby": commit its settings to the store, open the
+  // lobby, send the first draft PUT with them, then enter the lobby room.
+  const openLobbyFromCreator = async (value: CreatorValue) => {
+    const pending = pendingCreate;
+    if (!pending) return;
+    const setup = useSetupStore.getState();
+    setup.setLobbyType(value.lobbyType);
+    setup.setPlayerCount(value.playerCount);
+    setup.setFactionMode(value.factionMode);
+    setup.setPax(value.pax);
+    setup.setPaxShardCopies(value.paxShardCopies);
+    setup.setVpsToWin(value.vpsToWin);
+    setup.setUndoPolicy(value.undoPolicy);
+    setup.setClock(value.clock);
+    setup.setFactionPool(value.factionPool);
+    setup.setDrawTwo(value.drawTwo);
+    // Milty carries no map/speaker choice of its own (R44.5c): send the neutral
+    // defaults the backend expects, never the Random block's leftovers.
+    setup.setMapString(value.lobbyType === "milty" ? "" : value.mapString);
+    setup.setSpeakerIndex(value.lobbyType === "milty" ? null : value.speakerIndex);
+    setup.updateSlot(0, { name: pending.hostName });
+    setCreatorBusy(true);
+    try {
+      await lobbyActions.open({
+        reset: true,
+        name: cleanName(value.lobbyName) || `${pending.hostName}'s lobby`,
+        host_name: pending.hostName,
+        listed: value.listed,
+      });
+      try {
+        await putInitialDraft(queryClient);
+      } catch {
+        // The lobby sync retries the first PUT when the room mounts.
+      }
+    } finally {
+      setCreatorBusy(false);
+    }
+    setPendingCreate(null);
     go("setup");
   };
 
@@ -309,13 +358,37 @@ export default function StartScreen() {
               go("menu");
             }}
             onSettings={() => setSettingsOpen(true)}
-            onCreate={createLobby}
+            onCreate={openCreator}
             onEnterLobby={() => {
               setNotice(null);
               go("setup");
             }}
             onEnterGame={() => void enterGame()}
           />
+        </div>
+
+        {/* ── Lobby creator: every game setting, before the lobby (T-0533) ── */}
+        <div
+          className={`${styles.setupScreen} ${styles.screen} ${screenClass("creator")}`}
+          aria-hidden={view !== "creator"}
+          inert={view !== "creator"}
+        >
+          {pendingCreate && (
+            <LobbyCreator
+              mode="create"
+              factions={factionList ?? []}
+              busy={creatorBusy}
+              initial={{
+                lobbyName: pendingCreate.lobbyName,
+                listed: pendingCreate.listed,
+              }}
+              onCancel={() => {
+                setPendingCreate(null);
+                go("lobbies");
+              }}
+              onSubmit={openLobbyFromCreator}
+            />
+          )}
         </div>
 
         {/* ── Lobby and new game setup (Setup_Wizard) ────────────────────── */}

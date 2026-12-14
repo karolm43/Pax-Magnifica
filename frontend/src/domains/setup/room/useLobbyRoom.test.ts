@@ -222,7 +222,6 @@ describe("useLobbyRoom — guest editing", () => {
       result.current.setVpsToWin(14);
       result.current.setUndoPolicy("off");
       result.current.setSpeakerIndex(0);
-      result.current.setDrawTwo(true);
     });
     const state = useSetupStore.getState();
     expect(state.vpsToWin).toBe(10);
@@ -434,7 +433,9 @@ describe("useLobbyRoom — start", () => {
     expect(result.current.settings.speakerIndex).toBe(3);
 
     act(() => {
-      result.current.setPlayerCount(2);
+      // No room setter any more (T-0533): the count is fixed at open; a store
+      // resize (local/creator path) still triggers the hook's speaker clamp.
+      useSetupStore.getState().setPlayerCount(2);
     });
     await waitFor(() => expect(useSetupStore.getState().speakerIndex).toBeNull());
     expect(useSetupStore.getState().playerCount).toBe(2);

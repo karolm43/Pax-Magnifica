@@ -180,24 +180,36 @@ afterEach(() => {
 });
 
 describe("LobbyRoom", () => {
-  it("host sees enabled settings radios and can change the victory points", async () => {
+  it("host sees the settings summary and changes the points via Game settings (T-0533)", async () => {
     useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
     seedRole();
     renderRoom();
     const user = userEvent.setup();
 
-    const points = screen.getByRole("radio", { name: "12" });
-    expect(points).not.toBeDisabled();
-    await user.click(points);
+    // The lobby itself holds no editable game settings any more — only the
+    // read-only summary; the creator in edit mode owns the controls.
+    expect(screen.queryByRole("radiogroup", { name: "Victory points" })).toBeNull();
+    expect(screen.getByText("10 VP")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Game settings" }));
+    const dialog = screen.getByRole("dialog", { name: "Game settings" });
+    // Fixed fields are disabled with the reason inside the editor.
+    expect(within(dialog).getByRole("radio", { name: "Milty" })).toBeDisabled();
+    expect(within(dialog).getAllByText("Fixed when the lobby opened.").length).toBeGreaterThan(0);
+    await user.click(within(dialog).getByRole("radio", { name: "12" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save settings" }));
     expect(useSetupStore.getState().vpsToWin).toBe(12);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Game settings" })).toBeNull());
+    expect(screen.getByText("12 VP")).toBeTruthy();
   });
 
-  it("a guest sees the host settings read-only, and only their own row editable", () => {
+  it("a guest sees the host settings summary read-only, and only their own row editable", () => {
     useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
     seedRole({ isGuest: true, mySlot: 1 });
     renderRoom();
 
-    expect(screen.getByRole("radio", { name: "12" })).toBeDisabled();
+    expect(screen.getByText("10 VP")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Game settings" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Victory points" })).toBeNull();
     expect(screen.getByRole("button", { name: /Faction for seat 1/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Faction for seat 2/ })).not.toBeDisabled();
     expect(screen.getByRole("button", { name: /Colour for seat 1/ })).toBeDisabled();
@@ -533,7 +545,7 @@ describe("LobbyRoom", () => {
     );
   });
 
-  it("shrinking the player count resets a fixed speaker outside the seats", async () => {
+  it("the player count is not changeable in the lobby any more (T-0533)", () => {
     useSetupStore.setState({
       slots: [makeSlot(0), makeSlot(1), makeSlot(2), makeSlot(3)],
       playerCount: 4,
@@ -541,11 +553,11 @@ describe("LobbyRoom", () => {
     seedRole({ owners: ["host", "m1", "m2", "m3"], ownerNames: ["Olek", "A", "B", "C"] });
     useSetupStore.getState().setSpeakerIndex(3);
     renderRoom();
-    const user = userEvent.setup();
 
-    await user.click(screen.getByRole("radio", { name: /^2$/ }));
-    expect(useSetupStore.getState().playerCount).toBe(2);
-    expect(useSetupStore.getState().speakerIndex).toBeNull();
+    // The count was fixed in the creator; the speaker clamp on shrink now
+    // lives there (covered in LobbyCreator.test.tsx).
+    expect(screen.queryByRole("radiogroup", { name: "Number of players" })).toBeNull();
+    expect(useSetupStore.getState().playerCount).toBe(4);
   });
 
   it("the colour popover picks a colour with the unit preview", async () => {
@@ -678,35 +690,14 @@ describe("LobbyRoom", () => {
     expect(screen.queryByRole("region", { name: "Invite friends" })).toBeNull();
   });
 
-  it("prefills the PAX switch and shard copies from the menu default", () => {
-    useSettingsStore.getState().updateSettings({ paxDefault: true, paxShardCopies: 2 });
-    useSetupStore.getState().reset();
-    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
-    seedRole();
+  it("summarises the expansions (PAX + shard copies) read-only for a guest (T-0533)", () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2, paxShardCopies: 2 });
+    seedRole({ isGuest: true, mySlot: 1, pax: true, paxShardCopies: 2 });
     renderRoom();
-    expect(screen.getByRole("switch", { name: "PAX" })).toBeChecked();
-    const group = screen.getByRole("radiogroup", { name: "Shard of the Throne copies" });
-    expect(within(group).getByRole("radio", { name: "2" })).toBeChecked();
-  });
-
-  it("shows the shard chips only with PAX on and writes them to the setup", async () => {
-    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
-    seedRole();
-    renderRoom();
-    const user = userEvent.setup();
-    expect(screen.queryByRole("radiogroup", { name: "Shard of the Throne copies" })).toBeNull();
-    await user.click(screen.getByRole("switch", { name: "PAX" }));
-    expect(useSetupStore.getState().pax).toBe(true);
-    const group = screen.getByRole("radiogroup", { name: "Shard of the Throne copies" });
-    await user.click(within(group).getByRole("radio", { name: "1" }));
-    expect(useSetupStore.getState().paxShardCopies).toBe(1);
-  });
-
-  it("keeps the PAX switch from a guest", () => {
-    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
-    seedRole({ isGuest: true, mySlot: 1 });
-    renderRoom();
-    expect(screen.getByRole("switch", { name: "PAX" })).toHaveAttribute("data-disabled");
+    // The PAX switch itself lives in the creator now; the guest reads the
+    // host's choice from the summary (the badge above stays as before).
+    expect(screen.queryByRole("switch", { name: "PAX" })).toBeNull();
+    expect(screen.getByText("PAX 1.0 · Shard ×2")).toBeTruthy();
   });
 
   it("shows a guest the PAX badge carried by the lobby draft, and none in an official lobby", () => {

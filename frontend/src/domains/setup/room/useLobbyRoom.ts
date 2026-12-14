@@ -23,7 +23,6 @@ import { canEditSlot, seatLobbyPlayers, useLobbyRole } from "@/domains/network/s
 import { createNewGame, type FactionInfo } from "@/api/useNewGame";
 import type {
   ClockSettings,
-  FactionPool,
   LobbySettings,
   SpeakerIndex,
   UndoPolicy,
@@ -236,12 +235,10 @@ export interface UseLobbyRoomResult {
   canEditSettings: boolean;
   setVpsToWin: (value: VpOption) => void;
   setSpeakerIndex: (value: SpeakerIndex) => void;
-  /** Resizes the seats; a fixed speaker outside the new count resets to Random. */
-  setPlayerCount: (count: number) => void;
   setUndoPolicy: (value: UndoPolicy) => void;
   setClock: (patch: Partial<ClockSettings>) => void;
-  setFactionPool: (pool: FactionPool) => void;
-  setDrawTwo: (value: boolean) => void;
+  // Player count, faction pool and draw-two have no room setters any more: they
+  // are fixed when the lobby opened (T-0533) and live in the creator/store only.
   /** Edits a seat when allowed (guest: own seat + guest fields + dealt offers only). */
   updateSeat: (index: number, patch: Partial<SetupSlot>) => boolean;
   pickFaction: (index: number, factionId: string) => boolean;
@@ -488,19 +485,12 @@ export function useLobbyRoom(opts?: UseLobbyRoomOptions): UseLobbyRoomResult {
     setSpeakerIndex: hostOnly((value: SpeakerIndex) =>
       useSetupStore.getState().setSpeakerIndex(value),
     ),
-    setPlayerCount: hostOnly((count: number) =>
-      useSetupStore.getState().setPlayerCount(count),
-    ),
     setUndoPolicy: hostOnly((value: UndoPolicy) =>
       useSetupStore.getState().setUndoPolicy(value),
     ),
     setClock: hostOnly((patch: Partial<ClockSettings>) =>
       useSetupStore.getState().setClock(patch),
     ),
-    setFactionPool: hostOnly((pool: FactionPool) =>
-      useSetupStore.getState().setFactionPool(pool),
-    ),
-    setDrawTwo: hostOnly((value: boolean) => useSetupStore.getState().setDrawTwo(value)),
     updateSeat,
     pickFaction: (index, factionId) => updateSeat(index, { factionId }),
     pickColor: (index, color) => updateSeat(index, { color }),

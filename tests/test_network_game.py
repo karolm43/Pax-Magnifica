@@ -470,13 +470,15 @@ def test_lobby_draft_carries_the_hosts_pax_choice(registry: StaticDataRegistry) 
     )
     assert client.patch("/lobby/draft", json={"paxShardCopies": 9}).status_code == 422
 
+    # T-0533 (R44.5c): PAX is fixed once the lobby opened — even the host cannot
+    # flip it mid-lobby; the draft keeps the creator's choice.
     off = client.patch("/lobby/draft", json={"pax": False, "paxShardCopies": 1})
-    assert off.status_code == 200, off.text
-    assert off.json()["draft"]["pax"] is False
-    assert off.json()["draft"]["paxShardCopies"] == 1
+    assert off.status_code == 422, off.text
+    assert "fixed when the lobby opened" in off.json()["detail"]
+    kept = client.get("/lobby", headers=ania).json()["draft"]
+    assert (kept["pax"], kept["paxShardCopies"]) == (True, 2)
 
     # The game the host creates with the draft's PAX choice matches it.
-    client.patch("/lobby/draft", json={"pax": True, "paxShardCopies": 2})
     game = client.post(
         "/game/new",
         json={
@@ -587,19 +589,23 @@ def test_draw_two_deal_guest_picks_only_from_own_offers(
     assert again.json()["draft"]["factionOffers"] == {"0": offers["0"]}
     assert client.app.state.ctx.seats.draft_view()["factionOffers"] == offers  # type: ignore[attr-defined]
 
-    # Changing the pool clears the offers; so does toggling draw-two off.
+    # T-0533 (R44.5c): the pool and the draw-two toggle are fixed once the lobby
+    # opened — the host can neither change the pool (which used to clear the
+    # offers) nor toggle draw-two off mid-lobby; the deal stays live.
     pool = sorted(
         fid for fid, faction in registry.factions.items() if faction.is_playable
     )[:8]
     changed = client.patch("/lobby/draft", json={"factionPool": pool})
-    assert changed.status_code == 200, changed.text
-    assert changed.json()["draft"]["factionPool"] == pool
-    assert changed.json()["draft"]["factionOffers"] == {}
-    client.post("/lobby/deal-factions", json={"seed": 3})
+    assert changed.status_code == 422, changed.text
+    assert client.app.state.ctx.seats.draft_view()["factionOffers"] == offers  # type: ignore[attr-defined]
     off = client.patch("/lobby/draft", json={"drawTwo": False})
-    assert off.status_code == 200, off.text
-    assert off.json()["draft"]["factionOffers"] == {}
-    # With draw-two off there is nothing to deal.
+    assert off.status_code == 422, off.text
+    assert client.app.state.ctx.seats.draft_view()["factionOffers"] == offers  # type: ignore[attr-defined]
+    # With draw-two off there is nothing to deal (a fresh lobby whose creator
+    # left it off — mid-lobby it can no longer be toggled, per above).
+    assert client.post("/lobby/open", json={"reset": True}).status_code == 200
+    plain = {"slots": [_slot("Host"), _slot("")], "mapString": "", "step": 0, "drawTwo": False}
+    assert client.put("/lobby/draft", json={"draft": plain}).status_code == 200
     assert client.post("/lobby/deal-factions", json={"seed": 3}).status_code == 422
 
 
@@ -824,18 +830,21 @@ def test_lobby_chat_members_exchange_and_system_log(registry: StaticDataRegistry
 
 
 def test_lobby_chat_player_count_and_deal_are_logged(registry: StaticDataRegistry) -> None:
-    """T-0470: a PUT that changes the player count and a faction deal are system lines."""
+    """T-0470/T-0533: the player count is fixed once the lobby opened, so a
+    count-changing PUT is refused (422, no log line); a faction deal is logged."""
     client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
     client.post("/lobby/open", json={"reset": True})
     two = {"slots": [_slot("Host"), _slot("")], "mapString": "", "step": 0, "drawTwo": True}
     assert client.put("/lobby/draft", json={"draft": two}).status_code == 200
     three = {**two, "slots": [_slot("Host"), _slot(""), _slot("", "BOT")]}
-    assert client.put("/lobby/draft", json={"draft": three}).status_code == 200
+    refused = client.put("/lobby/draft", json={"draft": three})
+    assert refused.status_code == 422, refused.text
     counts = [m for m in _lobby_log(client, {}) if m["code"] == "player_count_changed"]
-    assert [m["params"] for m in counts] == [{"playerCount": 3}]
+    assert counts == []
 
     assert client.post("/lobby/deal-factions", json={"seed": 1}).status_code == 200
-    dealt = _lobby_log(client, {}, after=counts[-1]["seq"])
+    dealt = _lobby_log(client, {}, after=0)
+    dealt = [m for m in dealt if m["code"] == "factions_dealt"]
     assert [(m["kind"], m["code"], m["params"]) for m in dealt] == [
         ("system", "factions_dealt", {})
     ]

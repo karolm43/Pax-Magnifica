@@ -236,6 +236,32 @@
   color: var(--ds-ink-lo);
 }
 
+.summaryList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.summaryRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.summaryLabel {
+  font-size: var(--ds-fz-xs);
+  color: var(--ds-ink-lo);
+}
+
+.summaryValue {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+  text-align: right;
+}
+
 .inviteRow {
   display: flex;
   gap: 8px;
