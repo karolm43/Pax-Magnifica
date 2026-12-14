@@ -11,7 +11,8 @@
  * (viewport horizontally; from `max(--map-viewport-top, --banner-slot-h)` down). Console
  * errors come from the shared `watchErrors` collector (`../fixtures`).
  *
- * Findings never fail the run; the run fails only when no screenshot was taken at all
+ * Findings never fail the run; a harness error (a screen never opened, no
+ * inspection) DOES fail it, as does taking no screenshot at all
  * (`test.afterAll`). The audit config seeds its isolated servers (backend :8100 /
  * frontend :5273, temporary saves dir) — the user's `saves/` is never touched, and the lobby
  * this file opens on the isolated backend is closed again by the next screen that needs one
@@ -357,7 +358,11 @@ async function openLobbyRoomFourSeats(page: Page): Promise<void> {
   await page.getByRole("textbox", { name: "Your name" }).fill("Auditor");
   await page.getByRole("textbox", { name: "Lobby name" }).fill("Shell audit");
   await page.getByRole("button", { name: "Create lobby" }).click();
-  await expect(page.getByRole("main", { name: "Players around the table" })).toBeVisible();
+  // Draft table landmarks (T-0527): seat list left, Factions board centre —
+  // the old `main` "Players around the table" landmark is gone.
+  await expect(page.getByRole("complementary", { name: "Seats" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Draft board" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Choosing for: seat 1" })).toBeVisible();
   await page
     .getByRole("radiogroup", { name: "Number of players" })
     .getByRole("radio", { name: "4", exact: true })
@@ -371,7 +376,10 @@ async function openLobbyRoomFourSeats(page: Page): Promise<void> {
 }
 
 async function openFactionPreview(page: Page): Promise<void> {
-  // Draft table (T-0527): a board tile opens the full-screen faction preview.
+  // Draft table (T-0527): adding the bots selected seats 3/4 as active, so
+  // re-select seat 1 via its plate before opening the preview from the board.
+  await page.getByRole("button", { name: /Faction for seat 1: Random/ }).click();
+  await expect(page.getByRole("heading", { name: "Choosing for: seat 1" })).toBeVisible();
   await page.getByRole("button", { name: "The Federation of Sol", exact: true }).click();
   await expect(page.getByRole("dialog", { name: /Faction for seat 1/ })).toBeVisible();
 }
@@ -482,6 +490,7 @@ for (const screen of SCREENS) {
     const page = sharedPage;
     if (page === null) throw new Error("the shared shell audit page was not created");
     const errors = pageErrors;
+    const harnessErrors: string[] = [];
 
     for (const size of SIZES) {
       const shotId = screen.shot ?? screen.id;
@@ -531,11 +540,18 @@ for (const screen of SCREENS) {
         failed_requests: failedRequests.slice(requestsBefore),
       });
       counters.failedChecks += checks.filter((check) => !check.ok).length;
+      if (harnessError !== null) {
+        harnessErrors.push(`${screen.id} ${size.width}: ${harnessError}`);
+      }
       if (process.env.AUDIT_DEBUG) {
         console.log(
           `[shell] ${screen.id} ${size.width}: ${inspection ? `${inspection.buttons.length} button(s)` : "no inspection"}${harnessError ? `, harness: ${harnessError.slice(0, 120)}` : ""}`,
         );
       }
     }
+    // A screen that never opened is a harness failure, not a finding: fail
+    // loudly (after every shot/sidecar is written) instead of passing green
+    // over the wrong screen's picture. Findings above stay non-failing.
+    expect(harnessErrors, "harness errors (screen never opened)").toEqual([]);
   });
 }

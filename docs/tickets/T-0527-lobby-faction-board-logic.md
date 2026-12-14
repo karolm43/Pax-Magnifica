@@ -282,3 +282,11 @@ QA (in `frontend/`):
 id" and "…for the random-faction sentinel" (`expected <img alt class="thumb" …>`). Restored → green
 (38 passed incl. LobbyRoom). The modal-mount change is covered by the e2e runs above (console guard
 red before, green after for every lobby-driving spec).
+
+shell audit lobby wait fixed after review: `e2e/audit/shell.audit.ts` no longer waits for the removed
+`main` "Players around the table" landmark — it waits for the draft-table landmarks (Seats aside,
+Draft board region, "Choosing for: seat 1" heading), re-selects seat 1 via its plate before opening
+the preview (adding bots had left seat 4 active), and a harness error now fails the run instead of
+passing green over the wrong screen (findings stay non-failing). `npm run e2e:shell`: 6/6 passed,
+every sidecar `harness_error: null`, and `faction-picker__1920.png` shows the open preview dialog
+("CHOOSE FOR SEAT 1").
