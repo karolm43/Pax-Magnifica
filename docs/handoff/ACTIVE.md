@@ -1,23 +1,25 @@
 ## Stan
-Block 82 (orchestrator session, 2026-12-14) closed; HEAD `f9e673a1`; T-0257 night run ON HOLD. Director is planning block 83 in a parallel session; `git status` dirty files (`docs/tickets/QUEUE.md`, T-0562..T-0574, setup frontend) are theirs — do not touch.
+Block 81 zamknięty w tej sesji orchestratora (2026-12-14); tickety T-0530..T-0541, T-0549..T-0555, T-0598..T-0601 committed; HEAD = commit PROGRESS zaraz po tym briefie.
+Release: `release\PaxMagnifica-2026-12-14\PaxMagnifica.exe` + `release\PaxMagnifica-2026-12-14.zip` (1.36 GB), z working tree incl. niecommitnięte portrety usera.
 ## Zrobione
-- T-0542 orchestrator loop `5fa86015`.
-- T-0559 official lore restored `4e330d8a`.
-- T-0560 chronicle epithet comma `c859f1d7`.
-- T-0556 Assail vs neutral `13ac659a`.
-- T-0561 battle lore withdrawal `38f2e413`.
-- T-0557 engine `held_release` not presence + `law_token_spend` parity test `4ea229a0`.
-- T-0558 Space Cannon destruction pause (engine legal, panel `paused`, wait reason, Crash Landing) `f9e673a1`.
+- Lobby creator + Milty draft + slice generation (T-0530..T-0537): `src/core/milty_slices.py`, `src/core/milty_draft.py`, `src/api/routers/lobby_milty.py`, `frontend/src/domains/setup/**`.
+- PAX Discordant Stars tiles d100-d123 + legendaries Silence/Echo/Domna/Prism/Tarrock (T-0549..T-0552): `docs/rules/R67.md`, `docs/rules/R60.md`, `src/core/hooks/planets_legendary.py`.
+- Lore pass + check (T-0553..T-0555): `frontend/src/entities/lore/cardLore.ts` (+ six lore files), `docs/audit/2026-12-14/LORE_REVIEW.md`.
+- Main menu / faction preview / lobby board (T-0538..T-0541, T-0598, T-0600, T-0601): `frontend/src/pages/home/Transmission.tsx`, `frontend/src/domains/setup/preview/**`.
+- Milty creator prepares first (T-0599): `src/api/routers/lobby_milty.py`, `frontend/src/domains/setup/creator/**`.
+- PROGRESS Block 81: `docs/PROGRESS.md:606`.
 ## Do zrobienia
-- Director tickets two replay bugs, fix before T-0257: (1) Tarrock (T-0552 `2d23a8e5`): `src/core/hooks/planets_legendary.py:1302` builds ref `("player", outcome)` but `src/core/offer_inputs.py` REF_KINDS has no `player` -> `ValueError: Unknown option ref kind 'player'` in agenda round (`fuzz_reports/pax/fuzz_agenda_seed60.json`).
-- (2) `action_card_play: fields differ ['boosts'] :: boosts.len: 1 != 0` engine-vs-HTTP parity mismatch at step 233 of `fuzz_reports/pax/fuzz_mixed_seed16.json`.
-- T-0575 (open): `SpaceCannonStepPanel.tsx` still shows fire/pass while `paused` (T-0558 leftover, user decision).
-- T-0257 (night run, 3p + 4p) after both bugs fixed; re-planned in block 83 as a separate night session.
+- Director: ticket wyboru technologii startowej w grze (nie w lobby draft; Milty dziś defaultuje) — `docs/tickets/QUEUE.md`.
+- Block 82 (T-0556..T-0561, T-0257) i T-0562..T-0597: równoległa sesja orchestratora — nie ruszać.
+- T-0542 (orchestrator loop file): druga sesja / user.
 ## Decyzje
-- T-0257 ON HOLD by user decision until the two bugs above are ticketed by director and fixed.
-- Backend restart needed before manual play: new Activity fact `battle_retreat`, battle history `retreated`, Space Cannon panel `paused`.
-- Lesson T-0558 (3 attempts): changing a central predicate (`pending_hits()`) flips every caller — brief builders to grep all callers (engine legal, actor wait reasons, API panel, frontend role) up front.
+- User 2026-12-14: Milty = 6 graczy; technologia startowa w grze; DS tiles tylko PAX, d105 low; legendaries wg R60 60.7; official lore nietknięte.
+- T-0601 main-menu block przerobiony na Opus Medium (user odrzucił wynik Embera) — visual showpieces na Opus, gdy user prosi.
+- Restart backendu przed grą: Milty routes, lobby draft fields, DS tiles, `tarrock_predictions`; stare save'y działają.
 ## Otwarte pytania
-- None blocking here; director owns block 83 (T-0562..T-0574) planning in the parallel session.
+- Portrety usera `frontend/public/faction_portraits/*.png` (+ nowe `axis.png`, `celdauri.png`) niecommitnięte — commit decyduje user.
+- Szerokość menu block przy 1280 px (węższy blok?); przywrócenie official near-official lore (T-0559 w bloku 82).
+- Follow-upy: nazwy zdolności DS w Activity feed; koszt oferty Domny na dużych mapach.
 ## Pliki
 - docs/handoff/ACTIVE.md
+- docs/PROGRESS.md
