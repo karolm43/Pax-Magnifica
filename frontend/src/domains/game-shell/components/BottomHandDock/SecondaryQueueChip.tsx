@@ -91,6 +91,9 @@ export function SecondaryQueueChip({ playerId }: { playerId: string }) {
         <button
           type="button"
           className={buttonClass("default", "sm", holdStyles.toolBtn)}
+          // data-tone: at <=700px container the dock header hides tool labels (BottomHandDock.module.css);
+          // without it this chip's long "Warfare: queue" label spilled over its neighbours (T-0520 attempt 3).
+          data-tone="queue"
           data-open={open || undefined}
           aria-expanded={open}
           aria-label={`Queue ${card} secondary`}

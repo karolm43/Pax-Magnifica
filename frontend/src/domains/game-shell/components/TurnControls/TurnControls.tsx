@@ -47,6 +47,7 @@ import { useAppStore, useSettingsStore } from "@/state/appStore";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { PANEL_DRAG_TOOLTIP } from "@/shared/ui/panelDragTooltip";
 import { useHudMetric } from "@/hooks/useHudMetric";
+import { useDomPresence } from "@/hooks/useDecisionZone";
 import { useCanActivateSystem } from "@/domains/map/useCanActivateSystem";
 import { useDeskPlayer } from "./useDeskPlayer";
 import { ReactionSettings } from "./ReactionSettings";
@@ -66,6 +67,17 @@ import { useStepAside } from "@/domains/navigation/useTableView";
 import hud from "@/shared/ui/hudChrome.module.css";
 import { canExpedition as atEndOfTurnForExpedition } from "./expeditionButton";
 import styles from "./TurnControls.module.css";
+
+/**
+ * The strategy-card table is UP (T-0520): its root carries the state flags
+ * ``data-decision-zone`` (present, not hidden over the player areas) and
+ * ``data-tutorial-id="strategy-cards"``, and ``data-collapsed`` while minimised to its banner.
+ * The same selector hides the own slot in CSS (TurnControls.module.css, same frame); here it
+ * drives ``inert`` + the tour target, so a hidden slot can neither be tabbed to nor ringed by
+ * the tour. Keyed on these flags, never on the table's accessible name.
+ */
+export const STRATEGY_TABLE_UP_SELECTOR =
+  '[data-decision-zone][data-tutorial-id="strategy-cards"]:not([data-collapsed])';
 
 /** Rodzaj źródła akcji → rodzaj komponentu do opisu pod ⓘ (każdy wiersz ma pełną kartę). */
 const INFO_KIND: Record<ComponentActionKind, ComponentKind> = {
@@ -161,6 +173,9 @@ export function TurnControls() {
   const actionDrag = useDraggablePanel("turnControls.actionZone.pos");
   // Both step aside together while the player areas are on screen.
   const { aside, folded, toggle } = useStepAside();
+  // The strategy table is up: the own slot steps out (CSS hides it in the same frame; this flag
+  // makes it inert and takes it out of the tour while hidden - T-0520).
+  const strategyTableUp = useDomPresence(STRATEGY_TABLE_UP_SELECTOR);
   // Slot HUD „prawy dół": ręka (dół środek) kończy się przed kartą strategii.
   useHudMetric(
     cardDrag.el,
@@ -442,7 +457,11 @@ export function TurnControls() {
         aria-label="Your Strategy Card"
         // The status window must keep its buttons clear at 1366: the card zone goes behind it.
         data-status-phase={statusInSteps || undefined}
-        {...tutorialTarget(TUTORIAL_TARGETS.ownStrategyCard)}
+        // While the strategy table is up the slot is hidden: inert (no tab stop on the Play
+        // button) and no tour target, so the tour never rings an invisible slot (T-0520).
+        data-strategy-table={strategyTableUp || undefined}
+        inert={strategyTableUp || undefined}
+        {...(strategyTableUp ? {} : tutorialTarget(TUTORIAL_TARGETS.ownStrategyCard))}
         ref={cardDrag.ref}
         style={folded ? { ...cardDrag.style, display: "none" } : cardDrag.style}
         data-aside={aside || undefined}

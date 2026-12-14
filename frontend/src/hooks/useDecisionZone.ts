@@ -42,11 +42,16 @@ export function useDomPresence(selector: string): boolean {
       childList: true,
       subtree: true,
       attributes: true,
+      // Every attribute a presence selector may key on must be listed here, or a change of THAT
+      // flag alone (a window collapsing, its tutorial id moving) is never re-checked (T-0520
+      // attempt 2: the strategy slot's selector reads data-collapsed + data-tutorial-id).
       attributeFilter: [
         "data-decision-zone",
         "data-phase-window",
         "data-fullscreen-overlay",
         "data-keeps-hand",
+        "data-collapsed",
+        "data-tutorial-id",
       ],
     });
     return () => observer.disconnect();

@@ -3,6 +3,13 @@ import { useEffect, useLayoutEffect } from "react";
 /** The height of the hand dock above the bottom edge, read by every window that sits over it. */
 export const HAND_DOCK_CLEAR = "--hand-dock-clear";
 
+/**
+ * The one fallback every consumer of ``--hand-dock-clear`` uses while no dock publishes a height
+ * (T-0520): the folded dock bar (48 px bar + border). Consumers write
+ * ``var(--hand-dock-clear, 54px)`` - never a per-component guess (the dice toast used 84 px).
+ */
+export const HAND_DOCK_CLEAR_FALLBACK_PX = 54;
+
 function publish(dock: HTMLElement | null): void {
   const root = document.documentElement;
   if (!dock) {
@@ -27,9 +34,16 @@ function publish(dock: HTMLElement | null): void {
  *
  * A size change inside the dock (another tab, a longer name, a font that arrives) comes with no
  * commit of this hook: a `ResizeObserver` keeps the variable true for it.
+ *
+ * The layout effect therefore runs on EVERY commit of the dock (no dependency list besides the
+ * node): a tab switch, the hand-limit row or a forge row changes the dock's height inside a commit
+ * that neither ``open`` nor a resize reports, and an observer-only update would land a frame late,
+ * after the windows above the dock had already been laid out against the old height (T-0520).
+ * ``publish`` writes only on a change, so the per-commit read stays one rect read.
  */
 export function useHandDockClear(dock: HTMLElement | null, open: boolean): void {
-  useLayoutEffect(() => publish(dock), [dock, open]);
+  void open;
+  useLayoutEffect(() => publish(dock));
 
   useEffect(() => {
     const root = document.documentElement;

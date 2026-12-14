@@ -19,6 +19,25 @@ import { useEffect } from "react";
  *                 kończy się nad nimi)
  *   dół środek  — ręka (BottomHandDock)     → ``--hand-dock-clear`` (mierzy sama ręka);
  *                 nad nią StatusPhasePanel, MoveRouteBox i paski nakładek
+ *
+ * FALLBACKS for the bottom-stack variables (T-0520): the values the bottom stack itself agrees on -
+ * new consumers use these instead of inventing a per-component guess. (Some older consumers still
+ * carry their own: StatusPhasePanel 6px/0px, MoveRouteBox, TutorialTour 0px - migrate them
+ * opportunistically; the variables themselves are the shared set, the fallback is what differs.)
+ *   ``--hand-dock-clear``   54px  (the folded dock bar, while no dock publishes a height)
+ *   ``--hud-left-w`` /
+ *   ``--hud-right-w``        0px  (no slot stands there: nothing is reserved)
+ *   ``--hud-action-top`` /
+ *   ``--hud-card-top`` /
+ *   ``--hud-gsp-bottom``   100vh / 0px as the consumer's axis needs (see each usage)
+ *   ``--banner-slot-h``      0px  (no floating reaction banner)
+ *
+ * A panel that only MOVES does not re-measure by itself: a CSS ``transform`` (the 18 px ``zoneRise``
+ * entrance of the turn panel) changes the rectangle without changing the box, so neither the
+ * ResizeObserver nor a resize fires and the published edge stays up to 18 px stale until the panel
+ * next changes size (T-0493: the "Your cards" chip then overlapped the turn panel by ~6 px). The hook
+ * therefore also re-measures on ``animationend`` / ``transitionend`` of the measured element (events
+ * from its children bubble to it), i.e. once the entrance has settled at its final rectangle.
  */
 export type HudMetric =
   | "--hud-gsp-bottom"
@@ -80,10 +99,16 @@ export function useHudMetric(
       typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
     observer?.observe(el);
     window.addEventListener("resize", schedule);
+    // A transform-only entrance (zoneRise) moves the rectangle without resizing the box: re-measure
+    // when it ends (and on any transition end), or the published edge is the mid-flight one (T-0520).
+    el.addEventListener("animationend", schedule);
+    el.addEventListener("transitionend", schedule);
     return () => {
       slots.delete(slot);
       observer?.disconnect();
       window.removeEventListener("resize", schedule);
+      el.removeEventListener("animationend", schedule);
+      el.removeEventListener("transitionend", schedule);
       root.style.removeProperty(name);
       // A neighbour may now take the room this panel gave back.
       if (slots.size > 0) schedule();

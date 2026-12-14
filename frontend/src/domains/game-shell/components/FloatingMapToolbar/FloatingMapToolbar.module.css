@@ -153,13 +153,31 @@
 /* One fixed height for every tab, so switching tabs never resizes the panel;
    the list scrolls inside it. */
 .handPanel {
-  /* Opens just above the chip (chip ~48 px tall + 6 px gap), wherever the chip stands. */
-  bottom: calc(var(--hand-chip-bottom) + 54px);
-  width: min(380px, calc(100vw - 96px));
-  height: min(
-    520px,
-    max(240px, calc(100vh - var(--map-viewport-top) - var(--hand-chip-bottom) - 80px))
+  /*
+   * Placement (T-0520 attempt 2): the panel STRETCHES between a top and a bottom edge - no height
+   * or max-height is declared, so no calc can go negative and invalidate to `none`.
+   *   bottom = just above the chip (chip ~48px + 6px gap), but never lower than 120px below the
+   *            top bar (+8px), and never below 8px from the viewport bottom;
+   *   top    = below the top bar (+8px), raised only to cap the height at 520px.
+   * Normal case: the panel opens above the chip at up to 520px tall, shrinking as the chip rises
+   * (a tall turn panel leaves it short - its body scrolls). Only when the chip itself is within
+   * ~120px of the top bar does the bottom cap engage: the panel then anchors under the top bar at
+   * a usable 120px height, extending DOWN over the chip area - the user opened it, its own header
+   * closes it, and the chip it covers is its own toggle.
+   */
+  --hand-panel-bottom: max(
+    8px,
+    min(
+      calc(var(--hand-chip-bottom) + 54px),
+      calc(100vh - var(--map-viewport-top) - 128px)
+    )
   );
+  bottom: var(--hand-panel-bottom);
+  top: max(
+    calc(var(--map-viewport-top) + 8px),
+    calc(100vh - var(--hand-panel-bottom) - 520px)
+  );
+  width: min(380px, calc(100vw - 96px));
 }
 
 .panelHeader {

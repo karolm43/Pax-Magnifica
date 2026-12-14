@@ -125,9 +125,78 @@ describe("HandFan: a long hand shows that more cards remain (PT-08)", () => {
     expect(fan.parentElement).not.toHaveAttribute("data-more");
   });
 
+  it("re-measures on a tab switch with the same tile count, without any scroll (T-0520)", async () => {
+    // The old effect depended on the tile COUNT only: switching to a tab whose tiles are wider
+    // (same count) kept the previous tab's "+N" until the fan happened to scroll or resize.
+    // Lay a fan out WITHOUT a scroll event (layOut would fire one and mask the bug), then commit:
+    // in a real browser the new tiles are laid out before that commit's layout effects run.
+    function layOutQuiet(fan: HTMLElement, tileW: number, step: number) {
+      const tiles = Array.from(fan.children) as HTMLElement[];
+      tiles.forEach((tile, i) => {
+        Object.defineProperty(tile, "offsetLeft", { configurable: true, value: 10 + i * step });
+        Object.defineProperty(tile, "offsetWidth", { configurable: true, value: tileW });
+      });
+      Object.defineProperty(fan, "clientWidth", { configurable: true, value: 560 });
+      Object.defineProperty(fan, "scrollWidth", { configurable: true, value: 20 + tiles.length * step });
+      Object.defineProperty(fan, "scrollLeft", { configurable: true, value: 0 });
+    }
+    const tiles = (prefix: string) =>
+      HAND.map((id) => (
+        <button key={`${prefix}-${id}`} type="button">
+          {id}
+        </button>
+      ));
+    const { rerender } = render(<HandFan size={10}>{tiles("actions")}</HandFan>);
+    const fan = screen.getByRole("tabpanel");
+    layOutQuiet(fan, 40, 48); // 10 narrow tiles fit the 560 px strip: no cue
+    rerender(<HandFan size={10}>{tiles("actions")}</HandFan>);
+    expect(screen.queryByRole("button", { name: /more card/ })).toBeNull();
+
+    // The other tab (same count, wider tiles): the switch commit must re-measure on its own.
+    rerender(<HandFan size={10}>{tiles("notes")}</HandFan>);
+    layOutQuiet(fan, 84, 92);
+    rerender(<HandFan size={10}>{tiles("notes")}</HandFan>);
+    expect(await screen.findByRole("button", { name: "Show 4 more cards" })).toBeInTheDocument();
+  });
+
   it("the fade and cue are styled on the fan's own frame", () => {
     expect(block(".fanFrame[data-more]::after")).toMatch(/linear-gradient/);
     expect(block(".fanMore")).toMatch(/position:\s*absolute/);
+  });
+});
+
+describe("the dock header never overlaps when squeezed to ~290px (T-0520 attempt 3)", () => {
+  // The <=420px container block (the dock squeezed between both HUD slots at 1280): the header
+  // wraps to two rows - tabs, then tools - instead of the tools column overflowing its grid
+  // track over the tabs (pause button / boosts+queue counts / undo colliding in the shot).
+  const narrow =
+    /@container hand-dock \(max-width: 420px\) \{([\s\S]*?)\n\}/.exec(dockCss)?.[1] ?? "";
+
+  it("wraps the header to two rows at <=420px", () => {
+    expect(narrow).not.toBe("");
+    // One column, two implicit rows: who hidden, tabs row 1, tools row 2.
+    expect(narrow).toMatch(/\.bar\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    expect(narrow).toMatch(/\.who\s*\{[^}]*display:\s*none/);
+    // Both rows wrap under extreme squeeze instead of spilling over each other.
+    expect(narrow).toMatch(/\.tabs\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(narrow).toMatch(/\.tools\s*\{[^}]*flex-wrap:\s*wrap/);
+  });
+
+  it("sheds only the low-priority counters, never shrinking text", () => {
+    // Relics/techs tab counts and the boosts count go; actions/secrets/notes counts, pause and
+    // expand stay (no font-size reduction anywhere in the narrow block).
+    expect(narrow).toMatch(/\.tab\[data-hand-tab="relics"\] \.tabCount/);
+    expect(narrow).toMatch(/\.tab\[data-hand-tab="techs"\] \.tabCount/);
+    expect(narrow).toMatch(/\[data-tone="boost"\][^}]*display:\s*none/);
+    expect(narrow).not.toMatch(/font-size/);
+    expect(narrow).not.toMatch(/data-hand-tab="(actions|secrets|notes)"/);
+  });
+
+  it("the queue chip carries data-tone so its label hides like other tools at <=700px", () => {
+    // Without data-tone its "Warfare: queue" label never hid and spilled over the pause button.
+    const chip = readFileSync(resolve(__dirname, "SecondaryQueueChip.tsx"), "utf-8");
+    expect(chip).toContain('data-tone="queue"');
+    expect(dockCss).toMatch(/\.tools :global\(\[data-tone\]\) > span/);
   });
 });
 

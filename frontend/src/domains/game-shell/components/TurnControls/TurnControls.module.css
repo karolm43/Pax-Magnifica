@@ -32,11 +32,18 @@
   z-index: 180;
 }
 
-/* Strategy phase: the strategy-card table (its own marker, StrategyCardTable.tsx) is the place the
-   picks are shown, and in a 6-player game it slices the slot (PT-04). The slot steps out while the
-   table is on the page. `visibility` rather than `display`: the box keeps its size, so the
-   `--hud-right-w` slot it publishes stays true and the hand does not jump. */
-:global(body:has([aria-label="Strategy Cards on the table"])) .cardZone {
+/* Strategy phase: the strategy-card table is the place the picks are shown, and in a 6-player
+   game it slices the slot (PT-04). The slot steps out while the table is UP. Keyed on the
+   table's STATE FLAGS (StrategyCardTable.tsx root: `data-decision-zone` +
+   `data-tutorial-id="strategy-cards"`), never on its accessible name (T-0520), and
+   `:not([data-collapsed])`: minimised to its banner the table no longer slices anything, so
+   the slot comes back. The React flag `data-strategy-table` (TurnControls.tsx, same selector)
+   hides it too and makes it inert / untourable while hidden.
+   `visibility` rather than `display`: the box keeps its size, so the `--hud-right-w` slot it
+   publishes stays true and the hand does not jump. */
+:global(body:has([data-decision-zone][data-tutorial-id="strategy-cards"]:not([data-collapsed])))
+  .cardZone,
+.cardZone[data-strategy-table] {
   visibility: hidden;
 }
 

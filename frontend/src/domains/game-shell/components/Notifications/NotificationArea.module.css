@@ -33,13 +33,15 @@
 }
 
 /* The Galactic Council: the agenda card stands in the middle, so messages use the column of the
-   left-hand seats, which holds no buttons. */
+   left-hand seats, which holds no buttons. A floating reaction banner still owns the top slot
+   (T-0520): the column starts below it like every other rule above, instead of the old fixed
+   62px. The max-height keeps the column's bottom edge where it was (100vh - 278px) either way. */
 :global(body:has([data-council][data-fullscreen-overlay])) .area,
 :global(body:has([data-reaction-banner]):has([data-council][data-fullscreen-overlay])) .area {
-  top: 62px;
+  top: max(62px, calc(var(--banner-slot-h, 0px) + 8px));
   left: 16px;
   transform: none;
   width: 264px;
-  max-height: calc(100vh - 340px);
+  max-height: min(calc(100vh - 340px), calc(100vh - 286px - var(--banner-slot-h, 0px)));
   overflow-y: auto;
 }

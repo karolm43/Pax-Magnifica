@@ -66,4 +66,36 @@ describe("useDomPresence", () => {
     });
     expect(result.current).toBe(false);
   });
+
+  it("śledzi zmianę samych flag selektora (data-collapsed / data-tutorial-id, T-0520 attempt 2)", async () => {
+    // The strategy slot's selector keys on three attributes of the table root. Collapsing the
+    // table (or moving its tutorial id) changes ONLY those attributes - no node is mounted or
+    // removed - so the observer's attributeFilter must name them or the slot never re-checks.
+    const SELECTOR = '[data-decision-zone][data-tutorial-id="strategy-cards"]:not([data-collapsed])';
+    const table = document.createElement("div");
+    table.setAttribute("data-decision-zone", "");
+    table.setAttribute("data-tutorial-id", "strategy-cards");
+    document.body.append(table);
+    const { result } = renderHook(() => useDomPresence(SELECTOR));
+    expect(result.current).toBe(true);
+
+    // Minimised: the flag alone flips presence off, then back on when expanded again.
+    await act(() => {
+      table.setAttribute("data-collapsed", "true");
+      return Promise.resolve();
+    });
+    expect(result.current).toBe(false);
+    await act(() => {
+      table.removeAttribute("data-collapsed");
+      return Promise.resolve();
+    });
+    expect(result.current).toBe(true);
+
+    // The tutorial id moving away flips it off as well.
+    await act(() => {
+      table.setAttribute("data-tutorial-id", "elsewhere");
+      return Promise.resolve();
+    });
+    expect(result.current).toBe(false);
+  });
 });

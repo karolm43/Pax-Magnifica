@@ -53,8 +53,32 @@ describe("the 'Your cards' chip clears the turn panel (PT-05)", () => {
 
   it("opens the hand panel above the chip wherever the chip stands", () => {
     const panel = rule(read("./FloatingMapToolbar.module.css"), ".handPanel");
-    expect(panel).toMatch(/bottom:\s*calc\(var\(--hand-chip-bottom\) \+ 54px\)/);
-    // Its height shrinks with the room left under the top bar (floor 240 px).
-    expect(panel).toMatch(/max\(240px,\s*calc\(100vh - var\(--map-viewport-top\) - var\(--hand-chip-bottom\)/);
+    // Bottom edge: just above the chip (chip ~48px + 6px gap); top edge: below the top bar,
+    // raised only to cap the derived height at 520px. No height/max-height is declared at all -
+    // the panel stretches between the edges, so no calc can go negative and drop to `none`.
+    expect(panel).toMatch(/--hand-panel-bottom:[\s\S]*calc\(var\(--hand-chip-bottom\) \+ 54px\)/);
+    expect(panel).toMatch(/bottom:\s*var\(--hand-panel-bottom\)/);
+    expect(panel).toMatch(
+      /top:\s*max\(\s*calc\(var\(--map-viewport-top\) \+ 8px\),\s*calc\(100vh - var\(--hand-panel-bottom\) - 520px\)\s*\)/,
+    );
+    expect(panel).not.toMatch(/(^|\n)\s*height:/);
+    expect(panel).not.toMatch(/max-height:/);
+  });
+
+  it("tall turn panel: the panel anchors to the top bar and extends down over the chip (attempt 2)", () => {
+    // A tall turn panel lifts the chip to within ~120px of the top bar: there is no usable room
+    // ABOVE the chip. The bottom edge is then capped by the room under the top bar (120px of
+    // panel below it), so the panel takes its decided placement - anchored under the top bar,
+    // extending down over the chip - instead of a negative max-height collapsing to `none` while
+    // a height floor pushed its top off-screen (the attempt-1 bug). Above that threshold the
+    // panel simply opens short above the chip and never covers it.
+    const panel = rule(read("./FloatingMapToolbar.module.css"), ".handPanel");
+    expect(panel).toMatch(
+      /--hand-panel-bottom:\s*max\(\s*8px,\s*min\(\s*calc\(var\(--hand-chip-bottom\) \+ 54px\),\s*calc\(100vh - var\(--map-viewport-top\) - 128px\)\s*\)\s*\)/,
+    );
+    // Every edge calc is clamped: bottom >= 8px (never below the viewport), top >= top bar + 8px.
+    expect(panel).toMatch(/max\(\s*8px,/);
+    expect(panel).not.toMatch(/calc\(100vh - var\(--map-viewport-top\) - var\(--hand-chip-bottom\) - 62px\)/);
+    expect(panel).not.toMatch(/max\(140px,/);
   });
 });

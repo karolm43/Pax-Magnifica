@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { useParams } from "react-router-dom";
 import cx from "clsx";
 import {
@@ -169,22 +178,36 @@ function tilesPastEdge(fan: HTMLElement): number {
  */
 export function HandFan({ size, children }: { size: number; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
   const [past, setPast] = useState(0);
+  const measure = useCallback(() => {
+    const fan = ref.current;
+    if (!fan) return;
+    setPast(fan.scrollWidth > fan.clientWidth + 1 ? tilesPastEdge(fan) : 0);
+  }, []);
+  // Re-measure in EVERY commit (T-0520): a tab switch changes the tiles (their widths/counts) even
+  // when the tile count - the old effect's only dependency - stays the same, and a dock width moved
+  // by a HUD slot changes the fan's visible strip. Waiting for scroll/resize/observer left the
+  // "+N" cue describing the previous tab. One layout read per commit, written only on a change.
+  useLayoutEffect(measure);
   useEffect(() => {
     const fan = ref.current;
     if (!fan) return;
-    const measure = () => setPast(fan.scrollWidth > fan.clientWidth + 1 ? tilesPastEdge(fan) : 0);
     measure();
     fan.addEventListener("scroll", measure, { passive: true });
     window.addEventListener("resize", measure);
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
     observer?.observe(fan);
+    // The frame, not only the fan: the strip the fan can show is the frame's width.
+    if (frameRef.current) observer?.observe(frameRef.current);
     return () => {
       fan.removeEventListener("scroll", measure);
       window.removeEventListener("resize", measure);
       observer?.disconnect();
     };
-  }, [size]);
+    // `size` stays a dependency: a new card remounts nothing, but re-subscribing harms no one and
+    // keeps the first measure of a fresh fan synchronous with its mount commit.
+  }, [size, measure]);
   const scrollOn = () => {
     const fan = ref.current;
     if (!fan) return;
@@ -197,7 +220,7 @@ export function HandFan({ size, children }: { size: number; children: ReactNode 
     }
   };
   return (
-    <div className={styles.fanFrame} data-more={past > 0 || undefined}>
+    <div ref={frameRef} className={styles.fanFrame} data-more={past > 0 || undefined}>
       <div ref={ref} className={styles.fan} role="tabpanel">
         {children}
       </div>

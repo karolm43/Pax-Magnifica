@@ -32,9 +32,24 @@
    * it slides left until it ends 12 px before the slot (--hud-right-w), never past the left slot
    * (--hud-left-w). The fan therefore ends at the slot's edge and scrolls (cue in `.fanMore`).
    */
-  --dock-w: min(1120px, max(560px, calc(100% - 2 * var(--dock-side))), calc(100% - 24px));
   --dock-left-min: max(12px, calc(var(--hud-left-w, 0px) + 12px));
   --dock-right-clear: max(12px, calc(var(--hud-right-w, 0px) + 12px));
+  /* Room actually left between the two HUD slots. At 1280 px with the tactical dock up
+     (--hud-left-w ~396) AND two strategy cards (--hud-right-w ~564) that is only ~296 px: the
+     560 px floor used to win over BOTH clamps and the dock ran ~124 px under the slot (T-0520).
+     The width therefore gives way to the room between the slots - with NO floor above 0
+     (attempt 2: a 260px floor broke the clamp whenever avail < 260px): the placement below then
+     puts the dock's right edge exactly 12 px before the slot and its left edge exactly at the
+     left slot, however narrow that leaves the tray. The fan scrolls inside whatever width
+     remains (cue in `.fanMore`); below ~420px the header sheds its emblem/labels (container
+     queries below). */
+  --dock-avail: calc(100% - var(--dock-left-min) - var(--dock-right-clear));
+  --dock-w: min(
+    1120px,
+    max(560px, calc(100% - 2 * var(--dock-side))),
+    max(0px, var(--dock-avail)),
+    calc(100% - 24px)
+  );
   left: max(
     var(--dock-left-min),
     min(calc((100% - var(--dock-w)) / 2), calc(100% - var(--dock-right-clear) - var(--dock-w)))
@@ -558,7 +573,8 @@
 .dropZone {
   --drop-tone: 239, 68, 68;
   position: fixed;
-  inset: 72px 24px calc(var(--hand-dock-clear, 200px) + 12px) 24px;
+  /* Canonical fallback (T-0520): the folded bar, 54px, like every other --hand-dock-clear consumer. */
+  inset: 72px 24px calc(var(--hand-dock-clear, 54px) + 12px) 24px;
   z-index: 3060;
   display: flex;
   align-items: center;
@@ -675,6 +691,51 @@
 
   .tools :global([data-tone]) {
     padding: 0 7px;
+  }
+}
+
+/* Squeezed between BOTH HUD slots (1280 px + tactical dock + two strategy cards, T-0520): the dock
+   is ~290 px wide. The header must NEVER overlap (attempt 3, orchestrator shot): the five icon+count
+   tabs alone are ~255px of the ~278px row, and the tools column used to overflow its grid track over
+   them (pause button, boosts/queue counts and undo all colliding). So at <=420px the header wraps to
+   TWO rows: tabs on row 1, tools right-aligned on row 2. Lower-priority counters are shed rather than
+   shrunk (no text below 12px anywhere): relics/techs tab counts and the boosts count go (their tabs and
+   buttons stay, counts stay in the aria-labels); the counters that matter for play stay - action cards,
+   secrets, promissory notes, pause (Hold), expand. Both rows wrap under extreme squeeze instead of
+   spilling. The emblem + tools separator go entirely; names/labels stay for screen readers. */
+@container hand-dock (max-width: 420px) {
+  .who {
+    display: none;
+  }
+
+  .toolsSep {
+    display: none;
+  }
+
+  .bar {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
+    column-gap: 6px;
+    padding: 6px 6px 4px;
+  }
+
+  .tabs {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+
+  .tab[data-hand-tab="relics"] .tabCount,
+  .tab[data-hand-tab="techs"] .tabCount {
+    display: none;
+  }
+
+  .tools {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .tools :global([data-tone="boost"]) > b {
+    display: none;
   }
 }
 

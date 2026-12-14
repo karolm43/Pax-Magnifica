@@ -76,6 +76,18 @@ describe("useHandDockClear", () => {
     expect(clear()).toBe("");
   });
 
+  it("publishes a tab-switch height in the same commit, before any observer report (T-0520)", () => {
+    // Same `open`, taller dock (another tab / the hand-limit row): the layout effect of THAT commit
+    // must publish, not the ResizeObserver a frame later, or the windows above the dock are laid
+    // out against the old height for one frame.
+    const { rerender } = render(<Probe open top={768 - 101} />);
+    expect(clear()).toBe("101px");
+    rerender(<Probe open top={768 - 140} />);
+    expect(clear()).toBe("140px");
+    rerender(<Probe open top={768 - 88} />);
+    expect(clear()).toBe("88px");
+  });
+
   it("keeps the value true when the dock changes size without a commit", () => {
     // A longer name / another tab / a font: the dock is 120 px tall, no hook re-renders.
     const { rerender } = render(<Probe open top={768 - 120} />);
