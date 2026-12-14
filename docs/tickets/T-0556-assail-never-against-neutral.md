@@ -1,7 +1,7 @@
 ---
 id: T-0556
 title: Assail is never evaluated when the roller or its opponent is the neutral side (AFB KeyError regression)
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-14
@@ -69,3 +69,55 @@ uv run mypy src/core/hooks/factions/firmament.py
 
 - Moving Assail back behind `rules_hooks` or changing the T-0448 Activity note text.
 - Other plots, R2 (T-0557), R3 (T-0558).
+
+## Result
+
+Changed files:
+
+- `src/core/hooks/factions/firmament.py` — `puppeted` uses `state.players.get(...)` (missing player -> `[]`);
+  `assail_modifier` returns 0 when roller or opponent is not in `state.players`; `note_assail` also returns
+  when the opponent is not in `state.players`. The MODIFY hook `assail` is unchanged (still pure).
+- `tests/factions/test_firmament.py` — new `test_assail_never_evaluated_against_neutral_units`: Obsidian with a
+  revealed Assail plot vs neutral destroyers through `battle.start_combat` -> `battle.resolve_afb` ->
+  `battle.roll_round`; asserts no error, no Assail modifier in either direction, no `genericcards:assail`
+  Activity note, and `note_assail` writes nothing for a neutral on either side. Also asserts the puppet case
+  still gives +1 (existing `test_assail_adds_one_to_rolls_against_the_puppet` stays green).
+- Step 2 check: every listed call site (`battle.py`, `combat_bombardment.py`, `invasion_bombard.py`,
+  `space_cannon.py`, `hooks/action_cards_economy.py`) was read — none indexes `state.players[...]` with the
+  roller/opponent before the guards, so no call-site edits were needed.
+
+### Anti-vacuity
+
+The new test was written and run BEFORE the production fix (on HEAD production code):
+
+- Failing run: `uv run pytest -q tests/factions/test_firmament.py::test_assail_never_evaluated_against_neutral_units`
+  -> FAILED with `KeyError: 'neutral'` at `src/core/hooks/factions/firmament.py:388` in `puppeted`
+  (`state.players[player_id]`), via `battle.py:916 resolve_afb` -> `firmament.py:742 assail_modifier`
+  -> `:728 assail` — the exact R1 traceback.
+- Green run after the fix (same command, together with the puppet test): `2 passed`.
+
+QA (run in ticket order):
+
+- `uv run pytest -q tests/factions/test_firmament.py tests/factions/test_flows_firmament.py` — 70 passed.
+- `uv run pytest -q tests/test_activity.py tests/test_battle.py tests/test_space_cannon.py` — 206 passed.
+- `uv run python -m tests.engine.fuzz --replay-file fuzz_reports/official/fuzz_agenda_seed53.json` —
+  OK, 1 game / 1363 steps / 0 failed, exit 0 (past the old crash).
+- `uv run python -m tests.engine.fuzz --replay-file fuzz_reports/official/fuzz_cards_seed12.json` —
+  OK, 1 game / 1325 steps / 0 failed, exit 0 (past the old crash).
+- `uv run python -m tests.engine.fuzz --replay-file fuzz_reports/official/fuzz_siege_seed13.json` —
+  OK, 1 game / 1403 steps / 0 failed, exit 0 (past the old crash).
+- `uv run python -m tests.engine.fuzz --replay-file fuzz_reports/pax/fuzz_agenda_seed60.json` —
+  past the old `KeyError: 'neutral'` crash (188 steps, incl. `battle_afb`), then a DIFFERENT later failure
+  (allowed by the ticket): `ValueError: Unknown option ref kind 'player'` at agenda round 1
+  (p1 titans deciding whether to use an ability), exit 1. Not an Assail/neutral failure.
+- `uv run ruff check src/core/hooks/factions/firmament.py tests/factions/test_firmament.py` — no issues.
+- `uv run mypy src/core/hooks/factions/firmament.py tests/factions/test_firmament.py` — no issues.
+
+Skipped checks: whole-suite run (ticket forbids it; targeted suites + the 4 replays above were run).
+Open questions: none.
+
+### Orchestrator verification
+
+- Reviewer (Muse Ember): VERDICT: APPROVE; all T-0448 call sites checked, none indexes `state.players` before the guards; save shape unchanged.
+- QA rerun: firmament + flows + activity + battle + space cannon 276 passed; ruff and mypy clean; `official/fuzz_siege_seed13` replays clean.
+- New finding (not this ticket): the `pax/fuzz_agenda_seed60` failure `ValueError: Unknown option ref kind 'player'` comes from `src/core/hooks/planets_legendary.py:1302` (Tarrock, T-0552 `2d23a8e5`): it builds a `("player", outcome)` ref, and `offer_inputs.REF_KINDS` has no `player` kind. Needs a director ticket before T-0257 (PAX games with Tarrock crash).

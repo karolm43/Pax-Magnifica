@@ -385,7 +385,10 @@ def blades_orchestra(state: GameState, player_id: str, ctx: Mapping[str, Any]) -
 def puppeted(state: GameState, player_id: str, plot: str) -> list[str]:
     """Marionettes: The player or players whose control tokens are on each plot card are the
     puppeted players for that plot. (Only revealed plots have effects.)"""
-    if state.players[player_id].faction != OBSIDIAN:
+    # A plot's owner is always a real player (user decision 2026-12-14, T-0556): a side that is
+    # not in ``state.players`` (the neutral units) can never own a plot.
+    player = state.players.get(player_id)
+    if player is None or player.faction != OBSIDIAN:
         return []
     return plots.puppeted(state, player_id, plot)
 
@@ -737,7 +740,12 @@ def assail_modifier(
 ) -> int:
     """Assail's own share of a ``roll_vs`` sum (T-0448 review): the pure hook's value, or 0
     when the rolling unit ignores its owner's faction abilities (PAX Tyrant's Lament)."""
-    if without_owner_unit_sources or not opponent:
+    # Assail only ever applies between two real players: the neutral side can never own a
+    # plot and can never be a puppeted player (user decision 2026-12-14, T-0556).
+    if (
+        without_owner_unit_sources or not opponent
+        or roller not in state.players or opponent not in state.players
+    ):
         return 0
     return int(assail(state, roller, {"opponent": opponent}))
 
@@ -765,7 +773,10 @@ def note_assail(
     ignores the owner's faction abilities). The MODIFY hook above stays pure; this writes the public
     ``genericcards:assail`` ability note (both content sets register the same hook).
     """
-    if modifier <= 0 or count <= 0 or not opponent or roller not in state.players:
+    if (
+        modifier <= 0 or count <= 0 or not opponent
+        or roller not in state.players or opponent not in state.players
+    ):
         return
     if opponent not in puppeted(state, roller, ASSAIL):
         return

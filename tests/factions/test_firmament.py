@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from src.core import (
+    battle,
     board_graph,
     economy,
     elimination,
@@ -39,9 +40,12 @@ from src.core.game_state import (
     StatusPhaseState,
     StatusStep,
     SystemState,
+    TacticalStep,
 )
+from src.core.hex_grid import HexGrid
 from src.core.hooks import promissory_generic
 from src.core.hooks.factions import firmament as fm
+from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
 from tests.factions.completeness import missing_components
@@ -535,6 +539,42 @@ def test_assail_adds_one_to_rolls_against_the_puppet(registry: StaticDataRegistr
         assert rules_hooks.roll_vs(state, "p1", "p2", kind) == 1
     assert rules_hooks.roll_vs(state, "p1", "p3", "combat") == 0
     assert rules_hooks.roll_vs(state, "p2", "p1", "combat") == 0
+
+
+def test_assail_never_evaluated_against_neutral_units(registry: StaticDataRegistry) -> None:
+    """T-0556: Assail only applies between two real players. AFB and a combat round against
+    neutral units (the neutral side rolling as well as being rolled against) must not raise,
+    must grant no Assail modifier and must write no Assail Activity note."""
+    state = _obsidian(registry, (fm.ASSAIL, "p2"))
+    assert fm.assail_modifier(state, "p1", "p2") == 1  # non-vacuous: the puppet still gets +1
+    state.active_system = MECATOL
+    state.tactical_step = TacticalStep.SPACE_COMBAT
+    state.rng_seed = 11
+    state.systems[MECATOL] = SystemState(
+        position=MECATOL, system_id="18",
+        space_units={"p1": {"destroyer": 2}, NEUTRAL_PLAYER_ID: {"destroyer": 1}},
+    )
+    with bound_registry(registry):
+        started = battle.start_combat(state, HexGrid(), registry)
+        assert started.active_combat is not None
+        assert (started.active_combat.attacker, started.active_combat.defender) == (
+            "p1", NEUTRAL_PLAYER_ID,
+        )
+        assert NEUTRAL_PLAYER_ID not in started.players
+        resolved = battle.resolve_afb(started, HexGrid(), registry)
+        assert resolved.active_combat is not None
+        rolled = battle.roll_round(resolved, HexGrid(), registry)
+    assail_notes = [
+        n for n in rolled.ability_notes if n["component"] == f"genericcards:{fm.ASSAIL}"
+    ]
+    assert assail_notes == [], assail_notes
+    assert fm.assail_modifier(rolled, NEUTRAL_PLAYER_ID, "p1") == 0
+    assert fm.assail_modifier(rolled, "p1", NEUTRAL_PLAYER_ID) == 0
+    assert fm.puppeted(rolled, NEUTRAL_PLAYER_ID, fm.ASSAIL) == []
+    notes_before = len(rolled.ability_notes)
+    fm.note_assail(rolled, "p1", NEUTRAL_PLAYER_ID, "afb", 2, 1)
+    fm.note_assail(rolled, NEUTRAL_PLAYER_ID, "p1", "combat", 1, 1)
+    assert len(rolled.ability_notes) == notes_before
 
 
 @pax_ruling("F_firmament/assail/1")

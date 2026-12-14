@@ -589,3 +589,6 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   Crimson, Deepwrought and Ral Nel lore fixed to the asset; Letnev and Hacan show the current lore.
 - Chronicle epithets (T-0560): "The Arborec, children of the Symphony, took Jord" - an
   epithet placeholder closes its own comma before a word; bare names never get one (42 templates).
+- Assail vs neutral (T-0556): AFB, combat, Space Cannon and Bombardment against neutral units
+  no longer crash with Obsidian/Firmament in the game; Assail only applies between real players.
+  Found on replay: Tarrock's prediction offer crashes with `ref kind 'player'` (T-0552) - to ticket.
