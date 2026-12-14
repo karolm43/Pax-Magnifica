@@ -331,6 +331,63 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0527 lobby as a draft table: seats left, tabbed centre (Factions board), fixed map right, order-strip slot; preview -> pick; old picker removed | builder | T-0525, T-0511 (same `setup/room/` hooks) | `frontend/src/domains/setup/room/{LobbyRoom.tsx,LobbyRoom.test.tsx,SeatRow.tsx,SettingsColumn.tsx,+DraftTable.tsx,+DraftTable.module.css,+DraftTable.test.tsx,+factionBoard.ts,+factionBoard.test.ts,+FactionBoard.tsx,+FactionBoard.module.css,FactionPickerModal.tsx (deleted),FactionPickerModal.module.css (deleted)}`, `frontend/e2e/{fixtures.ts,network-game.e2e.ts}` | done (attempt 3; scope + starting-tech chooser passed through `setup/preview/**` to FactionSummary (Winnu 1, Argent 2, deferred none), shared `room/FactionThumb.tsx` (no art request for "" / random), preview modal mounted only while open, board preview-only for an unprojected seat during a live deal, `e2e/audit/shell.audit.ts` tile -> dialog (`faction-preview`), `e2e/{solo-game,training-game}.e2e.ts` (solo timeout 180 s; T-0518 `data-picked` selectors moved to the card button); `npm run e2e` 12/12 (one earlier full run ended on the failure report hint - watch for a flake), `e2e:shell` 6/6; nits: second "Choose" click after a tech choice re-picks and wipes the techs, preview prev/next follows the board filter) |
 | T-0528 draft-table look (seat list left, portrait tiles centre, large map right, settings/chat under it) | designer | T-0526, T-0527 | `frontend/src/domains/setup/room/*.module.css` | done (Muse Ember designer, attempt 2; scope + presentation-only hooks in `DraftTable.tsx`, `LobbyRoom.tsx`, `FactionBoard.tsx`, `SeatBoard.tsx` (%-geometry, speaker crown), `SeatPopover.tsx` (speakerIndex), `SeatRow.tsx`; dark seat list left with Start pinned, 3:4 portrait tiles centre, map right with Settings/Chat tabs under it; rename input and select captions always visible; SH-13..17 fixed; nits: at 1366x768 seat 4's last row already scrolls in the seat list (6 seats always scroll), guest / live draw-two / <1100 px not photographed) |
 | T-0529 shared scene shell (centred, banner clearance); exploration + relic reveal on it | designer | T-0524 | `frontend/src/ds/{FullscreenWindow.tsx,FullscreenWindow.test.tsx,+FullscreenWindow.module.css}`, `frontend/src/domains/exploration/{ExplorationOverlay.tsx,ExplorationOverlay.module.css}`, `frontend/src/domains/relics/{RelicRevealScene.tsx,RelicReveal.module.css}`, `frontend/src/styles/zIndexVariables.css` | done (Muse Ember designer, attempt 3; scope + MoreBelow moved into `ds` (`useMoreBelow`, `MoreBelowCue`, `MoreBelowAnchor`; `shared/ui/MoreBelow` re-exports, AppModal uses the anchor), `styles/overlays.css` bottom reserve from `--hand-dock-clear`; `FullscreenWindow layout="scene"` = centred in the free area, banner/top-bar clearance, one scroll + cue; exploration and relic reveal on it, both carry `data-fullscreen-overlay`; `--z-relic-reveal`; relic fits 1366x768 without scrolling; shots `fuzz_reports/scene-shell/shots/` all centred dx 0 / dy -6) |
+| T-0530 rules: lobby creator, lobby types, Milty draft + slice generation (R44 44.5c/44.5d) | scribe | - (FIRST of block 81) | `docs/rules/R44.md` | done |
+| T-0531 Milty slice geometry, value and generation (core) | builder | T-0530 | `+src/core/milty_slices.py`, `+assets/data/milty/tile_tiers.json`, `+tests/test_milty_slices.py` | open |
+| T-0532 Milty draft state: factions, bans, snake, bot picks, map assembly (core) | builder | T-0531 | `+src/core/milty_draft.py`, `+tests/test_milty_draft.py` | open |
+| T-0533 lobby creator before the lobby; fixed vs editable settings; Random faction mode | builder | T-0530 (parallel to T-0531/T-0532: disjoint files; pytest batches not at once) | `src/api/lobby_draft.py`, `tests/test_lobby_draft_settings.py`, `+frontend/src/domains/setup/creator/**`, `frontend/src/domains/network/{LobbyBrowser.tsx,LobbyBrowser.test.tsx,setupSync.ts}`, `frontend/src/pages/StartScreen.tsx`, `frontend/src/domains/setup/{useSetupStore.ts,room/SettingsColumn.tsx,room/LobbyRoom.tsx,room/LobbyRoom.test.tsx}`, `frontend/e2e/{fixtures.ts,network-game.e2e.ts,audit/shell.audit.ts}` | open |
+| T-0534 Milty lobby API (generate/reroll, accept, start, ban, pick, bots, `/game/new` from the draft) | builder | T-0532, T-0533 | `+src/api/routers/lobby_milty.py`, `src/api/app.py`, `src/api/lobby_draft.py`, `src/api/routers/network.py`, `src/api/routers/game.py`, `+tests/test_lobby_milty.py` | open |
+| T-0535 Milty in the creator: counts, bans, slice settings window, host preview + rerolls + accept | builder | T-0533, T-0534 | `frontend/src/domains/setup/creator/**`, `frontend/src/domains/network/useLobby.ts`, `frontend/src/pages/StartScreen.tsx` | open |
+| T-0536 Milty draft in the lobby (order strip, Slices/Factions/Positions, picks, live map, start) | builder | T-0535 | `+frontend/src/domains/setup/room/milty/**`, `frontend/src/domains/setup/room/{LobbyRoom.tsx,LobbyRoom.test.tsx,SeatRow.tsx,SeatBoard.tsx,useLobbyRoom.ts,FactionBoard.tsx,factionBoard.ts}`, `+frontend/e2e/milty-draft.e2e.ts` | open |
+| T-0537 look: creator, slice settings window, Milty preview, Milty lobby | designer | T-0536, T-0541 (same `setup/room` css) | `frontend/src/domains/setup/creator/*.module.css`, `frontend/src/domains/setup/room/**/*.module.css`, `frontend/e2e/audit/shell.audit.ts` | open |
+| T-0538 main menu: no stats row, no pause/arrows, per-faction portrait framing table | builder | - (any time; frontend `src/pages` only) | `frontend/src/pages/{MainMenu.tsx,MainMenu.test.tsx}`, `frontend/src/pages/home/{Transmission.tsx,Transmission.module.css,Transmission.test.tsx,+portraitFraming.ts,+portraitFraming.test.ts}` | open |
+| T-0539 main menu: frame every portrait, centre quote and caption | designer | T-0538 | `frontend/src/pages/home/{portraitFraming.ts,Transmission.module.css}` | open |
+| T-0540 faction preview: abilities -> leaders -> lore -> voices; quote above a centred portrait on a starfield | designer | - (any time; one designer at a time) | `frontend/src/domains/setup/preview/**`, `frontend/src/domains/setup/{FactionBackdrop.tsx,FactionBackdrop.module.css}`, `frontend/src/pages/public/codex/**` | open |
+| T-0541 lobby faction board scrolls smoothly | designer | - (any time; before T-0536 touches `FactionBoard.tsx`) | `frontend/src/domains/setup/room/{FactionBoard.module.css,FactionThumb.tsx}` + its test | open |
+| T-0542 orchestrator loop: Muse Ember workers, edge-case reviewer brief, Opus screenshot check for designers | orchestrator | - (user applies or grants the `.opencode/**` edit) | `.opencode/agents/orchestrator.md` | open (rules already binding for block 81 via the notes below) |
+| T-0549 rules: PAX adds DS map tiles d100-d123 + 5 legendaries (R67, R60, R44) | scribe | T-0530 (same `R44.md`) | `docs/rules/R67.md`, `docs/rules/R60.md`, `docs/rules/R44.md` | open |
+| T-0550 PAX content set loads the DS map tiles and planets | builder | T-0549 | `src/core/registry.py`, `src/core/variants.py`, `assets/config/pax.json`, `+tests/test_pax_ds_tiles.py` | open |
+| T-0551 PAX legendaries Silence, Echo, Domna | builder | T-0550 | `src/core/hooks/planets_legendary.py`, `src/core/activity.py`, `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`, `tests/test_legendary_planets.py`, `tests/factions/test_flows_planets.py`, `tests/test_activity.py` | open |
+| T-0552 PAX legendaries Prism, Tarrock | builder | T-0551 (same files) | as T-0551 + `src/core/agenda_phase.py`, `frontend/src/domains/technology/**` (only if needed) | open |
+| T-0553 lore for DS tiles + planets in cardLore.ts (humanizer) | scribe | T-0549 | `frontend/src/entities/lore/cardLore.ts` (DS entries only) | open |
+| T-0554 humanizer pass over all our lore (cards, PAX, factions, voice lines, chronicle, battles; official text untouched) | orchestrator | T-0553 (same file) | `frontend/src/entities/lore/{cardLore,paxLore,factionLore,factionVoiceLines,chronicleLore,battleLore}.ts`, `+docs/audit/2026-12-14/LORE_REVIEW.md` | open |
+| T-0555 Opus quality check of the lore | orchestrator | T-0554 | same six lore files, `docs/audit/2026-12-14/LORE_REVIEW.md` | open |
+
+Block 81 notes, part 2 (director, 2026-12-14; user: Milty also uses the Discordant Stars map tiles, all PAX only;
+code their legendaries; lore for them; humanizer review of all card lore):
+- User decisions: DS map tiles `d100-d123` only (no DS factions / homes), PAX only; `d105` tier low; Prism = any
+  colour, same prerequisite count, prerequisites ignored; Tarrock = public prediction offer after reveal, discarded
+  agenda draws nothing; Domna = one ship, wormhole adjacency counts; Echo = any planetless system without a frontier
+  token; lore pass on Muse Ember, then an Opus sample / flagged check (`scribe` with `claude-agent/opus#medium`);
+  the pass covers everything we wrote in `frontend/src/entities/lore/` (cards, PAX, factions, voice lines,
+  chronicle, battles), official FFG texts stay untouched.
+- Order: T-0549 after T-0530 (same R44). T-0550 -> T-0551 -> T-0552 (backend chain; may interleave with the Milty
+  chain only when pytest batches do not overlap). T-0531's tier file already lists the DS ids. T-0553 -> T-0554 ->
+  T-0555 (one lore file, strictly serial; cheap on CPU, may run during T-0504).
+
+Block 81 notes (director, 2026-12-14; user: clean the main menu, lobby creator first, Milty draft like TI4 Lab):
+- User decisions 2026-12-14: creator before the lobby holds every setting; lobby types Random | Milty (EQ, Nucleus,
+  Texas, Twilight's Fall, a bots lobby: later); Milty 6 players only; Milty options = faction count (default 9), slice
+  count (default 7), faction bans (pool = count + 6, one ban per player from the visible pool), slice settings window as
+  in TI4 Lab; host-only preview with rerolls, lobby opens after accept; draft starts when all 6 seats are filled and the
+  host clicks Start draft (snake order drawn then); bot seats pick / ban random legal; the host may reopen the creator
+  but only editable fields change; designers set the per-faction portrait framing; preview order abilities -> leaders
+  -> lore -> voices, quote above the portrait, starfield.
+- Sources for Milty: TI4 Lab (tidraft.com + github.com/heisenbugged/ti4-lab, no licence file - describe, never paste),
+  milty.shenanigans.be FAQ; written into R44 by T-0530 before any code.
+- Order: T-0530 first. Backend core T-0531 -> T-0532; T-0533 (mixed) in parallel with them (disjoint files, pytest
+  batches never at once); T-0534 after T-0532 + T-0533; then T-0535 -> T-0536 -> T-0537. T-0538 any time.
+  Designers one at a time: T-0541 -> T-0540 -> T-0539 (after T-0538) -> T-0537 (last). Backend restart after T-0533
+  and T-0534 (new draft fields and routes).
+- Execution gate (user, 2026-12-14): T-0504 runs in another session and needs the CPU alone. Until T-0504 is
+  committed (`git log --oneline | Select-String T-0504`), run ONLY T-0530 (scribe, docs). Then follow the order above.
+  Another orchestrator commits in parallel: stage only this block's files and its own QUEUE rows (`git add -p`).
+- Models (user, 2026-12-14): builder, designer and reviewer all on Muse Ember
+  (`opencode-go/muse-ember-1.1-free#high`, pass `model` on every call; SubQ Savant only if Ember is at its limit).
+  Review is mandatory for every ticket, and the reviewer brief names the edge cases explicitly: save/load (old saves
+  load, new draft fields serialise and round-trip), backend restart mid-draft/mid-lobby, React StrictMode (double
+  mount/effects, ids and requests not duplicated), plus the ticket's own (6 seats only, bots, reopen creator = only
+  editable fields change, reroll after accept). Every designer ticket also gets the Opus screenshot check
+  (orchestrator loop step 4b) before `done`.
 
 Block 78 notes (director, 2026-12-13, from `docs/audit/2026-12-13/WINDOWS_VERIFY.md` and
 `docs/audit/playtest_2026-12-13/REPORT.md`; user decisions 2026-12-13: ticket every finding grouped, the reveal
