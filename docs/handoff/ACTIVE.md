@@ -1,52 +1,23 @@
 ## Stan
-Sesja orkiestratora 2026-12-14 domknięta; HEAD `85b7edfc`. Następny krok: director w nowej sesji (przez Tab).
-równoległa sesja: lore + blok 81 (Milty) - nie moje
-Restart backendu wymagany przed ręczną grą (T-0510..T-0513: zmiany stanu/tras).
+Block 82 (orchestrator session, 2026-12-14) closed; HEAD `f9e673a1`; T-0257 night run ON HOLD. Director is planning block 83 in a parallel session; `git status` dirty files (`docs/tickets/QUEUE.md`, T-0562..T-0574, setup frontend) are theirs — do not touch.
 ## Zrobione
-- Zacommitowane w tej sesji (`git log 85ead772..85b7edfc`, bez 3 commitów równoległej sesji `4daab3f1/16e0003e/c253415a`):
-- T-0510: bots-only no bluff, linia R54.
-- T-0511: secret draw-two offers per seat, `factionPicked`, guard startu `check_draw_two_picks`.
-- T-0512: lobby lifecycle guards, utrwalona flaga `game_started`, spectator expiry, seat registry clock.
-- T-0513: lobby chat na `ChatLog`.
-- T-0515: focus restore, inert pills.
-- T-0519: codex leaders raz, lobby seat count, home a11y, DS Tabs.
-- T-0520: HUD bottom stack przy 1280.
-- T-0521: battle pill w tray, StrictMode-safe pill numbers, Technology overlay chowany pod scenami, hero moments block.
-- T-0499: production badge, Status cue, Technology corners.
-- T-0523: shell screenshot audit + centred check; follow-up `8085d93f`: lobby wait + harness errors fail the run.
-- T-0524: `docs/audit/2026-12-14/SHELL_REVIEW.md`.
-- T-0525: `FactionPreview` + modal.
-- T-0526: faction preview window layout, Codex page w tej samej scenie.
-- T-0527: lobby draft table, starting-tech chooser, e2e selectors po T-0518; `npm run e2e` 12/12.
-- T-0528: draft-table look.
-- T-0529: ds scene shell, exploration + relic reveal.
-- T-0504: `docs/audit/2026-12-14/STALE_DUMPS.md`.
-- PROGRESS entry `0cfdf654` (do T-0529, bez T-0521/T-0504).
+- T-0542 orchestrator loop `5fa86015`.
+- T-0559 official lore restored `4e330d8a`.
+- T-0560 chronicle epithet comma `c859f1d7`.
+- T-0556 Assail vs neutral `13ac659a`.
+- T-0561 battle lore withdrawal `38f2e413`.
+- T-0557 engine `held_release` not presence + `law_token_spend` parity test `4ea229a0`.
+- T-0558 Space Cannon destruction pause (engine legal, panel `paused`, wait reason, Crash Landing) `f9e673a1`.
 ## Do zrobienia
-- (1) REGRES R1 z T-0504: `KeyError: 'neutral'` w AFB.
-- `core/battle.py:913-917` `resolve_afb` woła `firmament.assail_modifier` dla każdej strony, także neutralnej; assail -> `puppeted(state,'neutral')` -> `state.players['neutral']`.
-- Wprowadzone przez T-0448 (`1b92ad47`, 2026-12-13) — bezpośrednie wywołanie z pominięciem `rules_hooks` (reviewer T-0448 zgłaszał jako nit). Sprawdzić inne miejsca wywołań z T-0448.
-- Uwaga usera: neutral nigdy nie może być właścicielem ani celem plota, więc Assail nie powinien być rozpatrywany, gdy którakolwiek strona jest neutralna. Dotyczy też prawdziwych gier (walka z neutralnymi jednostkami).
-- (2) R2: `held_release` illegal probe zmienia `reaction_prefs.responded` (2 dumpy, start-of-turn pause, podejrzani T-0449/T-0485/T-0398).
-- (3) R3: `space_cannon.py:1276` assert `pending_window` w continuation po destruction (pax combat 45).
-- (4) Z `SHELL_REVIEW.md`: ticket menu głównego; migracje scen na powłokę T-0529 (production, invasion, battle, technology, council).
-- (4) SC-01: wąska kolumna banera reakcji nad Technology; SC-17/18: okno walki/Rady schowane pod produkcją.
-- (5) T-0257 (nocny audyt: korpus fuzz raz + gry greedy do 10 VP) — DOPIERO po naprawie R1 (user decision 2026-12-14).
-- Otwarte pytanie z 2026-12-09 ws. T-0257: jedna gra 6p = ~48 min, zawęzić zakres.
-- (6) Drobne follow-upy w wierszach `QUEUE.md`: T-0527 drugie kliknięcie Choose po wyborze technologii kasuje techy.
-- T-0528: przy 1366 ostatni wiersz Seat 4 w przewijanej liście; T-0521: nieaktualny komentarz `PillTray.test.tsx:151-153`.
-- e2e: jeden przebieg zakończył się podpowiedzią raportu — możliwy flake.
+- Director tickets two replay bugs, fix before T-0257: (1) Tarrock (T-0552 `2d23a8e5`): `src/core/hooks/planets_legendary.py:1302` builds ref `("player", outcome)` but `src/core/offer_inputs.py` REF_KINDS has no `player` -> `ValueError: Unknown option ref kind 'player'` in agenda round (`fuzz_reports/pax/fuzz_agenda_seed60.json`).
+- (2) `action_card_play: fields differ ['boosts'] :: boosts.len: 1 != 0` engine-vs-HTTP parity mismatch at step 233 of `fuzz_reports/pax/fuzz_mixed_seed16.json`.
+- T-0575 (open): `SpaceCannonStepPanel.tsx` still shows fire/pass while `paused` (T-0558 leftover, user decision).
+- T-0257 (night run, 3p + 4p) after both bugs fixed; re-planned in block 83 as a separate night session.
 ## Decyzje
-- User 2026-12-14: designer i reviewer na Muse Ember (`opencode-go/muse-ember-1.1-free#high`, override modelu w subagent).
-- Po T-0504 T-0257 czeka na naprawę R1 (user decision 2026-12-14).
-- Milty draft to następny blok (już rozpisany w równoległej sesji).
-- Obserwacja orkiestratora: Muse Ember 2/15 ticketów przy pierwszym podejściu, średnio ~2 rundy.
-- Designer wymaga kontroli zrzutów przez Opus (4/6 miało widoczne wady); reviewer dobry na kodzie, nie łapie e2e/wizualnych.
+- T-0257 ON HOLD by user decision until the two bugs above are ticketed by director and fixed.
+- Backend restart needed before manual play: new Activity fact `battle_retreat`, battle history `retreated`, Space Cannon panel `paused`.
+- Lesson T-0558 (3 attempts): changing a central predicate (`pending_hits()`) flips every caller — brief builders to grep all callers (engine legal, actor wait reasons, API panel, frontend role) up front.
 ## Otwarte pytania
-- Brak blokujących.
-- Ewentualnie zakres T-0257 (patrz Do zrobienia pkt 5).
+- None blocking here; director owns block 83 (T-0562..T-0574) planning in the parallel session.
 ## Pliki
 - docs/handoff/ACTIVE.md
-- docs/audit/2026-12-14/SHELL_REVIEW.md
-- docs/audit/2026-12-14/STALE_DUMPS.md
-- docs/tickets/QUEUE.md
