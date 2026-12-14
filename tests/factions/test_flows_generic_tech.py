@@ -399,75 +399,74 @@ def test_pax_x89_prevention_offer_in_ground_combat(pax_registry: StaticDataRegis
         flow.close()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="technologies:md_c1 (Magen Ω) superseded by codex4 md; excluded from "
-    "technology.generic_pool - sweep should exclude superseded ids (src/audit, "
-    "out of scope) - director finding, T-0432",
-)
-def test_magen_omega_literal_card_offers_a_hit(registry: StaticDataRegistry) -> None:
-    """The Ω card text (assets) should offer the start-of-combat hit when owned directly."""
+def _superseded_originals(registry: StaticDataRegistry, winner_id: str) -> list[str]:
+    """Superseded printings of ``winner_id``'s card, derived from the declarations."""
+    from src.core import technology
+
+    pool = technology.generic_pool(registry)
+    assert winner_id in pool
+    base = technology._base_name(pool[winner_id].name)
+    return sorted(
+        tech_id
+        for tech_id in technology.superseded_technology_ids()
+        if tech_id in registry.technologies
+        and technology._base_name(registry.technologies[tech_id].name) == base
+    )
+
+
+def _assert_superseded_never_dealt(registry: StaticDataRegistry, winner_id: str) -> None:
+    """T-0508: no game path deals a superseded original; the winner is dealt instead.
+
+    Proven against a real game (Flow): the original is absent from the pool and
+    the research tree web-data offers, cannot be researched or gained, and the
+    central grant refuses it - while the winning printing sits in the pool/tree
+    and can be gained. (Its combat effect is covered by the sibling tests:
+    ``test_magen_omega_omega_hit_at_ground_combat_start`` and
+    ``test_official_x89_omega_omega_doubles_bombardment_and_exhausts_planet``.)
+    """
+    from src.core import technology
+    from src.core.game_state import GameState
+
+    originals = _superseded_originals(registry, winner_id)
+    assert originals, winner_id  # the declarations really supersede something
     flow = Flow(registry, "letnev")
     try:
-        flow.player(lambda p: p["technologies"].append("md_c1"))
-        _invade_tile19(flow, {"infantry": 4}, {"infantry": 3}, {"pds": 1})
-        assert flow.has_offer("Magen Defense Grid", flow.me)
+        state = GameState.model_validate(flow.state())
+        pool_ids = set(technology.generic_pool(registry))
+        tree_ids = {row["id"] for row in technology.tree_view(state, registry, flow.me)}
+        owned_lists = [
+            tech
+            for player in flow.client.get(
+                "/api/public/game/g/web-data"
+            ).json()["playerData"]
+            for tech in player.get("techs", [])
+        ]
+        for original in originals:
+            assert original not in pool_ids
+            assert original not in tree_ids  # not offered in the research window
+            assert original not in owned_lists  # not in the web-data tech lists
+            with pytest.raises(ValueError, match="not in your technology deck"):
+                technology.plan_research(state, registry, flow.me, original, [])
+            with pytest.raises(ValueError, match="not in your technology deck"):
+                technology.gain_technology(state, registry, flow.me, original)
+            with pytest.raises(ValueError, match="replaced by a newer printing"):
+                technology.grant_technology(state.clone(), flow.me, original)
+        assert winner_id in pool_ids
+        assert winner_id in tree_ids
+        gained = technology.gain_technology(state, registry, flow.me, winner_id)
+        assert winner_id in gained.players[flow.me].technologies
     finally:
         flow.close()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="technologies:x89 (X-89 Ω) superseded by codex4 x89c4; excluded from "
-    "technology.generic_pool - sweep should exclude superseded ids (src/audit, "
-    "out of scope) - director finding, T-0432",
-)
-def test_x89_omega_literal_card_destroys_infantry_after_bombardment(
-    registry: StaticDataRegistry,
-) -> None:
-    """The Ω card text (assets): after Bombardment destroys infantry, destroy all of it there.
+def test_superseded_magen_originals_are_never_dealt(registry: StaticDataRegistry) -> None:
+    """Magen ΩΩ (``md``) replaced the base and Ω printings; only ``md`` is dealt."""
+    _assert_superseded_never_dealt(registry, "md")
 
-    Bombardment is driven through the real routes (seed hunt, as in ``test_flows_pax_tech``):
-    a hit destroys 1 of 3 defending infantry, then the Ω clause should let the owner destroy
-    the remaining infantry - today no such offer exists for the literal ``x89`` id.
-    """
-    for seed in range(1, 40):
-        flow = Flow(registry, "letnev")
-        try:
-            flow.client.post("/god-mode/patch", json={"rng_seed": seed})
-            flow.player(lambda p: p["technologies"].append("x89"))
-            position, _ = flow.plain_pair()
-            flow.set_tile(position, "19")
-            planet = flow.planets(position)[0]
-            flow.ground(position, planet, flow.other, {"infantry": 3})
-            flow.space(position, flow.me, {"dreadnought": 2})
-            flow.activate(position)
-            flow.to_step("INVASION")
-            if flow.state()["invasion"] is None:
-                flow.post("/tactical/invasion/begin")
-            if flow.client.get("/tactical/invasion").json().get("phase") != "BOMBARDMENT":
-                continue
-            flow.post("/tactical/invasion/bombard", {"assignments": [
-                {"baseType": "dreadnought", "planet": planet, "count": 2},
-            ]})
-            pending = flow.client.get("/tactical/invasion").json()["bombard"]["pending"]
-            if not pending or int(pending[0]["hits"]) < 1 or int(pending[0]["hits"]) >= 3:
-                continue
-            hits = int(pending[0]["hits"])
-            flow.post("/tactical/invasion/bombard/assign", {
-                "planet": planet, "faction": pending[0]["defender"],
-                "destroy": [{"baseType": "infantry", "count": hits}],
-            })
-            if flow.has_offer("X-89", flow.me):
-                flow.accept("X-89", {}, pid=flow.me)
-            remaining = flow.state()["systems"][position]["planet_units"][planet][
-                flow.other
-            ].get("infantry", 0)
-            assert remaining == 0  # the Ω clause destroys all remaining infantry
-            return
-        finally:
-            flow.close()
-    pytest.fail("no seed produced a bombardment hit for the X-89 Ω scenario")
+
+def test_superseded_x89_originals_are_never_dealt(registry: StaticDataRegistry) -> None:
+    """X-89 ΩΩ (``x89c4``) replaced the base and Ω printings; only ``x89c4`` is dealt."""
+    _assert_superseded_never_dealt(registry, "x89c4")
 
 
 @covers("pax:technologies:dxa")

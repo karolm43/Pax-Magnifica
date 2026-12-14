@@ -60,6 +60,67 @@ def test_generic_pool_keeps_one_version_per_card(registry: StaticDataRegistry) -
     assert len(x89) == 1 and x89[0].source == "codex4"  # najnowsza errata
 
 
+def test_superseded_technologies_never_enter_a_game(registry: StaticDataRegistry) -> None:
+    """T-0508: every entry point into ``PlayerState.technologies`` refuses a superseded
+    printing (data: ``declare_superseded``), while the winning printing enters normally."""
+    superseded = sorted(technology.superseded_technology_ids())
+    assert superseded  # the filter data is non-empty (md_base/md_c1/x89_base/x89 today)
+    pool_ids = set(technology.generic_pool(registry))
+    for original in superseded:
+        if original not in registry.technologies:
+            continue
+        assert original not in pool_ids
+        winner = next(
+            t.id
+            for t in technology.generic_pool(registry).values()
+            if technology._base_name(t.name)
+            == technology._base_name(registry.technologies[original].name)
+        )
+        assert technology.is_superseded_technology(original)
+        assert not technology.is_superseded_technology(winner)
+        state = _state(registry, [], [])
+        with pytest.raises(ValueError, match="replaced by a newer printing"):
+            technology.grant_technology(state.clone(), "p1", original)
+        with pytest.raises(ValueError, match="replaced by a newer printing"):
+            technology.add_setup_technologies(state.clone(), "p1", [original])
+        with pytest.raises(ValueError, match="not in your technology deck"):
+            technology.plan_research(state, registry, "p1", original, [])
+        # Valefar copy of the original: refused before any token moves.
+        copying = _state(registry, ["vax"], [])
+        with pytest.raises(ValueError, match="replaced by a newer printing"):
+            technology.assimilate(copying, "p1", "vax", original)
+        assert copying.players["p1"].assimilated == {}
+        # Replacement (Radical Advancement) and flip into the original: refused.
+        owned = _first(registry, "BIOTIC", 0)
+        replacing = _state(registry, [owned], [])
+        with pytest.raises(ValueError, match="replaced by a newer printing"):
+            technology.replace_technology(replacing, "p1", owned, original)
+        assert replacing.players["p1"].technologies == [owned]
+        flipping = _state(registry, [owned], [])
+        with pytest.raises(ValueError, match="replaced by a newer printing"):
+            technology.flip_technology(flipping, "p1", owned, original)
+        assert flipping.players["p1"].technologies == [owned]
+        # The winner is gained normally through the same central function.
+        gained = _state(registry, [], [])
+        technology.grant_technology(gained, "p1", winner)
+        assert winner in gained.players["p1"].technologies
+
+
+def test_no_faction_starts_with_a_superseded_technology(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0508 (faction-start path): no faction data lists a superseded printing as a
+    starting technology, a starting choice or a faction technology."""
+    superseded = technology.superseded_technology_ids()
+    for faction in registry.factions.values():
+        listed = (
+            list(faction.starting_tech)
+            + list(faction.starting_tech_options)
+            + list(faction.faction_tech)
+        )
+        assert not (set(listed) & superseded), faction.id
+
+
 def test_faction_upgrade_replaces_generic(registry: StaticDataRegistry) -> None:
     state = _state(registry, [], [])
     pool = technology.tech_pool(state, registry, "p1")

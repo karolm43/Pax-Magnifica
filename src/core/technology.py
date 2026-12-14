@@ -57,14 +57,45 @@ def _base_name(name: str) -> str:
     return name.replace("Ω", "").strip()
 
 
+_SUPERSEDED_PREFIX = "technologies:"
+
+
+def superseded_technology_ids() -> frozenset[str]:
+    """Ids of technologies replaced by a newer printing (``declare_superseded``).
+
+    THE central filter data (T-0508): the declarations live with the hooks that
+    own the winning version (e.g. ``hooks/technologies_combat``); nothing here
+    hardcodes an id. A superseded original never enters a game - not through
+    the pool, research, a gain, setup, an assimilation or a replacement -
+    because every entry point below consults this set. God-Mode
+    (``core/board_edit``) bypasses validation by design and is out of scope.
+    HOOK-CANDIDATE: ``faction_setup.resolve_starting_tech`` builds a starting
+    hand straight from faction data; no faction data lists a superseded id
+    today (guarded by test), so it needs no second filter yet.
+    """
+    return frozenset(
+        key.removeprefix(_SUPERSEDED_PREFIX)
+        for key in rules_hooks.superseded_components()
+        if key.startswith(_SUPERSEDED_PREFIX)
+    )
+
+
+def is_superseded_technology(tech_id: str) -> bool:
+    """Czy ``tech_id`` to wersja zastąpiona errata (nigdy nie wchodzi do gry)."""
+    return tech_id in superseded_technology_ids()
+
+
 def generic_pool(registry: StaticDataRegistry) -> dict[str, TechnologyDef]:
     """Technologie generyczne (bez frakcji) z talii technologii, po jednej wersji karty."""
+    superseded = superseded_technology_ids()
     deck_ids: set[str] = set()
     for deck in registry.catalog.all(ComponentCategory.DECK).values():
         if isinstance(deck, DeckDef) and deck.deck_type == _TECH_DECK_TYPE:
             deck_ids.update(deck.card_ids)
     best: dict[str, TechnologyDef] = {}
     for tech_id in sorted(deck_ids):
+        if tech_id in superseded:
+            continue  # replaced by errata: the deck in assets may still list it
         tech = registry.technologies.get(tech_id)
         if tech is None or tech.faction:
             continue
@@ -83,8 +114,11 @@ def faction_techs(
     faction = registry.factions.get(player.faction or "")
     if faction is None:
         return {}
+    superseded = superseded_technology_ids()
     return {
-        t: registry.technologies[t] for t in faction.faction_tech if t in registry.technologies
+        t: registry.technologies[t]
+        for t in faction.faction_tech
+        if t in registry.technologies and t not in superseded
     }
 
 
@@ -779,6 +813,10 @@ def grant_technology(
         raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if tech_id in player.purged_technologies:
         raise ValueError("That technology was purged - it cannot be gained again.")
+    if is_superseded_technology(tech_id):
+        raise ValueError(
+            "That technology was replaced by a newer printing and is not in the game."
+        )
     if tech_id not in player.technologies:
         tech_ctx: dict[str, Any] = {"player": player_id, "technology": tech_id}
         if replacement:
@@ -834,6 +872,10 @@ def replace_technology(state: GameState, player_id: str, old: str, new: str) -> 
         raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if new in player.technologies or new in player.purged_technologies:
         raise ValueError("That technology is not in your technology deck.")
+    if is_superseded_technology(new):
+        raise ValueError(
+            "That technology was replaced by a newer printing and is not in the game."
+        )
     return_technology(state, player_id, old)
     player.technologies = [*player.technologies, new]
 
@@ -845,6 +887,10 @@ def flip_technology(state: GameState, player_id: str, old: str, new: str) -> Non
     player = state.players[player_id]
     if old not in player.technologies:
         return
+    if is_superseded_technology(new):
+        raise ValueError(
+            "That technology was replaced by a newer printing and is not in the game."
+        )
     player.technologies = [new if t == old else t for t in player.technologies]
     exhaust.flip_exhausted_technology(state, player_id, old, new)
 
@@ -909,6 +955,12 @@ def add_setup_technologies(state: GameState, player_id: str, tech_ids: list[str]
     ``TECHNOLOGY_GAINED`` (setup is not a gain - the Nekro's Valefar Assimilators, RULES.md
     62.24). Idempotent."""
     player = state.players[player_id]
+    superseded = [t for t in tech_ids if is_superseded_technology(t)]
+    if superseded:
+        raise ValueError(
+            "That technology was replaced by a newer printing and is not in the game: "
+            + ", ".join(superseded)
+        )
     missing = [t for t in tech_ids if t not in player.technologies]
     player.technologies = [*player.technologies, *missing]
 
@@ -931,6 +983,10 @@ def assimilate(state: GameState, player_id: str, token: str, tech_id: str) -> No
         raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if token not in player.technologies:
         raise ValueError("You do not own that Valefar Assimilator.")
+    if is_superseded_technology(tech_id):
+        raise ValueError(
+            "That technology was replaced by a newer printing and is not in the game."
+        )
     if tech_id in player.assimilated.values() or tech_id in player.technologies:
         raise ValueError("That technology already has an assimilator token.")
     if token in player.assimilated:
