@@ -350,7 +350,8 @@
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  width: 84px;
+  /* T-0497 (G): 100 px = the x gap between neighbouring seats of a 6-player ring (radius 116). */
+  width: 100px;
   transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y)));
   border: none;
   background: none;
@@ -388,15 +389,18 @@
 }
 
 /* T-0438 (review item 11): a long player / faction name wraps to two lines under the seat instead
-   of ending in "..."; the seat button's accessible name carries the full name. */
+   of ending in "..."; the seat button's accessible name carries the full name.
+   T-0497 (G): the whole seat width, and lines break on word boundaries (no auto hyphenation);
+   only a single word wider than the seat is broken. */
 .seatName {
-  max-width: 84px;
+  max-width: 100%;
   font-size: 12px;
   font-weight: 700;
   line-height: 1.2;
   text-align: center;
   overflow-wrap: break-word;
-  hyphens: auto;
+  word-break: normal;
+  hyphens: manual;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -561,6 +565,29 @@
   border: 1px solid var(--ds-h22);
   background: var(--ds-deck);
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.55);
+}
+
+/* T-0497 (PT-14): the top-centre rectangle covers a map-pick target - the dock steps aside to a
+   side edge, narrower, same top line, so the planets it asks for stay visible and clickable. */
+.topDock[data-dock-side] {
+  transform: none;
+  width: min(var(--decision-w, 460px), calc(100vw - 32px));
+}
+
+.topDock[data-dock-side="left"] {
+  left: 16px;
+}
+
+.topDock[data-dock-side="right"] {
+  left: auto;
+  right: 16px;
+  /* Below the map zoom float (top-right: `--map-viewport-top` + 12 px, 36 px tall, + 8 px gap),
+     so stepping aside to the right does not cover it; a reaction banner still pushes it down. */
+  top: max(
+    70px,
+    calc(var(--map-viewport-top, 0px) + 12px + 36px + 8px),
+    calc(var(--banner-slot-h, 0px) + 8px)
+  );
 }
 
 /* Waiting behind a newer floating window (T-0456): mounted, not drawn. */
