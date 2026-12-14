@@ -6,23 +6,25 @@
  * (`/static/extra/main_menu.jpg` on StartScreen's `.root`, which this layer
  * never covers — the root here is transparent), a channel label,
  * the faction quote decoding in letter by letter, an optional real voice clip
- * on click, and prev/next channel switching with a static/scanline cut. The
- * channel also advances on its own every ~12 s while idle (paused on
- * hover/focus and under reduced motion; auto-advance never plays sound).
+ * on click, with a static/scanline cut on every change. The channel advances
+ * on its own every ~12 s, always (never on hover/focus, never paused by the
+ * user; under reduced motion it still changes, just without the drift /
+ * cross-fade animation). Auto-advance never plays sound.
  *
  * Reuses: `portraitCandidates` + `useFactionAccent` (FactionBackdrop),
  * `FACTION_LORE`/`getFactionLore` quotes, `CircularFactionIcon` fallback,
- * `hasVoice`/`sayVoice`/`sayTransmission`/`loadVoices` (voices.ts).
+ * `hasVoice`/`sayVoice`/`loadVoices` (voices.ts).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { FactionInfo } from "@/api/useNewGame";
 import { portraitCandidates, useFactionAccent } from "@/domains/setup/FactionBackdrop";
 import { FACTION_LORE, getFactionLore } from "@/entities/lore/factionLore";
 import { attribution, quoted } from "@/entities/lore/typography";
-import { hasVoice, loadVoices, sayTransmission, sayVoice } from "@/shared/audio/voices";
+import { hasVoice, loadVoices, sayVoice } from "@/shared/audio/voices";
 import { useReducedMotion } from "@/shared/motion/motionPolicy";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
+import { framingFor } from "./portraitFraming";
 import styles from "./Transmission.module.css";
 
 /** Idle auto-advance interval (~12 s per the ticket). */
@@ -91,8 +93,8 @@ function baseChannels(factions?: FactionInfo[]): Channel[] {
  * placeholder, so no faction is ever shown-then-replaced) — and never
  * reshuffled. Later lists (a refetch, a new array identity) are merely
  * reordered by the stored ids, so the channel on screen — above all the
- * first one — cannot flicker or swap under the viewer. ◀ ▶ walk the seeded
- * order; ids not in the seed append in list order.
+ * first one — cannot flicker or swap under the viewer. The auto-advance
+ * walks the seeded order; ids not in the seed append in list order.
  */
 function useChannels(factions: FactionInfo[] | undefined, ready: boolean): Channel[] {
   const base = useMemo(() => baseChannels(factions), [factions]);
@@ -136,6 +138,7 @@ function quoteParts(factionId: string): { quote: string; author?: string } {
  */
 function BroadcastPortrait({ channel }: { channel: Channel }) {
   const candidates = useMemo(() => portraitCandidates(channel), [channel]);
+  const framing = framingFor(channel.id);
   const [index, setIndex] = useState(0);
   const exhausted = index >= candidates.length;
   const isIconFallback = !exhausted && index === candidates.length - 1;
@@ -148,7 +151,16 @@ function BroadcastPortrait({ channel }: { channel: Channel }) {
     );
   }
   return (
-    <div className={styles.portraitBox}>
+    <div
+      className={styles.portraitBox}
+      style={
+        {
+          "--portrait-scale": String(framing.scale),
+          "--portrait-x": `${framing.x}%`,
+          "--portrait-y": `${framing.y}%`,
+        } as CSSProperties
+      }
+    >
       <img
         src={candidates[index]}
         alt=""
@@ -188,12 +200,6 @@ export default function Transmission({ factions, ready = true }: TransmissionPro
   const channels = useChannels(factions, ready);
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(0);
-  // Hover and focus pause the auto-advance independently (separate flags, so
-  // leaving with the pointer while keyboard focus is still inside stays
-  // paused); `userPaused` is the persistent toggle below (WCAG 2.2.2).
-  const [hoverPaused, setHoverPaused] = useState(false);
-  const [focusPaused, setFocusPaused] = useState(false);
-  const [userPaused, setUserPaused] = useState(false);
   const [voicesReady, setVoicesReady] = useState(false);
 
   // The voice bank loads on demand on the menu (AudioDirector mounts only in
@@ -217,24 +223,19 @@ export default function Transmission({ factions, ready = true }: TransmissionPro
   const channel = channels.length > 0 ? channels[index % channels.length] : undefined;
   const accent = useFactionAccent(channel?.id ?? "");
 
-  const go = useCallback(
-    (direction: 1 | -1, manual: boolean) => {
-      if (channels.length < 2) return;
-      setIndex((i) => (i + direction + channels.length) % channels.length);
-      // The transmission sting is a user-gesture sound only: manual channel
-      // changes get it, the idle auto-advance stays silent (never autoplay).
-      if (manual) sayTransmission();
-    },
-    [channels.length],
-  );
-
-  // Idle auto-advance: every ~12 s, reset on every channel change, paused on
-  // hover/focus or by the user's toggle, and off entirely under reduced motion.
+  // Auto-advance: every ~12 s, reset on every channel change. It always
+  // runs — hover, focus and reduced motion no longer stop it (reduced
+  // motion only drops the drift/cross-fade animation, via `.reduced`).
+  // The effect cleanup clears the single pending timer, so a remount
+  // (StrictMode) never leaves a duplicated interval behind.
   useEffect(() => {
-    if (reduced || hoverPaused || focusPaused || userPaused || channels.length < 2) return;
-    const timer = window.setTimeout(() => go(1, false), AUTO_ADVANCE_MS);
+    if (channels.length < 2) return;
+    const timer = window.setTimeout(
+      () => setIndex((i) => (i + 1) % channels.length),
+      AUTO_ADVANCE_MS,
+    );
     return () => window.clearTimeout(timer);
-  }, [index, hoverPaused, focusPaused, userPaused, reduced, channels.length, go]);
+  }, [index, channels.length]);
 
   const { quote, author } = channel ? quoteParts(channel.id) : { quote: "" };
 
@@ -252,12 +253,6 @@ export default function Transmission({ factions, ready = true }: TransmissionPro
       className={`${styles.root} ${reduced ? styles.reduced : ""}`}
       aria-label="Faction transmission"
       style={{ "--accent": accent } as CSSProperties}
-      onMouseEnter={() => setHoverPaused(true)}
-      onMouseLeave={() => setHoverPaused(false)}
-      onFocus={() => setFocusPaused(true)}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusPaused(false);
-      }}
     >
       {/* Glow + left-anchored drifting portrait over the menu background (decorative). */}
       <div className={styles.stage} aria-hidden>
@@ -318,36 +313,6 @@ export default function Transmission({ factions, ready = true }: TransmissionPro
           </div>
         )}
 
-        <div className={styles.controls}>
-          <button
-            type="button"
-            className={styles.channelButton}
-            aria-label="Previous channel"
-            disabled={channels.length < 2}
-            onClick={() => go(-1, true)}
-          >
-            <span aria-hidden>◀</span>
-          </button>
-          {!reduced && channels.length >= 2 && (
-            <button
-              type="button"
-              className={styles.pauseButton}
-              aria-pressed={userPaused}
-              onClick={() => setUserPaused((p) => !p)}
-            >
-              {userPaused ? "Resume auto-advance" : "Pause auto-advance"}
-            </button>
-          )}
-          <button
-            type="button"
-            className={styles.channelButton}
-            aria-label="Next channel"
-            disabled={channels.length < 2}
-            onClick={() => go(1, true)}
-          >
-            <span aria-hidden>▶</span>
-          </button>
-        </div>
       </div>
     </section>
   );

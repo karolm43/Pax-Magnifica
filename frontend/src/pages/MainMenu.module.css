@@ -3,7 +3,7 @@
  * przewijania (root StartScreen tnie do jednego viewportu): najpierw pełnoekranowy
  * bohater „Incoming transmission" (Transmission: portret frakcji po lewej, z cytatem
  * i głosem, na oryginalnej grafice menu z StartScreen), na nim po PRAWEJ
- * logo/pitch/nawigacja/statystyki; pod bohaterem sekcja Learn,
+ * logo/pitch/navigation; under the hero the Learn section,
  * okładka sagi (SagaCard) i sekcja DLC; na końcu stopka.
  * Kolory: dekoracje w cieple TI4 (bursztyn / gradient czerwień→złoto), niebieski akcent
  * DS wyłącznie jako sygnał interakcji (focus). Bez ozdobnych pasków u góry ekranu.
@@ -83,43 +83,6 @@
   line-height: 1.5;
   color: var(--ds-ink);
   text-shadow: 0 2px 10px rgb(0 0 0 / 0.8);
-}
-
-/* Real-stats row under the navigation (values come from live queries). */
-.stats {
-  align-self: flex-end;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--ds-space-md) var(--ds-space-xl);
-  margin: 0;
-  padding: 14px 0 0;
-  border-top: 1px solid var(--ds-h10);
-  list-style: none;
-  width: min(100%, 460px);
-}
-
-.stat {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 7px;
-}
-
-.statValue {
-  font-family: var(--ds-font-data);
-  font-size: var(--ds-fz-md);
-  font-weight: 700;
-  color: var(--ds-yellow-4);
-  text-shadow: 0 1px 8px rgb(0 0 0 / 0.8);
-}
-
-.statLabel {
-  font-family: var(--ds-font-display);
-  font-size: var(--text-label);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ds-ink-lo);
-  text-shadow: 0 1px 6px rgb(0 0 0 / 0.8);
 }
 
 .brand {
@@ -513,7 +476,7 @@
  * Wąskie okno (≤1100 px): bohater przechodzi w kolumnę flex — transmisja zajmuje
  * własny pasek w normalnym przepływie (Transmission.module.css), kolumna menu
  * idzie pod nim. Bez tego pełnowysokościowa kolumna (z-52) przykrywałaby overlay
- * transmisji (cytat / ◀ ▶ / Play) i kontrolki byłyby nieklikalne.
+ * transmisji (quote and voice button), leaving the speaker button unclickable.
  */
 @media (max-width: 1100px) {
   .hero {

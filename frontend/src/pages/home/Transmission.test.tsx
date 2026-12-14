@@ -1,15 +1,19 @@
-/* T-0472: the incoming-transmission broadcast — channel label, switching,
- * quote text present from the start, voice clip on click, idle auto-advance
- * (and none under reduced motion). Voices are mocked; audio never plays. */
+/* T-0472/T-0538: the incoming-transmission broadcast — channel label,
+ * quote text present from the start, voice clip on click, and channels that
+ * simply rotate on their own (no Previous/Pause/Next controls, and rotation
+ * runs even while hovered/focused and under reduced motion). Voices are
+ * mocked; audio never plays. */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FactionInfo } from "@/api/useNewGame";
 import Transmission, { AUTO_ADVANCE_MS } from "./Transmission";
+import { PORTRAIT_FRAMING } from "./portraitFraming";
 
 const voices = vi.hoisted(() => ({
   hasVoice: vi.fn(() => true),
   sayVoice: vi.fn(() => true),
-  sayTransmission: vi.fn(() => true),
   loadVoices: vi.fn(() => Promise.resolve(undefined)),
 }));
 
@@ -69,11 +73,23 @@ function channelLabelText(): string {
   return el.textContent ?? "";
 }
 
+function advanceOneChannel() {
+  act(() => {
+    vi.advanceTimersByTime(AUTO_ADVANCE_MS);
+  });
+}
+
+/** The element carrying the portrait framing CSS variables, if any. */
+function framedElement(container: HTMLElement): HTMLElement | undefined {
+  return [...container.querySelectorAll<HTMLElement>("[style]")].find(
+    (el) => el.style.getPropertyValue("--portrait-scale") !== "",
+  );
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   voices.hasVoice.mockReturnValue(true);
   voices.sayVoice.mockReturnValue(true);
-  voices.sayTransmission.mockReturnValue(true);
   voices.loadVoices.mockResolvedValue(undefined);
   stubReducedMotion(false);
   // Channels are shuffled per mount; pin Math.random near 1 so the shuffle is
@@ -96,14 +112,11 @@ describe("Transmission", () => {
     expect(screen.getByText(/no price too great for the Hacan/i)).toBeInTheDocument();
   });
 
-  it("changes channel with Next channel and plays the transmission sting", () => {
+  it("has no Previous / Pause / Next controls (T-0538)", () => {
     render(<Transmission factions={FACTIONS} />);
-    fireEvent.click(screen.getByRole("button", { name: "Next channel" }));
-    expect(channelLabelText()).toContain("The Barony of Letnev");
-    expect(voices.sayTransmission).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Previous channel" }));
-    expect(channelLabelText()).toContain("The Emirates of Hacan");
-    expect(voices.sayTransmission).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "Previous channel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Next channel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /auto-advance/ })).toBeNull();
   });
 
   it("plays a real voice clip from the speaker button by the channel label", async () => {
@@ -126,12 +139,13 @@ describe("Transmission", () => {
   });
 
   it("shuffles the channel order per mount (injected Math.random)", () => {
-    // Fisher–Yates with random() = 0 swaps the pair: Letnev opens, and Next
-    // walks the shuffled order back to Hacan.
+    // Fisher–Yates with random() = 0 swaps the pair: Letnev opens, and the
+    // auto-advance walks the shuffled order back to Hacan.
     vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.useFakeTimers();
     render(<Transmission factions={FACTIONS} />);
     expect(channelLabelText()).toContain("The Barony of Letnev");
-    fireEvent.click(screen.getByRole("button", { name: "Next channel" }));
+    advanceOneChannel();
     expect(channelLabelText()).toContain("The Emirates of Hacan");
   });
 
@@ -143,67 +157,38 @@ describe("Transmission", () => {
       vi.advanceTimersByTime(AUTO_ADVANCE_MS);
     });
     expect(channelLabelText()).toContain("The Barony of Letnev");
-    // Auto-advance is silent: no transmission sting without a click.
-    expect(voices.sayTransmission).not.toHaveBeenCalled();
+    // Auto-advance is silent: it never plays a voice clip on its own.
+    expect(voices.sayVoice).not.toHaveBeenCalled();
   });
 
-  it("stops auto-advance while the Pause toggle is on (WCAG 2.2.2)", () => {
-    vi.useFakeTimers();
-    render(<Transmission factions={FACTIONS} />);
-    const toggle = screen.getByRole("button", { name: "Pause auto-advance" });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(toggle);
-    // The label changes with the state (and aria-pressed mirrors it): a
-    // pressed toggle reads "Resume auto-advance".
-    const pressed = screen.getByRole("button", { name: "Resume auto-advance" });
-    expect(pressed).toHaveAttribute("aria-pressed", "true");
-    expect(screen.queryByRole("button", { name: "Pause auto-advance" })).toBeNull();
-    act(() => {
-      vi.advanceTimersByTime(AUTO_ADVANCE_MS * 3);
-    });
-    expect(channelLabelText()).toContain("The Emirates of Hacan");
-    // Resuming restarts the idle timer (and the label flips back).
-    fireEvent.click(pressed);
-    expect(screen.getByRole("button", { name: "Pause auto-advance" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    act(() => {
-      vi.advanceTimersByTime(AUTO_ADVANCE_MS);
-    });
-    expect(channelLabelText()).toContain("The Barony of Letnev");
-  });
-
-  it("pauses auto-advance on hover and resumes on leave", () => {
+  it("advances even while hovered (hover no longer pauses, T-0538)", () => {
     vi.useFakeTimers();
     render(<Transmission factions={FACTIONS} />);
     const region = screen.getByRole("region", { name: "Faction transmission" });
     fireEvent.mouseOver(region);
-    act(() => {
-      vi.advanceTimersByTime(AUTO_ADVANCE_MS * 2);
-    });
-    expect(channelLabelText()).toContain("The Emirates of Hacan");
-    fireEvent.mouseOut(region);
-    act(() => {
-      vi.advanceTimersByTime(AUTO_ADVANCE_MS);
-    });
+    advanceOneChannel();
     expect(channelLabelText()).toContain("The Barony of Letnev");
   });
 
-  it("pauses auto-advance while focus is inside the broadcast", () => {
+  it("advances even while focus is inside the broadcast (T-0538)", () => {
     vi.useFakeTimers();
     render(<Transmission factions={FACTIONS} />);
-    const next = screen.getByRole("button", { name: "Next channel" });
-    fireEvent.focusIn(next);
+    const region = screen.getByRole("region", { name: "Faction transmission" });
+    fireEvent.focusIn(region);
+    advanceOneChannel();
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+  });
+
+  it("cleans up its rotation timer on unmount (no duplicated timers)", () => {
+    vi.useFakeTimers();
+    const { unmount } = render(<Transmission factions={FACTIONS} />);
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    // Advancing after unmount is a no-op, not a stray setState.
     act(() => {
       vi.advanceTimersByTime(AUTO_ADVANCE_MS * 2);
     });
-    expect(channelLabelText()).toContain("The Emirates of Hacan");
-    fireEvent.focusOut(next);
-    act(() => {
-      vi.advanceTimersByTime(AUTO_ADVANCE_MS);
-    });
-    expect(channelLabelText()).toContain("The Barony of Letnev");
   });
 
   it("degrades to the circular faction icon when every portrait file fails", () => {
@@ -223,8 +208,9 @@ describe("Transmission", () => {
   });
 
   it("keeps the same channel across rerenders — the shuffle is seeded once, invisibly", () => {
+    vi.useFakeTimers();
     const { rerender } = render(<Transmission factions={FACTIONS} />);
-    fireEvent.click(screen.getByRole("button", { name: "Next channel" }));
+    advanceOneChannel();
     expect(channelLabelText()).toContain("The Barony of Letnev");
     // A rerender with a fresh array identity (and even a different Math.random
     // afterwards) must not reshuffle or swap the visible channel.
@@ -251,16 +237,45 @@ describe("Transmission", () => {
     expect(channelLabelText()).toContain("The Emirates of Hacan");
   });
 
-  it("does not auto-advance under reduced motion", () => {
+  it("still changes channel under reduced motion (without the animation)", () => {
     stubReducedMotion(true);
     vi.useFakeTimers();
     render(<Transmission factions={FACTIONS} />);
     expect(channelLabelText()).toContain("The Emirates of Hacan");
-    act(() => {
-      vi.advanceTimersByTime(AUTO_ADVANCE_MS * 3);
-    });
-    expect(channelLabelText()).toContain("The Emirates of Hacan");
-    // No auto-advance under reduced motion ⇒ no pause toggle either.
+    advanceOneChannel();
+    expect(channelLabelText()).toContain("The Barony of Letnev");
     expect(screen.queryByRole("button", { name: /auto-advance/ })).toBeNull();
+  });
+
+  it("puts the neutral framing variables on the portrait box by default", () => {
+    const { container } = render(<Transmission factions={FACTIONS} />);
+    const framed = framedElement(container);
+    expect(framed).toBeDefined();
+    expect(framed?.style.getPropertyValue("--portrait-scale")).toBe("1");
+    expect(framed?.style.getPropertyValue("--portrait-x")).toBe("0%");
+    expect(framed?.style.getPropertyValue("--portrait-y")).toBe("0%");
+  });
+
+  it("consumes the framing variables in the CSS module transform", () => {
+    // jsdom renders no CSS modules, so read the stylesheet as text: a var-name
+    // typo on either side (component sets, CSS consumes) must fail here.
+    const css = readFileSync(resolve(__dirname, "Transmission.module.css"), "utf-8");
+    expect(css).toContain("var(--portrait-scale");
+    expect(css).toContain("var(--portrait-x");
+    expect(css).toContain("var(--portrait-y");
+  });
+
+  it("puts a faction's framing entry on its portrait box as CSS variables", () => {
+    PORTRAIT_FRAMING.hacan = { scale: 1.4, x: 5, y: -10 };
+    try {
+      const { container } = render(<Transmission factions={FACTIONS} />);
+      const framed = framedElement(container);
+      expect(framed).toBeDefined();
+      expect(framed?.style.getPropertyValue("--portrait-scale")).toBe("1.4");
+      expect(framed?.style.getPropertyValue("--portrait-x")).toBe("5%");
+      expect(framed?.style.getPropertyValue("--portrait-y")).toBe("-10%");
+    } finally {
+      delete PORTRAIT_FRAMING.hacan;
+    }
   });
 });

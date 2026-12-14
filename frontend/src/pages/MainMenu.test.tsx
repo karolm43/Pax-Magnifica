@@ -183,12 +183,14 @@ describe("MainMenu", () => {
     useSettingsStore.getState().updateSettings({ paxDefault: false });
   });
 
-  // T-0472: stats come from live data only (saved games are preset in setup),
-  // and the three Learn tiles link to their routes below the hero.
-  it("shows the real stats row and the three Learn tile links", () => {
+  // T-0538: the numbers row is gone (setup presets factions + saves, which
+  // used to feed it); the three Learn tiles still link below the hero.
+  it("shows no stats row and the three Learn tile links", () => {
     setup({ network: false, authenticated: true, player_id: null, host: true });
-    const stats = screen.getByRole("list", { name: "Game at a glance" });
-    expect(within(stats).getByText(/saved games/)).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Game at a glance" })).toBeNull();
+    expect(screen.queryByText(/playable factions/)).toBeNull();
+    expect(screen.queryByText(/lobbies on the network/)).toBeNull();
+    expect(screen.queryByText(/saved games/)).toBeNull();
 
     expect(screen.getByRole("link", { name: /Rules/ })).toHaveAttribute("href", "/rules");
     expect(screen.getByRole("link", { name: /Faction Codex/ })).toHaveAttribute("href", "/codex");
@@ -218,13 +220,14 @@ describe("MainMenu", () => {
     expect(screen.queryByRole("button", { name: "Play a new game" })).toBeNull();
   });
 
-  // T-0472 attempt 3: the transmission controls live outside the menu column,
-  // so they stay reachable (never under the nav) at every viewport width.
-  it("keeps the transmission controls outside the main navigation", () => {
+  // T-0538: the transmission has no channel controls at all — factions
+  // simply rotate on their own, so no arrows hide under the nav either.
+  it("has no transmission channel controls", () => {
     setup({ network: false, authenticated: true, player_id: null, host: true });
     const nav = screen.getByRole("navigation", { name: "Main menu" });
     expect(within(nav).queryByRole("button", { name: "Next channel" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Next channel" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Previous channel" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Next channel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Previous channel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /auto-advance/ })).toBeNull();
   });
 });

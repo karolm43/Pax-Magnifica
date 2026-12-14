@@ -5,7 +5,7 @@
  * oryginalnej grafice menu (`main_menu.jpg` z StartScreen `.root`): portret frakcji
  * kotwiczony po LEWEJ (z głosem i cytatem w pages/home/Transmission, zanika w prawo),
  * a po PRAWEJ logo, pitch, nawigacja (duże pozycje z podpisem; główna akcja w złotym
- * gradiencie TI4) i rząd prawdziwych statystyk. Lewy górny róg: profil.
+ * gradiencie TI4). Lewy górny róg: profil.
  * Pod bohaterem: kafelki „Learn", karta sagi (T-0479 — ostatnia partia jako okładka
  * kroniki z home/SagaCard; zastąpiła panel „Recent games") oraz sekcja DLC.
  * Stopka: status serwera (lokalny / lobby).
@@ -20,7 +20,7 @@ import { useFactions } from "@/api/useNewGame";
 import { describeSave, LoadGameModal } from "@/domains/network/LobbyScreens";
 import { homeLobbiesUrl, readHome } from "@/domains/network/lobbyNavigation";
 import { cleanName, usePlayerName } from "@/domains/network/playerName";
-import { useLobbies, useSaves } from "@/domains/network/useLobby";
+import { useSaves } from "@/domains/network/useLobby";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { hasUnseenWhatsNew } from "@/content/whatsNew";
 import { useSettingsStore } from "@/state/appStore";
@@ -147,32 +147,17 @@ export default function MainMenu({
   // Ostatnia partia jako okładka sagi (T-0479): ten sam warunek gościa co zapisy —
   // gość na cudzym serwerze nie dostaje karty ani zaproszenia do sagi na cudzych zapisach.
   const sagaResult = useLastSaga({ enabled: !isGuest });
-  // Factions for the transmission hero + the stats row (cached query from StartScreen).
+  // Factions for the transmission hero (cached query from StartScreen).
   const { data: factions, isLoading: factionsLoading } = useFactions();
-  // Network lobbies for the stats row — only scanned in network mode, only
-  // shown once the scan actually returned a number.
-  const { data: lobbiesData } = useLobbies(me?.network === true);
   const current = saves?.saves.find((s) => s.current && !s.broken && s.players.length > 0);
   const lobbyOpen = me?.network === true;
   const seated = isGuest && me?.player_id != null;
   const inLobby = isGuest && !seated && me?.authenticated === true;
   const home = isGuest ? readHome() : null;
 
-  // Stats row under the hero actions: real numbers only (never placeholders).
-  const stats: { value: number; label: string }[] = [];
-  if (factions && factions.length > 0) {
-    stats.push({ value: factions.length, label: "playable factions" });
-  }
-  if (lobbiesData) {
-    stats.push({ value: lobbiesData.lobbies.length, label: "lobbies on the network" });
-  }
-  if (!isGuest && saves) {
-    stats.push({ value: saves.saves.length, label: "saved games" });
-  }
-
   return (
     <div className={styles.layout}>
-      {/* Hero: the faction transmission broadcast, with title/nav/stats over it. */}
+      {/* Hero: the faction transmission broadcast, with title/nav over it. */}
       <section className={styles.hero}>
         <Transmission factions={factions} ready={!factionsLoading} />
 
@@ -265,16 +250,6 @@ export default function MainMenu({
             />
           </nav>
 
-          {stats.length > 0 && (
-            <ul className={styles.stats} aria-label="Game at a glance">
-              {stats.map((stat) => (
-                <li key={stat.label} className={styles.stat}>
-                  <span className={styles.statValue}>{stat.value}</span>{" "}
-                  <span className={styles.statLabel}>{stat.label}</span>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
 
         <ProfileChip isGuest={isGuest} />
