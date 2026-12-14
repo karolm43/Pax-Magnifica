@@ -1,7 +1,7 @@
 ---
 id: T-0524
 title: Visual review of menu, lobby, picker and scene windows (exploration first) at 1366 and 1920
-status: open
+status: done
 owner: orchestrator
 scope: docs
 created: 2026-12-14
@@ -57,3 +57,13 @@ npm run e2e:shell
 
 - Any code fix.
 - The full 537-save window sweep.
+
+## Result
+
+- `npm run e2e:shell` 6/6 (12 shots, 0 automated findings); narrowed sweep
+  `AUDIT_ONLY=exploration,relic,production,invasion,agenda,technology` 117/117 (222 shots).
+- Report `docs/audit/2026-12-14/SHELL_REVIEW.md`: SH-01..30 (pre-game), SC-01..19 and AG-01..30 (scenes/windows),
+  main-menu change list, 7 patterns for the director. Three Muse Ember eye reviews; Opus verified a sample on the
+  images (column V), rejected AG-01 and AG-04 and one wrong dx (AG-06).
+- Gaps: no exploration / relic reveal scene in the save corpus (not photographed); hand-dock findings taken while
+  T-0520 was in progress - re-check after it lands.
