@@ -308,15 +308,15 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
   },
   naalu: {
     taunt: [
-      "Run where you wish, ssskinling. We heard your ambush in your thoughts.",
-      "Move your ships wherever you like. The Druaa already wait in your blind spot.",
+      "Run where you wish, ssskinling. We heard your ambush in your thoughtss.",
+      "Move your sships wherever you like. The Druaa already wait in your blind sspot.",
     ],
     joke: [
-      "You thought your betrayal was a secret? How loud your mind is, ssskinling.",
-      "Save your bluff. Your thoughts hiss louder than your engines.",
+      "You thought your betrayal was a sssecret? How loud your mind is, ssskinling.",
+      "Save your bluff. Your thoughtss hiss louder than your enginess.",
     ],
     agree: [
-      "I knew you would say that. It is done.",
+      "I knew you would ssay that. It iss done.",
       "Our minds align, ssskinling. Ze Collective agrees.",
     ],
     refuse: [
@@ -324,20 +324,20 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
       "No, ssskinling. Ze Druaa will not stoop to such folly.",
     ],
     threat: [
-      "Strike at Druaa and you will swing at shadows while your own thoughts betray you.",
+      "Strike at Druaa and you will sswing at shadows while your own thoughtss betray you.",
       "Do not test Q'uesh Sish's patience, ssskinling; ze Druaa always strike first.",
     ],
     thanks: [
-      "A pleasing outcome. You have ze gratitude of Druaa.",
-      "You chose wisely, ssskinling.",
+      "Pleassing outcome. You have ze gratitude of Druaa, ssskinling.",
+      "You chose wissely, ssskinling.",
     ],
     greet: [
-      "We have been expecting you, ssskinling.",
-      "Peace upon you. Your little mind is delightfully noisy.",
+      "We have been exsspecting you, ssskinling.",
+      "Peasse upon you. Your little mind iss delightfully noissy.",
     ],
     plead: [
-      "Look ahead with clearer eyes. The threat to your throne sits elsewhere.",
-      "Spare Eershian, ssskinling, and our Nefesh will watch your flank.",
+      "Look ahead with ze clearer eyes. The threat to your throne ssitss elsewhere.",
+      "Sspare Eershian, ssskinling, and our Nefesssh will watch your flank.",
     ],
   },
   nekro: {
