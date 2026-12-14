@@ -1129,7 +1129,8 @@ export const FACTION_VOICE_LINES: Record<string, LineBook> = {
     ],
     joke: [
       "Delivery is guaranteed on time! Just mind the transit tariff and hazard surcharge.",
-      "We never break contracts; we simply enforce every clause in the web.",
+      "Your dignity have a price, unfortunately it on sale right now.",
+      "Nanomachines Son !",
     ],
     agree: [
       "Cash in hand, seal on the ledger. We have a deal!",
