@@ -3,6 +3,8 @@ import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import { useActivityFeed, type ActivityEntry } from "@/api/useBoardEditor";
 import { useSettingsStore } from "@/state/appStore";
 import { describeActivity } from "./describeActivity";
+import { matchesActivityFilter } from "./activityFilter";
+import { ActivityLine } from "./ActivityLine";
 import { useActivityContext } from "./useActivityContext";
 import styles from "./RecentActivity.module.css";
 
@@ -39,7 +41,12 @@ export function RecentActivity({ limit = 5 }: { limit?: number }) {
   );
 }
 
-/** The last `limit` current, non-God-Mode entries (the feed's default "All" view), newest first. */
+/**
+ * The last `limit` entries, newest first: visible in the Activity panel's default
+ * "All" view (the shared {@link matchesActivityFilter} — God-Mode edits are hidden
+ * in both lists) and still in effect (`seq <= current_seq`; the panel keeps undone
+ * entries flagged, the short list drops them).
+ */
 function RecentActivityBody({ id, limit }: { id: string; limit: number }) {
   const { data, isLoading, isError } = useActivityFeed();
   const ctx = useActivityContext(data?.players);
@@ -61,7 +68,7 @@ function RecentActivityBody({ id, limit }: { id: string; limit: number }) {
   const entries = data.entries
     .filter(
       (entry) =>
-        entry.activity.kind !== "godmode" &&
+        matchesActivityFilter(entry, "all") &&
         (currentSeq === null || entry.seq <= currentSeq),
     )
     .slice(-limit)
@@ -96,18 +103,9 @@ function RecentRow({
       <span className={styles.icon} aria-hidden="true">
         <Icon size={12} stroke={2.4} />
       </span>
-      <span className={styles.body}>
-        <span className={styles.headline}>{view.headline}</span>
-        {view.facts.length > 0 && (
-          <span className={styles.facts}>
-            {view.facts.map((fact) => (
-              <span key={fact.key} className={styles.fact} data-tone={fact.tone}>
-                {fact.text}
-              </span>
-            ))}
-          </span>
-        )}
-      </span>
+      <div className={styles.body}>
+        <ActivityLine view={view} />
+      </div>
     </li>
   );
 }

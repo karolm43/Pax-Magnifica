@@ -99,6 +99,19 @@ describe("RecentActivity — 'What just happened' (T-0424)", () => {
     expect(feedRef.current.calls).toBeGreaterThan(0);
   });
 
+  it("an entry the panel hides by default (God Mode) is hidden here too (T-0517)", () => {
+    // One filter for both lists: the panel's default "All" view drops God-Mode
+    // edits via `matchesActivityFilter`; RecentActivity reuses that same function.
+    setFeed([roundEntry(1, 1), roundEntry(2, 8, "godmode"), roundEntry(3, 2)]);
+    render(<RecentActivity />);
+    fireEvent.click(screen.getByRole("button", { name: "What just happened" }));
+
+    const list = screen.getByRole("list", { name: "Recent activity" });
+    const items = within(list).getAllByRole("listitem").map((li) => li.textContent ?? "");
+    expect(items).toEqual(["Round 2 begins", "Round 1 begins"]);
+    expect(screen.queryByText("Round 8 begins")).toBeNull();
+  });
+
   it("the open choice is persisted and survives a remount (reload)", () => {
     setFeed([roundEntry(1, 1)]);
     const first = render(<RecentActivity />);

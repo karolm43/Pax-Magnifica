@@ -6,7 +6,6 @@ import { useViewerSeat } from "@/hooks/useViewerSeat";
 import {
   useActivityFeed,
   type ActivityEntry,
-  type ActivityKind,
   type ActivityPlayer,
 } from "@/api/useBoardEditor";
 import {
@@ -17,39 +16,13 @@ import {
 import { describeActivity, type ActivityContext } from "./describeActivity";
 import { activityDigest, isSinceOwnAction } from "./activityDigest";
 import { useActivityContext } from "./useActivityContext";
+import {
+  ACTIVITY_FILTERS,
+  matchesActivityFilter,
+  type ActivityFilterKey,
+} from "./activityFilter";
+import { ActivityLine } from "./ActivityLine";
 import classes from "./ActivityPanel.module.css";
-
-type FilterKey =
-  | "all"
-  | "strategy"
-  | "moves"
-  | "combat"
-  | "economy"
-  | "progress"
-  | "flow"
-  | "admin";
-
-const FILTERS: {
-  key: FilterKey;
-  label: string;
-  kinds: ActivityKind[] | null;
-  tone?: string;
-}[] = [
-  { key: "all", label: "All", kinds: null },
-  { key: "strategy", label: "Strategy", kinds: ["strategy"], tone: "var(--gd-purple)" },
-  { key: "moves", label: "Moves", kinds: ["tactical", "exploration"], tone: "var(--gd-blue)" },
-  { key: "combat", label: "Combat", kinds: ["combat"], tone: "var(--gd-red)" },
-  { key: "economy", label: "Trades", kinds: ["economy"], tone: "var(--gd-cyan)" },
-  { key: "progress", label: "Progress", kinds: ["scoring", "misc"], tone: "var(--gd-green)" },
-  { key: "flow", label: "Turns", kinds: ["turn"], tone: "var(--gd-gray)" },
-  { key: "admin", label: "God Mode", kinds: ["godmode"], tone: "var(--gd-orange)" },
-];
-
-function matches(entry: ActivityEntry, filter: FilterKey): boolean {
-  const def = FILTERS.find((f) => f.key === filter);
-  if (!def || def.kinds === null) return entry.activity.kind !== "godmode";
-  return def.kinds.includes(entry.activity.kind);
-}
 
 function toneStyle(tone: string): CSSProperties {
   return { "--ek": tone } as CSSProperties;
@@ -116,16 +89,7 @@ function Row({
         </span>
       </span>
       <div className={classes.body}>
-        <div className={classes.headline}>{view.headline}</div>
-        {view.facts.length > 0 && (
-          <div className={classes.facts}>
-            {view.facts.map((fact) => (
-              <span key={fact.key} className={classes.fact} data-tone={fact.tone}>
-                {fact.text}
-              </span>
-            ))}
-          </div>
-        )}
+        <ActivityLine view={view} />
       </div>
       {timestamp !== null && (
         <Tooltip label={formatAbsoluteTime(timestamp)} withArrow openDelay={300}>
@@ -166,7 +130,7 @@ function phaseName(phase: string): string {
 export function ActivityPanel() {
   const { data, isLoading, isError } = useActivityFeed();
   const seat = useViewerSeat();
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const [filter, setFilter] = useState<ActivityFilterKey>("all");
   const [playerFilter, setPlayerFilter] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const myId = seat?.discordId ?? null;
@@ -205,11 +169,16 @@ export function ActivityPanel() {
   }
 
   const visibleEntries = data.entries.filter(
-    (e) => matches(e, filter) && (!playerFilter || e.activity.actor_id === playerFilter),
+    (e) =>
+      matchesActivityFilter(e, filter) &&
+      (!playerFilter || e.activity.actor_id === playerFilter),
   );
   const counts = Object.fromEntries(
-    FILTERS.map((f) => [f.key, data.entries.filter((e) => matches(e, f.key)).length]),
-  ) as Record<FilterKey, number>;
+    ACTIVITY_FILTERS.map((f) => [
+      f.key,
+      data.entries.filter((e) => matchesActivityFilter(e, f.key)).length,
+    ]),
+  ) as Record<ActivityFilterKey, number>;
   const grouped = groupByRound([...visibleEntries].reverse());
   const playerIds = Object.keys(data.players).filter((id) => data.players[id].faction);
 
@@ -235,7 +204,7 @@ export function ActivityPanel() {
         </div>
       )}
       <div className={classes.filters} role="toolbar" aria-label="Filter activity">
-        {FILTERS.filter((f) => f.key !== "admin" || counts.admin > 0).map((f) => (
+        {ACTIVITY_FILTERS.filter((f) => f.key !== "admin" || counts.admin > 0).map((f) => (
           <button
             key={f.key}
             type="button"

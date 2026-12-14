@@ -63,28 +63,6 @@
   overflow-wrap: anywhere;
 }
 
-.headline b {
-  font-weight: var(--weight-title);
-  color: var(--ds-ink-hi);
-}
-
-.facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 3px;
-}
-
-.fact {
-  padding: 1px 7px;
-  font-size: var(--text-meta);
-  line-height: 1.5;
-  color: var(--ds-ink);
-  background: var(--ds-socket);
-  border-radius: 9px;
-  box-shadow: inset 0 0 0 1px var(--ds-h14);
-}
-
 .state {
   margin: 0;
   font-size: var(--text-data);

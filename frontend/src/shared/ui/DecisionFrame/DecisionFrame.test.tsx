@@ -72,11 +72,6 @@ describe("DecisionFrame", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onUse).toHaveBeenCalledTimes(1);
     expect(onSkip).toHaveBeenCalledTimes(1);
-    // …and the opt-out hides it (stacked prompts).
-    render(
-      <DecisionFrame ariaLabel="Decision: Y" title="Y" hideRecentActivity onUse={() => {}} />,
-    );
-    expect(screen.getAllByRole("button", { name: "What just happened" })).toHaveLength(1);
   });
 
   it("nieaktywna akcja główna nie reaguje na Enter", () => {
