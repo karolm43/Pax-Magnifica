@@ -1,23 +1,25 @@
 ## Stan
-Block 78 cz. 1 domknięta; HEAD `5a969c87` (T-0500). Wdrożone T-0484..T-0502 wg `docs/tickets/QUEUE.md`; niezacommitowany wpis block 78 cz. 1 w `docs/PROGRESS.md` — orchestrator commituje go razem z tym plikiem.
+Block 78 cz. 1 domknięta (HEAD `1005f899`). Director 2026-12-14: zaplanowany block 79 — T-0503..T-0522 (gate B i D + wszystkie follow-upy bez ticketu), kolejka w `docs/tickets/QUEUE.md` („Block 79 notes”). Tickety niezacommitowane — orchestrator commituje je jako pierwszy krok.
 ## Zrobione
-- `2acfaa6b` plan T-0484..T-0502; potem T-0489 `64746e2b`, T-0490 `e16b0734`, T-0486 `3033a794`, T-0488 `c45c0c87`, T-0487 `0fc029b7`, T-0502 `c251ae01`.
-- T-0484 `9d2fcd72`, T-0491 `184a506d`, T-0492 `fbd0075c`, T-0485 `54fd6252`, T-0493 `cec6c7d6`, T-0501 `909dc759`, T-0500 `5a969c87`.
+- `2acfaa6b` plan T-0484..T-0502; T-0484..T-0493, T-0500..T-0502 zacommitowane (szczegóły w poprzednich commitach).
+- Director: 20 ticketów T-0503..T-0522 + wiersze w Active Queue, `tests/test_tickets.py` zielony.
 ## Do zrobienia
-- Nowa sesja orchestratora z `docs/tickets/QUEUE.md`: designery T-0494 -> T-0495 -> T-0496 -> T-0497 -> T-0498 -> T-0499, po jednym (każdy odkłada visual check).
-- CPU: T-0500 narrowed sweep `AUDIT_ONLY=reactionPause,heldPlay npm run e2e:windows` w `frontend/` + odroczone visual checks T-0491..T-0499 @1366x768/1920x1080.
-- T-0501 smoke: `PLAYTEST_GAMES=pax-3p npm run e2e:playtest` + `uv run python scripts/playtest_sheets.py`; potem T-0257 (fuzz corpus + greedy games).
-- Restart backendu przed ręczną grą (pola `GameState` T-0484/T-0486, routes T-0485).
+- Commit ticketów: `docs/tickets/T-0503..T-0522-*.md`, `docs/tickets/QUEUE.md`, ten plik.
+- Designery po jednym: T-0494 -> T-0495 -> T-0496 -> T-0497 -> T-0498 -> T-0499 -> T-0520 -> T-0521.
+- Backend serial: T-0503 -> T-0506 -> T-0507 -> T-0508 -> T-0509 -> T-0510 -> T-0511 -> T-0512 -> T-0513.
+- Frontend builder: T-0514, T-0516 od razu; T-0517 po T-0494; T-0518 po T-0517; T-0515 po T-0497; T-0519 po T-0512.
+- Scribe: T-0505, T-0522 kiedykolwiek.
+- CPU sam: T-0504 (powtórka 14 starych dumpów), T-0500 narrowed sweep + batch visual checks, T-0501 smoke; na końcu T-0257.
+- Restart backendu przed ręczną grą.
 ## Decyzje
-- Visual checks T-0494..T-0499: jeden batch po T-0500 sweepie, nie per ticket.
-- T-0491: ręcznie rozwinięty chip bez re-collapse timera; przycisk Collapse zamiast timera.
+- 2026-12-14: T-0491 zostaje przycisk Collapse, bez timera (zamknięte).
+- 2026-12-14: oferty draw-two tajne per seat do startu, host też nie widzi/nie nadpisuje (T-0505, T-0511).
+- 2026-12-14: Raid Formation liczy ostateczne kości AFB po przerzucie Scramble (T-0506; R62.11 i F_argent 2.1 już tak mówią).
+- Visual checks T-0494..T-0499: jeden batch po T-0500 sweepie.
 - „Opus free, no /usage question” nadal obowiązuje.
 ## Otwarte pytania
-- Follow-upy dla directora (noty `done` w QUEUE): T-0490 portal TechnologyOverlay/brak focus restore/fallback `awaitingMapPick`; T-0492 overlap 1280px ~124px, slot kluczowany `aria-label`; T-0493 chip ~6px overlap via `useHudMetric`, hand panel może wyjść poza viewport top; T-0502 spectator nadal widzi offers line; T-0487 stale field comments.
-- T-0491: czy user chce timera re-collapse po ręcznym rozwinięciu? Blokuje: decyzja usera.
-- Lobby T-0469..T-0476 (nadal aktualne, szczegóły w QUEUE): T-0469 `factionOffers` w `GET /lobby` dla każdego seatu ⚠️ ASSUMPTION poufne? + host PATCH bypass; T-0470 lobby log fork zamiast `core.chat.ChatLog`; T-0471 listing tags z globalnych źródeł, UDP responder bez locka, spectator slots bez wygaszania, brak noty R44 dla watch; T-0475/T-0476/T-0481/T-0482 jak w poprzednim ACTIVE.
+- Brak. Po T-0504 director tickety dla dumpów, które nadal padają.
 ## Pliki
 - docs/handoff/ACTIVE.md
-- docs/PROGRESS.md
 - docs/tickets/QUEUE.md
-- docs/archive/PROGRESS_ARCHIWUM.md
+- docs/tickets/T-0503..T-0522-*.md
