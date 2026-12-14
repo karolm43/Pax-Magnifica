@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import math
 import random
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache, lru_cache
@@ -988,6 +989,146 @@ def _whole_draft_ok(
         count >= target
         for count, target in zip(quality_counts, settings.quality_targets, strict=True)
     )
+
+
+def validate_slices(
+    registry: StaticDataRegistry,
+    slices: Sequence[Sequence[str]],
+    settings: SliceSettings | None = None,
+) -> list[str]:
+    """Every Milty rule a slice set breaks under ``settings`` (empty = valid).
+
+    This is the accept-side twin of generation: the same per-slice checks
+    (``_set_ok`` gates: at most one alpha/beta/legendary per slice, minimum
+    optimal R/I as R+F / I+F), the ordered slice value range, the tier
+    composition (1 high / 1 medium / 1 low / 2 red, or 3 blue + 2 red with
+    tiers off) and the whole-draft limits (``_whole_draft_ok``: wormhole and
+    legendary totals and the quality counts), plus pool membership and tile
+    uniqueness. Messages name the first offending slice/rule so an API layer
+    can refuse with 422 and a clear reason.
+    """
+    effective = settings if settings is not None else SliceSettings()
+    problems: list[str] = []
+    if not slices:
+        return ["At least one slice is required."]
+    pool = tile_pool(registry)
+    pool_tiles = set(pool["blue"]) | set(pool["red"])
+    stats_by_tile = _build_stats(registry, effective, sorted(pool_tiles))
+    seen: set[str] = set()
+    ordered_slices: list[tuple[_TileStats, ...]] = []
+    normalised: list[tuple[str, ...]] = []
+    for index, tiles in enumerate(slices, start=1):
+        label = f"Slice {index}"
+        if len(tiles) != SLICE_SIZE:
+            problems.append(f"{label} has {len(tiles)} tiles, expected {SLICE_SIZE}.")
+            continue
+        unknown = [tile for tile in tiles if tile not in pool_tiles]
+        if unknown:
+            problems.append(f"{label} tile {unknown[0]!r} is not in the Milty tile pool.")
+        for tile in tiles:
+            if tile in seen:
+                problems.append(f"Tile {tile!r} appears in more than one slice.")
+            seen.add(tile)
+        if unknown:
+            continue
+        ordered = tuple(stats_by_tile[tile] for tile in tiles)
+        ordered_slices.append(ordered)
+        normalised.append(tuple(tiles))
+        if effective.use_tiers:
+            counts = Counter(item.tier for item in ordered)
+            if counts != Counter({"high": 1, "medium": 1, "low": 1, "red": 2}):
+                problems.append(
+                    f"{label} must hold one high, one medium, one low and two red "
+                    f"tiles (got {dict(sorted(counts.items(), key=lambda kv: str(kv[0])))})."
+                )
+        else:
+            backs = Counter(item.tile_back for item in ordered)
+            if backs != Counter({"blue": 3, "red": 2}):
+                problems.append(
+                    f"{label} must hold three blue and two red tiles "
+                    f"(got {dict(sorted(backs.items(), key=lambda kv: str(kv[0])))})."
+                )
+        if not _set_ok(ordered, effective):
+            alpha_count = sum(1 for item in ordered if item.has_alpha)
+            beta_count = sum(1 for item in ordered if item.has_beta)
+            legendary_count = sum(item.legendary_count for item in ordered)
+            if alpha_count > 1:
+                problems.append(f"{label} holds more than one alpha wormhole.")
+            if beta_count > 1:
+                problems.append(f"{label} holds more than one beta wormhole.")
+            if legendary_count > 1:
+                problems.append(f"{label} holds more than one legendary planet.")
+            if not _optimal_ok(ordered, effective):
+                resources = sum(item.optimal[0] for item in ordered)
+                influence = sum(item.optimal[1] for item in ordered)
+                flex = sum(item.optimal[2] for item in ordered)
+                if (
+                    effective.min_optimal_resources >= 1
+                    and resources + flex < effective.min_optimal_resources
+                ):
+                    problems.append(
+                        f"{label} optimal resources (R+F) are {resources + flex}, "
+                        f"below the minimum {effective.min_optimal_resources}."
+                    )
+                if (
+                    effective.min_optimal_influence >= 1
+                    and influence + flex < effective.min_optimal_influence
+                ):
+                    problems.append(
+                        f"{label} optimal influence (I+F) are {influence + flex}, "
+                        f"below the minimum {effective.min_optimal_influence}."
+                    )
+        value = _value_of_ordered(ordered, effective)
+        if not effective.value_min <= value <= effective.value_max:
+            problems.append(
+                f"{label} value {value:g} is outside the slice value range "
+                f"{effective.value_min:g}..{effective.value_max:g}."
+            )
+    if len(ordered_slices) == len(slices):
+        alpha_total = sum(
+            sum(1 for item in ordered if item.has_alpha) for ordered in ordered_slices
+        )
+        beta_total = sum(
+            sum(1 for item in ordered if item.has_beta) for ordered in ordered_slices
+        )
+        legendary_total = sum(
+            sum(item.legendary_count for item in ordered) for ordered in ordered_slices
+        )
+        quality_counts = [0, 0, 0]
+        for ordered in ordered_slices:
+            for quality_index, flag in enumerate(_qualities_of(ordered)):
+                if flag:
+                    quality_counts[quality_index] += 1
+        if alpha_total < effective.min_alpha_wormholes:
+            problems.append(
+                f"The draft holds {alpha_total} alpha wormhole(s), at least "
+                f"{effective.min_alpha_wormholes} required."
+            )
+        if beta_total < effective.min_beta_wormholes:
+            problems.append(
+                f"The draft holds {beta_total} beta wormhole(s), at least "
+                f"{effective.min_beta_wormholes} required."
+            )
+        if not (
+            effective.min_legendary_planets <= legendary_total <= effective.max_legendary_planets
+        ):
+            problems.append(
+                f"The draft holds {legendary_total} legendary planet(s), between "
+                f"{effective.min_legendary_planets} and {effective.max_legendary_planets} required."
+            )
+        quality_labels = ("safe path to Mecatol", "high-quality adjacent", "safe centre tile")
+        for count, target, label in zip(
+            quality_counts, effective.quality_targets, quality_labels, strict=True
+        ):
+            if count < target:
+                problems.append(
+                    f"Only {count} slice(s) have a {label}, {target} required."
+                )
+        if not problems and not _whole_draft_ok(normalised, stats_by_tile, effective):
+            # Safety net: the specific messages above mirror _whole_draft_ok,
+            # so this only fires if the two ever drift apart.
+            problems.append("The slices do not meet the Milty slice settings.")
+    return problems
 
 
 def _check_count_feasible(count: int, settings: SliceSettings) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import random
 from typing import cast
 
@@ -18,6 +19,7 @@ from src.api.schemas import (
     MapSeatView,
     MapStringRequest,
     MapView,
+    NewGamePlayer,
     NewGameRequest,
     PlayerHandResponse,
     SetupPlayerRequest,
@@ -41,6 +43,9 @@ from src.core.map_string import (
     map_seats,
     unknown_tiles,
 )
+from src.core.milty_draft import assemble_map_string
+from src.core.milty_draft import result as milty_result
+from src.core.milty_draft import speaker_seat as milty_speaker_seat
 from src.core.models import FactionDef
 from src.core.new_game import (
     NewGameOptions,
@@ -52,6 +57,7 @@ from src.core.new_game import (
     validate_home_position,
 )
 from src.core.player_colors import canonical_color
+from src.core.positions import ordered_positions
 from src.core.registry import StaticDataRegistry
 from src.core.setup_service import (
     PlayerSetupInput,
@@ -432,10 +438,54 @@ async def post_new_game(
     ``HTTPException(422)`` (z komunikatem wskazującym pole i gracza, R11.4) i commituje
     wynik jako nową partię. ``ValueError`` z walidacji → ``HTTPException(422)``.
     """
+    # Milty lobby (T-0534): the completed draft decides the map, every seat's
+    # faction and home position, and the speaker (position 1); those request
+    # fields are ignored, while colours/names/control still come from the
+    # request players (in lobby slot order). Other lobby settings (VP target,
+    # clock, undo policy) stay the request's, as today.
+    lobby = ctx.seats.draft_view()
+    is_milty = lobby is not None and lobby.get("lobbyType") == "milty"
+    milty_players: list[NewGamePlayer] | None = None
+    milty_map_string: str | None = None
+    milty_speaker_index: int | None = None
+    milty_pax: object = False
     try:
+        if is_milty and lobby is not None:
+            draft_obj = lobby_draft.milty_draft_of(lobby)
+            if draft_obj is None or draft_obj.phase != "done":
+                raise ValueError("The Milty draft is not complete yet.")
+            seat_results = milty_result(draft_obj)
+            if len(request.players) != len(seat_results):
+                raise ValueError(
+                    f"A Milty game needs {len(seat_results)} players, "
+                    f"got {len(request.players)}."
+                )
+            milty_map_string = assemble_map_string(draft_obj)
+            milty_players = copy.deepcopy(request.players)
+            for player, seat_result in zip(milty_players, seat_results, strict=True):
+                player.faction_id = seat_result.faction_id
+                player.home_position = seat_result.home_position
+            # ``create_game`` takes the speaker as an index into the seating
+            # order, which runs clockwise from the FIRST request player
+            # (``home_slots.seating_by_seats`` rotates to them), not from 301.
+            rank = {position: i for i, position in enumerate(ordered_positions())}
+            clockwise = sorted(
+                (r.home_position for r in seat_results), key=lambda p: rank.get(p, 999)
+            )
+            start = clockwise.index(seat_results[0].home_position)
+            seating_homes = clockwise[start:] + clockwise[:start]
+            speaker_home = seat_results[milty_speaker_seat(draft_obj)].home_position
+            milty_speaker_index = seating_homes.index(speaker_home)
+            milty_config = lobby_draft.milty_config_of(lobby)
+            milty_pax = milty_config.get("pax", lobby.get("pax"))
         # Content set (core/variants.py, docs/WARIANTY.md): official or PAX 1.0. The whole
-        # setup runs on the registry with the selected card list overlaid.
-        content_set = variants.PAX if request.pax else variants.OFFICIAL
+        # setup runs on the registry with the selected card list overlaid. A Milty lobby
+        # runs on the registry its draft was generated from (its fixed PAX choice).
+        content_set = (
+            (variants.PAX if milty_pax else variants.OFFICIAL)
+            if is_milty
+            else (variants.PAX if request.pax else variants.OFFICIAL)
+        )
         registry = ctx.registry_for(content_set)
         variants.check_decks(registry)
         # ``create_game`` starts on this registry; bind it first so no setup lookup can fall
@@ -447,9 +497,9 @@ async def post_new_game(
     # One setup RNG: seeded when the request carries a seed (reproducible games), else entropy.
     setup_rng = random.Random(request.seed)
     options = NewGameOptions(
-        players=request.players,
-        map_string=request.map_string,
-        random_map=request.random_map,
+        players=milty_players if milty_players is not None else request.players,
+        map_string=milty_map_string if milty_map_string is not None else request.map_string,
+        random_map=False if is_milty else request.random_map,
         include_center=request.include_center,
         content_set=content_set,
         pax_shard_copies=request.pax_shard_copies,
@@ -463,7 +513,7 @@ async def post_new_game(
         ),
         board_edge_ring=request.board_edge_ring,
         vps_to_win=request.vps_to_win,
-        speaker_index=request.speaker_index,
+        speaker_index=milty_speaker_index if is_milty else request.speaker_index,
         undo_policy=request.undo_policy,
         reaction_window_seconds=request.reaction_window_seconds,
         quick_reaction_windows=request.quick_reaction_windows,
@@ -478,7 +528,7 @@ async def post_new_game(
         # human seat that has not picked one of its offers blocks the start
         # instead of silently drawing a random faction at setup.
         draft = ctx.seats.draft_view()
-        if draft is not None:
+        if draft is not None and not is_milty:
             lobby_draft.check_draw_two_picks(
                 draft, [player.faction_id for player in request.players]
             )

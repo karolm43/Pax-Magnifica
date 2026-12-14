@@ -62,7 +62,13 @@ def test_route_has_exactly_one_actor_class(route: APIRoute) -> None:
         assert route.path in ("/lobby/join", "/lobby/watch"), route.path
         return
     if require_lobby_party in calls:  # szkic kreatora na żywo — host lub gość lobby (44.5a)
-        assert route.path in ("/lobby/draft", "/lobby/leave", "/lobby/chat"), route.path
+        assert route.path in (
+            "/lobby/draft",
+            "/lobby/leave",
+            "/lobby/chat",
+            "/lobby/milty/ban",
+            "/lobby/milty/pick",
+        ), route.path
         return
     kinds = [c for c in calls if c in (get_actor, require_host)]
     assert len(kinds) == 1, f"{route.path}: wymagane jedno z ActorId/HostOnly: {kinds}"

@@ -30,6 +30,7 @@ from src.core.milty_slices import (
     slice_value,
     tile_pool,
     tile_tiers,
+    validate_slices,
 )
 from src.core.models import PlanetDef, SystemDef
 from src.core.positions import load_positions
@@ -570,6 +571,68 @@ def test_reroll_with_safe_path_setting(registry: StaticDataRegistry) -> None:
     _assert_valid_draft(registry, rerolled, settings)
     assert not registry.systems[rerolled[0][0]].anomalies
     assert not registry.systems[rerolled[0][1]].anomalies
+
+
+def test_validate_slices_accepts_generated_slices(
+    registry: StaticDataRegistry,
+) -> None:
+    generated = generate_slices(registry, random.Random(42), 6, SliceSettings())
+    assert validate_slices(registry, generated) == []
+    tiers_off = generate_slices(
+        registry, random.Random(42), 6, SliceSettings(use_tiers=False)
+    )
+    assert validate_slices(registry, tiers_off, SliceSettings(use_tiers=False)) == []
+
+
+def test_validate_slices_reports_value_wormhole_legendary_and_quality_limits(
+    registry: StaticDataRegistry,
+) -> None:
+    generated = generate_slices(registry, random.Random(42), 6, SliceSettings())
+    value_problems = validate_slices(
+        registry, generated, SliceSettings(value_min=20, value_max=21)
+    )
+    assert value_problems and all("value range" in p for p in value_problems)
+    alpha_problems = validate_slices(
+        registry, generated, SliceSettings(min_alpha_wormholes=6)
+    )
+    assert any("alpha wormhole(s), at least 6 required" in p for p in alpha_problems)
+    legendary_problems = validate_slices(
+        registry,
+        generated,
+        SliceSettings(min_legendary_planets=0, max_legendary_planets=0),
+    )
+    assert any("legendary planet(s), between 0 and 0" in p for p in legendary_problems)
+    quality_problems = validate_slices(
+        registry, generated, SliceSettings(safe_path_to_mecatol=6)
+    )
+    assert any("safe path to Mecatol" in p for p in quality_problems)
+
+
+def test_validate_slices_reports_per_slice_and_tier_violations(
+    registry: StaticDataRegistry,
+) -> None:
+    generated = [list(tiles) for tiles in generate_slices(registry, random.Random(42), 6)]
+    tiers = tile_tiers(registry)
+    red_index = next(i for i, tile in enumerate(generated[0]) if tiers[tile] == "red")
+    blue_index = next(i for i, tile in enumerate(generated[1]) if tiers[tile] != "red")
+    generated[0][red_index], generated[1][blue_index] = (
+        generated[1][blue_index],
+        generated[0][red_index],
+    )
+    tier_problems = [
+        p for p in validate_slices(registry, generated) if "must hold one high" in p
+    ]
+    assert len(tier_problems) == 2
+
+    pool = tile_pool(registry)
+    alpha_tiles = [
+        tile
+        for tile in pool["blue"] + pool["red"]
+        if "ALPHA" in {w.upper() for w in registry.systems[tile].wormholes}
+    ][:2]
+    others = [t for t in pool["blue"] if t not in alpha_tiles][:3]
+    problems = validate_slices(registry, [tuple(alpha_tiles + others)])
+    assert any("more than one alpha wormhole" in p for p in problems)
 
 
 def test_reroll_rejects_bad_index_and_duplicates(

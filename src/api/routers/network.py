@@ -31,6 +31,7 @@ from src.api.lobby_discovery import (
 from src.api.lobby_draft import (
     RANDOM_FACTION,
     SERVER_DEAL_KEY,
+    SERVER_MILTY_KEY,
     DraftPermissionError,
     project_offers,
     settings_events,
@@ -119,6 +120,15 @@ class LobbyView(BaseModel):
     """Highest lobby-chat seq so far (T-0470): poll ``GET /lobby/chat?after=<chat_seq>``."""
     spectators: int = 0
     """How many seatless watchers a running game has (T-0471); never players/bots."""
+    milty: dict[str, Any] | None = None
+    """The ACCEPTED Milty draft, public to every lobby member (T-0534).
+
+    ``None`` until the host accepts a generated proposal: the generate
+    preview is a stateless host-only response and is never stored here.
+    The same public shape also rides ``draft["milty"]``.
+    """
+    miltyMap: str | None = None  # noqa: N815
+    """Map preview assembled from the draft's picks (``assemble_map_string``)."""
 
 
 # --- Lobby chat + settings log (T-0470, on ``core.chat.ChatLog`` since T-0513) -------------
@@ -330,7 +340,14 @@ def _lobby(request: Request, ctx: AppContext) -> LobbyView:
     # spectator or an unseated caller owns no slot and gets none.
     who = "host" if identity.host or not identity.network else identity.member_id
     raw_draft = seats.draft_view()
-    draft = project_offers(raw_draft, who) if raw_draft is not None else None
+    try:
+        draft = project_offers(raw_draft, who) if raw_draft is not None else None
+    except ValueError as exc:
+        # A damaged stored Milty draft (older/hand-edited save): never a 500.
+        raise HTTPException(
+            status_code=409,
+            detail="The lobby data is damaged. The host can reset the lobby and start fresh.",
+        ) from exc
     return LobbyView(
         open=seats.network,
         name=display_name(seats.lobby_name, seats.host_name),
@@ -349,6 +366,8 @@ def _lobby(request: Request, ctx: AppContext) -> LobbyView:
         you=who,
         chat_seq=_lobby_log(ctx).last_seq,
         spectators=ctx.seats.spectator_count(),
+        milty=draft.get("milty") if draft is not None else None,
+        miltyMap=draft.get("miltyMap") if draft is not None else None,
     )
 
 
@@ -427,6 +446,11 @@ async def patch_lobby_draft(
         # internal deal marker is not a client-sendable key at all.
         raise HTTPException(
             status_code=422, detail="Faction offers are dealt by the server."
+        )
+    if SERVER_MILTY_KEY in patch or "milty" in patch or "miltyMap" in patch:
+        # Only the Milty endpoints write the accepted draft (T-0534).
+        raise HTTPException(
+            status_code=422, detail="The Milty draft is managed by the server."
         )
     before = copy.deepcopy(ctx.seats.draft_view())
     try:

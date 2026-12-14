@@ -11,6 +11,7 @@ Struktura warstw i konwencje: docs/ARCHITEKTURA_KODU.md.
 from __future__ import annotations
 
 import json
+import random
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -58,6 +59,7 @@ from src.api.routers import (
     hold,
     invasion,
     lab,
+    lobby_milty,
     offers,
     planet_ability,
     player_undo,
@@ -141,6 +143,7 @@ def create_app(
     bots: bool = False,
     bot_override: BotOverride | None = None,
     bot_config: BotConfig | None = None,
+    milty_rng: Callable[[], random.Random] | None = None,
     discovery_port: int | None = None,
     public_port: int = 8000,
     release: bool = False,
@@ -164,6 +167,8 @@ def create_app(
         bot_config: The effective bot settings of this server process (default: the registry's
             ``engine_config.json``). Tests pass an ``inline`` copy, so their bot games never start
             a worker process pool; a live game keeps the file's ``process``.
+        milty_rng: Server-side RNG factory for the Milty draft order and bot turns
+            (T-0534 attempt 2; default system entropy). Tests inject a seeded one.
         discovery_port: UDP port lobby discovery (RULES.md 44.5b); ``None`` (default,
             every test) = no UDP at all.
         public_port: HTTP port advertised in discovery replies (the address guests use).
@@ -435,6 +440,7 @@ def create_app(
         bug_reports_dir=bug_reports_dir,
         bot_config=bot_config,
         lab_dir=lab_dir,
+        milty_rng=milty_rng,
     )
     app.state.ctx = ctx
     # UDP lobby discovery (RULES.md 44.5b): only when a port was given (never in tests).
@@ -506,6 +512,7 @@ def create_app(
     app.include_router(offers.router)
     app.include_router(technology.router)
     app.include_router(network_routes.router)
+    app.include_router(lobby_milty.router)
     app.include_router(bug_report.router)
     app.include_router(lab.router)
     app.include_router(audio.router)

@@ -9,6 +9,8 @@ Szkic to stan kreatora współdzielony przez hosta i gości::
      "vpsToWin": 10 | 12 | 14, "speakerIndex": int | None, "undoPolicy": str,
      "clockPreset": str, "lobbyType": "random" | "milty",
      "factionMode": "choose" | "random",
+     "miltySettings": {"sliceCount": int, "factionCount": int, "bans": bool,
+                       "sliceSettings": {...camelCase SliceSettings keys...}},
      "chessClock": {"total_minutes": int, "increment_seconds": int} | None}
 
 - ``slots`` — pola jak ``SetupSlot`` we froncie (nazwa, człowiek/bot, frakcja, technologie,
@@ -26,12 +28,18 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from src.core import milty_draft as core_milty
 from src.core import variants
+from src.core.milty_slices import SliceSettings
 
 RANDOM_FACTION = "__random__"  # jak ``RANDOM_FACTION`` w kreatorze frontu
 SERVER_DEAL_KEY = "__serverDeal"
 """Internal marker on the deal endpoint's patch (``True``): the only patch allowed
 to carry ``factionOffers``. Never sent by clients — the router rejects the key."""
+SERVER_MILTY_KEY = "__serverMilty"
+"""Internal marker on the Milty endpoints' patch (``True``): the only patch allowed
+to carry ``milty`` (T-0534). Never sent by clients — the router rejects the key
+and a client PUT/PATCH cannot set or change the accepted Milty draft."""
 GUEST_FIELDS = frozenset({"factionId", "startingTech", "color", "seat", "name"})
 """Pola slotu, które gość może zmieniać (tylko w swoim slocie)."""
 
@@ -52,8 +60,23 @@ FACTION_MODES = frozenset({"choose", "random"})
 DEFAULT_LOBBY_TYPE = "random"
 DEFAULT_FACTION_MODE = "choose"
 
+# Stored Milty creator settings (R44.5c/44.5d, T-0534 attempt 2): written by the
+# host's PUT when the lobby is created in the creator and fixed from then on.
+# The Milty endpoints read ONLY this stored copy, never body-supplied settings.
+DEFAULT_MILTY_SLICE_COUNT = 7
+DEFAULT_MILTY_FACTION_COUNT = 9
+MILTY_SETTINGS_KEYS = frozenset({"sliceCount", "factionCount", "bans", "sliceSettings"})
+
 FIXED_AFTER_OPEN = frozenset(
-    {"lobbyType", "factionMode", "pax", "paxShardCopies", "factionPool", "drawTwo"}
+    {
+        "lobbyType",
+        "factionMode",
+        "pax",
+        "paxShardCopies",
+        "factionPool",
+        "drawTwo",
+        "miltySettings",
+    }
 )
 """Draft fields frozen once the lobby opened (R44.5c): a PUT/PATCH that changes one
 (or the player count) once a draft exists is refused; ``/lobby/open {reset}`` starts
@@ -139,6 +162,42 @@ def clean_faction_mode(raw: object) -> str:
     return raw
 
 
+def clean_milty_settings(raw: object) -> dict[str, Any]:
+    """The stored Milty creator settings, normalised to the full shape.
+
+    ``{"sliceCount", "factionCount", "bans", "sliceSettings"}`` with the
+    R44.5d defaults for anything missing (older drafts carry no key at all,
+    so reads of them get the defaults). ``sliceSettings`` is normalised
+    through ``SliceSettings`` (unknown keys and bad ranges are refused).
+    Raises ``ValueError``.
+    """
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise ValueError("The Milty settings must be an object.")
+    unknown = sorted(set(raw) - MILTY_SETTINGS_KEYS)
+    if unknown:
+        raise ValueError(f"Unknown Milty setting(s): {', '.join(unknown)}")
+    slice_count = _clean_int(raw.get("sliceCount", DEFAULT_MILTY_SLICE_COUNT), "miltySliceCount")
+    if slice_count < 6:
+        raise ValueError("The Milty slice count must be at least 6.")
+    faction_count = _clean_int(
+        raw.get("factionCount", DEFAULT_MILTY_FACTION_COUNT), "miltyFactionCount"
+    )
+    if faction_count < 6:
+        raise ValueError("The Milty faction count must be at least 6.")
+    bans = clean_bool(raw.get("bans", False), "miltyBans")
+    settings_raw = raw.get("sliceSettings")
+    if settings_raw is not None and not isinstance(settings_raw, dict):
+        raise ValueError("The Milty sliceSettings must be an object.")
+    return {
+        "sliceCount": slice_count,
+        "factionCount": faction_count,
+        "bans": bans,
+        "sliceSettings": SliceSettings.from_dict(settings_raw or {}).to_dict(),
+    }
+
+
 def _clean_fixed(field: str, raw: object) -> object:
     """The cleaned value of a ``FIXED_AFTER_OPEN`` field (missing = its default)."""
     if field == "lobbyType":
@@ -153,6 +212,8 @@ def _clean_fixed(field: str, raw: object) -> object:
         return clean_pool(raw)
     if field == "drawTwo":
         return clean_bool(raw, "drawTwo")
+    if field == "miltySettings":
+        return clean_milty_settings(raw)
     raise KeyError(field)  # pragma: no cover - field comes from FIXED_AFTER_OPEN
 
 
@@ -173,6 +234,16 @@ def _check_fixed_unchanged(previous: Draft, candidate: Draft) -> None:
     previous_slots = previous.get("slots") or []
     if len(candidate["slots"]) != len(previous_slots):
         raise ValueError(fixed_message("playerCount"))
+    if isinstance(previous.get("milty"), dict):
+        # T-0534: once a Milty draft is accepted it decides every slot's faction
+        # and home position; a client PUT re-sending the same values is fine.
+        for index, slot in enumerate(candidate["slots"]):
+            before_slot = previous_slots[index] if index < len(previous_slots) else {}
+            for field in ("factionId", "seat"):
+                if slot.get(field) != before_slot.get(field):
+                    raise ValueError(
+                        f"The {field} of a seat is fixed by the Milty draft."
+                    )
     if _fixed_current(previous, "lobbyType") == "milty":
         # Map and first speaker are editable after opening for Random ONLY
         # (R44.5c); a Milty draft carries the neutral defaults and keeps them.
@@ -332,8 +403,16 @@ def new_draft(raw: Draft, previous_version: int, previous: Draft | None = None) 
         # older clients/drafts round-trip unchanged.
         "lobbyType": clean_lobby_type(raw.get("lobbyType")),
         "factionMode": clean_faction_mode(raw.get("factionMode")),
+        # Milty creator settings (T-0534 attempt 2): the creator writes them
+        # with this PUT; absent = defaults. Fixed after open like the other
+        # FIXED_AFTER_OPEN fields, and the only copy the Milty endpoints read.
+        "miltySettings": clean_milty_settings(raw.get("miltySettings")),
         "version": previous_version + 1,
     }
+    if previous is not None and isinstance(previous.get("milty"), dict):
+        # The accepted Milty draft is server-only state (T-0534): a client PUT
+        # can neither set it (fresh lobby: ``raw`` is ignored) nor change it.
+        draft["milty"] = copy.deepcopy(previous["milty"])
     if draft["lobbyType"] == "milty":
         # Milty has no faction mode, map choice or first speaker of its own here
         # (R44.5c; the draft decides map/speaker later): normalize to the neutral
@@ -393,7 +472,79 @@ def project_offers(draft: Draft, who: str | None) -> Draft:
         if mine is not None and str(mine) in offers
         else {}
     )
+    project_milty_into(view)
     return view
+
+
+def milty_draft_of(draft: Draft | None) -> core_milty.MiltyDraft | None:
+    """The accepted Milty draft stored in ``draft`` (server shape), or ``None``.
+
+    The stored shape is ``{"draft": MiltyDraft dict, "config": {...},
+    "sliceValues": [...]}`` (T-0534); ``config``/``sliceValues`` are optional
+    here so a hand-restored older blob still parses its draft. Raises
+    ``ValueError`` when a present ``milty`` is malformed.
+    """
+    if not draft or not isinstance(draft.get("milty"), dict):
+        return None
+    stored = draft["milty"]
+    raw = stored.get("draft")
+    if not isinstance(raw, dict):
+        raise ValueError("The stored Milty draft is damaged.")
+    return core_milty.MiltyDraft.from_dict(raw)
+
+
+def milty_settings_of(draft: Draft | None) -> dict[str, Any]:
+    """The draft's stored Milty creator settings (defaults for older drafts)."""
+    return clean_milty_settings(draft.get("miltySettings") if draft else None)
+
+
+def milty_config_of(draft: Draft | None) -> dict[str, Any]:
+    """The accepted Milty config stored beside the draft (``{}`` when absent)."""
+    if not draft or not isinstance(draft.get("milty"), dict):
+        return {}
+    config = draft["milty"].get("config")
+    return copy.deepcopy(config) if isinstance(config, dict) else {}
+
+
+def project_milty_into(view: Draft) -> None:
+    """Replace the stored ``milty`` of a lobby-view copy with its public shape.
+
+    The accepted draft is public to every lobby member (R44.5d): slices with
+    values/features, the faction pool, bans, picks, order, current turn and
+    phase, plus the assembled ``miltyMap`` preview string. Before acceptance
+    there is no ``milty`` key at all, so the host's generate preview (a
+    stateless response, never stored) cannot leak through any lobby view.
+    Raises ``ValueError`` on a damaged stored draft.
+    """
+    stored = view.get("milty")
+    if stored is None:
+        return
+    if not isinstance(stored, dict) or not isinstance(stored.get("draft"), dict):
+        raise ValueError("The stored Milty draft is damaged.")
+    draft = core_milty.MiltyDraft.from_dict(stored["draft"])
+    slice_values = stored.get("sliceValues")
+    if not isinstance(slice_values, list):
+        slice_values = [{"tiles": list(tiles)} for tiles in draft.slices]
+    turn = core_milty.current_turn(draft)
+    legal = core_milty.legal_actions(draft, turn[0]).to_dict() if turn else None
+    public: dict[str, Any] = {
+        "version": draft.version,
+        "phase": draft.phase,
+        "slices": copy.deepcopy(slice_values),
+        "factions": list(draft.factions),
+        "bansEnabled": draft.bans_enabled,
+        "banned": {str(seat): faction_id for seat, faction_id in draft.banned},
+        "remainingFactions": list(core_milty.remaining_factions(draft)),
+        "picks": [seat_picks.to_dict() for seat_picks in draft.picks],
+        "order": list(draft.order),
+        "currentTurn": ({"seat": turn[0], "action": turn[1]} if turn else None),
+        "legalActions": legal,
+        "history": [entry.to_dict() for entry in draft.history],
+        "config": copy.deepcopy(stored.get("config") or {}),
+        "mapString": core_milty.assemble_map_string(draft),
+    }
+    view["milty"] = public
+    view["miltyMap"] = public["mapString"]
 
 
 def check_draw_two_picks(draft: Draft, factions: list[str | None]) -> None:
@@ -469,13 +620,30 @@ def apply_patch(draft: Draft, who: str, is_host: bool, patch: Draft) -> Draft:
         if draw_two_value != _fixed_current(result, "drawTwo"):
             raise ValueError(fixed_message("drawTwo"))
         result["drawTwo"] = draw_two_value
+    if is_host and "miltySettings" in patch:
+        milty_value = clean_milty_settings(patch["miltySettings"])
+        if milty_value != _fixed_current(result, "miltySettings"):
+            raise ValueError(fixed_message("miltySettings"))
+        result["miltySettings"] = milty_value
     if is_host and "vpsToWin" in patch:
         result["vpsToWin"] = clean_vps_to_win(patch["vpsToWin"])
+    if "milty" in patch:
+        # The accepted Milty draft is written ONLY by the Milty endpoints,
+        # which mark their internal patch with ``SERVER_MILTY_KEY`` (T-0534);
+        # the HTTP draft PATCH never carries the marker.
+        if not (is_host and patch.get(SERVER_MILTY_KEY) is True):
+            raise ValueError("The Milty draft is managed by the server and cannot be patched.")
+        stored = patch["milty"]
+        if not isinstance(stored, dict) or set(stored) - {"draft", "config", "sliceValues"}:
+            raise ValueError("The stored Milty draft is damaged.")
+        if not isinstance(stored.get("draft"), dict):
+            raise ValueError("The stored Milty draft is damaged.")
+        result["milty"] = copy.deepcopy(stored)
     if is_host and "speakerIndex" in patch:
         speaker_value = clean_speaker_index(patch["speakerIndex"], len(result["slots"]))
-        if _fixed_current(result, "lobbyType") == "milty" and speaker_value != result.get(
-            "speakerIndex"
-        ):
+        if (
+            _fixed_current(result, "lobbyType") == "milty" or isinstance(result.get("milty"), dict)
+        ) and speaker_value != result.get("speakerIndex"):
             raise ValueError("The speakerIndex is fixed for a Milty lobby.")
         result["speakerIndex"] = speaker_value
     if is_host and "undoPolicy" in patch:
@@ -494,6 +662,8 @@ def apply_patch(draft: Draft, who: str, is_host: bool, patch: Draft) -> Draft:
             raise ValueError("Faction offers are dealt by the server and cannot be patched.")
         result["factionOffers"] = clean_offers(patch["factionOffers"], len(result["slots"]))
     if is_host and "swap" in patch:
+        if isinstance(result.get("milty"), dict):
+            raise ValueError("The seats are fixed by the Milty draft and cannot be swapped.")
         _swap_players(result, patch["swap"])
     changes = patch.get("slots") or {}
     if not isinstance(changes, dict):
@@ -510,6 +680,12 @@ def apply_patch(draft: Draft, who: str, is_host: bool, patch: Draft) -> Draft:
                 raise DraftPermissionError("You can only change your own seat.")
             if set(fields) - GUEST_FIELDS:
                 raise DraftPermissionError("You can only change your faction, color and seat.")
+        if isinstance(result.get("milty"), dict):
+            # T-0534: the accepted draft decides faction and home position;
+            # re-sending the same value stays legal (idempotent retry).
+            for field in ("factionId", "seat"):
+                if field in fields and fields[field] != slots[index].get(field):
+                    raise ValueError(f"The {field} of a seat is fixed by the Milty draft.")
         slots[index].update(fields)
         if "factionId" in fields:
             # Random faction mode (R44.5c, Random lobby only): no seat picks —

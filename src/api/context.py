@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 import secrets
 from collections.abc import Callable
 from pathlib import Path
@@ -71,6 +72,7 @@ class AppContext:
         bug_reports_dir: Path | None = None,
         bot_config: BotConfig | None = None,
         lab_dir: Path | None = None,
+        milty_rng: Callable[[], random.Random] | None = None,
     ) -> None:
         self.service = service
         # The bot settings of THIS server process: the file's ``BotConfig``, or the command
@@ -86,6 +88,10 @@ class AppContext:
         self.bug_reports_dir = bug_reports_dir
         # Card lab (T-0281): katalog zapisów „karta jest używalna" + ``index.json``.
         self.lab_dir = lab_dir if lab_dir is not None else DEFAULT_LAB_DIR
+        # Server-side RNG factory for the Milty draft (T-0534 attempt 2): the
+        # snake order and bot turns must not be client-seeded. ``None`` =
+        # system entropy per call; tests inject a seeded factory here.
+        self.milty_rng = milty_rng
         # Window-sweep server only (T-0500): when True, a loaded save's reaction pause /
         # held play is re-stamped to now on load, so a window dumped with an old
         # ``opened_at`` does not expire before its screenshot. Default off (production
