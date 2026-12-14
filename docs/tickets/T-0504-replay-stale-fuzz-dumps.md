@@ -1,7 +1,7 @@
 ---
 id: T-0504
 title: Replay the 14 old fuzz failure dumps on today's code and archive the fixed ones
-status: open
+status: done
 owner: orchestrator
 scope: backend
 created: 2026-12-14
@@ -56,3 +56,14 @@ uv run pytest -q tests/test_tickets.py tests/test_gate.py
 
 - Fixing any stall (director writes tickets from "Still failing").
 - The greedy full games and the fuzz corpus (T-0257).
+
+## Result
+
+- Replayed all 14 dumps on `cf077dcd` (engine code identical through `c253415a`), one at a time, CPU alone.
+- 7 pass (original cause fixed) and were moved to `fuzz_reports/archive/stale_2026-12-09/<official|pax>/`.
+- 7 still fail, none with the original cause: R1 `KeyError: 'neutral'` in AFB from T-0448's direct `assail_modifier`
+  call (4 dumps; Assail is evaluated for the neutral side, which can never own or be the target of a plot), R2 a
+  `held_release` illegal probe that flips `reaction_prefs.responded` (2), R3 `space_cannon.py:1276` assert in the
+  destruction continuation (1). Details and replay commands: `docs/audit/2026-12-14/STALE_DUMPS.md`.
+- `docs/audit/GATE.md` regenerated: row D = 4 official + 3 PAX dumps. Its offender lines still quote the dumps'
+  original 2026-12-09 failure text; the current causes are in STALE_DUMPS.md.
