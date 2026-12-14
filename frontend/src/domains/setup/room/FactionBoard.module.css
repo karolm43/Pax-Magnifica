@@ -2,7 +2,12 @@
  * Factions board (T-0527 structure, T-0528 look): portrait tiles in the
  * 3:4 family of the preview window — portrait art on top, a name band
  * below (name, one-line summary, complexity). Expansion groups have a
- * sticky header inside the board's own (only) scroll. A taken tile is
+ * plain (non-sticky) header inside the board's own (only) scroll:
+ * sticky was removed in T-0541 — with no per-group wrapper element
+ * (FactionBoard.tsx renders fragments) every header's sticky range is
+ * the whole scroller, so headers piled at the top and popped over
+ * each other, and the translucent `backdrop-filter: blur()` header
+ * forced a backdrop re-blur on every scroll frame. A taken tile is
  * desaturated with the holding seat's colour (`--taken-colour`, set from
  * `tile.taken.colour` in FactionBoard.tsx) on its border and badge. With
  * a live draw-two deal (`data-draw-two`) the two offered tiles are large
@@ -119,18 +124,27 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Reserve the scrollbar gutter from the first paint (T-0541): the
+     auto-fill grid columns must not reflow when the scrollbar appears. */
+  scrollbar-gutter: stable;
   padding-right: 4px;
 }
 
 .sectionHeader {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-app-header);
+  /* Static, opaque, fixed-height (T-0541): see the file header for why
+     sticky + backdrop-blur popped and cost a re-blur per scroll frame.
+     The fixed min-height + box-sizing keeps the header's box identical
+     in every scroll position, so nothing shifts as groups pass. */
+  position: static;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
   margin: var(--ds-space-sm) 0 0;
   padding: 6px 10px;
   border-bottom: 1px solid var(--ds-h10);
-  background: color-mix(in oklab, var(--ds-ground) 92%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--ds-ground);
+  line-height: 1.2;
   font-size: var(--ds-fz-xs);
   font-weight: 700;
   text-transform: uppercase;
@@ -160,16 +174,23 @@
   color: var(--ds-ink);
   text-align: left;
   cursor: pointer;
+  /* No `transform` in the transition (T-0541): hover must not move the
+     tile (see the hover rule below), and animating transform on tiles
+     scrolling under a still cursor churns the compositor. */
   transition:
-    transform var(--ds-dur-fast) var(--ds-ease-standard),
     border-color var(--ds-dur-fast) var(--ds-ease-standard),
     box-shadow var(--ds-dur-fast) var(--ds-ease-standard);
 }
 
-.tile:hover {
-  transform: translateY(-3px);
-  border-color: rgb(252 162 43 / 0.65);
-  box-shadow: var(--ds-shadow-md);
+/* Hover lift removed (T-0541): `translateY(-3px)` fired on every tile
+   passing under a still cursor while scrolling, so tiles jumped as
+   the list moved. Hover is now a paint-only glow (border + shadow),
+   gated to devices that really hover, and never moves layout. */
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover {
+    border-color: rgb(252 162 43 / 0.65);
+    box-shadow: var(--ds-shadow-md);
+  }
 }
 
 .tile:focus-visible {
@@ -208,6 +229,16 @@
   height: 100%;
   object-fit: cover;
   object-position: top center;
+  /* Fade in on load (T-0541) instead of popping: `FactionThumb` sets
+     `data-loaded` only for the src that finished loading (the box is
+     the fixed `.cardArt` area, so fallbacks swap inside the same box).
+     Until then the tile shows its `.cardArt` background. */
+  opacity: 0;
+  transition: opacity var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.cardPortrait[data-loaded="true"] {
+  opacity: 1;
 }
 
 .cardSymbol {
@@ -340,6 +371,7 @@
 
 .tiles[data-draw-two] .sectionHeader {
   position: static;
+  justify-content: center;
   text-align: center;
   border-bottom: 0;
   background: transparent;
@@ -362,7 +394,7 @@
     transition: none;
   }
 
-  .tile:hover {
-    transform: none;
+  .cardPortrait {
+    transition: none;
   }
 }
