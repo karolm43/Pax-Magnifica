@@ -14,7 +14,34 @@ import { ReactionQuickPass } from "./ReactionQuickPass";
 import { useWindowCountdown } from "./useWindowCountdown";
 import { buttonClass } from "@/ds";
 import type { ReactionPlayableRow } from "./reactionPlayables";
+import type { StrategyAbility } from "@/entities/data/types";
 import styles from "./HeldPlayBanner.module.css";
+
+/**
+ * Whether the banner reads "<follower> follows <owner>'s <card>" (a secondary by
+ * someone other than the card holder) instead of "<player> played <card>".
+ * Exhaustive over the backend's `strategy_ability` values (`core/reaction_pause.py`):
+ * a new value must be classified here, not silently read as a primary.
+ */
+function followsCardOwner(
+  strategyAbility: StrategyAbility | null | undefined,
+  cardOwnerId: string | null | undefined,
+  playedBy: string | null | undefined,
+): boolean {
+  switch (strategyAbility) {
+    case "secondary":
+      return Boolean(cardOwnerId && playedBy && cardOwnerId !== playedBy);
+    case "primary":
+    case null:
+    case undefined:
+      return false;
+    default: {
+      const exhaustive: never = strategyAbility;
+      void exhaustive;
+      return false;
+    }
+  }
+}
 
 /**
  * Protective pause (RULES.md 54.10–54.11): in a key window (announced strategy action, revealed
@@ -81,18 +108,20 @@ export function ReactionPauseBanner({
 
   if (!pause) return null;
 
+  const playedBy = pause.playedBy;
+  const cardOwnerId = pause.cardOwnerId;
+  const following = followsCardOwner(pause.strategyAbility, cardOwnerId, playedBy);
+
   return (
     <ReactionBannerShell label="Reaction window" order={1}>
       <div className={styles.text}>
-        {strategy && pause.playedBy ? (
+        {strategy && playedBy ? (
           <>
             <b>
-              {pause.strategyAbility === "secondary" &&
-              pause.cardOwnerId &&
-              pause.cardOwnerId !== pause.playedBy ? (
+              {following && cardOwnerId ? (
                 <>
-                  <PlayerTag playerId={pause.playedBy} size={14} /> follows{" "}
-                  <PlayerTag playerId={pause.cardOwnerId} size={14} />
+                  <PlayerTag playerId={playedBy} size={14} /> follows{" "}
+                  <PlayerTag playerId={cardOwnerId} size={14} />
                   {"'s "}
                   <Named
                     kind="strategy"
@@ -102,7 +131,7 @@ export function ReactionPauseBanner({
                 </>
               ) : (
                 <>
-                  <PlayerTag playerId={pause.playedBy} size={14} /> played{" "}
+                  <PlayerTag playerId={playedBy} size={14} /> played{" "}
                   <Named
                     kind="strategy"
                     id={String(strategy.initiative)}

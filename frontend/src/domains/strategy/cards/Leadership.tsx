@@ -66,8 +66,10 @@ function SpendStep({
   const baseGain = num(o.base_gain);
   const plan = useInfluencePlan(o, baseGain);
   // R30.7: tokens are gained only up to the reinforcements - the headline must not
-  // promise the uncapped base gain when the cap bites (PT-20).
+  // promise the uncapped base gain when the cap bites (PT-20), nor offer buying
+  // more tokens when the base gain already fills the reinforcements.
   const cappedBaseGain = Math.min(baseGain, plan.reinforcements);
+  const atCap = plan.reinforcements <= baseGain;
   return (
     <PromptShell
       hue={shell.hue}
@@ -92,12 +94,10 @@ function SpendStep({
       }
     >
       <Hint>
-        {cappedBaseGain < baseGain ? (
+        {atCap ? (
           <>
             You gain <b>up to {cappedBaseGain} command token{cappedBaseGain === 1 ? "" : "s"}</b>{" "}
-            (limited by your reinforcements). You may also spend influence - planets and trade
-            goods (1 trade good = 1 influence) - to gain{" "}
-            <b>1 more token for every {plan.perToken}</b>.
+            (limited by your reinforcements). Spending influence can gain no more tokens.
           </>
         ) : (
           <>

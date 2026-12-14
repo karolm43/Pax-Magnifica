@@ -232,19 +232,23 @@ export function StrategyCardPicker({
           aria-label="Strategy cards"
         >
           {picker.cards.map((card, index, all) => (
-            <StrategyCardButton
-              key={card.initiative}
-              card={card}
-              index={index}
-              count={all.length}
-              layout={layout}
-              picker={picker}
-              hovered={hovered}
-              setHovered={setHovered}
-              selected={selected === card.initiative}
-              onSelect={() => setSelected(card.initiative)}
-              onPickNow={() => confirmPick(card.initiative)}
-            />
+            // The <li> owns the list semantics; the card inside keeps its real
+            // button role so aria-pressed/aria-disabled are announced (they are
+            // not valid on a listitem).
+            <li key={card.initiative} className={styles.cardItem}>
+              <StrategyCardButton
+                card={card}
+                index={index}
+                count={all.length}
+                layout={layout}
+                picker={picker}
+                hovered={hovered}
+                setHovered={setHovered}
+                selected={selected === card.initiative}
+                onSelect={() => setSelected(card.initiative)}
+                onPickNow={() => confirmPick(card.initiative)}
+              />
+            </li>
           ))}
         </div>
       )}
@@ -431,15 +435,12 @@ function ConfirmRow({
   if (!card || card.picked_by != null) return null;
   const name = card.name || SC_NAMES[card.initiative] || "—";
   return (
-    <div
+    <Stack
       role="group"
       aria-label="Confirm strategy card pick"
-      style={{
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        gap: 8,
-      }}
+      align="center"
+      justify="center"
+      gap="sm"
     >
       <button
         type="button"
@@ -449,7 +450,7 @@ function ConfirmRow({
       >
         Take {name}
       </button>
-    </div>
+    </Stack>
   );
 }
 
@@ -561,10 +562,10 @@ function StrategyCardButton({
       <SmoothPopover.Target>
         <button
           type="button"
-          role="listitem"
           className={cx(styles.card, canPick && styles.pickable)}
           data-picked={isPicked || undefined}
           data-selected={selected || undefined}
+          aria-pressed={canPick ? selected : undefined}
           aria-disabled={!canPick || undefined}
           data-disabled={!canPick || undefined}
           style={pickerStyle({

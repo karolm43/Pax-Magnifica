@@ -1093,6 +1093,13 @@ export type QueuedPlayData = {
   name: string;
 };
 
+/**
+ * Which ability of the announced strategy card a reaction pause covers
+ * (`core/reaction_pause.py` `ReactionPause.strategy_ability` via
+ * `core/strategic_action.py`): the declared primary, or a follower's secondary.
+ */
+export type StrategyAbility = "primary" | "secondary";
+
 /** Pauza w kluczowym oknie (Coup, agenda, koniec bitwy, Sustain Damage) — gracze mogą reagować. */
 export type ReactionPauseData = {
   key: string;
@@ -1107,7 +1114,7 @@ export type ReactionPauseData = {
   strategyCard?: number | null;
   playedBy?: string | null;
   /** Strategic action only: "primary" or "secondary" (a secondary's player FOLLOWS the card). */
-  strategyAbility?: string | null;
+  strategyAbility?: StrategyAbility | null;
   /** Strategic action only: holder of the strategy card (the owner a follower follows). */
   cardOwnerId?: string | null;
   openedAt: number;

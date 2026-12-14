@@ -76,6 +76,11 @@ vi.mock("@/state/useGameContext", () => ({
 vi.mock("@/domains/network/useNetworkMe", () => ({
   useCanActAs: () => () => true,
 }));
+// useStrategyPicker reads useIsSpectator (which reads useNetworkMe in prod);
+// mock the hook it actually calls: not a spectator, so god-mode/pick gates stay open.
+vi.mock("@/domains/network/useIsSpectator", () => ({
+  useIsSpectator: () => false,
+}));
 
 function resetState() {
   mockState.game.strategyGivesCards = true;
@@ -129,7 +134,7 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
       expect(sol).toHaveAttribute("aria-pressed", "true");
 
       const cards = screen.getByRole("list", { name: "Strategy cards" });
-      fireEvent.click(within(cards).getAllByRole("listitem")[0]);
+      fireEvent.click(within(cards).getAllByRole("button")[0]);
 
       // A single click only selects — the recipient is sent on confirm.
       expect(mocks.pickStrategyCard).not.toHaveBeenCalled();
@@ -189,7 +194,9 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
     renderPicker("panel");
 
     const cards = screen.getByRole("list", { name: "Strategy cards" });
-    const first = within(cards).getAllByRole("listitem")[0];
+    const first = within(cards).getAllByRole("button")[0];
+    // Not pickable: the real button announces itself disabled.
+    expect(first).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(first);
 
     expect(mocks.pickStrategyCard).not.toHaveBeenCalled();
@@ -203,11 +210,25 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
     renderPicker("panel");
 
     const cards = screen.getByRole("list", { name: "Strategy cards" });
-    const first = within(cards).getAllByRole("listitem")[0];
-    fireEvent.click(first);
+    // Nothing selected yet: both pickable cards are real buttons, unpressed.
+    const leadership = within(cards).getByRole("button", {
+      name: "Leadership",
+      pressed: false,
+    });
+    expect(
+      within(cards).getByRole("button", { name: "Diplomacy", pressed: false }),
+    ).toBeInTheDocument();
+    fireEvent.click(leadership);
 
-    // Selected (highlighted) but not taken: no request sent yet.
-    expect(first).toHaveAttribute("data-selected", "true");
+    // Selected (highlighted) but not taken: no request sent yet. The
+    // selection is announced via the button's pressed state.
+    expect(leadership).toHaveAttribute("data-selected", "true");
+    expect(
+      within(cards).getByRole("button", { name: "Leadership", pressed: true }),
+    ).toBe(leadership);
+    expect(
+      within(cards).getByRole("button", { name: "Diplomacy", pressed: false }),
+    ).toBeInTheDocument();
     expect(mocks.pickStrategyCard).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Take Leadership" }));
@@ -225,7 +246,7 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
     renderPicker("panel");
 
     const cards = screen.getByRole("list", { name: "Strategy cards" });
-    await user.dblClick(within(cards).getAllByRole("listitem")[0]);
+    await user.dblClick(within(cards).getAllByRole("button")[0]);
 
     expect(mocks.pickStrategyCard).toHaveBeenCalledTimes(1);
     expect(mocks.pickStrategyCard).toHaveBeenCalledWith(
@@ -240,13 +261,22 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
     renderPicker("panel");
 
     const cards = screen.getByRole("list", { name: "Strategy cards" });
-    const first = within(cards).getAllByRole("listitem")[0];
-    await user.click(first);
-    expect(first).toHaveAttribute("data-selected", "true");
+    const leadership = within(cards).getByRole("button", {
+      name: "Leadership",
+      pressed: false,
+    });
+    await user.click(leadership);
+    expect(leadership).toHaveAttribute("data-selected", "true");
+    expect(
+      within(cards).getByRole("button", { name: "Leadership", pressed: true }),
+    ).toBe(leadership);
 
     await user.keyboard("{Escape}");
 
-    expect(first).not.toHaveAttribute("data-selected");
+    expect(leadership).not.toHaveAttribute("data-selected");
+    expect(
+      within(cards).getByRole("button", { name: "Leadership", pressed: false }),
+    ).toBe(leadership);
     expect(
       screen.queryByRole("button", { name: /^Take / }),
     ).toBeNull();
@@ -257,7 +287,7 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
     const view = renderPicker("panel");
 
     const cards = screen.getByRole("list", { name: "Strategy cards" });
-    const first = within(cards).getAllByRole("listitem")[0];
+    const first = within(cards).getAllByRole("button")[0];
     fireEvent.click(first);
     expect(first).toHaveAttribute("data-selected", "true");
 
@@ -271,7 +301,7 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
     );
 
     const afterCards = screen.getByRole("list", { name: "Strategy cards" });
-    expect(within(afterCards).getAllByRole("listitem")[0]).not.toHaveAttribute(
+    expect(within(afterCards).getAllByRole("button")[0]).not.toHaveAttribute(
       "data-selected",
     );
     expect(
@@ -293,7 +323,7 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
       renderPicker(layout);
 
       const cards = screen.getByRole("list", { name: "Strategy cards" });
-      const first = within(cards).getAllByRole("listitem")[0];
+      const first = within(cards).getAllByRole("button")[0];
 
       // A real press starts with the pointer entering the card, which opens the
       // details in the same gesture. The press must not be dropped when the
@@ -319,12 +349,12 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
       renderPicker(layout);
 
       const cards = screen.getByRole("list", { name: "Strategy cards" });
-      await user.hover(within(cards).getAllByRole("listitem")[0]);
+      await user.hover(within(cards).getAllByRole("button")[0]);
       // The details are up: the card's own primary text is rendered in the popover.
       expect(await screen.findByText(/Primary/)).toBeInTheDocument();
 
       // Re-query by role — the card the player clicks is the one on screen.
-      await user.click(within(cards).getAllByRole("listitem")[0]);
+      await user.click(within(cards).getAllByRole("button")[0]);
 
       expect(mocks.pickStrategyCard).not.toHaveBeenCalled();
 

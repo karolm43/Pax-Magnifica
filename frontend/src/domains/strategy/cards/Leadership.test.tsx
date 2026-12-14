@@ -45,6 +45,16 @@ describe("Leadership headline capped by reinforcements (PT-20)", () => {
     expect(container.textContent).toContain("up to 1 command token");
     expect(container.textContent).toContain("(limited by your reinforcements)");
     expect(container.textContent).not.toContain("You gain 3 command tokens");
+    // Capped: spending influence can gain no more tokens, so the headline
+    // must not offer the per-token purchase.
+    expect(container.textContent).not.toContain("1 more token for every 3");
+  });
+
+  it("reinforcements equal to the base gain -> capped headline, no per-token offer", () => {
+    const { container } = renderPrimary(3, 3);
+    expect(container.textContent).toContain("up to 3 command tokens");
+    expect(container.textContent).toContain("(limited by your reinforcements)");
+    expect(container.textContent).not.toContain("1 more token for every 3");
   });
 
   it("reinforcements above the base gain -> headline keeps the plain base gain", () => {
@@ -52,5 +62,7 @@ describe("Leadership headline capped by reinforcements (PT-20)", () => {
     expect(container.textContent).toContain("You gain 3 command tokens");
     expect(container.textContent).not.toContain("up to 3 command tokens");
     expect(container.textContent).not.toContain("(limited by your reinforcements)");
+    // Room left in reinforcements: the per-token offer stays.
+    expect(container.textContent).toContain("1 more token for every 3");
   });
 });

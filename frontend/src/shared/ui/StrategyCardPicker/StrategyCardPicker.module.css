@@ -438,6 +438,15 @@
   padding-top: calc(var(--ds-space-xl) + 26px);
 }
 
+/* List item around each card button: layout neutral (the button sizes it). */
+.cardItem {
+  display: block;
+  flex: 0 0 auto;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
 /* Panel layout: the same cards, wrapped in rows inside the player tab. */
 .cards[data-layout="panel"] {
   justify-content: flex-start;

@@ -151,6 +151,22 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
     expect(banner).not.toHaveTextContent("played");
   });
 
+  it("primary pauzy strategii: właściciel zagrał kartę, nie „podąża” za sobą (typed strategyAbility)", () => {
+    pauseRef.current = pause({
+      event: "strategy.action",
+      label: "When a strategic action would be performed",
+      subject: "p1",
+      strategyCard: 1,
+      playedBy: "p1",
+      strategyAbility: "primary",
+      cardOwnerId: "p1",
+    });
+    show("p2");
+    const banner = screen.getByRole("status", { name: "Reaction window" });
+    expect(banner).toHaveTextContent("played");
+    expect(banner).not.toHaveTextContent("follows");
+  });
+
   it("queued play (54.17): the viewer who queued sees the queued line instead of the react prompt", () => {
     pauseRef.current = pause({ passed: ["p1"] });
     queuedRef.current = [{ kind: "action_card", id: "sabo1", name: "Sabotage" }];
