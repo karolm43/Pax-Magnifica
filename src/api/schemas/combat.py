@@ -127,6 +127,9 @@ class SpaceCannonPanelResponse(BaseModel):
     is_open: bool = Field(serialization_alias="isOpen")
     # Okno już zamknięte, ale było rozstrzygnięcie (dziennik niepusty) — panel pokazuje wynik.
     resolved: bool = False
+    # T-0558: the assignment is paused at the destruction point (no pending hits, nobody may
+    # fire/pass) - the client must not read pending=None as "your turn to fire".
+    paused: bool = False
     queue: list[str]
     responded: list[str]
     current: str | None

@@ -3,6 +3,7 @@ import { spaceCannonRole } from "./spaceCannonRole";
 
 const base = {
   isOpen: true,
+  paused: false,
   queue: ["sol", "hacan", "xxcha"],
   responded: [] as string[],
   current: "sol" as string | null,
@@ -25,6 +26,14 @@ describe("spaceCannonRole", () => {
 
   it("seat targeted by the active player's shot covers hits even without Space Cannon", () => {
     expect(spaceCannonRole(panel({ pending: { target: "mentak" } }), "mentak")).toBe("assign");
+  });
+
+  it("paused assignment: the current shooter waits instead of firing (T-0558)", () => {
+    expect(spaceCannonRole(panel({ paused: true }), "sol")).toBe("wait");
+    expect(spaceCannonRole(panel({ paused: true }), "hacan")).toBe("wait");
+    expect(spaceCannonRole(panel({ paused: true }), "mentak")).toBeNull();
+    // Control: without the pause the same seat is offered the shot.
+    expect(spaceCannonRole(panel({ paused: false }), "sol")).toBe("fire");
   });
 
   it("seat neither queued nor targeted gets no window", () => {

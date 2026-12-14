@@ -173,6 +173,7 @@ def _build_panel(ctx: AppContext, state: GameState) -> SpaceCannonPanelResponse:
         position=state.active_system,
         is_open=is_open,
         resolved=(not is_open and len(log) > 0),
+        paused=space_cannon.assignment_paused(state),
         queue=[key(p) for p in queue],
         responded=[key(p) for p in window.responded] if window is not None else [],
         current=(

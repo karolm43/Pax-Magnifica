@@ -816,8 +816,29 @@ def read_log(state: GameState) -> list[dict[str, Any]]:
     return cast("list[dict[str, Any]]", json.loads(str(raw)))
 
 
+_ASSIGN_TAG = "space_cannon:assign"
+
+
+def assignment_paused(state: GameState) -> bool:
+    """True while this step's hit assignment is paused at the destruction point (T-0558).
+
+    The hits were assigned in full; the step waits only for the owner's destruction answer.
+    Pending-hits reactions answered in between (Agnlan Oln's reroll, Maneuvering Jets' cancel,
+    Scramble) would rewrite the hits and ``_advance`` the window out from under the paused
+    assignment - the continuation then found no Space Cannon window. So while paused the hits
+    are no longer pending: ``pending_hits`` reports ``None`` (every provider keys on it) and
+    the cancel/reroll effects refuse explicitly. Every surface that keys on pending hits
+    (engine legal actions, the panel payload, wait reasons, Crash Landing) checks this
+    predicate instead of re-deriving the pause.
+    """
+    paused = state.pending_destruction
+    return paused is not None and str(paused.resume.get("tag") or "") == _ASSIGN_TAG
+
+
 def pending_hits(state: GameState) -> PendingHits | None:
-    """Trafienia czekające na przypisanie strat (None, gdy brak)."""
+    """Trafienia czekające na przypisanie strat (None, gdy brak albo już przypisane — pauza)."""
+    if assignment_paused(state):
+        return None
     if not is_open(state):
         return None
     assert state.pending_window is not None
@@ -908,6 +929,12 @@ def _without_sustain_trace(state: GameState) -> GameState:
 
 def _require_turn(state: GameState, player_id: str) -> TimingWindow:
     window = _window(state)
+    if assignment_paused(state):
+        # pending_hits() is None during the pause, but the step is mid-assignment: nobody
+        # fires or passes until the destruction answer finishes it (T-0558).
+        raise ValueError(
+            "The Space Cannon hits are already assigned - answer the destruction offer first."
+        )
     if pending_hits(state) is not None:
         raise ValueError("Assign the pending hits before the next player acts.")
     if window.current_responder != player_id:
@@ -1208,9 +1235,6 @@ def assign_hits(
     return _finish_assign(new_state, registry, data)
 
 
-_ASSIGN_TAG = "space_cannon:assign"
-
-
 @destruction.register_continuation(_ASSIGN_TAG)
 def _assign_continuation(
     state: GameState,
@@ -1278,7 +1302,19 @@ def _finish_assign(
     context = {k: v for k, v in state.pending_window.context.items() if k not in _PENDING_KEYS}
     context["log"] = json.dumps(log)
     state.pending_window.context = context
-    return _capacity_now(_advance(state), registry, player)
+    advanced = _advance(state)
+    if data.get(destruction.RESUMED_KEY):
+        # T-0558 attempt 3 (Crash Landing): the ships left during ``destruction.resume``,
+        # where the pause record is already cleared and the window context still carried the
+        # stale hits, so ``unit_ops._note_crash_site`` suppressed the fallback there - and the
+        # pre-assignment WHEN window (``reactions_stop._cannon_window``) is closed while
+        # paused. Now that the hits are stripped, record the crash site the removal left.
+        from src.core import unit_ops  # local: a leaf import, avoids a cycle at module load
+
+        system = advanced.systems.get(position)
+        if system is not None:
+            unit_ops.note_crash_site(advanced, system, player)
+    return _capacity_now(advanced, registry, player)
 
 
 def _states_of(raw: Any) -> Any:
@@ -1326,6 +1362,10 @@ def cancel_pending_hits(state: GameState, count: int = 1) -> int:
     Raises:
         ValueError: Brak trafień Space Cannon do przypisania.
     """
+    if assignment_paused(state):
+        raise ValueError(
+            "The Space Cannon hits are already assigned - answer the destruction offer first."
+        )
     pending = pending_hits(state)
     if pending is None:
         raise ValueError("There are no Space Cannon hits to cancel.")
@@ -1407,6 +1447,10 @@ def reroll_pending(
     Raises:
         ValueError: Brak rzutu Space Cannon czekającego na przypisanie strat.
     """
+    if assignment_paused(state):
+        raise ValueError(
+            "The Space Cannon hits are already assigned - answer the destruction offer first."
+        )
     pending = pending_hits(state)
     if pending is None:
         raise ValueError("There is no Space Cannon roll to reroll.")

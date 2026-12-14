@@ -226,6 +226,9 @@ def unit_ability_roll_windows(state: GameState) -> list[OpenWindow]:
     if (
         space_cannon.is_open(state)
         and space_cannon.pending_hits(state) is None
+        # T-0558: pending_hits is also None while an assignment pauses at the destruction
+        # point - the roll is long past, so no pre-roll window may open then.
+        and state.pending_destruction is None
         and window is not None
         and window.current_responder
     ):

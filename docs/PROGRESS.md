@@ -598,3 +598,7 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Held-play release (T-0557): a bot or fuzz `held_release` no longer counts as the player being
   back (same as HTTP); `law_token_spend` gets an engine-vs-HTTP parity test. Found on replay:
   an `action_card_play` boosts parity mismatch (pax/mixed seed 16) - to ticket.
+- Space Cannon pause (T-0558): a Space Cannon hit that hits a destruction offer (e.g. Metali)
+  finishes its step after the answer; while paused no reroll / cancel / fire / pass is offered to
+  bots, the wait reason names the decider and Crash Landing still opens after a declined save.
+  Panel buttons in that pause -> T-0575. Backend restart needed (new panel field).

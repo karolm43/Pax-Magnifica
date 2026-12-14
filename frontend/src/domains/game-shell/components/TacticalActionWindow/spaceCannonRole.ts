@@ -10,12 +10,18 @@ export type SpaceCannonRole = "assign" | "fire" | "wait" | "done";
  * null keeps the window closed.
  */
 export function spaceCannonRole(
-  panel: Pick<SpaceCannonPanel, "isOpen" | "queue" | "responded" | "current" | "pending">,
+  panel: Pick<
+    SpaceCannonPanel,
+    "isOpen" | "queue" | "responded" | "current" | "pending" | "paused"
+  >,
   faction: string,
 ): SpaceCannonRole | null {
   if (panel.pending?.target === faction) return "assign";
   if (!panel.isOpen || !panel.queue.includes(faction)) return null;
   if (panel.responded.includes(faction)) return "done";
+  // T-0558: while the assignment pauses at a destruction offer, pending is null but nobody
+  // may fire or pass - the current shooter waits for the answer like everyone else.
+  if (panel.paused) return "wait";
   if (panel.current === faction && panel.pending === null) return "fire";
   return "wait";
 }

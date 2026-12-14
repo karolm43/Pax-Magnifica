@@ -465,6 +465,176 @@ def test_sustain_damage_cancels_space_cannon_hit(registry: StaticDataRegistry) -
         assert after.systems["000"].space_units.get("p1", {}).get("dreadnought", 0) == 0
 
 
+def test_destruction_pause_survives_pending_hits_reactions(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0558: a Space Cannon hit assigned to a ship the target may save (Metali Void Shielding)
+    pauses the step; a pending-hits reaction answered during the pause (Agnlan Oln's
+    ``reroll_pending``, Maneuvering Jets' ``cancel_pending_hits``) must not advance the Space
+    Cannon window out from under the paused assignment - answering the destruction offer then
+    finishes the same step (log carries ``destroyed`` / ``sustained``, window closes)."""
+    from src.core import offers
+    from tests.pax_kit import bound_registry
+
+    state = _state(pds={"p2": 3}, ships={"p1": {"destroyer": 2, "cruiser": 1}})
+    state.players["p1"].relics = ["metalivoidshielding"]
+    for pid in ("p1", "p2"):
+        state.players[pid].private.action_cards = ["mjets1", "scramble"]
+    with bound_registry(pax_registry):
+        # Exactly 1 hit (the relic also grants Sustain Damage, which would raise the cover).
+        fired = None
+        for seed in range(1, 400):
+            candidate = _open(state, pax_registry)
+            candidate.rng_seed = seed
+            shot = space_cannon.fire_offense(candidate, _grid(), pax_registry, "p2", None)
+            if (p := space_cannon.pending_hits(shot)) is not None and p.hits == 1:
+                fired = shot
+                break
+        assert fired is not None
+        pending = space_cannon.pending_hits(fired)
+        assert pending is not None
+        required = pending.hits
+        losses = {"destroyer": 1}
+        paused = space_cannon.assign_hits(fired, "p1", losses, registry=pax_registry)
+        assert paused.pending_destruction is not None  # Metali offer waits
+        assert paused.pending_window is not None
+        assert paused.pending_window.window_type is WindowType.SPACE_CANNON
+        # T-0558 attempt 2: while paused the hits are no longer pending, so nothing may OFFER
+        # the refused reactions - playability is False and the faction windows stay closed.
+        from src.core import action_cards
+        from src.core.hooks.factions import jolnar as jolnar_hooks
+        from src.core.hooks.factions import titans as titans_hooks
+
+        assert space_cannon.pending_hits(paused) is None
+        assert space_cannon.pending_hits(fired) is not None  # the pause, not the roll, hides them
+        before = {
+            (e["card_id"], pid): e["playable"]
+            for pid in ("p1", "p2")
+            for e in action_cards.playability(fired, pax_registry, pid)
+        }
+        assert before[("mjets1", "p1")] is True  # playable before assignment
+        for pid in ("p1", "p2"):
+            playable = {
+                e["card_id"]: e["playable"]
+                for e in action_cards.playability(paused, pax_registry, pid)
+            }
+            assert playable["mjets1"] is False
+            assert playable["scramble"] is False
+        assert jolnar_hooks.pending_unit_roll(paused, "p2") is None  # Agnlan Oln not offered
+        assert titans_hooks.pending_hit_targets(paused) == []  # Tellurian not offered
+        # The hits are already assigned: reroll/cancel reactions must refuse, not advance.
+        with pytest.raises(ValueError, match="already assigned"):
+            space_cannon.reroll_pending(paused.clone())
+        with pytest.raises(ValueError, match="already assigned"):
+            space_cannon.cancel_pending_hits(paused.clone(), pending.hits)
+        offer = next(
+            o for o in paused.pending_offers if "Metali Void Shielding" in o.label
+        )
+        # T-0558 attempt 3: the engine offers the roller no fire/pass during the pause (core
+        # would 422 them), while the offer's owner still gets the answer actions.
+        from src.engine import actions as engine_actions
+        from src.engine.legal import legal_actions
+        from src.engine.observation import observe
+
+        engine_ctx = engine_actions.EngineContext(registry=pax_registry, grid=_grid())
+        roller_kinds = {
+            a.kind for a in legal_actions(observe(paused, engine_ctx, "p2"), engine_ctx)
+        }
+        assert "space_cannon_pass" not in roller_kinds
+        assert "space_cannon_fire" not in roller_kinds
+        assert "space_cannon_assign" not in roller_kinds
+        owner_kinds = {a.kind for a in legal_actions(observe(paused, engine_ctx, "p1"), engine_ctx)}
+        assert {"offer_accept", "offer_decline"} <= owner_kinds
+        declined = offers.decline(paused, _grid(), pax_registry, "p1", offer.id)
+    assert declined.pending_destruction is None
+    assert declined.pending_window is None  # the single shooter finished the step
+    log = space_cannon.read_log(declined)
+    assert log[-1]["destroyed"] == losses
+    assert log[-1]["sustained"] == {}
+    remaining = sum(declined.systems["000"].space_units.get("p1", {}).values())
+    assert remaining == 3 - required  # the declined destroyer left; cruiser + destroyer stay
+
+
+def _metali_pause(
+    pax_registry: StaticDataRegistry,
+    ships: dict[str, dict[str, int]],
+    *,
+    position: str = "000",
+    system_id: str = "18",
+) -> tuple[GameState, GameState]:
+    """A 1-hit Space Cannon shot at p1's fleet, assigned to one destroyer, paused by Metali."""
+    from tests.pax_kit import bound_registry
+
+    state = _state(pds={"p2": 3}, ships=ships)
+    if position != "000":
+        center = state.systems.pop("000")
+        state.systems[position] = SystemState(
+            position=position,
+            system_id=system_id,
+            space_units=center.space_units,
+            planet_units=center.planet_units,
+        )
+        state.active_system = position
+    state.players["p1"].relics = ["metalivoidshielding"]
+    with bound_registry(pax_registry):
+        fired = None
+        for seed in range(1, 400):
+            candidate = _open(state, pax_registry)
+            candidate.rng_seed = seed
+            shot = space_cannon.fire_offense(candidate, _grid(), pax_registry, "p2", None)
+            if (p := space_cannon.pending_hits(shot)) is not None and p.hits == 1:
+                fired = shot
+                break
+        assert fired is not None
+        paused = space_cannon.assign_hits(fired, "p1", {"destroyer": 1}, registry=pax_registry)
+    assert paused.pending_destruction is not None
+    return fired, paused
+
+
+def test_destruction_pause_decline_records_crash_site(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0558 attempt 3 (Crash Landing): the p1 destroyer is the last ship, infantry rides in
+    orbit. The pre-assignment WHEN window is closed while the Metali pause pends, so declining
+    the offer must leave a crash_site and Crash Landing playable afterwards."""
+    from src.core import offers, reaction_cards
+    from tests.pax_kit import bound_registry
+
+    # System 20 (101) has Vefut II to land on; the 000 demo tile is Mecatol Rex only.
+    _fired, paused = _metali_pause(
+        pax_registry, ships={"p1": {"destroyer": 1, "infantry": 2}}, position="101", system_id="20"
+    )
+    paused.players["p1"].private.action_cards = ["crashlanding"]
+    with bound_registry(pax_registry):
+        assert not reaction_cards.available(paused, pax_registry, "p1", "crashlanding")[0]
+        offer = next(
+            o for o in paused.pending_offers if "Metali Void Shielding" in o.label
+        )
+        declined = offers.decline(paused, _grid(), pax_registry, "p1", offer.id)
+    assert declined.crash_site is not None
+    assert declined.crash_site["player"] == "p1"
+    assert declined.crash_site["forces"] == {"infantry": 2}
+    with bound_registry(pax_registry):
+        assert reaction_cards.available(declined, pax_registry, "p1", "crashlanding")[0]
+
+
+def test_panel_reports_paused_during_destruction_pause(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0558 attempt 3: the panel payload carries ``paused`` so the client does not read
+    pending=None as the shooter's turn to fire."""
+    fired, paused = _metali_pause(
+        pax_registry, ships={"p1": {"destroyer": 2, "cruiser": 1}}
+    )
+    before = _client(pax_registry, fired).get("/tactical/space-cannon").json()
+    assert before["paused"] is False
+    assert before["pending"] is not None
+    during = _client(pax_registry, paused).get("/tactical/space-cannon").json()
+    assert during["paused"] is True
+    assert during["pending"] is None
+    assert during["isOpen"] is True
+
+
 def test_sustain_damage_not_for_ships_without_it(registry: StaticDataRegistry) -> None:
     state = _state(pds={"p2": 12}, ships={"p1": {"destroyer": 2}})
     fired = _fire_until_hit(_open(state, registry), registry, "p2", None)

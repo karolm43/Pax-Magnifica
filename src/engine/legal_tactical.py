@@ -1339,6 +1339,11 @@ def space_cannon_window(obs: Observation, ctx: EngineContext) -> list[Action]:
     """
     s = obs.view
     pid = obs.player_id
+    if space_cannon.assignment_paused(s):
+        # T-0558: the assignment is paused at the destruction point - the owner's answer to
+        # that offer (enumerated with the offers) is the only legal decision in this window;
+        # fire/pass would be refused by core (422).
+        return []
     pending = space_cannon.pending_hits(s)
     if pending is not None:
         if neutral.decision_maker(s, pending.target) != pid:

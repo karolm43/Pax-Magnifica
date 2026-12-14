@@ -48,7 +48,9 @@ def _require_cannon_decision(state: GameState, giver: str) -> None:
             "A deal about Space Cannon is binding only at the moment you decide whether to use "
             "it - it is not your Space Cannon decision now."
         )
-    if space_cannon.pending_hits(state) is not None:
+    # T-0558: pending_hits is also None while an assignment pauses at the destruction point;
+    # the step is mid-assignment then, so no Space Cannon deal term may fire or pass either.
+    if space_cannon.pending_hits(state) is not None or state.pending_destruction is not None:
         raise ValueError("Assign the pending Space Cannon hits first.")
 
 

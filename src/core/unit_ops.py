@@ -29,7 +29,7 @@ from src.core import (
     unit_states,
 )
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState, Phase, SystemState, WindowType
+from src.core.game_state import GameState, Phase, SystemState
 from src.core.unit_catalog import is_space_unit
 
 # Trace of ``destroy_intruders``: data = position, victim, count (read by ``core/activity``).
@@ -292,23 +292,31 @@ def remove_units(
     return before
 
 
+def _space_cannon_hit_pending(state: GameState, player_id: str) -> bool:
+    """T-0558: Space Cannon hits against ``player_id`` still await assignment.
+
+    Aligned with ``space_cannon.pending_hits`` (which is ``None`` while the assignment is
+    paused at the destruction point and once the hits are stripped), not with the raw window
+    context: a stale ``hits`` entry left in the context must not suppress the crash-site
+    fallback after the assignment has been made.
+    """
+    from src.core import space_cannon  # local: space_cannon imports battle -> unit_ops
+
+    pending = space_cannon.pending_hits(state)
+    return pending is not None and pending.target == player_id
+
+
 def _note_crash_site(state: GameState, system: SystemState, player_id: str) -> None:
     """Remembers that ``player_id`` has just lost their last ship in the active system while
     ground forces were in its space area (Crash Landing, MUTATES). Losses the player assigns
     in a space combat or to Space Cannon hits have their own window BEFORE the destruction
     (``reactions_stop.last_ship_destroyed``), so they are not offered a second time."""
     combat = state.active_combat
-    window = state.pending_window
     if (
         state.phase is not Phase.ACTION
         or system.position != state.active_system
         or (combat is not None and combat.assigning_losses == player_id)
-        or (
-            window is not None
-            and window.window_type is WindowType.SPACE_CANNON
-            and window.context.get("target") == player_id
-            and int(window.context.get("hits", 0) or 0) > 0
-        )
+        or _space_cannon_hit_pending(state, player_id)
     ):
         return
     units = system.space_units.get(player_id, {})
@@ -320,6 +328,11 @@ def _note_crash_site(state: GameState, system: SystemState, player_id: str) -> N
             "player": player_id, "position": system.position, "round": state.round_number,
             "step": str(state.tactical_step or ""), "forces": forces,
         }
+
+
+def note_crash_site(state: GameState, system: SystemState, player_id: str) -> None:
+    """Public entry to ``_note_crash_site`` (MUTATES) for the Space Cannon continuation (T-0558)."""
+    _note_crash_site(state, system, player_id)
 
 
 def _note_combat_loss(

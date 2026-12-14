@@ -276,6 +276,32 @@ def test_space_cannon_target_assigns_the_hits() -> None:
     assert reason.summary == "assigning 2 Space Cannon hits"
 
 
+def test_space_cannon_pause_waits_on_the_offer_not_the_shooter() -> None:
+    """T-0558 attempt 3: while the hit assignment pauses at the destruction point, the wait
+    reasons name the offer's decider - never the Space Cannon shooter."""
+    from src.core.game_state import PendingDestruction, PendingDestructionUnit
+
+    window = _window(WindowType.SPACE_CANNON, ["p2"], hits=1, roller="p2", target="p1")
+    state = _state(
+        pending_window=window,
+        active_system="101",
+        pending_destruction=PendingDestruction(
+            player="p1",
+            position="101",
+            planet="space",
+            losses=[PendingDestructionUnit(base_type="destroyer", plain=1)],
+            resume={"tag": "space_cannon:assign"},
+            offer_id="o-p1",
+        ),
+        pending_offers=[_offer("p1")],
+    )
+    reasons = actor.describe_wait_reasons(state, StaticDataRegistry())
+    brief = [(r.player_id, r.reason_code) for r in reasons]
+    assert ("p2", "space_cannon") not in brief
+    assert ("p1", "assign_hits") not in brief
+    assert ("p1", "decide") in brief
+
+
 def test_combat_hit_assignment() -> None:
     state = _state(
         active_combat=_combat(step=CombatStep.ASSIGN, pending_hits={"p2": 2, "p1": 1}),

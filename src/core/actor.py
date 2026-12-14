@@ -359,6 +359,10 @@ def _timing_window_waits(state: GameState, waits: _Waits) -> None:
                 "assign_hits",
                 _hits(hits, "Space Cannon"),
             )
+        elif space_cannon.assignment_paused(state):
+            # T-0558: mid-assignment at the destruction point - the offer's own wait reason
+            # (``_offer_waits``) names the decider; naming the shooter here would be wrong.
+            pass
         else:
             waits.add(responder, "space_cannon", "deciding on Space Cannon Offense")
     elif kind is WindowType.COMBAT_ASSIGN_HITS:

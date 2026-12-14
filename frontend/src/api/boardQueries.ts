@@ -465,6 +465,8 @@ export type SpaceCannonPanel = {
   isOpen: boolean;
   /** Okno zamknięte, ale było rozstrzygnięcie (dziennik niepusty). */
   resolved: boolean;
+  /** T-0558: the assignment is paused at a destruction offer - nobody fires or passes. */
+  paused: boolean;
   queue: string[];
   responded: string[];
   current: string | null;
