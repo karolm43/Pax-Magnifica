@@ -23,7 +23,11 @@ import type { CreatorValue } from "@/domains/setup/creator/creatorModel";
 import type { MiltyProposal } from "@/domains/setup/creator/miltySettings";
 import {
   commitCreatorSettings,
+  createMiltyPrepareState,
+  discardPreparedMilty,
   runMiltyAccept,
+  runMiltyPrepare,
+  type MiltyPrepareState,
 } from "@/domains/setup/creator/miltyAccept";
 import { putInitialDraft } from "@/domains/network/setupSync";
 import { useLobby, useLobbyActions } from "@/domains/network/useLobby";
@@ -179,6 +183,13 @@ export default function StartScreen() {
   // click or a StrictMode double event must not open two lobbies in a row.
   const creatorOpenInFlight = useRef(false);
 
+  // T-0599: the prepared (unlisted) Milty lobby's lifecycle for the preview.
+  // Back/cancel discards it (awaiting an in-flight prepare first, attempt 2);
+  // a successful accept owns the lobby instead.
+  const miltyPrep = useRef<MiltyPrepareState | null>(null);
+  if (!miltyPrep.current) miltyPrep.current = createMiltyPrepareState();
+  const miltyPrepState = miltyPrep.current;
+
   const openLobbyOptions = (value: CreatorValue, hostName: string) => ({
     reset: true,
     name: cleanName(value.lobbyName) || `${hostName}'s lobby`,
@@ -210,6 +221,44 @@ export default function StartScreen() {
     go("setup");
   };
 
+  // Milty prepare (T-0599): before the FIRST generate, open the new lobby
+  // unlisted with a reset and PUT the Milty draft (`miltySettings` stored and
+  // authoritative). This wipes any leftover earlier lobby's draft on the
+  // server, so "Generate draft" can never be refused by it. The proposal
+  // itself stays host-only until accept.
+  const prepareMiltyFromCreator = async (value: CreatorValue) => {
+    const pending = pendingCreate;
+    if (!pending) return;
+    const run = runMiltyPrepare(
+      {
+        open: lobbyActions.open,
+        close: lobbyActions.close,
+        putInitialDraft: () => putInitialDraft(queryClient),
+      },
+      value,
+      pending.hostName,
+    );
+    // Track the in-flight prepare so a concurrent discard awaits it (and
+    // then closes the lobby it opened) instead of orphaning it.
+    miltyPrepState.preparing = run;
+    try {
+      await run;
+      miltyPrepState.opened = true;
+    } finally {
+      if (miltyPrepState.preparing === run) miltyPrepState.preparing = null;
+    }
+  };
+
+  // "Back to the creator" / creator cancel (T-0599): close the prepared
+  // lobby so no half-open (and never a listed) lobby is left behind.
+  const discardMiltyPreview = () => discardPreparedMilty(lobbyActions.close, miltyPrepState);
+
+  const cancelCreator = async () => {
+    await discardMiltyPreview();
+    setPendingCreate(null);
+    go("lobbies");
+  };
+
   // Milty (T-0535): accepting the host preview runs the sequence in
   // `miltyAccept.ts` — commit settings, open the lobby invite-only, PUT the
   // draft (storing `miltySettings`), accept the slices/factions, and only
@@ -232,6 +281,12 @@ export default function StartScreen() {
         proposal,
         pending.hostName,
       );
+      // The accepted lobby is live now: it is no longer a discardable preview.
+      miltyPrepState.opened = false;
+    } catch (e) {
+      // runMiltyAccept already closed the lobby; nothing is left to discard.
+      miltyPrepState.opened = false;
+      throw e;
     } finally {
       setCreatorBusy(false);
       creatorOpenInFlight.current = false;
@@ -411,13 +466,12 @@ export default function StartScreen() {
                 lobbyName: pendingCreate.lobbyName,
                 listed: pendingCreate.listed,
               }}
-              onCancel={() => {
-                setPendingCreate(null);
-                go("lobbies");
-              }}
+              onCancel={() => void cancelCreator()}
               onSubmit={openLobbyFromCreator}
               onGenerateMilty={(request) => lobbyActions.miltyGenerate(request)}
               onAcceptMilty={acceptMiltyFromCreator}
+              onPrepareMilty={prepareMiltyFromCreator}
+              onDiscardMiltyPreview={discardMiltyPreview}
             />
           )}
         </div>

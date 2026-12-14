@@ -144,9 +144,10 @@ def _accepted_client(
 ) -> TestClient:
     client = _client(registry)
     _put_draft(client, miltySettings={"bans": bans})
-    _join(client)
+    # Joining opens only after accept (T-0599 attempt 2).
     res = _accept(client, proposal, bans=bans)
     assert res.status_code == 200, res.text
+    _join(client)
     return client
 
 
@@ -240,14 +241,15 @@ def test_generate_is_host_only_stateless_and_invisible_to_guests(
 ) -> None:
     client = _client(registry)
     _put_draft(client)
-    guest = _join(client)
-    before = _view(client, guest)["draft"]
+    # T-0599 attempt 2: no guest can join (or hold a token) before accept, so
+    # "invisible to guests" now starts from there being no guest at all.
+    before = _view(client)["draft"]
 
     refused = client.post(
         "/lobby/milty/generate", json={"seed": 42, "sliceCount": 6, "factionCount": 6},
-        headers=guest,
+        headers=REMOTE,
     )
-    assert refused.status_code == 403, refused.text
+    assert refused.status_code in (401, 403), refused.text  # no guest token exists pre-accept
 
     res = client.post(
         "/lobby/milty/generate", json={"seed": 42, "sliceCount": 6, "factionCount": 6}
@@ -263,14 +265,28 @@ def test_generate_is_host_only_stateless_and_invisible_to_guests(
         assert entry["value"] == entry["total"]
         assert entry["breakdown"] and entry["optimal"] and entry["features"]
 
-    # Nothing stored: host and guest views are unchanged, no milty anywhere.
-    for headers in (None, guest):
-        view = _view(client, headers)
-        assert view["draft"] == before
-        assert "milty" not in view["draft"]
-        assert "miltyMap" not in view["draft"]
-        assert view["milty"] is None and view["miltyMap"] is None
-        assert str(body["slices"][0]["tiles"]) not in view["draft"].__repr__()
+    # Nothing stored: the host view is unchanged and carries no milty anywhere.
+    view = _view(client)
+    assert view["draft"] == before
+    assert "milty" not in view["draft"]
+    assert "miltyMap" not in view["draft"]
+    assert view["milty"] is None and view["miltyMap"] is None
+    assert str(body["slices"][0]["tiles"]) not in view["draft"].__repr__()
+
+    # After accept the same slices become public: a guest joins and sees them.
+    accepted = client.post(
+        "/lobby/milty/accept",
+        json={
+            "sliceCount": 6, "factionCount": 6, "bans": False,
+            "slices": [s["tiles"] for s in body["slices"]], "factions": body["factions"],
+        },
+    )
+    assert accepted.status_code == 200, accepted.text
+    guest = _join(client)
+    assert _view(client, guest)["draft"] == _view(client)["draft"]
+    assert [s["tiles"] for s in _milty(client, guest)["slices"]] == [
+        s["tiles"] for s in body["slices"]
+    ]
 
 
 def test_generate_rerolls_before_accept(registry: StaticDataRegistry) -> None:
@@ -315,6 +331,125 @@ def test_generate_rerolls_before_accept(registry: StaticDataRegistry) -> None:
     ).status_code == 422
 
 
+def test_generate_ignores_leftover_draft_of_a_closed_lobby(
+    registry: StaticDataRegistry, proposal: dict[str, Any]
+) -> None:
+    """T-0599: a draft left over from an earlier lobby (persisted in the save
+    while the lobby itself is closed) must not refuse the host preview for a
+    NEW Milty lobby — neither a Random leftover nor an accepted Milty one."""
+    random_client = _client(registry)
+    random_draft = {
+        "slots": [_slot("Host"), _slot(""), _slot("", "BOT")],
+        "mapString": "", "step": 0, "lobbyType": "random",
+    }
+    assert random_client.put("/lobby/draft", json={"draft": random_draft}).status_code == 200
+    assert random_client.post("/lobby/close", json={}).status_code == 200
+
+    res = random_client.post(
+        "/lobby/milty/generate", json={"seed": 42, "sliceCount": 6, "factionCount": 6}
+    )
+    assert res.status_code == 200, res.text
+    assert len(res.json()["slices"]) == 6
+    assert len(res.json()["factions"]) == 6
+
+    accepted_client = _accepted_client(registry, proposal)
+    assert accepted_client.post("/lobby/close", json={}).status_code == 200
+    res_accepted = accepted_client.post(
+        "/lobby/milty/generate", json={"seed": 42, "sliceCount": 6, "factionCount": 6}
+    )
+    assert res_accepted.status_code == 200, res_accepted.text
+    assert len(res_accepted.json()["slices"]) == 6
+
+
+def test_generate_still_refuses_a_live_random_lobby(registry: StaticDataRegistry) -> None:
+    """T-0599 guard: ignoring the leftover applies only to a CLOSED lobby; a
+    live (open) Random lobby's draft still refuses the Milty preview, and a
+    live Milty lobby's stored settings stay authoritative (covered below)."""
+    client = _client(registry)
+    random_draft = {
+        "slots": [_slot("Host"), _slot(""), _slot("", "BOT")],
+        "mapString": "", "step": 0, "lobbyType": "random",
+    }
+    assert client.put("/lobby/draft", json={"draft": random_draft}).status_code == 200
+    res = client.post(
+        "/lobby/milty/generate", json={"seed": 42, "sliceCount": 6, "factionCount": 6}
+    )
+    assert res.status_code == 422, res.text
+    assert "not a Milty" in res.json()["detail"]
+
+
+def test_creator_preopen_sequence_replaces_leftover_random_draft(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0599 creator flow (server side): starting from a leftover Random
+    draft, the creator's pre-generate sequence — open reset UNLISTED, PUT the
+    Milty draft, then generate — succeeds, stays unlisted, and stores no
+    preview (no ``milty`` key before accept)."""
+    client = _client(registry)
+    random_draft = {
+        "slots": [_slot("Host"), _slot(""), _slot("", "BOT")],
+        "mapString": "", "step": 0, "lobbyType": "random",
+    }
+    assert client.put("/lobby/draft", json={"draft": random_draft}).status_code == 200
+
+    opened = client.post(
+        "/lobby/open",
+        json={"reset": True, "name": "Friday", "host_name": "Host", "listed": False},
+    )
+    assert opened.status_code == 200, opened.text
+    assert opened.json()["listed"] is False
+    _put_draft(client)
+
+    res = client.post(
+        "/lobby/milty/generate", json={"seed": 42, "sliceCount": 6, "factionCount": 6}
+    )
+    assert res.status_code == 200, res.text
+    view = _view(client)
+    assert view["listed"] is False
+    assert view["draft"]["lobbyType"] == "milty"
+    assert view["draft"]["miltySettings"]["sliceCount"] == 6
+    assert "milty" not in view["draft"]
+
+
+def test_guest_join_and_listing_refused_before_milty_accept_allowed_after(
+    registry: StaticDataRegistry, proposal: dict[str, Any]
+) -> None:
+    """T-0599 attempt 2: the prepared (unlisted) Milty lobby is not joinable
+    and not listed/advertised before accept — R44 44.5c opens the lobby only
+    after accept. After accept, joining and listing work as usual."""
+    client = _client(registry)
+    _put_draft(client)  # prepared: milty draft stored, nothing accepted yet
+
+    refused = client.post("/lobby/join", json={"name": "Sneaky"}, headers=REMOTE)
+    assert refused.status_code == 422, refused.text
+    assert "still preparing the Milty draft" in refused.json()["detail"]
+
+    listings = client.get("/lobbies").json()["lobbies"]
+    assert all(entry["own"] is not True for entry in listings), listings
+
+    assert _accept(client, proposal).status_code == 200
+    joined = client.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE)
+    assert joined.status_code == 200, joined.text
+    listings_after = client.get("/lobbies").json()["lobbies"]
+    assert any(entry["own"] is True for entry in listings_after), listings_after
+
+
+def test_random_lobby_join_and_listing_unaffected_by_milty_preparing_rule(
+    registry: StaticDataRegistry,
+) -> None:
+    """Guard: the preparing rule is Milty-only — a live Random lobby still
+    accepts joins and shows its own ad immediately."""
+    client = _client(registry)
+    draft = {
+        "slots": [_slot("Host"), _slot(""), _slot("", "BOT")],
+        "mapString": "", "step": 0, "lobbyType": "random",
+    }
+    assert client.put("/lobby/draft", json={"draft": draft}).status_code == 200
+    assert client.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE).status_code == 200
+    listings = client.get("/lobbies").json()["lobbies"]
+    assert any(entry["own"] is True for entry in listings), listings
+
+
 # --- accept ------------------------------------------------------------------------
 
 
@@ -323,16 +458,17 @@ def test_accept_validates_and_is_visible_to_guests(
 ) -> None:
     client3 = _client(registry)
     _put_draft(client3)
-    guest3 = _join(client3)
+    # No guest token can exist before accept (attempt 2); an unauthenticated
+    # remote caller is refused the host-only accept just the same.
     guest_refused = client3.post(
         "/lobby/milty/accept",
         json={
             "sliceCount": 6, "factionCount": 6, "bans": False,
             "slices": proposal["slices"], "factions": proposal["factions"],
         },
-        headers=guest3,
+        headers=REMOTE,
     )
-    assert guest_refused.status_code == 403, guest_refused.text
+    assert guest_refused.status_code in (401, 403), guest_refused.text
 
     slices: list[list[str]] = copy.deepcopy(proposal["slices"])
     dup = copy.deepcopy(slices)
@@ -355,7 +491,8 @@ def test_accept_validates_and_is_visible_to_guests(
 
     ok = _accept(client3, proposal)
     assert ok.status_code == 200, ok.text
-    version = ok.json()["draft"]["version"]
+    guest3 = _join(client3)  # guests join only after accept (attempt 2)
+    version = _view(client3)["draft"]["version"]
     milty = _milty(client3, guest3)
     assert milty["phase"] == "waiting"
     assert [s["tiles"] for s in milty["slices"]] == slices
@@ -483,10 +620,6 @@ def test_stored_milty_settings_fixed_and_body_loosening_refused(
     changed = {**stored, "sliceCount": 7}
     assert client.patch("/lobby/draft", json={"miltySettings": changed}).status_code == 422
     assert client.patch("/lobby/draft", json={"miltySettings": stored}).status_code == 200
-    guest = _join(client)
-    assert client.patch(
-        "/lobby/draft", json={"miltySettings": changed}, headers=guest
-    ).status_code == 403
 
     put_body = {
         "slots": copy.deepcopy(draft["slots"]), "mapString": "", "step": 0,
@@ -519,6 +652,11 @@ def test_stored_milty_settings_fixed_and_body_loosening_refused(
     assert loosened_accept.status_code == 422, loosened_accept.text
     assert "fixed" in loosened_accept.json()["detail"]
     assert _accept(client, proposal).status_code == 200
+    # Guests exist only after accept (attempt 2); their patch is still refused.
+    guest = _join(client)
+    assert client.patch(
+        "/lobby/draft", json={"miltySettings": changed}, headers=guest
+    ).status_code == 403
 
 
 def test_reroll_factions_validates_the_echoed_slices(
@@ -626,8 +764,8 @@ def test_guest_patch_of_faction_and_seat_refused_but_color_ok(
 ) -> None:
     client = _client(registry)
     _put_draft(client)
-    guest = _join(client)
     assert _accept(client, proposal).status_code == 200
+    guest = _join(client)
     assert client.patch(
         "/lobby/draft", json={"slots": {"1": {"factionId": "sol"}}}, headers=guest
     ).status_code == 422
@@ -658,8 +796,8 @@ def test_start_refused_with_empty_seat_and_for_guests(
 ) -> None:
     client = _client(registry)
     _put_draft(client)
-    guest = _join(client)  # fills seat 2; the guest still may not start it
     assert _accept(client, proposal).status_code == 200
+    guest = _join(client)  # fills seat 2; the guest still may not start it
     assert client.post("/lobby/milty/start", json={"seed": 1}, headers=guest).status_code == 403
 
     empty_client = _client(registry)
@@ -676,8 +814,8 @@ def test_full_draft_with_bans_two_humans_and_four_bots(
 ) -> None:
     client = _client(registry)
     _put_draft(client, miltySettings={"bans": True})
-    guest = _join(client)
     assert _accept(client, proposal, bans=True).status_code == 200
+    guest = _join(client)
 
     started = client.post("/lobby/milty/start", json={})
     assert started.status_code == 200, started.text
@@ -714,8 +852,8 @@ def test_several_bots_in_a_row_act_at_once_from_start(
 ) -> None:
     client = _client(registry)
     _put_draft(client, miltySettings={"bans": True})
-    _join(client)  # seat 2 filled, so the start itself is legal
     assert _accept(client, proposal, bans=True).status_code == 200
+    _join(client)  # seat 2 filled, so the start itself is legal
     _use_milty_seed(client, _seed_starting_with([3, 4, 5, 2]))  # server RNG: bots first
     # A client seed must be ignored: this one would open with the humans.
     res = client.post("/lobby/milty/start", json={"seed": _seed_starting_with([0, 1])})
@@ -732,8 +870,8 @@ def test_guest_out_of_turn_wrong_seat_and_double_submit(
 ) -> None:
     client = _client(registry)
     _put_draft(client)
-    guest = _join(client)
     assert _accept(client, proposal).status_code == 200
+    guest = _join(client)
     _use_milty_seed(client, _seed_starting_with([0, 1]))
     assert client.post("/lobby/milty/start", json={}).status_code == 200
 
@@ -773,8 +911,8 @@ def test_guest_leaving_mid_draft_keeps_the_seats_picks(
 ) -> None:
     client = _client(registry)
     _put_draft(client)
-    guest = _join(client)
     assert _accept(client, proposal).status_code == 200
+    guest = _join(client)
     assert client.post("/lobby/milty/start", json={}).status_code == 200
 
     # The host acts for everyone until the guest's seat holds a pick.
@@ -810,8 +948,8 @@ def test_game_new_before_done_refused_and_after_done_uses_the_draft(
 ) -> None:
     client = _client(registry)
     _put_draft(client)
-    _join(client)
     assert _accept(client, proposal).status_code == 200
+    _join(client)
     slots = _view(client)["draft"]["slots"]
     players = _new_game_players(slots)
 
@@ -864,7 +1002,6 @@ def test_milty_draft_round_trips_through_restart_in_every_phase(
 ) -> None:
     client = _client(registry)
     _put_draft(client, miltySettings={"bans": True})
-    guest = _join(client)
     seats = client.app.state.ctx.seats  # type: ignore[attr-defined]
 
     # An old-shape lobby (no milty yet) still loads after a restart.
@@ -872,6 +1009,7 @@ def test_milty_draft_round_trips_through_restart_in_every_phase(
     assert "milty" not in before_accept["draft"]
 
     assert _accept(client, proposal, bans=True).status_code == 200
+    guest = _join(client)  # guests join only after accept (attempt 2)
     waiting = _milty(client)
     assert waiting["phase"] == "waiting"
     restarted = _restarted_lobby_view(registry, seats.to_json())

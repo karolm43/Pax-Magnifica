@@ -43,19 +43,22 @@ export function SliceCard({
   const letter = sliceLetter(index);
   const { alpha, beta, otherWormholes, legendary, techSpecialties, anomalies } =
     slice.features;
-  const chips: string[] = [];
-  if (alpha > 0) chips.push(`α wormhole ×${alpha}`);
-  if (beta > 0) chips.push(`β wormhole ×${beta}`);
-  for (const wormhole of otherWormholes) chips.push(`${wormhole} wormhole`);
-  for (const name of legendary) chips.push(`Legendary: ${name}`);
-  if (techSpecialties.length > 0) {
-    chips.push(`Tech: ${techSpecialties.join(", ")}`);
+  // T-0537: chips carry their kind so the CSS can colour them by feature.
+  const chips: { kind: string; text: string }[] = [];
+  if (alpha > 0) chips.push({ kind: "wormhole", text: `α wormhole ×${alpha}` });
+  if (beta > 0) chips.push({ kind: "wormhole", text: `β wormhole ×${beta}` });
+  for (const wormhole of otherWormholes) {
+    chips.push({ kind: "wormhole", text: `${wormhole} wormhole` });
   }
-  for (const anomaly of anomalies) chips.push(anomaly);
+  for (const name of legendary) chips.push({ kind: "legendary", text: `Legendary: ${name}` });
+  if (techSpecialties.length > 0) {
+    chips.push({ kind: "tech", text: `Tech: ${techSpecialties.join(", ")}` });
+  }
+  for (const anomaly of anomalies) chips.push({ kind: "anomaly", text: anomaly });
 
   return (
     <article
-      className={styles.sliceCard}
+      className={`${styles.sliceCard} ${takenBy ? styles.sliceCardTaken : ""}`}
       aria-label={takenBy ? `Slice ${letter}, taken by ${takenBy}` : `Slice ${letter}`}
     >
       <div className={styles.sliceHead}>
@@ -69,16 +72,26 @@ export function SliceCard({
       <SliceMiniMap tiles={slice.tiles} />
 
       <p className={styles.optimalLine}>
-        Optimal R {slice.optimal.resources} · I {slice.optimal.influence} · F{" "}
-        {slice.optimal.flex}
+        <span>Optimal</span>{" "}
+        <span className={`${styles.optimalPill} ${styles.optimalPillRes}`}>
+          R {slice.optimal.resources}
+        </span>{" "}
+        ·{" "}
+        <span className={`${styles.optimalPill} ${styles.optimalPillInf}`}>
+          I {slice.optimal.influence}
+        </span>{" "}
+        ·{" "}
+        <span className={`${styles.optimalPill} ${styles.optimalPillFlex}`}>
+          F {slice.optimal.flex}
+        </span>
       </p>
       <p className={styles.tileList}>{slice.tiles.join(" ")}</p>
 
       {chips.length > 0 && (
         <div className={styles.featureRow}>
           {chips.map((chip) => (
-            <span key={chip} className={styles.featureChip}>
-              {chip}
+            <span key={chip.text} className={styles.featureChip} data-feature={chip.kind}>
+              {chip.text}
             </span>
           ))}
         </div>

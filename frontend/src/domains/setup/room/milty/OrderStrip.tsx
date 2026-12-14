@@ -36,7 +36,7 @@ export function OrderStrip({
       : null;
 
   return (
-    <section className={styles.strip} aria-label="Draft order">
+    <section className={styles.strip} data-phase={model.phase} aria-label="Draft order">
       <div className={styles.stripHead}>
         <span className={styles.phaseLabel}>{model.phaseLabel}</span>
         <span className={styles.turnLine} role="status" aria-live="polite">
@@ -65,6 +65,7 @@ export function OrderStrip({
             return (
               <li
                 key={item.index}
+                data-kind={item.kind}
                 className={`${styles.chip} ${
                   item.state === "current"
                     ? styles.chipCurrent

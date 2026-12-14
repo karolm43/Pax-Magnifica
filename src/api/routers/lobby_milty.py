@@ -418,6 +418,14 @@ def post_milty_generate(
     """Host preview: generate / reroll slices or factions (nothing stored)."""
     _ensure_game_not_started(ctx, _GAME_STARTED_DETAIL)
     draft = ctx.seats.draft_view()
+    if draft is not None and not ctx.seats.network:
+        # T-0599: the lobby is closed, so this draft is a leftover from an
+        # earlier lobby (persisted in the save; ``close`` keeps the draft).
+        # It must not refuse the preview for a NEW Milty lobby, so it reads
+        # exactly like "no draft yet" (body settings, pre-open preview). A
+        # LIVE lobby's draft stays authoritative below: its stored
+        # ``miltySettings`` win and an accepted draft stays fixed.
+        draft = None
     if draft is not None and isinstance(draft.get("milty"), dict):
         raise HTTPException(
             status_code=422,

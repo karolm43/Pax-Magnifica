@@ -21,6 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
+from src.api import lobby_draft
 from src.api.seats import MAX_NAME, SeatRegistry
 
 DISCOVERY_PORT = 47800
@@ -252,6 +253,11 @@ def _build_ad_snapshot(
     capacity: int | None = None
     bots = 0
     draft = seats.draft_view()
+    if lobby_draft.milty_preparing(draft):
+        # T-0599 attempt 2: a prepared-but-unaccepted Milty lobby is neither
+        # advertised nor listed (this snapshot feeds both the UDP responder
+        # and the own-server entry of ``GET /lobbies``).
+        return None
     if draft is not None:
         slots = draft.get("slots") or []
         owners = draft.get("owners") or []

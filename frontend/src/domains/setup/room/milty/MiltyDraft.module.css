@@ -1,16 +1,35 @@
 /*
- * Milty draft in the lobby (T-0536): order strip, slices/positions tabs.
- * Structural CSS on the ds tokens only; the visual pass is T-0537.
+ * Milty draft in the lobby look (T-0536 structure, T-0537 style): the order
+ * strip reads as one sequence — done steps dimmed, the current seat a gold
+ * plate, ban steps tinted apart from snake picks, and the phase (waiting /
+ * banning / picking / done, via `data-phase` on the strip) colouring the
+ * strip edge. Tabs own an internal scroll (the DraftTable panel clips), so
+ * slice cards never squeeze the lobby at 1366x768.
  */
 
 .strip {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-sm);
+  gap: var(--ds-space-xs);
   padding: var(--ds-space-sm) var(--ds-space-md);
   border: 1px solid var(--ds-h14);
+  border-left: 4px solid var(--ds-h22);
   border-radius: var(--ds-radius-md);
-  background: var(--ds-socket);
+  background: color-mix(in oklab, var(--ds-ground) 88%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+/* Phase edge: neutral waiting, warning banning, gold picking, green done. */
+.strip[data-phase="banning"] {
+  border-left-color: rgb(var(--ds-sig-danger) / 0.75);
+}
+
+.strip[data-phase="picking"] {
+  border-left-color: rgb(255 211 74 / 0.85);
+}
+
+.strip[data-phase="done"] {
+  border-left-color: rgb(var(--ds-sig-ok) / 0.75);
 }
 
 .stripHead {
@@ -21,20 +40,31 @@
 }
 
 .phaseLabel {
-  font-size: var(--ds-fz-sm);
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-md);
   font-weight: 700;
+  letter-spacing: 0.05em;
   color: var(--ds-ink-hi);
+}
+
+.strip[data-phase="banning"] .phaseLabel {
+  color: rgb(var(--ds-sig-danger) / 0.95);
+}
+
+.strip[data-phase="picking"] .phaseLabel {
+  color: rgb(255 211 74);
 }
 
 .turnLine {
   font-size: var(--ds-fz-sm);
+  font-weight: 600;
   color: var(--ds-ink);
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -42,25 +72,47 @@
 
 .chip {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
-  min-height: 32px;
-  padding: 4px 10px;
+  min-height: 26px;
+  padding: 3px 8px;
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-pill, 999px);
   background: var(--ds-ground);
-  font-size: 12px;
+  font-size: var(--ds-fz-xs);
   color: var(--ds-ink);
+  white-space: nowrap;
 }
 
-.chipCurrent {
-  border-color: rgb(252 162 43 / 0.8);
-  color: var(--ds-ink-hi);
+/* Ban steps (data-kind from OrderStrip) tinted apart from snake picks. */
+.chip[data-kind="ban"] {
+  border-color: rgb(var(--ds-sig-danger) / 0.45);
+  background: rgb(var(--ds-sig-danger) / 0.07);
+}
+
+/* The current seat: a filled gold plate, impossible to miss. */
+.chipCurrent,
+.chipCurrent[data-kind="ban"] {
+  border-color: rgb(255 211 74 / 0.9);
+  background: linear-gradient(180deg, #ffd34a, #fca22b);
+  box-shadow: 0 0 12px rgb(246 121 42 / 0.45);
+  color: #1a0f05;
   font-weight: 700;
 }
 
+.chipCurrent .chipState {
+  color: #1a0f05;
+  background: rgb(255 255 255 / 0.35);
+}
+
 .chipDone {
-  opacity: 0.65;
+  opacity: 0.55;
+}
+
+.chipDone::before {
+  content: "✓";
+  font-weight: 700;
+  color: rgb(var(--ds-sig-ok) / 0.9);
 }
 
 .chipEmpty {
@@ -68,6 +120,9 @@
 }
 
 .chipState {
+  padding: 0 5px;
+  border-radius: var(--ds-radius-pill, 999px);
+  background: var(--ds-socket);
   font-size: 12px;
   color: var(--ds-ink-lo);
   text-transform: uppercase;
@@ -94,21 +149,28 @@
   color: #ff8a8a;
 }
 
+/* Centre tab panels clip (DraftTable .panel); the tab body is the scroll
+   owner so slice cards keep their size at 768px tall. */
 .tabBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-md);
+  padding-right: 4px;
 }
 
 .sliceGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: var(--ds-space-md);
 }
 
 .positionGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--ds-space-md);
 }
 
@@ -116,12 +178,13 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  justify-content: center;
   gap: 2px;
-  min-height: 56px;
+  min-height: 64px;
   padding: var(--ds-space-sm) var(--ds-space-md);
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-md);
-  background: var(--ds-socket);
+  background: color-mix(in oklab, var(--ds-ground) 88%, transparent);
   color: var(--ds-ink-hi);
   text-align: left;
   cursor: pointer;
@@ -138,19 +201,45 @@
 
 .positionChip:disabled {
   cursor: default;
-  opacity: 0.7;
 }
 
 .positionTaken {
   border-style: dashed;
+  opacity: 0.65;
+}
+
+/* Position 1 is the Speaker: gold plate treatment (crown span added by
+   PositionsTab) so the speaker's home reads at a glance on the tab too. */
+.positionSpeaker {
+  border-color: rgb(255 211 74 / 0.75);
+  background: linear-gradient(160deg, rgb(252 162 43 / 0.22), rgb(252 162 43 / 0.06));
+}
+
+.positionSpeaker .positionName {
+  color: rgb(255 211 74);
+}
+
+.speakerCrown {
+  margin-right: 6px;
+  font-size: 1.05em;
+  color: rgb(255 211 74);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
 }
 
 .positionName {
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
   font-size: var(--ds-fz-md);
   font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 .positionSub {
   font-size: 12px;
   color: var(--ds-ink-lo);
+}
+
+@media (max-width: 700px) {
+  .positionGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

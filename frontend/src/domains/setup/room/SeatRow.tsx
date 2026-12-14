@@ -143,7 +143,7 @@ export function SeatRow({
       <div className={styles.main}>
         {/* Position chip → seat popover (Milty: read-only, the draft decides) */}
         {milty ? (
-          <span className={styles.positionChip} aria-label={`Draft position for seat ${index + 1}: ${milty.position !== null ? `position ${milty.position}` : "not picked yet"}`}>
+          <span className={`${styles.positionChip} ${milty.isSpeaker ? styles.positionChipSpeaker : ""}`} aria-label={`Draft position for seat ${index + 1}: ${milty.position !== null ? `position ${milty.position}` : "not picked yet"}`}>
             {milty.position !== null ? `Position ${milty.position}` : "Position —"}
           </span>
         ) : (
@@ -189,8 +189,8 @@ export function SeatRow({
                 {seat.owner === "host" && <span className={styles.badge}>Host</span>}
                 {seat.isMine && <span className={styles.badge}>You</span>}
                 {seat.isBot && <span className={styles.badge}>Bot</span>}
-                {milty?.isCurrent && <span className={styles.badge}>Turn</span>}
-                {speakerShown && <span className={styles.badge}>Speaker</span>}
+                {milty?.isCurrent && <span className={`${styles.badge} ${styles.badgeTurn}`}>Turn</span>}
+                {speakerShown && <span className={`${styles.badge} ${styles.badgeSpeaker}`}>Speaker</span>}
               </span>
               {seat.canEdit && (
                 <input
@@ -226,7 +226,7 @@ export function SeatRow({
           </span>
           <span className={styles.plateText}>
             <span className={styles.plateName}>{factionLabel}</span>
-            <span className={`${styles.plateSub} ${seat.offer && !milty ? styles.plateSubOffer : ""}`}>
+            <span className={`${styles.plateSub} ${seat.offer && !milty ? styles.plateSubOffer : ""} ${milty ? styles.plateSubMilty : ""}`}>
               {milty
                 ? miltySub
                 : seat.offer

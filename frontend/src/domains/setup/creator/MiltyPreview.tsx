@@ -1,10 +1,12 @@
 /*
  * The host-only Milty preview (R44.5d, T-0535): the generated slices and
- * faction pool before the lobby exists. Rerolls go through the stateless
- * `POST /lobby/milty/generate` (nothing is stored, so no guest can see this);
- * only "Accept and open lobby" hands the proposal to the parent, which opens
- * the lobby, PUTs the draft (with `miltySettings`) and accepts the slices.
- * Once accept is clicked every reroll locks — the draft is fixed from then.
+ * faction pool before acceptance. The parent prepared the lobby before the
+ * first generate (T-0599: opened unlisted with a reset, draft PUT with
+ * `miltySettings`); rerolls go through the stateless
+ * `POST /lobby/milty/generate` (nothing is stored, so no guest can see this).
+ * Only "Accept and open lobby" hands the proposal to the parent, which
+ * accepts the slices and lists the lobby. Once accept is clicked every
+ * reroll locks — the draft is fixed from then.
  */
 import { useRef, useState } from "react";
 import { buttonClass } from "@/ds";
@@ -35,7 +37,8 @@ export function MiltyPreview({
   pax?: boolean;
   onGenerate: (request: MiltyGenerateRequest) => Promise<MiltyProposal>;
   onAccept: (proposal: MiltyProposal) => Promise<void>;
-  onBack: () => void;
+  /** May be async (discard the prepared lobby first, T-0599); fire-and-forget here. */
+  onBack: () => void | Promise<void>;
 }) {
   const [proposal, setProposal] = useState<MiltyProposal>(initialProposal);
   const [error, setError] = useState<string | null>(null);
@@ -180,7 +183,7 @@ export function MiltyPreview({
           type="button"
           className={buttonClass("default", "md")}
           disabled={locked}
-          onClick={onBack}
+          onClick={() => void onBack()}
         >
           Back to the creator
         </button>

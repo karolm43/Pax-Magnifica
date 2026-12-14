@@ -1,17 +1,28 @@
-/* Lobby creator (T-0533): structural layout only; look lands in T-0537. */
+/*
+ * Lobby creator look (T-0537, draft-table style of T-0528): a compact
+ * two-column panel form over the menu backdrop. The same root renders
+ * full-screen (create, inside the scrolling setup screen) and inside the DS
+ * Modal (lobby edit), so no height is forced here: wide panels span both
+ * columns with a two-column grid inside, and the whole form packs into one
+ * 768px screen without the actions leaving the fold. Panels are dark glass
+ * (color-mix ground + blur, as in DraftTable) so text never sits on the art.
+ */
 
 .root {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-lg);
-  width: min(880px, 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--ds-space-md);
+  width: min(1180px, 100%);
   margin-inline: auto;
-  padding: var(--ds-space-lg);
+  padding: var(--ds-space-md) var(--ds-space-lg) var(--ds-space-lg);
 }
 
 .title {
+  grid-column: 1 / -1;
   margin: 0;
-  font-size: var(--ds-fz-lg);
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: clamp(1.25rem, 1.8vw, 1.75rem);
+  letter-spacing: 0.05em;
   color: var(--ds-ink-hi);
 }
 
@@ -27,10 +38,50 @@
   cursor: not-allowed;
 }
 
+/* Top-level sections are the panels (the lobby-type group reaches the grid
+   through its `display: contents` fieldset). Nested groups stay plain. */
+.root > .section,
+.root > .lockSet > .section {
+  min-width: 0;
+  padding: var(--ds-space-md);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: color-mix(in oklab, var(--ds-ground) 86%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+/* Full-width game / type-specific panels lay their groups out in two
+   columns so the creator fits one screen at 1366x768. */
+.section.wideSection {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ds-space-md);
+  align-items: start;
+}
+
+.wideSection > .sectionTitle {
+  grid-column: 1 / -1;
+}
+
+/* The Game panel's five groups pack denser than the type panels: three
+   columns at full-screen widths so the creator fits 1080p without scroll. */
+@media (min-width: 900px) {
+  .section.wideSection.gameSection {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .section {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-sm);
+  min-width: 0;
+}
+
+/* A wide panel's own groups are grid cells, not a stacked column. */
+.wideSection > .section {
+  display: flex;
 }
 
 .sectionTitle {
@@ -51,27 +102,34 @@
   color: var(--ds-ink-lo);
 }
 
+/* Disabled-group reasons in edit mode sit under their panel, full width. */
+.root > .hint {
+  grid-column: 1 / -1;
+}
+
 .error {
+  grid-column: 1 / -1;
   margin: 0;
-  font-size: var(--ds-fz-xs);
+  font-size: var(--ds-fz-sm);
   color: #ff8a8a;
 }
 
 .segment {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-md);
   background: var(--ds-socket);
-  width: fit-content;
+  width: 100%;
   max-width: 100%;
 }
 
 .segmentItem {
-  min-height: 38px;
-  padding: 6px 14px;
+  flex: 1 1 0;
+  min-height: 36px;
+  padding: 6px 12px;
   border: 0;
   border-radius: calc(var(--ds-radius-md) - 2px);
   background: transparent;
@@ -82,6 +140,12 @@
   transition:
     color var(--ds-dur-fast) var(--ds-ease-standard),
     background var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+/* The lobby-type choice is the creator's first decision: large chips. */
+.root > .lockSet > .section .segmentItem {
+  min-height: 46px;
+  font-size: var(--ds-fz-md);
 }
 
 .segmentItem:hover {
@@ -168,9 +232,10 @@
   margin-top: var(--ds-space-xs);
 }
 
+/* Map sources as three comparable cards in their panel cell. */
 .optionList {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -200,16 +265,123 @@
 
 .optionTitle {
   font-size: var(--ds-fz-sm);
+  font-weight: 700;
   color: var(--ds-ink-hi);
 }
 
 .optionText {
   font-size: var(--ds-fz-xs);
+  line-height: 1.35;
   color: var(--ds-ink-lo);
 }
 
+/* The closing action bar: a solid panel at the end of the form (the host
+   scroll containers own any overflow; a pinned bar would cover panels). */
 .actions {
+  grid-column: 1 / -1;
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+  padding: var(--ds-space-sm) var(--ds-space-md);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: color-mix(in oklab, var(--ds-ground) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+/* Laptop-height screens (1080p included): trim the chrome so the whole
+   form fits one screen before the short-screen rules below bite. */
+@media (max-height: 1250px) {
+  .root {
+    gap: var(--ds-space-sm);
+  }
+
+  .wideSection {
+    gap: var(--ds-space-sm);
+  }
+
+  .root > .section,
+  .root > .lockSet > .section {
+    padding-top: var(--ds-space-sm);
+    padding-bottom: var(--ds-space-sm);
+  }
+
+  .segmentItem {
+    min-height: 34px;
+  }
+
+  .section {
+    gap: 8px;
+  }
+}
+
+/* Short screens: trim further (as the draft table does at <=1500px
+   width) so the whole form fits 768px tall. */
+@media (max-height: 860px) {
+  .root {
+    gap: var(--ds-space-sm);
+    padding-top: var(--ds-space-sm);
+    padding-bottom: var(--ds-space-sm);
+  }
+
+  .root > .section,
+  .root > .lockSet > .section {
+    padding: var(--ds-space-sm) var(--ds-space-md);
+  }
+
+  .wideSection {
+    gap: var(--ds-space-sm);
+  }
+
+  .segmentItem {
+    min-height: 32px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .root > .lockSet > .section .segmentItem {
+    min-height: 40px;
+  }
+
+  .poolButton {
+    min-height: 38px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+
+  .section {
+    gap: 6px;
+  }
+
+  .sectionTitle {
+    padding-bottom: 2px;
+  }
+
+  .title {
+    font-size: 1.15rem;
+  }
+
+  .input {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .option {
+    padding: 6px 8px;
+  }
+
+  .textarea {
+    min-height: 56px;
+  }
+}
+
+@media (max-width: 820px) {
+  .root,
+  .section.wideSection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .optionList {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

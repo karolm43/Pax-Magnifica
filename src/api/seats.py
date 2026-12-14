@@ -368,6 +368,10 @@ class SeatRegistry:
         clean = clean_name(name)
         if not self.network:
             raise ValueError("No network game is open on this server.")
+        if lobby_draft.milty_preparing(self._draft):
+            # T-0599 attempt 2: the prepared Milty lobby opens to guests only
+            # after accept (R44 44.5c) — refuse every join until then.
+            raise ValueError("The host is still preparing the Milty draft.")
         if not clean:
             raise ValueError("Enter your name.")
         if len(self._members) >= MAX_MEMBERS:

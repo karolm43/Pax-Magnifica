@@ -15,7 +15,13 @@ import { DEFAULT_LOBBY_SETTINGS } from "../room/lobbySettings";
 import { useSetupStore } from "../useSetupStore";
 import type { CreatorValue } from "./creatorModel";
 import { MILTY_DEFAULTS, type MiltyProposal } from "./miltySettings";
-import { runMiltyAccept, type MiltyAcceptDeps } from "./miltyAccept";
+import {
+  createMiltyPrepareState,
+  discardPreparedMilty,
+  runMiltyAccept,
+  runMiltyPrepare,
+  type MiltyAcceptDeps,
+} from "./miltyAccept";
 
 const VIEW = {
   open: true,
@@ -77,7 +83,7 @@ const PROPOSAL: MiltyProposal = {
 
 type Call = { method: string; path: string; body: Record<string, unknown> | undefined };
 
-function stubFetch(acceptStatus = 200) {
+function stubFetch(acceptStatus = 200, draftStatus = 200) {
   const calls: Call[] = [];
   const fetchMock = (
     path: string,
@@ -85,6 +91,13 @@ function stubFetch(acceptStatus = 200) {
   ): Promise<Response> => {
     const body = init?.body ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
     calls.push({ method: init?.method ?? "GET", path: String(path), body });
+    if (String(path).includes("/lobby/draft") && draftStatus !== 200) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ detail: "draft refused by the server" }), {
+          status: draftStatus,
+        }),
+      );
+    }
     if (String(path).includes("/lobby/milty/accept") && acceptStatus !== 200) {
       return Promise.resolve(
         new Response(JSON.stringify({ detail: "accept refused by the server" }), {
@@ -208,5 +221,122 @@ describe("runMiltyAccept", () => {
       "close",
     ]);
     expect(calls.some((c) => c.body?.listed === true)).toBe(false);
+  });
+});
+
+describe("runMiltyPrepare (T-0599)", () => {
+  it("opens unlisted with reset and PUTs the Milty draft before any generate", async () => {
+    const calls = stubFetch();
+    const { result } = renderDeps();
+    const value = creatorValue(true);
+
+    await runMiltyPrepare(result.current, value, "Host");
+
+    expect(calls.map(describeCall)).toEqual(["open unlisted", "PUT draft"]);
+    expect(calls[0]?.body).toMatchObject({ reset: true, listed: false, name: "Friday" });
+    const putBody = calls[1]?.body?.draft as { miltySettings?: unknown; lobbyType?: string };
+    expect(putBody.lobbyType).toBe("milty");
+    expect(putBody.miltySettings).toEqual(value.miltySettings);
+    expect(useSetupStore.getState().miltySettings).toEqual(value.miltySettings);
+    expect(useSetupStore.getState().lobbyType).toBe("milty");
+  });
+
+  it("concurrent prepare calls (double click / StrictMode) run the sequence exactly once", async () => {
+    const calls = stubFetch();
+    const { result } = renderDeps(true);
+    const value = creatorValue(true);
+
+    await Promise.all([
+      runMiltyPrepare(result.current, value, "Host"),
+      runMiltyPrepare(result.current, value, "Host"),
+    ]);
+
+    expect(calls.map(describeCall)).toEqual(["open unlisted", "PUT draft"]);
+  });
+
+  it("a refused first PUT closes the lobby again, never lists it, and propagates", async () => {
+    const calls = stubFetch(200, 422);
+    const { result } = renderDeps();
+
+    await expect(runMiltyPrepare(result.current, creatorValue(true), "Host")).rejects.toThrow(
+      /draft refused/,
+    );
+
+    expect(calls.map(describeCall)).toEqual(["open unlisted", "PUT draft", "close"]);
+    expect(calls.some((c) => c.body?.listed === true)).toBe(false);
+  });
+});
+
+describe("discardPreparedMilty (T-0599 attempt 2)", () => {
+  it("awaits an in-flight prepare, then closes — Back mid-prepare leaves no orphan lobby", async () => {
+    const state = createMiltyPrepareState();
+    let resolvePrepare!: () => void;
+    const preparing = new Promise<void>((resolve) => {
+      resolvePrepare = resolve;
+    });
+    state.preparing = preparing;
+    // The StartScreen prepare wrapper's continuation (registered when the
+    // prepare started, before any discard): marks the lobby opened.
+    const wrapped = preparing.then(() => {
+      state.opened = true;
+    });
+    const close = vi.fn(() => Promise.resolve(undefined));
+
+    const discarding = discardPreparedMilty(close, state);
+    expect(close).not.toHaveBeenCalled();
+
+    resolvePrepare();
+    await wrapped;
+    await discarding;
+
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(state.opened).toBe(false);
+  });
+
+  it("a failed prepare needs no close from discard (prepare already closed it)", async () => {
+    const state = createMiltyPrepareState();
+    state.preparing = Promise.reject(new Error("prepare refused"));
+    const close = vi.fn(() => Promise.resolve(undefined));
+
+    await discardPreparedMilty(close, state);
+
+    expect(close).not.toHaveBeenCalled();
+    expect(state.opened).toBe(false);
+  });
+
+  it("concurrent discards share one close; opened clears only after it succeeds", async () => {
+    const state = createMiltyPrepareState();
+    state.opened = true;
+    let resolveClose!: (value: unknown) => void;
+    const close = vi.fn(
+      () => new Promise<unknown>((resolve) => { resolveClose = resolve; }),
+    );
+
+    const first = discardPreparedMilty(close, state);
+    const second = discardPreparedMilty(close, state);
+
+    expect(second).toBe(first);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(state.opened).toBe(true); // not cleared while the close is in flight
+
+    resolveClose(undefined);
+    await first;
+    expect(state.opened).toBe(false);
+  });
+
+  it("a failed close keeps opened=true so a later discard retries it", async () => {
+    const state = createMiltyPrepareState();
+    state.opened = true;
+    const close = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("close refused"))
+      .mockResolvedValue(undefined);
+
+    await discardPreparedMilty(close, state);
+    expect(state.opened).toBe(true);
+
+    await discardPreparedMilty(close, state);
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(state.opened).toBe(false);
   });
 });

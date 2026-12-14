@@ -41,13 +41,20 @@ export function PositionsTab({
             <button
               key={position}
               type="button"
-              className={`${styles.positionChip} ${takenBy ? styles.positionTaken : ""}`}
+              className={`${styles.positionChip} ${takenBy ? styles.positionTaken : ""} ${position === 1 ? styles.positionSpeaker : ""}`}
               aria-label={takenBy ? `${label}, taken by ${takenBy}` : `${label}, free`}
               disabled={!model.canPickPosition || pending || takenBy !== null}
               title={takenBy ? `Taken by ${takenBy}` : label}
               onClick={() => onPick(position)}
             >
-              <span className={styles.positionName}>{label}</span>
+              <span className={styles.positionName}>
+                {position === 1 && (
+                  <span className={styles.speakerCrown} aria-hidden>
+                    ♛
+                  </span>
+                )}
+                {label}
+              </span>
               <span className={styles.positionSub}>
                 {takenBy ? `Taken by ${takenBy}` : "Free"}
               </span>

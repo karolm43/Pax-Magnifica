@@ -11,9 +11,10 @@
  * `SettingsColumn` (segmented chips, clock presets, PAX tile, map modes); this
  * component edits a local copy and hands the whole value back on submit, so
  * Cancel changes nothing. With Milty chosen in create mode the submit button
- * reads "Generate draft" instead: the stateless preview (`onGenerateMilty`)
- * shows slices/factions to the host only, and accepting it (`onAcceptMilty`)
- * opens the lobby — nothing reaches the server lobby before that.
+ * reads "Generate draft" instead: `onPrepareMilty` first opens the new lobby
+ * unlisted (reset) and PUTs the Milty draft (T-0599), then the stateless
+ * preview (`onGenerateMilty`) shows slices/factions to the host only;
+ * accepting it (`onAcceptMilty`) accepts the proposal and lists the lobby.
  */
 import { useRef, useState, type ReactNode } from "react";
 import { Switch, buttonClass } from "@/ds";
@@ -177,6 +178,8 @@ export function LobbyCreator({
   onCancel,
   onGenerateMilty,
   onAcceptMilty,
+  onPrepareMilty,
+  onDiscardMiltyPreview,
   busy = false,
 }: {
   mode: "create" | "edit";
@@ -192,6 +195,17 @@ export function LobbyCreator({
   onGenerateMilty?: (request: MiltyGenerateRequest) => Promise<MiltyProposal>;
   /** Accepting the preview: open the lobby with these settings + proposal. */
   onAcceptMilty?: (value: CreatorValue, proposal: MiltyProposal) => Promise<void>;
+  /**
+   * Before the FIRST generate (T-0599): open the new lobby unlisted with a
+   * reset and PUT the Milty draft, so a leftover draft from an earlier lobby
+   * can never refuse the generate. The preview's rerolls do not re-prepare.
+   */
+  onPrepareMilty?: (value: CreatorValue) => Promise<void>;
+  /**
+   * "Back to the creator" from the preview (T-0599): discard the prepared
+   * lobby (close it) so no half-open lobby is left behind.
+   */
+  onDiscardMiltyPreview?: () => Promise<void> | void;
   busy?: boolean;
 }) {
   const fixed = mode === "edit";
@@ -277,6 +291,11 @@ export function LobbyCreator({
     setSubmitError(null);
     const current = normalizeWithLimits(value);
     try {
+      // T-0599: open the new lobby (unlisted, reset) and store `miltySettings`
+      // BEFORE the first generate, so a leftover earlier lobby's draft on the
+      // server cannot refuse it. A prepare failure surfaces here and the
+      // generate never runs.
+      if (onPrepareMilty) await onPrepareMilty(current);
       const result = await onGenerateMilty({
         sliceCount: current.miltySettings.sliceCount,
         factionCount: current.miltySettings.factionCount,
@@ -291,7 +310,8 @@ export function LobbyCreator({
       setProposal(result);
       setPreviewKey((k) => k + 1);
     } catch (e) {
-      // Nothing changes: no lobby was opened and the settings stay as edited.
+      // The settings stay as edited; a later Generate re-prepares (reset)
+      // before generating, so a prepared-but-failed lobby never blocks it.
       setSubmitError(
         e instanceof Error ? e.message : "No valid slices with these settings - loosen the limits.",
       );
@@ -336,9 +356,15 @@ export function LobbyCreator({
         onAccept={async (next) => {
           await onAcceptMilty(normalizeWithLimits(previewValue), next);
         }}
-        onBack={() => {
-          setProposal(null);
-          setPreviewValue(null);
+        onBack={async () => {
+          // T-0599: discard the prepared lobby first (awaited, so its close
+          // cannot race a later prepare) — Back leaves no listed lobby behind.
+          try {
+            await onDiscardMiltyPreview?.();
+          } finally {
+            setProposal(null);
+            setPreviewValue(null);
+          }
         }}
       />
     );
@@ -404,7 +430,7 @@ export function LobbyCreator({
         </SegmentedGroup>
       </FixedGroup>
 
-      <section className={styles.section}>
+      <section className={`${styles.section} ${styles.wideSection} ${styles.gameSection}`}>
         <h2 className={styles.sectionTitle}>Game</h2>
         <SegmentedGroup label="Points" valueKey="Victory points">
           {VP_OPTIONS.map((v) => (
@@ -534,7 +560,7 @@ export function LobbyCreator({
       </section>
 
       {milty ? (
-        <section className={styles.section} aria-label="Milty draft settings">
+        <section className={`${styles.section} ${styles.wideSection}`} aria-label="Milty draft settings">
           <h2 className={styles.sectionTitle}>Milty draft settings</h2>
           <FixedGroup disabled={fixed}>
             <div className={styles.customClock}>
@@ -605,7 +631,7 @@ export function LobbyCreator({
           </FixedGroup>
         </section>
       ) : (
-        <section className={styles.section} aria-label="Random lobby settings">
+        <section className={`${styles.section} ${styles.wideSection}`} aria-label="Random lobby settings">
           <h2 className={styles.sectionTitle}>Random lobby</h2>
 
           <FixedGroup disabled={fixed}>
@@ -722,7 +748,12 @@ export function LobbyCreator({
       )}
 
       <div className={styles.actions}>
-        <button type="button" className={buttonClass("default", "md")} onClick={onCancel}>
+        <button
+          type="button"
+          className={buttonClass("default", "md")}
+          onClick={onCancel}
+          disabled={busy || generating}
+        >
           Back
         </button>
         <button

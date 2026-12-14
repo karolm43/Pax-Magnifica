@@ -120,6 +120,30 @@
   border: 1px solid color-mix(in oklab, var(--pc, var(--ds-accent)) 65%, transparent);
 }
 
+/* Milty draft badges (T-0537): the acting seat's Turn and the Speaker
+   (position 1) must read at a glance in the narrow seats column. */
+.badgeTurn {
+  color: #1a0f05;
+  background: linear-gradient(180deg, #ffd34a, #fca22b);
+  border-color: rgb(255 211 74 / 0.9);
+}
+
+.badgeSpeaker {
+  color: rgb(255 211 74);
+  background: rgb(252 162 43 / 0.18);
+  border-color: rgb(255 211 74 / 0.7);
+}
+
+.badgeSpeaker::before {
+  content: "♛ ";
+}
+
+.positionChipSpeaker {
+  border-color: rgb(255 211 74 / 0.75);
+  color: rgb(255 211 74);
+  background: rgb(252 162 43 / 0.16);
+}
+
 .openTitle {
   font-family: "Ambroise Firmin", var(--ds-font-display), serif;
   font-size: var(--ds-fz-md);
@@ -408,6 +432,12 @@
   }
 
   .plateSubOffer {
+    display: block;
+  }
+
+  /* The Milty sub-line (slice letter · position) stays visible at compact
+     widths: it is the seat's whole draft state in the seats column. */
+  .plateSubMilty {
     display: block;
   }
 

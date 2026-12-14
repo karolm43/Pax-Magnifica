@@ -45,6 +45,8 @@ function renderCreator(
     onSubmit?: (value: CreatorValue) => void;
     onGenerateMilty?: (request: MiltyGenerateRequest) => Promise<MiltyProposal>;
     onAcceptMilty?: (value: CreatorValue, proposal: MiltyProposal) => Promise<void>;
+    onPrepareMilty?: (value: CreatorValue) => Promise<void>;
+    onDiscardMiltyPreview?: () => Promise<void> | void;
   } = {},
 ) {
   const onSubmit = opts.onSubmit ?? vi.fn();
@@ -56,6 +58,8 @@ function renderCreator(
       onCancel={() => undefined}
       onGenerateMilty={opts.onGenerateMilty}
       onAcceptMilty={opts.onAcceptMilty}
+      onPrepareMilty={opts.onPrepareMilty}
+      onDiscardMiltyPreview={opts.onDiscardMiltyPreview}
     />,
   );
   return onSubmit;
@@ -144,6 +148,110 @@ describe("LobbyCreator (create)", () => {
       bans: false,
     });
     expect(onAcceptMilty.mock.calls[0][1]).toBe(PROPOSAL);
+  });
+
+  it("prepares the new Milty lobby (open + PUT) BEFORE the first generate (T-0599)", async () => {
+    const order: string[] = [];
+    const onPrepareMilty = vi.fn((_value: CreatorValue) => {
+      order.push("prepare");
+      return Promise.resolve();
+    });
+    const onGenerateMilty = vi.fn((_request: MiltyGenerateRequest) => {
+      order.push("generate");
+      return Promise.resolve(PROPOSAL);
+    });
+    renderCreator({ onPrepareMilty, onGenerateMilty, onAcceptMilty: () => Promise.resolve() });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("radio", { name: "Milty" }));
+    await user.click(screen.getByRole("button", { name: "Generate draft" }));
+
+    expect(order).toEqual(["prepare", "generate"]);
+    expect(onPrepareMilty.mock.calls[0]?.[0]).toMatchObject({
+      lobbyType: "milty",
+      miltySettings: { sliceCount: 7, factionCount: 9 },
+    });
+    expect(await screen.findByRole("button", { name: "Accept and open lobby" })).toBeTruthy();
+  });
+
+  it("a failed prepare shows the error and never calls generate (T-0599)", async () => {
+    const onPrepareMilty = vi.fn(() => Promise.reject(new Error("prepare refused")));
+    const onGenerateMilty = vi.fn(() => Promise.resolve(PROPOSAL));
+    renderCreator({ onPrepareMilty, onGenerateMilty, onAcceptMilty: () => Promise.resolve() });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("radio", { name: "Milty" }));
+    await user.click(screen.getByRole("button", { name: "Generate draft" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/prepare refused/);
+    expect(onGenerateMilty).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Generate draft" })).toBeTruthy();
+  });
+
+  it("Back is disabled while a generate is in flight (T-0599 attempt 2)", async () => {
+    let resolveGenerate!: (proposal: MiltyProposal) => void;
+    const onGenerateMilty = vi.fn(
+      () => new Promise<MiltyProposal>((resolve) => { resolveGenerate = resolve; }),
+    );
+    const onDiscardMiltyPreview = vi.fn();
+    renderCreator({
+      onGenerateMilty,
+      onDiscardMiltyPreview,
+      onAcceptMilty: () => Promise.resolve(),
+    });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("radio", { name: "Milty" }));
+    await user.click(screen.getByRole("button", { name: "Generate draft" }));
+
+    const back = screen.getByRole("button", { name: "Back" });
+    expect(back).toBeDisabled();
+    await user.click(back);
+    expect(onDiscardMiltyPreview).not.toHaveBeenCalled();
+
+    resolveGenerate(PROPOSAL);
+    expect(await screen.findByRole("button", { name: "Accept and open lobby" })).toBeTruthy();
+  });
+
+  it("Back to the creator discards the prepared lobby; regenerating prepares again (T-0599)", async () => {
+    const order: string[] = [];
+    const onPrepareMilty = vi.fn((_value: CreatorValue) => {
+      order.push("prepare");
+      return Promise.resolve();
+    });
+    const onDiscardMiltyPreview = vi.fn(() => {
+      order.push("discard");
+    });
+    const onGenerateMilty = vi.fn((_request: MiltyGenerateRequest) => {
+      order.push("generate");
+      return Promise.resolve(PROPOSAL);
+    });
+    renderCreator({
+      onPrepareMilty,
+      onDiscardMiltyPreview,
+      onGenerateMilty,
+      onAcceptMilty: () => Promise.resolve(),
+    });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("radio", { name: "Milty" }));
+    await user.click(screen.getByRole("button", { name: "Generate draft" }));
+    await user.click(await screen.findByRole("button", { name: "Back to the creator" }));
+    expect(order).toEqual(["prepare", "generate", "discard"]);
+    expect(onDiscardMiltyPreview).toHaveBeenCalledTimes(1);
+
+    // Change a setting after Back: the second prepare must carry the NEW
+    // settings (its draft PUT is built from this value), not the first try's.
+    const sliceCount = screen.getByRole("spinbutton", { name: "Slice count" });
+    await user.click(sliceCount);
+    await user.keyboard("{Control>}a{/Control}8");
+    expect(sliceCount).toHaveValue(8);
+
+    await user.click(screen.getByRole("button", { name: "Generate draft" }));
+    expect(order).toEqual(["prepare", "generate", "discard", "prepare", "generate"]);
+    expect(onPrepareMilty.mock.calls[1]?.[0]?.miltySettings.sliceCount).toBe(8);
+    expect(onGenerateMilty.mock.calls[1]?.[0].sliceCount).toBe(8);
+    expect(await screen.findByRole("button", { name: "Accept and open lobby" })).toBeTruthy();
   });
 
   it("a double Generate click fires the stateless generate exactly once", async () => {

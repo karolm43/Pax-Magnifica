@@ -1,4 +1,9 @@
-/* Slice settings window (T-0535): structural layout only; look lands in T-0537. */
+/*
+ * Milty slice-settings window look (T-0537): grouped sections like the
+ * creator rules panels — each group a dark-glass panel, fields in aligned
+ * two-column rows, the worked example as its own plate, closing actions
+ * as a solid panel at the end of the modal-body scroll.
+ */
 
 .body {
   display: flex;
@@ -10,16 +15,21 @@
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-sm);
+  padding: var(--ds-space-md);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: color-mix(in oklab, var(--ds-ground) 88%, transparent);
 }
 
 .sectionTitle {
   margin: 0;
   padding-bottom: 4px;
-  font-size: var(--ds-fz-xs);
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-sm);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--ds-ink-lo);
+  color: var(--ds-ink-hi);
   border-bottom: 1px solid var(--ds-h10);
 }
 
@@ -30,9 +40,10 @@
   color: var(--ds-ink-lo);
 }
 
+/* Aligned stepper rows: two fields per row at modal width. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--ds-space-sm);
 }
 
@@ -59,6 +70,7 @@
   color: var(--ds-ink-hi);
   font: inherit;
   font-size: var(--ds-fz-sm);
+  font-family: var(--ds-font-data);
 }
 
 .input:focus-visible {
@@ -68,28 +80,42 @@
 
 .example {
   margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--ds-h10);
+  padding: 10px 12px;
+  border: 1px solid rgb(255 211 74 / 0.4);
   border-radius: var(--ds-radius-md);
-  background: var(--ds-socket);
+  background: rgb(252 162 43 / 0.08);
   font-size: var(--ds-fz-xs);
+  font-family: var(--ds-font-data);
   line-height: 1.5;
   color: var(--ds-ink);
 }
 
 .error {
   margin: 0;
-  font-size: var(--ds-fz-xs);
+  font-size: var(--ds-fz-sm);
   color: #ff8a8a;
 }
 
+/* Closing actions at the end of the modal-body scroll (a pinned bar would
+   cover the section behind it). */
 .actions {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
   flex-wrap: wrap;
+  padding: var(--ds-space-sm) var(--ds-space-md);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: color-mix(in oklab, var(--ds-ground) 94%, transparent);
+  backdrop-filter: blur(8px);
 }
 
 .resetAction {
   margin-right: auto;
+}
+
+@media (max-width: 560px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

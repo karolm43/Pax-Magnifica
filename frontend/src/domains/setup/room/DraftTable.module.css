@@ -66,6 +66,37 @@
   min-height: 0;
 }
 
+/* Centre tab list (Slices / Factions / Positions in a Milty lobby): large
+   labelled tabs, the active one a gold plate underline so the current
+   section — and, with the order strip, ban vs pick — is obvious. The tab
+   elements are DS Tabs (`role="tab"`, `data-active`); only the Random
+   lobby's single tab is affected, and its list is hidden there. */
+.centreTabs [role="tab"] {
+  min-height: 40px;
+  padding: 8px 18px;
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-md);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ds-ink-lo);
+}
+
+.centreTabs [role="tab"]:hover {
+  color: var(--ds-ink-hi);
+}
+
+.centreTabs [role="tab"][data-active] {
+  color: rgb(255 211 74);
+}
+
+.centreTabs [role="tab"][data-active]::after {
+  left: 8px;
+  right: 8px;
+  height: 3px;
+  background: linear-gradient(90deg, #f6792a, #ffd34a);
+}
+
 .panel {
   flex: 1;
   min-height: 0;

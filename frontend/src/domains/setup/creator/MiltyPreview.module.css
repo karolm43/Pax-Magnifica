@@ -1,17 +1,26 @@
-/* Host Milty preview (T-0535): structural layout only; look lands in T-0537. */
+/*
+ * Host Milty preview + slice cards + mini map (T-0535 look, T-0537): dark
+ * glass panels in the draft-table style. Slice cards are built for glance
+ * comparison: value badge top-right, mini map of the five tiles around the
+ * empty home, optimal R/I/F as pills, colour-coded feature chips.
+ * This file also styles the same SliceCard inside the lobby Slices tab
+ * (taken state), so the lobby centre scroll owns the overflow there.
+ */
 
 .root {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-lg);
-  width: min(880px, 100%);
+  gap: var(--ds-space-md);
+  width: min(1340px, 100%);
   margin-inline: auto;
   padding: var(--ds-space-lg);
 }
 
 .title {
   margin: 0;
-  font-size: var(--ds-fz-lg);
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: clamp(1.25rem, 1.8vw, 1.75rem);
+  letter-spacing: 0.05em;
   color: var(--ds-ink-hi);
 }
 
@@ -24,7 +33,7 @@
 
 .error {
   margin: 0;
-  font-size: var(--ds-fz-xs);
+  font-size: var(--ds-fz-sm);
   color: #ff8a8a;
 }
 
@@ -41,7 +50,7 @@
 
 .sliceGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
   gap: var(--ds-space-md);
 }
 
@@ -49,43 +58,90 @@
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-sm);
+  min-width: 0;
   padding: var(--ds-space-md);
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-md);
-  background: var(--ds-socket);
+  background: color-mix(in oklab, var(--ds-ground) 88%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+/* Draft state (lobby): a taken slice recedes but stays comparable. */
+.sliceCardTaken {
+  border-style: dashed;
+  background: color-mix(in oklab, var(--ds-ground-2) 88%, transparent);
+}
+
+.sliceCardTaken .miniMap {
+  opacity: 0.55;
 }
 
 .sliceHead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--ds-space-sm);
 }
 
 .sliceName {
   margin: 0;
-  font-size: var(--ds-fz-md);
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-lg);
   font-weight: 700;
+  letter-spacing: 0.04em;
   color: var(--ds-ink-hi);
 }
 
+/* The value is the comparison number: a gold plate, not plain text. */
 .sliceValue {
-  font-size: var(--ds-fz-md);
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid rgb(255 211 74 / 0.55);
+  border-radius: var(--ds-radius-pill, 999px);
+  background: rgb(252 162 43 / 0.16);
+  font-size: var(--ds-fz-sm);
   font-weight: 700;
-  color: var(--ds-ink-hi);
+  color: rgb(255 211 74);
+  white-space: nowrap;
 }
 
 .optimalLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   margin: 0;
-  font-size: var(--ds-fz-xs);
-  color: var(--ds-ink);
+  font-size: var(--ds-fz-sm);
+  color: var(--ds-ink-lo);
 }
 
-.tileList {
-  margin: 0;
-  font-size: var(--ds-fz-xs);
-  color: var(--ds-ink-lo);
+.optimalPill {
+  padding: 2px 8px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-pill, 999px);
+  background: var(--ds-socket);
   font-family: var(--ds-font-data);
+  font-size: var(--ds-fz-xs);
+  font-weight: 700;
+  color: var(--ds-ink-hi);
+}
+
+.optimalPillRes {
+  border-color: rgb(var(--ds-sig-warn) / 0.5);
+}
+
+.optimalPillInf {
+  border-color: rgb(var(--ds-sig-stage2) / 0.5);
+}
+
+.optimalPillFlex {
+  border-color: rgb(var(--ds-sig-ok) / 0.5);
+}
+
+/* Tile ids duplicate the mini map; hidden to keep cards comparable at a
+   glance (the ids stay in the mini-map titles / aria-label). */
+.tileList {
+  display: none;
 }
 
 .featureRow {
@@ -99,8 +155,35 @@
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-pill, 999px);
   font-size: var(--ds-fz-xs);
+  font-weight: 600;
   color: var(--ds-ink);
   background: var(--ds-ground);
+}
+
+/* Feature kinds (data-feature on SliceCard chips): wormholes violet,
+   legendaries gold, tech specialties blue, anomalies orange. */
+.featureChip[data-feature="wormhole"] {
+  border-color: rgb(var(--ds-sig-law) / 0.55);
+  color: rgb(var(--ds-sig-law) / 0.85);
+  background: rgb(var(--ds-sig-law) / 0.1);
+}
+
+.featureChip[data-feature="legendary"] {
+  border-color: rgb(255 211 74 / 0.55);
+  color: rgb(255 211 74);
+  background: rgb(252 162 43 / 0.14);
+}
+
+.featureChip[data-feature="tech"] {
+  border-color: rgb(var(--ds-sig-tech) / 0.55);
+  color: rgb(var(--ds-sig-tech) / 0.9);
+  background: rgb(var(--ds-sig-tech) / 0.1);
+}
+
+.featureChip[data-feature="anomaly"] {
+  border-color: rgb(var(--ds-sig-stage1) / 0.55);
+  color: rgb(var(--ds-sig-stage1) / 0.9);
+  background: rgb(var(--ds-sig-stage1) / 0.1);
 }
 
 .breakdown {
@@ -129,7 +212,8 @@
 }
 
 .rerollButton {
-  align-self: flex-start;
+  align-self: stretch;
+  margin-top: auto;
 }
 
 /* Draft taken badge (T-0536): who picked this slice in the lobby draft. */
@@ -137,12 +221,12 @@
   margin: 0;
   align-self: flex-start;
   padding: 2px 8px;
-  border: 1px solid var(--ds-h14);
+  border: 1px solid rgb(255 211 74 / 0.55);
   border-radius: var(--ds-radius-pill, 999px);
   font-size: var(--ds-fz-xs);
   font-weight: 700;
-  color: var(--ds-ink-hi);
-  background: var(--ds-ground);
+  color: rgb(255 211 74);
+  background: rgb(252 162 43 / 0.14);
 }
 
 .factionRow {
@@ -183,24 +267,66 @@
 }
 
 /* --- SliceMiniMap ------------------------------------------------------- */
+/*
+ * The component positions tiles by inline axial percentages; slot 0
+ * (centre tile, two steps toward Mecatol) lands at top:-50% with those
+ * numbers, outside the box. The centres below reposition the six hexes
+ * schematically (home low-centre, the path tiles above it, ring-3 and
+ * equidistant tiles to the sides) so all five tiles + home stay inside
+ * the map at a readable size. `!important` only overrides the inline
+ * left/top; everything else follows the component.
+ */
 
 .miniMap {
   position: relative;
   width: 100%;
-  aspect-ratio: 5 / 3.4;
-  border: 1px dashed var(--ds-h14);
+  aspect-ratio: 8 / 5;
+  border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-md);
-  background: var(--ds-ground);
+  background:
+    radial-gradient(ellipse 90% 70% at 50% 62%, rgb(var(--ds-sig-stage2) / 0.07), transparent 70%),
+    var(--ds-ground-2);
 }
 
 .miniTile {
   position: absolute;
-  width: 30%;
+  width: 23%;
   aspect-ratio: 1 / 0.87;
   transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Children in DOM order: home, slot 0, slot 1, slot 2, slot 3, slot 4. */
+.miniMap .miniTile:nth-child(1) {
+  left: 50% !important;
+  top: 66% !important;
+}
+
+.miniMap .miniTile:nth-child(2) {
+  left: 50% !important;
+  top: 24% !important;
+}
+
+.miniMap .miniTile:nth-child(3) {
+  left: 50% !important;
+  top: 45% !important;
+}
+
+.miniMap .miniTile:nth-child(4) {
+  left: 73% !important;
+  top: 45% !important;
+}
+
+.miniMap .miniTile:nth-child(5) {
+  left: 27% !important;
+  top: 55% !important;
+}
+
+.miniMap .miniTile:nth-child(6) {
+  left: 73% !important;
+  top: 66% !important;
 }
 
 .miniTile img {
@@ -211,12 +337,14 @@
 }
 
 .miniHome {
-  border: 2px solid var(--ds-h22);
+  border: 2px dashed rgb(255 211 74 / 0.6);
   clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
-  background: var(--ds-socket);
-  color: var(--ds-ink-lo);
+  background: color-mix(in oklab, var(--ds-socket) 80%, transparent);
+  color: rgb(255 211 74);
   font-size: var(--ds-fz-xs);
   font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .miniFallback {
@@ -227,4 +355,10 @@
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-sm);
   padding: 2px 6px;
+}
+
+@media (max-width: 760px) {
+  .sliceGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

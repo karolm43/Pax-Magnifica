@@ -89,8 +89,14 @@ describe("MiltyPreview", () => {
     expect(screen.getByText("Slice A")).toBeTruthy();
     expect(screen.getByText("Value 11")).toBeTruthy();
     expect(screen.getByText("Value 12")).toBeTruthy();
-    expect(screen.getAllByText(/Optimal R 5 · I 4 · F 2/).length).toBe(2);
+    // T-0537: optimal R/I/F render as three pills (one text node each).
+    expect(screen.getAllByText("R 5").length).toBe(2);
+    expect(screen.getAllByText("I 4").length).toBe(2);
+    expect(screen.getAllByText("F 2").length).toBe(2);
     expect(screen.getAllByText(/α wormhole/).length).toBeGreaterThan(0);
+    // Feature chips carry their kind for the colour-coding.
+    expect(screen.getAllByText(/α wormhole/)[0]?.dataset.feature).toBe("wormhole");
+    expect(screen.getAllByText(/Legendary: Hope's End/)[0]?.dataset.feature).toBe("legendary");
     expect(screen.getAllByText(/Legendary: Hope's End/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "The Federation of Sol" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Accept and open lobby" })).toBeTruthy();

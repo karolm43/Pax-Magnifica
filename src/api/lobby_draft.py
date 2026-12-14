@@ -476,6 +476,22 @@ def project_offers(draft: Draft, who: str | None) -> Draft:
     return view
 
 
+def milty_preparing(draft: Draft | None) -> bool:
+    """A Milty lobby that exists but is not accepted yet (T-0599 attempt 2).
+
+    The creator opens the lobby unlisted and PUTs the Milty draft BEFORE the
+    first generate (so a leftover earlier lobby cannot refuse it), but R44
+    44.5c opens the lobby to guests only after accept: while the draft is
+    Milty with no accepted ``milty`` key, joins are refused and the lobby is
+    left out of listings/discovery ads.
+    """
+    return (
+        draft is not None
+        and draft.get("lobbyType") == "milty"
+        and not isinstance(draft.get("milty"), dict)
+    )
+
+
 def milty_draft_of(draft: Draft | None) -> core_milty.MiltyDraft | None:
     """The accepted Milty draft stored in ``draft`` (server shape), or ``None``.
 

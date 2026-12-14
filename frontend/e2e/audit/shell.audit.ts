@@ -387,6 +387,95 @@ async function openLobbyRoomFourSeats(page: Page): Promise<void> {
     .toBeGreaterThanOrEqual(2);
 }
 
+/** The creator switched to Milty (T-0537 shots): Milty block + Generate draft. */
+async function openMiltyCreator(page: Page): Promise<void> {
+  // A leftover lobby draft (Random, from an earlier screen) makes the
+  // stateless preview generate refuse ("not a Milty lobby"); an open-reset
+  // plus close clears it (same trick as e2e/milty-draft.e2e.ts).
+  const reopened = await page.request.post("/bot/lobby/open", { data: { reset: true } });
+  expect(reopened.ok()).toBe(true);
+  await closeLeftoverLobby(page);
+  await openLobbyCreator(page);
+  await page.getByRole("textbox", { name: "Lobby name" }).fill("Shell audit milty");
+  await page.getByRole("radio", { name: "Milty", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Milty draft settings" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Generate draft" })).toBeVisible();
+}
+
+/** The slice-settings window over the Milty creator (T-0537 shot). */
+async function openSliceSettings(page: Page): Promise<void> {
+  await openMiltyCreator(page);
+  await page.getByRole("button", { name: "Milty slice settings" }).click();
+  await expect(page.getByRole("dialog", { name: "Milty slice settings" })).toBeVisible();
+}
+
+/** The host Milty preview after "Generate draft" (T-0537 shot). */
+async function openMiltyPreview(page: Page): Promise<void> {
+  await openMiltyCreator(page);
+  await page.getByRole("button", { name: "Generate draft" }).click();
+  await expect(page.getByRole("heading", { name: "Milty draft preview" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("article", { name: "Slice A" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Accept and open lobby" })).toBeVisible();
+  // The click on "Generate draft" may have scrolled the setup screen; the
+  // shot should start at the preview title.
+  await page.getByRole("heading", { name: "Milty draft preview" }).evaluate((el) => {
+    let node: HTMLElement | null = el;
+    while (node !== null) {
+      if (node.scrollHeight > node.clientHeight) {
+        node.scrollTop = 0;
+        return;
+      }
+      node = node.parentElement;
+    }
+  });
+}
+
+/** The Milty lobby before the draft starts: order strip waiting, Slices tab. */
+async function openMiltyLobby(page: Page): Promise<void> {
+  await openMiltyPreview(page);
+  await page.getByRole("button", { name: "Accept and open lobby" }).click();
+  await expect(page.getByRole("region", { name: "Draft board" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("tab", { name: "Slices" })).toBeVisible();
+  await page.getByRole("tab", { name: "Slices" }).click();
+  await expect(page.getByRole("button", { name: "Start draft" })).toBeVisible();
+  await expect(page.getByRole("article", { name: "Slice A" })).toBeVisible();
+}
+
+/** The Milty lobby mid-draft: all seats filled, draft started, one slice taken. */
+async function openMiltyLobbyDraft(page: Page): Promise<void> {
+  await openMiltyLobby(page);
+  // Click, then keep confirming against the server (a poll-applied draft
+  // can land between the click and the debounced patch; retry the click).
+  const serverSlotControl = async (seatIndex: number): Promise<string | null> => {
+    const res = await page.request.get("/bot/lobby");
+    const body = (await res.json()) as { draft?: { slots?: Array<{ controlType?: string }> } };
+    return body.draft?.slots?.[seatIndex]?.controlType ?? null;
+  };
+  for (let seat = 2; seat <= 6; seat++) {
+    await expect
+      .poll(
+        async () => {
+          if ((await serverSlotControl(seat - 1)) === "BOT") return true;
+          const addBot = page.getByRole("button", { name: `Add a bot as seat ${seat}` });
+          if ((await addBot.count()) > 0 && (await addBot.isEnabled())) {
+            await addBot.click().catch(() => undefined);
+          }
+          return false;
+        },
+        { timeout: 30_000, message: `seat ${seat} is a bot on the server` },
+      )
+      .toBe(true);
+  }
+  await expect(page.getByRole("button", { name: "Start draft" })).toBeEnabled();
+  await page.getByRole("button", { name: "Start draft" }).click();
+  const takeSlice = page.locator('button[aria-label^="Take slice"]:not([disabled])').first();
+  await expect(takeSlice).toBeVisible({ timeout: 30_000 });
+  await takeSlice.click();
+  await expect(page.getByText(/Taken by seat/, { exact: false }).first()).toBeVisible();
+}
+
 async function openFactionPreview(page: Page): Promise<void> {
   // Draft table (T-0527): adding the bots selected seats 3/4 as active, so
   // re-select seat 1 via its plate before opening the preview from the board.
@@ -426,6 +515,19 @@ const SCREENS: Screen[] = [
       await openLobbyRoomFourSeats(page);
       await openFactionPreview(page);
     },
+  },
+  // T-0537: the Milty creator family. `lobby-creator` above is the Random
+  // creator shot; these add Milty creator, slice settings, host preview and
+  // the Milty lobby before start and mid-draft.
+  { id: "creator-milty", label: "Lobby creator (Milty)", picker: false, open: openMiltyCreator },
+  { id: "slice-settings", label: "Milty slice settings window", picker: false, open: openSliceSettings },
+  { id: "milty-preview", label: "Host Milty preview", picker: false, open: openMiltyPreview },
+  { id: "milty-lobby", label: "Milty lobby (before start)", picker: false, open: openMiltyLobby },
+  {
+    id: "milty-lobby-draft",
+    label: "Milty lobby (mid-draft)",
+    picker: false,
+    open: openMiltyLobbyDraft,
   },
   {
     id: "codex",

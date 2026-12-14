@@ -262,6 +262,59 @@ test("milty: host creates the lobby, drafts against five bots, starts the game",
   await startGameAndCheckFactions(page);
 });
 
+test("milty: generate works from a leftover Random lobby draft (T-0599)", async ({ page }) => {
+  test.setTimeout(300_000);
+  // Seed a leftover Random lobby (as an earlier lobby leaves behind in the
+  // save): open it, PUT a Random draft, then close it. The draft stays stored
+  // while the lobby is closed — this used to refuse "Generate draft" with
+  // "This lobby is not a Milty lobby".
+  const opened = await page.request.post("/bot/lobby/open", {
+    data: { reset: true, name: "Leftover random", listed: true },
+  });
+  expect(opened.ok()).toBe(true);
+  const slot = { name: "", controlType: "HUMAN", factionId: "", color: "", seat: null };
+  const put = await page.request.put("/bot/lobby/draft", {
+    data: {
+      draft: {
+        slots: [{ ...slot, name: "Host" }, slot, { ...slot, controlType: "BOT" }],
+        mapString: "",
+        step: 0,
+        lobbyType: "random",
+        pax: false,
+      },
+    },
+  });
+  expect(put.ok()).toBe(true);
+  const closed = await page.request.post("/bot/lobby/close", { data: {} });
+  expect(closed.ok()).toBe(true);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("textbox", { name: "Your name" }).fill("Host");
+  await page.getByRole("button", { name: "Create lobby" }).click();
+
+  await page.getByRole("textbox", { name: "Lobby name" }).fill("Milty after random");
+  await page.getByRole("radio", { name: "Milty" }).click();
+  await page.getByRole("button", { name: "Generate draft" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: "Accept and open lobby" }).click();
+
+  // The new Milty lobby is the accepted one, not the leftover Random draft.
+  // (Poll: the accept sequence's reset briefly clears the draft.)
+  await expect
+    .poll(
+      async () => {
+        const view = await page.request.get("/bot/lobby");
+        const body = (await view.json()) as {
+          draft?: { lobbyType?: string; milty?: unknown };
+        };
+        return body.draft?.lobbyType === "milty" && body.draft?.milty !== undefined;
+      },
+      { timeout: 30_000, message: "the accepted Milty draft is in the lobby view" },
+    )
+    .toBe(true);
+});
+
 test("milty with bans: the ban round runs before the snake", async ({ page }) => {
   test.setTimeout(300_000);
   await createMiltyLobby(page, true);
