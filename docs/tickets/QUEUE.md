@@ -320,10 +320,17 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0516 both heroes purged at round end get a hero moment | builder | - (frontend; parallel-safe) | `frontend/src/domains/game-shell/components/KeyMoments/keyMoments.ts`, `+.../KeyMoments/roundEndPurge.test.ts` | done (detector was already right; real cause = stage key `${seq}-${kind}` shared by both heroes, scope + `KeyMomentStage.tsx` `momentSceneKey`; nits: stability test compares one object to itself, tide/wormhole identity partial; in-browser restart unverified) |
 | T-0517 "What just happened" reuses the Activity filter; banner style scoped; toggle test | builder | T-0494 (same `HeldPlayBanner.module.css`) | `frontend/src/domains/game-shell/components/ActivityPanel/{RecentActivity.tsx,+filter export}`, `BottomHandDock/{HeldPlayBanner.tsx,HeldPlayBanner.module.css,+HeldPlayBanner.test.tsx}`, `frontend/src/shared/ui/DecisionFrame/**` | done (attempt 2; shared `activityFilter.ts` + `ActivityLine.tsx` used by ActivityPanel and RecentActivity; `.text > span` scoping already from T-0434, now pinned by a test; unused `hideRecentActivity` removed) |
 | T-0518 strategy small fixes: capped Leadership headline, picker aria-pressed, typed secondary ability | builder | T-0517 (same BottomHandDock folder test run) | `frontend/src/domains/strategy/cards/Leadership.tsx` (+ test), `frontend/src/shared/ui/StrategyCardPicker/**`, `frontend/src/entities/data/types.ts`, `BottomHandDock/ReactionPauseBanner.tsx` | done (attempt 2: card buttons wrapped in `<li>` so `aria-pressed` reaches AT; picker test mock fixed - red since `95a09fe9` T-0475; follow-ups: at-cap Leadership PaymentPicker still spendable without a waste warning, `per_token || 3` fallback kept) |
-| T-0519 public pages + lobby browser polish (leaders once, seat count, home a11y, DS Tabs, news copy) | builder | T-0512 (same `frontend/src/domains/network/` test run) | `frontend/src/domains/setup/FactionSummary.tsx`, `frontend/src/pages/public/**`, `frontend/src/pages/home/**`, `frontend/src/ds/**` (Tabs only), `frontend/src/domains/network/{LobbyRow.tsx,LobbyBrowser.test.tsx}`, `frontend/src/content/whatsNew.ts`, `frontend/src/domains/library/**` (export only) | open |
+| T-0519 public pages + lobby browser polish (leaders once, seat count, home a11y, DS Tabs, news copy) | builder | - (director 2026-12-14: files disjoint from T-0512; was "same `frontend/src/domains/network/` test run" - if both are in flight, run that vitest folder after T-0512 lands; unblocks T-0525) | `frontend/src/domains/setup/FactionSummary.tsx`, `frontend/src/pages/public/**`, `frontend/src/pages/home/**`, `frontend/src/ds/**` (Tabs only), `frontend/src/domains/network/{LobbyRow.tsx,LobbyBrowser.test.tsx}`, `frontend/src/content/whatsNew.ts`, `frontend/src/domains/library/**` (export only) | open |
 | T-0520 HUD bottom stack fits at 1280 px (hand, slot, turn panel, chip, toast) | designer | T-0499 (one designer at a time) | `frontend/src/domains/game-shell/components/{TurnControls,BottomHandDock,FloatingMapToolbar,Notifications}/**` (layout), `frontend/src/domains/dice/**`, `frontend/src/hooks/useHudMetric.ts` | open |
 | T-0521 battle pill in the tray, unique pill numbers, scenes hide the Technology overlay, hero dice blocks | designer | T-0520, T-0515, T-0516 | `frontend/src/domains/battle/BattleOverlay.*`, `frontend/src/shared/ui/PillTray.tsx`, `frontend/src/domains/technology/TechnologyOverlay.tsx`, `frontend/src/domains/game-shell/components/KeyMoments/**` (scene hook use), `frontend/src/hooks/useBlockingScene.ts` | open |
 | T-0522 human playtest checklist (gate row F) incl. N1, 2+ pills, trade table @1280 | scribe | - (any time) | `+docs/audit/PLAYTEST_CHECKLIST.md`, `docs/audit/gate_manual.json`, `docs/tickets/README.md` (one line) | done (row F stays `not run` until the user's game; nit: checklist says "Draw Cultural" = aria-label, visible button reads "Draw") |
+| T-0523 shell screenshot audit (menu, lobby, picker, codex) + `centred` check in the window sweep | builder | - (frontend e2e only; its run needs the CPU alone) | `frontend/e2e/audit/{windowChecks.ts,windowChecks.test.ts,windows.audit.ts,gallery.mjs}`, `+frontend/e2e/audit/shell.audit.ts`, `frontend/package.json` (one script) | open |
+| T-0524 visual review of menu, lobby, picker and scene windows at 1366/1920 | orchestrator | T-0523; CPU alone | runs only; `+docs/audit/2026-12-14/SHELL_REVIEW.md` | open |
+| T-0525 router-free `FactionPreview` from the Codex page + `FactionPreviewModal` logic/tests | builder | T-0519 (`FactionSummary.tsx`, `pages/public/**`) | `+frontend/src/domains/setup/preview/**`, `frontend/src/pages/public/codex/{FactionCodexPage.tsx,FactionCodexPage.module.css}` | open |
+| T-0526 faction preview window layout (near fullscreen, portrait flush, lore beside, one scroll) | designer | T-0525, T-0524 | `frontend/src/domains/setup/preview/**` (styles + modal markup) | open |
+| T-0527 lobby as a draft table: seats left, tabbed centre (Factions board), fixed map right, order-strip slot; preview -> pick; old picker removed | builder | T-0525, T-0511 (same `setup/room/` hooks) | `frontend/src/domains/setup/room/{LobbyRoom.tsx,LobbyRoom.test.tsx,SeatRow.tsx,SettingsColumn.tsx,+DraftTable.tsx,+DraftTable.module.css,+DraftTable.test.tsx,+factionBoard.ts,+factionBoard.test.ts,+FactionBoard.tsx,+FactionBoard.module.css,FactionPickerModal.tsx (deleted),FactionPickerModal.module.css (deleted)}`, `frontend/e2e/{fixtures.ts,network-game.e2e.ts}` | open |
+| T-0528 draft-table look (seat list left, portrait tiles centre, large map right, settings/chat under it) | designer | T-0526, T-0527 | `frontend/src/domains/setup/room/*.module.css` | open |
+| T-0529 shared scene shell (centred, banner clearance); exploration + relic reveal on it | designer | T-0524 | `frontend/src/ds/{FullscreenWindow.tsx,FullscreenWindow.test.tsx,+FullscreenWindow.module.css}`, `frontend/src/domains/exploration/{ExplorationOverlay.tsx,ExplorationOverlay.module.css}`, `frontend/src/domains/relics/{RelicRevealScene.tsx,RelicReveal.module.css}`, `frontend/src/styles/zIndexVariables.css` | open |
 
 Block 78 notes (director, 2026-12-13, from `docs/audit/2026-12-13/WINDOWS_VERIFY.md` and
 `docs/audit/playtest_2026-12-13/REPORT.md`; user decisions 2026-12-13: ticket every finding grouped, the reveal
@@ -346,11 +353,26 @@ Block 79 notes (director, 2026-12-14; user: "ticket everything, close the app"):
   replays them on HEAD first; the director tickets only the ones that still fail.
 - Order: designers T-0494 -> T-0499 -> T-0520 -> T-0521 (one at a time). Backend chain serial: T-0503 -> T-0506 ->
   T-0507 -> T-0508 -> T-0509 -> T-0510 -> T-0511 -> T-0512 -> T-0513. Frontend builders T-0514, T-0516 any time;
-  T-0517 after T-0494, T-0518 after T-0517, T-0515 after T-0497, T-0519 after T-0512. Scribes T-0505, T-0522 any time.
+  T-0517 after T-0494, T-0518 after T-0517, T-0515 after T-0497, T-0519 any time (files disjoint from T-0512; see its
+  row). Scribes T-0505, T-0522 any time.
   T-0504 and the narrowed sweep / playtest smoke runs need the CPU alone. T-0257 stays LAST.
 - Consciously not ticketed (no player-visible effect): T-0426 `sum_group` discriminator, T-0431 tech-less war sun in
   God-Mode, optional `activity.py` label parsing (full app review section 4), Magen residual wording (bullets agree),
   T-0430 weak-assert nits, T-0476/T-0478 internal literal nits.
+
+Block 80 notes (director, 2026-12-14; user: menu, lobby and windows look bad, faction picker regressed since T-0474):
+- User decisions 2026-12-14: (1) lobby + faction preview first, Milty draft is the NEXT block (rules first in
+  `docs/rules/`, then backend slices/pick order, then UI on the same board); (2) the lobby centre is a board of faction
+  portrait tiles, seats aside, settings/chat tucked; a tile click opens a near-fullscreen preview (big portrait, lore,
+  voices, leaders, summary) with "Choose for seat N"; (3) screenshot audit first, then fixes; (4) the lobby is a draft
+  table ready for Milty: centre tabs (Factions now; Slices and Positions in the Milty block), a fixed large map on the
+  right (the `SeatBoard` moved out of settings; positions/speaker), a pick-order strip slot on top, seats as a narrow
+  list on the left showing each seat's picks, settings and chat under the map (T-0527, T-0528).
+- PRIORITY over the remaining block 79 designer work: after the designer ticket in flight (T-0497/T-0498/T-0499),
+  designers run T-0529 -> T-0526 -> T-0528, then T-0520 -> T-0521. Still one designer at a time.
+- Builders: T-0523 now; T-0519 now (unblocked); T-0525 after T-0519; T-0527 after T-0525 and T-0511.
+- T-0524 (orchestrator, CPU alone) right after T-0523. The director then writes the main-menu ticket and the
+  remaining scene-shell migrations (production, invasion, battle, agenda, technology) from SHELL_REVIEW.md.
 
 Rules: T-0273 and T-0276 may run in parallel (disjoint files) only after T-0279 is committed; `src/core/activity.py`
 is append-only for T-0273. The fuzz corpus runs ONCE per batch, by the orchestrator, with nothing else on the CPU.
