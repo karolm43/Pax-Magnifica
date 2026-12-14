@@ -1,21 +1,43 @@
-/* T-0538: the per-faction portrait framing table — neutral default for
- * unknown ids, and every entry inside the sane ranges the designer tunes in. */
-import { afterEach, describe, expect, it } from "vitest";
+/* T-0538/T-0539: the per-faction portrait framing table — neutral default for
+ * unknown ids, the tuned entry for the worst offender (deepwrought), every
+ * shipped entry inside the sane ranges, and a framing entry (or an explicit
+ * neutral allowlist) for every lore-quote channel. Tests mutate the table,
+ * so the shipped entries are deep-cloned and restored around each test. */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { FACTION_LORE, getFactionLore } from "@/entities/lore/factionLore";
 import {
   DEFAULT_PORTRAIT_FRAMING,
   PORTRAIT_FRAMING,
   framingFor,
 } from "./portraitFraming";
 
-afterEach(() => {
+const shipped = structuredClone(PORTRAIT_FRAMING);
+
+function restoreShipped() {
   for (const id of Object.keys(PORTRAIT_FRAMING)) delete PORTRAIT_FRAMING[id];
-});
+  Object.assign(PORTRAIT_FRAMING, structuredClone(shipped));
+}
+
+beforeEach(restoreShipped);
+afterEach(restoreShipped);
+
+/** Channels deliberately framed by the neutral default, with the reason. */
+const NEUTRAL_ALLOWLIST: Record<string, string> = {
+  hacan:
+    "already at the target (computed scale 1.011); Transmission.test.tsx asserts hacan renders the neutral framing",
+};
 
 describe("portraitFraming", () => {
   it("returns the neutral default for unknown faction ids", () => {
     expect(framingFor("no-such-faction")).toEqual({ scale: 1, x: 0, y: 0 });
     expect(framingFor("")).toEqual(DEFAULT_PORTRAIT_FRAMING);
-    expect(framingFor("deepwrought")).toEqual({ scale: 1, x: 0, y: 0 });
+    // hacan sits at the target already and deliberately has no entry.
+    expect(framingFor("hacan")).toEqual({ scale: 1, x: 0, y: 0 });
+  });
+
+  it("returns the tuned table entry for a known faction id (T-0539)", () => {
+    expect(framingFor("deepwrought")).toEqual(PORTRAIT_FRAMING.deepwrought);
+    expect(framingFor("deepwrought").scale).toBeGreaterThan(1.3);
   });
 
   it("returns the table entry for a known faction id", () => {
@@ -24,8 +46,7 @@ describe("portraitFraming", () => {
   });
 
   it("keeps every entry within sane ranges (scale 0.5-2, x/y -50..50)", () => {
-    // The shipped table starts empty (values are T-0539's job); seed one
-    // entry so the range assertions actually execute.
+    // Seed one extra entry so the range assertions cover mutated tables too.
     PORTRAIT_FRAMING.sample = { scale: 1.25, x: 10, y: -12 };
     for (const [id, framing] of Object.entries(PORTRAIT_FRAMING)) {
       expect(framing.scale, `${id} scale`).toBeGreaterThanOrEqual(0.5);
@@ -36,5 +57,33 @@ describe("portraitFraming", () => {
       expect(framing.y, `${id} y`).toBeLessThanOrEqual(50);
     }
     expect(Object.keys(PORTRAIT_FRAMING)).toContain("sample");
+  });
+
+  it("frames every lore-quote channel, derived from FACTION_LORE (T-0539 attempt 2)", () => {
+    // Same derivation as Transmission.channelsFromLore: FACTION_LORE keys
+    // carrying a quote. Derived rather than hardcoded, so a new faction
+    // without framing fails here. Anti-vacuity: the count and membership
+    // assertions fail if the derivation itself breaks (e.g. returns []),
+    // and removing obsidian's entry — without allowlisting it — turns this
+    // red; obsidian is the lore-only channel a hardcoded backend list missed.
+    const channelIds = Object.keys(FACTION_LORE).filter((id) =>
+      Boolean(getFactionLore(id)?.quote?.trim()),
+    );
+    expect(channelIds.length).toBeGreaterThanOrEqual(32);
+    expect(channelIds).toContain("obsidian");
+    expect(channelIds).toContain("hacan");
+
+    for (const id of channelIds) {
+      if (id in NEUTRAL_ALLOWLIST) continue;
+      expect(
+        PORTRAIT_FRAMING[id],
+        `${id} has a framing entry (or allowlist it as deliberately neutral, with a reason)`,
+      ).toBeDefined();
+    }
+    for (const [id, reason] of Object.entries(NEUTRAL_ALLOWLIST)) {
+      expect(channelIds, `${id} allowlisted but not a lore-quote channel`).toContain(id);
+      expect(reason.length, `${id} allowlist needs a reason`).toBeGreaterThan(0);
+      expect(PORTRAIT_FRAMING[id], `${id} allowlisted as neutral but has an entry`).toBeUndefined();
+    }
   });
 });

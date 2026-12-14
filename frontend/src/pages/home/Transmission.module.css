@@ -159,14 +159,20 @@
 }
 
 /*
- * Text sits over the broadcast at bottom-LEFT, over the faded lower
- * portrait — clear of the menu column on the right (title, pitch,
- * navigation), which owns the hero's right side.
+ * Text sits over the broadcast at the bottom, CENTRED under the portrait
+ * (T-0539 attempt 2): the overlay centre is anchored to the portrait box's
+ * own geometry — box height 94% of the ~100svh hero, times the 1792/2400
+ * aspect, halved = 35.08svh — so it stays centred at any aspect ratio
+ * (1280×720 up to 2560×1440), where a vw-based centre drifts. The clamp's
+ * upper bound keeps the right edge clear of the menu column (which starts
+ * at `100vw − max(36vw, 440px)`). A soft dark scrim behind the block keeps
+ * the centred text legible over bright art (muaat's orb, nekro's laser
+ * beam, ghost's teal swirls) while fading to transparent at its edges.
  */
 .overlay {
   position: absolute;
   z-index: var(--z-ring-position);
-  left: clamp(20px, 3.4vw, 56px);
+  left: clamp(0px, calc(35.08svh - 260px), calc(100vw - max(36vw, 440px) - 520px));
   right: auto;
   bottom: clamp(20px, 4.5vh, 48px);
   display: flex;
@@ -174,16 +180,26 @@
   /* Fixed-height, bottom-anchored block packed to the end. */
   height: clamp(240px, 38vh, 320px);
   justify-content: flex-end;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--ds-space-sm);
-  max-width: 520px;
-  text-align: left;
+  width: min(520px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 20px 24px;
+  /* Radials only, reaching alpha 0 before every box edge — a linear layer
+     would end in a visible straight rectangle edge against the art. The
+     second, lower pool targets the quote/author lines specifically (e.g.
+     nekro's laser beam crossing the author). */
+  background:
+    radial-gradient(ellipse 78% 66% at 50% 66%, rgb(5 4 3 / 0.5), rgb(5 4 3 / 0.26) 55%, transparent 78%),
+    radial-gradient(ellipse 62% 42% at 50% 86%, rgb(5 4 3 / 0.5), rgb(5 4 3 / 0.22) 60%, transparent 82%);
+  text-align: center;
   pointer-events: none;
 }
 
 .channelRow {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--ds-space-sm);
 }
 
@@ -199,13 +215,18 @@
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: color-mix(in oklab, var(--accent) 45%, #ffffff);
-  text-shadow: 0 0 16px color-mix(in oklab, var(--accent) 45%, transparent), 0 2px 10px rgb(0 0 0 / 0.8);
+  text-shadow:
+    0 1px 4px rgb(0 0 0 / 0.9), 0 0 16px color-mix(in oklab, var(--accent) 45%, transparent),
+    0 2px 10px rgb(0 0 0 / 0.8);
 }
 
 .quoteBox {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  /* Box centred in the overlay, quote + author centred within the box. */
+  align-items: center;
+  width: 100%;
+  text-align: center;
   justify-content: flex-end;
   /* Min-height reserved for the quote + author, so short quotes (1 line) and
      long ones (4 lines) leave the author at the same height. */
@@ -221,8 +242,16 @@
   font-size: clamp(0.95rem, 1.35vw, 1.2rem);
   line-height: 1.35;
   color: rgb(241 231 211);
-  text-shadow: 0 2px 12px rgb(0 0 0 / 0.85);
+  text-shadow:
+    0 1px 3px rgb(0 0 0 / 0.92), 0 2px 14px rgb(0 0 0 / 0.88), 0 0 24px rgb(0 0 0 / 0.55);
   white-space: pre-wrap;
+  /* Full-width block (centred text does the centring) plus anywhere-wrapping:
+     deepwrought's quote is one `~`-joined token with no break opportunities,
+     which otherwise overflows the quote box as a single line. `anywhere`
+     only breaks words that do not fit the line, so normal quotes are
+     unaffected. */
+  width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .author {
@@ -231,7 +260,8 @@
   font-size: var(--ds-fz-xs);
   letter-spacing: 0.05em;
   color: var(--accent);
-  text-shadow: 0 1px 8px rgb(0 0 0 / 0.85);
+  text-shadow:
+    0 1px 3px rgb(0 0 0 / 0.92), 0 1px 10px rgb(0 0 0 / 0.85), 0 0 18px rgb(0 0 0 / 0.5);
   animation: decodeFade 0.9s var(--ds-ease) 0.7s both;
 }
 
@@ -368,6 +398,10 @@
   .overlay {
     height: calc(100% - 28px);
     bottom: 14px;
+    /* The strip layout (≤1100px) centres the block in the strip itself. */
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(92vw, 520px);
     max-width: min(92vw, 520px);
   }
   .quote {
