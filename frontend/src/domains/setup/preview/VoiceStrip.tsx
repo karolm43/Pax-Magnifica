@@ -1,5 +1,6 @@
 /**
- * "Voices" strip on a faction codex page (T-0481): one play button per voice
+ * "Voices" strip in the faction preview (T-0481; moved to `domains/setup/preview`
+ * in T-0525): one play button per voice
  * category the faction actually has clips for (`battle`, `homedefense`,
  * `joke`, `special`, …), discovered from the audio manifest. Playback is
  * click-only through `sayVoice` (existing volume settings apply); the strip

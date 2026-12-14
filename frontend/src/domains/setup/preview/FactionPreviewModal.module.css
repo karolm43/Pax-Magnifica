@@ -1,0 +1,95 @@
+/*
+ * Faction preview modal (T-0525): structural layout only — the preview
+ * scrolls between a previous/next row and the pick bar. The visual design
+ * is T-0526's.
+ */
+
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+  min-height: 0;
+  height: 100%;
+}
+
+.previewScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.navRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-sm);
+  flex: none;
+}
+
+.navButton {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-xs);
+  padding: var(--ds-space-xs) var(--ds-space-md);
+  border: 1px solid var(--ds-h28);
+  border-radius: 999px;
+  background: var(--ds-socket);
+  color: var(--ds-ink-hi);
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.navButton:hover:not(:disabled) {
+  border-color: var(--chronicle-gold, var(--ds-accent));
+}
+
+.navButton:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+.navButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pickBar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ds-space-sm);
+  flex: none;
+}
+
+.pickButton {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--ds-space-xs) var(--ds-space-lg);
+  border: 1px solid var(--ds-h28);
+  border-radius: 999px;
+  background: var(--ds-socket);
+  color: var(--ds-ink-hi);
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pickButton:hover:not(:disabled) {
+  border-color: var(--chronicle-gold, var(--ds-accent));
+}
+
+.pickButton:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+.pickButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

@@ -1,0 +1,233 @@
+/**
+ * Router-free faction preview (T-0525): the rich faction composition the
+ * Codex page shows — portrait stage (`FactionPortraitLayer` + `FactionHeader`,
+ * quote and author), click-only voices, long-form lore, a big-art leaders
+ * strip and the full `FactionSummary` (abilities, breakthrough, technologies,
+ * units, promissory note, game start, complexity).
+ *
+ * Nothing here knows about routes: the caller supplies the variant-applied
+ * faction list (`factions`), the id to show, and optional `headerSlot` /
+ * `footerSlot` content (the Codex page's back link + lab "Try it" on top and
+ * its prev/next navigation at the bottom). Variant-family switching (Keleres)
+ * is reported through `onVariantSelect` when given; without it the preview
+ * cycles variants locally, so it still works standalone (e.g. in tests).
+ *
+ * The leaders strip is the one leaders presentation: `FactionSummary` runs
+ * with `hideLeaders`, so its leader chips do not duplicate the strip (their
+ * `/leaders/<id>.webp` portraits at page size, `object-fit: contain` so no
+ * figure is cropped). The strip follows the stage faction, so in the derived
+ * preview (Firmament → Obsidian) it shows the derived faction's leaders.
+ *
+ * `factions` may be source records or already variant-applied (CodexPage
+ * maps them); the preview applies the active variant payload itself, exactly
+ * like `FactionSummary` does, so header, voices, leaders and summary cannot
+ * disagree about the content set. Applying it twice is harmless.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import type { FactionInfo } from "@/api/useNewGame";
+import {
+  FactionHeader,
+  FactionLore,
+  FactionPortraitLayer,
+  useFactionAccent,
+} from "@/domains/setup/FactionBackdrop";
+import { FactionSummary } from "@/domains/setup/FactionSummary";
+import {
+  familyOfVariant,
+  VARIANT_FAMILIES,
+  VARIANT_LABEL,
+} from "@/domains/setup/factionVariants";
+import { getFactionLore, loreToBlocks } from "@/entities/lore/factionLore";
+import { getLeaderById } from "@/entities/lookup/leaders";
+import { variantData, withVariant } from "@/entities/lookup/variantData";
+import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon/CircularFactionIcon";
+import { VoiceStrip } from "./VoiceStrip";
+import styles from "./FactionPreview.module.css";
+
+/** Leader roles in canonical order, as in the picker summary. */
+const LEADER_ORDER = ["agent", "commander", "hero"] as const;
+
+export interface FactionPreviewProps {
+  /** Id of the faction to show (a variant id for variant families). */
+  factionId: string;
+  /** Every faction the preview may show (source or variant-applied records). */
+  factions: readonly FactionInfo[];
+  /** PAX content set being created/shown; passed through to the summary. */
+  pax?: boolean;
+  /** Caller-owned content above the stage (Codex: back link + lab "Try it"). */
+  headerSlot?: ReactNode;
+  /** Caller-owned content below the summary (Codex: prev/next navigation). */
+  footerSlot?: ReactNode;
+  /**
+   * Reports a variant-family switch (Keleres Mentak/Xxcha/Argent). Without it
+   * the preview switches variants locally.
+   */
+  onVariantSelect?: (factionId: string) => void;
+}
+
+/** One leader portrait at page size; a missing file degrades to the faction symbol + caption. */
+function LeaderArt({ leaderId, factionId }: { leaderId: string; factionId: string }) {
+  const [failed, setFailed] = useState(false);
+  const data = getLeaderById(leaderId);
+  const name = data?.name ?? leaderId;
+  const role = data?.type ?? "leader";
+
+  return (
+    <figure className={styles.leaderFigure}>
+      <span className={styles.leaderArt}>
+        {failed ? (
+          <span className={styles.leaderSymbol} aria-hidden>
+            <CircularFactionIcon faction={factionId} size={72} />
+          </span>
+        ) : (
+          <img
+            src={`/leaders/${leaderId}.webp`}
+            alt={name}
+            className={styles.leaderPortrait}
+            loading="lazy"
+            onError={() => setFailed(true)}
+          />
+        )}
+      </span>
+      <figcaption className={styles.leaderCaption}>
+        <span className={styles.leaderName}>{name}</span>
+        <span className={styles.leaderRole}>{role}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+export function FactionPreview({
+  factionId,
+  factions,
+  pax = false,
+  headerSlot,
+  footerSlot,
+  onVariantSelect,
+}: FactionPreviewProps) {
+  // Local variant cycling when the caller does not own the selection.
+  const [localVariantId, setLocalVariantId] = useState<string | null>(null);
+  useEffect(() => setLocalVariantId(null), [factionId]);
+
+  // The active variant payload is the dependency, so the list re-maps the
+  // moment PAX data is applied or cleared (CodexPage pattern).
+  const factionVariants = variantData().entries.factions;
+  const displayFactions = useMemo(
+    () =>
+      factions.map(
+        (faction) => withVariant("factions", faction.id, faction) ?? faction,
+      ),
+    [factions, factionVariants],
+  );
+
+  const shownId =
+    localVariantId !== null &&
+    displayFactions.some((faction) => faction.id === localVariantId)
+      ? localVariantId
+      : factionId;
+  const faction =
+    displayFactions.find((candidate) => candidate.id === shownId) ?? null;
+
+  const accent = useFactionAccent(faction?.id ?? factionId);
+
+  // The stage follows the summary's active faction (Firmament → Obsidian preview).
+  // Stable identity: `FactionSummary` reports the active faction from an effect
+  // keyed on this callback, so an inline arrow would re-fire it every render.
+  const [stageFaction, setStageFaction] = useState<FactionInfo | null>(faction);
+  useEffect(() => {
+    if (faction) setStageFaction(faction);
+  }, [faction]);
+  const handleActiveFactionChange = useCallback((active: FactionInfo | null) => {
+    if (active) setStageFaction(active);
+  }, []);
+
+  const stage = stageFaction ?? faction;
+
+  const loreBlocks = loreToBlocks(
+    stage ? getFactionLore(stage.id)?.lore : undefined,
+  );
+  const hasLore = loreBlocks.length > 0;
+
+  // The strip follows the stage faction (derived preview included): the
+  // summary hides its leader chips, so this strip is each viewed faction's
+  // one leaders presentation.
+  const orderedLeaders = useMemo(() => {
+    if (!stage) return [];
+    const byType = (type: string) =>
+      stage.leaders.filter((id) => getLeaderById(id)?.type === type);
+    return [
+      ...LEADER_ORDER.flatMap((type) => byType(type)),
+      ...stage.leaders.filter(
+        (id) => !LEADER_ORDER.includes(getLeaderById(id)?.type as (typeof LEADER_ORDER)[number]),
+      ),
+    ];
+  }, [stage]);
+
+  const family = faction ? familyOfVariant(faction.id) : null;
+  const variantSwitch =
+    family && faction
+      ? {
+          variants: (VARIANT_FAMILIES[family] ?? []).map((id) => ({
+            id,
+            label: VARIANT_LABEL[id] ?? id,
+          })),
+          currentId: faction.id,
+          onSelect: (id: string) => {
+            if (onVariantSelect) onVariantSelect(id);
+            else setLocalVariantId(id);
+          },
+        }
+      : undefined;
+
+  if (!faction || !stage) return null;
+
+  const stageStyle = { "--accent": accent } as CSSProperties;
+
+  return (
+    <div className={styles.preview}>
+      {headerSlot}
+
+      {/* Portrait stage: full-height figure with name + quote over it (picker pieces). */}
+      <div className={styles.stage} style={stageStyle} key={stage.id}>
+        <FactionPortraitLayer faction={stage} softEdge />
+        <FactionHeader faction={stage} />
+      </div>
+
+      <VoiceStrip factionId={faction.id} />
+
+      {hasLore && (
+        <section aria-label="Lore" className={styles.loreSection}>
+          <h2 className={styles.sectionHeading}>Lore</h2>
+          <div className={styles.loreSlot} key={`lore-${stage.id}`}>
+            <FactionLore faction={stage} />
+          </div>
+        </section>
+      )}
+
+      {orderedLeaders.length > 0 && (
+        <section aria-label="Leaders" className={styles.leadersSection}>
+          <h2 className={styles.sectionHeading}>Leaders</h2>
+          <div className={styles.leaderRow}>
+            {orderedLeaders.map((id) => (
+              <LeaderArt key={id} leaderId={id} factionId={stage.id} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section aria-label="Abilities and faction components" className={styles.summarySection}>
+        <h2 className={styles.sectionHeading}>Abilities, technology &amp; game start</h2>
+        <FactionSummary
+          faction={faction}
+          pax={pax}
+          variantSwitch={variantSwitch}
+          onActiveFactionChange={handleActiveFactionChange}
+          hideLeaders
+        />
+      </section>
+
+      {footerSlot}
+    </div>
+  );
+}
