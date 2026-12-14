@@ -8,6 +8,11 @@
  * red above the pictures, plus what the sweep never reached (`catalogue.json`).
  *
  * Pure Node, no dependencies: `node e2e/audit/gallery.mjs` (run by `npm run e2e:windows`).
+ *
+ * T-0523: `--dir <dir>` (repo-relative or absolute) points the gallery at another shots
+ * directory. The shell audit's flat sidecars (`fuzz_reports/shell/shots/<screen>__<width>.json`,
+ * carrying a `screen` field instead of `key`/`file`) get their own rendering, written as
+ * `index.html` inside that directory: `node e2e/audit/gallery.mjs --dir fuzz_reports/shell/shots`.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -15,7 +20,13 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "../..", "..");
-const SHOTS = path.join(REPO, "fuzz_reports", "windows", "shots");
+const dirFlag = process.argv.indexOf("--dir");
+const dirArg = dirFlag >= 0 ? process.argv[dirFlag + 1] : undefined;
+const SHOTS = dirArg
+  ? path.isAbsolute(dirArg)
+    ? dirArg
+    : path.join(REPO, dirArg)
+  : path.join(REPO, "fuzz_reports", "windows", "shots");
 
 const esc = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
@@ -25,7 +36,7 @@ const rel = (png) => String(png ?? "").replace(/^.*\/shots\//, "");
 
 function readJson(file) {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
+    return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
   } catch {
     return null;
   }
@@ -83,7 +94,39 @@ function collect() {
   return groups;
 }
 
+/** T-0523: the shell audit's flat sidecars in `SHOTS` itself, grouped by screen. */
+function collectShell() {
+  const byScreen = new Map();
+  if (!fs.existsSync(SHOTS)) return byScreen;
+  for (const entry of fs.readdirSync(SHOTS)) {
+    if (!entry.endsWith(".json")) continue;
+    const sidecar = readJson(path.join(SHOTS, entry));
+    if (sidecar === null || typeof sidecar.screen !== "string") continue;
+    let group = byScreen.get(sidecar.screen);
+    if (group === undefined) {
+      group = { screen: sidecar.screen, label: sidecar.label ?? sidecar.screen, sizes: [] };
+      byScreen.set(sidecar.screen, group);
+    }
+    group.sizes.push(sidecar);
+  }
+  for (const group of byScreen.values()) {
+    group.sizes.sort((a, b) => b.width - a.width);
+    group.failed = group.sizes.flatMap((size) => [
+      ...(size.harness_error ? [`${size.width}px · harness: ${size.harness_error}`] : []),
+      ...(size.checks ?? [])
+        .filter((check) => !check.ok)
+        .map((check) => `${size.width}px · ${check.name}: ${check.detail}`),
+      ...(size.console_errors ?? [])
+        .filter((error) => !String(error).startsWith("console: Failed to load resource"))
+        .map((error) => `${size.width}px · console: ${error}`),
+      ...(size.failed_requests ?? []).map((request) => `${size.width}px · request ${request.status}: ${request.url}`),
+    ]);
+  }
+  return byScreen;
+}
+
 const groups = collect();
+const shellGroups = collectShell();
 const catalogue = readJson(path.join(SHOTS, "catalogue.json")) ?? {};
 
 const rows = [...groups.values()].sort(
@@ -227,8 +270,83 @@ ${body}
 </html>
 `;
 
+/* T-0523: when the directory holds shell sidecars, the gallery is the shell one. */
+const shellRows = [...shellGroups.values()].sort((a, b) => a.screen.localeCompare(b.screen));
+const shellShots = shellRows.flatMap((group) => group.sizes);
+const shellFailedScreens = shellRows.filter((group) => group.failed.length > 0).length;
+const shellBody = shellRows
+  .map((group) => {
+    const problems = group.failed.map((failure) => `<li class="red">${esc(failure)}</li>`).join("");
+    const pictures = group.sizes
+      .map(
+        (size) => `
+      <figure>
+        <a href="${esc(rel(size.png))}"><img loading="lazy" src="${esc(rel(size.png))}" alt="${esc(group.label)} at ${size.width}x${size.height}"></a>
+        <figcaption>${size.width}×${size.height}${size.harness_error ? " · <b>harness error</b>" : ""}</figcaption>
+      </figure>`,
+      )
+      .join("");
+    return `
+  <section class="${group.failed.length > 0 ? "bad" : "good"}">
+    <h2><a id="${esc(group.screen)}"></a>${esc(group.label)} <span class="tag">${esc(group.screen)}</span></h2>
+    ${problems ? `<ul class="problems">${problems}</ul>` : ""}
+    <div class="pair">${pictures}</div>
+  </section>`;
+  })
+  .join("\n");
+
+const shellHtml = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shell screens — T-0523 audit</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 24px 32px 80px; background: #0d1117; color: #d7dde5;
+         font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 36px 0 8px; padding-bottom: 4px; border-bottom: 1px solid #263041; }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: #1c2534; color: #8fa3bd; }
+  .summary { display: flex; gap: 24px; flex-wrap: wrap; margin: 12px 0 8px; }
+  .summary b { font-size: 20px; display: block; }
+  .muted { color: #6f7d8f; }
+  .red { color: #ff6b6b; }
+  .good h2 { border-color: #1f3a2a; }
+  .bad h2 { border-color: #6b2222; }
+  .problems { margin: 0 0 10px; padding-left: 18px; }
+  .problems li { font-family: ui-monospace, monospace; font-size: 12px; }
+  .pair { display: flex; gap: 12px; overflow-x: auto; }
+  figure { margin: 0; flex: 0 0 auto; }
+  img { display: block; width: 640px; height: auto; border: 1px solid #263041; border-radius: 4px; background: #000; }
+  figcaption { font-size: 11px; color: #8fa3bd; margin-top: 4px; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<h1>Shell screens — T-0523 audit</h1>
+<p class="muted">The pre-game screens (main menu, lobby browser, lobby room, faction picker,
+codex) photographed at 1920×1080 and 1366×768. Failed checks are red above the pictures.</p>
+
+<div class="summary">
+  <div><b>${shellRows.length}</b><span class="muted">screens</span></div>
+  <div><b>${shellShots.length}</b><span class="muted">screenshots</span></div>
+  <div><b class="${shellFailedScreens > 0 ? "red" : ""}">${shellFailedScreens}</b><span class="muted">screens with a finding</span></div>
+</div>
+
+${shellBody}
+</body>
+</html>
+`;
+
 fs.mkdirSync(SHOTS, { recursive: true });
-fs.writeFileSync(path.join(SHOTS, "index.html"), html, "utf8");
-console.log(
-  `[gallery] ${rows.length} keys / ${totalSaves} saves / ${failedCount} with findings → ${path.join(SHOTS, "index.html")}`,
-);
+if (shellGroups.size > 0) {
+  fs.writeFileSync(path.join(SHOTS, "index.html"), shellHtml, "utf8");
+  console.log(
+    `[gallery] ${shellRows.length} shell screens / ${shellShots.length} shots / ${shellFailedScreens} with findings → ${path.join(SHOTS, "index.html")}`,
+  );
+} else {
+  fs.writeFileSync(path.join(SHOTS, "index.html"), html, "utf8");
+  console.log(
+    `[gallery] ${rows.length} keys / ${totalSaves} saves / ${failedCount} with findings → ${path.join(SHOTS, "index.html")}`,
+  );
+}

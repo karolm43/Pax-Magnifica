@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   evaluateBannerTopSlot,
+  evaluateCentred,
   evaluateClippedButtons,
   evaluateStacked,
   isRectInside,
@@ -240,6 +241,63 @@ describe("evaluateStacked", () => {
 
   it("passes with no covering decision window at all", () => {
     expect(evaluateStacked([], lower({}), VIEWPORT).ok).toBe(true);
+  });
+});
+
+describe("evaluateCentred", () => {
+  // Free area below the top bar at 1920x1080: top = --map-viewport-top 114px.
+  const free: RectLike = { x: 0, y: 114, width: 1920, height: 966 };
+  const centredPanel: RectLike = { x: 710, y: 397, width: 500, height: 400 };
+
+  it("passes a panel centred in the free area (dx/dy 0)", () => {
+    const verdict = evaluateCentred(centredPanel, free);
+    expect(verdict).toEqual({ dx: 0, dy: 0, ok: true });
+  });
+
+  it("passes within the 24px tolerance and reports the signed offset", () => {
+    const verdict = evaluateCentred({ ...centredPanel, x: 710 + 20, y: 397 - 24 }, free);
+    expect(verdict.dx).toBe(20);
+    expect(verdict.dy).toBe(-24);
+    expect(verdict.ok).toBe(true);
+  });
+
+  it("fails a panel off-centre horizontally, with the signed dx", () => {
+    const verdict = evaluateCentred({ ...centredPanel, x: 710 + 120 }, free);
+    expect(verdict.dx).toBe(120);
+    expect(verdict.dy).toBe(0);
+    expect(verdict.ok).toBe(false);
+  });
+
+  it("fails a panel off-centre vertically (the exploration finding: centred in the viewport, not the free area)", () => {
+    // Centred in the full 1920x1080 viewport: centre y 540 vs free-area centre 597.
+    const panel: RectLike = { x: 520, y: 340, width: 880, height: 400 };
+    const verdict = evaluateCentred(panel, free);
+    expect(verdict.dx).toBe(0);
+    expect(verdict.dy).toBe(-57);
+    expect(verdict.ok).toBe(false);
+  });
+
+  it("passes an axis the panel fills, even when the raw offset is large", () => {
+    // Full-bleed width and a panel as tall as the free area: nothing to centre on either axis.
+    const verdict = evaluateCentred({ x: 0, y: 114, width: 1920, height: 966 }, free);
+    expect(verdict).toEqual({ dx: 0, dy: 0, ok: true });
+    // Wider/taller than the free area and shifted: fills both axes, so ok despite dx/dy.
+    const overflow = evaluateCentred({ x: -40, y: 0, width: 2000, height: 1080 }, free);
+    expect(overflow.ok).toBe(true);
+    expect(overflow.dx).toBe(0);
+    expect(overflow.dy).toBe(-57);
+  });
+
+  it("judges the axes independently: fills X but off-centre in Y still fails", () => {
+    const verdict = evaluateCentred({ x: 0, y: 200, width: 1920, height: 400 }, free);
+    expect(verdict.dx).toBe(0);
+    expect(verdict.ok).toBe(false);
+  });
+
+  it("honours a custom tolerance", () => {
+    const panel = { ...centredPanel, x: centredPanel.x + 30 };
+    expect(evaluateCentred(panel, free).ok).toBe(false);
+    expect(evaluateCentred(panel, free, 48).ok).toBe(true);
   });
 });
 

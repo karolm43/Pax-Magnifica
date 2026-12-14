@@ -1,0 +1,529 @@
+/*
+ * T-0523 — the pre-game shell screenshot audit.
+ *
+ * The window sweep (`windows.audit.ts`) only photographs the in-game decision windows, so the
+ * screens a player meets before the game — main menu, lobby browser, lobby room, faction
+ * picker, codex — were never pictured. This file photographs each of them at 1920x1080 and
+ * 1366x768 into `fuzz_reports/shell/shots/<screen>__<width>.png`, with a sidecar JSON per shot:
+ * horizontal page overflow (`scrollWidth > clientWidth`), text under 12px, clipped buttons
+ * (the pure `evaluateClippedButtons` from `./windowChecks`, fed with shell-scoped facts) and,
+ * for the faction picker, the `centred` verdict (`evaluateCentred`) against the free area
+ * (viewport horizontally; from `max(--map-viewport-top, --banner-slot-h)` down). Console
+ * errors come from the shared `watchErrors` collector (`../fixtures`).
+ *
+ * Findings never fail the run; the run fails only when no screenshot was taken at all
+ * (`test.afterAll`). The audit config seeds its isolated servers (backend :8100 /
+ * frontend :5273, temporary saves dir) — the user's `saves/` is never touched, and the lobby
+ * this file opens on the isolated backend is closed again by the next screen that needs one
+ * (`closeLeftoverLobby`).
+ *
+ * Run with `npm run e2e:shell`; the gallery over these shots is `gallery.mjs --dir
+ * fuzz_reports/shell/shots`.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
+import { closeLeftoverLobby, watchErrors } from "../fixtures";
+import {
+  evaluateCentred,
+  evaluateClippedButtons,
+  parseViewportTopPx,
+  type ButtonClipFact,
+  type RectLike,
+} from "./windowChecks";
+
+const BASE_URL = "http://localhost:5273";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, "../../..");
+const SHOTS = path.join(REPO, "fuzz_reports", "shell", "shots");
+
+const SIZES = [
+  { width: 1920, height: 1080 },
+  { width: 1366, height: 768 },
+] as const;
+
+const MIN_FONT_PX = 12;
+
+/* ---------------------------------------------------------------- page inspection -------------- */
+
+type ShellCheck = { name: string; ok: boolean; detail?: string; dx?: number; dy?: number };
+
+type ShellInspection = {
+  viewport: { width: number; height: number };
+  overflow: { scrollWidth: number; clientWidth: number; scrollHeight: number; clientHeight: number };
+  /** Visible text under the minimum size, already formatted (`"11px: \"…\""`). */
+  tinyText: string[];
+  /** Every enabled button/link on the screen with its visible (scroll-clipped) box. */
+  buttons: ButtonClipFact[];
+  /** Rect of the faction-picker dialog, or `null` when this screen has none. */
+  pickerPanel: RectLike | null;
+  /** Computed `top` probes (raw CSS, parsed in Node), as in `windows.audit.ts`. */
+  viewportTopCss: string | null;
+  bannerSlotCss: string | null;
+};
+
+type InspectArg = { minFontPx: number; pickerText: string | null };
+
+/**
+ * Runs in the browser. Collects plain facts only (see `windowChecks.ts`): page overflow,
+ * tiny text, per-button clip facts against the box the clipping ancestors (and the page
+ * itself, which scrolls) leave visible, the picker dialog rect, and the two top probes.
+ */
+function inspectShell(arg: InspectArg): ShellInspection {
+  const EPS = 1.5;
+
+  type CheckedElement = Element & { checkVisibility?: (options?: object) => boolean };
+
+  const visible = (el: Element): boolean => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return false;
+    const style = getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") {
+      return false;
+    }
+    const check = (el as CheckedElement).checkVisibility;
+    if (typeof check === "function") {
+      try {
+        if (
+          !check.call(el, {
+            opacityProperty: true,
+            visibilityProperty: true,
+            contentVisibilityAuto: true,
+          })
+        ) {
+          return false;
+        }
+      } catch {
+        /* older Chromium: the computed-style test above already decided */
+      }
+    }
+    return true;
+  };
+
+  const text = (el: Element | null): string =>
+    (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+
+  const disabled = (el: Element): boolean =>
+    el.hasAttribute("disabled") ||
+    el.getAttribute("aria-disabled") === "true" ||
+    (el as HTMLButtonElement).disabled === true;
+
+  const rectOf = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left, y: r.top, width: r.width, height: r.height };
+  };
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const rootEl = document.documentElement;
+
+  /* Tiny text: the same own-text rule as the window sweep. */
+  const tinyText: string[] = [];
+  for (const el of Array.from(document.querySelectorAll("*"))) {
+    if (!(el instanceof HTMLElement) && !(el instanceof SVGElement)) continue;
+    if (!visible(el)) continue;
+    const style = getComputedStyle(el);
+    if (style.display === "inline") continue;
+    const hasOwnText = Array.from(el.childNodes).some(
+      (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim().length > 0,
+    );
+    if (!hasOwnText) continue;
+    const size = Number.parseFloat(style.fontSize);
+    if (Number.isFinite(size) && size > 0 && size < arg.minFontPx) {
+      tinyText.push(`${size}px: "${text(el).slice(0, 32)}"`);
+    }
+  }
+
+  /* Button clip facts, shell-scoped: the clip box is the viewport intersected with every
+     clipping ancestor up to the root; an axis is revealable when the page itself scrolls
+     there or a clipping ancestor scrolls there with capacity. Judged in Node. */
+  const intersectRects = (a: RectLike, b: RectLike): RectLike => {
+    const x = Math.max(a.x, b.x);
+    const y = Math.max(a.y, b.y);
+    return {
+      x,
+      y,
+      width: Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x),
+      height: Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y),
+    };
+  };
+  const scrollingElement = document.scrollingElement;
+  const pageRevealX = scrollingElement ? scrollingElement.scrollWidth > scrollingElement.clientWidth + EPS : false;
+  const pageRevealY = scrollingElement ? scrollingElement.scrollHeight > scrollingElement.clientHeight + EPS : false;
+  const buttons: ButtonClipFact[] = Array.from(
+    document.querySelectorAll("button, [role='button'], a[href], input[type='button'], input[type='submit']"),
+  )
+    .filter((el) => visible(el) && !disabled(el))
+    .map((el) => {
+      const buttonRect = rectOf(el);
+      let clipRect: RectLike = { x: 0, y: 0, width: vw, height: vh };
+      let revealableX = pageRevealX;
+      let revealableY = pageRevealY;
+      let ancestor: Element | null = el.parentElement;
+      while (ancestor !== null) {
+        const style = getComputedStyle(ancestor);
+        if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+          clipRect = intersectRects(clipRect, rectOf(ancestor));
+          const anc = ancestor as HTMLElement;
+          if (
+            (style.overflowX === "auto" || style.overflowX === "scroll") &&
+            anc.scrollWidth > anc.clientWidth + EPS
+          ) {
+            revealableX = true;
+          }
+          if (
+            (style.overflowY === "auto" || style.overflowY === "scroll") &&
+            anc.scrollHeight > anc.clientHeight + EPS
+          ) {
+            revealableY = true;
+          }
+        }
+        ancestor = ancestor.parentElement;
+      }
+      return {
+        label: (el.getAttribute("aria-label") ?? text(el)).trim().slice(0, 60),
+        buttonRect,
+        clipRect,
+        revealableX,
+        revealableY,
+      };
+    });
+
+  /* The faction-picker dialog (only asked for on that screen): the visible dialog whose
+     accessible name or visible title carries the picker text. */
+  let pickerPanel: RectLike | null = null;
+  if (arg.pickerText !== null) {
+    const dialog = Array.from(document.querySelectorAll("[role='dialog']")).find(
+      (el) =>
+        visible(el) &&
+        ((el.getAttribute("aria-label") ?? "").includes(arg.pickerText!) ||
+          text(el).includes(arg.pickerText!)),
+    );
+    if (dialog) pickerPanel = rectOf(dialog);
+  }
+
+  const probeTop = (cssVar: string): string | null => {
+    const probeEl = document.createElement("div");
+    probeEl.style.cssText = `position:absolute;visibility:hidden;top:${cssVar}`;
+    document.documentElement.appendChild(probeEl);
+    const resolved = getComputedStyle(probeEl).top;
+    probeEl.remove();
+    return resolved;
+  };
+
+  return {
+    viewport: { width: vw, height: vh },
+    overflow: {
+      scrollWidth: Math.max(rootEl.scrollWidth, document.body?.scrollWidth ?? 0),
+      clientWidth: rootEl.clientWidth,
+      scrollHeight: Math.max(rootEl.scrollHeight, document.body?.scrollHeight ?? 0),
+      clientHeight: rootEl.clientHeight,
+    },
+    tinyText,
+    buttons,
+    pickerPanel,
+    viewportTopCss: probeTop("var(--map-viewport-top)"),
+    bannerSlotCss: probeTop("var(--banner-slot-h, 0px)"),
+  };
+}
+
+/** The T-0523 free area around a centred panel (see the file header). `null` = unresolved top. */
+function centredFreeRect(inspection: ShellInspection): RectLike | null {
+  const viewportTopPx = parseViewportTopPx(inspection.viewportTopCss);
+  if (viewportTopPx === null) return null;
+  const bannerSlotPx = parseViewportTopPx(inspection.bannerSlotCss) ?? 0;
+  const top = Math.max(viewportTopPx, bannerSlotPx);
+  return {
+    x: 0,
+    y: top,
+    width: inspection.viewport.width,
+    height: Math.max(0, inspection.viewport.height - top),
+  };
+}
+
+function shellChecks(inspection: ShellInspection, picker: boolean): ShellCheck[] {
+  const checks: ShellCheck[] = [];
+  const { overflow } = inspection;
+  const overflowOk = overflow.scrollWidth <= overflow.clientWidth;
+  checks.push({
+    name: "no-horizontal-overflow",
+    ok: overflowOk,
+    detail: overflowOk
+      ? `scrollWidth ${overflow.scrollWidth} <= clientWidth ${overflow.clientWidth}`
+      : `scrollWidth ${overflow.scrollWidth} > clientWidth ${overflow.clientWidth} (page is ${overflow.scrollHeight}px tall in a ${overflow.clientHeight}px viewport)`,
+  });
+  checks.push({
+    name: "no-tiny-font",
+    ok: inspection.tinyText.length === 0,
+    detail:
+      inspection.tinyText.length === 0
+        ? `every text >= ${MIN_FONT_PX}px`
+        : inspection.tinyText.slice(0, 5).join("; "),
+  });
+  const clipped = evaluateClippedButtons(inspection.buttons);
+  checks.push({ name: "no-clipped-button", ok: clipped.ok, detail: clipped.detail });
+  if (picker) {
+    if (inspection.pickerPanel === null) {
+      checks.push({ name: "centred", ok: false, detail: "faction picker dialog not found" });
+    } else {
+      const free = centredFreeRect(inspection);
+      if (free === null) {
+        checks.push({
+          name: "centred",
+          ok: false,
+          detail: "could not resolve --map-viewport-top for the free area",
+        });
+      } else {
+        const verdict = evaluateCentred(inspection.pickerPanel, free);
+        checks.push({
+          name: "centred",
+          ok: verdict.ok,
+          detail: `faction picker: dx ${Math.round(verdict.dx)}px dy ${Math.round(verdict.dy)}px (panel ${Math.round(inspection.pickerPanel.width)}x${Math.round(inspection.pickerPanel.height)} vs free area ${Math.round(free.width)}x${Math.round(free.height)} from y ${Math.round(free.y)}px)`,
+          dx: Math.round(verdict.dx),
+          dy: Math.round(verdict.dy),
+        });
+      }
+    }
+  }
+  return checks;
+}
+
+/* ---------------------------------------------------------------- navigation ------------------- */
+
+/** Waits until fonts and images have loaded and no finite animation is still running. */
+async function settleShellPage(page: Page): Promise<void> {
+  await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => undefined);
+  await page
+    .evaluate(async () => {
+      await document.fonts.ready.catch(() => undefined);
+      const pending = Array.from(document.images).filter((img) => !img.complete);
+      if (pending.length > 0) {
+        await Promise.race([
+          Promise.all(
+            pending.map(
+              (img) =>
+                new Promise<void>((resolve) => {
+                  img.addEventListener("load", () => resolve(), { once: true });
+                  img.addEventListener("error", () => resolve(), { once: true });
+                }),
+            ),
+          ),
+          new Promise((resolve) => setTimeout(resolve, 5_000)),
+        ]);
+      }
+    })
+    .catch(() => undefined);
+  // Ambient infinite animations (radar sweep, star drift) never finish; only finite ones
+  // mean the screen is still moving.
+  await page
+    .waitForFunction(
+      () =>
+        document.getAnimations().every((animation) => {
+          if (animation.playState !== "running") return true;
+          const timing = animation.effect?.getTiming();
+          return (
+            timing?.iterations === Infinity ||
+            (timing !== undefined &&
+              timing.duration !== null &&
+              timing.duration !== Infinity &&
+              animation.currentTime !== null &&
+              animation.currentTime >= timing.duration)
+          );
+        }),
+      null,
+      { timeout: 10_000 },
+    )
+    .catch(() => undefined);
+  await page.waitForTimeout(300);
+}
+
+async function gotoMenu(page: Page): Promise<void> {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+}
+
+async function openLobbyBrowser(page: Page): Promise<void> {
+  await gotoMenu(page);
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Your name" })).toBeVisible();
+}
+
+/** The lobby room with 4 seats, the last two taken by bots (host + 2 bots + 1 open seat). */
+async function openLobbyRoomFourSeats(page: Page): Promise<void> {
+  await closeLeftoverLobby(page);
+  await openLobbyBrowser(page);
+  await page.getByRole("textbox", { name: "Your name" }).fill("Auditor");
+  await page.getByRole("textbox", { name: "Lobby name" }).fill("Shell audit");
+  await page.getByRole("button", { name: "Create lobby" }).click();
+  await expect(page.getByRole("main", { name: "Players around the table" })).toBeVisible();
+  await page
+    .getByRole("radiogroup", { name: "Number of players" })
+    .getByRole("radio", { name: "4", exact: true })
+    .click();
+  await expect(page.getByRole("article", { name: "Seat 4" })).toBeVisible();
+  await page.getByRole("button", { name: "Add a bot as seat 3" }).click();
+  await page.getByRole("button", { name: "Add a bot as seat 4" }).click();
+  await expect
+    .poll(async () => page.getByText("Bot", { exact: true }).count(), { timeout: 20_000 })
+    .toBeGreaterThanOrEqual(2);
+}
+
+async function openFactionPicker(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /Faction for seat 1/ }).first().click();
+  await expect(page.getByRole("dialog", { name: /Faction for seat 1/ })).toBeVisible();
+}
+
+type Screen = { id: string; label: string; picker: boolean; open: (page: Page) => Promise<void> };
+
+const SCREENS: Screen[] = [
+  { id: "menu", label: "Main menu", picker: false, open: gotoMenu },
+  { id: "lobby-browser", label: "Lobby browser (Play)", picker: false, open: openLobbyBrowser },
+  {
+    id: "lobby-room",
+    label: "Lobby room (4 seats, 2 bots)",
+    picker: false,
+    open: openLobbyRoomFourSeats,
+  },
+  {
+    id: "faction-picker",
+    label: "Faction picker (seat 1)",
+    picker: true,
+    open: async (page) => {
+      await openLobbyRoomFourSeats(page);
+      await openFactionPicker(page);
+    },
+  },
+  {
+    id: "codex",
+    label: "Faction Codex gallery",
+    picker: false,
+    open: async (page) => {
+      await page.goto("/codex");
+      await expect(page.getByRole("textbox", { name: "Search factions" })).toBeVisible();
+    },
+  },
+  {
+    id: "codex-sol",
+    label: "Faction Codex — Sol",
+    picker: false,
+    open: async (page) => {
+      await page.goto("/codex/sol");
+      await expect(page.getByRole("link", { name: /All factions/ })).toBeVisible();
+    },
+  },
+];
+
+/* ---------------------------------------------------------------- the run ---------------------- */
+
+const counters = { screenshots: 0, failedChecks: 0 };
+
+function writeJson(file: string, value: unknown): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+}
+
+base.describe.configure({ mode: "serial" });
+
+/* One browser context for the whole file (one worker, serial), as in `windows.audit.ts`: a
+   fresh context per test would make the dev server ship the app's modules again per screen. */
+let sharedContext: BrowserContext | null = null;
+let sharedPage: Page | null = null;
+let pageErrors: string[] = [];
+/** Non-OK HTTP responses (a browser "Failed to load resource" console line names no URL). */
+const failedRequests: { status: number; url: string }[] = [];
+
+base.beforeAll(async ({ browser }) => {
+  sharedContext = await browser.newContext({
+    baseURL: BASE_URL,
+    viewport: SIZES[0],
+    reducedMotion: "reduce",
+  });
+  await sharedContext.addInitScript(() => {
+    const raw = localStorage.getItem("ti4_settings");
+    const current = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    localStorage.setItem("ti4_settings", JSON.stringify({ ...current, adminFastMode: true }));
+    localStorage.setItem("tutorial:tips-off", "1");
+  });
+  sharedPage = await sharedContext.newPage();
+  pageErrors = watchErrors(sharedPage);
+  sharedPage.on("response", (response) => {
+    if (response.status() >= 400) {
+      failedRequests.push({ status: response.status(), url: response.url() });
+    }
+  });
+  // Warm the dev server's module graph once, outside the timed tests.
+  await sharedPage.goto("/");
+});
+
+base.afterAll(async () => {
+  await sharedContext?.close();
+  sharedContext = null;
+  sharedPage = null;
+  // The tooling proof: the harness must have produced at least one real screenshot.
+  expect(counters.screenshots, "screenshots were written").toBeGreaterThan(0);
+});
+
+for (const screen of SCREENS) {
+  base(`[shell] ${screen.id}`, async () => {
+    base.setTimeout(300_000);
+    const page = sharedPage;
+    if (page === null) throw new Error("the shared shell audit page was not created");
+    const errors = pageErrors;
+
+    for (const size of SIZES) {
+      const png = path.join(SHOTS, `${screen.id}__${size.width}.png`);
+      const json = path.join(SHOTS, `${screen.id}__${size.width}.json`);
+      const errorsBefore = errors.length;
+      const requestsBefore = failedRequests.length;
+      let harnessError: string | null = null;
+      let inspection: ShellInspection | null = null;
+      try {
+        await page.setViewportSize({ width: size.width, height: size.height });
+        await screen.open(page);
+        await settleShellPage(page);
+        inspection = await page.evaluate(inspectShell, {
+          minFontPx: MIN_FONT_PX,
+          pickerText: screen.picker ? "Faction for seat 1" : null,
+        });
+      } catch (error) {
+        harnessError = (error as Error).message;
+        errors.push(`harness: ${harnessError}`);
+      }
+      try {
+        fs.mkdirSync(path.dirname(png), { recursive: true });
+        await page.screenshot({ path: png });
+        counters.screenshots += 1;
+      } catch (error) {
+        harnessError ??= (error as Error).message;
+        errors.push(`harness: ${(error as Error).message}`);
+      }
+      const checks: ShellCheck[] =
+        inspection !== null
+          ? shellChecks(inspection, screen.picker)
+          : [{ name: "harness", ok: false, detail: harnessError ?? "no inspection" }];
+      if (harnessError !== null && inspection !== null) {
+        checks.push({ name: "harness", ok: false, detail: harnessError });
+      }
+      writeJson(json, {
+        screen: screen.id,
+        label: screen.label,
+        width: size.width,
+        height: size.height,
+        png: path.relative(REPO, png).replace(/\\/g, "/"),
+        harness_error: harnessError,
+        checks,
+        inspection,
+        console_errors: errors.slice(errorsBefore),
+        failed_requests: failedRequests.slice(requestsBefore),
+      });
+      counters.failedChecks += checks.filter((check) => !check.ok).length;
+      if (process.env.AUDIT_DEBUG) {
+        console.log(
+          `[shell] ${screen.id} ${size.width}: ${inspection ? `${inspection.buttons.length} button(s)` : "no inspection"}${harnessError ? `, harness: ${harnessError.slice(0, 120)}` : ""}`,
+        );
+      }
+    }
+  });
+}

@@ -18,8 +18,13 @@
  * below another decision dialog whose header is still visible — it should be minimised to a pill;
  * a full-screen overlay below a modal is exempt) and `no-clipped-button` (every enabled button or
  * link inside a decision window lies fully inside the box its clipping ancestors leave visible,
- * or the ancestor clipping the cut edge scrolls on that axis far enough to reveal it). Failures
- * are FINDINGS: they are written to
+ * or the ancestor clipping the cut edge scrolls on that axis far enough to reveal it). T-0523
+ * adds `centred`: a `[data-fullscreen-overlay]` panel (its first dialog child, else its single
+ * content child, else the full scene itself) and every centred (non-floating) AppModal/ds
+ * dialog sits within 24px of the free area's centre per axis it does not fill — free area
+ * horizontally the viewport, vertically from `max(--map-viewport-top, --banner-slot-h)` to the
+ * bottom. Docked windows on purpose (the strategy `.topDock`, the Decisions column, banners)
+ * are not measured. Failures are FINDINGS: they are written to
  * the sidecar JSON (`<save>__<width>.json`), the gallery and WINDOWS.md, never hidden by a skip, and
  * never fail the run. The run fails only when the tooling is broken — `test.afterAll` asserts that
  * snapshots were generated, at least one window rendered and at least one screenshot was taken.
@@ -42,6 +47,7 @@ import { test as base, expect, type BrowserContext, type Page } from "@playwrigh
 import { watchErrors } from "../fixtures";
 import {
   evaluateBannerTopSlot,
+  evaluateCentred,
   evaluateClippedButtons,
   evaluateStacked,
   parseViewportTopPx,
@@ -153,7 +159,13 @@ function collectSnapshots(): { snapshots: Snapshot[]; missing: string[] } {
 
 /* ---------------------------------------------------------------- page inspection -------------- */
 
-type WindowCheck = { name: string; ok: boolean; detail?: string };
+type WindowCheck = { name: string; ok: boolean; detail?: string; dx?: number; dy?: number };
+
+/** T-0523 `centred` fact: the panel to measure, judged in Node against the free area. */
+type CentredFact = {
+  kind: "fullscreen-overlay" | "centred-modal";
+  panel: RectLike;
+};
 
 type WindowInspection = {
   /** Accessible name (may be empty — that is one of the checks). */
@@ -173,6 +185,8 @@ type WindowInspection = {
     stackedCandidates: StackedCandidate[];
     /** Every enabled button inside the window with its visible (scroll-clipped) box. */
     buttons: ButtonClipFact[];
+    /** T-0523: the centred panel to measure, or `null` for windows docked on purpose. */
+    centred: CentredFact | null;
   };
 };
 
@@ -196,6 +210,8 @@ type PageInspection = {
   banners?: BannerFact[];
   /** Computed `top` of a probe using `var(--map-viewport-top)` (raw CSS, parsed in Node). */
   viewportTopCss?: string | null;
+  /** Computed `top` of a probe using `var(--banner-slot-h, 0px)` (raw CSS, parsed in Node). */
+  bannerSlotCss?: string | null;
 };
 
 type InspectArg = { minFontPx: number; marker: Marker | null };
@@ -608,6 +624,47 @@ function inspectWindows(arg: InspectArg): PageInspection {
         };
       });
 
+    /* T-0523 `centred` fact: the panel that must sit in the free area's centre, or `null`
+       for windows docked on purpose (strategy `.topDock`, Decisions column, banners).
+       - a `[data-fullscreen-overlay]`: its first visible dialog child when it wraps one,
+         else its single visible content child (the centred panel of e.g. Exploration,
+         whose overlay root is the full-viewport grid), else the scene root itself (a
+         full scene fills the axes and passes by the fills rule);
+       - a centred (non-floating) AppModal/ds dialog: a `data-ds-window` popup that is not
+         floating and whose parent is the ds modal inner (fixed, viewport-sized). The
+         parent test is what keeps the docked strategy `.topDock` out: it also carries
+         `data-ds-window`, but it is a plain div in the game shell, not a ds popup. */
+    let centred: CentredFact | null = null;
+    if (root.matches("[data-fullscreen-overlay]")) {
+      const dialogChild =
+        Array.from(root.querySelectorAll("[role='dialog']")).find(
+          (el) => el !== root && visible(el),
+        ) ?? null;
+      const contentChildren = Array.from(root.children).filter(
+        (el) => visible(el) && el.getAttribute("aria-hidden") !== "true",
+      );
+      const panelEl = dialogChild ?? (contentChildren.length === 1 ? contentChildren[0] : root);
+      centred = { kind: "fullscreen-overlay", panel: rectOf(panelEl) };
+    } else if (
+      root.hasAttribute("data-ds-window") &&
+      !root.hasAttribute("data-floating") &&
+      !root.hasAttribute("data-dock-side") &&
+      !Array.from(root.classList).some((token) => token.includes("topDock"))
+    ) {
+      const parent = root.parentElement;
+      if (parent !== null) {
+        const parentStyle = getComputedStyle(parent);
+        const parentRect = parent.getBoundingClientRect();
+        if (
+          parentStyle.position === "fixed" &&
+          parentRect.width >= vw - EPS &&
+          parentRect.height >= vh - EPS
+        ) {
+          centred = { kind: "centred-modal", panel: rect };
+        }
+      }
+    }
+
     return {
       label: name,
       role: root.getAttribute("role"),
@@ -619,6 +676,7 @@ function inspectWindows(arg: InspectArg): PageInspection {
         isFullscreenOverlay: root.matches("[data-fullscreen-overlay]"),
         stackedCandidates,
         buttons,
+        centred,
       },
     };
   });
@@ -632,6 +690,16 @@ function inspectWindows(arg: InspectArg): PageInspection {
   const viewportTopCss: string | null = (() => {
     const probeEl = document.createElement("div");
     probeEl.style.cssText = "position:absolute;visibility:hidden;top:var(--map-viewport-top)";
+    document.documentElement.appendChild(probeEl);
+    const resolved = getComputedStyle(probeEl).top;
+    probeEl.remove();
+    return resolved;
+  })();
+  /* T-0523: `--banner-slot-h` with the same `0px` fallback `AppModal` uses, so an unset
+     variable (no open banner slot) resolves to 0 instead of `auto`. */
+  const bannerSlotCss: string | null = (() => {
+    const probeEl = document.createElement("div");
+    probeEl.style.cssText = "position:absolute;visibility:hidden;top:var(--banner-slot-h, 0px)";
     document.documentElement.appendChild(probeEl);
     const resolved = getComputedStyle(probeEl).top;
     probeEl.remove();
@@ -676,6 +744,7 @@ function inspectWindows(arg: InspectArg): PageInspection {
     expectedSeen,
     banners,
     viewportTopCss,
+    bannerSlotCss,
   };
 }
 
@@ -933,13 +1002,32 @@ function writeJson(file: string, value: unknown): void {
 }
 
 /**
- * Judges the T-0443 facts `inspectWindows` collected in the browser, appending the `stacked` and
- * `no-clipped-button` checks to each window (`banner-top-slot` is a page-level check, added in
- * `verdict`). Runs in Node on every fresh report from `page.evaluate`, so each report is judged
- * exactly once.
+ * The T-0523 free area: horizontally the viewport; vertically from
+ * `max(--map-viewport-top, --banner-slot-h)` (banner slot 0 when unset) to the bottom.
+ * `null` when `--map-viewport-top` cannot be resolved.
+ */
+function centredFreeRect(report: PageInspection): RectLike | null {
+  const viewportTopPx = parseViewportTopPx(report.viewportTopCss);
+  if (viewportTopPx === null) return null;
+  const bannerSlotPx = parseViewportTopPx(report.bannerSlotCss) ?? 0;
+  const top = Math.max(viewportTopPx, bannerSlotPx);
+  return {
+    x: 0,
+    y: top,
+    width: report.viewport.width,
+    height: Math.max(0, report.viewport.height - top),
+  };
+}
+
+/**
+ * Judges the T-0443 facts `inspectWindows` collected in the browser, appending the `stacked`,
+ * `no-clipped-button` and (T-0523) `centred` checks to each window (`banner-top-slot` is a
+ * page-level check, added in `verdict`). Runs in Node on every fresh report from
+ * `page.evaluate`, so each report is judged exactly once.
  */
 function finalizeReport(report: PageInspection): PageInspection {
   const viewportRect: RectLike = { x: 0, y: 0, width: report.viewport.width, height: report.viewport.height };
+  const freeRect = centredFreeRect(report);
   for (const window of report.windows) {
     const facts = window.facts;
     if (!facts) continue;
@@ -955,6 +1043,24 @@ function finalizeReport(report: PageInspection): PageInspection {
       ok: clippedButtons.ok,
       detail: clippedButtons.detail,
     });
+    if (facts.centred) {
+      if (freeRect === null) {
+        window.checks.push({
+          name: "centred",
+          ok: false,
+          detail: `${facts.centred.kind}: could not resolve --map-viewport-top for the free area`,
+        });
+      } else {
+        const verdictForPanel = evaluateCentred(facts.centred.panel, freeRect);
+        window.checks.push({
+          name: "centred",
+          ok: verdictForPanel.ok,
+          detail: `${facts.centred.kind}: dx ${Math.round(verdictForPanel.dx)}px dy ${Math.round(verdictForPanel.dy)}px (panel ${Math.round(facts.centred.panel.width)}x${Math.round(facts.centred.panel.height)} vs free area ${Math.round(freeRect.width)}x${Math.round(freeRect.height)} from y ${Math.round(freeRect.y)}px)`,
+          dx: Math.round(verdictForPanel.dx),
+          dy: Math.round(verdictForPanel.dy),
+        });
+      }
+    }
   }
   return report;
 }

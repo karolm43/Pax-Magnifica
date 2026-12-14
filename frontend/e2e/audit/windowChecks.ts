@@ -15,7 +15,9 @@
  *   normal and exempt (only the Decisions panel collapses);
  * - `no-clipped-button`: every enabled button inside a decision window lies fully inside the
  *   box its clipping ancestors leave visible, or the ancestor that actually clips the cut edge
- *   scrolls on that axis far enough to reveal it.
+ *   scrolls on that axis far enough to reveal it;
+ * - `centred` (T-0523): a centred scene panel / dialog sits within tolerance of the free
+ *   area's centre on each axis it does not fill.
  */
 
 export type RectLike = { x: number; y: number; width: number; height: number };
@@ -201,6 +203,33 @@ export type ButtonClipFact = {
   /** Same, for the Y axis / the ancestor clipping the cut Y edge. */
   revealableY: boolean;
 };
+
+/** Default per-axis tolerance (px) for `evaluateCentred` (T-0523). */
+export const CENTRED_TOLERANCE_PX = 24;
+
+export type CentredVerdict = { dx: number; dy: number; ok: boolean };
+
+/**
+ * `centred` (T-0523): how far the panel's centre sits from the free area's centre, per axis
+ * (`dx` = panel centre − free centre, likewise `dy`). `ok` when both axes are within
+ * `tolerancePx`, or the panel fills the free area on that axis (a full-bleed scene has no
+ * centring to judge on the axis it spans — `evaluateCentred` still reports the raw offsets).
+ * The free area is the caller's to define (viewport horizontally; from
+ * `max(--map-viewport-top, --banner-slot-h)` to the bottom vertically).
+ */
+export function evaluateCentred(
+  panel: RectLike,
+  free: RectLike,
+  tolerancePx = CENTRED_TOLERANCE_PX,
+): CentredVerdict {
+  const dx = panel.x + panel.width / 2 - (free.x + free.width / 2);
+  const dy = panel.y + panel.height / 2 - (free.y + free.height / 2);
+  const fillsX = panel.width >= free.width - GEOMETRY_EPS_PX;
+  const fillsY = panel.height >= free.height - GEOMETRY_EPS_PX;
+  const ok =
+    (fillsX || Math.abs(dx) <= tolerancePx) && (fillsY || Math.abs(dy) <= tolerancePx);
+  return { dx, dy, ok };
+}
 
 /**
  * `no-clipped-button`: an enabled button is clipped when it spills out of its clipping box on
