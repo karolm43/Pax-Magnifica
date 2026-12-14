@@ -34,11 +34,20 @@ class ChatMessage:
     """Jedna wiadomość: numer, nadawca, adresat szeptu (``None`` = do wszystkich), treść, czas."""
 
     seq: int
-    sender: str
-    text: str
+    sender: str | None
+    text: str | None
     at: float
     to: str | None = None
     voice: bool = False
+    kind: str = "chat"
+    """Entry flavour (T-0513): ``"chat"`` for a player line, ``"system"`` for a
+    lobby settings/lifecycle line. The in-game chat only ever writes ``"chat"``."""
+    code: str | None = None
+    """Stable machine code of a system entry (e.g. ``member_joined``); ``None`` for chat."""
+    params: dict[str, Any] = field(default_factory=dict, hash=False)
+    """Machine params of a system entry (e.g. ``{"name": "Ania"}``); empty for chat.
+    Excluded from the hash (T-0513 attempt 2): a dict (and list-valued params)
+    is unhashable, and the frozen dataclasses must stay hashable."""
 
 
 @dataclass(frozen=True)
@@ -46,36 +55,126 @@ class ChatLog:
     """Dziennik czatu partii (niezmienny; ``post`` zwraca nowy)."""
 
     messages: tuple[ChatMessage, ...] = field(default_factory=tuple)
+    high_water: int = 0
+    """Highest seq ever issued (T-0513): survives trimming and ``cleared()`` so a
+    polling client's ``after`` cursor never goes backwards on a store swap."""
 
     @property
     def last_seq(self) -> int:
-        return self.messages[-1].seq if self.messages else 0
+        return max(self.high_water, self.messages[-1].seq if self.messages else 0)
+
+    def cleared(self) -> ChatLog:
+        """Drop every message but keep the seq high-water mark (lobby reset / game start)."""
+        return ChatLog((), self.last_seq)
 
     def to_json(self) -> str:
-        return json.dumps([asdict(m) for m in self.messages])
+        return json.dumps(
+            {"seq": self.last_seq, "messages": [asdict(m) for m in self.messages]}
+        )
 
     @classmethod
     def from_json(cls, raw: str | None) -> ChatLog:
+        log, _corrupted = cls.parse(raw)
+        return log
+
+    @classmethod
+    def parse(
+        cls, raw: str | None, *, require_envelope: bool = False
+    ) -> tuple[ChatLog, bool]:
+        """Parse a stored log; ``(log, corrupted)`` and never raises (T-0513/T-0512).
+
+        ``require_envelope`` (the lobby store, T-0513 attempt 2) restores the
+        full T-0512 lobby criteria: only the ``{"seq", "messages"}`` envelope is
+        a clean container (a bare list is corrupted there) and every entry must
+        carry a string ``kind``. Without it (the in-game chat) the legacy
+        bare-list format still loads and a kind-less entry defaults to
+        ``"chat"`` — that store never wrote a ``kind``. Anything else present
+        but unreadable (bad JSON, wrong container types, an entry without an
+        int ``seq`` / numeric ``at`` or with mistyped optional fields) is
+        ``corrupted``; valid entries of a partly damaged log are kept.
+        """
         if not raw:
-            return cls()
+            return cls(), False
         try:
-            items = json.loads(raw)
-        except ValueError:
-            return cls()
-        return cls(
-            tuple(
-                ChatMessage(
-                    seq=int(m["seq"]),
-                    sender=str(m["sender"]),
-                    text=str(m["text"]),
-                    at=float(m["at"]),
-                    to=None if m.get("to") is None else str(m["to"]),
-                    voice=bool(m.get("voice", False)),
-                )
-                for m in items
-                if isinstance(m, dict)
-            )
-        )
+            data = json.loads(raw)
+        except (TypeError, ValueError):
+            return cls(), True
+        corrupted = False
+        high = 0
+        raw_messages: object
+        if isinstance(data, dict):
+            raw_messages = data.get("messages", [])
+            seq_top = data.get("seq")
+            if isinstance(seq_top, int) and not isinstance(seq_top, bool):
+                high = seq_top
+            else:
+                corrupted = True
+        elif isinstance(data, list) and not require_envelope:
+            raw_messages = data
+        else:
+            return cls(), True
+        if not isinstance(raw_messages, list):
+            return cls(), True
+        messages: list[ChatMessage] = []
+        for entry in raw_messages:
+            message = _entry_from(entry, require_kind=require_envelope)
+            if message is None:
+                corrupted = True
+            else:
+                messages.append(message)
+        if messages:
+            high = max(high, messages[-1].seq)
+        return cls(tuple(messages), high), corrupted
+
+
+def _entry_from(entry: object, *, require_kind: bool) -> ChatMessage | None:
+    """One stored entry → ``ChatMessage``; ``None`` when its core fields are mistyped
+    (``require_kind``: a missing/non-string ``kind`` is mistyped — lobby store only)."""
+    if not isinstance(entry, dict):
+        return None
+    seq = entry.get("seq")
+    at = entry.get("at")
+    if isinstance(seq, bool) or not isinstance(seq, int):
+        return None
+    if isinstance(at, bool) or not isinstance(at, (int, float)):
+        return None
+    sender = entry.get("sender")
+    if sender is not None and not isinstance(sender, str):
+        return None
+    text = entry.get("text")
+    if text is not None and not isinstance(text, str):
+        return None
+    to = entry.get("to")
+    if to is not None and not isinstance(to, str):
+        return None
+    if require_kind:
+        kind = entry.get("kind")
+        if not isinstance(kind, str):
+            return None
+    else:
+        kind = entry.get("kind", "chat")
+        if not isinstance(kind, str):
+            return None
+    code = entry.get("code")
+    if code is not None and not isinstance(code, str):
+        return None
+    params = entry.get("params", {})
+    if not isinstance(params, dict):
+        return None
+    voice = entry.get("voice", False)
+    if not isinstance(voice, bool):
+        return None
+    return ChatMessage(
+        seq=seq,
+        sender=sender,
+        text=text,
+        at=float(at),
+        to=to,
+        voice=voice,
+        kind=kind,
+        code=code,
+        params=dict(params),
+    )
 
 
 def post(
@@ -107,19 +206,57 @@ def post(
         raise ValueError("The message is empty.")
     if len(body) > MAX_LENGTH:
         raise ValueError(f"The message is too long (max {MAX_LENGTH} characters).")
+    seq = log.last_seq + 1
+    message = ChatMessage(seq=seq, sender=sender, text=body, at=now, to=to, voice=voice)
+    return ChatLog((*log.messages, message)[-MAX_MESSAGES:], seq)
+
+
+def append_entry(
+    log: ChatLog,
+    *,
+    sender: str | None,
+    text: str | None,
+    at: float,
+    kind: str = "chat",
+    code: str | None = None,
+    params: dict[str, Any] | None = None,
+    limit: int = MAX_MESSAGES,
+) -> ChatLog:
+    """Append one entry without the in-game player/whisper validation (T-0513).
+
+    The lobby log lives on the same ``ChatLog``: its senders are display names
+    (not seated players) and its system lines carry ``sender``/``text`` of
+    ``None`` plus a stable ``code`` + ``params``. Text bounds for player lines
+    are enforced by the lobby endpoint before it calls this. The new seq comes
+    from the log's high-water mark and the log is trimmed to ``limit`` entries.
+    """
+    seq = log.last_seq + 1
     message = ChatMessage(
-        seq=log.last_seq + 1, sender=sender, text=body, at=now, to=to, voice=voice
+        seq=seq,
+        sender=sender,
+        text=text,
+        at=at,
+        kind=kind,
+        code=code,
+        params=dict(params or {}),
     )
-    return ChatLog((*log.messages, message)[-MAX_MESSAGES:])
+    kept = (*log.messages, message)[-limit:] if limit > 0 else ()
+    return ChatLog(kept, seq)
 
 
 def visible(log: ChatLog, viewer: str | None, *, sees_everything: bool) -> list[dict[str, Any]]:
     """Wiadomości z perspektywy ``viewer``: cudzy szept bez treści (``text = None``).
 
     ``sees_everything`` (tryb lokalny / host-operator bez miejsca) widzi wszystko.
+
+    In-game projection only (T-0513 attempt 2): system/lobby entries and any
+    sender-less entry are skipped, so ``sender`` is always a string here —
+    the chat router's view model rejects ``None``.
     """
     out: list[dict[str, Any]] = []
     for m in log.messages:
+        if m.kind != "chat" or m.sender is None:
+            continue
         private = m.to is not None and not sees_everything and viewer not in (m.sender, m.to)
         out.append(
             {

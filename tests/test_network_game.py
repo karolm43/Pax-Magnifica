@@ -855,6 +855,113 @@ def test_lobby_chat_log_is_bounded(registry: StaticDataRegistry) -> None:
     assert client.get("/lobby").json()["chat_seq"] == 205
 
 
+def test_lobby_chat_persists_through_chatlog_and_seq_never_decreases(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0513: the lobby log runs on ``core.chat.ChatLog`` — player and system
+    lines interleave in seq order, the stored meta parses back through
+    ``ChatLog``, and ``chat_seq`` never decreases across a clear/reload."""
+    from src.api.routers.network import LOBBY_CHAT_META_KEY
+    from src.core import chat as core_chat
+
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    client.post("/lobby/open", json={"reset": True})
+    draft = {"slots": [_slot("Host"), _slot("")], "mapString": "", "step": 0}
+    assert client.put("/lobby/draft", json={"draft": draft}).status_code == 200
+    assert client.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE).status_code == 200
+    assert client.post("/lobby/chat", json={"text": "hello"}).status_code == 200
+    assert client.patch("/lobby/draft", json={"mapString": "6p-random"}).status_code == 200
+    assert client.post("/lobby/chat", json={"text": "again"}).status_code == 200
+
+    messages = _lobby_log(client, {})
+    assert [(m["seq"], m["kind"], m["sender"], m["text"], m["code"]) for m in messages] == [
+        (1, "system", None, None, "member_joined"),
+        (2, "chat", "Host", "hello", None),
+        (3, "system", None, None, "map_changed"),
+        (4, "chat", "Host", "again", None),
+    ]
+    assert [m["params"] for m in messages if m["kind"] == "system"] == [
+        {"name": "Ania"},
+        {"mapString": "6p-random"},
+    ]
+
+    # The persisted store is a ChatLog: a fresh parse restores every line.
+    ctx = client.app.state.ctx  # type: ignore[attr-defined]
+    stored = core_chat.ChatLog.from_json(ctx.service.get_meta(LOBBY_CHAT_META_KEY))
+    assert [m.seq for m in stored.messages] == [1, 2, 3, 4]
+    assert [(m.kind, m.text, m.code) for m in stored.messages] == [
+        ("system", None, "member_joined"),
+        ("chat", "hello", None),
+        ("system", None, "map_changed"),
+        ("chat", "again", None),
+    ]
+    assert stored.last_seq == client.get("/lobby").json()["chat_seq"] == 4
+
+    # A lobby reset clears the lines but chat_seq must not go backwards.
+    assert client.post("/lobby/open", json={"reset": True}).status_code == 200
+    assert _lobby_log(client, {}) == []
+    assert client.get("/lobby").json()["chat_seq"] == 4
+    posted = client.post("/lobby/chat", json={"text": "after reset"})
+    assert posted.status_code == 200, posted.text
+    assert [(m["seq"], m["text"]) for m in posted.json()["messages"]] == [(5, "after reset")]
+
+
+def test_lobby_chat_migrates_pre_chatlog_store_on_load(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0513: a lobby log written by the old forked JSON store (``{"seq",
+    "messages"}`` envelope) loads onto ``ChatLog`` with its seq high-water
+    intact, and new lines continue from there."""
+    from src.api.routers.network import LOBBY_CHAT_META_KEY
+    from src.core import chat as core_chat
+
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    assert client.post("/lobby/open", json={"reset": True}).status_code == 200
+    ctx = client.app.state.ctx  # type: ignore[attr-defined]
+    old_store = {
+        "seq": 7,
+        "messages": [
+            {
+                "seq": 6,
+                "kind": "chat",
+                "sender": "Ania",
+                "text": "old line",
+                "code": None,
+                "params": {},
+                "at": 1.0,
+            },
+            {
+                "seq": 7,
+                "kind": "system",
+                "sender": None,
+                "text": None,
+                "code": "member_joined",
+                "params": {"name": "Bo"},
+                "at": 2.0,
+            },
+        ],
+    }
+    ctx.service.set_meta(LOBBY_CHAT_META_KEY, json.dumps(old_store))
+
+    messages = _lobby_log(client, {})
+    assert [(m["seq"], m["kind"], m["sender"], m["text"], m["code"]) for m in messages] == [
+        (6, "chat", "Ania", "old line", None),
+        (7, "system", None, None, "member_joined"),
+    ]
+    assert client.get("/lobby").json()["chat_seq"] == 7
+
+    posted = client.post("/lobby/chat", json={"text": "new line"})
+    assert posted.status_code == 200, posted.text
+    assert [m["seq"] for m in posted.json()["messages"]] == [6, 7, 8]
+    # After the first save through ChatLog the store parses back as a ChatLog.
+    stored = core_chat.ChatLog.from_json(ctx.service.get_meta(LOBBY_CHAT_META_KEY))
+    assert [(m.seq, m.kind, m.text, m.code) for m in stored.messages] == [
+        (6, "chat", "old line", None),
+        (7, "system", None, "member_joined"),
+        (8, "chat", "new line", None),
+    ]
+
+
 def test_lobby_draft_settings_events_diff() -> None:
     """T-0470 unit: ``settings_events`` diffs host fields, coalesces, ignores setup."""
     from src.api.lobby_draft import settings_events
@@ -1262,6 +1369,38 @@ def test_corrupted_lobby_log_is_409_not_500_and_host_resets(
         assert reset.status_code == 200, reset.text
         assert client.get("/lobby/chat").json()["messages"] == []
         assert client.post("/lobby/chat", json={"text": "fresh"}).status_code == 200
+
+
+def test_lobby_log_kindless_and_bare_list_are_409(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0513 attempt 2: T-0512's lobby criteria restored in full — an envelope
+    entry with a missing (or non-string) ``kind`` and a bare-list lobby payload
+    are corrupted (409 on the lobby), not clean chat lines. The host reset clears."""
+    from src.api.routers.network import LOBBY_CHAT_META_KEY
+
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    assert client.post("/lobby/open", json={"reset": True}).status_code == 200
+    ctx = client.app.state.ctx  # type: ignore[attr-defined]
+
+    kindless = (
+        '{"seq": 1, "messages": [{"seq": 1, "sender": "Ania", "text": "hi", "at": 1.0}]}'
+    )
+    bad_kind = (
+        '{"seq": 1, "messages": [{"seq": 1, "kind": 42, "sender": "Ania",'
+        ' "text": "hi", "at": 1.0}]}'
+    )
+    bare_list = '[{"seq": 1, "sender": "Ania", "text": "hi", "at": 1.0}]'
+    for garbage in (kindless, bad_kind, bare_list):
+        ctx.service.set_meta(LOBBY_CHAT_META_KEY, garbage)
+        assert client.get("/lobby").status_code == 409
+        assert client.get("/lobby/chat").status_code == 409
+        assert client.post("/lobby/chat", json={"text": "hi"}).status_code == 409
+
+        reset = client.post("/lobby/open", json={"reset": True})
+        assert reset.status_code == 200, reset.text
+        assert client.get("/lobby").status_code == 200
+        assert client.get("/lobby/chat").json()["messages"] == []
 
 
 def test_corrupted_seats_blob_loads_as_fresh_registry() -> None:

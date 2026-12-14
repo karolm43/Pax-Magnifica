@@ -11,7 +11,6 @@ Tokeny żyją w ``AppContext.seats`` i w metadanych pliku partii, nigdy w ``Game
 from __future__ import annotations
 
 import copy
-import json
 import random
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -122,73 +121,35 @@ class LobbyView(BaseModel):
     """How many seatless watchers a running game has (T-0471); never players/bots."""
 
 
-# --- Lobby chat + settings log (T-0470) ---------------------------------------------------
+# --- Lobby chat + settings log (T-0470, on ``core.chat.ChatLog`` since T-0513) -------------
 #
-# Stored outside ``GameState`` in the save-file meta (like the in-game chat,
-# ``routers/chat.py``): a ``{"seq": int, "messages": [...]}`` JSON under
-# ``LOBBY_CHAT_META_KEY``, bounded to the last ``LOBBY_CHAT_LIMIT`` messages;
-# ``seq`` is the high-water mark and survives trimming/clearing so a polling
-# client's ``after`` never goes backwards. Entries reuse the in-game chat
-# shape (``seq``/``sender``/``text``/``at``) plus ``kind`` (``"chat"`` /
-# ``"system"``) and, for system lines, a stable ``code`` + ``params``.
+# One chat store for lobby and game (T-0513): the lobby log is a ``ChatLog``
+# (one per lobby) persisted under ``LOBBY_CHAT_META_KEY`` in the save-file meta,
+# like the in-game chat (``routers/chat.py``). Entries are ``ChatMessage``s:
+# player lines carry ``kind="chat"``; system lines carry ``kind="system"`` plus
+# a stable ``code`` + ``params`` and no ``sender``/``text``. The store envelope
+# is ``ChatLog``'s own ``{"seq", "messages"}`` JSON — identical to the pre-T-0513
+# lobby envelope, so an existing lobby log migrates on load (the next save adds
+# the ``ChatMessage`` fields ``to``/``voice``/``kind``/``code``/``params``).
+# ``seq`` is the log's high-water mark: it survives trimming to the last
+# ``LOBBY_CHAT_LIMIT`` messages and clearing, so a polling client's ``after``
+# (and ``LobbyView.chat_seq``) never goes backwards.
 
 LOBBY_CHAT_META_KEY = "lobby_chat"
 LOBBY_CHAT_LIMIT = 200
 
 
-def _parse_lobby_log(raw: str | None) -> tuple[dict[str, Any], bool]:
-    """Parse the stored lobby log; ``(log, corrupted)`` and never raises (T-0512).
-
-    A missing log is a clean empty one. Anything present but unreadable (bad
-    JSON, wrong container types, an entry without an int ``seq`` / string
-    ``kind`` / numeric ``at``) is ``corrupted``: endpoints then answer a
-    player-facing 409 instead of a 500, and the host resets the lobby
-    (``POST /lobby/open`` with ``reset``) to start clean. Valid entries of a
-    partly damaged log are kept for the internal readers.
-    """
-    empty: dict[str, Any] = {"seq": 0, "messages": []}
-    if not raw:
-        return empty, False
-    try:
-        data = json.loads(raw)
-    except (TypeError, ValueError):
-        return empty, True
-    if not isinstance(data, dict):
-        return empty, True
-    raw_messages = data.get("messages", [])
-    if not isinstance(raw_messages, list):
-        return empty, True
-    messages: list[dict[str, Any]] = []
-    corrupted = False
-    for entry in raw_messages:
-        if (
-            isinstance(entry, dict)
-            and isinstance(entry.get("seq"), int)
-            and not isinstance(entry.get("seq"), bool)
-            and isinstance(entry.get("kind"), str)
-            and isinstance(entry.get("at"), (int, float))
-            and not isinstance(entry.get("at"), bool)
-        ):
-            messages.append(entry)
-        else:
-            corrupted = True
-    seq = data.get("seq")
-    high = int(seq) if isinstance(seq, int) and not isinstance(seq, bool) else 0
-    if not isinstance(seq, int) or isinstance(seq, bool):
-        corrupted = True
-    return (
-        {"seq": max(high, int(messages[-1]["seq"]) if messages else high), "messages": messages},
-        corrupted,
+def _lobby_log(ctx: AppContext) -> core_chat.ChatLog:
+    log, _corrupted = core_chat.ChatLog.parse(
+        ctx.service.get_meta(LOBBY_CHAT_META_KEY), require_envelope=True
     )
-
-
-def _lobby_log(ctx: AppContext) -> dict[str, Any]:
-    log, _corrupted = _parse_lobby_log(ctx.service.get_meta(LOBBY_CHAT_META_KEY))
     return log
 
 
 def _lobby_log_corrupted(ctx: AppContext) -> bool:
-    _log, corrupted = _parse_lobby_log(ctx.service.get_meta(LOBBY_CHAT_META_KEY))
+    _log, corrupted = core_chat.ChatLog.parse(
+        ctx.service.get_meta(LOBBY_CHAT_META_KEY), require_envelope=True
+    )
     return corrupted
 
 
@@ -212,31 +173,31 @@ def _ensure_game_not_started(ctx: AppContext, detail: str) -> None:
         raise HTTPException(status_code=409, detail=detail)
 
 
-def _save_lobby_log(ctx: AppContext, log: dict[str, Any]) -> None:
-    ctx.service.set_meta(LOBBY_CHAT_META_KEY, json.dumps(log))
+def _save_lobby_log(ctx: AppContext, log: core_chat.ChatLog) -> None:
+    ctx.service.set_meta(LOBBY_CHAT_META_KEY, log.to_json())
 
 
-def _append_lobby_log(ctx: AppContext, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Append ``entries`` (``kind``/``sender``/``text``/``code``/``params``) with seqs."""
+def _append_lobby_log(
+    ctx: AppContext, entries: list[dict[str, Any]]
+) -> list[core_chat.ChatMessage]:
+    """Append ``entries`` (``kind``/``sender``/``text``/``code``/``params``) via ``ChatLog``."""
     if not entries:
         return []
     log = _lobby_log(ctx)
     now = ctx.service.now()
-    created: list[dict[str, Any]] = []
+    created: list[core_chat.ChatMessage] = []
     for entry in entries:
-        log["seq"] = int(log["seq"]) + 1
-        message = {
-            "seq": log["seq"],
-            "kind": entry["kind"],
-            "sender": entry.get("sender"),
-            "text": entry.get("text"),
-            "code": entry.get("code"),
-            "params": entry.get("params") or {},
-            "at": now,
-        }
-        created.append(message)
-        log["messages"].append(message)
-    log["messages"] = log["messages"][-LOBBY_CHAT_LIMIT:]
+        log = core_chat.append_entry(
+            log,
+            sender=entry.get("sender"),
+            text=entry.get("text"),
+            at=now,
+            kind=str(entry.get("kind") or "chat"),
+            code=entry.get("code"),
+            params=entry.get("params") or {},
+            limit=LOBBY_CHAT_LIMIT,
+        )
+        created.append(log.messages[-1])
     _save_lobby_log(ctx, log)
     return created
 
@@ -255,9 +216,7 @@ def _append_settings_events(
 
 def _clear_lobby_log(ctx: AppContext) -> None:
     """Drop the lobby log (game started / fresh lobby); the seq high-water mark stays."""
-    log = _lobby_log(ctx)
-    log["messages"] = []
-    _save_lobby_log(ctx, log)
+    _save_lobby_log(ctx, _lobby_log(ctx).cleared())
 
 
 def _lobby_sender(ctx: AppContext, request: Request) -> str:
@@ -300,7 +259,17 @@ class LobbyChatResponse(BaseModel):
 def _lobby_chat_response(ctx: AppContext, after: int = 0) -> LobbyChatResponse:
     return LobbyChatResponse(
         messages=[
-            LobbyChatMessage(**m) for m in _lobby_log(ctx)["messages"] if int(m["seq"]) > after
+            LobbyChatMessage(
+                seq=m.seq,
+                kind=m.kind,
+                sender=m.sender,
+                text=m.text,
+                code=m.code,
+                params=m.params,
+                at=m.at,
+            )
+            for m in _lobby_log(ctx).messages
+            if m.seq > after
         ]
     )
 
@@ -378,7 +347,7 @@ def _lobby(request: Request, ctx: AppContext) -> LobbyView:
         save_name=ctx.save_name,
         draft=draft,
         you=who,
-        chat_seq=int(_lobby_log(ctx)["seq"]),
+        chat_seq=_lobby_log(ctx).last_seq,
         spectators=ctx.seats.spectator_count(),
     )
 

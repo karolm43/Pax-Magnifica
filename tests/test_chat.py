@@ -109,3 +109,135 @@ def test_komunikat_frakcji_to_publiczna_wiadomosc_z_flaga() -> None:
     assert chat.ChatLog.from_json(log.to_json()).messages == log.messages
     with pytest.raises(ValueError, match="cannot be a whisper"):
         chat.post(log, PLAYERS, "p1", "psst", now=7.0, to="p2", voice=True)
+
+
+def test_chatlog_high_water_survives_clear_and_json() -> None:
+    """T-0513: clearing a log never rewinds its seq (a poller's ``after`` must not go back)."""
+    log = chat.post(chat.ChatLog(), PLAYERS, "p1", "one", now=1.0)
+    log = chat.post(log, PLAYERS, "p2", "two", now=2.0)
+    cleared = log.cleared()
+    assert cleared.messages == ()
+    assert cleared.last_seq == 2
+    assert chat.ChatLog.from_json(cleared.to_json()) == cleared
+    reloaded = chat.ChatLog.from_json(cleared.to_json())
+    assert chat.post(reloaded, PLAYERS, "p1", "three", now=3.0).messages[-1].seq == 3
+
+
+def test_chatlog_system_entry_roundtrips_and_legacy_list_loads() -> None:
+    """T-0513: lobby system lines (``code``/``params``, no sender/text) live on ``ChatLog``."""
+    log = chat.append_entry(chat.ChatLog(), sender="Ania", text="hi", at=1.0)
+    log = chat.append_entry(
+        log,
+        sender=None,
+        text=None,
+        at=2.0,
+        kind="system",
+        code="member_joined",
+        params={"name": "Bartek"},
+    )
+    assert [(m.kind, m.sender, m.text, m.code) for m in log.messages] == [
+        ("chat", "Ania", "hi", None),
+        ("system", None, None, "member_joined"),
+    ]
+    assert log.messages[1].params == {"name": "Bartek"}
+    assert chat.ChatLog.from_json(log.to_json()) == log
+    # Legacy bare-list game format (pre-envelope) still loads as chat entries.
+    legacy = chat.ChatLog.from_json('[{"seq": 4, "sender": "p1", "text": "old", "at": 1.5}]')
+    assert [(m.seq, m.kind, m.text) for m in legacy.messages] == [(4, "chat", "old")]
+    assert legacy.last_seq == 4
+
+
+def test_chatlog_parse_flags_corruption() -> None:
+    """T-0513/T-0512: ``parse`` reports damage (for the lobby 409 guard) and never raises."""
+    assert chat.ChatLog.parse("{not json") == (chat.ChatLog(), True)
+    log, corrupted = chat.ChatLog.parse('{"seq": 1, "messages": [{"kind": "chat"}]}')
+    assert corrupted is True
+    assert log.messages == ()
+    clean, corrupted = chat.ChatLog.parse('{"seq": 2, "messages": []}')
+    assert corrupted is False
+    assert clean.last_seq == 2
+
+
+def test_chatlog_parse_envelope_strictness() -> None:
+    """T-0513 attempt 2: the lobby (envelope) store flags a kind-less entry, a
+    non-string ``kind`` and a bare-list container as corrupted (T-0512), while
+    the legacy bare-list GAME chat still loads clean with ``kind="chat"``."""
+    kindless = '{"seq": 1, "messages": [{"seq": 1, "sender": "Ania", "text": "hi", "at": 1.0}]}'
+    log, corrupted = chat.ChatLog.parse(kindless, require_envelope=True)
+    assert corrupted is True
+    assert log.messages == ()
+
+    bad_kind = (
+        '{"seq": 1, "messages": [{"seq": 1, "kind": 42, "sender": "Ania",'
+        ' "text": "hi", "at": 1.0}]}'
+    )
+    log, corrupted = chat.ChatLog.parse(bad_kind, require_envelope=True)
+    assert corrupted is True
+    assert log.messages == ()
+
+    bare_list = '[{"seq": 1, "sender": "p1", "text": "hi", "at": 1.0}]'
+    log, corrupted = chat.ChatLog.parse(bare_list, require_envelope=True)
+    assert corrupted is True
+    assert log.messages == ()
+
+    # Same payloads on the tolerant (game chat) path.
+    log, corrupted = chat.ChatLog.parse(bare_list)
+    assert corrupted is False
+    assert [(m.kind, m.sender, m.text) for m in log.messages] == [("chat", "p1", "hi")]
+    log, corrupted = chat.ChatLog.parse(kindless)
+    assert corrupted is False
+    assert [m.kind for m in log.messages] == ["chat"]
+
+    # A proper envelope entry is clean on the strict path too.
+    enveloped = (
+        '{"seq": 1, "messages": [{"seq": 1, "kind": "chat", "sender": "Ania",'
+        ' "text": "hi", "at": 1.0}]}'
+    )
+    log, corrupted = chat.ChatLog.parse(enveloped, require_envelope=True)
+    assert corrupted is False
+    assert [m.kind for m in log.messages] == ["chat"]
+
+
+def test_chatmessage_hashable_despite_params() -> None:
+    """T-0513 attempt 2: frozen ``ChatMessage``/``ChatLog`` stay hashable even
+    with (list-valued) ``params``; equality still distinguishes params."""
+    log = chat.append_entry(
+        chat.ChatLog(),
+        sender=None,
+        text=None,
+        at=1.0,
+        kind="system",
+        code="faction_pool_changed",
+        params={"name": "Ania", "factionPool": ["sol", "arborec"]},
+    )
+    message = log.messages[-1]
+    assert isinstance(hash(message), int)
+    assert isinstance(hash(log), int)
+    other = chat.append_entry(
+        chat.ChatLog(),
+        sender=None,
+        text=None,
+        at=1.0,
+        kind="system",
+        code="faction_pool_changed",
+        params={"name": "Bartek", "factionPool": ["sol", "arborec"]},
+    ).messages[-1]
+    assert message != other
+
+
+def test_visible_never_emits_system_or_none_sender() -> None:
+    """T-0513 attempt 2: the in-game ``visible()`` projection skips system and
+    sender-less entries, so the chat router's ``sender: str`` view always fits."""
+    from src.api.routers.chat import ChatMessageView
+
+    log = chat.post(chat.ChatLog(), PLAYERS, "p1", "hello", now=1.0)
+    log = chat.append_entry(
+        log, sender=None, text=None, at=2.0, kind="system", code="member_joined",
+        params={"name": "Ania"},
+    )
+    log = chat.append_entry(log, sender=None, text="ghost", at=3.0)
+    view = chat.visible(log, "p2", sees_everything=False)
+    assert [(m["seq"], m["sender"], m["text"]) for m in view] == [(1, "p1", "hello")]
+    assert all(isinstance(m["sender"], str) for m in view)
+    # The router view model accepts every emitted row (it rejects sender=None).
+    assert [ChatMessageView(**m).sender for m in view] == ["p1"]
