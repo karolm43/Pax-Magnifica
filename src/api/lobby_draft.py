@@ -44,6 +44,10 @@ DEFAULT_VPS_TO_WIN = 10
 DEFAULT_UNDO_POLICY = "everyone"
 DEFAULT_CLOCK_PRESET = "off"
 
+MAX_MAP_STRING_LENGTH = 1000
+"""Cap on the draft ``mapString`` (T-0512): a real board is a few hundred
+characters; anything longer is a malformed or hostile payload, not a map."""
+
 Draft = dict[str, Any]
 
 
@@ -132,11 +136,33 @@ def clean_vps_to_win(raw: object) -> int:
     return value
 
 
-def clean_speaker_index(raw: object, slot_count: int) -> int | None:
-    """First speaker: index into ``players`` (request order), or ``None`` = random (T-0467)."""
+def clean_map_string(raw: object) -> str:
+    """The draft ``mapString``: text, bounded (T-0512). Raises: ``ValueError``."""
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raise ValueError("The map string must be text.")
+    if len(raw) > MAX_MAP_STRING_LENGTH:
+        raise ValueError(
+            f"The map string is too long (max {MAX_MAP_STRING_LENGTH} characters)."
+        )
+    return raw
+
+
+def clean_speaker_index(
+    raw: object, slot_count: int, *, clamp_high: bool = False
+) -> int | None:
+    """First speaker: index into the seating order (T-0512), or ``None`` = random (T-0467).
+
+    ``clamp_high`` (a fresh full draft, T-0512): a fixed speaker past the last
+    seat is clamped to the last seat instead of blocking the PUT when the host
+    shrinks the player count with a stale ``speakerIndex`` still attached.
+    """
     if raw is None:
         return None
     value = _clean_int(raw, "speakerIndex")
+    if clamp_high and slot_count > 0 and value >= slot_count:
+        return slot_count - 1
     if not 0 <= value < slot_count:
         raise ValueError(
             f"speaker_index {value} is out of range for {slot_count} players."
@@ -194,7 +220,7 @@ def new_draft(raw: Draft, previous_version: int) -> Draft:
     draft: Draft = {
         "slots": copy.deepcopy(slots),
         "owners": owner_list,
-        "mapString": str(raw.get("mapString") or ""),
+        "mapString": clean_map_string(raw.get("mapString")),
         "step": int(raw.get("step") or 0),
         "pax": bool(raw.get("pax")),
         # The PAX choice is the host's and every guest sees it (T-0084); guests may not patch it.
@@ -206,7 +232,9 @@ def new_draft(raw: Draft, previous_version: int) -> Draft:
         "factionOffers": {},
         # Host-only lobby house settings (T-0473), validated like the other host keys.
         "vpsToWin": clean_vps_to_win(raw.get("vpsToWin")),
-        "speakerIndex": clean_speaker_index(raw.get("speakerIndex"), len(slots)),
+        "speakerIndex": clean_speaker_index(
+            raw.get("speakerIndex"), len(slots), clamp_high=True
+        ),
         "undoPolicy": clean_undo_policy(raw.get("undoPolicy")),
         "clockPreset": clean_clock_preset(raw.get("clockPreset")),
         "chessClock": clean_chess_clock(raw.get("chessClock")),
@@ -287,7 +315,7 @@ def apply_patch(draft: Draft, who: str, is_host: bool, patch: Draft) -> Draft:
     if not is_host and set(patch) - {"slots"}:
         raise DraftPermissionError("Only the host changes the map, the steps and the player order.")
     if is_host and "mapString" in patch:
-        result["mapString"] = str(patch["mapString"] or "")
+        result["mapString"] = clean_map_string(patch["mapString"])
     if is_host and "step" in patch:
         result["step"] = int(patch["step"])
     if is_host and "pax" in patch:
@@ -436,6 +464,7 @@ SETTING_FIELDS: tuple[tuple[str, str, str], ...] = (
     ("speaker", "speaker_changed", "speaker"),
     ("undoPolicy", "undo_policy_changed", "undoPolicy"),
     ("clockPreset", "clock_preset_changed", "clockPreset"),
+    ("chessClock", "clock_changed", "chessClock"),
 )
 
 

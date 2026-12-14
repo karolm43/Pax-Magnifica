@@ -78,7 +78,8 @@ class AppContext:
         # per-variant registry loads the file again, so it must not be asked about autonomy.
         self.bot_config = bot_config if bot_config is not None else registry.engine_config.bot
         # Miejsca przy stole / tokeny (RULES.md 44.2); tryb lokalny = rejestr bez tokenów.
-        self.seats = seats if seats is not None else SeatRegistry()
+        # One clock: the registry's presence/expiry runs on the service clock (T-0512).
+        self.seats = seats if seats is not None else SeatRegistry(now=service.now)
         # Pliki zapisów (RULES.md 44.4); ``None`` = bez katalogu (testy, pamięć).
         self.saves = saves
         # Katalog zgłoszeń „Report bug" na dysku hosta; ``None`` = wyłączone (testy, pamięć).
@@ -260,7 +261,10 @@ class AppContext:
         if self._restore_grid is not None:
             self._grid = self._restore_grid(store)
             self._grid_cache = None
-        self.seats.load(store.get_meta(SEATS_META_KEY))
+        self.seats.load(
+            store.get_meta(SEATS_META_KEY),
+            game_in_progress=bool(self.service.current_state().players),
+        )
         if self.seats.network != network:
             self.seats.set_network(network)
 

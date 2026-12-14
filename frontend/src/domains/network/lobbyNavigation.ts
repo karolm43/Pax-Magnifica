@@ -82,6 +82,28 @@ export function watchUrl(origin: string, name: string, home: string): string {
 
 export type WatchEntry = { watch: boolean; name: string; home: string | null };
 
+/** What opening a watch link may do with the token this tab already holds (T-0512). */
+export type WatchTokenDecision = "new-watch" | "reuse-watch" | "keep-seat";
+
+/**
+ * A seated player who opens a `?watch=1` link must stay seated: the watch token
+ * never replaces an existing seat/member token for this server. Only an
+ * existing SPECTATOR token is reused (sent back, so the server returns that
+ * same watcher); no token (or a token this server does not know) watches fresh.
+ */
+export function watchTokenDecision(
+  existingToken: string | null,
+  me: { authenticated?: boolean; spectator?: boolean } | null,
+): WatchTokenDecision {
+  if (!existingToken) return "new-watch";
+  if (me?.spectator) return "reuse-watch";
+  if (me?.authenticated) return "keep-seat";
+  // Explicit `authenticated: false` = this server does not know the token
+  // (stale/foreign) — watching fresh is safe. No answer at all fails closed.
+  if (me !== null && me.authenticated === false) return "new-watch";
+  return "keep-seat";
+}
+
 /** A `?watch=1` arrival on this server: watch the running game under `name`, no seat. */
 export function readWatchEntry(search: string): WatchEntry {
   const params = new URLSearchParams(search);

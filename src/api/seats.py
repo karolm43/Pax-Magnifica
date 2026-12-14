@@ -12,9 +12,11 @@ pliku partii (``persist`` po każdej zmianie) — linki i dołączeni gracze prz
 
 from __future__ import annotations
 
+import functools
 import hmac
 import json
 import secrets
+import threading
 from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -28,6 +30,12 @@ MAX_MEMBERS = 8
 MAX_SPECTATORS = 16
 """Cap on simultaneous watchers of one running game (T-0471 attempt 2)."""
 MAX_NAME = 40
+SPECTATOR_GRACE_SECONDS = 120.0
+"""A watch slot with no authenticated request for this long expires (T-0512):
+the viewer's tab/socket is gone, so the slot frees up for the next watcher.
+Presence is the last ``resolve``/lobby touch of the watch token, on the
+injected clock (the service clock handed in at construction), never a
+wall-clock read inside a rule."""
 
 
 @dataclass(frozen=True)
@@ -89,6 +97,25 @@ class Member:
     member_id: str
     name: str
     token: str
+    last_seen_at: float | None = None
+    """Last presence touch (spectators only, T-0512); ``None`` = never noted."""
+
+
+def _locked[F: Callable[..., object]](fn: F) -> F:
+    """Run a ``SeatRegistry`` method under its re-entrant lock (T-0512).
+
+    The UDP discovery responder reads the registry from its own thread while
+    HTTP writers mutate it; every public method takes the same lock, and
+    ``build_ad`` holds it (via ``SeatRegistry.lock``) for one consistent
+    snapshot. Same-thread re-entry (``leave`` -> ``kick``) is allowed.
+    """
+
+    @functools.wraps(fn)
+    def wrapper(self: SeatRegistry, *args: object, **kwargs: object) -> object:
+        with self._lock:
+            return fn(self, *args, **kwargs)
+
+    return wrapper  # type: ignore[return-value]
 
 
 class SeatRegistry:
@@ -101,8 +128,17 @@ class SeatRegistry:
         host_token: str | None = None,
         saved: str | None = None,
         persist: Callable[[str], None] | None = None,
+        now: Callable[[], float],
+        game_in_progress: bool = False,
     ) -> None:
-        """``saved`` = JSON z ``to_json`` (wznowienie); jawny ``host_token`` ma pierwszeństwo."""
+        """``saved`` = JSON z ``to_json`` (wznowienie); jawny ``host_token`` ma pierwszeństwo.
+
+        ``now`` is required (T-0512 attempt 3): presence/expiry always run on
+        the caller's injected clock (the service clock), never a fallback.
+        ``game_in_progress`` feeds the legacy-save inference in ``load``.
+        """
+        self._lock = threading.RLock()
+        self._now: Callable[[], float] = now
         self._persist = persist
         self.on_change: Callable[[], None] | None = None
         """Wołane po każdym ``_save`` (app ustawia tu ``manager.mark_stale``, RULES.md 44.2)."""
@@ -110,11 +146,31 @@ class SeatRegistry:
         self.bot_token = _new_token()
         self._explicit_network = network
         self._explicit_host_token = host_token
-        self.load(saved)
+        self.load(saved, game_in_progress=game_in_progress)
 
-    def load(self, saved: str | None) -> None:
-        """Wczytuje rejestr z zapisu partii (np. po „Load game")."""
-        data: dict[str, object] = json.loads(saved) if saved else {}
+    @property
+    def lock(self) -> threading.RLock:
+        """The registry lock: discovery snapshots hold it while reading (T-0512)."""
+        return self._lock
+
+
+    @_locked
+    def load(self, saved: str | None, *, game_in_progress: bool = False) -> None:
+        """Wczytuje rejestr z zapisu partii (np. po „Load game").
+
+        A corrupted saved blob (bad JSON, wrong shapes, half-written rows)
+        loads as a fresh registry instead of raising (T-0512): the host can
+        reset the lobby rather than the server dying on the file.
+
+        ``game_in_progress`` = the loaded game already has players (both load
+        paths — startup resume and ``load_state_file`` — pass it from the
+        service state); used only to infer a legacy blob's started flag.
+        """
+        try:
+            parsed: object = json.loads(saved) if saved else {}
+        except (TypeError, ValueError):
+            parsed = {}
+        data: dict[str, object] = parsed if isinstance(parsed, dict) else {}
         self.network = self._explicit_network or bool(data.get("network"))
         stored_host = str(data.get("host_token") or "")
         self.host_token = self._explicit_host_token or stored_host or _new_token()
@@ -136,14 +192,31 @@ class SeatRegistry:
         )
         listed = data.get("listed")
         self.listed: bool = listed if isinstance(listed, bool) else True
+        # Lobby lifecycle (T-0512 attempt 2): "the game started" is a property
+        # of THIS lobby (set by POST /game/new, cleared by open/reset), not of
+        # whatever players a warm server happens to hold from a previous game.
+        # A legacy blob without the field (attempt 3) infers it HERE, in the
+        # one place both load paths share: the loaded game has players
+        # (``game_in_progress``, from the service state) or seat bindings
+        # exist in the blob itself — a resumed running game must stay locked
+        # instead of cementing `false` on the next save.
+        started = data.get("game_started")
+        if isinstance(started, bool):
+            self.game_started: bool = started
+        else:
+            self.game_started = (
+                game_in_progress or bool(self._seat_tokens) or self.host_home is not None
+            )
         draft = data.get("draft")
         self._draft: Draft | None = draft if isinstance(draft, dict) else None
         members = data.get("members")
         self._members: dict[str, Member] = {}
         if isinstance(members, list):
             for raw in members:
-                if isinstance(raw, dict):
-                    m = Member(str(raw["member_id"]), str(raw["name"]), str(raw["token"]))
+                if isinstance(raw, dict) and raw.get("member_id") and raw.get("token"):
+                    m = Member(
+                        str(raw["member_id"]), str(raw.get("name") or ""), str(raw["token"])
+                    )
                     self._members[m.member_id] = m
         # Spectators (T-0471) live apart from lobby members, so they can never be
         # seated by the draft reseating or counted as players/bots. Saves from
@@ -153,13 +226,21 @@ class SeatRegistry:
         if isinstance(spectators, list):
             for raw in spectators:
                 if isinstance(raw, dict) and raw.get("member_id") and raw.get("token"):
+                    # Grace on load (T-0512 attempt 2, the simpler option): the
+                    # persisted last_seen is stale by construction (touches are
+                    # in-memory), so every loaded spectator gets a fresh grace
+                    # window instead of being pruned right after a restart.
                     watcher = Member(
-                        str(raw["member_id"]), str(raw.get("name") or ""), str(raw["token"])
+                        str(raw["member_id"]),
+                        str(raw.get("name") or ""),
+                        str(raw["token"]),
+                        last_seen_at=self._now(),
                     )
                     self._spectators[watcher.member_id] = watcher
         if self.host_token != stored_host:
             self._save()
 
+    @_locked
     def to_json(self) -> str:
         """Stan rejestru do zapisu w pliku partii."""
         return json.dumps(
@@ -174,6 +255,7 @@ class SeatRegistry:
                 "lobby_name": self.lobby_name,
                 "host_name": self.host_name,
                 "listed": self.listed,
+                "game_started": self.game_started,
                 "draft": self._draft,
             }
         )
@@ -186,6 +268,7 @@ class SeatRegistry:
 
     # --- Odczyt tożsamości -------------------------------------------------------------
 
+    @_locked
     def resolve(self, token: str | None, *, local: bool = False) -> Identity | None:
         """Token / pochodzenie → tożsamość; ``None`` = obcy bez ważnego tokenu (→ 401/403).
 
@@ -195,6 +278,7 @@ class SeatRegistry:
         """
         if not self.network:
             return LOCAL if local else None
+        self._prune_expired_spectators(self._now())
         if token:
             if hmac.compare_digest(token, self.bot_token):
                 return BOT
@@ -216,16 +300,20 @@ class SeatRegistry:
                     )
             if member_id is not None:
                 return Identity(network=True, member_id=member_id)
-            spectator_id = next(
+            watcher = next(
                 (
-                    watcher.member_id
-                    for watcher in self._spectators.values()
-                    if hmac.compare_digest(token, watcher.token)
+                    w
+                    for w in self._spectators.values()
+                    if hmac.compare_digest(token, w.token)
                 ),
                 None,
             )
-            if spectator_id is not None:
-                return Identity(network=True, member_id=spectator_id, spectator=True)
+            if watcher is not None:
+                # Presence (T-0512): an authenticated request is the viewer's
+                # heartbeat. In-memory only — saving here would churn the
+                # save file (and mark every socket stale) on each request.
+                watcher.last_seen_at = self._now()
+                return Identity(network=True, member_id=watcher.member_id, spectator=True)
         return self._host() if local else None
 
     def _host(self) -> Identity:
@@ -233,11 +321,13 @@ class SeatRegistry:
 
     # --- Lobby ------------------------------------------------------------------------
 
+    @_locked
     def set_network(self, enabled: bool) -> None:
         """Otwiera/zamyka lobby (tryb sieciowy). Zamknięte = tylko ten komputer."""
         self.network = enabled
         self._save()
 
+    @_locked
     def set_lobby_info(
         self,
         *,
@@ -257,11 +347,14 @@ class SeatRegistry:
     @property
     def in_game(self) -> bool:
         """The game is seated: the host has a home seat or a member token is bound to a seat."""
-        return self.host_home is not None or bool(self._seat_tokens)
+        with self._lock:
+            return self.host_home is not None or bool(self._seat_tokens)
 
+    @_locked
     def members(self) -> list[Member]:
         return list(self._members.values())
 
+    @_locked
     def member_seat(self, member_id: str) -> str | None:
         """Miejsce (``player_id``) przypisane członkowi lobby, jeśli gra już wystartowała."""
         member = self._members.get(member_id)
@@ -269,6 +362,7 @@ class SeatRegistry:
             return None
         return next((pid for pid, tok in self._seat_tokens.items() if tok == member.token), None)
 
+    @_locked
     def join(self, name: str) -> Member:
         """Nowy członek lobby. Raises: ``ValueError`` (lobby zamknięte / pełne / złe imię)."""
         clean = clean_name(name)
@@ -284,7 +378,36 @@ class SeatRegistry:
         self._save()
         return member
 
-    def watch(self, name: str, *, token: str | None = None) -> Member:
+    def _prune_expired_spectators(self, now: float) -> int:
+        """Drop spectators silent for over the grace period (T-0512); caller holds the lock."""
+        expired = [
+            member_id
+            for member_id, watcher in self._spectators.items()
+            if watcher.last_seen_at is not None
+            and now - watcher.last_seen_at > SPECTATOR_GRACE_SECONDS
+        ]
+        for member_id in expired:
+            del self._spectators[member_id]
+        if expired:
+            self._save()
+        return len(expired)
+
+    @_locked
+    def prune_expired_spectators(self, *, now: float | None = None) -> int:
+        """Expire gone spectators (T-0512); returns how many slots were freed."""
+        return self._prune_expired_spectators(self._now() if now is None else now)
+
+    @_locked
+    def touch_spectator(self, member_id: str | None, *, now: float | None = None) -> None:
+        """Note a spectator's presence now (T-0512; in-memory, no save churn)."""
+        if member_id is None:
+            return
+        watcher = self._spectators.get(member_id)
+        if watcher is not None:
+            watcher.last_seen_at = self._now() if now is None else now
+
+    @_locked
+    def watch(self, name: str, *, token: str | None = None, now: float | None = None) -> Member:
         """A spectator joins a running game to watch (T-0471). Raises: ``ValueError``.
 
         Spectators are stored apart from lobby members: they never own a draft
@@ -295,6 +418,8 @@ class SeatRegistry:
         (a reconnecting client must not pile up duplicates); beyond
         ``MAX_SPECTATORS`` new watchers are refused.
         """
+        moment = self._now() if now is None else now
+        self._prune_expired_spectators(moment)
         if not self.network:
             raise ValueError("No network game is open on this server.")
         if token:
@@ -307,6 +432,7 @@ class SeatRegistry:
                 None,
             )
             if existing is not None:
+                existing.last_seen_at = moment
                 return existing
         clean = clean_name(name)
         if not clean:
@@ -314,18 +440,24 @@ class SeatRegistry:
         if len(self._spectators) >= MAX_SPECTATORS:
             raise ValueError("Too many spectators are already watching this game.")
         watcher = Member(
-            member_id=f"s{secrets.token_hex(4)}", name=clean, token=_new_token()
+            member_id=f"s{secrets.token_hex(4)}",
+            name=clean,
+            token=_new_token(),
+            last_seen_at=moment,
         )
         self._spectators[watcher.member_id] = watcher
         self._save()
         return watcher
 
+    @_locked
     def spectators(self) -> list[Member]:
         return list(self._spectators.values())
 
+    @_locked
     def spectator_count(self) -> int:
         return len(self._spectators)
 
+    @_locked
     def kick(self, member_id: str) -> None:
         """Usuwa członka lobby (jego token przestaje działać, także jako token miejsca)."""
         member = self._members.pop(member_id, None)
@@ -339,6 +471,7 @@ class SeatRegistry:
         elif watcher is not None:
             self._save()
 
+    @_locked
     def leave(self, identity: Identity) -> None:
         """Guest leaves the lobby: their seat, draft slot and name are freed (RULES.md 44.5b).
 
@@ -357,6 +490,7 @@ class SeatRegistry:
 
     # --- Wspólny szkic kreatora (lobby na żywo, ``lobby_draft``) ------------------------
 
+    @_locked
     def reset_lobby(self) -> None:
         """Nowe lobby („Play"): bez gości, miejsc i szkicu — stare tokeny gości wygasają."""
         self._members = {}
@@ -367,9 +501,24 @@ class SeatRegistry:
         self.lobby_name = None
         self.host_name = None
         self.listed = True
+        self.game_started = False
         self._draft = None
         self._save()
 
+    @_locked
+    def mark_game_started(self) -> None:
+        """POST /game/new created the game from this lobby: join/chat/draft lock (T-0512)."""
+        self.game_started = True
+        self._save()
+
+    @_locked
+    def clear_game_started(self) -> None:
+        """A fresh lobby lifecycle (``POST /lobby/open``): edits open again (T-0512)."""
+        if self.game_started:
+            self.game_started = False
+            self._save()
+
+    @_locked
     def set_draft(self, raw: Draft) -> None:
         """Host wysyła pełny szkic (start lobby, zmiana liczby graczy). Raises: ``ValueError``."""
         version = int(self._draft.get("version", 0)) if self._draft else 0
@@ -378,6 +527,7 @@ class SeatRegistry:
         self._draft = draft
         self._save()
 
+    @_locked
     def patch_draft(self, identity: Identity, patch: Draft) -> None:
         """Zmiana szkicu: host — wszystko, gość — swój slot. Raises: ``ValueError``,
         ``DraftPermissionError``."""
@@ -389,6 +539,7 @@ class SeatRegistry:
         self._draft = draft
         self._save()
 
+    @_locked
     def draft_view(self) -> Draft | None:
         """Szkic dla klientów, z imionami właścicieli slotów (``ownerNames``)."""
         if self._draft is None:
@@ -397,6 +548,7 @@ class SeatRegistry:
         owners: list[str | None] = self._draft["owners"]
         return {**self._draft, "ownerNames": [names.get(o) if o else None for o in owners]}
 
+    @_locked
     def bind_from_draft(self) -> None:
         """Start gry z lobby: właściciel slotu ``i`` siada jako gracz ``p{i+1}``."""
         if self._draft is None:
@@ -412,6 +564,7 @@ class SeatRegistry:
             lobby_draft.normalize_owners(self._draft, self._member_names())
             self._draft["version"] = int(self._draft.get("version", 0)) + 1
 
+    @_locked
     def bind(self, assignments: dict[str, str]) -> None:
         """Przypisuje miejsca: ``{player_id: member_id | "host"}`` (start gry z lobby).
 
@@ -431,6 +584,7 @@ class SeatRegistry:
 
     # --- Zarządzanie miejscami (host) ---------------------------------------------------
 
+    @_locked
     def seat_tokens(self, player_ids: list[str]) -> dict[str, str]:
         """Tokeny dla podanych graczy (brakujące są tworzone; usunięci gracze tracą token)."""
         before = dict(self._seat_tokens)
@@ -441,6 +595,7 @@ class SeatRegistry:
             self._save()
         return dict(self._seat_tokens)
 
+    @_locked
     def existing_seat_tokens(self, player_ids: list[str]) -> dict[str, str]:
         """Tokeny istniejących miejsc (brakujące = ``""``; NIE tworzy ani nie zapisuje).
 
@@ -449,17 +604,20 @@ class SeatRegistry:
         """
         return {pid: self._seat_tokens.get(pid, "") for pid in player_ids}
 
+    @_locked
     def rotate(self, player_id: str) -> str:
         """Nowy token miejsca (stary link przestaje działać — np. wyciekł)."""
         self._seat_tokens[player_id] = _new_token()
         self._save()
         return self._seat_tokens[player_id]
 
+    @_locked
     def set_host_seat(self, player_id: str | None) -> None:
         """Host siada przy stole jako ``player_id`` (``None`` = operator bez miejsca)."""
         self.host_seat = player_id
         self._save()
 
+    @_locked
     def persist_now(self) -> None:
         """Zapisuje rejestr do BIEŻĄCEGO pliku partii (np. po przejściu do nowego pliku)."""
         self._save()

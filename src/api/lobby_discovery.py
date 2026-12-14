@@ -166,12 +166,15 @@ def _human_slot(slot: object) -> bool:
     return isinstance(slot, dict) and slot.get("controlType", "HUMAN") != "BOT"
 
 
-def _draft_map_kind(draft: dict[str, Any] | None) -> str:
+def draft_map_kind(draft: dict[str, Any] | None) -> str:
     """Map mode from the draft ``mapString`` (wizard modes: empty / random / custom)."""
     raw = str(draft.get("mapString") or "").strip() if draft else ""
     if raw == "random":
         return "random"
     return "custom" if raw else "default"
+
+
+_draft_map_kind = draft_map_kind
 
 
 def _draft_seat_kinds(draft: dict[str, Any] | None) -> tuple[SeatKind, ...]:
@@ -200,6 +203,39 @@ def build_ad(
     last_move_at: str | None = None,
     tags: Any = None,
     seat_kinds: Any = None,
+    map_kind: str | None = None,
+) -> LobbyAd | None:
+    """``_build_ad_snapshot`` under the seat registry's lock (T-0512).
+
+    The UDP responder calls this from its own thread while HTTP writers mutate
+    the registry; holding the same lock yields one consistent snapshot
+    instead of a half-updated lobby.
+    """
+    with seats.lock:
+        return _build_ad_snapshot(
+            seats,
+            server_id,
+            vps_to_win=vps_to_win,
+            round_number=round_number,
+            phase=phase,
+            last_move_at=last_move_at,
+            tags=tags,
+            seat_kinds=seat_kinds,
+            map_kind=map_kind,
+        )
+
+
+def _build_ad_snapshot(
+    seats: SeatRegistry,
+    server_id: str,
+    *,
+    vps_to_win: int | None = None,
+    round_number: int | None = None,
+    phase: str | None = None,
+    last_move_at: str | None = None,
+    tags: Any = None,
+    seat_kinds: Any = None,
+    map_kind: str | None = None,
 ) -> LobbyAd | None:
     """Public facts of this server's lobby; ``None`` when no network game is open.
 
@@ -244,7 +280,7 @@ def build_ad(
         bots=bots,
         status=status,
         vps_to_win=_big_count(vps_to_win, ceiling=999),
-        map_kind=_draft_map_kind(draft),
+        map_kind=_map_kind(map_kind) if map_kind is not None else _draft_map_kind(draft),
         tags=clean_tags,
         round_number=_big_count(round_number, ceiling=999),
         phase=_short_text(phase, limit=20),

@@ -124,7 +124,7 @@ def test_runner_sends_a_composed_move_over_http(registry: StaticDataRegistry) ->
 
 
 def test_bot_token_resolves_to_bot_identity_only_in_memory() -> None:
-    seats = SeatRegistry(network=True)
+    seats = SeatRegistry(network=True, now=time.time)
     assert seats.resolve(seats.bot_token) is BOT
     assert seats.bot_token not in seats.to_json()
 

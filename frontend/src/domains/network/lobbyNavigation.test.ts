@@ -5,6 +5,7 @@ import {
   readStartEntry,
   readWatchEntry,
   safeHome,
+  watchTokenDecision,
   watchUrl,
 } from "./lobbyNavigation";
 
@@ -38,6 +39,24 @@ describe("lobby navigation", () => {
   it("reads no watch intent from a plain link", () => {
     expect(readWatchEntry("")).toEqual({ watch: false, name: "", home: null });
     expect(readWatchEntry("?watch=0&name=Olek")).toEqual({ watch: false, name: "Olek", home: null });
+  });
+
+  it("never lets a watch link replace a seated player's token (T-0512)", () => {
+    const seated = { authenticated: true, spectator: false };
+    expect(watchTokenDecision("seat-token", seated)).toBe("keep-seat");
+    // A lobby member (authenticated, no seat yet) also keeps their token.
+    expect(watchTokenDecision("member-token", { authenticated: true })).toBe("keep-seat");
+  });
+
+  it("reuses an existing spectator token and watches fresh without one (T-0512)", () => {
+    expect(watchTokenDecision("watch-token", { authenticated: true, spectator: true })).toBe(
+      "reuse-watch",
+    );
+    expect(watchTokenDecision(null, { authenticated: true, spectator: false })).toBe("new-watch");
+    // A token this server does not know (stale/foreign) does not block watching.
+    expect(watchTokenDecision("stale", { authenticated: false })).toBe("new-watch");
+    // No identity answer at all fails closed (T-0512 attempt 2).
+    expect(watchTokenDecision("stale", null)).toBe("keep-seat");
   });
 
   it("opens the main menu for a plain invite link", () => {

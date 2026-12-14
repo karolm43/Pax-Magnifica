@@ -5,8 +5,8 @@
  * Defaults: 10 VP, random first speaker, undo for everyone, clock Off, no faction pool
  * limit (`null` = all playable), draw two off.
  *
- * `speakerIndex` is an index into the `players` array of the new-game request (request
- * order), NOT a table position (`seating_order`) — that is the backend contract (T-0467).
+ * `speakerIndex` is an index into the seating order (`seating_order`, clockwise from
+ * player 1), NOT request order — that is the backend contract (T-0467, corrected T-0512).
  */
 
 /** Victory-point targets offered in the lobby (`vps_to_win`, T-0467). */

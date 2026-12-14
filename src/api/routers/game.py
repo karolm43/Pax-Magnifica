@@ -488,6 +488,9 @@ async def post_new_game(
     # Nowa gra = nowy plik zapisu (poprzednia partia zostaje, RULES.md 44.4), a stan i mapa
     # wchodzą do niego w jednej transakcji — nieudany start nie psuje bieżącej partii.
     ctx.start_new_save(new_state, label="game:new", grid=grid)
+    # The lobby lifecycle locks once its game is created (T-0512 attempt 2):
+    # join/chat/draft edits answer 409 until the host opens a fresh lobby.
+    ctx.seats.mark_game_started()
     await ctx.service.broadcast()
     await ctx.broadcast_map()
     return build_map_view(grid, ctx.registry, ctx.service.current_state())

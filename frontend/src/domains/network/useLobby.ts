@@ -6,8 +6,9 @@
  * jest wspólny na żywo — synchronizację robi `setupSync.ts`.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { clearSeatToken, storeSeatToken } from "@/api/actorIdentity";
-import { NETWORK_ME_KEY } from "./useNetworkMe";
+import { clearSeatToken, getSeatToken, storeSeatToken } from "@/api/actorIdentity";
+import { watchTokenDecision } from "./lobbyNavigation";
+import { NETWORK_ME_KEY, type NetworkMe } from "./useNetworkMe";
 
 export type LobbyMember = { member_id: string; name: string; player_id: string | null };
 
@@ -175,9 +176,32 @@ export function useLobbyActions() {
     /**
      * Watch this server's running game without a seat (T-0471): the spectator token lands in
      * this tab exactly like a member token, so `/network/me` reports `spectator: true`.
+     *
+     * Identity guard (T-0512): a tab that already holds a seat/member token for
+     * this server keeps it — opening a watch link must never overwrite a
+     * player's own seat with a spectator token. An existing spectator token is
+     * sent back so the server returns that same watcher (no duplicate slot).
      */
     watch: async (name: string) => {
-      const watcher = await call<WatchResponse>("/lobby/watch", { name });
+      const existing = getSeatToken();
+      let resendToken: string | undefined;
+      if (existing) {
+        // Fail closed (T-0512 attempt 2): a failed identity lookup (network
+        // error / server error) aborts the watch instead of guessing — only an
+        // explicit `authenticated: false` answer counts as a stale token.
+        const me = await call<NetworkMe>("/network/me");
+        const decision = watchTokenDecision(existing, me);
+        if (decision === "keep-seat") {
+          throw new Error(
+            "You are already seated in this game, so watching will not replace your seat.",
+          );
+        }
+        if (decision === "reuse-watch") resendToken = existing;
+      }
+      const watcher = await call<WatchResponse>(
+        "/lobby/watch",
+        resendToken ? { name, token: resendToken } : { name },
+      );
       storeSeatToken(watcher.token);
       await refresh();
       return watcher;

@@ -119,7 +119,8 @@ class NewGameOptions:
     bot_autonomy: bool = False
     # Victory-point target (R41.1a): 10 (official, default), 12 (house option) or 14.
     vps_to_win: Literal[10, 12, 14] = 10
-    # First speaker (R24): index into ``players`` (input order); None = random draw.
+    # First speaker (R24): index into the seating order (clockwise from player 1,
+    # T-0512); None = random draw.
     speaker_index: int | None = None
     # Per-game undo policy (R44.7): "everyone" (default), "host" (only the host's own seat)
     # or "off" (no player undo; host full-history /undo stays).
@@ -299,11 +300,13 @@ def create_game(
     )
     # A random player gains the speaker token during setup (R_speaker/rules-reference/5).
     # The draw uses the setup RNG, so a seeded game keeps the same speaker on replay.
-    # A host-fixed ``speaker_index`` (R24 house option) names the seat instead and does not
-    # consume the draw; ``None`` keeps the seeded draw (and its RNG order) unchanged.
+    # A host-fixed ``speaker_index`` (R24 house option) names a position in the
+    # SEATING order (T-0512: clockwise from player 1, not request order — the
+    # two differ when home positions are given out of order) instead and does
+    # not consume the draw; ``None`` keeps the seeded draw unchanged.
     speaker_id: str | None
     if options.speaker_index is not None:
-        speaker_id = resolved_players[options.speaker_index].player_id
+        speaker_id = new_state.seating_order[options.speaker_index]
     else:
         speaker_id = strategy_phase.draw_speaker(new_state.seating_order, rng)
     strategy_phase.set_speaker(new_state, speaker_id)

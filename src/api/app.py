@@ -184,6 +184,8 @@ def create_app(
         host_token=host_token,
         saved=event_store.get_meta(SEATS_META_KEY),
         persist=lambda raw: service.set_meta(SEATS_META_KEY, raw),
+        now=service.now,  # one clock for resolve/load/watch expiry (T-0512 attempt 2)
+        game_in_progress=bool(service.current_state().players),
     )
     demo_grid = _restore_grid(event_store) or build_demo_grid(reg)
 

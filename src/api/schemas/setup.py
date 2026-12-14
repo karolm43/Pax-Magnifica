@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from src.api.lobby_draft import MAX_MAP_STRING_LENGTH
 from src.core.objective_payment import ObjectivePayment
 
 
@@ -216,7 +217,8 @@ class NewGameRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     players: list[NewGamePlayer] = Field(default_factory=list)
-    map_string: str | None = None
+    # Bounded like the lobby draft's ``mapString`` (T-0512): a real board fits easily.
+    map_string: str | None = Field(default=None, max_length=MAX_MAP_STRING_LENGTH)
     # Losowa mapa 6-osobowa (``core.map_string.random_map_string``); wygrywa z ``map_string``.
     random_map: bool = False
     include_center: bool = True
@@ -241,7 +243,8 @@ class NewGameRequest(BaseModel):
     # Victory-point target (R41.1a, user decision 2026-12-13): 10 is official, 14 is the
     # 14-space side of the track, 12 is a house option. Default 10.
     vps_to_win: Literal[10, 12, 14] = 10
-    # First speaker (R24): index into ``players``; None = random draw (the official rule).
+    # First speaker (R24): index into the seating order (clockwise from player 1,
+    # T-0512); None = random draw (the official rule).
     # A fixed seat is a host house option (user decision 2026-12-13).
     speaker_index: int | None = None
     # Per-game undo policy (R44.7, user decision 2026-12-13): "everyone" (default, today's

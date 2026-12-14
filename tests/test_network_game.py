@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import time
 from typing import Any
 
 import pytest
@@ -1059,7 +1061,9 @@ def test_spectator_not_counted_as_player_and_listed(registry: StaticDataRegistry
     assert entry["vps_to_win"] == 10
     assert isinstance(entry["round"], int) and entry["phase"]
     assert entry["last_move_at"] and "T" in entry["last_move_at"]
-    assert "pok" in entry["tags"] and "thunders_edge" in entry["tags"]
+    # T-0512: sol/arborec are base factions — the game's tags carry neither
+    # pok nor thunders_edge (they are not read from the server's global list).
+    assert entry["tags"] == []
 
     # The host can throw a spectator out; their token dies at once.
     watcher = {SEAT_TOKEN_HEADER: watch.json()["token"], **REMOTE}
@@ -1073,9 +1077,9 @@ def test_spectator_survives_seat_registry_roundtrip() -> None:
     """T-0471 unit: a watch token persists in the seats JSON and resolves seatless."""
     from src.api.seats import SeatRegistry
 
-    seats = SeatRegistry(network=True)
+    seats = SeatRegistry(network=True, now=time.time)
     watcher = seats.watch("Watcher")
-    restored = SeatRegistry(saved=seats.to_json())
+    restored = SeatRegistry(saved=seats.to_json(), now=time.time)
     identity = restored.resolve(watcher.token, local=False)
     assert identity is not None
     assert (identity.spectator, identity.player_id, identity.member_id) == (
@@ -1085,3 +1089,319 @@ def test_spectator_survives_seat_registry_roundtrip() -> None:
     )
     assert restored.spectator_count() == 1
     assert restored.members() == []  # a spectator is never a lobby member
+
+
+# --- Lobby lifecycle guards (T-0512) ---------------------------------------------------------
+
+
+def _started_lobby_client(registry: StaticDataRegistry) -> tuple[TestClient, Any]:
+    """An open lobby whose game has started (host + one joined guest, seated)."""
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    assert client.post("/lobby/open", json={"reset": True}).status_code == 200
+    draft = {"slots": [_slot("Host"), _slot("")], "mapString": "", "step": 0}
+    assert client.put("/lobby/draft", json={"draft": draft}).status_code == 200
+    guest = client.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE).json()
+    players = [{"faction_id": "sol"}, {"faction_id": "arborec"}]
+    assert client.post("/game/new", json={"players": players}).status_code == 200
+    assert client.post("/lobby/seat").status_code == 200
+    guest_h = {SEAT_TOKEN_HEADER: guest["token"], **REMOTE}
+    return client, guest_h
+
+
+def test_join_chat_and_draft_edits_refused_after_start(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0512: once the game has players, joining, lobby chat and draft edits
+    (PUT/PATCH/deal) answer 409 with a player-facing message, and the
+    pre-start happy paths still worked (setup above)."""
+    client, guest_h = _started_lobby_client(registry)
+
+    join = client.post("/lobby/join", json={"name": "Late"}, headers=REMOTE)
+    assert join.status_code == 409, join.text
+    assert "already started" in join.json()["detail"]
+    assert "token" not in join.json()
+
+    chat = client.post("/lobby/chat", json={"text": "good luck"}, headers=guest_h)
+    assert chat.status_code == 409, chat.text
+    assert "lobby chat is closed" in chat.json()["detail"]
+
+    draft = {"slots": [_slot("Host")], "mapString": "", "step": 0}
+    put = client.put("/lobby/draft", json={"draft": draft})
+    assert put.status_code == 409, put.text
+    assert "draft is locked" in put.json()["detail"]
+    patch = client.patch("/lobby/draft", json={"step": 2}, headers=guest_h)
+    assert patch.status_code == 409, patch.text
+    deal = client.post("/lobby/deal-factions", json={"seed": 1})
+    assert deal.status_code == 409, deal.text
+
+
+def test_warm_server_new_lobby_is_open_until_its_game_starts(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0512 attempt 2 (BLOCKER): "started" follows the LOBBY lifecycle, not
+    raw players. On a warm server (a previous game exists) the host's fresh
+    lobby (``/lobby/open`` reset) accepts draft PUT, join and chat; only once
+    THIS lobby's game is created do they lock with 409."""
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    # Warm the server with a previous game (no lobby involved).
+    warm = [{"faction_id": "sol"}, {"faction_id": "arborec"}]
+    assert client.post("/game/new", json={"players": warm}).status_code == 200
+
+    opened = client.post("/lobby/open", json={"reset": True})
+    assert opened.status_code == 200, opened.text
+    assert opened.json()["game_started"] is False  # new lobby, old game aside
+
+    draft = {"slots": [_slot("Host"), _slot("")], "mapString": "", "step": 0}
+    put = client.put("/lobby/draft", json={"draft": draft})
+    assert put.status_code == 200, put.text  # attempt 1 locked this with 409
+
+    joined = client.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE)
+    assert joined.status_code == 200, joined.text
+    ania_h = {SEAT_TOKEN_HEADER: joined.json()["token"], **REMOTE}
+    assert client.post("/lobby/chat", json={"text": "hi"}, headers=ania_h).status_code == 200
+    assert client.post("/lobby/chat", json={"text": "host here"}).status_code == 200
+
+    # Starting THIS lobby's game locks join/chat/draft again.
+    assert client.post("/game/new", json={"players": warm}).status_code == 200
+    assert client.get("/lobby").json()["game_started"] is True
+    assert client.post("/lobby/join", json={"name": "Late"}, headers=REMOTE).status_code == 409
+    assert client.post("/lobby/chat", json={"text": "late"}, headers=ania_h).status_code == 409
+    assert client.put("/lobby/draft", json={"draft": draft}).status_code == 409
+    assert client.patch("/lobby/draft", json={"step": 1}).status_code == 409
+
+
+def _legacy_blob_client(
+    registry: StaticDataRegistry, state: GameState, seat_tokens: dict[str, str]
+) -> TestClient:
+    """An app resumed from a pre-flag seats blob (no ``game_started`` field)."""
+    from src.api.context import SEATS_META_KEY
+
+    store = EventStore(":memory:")
+    blob = {"network": True, "host_token": HOST, "seats": seat_tokens, "members": []}
+    store.set_meta(SEATS_META_KEY, json.dumps(blob))
+    app = create_app(
+        registry=registry, store=store, initial_state=state, network=True, host_token=HOST
+    )
+    return enter_client(app)
+
+
+def test_legacy_blob_with_running_game_loads_started(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0512 attempt 3: a pre-flag blob resumed with its running game infers
+    ``game_started`` on load (players and/or seat bindings), so join/chat/
+    draft PUT answer 409 instead of staying open — and the next save would
+    persist the inferred ``true`` rather than cementing ``false``."""
+    client = _legacy_blob_client(registry, _state(), {"p1": "tok-p1", "p2": "tok-p2"})
+    assert client.get("/lobby").json()["game_started"] is True
+    assert (
+        client.post("/lobby/join", json={"name": "Late"}, headers=REMOTE).status_code == 409
+    )
+    assert client.post("/lobby/chat", json={"text": "hi"}).status_code == 409
+    draft = {"slots": [_slot("Host")], "mapString": "", "step": 0}
+    assert client.put("/lobby/draft", json={"draft": draft}).status_code == 409
+
+    # Inference also holds at the registry level via the players source alone
+    # (no bindings in the blob, the caller passes game_in_progress).
+    from src.api.seats import SeatRegistry
+
+    bare = SeatRegistry(saved='{"network": true}', now=time.time, game_in_progress=True)
+    assert bare.game_started is True
+    bound = SeatRegistry(
+        saved='{"network": true, "seats": {"p1": "tok"}}', now=time.time
+    )
+    assert bound.game_started is True
+    explicit = SeatRegistry(
+        saved='{"network": true, "game_started": false, "seats": {"p1": "tok"}}',
+        now=time.time,
+        game_in_progress=True,
+    )
+    assert explicit.game_started is False  # an explicit field always wins
+
+
+def test_legacy_blob_without_game_loads_open(registry: StaticDataRegistry) -> None:
+    """T-0512 attempt 3: a pre-flag blob with no running game (no players, no
+    seat bindings) loads as not started — draft PUT, join and chat succeed."""
+    client = _legacy_blob_client(registry, GameState(), {})
+    assert client.get("/lobby").json()["game_started"] is False
+    draft = {"slots": [_slot("Host"), _slot("")], "mapString": "", "step": 0}
+    assert client.put("/lobby/draft", json={"draft": draft}).status_code == 200
+    joined = client.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE)
+    assert joined.status_code == 200, joined.text
+    ania_h = {SEAT_TOKEN_HEADER: joined.json()["token"], **REMOTE}
+    assert client.post("/lobby/chat", json={"text": "hi"}, headers=ania_h).status_code == 200
+
+    from src.api.seats import SeatRegistry
+
+    fresh = SeatRegistry(saved='{"network": true}', now=time.time)
+    assert fresh.game_started is False
+
+
+def test_corrupted_lobby_log_is_409_not_500_and_host_resets(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0512: a damaged lobby-chat meta answers a clear 409 on every lobby
+    read/write (never 500); the host's reset (``/lobby/open`` with ``reset``)
+    clears it and the lobby works again."""
+    from src.api.routers.network import LOBBY_CHAT_META_KEY
+
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    assert client.post("/lobby/open", json={"reset": True}).status_code == 200
+    ctx = client.app.state.ctx  # type: ignore[attr-defined]
+
+    for garbage in ("{not json", '{"seq": 1, "messages": [{"kind": "chat"}]}'):
+        ctx.service.set_meta(LOBBY_CHAT_META_KEY, garbage)
+        lobby = client.get("/lobby")
+        assert lobby.status_code == 409, lobby.text
+        assert "damaged" in lobby.json()["detail"]
+        assert client.get("/lobby/chat").status_code == 409
+        assert client.post("/lobby/chat", json={"text": "hi"}).status_code == 409
+        assert client.post("/lobby/join", json={"name": "Late"}, headers=REMOTE).status_code == 409
+
+        reset = client.post("/lobby/open", json={"reset": True})
+        assert reset.status_code == 200, reset.text
+        assert client.get("/lobby/chat").json()["messages"] == []
+        assert client.post("/lobby/chat", json={"text": "fresh"}).status_code == 200
+
+
+def test_corrupted_seats_blob_loads_as_fresh_registry() -> None:
+    """T-0512 unit: a broken seats JSON (bad JSON / half-written rows) never
+    raises — the registry starts fresh and the host can reset the lobby."""
+    from src.api.seats import SeatRegistry
+
+    broken = SeatRegistry(saved="{not json", now=time.time)
+    assert broken.members() == [] and broken.spectator_count() == 0
+    half = SeatRegistry(
+        saved='{"members": [{"member_id": "m1"}, {"nope": true}], '
+        '"spectators": [{"token": "t"}], "draft": 42}',
+        now=time.time,
+    )
+    assert half.members() == [] and half.spectator_count() == 0
+    assert half.draft_view() is None
+
+
+def test_map_string_length_cap(registry: StaticDataRegistry) -> None:
+    """T-0512: an over-long ``mapString`` is 422 on the draft PUT and PATCH
+    (and keeps the old draft); a normal map string still goes through."""
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    assert client.post("/lobby/open", json={"reset": True}).status_code == 200
+    huge = "1 " * 600  # 1200 chars, past the 1000 cap
+    draft = {"slots": [_slot("Host")], "mapString": huge, "step": 0}
+    put = client.put("/lobby/draft", json={"draft": draft})
+    assert put.status_code == 422, put.text
+    assert "too long" in put.json()["detail"]
+    assert client.get("/lobby").json()["draft"] is None
+
+    ok = {"slots": [_slot("Host")], "mapString": "random", "step": 0}
+    assert client.put("/lobby/draft", json={"draft": ok}).status_code == 200
+    patch = client.patch("/lobby/draft", json={"mapString": huge})
+    assert patch.status_code == 422, patch.text
+    assert client.get("/lobby").json()["draft"]["mapString"] == "random"
+
+
+def test_new_game_request_map_string_is_bounded(registry: StaticDataRegistry) -> None:
+    """T-0512: the ``NewGameRequest`` schema itself caps ``map_string``
+    (direct model validation, so the cap — not some later core rejection —
+    is what fails), and the endpoint answers 422 for an over-long value."""
+    from pydantic import ValidationError
+
+    from src.api.schemas import NewGameRequest
+
+    with pytest.raises(ValidationError):
+        NewGameRequest(map_string="1 " * 600)
+    assert NewGameRequest(map_string="random").map_string == "random"
+
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    response = client.post(
+        "/game/new",
+        json={"players": [{"faction_id": "sol"}], "map_string": "1 " * 600},
+    )
+    assert response.status_code == 422, response.text
+
+
+def test_spectator_slot_expires_after_grace(registry: StaticDataRegistry) -> None:
+    """T-0512: a spectator silent past the grace period loses the slot (the
+    token dies, the count drops); activity inside the grace keeps it."""
+    from src.api.seats import SPECTATOR_GRACE_SECONDS
+
+    clock = [1_000_000.0]
+    app = create_app(
+        registry=registry,
+        store=EventStore(":memory:"),
+        initial_state=_state(),
+        network=True,
+        host_token=HOST,
+        now=lambda: clock[0],
+    )
+    client = enter_client(app)
+    watch = client.post("/lobby/watch", json={"name": "Watcher"}, headers=REMOTE)
+    assert watch.status_code == 200, watch.text
+    watcher = {SEAT_TOKEN_HEADER: watch.json()["token"], **REMOTE}
+    assert client.get("/lobby").json()["spectators"] == 1
+
+    # Inside the grace the watcher is still there (and the touch renews them).
+    clock[0] += SPECTATOR_GRACE_SECONDS / 2
+    assert client.get("/lobby", headers=watcher).status_code == 200
+    assert client.get("/lobby").json()["spectators"] == 1
+    assert client.get("/state", headers=watcher).status_code == 200
+
+    # Gone past the grace (no request since the touch above): pruned, token dead.
+    clock[0] += SPECTATOR_GRACE_SECONDS + 1
+    assert client.get("/lobby").json()["spectators"] == 0
+    assert client.get("/state", headers=watcher).status_code == 401
+
+
+def test_spectator_expiry_frees_a_full_room(registry: StaticDataRegistry) -> None:
+    """T-0512 unit: expiry runs before the ``MAX_SPECTATORS`` cap in
+    ``watch()``, so a freed slot can be taken by a new watcher."""
+    from src.api.seats import MAX_SPECTATORS, SPECTATOR_GRACE_SECONDS, SeatRegistry
+
+    clock = [500.0]
+    seats = SeatRegistry(network=True, now=lambda: clock[0])
+    for index in range(MAX_SPECTATORS):
+        seats.watch(f"W{index}")
+    with pytest.raises(ValueError, match="Too many spectators"):
+        seats.watch("Late")
+    clock[0] += SPECTATOR_GRACE_SECONDS + 1
+    fresh = seats.watch("Late")
+    assert seats.resolve(fresh.token, local=False) is not None
+    assert seats.spectator_count() == 1
+
+
+def test_spectator_gets_fresh_grace_after_reload() -> None:
+    """T-0512 attempt 2 (NIT): loaded spectators get a fresh grace window, so
+    an active watcher is not pruned right after a restart just because the
+    persisted ``last_seen_at`` is old; expiry resumes after the grace."""
+    from src.api.seats import SPECTATOR_GRACE_SECONDS, SeatRegistry
+
+    clock = [500.0]
+    seats = SeatRegistry(network=True, now=lambda: clock[0])
+    watcher = seats.watch("Watcher")
+    saved = seats.to_json()
+    clock[0] += 10_000.0  # persisted last_seen is now long past the grace
+
+    restored = SeatRegistry(saved=saved, now=lambda: clock[0])
+    identity = restored.resolve(watcher.token, local=False)
+    assert identity is not None and identity.spectator is True
+    assert restored.spectator_count() == 1
+
+    clock[0] += SPECTATOR_GRACE_SECONDS + 1
+    assert restored.resolve(watcher.token, local=False) is None
+    assert restored.spectator_count() == 0
+
+
+def test_listing_tags_come_from_the_game_factions(registry: StaticDataRegistry) -> None:
+    """T-0512: a drafted game whose seats name a PoK and a Thunder's Edge
+    faction advertises exactly those tags — and a base-only game none —
+    instead of the server's global source list."""
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    assert client.post("/lobby/open", json={"reset": True}).status_code == 200
+    draft = {
+        "slots": [_slot("Host", factionId="titans"), _slot("", factionId="crimson")],
+        "mapString": "random",
+        "step": 0,
+    }
+    assert client.put("/lobby/draft", json={"draft": draft}).status_code == 200
+    entry = client.get("/lobbies").json()["lobbies"][0]
+    assert entry["tags"] == ["pok", "thunders_edge"]
+    assert entry["map_kind"] == "random"

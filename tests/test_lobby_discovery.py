@@ -75,7 +75,7 @@ def test_open_lobby_carries_name_and_host(registry: StaticDataRegistry) -> None:
     assert client.get("/lobby").json()["name"] == "Friday night"
 
     # Saved with the seats: a resumed match keeps the lobby facts.
-    restored = SeatRegistry(saved=app.state.ctx.seats.to_json())
+    restored = SeatRegistry(saved=app.state.ctx.seats.to_json(), now=time.time)
     assert (restored.lobby_name, restored.host_name, restored.listed) == (
         "Friday night",
         "Karol K",
@@ -122,7 +122,9 @@ def test_lobbies_lists_own_lobby(registry: StaticDataRegistry) -> None:
     assert entry["round"] is None and entry["phase"] is None
     assert entry["last_move_at"] is None
     assert entry["seats"] == [] and entry["spectators"] == 0
-    assert "pok" in entry["tags"] and "thunders_edge" in entry["tags"]
+    # T-0512: tags come from the drafted/running game, not the server's global
+    # sources — no draft factions picked yet, so no tags yet.
+    assert entry["tags"] == []
 
     remote = client.get("/lobbies", headers=REMOTE).json()
     assert [listing["own"] for listing in remote["lobbies"]] == [True]
@@ -411,7 +413,7 @@ def test_parse_reply_tolerates_malformed_details() -> None:
 
 def test_build_ad_details_from_draft_and_caller() -> None:
     """T-0471: map kind/seat kinds fall back to the draft; caller details win."""
-    seats = SeatRegistry(network=True)
+    seats = SeatRegistry(network=True, now=time.time)
     seats.set_draft(
         {
             "slots": [_slot("Host"), _slot(""), _slot("", "BOT")],
@@ -444,6 +446,21 @@ def test_build_ad_details_from_draft_and_caller() -> None:
     assert detailed.seats == ("human", "bot", "open")
 
 
+def test_build_ad_caller_map_kind_wins_over_draft() -> None:
+    """T-0512: the game-aware caller (``listing_details``) supplies ``map_kind``;
+    only when it passes none does ``build_ad`` fall back to the draft."""
+    seats = SeatRegistry(network=True, now=time.time)
+    seats.set_draft(
+        {"slots": [_slot("Host"), _slot("")], "mapString": "random", "step": 0}
+    )
+    ad = build_ad(seats, "srv-1", map_kind="custom")
+    assert ad is not None and ad.map_kind == "custom"
+    fallback = build_ad(seats, "srv-1")
+    assert fallback is not None and fallback.map_kind == "random"
+    bogus = build_ad(seats, "srv-1", map_kind="weird")
+    assert bogus is not None and bogus.map_kind == "default"
+
+
 def test_reply_address_comes_from_the_sender() -> None:
     data = _raw_reply(address="1.2.3.4", host="evil.example", url="http://6.6.6.6:9")
     reply = parse_reply(data, "10.147.17.9")
@@ -452,7 +469,7 @@ def test_reply_address_comes_from_the_sender() -> None:
 
 
 def test_encoded_reply_carries_no_secrets(registry: StaticDataRegistry) -> None:
-    seats = SeatRegistry(network=True)
+    seats = SeatRegistry(network=True, now=time.time)
     seats.set_lobby_info(name="Friday", host_name="Karol")
     member = seats.join("Ania")
     seats.bind({"p1": "host", "p2": member.member_id})

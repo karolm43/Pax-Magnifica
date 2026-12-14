@@ -227,6 +227,65 @@ def test_host_setting_change_reaches_the_lobby_log(registry: StaticDataRegistry)
     )
 
 
+def test_shrinking_player_count_clamps_fixed_speaker(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0512: a PUT that shrinks the player count while still carrying the
+    old fixed ``speakerIndex`` clamps it to the last seat instead of 422ing
+    the whole count change; a PATCH out of range still 422s."""
+    client = _client(registry)
+    _put_draft(client, speakerIndex=2)
+    two = {
+        "slots": [_slot("Host"), _slot("")],
+        "mapString": "",
+        "step": 0,
+        "speakerIndex": 2,  # stale: only two seats now
+    }
+    res = client.put("/lobby/draft", json={"draft": two})
+    assert res.status_code == 200, res.text
+    assert res.json()["draft"]["speakerIndex"] == 1
+    assert len(res.json()["draft"]["slots"]) == 2
+    # The PATCH path stays strict (no silent clamp of a live edit).
+    assert client.patch("/lobby/draft", json={"speakerIndex": 5}).status_code == 422
+
+
+def test_custom_chess_clock_change_reaches_the_lobby_log(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0512: changing the custom clock VALUES (not just the preset) writes
+    a ``clock_changed`` system line with the new chessClock params."""
+    client = _client(registry)
+    _put_draft(
+        client,
+        clockPreset="custom",
+        chessClock={"total_minutes": 60, "increment_seconds": 30},
+    )
+    guest = _guest_headers(client)
+    res = client.patch(
+        "/lobby/draft",
+        json={"chessClock": {"total_minutes": 90, "increment_seconds": 45}},
+    )
+    assert res.status_code == 200, res.text
+    log = client.get("/lobby/chat?after=0", headers=guest).json()["messages"]
+    assert any(
+        m["kind"] == "system"
+        and m["code"] == "clock_changed"
+        and m["params"] == {"chessClock": {"total_minutes": 90, "increment_seconds": 45}}
+        for m in log
+    )
+    # Re-sending the same values adds nothing.
+    seq = log[-1]["seq"] if log else 0
+    assert (
+        client.patch(
+            "/lobby/draft",
+            json={"chessClock": {"total_minutes": 90, "increment_seconds": 45}},
+        ).status_code
+        == 200
+    )
+    fresh = client.get(f"/lobby/chat?after={seq}", headers=guest).json()["messages"]
+    assert fresh == []
+
+
 def test_clean_chess_clock_increment_defaults_to_zero() -> None:
     assert lobby_draft.clean_chess_clock({"total_minutes": 60}) == {
         "total_minutes": 60,

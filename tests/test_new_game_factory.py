@@ -242,6 +242,29 @@ def test_speaker_index_fixes_the_first_speaker() -> None:
         assert state.speaker_id == "p3"
 
 
+def test_speaker_index_indexes_the_seating_order() -> None:
+    """T-0512: ``speaker_index`` names a position in the seating order
+    (clockwise from player 1), not the request order.
+
+    Homes are handed out of request order (p1 -> 301, p2 -> 316, p3 -> 304),
+    so the seating order is [p1, p3, p2]: index 1 is p3, where request order
+    would have given p2.
+    """
+    registry = StaticDataRegistry()
+    players = [
+        NewGamePlayer(faction_id="sol", home_position="301"),
+        NewGamePlayer(faction_id="letnev", home_position="316"),
+        NewGamePlayer(faction_id="hacan", home_position="304"),
+    ]
+    state, _grid = create_game(
+        registry,
+        NewGameOptions(players=players, speaker_index=1),
+        random.Random(5),
+    )
+    assert state.seating_order == ["p1", "p3", "p2"]
+    assert state.speaker_id == "p3"
+
+
 def test_speaker_index_out_of_range_raises_value_error() -> None:
     options = NewGameOptions(
         players=[NewGamePlayer(faction_id="sol"), NewGamePlayer(faction_id="letnev")],

@@ -22,7 +22,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.actor import HostOnly, LobbyParty, PublicJoin, identity_of
 from src.api.context import AppContext, get_ctx
-from src.api.lobby_discovery import LobbyAd, build_ad, display_name, local_addresses
+from src.api.lobby_discovery import (
+    LobbyAd,
+    build_ad,
+    display_name,
+    draft_map_kind,
+    local_addresses,
+)
 from src.api.lobby_draft import (
     RANDOM_FACTION,
     SERVER_DEAL_KEY,
@@ -130,21 +136,80 @@ LOBBY_CHAT_META_KEY = "lobby_chat"
 LOBBY_CHAT_LIMIT = 200
 
 
-def _lobby_log(ctx: AppContext) -> dict[str, Any]:
-    raw = ctx.service.get_meta(LOBBY_CHAT_META_KEY)
+def _parse_lobby_log(raw: str | None) -> tuple[dict[str, Any], bool]:
+    """Parse the stored lobby log; ``(log, corrupted)`` and never raises (T-0512).
+
+    A missing log is a clean empty one. Anything present but unreadable (bad
+    JSON, wrong container types, an entry without an int ``seq`` / string
+    ``kind`` / numeric ``at``) is ``corrupted``: endpoints then answer a
+    player-facing 409 instead of a 500, and the host resets the lobby
+    (``POST /lobby/open`` with ``reset``) to start clean. Valid entries of a
+    partly damaged log are kept for the internal readers.
+    """
+    empty: dict[str, Any] = {"seq": 0, "messages": []}
     if not raw:
-        return {"seq": 0, "messages": []}
+        return empty, False
     try:
         data = json.loads(raw)
-    except ValueError:
-        return {"seq": 0, "messages": []}
+    except (TypeError, ValueError):
+        return empty, True
     if not isinstance(data, dict):
-        return {"seq": 0, "messages": []}
-    messages = [m for m in data.get("messages", []) if isinstance(m, dict)]
+        return empty, True
+    raw_messages = data.get("messages", [])
+    if not isinstance(raw_messages, list):
+        return empty, True
+    messages: list[dict[str, Any]] = []
+    corrupted = False
+    for entry in raw_messages:
+        if (
+            isinstance(entry, dict)
+            and isinstance(entry.get("seq"), int)
+            and not isinstance(entry.get("seq"), bool)
+            and isinstance(entry.get("kind"), str)
+            and isinstance(entry.get("at"), (int, float))
+            and not isinstance(entry.get("at"), bool)
+        ):
+            messages.append(entry)
+        else:
+            corrupted = True
     seq = data.get("seq")
-    high = int(seq) if isinstance(seq, int) else 0
-    return {"seq": max(high, int(messages[-1].get("seq", 0)) if messages else high),
-            "messages": messages}
+    high = int(seq) if isinstance(seq, int) and not isinstance(seq, bool) else 0
+    if not isinstance(seq, int) or isinstance(seq, bool):
+        corrupted = True
+    return (
+        {"seq": max(high, int(messages[-1]["seq"]) if messages else high), "messages": messages},
+        corrupted,
+    )
+
+
+def _lobby_log(ctx: AppContext) -> dict[str, Any]:
+    log, _corrupted = _parse_lobby_log(ctx.service.get_meta(LOBBY_CHAT_META_KEY))
+    return log
+
+
+def _lobby_log_corrupted(ctx: AppContext) -> bool:
+    _log, corrupted = _parse_lobby_log(ctx.service.get_meta(LOBBY_CHAT_META_KEY))
+    return corrupted
+
+
+def _ensure_clean_lobby_log(ctx: AppContext) -> None:
+    """409 (never 500) on a damaged lobby log; the host resets it (T-0512)."""
+    if _lobby_log_corrupted(ctx):
+        raise HTTPException(
+            status_code=409,
+            detail="The lobby data is damaged. The host can reset the lobby and start fresh.",
+        )
+
+
+def _ensure_game_not_started(ctx: AppContext, detail: str) -> None:
+    """409 once THIS lobby's game started: join/chat/draft edits are closed (T-0512).
+
+    Keyed on the lobby lifecycle flag (set by POST /game/new, cleared by
+    /lobby/open), not on raw ``players`` — a warm server holding a previous
+    game must still let the host draft the next lobby (attempt 2).
+    """
+    if ctx.seats.game_started:
+        raise HTTPException(status_code=409, detail=detail)
 
 
 def _save_lobby_log(ctx: AppContext, log: dict[str, Any]) -> None:
@@ -253,6 +318,7 @@ def get_lobby_chat(
     ctx: AppContext = Depends(get_ctx),
 ) -> LobbyChatResponse:
     """Lobby log entries after ``after`` (lobby members only; poll on ``chat_seq`` growth)."""
+    _ensure_clean_lobby_log(ctx)
     _lobby_sender(ctx, request)
     return _lobby_chat_response(ctx, after)
 
@@ -262,6 +328,10 @@ async def post_lobby_chat(
     body: LobbyChatRequest, request: Request, ctx: AppContext = Depends(get_ctx)
 ) -> LobbyChatResponse:
     """A lobby member posts a chat line (trimmed, 1..500 chars, like the in-game chat)."""
+    _ensure_clean_lobby_log(ctx)
+    _ensure_game_not_started(
+        ctx, "The game has already started, so lobby chat is closed."
+    )
     sender = _lobby_sender(ctx, request)
     text = body.text.strip()
     if not text:
@@ -279,7 +349,11 @@ async def post_lobby_chat(
 
 
 def _lobby(request: Request, ctx: AppContext) -> LobbyView:
+    _ensure_clean_lobby_log(ctx)
+    ctx.seats.prune_expired_spectators(now=ctx.service.now())
     identity = identity_of(request)
+    if identity.spectator:
+        ctx.seats.touch_spectator(identity.member_id, now=ctx.service.now())
     seats = ctx.seats
     # Draw-two offers are secret per seat (T-0511): every lobby view — GET and
     # the views returned by mutating endpoints alike — carries only the
@@ -299,7 +373,7 @@ def _lobby(request: Request, ctx: AppContext) -> LobbyView:
             )
             for m in seats.members()
         ],
-        game_started=bool(ctx.service.current_state().players),
+        game_started=seats.game_started,
         addresses=local_addresses() if identity.host or not identity.network else [],
         save_name=ctx.save_name,
         draft=draft,
@@ -336,6 +410,9 @@ async def post_lobby_open(
     if body is not None and body.reset:
         ctx.seats.reset_lobby()
         _clear_lobby_log(ctx)
+    # A fresh lobby lifecycle: any previous game's started-lock lifts here
+    # (reset already clears it; a plain open on a warm server does too).
+    ctx.seats.clear_game_started()
     if body is not None:
         ctx.seats.set_lobby_info(
             name=body.name, host_name=body.host_name, listed=body.listed
@@ -355,6 +432,9 @@ async def put_lobby_draft(
     body: DraftRequest, request: Request, ctx: AppContext = Depends(get_ctx)
 ) -> LobbyView:
     """Host wysyła pełny szkic kreatora (start lobby, zmiana liczby graczy)."""
+    _ensure_game_not_started(
+        ctx, "The game has already started, so the lobby draft is locked."
+    )
     before = copy.deepcopy(ctx.seats.draft_view())
     try:
         ctx.seats.set_draft(body.draft)
@@ -369,6 +449,9 @@ async def patch_lobby_draft(
     patch: dict[str, Any], request: Request, ctx: AppContext = Depends(get_ctx)
 ) -> LobbyView:
     """Zmiana szkicu na żywo: host — wszystko, gość — swoja frakcja, kolor, miejsce."""
+    _ensure_game_not_started(
+        ctx, "The game has already started, so the lobby draft is locked."
+    )
     if SERVER_DEAL_KEY in patch or "factionOffers" in patch:
         # Only POST /lobby/deal-factions writes the offers (T-0511); neither the
         # host nor a guest may rewrite them through the draft PATCH, and the
@@ -401,6 +484,9 @@ async def post_lobby_deal_factions(
     """Host deals "draw two" offers (R28 house option, T-0469): validates the pool,
     deals with the server RNG, stores the offers in the draft (version bumped by
     the patch) and clears any ``factionId`` that is no longer offered."""
+    _ensure_game_not_started(
+        ctx, "The game has already started, so the lobby draft is locked."
+    )
     draft = ctx.seats.draft_view()
     if draft is None:
         raise HTTPException(status_code=422, detail="The host has not set up the game yet.")
@@ -488,6 +574,12 @@ class JoinResponse(BaseModel):
 @router.post("/lobby/join", dependencies=[PublicJoin], response_model=JoinResponse)
 async def post_lobby_join(request: JoinRequest, ctx: AppContext = Depends(get_ctx)) -> JoinResponse:
     """Dołączenie do lobby imieniem → token członka (front zapamiętuje go w karcie)."""
+    _ensure_clean_lobby_log(ctx)
+    _ensure_game_not_started(
+        ctx,
+        "The game has already started — joining the lobby is closed. "
+        "You can watch the running game instead.",
+    )
     try:
         member = ctx.seats.join(request.name)
     except ValueError as exc:
@@ -526,7 +618,9 @@ async def post_lobby_watch(
             status_code=422, detail="The game has ended — watching is closed."
         )
     try:
-        watcher = ctx.seats.watch(request.name, token=request.token)
+        watcher = ctx.seats.watch(
+            request.name, token=request.token, now=ctx.service.now()
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return JoinResponse(
@@ -609,15 +703,33 @@ class LobbiesResponse(BaseModel):
 
 
 def _listing_tags(ctx: AppContext, state: Any) -> list[str]:
-    """Content-set labels for the listing: enabled sources plus the PAX choice."""
+    """Content-set labels from the drafted/running game itself (T-0512).
+
+    Not the server's global enabled-sources list: a ``pok`` /
+    ``thunders_edge`` tag is earned by a seat of the drafted (or running)
+    game whose faction comes from that source in the game's registry, and
+    ``pax`` by the drafted PAX choice or the running game's content set.
+    """
+    draft = ctx.seats.draft_view()
+    if state.players:
+        registry = ctx.registry_for(state.decks.content_set)
+        faction_ids = [player.faction for player in state.players.values()]
+        is_pax = state.decks.content_set == "pax-1.0"
+    else:
+        registry = ctx.registry_for(state.decks.content_set)
+        faction_ids = [
+            slot.get("factionId") for slot in (draft or {}).get("slots") or []
+        ]
+        is_pax = bool(draft is not None and draft.get("pax"))
+    sources = {
+        registry.factions[fid].source for fid in faction_ids if fid in registry.factions
+    }
     tags: list[str] = []
-    sources = ctx.registry.enabled_sources
     if "pok" in sources:
         tags.append("pok")
     if "thunders_edge" in sources:
         tags.append("thunders_edge")
-    draft = ctx.seats.draft_view()
-    if state.decks.content_set == "pax-1.0" or (draft is not None and draft.get("pax")):
+    if is_pax:
         tags.append("pax")
     return tags
 
@@ -640,8 +752,15 @@ def listing_details(ctx: AppContext) -> dict[str, Any]:
     the VP target, round, phase, last-move time and per-seat kinds come from
     the live state.
     """
+    ctx.seats.prune_expired_spectators(now=ctx.service.now())
     state = ctx.service.current_state()
-    details: dict[str, Any] = {"tags": _listing_tags(ctx, state)}
+    # Map kind + tags come from the drafted/running game (T-0512): the draft
+    # that produced the game stays attached after the start, and the draft
+    # PATCH lock (game started) keeps it from drifting away from the game.
+    details: dict[str, Any] = {
+        "tags": _listing_tags(ctx, state),
+        "map_kind": draft_map_kind(ctx.seats.draft_view()),
+    }
     if not state.players:
         return details
     details.update(
