@@ -19,7 +19,15 @@ from src.api.schemas import (
     RevealActionCardsRequest,
     StateEnvelope,
 )
-from src.core import action_cards, card_draw, card_hold, hand_limit, hold_rewind, queued_plays
+from src.core import (
+    action_cards,
+    card_draw,
+    card_hold,
+    hand_limit,
+    hold_rewind,
+    queued_plays,
+    settle_labels,
+)
 from src.core import actor as actor_rules
 from src.core.components import ComponentCategory
 
@@ -155,8 +163,8 @@ async def post_play_action_card(
     )
     envelope = await commit_state(
         ctx, new_state,
-        f"reaction-pause:pass:{request.player_id}" if queued
-        else f"action-card:{request.card_id}" + (":held" if held else ""),
+        settle_labels.reaction_pause_pass(request.player_id) if queued
+        else settle_labels.action_card_play(request.card_id, held=held),
     )
     return PlayActionCardResponse(envelope=envelope, implemented=implemented, held=held)
 

@@ -14,7 +14,7 @@ from __future__ import annotations
 import pytest
 
 from src.core import cooperative
-from src.core.game_state import ReactionPause
+from src.core.game_state import BoostOffer, ReactionPause
 from src.core.registry import StaticDataRegistry
 from src.engine import actions_social as soc
 from tests.engine.driver import BotTable
@@ -123,7 +123,54 @@ def test_boost_request_and_withdraw_match_http(
     assert cooperative.deals(table.state) == []
 
 
+def test_boost_request_keeps_boost_matches_http(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-0577: a boost request commits under the keep label ``boost:request:<...>`` so a
+    pending BoostOffer survives on both paths (the engine used to prune it under ``bot:...``)."""
+    row = {
+        "id": "bo1", "owner": "p2", "source": "leaders:x", "name": "X", "text": "",
+        "kind": "leader", "mode": "ask", "price": None, "free": False,
+        "payable": False, "pending": None,
+    }
+    monkeypatch.setattr(cooperative, "_find", lambda *args, **kwargs: row)
+    table = _table(registry)
+    _autonomous(table, "p2")
+    state = table.state.clone()
+    state.boosts = [
+        BoostOffer(
+            id="bo1", owner="p2", covers="leaders:x", beneficiaries=["p1"],
+            hook_seq=1, event="turn", moment="end", ctx={}, label="X",
+        )
+    ]
+    table.inject(state)
+
+    assert table.check(soc.BoostRequest(player_id="p1", boost_id="bo1")) == []
+    assert [b.id for b in table.state.boosts] == ["bo1"]
+
+
 # --- Reaction pause and epilogue ---------------------------------------------------------------
+
+
+def test_reaction_pause_pass_keeps_boost_matches_http(registry: StaticDataRegistry) -> None:
+    """T-0577: passing a pause commits under the keep label ``reaction-pause:pass:<player>``
+    so a pending BoostOffer survives on both paths."""
+    table = _table(registry)
+    state = table.state.clone()
+    state.boosts = [
+        BoostOffer(
+            id="bo1", owner="p2", covers="leaders:x", beneficiaries=["p1"],
+            hook_seq=1, event="turn", moment="end", ctx={}, label="X",
+        )
+    ]
+    state.reaction_pause = ReactionPause(
+        key="test", event="agenda.revealed", moment="after", label="Agenda revealed",
+        opened_at=table.clock[0], eligible=["p1", "p2"],
+    )
+    table.inject(state)
+
+    assert table.check(soc.ReactionPausePass(player_id="p1")) == []
+    assert [b.id for b in table.state.boosts] == ["bo1"]
 
 
 def test_reaction_pause_pass_matches_http(registry: StaticDataRegistry) -> None:

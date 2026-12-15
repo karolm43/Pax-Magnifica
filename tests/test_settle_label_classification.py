@@ -28,6 +28,8 @@ from src.core.reaction_prefs import PRESENCE_LABEL
 from src.core.step_settle import LIMITS_EXEMPT_LABELS
 
 API = Path(__file__).resolve().parents[1] / "src" / "api"
+ENGINE = Path(__file__).resolve().parents[1] / "src" / "engine"
+LABEL_BUILDERS = Path(__file__).resolve().parents[1] / "src" / "core" / "settle_labels.py"
 
 # Literal label (or f-string prefix) -> reason it skips settlement.
 EXEMPT: dict[str, str] = {
@@ -173,6 +175,8 @@ SETTLED: set[str] = {
     "promissory:",
     "production:skip-grant",
     "reaction-pause:pass:",
+    "transaction:",
+    "transaction-table:",
     "reaction-settings:auto-pass",
     "reaction-settings:boosts",
     "reaction-settings:jitter",
@@ -201,6 +205,9 @@ _LABEL_CALLS = {"replace_state", "start_new_save"}
 _STEP_CALLS = {"commit_many", "replace_store_with"}
 # Shared router helpers: ``commit_state(ctx, state, label)`` / ``commit_map(...)``.
 _POSITIONAL_LABEL_CALLS = {"commit_state", "commit_map"}
+# Engine settlement calls: ``settle_step(state, registry, now, label, ...)`` and
+# ``_settled(after, before, ctx, label)`` — label is the 4th positional argument.
+_SETTLE_LABEL_CALLS = {"settle_step", "_settled"}
 
 
 def _walk(scope: ast.AST, skip_nested: bool) -> Iterator[ast.AST]:
@@ -239,6 +246,9 @@ def _collect_labels(
         if name in _POSITIONAL_LABEL_CALLS and len(node.args) >= 3:
             found.update(_classify(node.args[2], path, node.lineno, assigned))
             continue
+        if name in _SETTLE_LABEL_CALLS and len(node.args) >= 4:
+            found.update(_classify(node.args[3], path, node.lineno, assigned))
+            continue
         if name in _STEP_CALLS:
             # ``commit_many([(state, label), ...])`` / ``replace_store_with(store, [...])``
             for arg in node.args:
@@ -261,6 +271,20 @@ def _literal_labels() -> set[tuple[str, bool, str]]:
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 _collect_labels(node, path, found)
+    # T-0577: routers and the engine build shared labels through core/settle_labels.py
+    # (the call sites now pass a helper call, not a literal). Walk its return expressions
+    # with the same classifier; the engine's settle calls are scanned too.
+    for path in sorted(ENGINE.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+        _collect_labels(tree, path, found, skip_nested=True)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                _collect_labels(node, path, found)
+    if LABEL_BUILDERS.is_file():
+        tree = ast.parse(LABEL_BUILDERS.read_text(encoding="utf-8-sig"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Return) and node.value is not None:
+                found |= _classify(node.value, LABEL_BUILDERS, node.lineno)
     return found
 
 

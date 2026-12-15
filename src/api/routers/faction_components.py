@@ -17,7 +17,7 @@ from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.core import actor as actor_rules
-from src.core import faction_components, leaders, queued_plays
+from src.core import faction_components, leaders, queued_plays, settle_labels
 from src.core.game_state import ControlType
 
 router = APIRouter()
@@ -175,8 +175,10 @@ async def post_play(
     # nieaktywny (feed Activity, RULES.md 62.9).
     envelope = await commit_state(
         ctx, new_state,
-        f"reaction-pause:pass:{request.player_id}" if queued
-        else f"component-use:{request.kind}:{request.component_id}:{request.player_id}",
+        settle_labels.reaction_pause_pass(request.player_id) if queued
+        else settle_labels.component_use(
+            request.kind, request.component_id, request.player_id
+        ),
     )
     return PlayFactionComponentResponse(envelope=envelope, implemented=implemented)
 

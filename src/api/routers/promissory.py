@@ -16,7 +16,7 @@ from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.core import actor as actor_rules
-from src.core import promissory_play, queued_plays
+from src.core import promissory_play, queued_plays, settle_labels
 
 router = APIRouter()
 
@@ -109,7 +109,7 @@ async def post_play(
     )
     envelope = await commit_state(
         ctx, new_state,
-        f"reaction-pause:pass:{request.player_id}" if queued
-        else f"promissory:{request.player_id}:{request.note_id}",
+        settle_labels.reaction_pause_pass(request.player_id) if queued
+        else settle_labels.promissory_play(request.player_id, request.note_id),
     )
     return PlayPromissoryResponse(envelope=envelope, implemented=implemented)

@@ -27,7 +27,7 @@ from src.api.schemas import (
     TransactionTableView,
 )
 from src.core import actor as actor_rules
-from src.core import deals, debt, transaction, transaction_table
+from src.core import deals, debt, settle_labels, transaction, transaction_table
 from src.core.game_state import GameState, TransactionTable
 from src.core.hex_grid import HexGrid
 
@@ -96,25 +96,7 @@ def _table_view(
 
 def _label(before: GameState, after: GameState, player: str, partner: str, what: str) -> str:
     """Etykieta commitu: wymiana (``transaction:<partner>``), umowa albo ruch przy stole."""
-    if transaction.agenda_window(before):
-        # Faza agendy (RULES.md 47.5): wymiana = przybył wpis w ``transacted_with`` pary.
-        if len(after.players[player].transacted_with) > len(
-            before.players[player].transacted_with
-        ):
-            return f"transaction:{partner}:{player}"
-    active = before.active_player_id
-    if active is not None and active in (player, partner):
-        other = partner if active == player else player
-        if len(after.players[active].transacted_with) > len(
-            before.players[active].transacted_with
-        ):
-            return f"transaction:{other}"
-    agreed = (
-        what == "ready"
-        and transaction_table.find_table(before, player, partner) is not None
-        and transaction_table.find_table(after, player, partner) is None
-    )
-    return f"transaction-table:{'agreed' if agreed else what}:{player}:{partner}"
+    return settle_labels.transaction_table_commit(before, after, player, partner, what)
 
 
 async def _table_action(
@@ -238,7 +220,7 @@ async def post_give_debt_tokens(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return await commit_state(
-        ctx, new_state, f"debt:give:{request.issuer_id}->{request.holder_id}"
+        ctx, new_state, settle_labels.debt_give(request.issuer_id, request.holder_id)
     )
 
 
@@ -258,5 +240,5 @@ async def post_return_debt_tokens(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return await commit_state(
-        ctx, new_state, f"debt:return:{request.holder_id}->{request.issuer_id}"
+        ctx, new_state, settle_labels.debt_return(request.holder_id, request.issuer_id)
     )

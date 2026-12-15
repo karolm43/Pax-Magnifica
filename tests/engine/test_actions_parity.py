@@ -10,10 +10,18 @@ from __future__ import annotations
 import pytest
 
 from src.api.bot_http import HTTP
-from src.core import agenda_phase, fleet_pool, law_tokens
-from src.core.game_state import AgendaStep, GameState, Phase
+from src.core import agenda_phase, fleet_pool, law_tokens, reaction_cards, reaction_pause
+from src.core.game_state import (
+    ActiveCombat,
+    AgendaStep,
+    BoostOffer,
+    GameState,
+    Phase,
+    ReactionPause,
+)
 from src.core.registry import StaticDataRegistry
 from src.engine import actions as act
+from src.engine import actions_tactical as tac
 from src.engine.legal import legal_actions
 from src.engine.observation import observe
 from tests.engine.driver import BotTable
@@ -43,6 +51,9 @@ TARGETED_KINDS = {
     # (crafted law + control tokens in a PAX table); route/legality details also live in
     # tests/test_pax_agendas_3.py.
     "law_token_spend",
+    # Action-card play queued in a protective pause keeps a cooperative boost (T-0577):
+    # test_action_card_play_queued_in_pause_keeps_boost_matches_http in this file.
+    "action_card_play",
 }
 """Rodzaje sprawdzane celowanymi testami (ten plik, ``test_scoring_actions``, ``test_parity_*``)."""
 
@@ -60,7 +71,6 @@ NOT_YET_COVERED: dict[str, str] = {
     "szybki zestaw); celowany scenariusz w B5",
     # B5 (akcja taktyczna): dziś tylko losowe partie fuzzera (``test_fuzz_games``, duża próba
     # ``python -m tests.engine.fuzz``) - celowane scenariusze zgodności HTTP do dopisania.
-    "action_card_play": _B5_FUZZ_ONLY,
     "battle_afb": _B5_FUZZ_ONLY,
     "battle_announce_retreat": _B5_FUZZ_ONLY,
     "battle_close": _B5_FUZZ_ONLY,
@@ -214,6 +224,51 @@ def test_production_skip_after_construction_dock(registry: StaticDataRegistry) -
     # Primary wraca do drugiej struktury (krok ``place_structure_2``) - przepływ karty trwa.
     assert after.pending_strategy is not None
     assert after.pending_strategy.step == "place_structure_2"
+
+
+def test_action_card_play_queued_in_pause_keeps_boost_matches_http(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0577: Morale Boost (mb3) queued in an open start-of-combat pause keeps a cooperative
+    boost under the same label as the HTTP route (``reaction-pause:pass:<player>``)."""
+    table = BotTable(registry, FOUR)
+    table.run(until_round=9, stop=lambda s: s.phase is Phase.ACTION)
+    state = table.state.clone()
+    assert state.phase is Phase.ACTION and state.active_player_id is not None
+    active = state.active_player_id
+    other = next(pid for pid in state.seating_order if pid != active)
+    state.pending_window = None
+    state.held_play = None
+    state.boosts = [
+        BoostOffer(
+            id="bo1", owner=other, covers="leaders:test", beneficiaries=[active, other],
+            hook_seq=1, event="combat.round", moment="start", ctx={}, label="Test",
+        )
+    ]
+    hand = state.players[other].private.action_cards
+    state.players[other].private.action_cards = ["mb3", *[c for c in hand if c != "mb3"]]
+    state.active_combat = ActiveCombat(
+        kind="space", position=next(iter(state.systems)), attacker=active, defender=other
+    )
+    window = reaction_cards.window_for(state, registry, other, "mb3")
+    assert window is not None
+    now = table.ctx().now
+    state.reaction_pause = ReactionPause(
+        key=reaction_pause.window_key(state, window),
+        event=window.event.value,
+        moment=window.moment.value,
+        label="Start of the combat round",
+        opened_at=now,
+        eligible=[other],
+        seconds=20.0,
+    )
+    state.reaction_pause_seen = [*state.reaction_pause_seen, state.reaction_pause.key]
+    table.inject(state)
+
+    action = tac.ActionCardPlay(player_id=other, card_id="mb3", params={})
+
+    assert table.check(action) == []
+    assert [b.id for b in table.state.boosts] == ["bo1"]
 
 
 def test_law_token_spend_matches_http(pax_registry: StaticDataRegistry) -> None:

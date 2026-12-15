@@ -376,7 +376,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0573 pre-game residuals: main menu, lobby browser, Codex gallery (SH-01..12, SH-23..26, SH-30) | designer | T-0572; T-0537 done (shared shell audit) | `frontend/src/pages/MainMenu.*`, `frontend/src/domains/network/LobbyBrowser.*`, `frontend/src/pages/public/codex/**` | done (superseded by T-0606..T-0609, user 2026-12-15; not executed) |
 | T-0574 full window re-sweep + eye review, gate row E refreshed | orchestrator | T-0563..T-0573 done + block 84 designers T-0582, T-0586, T-0587, T-0590, T-0596 done (director 2026-12-14) + T-0602, T-0603, T-0607..T-0610 done (director 2026-12-15); not during T-0257 | `+docs/audit/2026-12-15/WINDOWS_VERIFY.md`, `docs/audit/gate_manual.json`, `docs/audit/GATE.md` | open |
 | T-0576 Tarrock prediction on an Elect Player agenda: no `player` option ref (replay agenda seed 60) | builder | - (FIRST backend lane) | `src/core/hooks/planets_legendary.py`, `tests/test_legendary_planets.py` | done |
-| T-0577 engine vs HTTP agree on `boosts` after an action-card play (replay mixed seed 16) | builder | T-0576 (pytest lane) | `src/engine/actions.py` or `src/core/action_cards.py` or `src/api/routers/action_cards.py` (root cause only), `tests/engine/test_actions_parity.py` | open |
+| T-0577 engine vs HTTP agree on `boosts` after an action-card play (replay mixed seed 16) | builder | T-0576 (pytest lane) | `src/engine/actions.py` or `src/core/action_cards.py` or `src/api/routers/action_cards.py` (root cause only), `tests/engine/test_actions_parity.py` | done (scope + `src/core/settle_labels.py` shared settle labels, 7 routers, engine; restart) |
 | T-0578 AGENTS.md records the block 84 UI decisions (trail, activation confirm, planets in hand, feed) | scribe | - (any time) | `+docs/UI_DECISIONS.md`, `docs/README.md` (retargeted by the user 2026-12-15); `AGENTS.md` / `CLAUDE.md` one planet sentence (applied with the user's grant) | done |
 | T-0579 activation asks for confirmation (map click, token drag, tile menu) | builder | T-0575 (same tactical area; one FE builder at a time is fine) | `frontend/src/state/appStore.ts`, `frontend/src/domains/game-shell/components/TurnControls/TurnControls.tsx`, `frontend/src/domains/map/components/{MapTile.tsx,hooks/useTokenDrag.ts,hooks/useTokenDrag.test.tsx,+ActivationConfirm.tsx,+ActivationConfirm.module.css,+ActivationConfirm.test.tsx}`, `frontend/src/domains/game-shell/components/layouts/PannableMapView.tsx` | done |
 | T-0580 step trail in the top bar (phases + tactical steps and sub-steps) | builder | T-0579 | `+frontend/src/domains/game-shell/components/TacticalTrail/**`, `frontend/src/layout/SiteHeader.tsx`, `frontend/src/domains/game-shell/components/GameStatePanel.tsx` (exports only) | done |
@@ -457,6 +457,15 @@ window; then run as much as possible overnight, unattended):
   - T-0606 review (orchestrator 2026-12-15): `docs/audit/2026-12-15/PREGAME_REVIEW.md` - 32 findings: T-0607 9
     (+ shared PG-01 typefaces, PG-02 gold selection token), T-0608 9, T-0609 20 (incl. Milty addendum PG-33..PG-40,
     user 2026-12-15). Designers read the `## Style spec` first.
+- User decisions (director 2026-12-15, later): (1) commit the user's own uncommitted work as-is, BEFORE the lanes
+  start: first the portraits `frontend/public/faction_portraits/*.png` (new augers, bentor, cheiran, cymiae, dihmohn,
+  edyn, florzen; updated axis, celdauri, yin) as one commit; then the lore / backdrop work as a second commit:
+  `frontend/src/domains/setup/{FactionBackdrop.tsx,FactionBackdrop.module.css,+FactionBackdrop.test.tsx,preview/FactionPreview.tsx}`,
+  `frontend/src/domains/player/components/PlayerTab/board/{LoreButton.tsx,LoreButton.module.css}`,
+  `frontend/src/entities/lore/{dsFactionLore.ts,factionLore.ts,+useLoreUnlock.ts}` (run tsc + eslint + vitest on
+  `src/domains/setup src/entities/lore src/domains/player` first; a red check goes to the director, not fixed silently).
+  Do not mix these with the T-0563 / T-0577 hunks. (2) The ~25 one-word style swaps in official lore texts stay
+  (no restore to the asset text; T-0559 follow-up closed).
 
 Block 83 notes (director, 2026-12-14; release-gate plan):
 - Gate today: A green on the code (the guard is red only on a stale allowlist entry - T-0562), B and C green, D waits

@@ -26,6 +26,7 @@ from src.core import (
     battle,
     card_hold,
     cooperative,
+    faction_components,
     fleet_pool,
     game_setup,
     hand_limit,
@@ -34,8 +35,10 @@ from src.core import (
     offers,
     phase_flow,
     production,
+    queued_plays,
     reaction_pause,
     reaction_prefs,
+    settle_labels,
     status_phase,
     step_settle,
     strategic_action,
@@ -45,6 +48,7 @@ from src.core import (
 )
 from src.core.game_state import GameState
 from src.core.objective_payment import ObjectivePayment
+from src.core.registry import StaticDataRegistry
 from src.engine import actions_components as cmp
 from src.engine import actions_social as soc
 from src.engine import actions_tactical as tac
@@ -537,10 +541,79 @@ def apply_action(state: GameState, ctx: EngineContext, action: Action) -> GameSt
 _CLOCK_KINDS = frozenset({"reaction_pause_release", "held_release"})
 
 
-def step_label(action: Action) -> str:
-    """Etykieta kroku jak w historii serwera (prefiks decyduje o zwolnieniach z limitów)."""
+def step_label(
+    action: Action,
+    *,
+    before: GameState | None = None,
+    after: GameState | None = None,
+    registry: StaticDataRegistry | None = None,
+) -> str:
+    """Etykieta kroku jak w historii serwera (prefiks decyduje o zwolnieniach z limitów).
+
+    Every kind whose HTTP route commits under a shared keep/commit label builds it with
+    ``core.settle_labels`` (a queued play commits under the player's pass label, a table move
+    under the transaction/table label, ...). ``cooperative.prune`` keeps boosts by label prefix,
+    so the engine must settle under the same label the server commits (T-0577).
+    """
     if action.kind.startswith("setup_"):
         return f"setup:bot:{action.kind}"  # setup jest zwolniony z limitów, jak w routerach
+    if isinstance(action, tac.ActionCardPlay):
+        if before is None or after is None:
+            raise ValueError("ActionCardPlay label needs before and after states.")
+        if queued_plays.queue_outcome(
+            before, after, action.player_id, queued_plays.ACTION_CARD, action.card_id
+        ):
+            return settle_labels.reaction_pause_pass(action.player_id)
+        return settle_labels.action_card_play(
+            action.card_id, held=after.held_play is not None
+        )
+    if isinstance(action, cmp.FactionComponentPlay):
+        if before is None or after is None or registry is None:
+            raise ValueError("FactionComponentPlay label needs states and registry.")
+        queued = faction_components.would_queue(
+            before, registry, action.component_kind, action.component_id
+        ) and queued_plays.queue_outcome(
+            before, after, action.player_id, queued_plays.COMPONENT,
+            faction_components.component_id(action.component_kind, action.component_id),
+        )
+        if queued:
+            return settle_labels.reaction_pause_pass(action.player_id)
+        return settle_labels.component_use(
+            action.component_kind, action.component_id, action.player_id
+        )
+    if isinstance(action, cmp.PromissoryPlay):
+        if before is None or after is None:
+            raise ValueError("PromissoryPlay label needs before and after states.")
+        if queued_plays.queue_outcome(
+            before, after, action.player_id, queued_plays.PROMISSORY, action.note_id
+        ):
+            return settle_labels.reaction_pause_pass(action.player_id)
+        return settle_labels.promissory_play(action.player_id, action.note_id)
+    if isinstance(action, soc.ReactionPausePass):
+        return settle_labels.reaction_pause_pass(action.player_id)
+    if isinstance(action, soc.BoostRequest):
+        paid = action.trade_goods + action.commodities + action.debt_tokens
+        return settle_labels.boost_request(action.player_id, action.boost_id, paid)
+    if isinstance(action, soc.BoostWithdraw):
+        return settle_labels.boost_withdraw(action.player_id)
+    if isinstance(action, (soc.TableOpen, soc.TableSide, soc.TableReady, soc.TableClose)):
+        if before is None or after is None:
+            raise ValueError("Transaction table label needs before and after states.")
+        if isinstance(action, soc.TableOpen):
+            table_what = "opened"
+        elif isinstance(action, soc.TableSide):
+            table_what = "side"
+        elif isinstance(action, soc.TableReady):
+            table_what = "ready" if action.ready else "unready"
+        else:
+            table_what = "closed"
+        return settle_labels.transaction_table_commit(
+            before, after, action.player_id, action.partner_id, table_what
+        )
+    if isinstance(action, soc.DebtGive):
+        return settle_labels.debt_give(action.player_id, action.holder_id)
+    if isinstance(action, soc.DebtReturn):
+        return settle_labels.debt_return(action.player_id, action.issuer_id)
     return f"bot:{action.kind}"
 
 
@@ -551,9 +624,12 @@ def apply_and_settle(state: GameState, ctx: EngineContext, action: Action) -> Ga
     odblokowania liderów, zegar. Symulacje bota używają TEJ funkcji, nie samego ``apply``.
     """
     before = _before_request(state, ctx, action)
+    applied = apply_action(before, ctx, action)
+    label = step_label(
+        action, before=before, after=applied, registry=ctx.registry
+    )
     after = step_settle.settle_step(
-        apply_action(before, ctx, action), ctx.registry, ctx.now, step_label(action),
-        before=before,
+        applied, ctx.registry, ctx.now, label, before=before,
     )
     # „I'm back” (54.12 e): the HTTP middleware records presence AFTER the handler commits (a
     # successful action is "doing something in the UI"), so a window the action opened does not

@@ -17,7 +17,7 @@ from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.core import actor as actor_rules
-from src.core import cooperative
+from src.core import cooperative, settle_labels
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 router = APIRouter(prefix="/boosts", tags=["boosts"])
@@ -101,7 +101,8 @@ async def post_request(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     paid = body.trade_goods + body.commodities + body.debt_tokens
     return await commit_state(
-        ctx, new_state, f"boost:request:{body.player_id}:{body.boost_id}:{paid}",
+        ctx, new_state,
+        settle_labels.boost_request(body.player_id, body.boost_id, paid),
         broadcast_map=False,
     )
 
@@ -118,7 +119,7 @@ async def post_withdraw(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return await commit_state(
-        ctx, new_state, f"boost:withdraw:{body.player_id}", broadcast_map=False
+        ctx, new_state, settle_labels.boost_withdraw(body.player_id), broadcast_map=False
     )
 
 

@@ -15,7 +15,7 @@ from src.api.actor import ActorId, require_view
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import ActionCardInputsResponse, PlayActionCardResponse
 from src.core import actor as actor_rules
-from src.core import hold_rewind, queued_plays
+from src.core import hold_rewind, queued_plays, settle_labels
 from src.core.components import ComponentCategory
 
 router = APIRouter()
@@ -131,11 +131,11 @@ async def post_hold_play(
     ctx.service.replace_state(
         new_state,
         label=(
-            f"reaction-pause:pass:{request.player_id}" if queued
+            settle_labels.reaction_pause_pass(request.player_id) if queued
             else (
                 f"{hold_rewind.REWIND_LABEL_PREFIX}:{request.card_id}:{request.seq}"
                 if rewinding
-                else f"action-card:{request.card_id}"
+                else settle_labels.action_card_play(request.card_id)
             )
         ),
         branch_from=request.seq,

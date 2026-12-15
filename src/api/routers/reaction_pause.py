@@ -14,7 +14,7 @@ from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import HeldActionRequest, StateEnvelope
 from src.core import actor as actor_rules
-from src.core import reaction_pause
+from src.core import reaction_pause, settle_labels
 
 router = APIRouter()
 
@@ -53,7 +53,7 @@ async def post_pause_pass(
         new_state = reaction_pause.pass_pause(ctx.service.current_state(), player)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await commit_state(ctx, new_state, f"reaction-pause:pass:{player}")
+    return await commit_state(ctx, new_state, settle_labels.reaction_pause_pass(player))
 
 
 @router.post("/reaction-pause/wait", response_model=StateEnvelope)
