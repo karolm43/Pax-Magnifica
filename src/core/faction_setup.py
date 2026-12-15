@@ -130,6 +130,30 @@ def _first_differing_index(names: list[str]) -> int | None:
     return None
 
 
+def needs_starting_tech(faction: FactionDef) -> bool:
+    """Whether the faction must choose starting technologies (a real option list exists).
+
+    Deferred factions (``starting_tech_amount > 0`` with an EMPTY option list - The
+    Deepwrought Scholarate, Keleres) pick their technologies in play and are not part of the
+    setup choice.
+    """
+    return faction.starting_tech_amount > 0 and bool(faction.starting_tech_options)
+
+
+def default_starting_tech(faction: FactionDef) -> list[str]:
+    """The faction-data default choice (first N options) for bots and "Skip setup"."""
+    if not needs_starting_tech(faction):
+        return []
+    return list(faction.starting_tech_options[: faction.starting_tech_amount])
+
+
+def starting_tech_pending(faction: FactionDef, owned: list[str]) -> int:
+    """How many starting technologies the player still has to choose (0 when none)."""
+    if not needs_starting_tech(faction):
+        return 0
+    return max(0, faction.starting_tech_amount - len(owned))
+
+
 def resolve_starting_tech(
     faction: FactionDef, chosen_tech: list[str] | None
 ) -> list[str]:
@@ -139,6 +163,7 @@ def resolve_starting_tech(
       (``chosen_tech`` ignorowane).
     - Frakcja z WYBOREM (``starting_tech_amount > 0``): wymaga ``chosen_tech`` o
       dokładnej liczności, złożonego wyłącznie z dozwolonych ``starting_tech_options``.
+      ``None`` means not chosen yet - the setup window chooses them, so the list is empty.
 
     Raises:
         ValueError: Gdy wybór jest wymagany a nieprawidłowy (zła liczność/opcje).
@@ -150,13 +175,12 @@ def resolve_starting_tech(
     # Keleres zależny od technologii innych graczy). Taka frakcja wybiera technologie
     # dopiero w grze, po pozostałych graczach (docs/rules_tirules/F_deepwrought.md,
     # F_keleres.md; docs/RULES.md 16), więc przy setupie startuje BEZ technologii.
-    # UI nie pokazuje jej panelu wyboru — zwracamy pustą listę zamiast błędu/fallbacku.
     if not faction.starting_tech_options:
         return []
-    # Brak wyboru od gracza → domyślnie pierwsze N opcji (żeby szybka gra nie padła).
-    # UI pokazuje menu wyboru; to tylko bezpieczny fallback dla quick-startu.
+    # Face the setup window (RULES.md 45.4): not chosen yet -> nothing in hand, recorded in
+    # ``SetupState.tech_pending``.
     if chosen_tech is None:
-        return list(faction.starting_tech_options[: faction.starting_tech_amount])
+        return []
     chosen = chosen_tech
     options = set(faction.starting_tech_options)
     if len(chosen) != faction.starting_tech_amount:
@@ -231,9 +255,13 @@ def apply_setup_to_state(
         # frakcji = MAKSIMUM, nie ilość startowa — zapisujemy je jako ``commodity_value``.
         commodities=0,
         commodity_value=plan.commodities,
-        technologies=list(starting_tech),
+        technologies=[],
         controlled_planets=list(plan.home_planets),
     )
+    # Central technology point: starting technologies enter without TECHNOLOGY_GAINED.
+    from src.core import technology
+
+    technology.add_setup_technologies(new_state, player_id, starting_tech)
 
     # System z jednostkami + kontrolą planet domowych.
     system = new_state.systems.get(unit_pos)

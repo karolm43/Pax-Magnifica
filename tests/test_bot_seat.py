@@ -99,12 +99,12 @@ def _game(registry: StaticDataRegistry, autonomy: bool) -> GameState:
 
 def test_setup_secret_is_drawn_for_a_passive_bot_only(registry: StaticDataRegistry) -> None:
     passive = _game(registry, autonomy=False)
-    assert passive.setup is not None
-    assert sorted(passive.setup.secrets_chosen) == sorted(passive.players)
-    assert game_setup.pending_choosers(passive) == []
+    # Every passive bot is ready at creation: home defaults + random secret + auto finish.
+    assert passive.setup is None
+    assert all(len(p.private.secret_objectives) == 1 for p in passive.players.values())
     ctx = EngineContext(registry=registry, grid=HexGrid.from_placements([]))
     passive_offered = legal_actions(observe(passive, ctx, passive.seating_order[0]), ctx)
-    assert not any(a.kind == "setup_secret" for a in passive_offered)  # already chosen
+    assert not any(a.kind == "setup_secret" for a in passive_offered)  # setup over
 
     autonomous = _game(registry, autonomy=True)
     assert autonomous.setup is not None
@@ -112,10 +112,10 @@ def test_setup_secret_is_drawn_for_a_passive_bot_only(registry: StaticDataRegist
     assert game_setup.pending_choosers(autonomous) == list(autonomous.seating_order)
     assert game_setup.current_chooser(autonomous) == autonomous.seating_order[0]
     assert all(p.bot_autonomy for p in autonomous.players.values())
-    # The autonomous seat is asked exactly like a person: its own two candidates.
+    # The autonomous seat is asked exactly like a person: its own two candidates + home setup.
     pid = autonomous.seating_order[0]
     offered = legal_actions(observe(autonomous, ctx, pid), ctx)
-    assert [a.kind for a in offered] == ["setup_secret", "setup_secret"]
+    assert [a.kind for a in offered] == ["setup_secret", "setup_secret", "setup_home"]
 
 
 # --- Reaction windows -------------------------------------------------------------------------

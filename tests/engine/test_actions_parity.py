@@ -54,6 +54,8 @@ TARGETED_KINDS = {
     # Action-card play queued in a protective pause keeps a cooperative boost (T-0577):
     # test_action_card_play_queued_in_pause_keeps_boost_matches_http in this file.
     "action_card_play",
+    # Home placement + starting tech during setup: test_setup_home_matches_http in this file.
+    "setup_home",
 }
 """Rodzaje sprawdzane celowanymi testami (ten plik, ``test_scoring_actions``, ``test_parity_*``)."""
 
@@ -121,6 +123,18 @@ def _first_for(table: BotTable, pid: str) -> act.Action:
     candidates = legal_actions(observe(table.state, ctx, pid), ctx)
     assert candidates, f"no legal action for {pid}"
     return candidates[0]
+
+
+def test_setup_home_matches_http(registry: StaticDataRegistry) -> None:
+    """A human seat's setup_home (default placement + first-N tech of a chooser) = same HTTP."""
+    table = BotTable(registry, ["winnu", "sol"], control="HUMAN")
+    ctx = table.ctx()
+    pid = "p1"
+    candidates = legal_actions(observe(table.state, ctx, pid), ctx)
+    action = next(a for a in candidates if a.kind == "setup_home")
+    assert action.starting_tech  # Winnu chooses its starting technology here
+    assert table.check(action) == []
+    assert pid in (table.state.setup.home_placed if table.state.setup else set())
 
 
 def test_discard_excess_over_hand_limit(registry: StaticDataRegistry) -> None:

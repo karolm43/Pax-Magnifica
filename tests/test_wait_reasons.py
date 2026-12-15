@@ -158,15 +158,19 @@ def test_nothing_is_awaited_after_the_game_ends() -> None:
     assert actor.describe_wait_reasons(_state(winner_id="p1")) == []
 
 
-def test_setup_secrets_are_simultaneous_then_speaker() -> None:
-    state = _state(setup=SetupState())
-    for pid in PIDS:
-        state.players[pid].private.secret_candidates = ["SECRET_A", "SECRET_B"]
-    assert _brief(state) == [(pid, "secret") for pid in PIDS]
-    state.setup = SetupState(stage=SetupStage.CUSTODIANS)
-    [reason] = actor.describe_wait_reasons(state)
+def test_setup_waits_for_every_unready_player() -> None:
+    state = _state(setup=SetupState(home_ready={"p1"}))
+    reasons = actor.describe_wait_reasons(state)
+    assert [(r.player_id, r.reason_code) for r in reasons] == [
+        ("p2", "setup"),
+        ("p3", "setup"),
+    ]
+    assert all(r.summary == "choosing their setup" for r in reasons)
+    # Legacy save stages still load and have a wait reason (no Custodians/reveal speaker text).
+    legacy = _state(setup=SetupState(stage=SetupStage.OBJECTIVES))
+    [reason] = actor.describe_wait_reasons(legacy)
     assert (reason.player_id, reason.reason_code) == ("p2", "setup")
-    assert "Custodians" in reason.summary
+    assert "Custodians" not in reason.summary and "public objectives" not in reason.summary
 
 
 def test_strategy_primary() -> None:

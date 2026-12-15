@@ -126,7 +126,6 @@ def content_label(content_set: str) -> str:
 
 FUZZ_NOT_YET_COVERED: dict[str, str] = {
     # Covered by targeted tests in ``test_actions_parity`` (God-Mode states, hand limit).
-    "setup_custodians": "setup runs before the first fuzzer step: /game/new places it right away",
     "phase_step": "only a status phase without steps (God-Mode state) - test_actions_parity",
     "round_next": "only an agenda without steps (God-Mode state) - test_actions_parity",
     "discard_excess": "hand limit 7 is rarely exceeded in a few rounds - test_actions_parity",

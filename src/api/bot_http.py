@@ -40,8 +40,14 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
     "setup_secret": (
         "/setup/secret", lambda a: {"player_id": a.player_id, "objective_id": a.objective_id}
     ),
-    "setup_custodians": ("/setup/custodians", _pid),
-    "setup_reveal": ("/setup/reveal-objectives", _pid),
+    "setup_home": (
+        "/setup/home",
+        lambda a: {
+            "player_id": a.player_id,
+            "placement": a.placement,
+            "starting_tech": a.starting_tech,
+        },
+    ),
     "strategy_pick": (
         "/strategy/pick",
         lambda a: {"player_id": a.player_id, "initiative": a.initiative, "recipient": a.recipient},

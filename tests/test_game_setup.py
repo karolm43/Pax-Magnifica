@@ -1,4 +1,4 @@
-"""Testy setupu startowego gry (RULES.md 45): tajne cele, notki, żeton Custodians, cele."""
+"""Testy setupu startowego gry (RULES.md 45, §45.4): dom+tech+tajne cele, Custodians, cele."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from src.api.app import create_app
 from src.core import game_setup
 from src.core.event_store import EventStore
-from src.core.game_state import GameState
+from src.core.game_state import GameState, SetupStage
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
 from tests.setup_helpers import ApiClientFactory
@@ -36,6 +36,33 @@ def _web(client: TestClient) -> dict[str, Any]:
     return client.get("/api/public/game/g/web-data").json()  # type: ignore[no-any-return]
 
 
+def _home(
+    client: TestClient,
+    player_id: str,
+    placement: dict[str, dict[str, int]],
+    starting_tech: list[str] | None = None,
+) -> Any:
+    return client.post(
+        "/setup/home",
+        json={
+            "player_id": player_id,
+            "placement": placement,
+            "starting_tech": starting_tech,
+        },
+    )
+
+
+def _secret(client: TestClient, player_id: str) -> Any:
+    candidate = _state(client)["players"][player_id]["private"]["secret_candidates"][0]
+    return client.post(
+        "/setup/secret", json={"player_id": player_id, "objective_id": candidate}
+    )
+
+
+SOL_PLACEMENT = {"jord": {"infantry": 5, "spacedock": 1}}
+ARBOREC_PLACEMENT = {"nestphar": {"infantry": 4, "pds": 1, "spacedock": 1}}
+
+
 def test_new_game_deals_promissory_hands(client: TestClient) -> None:
     client.post("/game/new", json=PLAYERS)
     for player in _state(client)["players"].values():
@@ -56,10 +83,12 @@ def test_new_game_web_data_shows_the_chosen_vp_target(client: TestClient) -> Non
     assert _state(client)["vps_to_win"] == 14
 
 
-def test_new_game_starts_in_secret_stage_with_two_candidates(client: TestClient) -> None:
+def test_new_game_starts_in_home_stage_with_two_candidates(client: TestClient) -> None:
     client.post("/game/new", json=PLAYERS)
     state = _state(client)
-    assert state["setup"]["stage"] == "SECRETS"
+    assert state["setup"]["stage"] == "HOME"
+    assert state["setup"]["home_ready"] == []
+    assert state["setup"]["tech_pending"] == {}
     assert state["active_player_id"] == "p1"
     for player in state["players"].values():
         assert len(player["private"]["secret_candidates"]) == 2
@@ -126,13 +155,14 @@ def test_bots_choose_secret_automatically(client: TestClient) -> None:
         json={
             "players": [
                 {"faction_id": "sol"},
-                {"faction_id": "arborec", "control_type": "BOT"},
+                {"faction_id": "arborec", "control_type": "BOT", "difficulty": "EASY"},
             ]
         },
     )
     state = _state(client)
     assert len(state["players"]["p2"]["private"]["secret_objectives"]) == 1
     assert state["setup"]["secrets_chosen"] == ["p2"]
+    assert state["setup"]["home_ready"] == ["p2"]
     # The human seat still has to choose; the speaker is drawn separately (R_speaker/5).
     assert state["active_player_id"] == "p1"
 
@@ -144,36 +174,30 @@ def test_full_setup_flow_ends_with_strategy_phase(client: TestClient) -> None:
         "/strategy/pick", json={"player_id": "p1", "initiative": 1}
     ).status_code == 422
 
-    for pid in ("p1", "p2"):
-        card = _state(client)["players"][pid]["private"]["secret_candidates"][0]
-        assert client.post(
-            "/setup/secret", json={"player_id": pid, "objective_id": card}
-        ).status_code == 200
+    # p1 chooses the secret first and places home second; p2 the other way around.
+    assert _secret(client, "p1").status_code == 200
     state = _state(client)
-    assert state["setup"]["stage"] == "CUSTODIANS"
-    assert state["active_player_id"] == state["speaker_id"]
-    speaker = state["speaker_id"]
-    other = next(pid for pid in state["seating_order"] if pid != speaker)
+    assert "p1" not in state["setup"]["home_ready"]
+    assert _home(client, "p1", SOL_PLACEMENT).status_code == 200
+    state = _state(client)
+    assert state["setup"]["home_ready"] == ["p1"]
+    assert state["active_player_id"] == "p2"
 
-    # Tylko mówca kładzie żeton.
-    assert client.post("/setup/custodians", json={"player_id": other}).status_code == 422
-    assert client.post("/setup/custodians", json={"player_id": speaker}).status_code == 200
-    assert _state(client)["setup"]["stage"] == "OBJECTIVES"
+    assert _home(client, "p2", ARBOREC_PLACEMENT).status_code == 200
+    state = _state(client)
+    assert state["setup"] is not None
+    assert "p2" not in state["setup"]["home_ready"]
+    assert _secret(client, "p2").status_code == 200
 
-    # Cele odkrywa tylko mówca; po tym setup się kończy.
-    assert client.post(
-        "/setup/reveal-objectives", json={"player_id": other}
-    ).status_code == 422
-    assert client.post(
-        "/setup/reveal-objectives", json={"player_id": speaker}
-    ).status_code == 200
     state = _state(client)
     assert state["setup"] is None
     assert len(state["objectives"]["revealed"]) == 2
     assert len(state["objectives"]["stage1_deck"]) == 3
     assert state["phase"] == "STRATEGY"
+    speaker = state["speaker_id"]
+    assert state["active_player_id"] == speaker
     assert client.post(
-        "/strategy/pick", json={"player_id": state["speaker_id"], "initiative": 1}
+        "/strategy/pick", json={"player_id": speaker, "initiative": 1}
     ).status_code == 200
 
 
@@ -188,17 +212,15 @@ def _mecatol_tokens(data: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def test_custodian_token_appears_on_mecatol_after_placement(client: TestClient) -> None:
+def test_custodian_token_appears_on_mecatol_after_last_ready(client: TestClient) -> None:
     client.post("/game/new", json=PLAYERS)
     assert _mecatol_tokens(_web(client)) == []
-    assert _web(client)["gameState"]["setup"]["stage"] == "SECRETS"
-    for pid in ("p1", "p2"):
-        card = _state(client)["players"][pid]["private"]["secret_candidates"][0]
-        client.post("/setup/secret", json={"player_id": pid, "objective_id": card})
-    client.post(
-        "/setup/custodians",
-        json={"player_id": _state(client)["speaker_id"]},
-    )
+    assert _web(client)["gameState"]["setup"]["stage"] == "HOME"
+    assert _secret(client, "p1").status_code == 200
+    assert _home(client, "p1", SOL_PLACEMENT).status_code == 200
+    assert _mecatol_tokens(_web(client)) == []
+    assert _home(client, "p2", ARBOREC_PLACEMENT).status_code == 200
+    assert _secret(client, "p2").status_code == 200
     tokens = _mecatol_tokens(_web(client))
     assert [t["entityId"] for t in tokens] == ["custodian"]
 
@@ -225,6 +247,253 @@ def test_skip_setup_randomizes_secrets_places_custodians_and_reveals(
     assert len(state["objectives"]["revealed"]) == 2
     # Po domkniętym setupu skip nie ma już czego pomijać.
     assert client.post("/setup/skip").status_code == 422
+
+
+def test_skip_setup_uses_default_placement_and_bot_tech_default(client: TestClient) -> None:
+    client.post("/game/new", json={"players": [{"faction_id": "winnu"}]})
+    assert _state(client)["setup"]["tech_pending"] == {"p1": 1}
+    assert client.post("/setup/skip").status_code == 200
+    state = _state(client)
+    assert state["setup"] is None
+    winnu = state["players"]["p1"]
+    assert len(winnu["technologies"]) == 1
+    system = next(s for s in state["systems"].values() if "winnu" in s.get("planet_units", {}))
+    assert system["planet_units"]["winnu"]["p1"] == {
+        "infantry": 2, "pds": 1, "spacedock": 1
+    }
+
+
+# --- HOME stage: placement + starting technologies (RULES.md 45.4) ---------------------------
+
+
+def test_placement_moves_starting_infantry_between_home_planets(client: TestClient) -> None:
+    client.post(
+        "/game/new",
+        json={
+            "players": [
+                {"faction_id": "argent", "starting_tech": ["nm", "ps"]},
+                {"faction_id": "sol"},
+            ]
+        },
+    )
+    placement = {
+        "valk": {"infantry": 2, "spacedock": 1},
+        "avar": {"infantry": 3},
+        "ylir": {"pds": 1},
+    }
+    resp = _home(client, "p1", placement)
+    assert resp.status_code == 200, resp.text
+    systems = _state(client)["systems"]
+    argent = next(s for s in systems.values() if "valk" in (s.get("planet_units") or {}))
+    assert argent["planet_units"]["valk"]["p1"] == {"infantry": 2, "spacedock": 1}
+    assert argent["planet_units"]["avar"]["p1"] == {"infantry": 3}
+    assert argent["planet_units"]["ylir"]["p1"] == {"pds": 1}
+    assert argent["space_units"]["p1"] == {
+        "carrier": 1, "destroyer": 2, "fighter": 2
+    }
+
+
+def test_second_space_dock_on_one_planet_is_rejected(client: TestClient) -> None:
+    client.post(
+        "/game/new",
+        json={
+            "players": [
+                {"faction_id": "argent", "starting_tech": ["nm", "ps"]},
+                {"faction_id": "sol"},
+            ]
+        },
+    )
+    placement = {
+        "valk": {"infantry": 3, "spacedock": 2},
+        "avar": {"infantry": 2},
+        "ylir": {"pds": 1},
+    }
+    resp = _home(client, "p1", placement)
+    assert resp.status_code == 422
+    assert "at most 1 spacedock" in resp.json()["detail"]
+
+
+def test_second_pds_on_one_planet_is_rejected(client: TestClient) -> None:
+    client.post(
+        "/game/new",
+        json={
+            "players": [
+                {"faction_id": "argent", "starting_tech": ["nm", "ps"]},
+                {"faction_id": "sol"},
+            ]
+        },
+    )
+    placement = {
+        "valk": {"infantry": 3, "spacedock": 1},
+        "avar": {"infantry": 2},
+        "ylir": {"pds": 3},
+    }
+    resp = _home(client, "p1", placement)
+    assert resp.status_code == 422
+    assert "at most 2 pds" in resp.json()["detail"]
+
+
+def test_pds_in_space_is_rejected(client: TestClient) -> None:
+    client.post("/game/new", json=PLAYERS)
+    placement = {**SOL_PLACEMENT, "space": {"pds": 1}}
+    resp = _home(client, "p1", placement)
+    assert resp.status_code == 422
+    assert "space" in resp.json()["detail"]
+
+
+def test_ship_on_a_planet_is_rejected(client: TestClient) -> None:
+    client.post("/game/new", json=PLAYERS)
+    placement = {"jord": {"infantry": 5, "spacedock": 1, "carrier": 1}}
+    resp = _home(client, "p1", placement)
+    assert resp.status_code == 422
+    assert "stays in space" in resp.json()["detail"]
+
+
+def test_saar_floating_factory_stays_in_space(client: TestClient) -> None:
+    client.post("/game/new", json={"players": [{"faction_id": "saar"}]})
+    resp = _home(client, "p1", {"ragh": {"infantry": 4}})
+    assert resp.status_code == 200, resp.text
+    systems = _state(client)["systems"]
+    saar = next(s for s in systems.values() if "ragh" in (s.get("planet_units") or {}))
+    assert saar["space_units"]["p1"]["spacedock"] == 1
+    assert saar["planet_units"]["ragh"]["p1"] == {"infantry": 4}
+    # Trying to move the Floating Factory onto a planet is rejected.
+    bad = _home(client, "p1", {"ragh": {"infantry": 4, "spacedock": 1}})
+    assert bad.status_code == 422
+    assert "floating structure" in bad.json()["detail"]
+
+
+def test_winnu_must_pick_exactly_one_tech_from_its_options(client: TestClient) -> None:
+    client.post("/game/new", json={"players": [{"faction_id": "winnu"}]})
+    state = _state(client)
+    assert state["setup"]["tech_pending"] == {"p1": 1}
+    assert state["players"]["p1"]["technologies"] == []
+    placement = {"winnu": {"infantry": 2, "pds": 1, "spacedock": 1}}
+
+    assert _home(client, "p1", placement, None).status_code == 422
+    assert _home(client, "p1", placement, []).status_code == 422
+    assert _home(client, "p1", placement, ["amd", "det"]).status_code == 422
+    assert _home(client, "p1", placement, ["not_a_tech"]).status_code == 422
+    ok = _home(client, "p1", placement, ["nm"])
+    assert ok.status_code == 200, ok.text
+    state = _state(client)
+    assert state["players"]["p1"]["technologies"] == ["nm"]
+    assert state["setup"]["tech_pending"] == {}
+
+
+def test_ready_only_after_placement_and_secret(client: TestClient) -> None:
+    client.post("/game/new", json=PLAYERS)
+    assert _home(client, "p1", SOL_PLACEMENT).status_code == 200
+    state = _state(client)
+    assert "p1" in state["setup"]["home_placed"]
+    assert state["setup"]["home_ready"] == []
+
+    assert _secret(client, "p1").status_code == 200
+    state = _state(client)
+    assert state["setup"]["home_ready"] == ["p1"]
+    assert state["setup"] is not None  # p2 is not ready yet
+
+    assert _secret(client, "p2").status_code == 200
+    assert "p2" not in _state(client)["setup"]["home_ready"]
+    assert _home(client, "p2", ARBOREC_PLACEMENT).status_code == 200
+    assert _state(client)["setup"] is None
+
+
+def test_request_with_starting_tech_leaves_nothing_pending(client: TestClient) -> None:
+    client.post(
+        "/game/new",
+        json={"players": [{"faction_id": "argent", "starting_tech": ["nm", "ps"]}]},
+    )
+    state = _state(client)
+    assert state["setup"]["tech_pending"] == {}
+    assert set(state["players"]["p1"]["technologies"]) == {"nm", "ps"}
+    placement = {
+        "valk": {"infantry": 3, "spacedock": 1},
+        "avar": {"infantry": 2},
+        "ylir": {"pds": 1},
+    }
+    assert _home(client, "p1", placement).status_code == 200
+    assert _state(client)["setup"]["tech_pending"] == {}
+
+
+def test_bots_are_ready_at_creation_with_defaults(client: TestClient) -> None:
+    client.post(
+        "/game/new",
+        json={
+            "players": [
+                {"faction_id": "sol", "control_type": "BOT", "difficulty": "EASY"},
+                {"faction_id": "arborec", "control_type": "BOT", "difficulty": "EASY"},
+            ]
+        },
+    )
+    state = _state(client)
+    # Every bot was ready at once, so setup finished in the same creation commit.
+    assert state["setup"] is None
+    assert len(state["objectives"]["revealed"]) == 2
+    assert state["phase"] == "STRATEGY"
+    for player in state["players"].values():
+        assert len(player["private"]["secret_objectives"]) == 1
+    assert [t["entityId"] for t in _mecatol_tokens(_web(client))] == ["custodian"]
+
+
+def test_last_ready_places_custodians_reveals_objectives_and_sets_strategy_picker(
+    client: TestClient,
+) -> None:
+    client.post("/game/new", json=PLAYERS)
+    assert _secret(client, "p1").status_code == 200
+    assert _home(client, "p1", SOL_PLACEMENT).status_code == 200
+    assert _secret(client, "p2").status_code == 200
+    assert _home(client, "p2", ARBOREC_PLACEMENT).status_code == 200
+    state = _state(client)
+    assert state["setup"] is None
+    speaker = state["speaker_id"]
+    assert state["active_player_id"] == speaker
+    assert state["phase"] == "STRATEGY"
+    assert len(state["objectives"]["revealed"]) == 2
+    assert [t["entityId"] for t in _mecatol_tokens(_web(client))] == ["custodian"]
+
+
+# --- Legacy saves (old SECRETS|CUSTODIANS|OBJECTIVES stages) ----------------------------------
+
+
+def test_legacy_setup_save_keeps_old_stages_and_finishes(
+    client: TestClient, api_client: ApiClientFactory, registry: StaticDataRegistry
+) -> None:
+    client.post("/game/new", json=PLAYERS)
+    raw = _state(client)
+    for stage in ("SECRETS", "CUSTODIANS", "OBJECTIVES"):
+        data = {**raw, "setup": {
+            "stage": stage,
+            "secrets_chosen": [],
+            "custodians_placed": False,
+        }}
+        legacy = GameState.model_validate(data)  # old save loads into the new model
+        assert legacy.setup is not None and legacy.setup.stage is SetupStage(stage)
+        choices = legacy.players["p1"].private.secret_candidates
+        if stage == "SECRETS":
+            legacy = game_setup.choose_secret(legacy, "p1", choices[0])
+            p2_choice = legacy.players["p2"].private.secret_candidates[0]
+            legacy = game_setup.choose_secret(legacy, "p2", p2_choice)
+            assert legacy.setup is not None
+            assert legacy.setup.stage is SetupStage.CUSTODIANS
+        finished = game_setup.skip_setup(legacy)
+        assert finished.setup is None
+        assert len(finished.objectives.revealed) == 2
+        assert all(len(p.private.secret_objectives) == 1 for p in finished.players.values())
+
+    # The same old save also finishes through the host endpoint.
+    old = GameState.model_validate(
+        {**raw, "setup": {
+            "stage": "CUSTODIANS",
+            "secrets_chosen": ["p1", "p2"],
+            "custodians_placed": False,
+        }}
+    )
+    legacy_client = api_client(
+        create_app(registry=registry, store=EventStore(":memory:"), initial_state=old)
+    )
+    assert legacy_client.post("/setup/skip").status_code == 200
+    assert legacy_client.get("/state").json()["state"]["setup"] is None
 
 
 @ruling(

@@ -1,7 +1,8 @@
-"""Pomocnik testów: domyka setup startowy gry przez API (RULES.md 45).
+"""Pomocnik testów: domyka setup startowy gry przez API (RULES.md 45, §45.4).
 
-``/game/new`` zostawia grę w setupie (wybór tajnych celów, żeton Custodians, odkrycie
-celów). Testy sprawdzające fazy gry wołają ``finish_setup(client)`` zaraz po ``/game/new``.
+``/game/new`` zostawia grę w setupie (rozstawienie domu + technologie + tajne cele, potem
+automatyczne położenie żetonu Custodians i odkrycie celów). Testy sprawdzające fazy gry wołają
+``finish_setup(client)`` zaraz po ``/game/new``.
 
 ``enter_client``/``close_client`` (T-0090) trzymają JEDEN portal ``TestClient`` na test:
 ``TestClient`` bez menedżera kontekstu otwiera wątek, pętlę i parę socketów na KAŻDE żądanie,
@@ -19,15 +20,60 @@ from fastapi.testclient import TestClient
 from starlette.types import ASGIApp
 
 
+def _current_placement(state: dict[str, Any], player_id: str) -> dict[str, dict[str, int]]:
+    """The player's current starting placement from the game state (default after /game/new)."""
+    controlled = set(state["players"][player_id].get("controlled_planets") or [])
+    placement: dict[str, dict[str, int]] = {}
+    for system in state["systems"].values():
+        for planet, by_player in (system.get("planet_units") or {}).items():
+            if planet not in controlled:
+                continue
+            units = by_player.get(player_id)
+            if units:
+                placement[planet] = dict(units)
+    return placement
+
+
 def finish_setup(client: TestClient) -> None:
-    """Wybiera pierwszy kandydujący tajny cel za każdego gracza, kładzie żeton, odkrywa cele."""
-    for _ in range(64):  # bezpiecznik przed pętlą nieskończoną
+    """Places each player's default home setup, keeps a secret objective, and lets setup end."""
+    faction_options: dict[str, list[str]] | None = None
+    for _ in range(256):  # bezpiecznik przed pętlą nieskończoną
         state: dict[str, Any] = client.get("/state").json()["state"]
         setup = state["setup"]
         if setup is None:
             return
-        speaker = state["speaker_id"]
-        if setup["stage"] == "SECRETS":
+        stage = setup["stage"]
+        if stage == "HOME":
+            player_id = next(
+                pid for pid in state["seating_order"] if pid not in setup["home_ready"]
+            )
+            if player_id not in setup.get("home_placed", []):
+                placement = _current_placement(state, player_id)
+                pending = int((setup.get("tech_pending") or {}).get(player_id, 0))
+                starting_tech: list[str] | None = None
+                if pending > 0:
+                    if faction_options is None:
+                        faction_options = {
+                            faction["id"]: list(faction.get("starting_tech_options") or [])
+                            for faction in client.get("/factions").json()
+                        }
+                    faction = state["players"][player_id]["faction"]
+                    starting_tech = (faction_options.get(faction) or [])[:pending]
+                resp = client.post(
+                    "/setup/home",
+                    json={
+                        "player_id": player_id,
+                        "placement": placement,
+                        "starting_tech": starting_tech,
+                    },
+                )
+            else:
+                candidate = state["players"][player_id]["private"]["secret_candidates"][0]
+                resp = client.post(
+                    "/setup/secret",
+                    json={"player_id": player_id, "objective_id": candidate},
+                )
+        elif stage == "SECRETS":  # legacy save stage
             chooser = next(
                 pid
                 for pid in state["seating_order"]
@@ -38,10 +84,8 @@ def finish_setup(client: TestClient) -> None:
             resp = client.post(
                 "/setup/secret", json={"player_id": chooser, "objective_id": candidate}
             )
-        elif setup["stage"] == "CUSTODIANS":
-            resp = client.post("/setup/custodians", json={"player_id": speaker})
-        else:
-            resp = client.post("/setup/reveal-objectives", json={"player_id": speaker})
+        else:  # legacy CUSTODIANS / OBJECTIVES stages: host skip finishes the old sequence
+            resp = client.post("/setup/skip")
         assert resp.status_code == 200, resp.text
     raise AssertionError("Setup did not finish.")
 
@@ -76,5 +120,3 @@ def close_open_clients() -> None:
     """Zamyka wszystkie portale, których test nie zamknął sam (root ``conftest.py``)."""
     while _OPEN_CLIENTS:
         close_client(_OPEN_CLIENTS[0])
-
-

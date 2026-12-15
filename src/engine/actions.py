@@ -72,12 +72,10 @@ class SetupSecret(_Base):
     objective_id: str
 
 
-class SetupCustodians(_Base):
-    kind: Literal["setup_custodians"] = "setup_custodians"
-
-
-class SetupReveal(_Base):
-    kind: Literal["setup_reveal"] = "setup_reveal"
+class SetupHome(_Base):
+    kind: Literal["setup_home"] = "setup_home"
+    placement: dict[str, dict[str, int]] = Field(default_factory=dict)
+    starting_tech: list[str] | None = None
 
 
 # --- Karty strategii (RULES.md 13, 30) -------------------------------------------------------
@@ -276,8 +274,7 @@ class LawTokenSpend(_Base):
 
 Action = Annotated[
     SetupSecret
-    | SetupCustodians
-    | SetupReveal
+    | SetupHome
     | StrategyPick
     | StrategyPlay
     | StrategyPrimaryStep
@@ -361,13 +358,11 @@ _HANDLERS: dict[str, tuple[Guard | None, Apply]] = {
         _claimed("Choose secret objective"),
         lambda s, c, a: game_setup.choose_secret(s, a.player_id, a.objective_id),
     ),
-    "setup_custodians": (
-        _claimed("Place Custodians"),
-        lambda s, c, a: game_setup.place_custodians(s, a.player_id),
-    ),
-    "setup_reveal": (
-        _claimed("Reveal objectives"),
-        lambda s, c, a: game_setup.reveal_objectives(s, a.player_id),
+    "setup_home": (
+        _claimed("Set up home"),
+        lambda s, c, a: game_setup.set_home_setup(
+            s, a.player_id, a.placement, a.starting_tech, registry=c.registry
+        ),
     ),
     "strategy_pick": (
         _claimed("Pick strategy card"),
@@ -555,6 +550,8 @@ def step_label(
     under the transaction/table label, ...). ``cooperative.prune`` keeps boosts by label prefix,
     so the engine must settle under the same label the server commits (T-0577).
     """
+    if isinstance(action, SetupHome):
+        return settle_labels.setup_home(action.player_id)
     if action.kind.startswith("setup_"):
         return f"setup:bot:{action.kind}"  # setup jest zwolniony z limitów, jak w routerach
     if isinstance(action, tac.ActionCardPlay):

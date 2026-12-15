@@ -57,7 +57,7 @@ def _raises(request: compute.DecisionRequest, context: compute.DecisionContext) 
 
 
 def test_composed_action_is_tried_first() -> None:
-    composed = act.SetupReveal(player_id="p1")  # not one of the generator's candidates
+    composed = act.SetupSecret(player_id="p1", objective_id="x")  # not a generator candidate
     result = compute.DecisionResult(order=(2,), algorithm="x", actions=(composed,))
 
     moves = result.moves(_legal())

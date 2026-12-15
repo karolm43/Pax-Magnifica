@@ -16,8 +16,6 @@ SIX = ["sol", "letnev", "hacan", "jolnar", "arborec", "mentak"]
 FOUR = ["sol", "letnev", "hacan", "jolnar"]
 
 _CORE_ROUND = {
-    "setup_custodians",
-    "setup_reveal",
     "strategy_pick",
     "phase_next",
     "strategy_play",

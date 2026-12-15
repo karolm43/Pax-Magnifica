@@ -51,6 +51,11 @@ def debt_return(holder_id: str, issuer_id: str) -> str:
     return f"debt:return:{holder_id}->{issuer_id}"
 
 
+def setup_home(player_id: str) -> str:
+    """A player's home placement + starting-tech commit during the setup window."""
+    return f"setup:home:{player_id}"
+
+
 def transaction_table_commit(
     before: GameState, after: GameState, player: str, partner: str, what: str
 ) -> str:

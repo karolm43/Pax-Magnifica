@@ -955,11 +955,15 @@ def test_starting_tech_choice_validates_option(client: TestClient) -> None:
     assert resp.status_code == 422
 
 
-def test_starting_tech_default_when_omitted(client: TestClient) -> None:
-    # Quick-start bez wyboru: fallback na pierwsze N opcji (gra nie pada).
+def test_starting_tech_choice_is_deferred_to_the_setup_window(client: TestClient) -> None:
+    # Quick-start bez wyboru: puste technologie i oczekujący wybór w oknie setupu
+    # (RULES.md 45.4); domyślne pierwsze N opcji trafia dopiero do botów / „Skip setup".
     client.post("/game/new", json={"players": [{"faction_id": "winnu"}]})
     p = _web_data(client)["playerData"][0]
-    assert len(p["techs"]) == 1  # Winnu: 1 technologia
+    assert p["techs"] == []
+    state = client.get("/state").json()["state"]
+    assert state["setup"]["stage"] == "HOME"
+    assert state["setup"]["tech_pending"] == {"p1": 1}
 
 
 def test_deepwrought_starts_without_tech(client: TestClient) -> None:

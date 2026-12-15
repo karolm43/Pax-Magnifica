@@ -50,8 +50,7 @@ EXEMPT: dict[str, str] = {
     "clock:resume": "clock bookkeeping",
     # Setup steps run before limits/leaders exist.
     "setup:": "game setup",
-    "setup:custodians": "setup step",
-    "setup:reveal-objectives": "setup step",
+    "setup:home:": "setup step",
     "setup:secret:": "setup step",
     "setup:skip": "setup step",
 }

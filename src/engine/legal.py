@@ -27,6 +27,7 @@ from src.core import (
     card_amounts,
     card_hold,
     fleet_pool,
+    game_setup,
     hand_limit,
     law_tokens,
     objective_events,
@@ -205,7 +206,7 @@ def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[
     if pid not in s.players:
         return []
     if s.setup is not None:
-        return _setup(s, pid)
+        return _setup(s, pid, ctx)
     # Okna o stałej długości (RULES.md 54.11): po czasie każdy może je zamknąć; przed - pas
     # (boty i tak pasuje silnik przy otwarciu), poza tym czekamy.
     if s.held_play is not None:
@@ -333,19 +334,31 @@ def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[
 # --- Setup ------------------------------------------------------------------------------------
 
 
-def _setup(s: GameState, pid: str) -> list[Action]:
+def _setup(s: GameState, pid: str, ctx: EngineContext) -> list[Action]:
     setup = s.setup
     assert setup is not None
-    if setup.stage is SetupStage.SECRETS:
+    if setup.stage is SetupStage.SECRETS:  # legacy save stage
         if pid in setup.secrets_chosen:
             return []
         candidates = s.players[pid].private.secret_candidates
         return [act.SetupSecret(player_id=pid, objective_id=c) for c in candidates]
-    if pid != s.speaker_id:
+    if setup.stage is not SetupStage.HOME:
         return []
-    if setup.stage is SetupStage.CUSTODIANS:
-        return [act.SetupCustodians(player_id=pid)]
-    return [act.SetupReveal(player_id=pid)]
+    actions: list[Action] = []
+    if pid not in setup.secrets_chosen and s.players[pid].private.secret_candidates:
+        actions.extend(
+            act.SetupSecret(player_id=pid, objective_id=c)
+            for c in s.players[pid].private.secret_candidates
+        )
+    if pid not in setup.home_placed and pid not in setup.home_ready:
+        actions.append(
+            act.SetupHome(
+                player_id=pid,
+                placement=game_setup.default_home_placement(s, ctx.registry, pid),
+                starting_tech=game_setup.default_starting_tech(s, ctx.registry, pid),
+            )
+        )
+    return actions
 
 
 # --- Okna, oferty, walka ----------------------------------------------------------------------

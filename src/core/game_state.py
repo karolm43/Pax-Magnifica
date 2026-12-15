@@ -710,29 +710,37 @@ class PlayerPrivateState(BaseModel):
 
 
 class SetupStage(StrEnum):
-    """Etap setupu gry po rozstawieniu graczy, a przed pierwszą fazą strategii (RULES.md 45).
+    """Setup stage (RULES.md 45, §45.4).
 
-    - ``SECRETS`` — każdy gracz po kolei dobiera 2 tajne cele i zatrzymuje 1;
-    - ``CUSTODIANS`` — mówca kładzie żeton Custodians na Mecatol Rex;
-    - ``OBJECTIVES`` — mówca odkrywa dwa cele publiczne I etapu.
+    - ``HOME`` - each player places starting ground forces/structures, picks starting tech
+      when the faction offers a choice, keeps one secret objective and becomes ready;
+    - ``SECRETS`` / ``CUSTODIANS`` / ``OBJECTIVES`` - legacy saves only (kept so a game saved
+      before the HOME stage still loads and can finish its old sequence).
     """
 
+    HOME = "HOME"
     SECRETS = "SECRETS"
     CUSTODIANS = "CUSTODIANS"
     OBJECTIVES = "OBJECTIVES"
 
 
 class SetupState(BaseModel):
-    """Trwający setup gry (``None`` w ``GameState.setup`` = setup zakończony).
+    """Ongoing game setup (``None`` in ``GameState.setup`` = setup finished).
 
-    ``secrets_chosen`` = gracze, którzy już wybrali tajny cel. ``custodians_placed`` = żeton
-    leży na Mecatol Rex (widoczny na mapie).
+    ``secrets_chosen`` = players who kept their secret objective. ``home_placed`` = players
+    whose home placement and starting technologies were applied. ``tech_pending`` = player ->
+    number of starting technologies still to choose. ``home_ready`` = players marked Ready
+    (home set AND secret chosen). ``custodians_placed`` = the Custodians token is on Mecatol
+    Rex (visible on the map; legacy saves also set it when the speaker placed it).
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    stage: SetupStage = SetupStage.SECRETS
+    stage: SetupStage = SetupStage.HOME
     secrets_chosen: list[str] = Field(default_factory=list)
+    home_placed: set[str] = Field(default_factory=set)
+    home_ready: set[str] = Field(default_factory=set)
+    tech_pending: dict[str, int] = Field(default_factory=dict)
     custodians_placed: bool = False
 
 

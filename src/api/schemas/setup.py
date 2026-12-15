@@ -557,8 +557,18 @@ class SetupSecretRequest(BaseModel):
     objective_id: str
 
 
+class SetupHomeRequest(BaseModel):
+    """Home placement + starting technologies during setup (RULES.md 45.4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    player_id: str
+    placement: dict[str, dict[str, int]] = Field(default_factory=dict)
+    starting_tech: list[str] | None = None
+
+
 class SetupActorRequest(BaseModel):
-    """Akcja mówcy w setupie (żeton Custodians, odkrycie celów) — ``player_id`` = mówca."""
+    """Legacy setup actor request (kept for schema compatibility)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -595,6 +605,7 @@ __all__ = [
     "SetPlayerHandRequest",
     "SetSpeakerRequest",
     "SetupActorRequest",
+    "SetupHomeRequest",
     "SetupPlayerRequest",
     "SetupSecretRequest",
     "SpaceUnitsRequest",

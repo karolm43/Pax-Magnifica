@@ -300,17 +300,20 @@ def describe_wait_reasons(
 
 
 def _setup_waits(state: GameState, waits: _Waits) -> None:
-    """Starting setup (RULES.md 45): all pick secret objectives at once, then the speaker."""
+    """Starting setup (RULES.md 45): every player chooses their setup until ready."""
     assert state.setup is not None
+    setup = state.setup
+    if setup.stage is SetupStage.HOME:
+        for player_id in state.seating_order:
+            if player_id in state.players and player_id not in setup.home_ready:
+                waits.add(player_id, "setup", "choosing their setup")
+        return
+    # Legacy saves keep their old stages: secret choices, then the speaker finishes.
     for player_id in game_setup.pending_choosers(state):
         waits.add(player_id, "secret", "choosing a secret objective")
     if waits.found:
         return
-    step = {
-        SetupStage.CUSTODIANS: "placing the Custodians token",
-        SetupStage.OBJECTIVES: "revealing the first public objectives",
-    }.get(state.setup.stage, "finishing the game setup")
-    waits.add(state.speaker_id, "setup", f"{step} (speaker)")
+    waits.add(state.speaker_id, "setup", "finishing the game setup (speaker)")
 
 
 def _window_hold_waits(state: GameState, waits: _Waits) -> None:

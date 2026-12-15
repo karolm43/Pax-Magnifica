@@ -428,8 +428,8 @@ def test_network_setup_secrets_are_simultaneous_and_private(registry: StaticData
     # Id kart bywają krótkie ("te", "pe"), więc szukamy całego tokenu w cudzysłowie, nie podciągu.
     assert all(f"'{card}'" not in str(doc) for card in cards["p1"])
     assert {a["playerId"]: a["reason"] for a in doc["awaiting"]} == {
-        "p1": "secret",
-        "p2": "secret",
+        "p1": "setup",
+        "p2": "setup",
     }
 
     # p2 wybiera przed p1; cudzego wyboru zrobić nie może.

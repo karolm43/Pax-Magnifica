@@ -1,7 +1,7 @@
 ---
 id: T-0592
 title: Setup core - home placement and starting-tech choice in game, Ready, automatic Custodians and Stage I reveal
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-14
@@ -83,3 +83,71 @@ uv run mypy src/core/game_setup.py src/core/game_state.py src/core/faction_setup
 - web-data and activity lines (T-0593), frontend (T-0594..T-0596), the lobby chooser (T-0595).
 - The broad `--ignore=tests/engine` run is here because `tests/setup_helpers.py` is shared by many suites; restart
   the backend after commit (new route).
+
+## Result
+
+- Implemented:
+  - `SetupState` HOME stage with `home_ready`/`tech_pending` (plus internal `home_placed`), legacy
+    `SECRETS|CUSTODIANS|OBJECTIVES` stages kept for old saves.
+  - `set_home_setup` with placement validation (exact ground forces/structures, home planets, structure
+    limits, ships/floating structures stay in space), starting-tech choice via `resolve_starting_tech`
+    checks; applies units through `unit_ops.replace_zone_units` and tech through
+    `technology.add_setup_technologies`; ready when home + secret are both set; auto Custodians + Stage I
+    reveal when the last player becomes ready.
+  - Bots place default home + first-N tech + secret and are ready at creation; `skip_setup` fills defaults
+    for everyone and ends setup; legacy saves still load and finish through the old sequence / host skip.
+  - Engine `setup_home` action + legal move (default placement/tech); removed setup custodians/reveal actions
+    and HTTP routes; wait reasons are "choosing their setup" for unready players; settle label
+    `settle_labels.setup_home` mirrored in `engine.actions.step_label`.
+- Changed files: `src/core/{game_state,game_setup,faction_setup,actor,settle_labels}.py`,
+  `src/api/{bot_http.py,routers/setup.py,schemas/setup.py}`,
+  `src/engine/{legal,actions}.py`, `tests/setup_helpers.py`, `tests/test_game_setup.py`,
+  `tests/test_wait_reasons.py`, `tests/test_network_game.py`, `tests/test_bot_seat.py`,
+  `tests/test_web_data.py`, `tests/test_settle_label_classification.py`,
+  `tests/engine/{test_actions_parity.py,test_compute.py,test_passive_games.py,fuzz.py}`.
+- QA results:
+  - Targeted: `uv run pytest -q tests/test_game_setup.py tests/test_faction_setup.py tests/test_setup_factions.py tests/test_wait_reasons.py tests/test_network_game.py tests/test_actor_guard.py tests/engine/test_actions_parity.py tests/factions/test_keleres.py tests/factions/test_deepwrought.py`
+    -> `603 passed in 128.75s`.
+  - Broad: `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine`
+    -> `11307 passed, 4 failed, 112 skipped in 427.62s`.
+    Failures are outside this ticket's changed files: `test_pax_agendas_2.py::test_ixthian_disaster_neighbour_losses_all_at_once`
+    (passes when run alone; xdist/order-flaky), `test_presence.py::test_a_lobby_member_without_a_seat_relays_nothing`
+    (seats/lobby `game_started` inference on `initial_state` with players), `test_pax_literal_guard.py::test_every_occurrence_is_classified_with_its_count`
+    (`src/core/milty_slices.py` `emelpar` reads), `test_pax_no_mod_names.py::test_every_pax_source_carries_the_pax_badge`
+    (`uncharted_space` source badge). None touch setup files; no source changes for them made here.
+  - `uv run ruff check ...` (listed QA files) -> `No issues found`.
+  - `uv run mypy ...` (listed QA files) -> `No issues found`.
+  - Extra verification: `tests/test_bot_seat.py tests/test_web_data.py tests/test_settle_label_classification.py
+    tests/test_timing_emissions.py tests/engine/test_compute.py tests/test_activity.py` -> `271 passed`;
+    `tests/factions/test_flows_deepwrought.py tests/factions/test_flows_sol.py tests/test_bot_seat.py tests/engine/test_bot_runner.py`
+    -> `57 passed`; `tests/test_messages.py::test_no_old_error_wording_in_raise_lines` + `tests/test_central_points.py::test_pola_stanu_zmienia_tylko_modul_wlasciciel`
+    green after fixing our messages/central-point writes.
+  - Skipped: full `tests/engine/` suite (ticket QA excludes it; slow simulation), frontend (out of scope).
+- Restart backend after commit (new `/setup/home` route, removed old setup routes).
+- Open questions: none.
+
+### Anti-vacuity
+
+- Auto finish on last Ready (`game_setup._advance` HOME branch temporarily `return state`): failed
+  `test_full_setup_flow_ends_with_strategy_phase` (`test_game_setup.py:193` `assert ... is None`),
+  `test_last_ready_places_custodians_reveals_objectives_and_sets_strategy_picker` (`:448`),
+  `test_bots_are_ready_at_creation_with_defaults` (`:431`); restored -> green (`62 passed`).
+- Deferred starting tech / `tech_pending` (temporarily removed assignment in `begin_setup`): failed
+  `test_winnu_must_pick_exactly_one_tech_from_its_options` (`test_game_setup.py:369` `assert {} == {'p1': 1}`),
+  `test_starting_tech_choice_is_deferred_to_the_setup_window` (`test_web_data.py:966`),
+  `test_setup_home_matches_http` (`test_actions_parity.py:135` `assert None`); restored -> green.
+- Setup wait reason (temporarily changed summary): failed `test_setup_waits_for_every_unready_player`
+  (`test_wait_reasons.py:168` `assert False`); restored -> green.
+- Engine `setup_home` legal action (temporarily disabled adding it): failed `test_setup_home_matches_http`
+  (`test_actions_parity.py:134` `StopIteration`) and `test_setup_secret_is_drawn_for_a_passive_bot_only`
+  (`test_bot_seat.py:118` list missing `setup_home`); restored -> green.
+- Legacy save finishing (temporarily forced `skip_setup` through HOME branch): failed
+  `test_legacy_setup_save_keeps_old_stages_and_finishes` (`ValueError: Home setup is not in progress.`);
+  restored -> green.
+- Placement validation (temporarily disabled structure-limit and floating checks): failed
+  `test_second_space_dock_on_one_planet_is_rejected` (`test_game_setup.py:313` expected "at most 1 spacedock")
+  and `test_saar_floating_factory_stays_in_space` (`:363` expected "floating structure"); restored -> green.
+
+### Review
+
+Reviewer APPROVE (orchestrator 2026-12-15); orchestrator QA 575 passed, ruff clean. Nits: frontend still calls removed `/setup/custodians` and `/setup/reveal-objectives` (`useBoardEditor.ts:1193,1201`, T-0594); `activity.py` quiet prefixes lack `setup:home:` (T-0593); no direct tests for exact-total mismatch, non-home planet, Ready twice, HOME-state save round trip. Pre-existing on clean HEAD (not this ticket): `test_presence` lobby member, `test_pax_literal_guard` emelpar in `milty_slices.py`, `test_pax_no_mod_names` uncharted_space badge.
