@@ -1,8 +1,8 @@
-/* T-0472/T-0538: the incoming-transmission broadcast — channel label,
- * quote text present from the start, voice clip on click, and channels that
- * simply rotate on their own (no Previous/Pause/Next controls, and rotation
- * runs even while hovered/focused and under reduced motion). Voices are
- * mocked; audio never plays. */
+/* T-0472/T-0538/T-0611: the incoming-transmission broadcast — channel label,
+ * quote text present from the start (one plain quote block, no per-word
+ * spans), voice clip on click, rotation that runs while hovered/focused and
+ * under reduced motion, and manual prev/next arrows by the quote that pause
+ * the rotation for ~30 s. Voices are mocked; audio never plays. */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { StrictMode } from "react";
@@ -12,6 +12,7 @@ import type { FactionInfo } from "@/api/useNewGame";
 import { getFactionLore } from "@/entities/lore/factionLore";
 import Transmission, {
   AUTO_ADVANCE_MS,
+  MANUAL_PAUSE_MS,
   REVEAL,
   resetDsFactionNamesCache,
 } from "./Transmission";
@@ -190,10 +191,10 @@ describe("Transmission", () => {
     expect(screen.getByText(/no price too great for the Hacan/i)).toBeInTheDocument();
   });
 
-  it("has no Previous / Pause / Next controls (T-0538)", () => {
+  it("offers previous / next faction arrows but no auto-advance pause control (T-0611)", () => {
     render(<Transmission factions={FACTIONS} />);
-    expect(screen.queryByRole("button", { name: "Previous channel" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Next channel" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Previous faction" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next faction" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /auto-advance/ })).toBeNull();
   });
 
@@ -291,7 +292,7 @@ describe("Transmission", () => {
     expect(block("\\.portrait")).toContain("clip-path: inset(0 3% 0 0)");
   });
 
-  it("sequences the unveil: kicker, name, divider, quote lines, author, speaker (T-0601, CSS text)", () => {
+  it("sequences the entrance: kicker, name, divider, whole quote fade, author, speaker (T-0611, CSS text)", () => {
     const css = readFileSync(resolve(__dirname, "Transmission.module.css"), "utf-8");
     const block = (selector: string): string =>
       css.match(new RegExp(`${selector}\\s*\\{([^}]*)`))?.[1] ?? "";
@@ -299,14 +300,20 @@ describe("Transmission", () => {
     expect(block("\\.channelKicker")).toContain("var(--kicker-d");
     expect(block("\\.channelName")).toContain("var(--name-d");
     expect(block("\\.divider")).toContain("var(--divider-d");
-    expect(block("\\.word")).toContain("var(--d");
+    // T-0611: the whole quote fades as one block; the per-word layer is gone.
+    expect(block("\\.quote")).toContain("var(--quote-d");
+    expect(block("\\.quote")).toContain("animation: quoteFade 0.6s");
+    // T-0611 attempt 2: arrows are always visible (no fade entrance).
+    expect(block("\\.arrowButton")).not.toContain("animation:");
     expect(block("\\.author")).toContain("var(--author-d");
     expect(block("\\.speakerButton")).toContain("var(--speaker-d");
+    expect(css).not.toContain(".word");
+    expect(css).not.toContain("wordUnveil");
     // The letter decode is gone.
     expect(css).not.toContain("decodeLetter");
     // Reduced motion stops every stage (media query and the .reduced class).
     const media = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    for (const cls of ["channelKicker", "channelName", "divider", "word", "author", "speakerButton"]) {
+    for (const cls of ["channelKicker", "channelName", "divider", "quote", "author", "speakerButton"]) {
       expect(media, `${cls} in the reduced-motion query`).toContain(`.${cls}`);
       expect(css, `${cls} under .reduced`).toContain(`.reduced .${cls}`);
     }
@@ -317,9 +324,14 @@ describe("Transmission", () => {
     const keyframes = [...css.matchAll(/@keyframes\s+([\w-]+)\s*\{([\s\S]*?)\n\}/g)];
     const names = keyframes.map((k) => k[1]);
     // Anti-vacuity: every reveal stage's keyframes were parsed.
-    for (const name of ["wordUnveil", "riseIn", "nameUnveil", "drawOut", "diamondGlint", "speakerIn"]) {
+    for (const name of ["quoteFade", "riseIn", "nameUnveil", "drawOut", "diamondGlint", "speakerIn"]) {
       expect(names).toContain(name);
     }
+    // T-0611: the quote fade animates opacity only (no blur, no movement).
+    const quoteFade = keyframes.find((k) => k[1] === "quoteFade")?.[2] ?? "";
+    expect(quoteFade).toContain("opacity");
+    expect(quoteFade).not.toContain("filter");
+    expect(quoteFade).not.toContain("transform");
     // Allowlist (not a denylist), so any other property — hyphenated layout
     // ones like letter-spacing or margin-top included — fails here.
     const allowed = new Set([
@@ -361,106 +373,23 @@ describe("Transmission", () => {
     expect(second.className).not.toBe("");
   });
 
-  it("re-times pending words after a re-wrap, never moves started ones, and cleans up (T-0601)", () => {
-    // Controllable clock, layout, ResizeObserver and rAF.
-    let now = 1000;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-    let perLine = 3;
-    const wordIndex = (el: HTMLElement) => Number(el.dataset.word ?? Number.NaN);
-    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
-      const i = wordIndex(this);
-      return Number.isNaN(i) ? 0 : Math.floor(i / perLine) * 30;
-    });
-    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
-      const i = wordIndex(this);
-      return Number.isNaN(i) ? 0 : (i % perLine) * 50;
-    });
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(40);
-    const observers: { cb: () => void; disconnect: ReturnType<typeof vi.fn>; observed: Element[] }[] = [];
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        cb: () => void;
-        disconnect = vi.fn();
-        observed: Element[] = [];
-        constructor(cb: () => void) {
-          this.cb = cb;
-          observers.push(this);
-        }
-        observe(el: Element) {
-          this.observed.push(el);
-        }
-        unobserve() {}
-      },
-    );
-    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => {
-      fn(0);
-      return 1;
-    });
-    vi.stubGlobal("cancelAnimationFrame", () => undefined);
-
-    const { unmount } = render(<Transmission factions={FACTIONS} />);
-    const quote = screen.getByRole("blockquote");
-    const words = () => [...quote.querySelectorAll<HTMLElement>("[data-word]")];
-    const delay = (el: HTMLElement) => Number.parseInt(el.style.getPropertyValue("--d"), 10);
-    const observer = observers.at(-1);
-    expect(observer?.observed).toContain(quote); // the quote box, not the inline layer
-    const before = words().map(delay);
-
-    // Mid-reveal (1.5 s in) the quote re-wraps to one word per line.
-    now += 1500;
-    perLine = 1;
-    act(() => observer?.cb());
-    const after = words().map(delay);
-    before.forEach((prev, i) => {
-      if (prev <= 1500) expect(after[i], `started word ${i} kept`).toBe(prev);
-      else expect(after[i], `pending word ${i} not in the past`).toBeGreaterThanOrEqual(1500);
-    });
-    expect(after).not.toEqual(before); // anti-vacuity: pending words were re-timed
-
-    // Long after the reveal finished, another re-wrap changes nothing.
-    now += 20_000;
-    perLine = 2;
-    act(() => observer?.cb());
-    expect(words().map(delay)).toEqual(after);
-
-    unmount();
-    expect(observer?.disconnect).toHaveBeenCalled();
-  });
-
-  it("times the author from each channel's own quote, never the previous one's (T-0601)", () => {
+  it("times the author right after the quote fade, then the speaker (T-0611)", () => {
     vi.useFakeTimers();
-    const wordIndex = (el: HTMLElement) => Number(el.dataset.word ?? Number.NaN);
-    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
-      const i = wordIndex(this);
-      return Number.isNaN(i) ? 0 : Math.floor(i / 3) * 30;
-    });
-    // Hacan's quote and Deepwrought's (tilde pieces) wrap to different line
-    // counts under the fake three-words-per-line layout.
-    render(
-      <Transmission
-        factions={[FACTIONS[0], faction("deepwrought", "The Deepwrought Scholarate")]}
-      />,
-    );
-    const expectAuthorAfterLastLine = () => {
-      const quote = screen.getByRole("blockquote");
-      const words = [...quote.querySelectorAll<HTMLElement>("[data-word]")];
-      const firstOfLast = words[Math.floor((words.length - 1) / 3) * 3];
-      const lastLineStart = Number.parseInt(firstOfLast.style.getPropertyValue("--d"), 10);
-      const overlay = quote.closest<HTMLElement>("[data-reveal]");
-      const author = Number.parseInt(overlay?.style.getPropertyValue("--author-d") ?? "", 10);
-      expect(author).toBe(lastLineStart + REVEAL.lineSweep + REVEAL.authorAfter);
-      expect(Number.parseInt(overlay?.style.getPropertyValue("--speaker-d") ?? "", 10)).toBe(
-        author + REVEAL.speakerAfter,
-      );
-      return words.length;
-    };
-    const hacanWords = expectAuthorAfterLastLine();
+    render(<Transmission factions={FACTIONS} />);
+    const quote = screen.getByRole("blockquote");
+    const overlay = quote.closest<HTMLElement>("[data-reveal]");
+    const v = (name: string) => Number.parseInt(overlay?.style.getPropertyValue(name) ?? "", 10);
+    expect(v("--quote-d")).toBe(REVEAL.quote);
+    expect(v("--author-d")).toBe(REVEAL.quote + REVEAL.quoteFade);
+    expect(v("--author-d")).toBeLessThan(2600);
+    expect(v("--speaker-d")).toBe(v("--author-d") + REVEAL.speakerAfter);
+    // The timing is fixed, not measured per quote: switching channel keeps it.
     advanceOneChannel();
-    expect(channelLabelText()).toContain("The Deepwrought Scholarate");
-    const deepWords = expectAuthorAfterLastLine();
-    // Anti-vacuity: the two quotes wrap to a different number of lines.
-    expect(Math.ceil(deepWords / 3)).not.toBe(Math.ceil(hacanWords / 3));
+    const nextQuote = screen.getByRole("blockquote");
+    const nextOverlay = nextQuote.closest<HTMLElement>("[data-reveal]");
+    expect(Number.parseInt(nextOverlay?.style.getPropertyValue("--author-d") ?? "", 10)).toBe(
+      v("--author-d"),
+    );
   });
 
   it("reserves the speaker slot without a voice clip, so the quote sits at the same height (T-0601)", async () => {
@@ -503,32 +432,14 @@ describe("Transmission", () => {
     expect(overlay.lastElementChild?.tagName).toBe("BUTTON");
   });
 
-  it("unveils the quote line by line, left to right, then the author and speaker (T-0601)", async () => {
-    // jsdom has no layout: fake one — three words per line, 50px apart.
-    const wordIndex = (el: HTMLElement) => Number(el.dataset.word ?? Number.NaN);
-    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
-      const i = wordIndex(this);
-      return Number.isNaN(i) ? 0 : Math.floor(i / 3) * 30;
-    });
-    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
-      const i = wordIndex(this);
-      return Number.isNaN(i) ? 0 : (i % 3) * 50;
-    });
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(40);
+  it("renders the quote as one text block, no per-word spans (T-0611)", async () => {
     render(<Transmission factions={FACTIONS} />);
     const quote = screen.getByRole("blockquote");
-    const words = [...quote.querySelectorAll<HTMLElement>("[data-word]")];
-    expect(words.length).toBeGreaterThanOrEqual(9); // anti-vacuity: 3+ lines
-    const delay = (el: HTMLElement) => Number.parseInt(el.style.getPropertyValue("--d"), 10);
-    // Line starts step forward; inside a line the delay grows left to right.
-    const lineStarts = words.filter((_, i) => i % 3 === 0).map(delay);
-    expect(lineStarts[0]).toBe(REVEAL.quote);
-    for (let li = 1; li < lineStarts.length; li += 1) {
-      expect(lineStarts[li]).toBeGreaterThan(lineStarts[li - 1]);
-    }
-    expect(delay(words[1])).toBeGreaterThan(delay(words[0]));
-    expect(delay(words[2])).toBeGreaterThan(delay(words[1]));
-    expect(delay(words[2]) - delay(words[0])).toBeLessThanOrEqual(REVEAL.lineSweep);
+    // T-0611: no per-word spans, no decorative split layer; one plain block.
+    expect(quote.querySelectorAll("[data-word]")).toHaveLength(0);
+    expect(quote.querySelectorAll("span")).toHaveLength(0);
+    expect(quote.querySelector("[aria-hidden]")).toBeNull();
+    expect(quote.textContent).toMatch(/^“.*no price too great for the Hacan.*”$/i);
     // Title -> divider -> quote -> author -> speaker, on the overlay.
     const speaker = await screen.findByRole("button", { name: "Play The Emirates of Hacan voice line" });
     const overlay = speaker.parentElement as HTMLElement;
@@ -537,39 +448,22 @@ describe("Transmission", () => {
     expect(v("--kicker-d")).toBeLessThan(v("--name-d"));
     expect(v("--name-d")).toBeLessThan(v("--divider-d"));
     expect(v("--divider-d")).toBeLessThan(REVEAL.quote);
-    const lastWord = Math.max(...words.map(delay));
-    expect(v("--author-d")).toBeGreaterThan(lastWord);
+    expect(v("--author-d")).toBeGreaterThan(REVEAL.quote);
     expect(v("--speaker-d")).toBeGreaterThan(v("--author-d"));
-    // The decorative layer is hidden; the whole quote is read once, intact.
-    expect(words[0].closest("[aria-hidden]")).not.toBeNull();
-    expect(screen.getByText(/no price too great for the Hacan/i)).toBeInTheDocument();
   });
 
-  it("keeps a long quote calm: all line starts fit the REVEAL window (T-0601)", () => {
-    // Every word on its own line: the step shrinks so the last line still
-    // starts within REVEAL.linesSpan of the first.
-    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
-      return Number(this.dataset.word ?? 0) * 30;
-    });
-    render(<Transmission factions={[faction("deepwrought", "The Deepwrought Scholarate")]} />);
-    const words = [...screen.getByRole("blockquote").querySelectorAll<HTMLElement>("[data-word]")];
-    expect(words.length).toBeGreaterThan(6);
-    const delays = words.map((el) => Number.parseInt(el.style.getPropertyValue("--d"), 10));
-    expect(Math.min(...delays)).toBe(REVEAL.quote);
-    expect(Math.max(...delays)).toBeLessThanOrEqual(REVEAL.quote + REVEAL.linesSpan);
-  });
-
-  it("replays the unveil on every channel change (text remounts per channel, T-0601)", () => {
+  it("replays the quote fade on every channel change (block remounts per channel, T-0611)", () => {
     vi.useFakeTimers();
     render(<Transmission factions={FACTIONS} />);
     const before = screen.getByRole("blockquote");
     advanceOneChannel();
     const after = screen.getByRole("blockquote");
     expect(after).not.toBe(before);
-    expect(after.querySelectorAll("[data-word]").length).toBeGreaterThan(0);
+    expect(after.querySelectorAll("[data-word]")).toHaveLength(0);
+    expect(after.querySelectorAll("span")).toHaveLength(0);
   });
 
-  it("shows the whole quote at once under reduced motion: plain text, no unveil pieces (T-0601)", () => {
+  it("shows the whole quote at once under reduced motion: plain text, no animation (T-0611)", () => {
     stubReducedMotion(true);
     render(<Transmission factions={FACTIONS} />);
     const quote = screen.getByRole("blockquote");
@@ -594,10 +488,9 @@ describe("Transmission", () => {
     expect(blockquote).not.toBeNull();
     const breaks = [...(blockquote?.querySelectorAll("wbr") ?? [])];
     expect(breaks).toHaveLength(tildes);
-    // Each break sits immediately after an unveil piece ending in "~" (T-0601:
-    // pieces are words, split only after the tildes).
+    // Each break sits immediately after quote text ending in "~".
     for (const wbr of breaks) {
-      expect(wbr.previousElementSibling?.textContent?.endsWith("~")).toBe(true);
+      expect(wbr.previousSibling?.textContent?.endsWith("~")).toBe(true);
     }
     // Presentation only: the quote text itself is the lore text, unchanged.
     expect(blockquote?.textContent).toContain(loreQuote);
@@ -767,6 +660,133 @@ describe("Transmission", () => {
     } finally {
       delete PORTRAIT_FRAMING.hacan;
     }
+  });
+});
+
+describe("Transmission — arrows and quote fade (T-0611)", () => {
+  it("arrows flank the quote block, switch factions both ways and wrap silently", () => {
+    render(<Transmission factions={FACTIONS} />);
+    const quote = screen.getByRole("blockquote");
+    const prev = screen.getByRole("button", { name: "Previous faction" });
+    const next = screen.getByRole("button", { name: "Next faction" });
+    // Both arrows sit in the same row container as the quote block.
+    expect(prev.parentElement).toBe(quote.parentElement?.parentElement);
+    expect(next.parentElement).toBe(quote.parentElement?.parentElement);
+    expect(prev.getAttribute("title")).toBe("Previous faction");
+    expect(next.getAttribute("title")).toBe("Next faction");
+
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+    fireEvent.click(next);
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    fireEvent.click(screen.getByRole("button", { name: "Next faction" }));
+    expect(channelLabelText()).toContain("The Emirates of Hacan"); // wrap forward
+    fireEvent.click(screen.getByRole("button", { name: "Previous faction" }));
+    expect(channelLabelText()).toContain("The Barony of Letnev"); // wrap backward
+    fireEvent.click(screen.getByRole("button", { name: "Previous faction" }));
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+    // Manual switching never plays a voice clip.
+    expect(voices.sayVoice).not.toHaveBeenCalled();
+  });
+
+  it("a manual arrow click pauses auto-advance for ~30 s, then resumes at ~12 s", () => {
+    vi.useFakeTimers();
+    render(<Transmission factions={FACTIONS} />);
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+    fireEvent.click(screen.getByRole("button", { name: "Next faction" }));
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    // Normal 12 s idle does not advance during the longer pause.
+    act(() => {
+      vi.advanceTimersByTime(AUTO_ADVANCE_MS);
+    });
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    // At 30 s total auto-advance resumes.
+    act(() => {
+      vi.advanceTimersByTime(MANUAL_PAUSE_MS - AUTO_ADVANCE_MS);
+    });
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+    // The next automatic step returns to the normal ~12 s cadence.
+    act(() => {
+      vi.advanceTimersByTime(AUTO_ADVANCE_MS);
+    });
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    expect(voices.sayVoice).not.toHaveBeenCalled();
+  });
+
+  it("each arrow click restarts the pause timer", () => {
+    vi.useFakeTimers();
+    render(<Transmission factions={FACTIONS} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next faction" }));
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    act(() => {
+      vi.advanceTimersByTime(20_000);
+    });
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    // Second click at t=20 s resets the 30 s idle.
+    fireEvent.click(screen.getByRole("button", { name: "Next faction" }));
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+    act(() => {
+      vi.advanceTimersByTime(15_000);
+    });
+    expect(channelLabelText()).toContain("The Emirates of Hacan"); // t=35 s, 15 s since click
+    act(() => {
+      vi.advanceTimersByTime(MANUAL_PAUSE_MS - 15_000);
+    });
+    expect(channelLabelText()).toContain("The Barony of Letnev"); // t=50 s, 30 s since click
+  });
+
+  it("keeps keyboard focus on the clicked arrow across the channel change (T-0611 attempt 2)", () => {
+    render(<Transmission factions={FACTIONS} />);
+    const next = screen.getByRole("button", { name: "Next faction" });
+    next.focus();
+    expect(next).toHaveFocus();
+    fireEvent.click(next);
+    // Same DOM button node (not remounted), still focused after the swap.
+    const after = screen.getByRole("button", { name: "Next faction" });
+    expect(after).toBe(next);
+    expect(after).toHaveFocus();
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+  });
+
+  it("keeps keyboard focus on the clicked arrow across an auto-advance (T-0611 attempt 2)", () => {
+    vi.useFakeTimers();
+    render(<Transmission factions={FACTIONS} />);
+    const prev = screen.getByRole("button", { name: "Previous faction" });
+    prev.focus();
+    advanceOneChannel();
+    expect(screen.getByRole("button", { name: "Previous faction" })).toBe(prev);
+    expect(prev).toHaveFocus();
+  });
+
+  it("keeps one rotation timer under StrictMode and after arrow clicks", () => {
+    vi.useFakeTimers();
+    const { unmount } = render(
+      <StrictMode>
+        <Transmission factions={FACTIONS} />
+      </StrictMode>,
+    );
+    expect(vi.getTimerCount()).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Next faction" }));
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("quote block CSS fades once as a whole with opacity only (T-0611, CSS text)", () => {
+    const css = readFileSync(resolve(__dirname, "Transmission.module.css"), "utf-8");
+    const block = (selector: string): string =>
+      css.match(new RegExp(`${selector}\\s*\\{([^}]*)`))?.[1] ?? "";
+    expect(block("\\.quote")).toContain("animation: quoteFade 0.6s");
+    expect(block("\\.quote")).not.toContain("filter");
+    expect(css).not.toContain("wordUnveil");
+    expect(block("\\.quoteRow")).toContain("display: flex");
+    expect(block("\\.arrowButton")).toContain("border-radius: 999px");
+    // T-0611 attempt 2: arrows are visible immediately (opacity 1, no
+    // animation/fade); only the quote fades.
+    expect(block("\\.arrowButton")).not.toContain("animation:");
+    expect(block("\\.arrowButton")).not.toContain("opacity: 0");
+    // Reduced motion removes the quote animation as well.
+    const reduced = css.slice(css.indexOf(".reduced .drift"));
+    expect(reduced).toContain(".reduced .quote");
   });
 });
 
@@ -976,6 +996,30 @@ describe("Transmission — Discordant Stars channels (T-0610)", () => {
       advanceOneChannel();
     }
     expect(sawAxis).toBe(true);
+  });
+
+  it("arrows wrap across official + mocked DS channels by id (T-0611 attempt 2)", async () => {
+    dsLore.DS_FACTION_LORE.axis = { quote: "Steel remembers every hand." };
+    stubDsFetch();
+    stubDsImages(() => "load");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<Transmission factions={FACTIONS} pax />);
+    await settleDs();
+    // Identity shuffle + DS insert at the end: hacan -> letnev -> axis.
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+    fireEvent.click(screen.getByRole("button", { name: "Previous faction" }));
+    expect(channelLabelText()).toContain("Shipwrights of Axis"); // wraps backward
+    fireEvent.click(screen.getByRole("button", { name: "Next faction" }));
+    expect(channelLabelText()).toContain("The Emirates of Hacan"); // wraps forward
+    fireEvent.click(screen.getByRole("button", { name: "Next faction" }));
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    fireEvent.click(screen.getByRole("button", { name: "Next faction" }));
+    expect(channelLabelText()).toContain("Shipwrights of Axis");
+    fireEvent.click(screen.getByRole("button", { name: "Next faction" }));
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+    // The current channel stayed tracked by id through every swap.
+    fireEvent.click(screen.getByRole("button", { name: "Previous faction" }));
+    expect(channelLabelText()).toContain("Shipwrights of Axis");
   });
 
   it("fetches ds.json once (cached; StrictMode double mount and remounts reuse it)", async () => {

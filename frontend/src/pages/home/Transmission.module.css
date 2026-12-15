@@ -4,8 +4,8 @@
  * right into the menu's own background. The root is TRANSPARENT — the
  * original menu art (`/static/extra/main_menu.jpg` on StartScreen `.root`)
  * shows through; only additive alpha glows sit above it. Ken Burns drift,
- * static-cut on channel change, title -> divider -> quote (line by line)
- * -> author -> speaker unveil (T-0601).
+ * static-cut on channel change, title -> divider -> whole quote fade ->
+ * author -> speaker unveil (T-0601, quote fade + arrows T-0611).
  * Motion is CSS-only; `prefers-reduced-motion` (and the `.reduced` class the
  * component adds from the same media query) freezes the drift, shows the
  * quote at once and hides the static cut. Text floor: nothing under 12 px.
@@ -304,13 +304,24 @@
   animation: diamondGlint 1.2s var(--ds-ease) calc(var(--divider-d, 620ms) + 120ms) both;
 }
 
+/* T-0611: the quote block with small prev/next arrows flanking it. The row
+   carries the layout only; the quote and arrows fade in together. */
+.quoteRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-sm);
+  width: 100%;
+}
+
 .quoteBox {
   display: flex;
   flex-direction: column;
   /* Box centred in the overlay, quote + author centred within the box.
      Height follows the quote: no reserved min-height (T-0598). */
   align-items: center;
-  width: 100%;
+  flex: 1 1 0;
+  min-width: 0;
   text-align: center;
   gap: var(--ds-space-xs);
   max-width: 44ch;
@@ -322,9 +333,8 @@
   font-style: italic;
   font-size: clamp(var(--ds-fz-md), 1.35vw, var(--ds-fz-xl));
   line-height: 1.5;
-  /* T-0601: ink and shadow as variables, so the unveil's glint settles
-     exactly on them; the shadow is lighter (no 24px smear) — the haze is
-     the scrim's job. */
+  /* T-0601: ink and shadow as variables; the shadow is lighter (no 24px
+     smear) — the haze is the scrim's job. */
   --quote-ink: rgb(241 231 211);
   --quote-shadow: 0 1px 2px rgb(0 0 0 / 0.95), 0 1px 10px rgb(0 0 0 / 0.7);
   color: var(--quote-ink);
@@ -333,14 +343,25 @@
   /* Even line lengths: no single-word last line ("Yin!") under a full one. */
   text-wrap: balance;
   /* Full-width block (centred text does the centring). Deepwrought's quote
-     is one `~`-joined token: the decode layer puts a `<wbr/>` after every
-     `~` (Transmission.tsx), so lines break only at the tildes, never inside
-     a word. `break-word` remains only as a last-resort fallback for a
-     segment longer than the whole line. The opening/closing marks come
-     from `quoted()` in the decode layer, so no ornament glyph is duplicated
-     here. */
+     keeps a `<wbr/>` after every `~` (Transmission.tsx), so lines break only
+     at the tildes, never inside a word. `break-word` remains only as a
+     last-resort fallback for a segment longer than the whole line. The
+     opening/closing marks come from `quoted()` in the decode layer, so no
+     ornament glyph is duplicated here. */
   width: 100%;
   overflow-wrap: break-word;
+  /* T-0611: the whole quote fades in once as one block — opacity only, no
+     per-word stagger. */
+  animation: quoteFade 0.6s var(--ds-ease) var(--quote-d, 980ms) both;
+}
+
+@keyframes quoteFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .author {
@@ -355,47 +376,25 @@
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.95), 0 1px 8px rgb(0 0 0 / 0.7);
   /* Same T-0601 tracking compensation as the title lines (see above). */
   text-indent: 0.22em;
-  /* T-0601: after the quote's last line (delay set by the component from
-     the measured line count). */
-  animation: riseIn 1s var(--ds-ease) var(--author-d, 2660ms) both;
+  /* T-0611: right after the quote's fade (no measured line count, no 2.6 s
+     wait). */
+  animation: riseIn 1s var(--ds-ease) var(--author-d, 1580ms) both;
 }
 
-/*
- * The unveil (T-0601, decorative layer only — see Transmission.tsx). Every
- * word is an inline-block (spaces stay text between them, so wrapping is
- * the plain quote's) that rises a few pixels out of a soft blur while a warm
- * glint passes over it and settles on the quote's own ink. The component
- * staggers `--d` by line, then by position along the line: each line is
- * swept left to right, one after the other.
- */
-.word {
-  display: inline-block;
-  animation: wordUnveil 1.2s var(--ds-ease) var(--d, 980ms) both;
-}
-
-@keyframes wordUnveil {
-  0% {
-    opacity: 0;
-    transform: translateY(0.4em);
-    filter: blur(3px);
-    color: color-mix(in oklab, var(--accent) 30%, #fff6e0);
-    text-shadow: var(--quote-shadow);
-  }
-  32% {
-    opacity: 1;
-    filter: blur(0);
-    color: color-mix(in oklab, var(--accent) 22%, #fff8ea);
-    text-shadow:
-      0 0 14px color-mix(in oklab, var(--accent) 60%, transparent),
-      var(--quote-shadow);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
-    filter: none;
-    color: var(--quote-ink);
-    text-shadow: var(--quote-shadow);
-  }
+/* T-0611: small prev/next faction buttons flanking the quote block. The look
+   is the DS default button (`buttonClass`); only size and shape live here.
+   T-0611 attempt 2: the arrows are always visible (no fade-in), only the
+   quote fades. */
+.arrowButton {
+  flex: none;
+  width: var(--ds-btn-h-sm);
+  height: var(--ds-btn-h-sm);
+  min-height: var(--ds-btn-h-sm);
+  padding: 0;
+  border-radius: 999px;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-fz-md);
+  line-height: 1;
 }
 
 /* Kicker and author: a soft fade and a few-pixel rise. Only opacity,
@@ -515,7 +514,7 @@
     background var(--ds-dur-fast) var(--ds-ease-standard),
     border-color var(--ds-dur-fast) var(--ds-ease-standard),
     box-shadow var(--ds-dur-fast) var(--ds-ease-standard);
-  animation: speakerIn 0.7s var(--ds-ease) var(--speaker-d, 3040ms) both;
+  animation: speakerIn 0.7s var(--ds-ease) var(--speaker-d, 1960ms) both;
 }
 
 /* Same outer box as .speakerButton (height + margin-top): the reserved slot
@@ -563,7 +562,7 @@
   .channelName,
   .divider,
   .divider::after,
-  .word,
+  .quote,
   .author,
   .speakerButton {
     animation: none;
@@ -578,7 +577,7 @@
 .reduced .channelName,
 .reduced .divider,
 .reduced .divider::after,
-.reduced .word,
+.reduced .quote,
 .reduced .author,
 .reduced .speakerButton {
   animation: none;

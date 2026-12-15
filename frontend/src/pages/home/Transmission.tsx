@@ -5,27 +5,21 @@
  * fading out to the right over the menu's own background art
  * (`/static/extra/main_menu.jpg` on StartScreen's `.root`, which this layer
  * never covers — the root here is transparent), a channel label,
- * the faction quote unveiling line by line (T-0601), an optional real voice clip
- * on click, with a static/scanline cut on every change. The channel advances
- * on its own every ~12 s, always (never on hover/focus, never paused by the
- * user; under reduced motion it still changes, just without the drift /
- * cross-fade animation). Auto-advance never plays sound.
+ * the faction quote fading in as one block (T-0611), an optional real voice clip
+ * on click, with a static/scanline cut on every change. Prev/next arrows by
+ * the quote switch channels manually and pause auto-advance for ~30 s; the
+ * channel otherwise advances on its own every ~12 s (never paused by hover /
+ * focus; under reduced motion the channel still changes, without animation).
+ * Auto-advance and the arrows never play sound.
  *
  * Reuses: `portraitCandidates` + `useFactionAccent` (FactionBackdrop),
  * `FACTION_LORE`/`getFactionLore` quotes, `CircularFactionIcon` fallback,
  * `hasVoice`/`sayVoice`/`loadVoices` (voices.ts).
  */
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import type { CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { FactionInfo } from "@/api/useNewGame";
+import { buttonClass } from "@/ds";
 import { portraitCandidates, useFactionAccent } from "@/domains/setup/FactionBackdrop";
 import { DS_FACTION_LORE } from "@/entities/lore/dsFactionLore";
 import {
@@ -42,6 +36,9 @@ import styles from "./Transmission.module.css";
 
 /** Idle auto-advance interval (~12 s per the ticket). */
 export const AUTO_ADVANCE_MS = 12_000;
+
+/** Longer idle after a manual prev/next click before auto-advance resumes. */
+export const MANUAL_PAUSE_MS = 30_000;
 
 /** Voice categories tried in order for the speaker button's clip. */
 const VOICE_CATEGORIES = ["special", "battle", "joke"] as const;
@@ -375,177 +372,47 @@ function BroadcastPortrait({
 }
 
 /**
- * The unveil choreography (T-0601), in ms from the moment a channel's text
- * mounts. Title first (kicker tunes in, then the name), the divider draws
- * out from its centre, the quote unveils LINE BY LINE — each line swept
- * left to right, every word rising a little out of a soft warm glint — and
- * the author follows the last line, then the speaker. Pure CSS animations
- * driven by these delays: no timers, so StrictMode's double effects cannot
- * double anything. Reduced motion skips all of it (text shown at once).
+ * The entrance choreography (T-0601, T-0611), in ms from the moment a
+ * channel's text mounts. Title first (kicker, then name), the divider draws
+ * out from its centre, the whole quote fades in once as one block (opacity
+ * only), then the author and speaker follow. Pure CSS animations driven by
+ * these delays: no timers, so StrictMode's double effects cannot double
+ * anything. Reduced motion skips all of it (text shown at once).
  */
+const QUOTE_START = 980;
+const QUOTE_FADE = 600;
 export const REVEAL = {
   kicker: 0,
   name: 260,
   divider: 620,
-  quote: 980,
-  /** Delay between the starts of two consecutive quote lines. */
-  lineStep: 420,
-  /** All line starts fit in this window, so a long quote stays calm too. */
-  linesSpan: 2100,
-  /** Time the light takes to cross one full line, left to right. */
-  lineSweep: 520,
-  /** Pause after the last line's sweep before the author fades in. */
-  authorAfter: 320,
+  quote: QUOTE_START,
+  quoteFade: QUOTE_FADE,
+  /** Author starts right after the quote's fade, not 2.6 s later. */
+  author: QUOTE_START + QUOTE_FADE,
   /** Speaker button, after the author. */
   speakerAfter: 380,
+  speaker: QUOTE_START + QUOTE_FADE + 380,
 } as const;
 
-/** Start time of quote line `line` (0-based) out of `lines`. */
-function lineStart(line: number, lines: number): number {
-  const step = lines > 1 ? Math.min(REVEAL.lineStep, REVEAL.linesSpan / (lines - 1)) : 0;
-  return REVEAL.quote + Math.round(line * step);
-}
-
-/** When the author starts, for a quote laid out on `lines` lines. */
-function authorStart(lines: number): number {
-  return lineStart(Math.max(lines - 1, 0), Math.max(lines, 1)) + REVEAL.lineSweep + REVEAL.authorAfter;
-}
-
 /**
- * The quote split into unbreakable pieces for the unveil: one per word, and a
- * `~`-joined token (Deepwrought) split after every `~` with a `<wbr/>`
- * there (T-0598 attempt 2), so it still wraps only at the tildes. Spaces
- * stay plain text between the pieces, so the browser wraps exactly as it
- * would the plain quote.
+ * The quote as one plain block of text (T-0611: no per-word spans and no
+ * stagger). Deepwrought's `~`-joined token gets a `<wbr/>` after every `~`,
+ * so lines break only at the tildes, never inside a word.
  */
-function quotePieces(text: string): { piece: string; space: string; wbr: boolean }[] {
-  const out: { piece: string; space: string; wbr: boolean }[] = [];
-  for (const match of text.matchAll(/(\S+)(\s*)/g)) {
-    const parts = match[1].split(/(?<=~)/);
-    parts.forEach((piece, i) => {
-      const last = i === parts.length - 1;
-      out.push({ piece, space: last ? match[2] : "", wbr: !last });
-    });
-  }
-  return out;
-}
-
-/**
- * Decorative unveil layer for the quote: one inline-block span per word.
- * After layout (before paint) the words are grouped into the lines the
- * browser actually wrapped them onto, and each word gets its delay from its
- * line and its horizontal position in that line — so every line is swept
- * left to right in turn, whatever the quote length or screen width. The
- * accessible quote is the visually-hidden full text next to it (present
- * from the start), so assistive tech reads it once, whole.
- *
- * Under reduced motion the component renders the plain quote instead (no
- * pieces, no animation): the text is there at once.
- */
-function UnveilQuote({ quote }: { quote: string }) {
+function QuoteText({ quote }: { quote: string }) {
   const text = quoted(quote);
-  const pieces = useMemo(() => quotePieces(text), [text]);
-  const layerRef = useRef<HTMLSpanElement>(null);
-
-  useLayoutEffect(() => {
-    const layer = layerRef.current;
-    if (!layer) return;
-    // The author and speaker wait for the last line. Written straight onto
-    // the overlay (`[data-reveal]`): this child effect runs before the
-    // parent's own ref is attached, and a DOM write needs no re-render.
-    // Removed again on unmount, so a channel change never inherits them.
-    const host = layer.closest<HTMLElement>("[data-reveal]");
-    // The reveal's clock: the words' animations start in this same commit.
-    const mountedAt = performance.now();
-
-    /**
-     * (Re)time the reveal from the current layout. Re-run after a resize,
-     * zoom, breakpoint crossing or late font load re-wraps the quote. A delay
-     * that has already started (<= elapsed) is never moved — that would
-     * snap a visible word back to its hidden first frame — and a pending one
-     * never moves into the past (at worst it starts now): no flicker, and a
-     * finished reveal is left exactly as it is.
-     */
-    const time = (first: boolean) => {
-      const elapsed = first ? 0 : performance.now() - mountedAt;
-      const settle = (prev: string, next: number): string => {
-        const before = Number.parseInt(prev, 10);
-        if (first || Number.isNaN(before)) return `${next}ms`;
-        return before <= elapsed ? prev : `${Math.max(next, Math.ceil(elapsed))}ms`;
-      };
-      const words = [...layer.querySelectorAll<HTMLElement>("[data-word]")];
-      if (words.length === 0) return;
-      // Group by the line box each word sits on (offsetTop), in reading order.
-      const lines: HTMLElement[][] = [];
-      let lastTop = Number.NaN;
-      for (const word of words) {
-        if (lines.length === 0 || Math.abs(word.offsetTop - lastTop) > 2) {
-          lines.push([]);
-          lastTop = word.offsetTop;
-        }
-        lines[lines.length - 1].push(word);
-      }
-      lines.forEach((line, li) => {
-        const left = Math.min(...line.map((w) => w.offsetLeft));
-        const right = Math.max(...line.map((w) => w.offsetLeft + w.offsetWidth));
-        const width = Math.max(right - left, 1);
-        const start = lineStart(li, lines.length);
-        for (const word of line) {
-          const along = (word.offsetLeft - left) / width;
-          const next = start + Math.round(along * REVEAL.lineSweep);
-          word.style.setProperty("--d", settle(word.style.getPropertyValue("--d"), next));
-        }
-      });
-      const author = authorStart(lines.length);
-      host?.style.setProperty("--author-d", settle(host.style.getPropertyValue("--author-d"), author));
-      host?.style.setProperty(
-        "--speaker-d",
-        settle(host.style.getPropertyValue("--speaker-d"), author + REVEAL.speakerAfter),
-      );
-    };
-
-    time(true);
-    // Re-wraps: the blockquote's box (an inline span reports no size to a
-    // ResizeObserver) and the web fonts settling. One rAF per burst.
-    let frame = 0;
-    let alive = true;
-    const schedule = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        if (alive) time(false);
-      });
-    };
-    const box = layer.parentElement;
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
-    if (box) observer?.observe(box);
-    void document.fonts?.ready.then(() => {
-      if (alive) schedule();
-    });
-    return () => {
-      alive = false;
-      cancelAnimationFrame(frame);
-      observer?.disconnect();
-      host?.style.removeProperty("--author-d");
-      host?.style.removeProperty("--speaker-d");
-    };
-  }, [pieces]);
-
-  return (
-    <>
-      <span className={styles.srOnly}>{text}</span>
-      <span aria-hidden ref={layerRef}>
-        {pieces.map(({ piece, space, wbr }, i) => (
-          <Fragment key={i}>
-            <span data-word={i} className={styles.word} style={{ "--d": `${REVEAL.quote}ms` } as CSSProperties}>
-              {piece}
-            </span>
-            {wbr && <wbr />}
-            {space}
-          </Fragment>
-        ))}
-      </span>
-    </>
-  );
+  if (!text.includes("~")) return <>{text}</>;
+  const nodes: ReactNode[] = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === "~") {
+      nodes.push(text.slice(start, i + 1));
+      nodes.push(<wbr key={i} />);
+      start = i + 1;
+    }
+  }
+  if (start < text.length) nodes.push(text.slice(start));
+  return <>{nodes}</>;
 }
 
 export default function Transmission({
@@ -571,6 +438,7 @@ export default function Transmission({
   );
   const reduced = useReducedMotion();
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [autoDelay, setAutoDelay] = useState(AUTO_ADVANCE_MS);
   const [voicesReady, setVoicesReady] = useState(false);
 
   // The voice bank loads on demand on the menu (AudioDirector mounts only in
@@ -603,24 +471,41 @@ export default function Transmission({
     if (channelId && activeId !== channelId) setActiveId(channelId);
   }, [channelId, activeId]);
 
-  // Auto-advance: every ~12 s, reset on every channel change. It always
-  // runs — hover, focus and reduced motion no longer stop it (reduced
-  // motion only drops the drift/cross-fade animation, via `.reduced`).
-  // The effect cleanup clears the single pending timer, so a remount
-  // (StrictMode) never leaves a duplicated interval behind.
+  // Auto-advance: every ~12 s, reset on every channel change; after a manual
+  // prev/next click the idle grows to MANUAL_PAUSE_MS (T-0611). Hover, focus
+  // and reduced motion do not stop it (reduced motion only drops the
+  // animation, via `.reduced`). The effect cleanup clears the single pending
+  // timer, so a remount (StrictMode) never leaves a duplicated timer behind.
   const channelsRef = useRef(channels);
   channelsRef.current = channels;
+
+  /** Manual prev/next (wrapping): same cut/remount path as auto-advance,
+   *  plus a longer idle before auto-advance resumes. Silent. */
+  const stepChannel = (delta: number) => {
+    const list = channelsRef.current;
+    if (list.length < 2) return;
+    const at = channelId ? list.findIndex((c) => c.id === channelId) : 0;
+    const from = at >= 0 ? at : 0;
+    const next = list[(from + delta + list.length) % list.length];
+    if (!next || next.id === channelId) return;
+    setAutoDelay(MANUAL_PAUSE_MS);
+    setActiveId(next.id);
+  };
+
   useEffect(() => {
     if (channels.length < 2) return;
     const timer = window.setTimeout(() => {
       const list = channelsRef.current;
       if (list.length < 2) return;
       const at = channelId ? list.findIndex((c) => c.id === channelId) : 0;
-      const next = list[(at + 1) % list.length];
-      if (next) setActiveId(next.id);
-    }, AUTO_ADVANCE_MS);
+      const from = at >= 0 ? at : 0;
+      const next = list[(from + 1) % list.length];
+      if (!next) return;
+      setAutoDelay(AUTO_ADVANCE_MS);
+      setActiveId(next.id);
+    }, autoDelay);
     return () => window.clearTimeout(timer);
-  }, [channelId, channels.length]);
+  }, [channelId, channels.length, autoDelay]);
 
   const { quote, author } = channel ? quoteParts(channel) : { quote: "" };
 
@@ -633,14 +518,15 @@ export default function Transmission({
     if (channel && voiceCategory) sayVoice(channel.id, voiceCategory);
   };
 
-  // Stage delays. `--author-d` / `--speaker-d` are NOT React props: they
-  // depend on the measured line count, so UnveilQuote writes them onto this
-  // element and removes them when the quote unmounts (the CSS fallbacks
-  // cover a three-line quote until then).
+  // Stage delays for the fixed choreography (T-0611: static, no measured
+  // line count).
   const revealVars = {
     "--kicker-d": `${REVEAL.kicker}ms`,
     "--name-d": `${REVEAL.name}ms`,
     "--divider-d": `${REVEAL.divider}ms`,
+    "--quote-d": `${REVEAL.quote}ms`,
+    "--author-d": `${REVEAL.author}ms`,
+    "--speaker-d": `${REVEAL.speaker}ms`,
   } as CSSProperties;
   // Remount every stage per channel — title, divider, quote AND the speaker
   // (or its reserved slot) — so the whole unveil replays on each change; a
@@ -690,11 +576,37 @@ export default function Transmission({
         {channel && quote && (
           <>
             <span key={`divider-${textKey}`} className={styles.divider} aria-hidden />
-            <div key={`quote-${textKey}`} className={styles.quoteBox}>
-              <blockquote className={styles.quote}>
-                {reduced ? quoted(quote) : <UnveilQuote quote={quote} />}
-              </blockquote>
-              {author && <p className={styles.author}>{attribution(author)}</p>}
+            {/* T-0611 attempt 2: arrows live OUTSIDE the per-channel keyed
+                subtree, so a channel change never remounts them and keyboard
+                focus stays on the clicked arrow. Only the quote box remounts
+                (replaying its fade per channel). */}
+            <div className={styles.quoteRow}>
+              <button
+                key="prev"
+                type="button"
+                className={buttonClass("default", "sm", styles.arrowButton)}
+                aria-label="Previous faction"
+                title="Previous faction"
+                onClick={() => stepChannel(-1)}
+              >
+                <span aria-hidden>‹</span>
+              </button>
+              <div key={`quote-${textKey}`} className={styles.quoteBox}>
+                <blockquote className={styles.quote}>
+                  <QuoteText quote={quote} />
+                </blockquote>
+                {author && <p className={styles.author}>{attribution(author)}</p>}
+              </div>
+              <button
+                key="next"
+                type="button"
+                className={buttonClass("default", "sm", styles.arrowButton)}
+                aria-label="Next faction"
+                title="Next faction"
+                onClick={() => stepChannel(1)}
+              >
+                <span aria-hidden>›</span>
+              </button>
             </div>
           </>
         )}
