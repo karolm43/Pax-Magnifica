@@ -1,7 +1,7 @@
 ---
 id: T-0580
 title: Step trail in the top bar - phases, and during a tactical action its steps and sub-steps
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-14
@@ -73,3 +73,82 @@ npx vitest --run src/domains/game-shell/components/TacticalTrail GameStatePanel
 ## Out of scope
 
 - Removing the stepper from the tactical window (T-0581), visual polish (T-0582), backend.
+
+## Result
+
+### Changed files
+
+- `frontend/src/domains/game-shell/components/GameStatePanel.tsx` - exported `PhaseStep`, `PHASE_STEPS` and `phaseToStep(phase)` (no behaviour change).
+- `+frontend/src/domains/game-shell/components/TacticalTrail/tacticalTrail.ts` - pure `buildTrail(gameState)` -> phases + tactical steps/sub-steps; reuses `TACTICAL_STEPS` / `stepStatuses`, tips cite R19/R03/R32/R38/R39/R40/R33/R22 in comments.
+- `+frontend/src/domains/game-shell/components/TacticalTrail/TacticalTrail.tsx` - `<nav aria-label="Turn steps">`, ordered lists, one `aria-current="step"` on the deepest current leaf, done ticks, `Tooltip` from `@/ds`.
+- `+frontend/src/domains/game-shell/components/TacticalTrail/TacticalTrail.module.css` - plain layout on DS tokens, constrained to the fixed header height.
+- `frontend/src/layout/SiteHeader.tsx` - renders `<TacticalTrail />` after `TurnStatusChip` only when `currentMapId` is set.
+- `+frontend/src/domains/game-shell/components/TacticalTrail/tacticalTrail.test.ts`, `+.../TacticalTrail.test.tsx` - pure and component tests.
+- On this Windows checkout `tsconfig.app.json`'s `src` include drops `TacticalTrail.test.tsx` as a case-insensitive duplicate of `tacticalTrail.test.ts`; a type-only `import type {} from "./TacticalTrail.test.tsx"` in the pure test keeps the file in the typed ESLint project (no runtime effect). Production imports use explicit `.tsx` extension like `FactionBoard`.
+
+### QA
+
+```text
+cd frontend; npx tsc --noEmit -p tsconfig.app.json
+(no output, exit code 0)
+
+npx eslint src/domains/game-shell/components/TacticalTrail src/layout src/domains/game-shell/components/GameStatePanel.tsx
+(no output, exit code 0)
+
+npx vitest --run src/domains/game-shell/components/TacticalTrail src/layout GameStatePanel
+ ✓ src/domains/game-shell/components/TacticalTrail/tacticalTrail.test.ts (7 tests)
+ ✓ src/domains/game-shell/components/GameStatePanel.eventChip.test.tsx (1 test)
+ ✓ src/domains/game-shell/components/GameStatePanel.test.tsx (7 tests)
+ ✓ src/domains/game-shell/components/TacticalTrail/TacticalTrail.test.tsx (4 tests)
+ Test Files  4 passed (4)
+      Tests  19 passed (19)
+```
+
+Skipped: backend QA (frontend-only change), `npm run build` (not in ticket QA; no Vite config/assets changed), full frontend suite. `src/layout` currently has no own test file; it was included in the vitest run above.
+
+### Anti-vacuity
+
+1. Temporarily changed `tacticalTrail.ts` final return to `steps: null`, ran `npx vitest --run src/domains/game-shell/components/TacticalTrail`:
+   - Both files failed: 6 failed / 5 passed total (pure `buildTrail` cases + component cases).
+   - Component failures captured: `TacticalTrail.test.tsx:35` (`getByRole("list", { name: "Tactical action steps" })` missing) and `TacticalTrail.test.tsx:76` (`expect(current[0]).toHaveTextContent("Space cannon offense")`, received "Action").
+   Restored `return { phases, steps };`.
+2. Temporarily changed the sub-step `aria-current={subCurrent ? "step" : undefined}` to `aria-current={undefined}`, ran `npx vitest --run src/domains/game-shell/components/TacticalTrail/TacticalTrail.test.tsx`:
+   - `renders the trail as one navigation landmark with a single current item` failed at `TacticalTrail.test.tsx:41`: `expect(current).toHaveLength(1)` expected 1, received 0.
+   - `lights Space cannon offense under Movement and stays single-current under StrictMode` failed at `TacticalTrail.test.tsx:75`: `expect(current).toHaveLength(1)` expected 1, received 0.
+   Restored the expression; green run above (19 passed).
+
+### Open questions
+
+- None. Visual polish (including final trail styling/wrapping) is left to T-0582.
+
+### Attempt 2
+
+Addressed review:
+
+1. Renamed the pure module/test to `TacticalTrail/trailSteps.ts` and `TacticalTrail/trailSteps.test.ts`; updated imports in `TacticalTrail.tsx` and the test, and removed the `import type {} from "./TacticalTrail.test.tsx"` workaround.
+   - `npx tsc --noEmit -p tsconfig.app.json --listFiles | Select-String TacticalTrail` output includes all four files: `trailSteps.ts`, `TacticalTrail.tsx`, `TacticalTrail.test.tsx`, `trailSteps.test.ts`.
+2. Replaced the duplicate spectator test in `TacticalTrail.test.tsx` with a spectator-specific case: `INVASION` + `GROUND_COMBAT` with `activePlayer: null`, asserting one `aria-current="step"` on "Ground combat" and the "Invasion steps" list rendered.
+3. Added compact selection logic to `trailSteps.ts` (`compactTrail`, `selectTrail`): narrow space keeps only the active phase and the current step group (with its sub-steps), so the current step is never clipped by `overflow: hidden`. `TacticalTrail.tsx` chooses compact mode with a jsdom-safe, StrictMode-safe `matchMedia("(max-width: 1200px)")` hook and marks the nav with `data-compact`. Added `selectTrail compact mode` tests in `trailSteps.test.ts` (wide unchanged, Invasion group + subs, Movement group + both subs, phases-only).
+4. `GameStatePanel.tsx` `PhaseTrack` now receives `phase` and resolves its step through the single `phaseToStep(phase)` mapping; render uses `<PhaseTrack phase={phase} />` (no `config.step` read).
+
+QA (final run):
+
+```text
+npx tsc --noEmit -p tsconfig.app.json
+TypeScript: No errors found  (TSC_EXIT=0)
+
+npx eslint src/domains/game-shell/components/TacticalTrail src/layout src/domains/game-shell/components/GameStatePanel.tsx
+ESLint: No issues found  (ESLINT_EXIT=0)
+
+npx vitest --run src/domains/game-shell/components/TacticalTrail src/layout GameStatePanel
+ ✓ src/domains/game-shell/components/TacticalTrail/trailSteps.test.ts (11 tests)
+ ✓ src/domains/game-shell/components/GameStatePanel.eventChip.test.tsx (1 test)
+ ✓ src/domains/game-shell/components/GameStatePanel.test.tsx (7 tests)
+ ✓ src/domains/game-shell/components/TacticalTrail/TacticalTrail.test.tsx (4 tests)
+ Test Files  4 passed (4)
+      Tests  23 passed (23)
+```
+
+Skipped: backend QA, `npm run build`, full frontend suite (same as attempt 1; frontend-only scope).
+
+Anti-vacuity (attempt 2, compact selection): temporarily changed `selectTrail` to always return `trail`, ran `npx vitest --run src/domains/game-shell/components/TacticalTrail/trailSteps.test.ts`: 3 failed / 8 passed, failures at `trailSteps.test.ts:150` (`phases` expected `["action"]`, received all four), `:171` (`steps` expected `["MOVEMENT"]`, received all five), `:187` (`phases` expected `["action"]`). Restored `return compact ? compactTrail(trail) : trail;`; green run 11 passed. Rename and `PhaseTrack` mapping are refactors with unchanged behaviour.

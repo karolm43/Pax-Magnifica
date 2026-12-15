@@ -4,6 +4,7 @@ import { GamesBar } from "@/layout/GamesBar";
 import { WhoAmIBadge } from "@/domains/network/WhoAmIBadge";
 import { LiveBadge } from "@/domains/network/LiveBadge";
 import { TurnStatusChip } from "@/domains/network/TurnStatusChip";
+import { TacticalTrail } from "@/domains/game-shell/components/TacticalTrail/TacticalTrail.tsx";
 import mapClasses from "@/shared/ui/map/MapUI.module.css";
 
 type SiteHeaderProps = {
@@ -19,6 +20,7 @@ export function SiteHeader({ currentMapId, children }: SiteHeaderProps) {
       <WhoAmIBadge />
       {/* Status tury gry sieciowej (Your move / Waiting for…) — element nagłówka, nie nakładka. */}
       <TurnStatusChip />
+      {currentMapId && <TacticalTrail />}
       <LiveBadge />
       {children}
     </AppHeader>

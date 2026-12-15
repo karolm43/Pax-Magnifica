@@ -1,0 +1,77 @@
+/* Plain layout on DS tokens (T-0582 polishes the look). Fits the fixed 60px header. */
+.trail {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  color: var(--ds-ink);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.subs {
+  gap: 4px;
+  margin-left: 4px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-r-plate);
+  color: var(--ds-ink-lo);
+  white-space: nowrap;
+}
+
+.item[data-status="done"] > .chip {
+  color: var(--ds-ink);
+}
+
+.item[data-status="skipped"] > .chip {
+  color: var(--ds-ink-lo);
+  text-decoration: line-through;
+}
+
+.chip[data-current] {
+  color: var(--ds-ink-hi);
+  border-color: var(--ds-accent);
+  background: rgb(var(--ds-accent-rgb) / 0.14);
+}
+
+.steps {
+  counter-reset: trail-step;
+}
+
+.steps > .item {
+  counter-increment: trail-step;
+}
+
+.steps > .item > .chip::before {
+  content: counter(trail-step) ".";
+}
+
+.check {
+  flex: none;
+}

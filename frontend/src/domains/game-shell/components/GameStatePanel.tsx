@@ -67,7 +67,7 @@ import { SC_TONE } from "@/shared/ui/scTone";
 import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./GameStatePanel.module.css";
 
-type PhaseStep = "strategy" | "action" | "status" | "agenda";
+export type PhaseStep = "strategy" | "action" | "status" | "agenda";
 
 type PhaseConfig = {
   label: string;
@@ -130,12 +130,17 @@ const PHASE_CONFIGS: Record<GamePhase, PhaseConfig> = {
   finished: { label: "Game over", tone: TONE.finished, step: null },
 };
 
-const PHASE_STEPS: { step: PhaseStep; label: string }[] = [
+export const PHASE_STEPS: { step: PhaseStep; label: string }[] = [
   { step: "strategy", label: "Strategy" },
   { step: "action", label: "Action" },
   { step: "status", label: "Status" },
   { step: "agenda", label: "Agenda" },
 ];
+
+/** The round phase a game phase belongs to (null outside the four phases). */
+export function phaseToStep(phase: GamePhase): PhaseStep | null {
+  return PHASE_CONFIGS[phase]?.step ?? null;
+}
 
 type SeatStatus = "acting" | "passed" | "waiting" | "picked" | "picking";
 
@@ -321,7 +326,8 @@ export function PlateHeader({
   );
 }
 
-function PhaseTrack({ step }: { step: PhaseStep | null }) {
+function PhaseTrack({ phase }: { phase: GamePhase }) {
+  const step = phaseToStep(phase);
   if (!step) return null;
   const current = PHASE_STEPS.findIndex((s) => s.step === step);
   return (
@@ -1485,7 +1491,7 @@ function GameStatePanelContent({
           onResetPosition={dragEnabled ? drag.reset : () => {}}
         />
         <Collapse in={open} id={DETAILS_ID} transitionDuration={160}>
-          <PhaseTrack step={config.step} />
+          <PhaseTrack phase={phase} />
           {/* Pływający panel „Game state" = TYLKO status/informacja (bez klikalnych
               akcji). Funkcjonalność (faza akcji, sterowanie turą/rundą) żyje w innych
               miejscach — tu jej nie renderujemy (``variant="info"``). */}
