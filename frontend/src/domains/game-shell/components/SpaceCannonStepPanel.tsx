@@ -401,7 +401,8 @@ export function SpaceCannonStepPanel() {
   // Keyed on the shooter AND on whether this seat owns the turn: a late flip of `mine` (the desk
   // seat or network state arriving after the panel) still mounts the card and scrolls to it.
   const turnRef = useRef<HTMLDivElement | null>(null);
-  const turnKey = panel?.isOpen && !panel.pending ? (panel.current ?? "") : "";
+  const turnKey =
+    panel?.isOpen && !panel.pending && !panel.paused ? (panel.current ?? "") : "";
   const turnMine = turnKey !== "" && isMine(turnKey);
   useEffect(() => {
     const el = turnRef.current;
@@ -482,7 +483,14 @@ export function SpaceCannonStepPanel() {
         </ol>
       )}
 
-      {panel.isOpen && current && !pending && (
+      {panel.isOpen && current && !pending && panel.paused && (
+        <p className={styles.banner} role="status">
+          <IconHourglass size={15} aria-hidden="true" /> Waiting for the
+          destruction offer to be answered
+        </p>
+      )}
+
+      {panel.isOpen && current && !pending && !panel.paused && (
         <p className={styles.banner} data-mine={mine || undefined} role="status">
           {mine ? (
             <>
@@ -546,7 +554,8 @@ export function SpaceCannonStepPanel() {
         </div>
       ) : (
         current &&
-        mine && (
+        mine &&
+        !panel.paused && (
           <div
             ref={turnRef}
             className={styles.turnSlot}

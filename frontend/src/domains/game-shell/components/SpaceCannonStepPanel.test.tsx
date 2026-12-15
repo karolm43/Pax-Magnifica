@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SpaceCannonStepPanel } from "./SpaceCannonStepPanel";
 
 type Side = {
@@ -47,6 +47,19 @@ const mocks = vi.hoisted(() => {
     editor: {},
     me: { network: false } as { network: boolean },
     desk: { faction: "sol", color: "red" } as { faction: string; color: string },
+    panel: {
+      position: "000",
+      isOpen: true,
+      resolved: false,
+      queue: ["sol"],
+      responded: [],
+      current: "sol",
+      sides: [side],
+      pending: null,
+      targetShips: [],
+      log: [],
+      paused: false as boolean,
+    },
   };
 });
 
@@ -58,20 +71,7 @@ vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({ data: { activeTurnPlayer: "red", activePlayer: "red" } }),
 }));
 vi.mock("@/api/useBoardEditor", () => ({
-  useSpaceCannon: () => ({
-    data: {
-      position: "000",
-      isOpen: true,
-      resolved: false,
-      queue: ["sol"],
-      responded: [],
-      current: "sol",
-      sides: [mocks.side],
-      pending: null,
-      targetShips: [],
-      log: [],
-    },
-  }),
+  useSpaceCannon: () => ({ data: mocks.panel }),
   useBoardEditor: () => mocks.editor,
 }));
 vi.mock("@/state/useGameContext", () => ({
@@ -161,6 +161,7 @@ const glsToggle = () =>
 describe("SpaceCannonStepPanel Graviton Laser System toggle", () => {
   beforeEach(() => {
     mocks.side.glsExhaustAvailable = false;
+    mocks.panel.paused = false;
   });
 
   it("hides the toggle when the backend says the official exhaust is unavailable (PAX)", () => {
@@ -207,6 +208,7 @@ describe("SpaceCannonStepPanel turn card stays in view", () => {
   });
 
   it("still scrolls when the turn becomes this seat's after the panel opened", () => {
+    mocks.panel.paused = false;
     const scrollIntoView = vi.fn();
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
       value: scrollIntoView,
@@ -230,5 +232,51 @@ describe("SpaceCannonStepPanel turn card stays in view", () => {
       mocks.desk = { faction: "sol", color: "red" };
       delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }
+  });
+});
+
+/**
+ * T-0575: while a Space Cannon hit assignment waits at a destruction offer (e.g. Metali Void
+ * Shielding), the server refuses fire / pass (422). The panel hides the shooter's banner and
+ * turn card and shows a waiting note instead; the controls return once the offer is answered.
+ */
+describe("SpaceCannonStepPanel paused at a destruction offer", () => {
+  beforeEach(() => {
+    mocks.me = { network: false };
+    mocks.desk = { faction: "sol", color: "red" };
+    mocks.panel.paused = false;
+  });
+  afterEach(() => {
+    mocks.panel.paused = false;
+  });
+
+  it("hides fire / pass and the shooter banner while paused, showing a waiting note", () => {
+    mocks.panel.paused = true;
+    render(<SpaceCannonStepPanel />);
+    expect(
+      screen.queryByRole("button", { name: /Fire Space Cannon/ }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /Don't fire/ })).toBeNull();
+    expect(
+      screen.queryByRole("group", { name: /Your Space Cannon turn/ }),
+    ).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /waiting for the destruction offer to be answered/i,
+    );
+  });
+
+  it("shows fire / pass and the shooter banner again once the pause clears", () => {
+    mocks.panel.paused = false;
+    render(<SpaceCannonStepPanel />);
+    expect(
+      screen.getByRole("button", { name: /Fire Space Cannon/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Don't fire/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: "Your Space Cannon turn: SOL" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/Your Space Cannon/);
   });
 });

@@ -1,7 +1,7 @@
 ---
 id: T-0575
 title: Space Cannon step panel hides fire / pass while the assignment is paused at a destruction offer
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-14
@@ -50,3 +50,23 @@ npx vitest --run SpaceCannonStepPanel
 ## Out of scope
 
 - Backend, `spaceCannonRole.ts`, the destruction offer window itself.
+
+## Result
+
+Changed files:
+- `frontend/src/domains/game-shell/components/SpaceCannonStepPanel.tsx` — reads `panel.paused`; while paused, hides the "Your Space Cannon" / waiting-for-shooter banner and the fire / pass `TurnCard`, shows a status waiting note ("Waiting for the destruction offer to be answered"); `turnKey` also excludes paused so no scroll target is looked up.
+- `frontend/src/domains/game-shell/components/SpaceCannonStepPanel.test.tsx` — panel mock is now mutable (`mocks.panel`), added `paused` tests covering hidden fire / pass buttons + waiting note (`paused: true`) and restored buttons (`paused: false`), queried by ARIA roles.
+
+QA (run in `frontend/`):
+- `npx tsc --noEmit -p tsconfig.app.json` — `TypeScript: No errors found`
+- `npx eslint src/domains/game-shell/components/SpaceCannonStepPanel*` — `ESLint: No issues found`
+- `npx vitest --run SpaceCannonStepPanel` — `PASS (6) FAIL (0)`
+
+Skipped checks: none.
+
+### Anti-vacuity
+Temporarily reverted the production guards (removed `!panel.paused` / `panel.paused` conditions, restoring HEAD behaviour) and ran `npx vitest --run SpaceCannonStepPanel`:
+- `SpaceCannonStepPanel.test.tsx:258` — `expect(screen.queryByRole("button", { name: /Fire Space Cannon/ })).toBeNull()` failed because the Fire button rendered while paused (`Tests 1 failed | 5 passed`).
+Restored the change and re-ran the full QA above: `PASS (6) FAIL (0)`.
+
+Open questions: none.
