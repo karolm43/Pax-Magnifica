@@ -5,8 +5,9 @@ Plus przejęcie planety w The Fracture dające relikt (RULES.md 50) także bez j
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from typing import Any
 
 import pytest
 
@@ -28,6 +29,8 @@ from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
+from src.core.state_grid import grid_from_state, sync_layers
+from src.core.unit_catalog import is_space_unit
 from tests.rulings import ruling
 
 
@@ -624,6 +627,107 @@ def test_echo_allows_a_station_only_system_but_not_a_real_planet(
         assert "echo" in done.players["p1"].exhausted_legendaries
 
 
+def _old_domna_moves(
+    state: GameState, registry: StaticDataRegistry, pid: str
+) -> list[tuple[str, str, str]]:
+    """The pre-T-0603 full scan, kept as the equivalence oracle for the optimized moves."""
+    grid = board_graph.bound_grid() or grid_from_state(state, registry)
+    moves: list[tuple[str, str, str]] = []
+    for source in sorted(state.systems):
+        ships = {
+            base_type: count
+            for base_type, count in state.systems[source].space_units.get(pid, {}).items()
+            if count > 0 and is_space_unit(base_type)
+        }
+        if not ships:
+            continue
+        destinations = [
+            destination
+            for destination in board_graph.board_positions(state)
+            if destination != source
+            and board_graph.are_adjacent_for_player(state, grid, pid, source, destination)
+        ]
+        for base_type in sorted(ships):
+            for destination in destinations:
+                if destination in state.purged_systems:
+                    continue
+                dest_system = state.systems.get(destination)
+                if dest_system is None:
+                    if destination not in grid.positions:
+                        continue
+                elif any(
+                    other != pid
+                    and other != NEUTRAL_PLAYER_ID
+                    and any(n > 0 and is_space_unit(bt) for bt, n in by_type.items())
+                    for other, by_type in dest_system.space_units.items()
+                ):
+                    continue
+                moves.append((source, base_type, destination))
+    return moves
+
+
+def test_domna_move_list_matches_the_old_full_scan_on_a_varied_board(
+    pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-0603: the candidate pass equals the old full scan (wormholes, a player adjacency
+    hook, neutral ships, an enemy system, a purged system, a grid-only destination) and
+    confirms far fewer pairs than the old O(sources x board positions) scan."""
+    from src.core.hooks import planets_legendary
+
+    with _pax_game(pax_registry), rules_hooks.temporary_hooks():
+        @rules_hooks.register(
+            rules_hooks.POINT_ADJACENCY_EXTRA_FOR_PLAYER,
+            rules_hooks.HookSource(rules_hooks.SOURCE_FACTION, "sol"),
+            rules_hooks.HookKind.FORBID,
+        )
+        def _extra(_s: GameState, _p: str, ctx: Mapping[str, Any]) -> set[str]:
+            # One-directional on purpose: the old are_adjacent_for_player read both ends,
+            # so the optimized candidate pass must include the reverse direction too.
+            return {"105"} if ctx["position"] == "103" else set()
+
+        state = _state(pax_registry, owned=("domna",))
+        del state.systems["000"]  # on the board grid, but not in state.systems
+        state.systems["101"].space_units["p1"] = {"cruiser": 1, "carrier": 1}
+        state.systems["103"].space_units["p1"] = {"destroyer": 1}
+        state.systems["105"].space_units["p1"] = {"cruiser": 1}
+        state.systems["102"].space_units["p2"] = {"destroyer": 1}
+        state.systems["104"].space_units[NEUTRAL_PLAYER_ID] = {"destroyer": 1}
+        state.purged_systems.append("106")
+        state.systems["101"].wormhole_tokens = ["ALPHA"]
+        state.systems["104"].wormhole_tokens = ["ALPHA"]
+        grid = build_demo_grid(pax_registry)
+        sync_layers(grid, state, pax_registry)
+        board_graph.bind_grid_provider(lambda: grid)
+
+        old_moves = _old_domna_moves(state, pax_registry, "p1")
+        new_moves = planets_legendary._domna_moves(  # noqa: SLF001
+            state, pax_registry, "p1"
+        )
+        assert new_moves == old_moves
+        assert ("101", "cruiser", "104") in new_moves  # wormhole + neutral ships allowed
+        assert ("101", "cruiser", "000") in new_moves  # grid-only destination
+        assert ("103", "destroyer", "105") in new_moves  # forward extra adjacency
+        assert ("105", "cruiser", "103") in new_moves  # reverse extra adjacency
+        assert not any(dest == "102" for _, _, dest in new_moves)  # enemy ships
+        assert not any(dest == "106" for _, _, dest in new_moves)  # purged system
+
+        calls = 0
+        original = board_graph.are_adjacent_for_player
+
+        def _counting(*args: Any, **kwargs: Any) -> bool:
+            nonlocal calls
+            calls += 1
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(board_graph, "are_adjacent_for_player", _counting)
+        assert planets_legendary._domna_moves(  # noqa: SLF001
+            state, pax_registry, "p1"
+        ) == old_moves
+        sources = sum(1 for s in state.systems.values() if s.space_units.get("p1"))
+        full_scan_calls = sources * (len(board_graph.board_positions(state)) - 1)
+        assert calls < full_scan_calls
+
+
 def test_domna_moves_one_ship_to_an_adjacent_system(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -845,7 +949,7 @@ def _tarrock_agenda_state(
     state.seating_order = ["p1", "p2"]
     state.speaker_id = "p1"
     state.custodians_removed = True
-    state.decks.agenda_deck = ["revolution", "secret"]
+    state.decks.agenda_deck = [agenda_id, "secret"]
     state.decks.agenda_deck_seeded = True
     state.decks.secret_objective_deck = ["sec_a", "sec_b"]
     state.players["p1"].private.secret_objectives = list(hand)
@@ -1015,8 +1119,14 @@ def test_tarrock_player_outcome_has_no_ref(pax_registry: StaticDataRegistry) -> 
 
     with _pax_game(pax_registry):
         state = _tarrock_agenda_state(
-            pax_registry, kind="elect_player", outcomes=("p1", "p2"), predicted="p1",
-            agenda_id="elected_representative",
+            pax_registry, kind="player", outcomes=("p1", "p2"), predicted="p1",
+            agenda_id="execution",
+        )
+        assert state.agenda is not None
+        # No prediction yet: the real offer condition must not suppress this offer.
+        state.agenda.tarrock_predictions = {}
+        assert planets_legendary._tarrock_condition(  # noqa: SLF001
+            state, "p1", {}
         )
         inputs = planets_legendary._tarrock_inputs(  # noqa: SLF001
             state, pax_registry, "p1", {}

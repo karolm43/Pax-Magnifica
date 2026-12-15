@@ -1058,6 +1058,28 @@ def _domna_grid(state: GameState, registry: StaticDataRegistry) -> HexGrid:
     return board_graph.bound_grid() or grid_from_state(state, registry)
 
 
+def _domna_destination_ok(
+    state: GameState, grid: HexGrid, pid: str, destination: str
+) -> bool:
+    """Whether the destination system is a legal Fractal Gate target for ``pid``.
+
+    Purged systems are gone; a destination with no state entry must still be a position of
+    this board; the destination holds no other PLAYER's ships (neutral Guardian ships do not
+    count - there is no neutral player, ``core/neutral``).
+    """
+    if destination in state.purged_systems:
+        return False
+    dest_system = state.systems.get(destination)
+    if dest_system is None:
+        return destination in grid.positions  # not a system of this board
+    return not any(
+        other != pid
+        and other != NEUTRAL_PLAYER_ID
+        and any(n > 0 and is_space_unit(bt) for bt, n in by_type.items())
+        for other, by_type in dest_system.space_units.items()
+    )
+
+
 def _domna_moves(
     state: GameState, registry: StaticDataRegistry, pid: str
 ) -> list[tuple[str, str, str]]:
@@ -1065,14 +1087,28 @@ def _domna_moves(
 
     Only the one ship moves - units it transports stay (R60 60.7). "Adjacent" is the central
     adjacency/wormhole layer for the player (R2: map graph + wormholes + portals, plus the
-    player's own adjacency hooks), checked SYMMETRICALLY with
-    ``board_graph.are_adjacent_for_player`` - the player's extra/cut adjacency is read from
-    both ends, never raw hex adjacency. The destination holds no other PLAYER's ships:
-    neutral (Guardian) ships do not count - there is no neutral player
+    player's own adjacency hooks), checked SYMMETRICALLY - the player's extra/cut adjacency is
+    read from both ends, never raw hex adjacency. The destination holds no other PLAYER's
+    ships: neutral (Guardian) ships do not count - there is no neutral player
     (``core/neutral``; the coexistence precedent, ``coexistence.players_on``). "Place"
     ignores anomaly restrictions (asset note), so no traversability layer applies.
+
+    The candidates come from ONE pass of ``neighbors_for_player`` over the board: the forward
+    neighbours of each source plus the reverse direction (positions whose player neighbours
+    include the source, for a player adjacency hook read from the other end). Only that small
+    candidate set is confirmed with ``are_adjacent_for_player`` (T-0603: the old full scan
+    ran O(sources x board positions) hook lookups).
     """
     grid = _domna_grid(state, registry)
+    positions = board_graph.board_positions(state)
+    neighbor_sets = {
+        position: board_graph.neighbors_for_player(state, grid, pid, position)
+        for position in positions
+    }
+    reverse: dict[str, set[str]] = {}
+    for position, neighbors in neighbor_sets.items():
+        for neighbor in neighbors:
+            reverse.setdefault(neighbor, set()).add(position)
     moves: list[tuple[str, str, str]] = []
     for source in sorted(state.systems):
         ships = {
@@ -1082,27 +1118,18 @@ def _domna_moves(
         }
         if not ships:
             continue
+        candidates = (
+            neighbor_sets.get(source, set()) | reverse.get(source, set())
+        ) - {source}
         destinations = [
             destination
-            for destination in board_graph.board_positions(state)
-            if destination != source
+            for destination in positions
+            if destination in candidates
+            and _domna_destination_ok(state, grid, pid, destination)
             and board_graph.are_adjacent_for_player(state, grid, pid, source, destination)
         ]
         for base_type in sorted(ships):
             for destination in destinations:
-                if destination in state.purged_systems:
-                    continue
-                dest_system = state.systems.get(destination)
-                if dest_system is None:
-                    if destination not in grid.positions:
-                        continue  # not a system of this board
-                elif any(
-                    other != pid
-                    and other != NEUTRAL_PLAYER_ID
-                    and any(n > 0 and is_space_unit(bt) for bt, n in by_type.items())
-                    for other, by_type in dest_system.space_units.items()
-                ):
-                    continue
                 moves.append((source, base_type, destination))
     return moves
 
@@ -1110,18 +1137,26 @@ def _domna_moves(
 def _domna_inputs(state: GameState, registry: StaticDataRegistry, pid: str, _p: str) -> Inputs:
     """One option per legal move (``"<source>|<ship>|<destination>"``), like The Acropolis:
     every answer the form can produce is a legal move by construction."""
+    moves = _domna_moves(state, registry, pid)
+    positions = {source for source, _, _ in moves} | {dest for _, _, dest in moves}
+    ship_types = {base_type for _, base_type, _ in moves}
+    labels = {
+        position: card_labels.describe_system(state, registry, position)
+        for position in positions
+    }
+    ship_names = {
+        base_type: unit_name(state, registry, pid, base_type) for base_type in ship_types
+    }
     return [
         oi.choice(
             "move", "Ship to place in an adjacent system",
             [
                 oi.option(
                     f"{source}|{base_type}|{destination}",
-                    f"Move 1 {unit_name(state, registry, pid, base_type)} from "
-                    + card_labels.describe_system(state, registry, source)
-                    + " to "
-                    + card_labels.describe_system(state, registry, destination),
+                    f"Move 1 {ship_names[base_type]} from {labels[source]} to "
+                    f"{labels[destination]}",
                 )
-                for source, base_type, destination in _domna_moves(state, registry, pid)
+                for source, base_type, destination in moves
             ],
         )
     ]
@@ -1134,7 +1169,18 @@ def _domna(
     without another player's ships (R60 60.7)."""
     source, _, rest = str(params.get("move", "")).partition("|")
     base_type, _, destination = rest.partition("|")
-    if (source, base_type, destination) not in _domna_moves(state, registry, pid):
+    grid = _domna_grid(state, registry)
+    source_system = state.systems.get(source)
+    legal = (
+        source_system is not None
+        and source_system.space_units.get(pid, {}).get(base_type, 0) > 0
+        and is_space_unit(base_type)
+        and destination != source
+        and destination in board_graph.board_positions(state)
+        and _domna_destination_ok(state, grid, pid, destination)
+        and board_graph.are_adjacent_for_player(state, grid, pid, source, destination)
+    )
+    if not legal:
         raise ValueError(
             "Choose 1 of your ships and an adjacent system that does not contain another "
             "player's ships ('move')."

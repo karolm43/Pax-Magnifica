@@ -1,7 +1,7 @@
 ---
 id: T-0603
 title: Domna (Fractal Gate) offer is cheap to build on big maps (~0.5 s today), same legal moves
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-15
@@ -68,3 +68,27 @@ uv run mypy src/core/hooks/planets_legendary.py tests/test_legendary_planets.py
 - Changing what counts as adjacent, or the Domna rule reading.
 - Optimising `board_graph` for other callers.
 - Silence / Echo / Prism / Tarrock.
+
+## Result
+
+Changed files:
+- `src/core/hooks/planets_legendary.py` (Domna block only): `_domna_moves` now builds the candidate set from one `neighbors_for_player` pass over the board plus its reverse direction and confirms only that set with `are_adjacent_for_player`; `_domna_destination_ok` centralises the destination rule; `_domna` validates the one answered move directly; `_domna_inputs` caches per-position labels and per-ship names.
+- `tests/test_legendary_planets.py`: added `_old_domna_moves` old-scan oracle and `test_domna_move_list_matches_the_old_full_scan_on_a_varied_board` (wormholes, one-directional player adjacency hook to force the reverse pass, neutral ships, enemy system, purged system, grid-only destination, plus a call-count guard); fixed the T-0576 Tarrock fixture nit (`kind="player"`, real directive `execution`, cleared prediction so the real offer condition passes).
+
+Profile (hot spot): `_hooks_at_uncached` -> `owned_sources` inside `rules_hooks.forbidden` called on every `are_adjacent_for_player` pair (O(sources x board positions)); no change to `board_graph`.
+
+Timings on the largest PAX random map the setup helpers build (38 board positions, p1 ships in all 38 systems, a few enemy/neutral/purged systems): `old_domna_moves` ~290-312 ms; after: `_domna_moves` ~23 ms, `_domna_inputs` ~25 ms. Earlier 11-source state before/after: `_domna_inputs` ~85-90 ms -> ~10-15 ms, `_domna_moves` ~73-90 ms -> ~7 ms.
+
+QA:
+- `uv run pytest -q tests/test_legendary_planets.py tests/factions/test_flows_planets.py tests/test_activity.py -k "domna or legendary"` -> 67 passed in 3.46s.
+- `uv run pytest -q tests/test_legendary_planets.py tests/factions/test_flows_planets.py` -> 79 passed in 16.73s.
+- `uv run ruff check src/core/hooks/planets_legendary.py tests/test_legendary_planets.py` -> No issues found.
+- `uv run mypy src/core/hooks/planets_legendary.py tests/test_legendary_planets.py` -> 3 pre-existing errors only (now lines 810 bind_grid_provider pair, 1051 missing return annotation; previously ~706/947), no new errors.
+
+### Anti-vacuity
+
+`test_domna_move_list_matches_the_old_full_scan_on_a_varied_board`: with production temporarily restored to the old full scan, failed at `tests/test_legendary_planets.py:728: assert calls < full_scan_calls` (`assert 18 < 18`); restored optimized code, passed in 1.35s.
+
+Skipped checks: none (targeted serial pytest lane as requested; full suite/engine not run).
+
+Backend restart needed: yes for a running server to load the new hook code (no state schema change).
