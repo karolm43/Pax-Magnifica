@@ -79,3 +79,12 @@ uv run pytest -q tests/test_card_source_guard.py
 
 - DS faction rules, Codex, lobby, faction preview; enabling the `ds` source; writing quotes (user supplies them);
   menu styling (T-0608).
+
+## Result
+
+Step 1 done: created `frontend/src/entities/lore/dsFactionLore.ts` with all 34 DS ids from
+`assets/data/factions/ds.json` (alphabetical, `// <factionName>` before each, empty `{}` entries) and header
+instructions; `FactionLore` was already exported from `factionLore.ts` (fields optional, no change needed;
+no `Partial` used). QA: tsc clean, eslint clean, `tests/test_card_source_guard.py` 5 passed / 1 failed —
+the only failure is the pre-existing stale `ALLOWED` entry `frontend/src/entities/data/systems.ts` / `silence`
+in `test_allowlist_is_not_stale`, unrelated to the new file (the leak scan itself passes).
