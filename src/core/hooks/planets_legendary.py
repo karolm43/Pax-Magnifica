@@ -1299,7 +1299,7 @@ def _tarrock_inputs(
                 oi.option(
                     outcome, _tarrock_outcome_label(state, registry, outcome),
                     ref=(
-                        ("player", outcome) if outcome in state.players
+                        None if outcome in state.players
                         else ("planet", outcome) if outcome in registry.planets
                         else None
                     ),

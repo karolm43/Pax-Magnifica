@@ -1008,6 +1008,42 @@ def test_tarrock_all_scored_returns_the_drawn_secret(
         assert not [e for e in done.active_effects if e.key == "agendas:tarrock:return"]
 
 
+def test_tarrock_player_outcome_has_no_ref(pax_registry: StaticDataRegistry) -> None:
+    """Elect Player outcomes are player ids: the prediction offer builds and every player
+    option carries no component ref (the label already names the player)."""
+    from src.core.hooks import planets_legendary
+
+    with _pax_game(pax_registry):
+        state = _tarrock_agenda_state(
+            pax_registry, kind="elect_player", outcomes=("p1", "p2"), predicted="p1",
+            agenda_id="elected_representative",
+        )
+        inputs = planets_legendary._tarrock_inputs(  # noqa: SLF001
+            state, pax_registry, "p1", {}
+        )
+        options = inputs[0]["options"]
+        assert {o["value"] for o in options} == {"p1", "p2"}
+        assert all(o.get("meta", {}).get("ref") is None for o in options), options
+
+
+def test_tarrock_planet_outcome_keeps_planet_ref(pax_registry: StaticDataRegistry) -> None:
+    from src.core.hooks import planets_legendary
+
+    with _pax_game(pax_registry):
+        state = _tarrock_agenda_state(
+            pax_registry, kind="planet_non_home", outcomes=("mallice", "hopesend"),
+            predicted="mallice", agenda_id="disarmament",
+        )
+        inputs = planets_legendary._tarrock_inputs(  # noqa: SLF001
+            state, pax_registry, "p1", {}
+        )
+        options = inputs[0]["options"]
+        assert {o["value"]: o.get("meta", {}).get("ref") for o in options} == {
+            "mallice": {"kind": "planet", "id": "mallice"},
+            "hopesend": {"kind": "planet", "id": "hopesend"},
+        }
+
+
 def test_tarrock_elect_prediction_pays_on_match_only(pax_registry: StaticDataRegistry) -> None:
     """Elect-planet agenda (``disarmament``): the prediction is a candidate id - electing
     the predicted planet draws, electing another draws nothing (R60 60.7 "a candidate")."""

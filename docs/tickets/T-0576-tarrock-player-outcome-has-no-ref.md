@@ -1,7 +1,7 @@
 ---
 id: T-0576
 title: Tarrock prediction offer on an Elect Player agenda no longer crashes (no option ref for a player)
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-14
@@ -53,3 +53,24 @@ uv run python -m tests.engine.fuzz --replay-file fuzz_reports/pax/fuzz_agenda_se
 ## Out of scope
 
 - `REF_KINDS`, the frontend ref resolver, any other legendary planet, the T-0257 run itself.
+
+## Result
+
+Changed files:
+- `src/core/hooks/planets_legendary.py`: `_tarrock_inputs` player outcome now passes `ref=None`; planet branch and `None` fallback unchanged.
+- `tests/test_legendary_planets.py`: added `test_tarrock_player_outcome_has_no_ref` (Elect Player outcomes -> no `meta.ref`) and `test_tarrock_planet_outcome_keeps_planet_ref` (planet refs preserved).
+
+QA (run in this session):
+- `uv run pytest -q tests/test_legendary_planets.py` -> `61 passed in 1.71s`
+- `uv run ruff check src/core/hooks/planets_legendary.py tests/test_legendary_planets.py` -> `No issues found`
+- `uv run mypy src/core/hooks/planets_legendary.py tests/test_legendary_planets.py` -> 3 errors, all pre-existing untouched lines in the test file: L706 `bind_grid_provider(lambda: None)` arg-type/return-value, L947 `_tarrock_return_offer` missing return annotation. No errors on changed lines.
+- `uv run python -m tests.engine.fuzz --replay-file fuzz_reports/pax/fuzz_agenda_seed60.json` -> `OK  seed=60 agenda players=5 round=8 steps=1404 630.3s`, `1 games, 1404 steps, 0 failed`; no `Unknown option ref kind 'player'`. Process exit code 1 is from the replay's unrelated rejected-candidate report (`seed 60/agenda: round 1 AGENDA: action_card_play hack ... Choose two different players`), not the old crash.
+
+### Anti-vacuity
+
+- Temporarily reverted `src/core/hooks/planets_legendary.py` to `("player", outcome)` and ran `uv run pytest -q tests/test_legendary_planets.py -k "tarrock_player_outcome or tarrock_planet_outcome"`:
+  - `test_tarrock_player_outcome_has_no_ref` FAILED at `tests\test_legendary_planets.py:1021` -> `src\core\offer_inputs.py:57: in with_ref` `ValueError: Unknown option ref kind 'player'.`
+  - `test_tarrock_planet_outcome_keeps_planet_ref` passed (guards the preserved planet branch).
+- Restored the fix and reran the full test file: `61 passed in 1.71s` (also both new tests green).
+
+Backend restart: not needed for pure rule/offer-input change, but the running backend keeps old code in memory until restarted; restart is required to pick up the fix in a live game.
