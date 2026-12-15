@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { IconCrosshair, IconGripVertical, IconMaximize } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
@@ -18,7 +18,7 @@ import { useStepAside } from "@/domains/navigation/useTableView";
 import { useSpaceCannon } from "@/api/useBoardEditor";
 import { spaceCannonRole } from "./spaceCannonRole";
 import { TacticalActionPanel } from "./TacticalActionPanel";
-import { TACTICAL_STEPS, stepIndex } from "./tacticalSteps";
+import { stepTitle } from "./tacticalSteps";
 import { buttonClass } from "@/ds";
 import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./TacticalActionWindow.module.css";
@@ -41,9 +41,12 @@ export function TacticalActionWindow() {
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
   const gameData = useGameData();
   const drag = useDraggablePanel(POS_KEY);
+  // Minimum height leaves room for the header and the whole footer (incl. the lock callout):
+  // measured from the rendered pieces below so a wrapped callout or button never clips.
+  const [minH, setMinH] = useState(140);
   const resize = useResizablePanel(SIZE_KEY, {
-    minW: 340,
-    minH: 260,
+    minW: 300,
+    minH,
     maxW: 680,
     maxH: 960,
   });
@@ -62,6 +65,31 @@ export function TacticalActionWindow() {
   useHudMetric(drag.el, "--hud-left-w", (rect) => rect.right, !drag.isMoved && !folded);
   useTacticalRoom(drag.el !== null && !drag.isMoved && !minimized);
 
+  useEffect(() => {
+    const root = drag.el;
+    if (!root || minimized) return;
+    const head = root.querySelector<HTMLElement>("[data-tactical-head]");
+    const body = root.querySelector<HTMLElement>("[data-tactical-body]");
+    const foot = root.querySelector<HTMLElement>("[data-tactical-foot]");
+    if (!head || !body || !foot) return;
+    const measure = () => {
+      const bodyStyle = window.getComputedStyle(body);
+      const padding =
+        (parseFloat(bodyStyle.paddingTop) || 0) + (parseFloat(bodyStyle.paddingBottom) || 0);
+      const panel = foot.parentElement;
+      const gap = panel ? parseFloat(window.getComputedStyle(panel).rowGap) || 0 : 0;
+      const next = Math.ceil(head.offsetHeight + padding + gap + foot.offsetHeight);
+      if (next <= 0) return;
+      setMinH((current) => (current === next ? current : next));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(head);
+    observer.observe(foot);
+    return () => observer.disconnect();
+  }, [drag.el, minimized]);
+
   const spectator = useIsSpectator();
   const activeSystem = gameState?.activeSystem ?? null;
   // A spectator has no desk player, so the desk check below cannot hide this wizard for them.
@@ -74,9 +102,9 @@ export function TacticalActionWindow() {
   const name = sysId ? getTileById(sysId)?.name : undefined;
   const label = name ? `${activeSystem} · ${name}` : activeSystem;
   const step = gameState?.tacticalStep ?? null;
-  const index = stepIndex(step);
+  const currentStep = stepTitle(step);
 
-  const progress = index >= 0 ? `${index + 1}/5 · ${TACTICAL_STEPS[index].label}` : label;
+  const title = currentStep ? `${currentStep} · ${label}` : label;
 
   return (
     <>
@@ -91,7 +119,7 @@ export function TacticalActionWindow() {
           alert
           icon={<IconCrosshair size={15} aria-hidden="true" />}
         >
-          {progress}
+          {title}
         </FoldTab>
       )}
       <aside
@@ -115,6 +143,7 @@ export function TacticalActionWindow() {
       >
         <header
           className={`${hud.plateHead} ${styles.windowHead}`}
+          data-tactical-head
           onPointerDown={drag.onHandlePointerDown}
           onDoubleClick={drag.reset}
           title="Drag to move · double-click resets position"
@@ -123,24 +152,26 @@ export function TacticalActionWindow() {
             <IconGripVertical size={13} />
           </span>
           <IconCrosshair size={15} aria-hidden="true" />
-          <span className={hud.plateTitle}>Tactical action</span>
+          <span
+            className={`${hud.plateTitle} ${styles.windowTitle}`}
+            role="heading"
+            aria-level={2}
+            title={title}
+          >
+            {title}
+          </span>
           {minimized && (
-            <>
-              <span className={styles.miniStep}>
-                {progress}
-              </span>
-              <button
-                type="button"
-                className={buttonClass("default", "xs")}
-                data-no-drag
-                onClick={() => setMinimized(false)}
-              >
-                <IconMaximize size={13} aria-hidden="true" /> Open
-              </button>
-            </>
+            <button
+              type="button"
+              className={buttonClass("default", "xs")}
+              data-no-drag
+              onClick={() => setMinimized(false)}
+            >
+              <IconMaximize size={13} aria-hidden="true" /> Open
+            </button>
           )}
         </header>
-        <div className={styles.windowBody} hidden={minimized}>
+        <div className={styles.windowBody} data-tactical-body hidden={minimized}>
           <TacticalActionPanel
             activeSystem={activeSystem}
             tacticalStep={step}

@@ -3,8 +3,6 @@ import { useParams } from "react-router-dom";
 import {
   IconArrowBackUp,
   IconArrowRight,
-  IconBuildingFactory2,
-  IconCheck,
   IconLock,
   IconMinimize,
   IconRocket,
@@ -24,12 +22,9 @@ import { useFlightPlan } from "@/domains/movement/useFlightPlan";
 import { MovementStepPanel } from "../MovementStepPanel";
 import { SpaceCannonStepPanel } from "../SpaceCannonStepPanel";
 import {
-  STATUS_LABEL,
-  TACTICAL_STEPS,
   lockReason,
   primaryAction,
   stepPrompt,
-  stepStatuses,
   type StepContext,
 } from "./tacticalSteps";
 import { HelpPopover } from "@/domains/tutorial/HelpPopover";
@@ -70,32 +65,13 @@ function PlanetSummary({ position }: { position: string }) {
   );
 }
 
-/** PRODUCTION step body: the production window opens on step entry; this brings it back. */
-function ProductionStepBody() {
-  const hidden = useAppStore((s) => s.productionHidden);
-  const setHidden = useAppStore((s) => s.setProductionHidden);
-  return (
-    <div className={styles.stepBody}>
-      <button
-        type="button"
-        className={buttonClass("default", "md")}
-        disabled={!hidden}
-        onClick={() => setHidden(false)}
-      >
-        <IconBuildingFactory2 size={14} aria-hidden="true" />
-        {hidden ? "Return to production" : "Production window is open"}
-      </button>
-    </div>
-  );
-}
-
 /**
- * Guided tactical action (RULES.md 19, 19.1): the active system with its planets, a 5-step
- * progress bar (Done / Active / Skipped / Upcoming), a one-line prompt for the current step,
- * the step's own controls, and a sticky footer with ONE context-aware primary action (Fly the
- * flight plan, Next step, Return to battle, Finish action), Undo and Minimize on the left and
- * the rule lock - phrased as what to do - right above it. Big step windows (battle, invasion,
- * production) open by themselves when their step starts.
+ * Guided tactical action (RULES.md 19, 19.1): the active system with its planets, a one-line
+ * prompt for the current step, the step's own controls, and a sticky footer with ONE
+ * context-aware primary action (Fly the flight plan, Next step, Return to battle, Finish
+ * action), Undo and Minimize on the left and the rule lock - phrased as what to do - right
+ * above it. The top-bar trail shows the step progress; this panel shows only the current step.
+ * Big step windows (battle, invasion, production) open by themselves when their step starts.
  *
  * Without an active system it shows the "Activate system" starter (Action phase panel).
  */
@@ -122,17 +98,6 @@ export function TacticalActionPanel({
   const gameData = useGameData();
   const flight = useFlightPlan();
   const [busy, setBusy] = useState(false);
-
-  // Steps seen during this activation: earlier steps never seen were skipped by the engine.
-  const [visited, setVisited] = useState<{ system: string | null; steps: string[] }>({
-    system: activeSystem,
-    steps: [],
-  });
-  if (visited.system !== activeSystem) {
-    setVisited({ system: activeSystem, steps: tacticalStep ? [tacticalStep] : [] });
-  } else if (tacticalStep && !visited.steps.includes(tacticalStep)) {
-    setVisited({ system: activeSystem, steps: [...visited.steps, tacticalStep] });
-  }
 
   // Big windows open with their step (RULES.md 19.1): once per step entry, so "Hide" sticks.
   const opened = useRef<string | null>(null);
@@ -198,7 +163,6 @@ export function TacticalActionPanel({
       tacticalStep === "INVASION" && gameState?.activeInvasion?.phase === "ESTABLISH",
     invasionResolved: gameState?.invasionResolved === true,
   };
-  const statuses = stepStatuses(tacticalStep, visited.steps);
   const primary = primaryAction(tacticalStep, ctx);
   // Ending the action early: legal unless something is unresolved (backend: tactical.end_action).
   const endLock =
@@ -230,38 +194,13 @@ export function TacticalActionPanel({
   return (
     <div className={styles.panel} {...tutorialTarget("tactical-action")}>
       <div className={styles.scroll}>
-      <header className={styles.head}>
+      <header className={styles.head} aria-label={systemLabel ?? activeSystem}>
         <div className={styles.system}>
-          <IconTarget size={16} aria-hidden="true" />
-          <span className={styles.systemName} title={systemLabel ?? activeSystem}>
-            {systemName ?? activeSystem}
-          </span>
-          <small className={styles.tileId}>{activeSystem}</small>
           <HelpPopover help="tacticalAction" />
         </div>
         <PlanetSummary position={activeSystem} />
       </header>
 
-      <ol className={styles.stepper} aria-label="Tactical action steps">
-        {TACTICAL_STEPS.map(({ step, label }, index) => {
-          const status = statuses[step];
-          return (
-            <li
-              key={step}
-              className={styles.step}
-              data-status={status}
-              aria-current={status === "active" ? "step" : undefined}
-              aria-label={`${index + 1}. ${label}: ${STATUS_LABEL[status]}`}
-            >
-              <span className={styles.stepDot}>
-                {status === "done" ? <IconCheck size={11} aria-hidden="true" /> : index + 1}
-              </span>
-              <span className={styles.stepLabel}>{label}</span>
-              <small className={styles.stepStatus}>{STATUS_LABEL[status]}</small>
-            </li>
-          );
-        })}
-      </ol>
       <p className={styles.prompt} role="status">
         {stepPrompt(tacticalStep, ctx)}
       </p>
@@ -271,22 +210,12 @@ export function TacticalActionPanel({
           <MovementStepPanel activeSystem={activeSystem} activePlayerColor={activePlayerColor} />
         )}
         {tacticalStep === "SPACE_CANNON" && <SpaceCannonStepPanel />}
-        {tacticalStep === "SPACE_COMBAT" && inCombat && (
-          <button
-            type="button"
-            className={buttonClass("default", "md")}
-            onClick={() => setBattleHidden(false)}
-          >
-            <IconSwords size={14} aria-hidden="true" /> Open the battle window
-          </button>
-        )}
         {tacticalStep === "INVASION" && <InvasionStepPanel />}
-        {tacticalStep === "PRODUCTION" && <ProductionStepBody />}
       </div>
 
       </div>
 
-      <footer className={styles.foot}>
+      <footer className={styles.foot} data-tactical-foot>
         {callout && (
           <p className={styles.lock} role="status">
             <IconLock size={13} aria-hidden="true" /> {callout}

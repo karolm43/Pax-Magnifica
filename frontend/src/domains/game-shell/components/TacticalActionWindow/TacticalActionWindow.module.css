@@ -1,7 +1,7 @@
 /*
  * Tactical Action Window - guided wizard of the tactical action on the map view.
- * Layout: [window header = drag grip] + [panel: scrolling part (system, stepper, prompt, step
- * body) + footer]. The footer never scrolls and never leaves the window, at any size.
+ * Layout: [window header = drag grip] + [panel: scrolling part (system, prompt, step body) +
+ * footer]. The footer never scrolls and never leaves the window, at any size.
  */
 .window {
   position: fixed;
@@ -13,7 +13,7 @@
   display: flex;
   flex-direction: column;
   width: 420px;
-  height: clamp(360px, 70vh, 720px);
+  height: auto;
   max-width: calc(100vw - 40px);
   max-height: calc(100vh - 88px);
   animation: windowRise 0.42s var(--ds-ease) both;
@@ -74,12 +74,12 @@
   opacity: 0.7;
 }
 
-.miniStep {
-  flex: 1;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ds-ink-hi);
+.windowTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .windowBody {
@@ -116,28 +116,6 @@
   color: var(--ds-accent);
 }
 
-.systemName {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: var(--weight-title, 700);
-  color: var(--ds-ink-hi);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.tileId {
-  flex: none;
-  padding: 1px 7px;
-  font-family: var(--font-data);
-  font-size: var(--text-data);
-  color: var(--ds-ink-lo);
-  border: 1px solid var(--ds-h14);
-  border-radius: 999px;
-}
-
 .planets {
   display: flex;
   flex-wrap: wrap;
@@ -162,80 +140,6 @@
   font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   font-family: var(--font-data);
   color: var(--ds-ink-lo);
-}
-
-/* Stepper: 5 steps with status (Done / Active / Skipped / Upcoming). */
-.stepper {
-  flex: none;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.step {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  padding: 6px 2px 5px;
-  border: 1px solid var(--ds-h10);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.02);
-  color: var(--ds-ink-lo);
-  text-align: center;
-}
-
-.stepDot {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  font-family: var(--font-data);
-  font-size: var(--text-data);
-  font-weight: 700;
-  background: var(--ds-socket);
-  box-shadow: inset 0 0 0 1px var(--ds-h14);
-}
-
-.stepLabel {
-  font-size: var(--text-data);
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.stepStatus {
-  font-size: var(--text-data);
-  opacity: 0.85;
-}
-
-.step[data-status="active"] {
-  color: var(--ds-ink-hi);
-  border-color: var(--ds-accent);
-  background: color-mix(in oklab, var(--ds-accent) 16%, transparent);
-}
-
-.step[data-status="active"] .stepDot {
-  color: var(--ds-ground);
-  background: var(--ds-accent);
-  box-shadow: none;
-}
-
-.step[data-status="done"] .stepDot {
-  color: var(--ds-ink-hi);
-  background: rgb(var(--ds-sig-ok, 74 222 128) / 0.45);
-}
-
-.step[data-status="skipped"] {
-  opacity: 0.55;
-}
-
-.step[data-status="skipped"] .stepLabel {
-  text-decoration: line-through;
 }
 
 .prompt {
@@ -267,11 +171,6 @@
   display: grid;
   align-content: start;
   gap: 8px;
-}
-
-.stepBody {
-  display: grid;
-  gap: 6px;
 }
 
 /* Sticky footer -------------------------------------------------------- */
@@ -389,5 +288,6 @@
   left: 10px;
   bottom: 10px;
   width: calc(100vw - 20px);
-  height: 52vh;
+  height: auto;
+  max-height: 52vh;
 }

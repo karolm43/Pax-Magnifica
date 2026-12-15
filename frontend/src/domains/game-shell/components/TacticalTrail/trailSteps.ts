@@ -11,6 +11,7 @@ import type { GameState } from "@/entities/data/types";
 import {
   TACTICAL_STEPS,
   stepStatuses,
+  stepTitle,
   type StepStatus,
   type TacticalStepId,
 } from "../TacticalActionWindow/tacticalSteps";
@@ -80,7 +81,7 @@ const INVASION_SUBS: { key: string; label: string; tip: string }[] = [
 ];
 
 function labelOf(step: TacticalStepId): string {
-  return TACTICAL_STEPS.find((entry) => entry.step === step)?.label ?? step;
+  return stepTitle(step) ?? step;
 }
 
 function buildPhases(phase: GameState["phase"]): TrailPhase[] {
@@ -126,7 +127,7 @@ function movementSubs(current: TacticalStepId): TrailSubStep[] {
   return [
     {
       key: "MOVEMENT",
-      label: labelOf("MOVEMENT"),
+      label: "Move ships",
       status: current === "MOVEMENT" ? "active" : "done",
       tip: "A ship ends its movement in the active system and cannot pass through a system containing another player's ships.",
     },
@@ -180,7 +181,7 @@ export function buildTrail(gameState: TrailGameState): TurnTrail {
     },
     {
       key: "MOVEMENT",
-      label: "Movement",
+      label: labelOf("MOVEMENT"),
       status: movementStatus,
       tip: "Move ships within range into the active system; every ship ends its movement there.",
       ...(movementActive ? { subs: movementSubs(current) } : {}),

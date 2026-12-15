@@ -12,7 +12,7 @@ export type TacticalStepId =
   | "PRODUCTION";
 
 export const TACTICAL_STEPS: { step: TacticalStepId; label: string }[] = [
-  { step: "MOVEMENT", label: "Move ships" },
+  { step: "MOVEMENT", label: "Movement" },
   { step: "SPACE_CANNON", label: "Space Cannon" },
   { step: "SPACE_COMBAT", label: "Space combat" },
   { step: "INVASION", label: "Invasion" },
@@ -21,15 +21,14 @@ export const TACTICAL_STEPS: { step: TacticalStepId; label: string }[] = [
 
 export type StepStatus = "done" | "active" | "skipped" | "upcoming";
 
-export const STATUS_LABEL: Record<StepStatus, string> = {
-  done: "Done",
-  active: "Active",
-  skipped: "Skipped",
-  upcoming: "Upcoming",
-};
-
 export function stepIndex(step: string | null): number {
   return TACTICAL_STEPS.findIndex((s) => s.step === step);
+}
+
+/** Label of the current step - the one source shared with the top-bar trail. */
+export function stepTitle(step: string | null): string | null {
+  const index = stepIndex(step);
+  return index >= 0 ? TACTICAL_STEPS[index].label : null;
 }
 
 /**

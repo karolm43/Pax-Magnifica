@@ -1,21 +1,42 @@
-import { act, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setTableView } from "@/domains/navigation/tableNav";
 import { TacticalActionWindow } from "./TacticalActionWindow";
 
 const mocks = vi.hoisted(() => ({
-  step: "MOVEMENT",
+  step: "MOVEMENT" as string | null,
   pending: null as { target: string } | null,
   spectator: false,
+  combat: false,
+  undoMove: vi.fn(async () => {}),
+  endTactical: vi.fn(async () => {}),
+  tacticalNextStep: vi.fn(async () => {}),
+  fly: vi.fn(async () => {}),
+  discard: vi.fn(),
+  setProductionHidden: vi.fn(),
+  setBattleHidden: vi.fn(),
+  toggleActivateMode: vi.fn(),
 }));
 vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({
-    data: { activeSystem: "101", activeTurnPlayer: "red", tacticalStep: mocks.step },
+    data: {
+      activeSystem: "101",
+      activeTurnPlayer: "red",
+      tacticalStep: mocks.step,
+      activeCombat: mocks.combat ? { id: "c1" } : null,
+    },
   }),
 }));
 vi.mock("@/api/useBoardEditor", () => ({
   useSpaceCannon: () => ({
     data: { isOpen: true, queue: ["winnu"], responded: [], current: "winnu", pending: mocks.pending },
+  }),
+  useBoardEditor: () => ({
+    tacticalNextStep: mocks.tacticalNextStep,
+    endTactical: mocks.endTactical,
+    battleStart: vi.fn(),
+    undoMove: mocks.undoMove,
   }),
 }));
 vi.mock("@/state/useGameContext", () => ({ useGameData: () => ({ tiles: {} }) }));
@@ -25,7 +46,38 @@ vi.mock("@/domains/network/useNetworkMe", () => ({
 vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
   useDeskPlayer: () => ({ faction: "sol", color: "red" }),
 }));
-vi.mock("./TacticalActionPanel", () => ({ TacticalActionPanel: () => <p>Steps</p> }));
+vi.mock("@/state/appStore", () => ({
+  useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
+    selector({
+      activateMode: false,
+      toggleActivateMode: mocks.toggleActivateMode,
+      setBattleHidden: mocks.setBattleHidden,
+      setProductionHidden: mocks.setProductionHidden,
+      productionHidden: false,
+      battleHidden: false,
+      setSpectator: vi.fn(),
+    }),
+}));
+vi.mock("@/domains/movement/useFlightPlan", () => ({
+  useFlightPlan: () => ({
+    ships: 0,
+    cargo: 0,
+    systems: 0,
+    blocker: null,
+    fly: mocks.fly,
+    discard: mocks.discard,
+  }),
+}));
+vi.mock("../MovementStepPanel", () => ({
+  MovementStepPanel: () => <div>Movement controls</div>,
+}));
+vi.mock("../SpaceCannonStepPanel", () => ({
+  SpaceCannonStepPanel: () => <div>Space Cannon controls</div>,
+}));
+vi.mock("@/domains/invasion/InvasionStepPanel", () => ({
+  InvasionStepPanel: () => <div>Invasion controls</div>,
+}));
+vi.mock("@/domains/tutorial/HelpPopover", () => ({ HelpPopover: () => null }));
 
 const tacticalWindow = () => screen.queryByRole("complementary", { name: "Tactical action" });
 
@@ -34,6 +86,8 @@ describe("TacticalActionWindow over the player areas", () => {
     mocks.step = "MOVEMENT";
     mocks.pending = null;
     mocks.spectator = false;
+    mocks.combat = false;
+    vi.clearAllMocks();
   });
   afterEach(() => act(() => setTableView("board")));
 
@@ -42,16 +96,111 @@ describe("TacticalActionWindow over the player areas", () => {
     expect(tacticalWindow()).toHaveAttribute("data-chrome");
     act(() => setTableView("areas"));
     expect(tacticalWindow()).toBeNull();
-    expect(screen.getByRole("button", { name: "Tactical action" })).toHaveTextContent("1/5");
+    const tab = screen.getByRole("button", { name: "Tactical action" });
+    expect(tab).toHaveTextContent("Movement · 101");
+    expect(tab).not.toHaveTextContent("1/5");
     act(() => setTableView("board"));
     expect(tacticalWindow()).toBeInTheDocument();
+  });
+
+  it("shows no stepper and titles the box with the current step (StrictMode-safe)", () => {
+    render(
+      <StrictMode>
+        <TacticalActionWindow />
+      </StrictMode>,
+    );
+    const win = tacticalWindow();
+    expect(win).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Tactical action steps" })).toBeNull();
+    expect(
+      within(win!).getByRole("heading", { name: "Movement · 101" }),
+    ).toBeInTheDocument();
+    expect(within(win!).getByText("Movement controls")).toBeInTheDocument();
+    // The window title carries the system; the panel header does not repeat it.
+    expect(within(win!).queryByText("101", { exact: true })).toBeNull();
+  });
+
+  it("minimizes to one title and an Open button", () => {
+    render(<TacticalActionWindow />);
+    const win = tacticalWindow()!;
+    fireEvent.click(within(win).getByRole("button", { name: "Map" }));
+    expect(within(win).getAllByText("Movement · 101")).toHaveLength(1);
+    expect(
+      within(win).getByRole("heading", { name: "Movement · 101" }),
+    ).toBeInTheDocument();
+    expect(within(win).getByRole("button", { name: "Open" })).toBeInTheDocument();
+  });
+
+  it("shows only the Return to battle button in the space combat box", () => {
+    mocks.step = "SPACE_COMBAT";
+    mocks.combat = true;
+    render(<TacticalActionWindow />);
+    const win = tacticalWindow()!;
+    expect(
+      within(win).getByRole("heading", { name: "Space combat · 101" }),
+    ).toBeInTheDocument();
+    expect(within(win).getByRole("button", { name: "Return to battle" })).toBeInTheDocument();
+    expect(within(win).queryByRole("button", { name: /Open the battle window/ })).toBeNull();
+  });
+
+  it("shows only the Finish action button in the production box", () => {
+    mocks.step = "PRODUCTION";
+    render(<TacticalActionWindow />);
+    const win = tacticalWindow()!;
+    expect(within(win).getByRole("button", { name: "Finish action" })).toBeInTheDocument();
+    expect(
+      within(win).queryByRole("button", { name: /Return to production|Production window is open/ }),
+    ).toBeNull();
+  });
+
+  it("follows the step in the title, and falls back to the system before a step is known", () => {
+    mocks.step = "SPACE_CANNON";
+    const { unmount } = render(<TacticalActionWindow />);
+    expect(
+      within(tacticalWindow()!).getByRole("heading", { name: "Space Cannon · 101" }),
+    ).toBeInTheDocument();
+    unmount();
+
+    mocks.step = "INVASION";
+    const second = render(<TacticalActionWindow />);
+    expect(
+      within(tacticalWindow()!).getByRole("heading", { name: "Invasion · 101" }),
+    ).toBeInTheDocument();
+    second.unmount();
+
+    mocks.step = null;
+    render(<TacticalActionWindow />);
+    expect(
+      within(tacticalWindow()!).getByRole("heading", { name: "101" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps Undo, End action now and the primary button wired", async () => {
+    render(<TacticalActionWindow />);
+    const win = tacticalWindow()!;
+
+    const undo = within(win).getByRole("button", { name: "Undo activation" });
+    fireEvent.click(undo);
+    await waitFor(() => expect(mocks.undoMove).toHaveBeenCalledTimes(1));
+    expect(mocks.discard).toHaveBeenCalled();
+    await waitFor(() => expect(undo).not.toBeDisabled());
+
+    const primary = within(win).getByRole("button", { name: "No movement - next step" });
+    fireEvent.click(primary);
+    await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(primary).not.toBeDisabled());
+
+    const end = within(win).getByRole("button", { name: "End action now" });
+    fireEvent.click(end);
+    await waitFor(() => expect(mocks.endTactical).toHaveBeenCalledTimes(1));
   });
 
   it("never renders for a spectator, even when the desk player is the turn player", () => {
     mocks.spectator = true;
     render(<TacticalActionWindow />);
     expect(tacticalWindow()).toBeNull();
-    expect(screen.queryByText("Steps")).toBeNull();
+    expect(screen.queryByText("Movement controls")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Undo|End action now/ })).toBeNull();
   });
 
   it("stays in view while the viewer has Space Cannon hits to assign", () => {
