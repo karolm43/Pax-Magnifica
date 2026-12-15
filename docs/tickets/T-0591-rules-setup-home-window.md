@@ -1,7 +1,7 @@
 ---
 id: T-0591
 title: Rules summaries for the new setup window - home placement, starting tech in game, auto Custodians and reveal
-status: open
+status: done
 owner: scribe
 scope: rules
 created: 2026-12-14
@@ -66,3 +66,39 @@ rg -n "user decision 2026-12-14" docs/rules/R45.md docs/rules/R02.md docs/rules/
 ## Out of scope
 
 - Code, `docs/rules_tirules/`, other R sections.
+
+## Result
+
+- `docs/rules/R45.md:29-45` — new §45.4 "Setup window (user decision 2026-12-14)": HOME + SECRETS on one screen
+  (simultaneous), per-player Ready, auto Custodians token on Mecatol Rex, auto reveal of the two Stage I objectives
+  (`R_objective_cards.md:32-33`), deferred techs (§16a, R62 §62.25/62.26), then the strategy phase. Placement limits
+  cited from `R_structures.md:11,14-16`, `R_pds.md:12`, `R_space_dock.md:12`, `R_ground_forces.md:12`; Saar
+  Floating Factory in space (`R_structures.md:11`, R62 §62.14). Bots and host "Skip setup" keep defaults.
+  `R45.md:20` — `/setup/custodians` and speaker-only reveal marked superseded.
+- `docs/rules/R02.md:187-190` — `startingFleet` suffixes are the default placement, editable in the setup window
+  (R45 §45.4, user decision 2026-12-14).
+- `docs/rules/R16.md:20-24` — table note: enabled-source factions only; PAX/variant sources also carry
+  `startingTechOptions` (e.g. `theodisi_factions.json:12-16,58-62`). `R16.md:25-29` — choice moved to the setup
+  window (R45 §45.4, user decision 2026-12-14); new-game `starting_tech` field kept for tests/bots/lab.
+- `docs/rules/R26.md:11-12` — Saar Floating Factory exception (space area) added, citing `R_structures.md:11`,
+  `R_space_dock.md:14`, R62 §62.14.
+- QA: `uv run pytest -q tests/test_ruling_coverage.py tests/test_tickets.py` → 16 passed;
+  `rg -n "user decision 2026-12-14" docs/rules/R45.md docs/rules/R02.md docs/rules/R16.md` → R45:20, R45:29,
+  R02:189, R16:27. Skipped: none (docs-only; backend QA run as required by the ticket).
+
+### Attempt 2 — reviewer nits (docs only)
+
+- `docs/rules/R45.md:27` — the §45.3 UI line ("Custodians/reveal stages can only be clicked by the speaker")
+  marked superseded by §45.4 (user decision 2026-12-14).
+- `docs/rules/R45.md:30` — the §45.4 "not from tirules or the repo" line reworded to carry the exact phrase
+  "(user decision 2026-12-14)" and marked as an assumption.
+- `docs/rules/R45.md:40` — ships-in-space now cites `R26.md:8`.
+- `docs/rules/R45.md:41` and `docs/rules/R26.md:12` — placement cites `R_structures.md:11`, `R_space_dock.md:12`,
+  `R62.md:195`; dropped `R_space_dock.md:14` (blockade ruling, not a placement source).
+- `docs/rules/R26.md:10` — "(except the Saar Floating Factory, below)" pointer added to the structures line.
+- `docs/rules/R16.md:20-27` and `docs/rules/R45.md:43` — corrected: no PAX faction (Absol + Black Spectrum +
+  sigma, `assets/config/pax.json`) declares `startingTechOptions`; the choosers outside the enabled sources are
+  theodisi, beans, blue_reverie, ds, endlesst and gamma (`rg -l startingTechOptions assets/data/factions`).
+- `docs/rules/R45.md:44` — added legacy saves line: games saved before this change keep their old setup stages
+  (`SECRETS|CUSTODIANS|OBJECTIVES`), marked ⚠️ ASSUMPTION, implementation in T-0592.
+- QA: `uv run pytest -q tests/test_ruling_coverage.py tests/test_tickets.py` → 16 passed. Skipped: none.
