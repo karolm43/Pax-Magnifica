@@ -1,0 +1,199 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { createPortal } from "react-dom";
+import { Button, ESCAPE_PRIORITY, getPortalRoot, useEscapeLayer } from "@/ds";
+import { systemDisplayName } from "@/entities/lookup/systems";
+import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
+import { useGameData } from "@/state/useGameContext";
+import { useAppStore } from "@/state/appStore";
+import { hasOwnToken, useCanActivateSystem } from "../useCanActivateSystem";
+import styles from "./ActivationConfirm.module.css";
+
+const MARGIN = 8;
+
+/**
+ * Activation confirmation bubble (T-0579): every activation path asks first
+ * ("Activate Saudor (NE3c)?"). Mounted once in the map shell; reads ``activationAsk``
+ * and answers it through ``answerActivation`` so the caller can post the activation.
+ */
+export function ActivationConfirm({ gameId }: { gameId: string }) {
+  const ask = useAppStore((s) => s.activationAsk);
+  const answerActivation = useAppStore((s) => s.answerActivation);
+  const cancelActivationAsk = useAppStore((s) => s.cancelActivationAsk);
+  const openSystemDossier = useAppStore((s) => s.openSystemDossier);
+  const zoomLevel = useAppStore((s) => s.zoomLevel);
+  const gameData = useGameData();
+  const player = useDeskPlayer();
+  const { canActivate, isLegalSystem } = useCanActivateSystem(player);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  const open = ask !== null;
+  const tile = ask ? gameData?.tiles?.[ask.position] : undefined;
+  const activePlayer = gameData?.playerData?.find((p) => p.active);
+  const ownTokenActivation =
+    !!activePlayer?.canActivateOwnTokens &&
+    !!tile &&
+    hasOwnToken(tile, activePlayer);
+
+  const confirm = useCallback(() => answerActivation(true), [answerActivation]);
+  const cancel = useCallback(() => answerActivation(false), [answerActivation]);
+
+  // A pending ask belongs to the current game view: leave it behind on game switch/unmount.
+  useEffect(() => {
+    cancelActivationAsk();
+    return () => cancelActivationAsk();
+  }, [gameId, cancelActivationAsk]);
+
+  // The target stopped being legal (state moved on, or the system got my token): close.
+  const legalTarget = ask !== null && canActivate && isLegalSystem(ask.position);
+  const wasLegal = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!ask) {
+      wasLegal.current = null;
+      return;
+    }
+    if (wasLegal.current === true && !legalTarget) answerActivation(false);
+    wasLegal.current = legalTarget;
+  }, [ask, legalTarget, answerActivation]);
+
+  // Wheel zoom moves the hex out from under the bubble: close it.
+  const zoomAtOpen = useRef<number | null>(null);
+  useEffect(() => {
+    if (!ask) {
+      zoomAtOpen.current = null;
+      return;
+    }
+    if (zoomAtOpen.current === null) {
+      zoomAtOpen.current = zoomLevel;
+      return;
+    }
+    if (zoomAtOpen.current !== zoomLevel) answerActivation(false);
+  }, [ask, zoomLevel, answerActivation]);
+  useEffect(() => {
+    if (!open) return;
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey) cancel();
+    };
+    window.addEventListener("wheel", onWheel, { passive: true });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, [open, cancel]);
+
+  useEscapeLayer(ESCAPE_PRIORITY.transient, () => cancel(), open);
+
+  // Enter confirms (a focused button keeps its own Enter activation).
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.("button")) return;
+      event.preventDefault();
+      confirm();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, confirm]);
+
+  // A click outside the bubble is a Cancel.
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const node = boxRef.current;
+      if (node && event.target instanceof Node && node.contains(event.target)) return;
+      cancel();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [open, cancel]);
+
+  // Measure the bubble so the clamp keeps it inside the viewport; focus Activate and restore
+  // the previously focused element when the bubble closes.
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!ask) return;
+    const el = boxRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    setBox((prev) =>
+      prev && prev.width === rect.width && prev.height === rect.height
+        ? prev
+        : { width: rect.width, height: rect.height },
+    );
+  }, [ask]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const previous =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    boxRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    return () => {
+      if (previous && previous.isConnected) previous.focus();
+    };
+  }, [open]);
+
+  if (!ask) return null;
+  const root = getPortalRoot();
+  if (!root) return null;
+
+  let positionStyle: CSSProperties;
+  if (ask.x == null || ask.y == null) {
+    positionStyle = {
+      left: "50%",
+      transform: "translateX(-50%)",
+      top: `calc(var(--map-viewport-top, 0px) + ${MARGIN}px)`,
+    };
+  } else {
+    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : ask.x;
+    const viewportHeight = typeof window !== "undefined" ? window.innerHeight : ask.y;
+    const width = box?.width ?? 0;
+    const height = box?.height ?? 0;
+    const x = width > 0 ? Math.max(MARGIN, Math.min(ask.x, viewportWidth - width - MARGIN)) : ask.x;
+    const y = height > 0 ? Math.min(ask.y, viewportHeight - height - MARGIN) : ask.y;
+    positionStyle = {
+      left: x,
+      top: `max(calc(var(--map-viewport-top, 0px) + ${MARGIN}px), ${Math.max(MARGIN, y)}px)`,
+    };
+  }
+
+  const systemLabel = systemDisplayName(tile?.systemId, ask.position);
+
+  return createPortal(
+    <div
+      ref={boxRef}
+      role="dialog"
+      aria-label="Activate system"
+      className={styles.bubble}
+      style={positionStyle}
+    >
+      <strong className={styles.title}>Activate {systemLabel}?</strong>
+      <p className={styles.body}>
+        {ownTokenActivation
+          ? "Activate again (Il Na Viroset: both tokens return, your turn ends)."
+          : "Places 1 command token from your tactic pool."}
+      </p>
+      <div className={styles.actions}>
+        <Button onClick={confirm}>
+          Activate
+        </Button>
+        <Button variant="default" onClick={cancel}>
+          Cancel
+        </Button>
+        <Button
+          variant="subtle"
+          onClick={() => {
+            answerActivation(false);
+            if (tile) openSystemDossier(ask.position, tile.systemId);
+          }}
+        >
+          System details
+        </Button>
+      </div>
+    </div>,
+    root,
+  );
+}

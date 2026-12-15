@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useIsSpectator } from "@/domains/network/useIsSpectator";
 import { useParams } from "react-router-dom";
@@ -49,6 +49,7 @@ import { PANEL_DRAG_TOOLTIP } from "@/shared/ui/panelDragTooltip";
 import { useHudMetric } from "@/hooks/useHudMetric";
 import { useDomPresence } from "@/hooks/useDecisionZone";
 import { useCanActivateSystem } from "@/domains/map/useCanActivateSystem";
+import { useConfirmAndActivate } from "@/domains/map/useConfirmAndActivate";
 import { useDeskPlayer } from "./useDeskPlayer";
 import { ReactionSettings } from "./ReactionSettings";
 import { TransactionModal } from "./TransactionModal";
@@ -159,7 +160,6 @@ export function TurnControls() {
     phaseStep,
     skipPhase,
     skipPlayer,
-    activateSystem,
   } = useBoardEditor();
   // God-Mode (Settings → Testing): pokaż przycisk przeskoku fazy.
   // Gra sieciowa: God-Mode tylko dla hosta (backend i tak odrzuca innych — RULES.md 44.2).
@@ -194,6 +194,7 @@ export function TurnControls() {
   const toggleActivateMode = useAppStore((s) => s.toggleActivateMode);
   const activateRequest = useAppStore((s) => s.activateRequest);
   const clearActivateRequest = useAppStore((s) => s.clearActivateRequest);
+  const confirmAndActivate = useConfirmAndActivate();
   // Transaction window open state in the app store (T-0425) so the R shortcut
   // toggles the same modal the Transaction buttons open.
   const transactionOpen = useAppStore((s) => s.transactionOpen);
@@ -233,18 +234,23 @@ export function TurnControls() {
   // od tego, którą zakładkę pokazuje GameStatePanel — dzięki temu przycisk „Activate
   // system" z rogu działa zawsze (Blok A). Hook wołany ZAWSZE (przed early-return).
   const spectator = useIsSpectator();
+  // StrictMode runs mount effects twice: handle each request object only once.
+  const handledActivateRequest = useRef<typeof activateRequest>(null);
   useEffect(() => {
     if (spectator) return; // a spectator never consumes (or posts) an activation
     if (!activateRequest) return;
-    const position = activateRequest;
+    if (handledActivateRequest.current === activateRequest) return;
+    handledActivateRequest.current = activateRequest;
+    const { position, x, y } = activateRequest;
     clearActivateRequest();
     if (activateMode) toggleActivateMode();
-    void activateSystem(position);
+    const point = x != null && y != null ? { x, y } : undefined;
+    void confirmAndActivate(position, point);
   }, [
     spectator,
     activateRequest,
     activateMode,
-    activateSystem,
+    confirmAndActivate,
     clearActivateRequest,
     toggleActivateMode,
   ]);

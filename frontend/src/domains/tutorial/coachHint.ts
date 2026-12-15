@@ -67,7 +67,9 @@ export type CoachHint = {
 const TACTICAL: Record<string, Omit<CoachHint, "act">> = {
   ACTIVATION: {
     title: "Tactical action: activate",
-    lines: ["Drag a command token from your tactic pool onto a system, or click the system, to activate it."],
+    lines: [
+      "Drag a command token from your tactic pool onto a system, or click the system, then confirm the bubble to activate it.",
+    ],
     chapter: "tactical",
     targetId: TUTORIAL_TARGETS.activateSystem,
   },
@@ -245,7 +247,7 @@ export function coachHint(c: CoachContext): CoachHint {
     return {
       title: "Your turn: take one action",
       lines: [
-        "Tactical: drag a command token onto a system, or press Activate system and click it, to move, fight, invade and build.",
+        "Tactical: drag a command token onto a system, or press Activate system and click it, then confirm, to move, fight, invade and build.",
         "Strategic: play your Strategy Card from the turn panel.",
         "Component: drag an action card from your hand, or click Component for abilities.",
         c.myCardPlayed

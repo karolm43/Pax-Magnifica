@@ -4,7 +4,7 @@ import { useHeldStore } from "@/domains/presence/heldStore";
 import type { PlayerData } from "@/entities/data/types";
 import { useAppStore } from "@/state/appStore";
 import { TacticPool } from "../TacticPool";
-import { GLIDE_MS } from "./useTokenDrag";
+import { GLIDE_MS, useTokenLanding } from "./useTokenDrag";
 
 const mocks = vi.hoisted(() => ({
   gameState: {} as Record<string, unknown>,
@@ -64,13 +64,16 @@ describe("useTokenDrag", () => {
     mocks.gameState = { phase: "action", activeTurnPlayer: "red", activeSystem: null };
     mocks.activateSystem.mockResolvedValue(undefined);
     document.elementFromPoint = () => under;
+    useAppStore.setState({ activationAsk: null, activateRequest: null, activateMode: false });
   });
   afterEach(() => {
+    act(() => useAppStore.getState().answerActivation(false));
+    useAppStore.setState({ activationAsk: null });
     vi.useRealTimers();
     vi.clearAllMocks();
   });
 
-  it("takes one token off the pile and activates the legal system it is dropped on", async () => {
+  it("takes one token off the pile, asks first, and activates on confirm", async () => {
     render(<Board />);
     expect(tokens()).toBe(3);
     expect(pool()).toHaveAttribute("title", "Drag onto a system to activate it");
@@ -83,10 +86,53 @@ describe("useTokenDrag", () => {
     expect(tokens()).toBe(2);
     expect(useAppStore.getState().dragOver).toMatchObject({ position: "101", valid: true });
     pointer("pointerup");
+    // Dropped on a legal system: the bubble is up and nothing is sent yet.
+    expect(useAppStore.getState().activationAsk).toEqual({
+      position: "101",
+      x: 200,
+      y: 200,
+    });
+    expect(mocks.activateSystem).not.toHaveBeenCalled();
+    await act(async () => {
+      useAppStore.getState().answerActivation(true);
+      await Promise.resolve();
+    });
     expect(mocks.activateSystem).toHaveBeenCalledExactlyOnceWith("101");
     await act(() => vi.runAllTimersAsync());
     expect(useHeldStore.getState().pieces).toEqual([]);
     expect(useAppStore.getState().dragOver).toBeNull();
+  });
+
+  it("Cancel on the bubble sends nothing and glides the token home", async () => {
+    render(<Board />);
+    grab();
+    over("tile-101");
+    pointer("pointerup");
+    expect(mocks.activateSystem).not.toHaveBeenCalled();
+    await act(async () => {
+      useAppStore.getState().answerActivation(false);
+      await Promise.resolve();
+    });
+    expect(mocks.activateSystem).not.toHaveBeenCalled();
+    expect(useTokenLanding.getState().position).toBeNull();
+    act(() => void vi.advanceTimersByTime(GLIDE_MS));
+    expect(tokens()).toBe(3);
+    expect(useHeldStore.getState().pieces).toEqual([]);
+  });
+
+  it("unmounting the pool cancels a pending ask; a later confirm never posts", async () => {
+    const { unmount } = render(<Board />);
+    grab();
+    over("tile-101");
+    pointer("pointerup");
+    expect(useAppStore.getState().activationAsk).not.toBeNull();
+    unmount();
+    expect(useAppStore.getState().activationAsk).toBeNull();
+    await act(async () => {
+      useAppStore.getState().answerActivation(true);
+      await Promise.resolve();
+    });
+    expect(mocks.activateSystem).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -119,6 +165,10 @@ describe("useTokenDrag", () => {
     grab();
     over("tile-101");
     pointer("pointerup");
+    await act(async () => {
+      useAppStore.getState().answerActivation(true);
+      await Promise.resolve();
+    });
     await act(() => vi.runAllTimersAsync());
     expect(tokens()).toBe(3);
     expect(useHeldStore.getState().pieces).toEqual([]);

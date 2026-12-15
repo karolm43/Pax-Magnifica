@@ -98,7 +98,7 @@ export const CHAPTERS: Chapter[] = [
     title: "Moving pieces",
     intro: "Command tokens and ships are moved by hand, as on a real table.",
     points: [
-      "Activate: on your turn, drag a token from your tactic pool onto a system. The T in the top bar works too, or press Activate system and click the system.",
+      "Activate: on your turn, drag a token from your tactic pool onto a system and confirm the bubble. The T in the top bar works too, or press Activate system and click the system, then confirm.",
       "Move: drag ships onto the active system, or click a glowing system and choose units from it. Ctrl + click selects units from several stacks.",
       "Cargo: while you drag ships, right-click fighters or ground forces in the same system to take one along. Shift + right-click, or Ctrl while you move over them, takes as many as fit.",
       "The strip at the pointer shows how much cargo space is left.",
@@ -183,7 +183,7 @@ export const CHAPTERS: Chapter[] = [
     id: "tactical",
     title: "Tactical action",
     intro:
-      "Drag a command token from your tactic pool onto a system to activate it, or press Activate system and click the system. You cannot activate a system that already has one of your tokens this round.",
+      "Drag a command token from your tactic pool onto a system to activate it, or press Activate system and click the system, then confirm the bubble. You cannot activate a system that already has one of your tokens this round.",
     points: [
       "Movement: drag ships that can reach the system into it. Ships with capacity can carry fighters and ground forces: right-click them while you hold the ships.",
       "Space Cannon: units with SPACE CANNON in range may fire at the ships that arrived.",

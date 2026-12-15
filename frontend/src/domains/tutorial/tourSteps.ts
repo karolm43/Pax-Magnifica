@@ -165,7 +165,7 @@ export const TOUR_CHAPTERS: TourChapter[] = [
         also: [T.activateSystem],
         needsTurn: true,
         title: "Activate a system",
-        body: "On your turn in the action phase, drag a token from your tactic pool onto a system to activate it. You can also drag the T in the top bar, or press Activate system and click the system.",
+        body: "On your turn in the action phase, drag a token from your tactic pool onto a system to activate it, then confirm the bubble. You can also drag the T in the top bar, or press Activate system and click the system, then confirm.",
       },
       {
         id: "ships",

@@ -23,7 +23,7 @@ export const tacticalAction: Guide = {
     (w.activeSystem != null || !w.tookAction),
   steps: [
     {
-      text: "Drag a command token from your tactic pool onto the system where you want to act, or press Activate system and click it.",
+      text: "Drag a command token from your tactic pool onto the system where you want to act, or press Activate system and click it, then confirm the bubble.",
       short: "Activate a system",
       targets: () => [region(T.activateSystem), region(T.tacticPool)],
       done: (w) => w.activeSystem != null,

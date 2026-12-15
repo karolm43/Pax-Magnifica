@@ -1,7 +1,7 @@
 ---
 id: T-0579
 title: Activating a system asks for confirmation on every path (map click, token drag, tile menu)
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-14
@@ -82,3 +82,66 @@ npx vitest --run src/domains/map src/domains/game-shell/components/TurnControls 
 ## Out of scope
 
 - Backend, the tactical window (T-0581), the step trail (T-0580), visual polish (T-0582).
+
+## Result
+
+### Changed files
+
+- `frontend/src/state/appStore.ts` — `activationAsk`, `askActivation(position, point?)`, `answerActivation(ok)`, `ActivationAsk` type; `activateRequest` now carries the click point; `pickActivateTile(position, point?)`.
+- `frontend/src/domains/game-shell/components/TurnControls/TurnControls.tsx` — active-mode effect now asks first and activates only on `true`; ref guard makes the request idempotent under StrictMode double mount.
+- `frontend/src/domains/map/components/hooks/useTokenDrag.ts` — legal drop lands the token and awaits `askActivation(position, {x, y})`; Cancel clears the landing and glides home; Activate runs the existing `activateSystem` branch.
+- `frontend/src/domains/map/components/MapTile.tsx` — direct click on a legal target opens the bubble (point passed), active-mode click passes the click point, and the tile-menu "Activate system" item goes through `askActivation`.
+- `frontend/src/domains/map/components/ActivationConfirm.tsx` (+ `.module.css`) — mounted-once `role="dialog"` bubble with system label, command-token text / Il Na Viroset text, Activate / Cancel / System details, Enter / Esc, outside click, viewport clamping below `--map-viewport-top`, auto-close when the target stops being legal.
+- `frontend/src/domains/game-shell/components/layouts/PannableMapView.tsx` — mounts `ActivationConfirm` next to `TacticalActionWindow`.
+- `frontend/src/domains/map/components/ActivationConfirm.test.tsx` — tests for system name, Enter/Activate true, Esc/Cancel/outside false (no `activateSystem`), details, Il Na Viroset text, legality auto-close, replacing ask, point passthrough.
+- `frontend/src/domains/map/components/hooks/useTokenDrag.test.tsx` — drop asks first; Cancel sends nothing and glides home; confirmed drop calls `activateSystem("101")` once; refusal path updated.
+- `frontend/src/domains/tutorial/{tutorialContent.ts,tourSteps.ts,coachHint.ts,guides/tacticalAction.ts,microHelps.ts}` — copy now says to confirm the bubble (ticket Context instruction).
+
+### QA
+
+```bash
+cd frontend
+npx tsc --noEmit -p tsconfig.app.json
+# TypeScript: No errors found
+npx eslint src/state src/domains/map src/domains/game-shell/components/TurnControls src/domains/game-shell/components/layouts src/domains/tutorial
+# ESLint: No issues found
+npx vitest --run src/domains/map src/domains/game-shell/components/TurnControls src/state
+# PASS (303) FAIL (0)
+npx vitest --run src/domains/tutorial
+# 17 files / 182 tests passed
+```
+
+Skipped: frontend build / e2e (no asset/import/Vite change, out of scope).
+
+### Anti-vacuity
+
+1. Temporarily disabled `askActivation` in `appStore.ts` (returned `Promise.resolve(false)` without setting `activationAsk`), ran `ActivationConfirm.test.tsx` + `useTokenDrag.test.tsx`: 11 failed, e.g. `ActivationConfirm.test.tsx:74` `expect(box).not.toBeNull()` ("expected null not to be null") and `useTokenDrag.test.tsx:90` `expect(...activationAsk).toEqual({ position: "101", x: 200, y: 200 })` ("expected null to deeply equal ..."). Restored.
+2. Temporarily made `cancel` in `ActivationConfirm.tsx` answer `true`, also skipped the ask in `useTokenDrag.ts` (activated directly): 5 failed — Esc/Cancel/outside `expect(mocks.activateSystem).not.toHaveBeenCalled()` ("called 1 times"), `useTokenDrag.test.tsx:90` (`activationAsk` null), and "Cancel on the bubble sends nothing" (`activateSystem` called 1 times). Restored; both suites green again (18 passed).
+
+### Attempt 2
+
+Reviewer blockers/nits addressed:
+
+- **BLOCKER (all paths activate on `true`)**: added central `frontend/src/domains/map/useConfirmAndActivate.ts` hook (`confirmAndActivate(position, point?)` asks first and awaits `activateSystem` only on `true`; rejects propagate to callers). Used by `MapTile` (direct click + tile-menu item), `useTokenDrag`, and `TurnControls` active-mode effect. Map click and tile-menu now call `activateSystem` once on Activate.
+- **MapTile tests by role**: new `frontend/src/domains/map/components/MapTile.activation.test.tsx` — click -> bubble -> Activate calls `activateSystem` once; Cancel calls nothing; tile menu item -> bubble -> Activate calls once; Cancel calls nothing; unmounting the requesting tile cancels its pending ask; activate-mode illegal click shows notice reason.
+- **SHOULD_FIX (clear pending ask on game change / requester unmount)**: `appStore.cancelActivationAsk()` settles the resolver `false` and clears `activationAsk`; `ActivationConfirm` now takes `gameId` (passed from `PannableMapView`) and cancels on mount/gameId change/unmount; `useConfirmAndActivate` cancels only its own still-pending ask on unmount. Tests: ActivationConfirm game switch + unmount, MapTile unmount, useTokenDrag pool unmount (stale confirm never posts).
+- **NITs**: activate-mode illegal click now calls `setNotice(reason, "error")` (own token / not now / generic) and opens no bubble; `ActivationConfirm` closes on wheel zoom (`wheel` with Ctrl/Meta and `zoomLevel` change) and restores focus to the previously focused element on close (Activate focused on open). Tests for all three in `ActivationConfirm.test.tsx` / `MapTile.activation.test.tsx`.
+
+Attempt 2 QA:
+
+```bash
+cd frontend
+npx tsc --noEmit -p tsconfig.app.json
+# TypeScript: No errors found
+npx eslint src/state src/domains/map src/domains/game-shell/components/TurnControls src/domains/game-shell/components/layouts src/domains/tutorial
+# ESLint: No issues found
+npx vitest --run src/domains/map src/domains/game-shell/components/TurnControls src/state src/domains/tutorial
+# 65 files / 496 tests passed
+```
+
+Attempt 2 anti-vacuity:
+
+- Replaced `MapTile`'s `confirmAndActivate` calls with the old ask-only calls: `MapTile.activation.test.tsx` 3 failed (`expected "spy" to be called once with arguments: [ 'NE3c' ]` for direct click and tile menu; unmount test `activationAsk` not null). Restored.
+- Disabled `cancelActivationAsk` on game change/unmount in `ActivationConfirm` and the unmount cleanup in `useConfirmAndActivate`: 4 failed (game switch, ActivationConfirm unmount, MapTile unmount, pool unmount). Restored.
+- Disabled wheel-zoom close, focus management and the activate-mode notice: 3 failed (wheel dialog not null; focus expected element missing; notice `expected undefined to be 'This system already has your command token.'`). Restored; full QA green.
+

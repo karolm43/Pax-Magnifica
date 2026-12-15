@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
-import { useBoardEditor } from "@/api/useBoardEditor";
 import { ESCAPE_PRIORITY, useEscapeLayer } from "@/ds";
 import { useHeldStore, type HeldPiece } from "@/domains/presence/heldStore";
 import type { PlayerData } from "@/entities/data/types";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import { useAppStore } from "@/state/appStore";
 import { useCanActivateSystem } from "../../useCanActivateSystem";
+import { useConfirmAndActivate } from "../../useConfirmAndActivate";
 import type { DragGhost } from "../UnitDragGhost";
 import { DRAG_THRESHOLD, rawZoneAt, renderedScale } from "./useUnitDrag";
 
@@ -31,7 +31,7 @@ export const useTokenLanding = create<{ position: string | null; owner: string |
  */
 export function useTokenDrag(player: PlayerData) {
   const { canActivate, isLegalSystem } = useCanActivateSystem(player);
-  const { activateSystem } = useBoardEditor();
+  const confirmAndActivate = useConfirmAndActivate();
   const enabled = canActivate && player.tacticalCC > 0;
   const [ghost, setGhost] = useState<DragGhost | null>(null);
   const drag = useRef<{
@@ -95,10 +95,16 @@ export function useTokenDrag(player: PlayerData) {
       glideHome(d.home, d.scale);
       return;
     }
-    // Put down: the token waits where it was dropped until the new state shows it on the system.
+    // Put down: the token waits where it was dropped until confirmed and the new state shows it.
     useTokenLanding.setState({ position, owner: player.faction });
-    void activateSystem(position).then(
-      () => {
+    const point = e ? { x: e.clientX, y: e.clientY } : undefined;
+    void confirmAndActivate(position, point).then(
+      (activated) => {
+        if (!activated) {
+          useTokenLanding.setState({ position: null, owner: null });
+          glideHome(d.home, d.scale);
+          return;
+        }
         emptyHand();
         window.setTimeout(() => {
           if (useTokenLanding.getState().position === position) {

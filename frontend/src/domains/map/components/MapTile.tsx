@@ -40,10 +40,10 @@ import {
   ContextMenu,
   useContextMenu,
 } from "@/shared/ui/ContextMenu/ContextMenu";
-import { useBoardEditor } from "@/api/useBoardEditor";
 import { useViewerSeat } from "@/hooks/useViewerSeat";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
-import { hasOwnToken } from "../useCanActivateSystem";
+import { hasOwnToken, useCanActivateSystem } from "../useCanActivateSystem";
+import { useConfirmAndActivate } from "../useConfirmAndActivate";
 
 /** Zawis kursora nad kaflem, po którym pokazujemy dymek systemu (jak przy planecie). */
 const SYSTEM_HOVER_DELAY_MS = 1000;
@@ -131,7 +131,8 @@ export const MapTile = React.memo<Props>(
     const pickActivateTile = useAppStore((state) => state.pickActivateTile);
     const dragOver = useAppStore((state) => state.dragOver);
     const moveRangeSources = useAppStore((state) => state.moveRangeSources);
-    const { activateSystem } = useBoardEditor();
+    const { canActivate, isLegalSystem } = useCanActivateSystem(viewer);
+    const confirmAndActivate = useConfirmAndActivate();
     const tileMenu = useContextMenu();
     // Aktywny wybór celu okna gry (rejestr ``appStore.mapPicks``): heksy i/lub planety.
     const mapPick = useAppStore((state) => (embedded ? null : state.mapPick));
@@ -166,6 +167,8 @@ export const MapTile = React.memo<Props>(
     /* LEWY klik zależy od trybu: wybór celu/trasy, przenoszenie, aktywacja; inaczej menu
        „Activate system" pod kursorem. PRAWY klik otwiera okno systemu (dossier).
        Telefon (brak prawego klawisza): tap otwiera dossier. */
+    const canActivateTileNow =
+      !embedded && canActivate && isLegalSystem(mapTile.position);
     const handleDossierOpen = (event: React.MouseEvent) => {
       // Wybór celu na mapie (okno gry) ma pierwszeństwo przed resztą trybów; trasa ruchu
       // działa obok niego (inne cele), żeby otwarta decyzja nie blokowała panelu ruchu.
@@ -173,8 +176,24 @@ export const MapTile = React.memo<Props>(
       if (isRoutePickTarget && routePick) return routePick.onPick(mapTile.position);
       if (mapPick) return; // tryb wyboru: klik obok celu nic nie robi
       if (moveMode) return pickMoveTile(mapTile.position);
-      if (activateMode) return pickActivateTile(mapTile.position);
+      const point = { x: event.clientX, y: event.clientY };
+      if (activateMode) {
+        if (!canActivateTileNow) {
+          useAppStore.getState().setNotice(
+            !canActivate
+              ? "You cannot activate a system right now."
+              : viewer && hasOwnToken(mapTile, viewer)
+                ? "This system already has your command token."
+                : "This system cannot be activated right now.",
+            "error",
+          );
+          return;
+        }
+        return pickActivateTile(mapTile.position, point);
+      }
       if (isMobileDevice()) return openSystemDossier(mapTile.position, mapTile.systemId);
+      // T-0579: a legal activation target asks first, straight from the hex (no menu).
+      if (canActivateTileNow) return void confirmAndActivate(mapTile.position, point);
       return tileMenu.onContextMenu(event);
     };
     const openDossierByRightClick = (event: React.MouseEvent) => {
@@ -201,7 +220,8 @@ export const MapTile = React.memo<Props>(
                   : "Activate system",
               icon: <IconTarget size={14} />,
               disabled: !activePlayer,
-              onSelect: () => void activateSystem(mapTile.position),
+              onSelect: () =>
+                void confirmAndActivate(mapTile.position, tileMenu.position ?? undefined),
             },
             {
               label: "System details (right-click)",

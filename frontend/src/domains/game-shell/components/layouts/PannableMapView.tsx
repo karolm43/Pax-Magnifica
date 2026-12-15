@@ -32,6 +32,7 @@ import {
   TacticalActionWindow,
 } from "@/domains/game-shell/components/TacticalActionWindow";
 import { BoardHud } from "./BoardHud";
+import { ActivationConfirm } from "@/domains/map/components/ActivationConfirm";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { ChessClockPanel } from "@/domains/clock/ChessClockPanel";
 import { TABLE_SCROLLER_ATTR, useTableNav } from "@/domains/navigation/tableNav";
@@ -312,6 +313,8 @@ export function PannableMapView({ gameId }: { gameId: string }) {
       {/* Tactical Action Window (bottom left) - guided wizard through the action's steps
           (move -> cannon -> combat -> invasion -> production); only during a tactical action. */}
       <TacticalActionWindow />
+      {/* Activation confirmation bubble (T-0579): mounted once, reads the store ask. */}
+      <ActivationConfirm gameId={gameId} />
       {/* Space Cannon Offense for the OTHER seats (network game): fire / wait / cover hits. */}
       <SpaceCannonResponseWindow />
     </Box>

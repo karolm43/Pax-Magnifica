@@ -233,6 +233,13 @@ function topPick(entries: MapPickEntry[]): MapPick | null {
 /** Najechany system (dymek z opisem po krótkim zawisie kursora); `coords` = punkt na mapie. */
 export type HoveredSystem = { tile: Tile; coords: { x: number; y: number } };
 
+/** A system awaiting confirmation to activate; ``x``/``y`` = click point (null = centred). */
+export type ActivationAsk = {
+  position: string;
+  x: number | null;
+  y: number | null;
+};
+
 type AppStore = {
   hoveredSystem: HoveredSystem | null;
   setHoveredSystem: (system: HoveredSystem | null) => void;
@@ -266,10 +273,24 @@ type AppStore = {
    * oraz ostatnio klikniętą pozycję do odebrania przez panel.
    */
   activateMode: boolean;
-  activateRequest: string | null; // pozycja do aktywacji (odbierana przez panel)
+  activateRequest: ActivationAsk | null; // żądanie aktywacji z trybu „wskaż system” (odbierane przez TurnControls)
   toggleActivateMode: () => void;
-  pickActivateTile: (position: string) => void;
+  pickActivateTile: (position: string, point?: { x: number; y: number }) => void;
   clearActivateRequest: () => void;
+  /** The pending activation confirmation bubble (T-0579), or null when none is open. */
+  activationAsk: ActivationAsk | null;
+  /**
+   * Asks the player to confirm activating ``position`` (at ``point`` if given). Resolves `true`
+   * on Activate, `false` on Cancel/close; a new ask resolves the previous one `false`.
+   */
+  askActivation: (
+    position: string,
+    point?: { x: number; y: number },
+  ) => Promise<boolean>;
+  /** Answers the open activation ask (Activate = true, Cancel/close = false). */
+  answerActivation: (ok: boolean) => void;
+  /** Cancels any pending activation ask (resolves it `false`, clears the bubble). */
+  cancelActivationAsk: () => void;
 
   /*
    * Wybór CELU NA MAPIE dla okien gry (karty strategii, decyzje, inwazja, transakcje).
@@ -528,6 +549,13 @@ export type EffectMove = {
 export const useAppStore = create<AppStore>((set, get) => {
   let zoomIndex = getInitialZoomIndex();
   let zoomFitToScreen = localStorage.getItem("zoomFitToScreen") === "true";
+  /** Resolver of the open activation ask; settled once when answered/replaced. */
+  let activationResolver: ((ok: boolean) => void) | null = null;
+  const settleActivation = (ok: boolean) => {
+    const resolve = activationResolver;
+    activationResolver = null;
+    resolve?.(ok);
+  };
 
   const changeZoomFitToScreen = (val: boolean) => {
     zoomFitToScreen = val;
@@ -587,9 +615,42 @@ export const useAppStore = create<AppStore>((set, get) => {
         moveFrom: null,
         movePair: null,
       })),
-    pickActivateTile: (position: string) =>
-      set((s) => (s.activateMode ? { activateRequest: position } : {})),
+    pickActivateTile: (position, point) =>
+      set((s) =>
+        s.activateMode
+          ? {
+              activateRequest: {
+                position,
+                x: point?.x ?? null,
+                y: point?.y ?? null,
+              },
+            }
+          : {},
+      ),
     clearActivateRequest: () => set({ activateRequest: null }),
+    activationAsk: null,
+    askActivation: (position, point) => {
+      // A new ask replaces the old bubble: the previous question is a Cancel.
+      settleActivation(false);
+      return new Promise<boolean>((resolve) => {
+        activationResolver = resolve;
+        set({
+          activationAsk: {
+            position,
+            x: point?.x ?? null,
+            y: point?.y ?? null,
+          },
+        });
+      });
+    },
+    answerActivation: (ok) => {
+      settleActivation(ok);
+      set({ activationAsk: null });
+    },
+    cancelActivationAsk: () => {
+      settleActivation(false);
+      set({ activationAsk: null });
+    },
 
     mapPicks: [],
     mapPick: null,
