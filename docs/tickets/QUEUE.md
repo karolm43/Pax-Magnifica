@@ -383,7 +383,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0581 tactical wizard becomes a small step box (no stepper) | builder | T-0580, T-0575 | `frontend/src/domains/game-shell/components/TacticalActionWindow/{TacticalActionWindow.tsx,TacticalActionPanel.tsx,tacticalSteps.ts,TacticalActionWindow.module.css,TacticalActionWindow.test.tsx}` | done |
 | T-0582 look: trail, step box, activation bubble | designer | T-0579, T-0580, T-0581; designer lane after T-0608 (was T-0573, superseded) | `TacticalTrail.module.css`, `TacticalActionWindow.module.css`, `ActivationConfirm.module.css` (+ class hooks) | open |
 | T-0583 Activity entries carry `turn_player` and `step` | builder | T-0577 (pytest lane) | `src/core/activity.py`, `frontend/src/api/boardQueries.ts` (`Activity` type), `tests/test_activity.py` | done (restart) |
-| T-0584 feed as a turn log: chronological, Round > Phase > Turn > Step, fold, search, export | builder | T-0583 | `frontend/src/domains/game-shell/components/ActivityPanel/{ActivityPanel.tsx,+activityTree.ts,+activityTree.test.ts,+activitySearchText.ts,+activitySearchText.test.ts,+ActivityPanel.test.tsx}` | open |
+| T-0584 feed as a turn log: chronological, Round > Phase > Turn > Step, fold, search, export | builder | T-0583 | `frontend/src/domains/game-shell/components/ActivityPanel/{ActivityPanel.tsx,+activityTree.ts,+activityTree.test.ts,+activitySearchText.ts,+activitySearchText.test.ts,+ActivityPanel.test.tsx}` | done |
 | T-0585 feed lines: no avatar column, kind icon, unit names with hint | builder | T-0584 | `ActivityPanel/{ActivityPanel.tsx,Named.tsx,describeActivity.tsx}` + their tests | open |
 | T-0586 feed docked as the right rail (foldable, `L`) | designer | T-0579 (same `PannableMapView.tsx`), T-0585; designer lane after T-0582 | `frontend/src/domains/game-shell/components/FloatingMapToolbar/**`, `frontend/src/domains/game-shell/components/layouts/PannableMapView.tsx` | open |
 | T-0587 look: turn log headers, step headings, dense lines, search/export bar | designer | T-0586 | `ActivityPanel/ActivityPanel.module.css` (+ class hooks) | open |
@@ -407,6 +407,27 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0609 lobby browser, creator, lobby room / Milty on the style | designer (Opus Medium) | T-0607, T-0595 (same `setup/room`, `setup/preview`); designer lane | `frontend/src/domains/network/LobbyBrowser.*`, `frontend/src/domains/setup/{creator,room}/**` (CSS + presentation markup), `frontend/e2e/audit/shell.audit.ts` (two Milty tab shots) | open |
 | T-0610 PAX on: DS factions (portrait + user quote) in the menu rotation | builder | - (needs the user's quotes for content; mechanism lands without them); before T-0608 | `frontend/src/pages/home/{Transmission.tsx,Transmission.test.tsx,portraitFraming.ts,portraitFraming.test.ts}`, `frontend/src/pages/MainMenu.tsx` (prop wiring), `+frontend/src/entities/lore/dsFactionLore.ts`, `+frontend/src/entities/lore/dsFactionLore.test.ts`, `src/audit/card_sources.py` (allowlist only if flagged) | done |
 | T-0611 main-menu transmission: prev/next arrows by the quote, whole quote fades in (user 2026-12-15) | builder | T-0610 (same `Transmission.tsx`); before T-0608 | `frontend/src/pages/home/{Transmission.tsx,Transmission.module.css,Transmission.test.tsx}` | done |
+| T-0612 faction info carries both asset quotes + the dossier (`information`) | builder | - (pytest lane) | `src/core/models.py`, `src/api/schemas/setup.py`, `src/api/routers/game.py`, `tests/test_api.py`, `frontend/src/api/useNewGame.ts` | open |
+| T-0613 game intro: home planet globe(s) cut from the tile (not the hex), quote pair, dossier rows, spotlight schedule from 3 s | builder | T-0612 | `frontend/src/domains/setup/{GameIntro.tsx,GameIntro.module.css}`, `+frontend/src/domains/setup/{introDossier.ts,introDossier.test.ts,useIntroSpotlight.ts,GameIntro.test.tsx}`, `frontend/src/entities/lookup/planetTileArt.ts` + `frontend/src/domains/invasion/InvasionFx.tsx` (helper move only, if needed) | open |
+| T-0614 game intro spotlight look; home planet globe, crop sharpness judged by eye | designer (Opus Medium) | T-0613; designer lane | `frontend/src/domains/setup/{GameIntro.tsx,GameIntro.module.css}`, `+fuzz_reports/intro/**` | open |
+| T-0615 faction briefing: md format, parser, `GET /factions/{id}/briefing`, source guard | builder | T-0612 (same `schemas/setup.py`, `routers/game.py`) | `+docs/briefing/README.md`, `src/config.py`, `+src/core/faction_briefing.py`, `src/api/schemas/setup.py`, `src/api/routers/game.py`, `+tests/test_faction_briefing.py`, release packaging file (grep), `docs/README.md` | open |
+| T-0616 briefing pilot: Creuss, Hacan, Nekro (STOP after: user approves) | scribe | T-0615 | `+docs/briefing/{ghost,hacan,nekro}.md` | open |
+| T-0617 briefing window: auto-open after the intro for the viewer's faction, "Briefing" on the faction sheet | builder | T-0615; user's uncommitted `LoreButton.*` committed first | `+frontend/src/api/useFactionBriefing.ts`, `+frontend/src/domains/briefing/**`, `frontend/src/pages/GameMapPage.tsx` (one mount line), `frontend/src/domains/player/components/PlayerTab/board/FactionSheet.tsx` | open |
+| T-0618 briefing window look (dossier) | designer (Opus Medium) | T-0617, T-0616 (content for shots), T-0614 (same family); designer lane | `frontend/src/domains/briefing/{FactionBriefing.tsx,FactionBriefing.module.css}`, `+fuzz_reports/briefing/**` | open |
+| T-0619 briefings: 14 base-game factions | scribe | T-0616 + user approval of the pilot | `+docs/briefing/*.md` (14 base aliases) | blocked |
+| T-0620 briefings: PoK, Keleres, Thunder's Edge (13) | scribe | T-0616 + user approval; parallel with T-0619 (disjoint files) | `+docs/briefing/*.md` (13 aliases) | blocked |
+
+Block 85 notes (director, 2026-12-15; user: "factions in the intro should appear earlier and feel alive - home system
+art, the second quote, the `information` dossier; after setup a briefing per player about their faction"):
+- User answers: intro = spotlight one by one (from ~3 s, each faction ~10 s centre stage, then into the roster);
+  home art = the planet only, cut out of its tile as a globe (reuse `getPlanetTileArt` + invasion `artStyle`);
+  briefing = window after the intro + on demand from the faction sheet; content = written text (scribe, from the
+  rulings, user-reviewed) + the data (`FactionSummary`); official factions first, DS later (no `F_*.md`).
+- Order: backend lane T-0612 -> T-0615; frontend builder lane T-0613 (after T-0612) and T-0617 (after T-0615),
+  disjoint files so they may run in parallel; scribe T-0616 after T-0615, then STOP for the user's approval
+  (T-0619/T-0620 stay `blocked` until then). Designer lane: T-0614 after T-0613, T-0618 after T-0617 + T-0616; both
+  after the pre-game style pass designers already queued (T-0607 -> T-0608 -> T-0609) unless the user reprioritises.
+- Backend restart after T-0612 and T-0615 (new fields / route) before manual play.
 
 Block 84 notes (director, 2026-12-14; user: "tionline-style" activation, feed and planets in hand, a real setup
 window; then run as much as possible overnight, unattended):

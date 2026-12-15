@@ -1,7 +1,16 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
 import { Loader, Text, Tooltip } from "@/ds";
 import cx from "clsx";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
+import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { useViewerSeat } from "@/hooks/useViewerSeat";
 import {
   useActivityFeed,
@@ -10,7 +19,6 @@ import {
 } from "@/api/useBoardEditor";
 import {
   formatAbsoluteTime,
-  formatRelativeTime,
   prettifyId,
 } from "../GameEventPanel/eventFormatting";
 import { describeActivity, type ActivityContext } from "./describeActivity";
@@ -22,6 +30,14 @@ import {
   type ActivityFilterKey,
 } from "./activityFilter";
 import { ActivityLine } from "./ActivityLine";
+import {
+  buildActivityTree,
+  filterActivityTree,
+  type ActivityTreeRound,
+  type ActivityTreeStep,
+  type ActivityTreeTurn,
+} from "./activityTree";
+import { activitySearchText } from "./activitySearchText";
 import classes from "./ActivityPanel.module.css";
 
 function toneStyle(tone: string): CSSProperties {
@@ -55,16 +71,60 @@ function PlayerBadge({
   );
 }
 
+/** Header time as HH:MM in local time; the full date lives in the tooltip. */
+function formatClock(ms: number): string {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function LogHeader({
+  className,
+  expanded,
+  onToggle,
+  createdAt,
+  ariaLabel,
+  children,
+}: {
+  className: string;
+  expanded: boolean;
+  onToggle: () => void;
+  /** Epoch seconds of the header's first entry; null for old saves without a timestamp. */
+  createdAt: number | null;
+  ariaLabel?: string;
+  children: ReactNode;
+}) {
+  const ms = createdAt === null ? null : createdAt * 1000;
+  return (
+    <button
+      type="button"
+      className={cx(classes.headerButton, className)}
+      aria-expanded={expanded}
+      aria-label={ariaLabel}
+      onClick={onToggle}
+    >
+      <span className={classes.headerLabel}>{children}</span>
+      {ms !== null && (
+        <time
+          className={classes.headerTime}
+          dateTime={new Date(ms).toISOString()}
+          title={formatAbsoluteTime(ms)}
+          aria-hidden="true"
+        >
+          {formatClock(ms)}
+        </time>
+      )}
+    </button>
+  );
+}
+
 function Row({
   entry,
   ctx,
-  now,
   undone,
   since,
 }: {
   entry: ActivityEntry;
   ctx: ActivityContext;
-  now: number;
   /** Cofnięte przez Undo — wciąż w historii, ale nie w bieżącym stanie. */
   undone: boolean;
   /** Younger than the viewer's last own action ("since your last turn"). */
@@ -81,6 +141,7 @@ function Row({
       data-undone={undone || undefined}
       data-since={since || undefined}
       style={toneStyle(view.tone)}
+      title={timestamp !== null ? formatAbsoluteTime(timestamp) : undefined}
     >
       <span className={classes.mark}>
         <PlayerBadge player={actor} id={a.actor_id} size={26} />
@@ -91,55 +152,28 @@ function Row({
       <div className={classes.body}>
         <ActivityLine view={view} />
       </div>
-      {timestamp !== null && (
-        <Tooltip label={formatAbsoluteTime(timestamp)} withArrow openDelay={300}>
-          <time className={classes.time}>{formatRelativeTime(timestamp, now)}</time>
-        </Tooltip>
-      )}
     </div>
   );
 }
 
-function groupByRound(entries: ActivityEntry[]) {
-  const groups: { round: number; phase: string; entries: ActivityEntry[] }[] = [];
-  for (const entry of entries) {
-    const last = groups.at(-1);
-    if (last && last.round === entry.activity.round) {
-      last.entries.push(entry);
-    } else {
-      groups.push({
-        round: entry.activity.round,
-        phase: entry.activity.phase,
-        entries: [entry],
-      });
-    }
-  }
-  return groups;
-}
-
-function phaseName(phase: string): string {
-  const words = phase.replace(/[._]+/g, " ").trim().toLowerCase();
-  return words ? words[0].toUpperCase() + words.slice(1) : "";
-}
-
 /**
- * Feed „kto co zrobił": każda akcja gracza jako czytelny wpis (kto, co, gdzie,
- * jaki skutek). Najnowsze na górze, pogrupowane w rundy; filtry kategorii i
- * filtr po graczu. Dane liczy backend z różnicy migawek (core/activity.py).
+ * Turn log (T-0584): oldest at the top, newest at the bottom (follows new entries
+ * unless scrolled up), grouped Round > Phase > Player's turn > Step. Rounds, phases,
+ * turns and step headings fold; filters, search, the digest and undone marking keep
+ * working. Lines show their time only as a tooltip (headers carry HH:MM).
  */
 export function ActivityPanel() {
   const { data, isLoading, isError } = useActivityFeed();
   const seat = useViewerSeat();
   const [filter, setFilter] = useState<ActivityFilterKey>("all");
   const [playerFilter, setPlayerFilter] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [search, setSearch] = useState("");
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const [exportExpanded, setExportExpanded] = useState(false);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const stickRef = useRef(true);
   const myId = seat?.discordId ?? null;
   const currentSeq = data?.current_seq ?? null;
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30000);
-    return () => clearInterval(id);
-  }, []);
 
   /* Everything after the viewer's own most recent action: the "since your last
      turn" digest that replaced the old top-of-screen toasts. */
@@ -149,6 +183,39 @@ export function ActivityPanel() {
   );
 
   const ctx = useActivityContext(data?.players);
+  const normalizedSearch = search.trim().toLowerCase();
+  const searchTextCache = useMemo(() => new Map<number, string>(), [ctx]);
+  const visibleEntries = useMemo(() => {
+    if (!data) return [];
+    return data.entries.filter((e) => {
+      if (!matchesActivityFilter(e, filter)) return false;
+      if (playerFilter && e.activity.actor_id !== playerFilter) return false;
+      if (!normalizedSearch) return true;
+      let text = searchTextCache.get(e.seq);
+      if (text === undefined) {
+        text = activitySearchText(e, ctx);
+        searchTextCache.set(e.seq, text);
+      }
+      return text.includes(normalizedSearch);
+    });
+  }, [data, filter, playerFilter, normalizedSearch, ctx, searchTextCache]);
+  const visualTree = useMemo(() => buildActivityTree(data?.entries ?? []), [data]);
+  const visibleSeqs = useMemo(
+    () => new Set(visibleEntries.map((e) => e.seq)),
+    [visibleEntries],
+  );
+  const tree = useMemo(
+    () => filterActivityTree(visualTree, (e) => visibleSeqs.has(e.seq)),
+    [visualTree, visibleSeqs],
+  );
+
+  /* Follow the newest entry at the bottom unless the reader scrolled up. */
+  const newestSeq = data?.entries.at(-1)?.seq ?? null;
+  const lastVisibleSeq = visibleEntries.at(-1)?.seq ?? null;
+  useEffect(() => {
+    const el = listRef.current;
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+  }, [newestSeq, lastVisibleSeq]);
 
   if (isLoading) {
     return (
@@ -168,19 +235,154 @@ export function ActivityPanel() {
     );
   }
 
-  const visibleEntries = data.entries.filter(
-    (e) =>
-      matchesActivityFilter(e, filter) &&
-      (!playerFilter || e.activity.actor_id === playerFilter),
-  );
   const counts = Object.fromEntries(
     ACTIVITY_FILTERS.map((f) => [
       f.key,
       data.entries.filter((e) => matchesActivityFilter(e, f.key)).length,
     ]),
   ) as Record<ActivityFilterKey, number>;
-  const grouped = groupByRound([...visibleEntries].reverse());
   const playerIds = Object.keys(data.players).filter((id) => data.players[id].faction);
+
+  function toggleFold(key: string) {
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function isOpen(key: string): boolean {
+    return exportExpanded || !folded.has(key);
+  }
+
+  function handleScroll() {
+    const el = listRef.current;
+    if (!el) return;
+    stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+  }
+
+  function handleExport() {
+    const list = listRef.current;
+    if (!list || visibleEntries.length === 0) return;
+    // Folded groups are expanded for the export; the reader's fold state is restored
+    // immediately afterwards.
+    flushSync(() => setExportExpanded(true));
+    let text: string;
+    try {
+      text = (list.innerText || list.textContent || "").trim();
+    } finally {
+      flushSync(() => setExportExpanded(false));
+    }
+    const round = visibleEntries.at(-1)?.activity.round ?? data?.entries.at(-1)?.activity.round ?? 0;
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `activity-r${round}.txt`;
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  const renderRow = (entry: ActivityEntry) => (
+    <Row
+      key={entry.seq}
+      entry={entry}
+      ctx={ctx}
+      undone={data.current_seq !== null && entry.seq > data.current_seq}
+      since={isSinceOwnAction(entry, since, currentSeq)}
+    />
+  );
+
+  const renderStep = (step: ActivityTreeStep) => {
+    const open = isOpen(step.key);
+    return (
+      <section key={step.key} className={classes.step} aria-label={step.label}>
+        <LogHeader
+          className={classes.stepHeader}
+          expanded={open}
+          onToggle={() => toggleFold(step.key)}
+          createdAt={null}
+        >
+          {step.label}
+        </LogHeader>
+        {open && step.entries.map(renderRow)}
+      </section>
+    );
+  };
+
+  const renderTurn = (turn: ActivityTreeTurn) => {
+    const open = isOpen(turn.key);
+    const player = ctx.players[turn.playerId];
+    const name = displayName(turn.playerId, player);
+    return (
+      <section key={turn.key} className={classes.turn} aria-label={`${name}'s turn`}>
+        <LogHeader
+          className={classes.turnHeader}
+          expanded={open}
+          onToggle={() => toggleFold(turn.key)}
+          createdAt={turn.createdAt}
+          ariaLabel={`${name}'s turn`}
+        >
+          <PlayerTag
+            playerId={turn.playerId}
+            size={14}
+            known={{ name, faction: player?.faction, color: player?.color }}
+          />
+          <span>{"'s turn"}</span>
+        </LogHeader>
+        {open &&
+          turn.items.map((item) =>
+            item.kind === "step" ? renderStep(item) : renderRow(item.entry),
+          )}
+      </section>
+    );
+  };
+
+  const renderRound = (round: ActivityTreeRound) => {
+    const open = isOpen(round.key);
+    return (
+      <section key={round.key} aria-label={round.label}>
+        <div className={classes.band}>
+          <LogHeader
+            className={classes.roundHeader}
+            expanded={open}
+            onToggle={() => toggleFold(round.key)}
+            createdAt={round.createdAt}
+          >
+            {round.label}
+          </LogHeader>
+        </div>
+        {open &&
+          round.phases.map((phase) => {
+            const phaseOpen = isOpen(phase.key);
+            return (
+              <section
+                key={phase.key}
+                className={classes.phase}
+                aria-label={phase.label}
+              >
+                <LogHeader
+                  className={classes.phaseHeader}
+                  expanded={phaseOpen}
+                  onToggle={() => toggleFold(phase.key)}
+                  createdAt={phase.createdAt}
+                >
+                  {phase.label}
+                </LogHeader>
+                {phaseOpen &&
+                  phase.items.map((item) =>
+                    item.kind === "turn" ? renderTurn(item) : renderRow(item.entry),
+                  )}
+              </section>
+            );
+          })}
+      </section>
+    );
+  };
 
   return (
     <div className={classes.root}>
@@ -203,6 +405,25 @@ export function ActivityPanel() {
           )}
         </div>
       )}
+      <div className={classes.searchBar}>
+        <input
+          type="search"
+          role="searchbox"
+          aria-label="Search the log"
+          placeholder="Search the log"
+          className={classes.searchInput}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <button
+          type="button"
+          className={classes.exportButton}
+          onClick={handleExport}
+          disabled={visibleEntries.length === 0}
+        >
+          Export the log
+        </button>
+      </div>
       <div className={classes.filters} role="toolbar" aria-label="Filter activity">
         {ACTIVITY_FILTERS.filter((f) => f.key !== "admin" || counts.admin > 0).map((f) => (
           <button
@@ -236,35 +457,21 @@ export function ActivityPanel() {
           ))}
         </div>
       )}
-      <div className={classes.list}>
-        {grouped.length === 0 && (
+      <div
+        ref={listRef}
+        className={classes.list}
+        role="log"
+        aria-label="Activity log"
+        onScroll={handleScroll}
+      >
+        {tree.length === 0 && (
           <p className={classes.empty}>
             {data.entries.length === 0
               ? "Nothing has happened yet. Player actions will show up here."
               : "No activity matches this filter."}
           </p>
         )}
-        {grouped.map((group, groupIndex) => (
-          <section key={`${group.round}-${groupIndex}`} aria-label={`Round ${group.round}`}>
-            <div className={classes.band}>
-              <b>Round {group.round}</b>
-              <span className={classes.bandLabel}>{phaseName(group.phase)}</span>
-              <span className={cx(classes.bandLabel, classes.bandEnd)}>
-                {group.entries.length}
-              </span>
-            </div>
-            {group.entries.map((entry) => (
-              <Row
-                key={entry.seq}
-                entry={entry}
-                ctx={ctx}
-                now={now}
-                undone={data.current_seq !== null && entry.seq > data.current_seq}
-                since={isSinceOwnAction(entry, since, currentSeq)}
-              />
-            ))}
-          </section>
-        ))}
+        {tree.map(renderRound)}
       </div>
     </div>
   );
