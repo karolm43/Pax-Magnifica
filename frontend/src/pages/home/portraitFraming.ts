@@ -38,6 +38,13 @@
  * measured gap) keep their T-0539 centred values. Invariant for the whole
  * table: the box's own left edge never sits right of the screen edge,
  * `x - 50·(scale-1) <= 0` (portraitFraming.test.ts).
+ *
+ * T-0610: axis and celdauri are the first Discordant Stars lore channels
+ * (menu only, PAX on). Rows derived from their PNG alpha silhouettes with the
+ * same T-0539/T-0601 formula (silhouette 92% of hero height, bottom anchored,
+ * left edge flush with the screen): celdauri's 864x1152 canvas has a wide
+ * transparent left margin (x0=140/864), so it needs a strong left shift like
+ * winnu; axis fills its canvas and lands almost at the neutral default.
  */
 
 export interface PortraitFraming {
@@ -56,8 +63,10 @@ export const DEFAULT_PORTRAIT_FRAMING: PortraitFraming = { scale: 1, x: 0, y: 0 
 export const PORTRAIT_FRAMING: Record<string, PortraitFraming> = {
   arborec: { scale: 1.03, x: 1.5, y: -1.5 },
   argent: { scale: 1.094, x: 1, y: -4.7 },
+  axis: { scale: 0.983, x: -0.85, y: 0.85 },
   bastion: { scale: 0.997, x: -0.15, y: 0.1 },
   cabal: { scale: 1.123, x: 3.1, y: -6.1 },
+  celdauri: { scale: 1.06, x: -14.16, y: -3.02 },
   crimson: { scale: 1.092, x: -2.39, y: -4.6 },
   deepwrought: { scale: 1.38, x: 13, y: -16.5 },
   empyrean: { scale: 1.081, x: -2.22, y: -4.1 },

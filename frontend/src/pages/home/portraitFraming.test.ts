@@ -83,6 +83,20 @@ describe("portraitFraming", () => {
     expect(PORTRAIT_FRAMING.yin?.x).toBe(-1.3);
   });
 
+  it("frames the Discordant Stars menu channels axis and celdauri (T-0610)", () => {
+    for (const id of ["axis", "celdauri"]) {
+      expect(Object.keys(PORTRAIT_FRAMING), `${id} has a framing entry`).toContain(id);
+      const framing = framingFor(id);
+      expect(framing).toEqual(PORTRAIT_FRAMING[id]);
+      // Flush left: the box's left edge never sits right of the screen edge.
+      expect(framing.x - 50 * (framing.scale - 1), `${id} flush left`).toBeLessThanOrEqual(0.01);
+    }
+    // Celdauri's silhouette has a wide transparent left margin: it needs a
+    // real left shift, unlike axis whose art fills its canvas.
+    expect(PORTRAIT_FRAMING.celdauri.x).toBeLessThan(-10);
+    expect(PORTRAIT_FRAMING.axis.x).toBeGreaterThan(-2);
+  });
+
   it("frames every lore-quote channel, derived from FACTION_LORE (T-0539 attempt 2)", () => {
     // Same derivation as Transmission.channelsFromLore: FACTION_LORE keys
     // carrying a quote. Derived rather than hardcoded, so a new faction

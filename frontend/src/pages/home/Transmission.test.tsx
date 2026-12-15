@@ -5,11 +5,16 @@
  * mocked; audio never plays. */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { StrictMode } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FactionInfo } from "@/api/useNewGame";
 import { getFactionLore } from "@/entities/lore/factionLore";
-import Transmission, { AUTO_ADVANCE_MS, REVEAL } from "./Transmission";
+import Transmission, {
+  AUTO_ADVANCE_MS,
+  REVEAL,
+  resetDsFactionNamesCache,
+} from "./Transmission";
 import { PORTRAIT_FRAMING } from "./portraitFraming";
 
 const voices = vi.hoisted(() => ({
@@ -19,6 +24,76 @@ const voices = vi.hoisted(() => ({
 }));
 
 vi.mock("@/shared/audio/voices", () => voices);
+
+// Tests inject a DS quote through the mock (dsFactionLore.ts itself stays
+// empty until the user types quotes). Same module shape the component imports.
+const dsLore = vi.hoisted(() => ({
+  DS_FACTION_LORE: {} as Record<string, { quote?: string; quoteAuthor?: string }>,
+}));
+
+vi.mock("@/entities/lore/dsFactionLore", () => dsLore);
+
+const DS_JSON = [
+  { alias: "axis", factionName: "Shipwrights of Axis" },
+  { alias: "celdauri", factionName: "Celdauri Trade Confederation" },
+];
+
+function stubDsFetch(impl?: () => Promise<unknown>): ReturnType<typeof vi.fn> {
+  const fetchMock = vi.fn(
+    impl ??
+      (() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(DS_JSON),
+        })),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+type ImageAction = "load" | "error" | "pending";
+
+/**
+ * Stubs the browser `Image` probe used for DS portraits. Only `/faction_portraits/`
+ * URLs are scripted (the faction-icon accent loader ignores them); returns the
+ * pending probes so a test can resolve them after asserting "not yet shown",
+ * plus every requested URL.
+ */
+function stubDsImages(decide: (src: string) => ImageAction = () => "load") {
+  const requested: string[] = [];
+  const pending: Array<{ src: string; load: () => void; fail: () => void }> = [];
+  class FakeImage {
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    private current = "";
+    set src(value: string) {
+      this.current = value;
+      if (!value.includes("/faction_portraits/")) return;
+      requested.push(value);
+      const action = decide(value);
+      const fireLoad = () => this.onload?.();
+      const fireError = () => this.onerror?.();
+      if (action === "load") queueMicrotask(fireLoad);
+      else if (action === "error") queueMicrotask(fireError);
+      else pending.push({ src: value, load: fireLoad, fail: fireError });
+    }
+    get src() {
+      return this.current;
+    }
+  }
+  vi.stubGlobal("Image", FakeImage);
+  return { pending, requested };
+}
+
+/** Let the ds.json fetch, portrait probes and their state updates settle. */
+async function settleDs() {
+  for (let i = 0; i < 24; i += 1) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+}
 
 function faction(id: string, name: string): FactionInfo {
   return {
@@ -92,6 +167,8 @@ beforeEach(() => {
   voices.hasVoice.mockReturnValue(true);
   voices.sayVoice.mockReturnValue(true);
   voices.loadVoices.mockResolvedValue(undefined);
+  for (const key of Object.keys(dsLore.DS_FACTION_LORE)) delete dsLore.DS_FACTION_LORE[key];
+  resetDsFactionNamesCache();
   stubReducedMotion(false);
   // Channels are shuffled per mount; pin Math.random near 1 so the shuffle is
   // the identity (first channel stays the first faction) unless a test says
@@ -690,5 +767,232 @@ describe("Transmission", () => {
     } finally {
       delete PORTRAIT_FRAMING.hacan;
     }
+  });
+});
+
+describe("Transmission — Discordant Stars channels (T-0610)", () => {
+  it("PAX off adds no DS channel and fetches no DS names", () => {
+    dsLore.DS_FACTION_LORE.axis = { quote: "Steel remembers every hand." };
+    const fetchMock = stubDsFetch();
+    vi.useFakeTimers();
+    render(<Transmission factions={FACTIONS} />);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+    advanceOneChannel();
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    advanceOneChannel();
+    // Full rotation is the two official channels only.
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+    expect(screen.queryByText(/Shipwrights of Axis/)).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("PAX on + quote + portrait shows the DS name, quote and portrait", async () => {
+    dsLore.DS_FACTION_LORE.axis = {
+      quote: "Steel remembers every hand.",
+      quoteAuthor: "The Axis Founders",
+    };
+    const fetchMock = stubDsFetch();
+    stubDsImages(() => "load");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { container } = render(<Transmission factions={FACTIONS} pax />);
+    await settleDs();
+    expect(fetchMock).toHaveBeenCalledWith("/static/data/factions/ds.json");
+    // Two official channels, then the DS channel (identity-shuffled insert at the end).
+    advanceOneChannel();
+    advanceOneChannel();
+    expect(channelLabelText()).toContain("Shipwrights of Axis");
+    expect(screen.getByText(/Steel remembers every hand/)).toBeInTheDocument();
+    expect(screen.getByText("— The Axis Founders")).toBeInTheDocument();
+    expect(
+      container.querySelector('img[src="/faction_portraits/axis.png"]'),
+    ).not.toBeNull();
+  });
+
+  it("never adds a DS channel until one of its portrait candidates has loaded", async () => {
+    dsLore.DS_FACTION_LORE.axis = { quote: "Steel remembers every hand." };
+    stubDsFetch();
+    const images = stubDsImages(() => "pending");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { container } = render(<Transmission factions={FACTIONS} pax />);
+    await settleDs();
+    expect(images.pending.map((probe) => probe.src)).toEqual([
+      "/faction_portraits/axis.png",
+    ]);
+    // Names are loaded, but the portrait probe is still pending: the channel is
+    // not in the rotation at all (not shown-then-dropped).
+    for (let i = 0; i < 4; i += 1) {
+      expect(channelLabelText()).not.toContain("Shipwrights of Axis");
+      advanceOneChannel();
+    }
+    expect(container.querySelector('img[src*="axis"]')).toBeNull();
+
+    // The probe loads: only now does the channel join the rotation.
+    act(() => images.pending[0]?.load());
+    await settleDs();
+    advanceOneChannel();
+    advanceOneChannel();
+    expect(channelLabelText()).toContain("Shipwrights of Axis");
+    expect(container.querySelector('img[src="/faction_portraits/axis.png"]')).not.toBeNull();
+  });
+
+  it("probes DS portrait candidates in order and renders the first that loads", async () => {
+    dsLore.DS_FACTION_LORE.axis = { quote: "Steel remembers every hand." };
+    stubDsFetch();
+    const images = stubDsImages((src) => (src.endsWith(".jpg") ? "load" : "error"));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { container } = render(<Transmission factions={FACTIONS} pax />);
+    await settleDs();
+    expect(images.requested).toEqual([
+      "/faction_portraits/axis.png",
+      "/faction_portraits/axis.jpg",
+    ]);
+    advanceOneChannel();
+    advanceOneChannel();
+    expect(channelLabelText()).toContain("Shipwrights of Axis");
+    expect(container.querySelector('img[src="/faction_portraits/axis.jpg"]')).not.toBeNull();
+  });
+
+  it("a DS channel whose portrait candidates all 404 is dropped silently, no icon fallback", async () => {
+    dsLore.DS_FACTION_LORE.axis = { quote: "Steel remembers every hand." };
+    stubDsFetch();
+    const images = stubDsImages(() => "error");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { container } = render(<Transmission factions={FACTIONS} pax />);
+    await settleDs();
+    expect(images.requested).toEqual([
+      "/faction_portraits/axis.png",
+      "/faction_portraits/axis.jpg",
+      "/faction_portraits/axis.jpeg",
+      "/faction_portraits/axis.webp",
+    ]);
+    for (let i = 0; i < 4; i += 1) {
+      expect(channelLabelText()).not.toContain("Shipwrights of Axis");
+      expect(container.querySelector('img[alt="axis"]')).toBeNull();
+      expect(container.querySelector('img[src*="axis"]')).toBeNull();
+      advanceOneChannel();
+    }
+  });
+
+  it("DS channel arriving after mount is shuffled in, never appended; current channel stays", async () => {
+    dsLore.DS_FACTION_LORE.axis = { quote: "Steel remembers every hand." };
+    stubDsFetch();
+    stubDsImages(() => "load");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // First random() = 0 makes the initial official seed [letnev, hacan]
+    // (Letnev on screen); the later DS insertion uses random() = 0.5, putting
+    // axis in the MIDDLE (position 1), not appended at the end.
+    vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValue(0.5);
+    render(<Transmission factions={FACTIONS} pax />);
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    await settleDs();
+    // The current channel did not jump when the list changed around it.
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    advanceOneChannel();
+    // Next is the inserted DS channel (appending would show Hacan).
+    expect(channelLabelText()).toContain("Shipwrights of Axis");
+  });
+
+  it("runtime PAX toggle: on adds shuffled DS channels without jumping; off removes them", async () => {
+    dsLore.DS_FACTION_LORE.axis = { quote: "Steel remembers every hand." };
+    stubDsFetch();
+    stubDsImages(() => "load");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { container, rerender } = render(<Transmission factions={FACTIONS} />);
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+    advanceOneChannel();
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+
+    // Toggle PAX on. Pin random to 0 so the new DS id insert lands at the FRONT
+    // of the seed: the current Letnev must stay on screen (no jump).
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    rerender(<Transmission factions={FACTIONS} pax />);
+    await settleDs();
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    advanceOneChannel();
+    expect(channelLabelText()).toContain("Shipwrights of Axis");
+    expect(container.querySelector('img[src="/faction_portraits/axis.png"]')).not.toBeNull();
+
+    // Toggle PAX off while the DS channel is on screen: it disappears and the
+    // index falls back to a valid official channel.
+    rerender(<Transmission factions={FACTIONS} pax={false} />);
+    expect(channelLabelText()).toMatch(/The (Emirates of Hacan|Barony of Letnev)/);
+    expect(screen.queryByText(/Shipwrights of Axis/)).toBeNull();
+    expect(container.querySelector('img[src*="axis"]')).toBeNull();
+    advanceOneChannel();
+    expect(channelLabelText()).toMatch(/The (Emirates of Hacan|Barony of Letnev)/);
+  });
+
+  it("a DS faction without a quote is not added even with PAX on", async () => {
+    dsLore.DS_FACTION_LORE.axis = {};
+    dsLore.DS_FACTION_LORE.celdauri = { quote: "   " };
+    stubDsFetch();
+    stubDsImages(() => "load");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<Transmission factions={FACTIONS} pax />);
+    await settleDs();
+    for (let i = 0; i < 4; i += 1) {
+      expect(channelLabelText()).not.toContain("Shipwrights of Axis");
+      expect(channelLabelText()).not.toContain("Celdauri Trade Confederation");
+      advanceOneChannel();
+    }
+  });
+
+  it("a failed ds.json fetch is not cached forever: PAX off/on retries it", async () => {
+    dsLore.DS_FACTION_LORE.axis = { quote: "Steel remembers every hand." };
+    let calls = 0;
+    const fetchMock = vi.fn(() => {
+      calls += 1;
+      if (calls === 1) return Promise.reject(new Error("offline"));
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(DS_JSON),
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    stubDsImages(() => "load");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { rerender } = render(<Transmission factions={FACTIONS} pax />);
+    await settleDs();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 4; i += 1) {
+      expect(channelLabelText()).not.toContain("Shipwrights of Axis");
+      advanceOneChannel();
+    }
+
+    rerender(<Transmission factions={FACTIONS} pax={false} />);
+    await settleDs();
+    rerender(<Transmission factions={FACTIONS} pax />);
+    await settleDs();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // The retried fetch succeeds: the DS channel joins the rotation.
+    let sawAxis = false;
+    for (let i = 0; i < 3; i += 1) {
+      if (channelLabelText().includes("Shipwrights of Axis")) {
+        sawAxis = true;
+        break;
+      }
+      advanceOneChannel();
+    }
+    expect(sawAxis).toBe(true);
+  });
+
+  it("fetches ds.json once (cached; StrictMode double mount and remounts reuse it)", async () => {
+    dsLore.DS_FACTION_LORE.axis = { quote: "Steel remembers every hand." };
+    const fetchMock = stubDsFetch();
+    stubDsImages(() => "load");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const first = render(
+      <StrictMode>
+        <Transmission factions={FACTIONS} pax />
+      </StrictMode>,
+    );
+    await settleDs();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    first.unmount();
+    render(<Transmission factions={FACTIONS} pax />);
+    await settleDs();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

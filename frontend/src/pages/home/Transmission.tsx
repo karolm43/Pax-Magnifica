@@ -15,11 +15,24 @@
  * `FACTION_LORE`/`getFactionLore` quotes, `CircularFactionIcon` fallback,
  * `hasVoice`/`sayVoice`/`loadVoices` (voices.ts).
  */
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { CSSProperties } from "react";
 import type { FactionInfo } from "@/api/useNewGame";
 import { portraitCandidates, useFactionAccent } from "@/domains/setup/FactionBackdrop";
-import { FACTION_LORE, getFactionLore } from "@/entities/lore/factionLore";
+import { DS_FACTION_LORE } from "@/entities/lore/dsFactionLore";
+import {
+  defaultPortraitCandidates,
+  FACTION_LORE,
+  getFactionLore,
+} from "@/entities/lore/factionLore";
 import { attribution, quoted } from "@/entities/lore/typography";
 import { hasVoice, loadVoices, sayVoice } from "@/shared/audio/voices";
 import { useReducedMotion } from "@/shared/motion/motionPolicy";
@@ -45,10 +58,21 @@ export interface TransmissionProps {
    * first faction shown is never replaced. Defaults to true.
    */
   ready?: boolean;
+  /**
+   * PAX (DLC) switch from the menu: when on, Discordant Stars factions with a
+   * quote are added to the rotation (name from the static `ds.json`). They are
+   * never playable factions and never fall back to the small faction icon.
+   */
+  pax?: boolean;
 }
 
 /** Enough of a faction to broadcast: id, display name and leader ids. */
-type Channel = Pick<FactionInfo, "id" | "name" | "leaders">;
+type Channel = Pick<FactionInfo, "id" | "name" | "leaders"> & {
+  /** Discordant Stars lore-only channel (portrait-only candidate chain, dropped if missing). */
+  ds?: boolean;
+  /** The preloaded DS portrait URL (the first candidate that actually loaded). */
+  dsPortrait?: string;
+};
 
 function channelsFromLore(ids?: string[]): Channel[] {
   const source = ids && ids.length > 0 ? ids : Object.keys(FACTION_LORE);
@@ -71,19 +95,161 @@ function shuffled<T>(list: readonly T[]): T[] {
   return copy;
 }
 
-/** The unshuffled channel list for the current props (factions, else lore). */
-function baseChannels(factions?: FactionInfo[]): Channel[] {
+const DS_FACTIONS_URL = "/static/data/factions/ds.json";
+
+let dsFactionNamesPromise: Promise<Record<string, string>> | null = null;
+let dsFactionNamesCache: Record<string, string> | null = null;
+const dsPortraitPromises = new Map<string, Promise<string | null>>();
+
+/**
+ * Discordant Stars names from the static assets (`factionName`, keyed by
+ * `alias`). Fetched at most once and cached at module level, so StrictMode's
+ * double effect and later mounts share one request. A failure resolves to an
+ * empty map without caching the failure, so a later PAX off/on retries it.
+ */
+function loadDsFactionNames(): Promise<Record<string, string>> {
+  if (!dsFactionNamesPromise) {
+    dsFactionNamesPromise = fetch(DS_FACTIONS_URL)
+      .then((response) => {
+        if (!response.ok) throw new Error(`ds.json: ${response.status}`);
+        return response.json() as Promise<Array<{ alias?: string; factionName?: string }>>;
+      })
+      .then((entries) => {
+        const names: Record<string, string> = {};
+        for (const entry of entries) {
+          if (entry.alias && entry.factionName) names[entry.alias] = entry.factionName;
+        }
+        dsFactionNamesCache = names;
+        return names;
+      })
+      .catch(() => {
+        // Do not cache a failure forever: the next PAX off/on tries again.
+        dsFactionNamesPromise = null;
+        return {};
+      });
+  }
+  return dsFactionNamesPromise;
+}
+
+/** Test hook: forget the cached ds.json names and portrait probes. */
+export function resetDsFactionNamesCache(): void {
+  dsFactionNamesPromise = null;
+  dsFactionNamesCache = null;
+  dsPortraitPromises.clear();
+}
+
+/** Probes one image URL; resolves true on load, false on error. */
+function probeImage(src: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(true);
+    image.onerror = () => resolve(false);
+    image.src = src;
+  });
+}
+
+/** Probes a DS faction's portrait candidates in order; resolves the first that
+ *  loads (or null when every candidate fails). Cached per id. */
+function findDsPortrait(id: string): Promise<string | null> {
+  let pending = dsPortraitPromises.get(id);
+  if (!pending) {
+    pending = (async () => {
+      for (const src of defaultPortraitCandidates(id)) {
+        if (await probeImage(src)) return src;
+      }
+      return null;
+    })();
+    dsPortraitPromises.set(id, pending);
+  }
+  return pending;
+}
+
+/** DS faction names for the channel list (fetched once, cached; retry after a
+ *  failure via a PAX off/on cycle). */
+function useDsFactionNames(enabled: boolean): Record<string, string> {
+  const [names, setNames] = useState<Record<string, string>>(() =>
+    enabled && dsFactionNamesCache ? dsFactionNamesCache : {},
+  );
+  useEffect(() => {
+    if (!enabled) return;
+    if (dsFactionNamesCache) {
+      setNames(dsFactionNamesCache);
+      return;
+    }
+    let alive = true;
+    void loadDsFactionNames().then((result) => {
+      if (alive) setNames(result);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [enabled]);
+  return names;
+}
+
+/** Quoted DS channels whose large portrait has actually loaded (probed with
+ *  `Image`, so a missing/404 portrait never adds the channel — not even for a
+ *  frame — and never falls back to the icon). */
+function useDsChannels(pax: boolean, names: Record<string, string>): Channel[] {
+  const candidates: Channel[] = [];
+  if (pax) {
+    for (const [id, lore] of Object.entries(DS_FACTION_LORE)) {
+      const name = names[id];
+      if (!name || !lore.quote?.trim()) continue;
+      candidates.push({ id, name, leaders: [], ds: true });
+    }
+  }
+  const key = candidates.map((channel) => `${channel.id}:${channel.name}`).join("|");
+  const [ready, setReady] = useState<Channel[]>([]);
+
+  useEffect(() => {
+    if (!pax || key === "") return;
+    let alive = true;
+    void Promise.all(
+      candidates.map(async (channel): Promise<Channel | null> => {
+        const portrait = await findDsPortrait(channel.id);
+        return portrait ? { ...channel, dsPortrait: portrait } : null;
+      }),
+    ).then((results) => {
+      if (!alive) return;
+      setReady(results.filter((channel): channel is Channel => channel !== null));
+    });
+    return () => {
+      alive = false;
+    };
+    // `key` identifies the candidate set; `candidates` is the same list for it.
+  }, [pax, key]);
+
+  if (!pax) return [];
+  const byId = new Map(ready.map((channel) => [channel.id, channel]));
+  return candidates
+    .map((channel) => byId.get(channel.id))
+    .filter((channel): channel is Channel => Boolean(channel));
+}
+
+/** The unshuffled channel list for the current props (factions, else lore,
+ *  plus DS lore channels when PAX is on). */
+function baseChannels(
+  factions: FactionInfo[] | undefined,
+  pax: boolean,
+  dsChannels: Channel[],
+): Channel[] {
+  let official: Channel[];
   if (factions && factions.length > 0) {
     const withQuotes = factions.filter((f) => Boolean(getFactionLore(f.id)?.quote?.trim()));
     if (withQuotes.length > 0) {
-      return withQuotes.map((f) => ({ id: f.id, name: f.name, leaders: f.leaders }));
+      official = withQuotes.map((f) => ({ id: f.id, name: f.name, leaders: f.leaders }));
+    } else {
+      // Backend factions without lore quotes: fall back to lore-only channels
+      // for the ids we were given (degrades gracefully, never crashes).
+      const loreChannels = channelsFromLore(factions.map((f) => f.id));
+      official = loreChannels.length > 0 ? loreChannels : channelsFromLore();
     }
-    // Backend factions without lore quotes: fall back to lore-only channels
-    // for the ids we were given (degrades gracefully, never crashes).
-    const loreChannels = channelsFromLore(factions.map((f) => f.id));
-    if (loreChannels.length > 0) return loreChannels;
+  } else {
+    official = channelsFromLore();
   }
-  return channelsFromLore();
+  if (!pax || dsChannels.length === 0) return official;
+  return [...official, ...dsChannels];
 }
 
 /**
@@ -92,32 +258,49 @@ function baseChannels(factions?: FactionInfo[]): Channel[] {
  * loading this returns an empty list and the component shows a neutral
  * placeholder, so no faction is ever shown-then-replaced) — and never
  * reshuffled. Later lists (a refetch, a new array identity) are merely
- * reordered by the stored ids, so the channel on screen — above all the
- * first one — cannot flicker or swap under the viewer. The auto-advance
- * walks the seeded order; ids not in the seed append in list order.
+ * reordered by the stored ids. New ids that appear later (DS names/portraits
+ * arriving, PAX toggled on) are inserted at random positions — shuffled into
+ * the rotation, never appended in list order; ids that disappear keep their
+ * slot for a later return. The component tracks the visible channel id, so an
+ * insertion before it never swaps the channel on screen.
  */
-function useChannels(factions: FactionInfo[] | undefined, ready: boolean): Channel[] {
-  const base = useMemo(() => baseChannels(factions), [factions]);
+function useChannels(
+  factions: FactionInfo[] | undefined,
+  ready: boolean,
+  pax: boolean,
+  dsChannels: Channel[],
+): Channel[] {
+  const base = useMemo(
+    () => baseChannels(factions, pax, dsChannels),
+    [factions, pax, dsChannels],
+  );
   const seedRef = useRef<string[] | null>(null);
   if (seedRef.current === null && ready && base.length > 0) {
     seedRef.current = shuffled(base.map((c) => c.id));
+  } else if (seedRef.current !== null && ready) {
+    const seed = seedRef.current;
+    const fresh = base.map((c) => c.id).filter((id) => !seed.includes(id));
+    if (fresh.length > 0) {
+      const next = [...seed];
+      for (const id of fresh) {
+        const at = Math.floor(Math.random() * (next.length + 1));
+        next.splice(at, 0, id);
+      }
+      seedRef.current = next;
+    }
   }
   if (!ready) return [];
   const seed = seedRef.current;
   if (!seed) return base;
   const byId = new Map(base.map((c) => [c.id, c]));
-  const ordered = seed
+  return seed
     .filter((id) => byId.has(id))
     .map((id) => byId.get(id) as Channel);
-  for (const channel of base) {
-    if (!seed.includes(channel.id)) ordered.push(channel);
-  }
-  return ordered;
 }
 
 /** Quote/author with the same trimming `FactionHeader` applies. */
-function quoteParts(factionId: string): { quote: string; author?: string } {
-  const data = getFactionLore(factionId);
+function quoteParts(channel: Channel): { quote: string; author?: string } {
+  const data = channel.ds ? DS_FACTION_LORE[channel.id] : getFactionLore(channel.id);
   const quote = data?.quote?.trim().replace(/^["“”„«»]+|["“”„«»]+$/g, "").trim() ?? "";
   const author = data?.quoteAuthor?.trim().replace(/^[—–-]\s*/, "");
   return { quote, author: author || undefined };
@@ -136,14 +319,34 @@ function quoteParts(factionId: string): { quote: string; author?: string } {
  * `--portrait-w` sizing fight this hero's Ken Burns wrapper. The candidate
  * chain itself is still the shared one.
  */
-function BroadcastPortrait({ channel }: { channel: Channel }) {
-  const candidates = useMemo(() => portraitCandidates(channel), [channel]);
+function BroadcastPortrait({
+  channel,
+  onUnavailable,
+}: {
+  channel: Channel;
+  /** A DS channel whose portrait candidates all failed: drop it from rotation. */
+  onUnavailable?: (channelId: string) => void;
+}) {
+  const candidates = useMemo(
+    () =>
+      channel.ds
+        ? channel.dsPortrait
+          ? [channel.dsPortrait]
+          : defaultPortraitCandidates(channel.id)
+        : portraitCandidates(channel),
+    [channel],
+  );
   const framing = framingFor(channel.id);
   const [index, setIndex] = useState(0);
   const exhausted = index >= candidates.length;
-  const isIconFallback = !exhausted && index === candidates.length - 1;
+  const isIconFallback = !channel.ds && !exhausted && index === candidates.length - 1;
+
+  useEffect(() => {
+    if (channel.ds && exhausted) onUnavailable?.(channel.id);
+  }, [channel.ds, channel.id, exhausted, onUnavailable]);
 
   if (exhausted) {
+    if (channel.ds) return null;
     return (
       <div className={styles.portraitFallback} aria-hidden>
         <CircularFactionIcon faction={channel.id} size={176} />
@@ -345,10 +548,29 @@ function UnveilQuote({ quote }: { quote: string }) {
   );
 }
 
-export default function Transmission({ factions, ready = true }: TransmissionProps) {
-  const channels = useChannels(factions, ready);
+export default function Transmission({
+  factions,
+  ready = true,
+  pax = false,
+}: TransmissionProps) {
+  const dsNames = useDsFactionNames(pax);
+  const dsChannels = useDsChannels(pax, dsNames);
+  const allChannels = useChannels(factions, ready, pax, dsChannels);
+  const [dropped, setDropped] = useState<ReadonlySet<string>>(() => new Set());
+  const dropChannel = useCallback((id: string) => {
+    setDropped((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  }, []);
+  const channels = useMemo(
+    () => allChannels.filter((c) => !dropped.has(c.id)),
+    [allChannels, dropped],
+  );
   const reduced = useReducedMotion();
-  const [index, setIndex] = useState(0);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [voicesReady, setVoicesReady] = useState(false);
 
   // The voice bank loads on demand on the menu (AudioDirector mounts only in
@@ -369,24 +591,38 @@ export default function Transmission({ factions, ready = true }: TransmissionPro
     };
   }, []);
 
-  const channel = channels.length > 0 ? channels[index % channels.length] : undefined;
+  const activeIndex = activeId ? channels.findIndex((c) => c.id === activeId) : -1;
+  const currentIndex = activeIndex >= 0 ? activeIndex : 0;
+  const channel = channels.length > 0 ? channels[currentIndex] : undefined;
+  const channelId = channel?.id;
   const accent = useFactionAccent(channel?.id ?? "");
+
+  // Commit the channel on screen by id, so a later insertion before it (a DS
+  // channel shuffled in) or removal of another channel never swaps it.
+  useEffect(() => {
+    if (channelId && activeId !== channelId) setActiveId(channelId);
+  }, [channelId, activeId]);
 
   // Auto-advance: every ~12 s, reset on every channel change. It always
   // runs — hover, focus and reduced motion no longer stop it (reduced
   // motion only drops the drift/cross-fade animation, via `.reduced`).
   // The effect cleanup clears the single pending timer, so a remount
   // (StrictMode) never leaves a duplicated interval behind.
+  const channelsRef = useRef(channels);
+  channelsRef.current = channels;
   useEffect(() => {
     if (channels.length < 2) return;
-    const timer = window.setTimeout(
-      () => setIndex((i) => (i + 1) % channels.length),
-      AUTO_ADVANCE_MS,
-    );
+    const timer = window.setTimeout(() => {
+      const list = channelsRef.current;
+      if (list.length < 2) return;
+      const at = channelId ? list.findIndex((c) => c.id === channelId) : 0;
+      const next = list[(at + 1) % list.length];
+      if (next) setActiveId(next.id);
+    }, AUTO_ADVANCE_MS);
     return () => window.clearTimeout(timer);
-  }, [index, channels.length]);
+  }, [channelId, channels.length]);
 
-  const { quote, author } = channel ? quoteParts(channel.id) : { quote: "" };
+  const { quote, author } = channel ? quoteParts(channel) : { quote: "" };
 
   const voiceCategory = useMemo(() => {
     if (!channel || !voicesReady) return undefined;
@@ -421,7 +657,7 @@ export default function Transmission({ factions, ready = true }: TransmissionPro
       <div className={styles.stage} aria-hidden>
         {channel && (
           <div key={channel.id} className={styles.drift}>
-            <BroadcastPortrait channel={channel} />
+            <BroadcastPortrait channel={channel} onUnavailable={dropChannel} />
           </div>
         )}
       </div>

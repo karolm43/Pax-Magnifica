@@ -159,7 +159,7 @@ export default function MainMenu({
     <div className={styles.layout}>
       {/* Hero: the faction transmission broadcast, with title/nav over it. */}
       <section className={styles.hero}>
-        <Transmission factions={factions} ready={!factionsLoading} />
+        <Transmission factions={factions} ready={!factionsLoading} pax={paxDefault} />
 
         <div className={styles.menuColumn}>
           <div className={styles.brand}>
