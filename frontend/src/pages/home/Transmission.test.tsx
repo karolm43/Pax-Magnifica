@@ -1,6 +1,6 @@
 /* T-0472/T-0538/T-0611: the incoming-transmission broadcast — channel label,
- * quote text present from the start (one plain quote block, no per-word
- * spans), voice clip on click, rotation that runs while hovered/focused and
+ * quote text present from the start (one span per character, fading in left
+ * to right), voice clip on click, rotation that runs while hovered/focused and
  * under reduced motion, and manual prev/next arrows by the quote that pause
  * the rotation for ~30 s. Voices are mocked; audio never plays. */
 import { readFileSync } from "node:fs";
@@ -14,6 +14,7 @@ import Transmission, {
   AUTO_ADVANCE_MS,
   MANUAL_PAUSE_MS,
   REVEAL,
+  quoteRevealMs,
   resetDsFactionNamesCache,
 } from "./Transmission";
 import { PORTRAIT_FRAMING } from "./portraitFraming";
@@ -188,7 +189,7 @@ describe("Transmission", () => {
     render(<Transmission factions={FACTIONS} />);
     expect(channelLabelText()).toContain("The Emirates of Hacan");
     // Full quote present in the document from the start (accessible copy).
-    expect(screen.getByText(/no price too great for the Hacan/i)).toBeInTheDocument();
+    expect(screen.getByRole("blockquote").textContent).toMatch(/no price too great for the Hacan/i);
   });
 
   it("offers previous / next faction arrows but no auto-advance pause control (T-0611)", () => {
@@ -225,7 +226,8 @@ describe("Transmission", () => {
     expect(siblings[1]?.getAttribute("aria-hidden")).toBe("true");
     expect(siblings[2]?.querySelector("blockquote")).not.toBeNull();
     expect(speaker).toBe(siblings[3]);
-    const quote = screen.getByText(/no price too great for the Hacan/i);
+    const quote = screen.getByRole("blockquote");
+    expect(quote.textContent).toMatch(/no price too great for the Hacan/i);
     expect(
       quote.compareDocumentPosition(speaker) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -300,20 +302,26 @@ describe("Transmission", () => {
     expect(block("\\.channelKicker")).toContain("var(--kicker-d");
     expect(block("\\.channelName")).toContain("var(--name-d");
     expect(block("\\.divider")).toContain("var(--divider-d");
-    // T-0611: the whole quote fades as one block; the per-word layer is gone.
-    expect(block("\\.quote")).toContain("var(--quote-d");
-    expect(block("\\.quote")).toContain("animation: quoteFade 0.6s");
+    // The quote flows in character by character: each waits its index times the step.
+    expect(block("\\.char")).toContain("animation: charIn");
+    expect(block("\\.char")).toContain("var(--quote-d");
+    expect(block("\\.char")).toContain("var(--c, 0) * var(--char-step");
+    // Arrows are pinned to the overlay's bottom row (beside the speaker): the
+    // overlay grows upward with the quote, so a longer quote never moves them.
+    expect(block("\\.arrowButton")).toContain("position: absolute");
+    expect(block("\\.arrowButton")).toContain("bottom:");
+    expect(block("\\.arrowPrev")).toContain("left: calc(50% -");
+    expect(block("\\.arrowNext")).toContain("left: calc(50% +");
     // T-0611 attempt 2: arrows are always visible (no fade entrance).
     expect(block("\\.arrowButton")).not.toContain("animation:");
     expect(block("\\.author")).toContain("var(--author-d");
     expect(block("\\.speakerButton")).toContain("var(--speaker-d");
-    expect(css).not.toContain(".word");
     expect(css).not.toContain("wordUnveil");
     // The letter decode is gone.
     expect(css).not.toContain("decodeLetter");
     // Reduced motion stops every stage (media query and the .reduced class).
     const media = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    for (const cls of ["channelKicker", "channelName", "divider", "quote", "author", "speakerButton"]) {
+    for (const cls of ["channelKicker", "channelName", "divider", "quote", "char", "author", "speakerButton"]) {
       expect(media, `${cls} in the reduced-motion query`).toContain(`.${cls}`);
       expect(css, `${cls} under .reduced`).toContain(`.reduced .${cls}`);
     }
@@ -324,14 +332,14 @@ describe("Transmission", () => {
     const keyframes = [...css.matchAll(/@keyframes\s+([\w-]+)\s*\{([\s\S]*?)\n\}/g)];
     const names = keyframes.map((k) => k[1]);
     // Anti-vacuity: every reveal stage's keyframes were parsed.
-    for (const name of ["quoteFade", "riseIn", "nameUnveil", "drawOut", "diamondGlint", "speakerIn"]) {
+    for (const name of ["charIn", "riseIn", "nameUnveil", "drawOut", "diamondGlint", "speakerIn"]) {
       expect(names).toContain(name);
     }
-    // T-0611: the quote fade animates opacity only (no blur, no movement).
-    const quoteFade = keyframes.find((k) => k[1] === "quoteFade")?.[2] ?? "";
-    expect(quoteFade).toContain("opacity");
-    expect(quoteFade).not.toContain("filter");
-    expect(quoteFade).not.toContain("transform");
+    // A character fades with opacity only (no blur, no movement).
+    const charIn = keyframes.find((k) => k[1] === "charIn")?.[2] ?? "";
+    expect(charIn).toContain("opacity: 0");
+    expect(charIn).not.toContain("filter");
+    expect(charIn).not.toContain("transform");
     // Allowlist (not a denylist), so any other property — hyphenated layout
     // ones like letter-spacing or margin-top included — fails here.
     const allowed = new Set([
@@ -373,23 +381,27 @@ describe("Transmission", () => {
     expect(second.className).not.toBe("");
   });
 
-  it("times the author right after the quote fade, then the speaker (T-0611)", () => {
+  it("times the author right after the last character of the quote, then the speaker", () => {
     vi.useFakeTimers();
     render(<Transmission factions={FACTIONS} />);
     const quote = screen.getByRole("blockquote");
     const overlay = quote.closest<HTMLElement>("[data-reveal]");
     const v = (name: string) => Number.parseInt(overlay?.style.getPropertyValue(name) ?? "", 10);
+    const chars = Array.from(quote.textContent ?? "").length;
+    expect(chars).toBeGreaterThan(20);
     expect(v("--quote-d")).toBe(REVEAL.quote);
-    expect(v("--author-d")).toBe(REVEAL.quote + REVEAL.quoteFade);
-    expect(v("--author-d")).toBeLessThan(2600);
+    expect(v("--char-step")).toBe(REVEAL.quoteChar);
+    expect(v("--author-d")).toBe(REVEAL.quote + quoteRevealMs(chars));
     expect(v("--speaker-d")).toBe(v("--author-d") + REVEAL.speakerAfter);
-    // The timing is fixed, not measured per quote: switching channel keeps it.
-    advanceOneChannel();
-    const nextQuote = screen.getByRole("blockquote");
-    const nextOverlay = nextQuote.closest<HTMLElement>("[data-reveal]");
-    expect(Number.parseInt(nextOverlay?.style.getPropertyValue("--author-d") ?? "", 10)).toBe(
-      v("--author-d"),
-    );
+  });
+
+  it("paces the quote per character: same step each, fades overlapping, not too slow, not too fast", () => {
+    expect(quoteRevealMs(11) - quoteRevealMs(1)).toBe(10 * REVEAL.quoteChar);
+    // Many characters mid-fade at once: a soft gradient, not letters popping in.
+    expect(REVEAL.quoteCharFade / REVEAL.quoteChar).toBeGreaterThanOrEqual(15);
+    // A typical ~120-character quote is fully shown in 2-4.5 s.
+    expect(quoteRevealMs(120)).toBeGreaterThan(2000);
+    expect(quoteRevealMs(120)).toBeLessThan(4500);
   });
 
   it("reserves the speaker slot without a voice clip, so the quote sits at the same height (T-0601)", async () => {
@@ -432,12 +444,17 @@ describe("Transmission", () => {
     expect(overlay.lastElementChild?.tagName).toBe("BUTTON");
   });
 
-  it("renders the quote as one text block, no per-word spans (T-0611)", async () => {
+  it("renders the quote as one span per character, in order, with the full sentence as text", async () => {
     render(<Transmission factions={FACTIONS} />);
     const quote = screen.getByRole("blockquote");
-    // T-0611: no per-word spans, no decorative split layer; one plain block.
-    expect(quote.querySelectorAll("[data-word]")).toHaveLength(0);
-    expect(quote.querySelectorAll("span")).toHaveLength(0);
+    // One span per visible character, indexed by its position for the
+    // stagger (whitespace stays plain text); no hidden duplicate layer.
+    const chars = [...quote.querySelectorAll<HTMLElement>("span")];
+    expect(chars.length).toBeGreaterThan(20);
+    const text = Array.from(quote.textContent ?? "");
+    for (const span of chars) {
+      expect(span.textContent).toBe(text[Number(span.style.getPropertyValue("--c"))]);
+    }
     expect(quote.querySelector("[aria-hidden]")).toBeNull();
     expect(quote.textContent).toMatch(/^“.*no price too great for the Hacan.*”$/i);
     // Title -> divider -> quote -> author -> speaker, on the overlay.
@@ -459,8 +476,8 @@ describe("Transmission", () => {
     advanceOneChannel();
     const after = screen.getByRole("blockquote");
     expect(after).not.toBe(before);
-    expect(after.querySelectorAll("[data-word]")).toHaveLength(0);
-    expect(after.querySelectorAll("span")).toHaveLength(0);
+    // Fresh character spans: their fades start over.
+    expect(after.querySelectorAll("span").length).toBeGreaterThan(0);
   });
 
   it("shows the whole quote at once under reduced motion: plain text, no animation (T-0611)", () => {
@@ -494,7 +511,7 @@ describe("Transmission", () => {
     }
     // Presentation only: the quote text itself is the lore text, unchanged.
     expect(blockquote?.textContent).toContain(loreQuote);
-    expect(screen.getByText(/Together~sing~one~together/i)).toBeInTheDocument();
+    expect(blockquote?.textContent).toMatch(/Together~sing~one~together/i);
   });
 
   it("renders the title as kicker + faction name with non-breaking hyphens (T-0598 attempt 2)", () => {
@@ -771,12 +788,12 @@ describe("Transmission — arrows and quote fade (T-0611)", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("quote block CSS fades once as a whole with opacity only (T-0611, CSS text)", () => {
+  it("quote CSS animates per character, never the block itself (CSS text)", () => {
     const css = readFileSync(resolve(__dirname, "Transmission.module.css"), "utf-8");
     const block = (selector: string): string =>
       css.match(new RegExp(`${selector}\\s*\\{([^}]*)`))?.[1] ?? "";
-    expect(block("\\.quote")).toContain("animation: quoteFade 0.6s");
-    expect(block("\\.quote")).not.toContain("filter");
+    expect(block("\\.char")).toContain("animation: charIn");
+    expect(block("\\.quote")).not.toContain("animation:");
     expect(css).not.toContain("wordUnveil");
     expect(block("\\.quoteRow")).toContain("display: flex");
     expect(block("\\.arrowButton")).toContain("border-radius: 999px");
@@ -787,6 +804,7 @@ describe("Transmission — arrows and quote fade (T-0611)", () => {
     // Reduced motion removes the quote animation as well.
     const reduced = css.slice(css.indexOf(".reduced .drift"));
     expect(reduced).toContain(".reduced .quote");
+    expect(reduced).toContain(".reduced .char");
   });
 });
 
@@ -822,7 +840,7 @@ describe("Transmission — Discordant Stars channels (T-0610)", () => {
     advanceOneChannel();
     advanceOneChannel();
     expect(channelLabelText()).toContain("Shipwrights of Axis");
-    expect(screen.getByText(/Steel remembers every hand/)).toBeInTheDocument();
+    expect(screen.getByRole("blockquote").textContent).toMatch(/Steel remembers every hand/);
     expect(screen.getByText("— The Axis Founders")).toBeInTheDocument();
     expect(
       container.querySelector('img[src="/faction_portraits/axis.png"]'),

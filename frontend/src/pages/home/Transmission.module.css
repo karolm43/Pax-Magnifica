@@ -304,13 +304,12 @@
   animation: diamondGlint 1.2s var(--ds-ease) calc(var(--divider-d, 620ms) + 120ms) both;
 }
 
-/* T-0611: the quote block with small prev/next arrows flanking it. The row
-   carries the layout only; the quote and arrows fade in together. */
+/* T-0611: the quote block. The prev/next arrows are positioned against the
+   overlay (see .arrowButton), not laid out in this row. */
 .quoteRow {
+  --quote-fz: clamp(var(--ds-fz-md), 1.35vw, var(--ds-fz-xl));
   display: flex;
-  align-items: center;
   justify-content: center;
-  gap: var(--ds-space-sm);
   width: 100%;
 }
 
@@ -331,7 +330,7 @@
   margin: 0;
   font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
   font-style: italic;
-  font-size: clamp(var(--ds-fz-md), 1.35vw, var(--ds-fz-xl));
+  font-size: var(--quote-fz);
   line-height: 1.5;
   /* T-0601: ink and shadow as variables; the shadow is lighter (no 24px
      smear) — the haze is the scrim's job. */
@@ -350,12 +349,20 @@
      ornament glyph is duplicated here. */
   width: 100%;
   overflow-wrap: break-word;
-  /* T-0611: the whole quote fades in once as one block — opacity only, no
-     per-word stagger. */
-  animation: quoteFade 0.6s var(--ds-ease) var(--quote-d, 980ms) both;
+  /* Character by character: each `.char` span fades in on its own delay,
+     starting at `--quote-d`. */
 }
 
-@keyframes quoteFade {
+/* One character of the quote. Each starts `--char-step` after the previous
+   one but fades for many steps, so ~30 characters are mid-fade at any moment:
+   a soft gradient edge that flows left to right through every word, line
+   after line. Opacity only (nothing that changes layout). */
+.char {
+  animation: charIn var(--char-fade, 650ms) cubic-bezier(0.4, 0, 0.6, 1)
+    calc(var(--quote-d, 980ms) + var(--c, 0) * var(--char-step, 22ms)) both;
+}
+
+@keyframes charIn {
   from {
     opacity: 0;
   }
@@ -391,10 +398,24 @@
   height: var(--ds-btn-h-sm);
   min-height: var(--ds-btn-h-sm);
   padding: 0;
+  /* Pinned to the overlay's bottom row, flanking the speaker (‹ speaker ›).
+     The overlay is anchored at the bottom and grows upward with the quote,
+     so this row never moves, whatever the quote's length. */
+  position: absolute;
+  bottom: var(--arrow-bottom, 2px);
   border-radius: 999px;
   font-family: var(--ds-font-display);
   font-size: var(--ds-fz-md);
   line-height: 1;
+}
+
+/* Either side of the centred speaker (36px) with a small gap. */
+.arrowPrev {
+  left: calc(50% - var(--ds-btn-h-md) / 2 - var(--ds-space-md) - var(--ds-btn-h-sm));
+}
+
+.arrowNext {
+  left: calc(50% + var(--ds-btn-h-md) / 2 + var(--ds-space-md));
 }
 
 /* Kicker and author: a soft fade and a few-pixel rise. Only opacity,
@@ -563,6 +584,7 @@
   .divider,
   .divider::after,
   .quote,
+  .char,
   .author,
   .speakerButton {
     animation: none;
@@ -578,6 +600,7 @@
 .reduced .divider,
 .reduced .divider::after,
 .reduced .quote,
+.reduced .char,
 .reduced .author,
 .reduced .speakerButton {
   animation: none;
@@ -615,9 +638,11 @@
     width: min(92vw, 520px);
     max-width: min(92vw, 520px);
     padding: var(--ds-space-sm) var(--ds-space-md) var(--ds-space-xs);
+    /* Arrows stay level with the speaker above the bottom padding. */
+    --arrow-bottom: calc(var(--ds-space-xs) + 2px);
   }
-  .quote {
-    font-size: 0.95rem;
+  .quoteRow {
+    --quote-fz: 0.95rem;
   }
   /* Long faction names may wrap at spaces in the narrow strip (hyphenated
      tokens still cannot split: their hyphens render non-breaking). */

@@ -5,7 +5,7 @@
  * fading out to the right over the menu's own background art
  * (`/static/extra/main_menu.jpg` on StartScreen's `.root`, which this layer
  * never covers — the root here is transparent), a channel label,
- * the faction quote fading in as one block (T-0611), an optional real voice clip
+ * the faction quote flowing in left to right at a steady pace, an optional real voice clip
  * on click, with a static/scanline cut on every change. Prev/next arrows by
  * the quote switch channels manually and pause auto-advance for ~30 s; the
  * channel otherwise advances on its own every ~12 s (never paused by hover /
@@ -374,44 +374,56 @@ function BroadcastPortrait({
 /**
  * The entrance choreography (T-0601, T-0611), in ms from the moment a
  * channel's text mounts. Title first (kicker, then name), the divider draws
- * out from its centre, the whole quote fades in once as one block (opacity
- * only), then the author and speaker follow. Pure CSS animations driven by
- * these delays: no timers, so StrictMode's double effects cannot double
- * anything. Reduced motion skips all of it (text shown at once).
+ * out from its centre, the quote flows in left to right at a steady
+ * pace (overlapping per-character fades), then the author and speaker follow. Pure CSS animations
+ * driven by these delays: no timers, so StrictMode's double effects cannot
+ * double anything. Reduced motion skips all of it (text shown at once).
  */
 const QUOTE_START = 980;
-const QUOTE_FADE = 600;
 export const REVEAL = {
   kicker: 0,
   name: 260,
   divider: 620,
   quote: QUOTE_START,
-  quoteFade: QUOTE_FADE,
-  /** Author starts right after the quote's fade, not 2.6 s later. */
-  author: QUOTE_START + QUOTE_FADE,
+  /** Gap between two characters starting their fade (reading pace). */
+  quoteChar: 22,
+  /** Fade length of one character: many steps long, so the fades overlap
+   *  into a soft gradient that flows left to right through each word. */
+  quoteCharFade: 650,
   /** Speaker button, after the author. */
   speakerAfter: 380,
-  speaker: QUOTE_START + QUOTE_FADE + 380,
 } as const;
 
+/** Duration of the quote reveal: last character's start + its fade. */
+export function quoteRevealMs(chars: number): number {
+  const n = Math.max(1, Math.floor(chars));
+  return (n - 1) * REVEAL.quoteChar + REVEAL.quoteCharFade;
+}
+
 /**
- * The quote as one plain block of text (T-0611: no per-word spans and no
- * stagger). Deepwrought's `~`-joined token gets a `<wbr/>` after every `~`,
- * so lines break only at the tildes, never inside a word.
+ * The quote, one span per character (`--c` = its position, which the CSS
+ * turns into a delay), so the text flows in smoothly left to right, inside
+ * each word as well, line after line. Whitespace stays plain text (it still
+ * advances the pace, a natural beat between words), so the block wraps
+ * exactly like the plain sentence. Deepwrought's `~`-joined token gets a
+ * `<wbr/>` after every `~`, so lines break only at the tildes, never inside a
+ * word.
  */
 function QuoteText({ quote }: { quote: string }) {
-  const text = quoted(quote);
-  if (!text.includes("~")) return <>{text}</>;
+  const chars = Array.from(quoted(quote));
   const nodes: ReactNode[] = [];
-  let start = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    if (text[i] === "~") {
-      nodes.push(text.slice(start, i + 1));
-      nodes.push(<wbr key={i} />);
-      start = i + 1;
+  chars.forEach((ch, c) => {
+    if (/\s/.test(ch)) {
+      nodes.push(ch);
+      return;
     }
-  }
-  if (start < text.length) nodes.push(text.slice(start));
+    nodes.push(
+      <span key={c} className={styles.char} style={{ "--c": c } as CSSProperties}>
+        {ch}
+      </span>,
+    );
+    if (ch === "~") nodes.push(<wbr key={`wbr-${c}`} />);
+  });
   return <>{nodes}</>;
 }
 
@@ -518,20 +530,25 @@ export default function Transmission({
     if (channel && voiceCategory) sayVoice(channel.id, voiceCategory);
   };
 
-  // Stage delays for the fixed choreography (T-0611: static, no measured
-  // line count).
+  // Remount every stage per channel — title, divider, quote AND the speaker
+  // (or its reserved slot) — so the whole unveil replays on each change; a
+  // finished CSS animation never restarts on its own.
+  const textKey = channel?.id ?? "none";
+
+  // Character by character at a fixed pace: the author waits for the end.
+  const quoteMs = quoteRevealMs(Array.from(quoted(quote)).length);
+  const authorDelay = REVEAL.quote + quoteMs;
+
   const revealVars = {
     "--kicker-d": `${REVEAL.kicker}ms`,
     "--name-d": `${REVEAL.name}ms`,
     "--divider-d": `${REVEAL.divider}ms`,
     "--quote-d": `${REVEAL.quote}ms`,
-    "--author-d": `${REVEAL.author}ms`,
-    "--speaker-d": `${REVEAL.speaker}ms`,
+    "--char-step": `${REVEAL.quoteChar}ms`,
+    "--char-fade": `${REVEAL.quoteCharFade}ms`,
+    "--author-d": `${authorDelay}ms`,
+    "--speaker-d": `${authorDelay + REVEAL.speakerAfter}ms`,
   } as CSSProperties;
-  // Remount every stage per channel — title, divider, quote AND the speaker
-  // (or its reserved slot) — so the whole unveil replays on each change; a
-  // finished CSS animation never restarts on its own.
-  const textKey = channel?.id ?? "none";
 
   return (
     <section
@@ -584,7 +601,7 @@ export default function Transmission({
               <button
                 key="prev"
                 type="button"
-                className={buttonClass("default", "sm", styles.arrowButton)}
+                className={buttonClass("default", "sm", styles.arrowButton, styles.arrowPrev)}
                 aria-label="Previous faction"
                 title="Previous faction"
                 onClick={() => stepChannel(-1)}
@@ -600,7 +617,7 @@ export default function Transmission({
               <button
                 key="next"
                 type="button"
-                className={buttonClass("default", "sm", styles.arrowButton)}
+                className={buttonClass("default", "sm", styles.arrowButton, styles.arrowNext)}
                 aria-label="Next faction"
                 title="Next faction"
                 onClick={() => stepChannel(1)}
@@ -631,7 +648,7 @@ export default function Transmission({
             <svg
               width="18"
               height="18"
-              viewBox="0 0 24 24"
+              viewBox="-1.25 0 24 24" /* glyph spans x 2..19.5: centred in the disc */
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
