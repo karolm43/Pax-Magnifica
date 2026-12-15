@@ -3,8 +3,9 @@
  *
  * The window sweep (`windows.audit.ts`) only photographs the in-game decision windows, so the
  * screens a player meets before the game — main menu, lobby browser, lobby room, faction
- * picker, codex — were never pictured. This file photographs each of them at 1920x1080 and
- * 1366x768 into `fuzz_reports/shell/shots/<screen>__<width>.png`, with a sidecar JSON per shot:
+ * picker, codex — were never pictured. This file photographs each of them at 1920x1080,
+ * 1366x768 and 1280x720 into `fuzz_reports/shell/shots/<screen>__<width>.png`, with a sidecar
+ * JSON per shot:
  * horizontal page overflow (`scrollWidth > clientWidth`), text under 12px, clipped buttons
  * (the pure `evaluateClippedButtons` from `./windowChecks`, fed with shell-scoped facts) and,
  * for the faction picker, the `centred` verdict (`evaluateCentred`) against the free area
@@ -43,6 +44,7 @@ const SHOTS = path.join(REPO, "fuzz_reports", "shell", "shots");
 const SIZES = [
   { width: 1920, height: 1080 },
   { width: 1366, height: 768 },
+  { width: 1280, height: 720 },
 ] as const;
 
 const MIN_FONT_PX = 12;
@@ -476,6 +478,58 @@ async function openMiltyLobbyDraft(page: Page): Promise<void> {
   await expect(page.getByText(/Taken by seat/, { exact: false }).first()).toBeVisible();
 }
 
+/** T-0605: main menu subpages and modals reachable before a game starts. */
+async function openRules(page: Page): Promise<void> {
+  await gotoMenu(page);
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Rules", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Search topics" })).toBeVisible();
+}
+
+async function openLibrary(page: Page): Promise<void> {
+  await gotoMenu(page);
+  await page.getByRole("button", { name: "Components", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Components library" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Component categories" })).toBeVisible();
+}
+
+async function openRound(page: Page): Promise<void> {
+  await page.goto("/round");
+  await expect(page.getByRole("heading", { name: "How a round works" })).toBeVisible();
+}
+
+async function openNews(page: Page): Promise<void> {
+  await gotoMenu(page);
+  await page.getByRole("button", { name: "What's new", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "What's new", exact: true })).toBeVisible();
+}
+
+async function openSettings(page: Page): Promise<void> {
+  await gotoMenu(page);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+}
+
+async function openHowToPlay(page: Page): Promise<void> {
+  await gotoMenu(page);
+  await page.getByRole("button", { name: "How to play", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "How to play" })).toBeVisible();
+}
+
+async function openLoadGame(page: Page): Promise<void> {
+  await gotoMenu(page);
+  await page.getByRole("button", { name: "Load game", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Load game" })).toBeVisible();
+}
+
+async function openMenuPax(page: Page): Promise<void> {
+  await gotoMenu(page);
+  const paxSwitch = page.getByRole("switch", { name: "PAX" });
+  await expect(paxSwitch).toBeVisible();
+  if (!(await paxSwitch.isChecked())) await paxSwitch.click();
+  await expect(paxSwitch).toBeChecked();
+}
+
 async function openFactionPreview(page: Page): Promise<void> {
   // Draft table (T-0527): adding the bots selected seats 3/4 as active, so
   // re-select seat 1 via its plate before opening the preview from the board.
@@ -547,6 +601,15 @@ const SCREENS: Screen[] = [
       await expect(page.getByRole("link", { name: /All factions/ })).toBeVisible();
     },
   },
+  // T-0605: pre-game pages and modals reachable from the main menu.
+  { id: "rules", label: "Rules browser", picker: false, open: openRules },
+  { id: "library", label: "Components library", picker: false, open: openLibrary },
+  { id: "round", label: "How a round works", picker: false, open: openRound },
+  { id: "news", label: "What's new page", picker: false, open: openNews },
+  { id: "settings", label: "Settings modal", picker: false, open: openSettings },
+  { id: "how-to-play", label: "How to play modal", picker: false, open: openHowToPlay },
+  { id: "load-game", label: "Load game modal", picker: false, open: openLoadGame },
+  { id: "menu-pax", label: "Main menu (PAX on)", picker: false, open: openMenuPax },
 ];
 
 /* ---------------------------------------------------------------- the run ---------------------- */

@@ -1,7 +1,7 @@
 ---
 id: T-0605
 title: Shell audit shoots every pre-game screen (menu subpages, menu modals) at 1280, 1366 and 1920
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-15
@@ -56,3 +56,22 @@ npm run e2e:shell
 ## Out of scope
 
 - Fixing any layout (T-0607..T-0609); in-game windows (`windows.audit.ts`).
+
+## Result
+
+Changed files:
+- `frontend/e2e/audit/shell.audit.ts`: added `1280x720` to `SIZES`; added `openRules`, `openLibrary`, `openRound`, `openNews`, `openSettings`, `openHowToPlay`, `openLoadGame`, `openMenuPax` and eight `SCREENS` entries (`rules`, `library`, `round`, `news`, `settings`, `how-to-play`, `load-game`, `menu-pax`). Subpages/modals open via their main-menu button (dialog landmarks for modals); `/round` uses `page.goto` since it has no menu button. `menu-pax` switches the PAX DLC switch on and waits for `toBeChecked`.
+
+QA:
+- `npx tsc --noEmit -p tsconfig.app.json` — No errors found.
+- `npx eslint e2e/audit/shell.audit.ts` — No issues found.
+- `npm run e2e:shell` — exit 0; 20 tests passed (5.9m); gallery: `20 shell screens / 60 shots / 0 with findings` → `fuzz_reports/shell/shots/index.html`.
+- Screen × width: 20 screens × 3 widths (1920x1080, 1366x768, 1280x720) = 60 shots, all 24 new sidecars present with no harness errors.
+- Automated findings on the new screens (`no-horizontal-overflow`, `no-tiny-font`, `no-clipped-button`): none (all `ok: true` at every width; 0 console errors, 0 failed requests).
+
+### Anti-vacuity
+
+The change is test-only (audit spec); no production code changed. Temporarily changed the `load-game` landmark to `dialog "Load game X"`, ran `npx playwright test -c e2e/audit/playwright.audit.config.ts shell.audit.ts -g "load-game"` → exit 1 with `expect(harnessErrors, "harness errors (screen never opened)").toEqual([])` failing (`Locator: getByRole('dialog', { name: 'Load game X' })`, timeout 20s) — proving a screen that does not open fails the harness. Restored the landmark, reran the same command → 1 passed (30.9s), exit 0.
+
+Skipped checks: none.
+Open questions: none.
