@@ -355,6 +355,21 @@ describe("ActivityPanel turn log (T-0584)", () => {
     expect(statusLine.closest("[aria-label=\"Status phase\"]")).not.toBeNull();
   });
 
+  it("draws each line as a kind icon plus sentence, with no faction avatar (T-0585)", () => {
+    setFeed([
+      makeEntry(1, { action: "tactical.activate", subject: "105", actor_id: "p1" }, 1_000_000),
+      makeEntry(2, { action: "tactical.end", subject: null, actor_id: "p2", turn_player: "p2", step: null }, 1_000_060),
+    ]);
+    renderPanel();
+
+    for (const line of [screen.getByText(/activated/), screen.getByText(/finished the tactical action/)]) {
+      const row = line.closest<HTMLElement>("[title]");
+      expect(row).not.toBeNull();
+      expect(within(row!).queryByRole("img")).toBeNull();
+      expect(row!.querySelector("svg")).not.toBeNull();
+    }
+  });
+
   it("exports the visible log as activity-r<round>.txt, expanding folded groups and keeping private data out", async () => {
     const hidden = makeEntry(2, {
       action: "tech.research",

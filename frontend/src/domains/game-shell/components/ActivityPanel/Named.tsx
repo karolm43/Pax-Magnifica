@@ -14,6 +14,7 @@ import { getRelicData } from "@/entities/lookup/relics";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
 import { getTechData } from "@/entities/lookup/tech";
+import { getGenericUnitDataByAsyncId, getUnitData } from "@/entities/lookup/units";
 import { prettifyId } from "../GameEventPanel/eventFormatting";
 import { plotCardDescription } from "@/domains/setup/factionComponents";
 import classes from "./Named.module.css";
@@ -26,6 +27,7 @@ export type NamedKind =
   | "objective"
   | "strategy"
   | "planet"
+  | "unit"
   | "leader"
   | "promissory"
   | "relic"
@@ -188,6 +190,23 @@ function baseHint(
           p.legendaryAbilityName
             ? `${p.legendaryAbilityName}: ${p.legendaryAbilityText ?? ""}`
             : null,
+        ]),
+      };
+    }
+    case "unit": {
+      const u = getUnitData(id) ?? getGenericUnitDataByAsyncId(id);
+      if (!u) return null;
+      const dice =
+        u.combatDieCount && u.combatDieCount > 1 ? ` (${u.combatDieCount} dice)` : "";
+      return {
+        name: u.name,
+        meta: clean(["Unit", u.subtitle]).join(" · "),
+        lines: clean([
+          u.cost != null ? `Cost: ${u.cost}` : null,
+          u.combatHitsOn != null ? `Combat: ${u.combatHitsOn}+${dice}` : null,
+          u.moveValue != null ? `Move: ${u.moveValue}` : null,
+          u.capacityValue != null ? `Capacity: ${u.capacityValue}` : null,
+          u.ability,
         ]),
       };
     }

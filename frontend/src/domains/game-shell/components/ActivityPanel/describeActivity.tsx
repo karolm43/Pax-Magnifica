@@ -155,8 +155,8 @@ function exploreCardName(id: string | null): string {
   return getExploration(id)?.name ?? prettifyId(id);
 }
 
-/** "2 cruisers, 1 carrier" - counts by unit type from a set of facts (T-0274). */
-function unitList(facts: ActivityFact[], types: readonly string[]): string | null {
+/** "2 cruisers, 1 carrier" - counts by unit type from a set of facts (T-0274), each name a hoverable `Named` (T-0585). */
+function unitList(facts: ActivityFact[], types: readonly string[]): ReactNode | null {
   const counts = new Map<string, number>();
   for (const fact of facts) {
     const n = fact.delta ?? 0;
@@ -164,12 +164,20 @@ function unitList(facts: ActivityFact[], types: readonly string[]): string | nul
     counts.set(fact.value, (counts.get(fact.value) ?? 0) + n);
   }
   if (counts.size === 0) return null;
-  return [...counts.entries()]
-    .map(([unit, n]) => {
-      const name = resolveUnitName(unit).toLowerCase();
-      return `${n} ${name}${n > 1 && !name.endsWith("s") ? "s" : ""}`;
-    })
-    .join(", ");
+  return (
+    <>
+      {[...counts.entries()].map(([unit, n], index) => {
+        const name = resolveUnitName(unit).toLowerCase();
+        const noun = `${name}${n > 1 && !name.endsWith("s") ? "s" : ""}`;
+        return (
+          <span key={unit}>
+            {index > 0 ? ", " : ""}
+            {n} <Named kind="unit" id={unit}>{noun}</Named>
+          </span>
+        );
+      })}
+    </>
+  );
 }
 
 /**
@@ -309,12 +317,16 @@ function revealPlace(fact: ActivityFact, ctx: ActivityContext): ReactNode {
   return null;
 }
 
-/** "2 cruisers" - a counted unit type (the same plural rule as ``unitList``). */
-function unitCount(delta: number, value: string): string {
+/** "2 cruisers" - a counted unit type (the same plural rule as ``unitList``), hoverable via `Named` (T-0585). */
+function unitCount(delta: number, value: string): ReactNode {
   const base = resolveUnitName(value).toLowerCase();
   const n = Math.abs(delta);
   const noun = base === "infantry" || n <= 1 || base.endsWith("s") ? base : `${base}s`;
-  return `${n} ${noun}`;
+  return (
+    <>
+      {n} <Named kind="unit" id={value}>{noun}</Named>
+    </>
+  );
 }
 
 /**

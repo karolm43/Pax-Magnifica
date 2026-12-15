@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { Loader, Text, Tooltip } from "@/ds";
+import { Loader, Text } from "@/ds";
 import cx from "clsx";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
@@ -48,27 +48,6 @@ function displayName(id: string, player: ActivityPlayer | undefined): string {
   if (player?.faction_name?.trim()) return player.faction_name.trim();
   if (player?.display_name.trim()) return player.display_name.trim();
   return player?.faction ? prettifyId(player.faction) : prettifyId(id);
-}
-
-function PlayerBadge({
-  player,
-  id,
-  size,
-}: {
-  player: ActivityPlayer | undefined;
-  id: string | null;
-  size: number;
-}) {
-  if (!id || !player?.faction) {
-    return <span className={classes.noFaction} style={{ width: size, height: size }} />;
-  }
-  return (
-    <Tooltip label={displayName(id, player)} withArrow openDelay={300}>
-      <span className={classes.faction}>
-        <CircularFactionIcon faction={player.faction} size={size} />
-      </span>
-    </Tooltip>
-  );
 }
 
 /** Header time as HH:MM in local time; the full date lives in the tooltip. */
@@ -133,7 +112,6 @@ function Row({
   const a = entry.activity;
   const view = describeActivity(a, ctx);
   const Icon = view.Icon;
-  const actor = a.actor_id ? ctx.players[a.actor_id] : undefined;
   const timestamp = entry.created_at === null ? null : entry.created_at * 1000;
   return (
     <div
@@ -143,11 +121,8 @@ function Row({
       style={toneStyle(view.tone)}
       title={timestamp !== null ? formatAbsoluteTime(timestamp) : undefined}
     >
-      <span className={classes.mark}>
-        <PlayerBadge player={actor} id={a.actor_id} size={26} />
-        <span className={classes.glyph}>
-          <Icon size={10} stroke={2.4} />
-        </span>
+      <span className={classes.kind} aria-hidden="true">
+        <Icon size={15} stroke={2.2} />
       </span>
       <div className={classes.body}>
         <ActivityLine view={view} />
