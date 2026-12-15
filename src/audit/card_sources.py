@@ -84,10 +84,6 @@ VOCABULARY: dict[str, str] = {
 ALLOWED: dict[tuple[str, str], str] = {
     (
         "frontend/src/entities/data/systems.ts",
-        "silence",
-    ): "planet/system id in frontend data mirrors, not an action-card reference",
-    (
-        "frontend/src/entities/data/systems.ts",
         "syndicate",
     ): "faction id in frontend data mirrors, not an action-card reference",
     (
