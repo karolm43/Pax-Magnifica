@@ -404,7 +404,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0606 pre-game style review: style spec + PG findings per screen (Opus verdicts) | orchestrator | T-0605 | `+docs/audit/2026-12-15/PREGAME_REVIEW.md`, `docs/tickets/QUEUE.md` (notes line) | done |
 | T-0607 shared `PageFrame` in ds; Rules, Components, Codex, Round, News on it | designer (Opus Medium) | T-0606; designer lane | `+frontend/src/ds/PageFrame.*`, `frontend/src/ds/{index.ts,tokens.css}`, `frontend/src/domains/rules/RulesBrowserPage.*`, `frontend/src/pages/public/**`, `frontend/src/domains/library/**` (layout CSS) | open |
 | T-0608 main menu + Settings / How to play / Load game modals on the style (incl. ex-T-0604) | designer (Opus Medium) | T-0607 (uses `PageFrame`, tokens), T-0610 (same menu, DS channels in the shots), T-0611 (keeps its arrows + quote fade; "no arrows" superseded); designer lane | `frontend/src/pages/{MainMenu,StartScreen}.*`, `frontend/src/pages/home/**` (CSS + presentation markup), `frontend/src/shared/ui/PaxDlcTile*`, `frontend/src/domains/settings/components/SettingsModal*`, `frontend/src/domains/tutorial/HowToPlayModal*`, `frontend/src/domains/network/LobbyScreens*` | open |
-| T-0609 lobby browser, creator, lobby room / Milty on the style | designer (Opus Medium) | T-0607, T-0595 (same `setup/room`, `setup/preview`); designer lane | `frontend/src/domains/network/LobbyBrowser.*`, `frontend/src/domains/setup/{creator,room}/**` (CSS + presentation markup) | open |
+| T-0609 lobby browser, creator, lobby room / Milty on the style | designer (Opus Medium) | T-0607, T-0595 (same `setup/room`, `setup/preview`); designer lane | `frontend/src/domains/network/LobbyBrowser.*`, `frontend/src/domains/setup/{creator,room}/**` (CSS + presentation markup), `frontend/e2e/audit/shell.audit.ts` (two Milty tab shots) | open |
 | T-0610 PAX on: DS factions (portrait + user quote) in the menu rotation | builder | - (needs the user's quotes for content; mechanism lands without them); before T-0608 | `frontend/src/pages/home/{Transmission.tsx,Transmission.test.tsx,portraitFraming.ts,portraitFraming.test.ts}`, `frontend/src/pages/MainMenu.tsx` (prop wiring), `+frontend/src/entities/lore/dsFactionLore.ts`, `+frontend/src/entities/lore/dsFactionLore.test.ts`, `src/audit/card_sources.py` (allowlist only if flagged) | done |
 | T-0611 main-menu transmission: prev/next arrows by the quote, whole quote fades in (user 2026-12-15) | builder | T-0610 (same `Transmission.tsx`); before T-0608 | `frontend/src/pages/home/{Transmission.tsx,Transmission.module.css,Transmission.test.tsx}` | done |
 
@@ -455,8 +455,8 @@ window; then run as much as possible overnight, unattended):
   - T-0610 quotes: if the user has not supplied them when T-0610 runs, it ships the mechanism with an empty record;
     the quotes become a one-file follow-up.
   - T-0606 review (orchestrator 2026-12-15): `docs/audit/2026-12-15/PREGAME_REVIEW.md` - 32 findings: T-0607 9
-    (+ shared PG-01 typefaces, PG-02 gold selection token), T-0608 9, T-0609 12. Designers read the `## Style spec`
-    first.
+    (+ shared PG-01 typefaces, PG-02 gold selection token), T-0608 9, T-0609 20 (incl. Milty addendum PG-33..PG-40,
+    user 2026-12-15). Designers read the `## Style spec` first.
 
 Block 83 notes (director, 2026-12-14; release-gate plan):
 - Gate today: A green on the code (the guard is red only on a stale allowlist entry - T-0562), B and C green, D waits

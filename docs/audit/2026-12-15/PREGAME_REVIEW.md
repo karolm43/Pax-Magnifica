@@ -119,6 +119,22 @@ Every gallery screen has at least one row above (menu, menu-pax, settings, how-t
 | SH-30 small Try it | Fixed (larger); colour -> secondary spec. | PG-10 |
 | T-0604 menu block narrower at 1101-1366 | Not reproduced at 1280/1366 (block ~270 px inside the portrait). Keep a 1180 px shot in T-0608. | PG-14 |
 
+## Addendum: Milty preview and draft (user report 2026-12-15)
+
+The user reported that the windows after the Milty creator - the draft preview of slices and factions, and the
+Milty draft tabs - look ugly and unprofessional. Orchestrator (Opus) reviewed the shots; verdicts below.
+
+| ID | Screen | Width | What is wrong | Fix | Owner |
+|---|---|---|---|---|---|
+| PG-33 | milty preview, milty lobby | all | Slice card = 440 px tall box where the hex cluster fills ~40 % of a black well; "HOME" plus a "_ _ _" placeholder under it reads as debug output. | Tighter card (map well sized to the cluster, no placeholder line; home hex shows the seat colour or an outline only). | T-0609 |
+| PG-34 | milty preview, milty lobby | all | "Optimal R 9 · I 4 · F 1": mono letters inside outlined circles look like debug chips; the R/I/F meaning is not explained. | One compact stat row with the resource / influence icons used in game (planet card icons) and a tooltip "optimal value"; F (flex) labelled. | T-0609 |
+| PG-35 | milty preview, milty lobby | all | Feature tags in five unrelated outline colours (wormhole violet, tech blue, anomaly orange, legendary gold) wrap to 2-3 rows and dominate the card. | Small icon chips (wormhole, tech skip colour dot, anomaly icon, legendary star) in one neutral chip style, one row, names in the tooltip. | T-0609 |
+| PG-36 | milty preview, milty lobby | all | "Value 10.3" gold capsule on every card: raw decimals, no scale; "▸ Value breakdown" is a bare disclosure. | Value as a one-decimal number with a small bar vs the slice range (min..max of this draft); breakdown in a popover or tooltip. | T-0609 |
+| PG-37 | milty preview | all | Full-width grey "Reroll" on every card is the heaviest element; Accept / Back are not visible without scrolling 7 slices. | Reroll = small icon button in the card header; Accept (primary) + Back pinned in the PageFrame header or a sticky footer. | T-0609 |
+| PG-38 | milty preview | all | The factions offered by the draft are below the fold under the slices with no anchor; no overview of the whole draft (slices + factions) in one screen at 1920. | Two-pane layout at >= 1600 px (slices grid + faction column), or tabs Slices / Factions like the lobby; a count summary in the header. | T-0609 |
+| PG-39 | milty lobby | all | "Take slice A" is a full-width grey button; "Taken by seat 1 (Auditor)" is a gold capsule on top; taken cards keep full contrast. | Primary "Take" only on your turn; taken slices dimmed with the seat colour edge and the seat name. | T-0609 |
+| PG-40 | milty lobby Factions / Positions tabs | all | Not in the gallery: `e2e:shell` shoots only the Slices tab. | T-0609 adds `milty-lobby-factions` and `milty-lobby-positions` shots and applies the same card / chip spec there. | T-0609 |
+
 ## Count per owner
 
-T-0607: 9 own (PG-03..PG-11) + the shared token / typeface work for PG-01, PG-02. T-0608: 9 (PG-12..PG-19, PG-32). T-0609: 12 (PG-20..PG-31). PG-01 and PG-02 apply in all three.
+T-0607: 9 own (PG-03..PG-11) + the shared token / typeface work for PG-01, PG-02. T-0608: 9 (PG-12..PG-19, PG-32). T-0609: 20 (PG-20..PG-31, PG-33..PG-40). PG-01 and PG-02 apply in all three.
