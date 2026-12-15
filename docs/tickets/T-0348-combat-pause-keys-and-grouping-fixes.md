@@ -1,7 +1,7 @@
 ---
 id: T-0348
 title: Combat pauses - one pause per moment, per planet, and the round-1 pause survives start-of-combat hits
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-11

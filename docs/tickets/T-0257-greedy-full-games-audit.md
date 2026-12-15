@@ -1,6 +1,6 @@
 ---
 id: T-0257
-title: Night audit - full games to 10 VP between greedy bots, official and PAX
+title: Night audit - old dumps, fuzz corpus, greedy full games to 10 VP (3p/4p, official + PAX), fresh fuzz seeds
 status: open
 owner: orchestrator
 scope: backend
@@ -9,65 +9,88 @@ created: 2026-12-08
 
 ## Goal
 
-The fuzzer plays randomly: it finds broken corners but rarely plays a game the way people do, to 10 VP with real
-fights over objectives and agendas. This ticket lets greedy bots play complete games against each other on both
-content sets and reports whether every game ends with a winner, where a game got stuck, and which faction or
-component made it break. It answers "is a whole game playable from start to finish". Finds and records only.
+One unattended night answers "can a whole game be played from start to finish without a stall or an illegal state"
+for both content sets. It re-checks the 7 failure dumps still open in gate row D, replays the regression corpus once,
+lets greedy bots play complete games to 10 VP at 3 and 4 players, and spends the rest of the night on fresh fuzz
+seeds. It finds and records only; every failure becomes a replay command in one report, and gate row D is
+regenerated from the new artefacts.
 
 ## Context
 
-- Arena: `python -m src.arena` (`src/arena/__main__.py`; `--bots`, `--games`, `--players 3-6`, `--content
-  official|pax`, `--vp`, `--max-rounds`, `--jobs`, `--save-games`, `--replay`, autonomy on by default). Exit code 1
-  = at least one invalid match. List algorithms with `--list`; the greedy one is `src/engine/algorithms/greedy.py`
-  (T-0012, T-0050). Docs: `docs/bot/FUZZER.md`.
-- Known gaps that are not new findings: `docs/handoff/ACTIVE.md` follow-ups (e.g. the bot lands only one infantry of
-  several with Claire Gibson), `docs/PAX_COVERAGE.md` partial / text-only cards.
-- The fuzz runs T-0252 / T-0253 may run at the same time: use `--jobs 6` at most.
-- Never touch or stage trailer files of the parallel session (`frontend/trailer/**`, `docs/trailer/**`).
-
-- Scope (user decision 2026-12-14, answers the open question in `## Result`): 3 and 4 players only - no 6-player
-  games (one 6p match is ~48 min). Starts only after T-0556 (Assail vs neutral regression) is committed; T-0557 and
-  T-0558 should be committed too so their dumps do not show up again as new findings.
+- Gate row D (`docs/audit/GATE.md`, `src/audit/gate.py:259-440`): reads `fuzz_reports/official/**`,
+  `fuzz_reports/pax/**` and `fuzz_reports/greedy/**` only. Fuzz JSONs there are failure dumps (the fuzzer writes a
+  file only on failure, `tests/engine/fuzz.py:1710-1745`, name `fuzz_<scenario>_seed<N>.json` directly in `--out`).
+  Arena reports (`"kind": "arena_report"`, `src/arena/report.py:438`) count games; a PAX arena report with a valid
+  match satisfies "full PAX game", a 3- or 4-player one satisfies "3-4 player game". Row D is green only with
+  0 dumps left in `fuzz_reports/official|pax|greedy` and both coverage items present.
+- The 7 open dumps (`docs/audit/2026-12-14/STALE_DUMPS.md`): official `fuzz_agenda_seed53`, `fuzz_cards_seed12`,
+  `fuzz_mixed_seed65`, `fuzz_siege_seed13`; PAX `fuzz_agenda_seed60`, `fuzz_combat_seed45`, `fuzz_mixed_seed16`.
+  Their causes R1/R2/R3 are fixed by T-0556 / T-0557 / T-0558. T-0504 archived passing dumps to
+  `fuzz_reports/archive/stale_2026-12-09/` - same move here.
+- Fuzzer CLI (`tests/engine/fuzz.py:1900-1990`, `docs/bot/FUZZER.md`): `--content official|pax`, `--scenario all`,
+  `--games`, `--seed`, `--rounds`, `--until-vp`, `--illegal P`, `--jobs`, `--out`, `--corpus` (31 seeds from
+  `tests/engine/fuzz_seeds.json`, 20 official + 11 PAX), `--replay-file <dump>`.
+- Arena CLI (`src/arena/__main__.py:120-140`): matches = `--games` base seeds x `--players` seat rotations; the line-up
+  is random per base seed from the 32 implemented factions (`src/arena/lineup.py:24-44`). It re-launches itself with
+  `PYTHONHASHSEED=0`; PowerShell prints that note as a `NativeCommandError` - harmless.
+- Measured costs (12 logical CPUs, 32 GB): fuzz full game at `--jobs 8` 10-45 min wall (3p ~13, 4p ~20, 6p ~40,
+  `fuzz_reports/corpus_2026-12-09/run.log`); greedy 6p match ~48 min at `--jobs 6`
+  (`fuzz_reports/greedy/official/timing_seed1_6p.log`). 3p/4p greedy are not timed yet - phase 3 sizes itself.
+- Scope (user decisions 2026-12-09 / 2026-12-14): 3 and 4 players only, no 6p; one corpus pass; never two phases at
+  once; nothing else on the CPU (no pytest, e2e or Playwright from a parallel session).
+- PowerShell `>` writes UTF-16; pipe logs through `| Out-File -Encoding utf8 <log>` (or `Tee-Object`) so the
+  report step can read them.
+- Never touch or stage trailer files (`frontend/trailer/**`, `docs/trailer/**`) or another session's files.
 
 ## Steps
 
-1. Time 2 greedy games per content set (4 players, `--vp 10`) and size the run to about 45 minutes per set.
-2. Run for `official`, then `pax`: greedy against greedy, the sized number of games split between 3 and 4
-   players, `--vp 10 --max-rounds 12 --save-games --jobs 6 --out fuzz_reports/greedy/<content>`. Factions rotate
-   over every implemented faction (check how `--factions` / the lineup picks them; leave none out).
-3. For every invalid or unfinished match: replay it (`--replay`), record the round, phase, pending decision and
-   the exception or the step limit hit, with `file:line`.
-4. `+docs/audit/2026-12-09/GREEDY_GAMES.md` - per content set: games played, finished with a winner, average rounds,
-   invalid matches grouped by cause (exception / illegal action / stall at step limit / round limit without a
-   winner), the replay command of each, factions present in failing games, and the slowest decisions.
+All logs go to `fuzz_reports/night_2026-12-15/` (git-ignored). Write the start and end time of every phase into the
+report. Every phase has a hard time cap: when it is reached, stop the phase, record what finished, go on.
+
+0. Preconditions (stop and report `blocked` if one fails): T-0558 is `done` and committed; `git status` shows no
+   other session running work on the CPU; record HEAD. `uv run python -m src.arena --list` lists `greedy`.
+1. Old dumps (cap 75 min): replay the 7 dumps above in parallel, one background process each:
+   `uv run python -m tests.engine.fuzz --replay-file fuzz_reports/<set>/<dump>.json --out fuzz_reports/night_2026-12-15/replay`.
+   A dump whose game now finishes moves to `fuzz_reports/archive/stale_2026-12-09/`; a still-failing one stays where it
+   is and its new cause (round, phase, pending window, exception `file:line`) goes into the report.
+2. Corpus once (cap 75 min): `uv run python -m tests.engine.fuzz --corpus --jobs 8 --out fuzz_reports/night_2026-12-15/corpus`.
+3. Greedy full games (cap 3.5 h), one command at a time, both content sets (`<c>` = `official`, then `pax`):
+   - `uv run python -m src.arena --bots greedy --content <c> --players 3 --games 2 --seed 101 --vp 10 --max-rounds 12 --jobs 6 --save-games --out fuzz_reports/greedy/<c>/3p`
+   - `uv run python -m src.arena --bots greedy --content <c> --players 4 --games 2 --seed 201 --vp 10 --max-rounds 12 --jobs 6 --save-games --out fuzz_reports/greedy/<c>/4p`
+   That is 6 + 8 = 14 matches per content set. Sizing: if the first official 3p command takes longer than 40 min,
+   run every 4p command with `--games 1` instead. Faction coverage comes mainly from phase 4; list in the report which
+   of the 32 factions played at least one greedy match.
+4. Fresh fuzz seeds (cap 1.5 h; if less than 1.5 h of night is left, use `--games 8`):
+   - `uv run python -m tests.engine.fuzz --content official --scenario all --games 12 --seed 1001 --rounds 10 --until-vp 10 --illegal 0.05 --jobs 8 --out fuzz_reports/official`
+   - `uv run python -m tests.engine.fuzz --content pax --scenario all --games 12 --seed 2001 --rounds 10 --until-vp 10 --illegal 0.05 --jobs 8 --out fuzz_reports/pax`
+5. Replays of new failures: group by cause; replay only the first dump of each cause (if time is left) and record its
+   `file:line`. Every dump gets its replay command in the report, replayed or not.
+6. `+docs/audit/2026-12-15/NIGHT_RUN.md` - per phase: start/end, games played, finished with a winner, average rounds,
+   failures grouped by cause (exception / illegal-probe mismatch / invariant / stall at step limit / round limit
+   without a winner) with replay commands, the 7 old dumps (archived or new cause), factions present in failing games,
+   factions never played, slowest decisions from the arena reports.
+7. `uv run python -m src.audit.gate --write`; quote row D in the report.
+8. Commit only `docs/audit/2026-12-15/NIGHT_RUN.md`, `docs/audit/GATE.md`, this ticket and its `QUEUE.md` row.
 
 ## Done when
 
-- Both content sets were played; the report has a replay command for every failing match.
-- No change in `src/` or `tests/`.
+- Phases 1-4 ran (or hit their cap, recorded); the report has a replay command for every failing game.
+- Passing old dumps are archived; `docs/audit/GATE.md` regenerated from the night's artefacts.
+- No change in `src/`, `tests/` or `frontend/`.
 
 ## QA
 
 ```bash
 uv run python -m src.arena --list
+uv run python -m src.audit.gate --write
 uv run pytest -q tests/test_tickets.py
 ```
 
 ## Out of scope
 
-- Fixing anything, tuning the greedy bot, changing the arena.
+- Fixing anything, tuning the greedy bot, changing the arena or the fuzzer (the director tickets the findings).
+- 6-player games, the decision-window Playwright sweep (T-0574, after the designer batch).
 - Trailer files of the parallel session.
-
-## Question
-
-Run the sized greedy audit in a later session?
-
-User decision 2026-12-09: yes, as a night run on DeepSeek, but only after the stall and illegal-state fixes of
-the audit fix plan are committed. Stays `blocked` until then.
-
-User decision 2026-12-09 (later): the fuzz corpus and the greedy games wait until every open fix is done,
-including the decision-window findings of the screenshot sweep (`docs/audit/2026-12-09/WINDOWS.md`, T-0256 /
-T-0263). It is the last item of the queue: the greedy games start only after those fixes are committed.
 
 ## Result
 
@@ -85,10 +108,7 @@ after the stop.
 - QA: `uv run pytest -q tests/test_tickets.py` - see the run in the session log.
 - Skipped: the full audit of both content sets (user decision), all replay checks (nothing to
   replay), the arena `--list` QA (it was run green at the start).
-- Open question: the measured cost is ~48 min for one 6-player match, so the ticket's "~45 min
-  per content set" only fits one 6-player base seed; the full 3/4/6-player run with faction
-  rotation needs many hours per content set. Should the audit be re-scoped (fewer players/seeds)
-  or run overnight again?
+- Open question (answered 2026-12-14: 3p + 4p only, no 6p - see `## Context`).
 
 ### Attempt 2 (2026-12-09 evening, orchestrator)
 
@@ -98,7 +118,10 @@ after the stop.
 - Greedy PAX 3p/4p started, then stopped by user decision 2026-12-09: no more fuzz/greedy runs until every
   open fix ticket (T-0288, T-0289, T-0292, T-0293) is committed. No match finished; nothing to report yet.
 
+### Attempt 3 - re-planned by the director 2026-12-14
+
+- Steps rewritten as the night plan above (old dumps, corpus, greedy 3p/4p, fresh seeds). Waits only for T-0558.
+
 ### Anti-vacuity
 
 No production code changed (audit-only ticket), so there is no new test to prove.
-

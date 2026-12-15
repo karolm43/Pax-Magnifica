@@ -15,8 +15,10 @@ waiting note until the offer is answered.
 
 ## Context
 
+- Path note (director 2026-12-14): the panel lives at `frontend/src/domains/game-shell/components/SpaceCannonStepPanel.tsx`
+  (+ `SpaceCannonStepPanel.test.tsx` beside it), not in `TacticalActionWindow/`; the line numbers below refer to that file.
 - Leftover of T-0558 (user decision 2026-12-14: commit T-0558, panel fix as its own ticket). Reviewer finding:
-  `frontend/src/domains/game-shell/components/TacticalActionWindow/SpaceCannonStepPanel.tsx:485-499` renders the
+  `SpaceCannonStepPanel.tsx:485-499` renders the
   banner on `isOpen && current && !pending`, and `:547-586` the fire / pass `TurnCard` on `current && mine` in the
   `!pending` branch; the component never reads `panel.paused`.
 - T-0558 added `paused: boolean` to the Space Cannon panel payload (`src/api/schemas/combat.py`,
@@ -41,8 +43,8 @@ waiting note until the offer is answered.
 ```bash
 cd frontend
 npx tsc --noEmit -p tsconfig.app.json
-npx eslint src/domains/game-shell/components/TacticalActionWindow
-npx vitest --run src/domains/game-shell/components/TacticalActionWindow
+npx eslint src/domains/game-shell/components/SpaceCannonStepPanel*
+npx vitest --run SpaceCannonStepPanel
 ```
 
 ## Out of scope

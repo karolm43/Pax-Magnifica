@@ -13,7 +13,7 @@
 | T-0285 overnight text-vs-code review (DeepSeek, suspects only) | orchestrator | T-0284 | `+docs/audit/text_vs_code/**` | done |
 | T-0286 reviewer gets an open shell (runs QA itself) | orchestrator | - | `.opencode/agents/reviewer.md` (applied by the user) | done |
 | T-0287 stdout reconfigure clean for mypy + Pylance | builder | - | `src/audit/text_vs_code.py`, `tests/rulings.py`, `scripts/kiro_memories.py` | done |
-| T-0257 overnight: fuzz corpus ONCE (`--corpus --jobs 8`) + greedy full games to 10 VP (PAX, 3/4p, rotation) | orchestrator | T-0288, T-0289, T-0292, T-0293, T-0294 and its window-fix follow-ups committed (user decision 2026-12-09; corpus 31/31 OK already); then T-0447 (Custodia fix), T-0459 and T-0345; then the block 78 fixes T-0484..T-0502 committed (user decision 2026-12-13); then block 79 T-0503..T-0522 committed (director 2026-12-14); then T-0556 (R1) committed, ideally T-0557/T-0558 too; scope 3p + 4p only, no 6p (user decision 2026-12-14) - LAST | runs only | open |
+| T-0257 overnight: fuzz corpus ONCE (`--corpus --jobs 8`) + greedy full games to 10 VP (PAX, 3/4p, rotation) | orchestrator | T-0288, T-0289, T-0292, T-0293, T-0294 and its window-fix follow-ups committed (user decision 2026-12-09; corpus 31/31 OK already); then T-0447 (Custodia fix), T-0459 and T-0345; then the block 78 fixes T-0484..T-0502 committed (user decision 2026-12-13); then block 79 T-0503..T-0522 committed (director 2026-12-14); then T-0556 (R1) committed, ideally T-0557/T-0558 too; scope 3p + 4p only, no 6p (user decision 2026-12-14). Re-planned by the director 2026-12-14 (night plan in the ticket: old dumps -> corpus -> greedy 3p/4p -> fresh seeds, ~5 h); T-0558 done; now waits for T-0576 + T-0577 (replay bugs, user decision 2026-12-14) and runs after the block 84 night lanes + T-0574 (director 2026-12-14, see Block 84 notes); never together with T-0574 or another pytest/e2e run | runs only (`fuzz_reports/**`, `+docs/audit/2026-12-15/NIGHT_RUN.md`, `docs/audit/GATE.md`) | open |
 | T-0288 Sling Relay grant paid with commodities as TG can always be finished (fuzz seed 16 stall) | builder | after T-0257/T-0285 (CPU) | `src/engine/legal.py`, `src/engine/legal_tactical.py`, `src/core/hooks/technologies_actions.py`, `src/core/hooks/technologies_pax.py`, `tests/engine/test_legal_windows.py`, `tests/rulings_general/test_rulings_economy.py` | done |
 | T-0289 no "speaker advancing the phase" wait / tutorial line after auto advance | builder | after T-0257/T-0285 (CPU) | `src/core/actor.py`, `tests/test_wait_reasons.py`, `frontend/src/domains/tutorial/coachHint.ts`, `frontend/src/domains/tutorial/coachHint.test.ts` | done |
 | T-0290 rules summaries state the 2026-12-09 commodity cap decision | scribe | - | `docs/rules/R51.md`, `docs/rules/R46.md`, `docs/rules/R59.md`, `docs/rules/R02.md` | done |
@@ -361,7 +361,110 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0559 restore official lore texts (9 card/planet entries, 5 faction lore transcriptions, Letnev + Hacan current lore) | scribe | - (lore files; parallel-safe vs code tickets) | `frontend/src/entities/lore/{cardLore,factionLore}.ts` (string values only) | done |
 | T-0560 chronicle `{Ae}`/`{Be}` epithet closes its own comma | builder | - | `frontend/src/domains/chronicle/{buildChronicle.ts,buildChronicle.test.ts}`, `frontend/src/entities/lore/chronicleLore.ts` (header comment only) | done |
 | T-0561 battle lore: attacker-only ground texts to attacker pools; Skilled Retreat draw = withdrawal; mutual-destruction feat fixed | builder | T-0560 (same `buildChronicle.ts`), T-0551 + T-0552 (same `activity.py`, `describeActivity.tsx`, `test_activity.py`) | `src/core/activity.py` (`_battle_summary`), `src/core/chronicle.py`, `tests/test_activity.py`, `tests/test_chronicle_feats.py`, `frontend/src/entities/lore/{battleLore.ts,battleLore.test.ts}`, `frontend/src/domains/battle/BattleSummary.tsx`, `frontend/src/domains/map/components/SystemDossier/SystemBattleHistory.tsx`, `frontend/src/domains/chronicle/buildChronicle.ts` (`combat.end` block), `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx` | done |
-| T-0575 Space Cannon step panel hides fire / pass while the assignment is paused | builder | T-0558 | `frontend/src/domains/game-shell/components/TacticalActionWindow/{SpaceCannonStepPanel.tsx,SpaceCannonStepPanel.test.tsx}` | open |
+| T-0575 Space Cannon step panel hides fire / pass while the assignment is paused | builder | T-0558 | `frontend/src/domains/game-shell/components/{SpaceCannonStepPanel.tsx,SpaceCannonStepPanel.test.tsx}` (path fixed by director 2026-12-14) | open |
+| T-0562 card-source guard: drop the stale `silence` allowlist entry (guard red since T-0550) | builder | - (any time) | `src/audit/card_sources.py` | open |
+| T-0563 reaction/held-play banners: readable text column, one timer, Sabotage heading (SC-01, AG-16, AG-20) | designer | - (designers one at a time) | `frontend/src/domains/game-shell/components/BottomHandDock/{ReactionBannerShell,ReactionPauseBanner,HeldPlayBanner}.*` + their tests | open |
+| T-0564 Technology research on the scene shell (SC-02..04, AG-08) | designer | T-0563 | `frontend/src/domains/technology/**` | open |
+| T-0565 production on the scene shell (SC-12..16, AG-26) | designer | T-0564 | `frontend/src/domains/production/**` | open |
+| T-0566 invasion on the scene shell (SC-05, SC-06, AG-28) | designer | T-0565 | `frontend/src/domains/invasion/**` | open |
+| T-0567 battle window: banner clearance, summary, captions, assign hits (AG-17, AG-18, AG-27) | designer | T-0566 | `frontend/src/domains/battle/**` | open |
+| T-0568 Galactic Council + setup objectives layout (AG-02, AG-03, AG-05, AG-21..25, SC-19) | designer | T-0567 | `frontend/src/domains/agenda/**` | open |
+| T-0569 battle / council hidden under production show a "waiting" pill (SC-17, SC-18) | builder | T-0565, T-0567, T-0568 (same overlay files) | `+frontend/src/hooks/useCoveringWindow.*`, `frontend/src/domains/{production/ProductionOverlay.tsx,battle/BattleOverlay.tsx,agenda/AgendaOverlay.tsx}` + their tests | open |
+| T-0570 Status phase window fills the free area (SC-07..10) | designer | T-0568 | `frontend/src/domains/game-shell/components/StatusPhasePanel/**` | open |
+| T-0571 floating modals clear the hand dock; Politics full card names (SC-11, AG-06, AG-07, AG-10..12, AG-14, AG-15) | designer | T-0570 | `frontend/src/shared/ui/AppModal.*`, `frontend/src/domains/map/components/RemovalWindowModal.tsx`, `frontend/src/domains/strategy/cards/Politics.tsx` + their tests | open |
+| T-0572 hand dock yields to map picks, never covers the sidebar (AG-19, AG-29, AG-30) | designer | T-0571, T-0563 (same folder) | `frontend/src/domains/game-shell/components/BottomHandDock/BottomHandDock.*` + its tests | open |
+| T-0573 pre-game residuals: main menu, lobby browser, Codex gallery (SH-01..12, SH-23..26, SH-30) | designer | T-0572; T-0537 done (shared shell audit) | `frontend/src/pages/MainMenu.*`, `frontend/src/domains/network/LobbyBrowser.*`, `frontend/src/pages/public/codex/**` | done (superseded by T-0606..T-0609, user 2026-12-15; not executed) |
+| T-0574 full window re-sweep + eye review, gate row E refreshed | orchestrator | T-0563..T-0573 done + block 84 designers T-0582, T-0586, T-0587, T-0590, T-0596 done (director 2026-12-14) + T-0602, T-0603, T-0607..T-0610 done (director 2026-12-15); not during T-0257 | `+docs/audit/2026-12-15/WINDOWS_VERIFY.md`, `docs/audit/gate_manual.json`, `docs/audit/GATE.md` | open |
+| T-0576 Tarrock prediction on an Elect Player agenda: no `player` option ref (replay agenda seed 60) | builder | - (FIRST backend lane) | `src/core/hooks/planets_legendary.py`, `tests/test_legendary_planets.py` | open |
+| T-0577 engine vs HTTP agree on `boosts` after an action-card play (replay mixed seed 16) | builder | T-0576 (pytest lane) | `src/engine/actions.py` or `src/core/action_cards.py` or `src/api/routers/action_cards.py` (root cause only), `tests/engine/test_actions_parity.py` | open |
+| T-0578 AGENTS.md records the block 84 UI decisions (trail, activation confirm, planets in hand, feed) | scribe | - (any time) | `AGENTS.md`, `CLAUDE.md` (planet rule only) | open |
+| T-0579 activation asks for confirmation (map click, token drag, tile menu) | builder | T-0575 (same tactical area; one FE builder at a time is fine) | `frontend/src/state/appStore.ts`, `frontend/src/domains/game-shell/components/TurnControls/TurnControls.tsx`, `frontend/src/domains/map/components/{MapTile.tsx,hooks/useTokenDrag.ts,hooks/useTokenDrag.test.tsx,+ActivationConfirm.tsx,+ActivationConfirm.module.css,+ActivationConfirm.test.tsx}`, `frontend/src/domains/game-shell/components/layouts/PannableMapView.tsx` | open |
+| T-0580 step trail in the top bar (phases + tactical steps and sub-steps) | builder | T-0579 | `+frontend/src/domains/game-shell/components/TacticalTrail/**`, `frontend/src/layout/SiteHeader.tsx`, `frontend/src/domains/game-shell/components/GameStatePanel.tsx` (exports only) | open |
+| T-0581 tactical wizard becomes a small step box (no stepper) | builder | T-0580, T-0575 | `frontend/src/domains/game-shell/components/TacticalActionWindow/{TacticalActionWindow.tsx,TacticalActionPanel.tsx,tacticalSteps.ts,TacticalActionWindow.module.css,TacticalActionWindow.test.tsx}` | open |
+| T-0582 look: trail, step box, activation bubble | designer | T-0579, T-0580, T-0581; designer lane after T-0608 (was T-0573, superseded) | `TacticalTrail.module.css`, `TacticalActionWindow.module.css`, `ActivationConfirm.module.css` (+ class hooks) | open |
+| T-0583 Activity entries carry `turn_player` and `step` | builder | T-0577 (pytest lane) | `src/core/activity.py`, `frontend/src/api/boardQueries.ts` (`Activity` type), `tests/test_activity.py` | open |
+| T-0584 feed as a turn log: chronological, Round > Phase > Turn > Step, fold, search, export | builder | T-0583 | `frontend/src/domains/game-shell/components/ActivityPanel/{ActivityPanel.tsx,+activityTree.ts,+activityTree.test.ts,+activitySearchText.ts,+activitySearchText.test.ts,+ActivityPanel.test.tsx}` | open |
+| T-0585 feed lines: no avatar column, kind icon, unit names with hint | builder | T-0584 | `ActivityPanel/{ActivityPanel.tsx,Named.tsx,describeActivity.tsx}` + their tests | open |
+| T-0586 feed docked as the right rail (foldable, `L`) | designer | T-0579 (same `PannableMapView.tsx`), T-0585; designer lane after T-0582 | `frontend/src/domains/game-shell/components/FloatingMapToolbar/**`, `frontend/src/domains/game-shell/components/layouts/PannableMapView.tsx` | open |
+| T-0587 look: turn log headers, step headings, dense lines, search/export bar | designer | T-0586 | `ActivityPanel/ActivityPanel.module.css` (+ class hooks) | open |
+| T-0588 hand dock Planets tab + tab filter | builder | T-0572, T-0563 (same dock folder) | `frontend/src/domains/game-shell/components/BottomHandDock/{BottomHandDock.tsx,HandCard.tsx,BottomHandDock.test.tsx}`, `frontend/src/domains/player/components/PlayerCardPlanetsArea/**` | open |
+| T-0589 pay with planets from the hand (click or drag) | builder | T-0588, T-0565, T-0569 (`ProductionOverlay.tsx`) | `+frontend/src/state/paymentBridge.ts` (+test), `frontend/src/domains/offers/PaymentTiles.tsx` (+test), `frontend/src/domains/production/ProductionOverlay.tsx`, BottomHandDock files | open |
+| T-0590 look: planet cards in the hand dock | designer | T-0589; designer lane after T-0587 | `BottomHandDock/BottomHandDock.module.css`, `frontend/src/domains/player/components/PlanetCard/` (modifier only) | open |
+| T-0591 rules: setup window (home placement, starting tech in game, auto Custodians + reveal), R26 Saar fix, R16 PAX choosers | scribe | - (FIRST of the setup chain) | `docs/rules/{R45,R02,R16,R26}.md` | open |
+| T-0592 setup core: HOME stage, `/setup/home`, Ready, auto Custodians + Stage I reveal, bots, engine `setup_home` | builder | T-0591, T-0583 (pytest lane) | `src/core/{game_setup,game_state,faction_setup,new_game,actor}.py`, `src/engine/{legal,actions}.py`, `src/api/bot_http.py`, `src/api/routers/setup.py`, `tests/setup_helpers.py`, `tests/test_game_setup.py`, `tests/test_wait_reasons.py`, `tests/test_network_game.py`, `tests/engine/test_actions_parity.py` | open |
+| T-0593 setup web-data (`setup.home`, `setup.ready`) + Activity lines | builder | T-0592 | `src/api/web_setup.py`, `src/core/activity.py`, `frontend/src/entities/data/types.ts`, `describeActivity.tsx`, `tests/test_web_data.py`, `tests/test_activity.py`, `+describeActivity.setup.test.tsx` | open |
+| T-0594 setup window on one screen (home + secret, Ready, reveal + Begin) | builder | T-0593 | `frontend/src/domains/setup/{GameSetupOverlay.tsx,FactionSummary.tsx,+StartingTechChoice.tsx,+HomeSetupPanel.tsx,+HomeSetupPanel.test.tsx,+GameSetupOverlay.test.tsx}`, `frontend/src/api/{useBoardEditor.ts,boardQueries.ts}`, `frontend/e2e` (setup helpers only) | open |
+| T-0595 lobby drops the starting-tech chooser | builder | T-0594; T-0536 + T-0537 committed (parallel Milty session owns `setup/room`) | `frontend/src/domains/setup/{FactionSummary.tsx,preview/**,room/LobbyRoom.tsx,room/useLobbyRoom.ts,useSetupStore.ts}` + tests, `src/api/lobby_draft.py`, `tests/test_lobby_draft_settings.py` | open |
+| T-0596 look: setup window + Custodians / Stage I reveal ceremony | designer | T-0594; designer lane after T-0590 | `frontend/src/domains/setup/{GameSetupOverlay.module.css,+HomeSetupPanel.module.css}` (+ class hooks) | open |
+| T-0597 PillTray test comment matches the layout-effect claim | builder | - (any time) | `frontend/src/shared/ui/PillTray.test.tsx` (comment only) | open |
+| T-0602 feed names the DS legendary abilities (variant-aware planet lookup) | builder | T-0585, T-0593 (same `describeActivity.tsx` / `Named.tsx`) | `frontend/src/entities/lookup/{planets.ts,+planets.test.ts,variantData.ts}`, `frontend/src/domains/game-shell/components/GameEventPanel/eventFormatting.ts`, `ActivityPanel/{describeActivity.tsx,describeActivity.legendaries.test.tsx}` | open |
+| T-0603 Domna offer cheap on big maps, same legal moves | builder | T-0576 (same `planets_legendary.py`, `test_legendary_planets.py`; pytest lane) | `src/core/hooks/planets_legendary.py` (Domna block only), `tests/test_legendary_planets.py` | open |
+| T-0604 menu transmission block narrower at 1101-1366 px | designer | - | `frontend/src/pages/home/Transmission.module.css` | done (superseded by T-0608, user 2026-12-15; not executed) |
+| T-0605 shell audit shoots every pre-game screen at 1280/1366/1920 | builder | - (FIRST of the pre-game pass; e2e ports :8100/:5273 - not during a designer shot run) | `frontend/e2e/audit/shell.audit.ts` | open |
+| T-0606 pre-game style review: style spec + PG findings per screen (Opus verdicts) | orchestrator | T-0605 | `+docs/audit/2026-12-15/PREGAME_REVIEW.md`, `docs/tickets/QUEUE.md` (notes line) | open |
+| T-0607 shared `PageFrame` in ds; Rules, Components, Codex, Round, News on it | designer (Opus Medium) | T-0606; designer lane | `+frontend/src/ds/PageFrame.*`, `frontend/src/ds/{index.ts,tokens.css}`, `frontend/src/domains/rules/RulesBrowserPage.*`, `frontend/src/pages/public/**`, `frontend/src/domains/library/**` (layout CSS) | open |
+| T-0608 main menu + Settings / How to play / Load game modals on the style (incl. ex-T-0604) | designer (Opus Medium) | T-0607 (uses `PageFrame`, tokens), T-0610 (same menu, DS channels in the shots); designer lane | `frontend/src/pages/{MainMenu,StartScreen}.*`, `frontend/src/pages/home/**` (CSS + presentation markup), `frontend/src/shared/ui/PaxDlcTile*`, `frontend/src/domains/settings/components/SettingsModal*`, `frontend/src/domains/tutorial/HowToPlayModal*`, `frontend/src/domains/network/LobbyScreens*` | open |
+| T-0609 lobby browser, creator, lobby room / Milty on the style | designer (Opus Medium) | T-0607, T-0595 (same `setup/room`, `setup/preview`); designer lane | `frontend/src/domains/network/LobbyBrowser.*`, `frontend/src/domains/setup/{creator,room}/**` (CSS + presentation markup) | open |
+| T-0610 PAX on: DS factions (portrait + user quote) in the menu rotation | builder | - (needs the user's quotes for content; mechanism lands without them); before T-0608 | `frontend/src/pages/home/{Transmission.tsx,Transmission.test.tsx,portraitFraming.ts,portraitFraming.test.ts}`, `frontend/src/pages/MainMenu.tsx` (prop wiring), `+frontend/src/entities/lore/dsFactionLore.ts`, `+frontend/src/entities/lore/dsFactionLore.test.ts`, `src/audit/card_sources.py` (allowlist only if flagged) | open |
+
+Block 84 notes (director, 2026-12-14; user: "tionline-style" activation, feed and planets in hand, a real setup
+window; then run as much as possible overnight, unattended):
+- User decisions 2026-12-14 (final): (1) no tactical wizard - trail in the top bar + one small box per step; (2) every
+  activation path asks for confirmation (bubble at the hex); (3) the feed is a turn log like the reference
+  (chronological, Round > Phase > Turn > Step, fold, times on headers, search, export, docked right rail);
+  (4) planets are a hand-dock tab and can be exhausted from there during a payment; (5) setup = one screen: starting
+  techs (moved out of the lobby) + free placement of starting ground forces / structures on home planets (default =
+  faction data; 1 dock / 2 PDS per planet; ships and the Saar Floating Factory in space; bots keep defaults) + keep
+  1 of 2 secrets, Ready; then Custodians auto-placed and two Stage I objectives auto-revealed with a proper reveal.
+- Night plan (one fresh orchestrator session, unattended; `briefer` writes `docs/handoff/ACTIVE.md` at the end):
+  - Backend lane (pytest batches strictly serial): T-0562 -> T-0576 -> T-0577 -> T-0583 -> T-0592 -> T-0593.
+    Scribes any time, no CPU: T-0578, T-0591 (T-0591 before T-0592).
+  - Frontend builder lane (vitest; two builders only on disjoint `Owns`): T-0597; T-0575 -> T-0579 -> T-0580 -> T-0581;
+    T-0584 (after T-0583) -> T-0585; T-0569 (after T-0565, T-0567, T-0568); T-0588 (after T-0572) -> T-0589 (after
+    T-0569); T-0594 (after T-0593); T-0595 only if T-0536 and T-0537 are committed by then, else leave it open.
+  - Designer lane (Muse Ember, one at a time, ports :8100/:5273): T-0563 -> T-0564 -> T-0565 -> T-0566 -> T-0567 ->
+    T-0568 -> T-0570 -> T-0571 -> T-0572 -> T-0573 (needs T-0537 done; else skip it and come back) -> T-0582 ->
+    T-0586 -> T-0587 -> T-0590 -> T-0596. A builder ticket that runs `npm run e2e` (T-0594, T-0595) never overlaps a
+    designer's e2e shots (same ports).
+  - Then T-0574 (re-sweep, gate row E) - it runs AFTER every block 84 ticket (trail, step box, activation bubble,
+    feed rail, hand planets, setup window), so the shots show the new UI.
+  - Then the card / data check: `uv run python -m src.audit` and `uv run python -m src.audit.gate --write`; red rows
+    and audit failures go into the handoff as findings (the director tickets them), not fixed in the night.
+  - NO T-0257 tonight (user decision 2026-12-14): the fuzz + greedy run is a separate night after these fixes.
+  - A ticket that turns `blocked` (question for the user) is parked; the lanes continue with the next independent
+    ticket. Rework rounds max 2, then `blocked`. Commit per ticket, explicit files, never `git add .`, no push.
+  - `docs/tickets/T-0568`: its step 5 (setup overlay centring) is dropped - superseded by T-0594 / T-0596.
+  - Between T-0592 and T-0594 the in-game setup window is broken (removed routes): no manual play in that window.
+    Backend restart after T-0583, T-0592, T-0593 (new fields/routes) before any manual play.
+- T-0527 nit "second Choose click wipes the techs" is not ticketed: T-0595 removes that chooser from the lobby.
+- Update (director 2026-12-15): the night plan has not run yet (no commits since `aa9bffce`). T-0536 and T-0537 are
+  committed, so T-0573 and T-0595 run normally. Block 81 follow-ups join the lanes: T-0603 in the backend lane after
+  T-0576 (any slot before the lane ends); T-0602 in the frontend builder lane after T-0585 and T-0593; T-0604 in the
+  designer lane right after T-0573. All three land before T-0574.
+- Pre-game style pass (director 2026-12-15; user: "main menu, its subpages and the lobby creator look bad; one
+  consistent, nice style everywhere"; DS factions in the menu with PAX on, portrait + quote only; designers on Opus
+  Medium). User answers: quotes are supplied by the user (not in assets); only DS factions with a large portrait;
+  T-0573 and T-0604 are folded in (both closed as superseded).
+  - First commit of the night: the user's portraits `frontend/public/faction_portraits/*.png` (+ new `axis.png`,
+    `celdauri.png`) as their own commit (user decision 2026-12-15), together with or right after the ticket files.
+  - Order: T-0605 -> T-0606 run FIRST in the night, before the designer lane starts (same e2e ports). T-0610 in the
+    frontend builder lane any time (disjoint files), before T-0608. Designer lane: T-0563 .. T-0572 -> T-0607 ->
+    T-0608 (in the old T-0573 slot) -> T-0582 -> T-0586 -> T-0587 -> T-0590 -> T-0596 -> T-0609 (after T-0595).
+    T-0582 waits for T-0608 instead of T-0573. All before T-0574.
+  - T-0610 quotes: if the user has not supplied them when T-0610 runs, it ships the mechanism with an empty record;
+    the quotes become a one-file follow-up.
+
+Block 83 notes (director, 2026-12-14; release-gate plan):
+- Gate today: A green on the code (the guard is red only on a stale allowlist entry - T-0562), B and C green, D waits
+  for the night run T-0257 (re-planned: old dumps -> corpus -> greedy 3p/4p -> fresh seeds, ~5 h), E waits for the
+  designer batch T-0563..T-0573 and the re-sweep T-0574, F is the user's playtest (`docs/audit/PLAYTEST_CHECKLIST.md`).
+- T-0257 runs alone on the CPU (night, its own fresh orchestrator session); the designer batch runs in the day
+  session and pauses for the night - Playwright shots and vitest under an 8-job fuzz load get flaky and slow the
+  fuzz. Never together with T-0574 or another pytest/e2e run. Designers run one at a time (ports :8100/:5273).
+- SHELL_REVIEW items not ticketed on purpose: SH-13..17 (T-0527/T-0528/T-0537), SH-18..22 (picker removed),
+  SH-27..29 (T-0526/T-0540/T-0519), AG-01 and AG-04 (rejected on the image), AG-09/AG-13 (not in the report).
+- SC-17/18 choice (director): the covered window gets a "waiting" pill that brings it forward; production goes to its
+  existing "Open production" pill. Nothing resolves automatically.
 
 Block 82 notes (director, 2026-12-14; user answers on the T-0504 regressions and the T-0555 lore verdict):
 - User decisions 2026-12-14: restore meaning-changed near-official texts to the asset; fix the five faction lore

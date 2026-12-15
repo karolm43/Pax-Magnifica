@@ -1,7 +1,7 @@
 ---
 id: T-0353
 title: Queued plays (T-0316) review fixes - nothing about a queued play leaks before it resolves
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-11
