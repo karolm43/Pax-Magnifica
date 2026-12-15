@@ -1,7 +1,7 @@
 ---
 id: T-0606
 title: Pre-game style review - findings per screen and one shared style spec for menu, subpages and lobby
-status: open
+status: done
 owner: orchestrator
 scope: docs
 created: 2026-12-15
@@ -53,3 +53,7 @@ uv run pytest -q tests/test_tickets.py
 ## Out of scope
 
 - Code changes; in-game windows; faction preview content.
+
+## Result
+
+PREGAME_REVIEW.md written by the orchestrator (Opus) from the T-0605 gallery: style spec + 32 findings PG-01..PG-32 (T-0607: 9 + shared PG-01/02, T-0608: 9, T-0609: 12); SH/T-0604 mapping included.

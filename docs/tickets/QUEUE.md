@@ -401,7 +401,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0603 Domna offer cheap on big maps, same legal moves | builder | T-0576 (same `planets_legendary.py`, `test_legendary_planets.py`; pytest lane) | `src/core/hooks/planets_legendary.py` (Domna block only), `tests/test_legendary_planets.py` | open |
 | T-0604 menu transmission block narrower at 1101-1366 px | designer | - | `frontend/src/pages/home/Transmission.module.css` | done (superseded by T-0608, user 2026-12-15; not executed) |
 | T-0605 shell audit shoots every pre-game screen at 1280/1366/1920 | builder | - (FIRST of the pre-game pass; e2e ports :8100/:5273 - not during a designer shot run) | `frontend/e2e/audit/shell.audit.ts` | done |
-| T-0606 pre-game style review: style spec + PG findings per screen (Opus verdicts) | orchestrator | T-0605 | `+docs/audit/2026-12-15/PREGAME_REVIEW.md`, `docs/tickets/QUEUE.md` (notes line) | open |
+| T-0606 pre-game style review: style spec + PG findings per screen (Opus verdicts) | orchestrator | T-0605 | `+docs/audit/2026-12-15/PREGAME_REVIEW.md`, `docs/tickets/QUEUE.md` (notes line) | done |
 | T-0607 shared `PageFrame` in ds; Rules, Components, Codex, Round, News on it | designer (Opus Medium) | T-0606; designer lane | `+frontend/src/ds/PageFrame.*`, `frontend/src/ds/{index.ts,tokens.css}`, `frontend/src/domains/rules/RulesBrowserPage.*`, `frontend/src/pages/public/**`, `frontend/src/domains/library/**` (layout CSS) | open |
 | T-0608 main menu + Settings / How to play / Load game modals on the style (incl. ex-T-0604) | designer (Opus Medium) | T-0607 (uses `PageFrame`, tokens), T-0610 (same menu, DS channels in the shots), T-0611 (keeps its arrows + quote fade; "no arrows" superseded); designer lane | `frontend/src/pages/{MainMenu,StartScreen}.*`, `frontend/src/pages/home/**` (CSS + presentation markup), `frontend/src/shared/ui/PaxDlcTile*`, `frontend/src/domains/settings/components/SettingsModal*`, `frontend/src/domains/tutorial/HowToPlayModal*`, `frontend/src/domains/network/LobbyScreens*` | open |
 | T-0609 lobby browser, creator, lobby room / Milty on the style | designer (Opus Medium) | T-0607, T-0595 (same `setup/room`, `setup/preview`); designer lane | `frontend/src/domains/network/LobbyBrowser.*`, `frontend/src/domains/setup/{creator,room}/**` (CSS + presentation markup) | open |
@@ -454,6 +454,9 @@ window; then run as much as possible overnight, unattended):
     T-0582 waits for T-0608 instead of T-0573. All before T-0574.
   - T-0610 quotes: if the user has not supplied them when T-0610 runs, it ships the mechanism with an empty record;
     the quotes become a one-file follow-up.
+  - T-0606 review (orchestrator 2026-12-15): `docs/audit/2026-12-15/PREGAME_REVIEW.md` - 32 findings: T-0607 9
+    (+ shared PG-01 typefaces, PG-02 gold selection token), T-0608 9, T-0609 12. Designers read the `## Style spec`
+    first.
 
 Block 83 notes (director, 2026-12-14; release-gate plan):
 - Gate today: A green on the code (the guard is red only on a stale allowlist entry - T-0562), B and C green, D waits
