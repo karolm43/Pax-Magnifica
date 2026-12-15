@@ -256,6 +256,12 @@ class Activity(BaseModel):
     detail: str | None = None
     round: int = 1
     phase: str = ""
+    # Whose turn the commit happened in (``active_player_id`` in the action phase, the same
+    # source as web-data ``activeTurnPlayer``; None outside the action phase or an old save).
+    turn_player: str | None = None
+    # Tactical-action step in force when the commit happened (``TacticalStep`` value;
+    # "ACTIVATION" for the activating commit itself; None outside a tactical action).
+    step: str | None = None
     facts: list[ActivityFact] = Field(default_factory=list)
 
 
@@ -482,6 +488,25 @@ def _battle_summary(combat: ActiveCombat) -> list[ActivityFact]:
     return facts
 
 
+def _entry_base(before: GameState | None, after: GameState) -> dict[str, Any]:
+    """Shared fields of every activity entry: round, phase, turn holder, tactical step.
+
+    The turn holder is read from ``before`` (the state the commit happened in), falling back
+    to ``after`` when there is no prior snapshot; it is set only in the action phase. The
+    step is the tactical-action step already in force (the activating commit overrides it
+    to ``ACTIVATION`` because it starts the step machine).
+    """
+    source = before if before is not None else after
+    in_action = source.phase is Phase.ACTION
+    step = source.tactical_step
+    return {
+        "round": after.round_number,
+        "phase": after.phase.value,
+        "turn_player": _active(before, after) if in_action else None,
+        "step": step.value if in_action and step is not None else None,
+    }
+
+
 def _combat_named(
     label: str, parts: list[str], before: GameState | None, after: GameState,
     facts: list[ActivityFact],
@@ -492,7 +517,7 @@ def _combat_named(
     Establish Control) są ciche, dopóki nic nie zmieniły; gdy niosą skutki (straty, przejęte
     planety), wpis dostaje nazwę bitwy/kroku. ``battle:close`` = podsumowanie całej walki.
     """
-    base = {"round": after.round_number, "phase": after.phase.value}
+    base = _entry_base(before, after)
     combat = (before.active_combat if before is not None else None) or after.active_combat
     invasion = (before.invasion if before is not None else None) or after.invasion
     head = parts[0]
@@ -501,7 +526,7 @@ def _combat_named(
             kind="combat", action="combat.end", actor_id=combat.attacker,
             target_id=combat.defender, subject=_battle_where(combat), detail=combat.position,
             facts=[*_battle_summary(combat), *facts],
-            **base,  # type: ignore[arg-type]
+            **base,
         )
     if not facts:
         return None
@@ -513,7 +538,7 @@ def _combat_named(
             kind="combat", action="combat.losses", actor_id=actor,
             target_id=combat.defender if actor == combat.attacker else combat.attacker,
             subject=_battle_where(combat), detail=combat.position, facts=facts,
-            **base,  # type: ignore[arg-type]
+            **base,
         )
     if head == "invasion" and invasion is not None and len(parts) > 1:
         verb = parts[1]
@@ -529,13 +554,13 @@ def _combat_named(
         return Activity(
             kind="combat", action=action, actor_id=invasion.attacker, subject=planet,
             detail=invasion.position, facts=facts,
-            **base,  # type: ignore[arg-type]
+            **base,
         )
     if head == "space-cannon" and len(parts) > 2 and parts[1] == "assign":
         return Activity(
             kind="combat", action="spacecannon.losses", actor_id=parts[2],
             detail=after.active_system, facts=facts,
-            **base,  # type: ignore[arg-type]
+            **base,
         )
     return None
 
@@ -2265,13 +2290,13 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
     ``None`` = zmiana czysto techniczna bez widocznego skutku (nie trafia do feedu).
     """
     facts = _facts(before, after)
-    base = {"round": after.round_number, "phase": after.phase.value}
+    base = _entry_base(before, after)
 
     if is_godmode(label):
         # Korekta operatora: pokazujemy tylko, gdy realnie coś zmieniła u graczy.
         if not facts:
             return None
-        return Activity(kind="godmode", action="godmode.edit", facts=facts, **base)  # type: ignore[arg-type]
+        return Activity(kind="godmode", action="godmode.edit", facts=facts, **base)
 
     # T-0276: an automatic phase transition happens INSIDE the commit that closed the phase
     # (``step_settle``), so no ``phase:next`` label reaches the feed. Add the change as a fact
@@ -2311,7 +2336,7 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
                 action="reactions.passed",
                 subject=passed_facts[0].detail,
                 facts=facts,
-                **base,  # type: ignore[arg-type]
+                **base,
             )
 
     # T-0422 (RULES.md 30.1a): cannot-pay skips recorded in this commit. When the commit's
@@ -2330,7 +2355,7 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
             subject=first.value,
             detail=f"cannot_pay:{first.detail or 'no_strategy_token'}",
             facts=facts,
-            **base,  # type: ignore[arg-type]
+            **base,
         )
 
     if _is_quiet(label):
@@ -2380,6 +2405,10 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
         named_component = _component_action_name(facts)
         if named_component is not None:
             subject, detail = named_component
+    if action == "tactical.activate":
+        # The activating commit starts the step machine in ``after`` (``tactical_step = MOVEMENT``),
+        # so the old state's empty step is overridden: the entry itself is the Activation step.
+        base = {**base, "step": "ACTIVATION"}
     return Activity(
         kind=kind,
         action=action,
@@ -2388,5 +2417,5 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
         subject=subject,
         detail=detail,
         facts=facts,
-        **base,  # type: ignore[arg-type]
+        **base,
     )

@@ -749,6 +749,10 @@ export type Activity = {
   detail: string | null;
   round: number;
   phase: string;
+  /** Player id whose turn the entry happened in; null outside the action phase / old saves. */
+  turn_player?: string | null;
+  /** Tactical step ("ACTIVATION", "MOVEMENT", …); null outside a tactical action / old saves. */
+  step?: string | null;
   facts: ActivityFact[];
 };
 

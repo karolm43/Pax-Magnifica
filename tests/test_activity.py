@@ -3517,3 +3517,92 @@ def test_tarrock_over_limit_return_is_its_own_feed_entry() -> None:
     ]
     assert [(f.player_id, f.delta) for f in found] == [("p1", -1)]
 
+
+# --- T-0583: whose turn and which tactical step an entry belongs to ----------------------------
+
+
+def test_activation_entry_carries_turn_player_and_activation_step() -> None:
+    """T-0583: the activating commit belongs to p1's turn and the Activation step."""
+    before = _state()
+    after = before.clone()
+    after.tactical_step = TacticalStep.MOVEMENT  # activation starts the step machine
+    entry = derive_activity("tactical:activate:000", before, after)
+    assert entry is not None
+    assert entry.action == "tactical.activate"
+    assert entry.turn_player == "p1"
+    assert entry.step == "ACTIVATION"
+
+
+def test_movement_commit_carries_movement_step() -> None:
+    """T-0583: a movement commit runs in the Movement step of the current turn."""
+    before = _state()
+    before.tactical_step = TacticalStep.MOVEMENT
+    after = before.clone()
+    entry = derive_activity("tactical:move:101", before, after)
+    assert entry is not None
+    assert (entry.turn_player, entry.step) == ("p1", "MOVEMENT")
+
+
+def test_strategy_phase_pick_has_no_turn_player_or_step() -> None:
+    """T-0583: outside the action phase there is no turn holder and no tactical step."""
+    before = _state()
+    before.phase = Phase.STRATEGY
+    after = before.clone()
+    entry = derive_activity("strategy:pick:p2:3", before, after)
+    assert entry is not None
+    assert (entry.turn_player, entry.step) == (None, None)
+
+
+def test_another_players_secondary_belongs_to_the_turn_holders_turn() -> None:
+    """T-0583: p2's secondary during p1's turn keeps actor p2 but turn_player p1."""
+    before = _state()  # ACTION phase, p1's turn
+    after = before.clone()
+    entry = derive_activity("strategy:secondary:p2:3", before, after)
+    assert entry is not None
+    assert (entry.actor_id, entry.turn_player) == ("p2", "p1")
+
+
+def test_combat_entry_also_carries_turn_player_and_step() -> None:
+    """T-0583: the battle/invasion entry path fills the same shared fields."""
+    before = _state()
+    before.tactical_step = TacticalStep.SPACE_COMBAT
+    before.active_combat = ActiveCombat(
+        kind="space", position="101", attacker="p1", defender="p2"
+    )
+    after = before.clone()
+    after.active_combat = None
+    entry = derive_activity("battle:close", before, after)
+    assert entry is not None
+    assert (entry.action, entry.turn_player, entry.step) == (
+        "combat.end", "p1", "SPACE_COMBAT"
+    )
+
+
+def test_old_activity_entry_without_turn_or_step_loads_from_save(tmp_path: Any) -> None:
+    """T-0583: an old snapshot whose activity JSON lacks the new keys loads with None defaults."""
+    from src.api.connection_manager import ConnectionManager
+    from src.api.state_service import StateService
+
+    legacy = (
+        '{"kind":"turn","action":"turn.pass","actor_id":"p1","target_id":"p2",'
+        '"subject":null,"detail":null,"round":2,"phase":"ACTION","facts":[]}'
+    )
+    path = tmp_path / "legacy.save"
+    store = EventStore(path)
+    store.commit(_state(), label="turn:pass", activity_json=legacy)
+    store.close()
+    reopened = EventStore(path)
+    try:
+        rows = StateService(reopened, ConnectionManager()).activity_feed()
+        assert len(rows) == 1
+        loaded = rows[0][4]
+        assert loaded is not None
+        assert (loaded.kind, loaded.action, loaded.round, loaded.phase) == (
+            "turn", "turn.pass", 2, "ACTION"
+        )
+        assert (loaded.turn_player, loaded.step) == (None, None)
+        dumped = loaded.model_dump()
+        assert dumped["turn_player"] is None and dumped["step"] is None
+    finally:
+        reopened.close()
+
