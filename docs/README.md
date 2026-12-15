@@ -32,6 +32,7 @@ its own factions, so a human can play a full game against the computer.
 | [`ANIMATIONS_FEEDBACK.md`](ANIMATIONS_FEEDBACK.md) | You triage animation feedback: the user's inbox, Polish, written by the user only; the orchestrator turns each open entry into a ticket. |
 | [`ANIMATIONS_UNITS_HEROES.md`](ANIMATIONS_UNITS_HEROES.md) | You work on unit or hero animations only (the scope since 2026-12-07): what is done, what waits for a redraw, what has no look. |
 | [`UI_WYBOR_FRAKCJI.md`](UI_WYBOR_FRAKCJI.md) | You change the faction picker or the "Players" setup step. |
+| [`UI_DECISIONS.md`](UI_DECISIONS.md) | You touch the tactical action, activation confirm, activity feed, hand dock or window layout: player-facing UI decisions. |
 | [`WARIANTY.md`](WARIANTY.md) | You add a fan deck, an erratum or a custom component. |
 
 **Generated — never edit by hand:**

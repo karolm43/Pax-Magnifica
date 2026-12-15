@@ -1,7 +1,7 @@
 ---
 id: T-0578
 title: Record the block 83 UI decisions in AGENTS.md (step trail, activation confirm, planets in hand, feed)
-status: open
+status: review
 owner: scribe
 scope: docs
 created: 2026-12-14
@@ -47,3 +47,25 @@ rg -n "clicking the map" AGENTS.md CLAUDE.md
 ## Out of scope
 
 - Code, `docs/rules/`, other docs.
+
+## Result
+
+Retargeted (user decision 2026-12-15): these are game UI rules, not agent rules, so they live in docs.
+
+- Created `docs/UI_DECISIONS.md` with sections (a)-(d) for the 2026-12-14 decisions and (e) a cross-reference
+  to `AGENTS.md` Frontend conventions for the 2026-12-09 window layout.
+- Added `docs/UI_DECISIONS.md` to the living-documents index in `docs/README.md`.
+- The one-sentence planet exception + pointer in `AGENTS.md` and `CLAUDE.md` is applied by the user or the
+  orchestrator with the user's grant (the `scribe` harness cannot edit root files). Proposed sentences:
+
+AGENTS.md "Frontend conventions" planet bullet becomes:
+
+- Planets/systems are selected **only** by clicking the map — except that planets can also be exhausted from the planet cards in the hand dock while a payment is open (`docs/UI_DECISIONS.md`); technologies **only** in `TechnologyOverlay` — never a list or checkboxes in a decision window. Unavoidable lists (players, units, cards) = large clickable chips.
+
+AGENTS.md "Frontend conventions" new bullet:
+
+- Game UI decisions (step trail, activation confirm, feed as turn log, planets in hand): `docs/UI_DECISIONS.md`.
+
+CLAUDE.md line 22: after "(highlighted targets)" insert " — except planets exhausted from the hand dock during a payment (`docs/UI_DECISIONS.md`)".
+
+QA: `uv run pytest -q tests/test_tickets.py` — green.
