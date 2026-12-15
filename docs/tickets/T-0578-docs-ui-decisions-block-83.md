@@ -1,7 +1,7 @@
 ---
 id: T-0578
 title: Record the block 83 UI decisions in AGENTS.md (step trail, activation confirm, planets in hand, feed)
-status: review
+status: done
 owner: scribe
 scope: docs
 created: 2026-12-14
@@ -69,3 +69,5 @@ AGENTS.md "Frontend conventions" new bullet:
 CLAUDE.md line 22: after "(highlighted targets)" insert " — except planets exhausted from the hand dock during a payment (`docs/UI_DECISIONS.md`)".
 
 QA: `uv run pytest -q tests/test_tickets.py` — green.
+
+Applied 2026-12-15 by the orchestrator with the user's grant: the AGENTS.md planet bullet + pointer and the CLAUDE.md insertion above.
