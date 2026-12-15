@@ -1,4 +1,4 @@
-﻿---
+---
 id: T-0597
 title: PillTray test comment matches the layout-effect pill-number claim (T-0521 leftover)
 status: done
