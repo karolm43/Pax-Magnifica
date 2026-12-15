@@ -9,8 +9,11 @@
   z-index: var(--z-reaction-banner, 3550);
   transform: translateX(-50%);
   display: flex;
+  /* The text column keeps its readable width; the side (clock + buttons) wraps under it instead
+     of squeezing it to one word per line (T-0563, SC-01). */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 8px 16px;
   box-sizing: border-box;
   width: min(560px, calc(100vw - 48px));
   max-height: calc(100dvh - var(--map-viewport-top, 114px) - 24px);
@@ -18,7 +21,10 @@
   padding: 10px 14px;
   border: 1px solid rgba(255, 90, 90, 0.6);
   border-radius: 12px;
-  background: rgba(24, 12, 16, 0.96);
+  /* Opaque (T-0563 shot check): a red tint over the DS ground, so no scene header reads through. */
+  background:
+    linear-gradient(rgb(var(--ds-sig-danger) / 0.06), rgb(var(--ds-sig-danger) / 0.06)),
+    var(--ds-ground-2);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
   font-size: 13px;
 }
@@ -33,21 +39,35 @@
 /* Both windows live (ReactionBannerStack): one frame, one row per window, held play first. */
 .banner[data-stack] {
   flex-direction: column;
+  /* A column never wraps sideways: a short viewport scrolls the frame (max-height) instead. */
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 8px;
 }
 
 .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 6px 16px;
   min-width: 0;
 }
 
 /* The pause row under a held-play row: a divider (rows portal in mount order, `order` sorts them). */
 .banner[data-stack]:has(> .row[data-order="0"]) > .row[data-order="1"] {
-  padding-top: 8px;
+  padding-top: 6px;
   border-top: 1px solid rgb(255 90 90 / 0.3);
+}
+
+/* Both windows live (T-0563, AG-16): one compact block - tighter rows, one clock (useBannerClock),
+   one "What just happened" (in the reaction row). */
+.banner[data-stack]:has(> .row + .row):not([data-in-row]) {
+  gap: 6px;
+  padding-block: 8px;
+}
+
+.banner[data-stack]:has(> .row + .row) .text {
+  gap: 1px;
 }
 
 /* "What just happened" (RecentActivity) opened: its list scrolls inside a fixed cap, so the slot
@@ -57,12 +77,32 @@
   overflow-y: auto;
 }
 
+/* Root cause of SC-01: `flex: 1` (basis 0) let a wide side column take the whole row. The text
+   asks for a readable column first; what does not fit beside it wraps to the next line. */
 .text {
   display: flex;
-  flex: 1;
+  flex: 1 1 240px;
   flex-direction: column;
   gap: 3px;
-  min-width: 0;
+  min-width: min(240px, 100%);
+}
+
+/* The window's title (h2 for the a11y tree and the sweep's `visible-title`), styled as the old bold line. */
+.heading {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.kicker {
+  margin-right: 4px;
+  color: rgb(255 150 150);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
 /* Direct children only: the nested spans of RecentActivity keep their own styles (T-0424 review). */
@@ -89,11 +129,16 @@
   opacity: 0.9;
 }
 
+/* Clock and buttons: beside the text when they fit, otherwise a right-aligned row under it. */
 .side {
   display: flex;
-  flex-direction: column;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  max-width: 100%;
+  margin-left: auto;
 }
 
 .count {
@@ -126,6 +171,12 @@
   gap: 2px;
 }
 
+/* The Council row keeps its one line on wide screens (wraps only in the media query below). */
+.banner[data-in-row],
+.banner[data-in-row] .row {
+  flex-wrap: nowrap;
+}
+
 .banner[data-in-row] .text ul {
   max-height: 64px;
 }
@@ -136,7 +187,7 @@
   gap: 4px 16px;
 }
 
-.banner[data-in-row] .text > b {
+.banner[data-in-row] .text > .heading {
   flex: 0 1 auto;
   max-width: 65%;
   font-size: 15px;
@@ -153,13 +204,13 @@
 }
 
 /* Sabotage window: the name with the hint below it, beside them the card's text (up to 3 lines). */
-.banner[data-in-row] .text:has(> span) {
+.banner[data-in-row] .text:has(> span:not([hidden])) {
   display: grid;
   grid-template-columns: fit-content(36%) minmax(0, 1fr);
   gap: 0 20px;
 }
 
-.banner[data-in-row] .text:has(> span) > b {
+.banner[data-in-row] .text:has(> span:not([hidden])) > .heading {
   max-width: none;
 }
 
@@ -167,11 +218,11 @@
   grid-column: 2;
 }
 
-.banner[data-in-row] .text > b + span {
+.banner[data-in-row] .text > .heading + span {
   grid-row: 1 / span 2;
 }
 
-.banner[data-in-row] .text:has(> span + span) > b + span {
+.banner[data-in-row] .text:has(> span + span) > .heading + span {
   grid-row: 1;
 }
 

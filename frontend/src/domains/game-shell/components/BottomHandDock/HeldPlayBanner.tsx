@@ -1,11 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { useParams } from "react-router-dom";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { postHeld } from "@/api/useActionCard";
 import { useGameData } from "@/state/useGameContext";
 import { RecentActivity } from "../ActivityPanel/RecentActivity";
-import { ReactionBannerShell } from "./ReactionBannerShell";
+import { ReactionBannerShell, useBannerClock } from "./ReactionBannerShell";
 import { ReactionQuickPass } from "./ReactionQuickPass";
 import { MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
 import { useWindowCountdown } from "./useWindowCountdown";
@@ -61,6 +61,9 @@ export function HeldPlayBanner({
   const passed = Boolean(held && viewerId && held.passed.includes(viewerId));
   const deciding = eligible && !passed;
   const me = useGameData()?.playerData?.find((p) => p.discordId === viewerId);
+  const shown = held ? (left ?? held.holdSeconds) : null;
+  const { stacked, showClock } = useBannerClock(0, shown);
+  const rulesId = useId();
 
   // Przeciąganie / formularz Sabotage zatrzymuje zegar także na serwerze (i u pozostałych).
   // A player who passed may still play Sabotage while the window is open.
@@ -86,8 +89,25 @@ export function HeldPlayBanner({
   return (
     <ReactionBannerShell label="Sabotage window" order={0}>
       <div className={styles.text}>
-        <b>{mine ? "You play" : "Played"}: {held.cardName}</b>
-        <span>{held.text}</span>
+        {/* The window's visible title (T-0563, AG-20): what it is and which card waits. */}
+        <h2
+          className={styles.heading}
+          title={stacked ? held.text : undefined}
+          aria-describedby={stacked ? rulesId : undefined}
+        >
+          <span className={styles.kicker}>Sabotage window</span>{" "}
+          {mine ? "You play" : "Played"}: {held.cardName}
+        </h2>
+        {/* Both windows live: the card's rules text gives way on screen (the stack reached 258 px
+            at 1366 on strategy-card keys). The name stays; the text stays in the a11y tree as the
+            heading's description (a `hidden` node referenced by aria-describedby takes no room). */}
+        {stacked ? (
+          <span id={rulesId} hidden>
+            {held.text}
+          </span>
+        ) : (
+          <span>{held.text}</span>
+        )}
         {counter && (
           <span>
             {viewerId === counter.playerId ? "You play" : "Played"}: {counter.cardName}. This
@@ -105,12 +125,15 @@ export function HeldPlayBanner({
                 : "Drag Sabotage from your hand to cancel it, or pass."
             : waitingText(eligible, held.extensions ?? 0)}
         </small>
-        <RecentActivity />
+        {/* Both windows live: the reaction row below carries the one "What just happened". */}
+        {!stacked && <RecentActivity />}
       </div>
       <div className={styles.side}>
-        <span className={styles.count} aria-label="Seconds left">
-          {left ?? held.holdSeconds}s{frozen || playing ? " ⏸" : ""}
-        </span>
+        {showClock && (
+          <span className={styles.count} aria-label="Seconds left">
+            {shown}s{frozen || playing ? " ⏸" : ""}
+          </span>
+        )}
         {showPlays &&
           playables.map((row) => (
             <button

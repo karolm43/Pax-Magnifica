@@ -101,6 +101,17 @@ describe("HeldPlayBanner (T-0517)", () => {
     expect(screen.queryByRole("list", { name: "Recent activity" })).toBeNull();
   });
 
+  it("a visible heading names the window and the held card, Sabotage included (T-0563, AG-20)", () => {
+    show();
+    screen.getByRole("status", { name: "Sabotage window" });
+    expect(screen.getByRole("heading", { name: "Sabotage window Played: Sabotage" })).toBeTruthy();
+  });
+
+  it("the card owner reads 'You play' in the heading", () => {
+    show("p2");
+    expect(screen.getByRole("heading", { name: /^Sabotage window You play: Sabotage$/ })).toBeTruthy();
+  });
+
   it("banner text styles never reach into RecentActivity's spans", () => {
     // The old `.text span` rule restyled every span inside "What just happened";
     // only the banner's own direct-child spans may be dimmed (T-0424 review).

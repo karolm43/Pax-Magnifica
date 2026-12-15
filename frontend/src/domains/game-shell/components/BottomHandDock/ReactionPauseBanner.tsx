@@ -9,7 +9,7 @@ import { Named } from "../ActivityPanel/Named";
 import { RecentActivity } from "../ActivityPanel/RecentActivity";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
 import { MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
-import { ReactionBannerShell } from "./ReactionBannerShell";
+import { ReactionBannerShell, useBannerClock } from "./ReactionBannerShell";
 import { ReactionQuickPass } from "./ReactionQuickPass";
 import { useWindowCountdown } from "./useWindowCountdown";
 import { buttonClass } from "@/ds";
@@ -105,6 +105,8 @@ export function ReactionPauseBanner({
   // is queued (max one pending play per player in a pause, RULES.md 54.17).
   const showPlays = deciding && !hasQueued && playables.length > 0;
   const playableNames = playables.map((row) => row.name).join(", ");
+  const shown = pause ? (left ?? pause.pauseSeconds) : null;
+  const { showClock } = useBannerClock(1, shown);
 
   if (!pause) return null;
 
@@ -117,7 +119,7 @@ export function ReactionPauseBanner({
       <div className={styles.text}>
         {strategy && playedBy ? (
           <>
-            <b>
+            <h2 className={styles.heading}>
               {following && cardOwnerId ? (
                 <>
                   <PlayerTag playerId={playedBy} size={14} /> follows{" "}
@@ -139,7 +141,7 @@ export function ReactionPauseBanner({
                   />
                 </>
               )}
-            </b>
+            </h2>
             <small className={styles.strategyAbilities}>
               <span>
                 <b>Primary:</b>{" "}
@@ -152,7 +154,7 @@ export function ReactionPauseBanner({
             </small>
           </>
         ) : (
-          <b>
+          <h2 className={styles.heading}>
             Reaction window: {pause.label}
             {pause.subject && (
               <>
@@ -160,7 +162,7 @@ export function ReactionPauseBanner({
                 <PlayerTag playerId={pause.subject} size={14} />
               </>
             )}
-          </b>
+          </h2>
         )}
         <small>
           {hasQueued
@@ -174,9 +176,12 @@ export function ReactionPauseBanner({
         <RecentActivity />
       </div>
       <div className={styles.side}>
-        <span className={styles.count} aria-label="Seconds left">
-          {left ?? pause.pauseSeconds}s
-        </span>
+        {/* Held play live too: one clock for both rows, the window ending first (T-0563). */}
+        {showClock && (
+          <span className={styles.count} aria-label="Seconds left">
+            {shown}s
+          </span>
+        )}
         {showPlays &&
           playables.map((row) => (
             <button

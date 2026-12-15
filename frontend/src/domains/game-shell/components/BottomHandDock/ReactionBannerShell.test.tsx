@@ -4,13 +4,16 @@
  * painted over each other - and the frame tells decision windows how much of the top it takes.
  */
 import { act, render, screen, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HeldPlayData, ReactionPauseData } from "@/entities/data/types";
 import { AppModal } from "@/shared/ui/AppModal";
 import { HeldPlayBanner } from "./HeldPlayBanner";
 import { ReactionPauseBanner } from "./ReactionPauseBanner";
-import { BANNER_SLOT_VAR, ReactionBannerStack } from "./ReactionBannerShell";
+import { BANNER_SLOT_VAR, ReactionBannerStack, clockOwner } from "./ReactionBannerShell";
 
 const stateRef: {
   current: { heldPlay: HeldPlayData | null; reactionPause: ReactionPauseData | null; queuedPlays: [] };
@@ -134,6 +137,160 @@ describe("ReactionBannerStack (T-0434)", () => {
     stateRef.current = { heldPlay: null, reactionPause: null, queuedPlays: [] };
     act(() => view.rerender(<Dock />));
     expect(root.getPropertyValue(BANNER_SLOT_VAR)).toBe("");
+  });
+});
+
+describe("one block, one clock (T-0563, AG-16)", () => {
+  it("both windows live: one timer, in the row of the window that ends first", () => {
+    // The pause (10 s) ends before the held play (15 s).
+    stateRef.current = { heldPlay: held, reactionPause: pause, queuedPlays: [] };
+    render(<Dock />);
+    const timers = screen.getAllByLabelText("Seconds left");
+    expect(timers).toHaveLength(1);
+    expect(timers[0]).toHaveTextContent("10s");
+    const reaction = screen.getByRole("status", { name: "Reaction window" });
+    expect(within(reaction).getByLabelText("Seconds left")).toBe(timers[0]);
+    // One "What just happened" for the block, not one per row.
+    expect(screen.getAllByRole("button", { name: "What just happened" })).toHaveLength(1);
+  });
+
+  it("the held play ending first carries the clock instead", () => {
+    stateRef.current = {
+      heldPlay: { ...held, holdSeconds: 5 },
+      reactionPause: pause,
+      queuedPlays: [],
+    };
+    render(<Dock />);
+    const timers = screen.getAllByLabelText("Seconds left");
+    expect(timers).toHaveLength(1);
+    const sabotage = screen.getByRole("status", { name: "Sabotage window" });
+    expect(within(sabotage).getByLabelText("Seconds left")).toHaveTextContent("5s");
+  });
+
+  it("StrictMode keeps one timer, and the remaining window gets it back when the other closes", () => {
+    stateRef.current = { heldPlay: held, reactionPause: pause, queuedPlays: [] };
+    const view = render(
+      <StrictMode>
+        <Dock />
+      </StrictMode>,
+    );
+    expect(screen.getAllByLabelText("Seconds left")).toHaveLength(1);
+    stateRef.current = { heldPlay: held, reactionPause: null, queuedPlays: [] };
+    act(() =>
+      view.rerender(
+        <StrictMode>
+          <Dock />
+        </StrictMode>,
+      ),
+    );
+    const sabotage = screen.getByRole("status", { name: "Sabotage window" });
+    expect(within(sabotage).getByLabelText("Seconds left")).toHaveTextContent("15s");
+    expect(screen.getAllByRole("button", { name: "What just happened" })).toHaveLength(1);
+  });
+
+  it("the tie rule is sticky: on equal values the clock stays in the row that has it", () => {
+    // No previous owner: the held play (order 0) takes the tie.
+    expect(clockOwner({ 0: 7, 1: 7 }, null)).toBe(0);
+    // The pause row has the clock; the held play catches up to the same value - no hop.
+    expect(clockOwner({ 0: 7, 1: 7 }, 1)).toBe(1);
+    expect(clockOwner({ 1: 7, 0: 7 }, 1)).toBe(1);
+    // A strictly earlier end still moves it.
+    expect(clockOwner({ 0: 6, 1: 7 }, 1)).toBe(0);
+    expect(clockOwner({}, 1)).toBeNull();
+  });
+
+  it("equal clocks in the DOM: the clock stays in its row when the other window catches up", () => {
+    stateRef.current = { heldPlay: { ...held, holdSeconds: 12 }, reactionPause: pause, queuedPlays: [] };
+    const view = render(<Dock />);
+    const reaction = screen.getByRole("status", { name: "Reaction window" });
+    expect(within(reaction).getByLabelText("Seconds left")).toHaveTextContent("10s");
+    // A new held window (new key) opening at the same 10 s as the pause.
+    stateRef.current = {
+      heldPlay: { ...held, holdSeconds: 10, openedAt: 101 },
+      reactionPause: pause,
+      queuedPlays: [],
+    };
+    act(() => view.rerender(<Dock />));
+    const sabotage = screen.getByRole("status", { name: "Sabotage window" });
+    expect(sabotage).toBeTruthy();
+    expect(screen.getAllByLabelText("Seconds left")).toHaveLength(1);
+    expect(within(reaction).getByLabelText("Seconds left")).toHaveTextContent("10s");
+  });
+
+  it("both live: the held card keeps its name but its rules text gives way; alone it shows", () => {
+    stateRef.current = { heldPlay: held, reactionPause: pause, queuedPlays: [] };
+    const view = render(<Dock />);
+    const sabotage = screen.getByRole("status", { name: "Sabotage window" });
+    // Off screen but not out of the a11y tree: the rules text is the heading's description.
+    const heading = within(sabotage).getByRole("heading", {
+      name: /Maneuvering Jets/,
+      description: "Cancel 1 hit produced by Space Cannon.",
+    });
+    expect(heading).toHaveAccessibleDescription("Cancel 1 hit produced by Space Cannon.");
+    // Described by a real node (not only the mouse tooltip `title`), hidden from the layout.
+    const rules = screen.getByText("Cancel 1 hit produced by Space Cannon.");
+    expect(rules.id).not.toBe("");
+    expect(heading).toHaveAttribute("aria-describedby", rules.id);
+    expect(rules).not.toBeVisible();
+    stateRef.current = { heldPlay: held, reactionPause: null, queuedPlays: [] };
+    act(() => view.rerender(<Dock />));
+    expect(screen.getByText("Cancel 1 hit produced by Space Cannon.")).toBeVisible();
+    // Alone, the text is on screen, so the heading carries no duplicate description.
+    expect(screen.getByRole("heading", { name: /Maneuvering Jets/ })).not.toHaveAccessibleDescription();
+  });
+
+  it("every row names its window with a heading", () => {
+    stateRef.current = { heldPlay: held, reactionPause: pause, queuedPlays: [] };
+    render(<Dock />);
+    const sabotage = screen.getByRole("status", { name: "Sabotage window" });
+    const reaction = screen.getByRole("status", { name: "Reaction window" });
+    expect(within(sabotage).getByRole("heading", { name: /Sabotage window.*Maneuvering Jets/ })).toBeTruthy();
+    expect(
+      within(reaction).getByRole("heading", { name: /Reaction window: When commodities are replenished/ }),
+    ).toBeTruthy();
+  });
+});
+
+describe("readable text column (T-0563, SC-01)", () => {
+  const css = readFileSync(resolve(__dirname, "HeldPlayBanner.module.css"), "utf-8");
+  const rule = (selector: string) => {
+    const start = css.indexOf(`\n${selector} {`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    return css.slice(start, css.indexOf("}", start));
+  };
+
+  it("the text column asks for a readable basis and minimum, never a 0 basis", () => {
+    const text = rule(".text");
+    expect(text).toMatch(/flex:\s*1 1 240px/);
+    expect(text).toMatch(/min-width:\s*min\(240px, 100%\)/);
+  });
+
+  it("the frame, the rows and the side wrap, so buttons go under the text instead of squeezing it", () => {
+    expect(rule(".banner")).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule(".row")).toMatch(/flex-wrap:\s*wrap/);
+    const side = rule(".side");
+    expect(side).toMatch(/flex-wrap:\s*wrap/);
+    expect(side).toMatch(/max-width:\s*100%/);
+  });
+
+  it("the floating surface is opaque and the two-row stack never wraps sideways", () => {
+    expect(rule(".banner")).toMatch(/background:[^;]*var\(--ds-ground-2/);
+    expect(rule(".banner")).not.toMatch(/background:\s*rgba?\([^)]*0\.\d+\)\s*;/);
+    expect(rule(".banner[data-stack]")).toMatch(/flex-wrap:\s*nowrap/);
+  });
+
+  it("a long card title stays in the text column, the buttons in the side", () => {
+    stateRef.current = {
+      heldPlay: { ...held, cardName: "The University of Jol-Nar Archive Requisition Protocol" },
+      reactionPause: null,
+      queuedPlays: [],
+    };
+    render(<Dock />);
+    const heading = screen.getByRole("heading", { name: /University of Jol-Nar/ });
+    const pass = screen.getByRole("button", { name: "Pass" });
+    expect(heading.parentElement?.className).toMatch(/text/);
+    expect(pass.parentElement?.className).toMatch(/side/);
+    expect(heading.parentElement?.contains(pass)).toBe(false);
   });
 });
 

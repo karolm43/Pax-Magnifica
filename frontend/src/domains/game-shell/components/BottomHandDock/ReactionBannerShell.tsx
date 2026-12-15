@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -107,6 +108,67 @@ function BannerFrame({
 /** `undefined` outside a stack; inside, the frame element (null until it is mounted). */
 const StackContext = createContext<HTMLElement | null | undefined>(undefined);
 
+/** Seconds left per row order, reported by each live banner of a stack, and the clock's row. */
+type ClockState = { left: Record<number, number>; owner: number | null };
+
+type StackClocks = ClockState & {
+  report: (order: number, seconds: number | null) => void;
+};
+
+const ClockContext = createContext<StackClocks | null>(null);
+
+/**
+ * The row that shows the stack's one clock: the one ending first. Sticky on a tie - the clock
+ * stays in the row that has it and never hops between rows on equal values; with no previous
+ * owner the held play (lower order) wins the tie.
+ */
+export function clockOwner(left: Record<number, number>, previous: number | null): number | null {
+  let owner: number | null = null;
+  let best = Infinity;
+  for (const [key, seconds] of Object.entries(left)) {
+    const order = Number(key);
+    const winsTie =
+      owner !== null && (order === previous || (owner !== previous && order < owner));
+    if (seconds < best || (seconds === best && winsTie)) {
+      owner = order;
+      best = seconds;
+    }
+  }
+  return owner;
+}
+
+/**
+ * The stack's one timer (T-0563, AG-16): each banner reports the seconds it displays and learns
+ * whether it is the row that shows the clock - the window that ends first - so a held play plus a
+ * reaction pause read as one block with one countdown. Presentation only: each banner still runs
+ * its own `useWindowCountdown`. Outside a stack the banner is alone and always shows its clock.
+ * `stacked` = both windows are live (the rows go compact: one "What just happened" for both).
+ */
+export function useBannerClock(
+  order: number,
+  /** Seconds the banner displays; `null` while its window is closed (it reports nothing). */
+  seconds: number | null,
+): { stacked: boolean; showClock: boolean } {
+  const clocks = useContext(ClockContext);
+  const report = clocks?.report;
+  const live = seconds !== null;
+  // Layout effects: the loser drops its clock before the first paint, never two clocks for a
+  // frame. A tick only updates the value; the row is withdrawn only when its window closes or the
+  // banner unmounts (also StrictMode's double run), so a tick never hands the clock over.
+  useLayoutEffect(() => {
+    if (report && seconds !== null) report(order, seconds);
+  }, [report, order, seconds]);
+  useLayoutEffect(() => {
+    if (!report || !live) return;
+    return () => report(order, null);
+  }, [report, order, live]);
+  if (!clocks) return { stacked: false, showClock: true };
+  return {
+    stacked: Object.keys(clocks.left).length > 1,
+    showClock: clocks.owner === null || clocks.owner === order,
+  };
+}
+
 /**
  * One top slot for both windows (T-0434, findings N8/N10): while a held play and/or a reaction
  * pause is live, ONE frame is drawn and each banner puts its row into it - the held play first -
@@ -125,10 +187,23 @@ export function ReactionBannerStack({
   children: ReactNode;
 }) {
   const [frame, setFrame] = useState<HTMLElement | null>(null);
+  const [clock, setClock] = useState<ClockState>({ left: {}, owner: null });
+  const report = useCallback((order: number, seconds: number | null) => {
+    setClock((prev) => {
+      if (seconds === null ? !(order in prev.left) : prev.left[order] === seconds) return prev;
+      const left = { ...prev.left };
+      if (seconds === null) delete left[order];
+      else left[order] = seconds;
+      return { left, owner: clockOwner(left, prev.owner) };
+    });
+  }, []);
+  const clocks = useMemo(() => ({ ...clock, report }), [clock, report]);
   return (
     <StackContext.Provider value={live ? frame : null}>
-      {live && <BannerFrame stack label={label} frameRef={setFrame} />}
-      {children}
+      <ClockContext.Provider value={clocks}>
+        {live && <BannerFrame stack label={label} frameRef={setFrame} />}
+        {children}
+      </ClockContext.Provider>
     </StackContext.Provider>
   );
 }
