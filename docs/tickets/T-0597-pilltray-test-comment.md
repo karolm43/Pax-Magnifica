@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0597
 title: PillTray test comment matches the layout-effect pill-number claim (T-0521 leftover)
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-14
@@ -38,3 +38,14 @@ npx vitest --run PillTray
 ## Out of scope
 
 - Any code change.
+
+## Result
+
+- Changed: `frontend/src/shared/ui/PillTray.test.tsx:151-154` (comment only, above the "two pills created in the
+  same commit get different keys" test). Rewritten to state that both pills mount in one commit and claim their
+  `#n` in a layout effect (`usePillKey`), where siblings' layout effects run in tree order - first takes `base`,
+  second `base#2` - so dragging one stores only its own spot. Test body unchanged.
+- QA (`cd frontend`):
+  - `npx eslint src/shared/ui/PillTray*` -> `ESLint: No issues found`
+  - `npx vitest --run PillTray` -> `PASS (14) FAIL (0)`
+- Skipped: `npx tsc` (no TS code changed). Anti-vacuity: pure comment edit, no behaviour changed, not applicable.

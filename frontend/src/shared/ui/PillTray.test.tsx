@@ -148,9 +148,10 @@ describe("pill tray (T-0457)", () => {
   });
 
   it("two pills created in the same commit get different keys (unique #n, T-0521)", () => {
-    // Both pills mount in ONE render with the same base key: the claim must be atomic at
-    // creation - an effect-side claim would hand both of them `base`, so dragging one would
-    // store the shared spot and move the other pill with it.
+    // Both pills mount in ONE commit with the same base key and claim their `#n` in a layout
+    // effect (usePillKey): siblings' layout effects run in tree order, so the first takes `base`
+    // and the second gets `base#2` in that same commit. Dragging one then stores only its own
+    // spot instead of a shared key that would move the other pill with it.
     render(
       <>
         <DraggablePill tray storageKey="t.same-commit" className="pill" title="Restore A" onRestore={() => {}}>
