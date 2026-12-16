@@ -43,6 +43,7 @@ import {
 } from "./milty/miltyView";
 import { OrderStrip } from "./milty/OrderStrip";
 import { SlicesTab } from "./milty/SlicesTab";
+import { colorAccent } from "../playerColors";
 import { PositionsTab } from "./milty/PositionsTab";
 import { useMiltyActions } from "./milty/useMiltyActions";
 import styles from "./LobbyRoom.module.css";
@@ -518,6 +519,7 @@ export function LobbyRoom({
                     label: "Slices",
                     content: miltyModel && miltyPublic ? (
                       <SlicesTab
+                        seatColors={room.seats.map((seat) => colorAccent(seat.color))}
                         slices={miltyPublic.slices}
                         model={miltyModel}
                         seatLabels={seatLabels}

@@ -1,364 +1,184 @@
-/*
- * Host Milty preview + slice cards + mini map (T-0535 look, T-0537): dark
- * glass panels in the draft-table style. Slice cards are built for glance
- * comparison: value badge top-right, mini map of the five tiles around the
- * empty home, optimal R/I/F as pills, colour-coded feature chips.
- * This file also styles the same SliceCard inside the lobby Slices tab
- * (taken state), so the lobby centre scroll owns the overflow there.
- */
-
+.frame {
+  position: absolute;
+  inset: 0;
+  --pg-max: 1560px;
+}
+.back { border: none; font-size: var(--ds-fz-sm); cursor: pointer; }
+.back::before { content: "← "; }
+.summary { font: var(--ds-fz-sm) var(--ds-font-data); color: var(--ds-ink-lo); }
+.accept {
+  min-width: 240px;
+  font: 700 var(--ds-fz-sm)/1 var(--ds-font-display);
+  text-transform: uppercase;
+}
 .root {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(254px, 20vw, 330px);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
   gap: var(--ds-space-md);
-  width: min(1340px, 100%);
-  margin-inline: auto;
-  padding: var(--ds-space-lg);
 }
-
-.title {
-  margin: 0;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
-  font-size: clamp(1.25rem, 1.8vw, 1.75rem);
-  letter-spacing: 0.05em;
-  color: var(--ds-ink-hi);
-}
-
-.hint {
-  margin: 0;
-  font-size: var(--ds-fz-xs);
-  line-height: 1.4;
-  color: var(--ds-ink-lo);
-}
-
-.error {
+.hint, .error {
+  grid-column: 1 / -1;
   margin: 0;
   font-size: var(--ds-fz-sm);
-  color: #ff8a8a;
+  text-align: center;
 }
-
+.error { color: var(--ds-red-4); }
+.root:has(.error) { grid-template-rows: auto auto minmax(0, 1fr); }
+.root > section {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-md);
+  background: var(--pg-panel);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-bevel);
+}
 .sectionTitle {
-  margin: 0 0 var(--ds-space-sm);
-  padding-bottom: 4px;
-  font-size: var(--ds-fz-xs);
-  font-weight: 700;
+  margin: 0;
+  font: 700 var(--ds-fz-sm)/1.3 var(--ds-font-display);
+  color: var(--ds-select);
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--ds-ink-lo);
-  border-bottom: 1px solid var(--ds-h10);
 }
-
-.sliceGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: var(--ds-space-md);
+.actions { grid-area: 1 / 2; }
+.sliceGrid, .factionRow {
+  grid-column: 1 / -1;
+  align-self: stretch;
+  overflow: auto;
+  display: flex;
+  gap: 10px;
+  padding: 3px;
 }
-
+.sliceGrid { flex-wrap: wrap; justify-content: center; align-content: start; }
+.sliceGrid > article { flex: 0 0 calc((100% - 20px) / 3); }
+.factionRow { flex-direction: column; }
+.factionChip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 clamp(50px, 6.4vh, 68px);
+  padding: 6px 10px;
+  text-align: left;
+  color: var(--ds-ink-hi);
+  background: var(--ds-ground-2);
+  border: 1px solid var(--ds-h10);
+  border-radius: var(--ds-radius-md);
+  font: 700 var(--ds-fz-sm)/1.25 var(--ds-font-display);
+  cursor: pointer;
+}
+.factionChip:hover, .sliceCard:hover { border-color: var(--ds-h28); }
 .sliceCard {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-sm);
   min-width: 0;
-  padding: var(--ds-space-md);
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-md);
-  background: color-mix(in oklab, var(--ds-ground) 88%, transparent);
-  backdrop-filter: blur(8px);
-}
-
-/* Draft state (lobby): a taken slice recedes but stays comparable. */
-.sliceCardTaken {
-  border-style: dashed;
-  background: color-mix(in oklab, var(--ds-ground-2) 88%, transparent);
-}
-
-.sliceCardTaken .miniMap {
-  opacity: 0.55;
-}
-
-.sliceHead {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--ds-space-sm);
-}
-
-.sliceName {
-  margin: 0;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
-  font-size: var(--ds-fz-lg);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--ds-ink-hi);
-}
-
-/* The value is the comparison number: a gold plate, not plain text. */
-.sliceValue {
-  flex: none;
-  padding: 3px 10px;
-  border: 1px solid rgb(var(--ds-cta-rgb) / 0.55);
-  border-radius: var(--ds-radius-pill, 999px);
-  background: rgb(var(--ds-cta-rgb) / 0.16);
-  font-size: var(--ds-fz-sm);
-  font-weight: 700;
-  color: var(--ds-cta-hi);
-  white-space: nowrap;
-}
-
-.optimalLine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-  font-size: var(--ds-fz-sm);
-  color: var(--ds-ink-lo);
-}
-
-.optimalPill {
-  padding: 2px 8px;
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-pill, 999px);
-  background: var(--ds-socket);
-  font-family: var(--ds-font-data);
-  font-size: var(--ds-fz-xs);
-  font-weight: 700;
-  color: var(--ds-ink-hi);
-}
-
-.optimalPillRes {
-  border-color: rgb(var(--ds-sig-warn) / 0.5);
-}
-
-.optimalPillInf {
-  border-color: rgb(var(--ds-sig-stage2) / 0.5);
-}
-
-.optimalPillFlex {
-  border-color: rgb(var(--ds-sig-ok) / 0.5);
-}
-
-/* Tile ids duplicate the mini map; hidden to keep cards comparable at a
-   glance (the ids stay in the mini-map titles / aria-label). */
-.tileList {
-  display: none;
-}
-
-.featureRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.featureChip {
-  padding: 2px 8px;
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-pill, 999px);
-  font-size: var(--ds-fz-xs);
-  font-weight: 600;
-  color: var(--ds-ink);
-  background: var(--ds-ground);
-}
-
-/* Feature kinds (data-feature on SliceCard chips): wormholes violet,
-   legendaries gold, tech specialties blue, anomalies orange. */
-.featureChip[data-feature="wormhole"] {
-  border-color: rgb(var(--ds-sig-law) / 0.55);
-  color: rgb(var(--ds-sig-law) / 0.85);
-  background: rgb(var(--ds-sig-law) / 0.1);
-}
-
-.featureChip[data-feature="legendary"] {
-  border-color: rgb(var(--ds-cta-rgb) / 0.55);
-  color: var(--ds-cta-hi);
-  background: rgb(var(--ds-cta-rgb) / 0.14);
-}
-
-.featureChip[data-feature="tech"] {
-  border-color: rgb(var(--ds-sig-tech) / 0.55);
-  color: rgb(var(--ds-sig-tech) / 0.9);
-  background: rgb(var(--ds-sig-tech) / 0.1);
-}
-
-.featureChip[data-feature="anomaly"] {
-  border-color: rgb(var(--ds-sig-stage1) / 0.55);
-  color: rgb(var(--ds-sig-stage1) / 0.9);
-  background: rgb(var(--ds-sig-stage1) / 0.1);
-}
-
-.breakdown {
-  font-size: var(--ds-fz-xs);
+  gap: 6px;
+  padding: 10px;
+  background: radial-gradient(ellipse at 50% 40%, var(--ds-h10), transparent 68%), var(--ds-ground-2);
+  border: 1px solid var(--ds-h10);
+  border-radius: var(--ds-radius-lg);
   color: var(--ds-ink);
 }
-
-.breakdown summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.breakdownTable {
+.sliceHead, .optimalLine, .featureRow {
+  display: flex;
   width: 100%;
-  border-collapse: collapse;
-  margin-top: 4px;
-}
-
-.breakdownTable td {
-  padding: 2px 0;
-}
-
-.breakdownTable td:last-child {
-  text-align: right;
-  font-family: var(--ds-font-data);
-}
-
-.rerollButton {
-  align-self: stretch;
-  margin-top: auto;
-}
-
-/* Draft taken badge (T-0536): who picked this slice in the lobby draft. */
-.takenBadge {
-  margin: 0;
-  align-self: flex-start;
-  padding: 2px 8px;
-  border: 1px solid rgb(var(--ds-cta-rgb) / 0.55);
-  border-radius: var(--ds-radius-pill, 999px);
-  font-size: var(--ds-fz-xs);
-  font-weight: 700;
-  color: var(--ds-cta-hi);
-  background: rgb(var(--ds-cta-rgb) / 0.14);
-}
-
-.factionRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-sm);
-}
-
-.factionChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 6px 12px;
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-socket);
-  color: var(--ds-ink-hi);
-  font-size: var(--ds-fz-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.factionChip:hover {
-  border-color: rgb(var(--ds-cta-rgb) / 0.7);
-}
-
-.factionChip:focus-visible {
-  outline: 2px solid var(--ds-accent);
-  outline-offset: 2px;
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-}
-
-/* --- SliceMiniMap ------------------------------------------------------- */
-/*
- * The component positions tiles by inline axial percentages; slot 0
- * (centre tile, two steps toward Mecatol) lands at top:-50% with those
- * numbers, outside the box. The centres below reposition the six hexes
- * schematically (home low-centre, the path tiles above it, ring-3 and
- * equidistant tiles to the sides) so all five tiles + home stay inside
- * the map at a readable size. `!important` only overrides the inline
- * left/top; everything else follows the component.
- */
-
-.miniMap {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 8 / 5;
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-md);
-  background:
-    radial-gradient(ellipse 90% 70% at 50% 62%, rgb(var(--ds-sig-stage2) / 0.07), transparent 70%),
-    var(--ds-ground-2);
-}
-
-.miniTile {
-  position: absolute;
-  width: 23%;
-  aspect-ratio: 1 / 0.87;
-  transform: translate(-50%, -50%);
-  display: flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
 }
-
-/* Children in DOM order: home, slot 0, slot 1, slot 2, slot 3, slot 4. */
-.miniMap .miniTile:nth-child(1) {
-  left: 50% !important;
-  top: 66% !important;
-}
-
-.miniMap .miniTile:nth-child(2) {
-  left: 50% !important;
-  top: 24% !important;
-}
-
-.miniMap .miniTile:nth-child(3) {
-  left: 50% !important;
-  top: 45% !important;
-}
-
-.miniMap .miniTile:nth-child(4) {
-  left: 73% !important;
-  top: 45% !important;
-}
-
-.miniMap .miniTile:nth-child(5) {
-  left: 27% !important;
-  top: 55% !important;
-}
-
-.miniMap .miniTile:nth-child(6) {
-  left: 73% !important;
-  top: 66% !important;
-}
-
-.miniTile img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  pointer-events: none;
-}
-
-.miniHome {
-  border: 2px dashed rgb(var(--ds-cta-rgb) / 0.6);
-  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
-  background: color-mix(in oklab, var(--ds-socket) 80%, transparent);
-  color: var(--ds-cta-hi);
-  font-size: var(--ds-fz-xs);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.miniFallback {
-  font-size: var(--ds-fz-xs);
-  font-family: var(--ds-font-data);
+.sliceHead { min-height: 32px; }
+.sliceName {
+  margin: 0 auto 0 0;
   color: var(--ds-ink-hi);
-  background: var(--ds-socket);
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-sm);
-  padding: 2px 6px;
+  font: 700 var(--ds-h5)/1.25 var(--ds-font-display);
 }
-
-@media (max-width: 760px) {
-  .sliceGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.sliceValue {
+  padding: 3px;
+  background: transparent;
+  border: 0;
+  font: 600 var(--ds-fz-xs)/1.4 var(--ds-font-data);
+  color: var(--ds-ink-hi);
+  cursor: help;
+}
+.bar, .bar span { display: block; height: 3px; border-radius: 2px; }
+.bar { margin-top: 3px; background: var(--ds-h14); }
+.bar span { background: var(--ds-select); }
+.breakdownTable { font-size: var(--ds-fz-xs); }
+.breakdownTable caption { white-space: nowrap; color: var(--ds-cta-hi); }
+.breakdownTable td:last-child { padding-left: 12px; text-align: right; font-family: var(--ds-font-data); }
+.rerollButton { width: 32px; padding: 0; }
+.miniMap {
+  position: relative;
+  width: min(100%, 340px);
+  aspect-ratio: 5 / 5.19615;
+}
+.miniTile {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 39.5%;
+  aspect-ratio: 2 / 1.73205;
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  background: var(--ds-socket);
+  clip-path: polygon(0 50%, 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%);
+}
+.miniTile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+button.miniTile { cursor: pointer; }
+button.miniTile:is(:hover, :focus-visible) { background: var(--ds-select); }
+button.miniTile:is(:hover, :focus-visible) img { transform: scale(.94); clip-path: inherit; }
+.summaryLines { white-space: pre-line; }
+.details { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.miniHome { background: var(--ds-h28); }
+.miniHome::after { content: ""; position: absolute; inset: 2px; clip-path: inherit; background: var(--ds-ground-2); }
+.miniFallback { font: var(--ds-fz-xs) var(--ds-font-data); }
+.optimalLine {
+  margin: 0;
+  font: 600 var(--ds-fz-sm)/1.4 var(--ds-font-data);
+  cursor: help;
+}
+.optimalLine span { display: flex; margin-left: 8px; }
+.optimalLine .flexValue { color: var(--ds-violet-2); }
+.featureRow { min-height: 24px; gap: 4px; }
+.featureChip {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-h10);
+  font: 600 var(--ds-fz-sm)/1 var(--ds-font-text);
+  cursor: help;
+}
+.featureChip[data-tech="Cybernetic"] { color: #ffda60; }
+.featureChip[data-tech="Propulsion"] { color: #69bbff; }
+.featureChip[data-tech="Biotic"] { color: #73de8a; }
+.featureChip[data-tech="Warfare"] { color: #ff7979; }
+.take { min-width: 96px; }
+.take:disabled { opacity: 0.45; }
+.sliceCardTaken { box-shadow: inset 3px 0 var(--seat-color); }
+.sliceCardTaken > :not(.takenBadge) { opacity: 0.52; }
+.takenBadge {
+  margin: 0;
+  width: 100%;
+  line-height: var(--ds-btn-h-sm);
+  font-size: var(--ds-fz-xs);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-height: 800px) {
+  .sliceGrid .sliceCard { gap: 3px; padding-block: 6px; }
+}
+@media (max-width: 960px) {
+  .root { grid-template-columns: 1fr; height: auto; grid-template-rows: auto; }
+  .sliceGrid > article { flex-basis: min(220px, 100%); }
 }

@@ -2,7 +2,7 @@
  * Milty slice-settings window look (T-0537): grouped sections like the
  * creator rules panels — each group a dark-glass panel, fields in aligned
  * two-column rows, the worked example as its own plate, closing actions
- * as a solid panel at the end of the modal-body scroll.
+ * in a separate footer below the modal-body scroll.
  */
 
 .body {
@@ -24,12 +24,12 @@
 .sectionTitle {
   margin: 0;
   padding-bottom: 4px;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-display);
   font-size: var(--ds-fz-sm);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--ds-ink-hi);
+  color: var(--ds-select);
   border-bottom: 1px solid var(--ds-h10);
 }
 
@@ -96,18 +96,22 @@
   color: #ff8a8a;
 }
 
-/* Closing actions at the end of the modal-body scroll (a pinned bar would
-   cover the section behind it). */
+.window { max-height: calc(100dvh - 96px); }
+.header { height: 56px; }
+.cue { position: sticky; bottom: 0; height: 0; display: flex; justify-content: center; align-items: end; }
+.body [role="switch"][data-checked] { background: var(--ds-select); box-shadow: none; }
+.error { flex-basis: 100%; }
 .actions {
+  width: 100%;
+  align-items: center;
   display: flex;
   gap: 8px;
   justify-content: flex-end;
   flex-wrap: wrap;
-  padding: var(--ds-space-sm) var(--ds-space-md);
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-md);
-  background: color-mix(in oklab, var(--ds-ground) 94%, transparent);
-  backdrop-filter: blur(8px);
+}
+.actions button:last-child {
+  font: 700 var(--ds-fz-sm)/1 var(--ds-font-display);
+  text-transform: uppercase;
 }
 
 .resetAction {

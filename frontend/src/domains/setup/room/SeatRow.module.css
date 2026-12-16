@@ -57,7 +57,7 @@
   min-height: 30px;
   padding: 3px 9px;
   border: 1px solid var(--ds-h14);
-  border-radius: 999px;
+  border-radius: var(--ds-radius-md);
   background: color-mix(in oklab, var(--ds-socket) 70%, transparent);
   color: var(--ds-ink);
   font-size: var(--ds-fz-xs);
@@ -97,7 +97,7 @@
 
 .name {
   min-width: 0;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-text);
   font-size: 0.875rem;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -111,7 +111,7 @@
 .badge {
   flex: none;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--ds-radius-sm);
   font-size: 12px;
   font-weight: 700;
   line-height: 1.35;
@@ -145,7 +145,7 @@
 }
 
 .openTitle {
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-display);
   font-size: var(--ds-fz-md);
   font-weight: 700;
   color: var(--ds-ink-hi);
@@ -251,7 +251,7 @@
 }
 
 .plateName {
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-display);
   font-size: var(--ds-fz-md);
   font-weight: 700;
   line-height: 1.15;
@@ -517,4 +517,19 @@
   .moveSet {
     justify-self: start;
   }
+}
+
+.row { flex-shrink: 0; background: var(--ds-ground-2); }
+.rowActive { border-color: var(--ds-select); }
+.rowOpen { border-style: solid; border-left-color: var(--pc); }
+.nameLine { flex-wrap: wrap; }
+.nameInput { width: 100%; padding-inline: 5px; background: var(--ds-socket); }
+.identity { min-height: 42px; justify-content: center; }
+.plateName { font-size: var(--ds-fz-sm); }
+@media (max-height: 800px) {
+  .row { padding-block: 4px; gap: 2px; }
+  .main { row-gap: 2px; }
+  .badge { padding-block: 0; }
+  .secondary { row-gap: 2px; }
+  .identity { min-height: 36px; }
 }

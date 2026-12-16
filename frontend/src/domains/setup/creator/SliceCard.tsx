@@ -2,9 +2,12 @@
  * One proposed slice in the host preview (R44.5d, T-0535): letter, mini map,
  * value with a breakdown, optimal R / I / F, feature chips (wormholes,
  * legendaries, tech specialties, anomalies) and its own Reroll button.
- * Display only — tiles are never picked here.
+ * The interactive system details are shared with the draft.
  */
-import { buttonClass } from "@/ds";
+import { buttonClass, Tooltip } from "@/ds";
+import type { CSSProperties } from "react";
+import InfluenceIcon from "@/shared/ui/InfluenceIcon";
+import { IconRefresh, IconAlertTriangle, IconStarFilled } from "@tabler/icons-react";
 import {
   BREAKDOWN_LABELS,
   formatMiltyValue,
@@ -42,7 +45,14 @@ function specialtyLabel(id: string): string {
   return prettifyId(id.toLowerCase());
 }
 
+export function valueRange(slices: readonly MiltySliceView[]) {
+  const values = slices.map((slice) => slice.value);
+  return { min: Math.min(...values), max: Math.max(...values) };
+}
+
 export function SliceCard({
+  range,
+  seatColor,
   slice,
   index,
   disabled,
@@ -53,6 +63,8 @@ export function SliceCard({
   pickLabel,
 }: {
   slice: MiltySliceView;
+  range: ReturnType<typeof valueRange>;
+  seatColor?: string;
   index: number;
   disabled: boolean;
   onReroll: (index: number) => void;
@@ -71,7 +83,7 @@ export function SliceCard({
   const letter = sliceLetter(index);
   const { alpha, beta, otherWormholes, legendary, techSpecialties, anomalies } =
     slice.features;
-  // T-0537: chips carry their kind so the CSS can colour them by feature.
+  const relative = range.max === range.min ? 0.5 : (slice.value - range.min) / (range.max - range.min);
   const chips: { kind: string; text: string }[] = [];
   if (alpha > 0) chips.push({ kind: "wormhole", text: `α wormhole ×${alpha}` });
   if (beta > 0) chips.push({ kind: "wormhole", text: `β wormhole ×${beta}` });
@@ -96,47 +108,14 @@ export function SliceCard({
   return (
     <article
       className={`${styles.sliceCard} ${takenBy ? styles.sliceCardTaken : ""}`}
+      style={{ "--seat-color": seatColor, borderLeftColor: seatColor } as CSSProperties}
       aria-label={takenBy ? `Slice ${letter}, taken by ${takenBy}` : `Slice ${letter}`}
     >
       <div className={styles.sliceHead}>
         <h3 className={styles.sliceName}>Slice {letter}</h3>
-        <span className={styles.sliceValue}>
-          Value {formatMiltyValue(slice.value)}
-        </span>
-      </div>
-      {takenBy ? <p className={styles.takenBadge}>Taken by {takenBy}</p> : null}
-
-      <SliceMiniMap tiles={slice.tiles} />
-
-      <p className={styles.optimalLine}>
-        <span>Optimal</span>{" "}
-        <span className={`${styles.optimalPill} ${styles.optimalPillRes}`}>
-          R {slice.optimal.resources}
-        </span>{" "}
-        ·{" "}
-        <span className={`${styles.optimalPill} ${styles.optimalPillInf}`}>
-          I {slice.optimal.influence}
-        </span>{" "}
-        ·{" "}
-        <span className={`${styles.optimalPill} ${styles.optimalPillFlex}`}>
-          F {slice.optimal.flex}
-        </span>
-      </p>
-      <p className={styles.tileList}>{slice.tiles.join(" ")}</p>
-
-      {chips.length > 0 && (
-        <div className={styles.featureRow}>
-          {chips.map((chip) => (
-            <span key={chip.text} className={styles.featureChip} data-feature={chip.kind}>
-              {chip.text}
-            </span>
-          ))}
-        </div>
-      )}
-
-      <details className={styles.breakdown}>
-        <summary>Value breakdown</summary>
+        <Tooltip events={{ touch: true }} label={
         <table className={styles.breakdownTable}>
+          <caption>Value breakdown · draft {range.min.toFixed(1)}–{range.max.toFixed(1)}</caption>
           <tbody>
             {slice.breakdown.map((row) => (
               <tr key={row.label}>
@@ -146,29 +125,44 @@ export function SliceCard({
             ))}
           </tbody>
         </table>
-      </details>
-
-      {onPick ? (
+        }>
+          <button type="button" className={styles.sliceValue}>
+            Value {slice.value.toFixed(1)}
+            <span className={styles.bar}><span style={{ width: `${relative * 100}%` }} /></span>
+          </button>
+        </Tooltip>
+        {!onPick && (
         <button
           type="button"
-          className={`${buttonClass("default", "md")} ${styles.rerollButton}`}
-          aria-label={pickLabel ?? `Take slice ${letter}`}
-          title={takenBy ? `Taken by ${takenBy}` : pickLabel}
-          disabled={disabled || pickDisabled === true || takenBy != null}
-          onClick={() => onPick(index)}
-        >
-          {pickLabel ?? "Take this slice"}
-        </button>
-      ) : (
-        <button
-          type="button"
-          className={`${buttonClass("default", "md")} ${styles.rerollButton}`}
+          className={buttonClass("default", "sm", styles.rerollButton)}
           aria-label={`Reroll slice ${letter}`}
+          title={`Reroll slice ${letter}`}
           disabled={disabled}
           onClick={() => onReroll(index)}
         >
-          Reroll
+          <IconRefresh size={16} aria-hidden />
         </button>
+        )}
+      </div>
+      <SliceMiniMap tiles={slice.tiles} />
+      <p className={styles.optimalLine} title="Optimal value: resources, influence and flexible points">
+        <img src="/pa_resources.png" alt="Resources" width={18} height={18} />{slice.optimal.resources}
+        <span role="img" aria-label="Influence"><InfluenceIcon size={18} /></span>{slice.optimal.influence}
+        <span className={styles.flexValue}>Flex {slice.optimal.flex}</span>
+      </p>
+      <div className={styles.featureRow}>
+        {chips.map(({ kind, text }, i) => (
+          <span key={`${text}-${i}`} className={styles.featureChip} title={text} role="img"
+            aria-label={text} data-tech={kind === "tech" ? text.split(" ")[0] : undefined}>
+            {kind === "tech" ? "●" : kind === "wormhole" ? text[0]
+              : kind === "legendary" ? <IconStarFilled size={13} /> : <IconAlertTriangle size={14} />}
+          </span>
+        ))}
+      </div>
+      {onPick && (takenBy ? <p className={styles.takenBadge} title={takenBy}>Taken by {takenBy}</p> :
+        <button type="button" className={buttonClass(pickDisabled ? "default" : "primary", "sm", styles.take)}
+          aria-label={pickLabel ?? `Take slice ${letter}`} disabled={disabled || pickDisabled}
+          onClick={() => onPick(index)}>Take</button>
       )}
     </article>
   );

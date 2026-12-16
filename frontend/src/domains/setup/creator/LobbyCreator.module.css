@@ -14,13 +14,13 @@
   gap: var(--ds-space-md);
   width: min(1280px, 100%);
   margin-inline: auto;
-  padding: var(--ds-space-md) var(--ds-space-lg) var(--ds-space-lg);
+  align-content: start;
 }
 
 .title {
   grid-column: 1 / -1;
   margin: 0;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-display);
   font-size: clamp(1.25rem, 1.8vw, 1.75rem);
   letter-spacing: 0.05em;
   color: var(--ds-ink-hi);
@@ -305,8 +305,6 @@
    always visible (attempt 2). When the form fits, the pin never engages. */
 .actions {
   grid-column: 1 / -1;
-  position: sticky;
-  bottom: 0;
   display: flex;
   gap: 8px;
   justify-content: flex-end;
@@ -429,4 +427,68 @@
   .optionList {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.frame { position: absolute; inset: 0; }
+.back { border: none; cursor: pointer; font-size: var(--ds-fz-sm); }
+.back::before { content: "← "; }
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-xs);
+  height: 100%;
+  min-height: 0;
+  line-height: 1.3;
+}
+.scroll { overflow-y: auto; min-height: 0; }
+.frame .scroll { flex: 1; }
+.frame .root { padding-block: 0; }
+.frame .actions { justify-content: center; }
+.frame .lobbySection + fieldset > section { justify-content: space-between; }
+.frame .lobbySection + fieldset .segmentItem { min-height: 34px; }
+.cue { position: sticky; bottom: 0; display: flex; justify-content: center; align-items: end; height: 0; }
+.form .actions button[type="submit"] {
+  min-width: 196px;
+  font: 700 var(--ds-fz-sm)/1 var(--ds-font-display);
+  text-transform: uppercase;
+}
+.root > .section, .root > .lockSet > .section {
+  background: var(--pg-panel);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-bevel);
+}
+.root > .section > h2, .root > fieldset > .section > h2 {
+  color: var(--ds-select);
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-fz-sm);
+}
+.root [role="switch"][data-checked] { background: var(--ds-select); box-shadow: none; }
+.customClock input[type="number"] { min-width: 0; appearance: textfield; }
+.customClock input::-webkit-inner-spin-button { appearance: none; }
+.customClock button { flex-shrink: 0; }
+.customClock button:disabled { opacity: 0.45; }
+.poolButton { background: var(--ds-ground); border-color: var(--ds-h22); text-align: center; }
+@media (min-width: 900px) {
+  .gameSection > fieldset:first-of-type > section { grid-area: 2 / 3 / span 2; }
+  .section.wideSection.randomSection { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .randomSection > fieldset > section { grid-column: span 2; }
+  .randomSection > section { grid-column: span 3; }
+  .randomSection > section .segmentItem { padding-inline: 5px; }
+  .miltySection .customClock { grid-area: 2 / 1; }
+  .miltySection fieldset > .hint { grid-area: 3 / 1; }
+  .miltySection fieldset > section:first-of-type { grid-area: 2 / 2 / span 2; align-self: center; }
+  .miltySection fieldset > section:last-of-type { grid-area: 2 / 3; }
+  .miltySection fieldset > button { grid-area: 3 / 3; }
+  .lobbySection .input { height: 40px; }
+  .miltySection .customClock input { height: var(--ds-btn-h-md); }
+  .miltySection .poolButton { min-height: var(--ds-btn-h-md); padding-block: 6px; }
+  .frame .root { min-height: 100%; align-content: stretch; grid-template-rows: auto minmax(max-content, 1fr) minmax(max-content, 1fr); }
+  .frame .wideSection { align-content: space-evenly; }
+  .frame .gameSection { min-height: min(28vh, 285px); }
+  .frame .randomSection, .frame .miltySection { min-height: min(28vh, 285px); }
+}
+@media (min-width: 900px) and (max-height: 800px) {
+  .frame { --ds-space-lg: 12px; }
+  .frame .wideSection { row-gap: 6px; }
+  .frame .gameSection, .frame .randomSection, .frame .miltySection { min-height: 0; }
 }

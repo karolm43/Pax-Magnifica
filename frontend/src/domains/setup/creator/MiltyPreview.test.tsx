@@ -87,22 +87,17 @@ describe("MiltyPreview", () => {
     renderPreview(() => Promise.resolve(proposal()));
     expect(screen.getByRole("region", { name: "Milty draft preview" })).toBeTruthy();
     expect(screen.getByText("Slice A")).toBeTruthy();
-    expect(screen.getByText("Value 11")).toBeTruthy();
-    expect(screen.getByText("Value 12")).toBeTruthy();
-    // T-0537: optimal R/I/F render as three pills (one text node each).
-    expect(screen.getAllByText("R 5").length).toBe(2);
-    expect(screen.getAllByText("I 4").length).toBe(2);
-    expect(screen.getAllByText("F 2").length).toBe(2);
-    expect(screen.getAllByText(/α wormhole/).length).toBeGreaterThan(0);
-    // Feature chips carry their kind for the colour-coding.
-    expect(screen.getAllByText(/α wormhole/)[0]?.dataset.feature).toBe("wormhole");
-    expect(screen.getAllByText(/Legendary: Hope's End/)[0]?.dataset.feature).toBe("legendary");
-    expect(screen.getAllByText(/Legendary: Hope's End/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Value 11.0" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Value 12.0" })).toBeTruthy();
+    expect(screen.getAllByRole("img", { name: "Resources" })).toHaveLength(2);
+    expect(screen.getAllByRole("img", { name: "Influence" })).toHaveLength(2);
+    expect(screen.getByRole("article", { name: "Slice A" })).toHaveTextContent("Flex 2");
+    expect(screen.getAllByRole("img", { name: /α wormhole/ })).toHaveLength(2);
+    expect(screen.getAllByRole("img", { name: /Legendary: Hope's End/ })).toHaveLength(2);
     // T-0537 attempt 2: wire ids render as readable labels, specialties deduped with a count.
-    expect(screen.getAllByText("Cybernetic ×2").length).toBe(2);
-    expect(screen.getAllByText("Propulsion").length).toBe(2);
-    expect(screen.getAllByText("Asteroid field").length).toBe(2);
-    expect(screen.getAllByText("Nebula").length).toBe(2);
+    for (const name of ["Cybernetic ×2", "Propulsion", "Asteroid field", "Nebula"]) {
+      expect(screen.getAllByRole("img", { name })).toHaveLength(2);
+    }
     expect(screen.queryByText(/ASTEROID_FIELD|CYBERNETIC|PROPULSION/)).toBeNull();
     expect(screen.getByRole("button", { name: "The Federation of Sol" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Accept and open lobby" })).toBeTruthy();
@@ -128,9 +123,9 @@ describe("MiltyPreview", () => {
     expect(request?.sliceCount).toBe(7);
     expect(request?.slices?.[0]).toEqual(["101", "102", "103", "104", "105"]);
 
-    await waitFor(() => expect(screen.getByText("Value 9")).toBeTruthy());
+    await screen.findByRole("button", { name: "Value 9.0" });
     // Slice A is untouched.
-    expect(screen.getByText("Value 11")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Value 11.0" })).toBeTruthy();
   });
 
   it("reroll factions swaps only the faction pool", async () => {
@@ -145,7 +140,7 @@ describe("MiltyPreview", () => {
       expect(screen.getByRole("button", { name: "The Nekro Virus" })).toBeTruthy(),
     );
     expect(screen.queryByRole("button", { name: "The Emirates of Hacan" })).toBeNull();
-    expect(screen.getByText("Value 11")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Value 11.0" })).toBeTruthy();
   });
 
   it("reroll all slices requests a full redraw", async () => {
@@ -157,7 +152,7 @@ describe("MiltyPreview", () => {
 
     await user.click(screen.getByRole("button", { name: "Reroll all slices" }));
     expect(onGenerate.mock.calls[0][0]).toMatchObject({ reroll: "all" });
-    await waitFor(() => expect(screen.getByText("Value 10")).toBeTruthy());
+    await screen.findByRole("button", { name: "Value 10.0" });
   });
 
   it("accept fires exactly once, hands over the current proposal and locks rerolls", async () => {
@@ -198,8 +193,8 @@ describe("MiltyPreview", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(/No valid slices/),
     );
-    expect(screen.getByText("Value 11")).toBeTruthy();
-    expect(screen.getByText("Value 12")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Value 11.0" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Value 12.0" })).toBeTruthy();
   });
 
   it("Back returns to the creator without accepting", async () => {

@@ -392,6 +392,27 @@ export type NumberInputProps = FieldChrome & {
   placeholder?: string;
 };
 
+/** Native spinbutton for numeric forms that rely on browser validation. */
+export function CountStepper({ label, value, min, max, onChange }: {
+  label: string;
+  value: number;
+  min: number;
+  max?: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className={classes.numberGroup}>
+      <button type="button" className={classes.numberStep} aria-label={`Decrease ${label}`}
+        disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
+      <input className={cx(classes.input, classes.numberInput, classes.control_md)}
+        type="number" aria-label={label} min={min} max={max} value={value}
+        onChange={(event) => onChange(event.currentTarget.valueAsNumber)} />
+      <button type="button" className={classes.numberStep} aria-label={`Increase ${label}`}
+        disabled={max !== undefined && value >= max} onClick={() => onChange(value + 1)}>+</button>
+    </div>
+  );
+}
+
 export function NumberInput({ value, defaultValue, onChange, min, max, step = 1, disabled, placeholder, size = "sm", ...chrome }: NumberInputProps) {
   // Bez `value` a z `defaultValue` pole jest niekontrolowane - inaczej `null` nadpisałby
   // wartość początkową i strzałki +/− nie miałyby czego zmieniać.

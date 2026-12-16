@@ -14,7 +14,9 @@
   display: grid;
   /* Seats floor raised 240px → 264px (attempt 2): player and faction names
      must read at 1366px without wrapping to ellipses. */
-  grid-template-columns: clamp(264px, 18vw, 300px) minmax(0, 1fr) clamp(340px, 26vw, 480px);
+  grid-template-columns: clamp(290px, 22vw, 372px) minmax(0, 1fr) clamp(304px, 24vw, 440px);
+  gap: 10px;
+  padding: 10px;
   grid-template-rows: minmax(0, auto) minmax(0, 1fr);
   grid-template-areas:
     "seats centre map"
@@ -32,7 +34,7 @@
 .orderStrip {
   grid-area: order;
   min-width: 0;
-  padding: var(--ds-space-sm) var(--ds-space-lg);
+  padding: 0;
   border-bottom: 1px solid var(--ds-h10);
   background: color-mix(in oklab, var(--ds-ground) 82%, transparent);
   backdrop-filter: blur(10px);
@@ -76,7 +78,7 @@
 .centreTabs [role="tab"] {
   min-height: 40px;
   padding: 8px 18px;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-display);
   font-size: var(--ds-fz-md);
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -139,6 +141,16 @@
     padding: 8px var(--ds-space-md) 8px;
   }
 }
+
+.table :is(.centre, .seats, .map, .side) {
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-lg);
+  background: var(--pg-panel);
+  box-shadow: var(--ds-bevel);
+  padding-inline: clamp(10px, 1vw, 18px);
+}
+.panel { padding-top: 10px; }
+.orderStrip { background: none; border: 0; }
 
 @media (max-width: 1100px) {
   /* One slot at a time (LobbyRoom hides the rest by `data-slot`): a simple

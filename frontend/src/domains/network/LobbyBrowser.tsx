@@ -35,6 +35,7 @@ import { LobbyRow, LobbySaveRow } from "./LobbyRow";
 import { useNetworkMe } from "./useNetworkMe";
 import { useAppStore } from "@/state/appStore";
 import { buttonClass } from "@/ds";
+import { PageFrame } from "@/ds/PageFrame";
 import styles from "./LobbyBrowser.module.css";
 
 export type CreateLobbyRequest = {
@@ -302,14 +303,11 @@ export default function LobbyBrowser({
   );
 
   return (
-    <div className={styles.stage}>
-      <div className={styles.topBar}>
+    <PageFrame title="Play" back={
         <button type="button" className={styles.backButton} onClick={onBack}>
           ← Main menu
         </button>
-        <h1 className={styles.title}>Play</h1>
-        <SetupToolbar onSettings={onSettings} />
-      </div>
+      } actions={<SetupToolbar onSettings={onSettings} />}>
 
       <div className={styles.content}>
         <aside className={styles.side} aria-label="New game">
@@ -375,7 +373,7 @@ export default function LobbyBrowser({
                 </p>
                 <button
                   type="button"
-                  className={buttonClass("primary", "xl", styles.createButton)}
+                  className={buttonClass("primary", "lg", styles.createButton)}
                   disabled={busy !== null}
                   onClick={() => create(false)}
                 >
@@ -425,7 +423,7 @@ export default function LobbyBrowser({
           )}
         </aside>
 
-        <main className={styles.main}>
+        <section className={styles.main}>
           <header className={styles.listHead}>
             <h2 className={styles.listTitle}>{isGuest ? "This game" : "Lobbies"}</h2>
             <span className={styles.scan}>
@@ -622,10 +620,13 @@ export default function LobbyBrowser({
                 type="submit"
                 className={buttonClass("default", "md")}
                 disabled={!address.trim() || hosting}
-                title={hosting ? "Close your own lobby first." : undefined}
+                aria-describedby="connection-hint"
               >
                 Connect
               </button>
+              <span className={styles.connectionHint} id="connection-hint">
+                {hosting ? "Close your own lobby first." : !address.trim() ? "Enter the host’s address to connect." : ""}
+              </span>
               {addressError && (
                 <p className={`${styles.error} ${styles.addressError}`} role="alert">
                   {addressError}
@@ -633,8 +634,8 @@ export default function LobbyBrowser({
               )}
             </form>
           )}
-        </main>
+        </section>
       </div>
-    </div>
+    </PageFrame>
   );
 }

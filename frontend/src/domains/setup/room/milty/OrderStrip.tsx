@@ -50,8 +50,7 @@ export function OrderStrip({
             const empty = emptySeats.includes(seat + 1);
             return (
               <li key={seat} className={`${styles.chip} ${empty ? styles.chipEmpty : ""}`}>
-                Seat {seat + 1}: {label}
-                <span className={styles.chipState}>{empty ? "empty" : "filled"}</span>
+                <span title={label}>{seat + 1} · {empty ? "Empty" : label}</span>
               </li>
             );
           })}
@@ -75,9 +74,9 @@ export function OrderStrip({
                 }`}
                 aria-label={`Seat ${item.seat + 1} (${label}), ${what}, ${item.state}`}
                 aria-current={item.state === "current" ? "step" : undefined}
+                title={`Seat ${item.seat + 1} (${label}), ${what}, ${item.state}`}
               >
-                {item.seat + 1}. {label}
-                <span className={styles.chipState}>{what}</span>
+                {item.seat + 1}
               </li>
             );
           })}
@@ -88,7 +87,7 @@ export function OrderStrip({
         <div className={styles.startRow}>
           <button
             type="button"
-            className={buttonClass("primary", "md")}
+            className={buttonClass("primary", "lg")}
             disabled={startDisabled}
             aria-describedby={startReason ? "milty-start-reason" : undefined}
             onClick={onStartDraft}

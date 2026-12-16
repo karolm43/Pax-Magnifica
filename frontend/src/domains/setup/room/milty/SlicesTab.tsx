@@ -5,7 +5,7 @@
  * pick button is live only on the acting seat's turn (own seat, or any seat
  * for the host), with the reason shown when it is not.
  */
-import { SliceCard } from "../../creator/SliceCard";
+import { SliceCard, valueRange } from "../../creator/SliceCard";
 import { sliceLetter, type MiltySliceView } from "../../creator/miltySettings";
 import type { MiltyModel } from "./miltyView";
 import styles from "./MiltyDraft.module.css";
@@ -14,15 +14,18 @@ export function SlicesTab({
   slices,
   model,
   seatLabels,
+  seatColors,
   pending,
   onPick,
 }: {
   slices: readonly MiltySliceView[];
   model: MiltyModel;
   seatLabels: readonly string[];
+  seatColors: readonly string[];
   pending: boolean;
   onPick: (sliceIndex: number) => void;
 }) {
+  const range = valueRange(slices);
   const takerLabel = (seat: number): string =>
     `seat ${seat + 1} (${seatLabels[seat] ?? `seat ${seat + 1}`})`;
 
@@ -47,6 +50,8 @@ export function SlicesTab({
             <SliceCard
               key={index}
               slice={slice}
+              range={range}
+              seatColor={taker !== undefined ? seatColors[taker] : undefined}
               index={index}
               disabled={pending}
               onReroll={() => undefined}

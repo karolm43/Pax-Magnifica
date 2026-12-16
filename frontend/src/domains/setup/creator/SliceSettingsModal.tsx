@@ -7,7 +7,7 @@
  * labelled for `getByRole`.
  */
 import { useEffect, useState } from "react";
-import { Modal, Switch, buttonClass } from "@/ds";
+import { Modal, MoreBelowAnchor, Switch, buttonClass } from "@/ds";
 import {
   SLICE_SETTINGS_DEFAULTS,
   validateSliceSettings,
@@ -142,6 +142,26 @@ export function SliceSettingsModal({
       title="Milty slice settings"
       ariaLabel="Milty slice settings"
       size={760}
+      centered
+      classNames={{ content: styles.window, header: styles.header }}
+      footer={
+        <div className={styles.actions}>
+          {error && <p className={styles.error} role="alert">{error}</p>}
+          <button type="button" className={buttonClass("default", "md", styles.resetAction)}
+            onClick={() => {
+              setDraft({ ...SLICE_SETTINGS_DEFAULTS });
+              setError(null);
+            }}>
+            Reset to Milty defaults
+          </button>
+          <button type="button" className={buttonClass("default", "md")} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className={buttonClass("primary", "lg")} onClick={save}>
+            Save
+          </button>
+        </div>
+      }
     >
       <div className={styles.body}>
         <Section title="Tiers">
@@ -321,31 +341,8 @@ export function SliceSettingsModal({
           <p className={styles.example}>{workedExample(draft)}</p>
         </Section>
 
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
-
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={`${buttonClass("default", "md")} ${styles.resetAction}`}
-            onClick={() => {
-              setDraft({ ...SLICE_SETTINGS_DEFAULTS });
-              setError(null);
-            }}
-          >
-            Reset to Milty defaults
-          </button>
-          <button type="button" className={buttonClass("default", "md")} onClick={onClose}>
-            Cancel
-          </button>
-          <button type="button" className={buttonClass("primary", "md")} onClick={save}>
-            Save
-          </button>
-        </div>
       </div>
+      <MoreBelowAnchor className={styles.cue} />
     </Modal>
   );
 }

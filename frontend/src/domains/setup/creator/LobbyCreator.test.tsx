@@ -132,6 +132,10 @@ describe("LobbyCreator (create)", () => {
     await user.click(screen.getByRole("radio", { name: "Milty" }));
     expect(screen.getByRole("spinbutton", { name: "Faction count" })).toHaveValue(9);
     expect(screen.getByRole("spinbutton", { name: "Slice count" })).toHaveValue(7);
+    await user.click(screen.getByRole("button", { name: "Increase Slice count" }));
+    expect(screen.getByRole("spinbutton", { name: "Slice count" })).toHaveValue(8);
+    await user.click(screen.getByRole("button", { name: "Decrease Slice count" }));
+    expect(screen.getByRole("spinbutton", { name: "Slice count" })).toHaveValue(7);
     expect(screen.getByRole("switch", { name: "Faction bans" })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Milty slice settings" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /factions · Choose/ })).toBeTruthy();

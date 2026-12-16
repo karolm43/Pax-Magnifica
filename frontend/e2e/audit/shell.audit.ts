@@ -478,6 +478,27 @@ async function openMiltyLobbyDraft(page: Page): Promise<void> {
   await expect(page.getByText(/Taken by seat/, { exact: false }).first()).toBeVisible();
 }
 
+/** T-0609: the Milty lobby mid-draft on the Factions and Positions tabs (PG-40). */
+async function openMiltyLobbyFactions(page: Page): Promise<void> {
+  await openMiltyLobbyDraft(page);
+  await page.getByRole("tab", { name: "Factions" }).click();
+  await expect(page.getByRole("tab", { name: "Factions" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("group", { name: "Factions" })).toBeVisible();
+}
+
+async function openMiltyLobbyPositions(page: Page): Promise<void> {
+  await openMiltyLobbyDraft(page);
+  await page.getByRole("tab", { name: "Positions" }).click();
+  await expect(page.getByRole("tab", { name: "Positions" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("group", { name: "Positions" })).toBeVisible();
+}
+
 /** T-0605: main menu subpages and modals reachable before a game starts. */
 async function openRules(page: Page): Promise<void> {
   await gotoMenu(page);
@@ -582,6 +603,18 @@ const SCREENS: Screen[] = [
     label: "Milty lobby (mid-draft)",
     picker: false,
     open: openMiltyLobbyDraft,
+  },
+  {
+    id: "milty-lobby-factions",
+    label: "Milty lobby (mid-draft, Factions tab)",
+    picker: false,
+    open: openMiltyLobbyFactions,
+  },
+  {
+    id: "milty-lobby-positions",
+    label: "Milty lobby (mid-draft, Positions tab)",
+    picker: false,
+    open: openMiltyLobbyPositions,
   },
   {
     id: "codex",

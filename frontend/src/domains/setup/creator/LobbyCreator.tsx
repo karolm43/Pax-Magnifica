@@ -17,7 +17,10 @@
  * accepting it (`onAcceptMilty`) accepts the proposal and lists the lobby.
  */
 import { useId, useRef, useState, type ReactNode } from "react";
-import { Switch, buttonClass } from "@/ds";
+import { Switch, buttonClass, MoreBelowAnchor } from "@/ds";
+import { PageFrame } from "@/ds/PageFrame";
+import { CountStepper } from "@/ds/forms";
+import { IconSettings } from "@tabler/icons-react";
 import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
 import type { FactionInfo } from "@/api/useNewGame";
 import {
@@ -431,16 +434,22 @@ export function LobbyCreator({
       <p className={styles.hint}>No chess clock.</p>
     );
 
-  return (
+  const back = (
+    <button type="button" className={fixed ? buttonClass("default", "md") : styles.back}
+      onClick={onCancel} disabled={busy || generating}>Back</button>
+  );
+  const form = (
     <form
-      className={styles.root}
+      className={styles.form}
       aria-label={fixed ? "Game settings" : "Create a lobby"}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <h1 className={styles.title}>{fixed ? "Game settings" : "Create lobby"}</h1>
+      {fixed && <h1 className={styles.title}>Game settings</h1>}
+      <div className={styles.scroll}>
+      <div className={styles.root}>
 
       <section className={`${styles.section} ${styles.lobbySection}`}>
         <h2 className={styles.sectionTitle}>Lobby</h2>
@@ -589,34 +598,26 @@ export function LobbyCreator({
           <h2 className={styles.sectionTitle}>Milty draft settings</h2>
           <FixedGroup disabled={fixed}>
             <div className={styles.customClock}>
-              <label className={styles.field}>
+              <div className={styles.field}>
                 <span className={styles.fieldLabel}>Faction count</span>
-                <input
-                  className={styles.input}
-                  type="number"
-                  aria-label="Faction count"
+                <CountStepper
+                  label="Faction count"
                   min={MIN_MILTY_FACTIONS}
                   max={factionCountMax(value.factionPool, value.miltySettings.bans)}
                   value={value.miltySettings.factionCount}
-                  onChange={(e) =>
-                    patchMilty({ factionCount: e.currentTarget.valueAsNumber })
-                  }
+                  onChange={(factionCount) => patchMilty({ factionCount })}
                 />
-              </label>
-              <label className={styles.field}>
+              </div>
+              <div className={styles.field}>
                 <span className={styles.fieldLabel}>Slice count</span>
-                <input
-                  className={styles.input}
-                  type="number"
-                  aria-label="Slice count"
+                <CountStepper
+                  label="Slice count"
                   min={MIN_MILTY_SLICES}
                   max={maxSlices ?? undefined}
                   value={value.miltySettings.sliceCount}
-                  onChange={(e) =>
-                    patchMilty({ sliceCount: e.currentTarget.valueAsNumber })
-                  }
+                  onChange={(sliceCount) => patchMilty({ sliceCount })}
                 />
-              </label>
+              </div>
             </div>
             <p className={styles.hint}>
               Factions {MIN_MILTY_FACTIONS}..{factionCountMax(value.factionPool, value.miltySettings.bans)}
@@ -625,6 +626,7 @@ export function LobbyCreator({
               {maxSlices !== null ? ` to ${maxSlices}` : ", up to what the tile pool allows"}.
             </p>
 
+            <section className={styles.section}>
             <Switch
               aria-label="Faction bans"
               label="Faction bans"
@@ -633,6 +635,7 @@ export function LobbyCreator({
               onChange={(e) => patchMilty({ bans: e.currentTarget.checked })}
             />
             <p className={styles.hint}>Each seat bans one faction before the snake draft.</p>
+            </section>
 
             <section className={styles.section}>
               <h2 className={styles.sectionTitle}>Faction pool</h2>
@@ -648,15 +651,16 @@ export function LobbyCreator({
 
             <button
               type="button"
-              className={styles.poolButton}
+              className={buttonClass("default", "md")}
               onClick={() => setSliceSettingsOpen(true)}
             >
+              <IconSettings size={17} aria-hidden />
               Milty slice settings
             </button>
           </FixedGroup>
         </section>
       ) : (
-        <section className={`${styles.section} ${styles.wideSection}`} aria-label="Random lobby settings">
+        <section className={`${styles.section} ${styles.wideSection} ${styles.randomSection}`} aria-label="Random lobby settings">
           <h2 className={styles.sectionTitle}>Random lobby</h2>
 
           <FixedGroup disabled={fixed}>
@@ -703,7 +707,7 @@ export function LobbyCreator({
             )}
           </FixedGroup>
 
-          <section className={styles.section}>
+          <section className={`${styles.section} ${styles.map}`}>
             <h2 className={styles.sectionTitle}>Map</h2>
             <div className={styles.optionList} role="radiogroup" aria-label="Map source">
               <Option
@@ -743,7 +747,13 @@ export function LobbyCreator({
             )}
           </section>
 
-          <SegmentedGroup label="Speaker" valueKey="First speaker">
+          <SegmentedGroup label="Speaker" valueKey="First speaker" hint={
+            <p className={styles.hint}>
+              {value.speakerIndex === null
+                ? "The first speaker is drawn at random."
+                : `Player ${value.speakerIndex + 1} speaks first.`}
+            </p>
+          }>
             <Segment
               label="Random"
               selected={value.speakerIndex === null}
@@ -758,14 +768,12 @@ export function LobbyCreator({
               />
             ))}
           </SegmentedGroup>
-          <p className={styles.hint}>
-            {value.speakerIndex === null
-              ? "The first speaker is drawn at random."
-              : `Player ${value.speakerIndex + 1} speaks first.`}
-          </p>
         </section>
       )}
 
+      </div>
+      <MoreBelowAnchor className={styles.cue} />
+      </div>
       {submitError && (
         <p className={styles.error} role="alert">
           {submitError}
@@ -773,17 +781,10 @@ export function LobbyCreator({
       )}
 
       <div className={styles.actions}>
-        <button
-          type="button"
-          className={buttonClass("default", "md")}
-          onClick={onCancel}
-          disabled={busy || generating}
-        >
-          Back
-        </button>
+        {fixed && back}
         <button
           type="submit"
-          className={buttonClass("primary", "md")}
+          className={buttonClass("primary", "lg")}
           disabled={busy || generating}
         >
           {busy
@@ -824,4 +825,5 @@ export function LobbyCreator({
       />
     </form>
   );
+  return fixed ? form : <PageFrame title="Create lobby" className={styles.frame} back={back}>{form}</PageFrame>;
 }

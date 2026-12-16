@@ -197,7 +197,7 @@ export function SeatRow({
                   className={styles.nameInput}
                   type="text"
                   aria-label={`Name for seat ${index + 1}`}
-                  placeholder="(empty → automatic name)"
+                  placeholder="Automatic name"
                   value={slot.name}
                   maxLength={MAX_NAME_LENGTH}
                   onChange={(e) => room.updateSeat(index, { name: e.currentTarget.value })}

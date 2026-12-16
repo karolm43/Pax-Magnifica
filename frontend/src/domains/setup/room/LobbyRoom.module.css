@@ -83,7 +83,7 @@
 
 .title {
   margin: 0;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-display);
   font-size: clamp(1.1rem, 1.6vw, 1.5rem);
   letter-spacing: 0.06em;
   color: var(--ds-ink-hi);
@@ -97,7 +97,7 @@
   border-radius: var(--ds-radius-sm);
   background: transparent;
   color: var(--ds-ink-hi);
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-display);
   font-size: clamp(1.1rem, 1.6vw, 1.5rem);
   letter-spacing: 0.06em;
 }
@@ -235,7 +235,7 @@
 .columnTitle {
   margin: 0;
   flex: none;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-display);
   font-size: var(--ds-fz-md);
   letter-spacing: 0.05em;
   color: var(--ds-ink-hi);
@@ -279,7 +279,7 @@
   padding: 10px 20px;
   border: 1px solid rgb(255 211 74 / 0.75);
   border-radius: var(--ds-radius-md);
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-display);
   font-weight: 700;
   font-size: clamp(1rem, 1.2vw, 1.3rem);
   letter-spacing: 0.1em;
@@ -356,7 +356,7 @@
 
 .spectatorTitle {
   margin: 0 0 var(--ds-space-sm);
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-display);
   color: var(--ds-ink-hi);
 }
 
@@ -446,4 +446,60 @@
   .stage {
     animation: none;
   }
+}
+
+.stage {
+  background: var(--pg-scrim), url("/static/extra/main_menu.jpg") center / cover no-repeat var(--ds-page);
+  font-family: var(--ds-font-text);
+}
+.topBar {
+  min-height: var(--pg-header-h);
+  padding-block: 4px;
+  background: color-mix(in srgb, var(--ds-deck) 92%, transparent);
+  border-color: var(--ds-h14);
+}
+.backButton { border: 0; padding-inline: 0; color: var(--ds-ink); }
+.titleBlock { border-left: 1px solid var(--ds-h22); padding-left: 16px; }
+.nameInput, .title { font-size: var(--ds-h3); letter-spacing: 0.04em; }
+.nameInput { padding-block: 0; }
+.subtitle { padding-left: 8px; }
+.visibilityOn { background: rgb(var(--ds-select-rgb) / 0.18); color: var(--ds-cta-hi); }
+.sideTabs [role="tab"][data-active] { color: var(--ds-cta-hi); }
+.sideTabs [role="tab"][data-active]::after { background: var(--ds-select); }
+.columnTitle {
+  color: var(--ds-select);
+  font-size: var(--ds-fz-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  line-height: 32px;
+}
+.seatList { scrollbar-gutter: stable; }
+
+/* The shared preview is a portal, outside the room stage. */
+:global([role="dialog"]:has(button[aria-label="Previous faction"])) section > h2 {
+  font: 700 var(--ds-fz-sm)/1.4 var(--ds-font-display);
+  color: var(--ds-select);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:global([role="dialog"]:has(button[aria-label="Previous faction"])) section > h2 + div > div > img + div > :first-child {
+  background: none;
+  color: var(--ds-ink-hi);
+  -webkit-text-fill-color: currentColor;
+}
+.startButton, .startButton:disabled,
+:global([role="dialog"] button[aria-label="Previous faction"] + button) {
+  min-height: var(--ds-btn-h-lg);
+  padding: 0 18px;
+  border: 1px solid var(--ds-cta-edge);
+  border-radius: var(--ds-btn-radius);
+  background: var(--ds-cta);
+  color: var(--ds-cta-ink);
+  font: 700 var(--ds-fz-sm)/1 var(--ds-font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  box-shadow: none;
+}
+.startButton:disabled, :global([role="dialog"] button[aria-label="Previous faction"] + button:disabled) {
+  opacity: 0.45;
 }

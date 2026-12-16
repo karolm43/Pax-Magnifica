@@ -118,7 +118,10 @@ export function FactionBoard({
   return (
     <div className={styles.board}>
       <div className={styles.header}>
-        <h2 className={styles.title}>Choosing for: seat {activeSeat + 1}</h2>
+        <h2 className={styles.title}>
+          {activeSeatData && <span aria-hidden style={{ background: colorAccent(activeSeatData.color) }} />}
+          Choosing for: seat {activeSeat + 1}
+        </h2>
         {!dealLive && !board.previewOnly && canEditActive && !hideRandom && (
           <button
             type="button"

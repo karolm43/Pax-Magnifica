@@ -33,16 +33,18 @@
 
 .title {
   margin: 0;
-  padding: 6px 14px;
-  border: 1px solid rgb(252 162 43 / 0.55);
-  border-radius: 999px;
-  background: rgb(252 162 43 / 0.14);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-family: var(--ds-font-display);
   font-size: var(--ds-fz-sm);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgb(255 211 74);
+  color: var(--ds-select);
 }
+
+.title span { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px var(--ds-h28); }
 
 .randomButton {
   display: inline-flex;
@@ -90,10 +92,10 @@
 }
 
 .chip {
-  min-height: 38px;
-  padding: 6px 14px;
+  min-height: var(--ds-btn-h-sm);
+  padding: 4px 10px;
   border: 1px solid var(--ds-h14);
-  border-radius: 999px;
+  border-radius: var(--ds-radius-md);
   background: color-mix(in oklab, var(--ds-socket) 55%, transparent);
   color: var(--ds-ink);
   font-size: var(--ds-fz-sm);
@@ -269,12 +271,16 @@
 }
 
 .tileName {
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
-  font-size: var(--ds-fz-md);
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-fz-sm);
   font-weight: 700;
   line-height: 1.2;
   color: var(--ds-ink-hi);
-  white-space: nowrap;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  min-height: 2.4em;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -323,7 +329,7 @@
 .badge,
 .badgeTaken {
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: var(--ds-radius-md);
   font-size: 12px;
   font-weight: 700;
   line-height: 1.3;
@@ -387,6 +393,12 @@
   .tileSummary {
     display: none;
   }
+}
+
+@media (min-width: 1101px) and (max-width: 1500px) {
+  .groupTiles { gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .chips { flex-basis: 100%; }
+  .chip { flex: 1 1 auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

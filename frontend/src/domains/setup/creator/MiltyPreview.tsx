@@ -17,7 +17,8 @@ import {
   type MiltyGenerateRequest,
   type MiltyProposal,
 } from "./miltySettings";
-import { SliceCard } from "./SliceCard";
+import { SliceCard, valueRange } from "./SliceCard";
+import { PageFrame } from "@/ds/PageFrame";
 import styles from "./MiltyPreview.module.css";
 
 export function MiltyPreview({
@@ -111,9 +112,19 @@ export function MiltyPreview({
 
   const factionName = (id: string) => factions.find((f) => f.id === id)?.name ?? id;
 
+  const range = valueRange(proposal.slices);
   return (
+    <PageFrame className={styles.frame} title="Milty draft preview"
+      back={<button type="button" className={styles.back} disabled={locked}
+        onClick={() => void onBack()}>Back to the creator</button>}
+      actions={<>
+        <span className={styles.summary}>{proposal.slices.length} slices · {proposal.factions.length} factions</span>
+        <button type="button" className={buttonClass("primary", "lg", styles.accept)}
+          disabled={locked} onClick={accept}>
+          {accepting ? "Opening lobby…" : "Accept and open lobby"}
+        </button>
+      </>}>
     <section className={styles.root} aria-label="Milty draft preview">
-      <h1 className={styles.title}>Milty draft preview</h1>
       <p className={styles.hint}>
         Only you can see this preview. Nothing reaches the lobby until you accept — then the
         slices and factions are fixed.
@@ -132,6 +143,7 @@ export function MiltyPreview({
             <SliceCard
               key={index}
               slice={slice}
+              range={range}
               index={index}
               disabled={locked}
               onReroll={rerollSlice}
@@ -178,25 +190,6 @@ export function MiltyPreview({
         </div>
       </section>
 
-      <div className={styles.actions}>
-        <button
-          type="button"
-          className={buttonClass("default", "md")}
-          disabled={locked}
-          onClick={() => void onBack()}
-        >
-          Back to the creator
-        </button>
-        <button
-          type="button"
-          className={buttonClass("primary", "md")}
-          disabled={locked}
-          onClick={accept}
-        >
-          {accepting ? "Opening lobby…" : "Accept and open lobby"}
-        </button>
-      </div>
-
       {previewFactionId !== null && (
         <FactionPreviewModal
           opened
@@ -209,5 +202,6 @@ export function MiltyPreview({
         />
       )}
     </section>
+    </PageFrame>
   );
 }
