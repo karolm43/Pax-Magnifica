@@ -7,50 +7,77 @@
  *        [Pojemność (sloty, producenci) | Jednostki | Fundusze (planety, TG, rachunek)]
  *        [dok: zamówienie | akcje].
  * Tło: assets/extra/production_bg.jpg (podmienne); brak pliku = gwiazdy + ciemne tło.
+ *
+ * T-0565: layout (fixed overlay, top-bar / banner clearance, hand-dock reserve, centring, the one
+ * outer scroll + cue) comes from the shared scene shell (`FullscreenWindow layout="scene"`,
+ * `ds/FullscreenWindow.module.css`). `.overlay` is only the production skin of the shell: never set
+ * position / display / padding / overflow here except through the attribute rules below.
  */
 .overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-overlay-window, 2700);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 20px 18px;
   color: var(--ds-ink);
-  background-color: #05070c;
-  overflow: hidden;
+  /* The game's top bar stays readable under a light dim; the backdrop art starts below it. */
+  background: rgba(4, 6, 12, 0.45);
   animation: prodIn 0.25s ease-out both;
 }
 
-/* A production granted by a card during combat (T-0440) must be usable on top of the battle
- * window: the grant owner acts here while the battle stays mounted underneath. The normal
- * PRODUCTION step keeps --z-overlay-window; the reaction banner (3550) stays above this. */
-.overlay[data-grant-window] {
-  z-index: var(--z-grant-window, 3180);
-}
-
-.backdrop {
-  position: absolute;
-  inset: 0;
+/* The backdrop art (`--prod-backdrop`, set inline from the `/static` assets) as a pseudo-element:
+ * the shell measures its one element child as the panel, so the backdrop must not be a sibling.
+ * Fixed under the top bar; z-index -1 paints it under the window inside the overlay's own
+ * stacking context. */
+.overlay::before {
+  content: "";
+  position: fixed;
+  inset: var(--map-viewport-top, 0px) 0 0;
+  z-index: -1;
   pointer-events: none;
+  /* Longhands, not the shorthand (attempt 2, reviewer): `--prod-backdrop` expands to TWO image
+     layers (production_bg.jpg, starfield.png), and a `center / cover no-repeat` written once in
+     the shorthand would bind to the last of them only. A single-value longhand list is repeated
+     for every layer (CSS Backgrounds 3, "excess / missing values"), so all four layers - the two
+     tints and both images - are centred, cover the box and do not tile, whatever the var holds. */
   background-color: #05070c;
+  background-image:
+    radial-gradient(ellipse 70% 60% at 50% 35%, rgb(var(--att-rgb) / 0.14), transparent 70%),
+    linear-gradient(180deg, rgba(5, 7, 14, 0.35), rgba(4, 6, 12, 0.6)),
+    var(--prod-backdrop, none);
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
 }
 
-.backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse 70% 60% at 50% 35%, rgb(var(--att-rgb) / 0.14), transparent 70%),
-    linear-gradient(180deg, rgba(5, 7, 14, 0.35), rgba(4, 6, 12, 0.6));
+/* A production granted by a card during combat (T-0440) must be usable on top of the battle
+ * window: the grant owner acts here while the battle stays mounted underneath. The normal
+ * PRODUCTION step keeps --z-overlay-window; the reaction banner (3550) stays above this.
+ * The attribute outranks the shell's `--scene-z` z-index. */
+.overlay[data-grant-window] {
+  z-index: var(--z-grant-window, 3180);
 }
 
-/* Bez `:not(.backdrop)` reguła zerowałaby wysokość tła (position: absolute -> relative). */
-.overlay > :not(.backdrop) {
-  position: relative;
+/*
+ * T-0565: the window starts right under the top bar plus a short gap instead of the shell's full
+ * `--hand-dock-clear` over the free-area top (the T-0564 attempt 2 rule): gap = clear - 24px, so
+ * against the shell's bottom reserve (clear + 12px) the centred offset is -18 px for any dock
+ * height, inside the audit's 24 px tolerance. Under an open reaction banner the window starts 8 px
+ * below the collapsed Decisions bar (`--banner-slot-h + 8px`, ~30 px tall). The attribute raises
+ * specificity over the shell class.
+ */
+.overlay[data-fullscreen-overlay] {
+  padding-top: max(
+    20px,
+    calc(var(--map-viewport-top, 0px) + var(--hand-dock-clear, 54px) - 24px),
+    calc(var(--banner-slot-h, 0px) + 46px)
+  );
+}
+
+/* The shell's one panel. Content-sized (centred by the shell) when everything fits; shrinks to
+   the free area when not, down to a floor below which the shell itself scrolls (with its cue). */
+.window {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 1760px);
+  flex: 0 1 auto;
+  min-height: 460px;
 }
 
 @keyframes prodIn {
@@ -170,27 +197,42 @@
   cursor: pointer;
 }
 
+/* T-0565 (SC-16): the instruction line sits on a dark plate in the ds body-text token, so it
+   reads over any backdrop art instead of grey on the starfield. */
 .hint {
+  align-self: center;
+  max-width: 100%;
   margin: 0;
+  padding: 4px 14px;
   font-size: 12.5px;
-  color: var(--ds-ink-lo);
+  line-height: 1.4;
+  color: var(--ds-ink);
   text-align: center;
+  border-radius: 999px;
+  background: rgba(6, 8, 14, 0.78);
 }
 
 /* --- Siatka paneli --- */
+/* T-0565 (SC-15): side columns are capped to what their content needs; the units column takes
+   the rest (more cards per row, fewer rows). One row that shrinks with the window. */
 .grid {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(250px, 0.8fr) minmax(0, 1.5fr) minmax(310px, 1fr);
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr) minmax(280px, 360px);
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
 }
 
+/* The cut-corner frame hugs its content (no half-empty column) up to the row height; past it the
+   inner `.panelScroll` scrolls and the `.cueStrip` row appears under it (ScrollPanel). */
 .panel {
+  align-self: start;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  padding: 12px 14px 16px;
+  max-height: 100%;
   border: 1px solid rgba(255, 255, 255, 0.12);
   /* Płyta TI: ścięte rogi + bursztynowa górna krawędź (styles/tiChrome.css). */
   border-radius: var(--ds-radius-xs);
@@ -205,6 +247,27 @@
   );
   background: linear-gradient(180deg, rgba(14, 18, 30, 0.82), rgba(8, 10, 18, 0.78));
   backdrop-filter: blur(3px);
+}
+
+.panelScroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 16px;
+}
+
+/* "More below" row of an overflowing column: under the scroll box, never over a card or tile.
+   Mounted only while content sits below the fold (ScrollPanel); its height lives only here. */
+.cueStrip {
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 calc(14px + var(--ti-cut));
+  border-top: 1px solid rgb(var(--ti-gold-rgb) / 0.14);
+  background: rgba(8, 10, 18, 0.92);
 }
 
 .panel h3 {
@@ -412,23 +475,27 @@
 }
 
 /* --- Karty jednostek --- */
+/* T-0565 attempt 2: compact cards (~95 px instead of ~165 px). The name row spans the card; the
+   figures and the stepper share the row under it, so at 1366 two full rows of cards show in the
+   Units column and at 1920 three cards per row fit an 8-unit list without a scroll. 270 px is
+   the narrowest card that still holds sprite + "Tokens: no limit" + the stepper on one row. */
 .units {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 8px;
 }
 
 .unitCard {
   position: relative;
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: 44px minmax(0, 1fr) auto;
   grid-template-areas:
-    "sprite info"
-    "step step"
-    "why why";
+    "sprite name name"
+    "sprite info step"
+    "why why why";
   align-items: center;
-  gap: 8px 10px;
-  padding: 10px 12px;
+  gap: 4px 8px;
+  padding: 8px 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.04);
@@ -443,10 +510,11 @@
 
 .unitSprite {
   grid-area: sprite;
+  align-self: center;
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 52px;
+  width: 44px;
+  height: 48px;
 }
 
 .unitInfo {
@@ -454,6 +522,7 @@
   display: grid;
   min-width: 0;
   font-size: 14px;
+  line-height: 1.25;
   color: var(--ds-ink-hi);
 }
 
@@ -469,11 +538,14 @@
 /* Name + max badge in one wrapping row (T-0499 J): the badge follows the name in flow and
    wraps below a long one, so it never covers a glyph. */
 .nameLine {
+  grid-area: name;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
   min-width: 0;
+  font-size: 14px;
+  color: var(--ds-ink-hi);
 }
 
 .unitName {
@@ -493,26 +565,30 @@
   background: rgba(22, 101, 52, 0.4);
 }
 
+/* The reason a unit cannot be added: its own full-width line under the figures, wrapping. */
 .why {
   grid-area: why;
   font-size: var(--text-data);
+  line-height: 1.35;
   color: #fca5a5;
 }
 
-/* Stepper: duże przyciski (>=44px), stała szerokość liczby - nic nie skacze. */
+/* Stepper: stała szerokość liczby - nic nie skacze. T-0565 attempt 2: inline at the card's
+   right edge (40 px buttons) instead of a full-width row under the text. */
 .stepper {
   grid-area: step;
+  align-self: end;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
 }
 
 .stepBtn {
   display: grid;
   place-items: center;
-  width: 46px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   color: var(--ds-ink);
   border-radius: 12px;
   cursor: pointer;
@@ -531,9 +607,9 @@
 
 .stepVal {
   display: inline-block;
-  min-width: 2.2ch;
+  min-width: 2ch;
   text-align: center;
-  font-size: 22px;
+  font-size: 20px;
   font-variant-numeric: tabular-nums;
   color: var(--ds-ink-hi);
 }
@@ -561,7 +637,13 @@
   margin-top: 10px;
 }
 
+/* T-0565 (AG-26): a tile keeps its readable rack width; the row wraps and the column scrolls
+   instead of squeezing tiles. The 44 px is PlanetCard's own `.mainStack { width / min-width: 44px }`
+   (domains/player/components/PlanetCard/PlanetCard.module.css): change both together - the shell
+   test reads both files and fails when they drift apart. */
 .planetSlot {
+  flex: none;
+  min-width: 44px;
   display: grid;
   justify-items: center;
   gap: 3px;
@@ -707,13 +789,19 @@
 }
 
 @media (max-width: 1100px) {
+  /* One column: the window grows to its content and the scene shell scrolls it as one page (its
+     own cue); neither the grid nor the columns scroll. */
+  .window {
+    flex: none;
+  }
+
   .grid {
     grid-template-columns: 1fr;
-    overflow-y: auto;
+    grid-template-rows: none;
   }
 
   .panel {
-    overflow: visible;
+    max-height: none;
   }
 }
 

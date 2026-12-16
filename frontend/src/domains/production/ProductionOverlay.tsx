@@ -1,8 +1,16 @@
 import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type HTMLAttributes,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
-import { FullscreenWindow, buttonClass } from "@/ds";
+import { FullscreenWindow, MoreBelowCue, buttonClass, useMoreBelow } from "@/ds";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -307,18 +315,19 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
             scaleSprite
           />
         </div>
-        <div className={styles.unitInfo}>
-          {/* max+N sits in flow after the name (T-0499 J): a long name wraps above it
-              instead of running underneath an absolutely-placed badge. */}
-          <span className={styles.nameLine}>
-            <b className={styles.unitName}>{u.name}</b>
-            <span
-              className={styles.maxBadge}
-              title="How many more you can add right now"
-            >
-              max +{more}
-            </span>
+        {/* max+N sits in flow after the name (T-0499 J): a long name wraps above it
+            instead of running underneath an absolutely-placed badge. T-0565 attempt 2: the name
+            row spans the card, the figures and the stepper share the row under it. */}
+        <span className={styles.nameLine}>
+          <b className={styles.unitName}>{u.name}</b>
+          <span
+            className={styles.maxBadge}
+            title="How many more you can add right now"
+          >
+            max +{more}
           </span>
+        </span>
+        <div className={styles.unitInfo}>
           <span className={styles.costLine} title="Resource cost">
             <b>{fmt(u.cost)}</b>
             <i>res{u.unitsPerCost > 1 ? ` for ${u.unitsPerCost}` : ""}</i>
@@ -377,8 +386,14 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
     );
   };
 
+  // T-0565 (SHELL_REVIEW SC-12..16, AG-26): the shared scene shell owns the top-bar / banner
+  // clearance, the hand-dock reserve, centring and the one outer scroll (+ its cue). `.window` is
+  // its only panel: it hugs its content at 1920 and shrinks to the free area at 1366, where each
+  // column scrolls in its own box with a "More below" strip under it (`ScrollPanel`). The granted
+  // window keeps its layer through `.overlay[data-grant-window]` (guarded in zIndexVariables.test).
   return (
     <FullscreenWindow
+      layout="scene"
       className={styles.overlay}
       {...tutorialTarget("production")}
       // The cart, read by the live guide (no store holds it): units picked, not yet built.
@@ -389,9 +404,11 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
       // --z-grant-window: jej właściciel działa tutaj, a bitwa może wciąż wisieć pod spodem.
       data-grant-window={grant ? "" : undefined}
       label={`Production in ${systemName}`}
-      style={{ "--att-rgb": player?.rgb ?? "148 163 184" } as CSSProperties}
+      style={
+        { "--att-rgb": player?.rgb ?? "148 163 184", "--prod-backdrop": BACKDROP } as CSSProperties
+      }
     >
-      <div className={styles.backdrop} style={{ backgroundImage: BACKDROP }} aria-hidden="true" />
+      <div className={styles.window}>
       <header className={styles.topBar}>
         <span className={styles.title}>
           <IconBuildingFactory2 size={18} aria-hidden="true" />
@@ -487,7 +504,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
 
       <div className={styles.grid}>
         {/* --- Pojemność produkcji --- */}
-        <section className={styles.panel} aria-label="Production capacity">
+        <ScrollPanel aria-label="Production capacity">
           <h3>Capacity</h3>
           {costCap != null ? (
             <>
@@ -613,10 +630,10 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
             colorAlias={player?.colorAlias ?? "gry"}
             disabled={busy}
           />
-        </section>
+        </ScrollPanel>
 
         {/* --- Jednostki --- */}
-        <section className={styles.panel} aria-label="Units" {...tutorialTarget("production-units")}>
+        <ScrollPanel aria-label="Units" {...tutorialTarget("production-units")}>
           <h3>Units</h3>
           <h4>Ships · space</h4>
           <div className={styles.units}>{ships.map(card)}</div>
@@ -628,10 +645,10 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
               <div className={styles.units}>{ground.map(card)}</div>
             </>
           )}
-        </section>
+        </ScrollPanel>
 
         {/* --- Fundusze --- */}
-        <section className={styles.panel} aria-label="Funds" {...tutorialTarget("production-funds")}>
+        <ScrollPanel aria-label="Funds" {...tutorialTarget("production-funds")}>
           <h3>Funds</h3>
           <div className={styles.fundsHead}>
             <b>{funds}</b>
@@ -707,7 +724,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
           <p className={styles.payLine} data-bad={short > 0 || undefined}>
             Paying <b>{paid}</b> of <b>{fmt(cost)}</b> needed
           </p>
-        </section>
+        </ScrollPanel>
       </div>
 
       <footer className={styles.dock}>
@@ -896,7 +913,38 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
           )}
         </div>
       </footer>
+      </div>
     </FullscreenWindow>
+  );
+}
+
+/**
+ * One production column (T-0565): the cut-corner frame hugs its content and, when the free area
+ * is shorter, its inner box scrolls. A "More below" strip (ds `MoreBelowCue` + `useMoreBelow`)
+ * is its own row UNDER the box - never over a unit card or a planet tile (the T-0564 pattern) -
+ * and exists only while content sits below the fold, so a short column and a column scrolled to
+ * its end carry no empty band. The strip height lives only in the CSS (`.cueStrip`).
+ * No oscillation (attempt 2): `useMoreBelow` re-measures after every render, on scroll and on a
+ * resize of the box. Showing the strip only shrinks the box, so "more below" stays true; hiding
+ * it only grows the box, so "more below" stays false - each toggle confirms itself.
+ */
+function ScrollPanel({
+  children,
+  ...rest
+}: { children: ReactNode; "aria-label": string } & HTMLAttributes<HTMLElement>) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, scrollOn] = useMoreBelow(box);
+  return (
+    <section className={styles.panel} {...rest}>
+      <div ref={box} className={styles.panelScroll}>
+        {children}
+      </div>
+      {more ? (
+        <div className={styles.cueStrip}>
+          <MoreBelowCue onClick={scrollOn} />
+        </div>
+      ) : null}
+    </section>
   );
 }
 
