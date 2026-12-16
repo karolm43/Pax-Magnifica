@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { getTileById } from "@/entities/lookup/systems";
 import { getPlanetLocalPosition } from "@/entities/lookup/planets";
 import { assetUrl } from "@/shared/assets/resolveAsset";
@@ -36,4 +37,43 @@ export function getPlanetTileArt(
       MEASURED[planet.id] ||
       DEFAULT_PLANET_RADIUS,
   };
+}
+
+/** Planet art cut from its tile: image URL, planet center within the tile and radius. */
+export type PlanetArt = {
+  src: string;
+  center: Point;
+  radius: number;
+};
+
+/**
+ * Frame for the tile image on a globe: the planet slightly overfills the circle
+ * (`ART_FILL`), so labels and resource icons at its edge on the tile stay outside
+ * the crop.
+ */
+const ART_FILL = 0.9;
+
+export function artStyle(art: PlanetArt, globeR: number): CSSProperties {
+  const k = globeR / (art.radius * ART_FILL);
+  return {
+    width: `${TILE_ART_WIDTH * k}px`,
+    left: `${globeR - art.center.x * k}px`,
+    top: `${globeR - art.center.y * k}px`,
+  };
+}
+
+/** Radius of a standard globe and bounds for smallest / largest (px). */
+const GLOBE_R_STANDARD = 76;
+const GLOBE_R_MIN = 52;
+const GLOBE_R_MAX = 108;
+
+/**
+ * Globe radius from the planet radius on the tile: planets of different sizes get
+ * different globes (Mecatol, legendary > standard > small). Square-root scale:
+ * the difference is clear without huge planets pushing orbits off the stage.
+ */
+export function globeRadiusOf(art: PlanetArt | null | undefined): number {
+  const r = art?.radius ?? DEFAULT_PLANET_RADIUS;
+  const g = Math.round(GLOBE_R_STANDARD * Math.sqrt(r / DEFAULT_PLANET_RADIUS));
+  return Math.max(GLOBE_R_MIN, Math.min(GLOBE_R_MAX, g));
 }

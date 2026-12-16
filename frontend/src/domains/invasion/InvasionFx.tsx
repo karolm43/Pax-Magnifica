@@ -6,12 +6,15 @@ import {
   type ReactNode,
 } from "react";
 import {
-  DEFAULT_PLANET_RADIUS,
-  TILE_ART_WIDTH,
+  artStyle,
+  globeRadiusOf,
+  type PlanetArt,
 } from "@/entities/lookup/planetTileArt";
 import { playBattleSound, type SoundName } from "@/domains/battle/battleSound";
 import type { InvasionLogEntry } from "./useInvasion";
 import styles from "./InvasionOverlay.module.css";
+
+export { artStyle, globeRadiusOf, type PlanetArt };
 
 /**
  * Efekty okna inwazji (czysto wizualne, bez wpływu na stan):
@@ -51,45 +54,8 @@ export type OrbitItem = {
   state?: "drop" | "hold" | "dead" | "land";
 };
 
-/** Grafika planety z kafelka (``getPlanetTileArt``). */
-export type PlanetArt = {
-  src: string;
-  center: { x: number; y: number };
-  radius: number;
-};
-
-/**
- * Kadr grafiki kafelka na globie: planeta lekko przepełnia koło (``ART_FILL``), żeby
- * etykiety i ikony zasobów leżące przy jej brzegu na kafelku zostały poza kadrem.
- */
-const ART_FILL = 0.9;
-
-export function artStyle(art: PlanetArt, globeR: number): CSSProperties {
-  const k = globeR / (art.radius * ART_FILL);
-  return {
-    width: `${TILE_ART_WIDTH * k}px`,
-    left: `${globeR - art.center.x * k}px`,
-    top: `${globeR - art.center.y * k}px`,
-  };
-}
-
 /** Dolna krawędź globu (px od góry sceny): glob stoi na dole sceny, rośnie w górę. */
 const GLOBE_FLOOR = 332;
-/** Promień globu zwykłej planety i granice dla najmniejszych / największych (px). */
-const GLOBE_R_STANDARD = 76;
-const GLOBE_R_MIN = 52;
-const GLOBE_R_MAX = 108;
-
-/**
- * Promień globu na scenie z promienia planety na kafelku: planety różnej wielkości mają
- * różne globy (Mecatol, legendarne > zwykłe > małe). Skala pierwiastkowa - różnica jest
- * wyraźna, ale ogromne planety nie wypychają orbity ze sceny.
- */
-export function globeRadiusOf(art: PlanetArt | null | undefined): number {
-  const r = art?.radius ?? DEFAULT_PLANET_RADIUS;
-  const g = Math.round(GLOBE_R_STANDARD * Math.sqrt(r / DEFAULT_PLANET_RADIUS));
-  return Math.max(GLOBE_R_MIN, Math.min(GLOBE_R_MAX, g));
-}
 
 /** Zmienne CSS geometrii globu (rozmiar, góra, wysokość lądowania kapsuł). */
 function globeVars(globeR: number): CSSProperties {

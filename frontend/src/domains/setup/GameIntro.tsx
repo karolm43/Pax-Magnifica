@@ -1,13 +1,14 @@
-// Plansza otwierająca grę: pojawia się po „Start gry" (gra jest już utworzona), a przed
-// pierwszym przejściem fazy strategii.
+// Opening game screen: shows after "Start game" (the game already exists) and
+// before the first strategy-phase transition.
 //
-// Układ (od góry): tytuł „Twilight Imperium" (krój i gradient jak logo menu) →
-// przewijający się wolno tekst kroniki (crawl) → rząd frakcji biorących udział w grze
-// (portret, nazwa, gracz, człowiek/bot), wyłaniających się po kolei → przycisk „Begin".
+// Layout (top to bottom): "Twilight Imperium" title -> slowly scrolling chronicle
+// crawl -> spotlight or faction roster -> "Begin". From ~3 s each seated faction
+// takes the spotlight in turn (portrait, home planet globe(s), quote pair, dossier,
+// player and human/bot); once the schedule settles the cards fill the roster row.
 //
-// Sterowanie: „Skip" / Esc / Enter / Spacja kończą intro w każdej chwili. Intro nie
-// zatrzymuje się samo — po dojechaniu tekstu czeka na „Begin", żeby nikogo nie zmuszać
-// do pośpiechu. Przy `prefers-reduced-motion` tekst stoi w miejscu (bez crawl).
+// Controls: Skip / Esc / Enter / Space end the intro at any time. The intro never
+// stops itself - after the text arrives it waits for Begin. Under
+// `prefers-reduced-motion` the text stands still and everything is settled at once.
 
 import {
   useCallback,
@@ -20,9 +21,19 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { portraitCandidates, useFactionAccent } from "./FactionBackdrop";
-import { getFactionLore } from "@/entities/lore/factionLore";
 import { attribution, quoted } from "@/entities/lore/typography";
+import { artStyle, globeRadiusOf } from "@/entities/lookup/planetTileArt";
 import type { IntroPlayer } from "./introPlayers";
+import {
+  homePlanetArt,
+  loreQuote,
+  parseDossier,
+  secondQuote,
+  type IntroDossier,
+  type IntroHomePlanet,
+  type IntroQuote,
+} from "./introDossier";
+import { useIntroSpotlight } from "./useIntroSpotlight";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import styles from "./GameIntro.module.css";
 
@@ -82,6 +93,13 @@ export default function GameIntro({ players, onFinish }: GameIntroProps) {
   const [arrived, setArrived] = useState(reduced);
   const [leaving, setLeaving] = useState(false);
   const finishedRef = useRef(false);
+  const { active, settled } = useIntroSpotlight(
+    players.length,
+    reduced,
+    leaving,
+  );
+  const spotlightPlayer =
+    active >= 0 && active < players.length ? players[active] : null;
 
   // Dźwięk: muzyka od razu, narrator razem z początkiem crawl. Brak pliku albo
   // zablokowany autoplay = cisza (intro działa dalej). Cleanup zatrzymuje oba tory.
@@ -217,11 +235,17 @@ export default function GameIntro({ players, onFinish }: GameIntroProps) {
           onArrived={() => setArrived(true)}
         />
 
-        <ul className={styles.roster} aria-label="Factions in this game">
-          {players.map((player, index) => (
-            <RosterCard key={player.id} player={player} index={index} />
-          ))}
-        </ul>
+        <div className={styles.rosterSlot}>
+          {spotlightPlayer ? (
+            <Spotlight key={spotlightPlayer.id} player={spotlightPlayer} />
+          ) : settled ? (
+            <ul className={styles.roster} aria-label="Factions in this game">
+              {players.map((player, index) => (
+                <RosterCard key={player.id} player={player} index={index} />
+              ))}
+            </ul>
+          ) : null}
+        </div>
 
         <div className={styles.footer}>
           {arrived && (
@@ -327,18 +351,146 @@ function Crawl({
   );
 }
 
+/** Portrait image with fallback chain (own file -> hero -> faction icon). */
+function PortraitImage({
+  faction,
+  portraitClass,
+  iconClass,
+}: {
+  faction: IntroPlayer["faction"];
+  portraitClass: string;
+  iconClass: string;
+}) {
+  const sources = useMemo(() => portraitCandidates(faction), [faction]);
+  const [sourceIndex, setSourceIndex] = useState(0);
+  if (sourceIndex >= sources.length) return null;
+  const isIcon = sourceIndex === sources.length - 1;
+  return (
+    <img
+      key={sources[sourceIndex]}
+      src={sources[sourceIndex]}
+      alt=""
+      className={isIcon ? iconClass : portraitClass}
+      onError={() => setSourceIndex((i) => i + 1)}
+    />
+  );
+}
+
+/** Home planet cropped from its tile as a round globe; hidden when its image fails. */
+function PlanetGlobe({ planet }: { planet: IntroHomePlanet }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  const globeR = globeRadiusOf(planet.art);
+  return (
+    <div
+      className={styles.globe}
+      role="img"
+      aria-label={planet.name}
+      style={{ width: globeR * 2, height: globeR * 2 }}
+    >
+      <img
+        src={planet.art.src}
+        alt=""
+        className={styles.globeImg}
+        style={artStyle(planet.art, globeR)}
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
+}
+
+/** Dossier: title plus label/value rows. */
+function DossierPanel({ dossier }: { dossier: IntroDossier }) {
+  return (
+    <div className={styles.spotlightDossier}>
+      <h2 className={styles.dossierTitle}>{dossier.title}</h2>
+      <dl className={styles.dossierList}>
+        {dossier.rows.map((row, index) => (
+          <div key={`${row.label}-${index}`} className={styles.dossierRow}>
+            <dt>{row.label}</dt>
+            <dd>{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/**
+ * One faction on the centre stage: portrait, home planet globe(s), both quotes,
+ * the dossier, player name and human/bot. The look is T-0614.
+ */
+function Spotlight({ player }: { player: IntroPlayer }) {
+  const faction = player.faction;
+  const planets = useMemo(() => homePlanetArt(faction), [faction]);
+  const firstQuote = loreQuote(faction.id);
+  const second = secondQuote(firstQuote?.text, faction.quotes);
+  const quotes = [firstQuote, second].filter(
+    (q): q is IntroQuote => q !== null,
+  );
+  const dossier = parseDossier(faction.information);
+  const swatch = player.color ? COLOR_SWATCH[player.color] : undefined;
+
+  return (
+    <section
+      className={styles.spotlight}
+      role="region"
+      aria-label={faction.name}
+    >
+      <div className={styles.spotlightPortrait} aria-hidden>
+        <PortraitImage
+          faction={faction}
+          portraitClass={styles.spotlightPortraitImg}
+          iconClass={styles.spotlightPortraitIcon}
+        />
+      </div>
+      {planets.length > 0 && (
+        <div className={styles.spotlightPlanets}>
+          {planets.map((planet) => (
+            <PlanetGlobe key={planet.id} planet={planet} />
+          ))}
+        </div>
+      )}
+      {quotes.length > 0 && (
+        <div className={styles.spotlightQuotes}>
+          {quotes.map((quote, index) => (
+            <blockquote
+              key={`${index}-${quote.text.slice(0, 24)}`}
+              className={styles.spotlightQuote}
+            >
+              {quoted(quote.text)}
+              {quote.author && (
+                <footer className={styles.spotlightAuthor}>
+                  {attribution(quote.author)}
+                </footer>
+              )}
+            </blockquote>
+          ))}
+        </div>
+      )}
+      {dossier && <DossierPanel dossier={dossier} />}
+      <p className={styles.spotlightPlayer}>
+        <span
+          className={styles.cardDot}
+          aria-hidden
+          style={swatch ? ({ "--player": swatch } as CSSProperties) : undefined}
+        />
+        {player.name}
+      </p>
+      <p className={styles.spotlightControl}>
+        {player.isBot
+          ? `Bot${player.difficulty ? ` · ${player.difficulty}` : ""}`
+          : "Human"}
+      </p>
+    </section>
+  );
+}
+
 /** Karta jednej frakcji: portret (z łańcuchem zapasowym), nazwa, gracz, człowiek/bot. */
 function RosterCard({ player, index }: { player: IntroPlayer; index: number }) {
   const accent = useFactionAccent(player.faction.id);
-  const sources = useMemo(() => portraitCandidates(player.faction), [player.faction]);
-  const [sourceIndex, setSourceIndex] = useState(0);
-  const isIcon = sourceIndex === sources.length - 1;
-  const exhausted = sourceIndex >= sources.length;
   const swatch = player.color ? COLOR_SWATCH[player.color] : undefined;
-  // Cytat frakcji z `factionLore.ts` (zapisany bez cudzysłowu; zdejmujemy ewentualne).
-  const lore = getFactionLore(player.faction.id);
-  const quote = lore?.quote?.trim().replace(/^["“”„«»]+|["“”„«»]+$/g, "").trim();
-  const author = lore?.quoteAuthor?.trim().replace(/^[—–-]\s*/, "");
+  const quote = loreQuote(player.faction.id);
 
   return (
     <li
@@ -352,15 +504,11 @@ function RosterCard({ player, index }: { player: IntroPlayer; index: number }) {
       }
     >
       <div className={styles.cardArt} aria-hidden>
-        {!exhausted && (
-          <img
-            key={sources[sourceIndex]}
-            src={sources[sourceIndex]}
-            alt=""
-            className={isIcon ? styles.cardIcon : styles.cardPortrait}
-            onError={() => setSourceIndex((i) => i + 1)}
-          />
-        )}
+        <PortraitImage
+          faction={player.faction}
+          portraitClass={styles.cardPortrait}
+          iconClass={styles.cardIcon}
+        />
       </div>
       <div className={styles.cardInfo}>
         <img
@@ -374,8 +522,12 @@ function RosterCard({ player, index }: { player: IntroPlayer; index: number }) {
         <h2 className={styles.cardFaction}>{player.faction.name}</h2>
         {quote && (
           <blockquote className={styles.cardQuote}>
-            {quoted(quote)}
-            {author && <footer className={styles.cardAuthor}>{attribution(author)}</footer>}
+            {quoted(quote.text)}
+            {quote.author && (
+              <footer className={styles.cardAuthor}>
+                {attribution(quote.author)}
+              </footer>
+            )}
           </blockquote>
         )}
         <p className={styles.cardPlayer}>

@@ -14,8 +14,9 @@
   --t-title-delay: 0.5s;
   --t-title-dur: 2.6s;
   --t-crawl-delay: 2.4s;
-  --t-cards-delay: 10s;
-  --t-cards-step: 3.2s;
+  /* Cards render only once the spotlight schedule settles (useIntroSpotlight). */
+  --t-cards-delay: 0s;
+  --t-cards-step: 0.35s;
   --t-cards-dur: 4.5s;
 
   position: fixed;
@@ -256,7 +257,117 @@
   visibility: visible;
 }
 
-/* ── Rząd frakcji ───────────────────────────────────────────────────────── */
+/* ── Spotlight / rząd frakcji ──────────────────────────────────────────── */
+
+.rosterSlot {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.spotlight {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(4px, 0.8vh, 10px);
+  max-width: min(100%, 60rem);
+  text-align: center;
+}
+
+.spotlightPortrait {
+  height: clamp(100px, 20vh, 200px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.spotlightPortraitImg {
+  max-height: 100%;
+  max-width: 220px;
+  object-fit: contain;
+}
+
+.spotlightPortraitIcon {
+  width: 90px;
+  height: auto;
+}
+
+.spotlightPlanets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 1.2vw, 18px);
+}
+
+.globe {
+  position: relative;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.globeImg {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+
+.spotlightQuotes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.spotlightQuote {
+  margin: 0;
+}
+
+.spotlightAuthor {
+  margin: 0;
+}
+
+.spotlightDossier {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.dossierTitle {
+  margin: 0;
+}
+
+.dossierList {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 14px;
+}
+
+.dossierRow {
+  display: flex;
+  gap: 4px;
+}
+
+.dossierRow dd {
+  margin: 0;
+}
+
+.spotlightPlayer {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.spotlightControl {
+  margin: 0;
+}
 
 .roster {
   --cut: clamp(8px, 0.8vw, 14px);
@@ -505,7 +616,7 @@
     animation: overlayIn 2s ease-out 0.3s both;
   }
   .card {
-    animation: overlayIn 2s ease-out calc(1s + var(--i, 0) * 0.4s) both;
+    animation: overlayIn 2s ease-out both;
   }
   .content {
     transition-duration: 0.01ms;
