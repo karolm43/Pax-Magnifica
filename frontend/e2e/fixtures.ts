@@ -59,6 +59,22 @@ export async function enableSkipShortcuts(page: Page): Promise<void> {
 }
 
 /**
+ * T-0617: after a new game starts, the viewer's faction briefing opens above the setup window.
+ * Close it by role so setup interactions are not intercepted. If the faction has no briefing
+ * (404), the dialog simply does not appear and the helper continues.
+ */
+export async function closeFactionBriefing(page: Page, factionName: string): Promise<void> {
+  const briefing = page.getByRole("dialog", { name: factionName });
+  const appeared = await briefing
+    .waitFor({ state: "visible", timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!appeared) return;
+  await briefing.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(briefing).toBeHidden();
+}
+
+/**
  * The first speaker is drawn at random (`strategy_phase.draw_speaker`). The E2E backend runs
  * without bots (`create_app(bots=False)`), so a bot that draws the token would keep the setup
  * waiting forever. The host route gives the token to the human before setup needs it.
@@ -115,5 +131,6 @@ export async function startSoloGame(page: Page, faction = "The Federation of Sol
   await expect(skipIntro).toHaveCSS("opacity", "1");
   await skipIntro.click();
   await expect(page).toHaveURL(/\/game$/);
+  await closeFactionBriefing(page, faction);
   await makeHumanSpeaker(page);
 }

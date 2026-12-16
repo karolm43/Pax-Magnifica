@@ -163,3 +163,24 @@ npx vitest --run src/domains/briefing src/domains/player src/pages
   `FactionBriefing.test.tsx:400` (`expected ['sol'] to deeply equal []`). Restored -> green.
 - Stacking token: `zIndexVariables.test.ts` asserts `--z-faction-briefing` is above setup and below intro,
   and that `FactionBriefing.tsx` passes `zIndex="var(--z-faction-briefing)"`.
+
+### Attempt 3 (e2e regression)
+
+### Changed files
+
+- `frontend/e2e/fixtures.ts` - added `closeFactionBriefing(page, factionName)`: waits up to 10 s for the
+  ds modal `dialog` named after the faction and closes it by role (`Close`), continuing silently when the
+  briefing does not appear (404). `startSoloGame` calls it after the intro navigation (covers solo, tools and
+  board-rotation flows).
+- `frontend/e2e/network-game.e2e.ts` - `joinTwoPlayerGame` closes each client's own briefing (host Sol,
+  guest Hacan) after the intro before interacting with the setup window.
+- `frontend/e2e/training-game.e2e.ts` - closes the Sol briefing after the training game navigation if it
+  appears.
+- `frontend/e2e/solo-game.e2e.ts` - no direct edit needed; all solo tests go through `startSoloGame`.
+
+### QA
+
+- `cd frontend && npm run e2e` -> 15 passed (7.0 m): board-rotation, milty-draft (3), network-game (3),
+  solo-game (4), tools (3), training-game.
+- Note: the run printed a non-fatal Vite pre-transform warning in `frontend/src/domains/setup/GameIntro.tsx:703`
+  from the parallel GameIntro lane; tests still passed and it was not touched.

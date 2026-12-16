@@ -7,6 +7,7 @@
  */
 import type { Page } from "@playwright/test";
 import {
+  closeFactionBriefing,
   closeLeftoverLobby,
   enableSkipShortcuts,
   expect,
@@ -71,9 +72,14 @@ async function joinTwoPlayerGame(host: Page, guest: Page, link: string): Promise
   await host.getByRole("button", { name: "Start game" }).click();
 
   // Network game: each browser shows only its own home + secret block (no pass-screen gate).
-  for (const page of [host, guest]) {
+  const seats: [Page, string][] = [
+    [host, "The Federation of Sol"],
+    [guest, "The Emirates of Hacan"],
+  ];
+  for (const [page, faction] of seats) {
     await page.getByRole("button", { name: "Skip" }).click();
     await expect(page).toHaveURL(/\/game$/);
+    await closeFactionBriefing(page, faction);
     const setup = page.getByRole("dialog", { name: "Game setup" });
     await expect(setup.getByRole("heading", { name: "Home setup" })).toBeVisible();
     await expect(setup.getByRole("region", { name: "Your home" })).toBeVisible();

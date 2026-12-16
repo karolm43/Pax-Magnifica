@@ -8,7 +8,7 @@
  * Playwright wipes its own output directory (pictures of other tickets live there).
  */
 import { mkdirSync } from "node:fs";
-import { expect, startSoloGame, test } from "./fixtures";
+import { closeFactionBriefing, expect, startSoloGame, test } from "./fixtures";
 
 const SHOTS = "test-results/T-0047";
 
@@ -36,6 +36,7 @@ test("the training game starts from the menu and the guide leads to the first ca
   // The same in-game setup window as any solo game: keep a secret objective and click
   // Ready; the engine then places Custodians and reveals the two Stage I objectives itself.
   await expect(page).toHaveURL(/\/game$/);
+  await closeFactionBriefing(page, "The Federation of Sol");
   const setup = page.getByRole("dialog", { name: "Game setup" });
   await expect(setup.getByRole("heading", { name: "Home setup" })).toBeVisible();
   await expect(setup.getByRole("region", { name: "Secret objective" })).toBeVisible();
