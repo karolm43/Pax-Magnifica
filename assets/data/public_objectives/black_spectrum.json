@@ -12,7 +12,7 @@
         "alias": "bsp_centralize_trade",
         "name": "Centralize Galactic Trade",
         "phase": "Status",
-        "text": "Spend 14 trade goods.",
+        "text": "Spend 15 trade goods.",
         "points": 2,
         "homebrewReplacesID": "centralize_trade",
         "source": "black_spectrum"
@@ -39,7 +39,7 @@
         "alias": "bsp_golden_age",
         "name": "Found a Golden Age",
         "phase": "Status",
-        "text": "Spend 20 resources.",
+        "text": "Spend 24 resources.",
         "points": 2,
         "homebrewReplacesID": "golden_age",
         "source": "black_spectrum"
@@ -48,7 +48,7 @@
         "alias": "bsp_galvanize",
         "name": "Galvanize the People",
         "phase": "Status",
-        "text": "Spend a total of 8 tokens from your tactic and/or strategy pools.",
+        "text": "Spend a total of 9 tokens from your tactic and/or strategy pools.",
         "points": 2,
         "homebrewReplacesID": "galvanize",
         "source": "black_spectrum"
@@ -57,7 +57,7 @@
         "alias": "bsp_vast_reserves",
         "name": "Hold Vast Reserves",
         "phase": "Status",
-        "text": "Spend 9 influence, 9 resources, and 9 trade goods.",
+        "text": "Spend 10 influence, 10 resources, and 10 trade goods.",
         "points": 2,
         "homebrewReplacesID": "vast_reserves",
         "source": "black_spectrum"
@@ -66,7 +66,7 @@
         "alias": "bsp_manipulate_law",
         "name": "Manipulate Galactic Law",
         "phase": "Status",
-        "text": "Spend 20 influence.",
+        "text": "Spend 24 influence.",
         "points": 2,
         "homebrewReplacesID": "manipulate_law",
         "source": "black_spectrum"
@@ -102,7 +102,7 @@
         "alias": "bsp_revolutionize",
         "name": "Revolutionize Warfare",
         "phase": "Status",
-        "text": "Have more neighbors than each 2 of your neighbors.",
+        "text": "Have more neighbors than each of 2 of your neighbors.",
         "points": 2,
         "homebrewReplacesID": "revolutionize",
         "source": "black_spectrum"
@@ -120,7 +120,7 @@
         "alias": "bsp_amass_wealth",
         "name": "Amass Wealth",
         "phase": "Status",
-        "text": "Spend 4 influence, 4 resources, and 4 trade goods.",
+        "text": "Spend 5 influence, 5 resources, and 5 trade goods.",
         "points": 1,
         "homebrewReplacesID": "amass_wealth",
         "source": "black_spectrum"
@@ -156,7 +156,7 @@
         "alias": "bsp_monument",
         "name": "Erect a Monument",
         "phase": "Status",
-        "text": "Spend 10 resources.",
+        "text": "Spend 12 resources.",
         "points": 1,
         "homebrewReplacesID": "monument",
         "source": "black_spectrum"
@@ -183,7 +183,7 @@
         "alias": "bsp_intimidate",
         "name": "Intimidate Council",
         "phase": "Status",
-        "text": "Have ships in 2 non-Fracture systems that are adjacent to Mecatol Rex.",
+        "text": "Have ships in 3 non-Fracture systems that are adjacent to Mecatol Rex.",
         "points": 1,
         "homebrewReplacesID": "intimidate",
         "source": "black_spectrum"
@@ -192,7 +192,7 @@
         "alias": "bsp_lead",
         "name": "Lead from the Front",
         "phase": "Status",
-        "text": "Spend a total of 4 tokens from your tactic and/or strategy pools.",
+        "text": "Spend a total of 5 tokens from your tactic and/or strategy pools.",
         "points": 1,
         "homebrewReplacesID": "lead",
         "source": "black_spectrum"
@@ -210,7 +210,7 @@
         "alias": "bsp_trade_routes",
         "name": "Negotiate Trade Routes",
         "phase": "Status",
-        "text": "Spend 7 trade goods.",
+        "text": "Spend 8 trade goods.",
         "points": 1,
         "homebrewReplacesID": "trade_routes",
         "source": "black_spectrum"
@@ -228,7 +228,7 @@
         "alias": "bsp_raise_fleet",
         "name": "Raise a Fleet",
         "phase": "Status",
-        "text": "Have 2 or more non-fighter ships in 2 non-home systems and 5 or more non-fighter ships in 1 other system that is not your home system.",
+        "text": "Have non-fighter ships in 3 systems other than your home system, with 5 or more in 1 of them and 2 or more in each of the other 2.",
         "points": 1,
         "homebrewReplacesID": "raise_fleet",
         "source": "black_spectrum"
@@ -237,7 +237,7 @@
         "alias": "bsp_sway_council",
         "name": "Sway the Council",
         "phase": "Status",
-        "text": "Spend 10 influence.",
+        "text": "Spend 12 influence.",
         "points": 1,
         "homebrewReplacesID": "sway_council",
         "source": "black_spectrum"

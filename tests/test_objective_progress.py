@@ -42,17 +42,17 @@ def _progress(
 
 # The eleven "spend/control" objectives whose number is in the card text; (official, PAX).
 TEXT_AMOUNTS: dict[str, tuple[int, int]] = {
-    "amass_wealth": (3, 4),
+    "amass_wealth": (3, 5),
     "ancient_monuments": (3, 4),
-    "centralize_trade": (10, 14),
-    "galvanize": (6, 8),
-    "golden_age": (16, 20),
-    "lead": (3, 4),
-    "manipulate_law": (16, 20),
-    "monument": (8, 10),
-    "sway_council": (8, 10),
-    "trade_routes": (5, 7),
-    "vast_reserves": (6, 9),
+    "centralize_trade": (10, 15),
+    "galvanize": (6, 9),
+    "golden_age": (16, 24),
+    "lead": (3, 5),
+    "manipulate_law": (16, 24),
+    "monument": (8, 12),
+    "sway_council": (8, 12),
+    "trade_routes": (5, 8),
+    "vast_reserves": (6, 10),
 }
 
 
@@ -116,29 +116,29 @@ def test_pax_objective_refuses_the_official_amount_and_accepts_the_pax_amount(
         assert (value, goal, ok) == (pax * parts, pax * parts, True)
 
 
-def test_pax_galvanize_spends_eight_command_tokens(
+def test_pax_galvanize_spends_nine_command_tokens(
     pax_registry: StaticDataRegistry,
 ) -> None:
     state = _state()
-    state.players["p1"].tactical_cc = 5
+    state.players["p1"].tactical_cc = 6
     state.players["p1"].strategic_cc = 3
     paid = objective_payment.pay_for_objective(
         state, pax_registry, HexGrid(), "p1", "galvanize"
     )
     assert paid.players["p1"].tactical_cc == 0
     assert paid.players["p1"].strategic_cc == 0
-    assert paid.players["p1"].cc_reinf == state.players["p1"].cc_reinf + 8
+    assert paid.players["p1"].cc_reinf == state.players["p1"].cc_reinf + 9
 
 
 def test_pax_web_data_progress_uses_the_pax_threshold(
     pax_registry: StaticDataRegistry, registry: StaticDataRegistry
 ) -> None:
-    """Centralize Galactic Trade: the viewer progress bar shows 14, not the official 10."""
+    """Centralize Galactic Trade: the viewer progress bar shows 15, not the official 10."""
     state = _state()
     entry = web_objectives._objective_entry(
         state, pax_registry, HexGrid(), "centralize_trade", {}
     )
-    assert entry["progressThreshold"] == 14
+    assert entry["progressThreshold"] == 15
     assert entry["factionProgress"] == {"p1": 0, "p2": 0}
     official = web_objectives._objective_entry(
         state, registry, HexGrid(), "centralize_trade", {}
@@ -149,10 +149,10 @@ def test_pax_web_data_progress_uses_the_pax_threshold(
 @pytest.mark.parametrize(
     "objective_id,text,match",
     [
-        ("monument", "Spend 8 and 10 resources.", "exactly one number"),
+        ("monument", "Spend 10 and 12 resources.", "exactly one number"),
         ("monument", "Spend some resources.", "Cannot read the amount"),
-        ("amass_wealth", "Spend 4 influence and 4 resources.", "one amount"),
-        ("amass_wealth", "Spend 4 influence, 5 resources, and 4 trade goods.", "one amount"),
+        ("amass_wealth", "Spend 5 influence and 5 resources.", "one amount"),
+        ("amass_wealth", "Spend 5 influence, 6 resources, and 5 trade goods.", "one amount"),
     ],
 )
 def test_card_amount_parser_rejects_a_wrong_shape(

@@ -1040,7 +1040,7 @@ def _score_public(
 def test_erect_a_monument_spends_resources_in_status_tg_may_pay(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """PAX text is 10 resources (official 8); TG pay as resources, ready planets pay too.
+    """PAX text is 12 resources (official 8); TG pay as resources, ready planets pay too.
 
     Resources spent earlier (planets exhausted in the action phase) no longer count: the
     progress reads only what can still be spent at scoring in the status phase.
@@ -1049,12 +1049,20 @@ def test_erect_a_monument_spends_resources_in_status_tg_may_pay(
         [_system("101", planets={"abyz": "p1", "centauri": "p1"})],
         homes={"p1": "000"},
     )
-    state.players["p1"].trade_goods = 6
-    assert _progress(state, pax_registry, "monument") == 10  # 3 + 1 resources + 6 TG
-    assert objective_progress.threshold("monument", state, pax_registry) == 10
+    state.players["p1"].trade_goods = 8
+    assert _progress(state, pax_registry, "monument") == 12  # 3 + 1 resources + 8 TG
+    assert objective_progress.threshold("monument", state, pax_registry) == 12
+    one_short = state.clone()
+    one_short.players["p1"].trade_goods = 7
+    assert objective_progress.evaluate(
+        one_short, pax_registry, grid_from_state(one_short, pax_registry), "p1", "monument"
+    ) == (11, 12, False)
+    assert objective_progress.evaluate(
+        state, pax_registry, grid_from_state(state, pax_registry), "p1", "monument"
+    ) == (12, 12, True)
     spent_early = state.clone()
     spent_early.players["p1"].exhausted_planets = ["abyz", "centauri"]
-    assert _progress(spent_early, pax_registry, "monument") == 6  # only the TG remain
+    assert _progress(spent_early, pax_registry, "monument") == 8  # only the TG remain
     after = _score_public(state, pax_registry, "monument")
     assert after.players["p1"].trade_goods == 0
     assert set(after.players["p1"].exhausted_planets) == {"abyz", "centauri"}
@@ -1067,12 +1075,12 @@ def test_found_a_golden_age_spends_resources_in_status_tg_may_pay(
     pax_registry: StaticDataRegistry,
 ) -> None:
     state = _state([_system("101", planets={"abyz": "p1"})], homes={"p1": "000"})
-    state.players["p1"].trade_goods = 17
-    # PAX goal is 20 resources: the ready planet (3) plus trade goods paying as resources.
-    assert _progress(state, pax_registry, "golden_age") == 20
-    assert objective_progress.threshold("golden_age", state, pax_registry) == 20
+    state.players["p1"].trade_goods = 21
+    # PAX goal is 24 resources: the ready planet (3) plus trade goods paying as resources.
+    assert _progress(state, pax_registry, "golden_age") == 24
+    assert objective_progress.threshold("golden_age", state, pax_registry) == 24
     state.players["p1"].exhausted_planets = ["abyz"]  # spent in the action phase: no effect
-    assert _progress(state, pax_registry, "golden_age") == 17
+    assert _progress(state, pax_registry, "golden_age") == 21
     state.players["p1"].exhausted_planets = []
     after = _score_public(state, pax_registry, "golden_age")
     assert after.players["p1"].trade_goods == 0
@@ -1084,19 +1092,19 @@ def test_found_a_golden_age_spends_resources_in_status_tg_may_pay(
 def test_hold_vast_reserves_pax_spend_tg_pays_as_both(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """PAX: 9 influence + 9 resources + 9 TG in the status phase; TG may pay as either."""
+    """PAX: 10 influence + 10 resources + 10 TG in the status phase; TG may pay as either."""
     state = _state(
         [_system("101", planets={"abyz": "p1", "centauri": "p1", "meer": "p1"})],
         homes={"p1": "000"},
     )
     state.players["p1"].trade_goods = 30
     # One planet pays resources OR influence (abyz 3res, centauri inf, meer inf);
-    # trade goods backfill both shortfalls on top of the 9-TG component.
-    assert objective_progress.threshold("vast_reserves", state, pax_registry) == 27
-    assert _progress(state, pax_registry, "vast_reserves") == 27
+    # trade goods backfill both shortfalls on top of the 10-TG component.
+    assert objective_progress.threshold("vast_reserves", state, pax_registry) == 30
+    assert _progress(state, pax_registry, "vast_reserves") == 30
     poor = state.clone()
     poor.players["p1"].trade_goods = 0
-    assert _progress(poor, pax_registry, "vast_reserves") < 27
+    assert _progress(poor, pax_registry, "vast_reserves") < 30
     after = _score_public(state, pax_registry, "vast_reserves")
     assert "p1" in after.objectives.scored["vast_reserves"]
     assert after.players["p1"].trade_goods < 30  # the mixed payment was actually spent
@@ -1107,12 +1115,12 @@ def test_manipulate_galactic_law_spends_influence_in_status_tg_may_pay(
     pax_registry: StaticDataRegistry,
 ) -> None:
     state = _state([_system("101", planets={"meer": "p1"})], homes={"p1": "000"})
-    state.players["p1"].trade_goods = 16
-    # PAX goal is 20 influence: meer (4) exhausts for influence, TG pay the rest.
-    assert _progress(state, pax_registry, "manipulate_law") == 20
-    assert objective_progress.threshold("manipulate_law", state, pax_registry) == 20
+    state.players["p1"].trade_goods = 20
+    # PAX goal is 24 influence: meer (4) exhausts for influence, TG pay the rest.
+    assert _progress(state, pax_registry, "manipulate_law") == 24
+    assert objective_progress.threshold("manipulate_law", state, pax_registry) == 24
     state.players["p1"].exhausted_planets = ["meer"]  # spent earlier: only TG can pay now
-    assert _progress(state, pax_registry, "manipulate_law") == 16
+    assert _progress(state, pax_registry, "manipulate_law") == 20
     state.players["p1"].exhausted_planets = []
     after = _score_public(state, pax_registry, "manipulate_law")
     assert "meer" in after.players["p1"].exhausted_planets
@@ -1136,22 +1144,22 @@ def _magmus_token_state(objective_id: str, tactical: int, strategic: int) -> Gam
 
 
 @pax_ruling("C_objectives/galvanize-the-people/1", "C_objectives/galvanize-the-people/2")
-def test_galvanize_pax_eight_tokens_magmus_per_strategy_token(
+def test_galvanize_pax_nine_tokens_magmus_per_strategy_token(
     bound_pax: StaticDataRegistry,
 ) -> None:
     pax_registry = bound_pax
-    """PAX count is 8 tokens spent in the status phase.
+    """PAX count is 9 tokens spent in the status phase.
 
-    Each of the 3 strategy-pool tokens among the 8 raises its own Magmus offer (one trade
-    good each, accepted after scoring); the 5 tactical tokens raise none.
+    Each of the 3 strategy-pool tokens among the 9 raises its own Magmus offer (one trade
+    good each, accepted after scoring); the 6 tactical tokens raise none.
     """
-    state = _magmus_token_state("galvanize", tactical=5, strategic=3)
-    assert _progress(state, pax_registry, "galvanize") == 8
-    assert objective_progress.threshold("galvanize", state, pax_registry) == 8
+    state = _magmus_token_state("galvanize", tactical=6, strategic=3)
+    assert _progress(state, pax_registry, "galvanize") == 9
+    assert objective_progress.threshold("galvanize", state, pax_registry) == 9
     # Tokens spent in the action phase do not accumulate toward the goal: pools only.
     early = state.clone()
     early.players["p1"].strategic_cc = 0
-    assert _progress(early, pax_registry, "galvanize") == 5
+    assert _progress(early, pax_registry, "galvanize") == 6
     after = _score_public(state, pax_registry, "galvanize")
     player = after.players["p1"]
     assert (player.tactical_cc, player.strategic_cc) == (0, 0)
@@ -1163,14 +1171,14 @@ def test_galvanize_pax_eight_tokens_magmus_per_strategy_token(
 
 
 @pax_ruling("C_objectives/lead-from-the-front/1", "C_objectives/lead-from-the-front/2")
-def test_lead_from_the_front_pax_four_tokens_magmus_per_strategy_token(
+def test_lead_from_the_front_pax_five_tokens_magmus_per_strategy_token(
     registry: StaticDataRegistry, bound_pax: StaticDataRegistry
 ) -> None:
     pax_registry = bound_pax
-    """PAX count is 4 tokens (official 3); spent in the status phase, Magmus fires per token."""
-    state = _magmus_token_state("lead", tactical=2, strategic=2)
-    assert _progress(state, pax_registry, "lead") == 4
-    assert objective_progress.threshold("lead", state, pax_registry) == 4
+    """PAX count is 5 tokens (official 3); spent in the status phase, Magmus fires per token."""
+    state = _magmus_token_state("lead", tactical=3, strategic=2)
+    assert _progress(state, pax_registry, "lead") == 5
+    assert objective_progress.threshold("lead", state, pax_registry) == 5
     assert objective_progress.threshold("lead", state, registry) == 3
     early = state.clone()
     early.players["p1"].tactical_cc = 0  # spent in the action phase: gone from the pools
@@ -1496,6 +1504,29 @@ def test_intimidate_council_mecatol_ships_and_ground_do_not_count(
     assert _progress(state, pax_registry, "intimidate") == 0
     state.systems["101"].space_units["p1"] = {"cruiser": 1}
     assert _progress(state, pax_registry, "intimidate") == 1
+    two = _state(
+        [
+            _system("000", _units("cruiser", 3), system_id="18"),
+            _system("101", _units("cruiser", 1)),
+            _system("102", _units("cruiser", 1)),
+        ],
+        homes={"p1": "102"},
+    )
+    assert objective_progress.evaluate(
+        two, pax_registry, grid_from_state(two, pax_registry), "p1", "intimidate"
+    ) == (2, 3, False)
+    three = _state(
+        [
+            _system("000", _units("cruiser", 3), system_id="18"),
+            _system("101", _units("cruiser", 1)),
+            _system("102", _units("cruiser", 1)),
+            _system("103", _units("cruiser", 1)),
+        ],
+        homes={"p1": "102"},
+    )
+    assert objective_progress.evaluate(
+        three, pax_registry, grid_from_state(three, pax_registry), "p1", "intimidate"
+    ) == (3, 3, True)
 
 
 @pax_ruling("C_objectives/intimidate-council/2")

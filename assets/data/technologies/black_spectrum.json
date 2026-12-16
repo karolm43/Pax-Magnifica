@@ -517,7 +517,7 @@
     },
     {
         "alias": "bsp_sdn2",
-        "name": "Super Dreadnought II",
+        "name": "Super-Dreadnought II",
         "types": [
             "UNITUPGRADE"
         ],

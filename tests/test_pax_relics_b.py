@@ -2349,11 +2349,11 @@ def test_scepter_works_for_secondary_objective_and_faction_spends(
     from src.core import objective_payment
     from src.core.hooks.factions import sol
 
-    # Objective scoring (Lead from the Front, goal 4 on the PAX set; the strategic
+    # Objective scoring (Lead from the Front, goal 5 on the PAX set; the strategic
     # token paid from reinforcements).
     state = _scepter_state(pax_registry)
     player = state.players["p1"]
-    player.tactical_cc, player.fleet_cc, player.strategic_cc, player.cc_reinf = 2, 1, 0, 3
+    player.tactical_cc, player.fleet_cc, player.strategic_cc, player.cc_reinf = 2, 1, 1, 3
     with bound_registry(pax_registry):
         paid = objective_payment.pay_for_objective(
             state,
@@ -2362,7 +2362,7 @@ def test_scepter_works_for_secondary_objective_and_faction_spends(
             "p1",
             "lead",
             objective_payment.ObjectivePayment(
-                tokens={"tactical": 2, "fleet": 1, "strategic": 1}, scepter=True
+                tokens={"tactical": 2, "fleet": 1, "strategic": 2}, scepter=True
             ),
         )
     assert paid.players["p1"].exhausted_relics == ["emelpar"]
@@ -2430,7 +2430,7 @@ def test_scepter_token_counts_toward_a_spend_tokens_objective(
 
     state = _scepter_state(pax_registry)
     player = state.players["p1"]
-    player.tactical_cc, player.fleet_cc, player.strategic_cc, player.cc_reinf = 2, 1, 0, 3
+    player.tactical_cc, player.fleet_cc, player.strategic_cc, player.cc_reinf = 2, 1, 1, 3
     with bound_registry(pax_registry):
         # Without the Scepter the strategic pool cannot pay - the objective is unpayable.
         with pytest.raises(ValueError):
@@ -2441,7 +2441,7 @@ def test_scepter_token_counts_toward_a_spend_tokens_objective(
                 "p1",
                 "lead",
                 objective_payment.ObjectivePayment(
-                    tokens={"tactical": 2, "fleet": 1, "strategic": 1}
+                    tokens={"tactical": 2, "fleet": 1, "strategic": 2}
                 ),
             )
         paid = objective_payment.pay_for_objective(
@@ -2451,12 +2451,12 @@ def test_scepter_token_counts_toward_a_spend_tokens_objective(
             "p1",
             "lead",
             objective_payment.ObjectivePayment(
-                tokens={"tactical": 2, "fleet": 1, "strategic": 1}, scepter=True
+                tokens={"tactical": 2, "fleet": 1, "strategic": 2}, scepter=True
             ),
         )
     after = paid.players["p1"]
     assert after.exhausted_relics == ["emelpar"]
-    assert (after.tactical_cc, after.strategic_cc) == (0, 0)  # the 3-token objective paid
+    assert (after.tactical_cc, after.strategic_cc) == (0, 0)  # the 5-token objective paid
 
 
 @pax_ruling("C_relics/scepter-of-emelpar/5")

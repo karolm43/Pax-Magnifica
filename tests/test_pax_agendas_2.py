@@ -1790,8 +1790,8 @@ def _incentive_flow_state(
 def test_incentive_program_scoring_pays_normally_in_the_agenda_phase(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """Scoring through Incentive uses normal requirements and payment (Amass Wealth: 4
-    resources, 4 influence, 4 trade goods); the agenda phase does not block the score."""
+    """Scoring through Incentive uses normal requirements and payment (Amass Wealth: 5
+    resources, 5 influence, 5 trade goods); the agenda phase does not block the score."""
     state = _incentive_flow_state(pax_registry, trade_goods=20)
     with BoundRegistry(pax_registry):
         offer = state.pending_offers[0]
@@ -1799,8 +1799,8 @@ def test_incentive_program_scoring_pays_normally_in_the_agenda_phase(
     assert done.players["p1"].victory_points == 1
     assert "amass_wealth" in done.objectives.scored
     # All money components come out of the purse (p1's only planet was exhausted voting):
-    # 4 resources + 4 influence + 4 trade goods = 12 trade goods paid.
-    assert done.players["p1"].trade_goods == 8
+    # 5 resources + 5 influence + 5 trade goods = 15 trade goods paid.
+    assert done.players["p1"].trade_goods == 5
     assert done.players["p1"].private.action_cards == []
 
 

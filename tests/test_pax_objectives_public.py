@@ -195,6 +195,7 @@ def _kit_intimidate() -> GameState:
             _system("000", "18"),
             _system("101", "43", _units("cruiser", 1)),
             _system("102", "43", _units("cruiser", 1)),
+            _system("103", "43", _units("cruiser", 1)),
             _system("frac2", "43", _units("cruiser", 1)),
         ],
         fracture=True,
@@ -366,7 +367,7 @@ _THRESHOLDS = {
     "diversify": 4,
     "engineer_marvel": 1,
     "expand_borders": 7,
-    "intimidate": 2,
+    "intimidate": 3,
     "make_history": 3,
     "master_science": 1,
     "outer_rim": 3,
@@ -421,6 +422,7 @@ def _met(objective_id: str) -> GameState:
                 _system("000", "18"),
                 _system("101", "43", _units("cruiser", 1)),
                 _system("102", "43", _units("cruiser", 1)),
+                _system("103", "43", _units("cruiser", 1)),
             ]
         )
     if objective_id == "master_science":
@@ -499,7 +501,11 @@ def _almost(objective_id: str) -> GameState:
         )
     if objective_id == "intimidate":
         return _state(
-            [_system("000", "18"), _system("101", "43", _units("cruiser", 1))]
+            [
+                _system("000", "18"),
+                _system("101", "43", _units("cruiser", 1)),
+                _system("102", "43", _units("cruiser", 1)),
+            ]
         )
     if objective_id == "master_science":
         # 2 readied planets against a combined total of 2.
@@ -1028,15 +1034,15 @@ def test_amass_wealth_is_spent_in_the_status_phase_with_trade_goods(
 ) -> None:
     """Scored through the status-phase step; trade goods may pay as influence or resources."""
     state = _state([_system("101", "19", planets={"centauri": "p1"})])
-    state.players["p1"].trade_goods = 12
+    state.players["p1"].trade_goods = 15
     state.objectives.revealed = ["amass_wealth"]
     assert state.phase is Phase.STATUS and state.status is not None
     out = status_phase.score_objective(
         state, pax_registry, grid_from_state(state, pax_registry),
         "p1", "public", "amass_wealth",
-        payment=objective_payment.ObjectivePayment(trade_goods=12),
+        payment=objective_payment.ObjectivePayment(trade_goods=15),
     )
-    assert out.players["p1"].trade_goods == 0  # 12 TG paid the whole 4+4+4
+    assert out.players["p1"].trade_goods == 0  # 15 TG paid the whole 5+5+5
     assert out.players["p1"].exhausted_planets == []
     assert "p1" in (out.status.scored_public if out.status else [])
 
@@ -1226,9 +1232,9 @@ def test_centralize_trade_spends_trade_goods_in_the_status_phase(
     pax_registry: StaticDataRegistry,
 ) -> None:
     state = _state([_system("101", "19")])
-    state.players["p1"].trade_goods = 14
+    state.players["p1"].trade_goods = 15
     state.objectives.revealed = ["centralize_trade"]
-    assert _progress(state, pax_registry, "centralize_trade") == 14
+    assert _progress(state, pax_registry, "centralize_trade") == 15
     out = status_phase.score_objective(
         state, pax_registry, grid_from_state(state, pax_registry),
         "p1", "public", "centralize_trade",

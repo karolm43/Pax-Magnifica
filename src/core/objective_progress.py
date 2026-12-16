@@ -1404,26 +1404,21 @@ def _pax_threaten_enemies(v: View) -> int:
 
 
 def _pax_raise_fleet(v: View) -> int:
-    """Two non-home systems with 2+ non-fighter ships, plus one other system with 5+.
+    """Three systems with non-fighter ships: 5+ in one and 2+ in each of the other two.
 
-    "1 other system that is not your home system": the third system must differ from the two,
-    but may be another player's home system.
+    PAX 1.1 text: "3 systems other than your home system" - only the scoring player's OWN
+    home system is excluded; ships in another player's home system count (user decision
+    2026-12-16, docs/rules_pax/C_objectives.md Raise a Fleet). One system cannot fill two slots.
     """
-    non_home = [
-        pos for pos in v.state.systems if _not_any_home(v, pos)
-    ]
-    two_ship = [pos for pos in non_home if v.non_fighter_ships_in(pos) >= 2]
-    third = [
-        pos
-        for pos in v.state.systems
-        if _not_my_home(v, pos) and v.non_fighter_ships_in(pos) >= 5
-    ]
-    for pos in third:
+    systems = [pos for pos in v.state.systems if _not_my_home(v, pos)]
+    two_ship = [pos for pos in systems if v.non_fighter_ships_in(pos) >= 2]
+    five_ship = [pos for pos in systems if v.non_fighter_ships_in(pos) >= 5]
+    for pos in five_ship:
         if len([candidate for candidate in two_ship if candidate != pos]) >= 2:
             return 3
     if len(two_ship) >= 2:
         return 2
-    return 1 if two_ship or third else 0
+    return 1 if two_ship or five_ship else 0
 
 
 def planet_traits(state: GameState, registry: StaticDataRegistry, planet_id: str) -> set[str]:

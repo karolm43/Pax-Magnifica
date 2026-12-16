@@ -1204,7 +1204,7 @@ def _tech_exhaust_facts(
 
 
 def _tech_ready_facts(before: GameState, after: GameState) -> list[ActivityFact]:
-    """A single technology readied during play (Super Dreadnought II, Bio-Stims).
+    """A single technology readied during play (Super-Dreadnought II, Bio-Stims).
 
     The status phase readies every technology at once, so it is not a stream of facts (the same
     rule as repairs).

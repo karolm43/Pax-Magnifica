@@ -214,7 +214,7 @@
         "name": "T'ro",
         "title": "Tekklar Legionnaire",
         "abilityWindow": "At the end of a player's tactical action:",
-        "abilityText": "You may exhaust this card. If you do, that player may place 2 infantry on a planet they control in the active system. If they don't, they may instead remove a number of infantry from the active system, equal to the number of tokens in their fleet pool, to remove their command token from that system.",
+        "abilityText": "You may exhaust this card to allow that player to place 2 infantry on 1 planet they control in the active system. If they do not, they may remove 1 of their infantry in the active system for each command token in their fleet pool to remove their command token from that system.",
         "unlockCondition": "Always Unlocked",
         "homebrewReplacesID": "sardakkagent",
         "source": "black_spectrum"

@@ -236,11 +236,11 @@ def test_pax_super_dreadnought_ready_technology_after_invasion() -> None:
     flow.edit(dreadnought)
     _win_ground_combat(flow)
     for _ in range(6):
-        if flow.has_offer("Super Dreadnought II: ready a technology"):
+        if flow.has_offer("Super-Dreadnought II: ready a technology"):
             break
         flow.post("/tactical/invasion/next", ok=False)
-    assert flow.has_offer("Super Dreadnought II: ready a technology")
-    flow.accept("Super Dreadnought II: ready a technology", {"technology": "gd"})
+    assert flow.has_offer("Super-Dreadnought II: ready a technology")
+    flow.accept("Super-Dreadnought II: ready a technology", {"technology": "gd"})
     state = flow.state()
     assert "gd" not in state["players"][flow.me]["exhausted_technologies"]
     assert state["players"][flow.me]["strategic_cc"] == 0

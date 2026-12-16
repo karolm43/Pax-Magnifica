@@ -358,10 +358,17 @@ home system counts, and the system must contain no other players' units.
 
 ## Raise a Fleet
 
-- [C] The third system is different from the two, and it may be another player's home system.
-  src: card public_objectives/bsp_raise_fleet; ticket T-0108
-- [C] The two systems with 2 or more non-fighter ships must lie outside every player's home system.
-  src: card public_objectives/bsp_raise_fleet; ticket T-0108
+PAX 1.0 rulings rewritten (PAX 1.1, 2026-12-16, user decision): the beta 0.1 text says "3 systems other
+than your home system", so only the scoring player's own home system is excluded; ships in another
+player's home system count.
+
+- [U] The three systems must differ and only the scoring player's own home system is excluded: ships in
+  another player's home system count, and the scoring player's own home system never counts (user decision
+  2026-12-16).
+  src: card public_objectives/bsp_raise_fleet; ticket T-0647; user 2026-12-16
+- [C] One system needs 5 or more non-fighter ships and each of the other two 2 or more; a single system
+  cannot fill two slots.
+  src: card public_objectives/bsp_raise_fleet; ticket T-0108; ticket T-0647
 
 ## Reclaim Ancient Monuments
 

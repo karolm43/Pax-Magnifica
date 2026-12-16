@@ -1,7 +1,7 @@
 """Tests of the shared PAX card test kit (T-0101, R67 §67.8).
 
 Worked examples: E-Res Siphons (official 4 trade goods, PAX 3; state-level and through a
-real POST) and Centralize Galactic Trade (official cost 10, PAX 14). The negative case is a
+real POST) and Centralize Galactic Trade (official cost 10, PAX 15). The negative case is a
 replaced PAX secret objective with its declaration removed (``btv``): the kit refuses it as
 inert. Probes pin the one registration predicate (leader unlock / window use variants) and the
 real map / real label paths.
@@ -178,7 +178,7 @@ def test_pax_registration_is_off_in_an_official_game(
 def _centralize_setup(state: GameState, _registry: StaticDataRegistry) -> GameState:
     state.phase = Phase.STATUS
     state.active_player_id = "p1"
-    state.players["p1"].trade_goods = 14
+    state.players["p1"].trade_goods = 15
     state.objectives = ObjectivesState(revealed=["centralize_trade"])
     state.status = StatusPhaseState()
     return state
@@ -193,13 +193,13 @@ def _centralize_act(game: PaxGame) -> GameState:
 def _centralize_case() -> PaxCardCase:
     def expect_official(run: PaxRun) -> None:
         player = run.after.players["p1"]
-        assert (player.trade_goods, player.victory_points) == (4, 2)  # 14 - 10, +2 VP
+        assert (player.trade_goods, player.victory_points) == (5, 2)  # 15 - 10, +2 VP
         assert run.entry is not None
         assert run.entry.action == "objective.score"
 
     def expect_pax(run: PaxRun) -> None:
         player = run.after.players["p1"]
-        assert (player.trade_goods, player.victory_points) == (0, 2)  # 14 - 14, +2 VP
+        assert (player.trade_goods, player.victory_points) == (0, 2)  # 15 - 15, +2 VP
         assert run.entry is not None
         assert run.entry.action == "objective.score"
 
@@ -236,12 +236,12 @@ def test_mechanism_helpers_read_the_pax_version(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
     with paired_games(_centralize_case(), official=registry, pax=pax_registry) as (off, px):
-        assert objective_value(off, "p1", "centralize_trade") == (14, 10, True)
-        assert objective_value(px, "p1", "centralize_trade") == (14, 14, True)
+        assert objective_value(off, "p1", "centralize_trade") == (15, 10, True)
+        assert objective_value(px, "p1", "centralize_trade") == (15, 15, True)
         doc = web_data(px)
         stage2 = doc["objectives"]["stage2Objectives"]
         entry = next(row for row in stage2 if row["key"] == "centralize_trade")
-        assert entry["progressThreshold"] == 14
+        assert entry["progressThreshold"] == 15
         assert any(action.kind == "status_score" for action in bot_legal_moves(off))
         assert pending_offer_labels(px) == []
         assert playability(px) == []

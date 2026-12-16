@@ -4,7 +4,7 @@
         "name": "Tactical Bombardment",
         "phase": "Action",
         "window": "Action",
-        "text": "Choose a system that contains another player's ready planet and is adjacent to or contains 1 or more of your units that have BOMBARDMENT. Roll for each BOMBARDMENT ability of these units. For each hit, exhaust 1 planet controlled by another player in that system.",
+        "text": "Choose 1 system that contains another player's ready planet and is adjacent to or contains 1 or more of your units that have BOMBARDMENT. Roll for each BOMBARDMENT ability of these units. For each hit, exhaust 1 planet controlled by another player in that system.",
         "flavorText": "A6's red eyes flickered with activity, and a string of numbers flashed briefly across the screen before he spoke. \"Bombardment complete. All enemy installations have been neutralized.\"",
         "source": "black_spectrum"
     },
@@ -120,8 +120,8 @@
         "alias": "bsp_salvage",
         "name": "Salvage",
         "phase": "Action",
-        "window": "At the start of the \"Assign Hits\" step of space combat",
-        "text": "Capture each of your opponent's ship destroyed during this step. Then, gain 1 trade good for each non-fighter ships captured in this way.",
+        "window": "At the start of the \"Assign Hits\" step of a space combat",
+        "text": "Capture each of your opponent's ships that is destroyed during this step. Then, gain 1 trade good for each non-fighter ship you captured in this way.",
         "flavorText": "When the Coalition raiders had finally returned to their ships, scarcely a bolt remained to salvage from the destroyed vessel.",
         "source": "black_spectrum"
     }

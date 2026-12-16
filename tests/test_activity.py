@@ -247,7 +247,7 @@ def test_an_exhausted_technology_leaves_a_fact() -> None:
 
 
 def test_a_readied_technology_leaves_a_fact() -> None:
-    """Super Dreadnought II (PAX): a single technology readied during play (T-0113)."""
+    """Super-Dreadnought II (PAX): a single technology readied during play (T-0113)."""
     before = _state()
     before.players["p1"].technologies = ["gd"]
     before.players["p1"].exhausted_technologies = ["gd"]

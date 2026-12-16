@@ -841,7 +841,7 @@ def test_pax_sdn2_ready_window_counts_this_invasion_only(
     state = _t39_sdn2_state()
     with bound_registry(pax_registry):
         _t39_fire_sdn2(state)
-        offer = _t39_offer(state, "Super Dreadnought II: ready a technology", "p1")
+        offer = _t39_offer(state, "Super-Dreadnought II: ready a technology", "p1")
         hook = rules_hooks.hook_by_seq(offer.hook_seq)
         assert hook is not None and hook.inputs is not None
         values = [
@@ -859,13 +859,13 @@ def test_pax_sdn2_ready_window_counts_this_invasion_only(
     state = _t39_sdn2_state(captured=0)
     with bound_registry(pax_registry):
         _t39_fire_sdn2(state)
-    assert not [o for o in state.pending_offers if "Super Dreadnought II" in o.label]
+    assert not [o for o in state.pending_offers if "Super-Dreadnought II" in o.label]
 
     # More dreadnoughts in the system than planets gained here: no offer.
     state = _t39_sdn2_state(dreadnoughts=2, captured=1)
     with bound_registry(pax_registry):
         _t39_fire_sdn2(state)
-    assert not [o for o in state.pending_offers if "Super Dreadnought II" in o.label]
+    assert not [o for o in state.pending_offers if "Super-Dreadnought II" in o.label]
 
     # The window is the end of the invasion, not any other moment.
     state = _t39_sdn2_state()
@@ -873,7 +873,7 @@ def test_pax_sdn2_ready_window_counts_this_invasion_only(
         triggers.fire(
             state, GameEvent.TURN, Moment.END, subject="p1", ctx={"player": "p1"},
         )
-    assert not [o for o in state.pending_offers if "Super Dreadnought II" in o.label]
+    assert not [o for o in state.pending_offers if "Super-Dreadnought II" in o.label]
 
 
 @pax_ruling("C_technology/super-dreadnought-ii/4")
@@ -895,13 +895,13 @@ def test_pax_sdn2_readying_hyper_metabolism_costs_two_influence(
         values = [o["value"] for entry in inputs for o in entry.get("options", [])]
         assert "hm" not in values
         _t39_fire_sdn2(state)
-        assert not [o for o in state.pending_offers if "Super Dreadnought II" in o.label]
+        assert not [o for o in state.pending_offers if "Super-Dreadnought II" in o.label]
 
         state.players["p1"].trade_goods = 2
         inputs = l1z1x.sdn2_inputs(state, pax_registry, "p1", {})
         assert [item["payment"]["cost"] for item in inputs if "payment" in item] == [2]
         _t39_fire_sdn2(state)
-        offer = _t39_offer(state, "Super Dreadnought II: ready a technology", "p1")
+        offer = _t39_offer(state, "Super-Dreadnought II: ready a technology", "p1")
         state = triggers.accept_offer(
             state, "p1", offer.id,
             {"technology": "hm", "planets": [], "trade_goods": 2},

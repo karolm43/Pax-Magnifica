@@ -293,12 +293,12 @@ def test_an_own_id_variant_objective_declaration_counts_as_coded(
 def test_pax_numbers_only_objective_scores_with_the_pax_number(
     pax: StaticDataRegistry, official: StaticDataRegistry
 ) -> None:
-    """Centralize Galactic Trade: PAX spends 14, the official card 10."""
+    """Centralize Galactic Trade: PAX spends 15, the official card 10."""
     state = _status_state(["centralize_trade"])
-    state.players["p1"].trade_goods = 14
+    state.players["p1"].trade_goods = 15
     assert objective_progress.evaluate(state, pax, HexGrid(), "p1", "centralize_trade") == (
-        14,
-        14,
+        15,
+        15,
         True,
     )
     pax_scored = objectives.score_public(state, pax, HexGrid(), "p1", "centralize_trade")
@@ -308,7 +308,7 @@ def test_pax_numbers_only_objective_scores_with_the_pax_number(
     official_scored = objectives.score_public(
         state, official, HexGrid(), "p1", "centralize_trade"
     )
-    assert official_scored.players["p1"].trade_goods == 4  # official cost is 10
+    assert official_scored.players["p1"].trade_goods == 5  # official cost is 10
     assert official_scored.players["p1"].victory_points == 2
 
 
@@ -548,18 +548,18 @@ def _ob_combat_end(
 
 
 @pax_ruling("C_objectives/negotiate-trade-routes/1")
-def test_negotiate_trade_routes_pax_seven_tg_spent_in_status_phase(
+def test_negotiate_trade_routes_pax_eight_tg_spent_in_status_phase(
     pax: StaticDataRegistry,
 ) -> None:
-    """PAX text is 7 trade goods; they are spent at the status-phase scoring step."""
+    """PAX text is 8 trade goods; they are spent at the status-phase scoring step."""
     short = _ob_state([_ob_system("101")])
-    short.players["p1"].trade_goods = 6
-    assert _ob_progress(short, pax, "trade_routes") == 6
-    assert objective_progress.threshold("trade_routes", short, pax) == 7
+    short.players["p1"].trade_goods = 7
+    assert _ob_progress(short, pax, "trade_routes") == 7
+    assert objective_progress.threshold("trade_routes", short, pax) == 8
     assert not _ob_ready(short, pax, "trade_routes")
 
     state = _ob_state([_ob_system("101")])
-    state.players["p1"].trade_goods = 7
+    state.players["p1"].trade_goods = 8
     state.objectives.revealed = ["trade_routes"]
     assert state.phase is Phase.STATUS and state.status is not None
     out = status_phase.score_objective(
@@ -750,31 +750,49 @@ def test_raise_a_fleet_third_system_is_different_and_may_be_another_home(
 
 
 @pax_ruling("C_objectives/raise-a-fleet/2")
-def test_raise_a_fleet_two_systems_must_be_outside_every_home(
-    pax: StaticDataRegistry,
+def test_raise_a_fleet_other_homes_count_and_own_home_never_does(
+    pax: StaticDataRegistry, official: StaticDataRegistry
 ) -> None:
-    """The two 2+ systems may not sit in ANY player's home system (eliminated included)."""
-    homes_board = _ob_state(
+    """PAX 1.1: only the scorer's own home is excluded; another player's home counts."""
+    board = _ob_state(
         [
-            _ob_system("101", "19", _ob_units("cruiser", 2)),  # p1's home
-            _ob_system("102", "19", _ob_units("cruiser", 2)),  # p2's home
-            _ob_system("103", "19", _ob_units("cruiser", 5)),
+            _ob_system("101", "19", _ob_units("cruiser", 2)),  # p2's home: counts
+            _ob_system("102", "19", _ob_units("cruiser", 2)),  # neutral
+            _ob_system("103", "19", _ob_units("cruiser", 5)),  # neutral
         ],
-        homes={"p1": "101", "p2": "102"},
+        homes={"p1": "104", "p2": "101"},
     )
-    assert _ob_progress(homes_board, pax, "raise_fleet") == 1  # only the 5+ third registers
+    assert _ob_progress(board, pax, "raise_fleet") == 3
+    assert _ob_ready(board, pax, "raise_fleet")
     eliminated = _ob_state(
         [
             _ob_system("101", "19", _ob_units("cruiser", 2)),
             _ob_system("102", "19", _ob_units("cruiser", 2)),
             _ob_system("103", "19", _ob_units("cruiser", 5)),
-        ]
+        ],
+        homes={"p1": "104"},
     )
     eliminated.eliminated_players = [EliminatedPlayer(player_id="p9", home_position="101")]
-    # 101 is out of the two: only 102 (+ the 5+ third, itself a 2+ system) register progress 2;
-    # counting 101 would complete the card (progress 3).
-    assert _ob_progress(eliminated, pax, "raise_fleet") == 2
-    assert not _ob_ready(eliminated, pax, "raise_fleet")
+    assert _ob_progress(eliminated, pax, "raise_fleet") == 3  # eliminated home counts too
+    assert _ob_ready(eliminated, pax, "raise_fleet")
+    # The scorer's own home system never counts: 5+ there leaves only two 2+ systems.
+    own_home = _ob_state(
+        [
+            _ob_system("101", "19", _ob_units("cruiser", 2)),
+            _ob_system("102", "19", _ob_units("cruiser", 2)),
+            _ob_system("104", "19", _ob_units("cruiser", 5)),
+        ],
+        homes={"p1": "104"},
+    )
+    assert _ob_progress(own_home, pax, "raise_fleet") == 2
+    assert not _ob_ready(own_home, pax, "raise_fleet")
+    # Official Raise a Fleet is unchanged: 5+ non-fighter ships in 1 system, own home included.
+    official_home = _ob_state(
+        [_ob_system("000", "18", _ob_units("cruiser", 5))], homes={"p1": "000"}
+    )
+    assert _ob_progress(official_home, official, "raise_fleet") == 5
+    assert _ob_ready(official_home, official, "raise_fleet")
+    assert _ob_progress(official_home, pax, "raise_fleet") == 0
 
 
 @pax_ruling("C_objectives/reclaim-ancient-monuments/1")
@@ -1027,17 +1045,17 @@ def test_subdue_the_galaxy_offboard_custodia_vigilia_counts(pax: StaticDataRegis
 def test_sway_the_council_influence_spent_in_status_tg_may_pay(
     pax: StaticDataRegistry,
 ) -> None:
-    """10 influence through the status-phase step; trade goods may pay as influence."""
+    """12 influence through the status-phase step; trade goods may pay as influence."""
     state = _ob_state([_ob_system("101")])
-    state.players["p1"].trade_goods = 10
+    state.players["p1"].trade_goods = 12
     state.objectives.revealed = ["sway_council"]
-    assert objective_progress.threshold("sway_council", state, pax) == 10
-    assert _ob_progress(state, pax, "sway_council") == 10  # TG count as payable influence
+    assert objective_progress.threshold("sway_council", state, pax) == 12
+    assert _ob_progress(state, pax, "sway_council") == 12  # TG count as payable influence
     assert state.phase is Phase.STATUS and state.status is not None
     out = status_phase.score_objective(
         state, pax, grid_from_state(state, pax), "p1", "public", "sway_council",
     )
-    assert out.players["p1"].trade_goods == 0  # the whole 10 was paid in trade goods
+    assert out.players["p1"].trade_goods == 0  # the whole 12 was paid in trade goods
     assert out.players["p1"].victory_points == 1
     assert "p1" in (out.status.scored_public if out.status else [])
 

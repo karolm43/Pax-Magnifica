@@ -42,7 +42,7 @@ A stage ticket writes::
         )
 
 The worked examples live in ``tests/test_pax_kit.py``: E-Res Siphons (4 -> 3 trade goods,
-state-level and through a real POST) and Centralize Galactic Trade (10 -> 14).
+state-level and through a real POST) and Centralize Galactic Trade (10 -> 15).
 """
 
 from __future__ import annotations

@@ -579,7 +579,7 @@ def sdn2_inputs(
     GameEvent.INVASION, Moment.END, HookSource(SOURCE_TECHNOLOGY, _SDN2),
     optional=True, condition=_sdn2_ready, inputs=sdn2_inputs,
     covers=f"technologies:{_SDN2}", variant=variants.BLACK_SPECTRUM,
-    label="Super Dreadnought II: ready a technology",
+    label="Super-Dreadnought II: ready a technology",
 )
 def super_dreadnought_two(
     state: GameState, player_id: str, ctx: Mapping[str, Any]

@@ -599,7 +599,7 @@ def test_pool_exhaustion_through_the_api_blocks_the_strategic_action(
 def _setup_leak(state: GameState, registry: StaticDataRegistry) -> GameState:
     out = _agenda_state(registry, card="classified", owners=_by_planet(_three_planets(registry)))
     out.players["p2"].scored_secrets = ["amass_wealth"]
-    out.players["p1"].trade_goods = 20  # Amass Wealth: 4 res + 4 inf + 4 TG
+    out.players["p1"].trade_goods = 20  # Amass Wealth: 5 res + 5 inf + 5 TG
     return out
 
 
@@ -622,7 +622,7 @@ def test_classified_document_leak_scores(
     def expect_pax(run: PaxRun) -> None:
         assert points(run) == 1
         assert "amass_wealth" in run.after.objectives.scored
-        assert run.after.players["p1"].trade_goods == 8  # payment taken
+        assert run.after.players["p1"].trade_goods == 5  # payment taken
 
     _run(
         _case(

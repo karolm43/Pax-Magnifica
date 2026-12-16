@@ -39,8 +39,8 @@ Unique cards: **242** (copies of one card share a row; `Copies` column).
 | Change class | Cards |
 |---|---:|
 | numbers only | 12 |
-| official text + addition | 86 |
-| partly changed | 88 |
+| official text + addition | 85 |
+| partly changed | 89 |
 | mostly new | 39 |
 | no official counterpart | 12 |
 | identical reprint | 1 |
@@ -171,7 +171,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_sd2`, `bsp_spacedock2` | Space Dock II | black_spectrum | `sd2` | official text + addition | `coded` | 1 |
 | `bsp_scc` | Spatial Conduit Cylinders | black_spectrum | `scc` | partly changed | `coded` | 1 |
 | `bsp_so2`, `bsp_sol_infantry2` | Spec Ops II | black_spectrum | `so2` | partly changed | `coded` | 1 |
-| `bsp_sdn2`, `bsp_l1z1x_dreadnought2` | Super Dreadnought II | black_spectrum | `sdn2` | official text + addition | `coded` | 1 |
+| `bsp_sdn2`, `bsp_l1z1x_dreadnought2` | Super-Dreadnought II | black_spectrum | `sdn2` | official text + addition | `coded` | 1 |
 | `bsp_td` | Transit Diodes | black_spectrum | `td` | official text + addition | `coded` | 1 |
 | `bsp_vpw` | Valkyrie Particle Weave | black_spectrum | `vpw` | official text + addition | `coded` | 1 |
 | `bsp_x89c4` | X-89 Bacterial Weapon | black_spectrum | `x89c4` | mostly new | `coded` | 1 |
@@ -215,7 +215,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_ghostcommander` | Sai Seravus | black_spectrum | `ghostcommander` | partly changed | `coded` | 1 |
 | `bsp_sardakkhero` | Sh'val, Harbinger | black_spectrum | `sardakkhero` | mostly new | `coded` | 1 |
 | `bsp_mentakagent` | Suffi An | black_spectrum | `mentakagent` | official text + addition | `coded` | 1 |
-| `bsp_sardakkagent` | T'ro | black_spectrum | `sardakkagent` | official text + addition | `coded` | 1 |
+| `bsp_sardakkagent` | T'ro | black_spectrum | `sardakkagent` | partly changed | `coded` | 1 |
 | `bsp_argentcommander` | Trrakan Aun Zulok | black_spectrum | `argentcommander` | official text + addition | `coded` | 1 |
 | `bsp_letnevagent` | Viscount Unlenn | black_spectrum | `letnevagent` | official text + addition | `coded` | 1 |
 
