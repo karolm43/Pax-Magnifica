@@ -367,3 +367,18 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: targeted pytest/ruff/mypy/tsc/eslint/vitest green per ticket; e2e 15/15.
 - Restart needed: backend restart for manual play (setup routes, `lobby_draft`, briefing route).
 - Next: the user reviews with the director (symmetry/no-jump principle for all windows); designer lane T-0566, T-0596, T-0618 paused.
+
+## Block 86 (2026-12-16): UI layout principle, briefing guards, setup window, dead lobby cleanup, red tests
+
+- UI principle (f) (T-0622 `6455fff8`): balanced layout with no jumping, in `docs/UI_DECISIONS.md` plus every open designer ticket and T-0574.
+- PROGRESS size (T-0630 `4db584af`): blocks 55-69 moved to the archive; PROGRESS stays under 40 KB.
+- Briefing guard (T-0626 `38ccc697`): file name vs frontmatter faction mismatch or malformed briefing -> 422.
+- Briefing window (T-0628 `c1cdde10`): on ds Modal, no @base-ui import.
+- 12 px guard (T-0627 `121d43e4`): flags a bare em < 1; paywall notice and intro/victory author+outro floored.
+- Lobby cleanup (T-0624 `062546e7`): dead startingTech leftovers removed; legacy drafts load.
+- Globes and planet cards (T-0623 `3cd7fe91`): per-tile art size (Creuss/Mallice spiral 416x386).
+- Setup data (T-0625 `a2999003`): setup window reads placement keys + STRUCTURE_LIMIT_PER_PLANET from web-data (backend restart needed).
+- Setup look (T-0596 `81fa0c5a`): balanced columns, no jumping, 1-planet strip scaled, ships as unit chips, fits 1366x768, Custodians + Stage I reveal between decks, variant objectives render.
+- Red tests (T-0629 `030174f2`): uncharted_space PAX badge (R67), presence via /lobby/watch, emelpar display, PAX grid provider registry leak; full non-engine suite 11333 passed.
+- Housekeeping: BOM stripped from T-0623..T-0628 (`a8a04a57`, orchestrator PowerShell write).
+- Orchestrator session 2026-12-16: all reviewer APPROVE, QA green.
