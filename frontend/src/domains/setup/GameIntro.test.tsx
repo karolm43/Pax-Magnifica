@@ -137,7 +137,7 @@ describe("GameIntro spotlight schedule", () => {
     // Cropped into the globe circle from the tile, not the whole hex.
     expect(globe).toHaveStyle({ width: "152px", height: "152px" });
     expect(globeImg).toHaveStyle({
-      width: "485.55555555555554px",
+      width: "585.4814814814815px",
       left: "-213.92592592592592px",
       top: "-150.5925925925926px",
     });
@@ -265,16 +265,16 @@ describe("GameIntro spotlight schedule", () => {
     const globe = within(region).getByRole("img", { name: "Creuss" });
     const img = globe.querySelector("img")!;
     expect(globe).toHaveStyle({ width: "152px" });
-    // A 345 px wide tile: 152 px would be a 1.41x upscale of Creuss
-    // (radius 60 * 0.9 fill) -> capped at floor(1.25 * 345 / (345 / 54)) = 67.
+    // Creuss tile art is 416 px wide: a 76 px radius would be a 1.41x upscale of
+    // the planet (radius 60 * 0.9 fill) -> capped at floor(1.25 * 54) = 67.
     Object.defineProperty(img, "naturalWidth", {
-      value: 345,
+      value: 416,
       configurable: true,
     });
     fireEvent.load(img);
     expect(globe).toHaveStyle({ width: "134px", height: "134px" });
-    // A larger file (the real 416 px Creuss tile) keeps the full size.
-    Object.defineProperty(img, "naturalWidth", { value: 416 });
+    // A larger file keeps the full size.
+    Object.defineProperty(img, "naturalWidth", { value: 520 });
     fireEvent.load(img);
     expect(globe).toHaveStyle({ width: "152px" });
   });

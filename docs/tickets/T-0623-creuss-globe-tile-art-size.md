@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0623
 title: Planet globes cut from oversized tile art (Creuss) show the planet, not the tile label
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-16
@@ -57,3 +57,66 @@ npx vitest --run src/entities/lookup src/domains/setup src/domains/invasion src/
 ## Out of scope
 
 - Regenerating `tileOutlines.generated.ts`, map rendering, CSS of the globes.
+
+## Result
+
+Changed files:
+
+- `frontend/src/entities/lookup/planetTileArt.ts` - `tileArtSize(tileId)` reads `SPIRAL_TILE_OUTLINES` (lowercased
+  id) for the art's natural width/height, else 345x299; `PlanetArt` carries `width`/`height`; `artStyle()` scales
+  width and height by `k` and keeps centring `left/top` on the planet centre. `TILE_ART_WIDTH`/`TILE_ART_HEIGHT`
+  stay exported because `planetTileBackground.ts` (out of scope) still imports them; both are used.
+  Offset note: the map (`MapTile`/`Tile.tsx`, `CreussFxMarks` comment) draws spiral art from its top-left corner
+  at natural size, and the planet centres in tile data are already in that image's pixel space (verified on
+  `51_Creuss.png`, `82a_Mallice_locked.png`, `118_Crimson.png`). So no centre shift is applied; fixing the scale
+  to the image's own 416x386 puts the planet at the globe centre.
+- `frontend/src/entities/lookup/planetTileArt.test.ts` (new) - normal tile (Arretze, 16) keeps 345x299 style;
+  Creuss (51) uses 416x386 and its planet pixel lands on the globe centre; Mallice (82b) covers another spiral
+  table entry.
+- `frontend/src/domains/setup/GameIntro.test.tsx` - Creuss img width expectation 485.56 -> 585.48; upscale-cap
+  test now uses the real 416 px Creuss art (capped at 67 -> 134 px globe) and a 520 px file for the uncapped case.
+
+QA:
+
+- `cd frontend && npx tsc --noEmit -p tsconfig.app.json` - ok (exit 0).
+- `cd frontend && npx eslint src/entities/lookup src/domains/setup` - ok (exit 0).
+- `cd frontend && npx vitest --run src/entities/lookup src/domains/setup src/domains/invasion src/domains/player/components/PlanetCard`
+  - 37 files, 328 tests passed (first run); after the return-type fix re-ran `src/entities/lookup src/domains/setup`
+    - 32 files, 305 tests passed.
+
+### Anti-vacuity
+
+Temporarily changed `artStyle` width back to `TILE_ART_WIDTH * k` (edit in the same file), ran:
+
+- `npx vitest --run src/entities/lookup/planetTileArt.test.ts` -> 1 failed:
+  `planetTileArt.test.ts:64` `expected { width: '485.55555555555554px', â€¦(3) } to deeply equal { width: '585.4814814814815px', â€¦(3) }`
+  ("centres Creuss on its planet at the 416-based scale, not the 345 hex scale"); 4 passed.
+- `npx vitest --run src/domains/setup/GameIntro.test.tsx` -> 2 failed: line 139 (img width style) and line 275
+  (cap expectation); 8 passed.
+
+Restored `art.width * k` and re-ran the two folders: 305 tests passed.
+
+- `frontend/src/domains/setup/introDossier.test.ts` needed no change: `art.center` stays `{ x: 206, y: 161 }`
+  (planet pixel in the 416x386 image).
+
+### Attempt 2
+
+Scope extension: planet-card background.
+
+- `frontend/src/domains/player/components/PlanetCard/planetTileBackground.ts` - image size now comes from
+  `art.width`/`art.height` instead of the 345x299 constants. `TILE_ART_WIDTH`/`TILE_ART_HEIGHT` still have an
+  internal reader (`tileArtSize` fallback in `planetTileArt.ts`), so they stay.
+- `frontend/src/domains/player/components/PlanetCard/planetTileBackground.test.ts` (new) - Creuss background
+  pinned to 416x386 with `calc(50% - 206px)` / `calc(26% - 161px)`; Arretze keeps 345x299.
+
+QA:
+
+- `cd frontend && npx tsc --noEmit -p tsconfig.app.json` - ok (exit 0).
+- `cd frontend && npx eslint src/entities/lookup src/domains/player/components/PlanetCard` - ok (exit 0).
+- `cd frontend && npx vitest --run src/entities/lookup src/domains/player/components/PlanetCard src/domains/setup src/domains/invasion`
+  - 38 files, 331 tests passed.
+
+Anti-vacuity: temporarily set `width: 345, height: 299` in `planetTileBackground.ts`;
+`npx vitest --run src/domains/player/components/PlanetCard/planetTileBackground.test.ts` failed at line 11
+(`expected { width: 345, height: 299, â€¦(2) } to match object { width: 416, height: 386, â€¦(2) }`), 1 failed /
+1 passed; restored `width, height` and the full QA run above is green.

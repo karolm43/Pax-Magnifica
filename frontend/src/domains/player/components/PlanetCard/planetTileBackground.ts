@@ -1,17 +1,13 @@
 import type { CSSProperties } from "react";
 import type { Planet } from "@/entities/data/types";
-import {
-  getPlanetTileArt,
-  TILE_ART_HEIGHT,
-  TILE_ART_WIDTH,
-} from "@/entities/lookup/planetTileArt";
+import { getPlanetTileArt } from "@/entities/lookup/planetTileArt";
 
 const FOCAL_Y_PERCENT = 26;
 
 export function getPlanetTileBackground(planetData: Planet) {
   const art = getPlanetTileArt(planetData);
   if (!art) return null;
-  const { center } = art;
+  const { center, width, height } = art;
 
   const planetRadius = planetData.planetLayout?.planetRadius ?? 0;
   const focusRadius = Math.max(
@@ -25,8 +21,8 @@ export function getPlanetTileBackground(planetData: Planet) {
   return {
     src: art.src,
     imageStyle: {
-      width: TILE_ART_WIDTH,
-      height: TILE_ART_HEIGHT,
+      width,
+      height,
       left: `calc(50% - ${center.x}px)`,
       top: `calc(${FOCAL_Y_PERCENT}% - ${center.y}px)`,
     } as CSSProperties,

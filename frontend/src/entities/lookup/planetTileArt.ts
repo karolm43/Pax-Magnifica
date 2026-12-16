@@ -1,13 +1,27 @@
 import type { CSSProperties } from "react";
 import { getTileById } from "@/entities/lookup/systems";
 import { getPlanetLocalPosition } from "@/entities/lookup/planets";
+import { SPIRAL_TILE_OUTLINES } from "@/entities/geometry/tileOutlines.generated";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import type { Planet, Point } from "@/entities/data/types";
 import measuredRadius from "@/entities/data/planetArtRadius.json";
 
-/** Rozmiar grafiki kafelka (px), w którym liczone są pozycje planet. */
+/** Default tile image size (px): a regular hex tile. */
 export const TILE_ART_WIDTH = 345;
 export const TILE_ART_HEIGHT = 299;
+
+/**
+ * Natural size of a system's tile image. Spiral tiles (Creuss, Crimson, Mallice,
+ * Kwon, Ethan) draw a larger image from its top-left corner (same as the map,
+ * `MapTile`/`tileOutline`), so planet centres in the tile data are already in
+ * that image's own pixel space; only the image size differs.
+ */
+function tileArtSize(tileId: string): { width: number; height: number } {
+  const spiral = SPIRAL_TILE_OUTLINES[tileId.toLowerCase()];
+  if (spiral) return { width: spiral.width, height: spiral.height };
+  return { width: TILE_ART_WIDTH, height: TILE_ART_HEIGHT };
+}
+
 /**
  * Promień zwykłej planety na kafelku (px). Duże planety (Mecatol, legendarne, Thunder's Edge)
  * mają promień zmierzony z grafiki (`planetArtRadius.json`, `scripts/measure_planet_radius.py`).
@@ -22,13 +36,12 @@ const MEASURED: Readonly<Record<string, number>> = measuredRadius;
  * `centerPosition` (albo `positionInTile`). Promień: `planetRadius` z danych, potem pomiar
  * z grafiki, potem standard. `null` - planeta bez kafelka/pozycji.
  */
-export function getPlanetTileArt(
-  planet: Planet,
-): { src: string; center: Point; radius: number } | null {
+export function getPlanetTileArt(planet: Planet): PlanetArt | null {
   if (!planet.tileId) return null;
   const tile = getTileById(planet.tileId);
   const center = getPlanetLocalPosition(planet);
   if (!tile || !center) return null;
+  const size = tileArtSize(planet.tileId);
   return {
     src: assetUrl(`/tiles/${tile.imagePath}`),
     center,
@@ -36,6 +49,8 @@ export function getPlanetTileArt(
       planet.planetLayout?.planetRadius ||
       MEASURED[planet.id] ||
       DEFAULT_PLANET_RADIUS,
+    width: size.width,
+    height: size.height,
   };
 }
 
@@ -44,6 +59,9 @@ export type PlanetArt = {
   src: string;
   center: Point;
   radius: number;
+  /** Natural pixel size of the tile image the planet is cut from. */
+  width: number;
+  height: number;
 };
 
 /**
@@ -56,7 +74,8 @@ const ART_FILL = 0.9;
 export function artStyle(art: PlanetArt, globeR: number): CSSProperties {
   const k = globeR / (art.radius * ART_FILL);
   return {
-    width: `${TILE_ART_WIDTH * k}px`,
+    width: `${art.width * k}px`,
+    height: `${art.height * k}px`,
     left: `${globeR - art.center.x * k}px`,
     top: `${globeR - art.center.y * k}px`,
   };
