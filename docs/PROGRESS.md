@@ -382,3 +382,27 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Red tests (T-0629 `030174f2`): uncharted_space PAX badge (R67), presence via /lobby/watch, emelpar display, PAX grid provider registry leak; full non-engine suite 11333 passed.
 - Housekeeping: BOM stripped from T-0623..T-0628 (`a8a04a57`, orchestrator PowerShell write).
 - Orchestrator session 2026-12-16: all reviewer APPROVE, QA green.
+
+## Block 87-89 (2026-12-16): Astra designer lane, in-game review, one action panel
+
+- Public pages (T-0607 `20e6036b`): Rules, Components, Faction Codex, How a round works and What's new share one PageFrame header, width and background; Rules and Components open on a default entry.
+- Boot opening (T-0643 `91b7fdf0`): studio and SKN co-financing logo cards skippable by button, Esc, Space or click, then a loader with no font swap or layout jump; plays once per app load.
+- Lobby on the pre-game style (T-0609 `e48ffd41`): lobby browser, game creator, lobby room and Milty draft restyled; Milty slice preview drawn as built on the table (R44 slot shape), larger clickable tiles open the system and planet cards.
+- Main menu (T-0608 `cb89b103`): main menu, Settings, How to play and Load game on the pre-game style; Load game shows each save's factions and VP once the row is visible.
+- In-game UI review (T-0632 `2add1974`): 22 findings on the game table and in-game overlays at 1366 and 1920, 13 new for the director, patterns for the designer's style spec.
+- Style spec (T-0633 `49be02bd`): `frontend/src/ds/STYLE.md` - surfaces, controls, type roles, HUD edge ownership and 1280/1366/1920 rules, eight new tokens.
+- Galactic Council (T-0568 `7a2deadb`): agenda card upright and readable under the top bar, balanced chamber and footer, vote-tray planets as planet faces with details on hover and focus.
+- Milty slice card (T-0645 `82da9fe6`): optimal resources / influence / flex badges with totals, tech-specialty, wormhole, legendary and anomaly icons with names, richer draft cards.
+- Public SceneShell (T-0631 `50f20a0d`): one SceneShell in the design system sharing layout and the More below cue; technology research scene moves off the private ds module.
+- Battle window (T-0567 `bfee502c`): battle runs as a scene under the top bar and banner slot; readable fleet captions, rolls above hit assignment, summary before a pinned Close battle footer.
+- Status phase window (T-0570 `120fdeca`): fits the free area between sidebar, map tools and hand; centred non-modal frame, aligned token pools, public and secret objectives side by side.
+- UI decisions (T-0637 `8b3d2d7a`): (a) one action panel at a fixed place for movement, space cannon, invasion and production - only combat opens the battle scene; (g) fluid flow - no click without a decision, empty steps skipped, click budget guarded by e2e.
+- Turn panel (T-0634 `4f843545`): keeps its size off-turn - action buttons stay in place but disabled, hint reads "Turn - <player>".
+- Hand dock (T-0588 `fdbff79e`): Planets tab with the viewer's planets first, shared planet cards scrolling sideways; filter remembered per device, Action cards resurface over the hand limit.
+- Empty tactical steps (T-0644 `20a2e191`): Space Cannon Offense with nobody to shoot still offers Emergency Repairs, an Invasion with nothing to land still offers Blitz, Bunker and Disable; with 2+ humans the bluff pause hides who holds a card (R19, R40, R54; backend restart needed).
+- Tactical flow e2e (T-0638 `59d09052`): `npm run e2e:flow` plays one full tactical action with clicks per step against a budget, trail label and panel position per step, a shot per step.
+- No click without a decision (T-0639 `eb6a4da3`): movement continues after Fly and a closed battle continues the action on its own; a blocked advance brings the manual Next step back; MOVE_SHIPS 7 -> 6, SPACE_COMBAT 9 -> 8.
+- Invasion in the action panel (T-0640 `cbb31ab3`): one body for every tactical invasion at the panel's fixed place, the remote defender and the Speaker get the same body; fullscreen overlay kept for component invasions; invasion clicks 4/6/2/7 -> 3/5/1/6.
+- Production in the action panel (T-0641 `da247c87`): one production body and one finish control, granted productions in the same frame, seat-gated for grant owners; PRODUCTION clicks 3 -> 2. Known 1366 layout regression (dock squeezed, granted frame too short) -> T-0642.
+- Process: designer = GPT-6.3 Astra, trusted with the look (user 2026-12-16); reviewer moved to Muse Ember 1.1 (`opencode-go/muse-ember-1.1#high`) and caught real blockers (Blitz empty step, remote defender, dead-end auto-advance).
+- Click budget now: MOVE_SHIPS 6, SPACE_COMBAT 8, invasion 3/5/1/6/1/1, PRODUCTION 2.
