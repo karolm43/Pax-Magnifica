@@ -7,6 +7,11 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.api.lobby_draft import MAX_MAP_STRING_LENGTH
+from src.core.faction_briefing import (
+    BriefingItem,
+    BriefingSection,
+    FactionBriefing,
+)
 from src.core.objective_payment import ObjectivePayment
 
 
@@ -110,6 +115,64 @@ class FactionInfo(BaseModel):
     # Frakcja ma pełną implementację w silniku (``core/faction_support``) - tymczasowy znacznik
     # w kreatorze (decyzja użytkownika 2026-11-18, do usunięcia po komplecie frakcji).
     implemented: bool = False
+
+
+class BriefingItemDTO(BaseModel):
+    """One briefing bullet (mirror of ``core.faction_briefing.BriefingItem``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+    source_file: str | None = None
+    source_heading: str | None = None
+
+    @classmethod
+    def from_core(cls, item: BriefingItem) -> BriefingItemDTO:
+        return cls(
+            text=item.text,
+            source_file=item.source_file,
+            source_heading=item.source_heading,
+        )
+
+
+class BriefingSectionDTO(BaseModel):
+    """One briefing section (mirror of ``core.faction_briefing.BriefingSection``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    heading: str
+    items: list[BriefingItemDTO] = Field(default_factory=list)
+
+    @classmethod
+    def from_core(cls, section: BriefingSection) -> BriefingSectionDTO:
+        return cls(
+            key=section.key,
+            heading=section.heading,
+            items=[BriefingItemDTO.from_core(item) for item in section.items],
+        )
+
+
+class FactionBriefingDTO(BaseModel):
+    """A faction's full briefing (mirror of ``core.faction_briefing.FactionBriefing``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    faction: str
+    title: str
+    tagline: str
+    sections: list[BriefingSectionDTO] = Field(default_factory=list)
+
+    @classmethod
+    def from_core(cls, briefing: FactionBriefing) -> FactionBriefingDTO:
+        return cls(
+            faction=briefing.faction,
+            title=briefing.title,
+            tagline=briefing.tagline,
+            sections=[
+                BriefingSectionDTO.from_core(section) for section in briefing.sections
+            ],
+        )
 
 
 class EngineConfigInfo(BaseModel):
@@ -588,6 +651,8 @@ class SetSpeakerRequest(BaseModel):
 
 
 __all__ = [
+    "BriefingItemDTO",
+    "BriefingSectionDTO",
     "ObjectiveClaimRequest",
     "AgendaOutcomeRequest",
     "AgendaRiderRequest",
@@ -598,6 +663,7 @@ __all__ = [
     "MapSeatView",
     "MapSeatsView",
     "EpilogueVoteRequest",
+    "FactionBriefingDTO",
     "FactionInfo",
     "LeaderStateRequest",
     "NewGamePlayer",

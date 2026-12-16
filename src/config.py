@@ -27,6 +27,9 @@ RULES_DIR: Path = PROJECT_ROOT / "docs" / "rules_tirules"
 # file names as the dump; a slug with no dump file is a PAX-only topic.
 RULES_PAX_DIR: Path = PROJECT_ROOT / "docs" / "rules_pax"
 
+# Faction briefings (docs/briefing/README.md) — one markdown file per faction.
+BRIEFING_DIR: Path = PROJECT_ROOT / "docs" / "briefing"
+
 DATA_DIR: Path = ASSETS_DIR / "data"
 SYSTEMS_DIR: Path = ASSETS_DIR / "systems"
 PLANETS_DIR: Path = ASSETS_DIR / "planets"

@@ -1,7 +1,7 @@
 ---
 id: T-0615
 title: Faction briefing - markdown format, parser, GET endpoint and source guard
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-15
@@ -20,7 +20,7 @@ the content comes in T-0616, T-0619 and T-0620.
   works, edge cases, rules. User answers: a window after the intro plus on demand; content = written text + data,
   written by `scribe` from the rulings and reviewed by the user; official factions with `F_*.md` first, DS later.
 - Rulings authority: `docs/rules_tirules/F_<name>.md`, `C_*.md`, `R_*.md`; components are `## <Heading>` sections
-  with bullets (e.g. `docs/rules_tirules/F_creuss.md:14` `## Slipstream`, `F_hacan.md:62` `## Auto–Factories
+  with bullets (e.g. `docs/rules_tirules/F_creuss.md:14` `## Slipstream`, `F_hacan.md:62` `## Autoâ€“Factories
   (Breakthrough)` with an en dash). Heading matching must reuse the dash/quote normalisation of
   `src/core/rules_content.py:115` and `:513` (do not write a second normaliser).
 - Precedent for docs read by the server: `src/config.py:24` `RULES_DIR`, `src/api/routers/rules.py:24,68`
@@ -94,3 +94,55 @@ uv run mypy src/core/faction_briefing.py src/config.py src/api/schemas/setup.py 
 
 - Briefing content (T-0616, T-0619, T-0620), any frontend (T-0617, T-0618), DS factions.
 - New route: the orchestrator tells the user to restart the backend before manual play.
+
+## Result
+
+### Changed files
+
+- `docs/briefing/README.md` (new) - format, source-tag rule, writing rules.
+- `src/config.py` - `BRIEFING_DIR`.
+- `src/core/faction_briefing.py` (new) - frozen models, `parse_briefing`, `load_briefing`,
+  `resolve_source` (reuses `rules_content._heading_key` / `_split_sections`).
+- `src/api/schemas/setup.py` - `BriefingItemDTO`, `BriefingSectionDTO`, `FactionBriefingDTO`.
+- `src/api/routers/game.py` - `GET /factions/{faction_id}/briefing` (404 "No briefing for that
+  faction yet." when missing or unknown).
+- `packaging/build_release.py` - ships `docs/briefing` next to `docs/rules_tirules`.
+- `docs/README.md` - one index line for `docs/briefing/`.
+- `tests/test_faction_briefing.py` (new) - parser, en-dash resolution, Keleres fallback,
+  endpoint 200/404, real-folder guard and wrong-heading guard rejection.
+
+### QA
+
+- `uv run pytest -q tests/test_faction_briefing.py tests/test_api.py tests/test_actor_guard.py`
+  -> 409 passed.
+- `uv run ruff check src/core/faction_briefing.py src/config.py src/api/schemas/setup.py
+  src/api/routers/game.py tests/test_faction_briefing.py packaging/build_release.py`
+  -> clean.
+- `uv run mypy src/core/faction_briefing.py src/config.py src/api/schemas/setup.py
+  src/api/routers/game.py tests/test_faction_briefing.py packaging/build_release.py`
+  -> clean.
+- `uv run pytest -q tests/test_tickets.py` -> 6 passed.
+- Skipped: full `packaging/build_release.py` build (slow PyInstaller/npm release build, not needed
+  for the one copytree line; QA only covers the backend).
+
+### Anti-vacuity
+
+Temporarily disabled source-tag parsing in `src/core/faction_briefing.py` (`_parse_item`,
+`rules_to_remember` returned the raw bullet). `uv run pytest -q tests/test_faction_briefing.py`
+-> 8 passed, 4 failed:
+
+- `test_parse_briefing_sections_order_counts_and_tags` at `tests/test_faction_briefing.py:110`
+  (`assert 'Slipstream ignores the travel ban [F_creuss#Slipstream]' == 'Slipstream ignores the
+  travel ban'`).
+- `test_parse_briefing_bad_tag_raises_with_line` at `tests/test_faction_briefing.py:124`
+  (`DID NOT RAISE ValueError`).
+- `test_get_faction_briefing_returns_structured` at `tests/test_faction_briefing.py:206`
+  (tag remained in `text`).
+- `test_guard_rejects_wrong_heading_tag` at `tests/test_faction_briefing.py:252`
+  (guard reported `untagged Rules to remember bullet` instead of `unresolved source tag`).
+
+Restored the branch; reran the QA suite -> 409 passed, guard test green.
+
+### Open questions
+
+None.

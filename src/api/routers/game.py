@@ -8,12 +8,14 @@ from typing import cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from src import config
 from src.api import lobby_draft
 from src.api.actor import HostOnly, identity_of, seatless_viewer, viewer_player
 from src.api.context import AppContext, get_ctx
 from src.api.pax_status import annotate_variant_payload
 from src.api.schemas import (
     EngineConfigInfo,
+    FactionBriefingDTO,
     FactionInfo,
     MapSeatsView,
     MapSeatView,
@@ -30,6 +32,7 @@ from src.api.serializers import AUTO_SLOT_ORDER, build_map_view
 from src.api.web_data import build_web_data
 from src.core import actor as actor_rules
 from src.core import (
+    faction_briefing,
     faction_support,
     objective_events,
     rules_hooks,
@@ -290,6 +293,27 @@ def get_faction(
     if faction is None or (not faction.home_system and not faction.leaders):
         raise HTTPException(status_code=404, detail="That faction is not known.")
     return _faction_info(faction, ctx.registry)
+
+
+@router.get("/factions/{faction_id}/briefing", response_model=FactionBriefingDTO)
+def get_faction_briefing(
+    faction_id: str, ctx: AppContext = Depends(get_ctx)
+) -> FactionBriefingDTO:
+    """Faction briefing (``docs/briefing/<faction_id>.md``) as structured data.
+
+    Read-only static data - no actor. An unknown faction or a missing briefing both
+    answer 404 with the same message. A Keleres variant falls back to
+    ``<short_name lower>.md`` (``keleres.md``).
+    """
+    faction = ctx.registry.factions.get(faction_id)
+    if faction is None:
+        raise HTTPException(status_code=404, detail="No briefing for that faction yet.")
+    briefing = faction_briefing.load_briefing(
+        config.BRIEFING_DIR, faction_id, faction.short_name
+    )
+    if briefing is None:
+        raise HTTPException(status_code=404, detail="No briefing for that faction yet.")
+    return FactionBriefingDTO.from_core(briefing)
 
 
 @router.get("/engine/config", response_model=EngineConfigInfo)

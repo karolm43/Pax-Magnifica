@@ -25,6 +25,7 @@ its own factions, so a human can play a full game against the computer.
 | [`ARCHITEKTURA_KODU.md`](ARCHITEKTURA_KODU.md) | You add a mechanic, a card or an endpoint: layers, hooks, "card from A to Z" (§3a), dice, errors, `web-data` contract (§4c). |
 | [`RULES.md`](RULES.md) + `rules/R<NN>.md` | You touch a TI4 mechanic. `RULES.md` is the index; section N is `rules/R<NN>.md`. |
 | [`rules_tirules/`](rules_tirules/INDEX.md) | You need the official rule or ruling (offline dump of tirules2.com). |
+| [`briefing/`](briefing/README.md) | You write or review a faction briefing (format, source tags, writing rules). |
 | [`bot/PLAN.md`](bot/PLAN.md) | You work on the bot: audit, architecture, blocks. Rules: `rules/R65.md`. |
 | [`bot/ARENA.md`](bot/ARENA.md) | You write a bot algorithm, compare algorithms in the arena or play against one. |
 | [`bot/FUZZER.md`](bot/FUZZER.md) | You run or extend the game fuzzer. |

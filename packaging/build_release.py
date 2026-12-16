@@ -9,7 +9,8 @@ Kroki:
 1. ``npm run build`` → ``frontend/dist``.
 2. PyInstaller (onedir) → ``PaxMagnifica.exe`` + ``_internal/`` (Python, zależności, kod ``src``).
 3. Obok ``.exe``: ``assets/`` (BEZ katalogów nieużywanych przez grę — patrz ``ASSET_EXCLUDES``),
-   ``docs/rules_tirules`` (przeglądarka zasad), ``frontend/dist``, ``JAK_GRAC.txt``.
+   ``docs/rules_tirules`` (przeglądarka zasad), ``docs/briefing`` (briefingi frakcji),
+   ``frontend/dist``, ``JAK_GRAC.txt``.
 4. Zip (media bez kompresji — mp3/png/webp i tak są skompresowane).
 
 Odbiorca: rozpakowuje zip, klika ``PaxMagnifica.exe``. Nie instaluje ani Pythona, ani Node.
@@ -108,6 +109,9 @@ def copy_data(target: Path) -> None:
     shutil.copytree(ROOT / "assets", target / "assets", ignore=_ignore_assets, dirs_exist_ok=True)
     shutil.copytree(
         ROOT / "docs" / "rules_tirules", target / "docs" / "rules_tirules", dirs_exist_ok=True
+    )
+    shutil.copytree(
+        ROOT / "docs" / "briefing", target / "docs" / "briefing", dirs_exist_ok=True
     )
     dist = ROOT / "frontend" / "dist"
     if not (dist / "index.html").is_file():
