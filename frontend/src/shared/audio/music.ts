@@ -1,23 +1,51 @@
 /**
- * Muzyka tła: JEDNA wspólna playlista z `assets/music/` (nie w repo) — wszystkie pliki, także
- * z podfolderów, bez podziału na nastroje (decyzja użytkownika). Losowo bez powtórek w obiegu,
- * płynne przejścia: dwa elementy `<audio>` na zmianę = przenikanie utworów bez dziury.
+ * Background music: mood-based playlists from `assets/music/` (outside the repo),
+ * shuffled without repeats per cycle and crossfaded across two `<audio>` decks.
+ *
+ * Moods (`setMusicMood`): `battle` during active combat/invasion, `agenda` during the
+ * agenda phase, and `ambient` otherwise. Subfolders `assets/music/<name>/` map by
+ * folder name (`musicMoodOf`); root files and unrecognized folders map to `ambient`.
+ * When a mood folder has no tracks, playback falls back to `ambient`, then any track.
  */
 import { audioTime, connectMediaElement, unlockAudio } from "./audioEngine";
 import { audioManifest, musicUrl } from "./audioManifest";
 import { channelVolume } from "./audioSettings";
 
 /**
- * Motyw menu: plik `main theme.*` (także `main_theme`, `maintheme`) — gra w menu i kreatorze
- * gry (`MenuMusic`), NIE wchodzi do playlisty w grze.
+ * Menu theme: `main theme.*` (also `main_theme`, `maintheme`) — loops in menu and
+ * setup screens (`MenuMusic`), excluded from in-game mood playlists.
  */
 export const MENU_THEME = /^main[\s_-]?theme\.[a-z0-9]+$/i;
 
-/** Wszystkie utwory z manifestu (bez motywu menu) jako jedna lista adresów (eksport dla testów). */
-export function buildPlaylist(music: Record<string, string[]>): string[] {
-  return Object.entries(music).flatMap(([folder, files]) =>
-    files.filter((f) => !MENU_THEME.test(f)).map((f) => musicUrl(folder, f)),
-  );
+export type MusicMood = "ambient" | "battle" | "agenda";
+
+/** Maps an `assets/music/<folder>/` name to a music mood. */
+export function musicMoodOf(folder: string): MusicMood {
+  const name = folder.toLowerCase();
+  if (/^(bitw|battle|combat|walk|war|fight)/.test(name)) return "battle";
+  if (/^(agend|rada|council|napi|tension|polit)/.test(name)) return "agenda";
+  return "ambient";
+}
+
+export type Playlists = Record<MusicMood, string[]>;
+
+/** Groups manifest tracks into mood playlists, excluding the menu theme. */
+export function buildPlaylists(music: Record<string, string[]>): Playlists {
+  const lists: Playlists = { ambient: [], battle: [], agenda: [] };
+  for (const [folder, files] of Object.entries(music)) {
+    const mood = folder ? musicMoodOf(folder) : "ambient";
+    lists[mood].push(
+      ...files.filter((f) => !MENU_THEME.test(f)).map((f) => musicUrl(folder, f)),
+    );
+  }
+  return lists;
+}
+
+/** Resolves the active track pool for a mood with fallback to ambient or any track. */
+export function tracksFor(lists: Playlists, mood: MusicMood): string[] {
+  if (lists[mood].length) return lists[mood];
+  if (lists.ambient.length) return lists.ambient;
+  return [...lists.battle, ...lists.agenda];
 }
 
 /** Adres motywu menu (pierwszy pasujący plik) albo null (eksport dla testów). */
@@ -33,14 +61,16 @@ const FADE_S = 2.5;
 /** Motyw menu ciszej niż muzyka w grze (decyzja użytkownika) — mnożnik poziomu kanału „music”. */
 const MENU_GAIN = 0.25;
 
-type Deck = { el: HTMLAudioElement; gain: GainNode | null };
+type Deck = { el: HTMLAudioElement; gain: GainNode | null; fadeTimer?: number };
 
-let playlist: string[] = [];
+let lists: Playlists | null = null;
 let decks: Deck[] = [];
 let active = -1;
+let mood: MusicMood = "ambient";
+let playingMood: MusicMood | null = null;
 let started = false;
-/** „Talia” utworów: każdy gra raz na obieg, w losowej kolejności. */
-let bag: string[] = [];
+/** Per-mood shuffle bag so every track plays once before reshuffling. */
+const bags = new Map<MusicMood, string[]>();
 
 function shuffle<T>(list: T[]): T[] {
   const out = [...list];
@@ -51,9 +81,15 @@ function shuffle<T>(list: T[]): T[] {
   return out;
 }
 
-function nextTrack(): string | null {
-  if (playlist.length === 0) return null;
-  if (bag.length === 0) bag = shuffle(playlist);
+function nextTrack(forMood: MusicMood): string | null {
+  if (!lists) return null;
+  const pool = tracksFor(lists, forMood);
+  if (pool.length === 0) return null;
+  let bag = bags.get(forMood);
+  if (!bag || bag.length === 0) {
+    bag = shuffle(pool);
+    bags.set(forMood, bag);
+  }
   return bag.shift() ?? null;
 }
 
@@ -64,15 +100,19 @@ function makeDeck(): Deck {
   const gain = connectMediaElement(el, "music");
   if (gain) gain.gain.value = 0;
   el.addEventListener("ended", () => {
-    if (decks[active]?.el === el) playNext();
+    if (decks[active]?.el === el) playNext(mood);
   });
   el.addEventListener("error", () => {
-    if (decks[active]?.el === el) setTimeout(() => playNext(), 1000);
+    if (decks[active]?.el === el) setTimeout(() => playNext(mood), 1000);
   });
   return { el, gain };
 }
 
 function fade(deck: Deck, to: number): void {
+  if (deck.fadeTimer !== undefined) {
+    clearTimeout(deck.fadeTimer);
+    deck.fadeTimer = undefined;
+  }
   if (deck.gain) {
     const t = audioTime();
     deck.gain.gain.cancelScheduledValues(t);
@@ -81,45 +121,75 @@ function fade(deck: Deck, to: number): void {
   } else {
     deck.el.volume = to * channelVolume("music");
   }
-  if (to === 0) setTimeout(() => deck.el.pause(), FADE_S * 1000 + 100);
+  if (to === 0) {
+    deck.fadeTimer = window.setTimeout(() => {
+      deck.fadeTimer = undefined;
+      deck.el.pause();
+    }, FADE_S * 1000 + 100);
+  }
 }
 
-function playNext(): void {
-  const url = nextTrack();
+function playNext(forMood: MusicMood): void {
+  const url = nextTrack(forMood);
   if (!url) return;
   if (decks.length === 0) decks = [makeDeck(), makeDeck()];
   const previous = decks[active];
   active = (active + 1) % decks.length;
   const deck = decks[active];
+  if (deck.fadeTimer !== undefined) {
+    clearTimeout(deck.fadeTimer);
+    deck.fadeTimer = undefined;
+  }
   deck.el.src = url;
+  playingMood = forMood;
   void deck.el.play().then(
     () => fade(deck, 1),
     () => {
-      // Autoodtwarzanie zablokowane (brak gestu) — spróbujemy przy następnym `startMusic`.
+      // Autoplay blocked (no user gesture yet) — retry on next `startMusic`.
       started = false;
+      playingMood = null;
     },
   );
-  if (previous) fade(previous, 0);
+  if (previous && previous !== deck) fade(previous, 0);
 }
 
-/** Startuje muzykę (wołać po geście gracza). Bez plików w `assets/music/` — nic się nie dzieje. */
+/** Starts mood music (call on user gesture). No-op if `assets/music/` is empty. */
 export function startMusic(): void {
   if (started) return;
   started = true;
+  unlockAudio();
+  stopMenuTheme();
   void audioManifest().then((m) => {
-    playlist = buildPlaylist(m.music);
-    playNext();
+    if (!started) return;
+    lists = buildPlaylists(m.music);
+    playNext(mood);
   });
+}
+
+/** Switches mood, crossfading to a track from the new pool when it differs. */
+export function setMusicMood(next: MusicMood): void {
+  mood = next;
+  if (!started || !lists || playingMood === null) return;
+  const samePool = tracksFor(lists, next) === tracksFor(lists, playingMood);
+  if (playingMood !== next && !samePool) playNext(next);
+  else playingMood = next;
 }
 
 /** Pomija bieżący utwór. */
 export function skipTrack(): void {
-  if (started) playNext();
+  if (started) playNext(mood);
 }
 
 export function stopMusic(): void {
-  for (const deck of decks) deck.el.pause();
+  for (const deck of decks) {
+    if (deck.fadeTimer !== undefined) {
+      clearTimeout(deck.fadeTimer);
+      deck.fadeTimer = undefined;
+    }
+    deck.el.pause();
+  }
   started = false;
+  playingMood = null;
 }
 
 // ── Motyw menu ──────────────────────────────────────────────────────────────

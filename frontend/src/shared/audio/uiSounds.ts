@@ -15,12 +15,18 @@ export type UiSound =
   | "open"
   | "close"
   | "confirm"
+  | "activate"
+  | "draw"
+  | "tech"
+  | "relic"
   | "error"
   | "drop"
   | "transition"
   | "turn"
   | "notify"
   | "tick";
+
+const MICRO_VARIATION = new Set<UiSound>(["click", "select", "tick", "draw", "drop"]);
 
 /** Nazwa dźwięku -> plik (z manifestu; brak pliku = cisza). */
 let files: Map<string, string> | null = null;
@@ -44,7 +50,8 @@ export function playUi(name: UiSound, gain = 1): void {
   const now = performance.now();
   if (now - (lastPlayed.get(name) ?? 0) < MIN_GAP_MS) return;
   lastPlayed.set(name, now);
-  void playFile(uiUrl(file), "ui", { gain });
+  const rate = MICRO_VARIATION.has(name) ? 0.97 + Math.random() * 0.06 : undefined;
+  void playFile(uiUrl(file), "ui", { gain, rate });
 }
 
 const CLICKABLE =

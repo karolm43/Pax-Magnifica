@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Activity, ActivityEntry } from "@/api/useBoardEditor";
-import { buildPlaylist, findMenuTheme } from "./music";
+import { buildPlaylists, findMenuTheme, musicMoodOf, tracksFor } from "./music";
 import { soundForClick } from "./uiSounds";
 import { battleLines, cuesForEntry, type CueContext } from "./voiceCues";
 import { buildVoiceBank, voiceCategory } from "./voices";
@@ -145,6 +145,25 @@ describe("cuesForEntry", () => {
   it("God-Mode milczy", () => {
     expect(cuesForEntry(entry({ kind: "godmode", action: "combat.start", actor_id: "p1" }), ctx())).toEqual([]);
   });
+
+  it("akcje taktyczne, strategia, technologia i eksploracja dają dedykowane dźwięki UI", () => {
+    expect(cuesForEntry(entry({ action: "tactical.activate", actor_id: "p1", subject: "203" }), ctx())).toContainEqual({
+      kind: "ui",
+      name: "activate",
+    });
+    expect(cuesForEntry(entry({ action: "strategy.pick", actor_id: "p1", subject: "7" }), ctx())).toContainEqual({
+      kind: "ui",
+      name: "confirm",
+    });
+    expect(cuesForEntry(entry({ action: "tech.research", actor_id: "p1", subject: "gravity_drive" }), ctx())).toContainEqual({
+      kind: "ui",
+      name: "tech",
+    });
+    expect(cuesForEntry(entry({ action: "explore.draw", actor_id: "p1", subject: "mirage" }), ctx())).toContainEqual({
+      kind: "ui",
+      name: "draw",
+    });
+  });
 });
 
 describe("battleLines", () => {
@@ -178,16 +197,40 @@ describe("battleLines", () => {
 });
 
 describe("music", () => {
-  it("jedna wspólna playlista: pliki luzem i z podfolderów", () => {
-    expect(buildPlaylist({ "": ["a.mp3"], bitwa: ["b.mp3"] })).toEqual([
+  it("groups tracks by mood folder and falls back to ambient or any track", () => {
+    expect(musicMoodOf("bitwa")).toBe("battle");
+    expect(musicMoodOf("Battle")).toBe("battle");
+    expect(musicMoodOf("agenda")).toBe("agenda");
+    expect(musicMoodOf("council")).toBe("agenda");
+    expect(musicMoodOf("ambient")).toBe("ambient");
+
+    const lists = buildPlaylists({
+      "": ["a.mp3"],
+      ambient: ["calm.mp3"],
+      battle: ["b.mp3"],
+    });
+    expect(lists).toEqual({
+      ambient: ["/static/music/a.mp3", "/static/music/ambient/calm.mp3"],
+      battle: ["/static/music/battle/b.mp3"],
+      agenda: [],
+    });
+    expect(tracksFor(lists, "battle")).toEqual(["/static/music/battle/b.mp3"]);
+    expect(tracksFor(lists, "agenda")).toEqual([
       "/static/music/a.mp3",
-      "/static/music/bitwa/b.mp3",
+      "/static/music/ambient/calm.mp3",
     ]);
+
+    const battleOnly = buildPlaylists({ battle: ["b.mp3"] });
+    expect(tracksFor(battleOnly, "ambient")).toEqual(["/static/music/battle/b.mp3"]);
   });
 
-  it("motyw menu (main theme) poza playlistą gry", () => {
+  it("excludes menu theme (main theme) from mood playlists", () => {
     const music = { "": ["main theme.mp3", "a.mp3"], x: ["Main_Theme.ogg"] };
-    expect(buildPlaylist(music)).toEqual(["/static/music/a.mp3"]);
+    expect(buildPlaylists(music)).toEqual({
+      ambient: ["/static/music/a.mp3"],
+      battle: [],
+      agenda: [],
+    });
     expect(findMenuTheme(music)).toBe("/static/music/main%20theme.mp3");
     expect(findMenuTheme({ "": ["a.mp3"] })).toBeNull();
   });

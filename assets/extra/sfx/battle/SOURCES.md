@@ -22,6 +22,8 @@ przycięte, przetworzone (wysokość, filtry, wyciszenia) i znormalizowane do sz
 | infantryDeath (6–9) | *Death sounds* (opengameart.org/content/death-sounds-0) |
 | mechPowerDown | *Machine shutting down* (opengameart.org/content/machine-shutting-down) |
 | mechStep | *Mech Stomp / Step Sound* (opengameart.org/content/mech-stomp-step-sound) |
+| warp | *Warp Engine Engage Sound* (opengameart.org/content/warp-engine-engage-sound) |
+| dockForge | *Sci-Fi RTS War Unit Sounds* (opengameart.org/content/sci-fi-rts-war-unit-sounds) |
 
 Podmiana: wystarczy wrzucić własny plik o tej samej nazwie zdarzenia (np. `rifle-5.ogg`) —
 backend (`GET /battle/sounds`) wylistuje go automatycznie.

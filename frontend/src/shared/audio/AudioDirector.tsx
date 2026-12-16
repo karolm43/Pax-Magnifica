@@ -1,16 +1,20 @@
 /**
  * Reżyser dźwięku strony gry (montowany raz, nic nie rysuje):
  * - globalne dźwięki interfejsu (klik/zakładka/przełącznik),
- * - muzyka tła (jedna wspólna playlista) startuje po pierwszym geście gracza,
+ * - muzyka tła wg nastroju (`battle` / `agenda` / `ambient`) startuje po pierwszym geście gracza,
  * - kwestie frakcji i transmisje wg NOWYCH wpisów feedu Activity (`voiceCues.ts`).
  * Wpisy obecne przy otwarciu strony nie są nowością (jak w panelu wydarzeń).
  */
 import { useEffect, useRef } from "react";
+import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
+import { DEFAULT_GAME_ID } from "@/config";
 import { fetchJson } from "@/api/fetchJson";
 import { useActivityFeed, type BattleView } from "@/api/useBoardEditor";
+import { useGameState } from "@/api/useGameState";
+import { preloadBattleSounds } from "@/domains/battle/battleSound";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
-import { startMusic } from "./music";
+import { setMusicMood, startMusic, stopMusic, type MusicMood } from "./music";
 import { installUiSounds, playUi } from "./uiSounds";
 import { battleLines, cuesForEntry, type Cue, type CueContext } from "./voiceCues";
 import { hasVoice, loadVoices, sayTransmission, sayVoice } from "./voices";
@@ -50,8 +54,11 @@ async function playBattle(
 }
 
 export function AudioDirector() {
+  const params = useParams<{ mapid: string }>();
+  const gameId = params.mapid ?? DEFAULT_GAME_ID;
   const { data: feed } = useActivityFeed();
   const { data: me } = useNetworkMe();
+  const { data: gameState } = useGameState(gameId);
   const queryClient = useQueryClient();
   const seen = useRef<number | null>(null);
 
@@ -59,14 +66,23 @@ export function AudioDirector() {
 
   useEffect(() => {
     void loadVoices();
+    preloadBattleSounds();
     const begin = () => startMusic();
     document.addEventListener("pointerdown", begin, { once: true, capture: true });
     document.addEventListener("keydown", begin, { once: true, capture: true });
     return () => {
       document.removeEventListener("pointerdown", begin, { capture: true });
       document.removeEventListener("keydown", begin, { capture: true });
+      stopMusic();
     };
   }, []);
+
+  const phase = gameState?.phase ?? "";
+  const inCombat = Boolean(gameState?.activeCombat || gameState?.activeInvasion);
+  useEffect(() => {
+    const mood: MusicMood = inCombat ? "battle" : phase.startsWith("agenda") ? "agenda" : "ambient";
+    setMusicMood(mood);
+  }, [phase, inCombat]);
 
   useEffect(() => {
     if (!feed || me === undefined) return;

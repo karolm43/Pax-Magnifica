@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { IconBolt, IconChevronDown, IconChevronUp, IconX } from "@tabler/icons-react";
+import { playUi } from "@/shared/audio/uiSounds";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
 import { fetchJson } from "@/api/fetchJson";
 import { useActivityFeed } from "@/api/useBoardEditor";
@@ -207,6 +208,17 @@ export function DecisionCenter() {
   const offerReady = useAfterDice(offer.first?.id ?? "");
   const momentsReady = useAfterDice(moments.map(promptKey).join("|"));
   const handReady = useAfterDice(openWindows.map((w) => w.key).join("|"));
+
+  const offerId = offer.first && !research && offerReady ? offer.first.id : null;
+  const lastNotifiedOffer = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (lastNotifiedOffer.current === undefined) {
+      lastNotifiedOffer.current = offerId;
+      return;
+    }
+    if (offerId && offerId !== lastNotifiedOffer.current) playUi("notify", 0.65);
+    lastNotifiedOffer.current = offerId;
+  }, [offerId]);
 
   // Jedna strefa decyzji (U3): przy otwartym oknie fazy (status, Rada, karta strategii) centrum
   // nie jest drugim oknem - czeka jako pastylka „+N”; klik pokazuje je na chwilę (`peek`), a po

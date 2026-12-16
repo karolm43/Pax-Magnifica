@@ -60,6 +60,13 @@ export function unlockAudio(): void {
   if (c && c.state === "suspended") void c.resume().catch(() => undefined);
 }
 
+/** Shared AudioContext for all audio subsystems (music, voices, UI, battle/map SFX). */
+export function sharedAudioContext(): AudioContext | null {
+  const c = context();
+  if (c && c.state === "suspended") void c.resume().catch(() => undefined);
+  return c;
+}
+
 /** Ściszenie muzyki pod kwestię (1 = normalnie). */
 export function setMusicDuck(value: number): void {
   musicDuck = Math.max(0, Math.min(1, value));

@@ -6,10 +6,13 @@ import { CommandCounter } from "@/domains/map/components/CommandCounter";
 import { ControlToken } from "@/shared/ui/ControlToken";
 import { useEffect, useMemo, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { playBattleSound, preloadBattleSounds } from "@/domains/battle/battleSound";
+import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import type { FlightEffectKind } from "@/entities/replay/flightPath";
 import { WarSunGates, isGateEffect, type GateEffectKind } from "./WarSunGates";
 import { DockForge } from "./DockForge";
 import { forgeLookFor, planDockForges } from "@/entities/replay/dockForges";
+import { planMapReplaySounds } from "./mapReplaySounds";
 import type { MapCombatLaser, MapFlightEffect } from "@/entities/replay/types";
 
 const TOKEN_KIND_CLASS = {
@@ -148,6 +151,29 @@ export function MapUnitTransitionLayer() {
     mapReplay.commandTokens.length > 0 ||
     mapReplay.controlTokens.length > 0;
   useSkipShortcut(mapReplay.active && hasContent, skip);
+
+  const replaySounds = useMemo(
+    () =>
+      mapReplay.active && hasContent
+        ? planMapReplaySounds({
+            transitions,
+            lasers,
+            flightEffects,
+            forges,
+            durationMs: mapReplay.durationMs,
+          })
+        : [],
+    [mapReplay.active, hasContent, transitions, lasers, flightEffects, forges, mapReplay.durationMs],
+  );
+
+  useEffect(() => {
+    if (replaySounds.length === 0 || prefersReducedMotion()) return;
+    preloadBattleSounds();
+    const timers = replaySounds.map((cue) =>
+      window.setTimeout(() => playBattleSound(cue.name, cue.opts), cue.atMs),
+    );
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [mapReplay.key, replaySounds]);
 
   if (!mapReplay.active || !hasContent) return null;
 

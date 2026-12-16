@@ -10,6 +10,7 @@ import { getPlanetData } from "@/entities/lookup/planets";
 import { getExploration } from "@/entities/lookup/explorations";
 import type { RelicReveal } from "@/entities/data/types";
 import { useHeroFx } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
+import { playUi } from "@/shared/audio/uiSounds";
 import { RelicRevealScene } from "./RelicRevealScene";
 
 /** Scena znika sama po tym czasie, gdy nikt nie kliknie OK. */
@@ -69,6 +70,7 @@ export function RelicRevealWatcher() {
 
   useEffect(() => {
     if (!shown) return;
+    playUi("relic", 0.75);
     const timer = window.setTimeout(
       () => setShown((s) => (s?.seq === shown.seq ? null : s)),
       AUTO_CLOSE_MS,

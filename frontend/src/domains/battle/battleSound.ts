@@ -8,12 +8,15 @@
  * Zdarzenie bez próbki gra awaryjną syntezę WebAudio (`synth`). Wyciszenie w localStorage.
  */
 
+import { sharedAudioContext } from "@/shared/audio/audioEngine";
 import { channelVolume } from "@/shared/audio/audioSettings";
 
 export type SoundName =
   | "fleetEnter" // flota wlatuje (narastający pomruk silników)
+  | "warp" // skok / przelot floty na mapie
   | "arrive" // zatrzymanie szyku na pozycji (ciężki łoskot)
   | "arriveHeavy" // jw., gdy w szyku jest war sun / flagowiec / dreadnought
+  | "dockForge" // produkcja w doku na mapie
   | "laser"
   | "plasma"
   | "flak" // Anti-Fighter Barrage
@@ -82,7 +85,6 @@ const MASTER = 0.5;
  */
 const SAMPLE_GAIN = 0.42;
 
-let ctx: AudioContext | null = null;
 let muted =
   typeof localStorage !== "undefined" &&
   localStorage.getItem(STORAGE_KEY) === "1";
@@ -97,6 +99,8 @@ let noiseBuffer: AudioBuffer | null = null;
  * (`null` = cisza — syntetyczny okrzyk czy szum serw brzmiałyby gorzej niż nic).
  */
 const SYNTH_FALLBACK: Partial<Record<SoundName, SoundName | null>> = {
+  warp: "fleetEnter",
+  dockForge: "arrive",
   rifle: "flak",
   rifleShot: "flak",
   mechCannon: "plasma",
@@ -126,17 +130,7 @@ export function setBattleMuted(value: boolean): void {
 }
 
 function audio(): AudioContext | null {
-  if (typeof window === "undefined") return null;
-  if (!ctx) {
-    const Ctor =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext;
-    if (!Ctor) return null;
-    ctx = new Ctor();
-  }
-  if (ctx.state === "suspended") void ctx.resume();
-  return ctx;
+  return sharedAudioContext();
 }
 
 function noise(c: AudioContext): AudioBuffer {
@@ -217,7 +211,7 @@ export function pickVariant(
 
 type Out = { c: AudioContext; out: AudioNode; t: number };
 
-let busNode: AudioNode | null = null;
+const busNodes = new WeakMap<AudioContext, AudioNode>();
 
 /**
  * Wspólna szyna wszystkich dźwięków walki: kompresor spłaszcza szczyty, gdy wiele strzałów
@@ -225,7 +219,8 @@ let busNode: AudioNode | null = null;
  * dźwięki zostają czytelne.
  */
 function bus(c: AudioContext): AudioNode {
-  if (busNode) return busNode;
+  const existing = busNodes.get(c);
+  if (existing) return existing;
   if (typeof c.createDynamicsCompressor !== "function") return c.destination;
   const comp = c.createDynamicsCompressor();
   comp.threshold.value = -20;
@@ -234,7 +229,7 @@ function bus(c: AudioContext): AudioNode {
   comp.attack.value = 0.004;
   comp.release.value = 0.25;
   comp.connect(c.destination);
-  busNode = comp;
+  busNodes.set(c, comp);
   return comp;
 }
 

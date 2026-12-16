@@ -169,6 +169,19 @@ export function cuesForEntry(entry: ActivityEntry, ctx: CueContext): Cue[] {
       cues.push({ kind: "ui", name: "transition" });
       if ((a.subject ?? "").startsWith("agenda")) cues.push({ kind: "transmission" });
       break;
+    case "tactical.activate":
+      cues.push({ kind: "ui", name: "activate" });
+      break;
+    case "strategy.pick":
+      cues.push({ kind: "ui", name: "confirm" });
+      break;
+    case "tech.research":
+    case "tech.gained":
+      cues.push({ kind: "ui", name: "tech" });
+      break;
+    case "explore.draw":
+      cues.push({ kind: "ui", name: "draw" });
+      break;
     default:
       break;
   }
