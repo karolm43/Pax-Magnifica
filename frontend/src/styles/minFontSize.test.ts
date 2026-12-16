@@ -11,7 +11,8 @@ import { describe, expect, it } from "vitest";
  */
 const MIN_PX = 12;
 const MIN_REM = 0.75;
-const MIN_EM = 0.75;
+/** A bare `em` below 1 can sit on a 12 px parent and render under the floor (T-0627). */
+const MIN_EM = 1;
 const EXEMPT_MARKER = "font-floor-exempt";
 
 type LineKind = "css" | "ts";
@@ -159,6 +160,7 @@ describe("minimum font size (12px floor, T-0299)", () => {
       "font-size: clamp(10px, 2vw, 14px);",
       "font-size: 0.5rem;",
       "font-size: 0.6em;",
+      "font-size: 0.88em;",
     ];
     for (const sample of badCss) {
       expect(offendersInLine(sample, "css"), sample).not.toEqual([]);
@@ -177,6 +179,8 @@ describe("minimum font size (12px floor, T-0299)", () => {
     }
     // Floored shape and on-floor sizes pass.
     expect(offendersInLine("font-size: max(var(--text-data), 0.8333em);", "css")).toEqual([]);
+    expect(offendersInLine("font-size: max(var(--text-data), 0.88em);", "css")).toEqual([]);
+    expect(offendersInLine("font-size: 1em;", "css")).toEqual([]);
     expect(offendersInLine("font-size: 12px;", "css")).toEqual([]);
     expect(offendersInLine("fontSize: 12", "ts")).toEqual([]);
   });

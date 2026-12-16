@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0627
 title: 12 px floor guard catches em sizes that fall under 12 px; Faction backdrop paywall notice fixed
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-16
@@ -45,3 +45,30 @@ npx eslint src/styles
 ## Out of scope
 
 - Any `.tsx` logic; layout changes beyond the font-size declarations.
+
+## Result
+
+Changed files:
+- `frontend/src/styles/minFontSize.test.ts` â€” `MIN_EM = 1` (bare `em < 1` is an offender unless floored by `max(var(--text-...), ...)`); self-test adds `font-size: 0.88em;` (offender), `max(var(--text-data), 0.88em)` (allowed), `1em` (allowed).
+- `frontend/src/domains/setup/FactionBackdrop.module.css` â€” `.paywallNotice` `0.88em` â†’ `max(var(--text-data), 0.88em)`.
+- `frontend/src/domains/setup/GameIntro.module.css` â€” `.author` `0.9em` â†’ `max(var(--text-data), 0.9em)`; `.outroLine` `0.95em` â†’ `max(var(--text-data), 0.95em)`.
+- `frontend/src/domains/victory/VictoryScreen.module.css` â€” `.author` `0.9em` â†’ `max(var(--text-data), 0.9em)`; `.outroLine` `0.95em` â†’ `max(var(--text-data), 0.95em)`.
+
+Offenders reported by the widened guard (5 lines in 3 files, under the 12-file limit):
+- `domains/setup/FactionBackdrop.module.css:811` font-size 0.88em
+- `domains/setup/GameIntro.module.css:208` font-size 0.9em
+- `domains/setup/GameIntro.module.css:248` font-size 0.95em
+- `domains/victory/VictoryScreen.module.css:578` font-size 0.9em
+- `domains/victory/VictoryScreen.module.css:608` font-size 0.95em
+
+QA (frontend/):
+- `npx vitest --run src/styles` â€” 3 files, 16 tests passed.
+- `npx eslint src/styles` â€” no issues.
+- `npx vitest --run src/domains/setup src/domains/victory` â€” 28 files, 293 tests passed.
+- `npx eslint` on the three changed `.module.css` â€” ignored by config (0 errors, 3 "no matching configuration" warnings). No frontend `tsc` needed (no TS/TSX changed); no backend QA (frontend-only).
+
+### Anti-vacuity
+- Guard rule: with `MIN_EM = 0.75` temporarily restored, `npx vitest --run src/styles/minFontSize.test.ts` failed at `minFontSize.test.ts:166` â€” `font-size: 0.88em;: expected [] to not deeply equal []` (selftest). Restored `MIN_EM = 1`.
+- CSS fix: with `.paywallNotice` temporarily reverted to `font-size: 0.88em;` under the new guard, the test failed at `minFontSize.test.ts:150` â€” `"\\domains\\setup\\FactionBackdrop.module.css:811 font-size 0.88em"`. Restored `max(var(--text-data), 0.88em)`; suite green again.
+
+Open questions: none.
