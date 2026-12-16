@@ -42,3 +42,7 @@ uv run pytest -q tests -k test_faction_briefing
 
 Does the user approve the pilot briefings (T-0616: `docs/briefing/ghost.md`, `hacan.md`, `nekro.md`) - format,
 length and tone? Options: approve as-is / approve with changes (list them) / rework the format first.
+
+## Decision
+
+2026-12-16: the user writes the briefings himself from docs/briefing/drafts/; no scribe work.

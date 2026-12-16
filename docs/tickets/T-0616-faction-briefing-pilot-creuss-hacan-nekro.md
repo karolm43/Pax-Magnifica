@@ -1,7 +1,7 @@
 ---
 id: T-0616
 title: Faction briefing pilot - Creuss, Hacan, Nekro for the user's review
-status: open
+status: review
 owner: scribe
 scope: docs
 created: 2026-12-15
@@ -54,3 +54,52 @@ uv run pytest -q tests -k test_faction_briefing
 ## Out of scope
 
 - Code, other factions, DS factions, `factionLore.ts`.
+
+## Result
+
+Added the three pilot briefings (`docs/briefing/ghost.md`, `hacan.md`, `nekro.md`); the real-folder guard in
+`tests/test_faction_briefing.py` parses and resolves them (12 passed). Each Rules to remember bullet was checked
+against the exact text of its tagged ruling.
+
+Rule bullets and tags for user review:
+
+- **ghost**: Slipstream ignores the Creuss Gate, Hil Colish and gamma wormholes `[F_creuss#Slipstream]`; Creuss
+  Gate gets a frontier token `[F_creuss#Creuss Gate]`; Creuss home system is on the board edge
+  `[F_creuss#Creuss Gate]`; IFF pre-exchange deals are non-binding `[F_creuss#Creuss IFF (Promissory Note)]`; IFF
+  works without Wormhole Generator `[F_creuss#Creuss IFF (Promissory Note)]`; Enforced Travel Ban ignores Creuss
+  `[F_creuss#Quantum Entanglement]`; Dimensional Splicer target chosen by Creuss
+  `[F_creuss#Dimensional Splicer (Technology)]`; Sai Seravus needs movement through a wormhole
+  `[F_creuss#Sai Seravus (Commander)]`.
+- **hacan**: Guild Ships does not create neighbor status `[F_hacan#Guild Ships]`; one transaction per player per
+  turn `[F_hacan#Guild Ships]`; any number of action cards may be traded `[F_hacan#Arbiters]`; Trade Convoys
+  returns on system activation `[F_hacan#Trade Convoys (Promissory Note)]`; QDN needs 3 trade goods before the
+  token `[F_hacan#Quantum Datahub Node (Technology)]`; Wrath of Kenara once per die
+  `[F_hacan#Wrath of Kenara (Flagship)]`; Wrath of Kenara only on combat rolls
+  `[F_hacan#Wrath of Kenara (Flagship)]`; Gila cannot add votes after casting zero
+  `[F_hacan#Gila the Silvertongue (Commander)]`.
+- **nekro**: Galactic Threat needs a prediction `[F_nekro#Galactic Threat]`; speaker tie-break / no-votes
+  technology ineligible `[F_nekro#Galactic Threat]`; Technological Singularity only during combat, not Space
+  Cannon/bombardment `[F_nekro#Technological Singularity]`; removed-not-destroyed does not trigger
+  `[F_nekro#Technological Singularity]`; Technology secondary gives command tokens for a strategy token and four
+  resources `[F_nekro#Propagation]`; "when" research triggers work, "after" never do `[F_nekro#Propagation]`;
+  Valefar cannot copy a mech `[F_nekro#Valefar Assimilator (Technology)]`; Antivirus timing and participation
+  `[F_nekro#Antivirus (Promissory Note)]`.
+
+STOP for user approval of format and tone before T-0619 / T-0620.
+
+### Attempt 2
+
+2026-12-16: the user rejected the v1 ghost/hacan/nekro briefings (the strategy advice was wrong and the rule picks
+were trivia). The user writes all briefings himself.
+
+- Deleted the three v1 pilot files (`docs/briefing/ghost.md`, `hacan.md`, `nekro.md` as written in Attempt 1).
+- Added `docs/briefing/drafts/README.md` and one skeleton per official faction (30 files, 17 base + 7 PoK +
+  `keleres.md` for the three Keleres variants + 5 Thunder's Edge; no DS/PAX/homebrew). Each draft has TODO
+  placeholders and verbatim `CANDIDATES` blocks for every faction component and every ruling bullet of its
+  `F_*.md` file, each with its source tag.
+- Added 30 top-level lorem placeholder briefings in `docs/briefing/` so the briefing window (T-0617/T-0618) can
+  be built now; the user overwrites them from his drafts. `docs/briefing/drafts/` is a subfolder, never scanned
+  by the real-folder guard.
+- Guard: `uv run pytest -q tests/test_faction_briefing.py tests/test_tickets.py` green.
+
+No compiled code or test changes.
