@@ -2144,6 +2144,46 @@ def test_thalnos_roll_reaches_the_feed(pax_registry: StaticDataRegistry) -> None
     }
 
 
+def test_pax_prophets_tears_passive_use_is_noted_without_exhaust_fact(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Prophet's Tears: the passive ignore is a visible note; never an exhausted fact."""
+    from src.core import technology
+
+    state = _state()
+    state.decks.content_set = variants.PAX
+    state.players["p1"].relics = ["prophetstears"]
+    with bound_registry(pax_registry):
+        tech_id = next(
+            t.id for t in technology.tech_pool(state, pax_registry, "p1").values()
+            if sum(
+                technology.missing_prerequisites(
+                    state, pax_registry, "p1", t
+                ).values()
+            ) == 1
+        )
+        before = state.clone()
+        plan = technology.plan_research(
+            state, pax_registry, "p1", tech_id, ["relic:prophetstears"]
+        )
+        after = state.clone()
+        technology.apply_research(after, "p1", plan)
+    entry = derive_activity("strategy:primary-step:p1", before, after)
+    assert entry is not None
+    facts = {(f.type, f.player_id, f.value, f.detail) for f in entry.facts}
+    assert (
+        "ability_used",
+        "p1",
+        "relics:prophetstears",
+        "ignored 1 prerequisite",
+    ) in facts
+    assert not [
+        f for f in entry.facts
+        if f.type == "relic" and f.value == "prophetstears"
+    ]
+    assert after.players["p1"].exhausted_relics == []
+
+
 
 def test_pax_promissory_note_play_reaches_the_feed() -> None:
     """A PAX note played through ``promissory_play`` is a visible feed entry (T-0119)."""

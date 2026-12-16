@@ -12,7 +12,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from src.core import card_draw, exhaust, relic_planets, relics, technology, variants
+from src.core import (
+    ability_notes,
+    card_draw,
+    exhaust,
+    relic_planets,
+    relics,
+    technology,
+    variants,
+)
 from src.core.components import ComponentCategory, ExplorationDef
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
@@ -24,6 +32,7 @@ from src.core.rules_hooks import (
     POINT_SPACE_CANNON_GRANTED,
     POINT_STRATEGY_TOKEN_FROM_REINFORCEMENTS,
     POINT_TECHNOLOGY_IGNORE_PREREQUISITE,
+    POINT_TECHNOLOGY_IGNORE_PREREQUISITE_PASSIVE,
     SOURCE_RELIC,
     HookKind,
     HookSource,
@@ -46,6 +55,16 @@ def _ready_ids(relic_id: str) -> Any:
 
     def hook(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> set[str]:
         return {relic_id} if relics.is_ready(state, player_id, relic_id) else set()
+
+    return hook
+
+
+def _holds_ids(relic_id: str) -> Any:
+    """FORBID hook returning ``{relic_id}`` while the player holds the relic (exhausted too)."""
+
+    def hook(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> set[str]:
+        player = state.players.get(player_id)
+        return {relic_id} if player is not None and relic_id in player.relics else set()
 
     return hook
 
@@ -213,6 +232,7 @@ declare_data_driven("relics:thetriad")
 # --- PAX versions (R67.8) ---------------------------------------------------------------------
 _HEART_SOURCE = variants.required_entry_source("bsp_heartofixth")
 _TEARS_SOURCE = variants.required_entry_source("absol_prophetstears")
+_TEARS_HOOK_SRC = _src("prophetstears")
 
 
 register(
@@ -237,13 +257,50 @@ def heart_of_ixth_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any
 
 
 register(
-    POINT_TECHNOLOGY_IGNORE_PREREQUISITE, _src("prophetstears"), HookKind.FORBID,
+    POINT_TECHNOLOGY_IGNORE_PREREQUISITE, _TEARS_HOOK_SRC, HookKind.FORBID,
     covers="relics:prophetstears", variant=_TEARS_SOURCE,
-)(_ready_ids("prophetstears"))
+)(_holds_ids("prophetstears"))
 
 
-def _pax_tears_ready(state: GameState, player_id: str) -> bool:
-    return relics.is_ready(state, player_id, "prophetstears")
+def _pax_tears_held(state: GameState, player_id: str) -> bool:
+    """The PAX passive is in effect while the player holds the relic, also when exhausted."""
+    player = state.players.get(player_id)
+    return player is not None and "prophetstears" in player.relics
+
+
+@register(
+    POINT_TECHNOLOGY_IGNORE_PREREQUISITE_PASSIVE, _TEARS_HOOK_SRC, HookKind.PERMIT,
+    covers="relics:prophetstears", variant=_TEARS_SOURCE,
+)
+def prophetstears_ignore_is_passive(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """The PAX "ignore 1 prerequisite" is a passive: the relic is never exhausted by it."""
+    return (
+        ctx.get("relic") == _TEARS_HOOK_SRC.component_id
+        and _pax_tears_held(state, player_id)
+    )
+
+
+@on_event(
+    GameEvent.TECHNOLOGY_RESEARCH,
+    Moment.WHEN,
+    _TEARS_HOOK_SRC,
+    condition=lambda s, pid, ctx: (
+        ctx.get("player") == pid
+        and _pax_tears_held(s, pid)
+        and _TEARS_HOOK_SRC.component_id in ctx.get("passive_relics", ())
+        and not technology.research_replaced(s, pid)
+    ),
+    covers="relics:prophetstears",
+    label="The Prophet's Tears: ignore 1 prerequisite",
+    variant=_TEARS_SOURCE,
+)
+def prophetstears_ignore_note(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> None:
+    """PAX passive: ignoring a prerequisite is visible and leaves the relic's state untouched."""
+    ability_notes.note(state, player_id, "relics:prophetstears", "ignored 1 prerequisite")
 
 
 @on_event(
@@ -253,22 +310,24 @@ def _pax_tears_ready(state: GameState, player_id: str) -> bool:
     optional=True,
     condition=lambda s, pid, ctx: (
         ctx.get("player") == pid
-        and _pax_tears_ready(s, pid)
+        and _pax_tears_held(s, pid)
+        # One research = one use: a passive relic skip already consumed this research's passive.
+        and _TEARS_HOOK_SRC.component_id not in ctx.get("passive_relics", ())
         # A faction ability replacing the research gets its own offer below (one offer only).
         and not technology.research_replaced(s, pid)
     ),
     covers="relics:prophetstears",
-    label="The Prophet's Tears: exhaust to draw 1 action card",
+    label="The Prophet's Tears: draw 1 action card",
     variant=_TEARS_SOURCE,
 )
 def prophets_tears_draw_pax(
     state: GameState, player_id: str, _ctx: Mapping[str, Any]
 ) -> None:
-    """The Prophet's Tears (PAX): when you research, exhaust to draw 1 action card."""
-    if not _pax_tears_ready(state, player_id):
-        raise ValueError("The Prophet's Tears is exhausted.")
-    exhaust.exhaust_relic(state, player_id, "prophetstears")
+    """The Prophet's Tears (PAX): when you research, draw 1 action card (passive, no exhaust)."""
+    if not _pax_tears_held(state, player_id):
+        raise ValueError("The Prophet's Tears is not held.")
     card_draw.draw_action_card(state, player_id)
+    ability_notes.note(state, player_id, "relics:prophetstears", "drew 1 action card")
 
 
 @on_event(
@@ -278,7 +337,7 @@ def prophets_tears_draw_pax(
     where={"ability": technology.RESEARCH_REPLACED},
     optional=True,
     condition=lambda s, pid, ctx: (
-        ctx.get("player") == pid and _pax_tears_ready(s, pid)
+        ctx.get("player") == pid and _pax_tears_held(s, pid)
     ),
     covers="relics:prophetstears",
     label="The Prophet's Tears: a faction ability replaced the research - draw 1 action card",
@@ -288,10 +347,10 @@ def prophets_tears_faction_pax(
     state: GameState, player_id: str, _ctx: Mapping[str, Any]
 ) -> None:
     """The Prophet's Tears (PAX): "or use a faction ability instead of researching" (Nekro
-    Propagation): exhaust to draw 1 action card; ignoring a prerequisite has no meaning when no
-    research happens.
+    Propagation): draw 1 action card (passive, no exhaust); ignoring a prerequisite has no
+    meaning when no research happens.
     """
-    if not _pax_tears_ready(state, player_id):
-        raise ValueError("The Prophet's Tears is exhausted.")
-    exhaust.exhaust_relic(state, player_id, "prophetstears")
+    if not _pax_tears_held(state, player_id):
+        raise ValueError("The Prophet's Tears is not held.")
     card_draw.draw_action_card(state, player_id)
+    ability_notes.note(state, player_id, "relics:prophetstears", "drew 1 action card")

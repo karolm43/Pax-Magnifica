@@ -1,4 +1,4 @@
-# Hook coverage: leaders (102)
+# Hook coverage: leaders (100)
 
 Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.md). The "Type" column is a heuristic estimate.
 
@@ -57,7 +57,6 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `muaatagent` | Umbat | muaat | action | PERMIT (permission) | production, status and readying | ✔ | [agent] Exhaust this card to choose a player; that player may produce up to 2 units that each have a cost of 4 or less in a system that con… |
 | `muaatcommander` | Magmus | muaat | after | TRIGGER (reaction window) | economy and payments | ✔ | [commander] You may gain 1 trade good. |
 | `muaathero` | Adjudicator Ba'al | muaat | after | TRIGGER (reaction window) | combat, planets and exploration | ✔ | [hero] You may destroy all other players' units in that system and replace that system tile with the Muaat supernova tile. If you do, purge… |
-| `naaluagent` | Z'eu | naalu | action | PERMIT (permission) | command tokens, status and readying | — | [agent] Exhaust this card and choose a player. That player may perform a tactical action in a non-home system without placing a command tok… |
 | `naaluagent-te` | Z'eu | naalu | after | TRIGGER (reaction window) | production, status and readying | ✔ | [agent] You may exhaust this card to return that token to that player's reinforcements. |
 | `naalucommander` | M'aban | naalu | unclassified | PERMIT (permission) | cards, agenda and voting | ✔ | [commander] You may look at your neighbors' hands of promissory notes and the top and bottom card of the agenda deck. |
 | `naaluhero` | The Oracle | naalu | at_end | PERMIT (permission) | cards | ✔ | [hero] You may force each other player to give you 1 promissory note from their hand. If you do, purge this card. |
@@ -75,7 +74,6 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `obsidianagent` | Vos Hollow | obsidian | when | TRIGGER (reaction window) | combat, status and readying | ✔ | [agent] You may exhaust this card; if you do, that player's opponent must destroy 1 of their ships of the same type in the active system. |
 | `obsidiancommander` | Aroz Hollow | obsidian | unclassified | MODIFY (number/roll) | combat | ✔ | [commander] Apply +1 to the result of each of your units' combat rolls in The Fracture. |
 | `obsidianhero` | Sharsiss Hollow | obsidian | action | — | planets and exploration, status and readying | ✔ | [hero] Ready all of your planets. Then, purge this card. |
-| `orlandohero` | F.S.S. Orlando | bastion | when | TRIGGER (reaction window) | combat | — | [hero] You may purge this card to designate that unit as a catalyst: roll 1 die for each other player's unit in the system. For each result… |
 | `ralnelagent` | Kan Kip Rel | ralnel | action | — | cards, status and readying | ✔ | [agent] Exhaust this card to draw 2 action cards; give 1 of those cards to another player. |
 | `ralnelcommander` | Watchful Ojz | ralnel | when | TRIGGER (reaction window) | movement, combat, production, command tokens | ✔ | [commander] Immediately retreat up to 2 of your ships from the active system to an adjacent system that does not contain another player's s… |
 | `ralnelhero` | Director Nel | ralnel | after | TRIGGER (reaction window) | command tokens, cards | ✔ | [hero] You may choose to no longer be passed; if you do, gain 2 command tokens, draw 1 action card, and purge this card. |

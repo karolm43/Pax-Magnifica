@@ -705,10 +705,10 @@ def _tears_passive_case() -> PaxCardCase:
             "official Prophet's Tears: exhaust to draw 1 action card",
         ),
         expect_pax=lambda run: _check(
-            "prophetstears" in run.after.players["p1"].exhausted_relics
+            "prophetstears" not in run.after.players["p1"].exhausted_relics
             and len(run.after.players["p1"].private.action_cards)
             == len(run.before.players["p1"].private.action_cards) + 1,
-            "PAX Prophet's Tears: the passive draw clause fires",
+            "PAX Prophet's Tears: the passive draw clause fires without exhausting",
         ),
         outcome=lambda run: len(run.after.players["p1"].private.action_cards),
         same_in_both=True,
@@ -739,14 +739,18 @@ def _tears_faction_case() -> PaxCardCase:
         act=_tears_faction_act,
         label="faction:ability",
         expect_official=lambda run: _check(
-            "prophetstears" not in run.after.players["p1"].exhausted_relics,
+            "prophetstears" not in run.after.players["p1"].exhausted_relics
+            and len(run.after.players["p1"].private.action_cards)
+            == len(run.before.players["p1"].private.action_cards),
             "official Prophet's Tears: no faction-ability clause",
         ),
         expect_pax=lambda run: _check(
-            "prophetstears" in run.after.players["p1"].exhausted_relics,
+            "prophetstears" not in run.after.players["p1"].exhausted_relics
+            and len(run.after.players["p1"].private.action_cards)
+            == len(run.before.players["p1"].private.action_cards) + 1,
             "PAX Prophet's Tears: a faction ability replacing research draws a card",
         ),
-        outcome=lambda run: "prophetstears" in run.after.players["p1"].exhausted_relics,
+        outcome=lambda run: len(run.after.players["p1"].private.action_cards),
     )
 
 
@@ -869,6 +873,124 @@ def test_prophets_tears_action_ignores_propagation(pax_registry: StaticDataRegis
         rules_hooks.bind_registry(None)
     assert all(tech in new_state.players["p1"].technologies for tech in techs)
     assert new_state.last_research == []  # no "after a player researches" trace for Nekro
+
+
+# --- The Prophet's Tears (PAX): passive never exhausts (T-0657) ------------------------------
+
+
+def _one_missing_tech(
+    state: GameState, registry: StaticDataRegistry, player_id: str = "p1"
+) -> str:
+    owned = set(state.players[player_id].technologies)
+    for tech in technology.tech_pool(state, registry, player_id).values():
+        if tech.id in owned:
+            continue
+        if sum(
+            technology.missing_prerequisites(state, registry, player_id, tech).values()
+        ) == 1:
+            return tech.id
+    raise AssertionError("no technology with exactly one missing prerequisite")
+
+
+def test_prophets_tears_pax_passive_ignores_prerequisite_without_exhausting_twice(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Two researches in one round each ignore 1 prerequisite; the relic is never exhausted."""
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = _tears_passive_setup(GameState(), pax_registry)
+        for _ in range(2):
+            tech_id = _one_missing_tech(state, pax_registry)
+            plan = technology.plan_research(
+                state, pax_registry, "p1", tech_id, ["relic:prophetstears"]
+            )
+            assert plan.passive_relics == ("prophetstears",)
+            assert plan.exhaust_relics == ()
+            technology.apply_research(state, "p1", plan)
+            assert tech_id in state.players["p1"].technologies
+            assert "prophetstears" not in state.players["p1"].exhausted_relics
+            # One research = one use: the prerequisite ignore withdraws the draw offer.
+            assert not [
+                o for o in state.pending_offers
+                if o.player_id == "p1" and "Prophet" in o.label
+            ]
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+def test_prophets_tears_pax_passive_draws_twice_without_exhausting(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Two researches in one round each draw 1 action card; the relic is never exhausted."""
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = _tears_passive_setup(GameState(), pax_registry)
+        for _ in range(2):
+            owned = set(state.players["p1"].technologies)
+            free = next(
+                t.id for t in technology.tech_pool(state, pax_registry, "p1").values()
+                if t.id not in owned
+                and sum(
+                    technology.missing_prerequisites(
+                        state, pax_registry, "p1", t
+                    ).values()
+                ) == 0
+            )
+            state = technology.research(state, pax_registry, "p1", free)
+            offer = next(
+                o for o in state.pending_offers
+                if o.player_id == "p1" and "Prophet" in o.label
+            )
+            state = triggers.accept_offer(state, "p1", offer.id, {})
+            assert "prophetstears" not in state.players["p1"].exhausted_relics
+        assert len(state.players["p1"].private.action_cards) == 2
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+def test_prophets_tears_pax_passive_works_while_exhausted(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """An exhausted relic still ignores 1 prerequisite and draws 1 card; it stays exhausted."""
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = _tears_passive_setup(GameState(), pax_registry)
+        state.players["p1"].exhausted_relics = ["prophetstears"]
+        assert "prophetstears" in technology.ignore_prerequisite_relics(state, "p1")
+        tech_id = _one_missing_tech(state, pax_registry)
+        plan = technology.plan_research(
+            state, pax_registry, "p1", tech_id, ["relic:prophetstears"]
+        )
+        assert plan.passive_relics == ("prophetstears",)
+        assert plan.exhaust_relics == ()
+        technology.apply_research(state, "p1", plan)
+        assert tech_id in state.players["p1"].technologies
+        assert state.players["p1"].exhausted_relics == ["prophetstears"]
+        assert not [
+            o for o in state.pending_offers
+            if o.player_id == "p1" and "Prophet" in o.label
+        ]
+
+        drawn = _tears_passive_setup(GameState(), pax_registry)
+        drawn.players["p1"].exhausted_relics = ["prophetstears"]
+        owned = set(drawn.players["p1"].technologies)
+        free = next(
+            t.id for t in technology.tech_pool(drawn, pax_registry, "p1").values()
+            if t.id not in owned
+            and sum(
+                technology.missing_prerequisites(drawn, pax_registry, "p1", t).values()
+            ) == 0
+        )
+        after = technology.research(drawn, pax_registry, "p1", free)
+        offer = next(
+            o for o in after.pending_offers
+            if o.player_id == "p1" and "Prophet" in o.label
+        )
+        done = triggers.accept_offer(after, "p1", offer.id, {})
+        assert len(done.players["p1"].private.action_cards) == 1
+        assert done.players["p1"].exhausted_relics == ["prophetstears"]
+    finally:
+        rules_hooks.bind_registry(None)
 
 
 # --- helpers ----------------------------------------------------------------------------------

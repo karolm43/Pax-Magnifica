@@ -1,4 +1,4 @@
-# Hook coverage: units (90)
+# Hook coverage: units (87)
 
 Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.md). The "Type" column is a heuristic estimate.
 
@@ -29,7 +29,6 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `empyrean_mech` | Watcher | empyrean | — | PERMIT (permission) | movement, cards | ✔ | You may remove this unit from a system that contains or is adjacent to another player's units to cancel an action card played by that playe… |
 | `firmament_flagship` | Heaven's Eye | firmament | — | MODIFY (number/roll) | movement, combat, planets and exploration | ✔ | If the active system contains units that belong to a player who has a control token on 1 of your plots, apply +1 to this ship's move value … |
 | `firmament_mech` | Viper EX-23 | firmament | — | PERMIT (permission) | planets and exploration | ✔ | When ground forces are committed to this planet, you may choose for your units to coexist, if they were not already. Flip this card if your… |
-| `ghemina_carrier2` | Combat Transport II | ghemina | — | MODIFY (number/roll) | combat, planets and exploration | — | You may reroll 1 of your unit's combat dice during each round of ground combat on a planet in this system that contains 2 or fewer of your … |
 | `ghost_flagship` | Hil Colish | ghost | — | PERMIT (permission) | movement | ✔ | This ship's system contains a delta wormhole. During movement, this ship may move before or after your other ships. |
 | `ghost_mech` | Icarus Drive | ghost | — | PERMIT (permission) | movement | ✔ | After any player activates a system, you may remove this unit from the game board to place or move a Creuss wormhole token into this system. |
 | `hacan_flagship` | Wrath of Kenara | hacan | — | MODIFY (number/roll) | combat, economy and payments | ✔ | After you roll a die during a space combat in this system, you may spend 1 trade good to apply +1 to the result. |
@@ -56,8 +55,6 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `muaat_warsun2` | Prototype War Sun II | muaat | — | — | — | ✔ | Other players' units in this system lose the PLANETARY SHIELD ability. |
 | `naalu_fighter2` | Hybrid Crystal Fighter II | naalu | — | PERMIT (permission) | movement, command tokens | ✔ | This unit may move without being transported. Each fighter in excess of your ships' capacity counts as 1/2 of a ship against your fleet poo… |
 | `naalu_flagship` | Matriarch | naalu | — | PERMIT (permission) | combat, planets and exploration | ✔ | During an invasion in this system, you may commit fighters to planets as if they were ground forces. When combat ends, return those units t… |
-| `naalu_mech` | Iconoclast | naalu | — | MODIFY (number/roll) | combat, planets and exploration | — | During combat against an opponent who has at least 1 relic fragment, apply +2 to the results of this unit's combat rolls. |
-| `naalu_mech_omega` | Iconoclast Omega | naalu | — | FORBID (prohibition) | combat | — | Other players cannot use ANTI-FIGHTER BARRAGE against your units in this system. |
 | `naalu_mech_te` | Iconoclast TE | naalu | — | — | planets and exploration | ✔ | DEPLOY: When another player gains a relic, place 1 mech on any planet you control. |
 | `naaz_flagship` | Visz El Vir | naaz | — | MODIFY (number/roll) | combat | ✔ | Your mechs in this system roll 1 additional die during combat. |
 | `naaz_mech` | Eidolon | naaz | — | — | combat | ✔ | If this unit is in the space area of the active system at the start of a space combat, flip this card. |

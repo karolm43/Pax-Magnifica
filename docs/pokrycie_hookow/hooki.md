@@ -4,7 +4,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 
 ## 1. Registered hooks
 
-Total: **1157**. Description = first line of the hook function's docstring.
+Total: **1172**. Description = first line of the hook function's docstring.
 
 | Hook point | Kind | Source | Component | What it does |
 |---|---|---|---|---|
@@ -84,11 +84,12 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `combat.bonus_dice` | MODIFY | effect:leaders:letnevagent:pax_die | leaders:letnevagent | — |
 | `combat.bonus_dice` | MODIFY | effect:leaders:solagent:die | — | — |
 | `combat.bonus_dice` | MODIFY | effect:leaders:solagent:pax_die | leaders:solagent | — |
+| `combat.bonus_dice` | MODIFY | effect:pax_asc_round | — | Bonus dice roll twice too: matching the other bonus-dice grants for the group. |
 | `combat.champion` | FORBID | effect:leaders:l1z1xcommander:pax_dice | leaders:l1z1xcommander | PAX 2RAM: one of the dreadnoughts rolls 1 additional die and applies +1 to its results. |
 | `combat.champion` | FORBID | effect:promissory_notes:cavalry:ship | promissory_notes:cavalry | — |
 | `combat.direct_hit_immune` | PERMIT | technology:md | technologies:md | Magen PAX: opponent action cards cannot damage or destroy the owner's war suns. |
 | `combat.extra_dice` | MODIFY | unit:naaz_flagship | units:naaz_flagship | Visz El Vir: Your mechs in this system roll 1 additional die during combat (każdy mech, |
-| `combat.extra_dice` | MODIFY | effect:pax_asc_round | — | Doubles the dice of the chosen type: one extra die per die it normally rolls. |
+| `combat.extra_dice` | MODIFY | effect:pax_asc_round | — | Rolls twice: one extra die per die the unit normally rolls, bonus dice included |
 | `combat.extra_dice` | MODIFY | unit:winnu_flagship | units:winnu_flagship | Salai Sai Corian: When this unit makes a combat roll, it rolls a number of dice (hit on a 7) |
 | `combat.extra_hits` | MODIFY | technology:vpw | technologies:vpw | Valkyrie Particle Weave: After making combat rolls during a round of ground combat, if your |
 | `combat.extra_hits` | MODIFY | technology:vpw | technologies:vpw | Valkyrie Particle Weave: After making combat rolls during a round of ground combat, if your |
@@ -161,6 +162,8 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:miscount:pax | agendas:miscount | The elected law resolved: its top voter's extra votes are used up. |
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:redistribution:choose | agendas:redistribution | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:secret:return | agendas:secret | — |
+| `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:secret:return | agendas:secret | — |
+| `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:tarrock:return | planets:tarrock | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:warrant:return | agendas:warrant | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:warrant:return | agendas:warrant | The owner returns excess secret objectives; each token holder may take them instead. |
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:leaders:keleresheroodlynn:prediction | leaders:keleresheroodlynn | — |
@@ -298,6 +301,7 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `event:agenda.revealed:after` | TRIGGER | agenda:committee | agendas:committee | Discard the law to elect a player without a vote; the owner counts as the top voter. |
 | `event:agenda.revealed:after` | TRIGGER | leader:keleresheroodlynn | leaders:keleresheroodlynn | Odlynn Myrr - Operation Archon: After an agenda is revealed: You may cast up to 6 |
 | `event:agenda.revealed:after` | TRIGGER | faction:nekro | abilities:galactic_threat | Galactic Threat: Once per agenda phase, after an agenda is revealed: You may predict aloud |
+| `event:agenda.revealed:after` | TRIGGER | planet:tarrock | planets:tarrock | Council Black Site: After an agenda is revealed, you may exhaust this card to predict |
 | `event:agenda.revealed:when` | TRIGGER | promissory:ridera | promissory_notes:ridera | A new agenda is revealed (Veto) while the note still lies in play: it returns. |
 | `event:agenda.revealed:when` | TRIGGER | promissory:riderm | promissory_notes:riderm | A new agenda is revealed (Veto) while the note still lies in play: it returns. |
 | `event:agenda.revealed:when` | TRIGGER | promissory:riderx | promissory_notes:riderx | A new agenda is revealed (Veto) while the note still lies in play: it returns. |
@@ -476,6 +480,7 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | leader:arborecagent | leaders:arborecagent | Zamieniany statek nie jest niszczony, nowy nie jest produkowany (F_arborec). |
 | `event:faction.ability_used:after` | TRIGGER | faction:argent | abilities:raid_formation | Argent wybiera statki do uszkodzenia (wybrany uszkodzony statek - bez skutku, F_argent). |
 | `event:faction.ability_used:after` | TRIGGER | leader:argentagent | — | Gracz produkujący przenosi wyprodukowane siły naziemne na swoje planety (0 = zostają). |
+| `event:faction.ability_used:after` | TRIGGER | technology:asn | technologies:asn | The deferred ASN offer after PAX Discretionary Spending (``agendas_pax_4`` fires it |
 | `event:faction.ability_used:after` | TRIGGER | leader:crimsonagent | — | — |
 | `event:faction.ability_used:after` | TRIGGER | leader:crimsonagent | — | — |
 | `event:faction.ability_used:after` | TRIGGER | leader:crimsonagent | — | — |
@@ -490,7 +495,7 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | rule:deepwrought:any_player | breakthroughs:deepwroughtbt | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:deepwrought:any_player | — | — |
 | `event:faction.ability_used:after` | TRIGGER | faction:firmament | — | — |
-| `event:faction.ability_used:after` | TRIGGER | rule:firmament:any_player | — | — |
+| `event:faction.ability_used:after` | TRIGGER | rule:firmament:any_player | promissory_notes:blackops | — |
 | `event:faction.ability_used:after` | TRIGGER | unit:firmament_mech | units:firmament_mech | — |
 | `event:faction.ability_used:after` | TRIGGER | unit:firmament_mech | units:firmament_mech | — |
 | `event:faction.ability_used:after` | TRIGGER | technology:ic | technologies:ic | The victim of Impulse Core PAX assigns the produced hits to their ships in that system. |
@@ -532,6 +537,7 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | faction:obsidian | genericcards:assail | Assail: the puppeted player destroys half (rounded up) of one non-fighter ship type. |
 | `event:faction.ability_used:after` | TRIGGER | faction:obsidian | genericcards:assail | The puppeted player's answer: the ships that are destroyed. |
 | `event:faction.ability_used:after` | TRIGGER | faction:obsidian | genericcards:enervate | Enervate: perform the puppeted player's readied strategy card; exhaust it; secondaries. |
+| `event:faction.ability_used:after` | TRIGGER | faction:obsidian | genericcards:enervate | Enervate: the Obsidian chooses the next puppeted player (F_firmament Enervate 4). |
 | `event:faction.ability_used:after` | TRIGGER | faction:obsidian | genericcards:enervate | That borrowed strategic action is over: the next puppeted player performs theirs. |
 | `event:faction.ability_used:after` | TRIGGER | faction:obsidian | genericcards:siphon | Siphon: take 1 of the puppeted player's relics. |
 | `event:faction.ability_used:after` | TRIGGER | faction:obsidian | genericcards:extract | Extract: the puppet returns 1 technology to its deck, then the Obsidian gains it, if able. |
@@ -650,7 +656,7 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `event:planet.control_gained:when` | TRIGGER | technology:is | technologies:is | Inheritance Systems PAX: after an invasion in which you gained control of a planet that |
 | `event:planet.control_lost:when` | TRIGGER | effect:agendas:artifact:pax_attach | agendas:artifact | — |
 | `event:planet.control_lost:when` | TRIGGER | planet:styx | planets:styx | A Song Like Marrow: When you lose this card, lose 1 victory point. |
-| `event:planet.exhausted:when` | TRIGGER | relic:nanoforge | relics:nanoforge | Nano-Forge (PAX), RECONSTRUCTION MATRIX: After you exhaust the planet Nano-Forge is |
+| `event:planet.exhausted:when` | TRIGGER | rule:nanoforge_reconstruction | relics:nanoforge | Nano-Forge (PAX), RECONSTRUCTION MATRIX: After you exhaust the planet Nano-Forge is |
 | `event:planet.explored:after` | TRIGGER | effect:abilities:scavenge:after_explore | — | TG ze Scavenge po eksploracji zdobytej planety (F_saar scavenge 2). |
 | `event:planet.explored:after` | TRIGGER | faction:bastion | abilities:liberate | Liberate resolved after exploring the planet - with the new values (liberate/1.1). |
 | `event:planet.explored:after` | TRIGGER | effect:breakthroughs:l1z1xbt:after_explore | — | Piechota Fealty Uplink postawiona po eksploracji planety (wybór gracza, F_lizix 1). |
@@ -681,8 +687,10 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `event:production.used:after` | TRIGGER | agenda:prophecy | agendas:prophecy | The owner returns the card to the common play area unless they produced 2+ fighters. |
 | `event:production.used:after` | TRIGGER | agenda:prophecy | agendas:prophecy | A player who produced 4+ fighters takes the card from the common play area. |
 | `event:production.used:after` | TRIGGER | technology:sar | technologies:sar | Self-Assembly Routines: po PRODUCTION wyczerp kartę, by postawić 1 mecha z rezerwy |
+| `event:round:end` | TRIGGER | leader:letnevhero | leaders:letnevhero | Darktalon Treilla: At the end of that game round, purge this card (it stayed near the game |
 | `event:round:end` | TRIGGER | leader:letnevhero | leaders:letnevhero | PAX Darktalon Treilla: At the end of that game round, gain 2 command tokens and purge this |
 | `event:round:end` | TRIGGER | leader:letnevhero | leaders:letnevhero | Pool choice for the 2 command tokens gained at the end of the round. |
+| `event:round:end` | TRIGGER | leader:nomadhero | leaders:nomadhero | Ahk-Syl Siven — Probability Matrix: Time Warp: At the end of that game round, purge this |
 | `event:speaker.changed:after` | TRIGGER | agenda:absol_limits | agendas:absol_limits | — |
 | `event:status.step:when` | TRIGGER | rule:pax:promissory_notes | promissory_notes:<color>_sftt | After the Score Objectives step: place control tokens and gain 1 VP per token. |
 | `event:strategy.action:after` | TRIGGER | effect:agendas:crisis:pax_pact | agendas:crisis | Remember that the top voter resolved the free secondary (no primary for them then). |
@@ -797,7 +805,8 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `event:technology.research:after` | TRIGGER | rule:pax:promissory_notes | promissory_notes:fires | The note is spent by a real research of the war sun unit upgrade (not by gaining it). |
 | `event:technology.research:after` | TRIGGER | agenda:revolution | agendas:revolution | — |
 | `event:technology.research:when` | TRIGGER | relic:prophetstears | relics:prophetstears | The Prophet's Tears: When you research a technology, you may exhaust this card to ignore 1 |
-| `event:technology.research:when` | TRIGGER | relic:prophetstears | relics:prophetstears | The Prophet's Tears (PAX): when you research, exhaust to draw 1 action card. |
+| `event:technology.research:when` | TRIGGER | relic:prophetstears | relics:prophetstears | PAX passive: ignoring a prerequisite is visible and leaves the relic's state untouched. |
+| `event:technology.research:when` | TRIGGER | relic:prophetstears | relics:prophetstears | The Prophet's Tears (PAX): when you research, draw 1 action card (passive, no exhaust). |
 | `event:tokens.placed:after` | TRIGGER | leader:naaluagent-te | leaders:naaluagent-te | Z'eu: After any player's command token is placed in a system: You may exhaust this card to |
 | `event:transaction:after` | TRIGGER | effect:action_cards:blackmarketdealing | — | Karta dotyczy jednej transakcji: po jej rozstrzygnięciu efekt znika. |
 | `event:transaction:after` | TRIGGER | faction:mentak | abilities:pillage | Pillage: After 1 of your neighbors ... resolves a transaction (strona aktywna). |
@@ -805,6 +814,8 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `event:turn:end` | TRIGGER | relic:absol_tyrantslament | relics:absol_tyrantslament | Tyrant's Lament (PAX): DEPLOY: At the end of your turn, you may place this unit in any system |
 | `event:turn:end` | TRIGGER | technology:bs | technologies:bs | Bio-Stims: na końcu tury możesz wyczerpać kartę, by odświeżyć planetę ze specjalnością |
 | `event:turn:end` | TRIGGER | relic:codex | relics:codex | The Codex (PAX): at the end of your turn, exhaust to swap up to 3 action cards. |
+| `event:turn:end` | TRIGGER | planet:domna | planets:domna | Fractal Gate: You may exhaust this card at the end of your turn to remove 1 of your ships from the game board and place that unit in an adjacent system that does not contain another player’s ships. |
+| `event:turn:end` | TRIGGER | planet:echo | planets:echo | Bi-Phasic Generators: You may exhaust this card at the end of your turn to place 1 frontier token in a system that does not contain a planet. |
 | `event:turn:end` | TRIGGER | planet:emelpar | planets:emelpar | The Acropolis: You may exhaust this card at the end of your turn to ready another component that isn't a strategy card. |
 | `event:turn:end` | TRIGGER | relic:heartofixth | relics:heartofixth | Heart of Ixth (PAX): At the end of your turn, ready this card. |
 | `event:turn:end` | TRIGGER | technology:hm | technologies:hm | Hyper Metabolism PAX: at the end of your turn exhaust to gain 1 command token. |
@@ -821,6 +832,8 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `event:turn:end` | TRIGGER | technology:pi | technologies:pi | Predictive Intelligence: na końcu tury wyczerp kartę, by przerozdzielić żetony dowodzenia. |
 | `event:turn:end` | TRIGGER | technology:pi | technologies:pi | Predictive Intelligence: na końcu tury wyczerp kartę, by przerozdzielić żetony dowodzenia. |
 | `event:turn:end` | TRIGGER | planet:primor | planets:primor | The Atrament: You may exhaust this card at the end of your turn to place up to 2 infantry from your reinforcements on any planet you control. |
+| `event:turn:end` | TRIGGER | planet:prism | planets:prism | Mystic Library: You may exhaust this card at the end of your turn and purge a non-faction, non-unit upgrade technology you own to gain 1 technology with the same number of prerequisites. |
+| `event:turn:end` | TRIGGER | planet:silence | planets:silence | Imperial Salvage Yard: You may exhaust this card at the end of your turn to place 1 cruiser from your reinforcements in any system that contains 1 or more of your ships. |
 | `event:turn:end` | TRIGGER | planet:thundersedge | planets:thundersedge | Jupiter Brain: You may exhaust this card at the end of your turn to perform another action. |
 | `event:turn:start` | TRIGGER | technology:cl2 | technologies:cl2 | Crimson Legionnaire II: At the start of your next turn, place each unit that is on this |
 | `event:turn:start` | TRIGGER | technology:cl2 | technologies:cl2 | Places every infantry piece on THIS card at the destination the player chose. |
@@ -948,7 +961,7 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `movement.ignore_anomalies` | PERMIT | agenda:shared_research | agendas:shared_research | During a tactical action the active player waives anomalies with NO frontier token. |
 | `movement.ignore_anomalies_keep_rift` | PERMIT | relic:circletofthevoid | relics:circletofthevoid | Circlet of the Void: Your units do not roll for gravity rifts, and you ignore the effects |
 | `movement.ignore_own_command_token` | PERMIT | technology:ah | technologies:ah | The unit may leave a system that holds both the owner's structures and their token. |
-| `movement.ignore_own_command_token` | PERMIT | effect:leaders:nomadhero:time_warp | — | Only the flagship (and the units it transports - the move passes it as the carrier). |
+| `movement.ignore_own_command_token` | PERMIT | effect:leaders:nomadhero | — | Only the flagship (and the units it transports - the move passes it as the carrier). |
 | `movement.ignore_own_command_token` | PERMIT | effect:relics:dominusorb | — | — |
 | `movement.into_supernova` | PERMIT | technology:mr | technologies:mr | Magmus Reactor: Your ships can move into supernovas (cel ruchu i odwrót - R_space_combat). |
 | `movement.into_supernova` | PERMIT | technology:mr | technologies:mr | Magmus Reactor: Your ships can move into supernovas (cel ruchu i odwrót - R_space_combat). |
@@ -1122,6 +1135,7 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `technology.free_prerequisite_ignores` | MODIFY | agenda:schematics | agendas:schematics | Every player ignores the prerequisites of unit upgrades of the elected technology's type. |
 | `technology.ignore_prerequisite` | FORBID | relic:prophetstears | relics:prophetstears | — |
 | `technology.ignore_prerequisite` | FORBID | relic:prophetstears | relics:prophetstears | — |
+| `technology.ignore_prerequisite_passive` | PERMIT | relic:prophetstears | relics:prophetstears | The PAX "ignore 1 prerequisite" is a passive: the relic is never exhausted by it. |
 | `technology.infantry_skip` | PERMIT | leader:yincommander | leaders:yincommander | Brother Omar Ω: When you research a tech owned by another player, you may return 1 of your |
 | `technology.paid_ignore_all` | FORBID | technology:is | technologies:is | Inheritance Systems: You may exhaust this card and spend 2 resources when you research a |
 | `technology.paid_ignore_all` | FORBID | technology:is | technologies:is | Inheritance Systems: You may exhaust this card and spend 2 resources when you research a |
@@ -1134,6 +1148,7 @@ Total: **1157**. Description = first line of the hook function's docstring.
 | `technology.strategy_card_free` | PERMIT | agenda:minister_sciences | agendas:minister_sciences | — |
 | `technology.strategy_card_free` | PERMIT | agenda:minister_sciences | agendas:minister_sciences | — |
 | `technology.synergy_all` | PERMIT | relic:quantumcore | — | The Quantumcore: You have SYNERGY for all technology types. |
+| `technology.virtual_prerequisites` | MODIFY | technology:absol_techquantumcore | technologies:absol_techquantumcore | Quantumcore (PAX): one technology that is both red and yellow (C_relics/quantumcore/2). |
 | `technology.virtual_prerequisites` | MODIFY | leader:yincommander | leaders:yincommander | Brother Omar Ω: This card satisfies a green technology prerequisite. |
 | `transaction.action_cards` | PERMIT | faction:hacan | abilities:arbiters | Arbiters: When you are negotiating a transaction, action cards can be exchanged as part of |
 | `transaction.any_player` | PERMIT | promissory:convoys | — | While this card is in your play area, you may negotiate transactions with players who are |
@@ -1339,6 +1354,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `technology.cost_discounts`
 - `technology.free_prerequisite_ignores`
 - `technology.ignore_prerequisite`
+- `technology.ignore_prerequisite_passive`
 - `technology.infantry_skip`
 - `technology.paid_ignore_all`
 - `technology.prerequisite_multiplier`

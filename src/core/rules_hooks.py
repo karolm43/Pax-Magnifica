@@ -214,6 +214,10 @@ POINT_MOVEMENT_MATCH_HIGHEST = "movement.match_highest"
 # Ignorowanie 1 prerekwizytu przy badaniu przez wyczerpanie reliktu (Prophet's Tears).
 # Hook FORBID jako zbiór id GOTOWYCH reliktów; skip w planie badania: ``relic:<id>``.
 POINT_TECHNOLOGY_IGNORE_PREREQUISITE = "technology.ignore_prerequisite"
+# PERMIT -> using a relic's "ignore 1 prerequisite" skip does NOT exhaust the relic (ctx:
+# ``relic``). Absent by default, so the skip exhausts it (official Prophet's Tears); the PAX
+# passive registers it. Read in ``technology.plan_research`` (``ResearchPlan.passive_relics``).
+POINT_TECHNOLOGY_IGNORE_PREREQUISITE_PASSIVE = "technology.ignore_prerequisite_passive"
 
 # MODIFY -> ile symboli prerekwizytu koloru ``ctx["color"]`` gracz ma dodatkowo (karta „satisfies
 # a green technology prerequisite”: Brother Omar, RULES.md 62.10).

@@ -1,4 +1,4 @@
-# Hook coverage: technologies (102)
+# Hook coverage: technologies (99)
 
 Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.md). The "Type" column is a heuristic estimate.
 
@@ -42,7 +42,6 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `hydrothermal` | Hydrothermal Mining | deepwrought | — | — | economy and payments, status and readying | ✔ | At the start of the status phase, gain 1 trade good for each ocean card in play. |
 | `ic` | Impulse Core | yin | — | PERMIT (permission) | combat, production | ✔ | At the start of a space combat, you may destroy 1 of your cruisers or destroyers in the active system to produce 1 hit against your opponen… |
 | `ie` | Integrated Economy | — | — | PERMIT (permission) | production, economy and payments, planets and exploration | ✔ | After you gain control of a planet, you may produce any number of units on that planet that have a combined cost equal to or less than that… |
-| `iihq` | I.I.H.Q. Modernization | keleres | — | FORBID (prohibition) | movement, planets and exploration | — | You are neighbors with all players that have units or control planets in or adjacent to the Mecatol Rex system. Gain the Custodia Vigilia p… |
 | `inf2` | Infantry II | — | — | — | combat, planets and exploration | ✔ | Cost 1(x2), Combat 7 After this unit is destroyed, roll 1 die. If the result is 6 or greater, place the unit on this card. At the start of … |
 | `is` | Inheritance Systems | l1z1x | — | PERMIT (permission) | economy and payments, technology, status and readying | ✔ | You may exhaust this card and spend 2 resources when you research a technology; ignore all of that technology's prerequisites. |
 | `it` | Instinct Training | xxcha | — | PERMIT (permission) | economy and payments, command tokens, cards, status and readying | ✔ | You may exhaust this card and spend 1 token from your strategy pool when another player plays an action card; cancel that action card. |
@@ -59,8 +58,6 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `mi` | Mageon Implants | yssaril | — | — | cards, status and readying | ✔ | ACTION: Exhaust this card to look at another player's hand of action cards. Choose 1 of those cards and add it to your hand. |
 | `mr` | Magmus Reactor | muaat | — | MODIFY (number/roll) | movement, production | ✔ | Your ships can move into supernovas. Each supernova that contains 1 or more of your units gains the PRODUCTION 5 ability as if it were 1 of… |
 | `nanomachines` | Nanomachines | ralnel | — | — | cards, planets and exploration, status and readying | ✔ | ACTION: Exhaust this card to place 1 PDS on a planet you control. ACTION: Exhaust this card to repair all of your damaged units. ACTION: Ex… |
-| `nekroc4r` | ???\_ERROR\_ERROR\_??? | nekro | — | — | cards, planets and exploration, status and readying | — | ACTION: Exhaust this card to place 1 PDS on a planet you control. ACTION: Exhaust this card to repair all of your damaged units. ACTION: Ex… |
-| `nekroc4y` | ???\_NULL\_REFERENCE\_??? | nekro | — | PERMIT (permission) | combat, production | — | When one of your ships is destroyed, you may produce a ship of the same type at a space dock in your home system. |
 | `nes` | Non-Euclidean Shielding | letnev | — | REPLACE (instead of) | combat | ✔ | When 1 of your units uses SUSTAIN DAMAGE, cancel 2 hits instead of 1. |
 | `nf` | Nullification Field | xxcha | — | MODIFY (number/roll) | economy and payments, command tokens, status and readying | ✔ | After another player activates a system that contains 1 or more of your ships, you may exhaust this card and spend 1 token from your strate… |
 | `ng` | Neuroglaive | naalu | — | MODIFY (number/roll) | production, command tokens | ✔ | After another player activates a system that contains 1 or more of your ships, that player removes 1 token from their fleet pool and return… |

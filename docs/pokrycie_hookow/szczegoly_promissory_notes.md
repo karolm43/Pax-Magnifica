@@ -1,4 +1,4 @@
-# Hook coverage: promissory_notes (40)
+# Hook coverage: promissory_notes (39)
 
 Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.md). The "Type" column is a heuristic estimate.
 
@@ -32,7 +32,6 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `ra` | Research Agreement | jolnar | — | — | technology | ✔ | After the Jol-Nar player researches a technology that is not a faction technology: Gain that technology. Then, return this card to the Jol-… |
 | `ragh` | Ragh's Call | saar | — | MODIFY (number/roll) | planets and exploration | ✔ | After you commit 1 or more units to land on a planet: Remove all of the Saar player's ground forces from that planet and place them on a pl… |
 | `raisethestandard` | Raise the Standard | bastion | — | — | combat | ✔ | At the end of a combat: Galvanize 1 of your units that participated. Then, return this card to the Last Bastion player. |
-| `rider` | Keleres Rider | keleres | — | FORBID (prohibition) | economy and payments, cards, agenda and voting | — | After an agenda is revealed: You cannot vote on this agenda. Predict aloud an outcome of this agenda. If your prediction is correct, draw 1… |
 | `ridera` | Keleres Rider | keleresa | — | FORBID (prohibition) | economy and payments, cards, agenda and voting | ✔ | After an agenda is revealed: You cannot vote on this agenda. Predict aloud an outcome of this agenda. If your prediction is correct, draw 1… |
 | `riderm` | Keleres Rider | keleresm | — | FORBID (prohibition) | economy and payments, cards, agenda and voting | ✔ | After an agenda is revealed: You cannot vote on this agenda. Predict aloud an outcome of this agenda. If your prediction is correct, draw 1… |
 | `riderx` | Keleres Rider | keleresx | — | FORBID (prohibition) | economy and payments, cards, agenda and voting | ✔ | After an agenda is revealed: You cannot vote on this agenda. Predict aloud an outcome of this agenda. If your prediction is correct, draw 1… |

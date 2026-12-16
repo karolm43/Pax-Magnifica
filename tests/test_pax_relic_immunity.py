@@ -1396,20 +1396,33 @@ def test_prophets_tears_draws_when_a_faction_ability_replaces_research(
     pax_registry: StaticDataRegistry,
 ) -> None:
     """For the Nekro, Propagation replaces a research with command tokens; the Tears still
-    answers that moment: exhaust to draw 1 action card."""
+    answers that moment through the real research path (passive: draw 1 action card, no
+    exhaust), also while exhausted."""
     gold = _action_deck(pax_registry, 3)
-    state = _tears_state(pax_registry, faction="nekro")
-    state.decks.action_card_deck = list(gold)
     with bound_registry(pax_registry):
+        state = _tears_state(pax_registry, faction="nekro")
+        state.decks.action_card_deck = list(gold)
         assert technology.research_replaced(state, "p1")
-        triggers.fire(
-            state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p1",
-            ctx={"player": "p1", "ability": technology.RESEARCH_REPLACED},
+        tech_id = next(
+            t.id for t in technology.tech_pool(state, pax_registry, "p1").values()
+            if not technology.missing_prerequisites(state, pax_registry, "p1", t)
         )
-        offer = next(o for o in state.pending_offers if "Prophet" in o.label)
-        after = triggers.accept_offer(state, "p1", offer.id, {})
-    assert after.players["p1"].exhausted_relics == ["prophetstears"]
-    assert after.players["p1"].private.action_cards == [gold[0]]
+        researched = technology.research(state, pax_registry, "p1", tech_id)
+        assert tech_id not in researched.players["p1"].technologies  # Propagation replaced it
+        offer = next(o for o in researched.pending_offers if "Prophet" in o.label)
+        after = triggers.accept_offer(researched, "p1", offer.id, {})
+        assert after.players["p1"].exhausted_relics == []
+        assert after.players["p1"].private.action_cards == [gold[0]]
+
+        # An exhausted relic still answers the replaced research and stays exhausted.
+        spent = _tears_state(pax_registry, faction="nekro")
+        spent.decks.action_card_deck = list(gold)
+        spent.players["p1"].exhausted_relics = ["prophetstears"]
+        researched = technology.research(spent, pax_registry, "p1", tech_id)
+        offer = next(o for o in researched.pending_offers if "Prophet" in o.label)
+        done = triggers.accept_offer(researched, "p1", offer.id, {})
+    assert done.players["p1"].exhausted_relics == ["prophetstears"]
+    assert done.players["p1"].private.action_cards == [gold[0]]
 
 
 @pax_ruling("C_relics/the-prophet-s-tears/3")

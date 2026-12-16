@@ -2142,7 +2142,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_own_research": {
             "prophetstears": ("registration", 1),
         },
-        "_pax_tears_ready": {
+        "_pax_tears_held": {
             "prophetstears": ("ownership", 1),
         },
         "crown_of_thalnos": {
@@ -2168,10 +2168,10 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "prophetstears": ("registration", 3),
         },
         "prophets_tears_draw_pax": {
-            "prophetstears": ("registration", 2),
+            "prophetstears": ("registration", 1),
         },
         "prophets_tears_faction_pax": {
-            "prophetstears": ("registration", 2),
+            "prophetstears": ("registration", 1),
         },
     },
     "src/core/hooks/relics_events.py": {

@@ -629,6 +629,9 @@ class ResearchPlan:
     return_captured: tuple[str, str] | None = None
     # Granted "ignore 1 prerequisite" the player chose to use (Doctor Carrina).
     grants: tuple[str, ...] = ()
+    # Relic skips whose "ignore 1 prerequisite" is passive and never exhausts the relic
+    # (PERMIT hook ``technology.ignore_prerequisite_passive``; PAX The Prophet's Tears).
+    passive_relics: tuple[str, ...] = ()
 
     @property
     def reserved_planets(self) -> tuple[str, ...]:
@@ -674,6 +677,7 @@ def plan_research(
     planets = specialty_skip_options(state, registry, player_id)
     used_planets: list[str] = []
     used_relics: list[str] = []
+    passive_relics: list[str] = []
     use_aida = False
     return_infantry: tuple[str, str] | None = None
     paid_ignore: tuple[str, tuple[str, ...], int] | None = None
@@ -729,7 +733,13 @@ def plan_research(
             if color is None or missing[color] <= 0:
                 raise ValueError("The relic would ignore nothing.")
             missing[color] -= 1
-            used_relics.append(relic_id)
+            if rules_hooks.permits(
+                rules_hooks.POINT_TECHNOLOGY_IGNORE_PREREQUISITE_PASSIVE,
+                state, player_id, {"relic": relic_id},
+            ):
+                passive_relics.append(relic_id)
+            else:
+                used_relics.append(relic_id)
             continue
         if skip == AIDA_SKIP:
             if UNIT_UPGRADE not in tech.types:
@@ -771,7 +781,7 @@ def plan_research(
     return ResearchPlan(
         tech_id, tuple(used_planets), use_aida, tuple(used_relics), free_ignores=ignored,
         return_infantry=return_infantry, paid_ignore=paid_ignore, return_captured=return_captured,
-        grants=tuple(used_grants),
+        grants=tuple(used_grants), passive_relics=tuple(passive_relics),
     )
 
 
@@ -1266,6 +1276,10 @@ def apply_research(
         "technology": plan.tech_id,
         "unit_upgrade": _unit_upgrade_flag(plan.tech_id),
     }
+    if plan.passive_relics:
+        # One research = one use: a passive relic skip consumes the relic's passive for this
+        # research (the draw offer reads this plan fact, never the exhausted state).
+        research_ctx["passive_relics"] = list(plan.passive_relics)
     granted_by = {
         str(e.data.get("source")): str(e.data.get("by")) for e in state.active_effects
         if e.key == RESEARCH_GRANT and e.owner == player_id
@@ -1323,6 +1337,9 @@ def apply_research(
             state, player_id, rules_hooks.POINT_TECHNOLOGY_CAPTURED_SKIP,
             f"returned 1 captured {base_type} to ignore all prerequisites",
         )
+    # Plan.exhaust_relics is the central exhaustion point for relic skips; a passive relic skip
+    # (ResearchPlan.passive_relics, PERMIT technology.ignore_prerequisite_passive) is the explicit
+    # hook-point exception and is deliberately absent from this loop.
     for relic_id in plan.exhaust_relics:
         exhaust.exhaust_relic(state, player_id, relic_id)
     if plan.paid_ignore is not None:
