@@ -101,7 +101,7 @@ export function chamberVotes(agenda: AgendaPhaseData): { cast: number; left: num
 
 export type ResultStamp = { word: string; detail: string | null; tone: "for" | "against" | "elect" | "void" };
 
-/** What is stamped on the card once the agenda is resolved; null in every other step. */
+/** The Council's result stamp once the agenda is resolved; null in every other step. */
 export function resultStamp(
   agenda: AgendaPhaseData,
   labelOf: (outcome: string) => string,

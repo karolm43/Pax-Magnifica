@@ -2,10 +2,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { IconGavel, IconHandStop } from "@tabler/icons-react";
 import type { AgendaPhaseData, AgendaVoter } from "@/entities/data/types";
 import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
-import { PlanetCard } from "@/domains/player/components/PlanetCard";
+import { PlanetCardCore, relicPlanetId, usePlanetCardModel } from "@/shared/ui/PlanetCard";
+import { PlanetDetailsCard } from "@/domains/cards/components/PlanetDetailsCard";
+import { RelicCard } from "@/domains/player/components/Relic/RelicCard";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import { Stepper } from "@/shared/ui/Stepper/Stepper";
-import { ToggleChip, buttonClass } from "@/ds";
+import { ToggleChip, Tooltip, buttonClass } from "@/ds";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import type { useBoardEditor } from "@/api/useBoardEditor";
 import { isPlanetAgenda } from "./AgendaMapPick";
@@ -22,6 +24,49 @@ import type { LookOf } from "./usePlayers";
 import styles from "./AgendaOverlay.module.css";
 
 type Api = ReturnType<typeof useBoardEditor>;
+
+/** The rack's shared planet face, laid out across the ballot rather than along a spine. */
+function VotePlanet({ planet, picked, busy, onPick }: {
+  planet: AgendaVoter["planets"][number];
+  picked: boolean;
+  busy: boolean;
+  onPick: () => void;
+}) {
+  const model = usePlanetCardModel(planet.planet, {
+    isExhausted: planet.exhausted,
+    values: planet.spendable === false
+      ? { influence: planet.influence }
+      : { resources: planet.influence, influence: planet.influence },
+  });
+  if (!model) return null;
+  const relic = relicPlanetId(planet.planet);
+  const unavailable = planet.exhausted || busy;
+  return (
+    <Tooltip
+      multiline
+      events={{ touch: planet.exhausted }}
+      label={relic
+        ? <RelicCard relicId={relic} />
+        : <PlanetDetailsCard planetId={planet.planet} planetTile={model.tile} />}
+    >
+      <button
+        type="button"
+        className={styles.votePlanet}
+        style={model.cssVariables}
+        aria-disabled={unavailable}
+        aria-pressed={picked}
+        onClick={unavailable ? undefined : onPick}
+      >
+        <PlanetCardCore.Glyph model={model} size={22} />
+        <span>
+          {picked && <span aria-hidden="true">✓ </span>}{model.name}
+          <PlanetCardCore.AttachmentStrip attachments={model.attachments} size="sm" />
+        </span>
+        <PlanetCardCore.Values model={model} layout="stack" />
+      </button>
+    </Tooltip>
+  );
+}
 
 /** VOTE: the acting voter picks planets and one outcome, then casts or abstains. */
 export function VoteStep({
@@ -102,17 +147,12 @@ export function VoteStep({
         <div className={styles.planets} role="group" aria-label="Planets to exhaust for votes" {...tutorialTarget("agenda-planets")}>
           {planets.length === 0 ? <p className={styles.note}>No planets with influence.</p> : null}
           {planets.map((p) => (
-            <PlanetCard
+            <VotePlanet
               key={p.planet}
-              planetId={p.planet}
-              isExhausted={p.exhausted}
-              values={
-                p.spendable === false
-                  ? { influence: p.influence }
-                  : { resources: p.influence, influence: p.influence }
-              }
+              planet={p}
+              busy={busy}
               picked={picked.includes(p.planet)}
-              onPick={p.exhausted || busy ? undefined : () => toggle(p.planet)}
+              onPick={() => toggle(p.planet)}
             />
           ))}
         </div>

@@ -74,7 +74,7 @@ function Podium({
   const card = agenda.card;
   // Motion plays only for what happens while the window is open, not when it opens.
   const cardKey = `${agenda.agendaNumber}:${card?.id ?? ""}`;
-  const [opened] = useState({ cardKey, step: agenda.step });
+  const [initialCard] = useState(cardKey);
   const startMapPick = useAgendaMapPick((s) => s.start);
   const live = card != null && !agenda.unresolvable;
   // Covert Legislation: whoever may see the hidden agenda gets it as the card of the vote.
@@ -87,9 +87,7 @@ function Podium({
             key={cardKey}
             card={hidden ?? card}
             kicker={hidden ? "Hidden · only you see it" : undefined}
-            flip={cardKey !== opened.cardKey}
-            stamp={resultStamp(agenda, (o) => outcomeLabel(agenda, o, lookOf))}
-            stampNow={cardKey !== opened.cardKey || opened.step !== "RESOLVED"}
+            flip={cardKey !== initialCard}
           />
         ) : (
           <EmptyAgenda agenda={agenda} />
@@ -179,6 +177,8 @@ export function CouncilWindow({
   const { flights, done } = useCouncilMotion(agenda, lookOf);
   const laws = Object.keys(agenda.lawsInPlay);
   const voterLook = agenda.currentVoter ? lookOf(agenda.currentVoter) : null;
+  const stamp = agenda.card && resultStamp(agenda, (o) => outcomeLabel(agenda, o, lookOf));
+  const [initialResult] = useState(stamp ? agenda.agendaNumber : null);
 
   // A new agenda or a new step starts with no outcome selected and no stale refusal.
   useEffect(() => {
@@ -293,6 +293,7 @@ export function CouncilWindow({
           players={trader.players}
         />
       )}
+      <CouncilStatus agenda={agenda} lookOf={lookOf} reactionLabel={reactionLabel} />
       <div className={styles.chamber}>
         <Senate agenda={agenda} lookOf={lookOf} />
         <Podium
@@ -306,13 +307,25 @@ export function CouncilWindow({
           covertCard={covertCard}
         />
       </div>
-      <CouncilStatus agenda={agenda} lookOf={lookOf} reactionLabel={reactionLabel} />
       {refusal ? (
         <p className={styles.warn} role="alert">
           {refusal}
         </p>
       ) : null}
       <div className={styles.foot}>
+        <AgendaHistory agenda={agenda} lookOf={lookOf} />
+        {stamp && (
+          <p
+            className={styles.stamp}
+            data-tone={stamp.tone}
+            data-now={agenda.agendaNumber !== initialResult || undefined}
+            role="status"
+            aria-label="Agenda result"
+          >
+            <b>{stamp.word}</b>
+            {stamp.detail ? <span>{stamp.detail}</span> : null}
+          </p>
+        )}
         <section className={styles.ballot} aria-label="Ballot">
           <Ballot
             agenda={agenda}
@@ -331,7 +344,6 @@ export function CouncilWindow({
             }
           />
         </section>
-        <AgendaHistory agenda={agenda} lookOf={lookOf} />
       </div>
       <FlightLayer flights={flights} room={room} onDone={done} />
     </div>,

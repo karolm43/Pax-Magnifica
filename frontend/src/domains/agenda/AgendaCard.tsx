@@ -6,7 +6,6 @@ import { getAgenda } from "@/entities/lookup/agendas";
 import { lookupCardLore } from "@/entities/lore/lookupLore";
 import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { tutorialTarget } from "@/domains/tutorial/targets";
-import type { ResultStamp } from "./agendaView";
 import styles from "./AgendaOverlay.module.css";
 
 /** The agenda card in the middle of the chamber, with its type, target, texts and lore. */
@@ -23,7 +22,7 @@ export function AgendaLore({ id }: { id: string }) {
 
 /**
  * The rules text of the card. On a low screen a long agenda does not fit the card, so the box
- * scrolls; a fade and a "More below" button then show that the text goes on (T-0437, review N5:
+ * scrolls; a dedicated "More below" row then shows that the text goes on (T-0437, review N5:
  * the text ended at "Against: All players except the player who cast" with no cue). Same hook and
  * button as the battle centre column (`shared/ui/MoreBelow`, T-0436).
  */
@@ -44,17 +43,12 @@ export function AgendaCard({
   card,
   kicker,
   flip,
-  stamp,
-  stampNow,
 }: {
   card: Card;
   /** Replaces the card type in the band, e.g. "Hidden · only you see it". */
   kicker?: string;
-  /** Turn the card over: it was revealed while the window was open. */
+  /** Light the card as it is revealed while the window is open. */
   flip?: boolean;
-  stamp?: ResultStamp | null;
-  /** The result came while the window was open, so the stamp comes down. */
-  stampNow?: boolean;
 }) {
   const data = getAgenda(card.id);
   const name = card.name ?? data?.name;
@@ -87,17 +81,6 @@ export function AgendaCard({
         {text2 ? <p>{text2}</p> : null}
         <AgendaLore id={card.id} />
       </AgendaTextBox>
-      {stamp ? (
-        <p
-          className={styles.stamp}
-          data-tone={stamp.tone}
-          data-now={stampNow || undefined}
-          role="status"
-        >
-          <b>{stamp.word}</b>
-          {stamp.detail ? <span>{stamp.detail}</span> : null}
-        </p>
-      ) : null}
     </article>
   );
 }

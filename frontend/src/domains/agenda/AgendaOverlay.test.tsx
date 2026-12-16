@@ -7,6 +7,9 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { AgendaOverlay } from "./AgendaOverlay";
+import styles from "./AgendaOverlay.module.css";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   actAs,
   mocks,
@@ -45,6 +48,7 @@ vi.mock("@/shared/ui/CircularFactionIcon", () => ({
 }));
 
 const window = () => renderWindow(<AgendaOverlay />);
+const css = readFileSync(resolve(__dirname, "AgendaOverlay.module.css"), "utf8");
 
 beforeEach(resetAgendaWindow);
 
@@ -62,6 +66,25 @@ describe("AgendaOverlay - the six steps, as the acting player and as a waiting o
     window();
     expect(screen.getByRole("status", { name: "Council status" })).toHaveTextContent("Waiting for Sol to reveal agenda 1.");
     expect(screen.queryByRole("button", { name: "Reveal agenda 1" })).toBeNull();
+  });
+
+  it("wraps readable planet faces and toggles only the chosen ready planet", () => {
+    show({ voters: { p2: voter() } });
+    actAs("p2");
+    window();
+    const tray = screen.getByRole("group", { name: "Planets to exhaust for votes" });
+    const ready = within(tray).getByRole("button", { name: /Mecatol/i });
+    expect(ready).toHaveClass(styles.votePlanet);
+    expect(css).toMatch(/\.votePlanet\s*\{[^}]*min-width:\s*148px/);
+    expect(css).toMatch(/\.planets\s*\{[^}]*flex-wrap:\s*wrap/);
+    const spent = within(tray).getByRole("button", { name: /Jord/i });
+    expect(spent).toHaveAttribute("aria-disabled", "true");
+    expect(spent.tabIndex).toBe(0);
+    fireEvent.click(spent);
+    expect(spent).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(ready);
+    expect(ready).toHaveAttribute("aria-pressed", "true");
+    expect(mocks.api.agendaVote).not.toHaveBeenCalled();
   });
 
   it("VOTE: the voter casts planets as votes, then may abstain", async () => {
@@ -324,16 +347,17 @@ describe("AgendaOverlay - the chamber shows who votes when and how", () => {
     expect(seats[1]).not.toHaveAttribute("aria-current");
   });
 
-  it("counts, then stamps the result on the card", () => {
+  it("counts, then stamps the result outside the card so the rules keep their space", () => {
     show({ step: "COUNTED", pendingOutcome: "for" });
     window();
     expect(screen.getByRole("img", { name: "Winning outcome" })).toBeTruthy();
     expect(screen.queryByText("Passed")).toBeNull();
     show({ step: "RESOLVED", resolvedOutcome: "for" });
     window();
-    expect(
-      within(screen.getByRole("region", { name: "Agenda" })).getByRole("status"),
-    ).toHaveTextContent("Passed");
+    const result = screen.getByRole("status", { name: "Agenda result" });
+    expect(result).toHaveTextContent("Passed");
+    expect(screen.getByRole("article")).not.toContainElement(result);
+    expect(result.parentElement).toContainElement(screen.getByRole("region", { name: "Ballot" }));
   });
 
   it("keeps the whole Council record reachable by keyboard", () => {

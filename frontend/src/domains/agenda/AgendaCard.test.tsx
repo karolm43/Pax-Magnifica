@@ -8,6 +8,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { AgendaCard } from "./AgendaCard";
+import styles from "./AgendaOverlay.module.css";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const css = readFileSync(resolve(__dirname, "AgendaOverlay.module.css"), "utf8");
 
 const PAX_CARD = {
   id: "absol_hyperlane",
@@ -90,6 +95,9 @@ describe("AgendaCard - long text shows that it scrolls", () => {
       const text = more.closest("article")!.querySelector("p")!.parentElement!;
       // The box that holds the text and the cue says so too (a hook for styling and the sweep).
       expect(text.parentElement).toHaveAttribute("data-more-below");
+      expect(text.parentElement).toHaveClass(styles.agendaTextBox);
+      expect(text).not.toContainElement(more);
+      expect(css).toMatch(/\.agendaTextBox\s*\{[^}]*padding-bottom:\s*calc\(var\(--ds-btn-h-sm\) \+ 6px\)/);
       fireEvent.click(more);
       expect(scrollBy).toHaveBeenCalledTimes(1);
       scrollTop = 220;
@@ -105,5 +113,10 @@ describe("AgendaCard - long text shows that it scrolls", () => {
     geometry(200);
     render(<AgendaCard card={LONG_CARD} />);
     expect(screen.queryByRole("button", { name: "More below" })).toBeNull();
+  });
+
+  it("keeps the reveal upright below the lower of the HUD and banner edges", () => {
+    expect(css).toMatch(/\.overlay\s*\{[^}]*inset: max\(var\(--map-viewport-top, 0px\), var\(--banner-slot-h, 0px\)\)/);
+    expect(css).not.toMatch(/rotateY|perspective\(/);
   });
 });
