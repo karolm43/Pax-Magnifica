@@ -33,6 +33,34 @@ export type FullscreenWindowProps = Omit<HTMLAttributes<HTMLDivElement>, "role" 
   sceneZ?: string;
 } & { [dataAttribute: `data-${string}`]: string | number | boolean | undefined };
 
+export type SceneShellProps = Omit<FullscreenWindowProps, "layout" | "onClose">;
+
+function sceneLayout({ className, style, sceneZ, children }: Omit<SceneShellProps, "label">) {
+  return {
+    className: cx(styles.sceneShell, className),
+    style: sceneZ ? ({ "--scene-z": sceneZ, ...style } as CSSProperties) : style,
+    children: (
+      <>
+        {children}
+        <MoreBelowAnchor className={styles.sceneCue} />
+      </>
+    ),
+  };
+}
+
+/** Inline, non-modal scene. The caller owns visibility and any portal, so a hidden
+ * ancestor can suspend the window without losing the panel's local state. */
+export function SceneShell({ label, className, style, sceneZ, children, ...rest }: SceneShellProps) {
+  return (
+    <div
+      role="dialog"
+      aria-label={label}
+      {...rest}
+      {...sceneLayout({ className, style, sceneZ, children })}
+    />
+  );
+}
+
 /**
  * A game window that takes over the screen (production, battle, invasion, exploration, setup).
  *
@@ -55,7 +83,9 @@ export function FullscreenWindow({
   ...rest
 }: FullscreenWindowProps) {
   const popupRef = useRef<HTMLDivElement>(null);
-  const isScene = layout === "scene";
+  const content = layout === "scene"
+    ? sceneLayout({ className, style, sceneZ, children })
+    : { className, style, children };
   return (
     <Dialog.Root
       open
@@ -71,18 +101,8 @@ export function FullscreenWindow({
           initialFocus={popupRef}
           aria-label={label}
           {...rest}
-          className={cx(isScene && styles.sceneShell, className)}
-          style={
-            isScene && sceneZ
-              ? ({ "--scene-z": sceneZ, ...style } as CSSProperties)
-              : style
-          }
-        >
-          {children}
-          {/* The shell's one scroll cue: MoreBelowAnchor finds the popup as its parent element
-              (it mounts with the popup, after this component's own effects - see its doc). */}
-          {isScene ? <MoreBelowAnchor className={styles.sceneCue} /> : null}
-        </Dialog.Popup>
+          {...content}
+        />
       </Dialog.Portal>
     </Dialog.Root>
   );

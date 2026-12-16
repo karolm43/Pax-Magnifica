@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import shellStyles from "@/ds/FullscreenWindow.module.css";
 import { getTechData } from "@/entities/lookup/tech";
 import { TechnologyOverlay } from "./TechnologyOverlay";
 import techStyles from "./TechnologyOverlay.module.css";
@@ -140,14 +139,19 @@ describe("TechnologyOverlay on the scene shell (T-0564)", () => {
     expect(rule).toMatch(/var\(--banner-slot-h, 0px\) \+ 46px/);
   });
 
-  it("uses the shared shell class and keeps the shell's cue anchor as its last child", () => {
+  it("keeps the outer scroll cue after the research panel when the dialog overflows", async () => {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("role") === "dialog" ? 1000 : 200;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
     renderTech();
     const dialog = screen.getByRole("dialog", { name: "Technology research" });
-    expect(dialog.className.split(" ")).toContain(shellStyles.sceneShell);
+    expect(dialog).not.toHaveAttribute("aria-modal");
     expect(dialog).toHaveAttribute("data-fullscreen-overlay");
     // One panel child (the audit measures it) plus the zero-tall cue anchor.
     expect(dialog.children).toHaveLength(2);
-    expect(dialog.lastElementChild?.className).toBe(shellStyles.sceneCue);
+    const cue = await within(dialog).findByRole("button", { name: "More below" });
+    expect(dialog.lastElementChild).toContainElement(cue);
     // The layer is the shell's default (--z-overlay-window): no literal z-index of our own.
     expect(block(".overlay")).not.toMatch(/z-index|position|padding|overflow/);
   });

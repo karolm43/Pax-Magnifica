@@ -17,14 +17,7 @@ import {
 import { useBlockingSceneOpen } from "@/hooks/useBlockingScene";
 import { getTechData } from "@/entities/lookup/tech";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
-import { MoreBelowAnchor, MoreBelowCue, Tooltip, buttonClass, useMoreBelow } from "@/ds";
-// T-0564: the shared scene shell's own classes (clearance, centring, one scroll, cue anchor).
-// Composed here instead of `<FullscreenWindow layout="scene">`, see the overlay JSX below.
-// HOOK-CANDIDATE: this reaches into a private ds CSS module (`.sceneShell` / `.sceneCue`). ds
-// should expose a public scene-shell composition (e.g. a non-modal `SceneShell` or exported
-// class names via `@/ds`) for windows that must stay mounted under a blocking scene (T-0521);
-// follow-up outside T-0564 (ds is out of scope there).
-import shellStyles from "@/ds/FullscreenWindow.module.css";
+import { MoreBelowCue, SceneShell, Tooltip, buttonClass, useMoreBelow } from "@/ds";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { TechCard } from "@/domains/cards/components/TechCard/TechCard";
 import { PlanetCard } from "@/domains/player/components/PlanetCard";
@@ -375,26 +368,16 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
 
   const selectedText = selected ? getTechData(selected.id)?.text : undefined;
 
-  // T-0564 (SHELL_REVIEW SC-02..04): the overlay sits on the shared scene shell - the shell's
-  // classes give it the banner / top-bar clearance, the hand-dock reserve, safe centring, the
-  // one outer scroll and its "More below" cue. It composes those classes rather than mounting
-  // `<FullscreenWindow layout="scene">` because FullscreenWindow is an always-open MODAL
-  // Dialog portaled to the ds root: it would escape the `hidden` wrapper above (T-0521 needs
-  // the window mounted but hidden under a blocking scene) and its focus trap / aria-hidden would
-  // fight that scene and the reaction banner. The window fills the free area so the header and
-  // the Research dock stay on screen; the tree and the detail pane scroll inside, each with a
-  // "More below" strip under it (`CuedScroll`). The top gap is the skin's own (`.overlay` in the
-  // module CSS, attempt 2).
+  // Keep the research selection mounted under a blocking scene without trapping focus (T-0521).
   return createPortal(
     <div hidden={sceneBlocked || undefined}>
-    <div
-      className={`${shellStyles.sceneShell} ${styles.overlay}`}
+    <SceneShell
+      className={styles.overlay}
       // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
       data-fullscreen-overlay=""
       {...tutorialTarget("technology")}
       style={{ "--att-rgb": props.playerRgb } as CSSProperties}
-      role="dialog"
-      aria-label="Technology research"
+      label="Technology research"
     >
       <div className={styles.window}>
       {/* T-0564 attempt 2: one compact header row - the subtitle sits under the title, the
@@ -1068,8 +1051,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
         </div>
       </footer>
       </div>
-      <MoreBelowAnchor className={shellStyles.sceneCue} />
-    </div>
+    </SceneShell>
     </div>,
     document.body,
   );

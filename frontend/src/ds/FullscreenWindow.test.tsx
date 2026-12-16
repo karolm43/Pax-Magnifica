@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FullscreenWindow } from "./FullscreenWindow";
+import { FullscreenWindow, SceneShell } from "@/ds";
 import shellStyles from "./FullscreenWindow.module.css";
 
 function Host({ scene = false }: { scene?: boolean }) {
@@ -29,6 +29,33 @@ function Host({ scene = false }: { scene?: boolean }) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("SceneShell", () => {
+  it("keeps the panel and scroll cue mounted inside the caller's visibility boundary", async () => {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
+    const scene = (hidden: boolean) => (
+      <div hidden={hidden}>
+        <SceneShell label="Research" sceneZ="var(--z-exploration-overlay)">
+          <input aria-label="Filter" />
+        </SceneShell>
+      </div>
+    );
+    const { rerender } = render(scene(false));
+    const dialog = screen.getByRole("dialog", { name: "Research" });
+    expect(dialog).toHaveClass(shellStyles.sceneShell);
+    expect(dialog.style.getPropertyValue("--scene-z")).toBe("var(--z-exploration-overlay)");
+    expect(dialog).not.toHaveAttribute("aria-modal");
+    const cue = await screen.findByRole("button", { name: "More below" });
+    expect(dialog.lastElementChild).toContainElement(cue);
+    const filter = screen.getByRole("textbox", { name: "Filter" });
+    rerender(scene(true));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(filter).toBeInTheDocument();
+    rerender(scene(false));
+    expect(screen.getByRole("textbox", { name: "Filter" })).toBe(filter);
+  });
 });
 
 describe("FullscreenWindow", () => {

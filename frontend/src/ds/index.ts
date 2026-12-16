@@ -62,7 +62,12 @@ export {
   type TooltipProps,
   type FloatingPosition,
 } from "./overlays";
-export { FullscreenWindow, type FullscreenWindowProps } from "./FullscreenWindow";
+export {
+  FullscreenWindow,
+  SceneShell,
+  type FullscreenWindowProps,
+  type SceneShellProps,
+} from "./FullscreenWindow";
 export { MoreBelowCue } from "./MoreBelowCue";
 export { MoreBelowAnchor } from "./MoreBelowAnchor";
 export { MORE_BELOW_MIN_STEP, MORE_BELOW_SLACK, useMoreBelow } from "./useMoreBelow";
