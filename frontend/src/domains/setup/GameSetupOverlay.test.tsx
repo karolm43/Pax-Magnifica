@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameSetup, GameSetupHome } from "@/entities/data/types";
+import { setVariantData } from "@/entities/lookup/variantData";
 import { GameSetupOverlay } from "./GameSetupOverlay";
 
 const mocks = vi.hoisted(() => ({
@@ -314,11 +315,63 @@ describe("GameSetupOverlay", () => {
     expect(within(stage1).getByText("Corner the Market")).toBeVisible();
     expect(within(stage1).getByText("Develop Weaponry")).toBeVisible();
     expect(within(stage1).getAllByText("1 VP")).toHaveLength(2);
+    // T-0596: the open cards are the objectives panel's own card; the other eight stay as
+    // two short face-down piles (3 Stage I + 5 Stage II).
+    expect(within(stage1).getAllByText("Stage I objective")).toHaveLength(2);
+    expect(within(stage1).getByText("3 face down")).toBeVisible();
+    const stage2 = screen.getByRole("region", { name: "Stage II objectives" });
+    expect(within(stage2).getByText("5 face down")).toBeVisible();
+    expect(screen.queryByRole("img", { name: "Hidden objective" })).toBeNull();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Begin the Strategy Phase" }),
     );
     expect(screen.queryByRole("dialog", { name: "Game setup" })).toBeNull();
+  });
+
+  it("reveal shows a variant-only Stage I objective (PAX bsp_*) with name, text and VP", () => {
+    setVariantData({
+      variants: ["pax"],
+      badges: {},
+      decks: {},
+      entries: {
+        public_objectives: {
+          bsp_test_reveal: {
+            alias: "bsp_test_reveal",
+            name: "Chart the Rift",
+            phase: "Status",
+            text: "Have ships in 2 systems that contain a rift.",
+            points: 1,
+            source: "pax",
+          },
+        },
+      },
+    });
+    try {
+      state.objectives = [];
+      const view = renderOverlay();
+      state.setup = null;
+      state.objectives = [
+        { key: "bsp_test_reveal", revealed: true },
+        { key: "corner", revealed: true },
+      ];
+      view.rerender(
+        <MemoryRouter>
+          <GameSetupOverlay />
+        </MemoryRouter>,
+      );
+
+      const stage1 = screen.getByRole("region", { name: "Stage I objectives" });
+      expect(within(stage1).getByText("Chart the Rift")).toBeVisible();
+      expect(
+        within(stage1).getByText("Have ships in 2 systems that contain a rift."),
+      ).toBeVisible();
+      expect(within(stage1).getByText("Corner the Market")).toBeVisible();
+      expect(within(stage1).getAllByText("1 VP")).toHaveLength(2);
+      expect(within(stage1).getAllByText("Stage I objective")).toHaveLength(2);
+    } finally {
+      setVariantData(null);
+    }
   });
 
   it("legacy save: the host can always skip setup even with skipPhases off", async () => {

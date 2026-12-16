@@ -1,6 +1,12 @@
 /*
- * Okno setupu startowego (GameSetupOverlay): tajne cele → żeton Custodians → cele publiczne.
- * Tło i krój spójne z planszą otwierającą (GameIntro) i sceną wyboru frakcji.
+ * Game setup window (GameSetupOverlay, T-0596): home + secret objective on one screen, then
+ * the Custodians + Stage I reveal ceremony. Backdrop and type match the opening screen
+ * (GameIntro) and the faction scene. The home column's inside lives in
+ * HomeSetupPanel.module.css.
+ *
+ * Balance (docs/UI_DECISIONS.md (f)): the two columns are stretched to one height and end on
+ * the same line; Ready and the waiting chips share one reserved footer slot; the ceremony is
+ * centred and symmetric (Stage I pile, two open cards, Stage II pile).
  */
 
 .overlay {
@@ -8,15 +14,14 @@
   inset: 0;
   z-index: var(--z-setup-overlay, 4500);
   /*
-   * Flex + `margin: auto` na panelu (zamiast `place-items: center`): gdy treść jest wyższa
-   * niż ekran (np. 1280×720, cele publiczne), centrowanie siatką wypychało górę panelu
-   * POZA obszar przewijania — tytuł był ucięty i nieosiągalny. Auto-marginesy centrują,
-   * a przy nadmiarze przyklejają panel do góry i pozwalają przewinąć resztę.
+   * Flex + `margin: auto` on the panel (instead of `place-items: center`): when the content
+   * is taller than the screen, grid centring pushed the top of the panel out of the scroll
+   * area. Auto margins centre it and, on overflow, keep it at the top and let the rest scroll.
    */
   display: flex;
   flex-direction: column;
   overflow: auto;
-  padding: clamp(12px, 3vh, 32px) clamp(12px, 3vw, 40px);
+  padding: clamp(12px, 2.5vh, 32px) clamp(12px, 3vw, 40px) 0;
   color: #f6ead0;
   background:
     radial-gradient(ellipse at 50% 30%, rgb(252 162 43 / 0.1), transparent 62%),
@@ -37,7 +42,7 @@
 
 .panel {
   margin: auto;
-  width: min(1100px, 100%);
+  width: min(1120px, 100%);
   display: flex;
   flex-direction: column;
   gap: clamp(10px, 2vh, 20px);
@@ -63,7 +68,7 @@
 
 .title {
   margin: 0;
-  font-size: clamp(1.6rem, 4vw, 2.6rem);
+  font-size: clamp(1.6rem, min(4vw, 4.6vh), 2.6rem);
   font-weight: 700;
   letter-spacing: 0.08em;
   background: linear-gradient(#ffe9b0, #fca22b);
@@ -72,73 +77,25 @@
   color: transparent;
 }
 
-/* ── Pasek postępu ─────────────────────────────────────────────────────── */
+/* Short screens (1366x768): a tighter header so home + secret + Ready fit without scroll. */
+@media (max-height: 860px) {
+  .panel {
+    gap: 10px;
+  }
 
-.progress {
-  display: flex;
-  gap: 8px;
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-}
+  .header {
+    gap: 0;
+  }
 
-.progressItem {
-  padding: 3px 12px;
-  border: 1px solid rgb(246 234 208 / 0.25);
-  border-radius: 999px;
-  font-size: var(--text-data);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgb(246 234 208 / 0.5);
-}
+  /* Parent-qualified: these base rules come later in the file. */
+  .split .columnPanel {
+    gap: 10px;
+    padding: 14px 16px;
+  }
 
-.progressNow {
-  border-color: #fca22b;
-  color: #fca22b;
-  background: rgb(252 162 43 / 0.12);
-}
-
-.progressDone {
-  border-color: rgb(246 234 208 / 0.5);
-  color: rgb(246 234 208 / 0.85);
-}
-
-/* ── Lista graczy (etap tajnych celów) ─────────────────────────────────── */
-
-.roster {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.rosterItem {
-  --player: #8a8f98;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px 5px 8px;
-  border: 1px solid rgb(246 234 208 / 0.18);
-  border-left: 3px solid var(--player);
-  border-radius: 8px;
-  background: rgb(0 0 0 / 0.4);
-  font-size: 0.9rem;
-  opacity: 0.6;
-}
-
-.rosterActive {
-  opacity: 1;
-  border-color: var(--player);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--player) 45%, transparent);
-}
-
-.rosterState {
-  font-size: var(--text-data);
-  letter-spacing: 0.06em;
-  color: rgb(246 234 208 / 0.65);
+  .panel .footerSlot {
+    padding-bottom: 8px;
+  }
 }
 
 .body {
@@ -147,12 +104,36 @@
   justify-content: center;
 }
 
+/* The overlay has no bottom padding (the sticky footer sits flush with the edge); a window
+   without a footer keeps the same breathing room below its body. */
+.body:last-child {
+  padding-bottom: clamp(12px, 3vh, 32px);
+}
+
 .footer {
   display: flex;
   justify-content: center;
+  padding-bottom: clamp(12px, 3vh, 32px);
 }
 
-/* ── Wspólne: tekst i przyciski ────────────────────────────────────────── */
+/*
+ * Ready / waiting chips: one slot with a reserved height, in the flow under the columns
+ * (never over content), so the swap after Ready does not move anything.
+ */
+.footerSlot {
+  align-self: stretch;
+  padding-bottom: clamp(10px, 2vh, 24px);
+}
+
+.footerBand {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 48px;
+}
+
+/* ── Shared text ─────────────────────────────────────────────────────── */
 
 .lead {
   margin: 0;
@@ -169,10 +150,9 @@
   color: rgb(246 234 208 / 0.6);
 }
 
-/* ── Etap 1: tajne cele ────────────────────────────────────────────────── */
+/* ── Pass-screen gate (single screen) ────────────────────────────────── */
 
 .gate,
-.secrets,
 .custodians {
   --player: #fca22b;
   display: flex;
@@ -188,224 +168,15 @@
   background: rgb(0 0 0 / 0.5);
 }
 
-/* Equal-size choice boxes: every column has the same width and each row stretches to the
-   tallest card, so short and long objective texts look identical. */
-.choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, 340px);
-  justify-content: center;
-  align-items: stretch;
-  gap: 24px;
-  max-width: 100%;
-}
+/* ── One-screen setup: home (left) + secret objective (right) ───────── */
 
-.choice {
-  display: flex;
-  align-items: stretch;
-  text-align: left;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: 12px;
-  background: none;
-  cursor: pointer;
-  transition:
-    transform 0.15s,
-    border-color 0.15s,
-    box-shadow 0.15s;
-}
-
-.choice > * {
-  flex: 1;
-  min-width: 0;
-}
-
-.choice:hover,
-.choice:focus-visible {
-  transform: translateY(-3px);
-  outline: none;
-}
-
-.choicePicked {
-  border-color: var(--player);
-  box-shadow: 0 0 22px color-mix(in srgb, var(--player) 55%, transparent);
-}
-
-/* ── Etap 2: żeton Custodians ──────────────────────────────────────────── */
-
-.custodianToken {
-  width: clamp(96px, 16vh, 150px);
-  height: auto;
-  filter: drop-shadow(0 0 18px rgb(252 162 43 / 0.5));
-  animation: tokenFloat 3s ease-in-out infinite;
-}
-
-@keyframes tokenFloat {
-  50% {
-    transform: translateY(-6px);
-  }
-}
-
-/* ── Etap 3: cele publiczne ────────────────────────────────────────────── */
-
-.objectives {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-}
-
-.row {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
-.rowLabel {
-  margin: 0;
-  font-size: 0.8rem;
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
-  color: rgb(246 234 208 / 0.7);
-}
-
-.cards {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
-}
-
-.card {
-  position: relative;
-  /* Szerokość ograniczona też wysokością ekranu — dwa rzędy kart mieszczą się przy 720 px. */
-  width: clamp(84px, min(15vw, 17vh), 170px);
-  aspect-ratio: 5 / 7;
-  border-radius: 8px;
-}
-
-.cardBack {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 8px;
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.55);
-}
-
-.cardFlipped .cardBack {
-  visibility: hidden;
-}
-
-/* Odkryta karta: obrót z rewersu na awers, z opóźnieniem wg pozycji (--i). */
-.cardFront {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 10px;
-  box-sizing: border-box;
-  border: 1px solid #fca22b;
-  border-radius: 8px;
-  background: linear-gradient(160deg, #2a2112, #120d06);
-  box-shadow: 0 0 20px rgb(252 162 43 / 0.35);
-  animation: flipIn 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) both;
-  animation-delay: calc(var(--i) * 0.4s + 0.2s);
-  backface-visibility: hidden;
-}
-
-@keyframes flipIn {
-  from {
-    transform: perspective(700px) rotateY(180deg);
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-  }
-  to {
-    transform: perspective(700px) rotateY(0);
-    opacity: 1;
-  }
-}
-
-.cardName {
-  font-size: clamp(0.8rem, 1.1vw, 0.98rem);
-  color: #ffe9b0;
-}
-
-.cardText {
-  flex: 1;
-  font-size: clamp(0.75rem, 0.9vw, 0.8rem);
-  line-height: 1.35;
-  overflow: hidden;
-}
-
-.cardPoints {
-  align-self: flex-end;
-  font-weight: 700;
-  color: #fca22b;
-}
-
-.revealBox {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 16px 36px;
-  border: 2px dashed #fca22b;
-  border-radius: 12px;
-  background: rgb(252 162 43 / 0.1);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    box-shadow 0.15s;
-}
-
-.revealBox:hover:not(:disabled),
-.revealBox:focus-visible {
-  background: rgb(252 162 43 / 0.24);
-  box-shadow: 0 0 24px rgb(252 162 43 / 0.4);
-  outline: none;
-}
-
-.revealBox:disabled {
-  opacity: 0.5;
-  cursor: wait;
-}
-
-.revealTitle {
-  font-size: 1.15rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: #ffe9b0;
-}
-
-.revealHint {
-  font-size: 0.85rem;
-  color: rgb(246 234 208 / 0.75);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .overlay,
-  .cardFront,
-  .custodianToken {
-    animation: none;
-  }
-}
-
-/* ── One-screen setup: home (left) + secret objective (right) ───────────── */
-
+/* `stretch`: both columns take the taller one's height and end on the same line. */
 .split {
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: clamp(12px, 2vw, 24px);
-  align-items: start;
+  align-items: stretch;
 }
 
 @media (max-width: 900px) {
@@ -414,8 +185,8 @@
   }
 }
 
-.homePanel,
-.secretPanel {
+.columnPanel {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -434,113 +205,114 @@
   color: #ffe9b0;
 }
 
-.subHeading {
-  margin: 0 0 6px;
-  font-size: 0.8rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgb(246 234 208 / 0.75);
+.secretPanel {
+  --player: #fca22b;
 }
 
-.homeBlock {
-  display: flex;
-  flex-direction: column;
+.secretPanel .lead {
+  max-width: 344px;
+  text-align: left;
+  font-size: 0.95rem;
 }
 
-.homePlanets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+/* The two candidates: one column, every row as tall as the tallest card, so a short and a
+   long objective text give two identical boxes. Centred in the (stretched) column. */
+.choices {
+  margin-block: auto;
+  display: grid;
+  grid-template-columns: 344px;
+  grid-auto-rows: 1fr;
   justify-content: center;
+  gap: 18px;
 }
 
-.homePlanet {
+.choice {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid rgb(246 234 208 / 0.16);
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.35);
-}
-
-.unitRows {
-  margin: 0;
+  align-items: stretch;
+  text-align: left;
   padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    opacity 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 
-.unitRow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.85rem;
-}
-
-.unitSprite {
-  --unit-fit: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  flex: 0 0 auto;
-}
-
-.unitLabel {
+.choice > * {
   flex: 1;
   min-width: 0;
-  white-space: nowrap;
 }
 
-.unitLimit {
-  font-size: var(--ds-fz-xs);
-  color: rgb(246 234 208 / 0.55);
+.choice:hover:not(:disabled),
+.choice:focus-visible {
+  border-color: rgb(252 162 43 / 0.5);
+  outline: none;
 }
 
-.stepButton {
-  min-width: 28px;
-  padding: 2px 8px;
+/* Keep state: gold frame + "Keep" tag; the other candidate steps back. The tag is drawn
+   on top of the frame so it adds no height. */
+.choicePicked,
+.choicePicked:hover:not(:disabled) {
+  border-color: var(--player);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--player) 55%, transparent);
 }
 
-.unitCount {
-  min-width: 1.4em;
-  text-align: center;
+.choicePicked::after {
+  content: "Keep";
+  position: absolute;
+  top: -11px;
+  right: 14px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--player);
+  color: #1a1206;
+  font-size: var(--text-data);
   font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
-.spaceOnly {
-  margin: 0;
-  font-size: 0.85rem;
-  color: rgb(246 234 208 / 0.75);
+.choices:has(.choicePicked) .choice:not(.choicePicked) {
+  opacity: 0.55;
 }
 
-.homeActions {
-  display: flex;
-  justify-content: flex-start;
+.choices:has(.choicePicked) .choice:not(.choicePicked):hover {
+  opacity: 0.85;
 }
 
-.validation {
-  margin: 0;
-  font-size: 0.85rem;
-  color: #ffb38a;
+/*
+ * Story (lore) text of the secret cards: the flavour paragraph is the only child of the
+ * card's last section (the Objective section also has its label). Clamped to three lines
+ * so the column stays close to the home column; on short screens (1366x768) it collapses,
+ * so the whole screen fits without scrolling.
+ */
+.choice > * > div:last-child > p:only-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
 
-.validationList {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 0.82rem;
-  color: #ffb38a;
+@media (max-height: 860px) {
+  .choice > * > div:last-child:has(> p:only-child) {
+    display: none;
+  }
 }
+
+/* ── Waiting chips ───────────────────────────────────────────────────── */
 
 .waiting {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 8px;
+  gap: 8px 12px;
 }
 
 .playerChips {
@@ -558,10 +330,232 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-height: 36px;
+  box-sizing: border-box;
   padding: 5px 14px 5px 8px;
   border: 1px solid rgb(246 234 208 / 0.18);
   border-left: 3px solid var(--player);
   border-radius: 10px;
   background: rgb(0 0 0 / 0.4);
   font-size: 0.95rem;
+}
+
+/* ── Reveal ceremony: Custodians token, then Stage I flips ──────────── */
+
+.ceremony {
+  --back-w: clamp(84px, 13vh, 124px);
+  --flip-start: 1s;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(12px, 2.6vh, 28px);
+}
+
+.custodians {
+  gap: 8px;
+}
+
+/* The token falls from above, lands with a small settle, and a ring spreads from the
+   landing point. */
+.tokenLanding {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+
+.tokenLanding::after {
+  content: "";
+  position: absolute;
+  inset: 8%;
+  border: 2px solid rgb(252 162 43 / 0.7);
+  border-radius: 50%;
+  opacity: 0;
+  animation: landingRing 0.9s ease-out 0.62s both;
+  pointer-events: none;
+}
+
+.custodianToken {
+  width: clamp(80px, 13vh, 140px);
+  height: auto;
+  filter: drop-shadow(0 0 18px rgb(252 162 43 / 0.5));
+  animation: tokenDrop 0.8s cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+
+@keyframes tokenDrop {
+  0% {
+    transform: translateY(-38vh) scale(1.5);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  78% {
+    transform: translateY(0) scale(1);
+    animation-timing-function: ease-out;
+  }
+  89% {
+    transform: translateY(-6px) scale(1.03);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes landingRing {
+  from {
+    transform: scale(0.9);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+/* [Stage I pile] [open card] [open card] [Stage II pile], centred on one line. */
+.objectiveTable,
+.stageGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(14px, 2vw, 28px);
+}
+
+.objectiveTable {
+  width: 100%;
+}
+
+.deck {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: calc(var(--back-w) + 24px);
+}
+
+/* A short stack: each back sits a few pixels up-left of the one under it. */
+.deckPile {
+  position: relative;
+  width: var(--back-w);
+  aspect-ratio: 5 / 7;
+  margin: 0 0 6px 12px;
+}
+
+.deckCard {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 7px;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.55);
+  transform: translate(calc(var(--i) * -3px), calc(var(--i) * -3px));
+}
+
+.deckLabel {
+  margin: 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: rgb(246 234 208 / 0.8);
+}
+
+.deckCount {
+  font-size: var(--text-data);
+  color: rgb(246 234 208 / 0.6);
+}
+
+/* Reserved size for one open card, so the late web-data refresh does not move the row. */
+.revealSlot {
+  align-self: stretch;
+  display: flex;
+  justify-content: center;
+  width: 340px;
+  min-height: calc(var(--back-w) * 1.4 + 40px);
+  perspective: 1200px;
+}
+
+.revealFront > * {
+  flex: 1;
+}
+
+/* Story text of the open cards (only child of the card's last section): at most three
+   lines, two on short screens, so random story lengths never push Begin below the fold. */
+.revealFront > * > div:last-child > p:only-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+@media (max-height: 860px) {
+  .revealFront > * > div:last-child > p:only-child {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+.revealPending {
+  align-self: center;
+  width: var(--back-w);
+  aspect-ratio: 5 / 7;
+  object-fit: cover;
+  border-radius: 7px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.55);
+}
+
+/* The open card turns over from its back: the back is the card's own reverse face
+   (rotated half a turn), the front shows once it faces the player. Both open cards take the
+   taller one's height (one size for the same kind of card). */
+.revealFront {
+  display: flex;
+  flex: 1;
+  position: relative;
+  transform-style: preserve-3d;
+  border-radius: 10px;
+  box-shadow: 0 0 26px rgb(252 162 43 / 0.3);
+  animation: cardFlip 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--flip-start) + var(--i) * 0.45s);
+}
+
+.revealFront > * {
+  backface-visibility: hidden;
+}
+
+.revealFront::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  background: var(--back) center / cover no-repeat;
+  transform: rotateY(180deg);
+  backface-visibility: hidden;
+}
+
+@keyframes cardFlip {
+  from {
+    transform: rotateY(-180deg);
+  }
+  to {
+    transform: rotateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .custodianToken,
+  .tokenLanding::after,
+  .revealFront {
+    animation: none;
+  }
+
+  .choice {
+    transition: none;
+  }
 }

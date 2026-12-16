@@ -1,0 +1,252 @@
+/*
+ * Home column of the setup window (HomeSetupPanel, T-0596). The column box and its heading
+ * come from GameSetupOverlay.module.css (`.columnPanel`, `.panelHeading`) so both columns
+ * share one frame; this file lays out what is inside the home column.
+ *
+ * Balance (docs/UI_DECISIONS.md (f)): the column is stretched to the secret objective
+ * column's height. Content starts under the heading (planets, then the ships in space);
+ * a lone home planet is drawn larger and centred so a 1-planet home fills its column.
+ * The problems slot keeps a reserved height on the bottom line, so placing units never
+ * pushes the column around.
+ */
+
+.headingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.subHeading {
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgb(246 234 208 / 0.75);
+}
+
+.homeBlock {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Starting technologies (Winnu and other choosers) ─────────────────── */
+
+/* Full tech cards in a two-column grid of equal cells inside a bounded scroll box; the ds
+   MoreBelowAnchor shows "More below" while cards sit under the edge. */
+.techScroll {
+  position: relative;
+  max-height: clamp(200px, 27vh, 340px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+@media (max-height: 860px) {
+  .techScroll {
+    max-height: 160px;
+  }
+}
+
+/* Presentation hook on StartingTechChoice's Stack -> options list. */
+.techChooser .techScroll > * > :nth-child(2) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 8px;
+}
+
+/* A button centres its content vertically; the card fills its equal-height cell instead. */
+.techChooser button[aria-pressed] {
+  display: flex;
+  flex-direction: column;
+}
+
+.techChooser button[aria-pressed] > :first-child {
+  flex: 1;
+}
+
+/* Same place as the scene shell's cue: zero tall, stuck to the visible bottom edge. */
+.techCue {
+  position: sticky;
+  bottom: 8px;
+  height: 0;
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+/* ── Planets + ships ─────────────────────────────────────────────────── */
+
+.homeMain {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* One planet: the planet group sits centred in the column's free height. */
+.homeMainSingle {
+  justify-content: center;
+}
+
+/* Strips wrap; a lone last planet is centred under the row above (no ragged half-row). */
+.homePlanets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* One planet = one strip: the planet card on the left, its four unit steppers on the right.
+   Every strip has the same width so 2- and 3-planet homes use the same tiles. */
+.homePlanet {
+  flex: 0 1 324px;
+  min-width: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 10px;
+  border: 1px solid rgb(246 234 208 / 0.16);
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.35);
+}
+
+/* A lone home planet uses the column: the whole strip (card art, steppers, text) is drawn
+   larger. `zoom` scales layout too, so nothing overlaps. */
+.homeMainSingle .homePlanet {
+  flex-basis: 324px;
+  zoom: 1.45;
+}
+
+@media (min-height: 900px) {
+  .homeMainSingle .homePlanet {
+    zoom: 1.8;
+  }
+}
+
+/* With the starting-tech chooser above it the column is already full: normal size. */
+.techChooser ~ .homeMainSingle .homePlanet {
+  zoom: 1;
+}
+
+.unitRows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.unitRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.unitSprite {
+  --unit-fit: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+}
+
+.unitLabel {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.unitLimit {
+  font-size: var(--text-data);
+  color: rgb(246 234 208 / 0.55);
+}
+
+.stepButton {
+  min-width: 28px;
+  padding: 2px 8px;
+}
+
+/* Tabular digits: the stepper buttons never shift when a count goes from 9 to 10. */
+.unitCount {
+  min-width: 2ch;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ships that stay in space: one centred row, label then unit icon chips. */
+.spaceOnly {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+}
+
+.spaceOnly .subHeading {
+  margin: 0;
+}
+
+.shipChips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shipChip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  box-sizing: border-box;
+  padding: 3px 12px 3px 6px;
+  border: 1px solid rgb(246 234 208 / 0.16);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.35);
+  font-size: 0.85rem;
+}
+
+/* ── Bottom line: problems slot ──────────────────────────────────────── */
+
+.homeFoot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Reserved for two lines of problems: a message appearing or the last error clearing
+   does not move anything above or beside it. */
+.homeStatus {
+  min-height: calc(2 * 1.4 * 0.85rem);
+}
+
+.validation {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #ffb38a;
+}
+
+.validationList {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #ffb38a;
+}

@@ -11,7 +11,7 @@
  * overlay's Ready button reads the same rules.
  */
 import { useState, type CSSProperties } from "react";
-import { buttonClass } from "@/ds";
+import { MoreBelowAnchor, buttonClass } from "@/ds";
 import { Unit } from "@/shared/ui/Unit";
 import { PlanetCard } from "@/domains/player/components/PlanetCard";
 import { getColorAlias } from "@/entities/lookup/colors";
@@ -19,7 +19,8 @@ import { getUnitData } from "@/entities/lookup/units";
 import { units } from "@/entities/data/units";
 import type { GameSetupHome } from "@/entities/data/types";
 import { StartingTechChoice } from "./StartingTechChoice";
-import styles from "./GameSetupOverlay.module.css";
+import overlayStyles from "./GameSetupOverlay.module.css";
+import styles from "./HomeSetupPanel.module.css";
 
 /** Display labels for the home unit types (presentation only; keys come from web-data). */
 export const HOME_UNIT_LABEL: Record<string, string> = {
@@ -227,108 +228,9 @@ export function HomeSetupPanel({
   const techLocked = disabled || home.techAmount === 0;
 
   return (
-    <section className={styles.homePanel} aria-label="Your home">
-      <h2 className={styles.panelHeading}>Your home</h2>
-
-      {home.techOptions.length > 0 && techAmount > 0 && (
-        <div className={styles.homeBlock}>
-          <h3 className={styles.subHeading}>Starting technologies</h3>
-          <StartingTechChoice
-            options={home.techOptions}
-            amount={techAmount}
-            value={draft.tech}
-            onChange={(tech) => {
-              setMessage(null);
-              onChange({ ...draft, tech });
-            }}
-            disabled={techLocked}
-          />
-        </div>
-      )}
-
-      <div className={styles.homePlanets}>
-        {home.planets.map((planet) => {
-          const counts = draft.placement[planet.id];
-          return (
-            <div
-              key={planet.id}
-              className={styles.homePlanet}
-              role="group"
-              aria-label={`Home planet ${planet.name}`}
-            >
-              <PlanetCard planetId={planet.id} />
-              <ul
-                className={styles.unitRows}
-                aria-label={`Units on ${planet.name}`}
-              >
-                {placementKeys.map((type) => {
-                  const count = countOf(counts, type);
-                  const limit = structureLimits[type];
-                  const label = unitLabel(type);
-                  return (
-                    <li key={type} className={styles.unitRow}>
-                      <span
-                        className={styles.unitSprite}
-                        style={{ "--unit-fit": "24px" } as CSSProperties}
-                        aria-hidden
-                      >
-                        <Unit
-                          unitType={unitSpriteId(type)}
-                          colorAlias={colorAlias}
-                          faction={faction ?? undefined}
-                          scaleSprite
-                          showFactionTokens={false}
-                        />
-                      </span>
-                      <span className={styles.unitLabel}>
-                        {label}
-                        {limit !== undefined && (
-                          <span className={styles.unitLimit}>
-                            {" "}
-                            (max {limit})
-                          </span>
-                        )}
-                      </span>
-                      <button
-                        type="button"
-                        className={`${buttonClass("default", "sm")} ${styles.stepButton}`}
-                        aria-label={`Remove ${label} from ${planet.name}`}
-                        disabled={disabled || count <= 0}
-                        onClick={() => adjust(planet.id, planet.name, type, -1)}
-                      >
-                        −
-                      </button>
-                      <span
-                        className={styles.unitCount}
-                        aria-label={`${label} on ${planet.name}`}
-                      >
-                        {count}
-                      </span>
-                      <button
-                        type="button"
-                        className={`${buttonClass("default", "sm")} ${styles.stepButton}`}
-                        aria-label={`Add ${label} to ${planet.name}`}
-                        disabled={disabled}
-                        onClick={() => adjust(planet.id, planet.name, type, 1)}
-                      >
-                        +
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          );
-        })}
-      </div>
-
-      {home.spaceOnly.length > 0 && (
-        <p className={styles.spaceOnly}>
-          <b>In space:</b> {home.spaceOnly.map(unitName).join(", ")}
-        </p>
-      )}
-
-      <div className={styles.homeActions}>
+    <section className={overlayStyles.columnPanel} aria-label="Your home">
+      <div className={styles.headingRow}>
+        <h2 className={overlayStyles.panelHeading}>Your home</h2>
         <button
           type="button"
           className={buttonClass("default", "sm")}
@@ -342,18 +244,144 @@ export function HomeSetupPanel({
         </button>
       </div>
 
-      {message && (
-        <p className={styles.validation} role="alert">
-          {message}
-        </p>
+      {home.techOptions.length > 0 && techAmount > 0 && (
+        <div className={`${styles.homeBlock} ${styles.techChooser}`}>
+          <h3 className={styles.subHeading}>Starting technologies</h3>
+          {/* Bounded scroll box; the ds cue shows while more cards sit below. */}
+          <div className={styles.techScroll}>
+            <StartingTechChoice
+              options={home.techOptions}
+              amount={techAmount}
+              value={draft.tech}
+              onChange={(tech) => {
+                setMessage(null);
+                onChange({ ...draft, tech });
+              }}
+              disabled={techLocked}
+            />
+            <MoreBelowAnchor className={styles.techCue} />
+          </div>
+        </div>
       )}
-      {errors.length > 0 && (
-        <ul className={styles.validationList} aria-label="Setup problems">
-          {errors.map((error) => (
-            <li key={error}>{error}</li>
-          ))}
-        </ul>
-      )}
+
+      <div
+        className={`${styles.homeMain} ${home.planets.length === 1 ? styles.homeMainSingle : ""}`}
+      >
+        <div className={styles.homePlanets}>
+          {home.planets.map((planet) => {
+            const counts = draft.placement[planet.id];
+            return (
+              <div
+                key={planet.id}
+                className={styles.homePlanet}
+                role="group"
+                aria-label={`Home planet ${planet.name}`}
+              >
+                <PlanetCard planetId={planet.id} />
+                <ul
+                  className={styles.unitRows}
+                  aria-label={`Units on ${planet.name}`}
+                >
+                  {placementKeys.map((type) => {
+                    const count = countOf(counts, type);
+                    const limit = structureLimits[type];
+                    const label = unitLabel(type);
+                    return (
+                      <li key={type} className={styles.unitRow}>
+                        <span
+                          className={styles.unitSprite}
+                          style={{ "--unit-fit": "24px" } as CSSProperties}
+                          aria-hidden
+                        >
+                          <Unit
+                            unitType={unitSpriteId(type)}
+                            colorAlias={colorAlias}
+                            faction={faction ?? undefined}
+                            scaleSprite
+                            showFactionTokens={false}
+                          />
+                        </span>
+                        <span className={styles.unitLabel}>
+                          {label}
+                          {limit !== undefined && (
+                            <span className={styles.unitLimit}>
+                              {" "}
+                              (max {limit})
+                            </span>
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          className={`${buttonClass("default", "sm")} ${styles.stepButton}`}
+                          aria-label={`Remove ${label} from ${planet.name}`}
+                          disabled={disabled || count <= 0}
+                          onClick={() => adjust(planet.id, planet.name, type, -1)}
+                        >
+                          −
+                        </button>
+                        <span
+                          className={styles.unitCount}
+                          aria-label={`${label} on ${planet.name}`}
+                        >
+                          {count}
+                        </span>
+                        <button
+                          type="button"
+                          className={`${buttonClass("default", "sm")} ${styles.stepButton}`}
+                          aria-label={`Add ${label} to ${planet.name}`}
+                          disabled={disabled}
+                          onClick={() => adjust(planet.id, planet.name, type, 1)}
+                        >
+                          +
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+
+        {home.spaceOnly.length > 0 && (
+          <div className={styles.spaceOnly}>
+            <h3 className={styles.subHeading}>In space</h3>
+            <ul className={styles.shipChips} aria-label="Ships in space">
+              {home.spaceOnly.map((type) => (
+                <li key={type} className={styles.shipChip}>
+                  <span className={styles.unitSprite} aria-hidden>
+                    <Unit
+                      unitType={unitSpriteId(type)}
+                      colorAlias={colorAlias}
+                      faction={faction ?? undefined}
+                      scaleSprite
+                      showFactionTokens={false}
+                    />
+                  </span>
+                  <span>{unitName(type)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      <div className={styles.homeFoot}>
+        <div className={styles.homeStatus}>
+          {message && (
+            <p className={styles.validation} role="alert">
+              {message}
+            </p>
+          )}
+          {errors.length > 0 && (
+            <ul className={styles.validationList} aria-label="Setup problems">
+              {errors.map((error) => (
+                <li key={error}>{error}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
     </section>
   );
 }

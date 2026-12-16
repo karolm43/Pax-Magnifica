@@ -27,8 +27,13 @@ import { assetUrl } from "@/shared/assets/resolveAsset";
 import { getPublicObjective } from "@/entities/lookup/publicObjectives";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { SecretObjectiveCard } from "@/domains/cards/components/SecretObjectiveCard";
+import { ObjectiveDetailsCard } from "@/domains/cards/components/ObjectiveDetailsCard/ObjectiveDetailsCard";
+import { publicObjectives } from "@/entities/data/publicObjectives";
+import { DetailsCard } from "@/shared/ui/DetailsCard";
+import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
+import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
-import type { GameSetup, GameSetupPlayer } from "@/entities/data/types";
+import type { GameSetup, GameSetupPlayer, PublicObjective } from "@/entities/data/types";
 import { getTableName } from "@/entities/game/playerUtils";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useSettingsStore } from "@/state/appStore";
@@ -288,7 +293,10 @@ export function GameSetupOverlay() {
                 color={subject?.color ?? null}
                 disabled={alreadyReady || busy}
               />
-              <section className={styles.secretPanel} aria-label="Secret objective">
+              <section
+                className={`${styles.columnPanel} ${styles.secretPanel}`}
+                aria-label="Secret objective"
+              >
                 <h2 className={styles.panelHeading}>Secret objective</h2>
                 {setup.candidates.length > 0 ? (
                   <>
@@ -329,22 +337,24 @@ export function GameSetupOverlay() {
           )}
         </div>
 
-        {alreadyReady && (
-          <footer className={styles.footer}>
-            <WaitingList players={players} ready={readyIds} selfReady />
-          </footer>
-        )}
-
-        {!alreadyReady && home && currentDraft && subjectId && !showGate && (
-          <footer className={styles.footer}>
-            <button
-              type="button"
-              className={buttonClass("primary", "lg")}
-              disabled={!canReady}
-              onClick={onReady}
-            >
-              Ready
-            </button>
+        {/* One reserved slot for Ready and, after it, the waiting chips: toggling Ready
+            swaps the content in place instead of growing or shrinking the window. */}
+        {(alreadyReady || (home && currentDraft && subjectId && !showGate)) && (
+          <footer className={`${styles.footer} ${styles.footerSlot}`}>
+            <div className={styles.footerBand}>
+              {alreadyReady ? (
+                <WaitingList players={players} ready={readyIds} selfReady />
+              ) : (
+                <button
+                  type="button"
+                  className={buttonClass("primary", "lg")}
+                  disabled={!canReady}
+                  onClick={onReady}
+                >
+                  Ready
+                </button>
+              )}
+            </div>
           </footer>
         )}
 
@@ -438,15 +448,23 @@ function PassScreenGate({
 
 /* ── Reveal: Custodians token + the two revealed Stage I objectives ───────── */
 
+// Ceremony order (CSS delays in GameSetupOverlay.module.css): the Custodians token drops
+// first, then the two Stage I cards flip face up one after the other. The table reads
+// symmetric: [Stage I pile] [card] [card] [Stage II pile].
 function RevealStage({ revealedKeys }: { revealedKeys: string[] }) {
+  const stage1Back = assetUrl("/player_area/cardback_public1.png");
+  const stage2Back = assetUrl("/player_area/cardback_public2.png");
+  const openKeys = Array.from({ length: REVEAL_COUNT }, (_, i) => revealedKeys[i]);
   return (
-    <div className={styles.objectives}>
+    <div className={styles.ceremony}>
       <div className={styles.custodians}>
-        <img
-          className={styles.custodianToken}
-          src={assetUrl("/tokens/token_custodian.png")}
-          alt="Custodians token"
-        />
+        <span className={styles.tokenLanding}>
+          <img
+            className={styles.custodianToken}
+            src={assetUrl("/tokens/token_custodian.png")}
+            alt="Custodians token"
+          />
+        </span>
         <p className={styles.lead}>
           <b>The Custodians token</b> lands on Mecatol Rex.
         </p>
@@ -455,22 +473,23 @@ function RevealStage({ revealedKeys }: { revealedKeys: string[] }) {
           the token.
         </p>
       </div>
-      <ObjectiveRow
-        label="Stage I"
-        back="/player_area/cardback_public1.png"
-        revealed={revealedKeys.slice(0, REVEAL_COUNT)}
-        hidden={Math.max(STAGE_SLOTS - REVEAL_COUNT, 0)}
-        openSlots={REVEAL_COUNT}
-        flip
-      />
-      <ObjectiveRow
-        label="Stage II"
-        back="/player_area/cardback_public2.png"
-        revealed={[]}
-        hidden={STAGE_SLOTS}
-        openSlots={0}
-        flip={false}
-      />
+
+      <div className={styles.objectiveTable}>
+        <section className={styles.stageGroup} aria-label="Stage I objectives">
+          <DeckPile
+            label="Stage I"
+            back={stage1Back}
+            count={Math.max(STAGE_SLOTS - REVEAL_COUNT, 0)}
+          />
+          {openKeys.map((key, i) => (
+            <RevealedObjective key={key ?? `slot-${i}`} objectiveKey={key} back={stage1Back} index={i} />
+          ))}
+        </section>
+        <section className={styles.stageGroup} aria-label="Stage II objectives">
+          <DeckPile label="Stage II" back={stage2Back} count={STAGE_SLOTS} />
+        </section>
+      </div>
+
       <p className={styles.lead}>
         The first two Stage I objectives are open. The remaining eight stay hidden until
         the Status Phase.
@@ -479,58 +498,103 @@ function RevealStage({ revealedKeys }: { revealedKeys: string[] }) {
   );
 }
 
-function ObjectiveRow({
-  label,
-  back,
-  revealed,
-  hidden,
-  openSlots,
-  flip,
+/**
+ * A variant-only Stage I objective (not in the static data): the same DetailsCard frame,
+ * title line and requirement section as `ObjectiveDetailsCard`, filled from the
+ * variant-aware lookup so name, text and VP always show.
+ */
+function VariantStageOneCard({
+  objectiveKey,
+  data,
 }: {
-  label: string;
-  back: string;
-  /** Keys of the cards that turn face up (they take the first slots of the row). */
-  revealed: string[];
-  /** Cards still face down after the reveal. */
-  hidden: number;
-  /** Room for the revealed cards (0 before the reveal, when `hidden` covers all). */
-  openSlots: number;
-  flip: boolean;
+  objectiveKey: string;
+  data: PublicObjective;
 }) {
-  // `flip` = setup done; cards whose data has not arrived yet stay face down until the
-  // web-data refresh lands.
-  const total = hidden + openSlots;
-  const slots = Array.from({ length: Math.max(total, 0) }, (_, i) => i);
+  const meta = [data.phase ? `${data.phase} phase` : null, `${data.points} VP`].filter(
+    (item): item is string => item !== null,
+  );
   return (
-    <section className={styles.row} aria-label={`${label} objectives`}>
-      <h2 className={styles.rowLabel}>{label}</h2>
-      <div className={styles.cards}>
-        {slots.map((i) => {
-          const key = flip ? revealed[i] : undefined;
-          const data = key ? getPublicObjective(key) : undefined;
-          return (
-            <div
-              key={i}
-              className={`${styles.card} ${data ? styles.cardFlipped : ""}`}
-              style={{ "--i": i } as CSSProperties}
-            >
-              <img
-                className={styles.cardBack}
-                src={assetUrl(back)}
-                alt="Hidden objective"
-              />
-              {data && (
-                <div className={styles.cardFront}>
-                  <b className={styles.cardName}>{data.name}</b>
-                  <span className={styles.cardText}>{data.text}</span>
-                  <span className={styles.cardPoints}>{data.points} VP</span>
-                </div>
-              )}
-            </div>
-          );
-        })}
+    <DetailsCard width={340} color="orange">
+      <DetailsCard.Title
+        title={
+          <>
+            {data.name ?? objectiveKey}{" "}
+            <PaxCardMark category="public_objectives" id={objectiveKey} />
+          </>
+        }
+        type="Stage I objective"
+        meta={meta}
+        icon={<DetailsCard.Icon shape="round" icon="I" />}
+      />
+      {data.text ? <DetailsCard.Section title="Requirement" content={data.text} /> : null}
+      <CardLore kind="publicObjective" id={objectiveKey} />
+    </DetailsCard>
+  );
+}
+
+/** A short face-down stack of the objectives that stay hidden. */
+function DeckPile({ label, back, count }: { label: string; back: string; count: number }) {
+  return (
+    <div className={styles.deck}>
+      <div className={styles.deckPile}>
+        {Array.from({ length: count }, (_, i) => (
+          <img
+            key={i}
+            className={styles.deckCard}
+            style={{ "--i": i } as CSSProperties}
+            src={back}
+            alt=""
+            aria-hidden
+          />
+        ))}
       </div>
-    </section>
+      <h2 className={styles.deckLabel}>{label}</h2>
+      <span className={styles.deckCount}>{count} face down</span>
+    </div>
+  );
+}
+
+/**
+ * One revealed Stage I objective: the same card the objectives panel shows
+ * (`ObjectiveDetailsCard`), flipping over from its back. Until the web-data refresh brings
+ * the key, the slot keeps the card back at the same reserved size.
+ */
+function RevealedObjective({
+  objectiveKey,
+  back,
+  index,
+}: {
+  objectiveKey: string | undefined;
+  back: string;
+  index: number;
+}) {
+  // Variant-aware lookup: PAX / homebrew objectives (e.g. `bsp_*`) exist only in the
+  // variant payload, not in the static data `ObjectiveDetailsCard` reads.
+  const known = objectiveKey ? getPublicObjective(objectiveKey) : undefined;
+  const inStaticData =
+    objectiveKey !== undefined && publicObjectives.some((o) => o.alias === objectiveKey);
+  return (
+    <div
+      className={styles.revealSlot}
+      style={{ "--i": index, "--back": `url("${back}")` } as CSSProperties}
+    >
+      {known && objectiveKey ? (
+        <div className={styles.revealFront}>
+          {inStaticData ? (
+            <ObjectiveDetailsCard
+              objectiveKey={objectiveKey}
+              playerData={[]}
+              color="orange"
+              showFactionProgress={false}
+            />
+          ) : (
+            <VariantStageOneCard objectiveKey={objectiveKey} data={known} />
+          )}
+        </div>
+      ) : (
+        <img className={styles.revealPending} src={back} alt="Hidden objective" />
+      )}
+    </div>
   );
 }
 
