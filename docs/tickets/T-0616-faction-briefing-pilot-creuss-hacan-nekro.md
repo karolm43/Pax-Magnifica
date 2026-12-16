@@ -1,7 +1,7 @@
 ---
 id: T-0616
 title: Faction briefing pilot - Creuss, Hacan, Nekro for the user's review
-status: review
+status: done
 owner: scribe
 scope: docs
 created: 2026-12-15
@@ -103,3 +103,5 @@ were trivia). The user writes all briefings himself.
 - Guard: `uv run pytest -q tests/test_faction_briefing.py tests/test_tickets.py` green.
 
 No compiled code or test changes.
+
+Reviewer APPROVE on attempt 2 (12 factions sampled for verbatim components, all 30 drafts checked for rulings). Follow-ups for the director: drafts README should name the neutral/obsidian exclusions; no briefing fallback for obsidian after the Firmament flip (button hides).
