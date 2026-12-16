@@ -82,6 +82,8 @@
   --z-map-planet-details: 4100;
   --z-tooltip: 4500;
   --z-setup-overlay: 4500;
+  /* Faction briefing window (T-0617): opens on top of the setup overlay and below the intro. */
+  --z-faction-briefing: 4501;
   --z-intro-overlay: 5000;
   --z-victory-overlay: 5500;
   --z-navigation-drawer: 10000;

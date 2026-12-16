@@ -18,6 +18,10 @@ const relicCss = readFileSync(
   resolve(__dirname, "../domains/relics/RelicReveal.module.css"),
   "utf-8",
 );
+const factionBriefingTsx = readFileSync(
+  resolve(__dirname, "../domains/briefing/FactionBriefing.tsx"),
+  "utf-8",
+);
 
 /** The value of a declaration (line-anchored), never of a token-shaped comment. */
 function tokenIn(source: string, name: string): number {
@@ -68,6 +72,13 @@ describe("z-index layers", () => {
     expect(token("z-relic-reveal")).toBeLessThan(token("z-app-modal"));
     expect(token("z-relic-reveal")).toBeLessThan(token("z-reaction-banner"));
     expect(relicCss).not.toMatch(/z-index:\s*\d/);
+  });
+
+  // T-0617: the faction briefing sits above the setup overlay and below the intro overlay.
+  it("puts the faction briefing above setup and below the intro on its own token", () => {
+    expect(token("z-faction-briefing")).toBeGreaterThan(token("z-setup-overlay"));
+    expect(token("z-faction-briefing")).toBeLessThan(token("z-intro-overlay"));
+    expect(factionBriefingTsx).toMatch(/zIndex="var\(--z-faction-briefing\)"/);
   });
 
   it("reads declarations, never a token-shaped comment", () => {

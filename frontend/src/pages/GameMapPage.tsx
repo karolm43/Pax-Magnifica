@@ -34,6 +34,7 @@ import { ProductionOverlay } from "@/domains/production/ProductionOverlay";
 import { AgendaOverlay } from "@/domains/agenda/AgendaOverlay";
 import { ChatPanel } from "@/domains/chat/ChatPanel";
 import { GameSetupOverlay } from "@/domains/setup/GameSetupOverlay";
+import { FactionBriefingAutoOpen } from "@/domains/briefing/FactionBriefing";
 import { CombatModal } from "@/domains/map/components/CombatModal";
 import { SecondaryDecisionModal } from "@/domains/game-shell/components/SecondaryDecisionModal";
 import { KeyboardShortcutsModal } from "@/domains/game-shell/components/KeyboardShortcutsModal";
@@ -332,6 +333,7 @@ function GameMapContent() {
       {/* Setup startowy (RULES.md 45): tajne cele, żeton Custodians, odkrycie celów —
           pełny ekran do domknięcia setupu, zanim ruszy faza strategii. */}
       <GameSetupOverlay />
+      <FactionBriefingAutoOpen gameId={gameId} />
       <BattleOverlay />
       {/* Wspólna scena kości (RULES.md / docs: dice) - Space Cannon, bombardowanie, Fracture,
           karty akcji. Pole bitwy ma własny stół. */}

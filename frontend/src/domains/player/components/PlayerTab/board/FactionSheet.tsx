@@ -5,6 +5,7 @@ import { getPlayerCardLayoutFields } from "@/domains/player/components/PlayerCar
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { getAbility } from "@/entities/lookup/abilities";
 import { lookupUnit } from "@/entities/lookup/units";
+import { FactionBriefingButton } from "@/domains/briefing/FactionBriefing";
 import { attribution, quoted } from "@/entities/lore/typography";
 import type { PlayerData } from "@/entities/data/types";
 import type { EmpireStats } from "../empireStats";
@@ -130,6 +131,7 @@ export function FactionSheet({ player, empire }: { player: PlayerData; empire?: 
               </figure>
             )}
             <LoreButton faction={player.faction} factionName={name} />
+            <FactionBriefingButton faction={player.faction} />
           </div>
           <Abilities ids={player.abilities ?? []} />
           <Commodities value={player.commodities ?? 0} max={player.commoditiesTotal ?? 0} />

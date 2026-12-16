@@ -1,0 +1,81 @@
+/*
+ * Minimal logic-stage layout for the faction briefing window (T-0617).
+ * The visual look is T-0618; stacking only from zIndexVariables.css
+ * (the Modal gets zIndex="var(--z-faction-briefing)").
+ * The modal overlay starts below the top bar and the reaction banner slot.
+ */
+
+.overlay,
+.inner {
+  top: max(var(--map-viewport-top, 0px), calc(var(--banner-slot-h, 0px) + 8px));
+}
+
+.window {
+  max-height: calc(
+    100dvh - max(var(--map-viewport-top, 0px), calc(var(--banner-slot-h, 0px) + 8px)) - 32px
+  );
+}
+
+.header {
+  flex: none;
+}
+
+.title {
+  font-size: var(--ds-fz-xl);
+}
+
+.body {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-md);
+}
+
+.kicker {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ds-ink-lo);
+}
+
+.tagline {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  color: var(--ds-ink);
+}
+
+.sectionHeading {
+  margin: 0 0 var(--ds-space-xs);
+  font-size: var(--ds-fz-md);
+  color: var(--ds-ink-hi);
+}
+
+.list {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-xs);
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--ds-fz-sm);
+}
+
+.source {
+  font-size: var(--ds-fz-xs);
+  color: var(--ds-ink-lo);
+}
+
+.summary {
+  border-top: 1px solid var(--ds-h14);
+  padding-top: var(--ds-space-md);
+}

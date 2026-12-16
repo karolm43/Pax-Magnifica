@@ -1,7 +1,7 @@
 ---
 id: T-0617
 title: Faction briefing window - opens after the intro for your faction, reopens from the faction sheet
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-15
@@ -75,3 +75,91 @@ npx vitest --run src/domains/briefing src/domains/player src/pages
 
 - Visual design (T-0618), briefing content (T-0616/T-0619/T-0620), backend, `GameSetupOverlay.tsx`, `LoreButton.*`,
   the intro (T-0613/T-0614).
+
+## Result
+
+### Changed files
+
+- `frontend/src/api/useFactionBriefing.ts` (new) - react-query hook + DTO types mirroring T-0615; 404 resolves to
+  `null`, no retry on 404, `staleTime: Infinity`.
+- `frontend/src/domains/briefing/briefingStore.ts` (new) - zustand store for the single open briefing window.
+- `frontend/src/domains/briefing/useBriefingAutoOpen.ts` (new) - opens once for the viewer seat when the route state
+  has `newGame: true` and the briefing exists; remembers the arrival key (`location.key` + faction) in
+  `sessionStorage["briefing:auto-opened"]` (survives reload with the same history entry; new navigation opens again);
+  per-mount ref handles React StrictMode; skips bots/neutral seats.
+- `frontend/src/domains/briefing/FactionBriefing.tsx` (new) - portal `role="dialog"` with `aria-labelledby` the
+  faction name, sections as headings + lists, inline `*italics*` -> `<em>`, source labels as plain text
+  `Ruling: <file stem> - <heading>`, `<FactionSummary faction=... />`, Close button + Esc; exports
+  `FactionBriefingAutoOpen` (auto-open + store-driven window).
+- `frontend/src/domains/briefing/FactionBriefing.module.css` (new) - minimal layout; overlay starts below
+  `--map-viewport-top` and `--banner-slot-h`, `z-index: calc(var(--z-setup-overlay, 4500) + 1)`.
+- `frontend/src/pages/GameMapPage.tsx` - mount line `<FactionBriefingAutoOpen />` next to `<GameSetupOverlay />`.
+- `frontend/src/domains/player/components/PlayerTab/board/FactionSheet.tsx` - "Briefing" button beside `LoreButton`
+  (shown only when the faction has a briefing; opens the shared window).
+- `frontend/src/domains/briefing/FactionBriefing.test.tsx` (new) - rendering, source labels, italics, summary,
+  Close/Esc, auto-open with/without `newGame`, 404, network viewer seat vs first human seat, StrictMode single
+  request/open, reload persistence, sheet button present/absent on 404.
+
+### QA
+
+- `npx tsc --noEmit -p tsconfig.app.json` -> clean.
+- `npx eslint src/domains/briefing src/api src/pages src/domains/player` -> clean.
+- `npx vitest --run src/domains/briefing src/domains/player src/pages` -> 33 files, 288 tests passed.
+- Note: the rules browser has `/rules/:slug` (topic file stem) only, no heading anchor/deep link, so "Rules to
+  remember" source labels are plain text, not links.
+
+### Anti-vacuity
+
+- Dropped the `newGame` check in `useBriefingAutoOpen.ts` (`factionId = viewerFaction`, removed `!newGame` guard):
+  `npx vitest --run src/domains/briefing/FactionBriefing.test.tsx -t "without newGame"` -> 1 failed:
+  `FactionBriefingAutoOpen does not open without newGame and does not request a briefing` at
+  `FactionBriefing.test.tsx:343` (`expected <div role="dialog" ...> to be null`). Restored -> green.
+- Removed the `sessionStorage` seen check in `useBriefingAutoOpen.ts`: reload test failed at
+  `FactionBriefing.test.tsx:409` (`expected <div role="dialog" ...> to be null`). Restored -> green.
+- Removed the `briefing &&` guard on the FactionSheet button: 404 sheet test failed at
+  `FactionBriefing.test.tsx:437` (`expected <button ...> to be null`). Restored -> green.
+- Made the 404 catch return a stub briefing in `useFactionBriefing.ts`: 404 auto-open test failed at
+  `FactionBriefing.test.tsx:358` (`expected <div role="dialog" ...> to be null`). Restored -> green.
+
+### Attempt 2
+
+### Changed files
+
+- `frontend/src/domains/briefing/FactionBriefing.tsx` - rebuilt the window on the ds `Modal`
+  (`title` = faction name, focus trap, Esc/backdrop, footer `Dialog.Close` button); controlled `opened` +
+  two-phase mount so closing returns focus to the opener; `FactionBriefingAutoOpen` clears the store on
+  unmount and game change; `FactionBriefingButton` (with `QueryClientContext` guard for isolated tests) moved here.
+- `frontend/src/domains/briefing/FactionBriefing.module.css` - ds Modal clearance below top bar/banner,
+  no hand-rolled portal/overlay; uses the dedicated z token through the Modal prop.
+- `frontend/src/domains/briefing/useBriefingAutoOpen.ts` - network viewer must match `me.player_id`
+  (spectators/unmatched ids do not fall back to the first human seat); waits for `network/me` before opening.
+- `frontend/src/domains/briefing/FactionBriefing.test.tsx` - added focus return to the sheet button,
+  500 error, spectator and unmatched network seat, briefing-above-setup/reveal, and store reset on unmount
+  and game change tests.
+- `frontend/src/api/useFactionBriefing.ts` - removed the dead fallback QueryClient.
+- `frontend/src/domains/player/components/PlayerTab/board/FactionSheet.tsx` - uses `FactionBriefingButton`.
+- `frontend/src/pages/GameMapPage.tsx` - passes `gameId` to `FactionBriefingAutoOpen`.
+- `frontend/src/styles/zIndexVariables.css` + `frontend/src/styles/zIndexVariables.test.ts` -
+  `--z-faction-briefing: 4501` (above `--z-setup-overlay`, below `--z-intro-overlay`) and its guard.
+
+### QA
+
+- `npx tsc --noEmit -p tsconfig.app.json` -> clean.
+- `npx eslint src/domains/briefing src/api src/pages src/domains/player src/styles/zIndexVariables.test.ts` -> clean.
+- `npx vitest --run src/domains/briefing src/domains/player src/pages src/styles/zIndexVariables.test.ts`
+  -> 34 files, 302 tests passed.
+- Skipped: none.
+
+### Anti-vacuity (attempt 2)
+
+- Focus return: before the two-phase/modal fix, the sheet test failed at
+  `expect(document.activeElement).toBe(button)` (`FactionBriefing.test.tsx:554`, active element was `<body>`);
+  after the fix -> green.
+- Store reset: temporarily disabled the mount/game change `closeBriefing()` calls and the unmount microtask:
+  - unmount test failed at `FactionBriefing.test.tsx:506` (`expected 'sol' to be null`);
+  - game-id-change test failed at `FactionBriefing.test.tsx:533` (`expected <div ...data-open...> to be null`).
+  Restored -> green.
+- Network spectator guard: temporarily set `hasOwnSeat = true`: spectator test failed at
+  `FactionBriefing.test.tsx:400` (`expected ['sol'] to deeply equal []`). Restored -> green.
+- Stacking token: `zIndexVariables.test.ts` asserts `--z-faction-briefing` is above setup and below intro,
+  and that `FactionBriefing.tsx` passes `zIndex="var(--z-faction-briefing)"`.
