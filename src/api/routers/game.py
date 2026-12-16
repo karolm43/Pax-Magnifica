@@ -256,6 +256,8 @@ def _faction_info(f: FactionDef, registry: StaticDataRegistry) -> FactionInfo:
         promissory_notes=list(f.promissory_notes),
         commodities=f.commodities,
         complexity=f.complexity,
+        quotes=list(f.quotes),
+        information=f.information,
         breakthrough=_faction_breakthrough_id(f.id, registry),
         starting_units=_faction_starting_units(f),
         implemented=faction_support.is_implemented(f.id),

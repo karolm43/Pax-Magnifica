@@ -95,6 +95,10 @@ class FactionInfo(BaseModel):
     promissory_notes: list[str] = Field(default_factory=list)
     commodities: int = 0
     complexity: str | None = None
+    # Raw asset strings: official faction quotes and the dossier text. Optional
+    # because DS and homebrew data carry neither field.
+    quotes: list[str] = Field(default_factory=list)
+    information: str | None = None
     # Przełom frakcji (breakthrough, Thunder's Edge) — identyfikator dopasowany po
     # ``BreakthroughDef.faction``; None, gdy frakcja go nie ma. Front rozwiązuje go po
     # swoich danych (komponent ``Breakthrough``), tak jak panel gracza w grze.

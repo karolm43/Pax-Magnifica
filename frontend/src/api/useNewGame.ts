@@ -28,6 +28,9 @@ export type FactionInfo = {
   promissory_notes: string[];
   commodities: number;
   complexity: string | null;
+  // Raw asset strings; split in `introDossier.ts`. Optional: DS/homebrew carry neither.
+  quotes?: string[];
+  information?: string | null;
   // Przełom frakcji (breakthrough) — identyfikator lub null, gdy frakcja go nie ma.
   breakthrough: string | null;
   // Flota startowa rozbita na pozycje (liczba + typ jednostki). Front rozwiązuje

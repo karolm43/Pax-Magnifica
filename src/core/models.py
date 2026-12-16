@@ -157,6 +157,11 @@ class FactionDef(_StaticModel):
     # Złożoność frakcji (Low/Moderate/High) z danych AsyncTI4 — czysto informacyjna,
     # pokazywana w podglądzie frakcji na ekranie setupu. Brak w danych → None.
     complexity: str | None = None
+    # Official faction quotes (raw asset strings, no parsing) and the faction
+    # dossier ("Shaleri Passage\nPopulation: ...") from the faction JSON. Absent
+    # in DS and homebrew data sets, so both fields stay optional.
+    quotes: list[str] = Field(default_factory=list)
+    information: str | None = None
     preferred_colours: list[str] = Field(default_factory=list, alias="preferredColours")
     # Liderzy frakcji (agent/commander/hero) — identyfikatory z danych AsyncTI4.
     leaders: list[str] = Field(default_factory=list)

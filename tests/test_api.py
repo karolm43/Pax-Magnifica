@@ -121,6 +121,20 @@ def test_get_factions(client: TestClient) -> None:
     # during setup" — wchodzi do gry tylko przez akcję Firmamentu).
     assert "firmament" in ids
     assert "obsidian" not in ids
+    # Official faction carries both asset quotes and the dossier text from the catalog.
+    ghost = next((f for f in factions if f["id"] == "ghost"), None)
+    assert ghost is not None
+    assert isinstance(ghost["quotes"], list)
+    assert len(ghost["quotes"]) == 2
+    assert ghost["information"].startswith("Shaleri Passage\n")
+    # A faction whose asset entry carries neither field (The Obsidian in
+    # te_factions.json; DS/homebrew are not enabled sources and are not loaded at
+    # all) -> empty list / None with schema defaults.
+    obsidian = client.get("/factions/obsidian")
+    assert obsidian.status_code == 200
+    obsidian_body = obsidian.json()
+    assert obsidian_body["quotes"] == []
+    assert obsidian_body["information"] is None
 
 
 def test_setup_rejects_non_playable_faction(client: TestClient) -> None:
