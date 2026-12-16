@@ -52,6 +52,8 @@ ask the graph instead of grepping the tree: `graphify affected <symbol>` for its
 callers, `graphify query "<topic>"`. Every finding still cites file and line from
 the real source.
 
+### Backend / Rules / Engine diffs
+
 1. **Layer direction.** `core/` must not import `api/` or `engine/`. Rules logic
    belongs in `core/`, HTTP in `api/`, bot in `engine/`.
 2. **Central points.** Payment, TG, tokens, exhaust, planet control, units, tech,
@@ -78,6 +80,15 @@ the real source.
    validation by design. Nothing in `src/engine/` may call them.
 10. **Determinism.** No `time.time()` in `core/`; `now` is injected.
 11. **Ticket & anti-vacuity.** Verify the diff matches the ticket's `## Done when` and `## Out of scope`, and that `## Result` includes a real `### Anti-vacuity` run (new test failing before the fix, green after) when behaviour changed.
+
+### Frontend / Designer diffs
+
+Apply these checks for `frontend/` and `designer` tickets (skip backend-only points 1–5 and 7–10 above unless Python files were touched):
+
+1. **Design system & reuse.** Follows `frontend/src/ds/STYLE.md`; `z-index` values come only from `frontend/src/styles/zIndexVariables.css`; no private `@/ds/*.module.css` imports in feature code; reuses canonical components (`Unit`, `PromissoryNote`, `PlanetCard`, `AppModal`, `FullscreenWindow`/`SceneShell`). If visible game state changed, verify `describeActivity.tsx` coverage.
+2. **Hard UI constraints (`AGENTS.md`, `docs/UI_DECISIONS.md`).** Respects the 12 px text floor (`minFontSize.test.ts`), `prefers-reduced-motion` on animations/transitions, top bar (`--map-viewport-top`) and fixed reaction-banner clearance, map-pick clickability, no planet/tech checkbox lists in decision windows, and drag-to-play from hand.
+3. **React & E2E hygiene.** Safe under React StrictMode double-mount/effect re-runs (no duplicated IDs, requests, timers, or pill counts). Tests query by ARIA role (`getByRole`). Any `frontend/e2e/**` edits only update selectors/helpers for moved UI without weakening assertions or removing behaviour checks.
+4. **Designer authority & anti-vacuity.** `designer` owns layout, spacing, colour, surfaces, and motion — do not raise `BLOCKER` or `SHOULD_FIX` over subjective visual taste (visual look is verified by the orchestrator's screenshot check). Pure CSS/layout styling changes with no logic change do not require a revert-style anti-vacuity run if Vitest/layout guards and screenshots cover `## Done when`.
 ## Run the QA yourself
 
 Do not trust the author's QA claim. Run the ticket's `## QA` commands on the changed files

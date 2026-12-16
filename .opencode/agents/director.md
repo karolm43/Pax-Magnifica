@@ -99,6 +99,7 @@ You **never** edit application code (`src/`, `frontend/`), **never** modify code
    - Required frontmatter: `id`, `title`, `status: open`, `owner` (`builder` | `designer` | `orchestrator` | `scribe` | `rulings`), `scope` (`backend` | `frontend` | `rules` | `docs` | `mixed`), `created`.
    - Required sections in order: `## Goal`, `## Context`, `## Steps`, `## Done when`, `## QA`, `## Out of scope`.
    - Put exact `file:line` references, central points/hooks to reuse, and relevant guards (`test_actor_guard.py`, `test_flow_coverage.py`, `test_ruling_coverage.py`, `test_activity.py`) into `## Context` so `builder` does not guess.
+   - For `owner: designer` tickets, specify **problems, constraints, and acceptance criteria** (`docs/UI_DECISIONS.md`, `frontend/src/ds/STYLE.md`, 12 px floor, `zIndexVariables.css`, ARIA-role tests, plus `frontend/index.html` or affected `frontend/e2e/**` specs when relevant) — do **not** dictate visual structure, component split, or CSS recipes in `## Steps`. Keep `## Steps` outcome-focused (baseline shots → visual/layout implementation → tests/E2E selector updates → verification shots) and let `designer` own the look.
    - Mark any new file created by the ticket as `` `+path/to/file` `` in `## Steps`. List exact runnable commands in `## QA`.
 6. **Update `docs/tickets/QUEUE.md`:** Maintain an `## Active Queue` table at the top of `docs/tickets/QUEUE.md` with columns:
    `| Ticket | Owner | Depends on | Owns (files) | Status |`
