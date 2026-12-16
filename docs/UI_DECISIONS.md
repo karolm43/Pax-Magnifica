@@ -4,11 +4,17 @@ Player-facing UI decisions the code must follow; agents read this before touchin
 
 Visual style (designer's own, GPT-6.3 Astra, user decision 2026-12-16): [frontend/src/ds/STYLE.md](../frontend/src/ds/STYLE.md) - surfaces, controls, type roles, HUD edge ownership and the 1280/1366/1920 rules; the decisions below are hard constraints it obeys.
 
-## (a) Tactical action: step trail
+## (a) Tactical action: step trail + one action panel
 
-No wizard window with a stepper. A step trail in the top bar (Activation -> Movement [Move ships, Space cannon
-offense] -> Space combat -> Invasion [sub-steps] -> Production) plus one small box per step.
-Code: `TacticalTrail/`, `TacticalActionWindow/`, T-0580/T-0581 (user decision 2026-12-14).
+No wizard window with a stepper. The step trail in the top bar shows where we are: phase, current step, skipped
+steps marked (Activation -> Movement [Move ships, Space cannon offense] -> Space combat -> Invasion [sub-steps] ->
+Production). The **action panel** is one window in one fixed place for the whole tactical action and hosts
+movement, space cannon, invasion (bombardment, landing, Space Cannon Defense, establish control) and production;
+only space and ground combat open the fullscreen battle scene with the dice and return to the panel. A step where
+the player has nothing to decide is skipped by the engine: the trail marks it, the feed gets one line, reaction
+windows still open.
+Code: `TacticalTrail/`, `TacticalActionWindow/`, tickets T-0640, T-0641, T-0642 (user decision 2026-12-16;
+supersedes the "one small box per step" of T-0580/T-0581).
 
 ## (b) Activating a system asks for confirmation
 
@@ -47,3 +53,11 @@ Windows stay good-looking, and are balanced where balance makes sense. This is *
 
 Every designer ticket checks this by eye at 1366x768 and 1920x1080 and names what it checked in `## Result`;
 window re-sweeps (T-0574) report violations as findings (user decision 2026-12-16).
+
+## (g) Fluid flow
+
+No click without a decision: no "Next step" / "Continue" after an action that already ended the step, and a step
+with nothing to decide is skipped by the engine. One confirm per decision, one end button per action. The same
+step name is shown once in the panel (the trail shows position, not a second title). The click budget lives in
+the T-0638 e2e test; a change that raises it needs a user decision.
+Code: `TacticalActionWindow/`, tickets T-0638, T-0639 (user decision 2026-12-16).
