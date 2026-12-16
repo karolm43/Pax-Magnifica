@@ -13,17 +13,17 @@
 .heading {
   margin: 0;
   font-family: var(--ds-font-display);
-  font-size: var(--text-title);
+  font-size: var(--ds-fz-sm);
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgb(var(--ds-cta-rgb) / 0.9);
+  color: var(--ds-cta);
 }
 
 .grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--ds-space-lg);
+  gap: var(--ds-space-md);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -40,20 +40,16 @@
   overflow: hidden;
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-lg);
-  background:
-    radial-gradient(ellipse 80% 90% at 85% 20%, rgb(var(--ds-cta-rgb) / 0.18), transparent 60%),
-    linear-gradient(160deg, color-mix(in oklab, var(--ds-ground) 70%, var(--ds-page)), var(--ds-page) 70%);
+  background: var(--pg-panel);
+  height: 100%;
   color: var(--ds-ink-hi);
   text-decoration: none;
-  box-shadow: var(--ds-shadow-md);
-  transition:
-    border-color var(--ds-dur) var(--ds-ease-standard),
-    transform var(--ds-dur) var(--ds-ease-standard);
+  box-shadow: var(--ds-bevel);
+  transition: border-color var(--ds-dur) var(--ds-ease-standard);
 }
 
 .tile:hover {
   border-color: rgb(var(--ds-cta-rgb) / 0.65);
-  transform: translateY(-2px);
 }
 
 .tile:focus-visible {
@@ -95,11 +91,11 @@
 }
 
 .tileTitle {
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
-  font-size: var(--ds-h3);
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-h5);
   font-weight: 700;
   line-height: 1.1;
-  color: var(--ds-yellow-4);
+  color: var(--ds-ink-hi);
   text-shadow: 0 2px 12px rgb(0 0 0 / 0.8);
 }
 

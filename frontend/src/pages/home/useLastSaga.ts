@@ -22,8 +22,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { fetchJson } from "@/api/fetchJson";
-import type { ActivityEntry, ActivityFeed } from "@/api/useBoardEditor";
+import type { ActivityEntry } from "@/api/useBoardEditor";
+import { saveStoryQuery, STORY_STALE_MS, type SaveStoryWire } from "@/domains/network/LobbyScreens.story";
 import { buildChronicle, type ChronicleQuote } from "@/domains/chronicle/buildChronicle";
 import {
   momentsForEntry,
@@ -80,29 +80,6 @@ export type UseLastSagaResult = {
   /** Loads this saga's save; ignored while a load is in flight or when there is no saga. */
   load: () => void;
 };
-
-type SaveStoryPlayerWire = {
-  id: string;
-  name: string;
-  faction_id: string | null;
-  color: string | null;
-  victory_points: number;
-  is_bot: boolean;
-};
-
-/** `GET /saves/{name}/story` answer (T-0477); `activity` is the `/history/activity` shape. */
-type SaveStoryWire = {
-  name: string;
-  broken: boolean;
-  round_number: number | null;
-  phase: string | null;
-  vps_to_win: number | null;
-  players: SaveStoryPlayerWire[];
-  activity: ActivityFeed;
-};
-
-/** How long a fetched story stays fresh: a window-focus refetch must not re-run the loop. */
-const STORY_STALE_MS = 5 * 60_000;
 
 const isHero = (id: string) => getLeaderById(id)?.type === "hero";
 
@@ -229,15 +206,14 @@ export function useLastSaga(options: { enabled?: boolean } = {}): UseLastSagaRes
 
   // Candidates newest first (the server sorts too, but the hook owns the choice). Saves that
   // cannot be a played game are skipped from the list data alone — broken, no players, or
-  // round 0 — so the story loop issues no fetch for them. The `name@modified` key also busts
+  // round 0 - so the story loop issues no fetch for them. The name and modification time bust
   // the story cache when a save file changes. Saves disabled means no candidates.
-  const candidateKey = useMemo(() => {
-    if (!enabled || !savesData?.enabled) return "";
+  const candidates = useMemo(() => {
+    if (!enabled || !savesData?.enabled) return [];
     return [...savesData.saves]
       .filter((s) => !s.broken && s.players.length > 0 && (s.round_number ?? 0) > 0)
       .sort((a, b) => b.modified - a.modified)
-      .map((s) => `${s.name}@${s.modified}`)
-      .join("\n");
+      .map(({ name, modified }) => ({ name, modified }));
   }, [enabled, savesData]);
 
   // The story of the first candidate that actually reads as a played game. The fallback loop
@@ -245,18 +221,14 @@ export function useLastSaga(options: { enabled?: boolean } = {}): UseLastSagaRes
   // throws: an unreadable candidate just means trying the next one, then giving up with null.
   // `staleTime` keeps a window-focus refetch from re-running the loop.
   const { data: story, isPending: storyPending } = useQuery<SaveStoryWire | null>({
-    queryKey: ["network", "saves", "story", candidateKey],
-    enabled: candidateKey.length > 0,
+    queryKey: ["network", "saves", "lastSaga", candidates],
+    enabled: candidates.length > 0,
     retry: false,
     staleTime: STORY_STALE_MS,
-    queryFn: async () => {
-      for (const token of candidateKey.split("\n")) {
-        const name = token.slice(0, token.lastIndexOf("@"));
+    queryFn: async ({ client }) => {
+      for (const candidate of candidates) {
         try {
-          const data = await fetchJson<SaveStoryWire>(
-            `/bot/saves/${encodeURIComponent(name)}/story`,
-            "save story",
-          );
+          const data = await client.fetchQuery(saveStoryQuery(candidate));
           if (data.broken || data.players.length === 0) continue;
           return data;
         } catch {
@@ -296,7 +268,7 @@ export function useLastSaga(options: { enabled?: boolean } = {}): UseLastSagaRes
 
   const status: LastSagaStatus = saga
     ? "ready"
-    : !enabled || savesError || (savesData !== undefined && (!savesData.enabled || !candidateKey))
+    : !enabled || savesError || (savesData !== undefined && (!savesData.enabled || !candidates.length))
       ? "empty"
       : savesPending || storyPending
         ? "loading"

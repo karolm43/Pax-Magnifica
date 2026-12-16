@@ -8,6 +8,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActivityEntry, ActivityFact } from "@/api/useBoardEditor";
 import { usePlayerName } from "@/domains/network/playerName";
+import { saveStoryQuery } from "@/domains/network/LobbyScreens.story";
 import { useLastSaga } from "./useLastSaga";
 
 type SaveInfo = {
@@ -157,7 +158,7 @@ function renderSaga(options?: { enabled?: boolean }) {
       { client },
       createElement(MemoryRouter, null, children),
     );
-  return renderHook(() => useLastSaga(options), { wrapper });
+  return { ...renderHook(() => useLastSaga(options), { wrapper }), client };
 }
 
 /** One playable save whose story is `storyWire(name)`; renders and waits for `ready`. */
@@ -187,6 +188,15 @@ afterEach(() => {
 });
 
 describe("useLastSaga", () => {
+  it("reuses the saga preview for the load list until the file changes", async () => {
+    const { client } = await renderReady();
+    const stories = () => fetchedUrls().filter((url) => url.endsWith("/story"));
+    await client.fetchQuery(saveStoryQuery(save("game-new.db", 200)));
+    expect(stories()).toEqual(["/bot/saves/game-new.db/story"]);
+    await client.fetchQuery(saveStoryQuery(save("game-new.db", 201)));
+    expect(stories()).toHaveLength(2);
+  });
+
   it("picks the newest non-broken save and builds the saga from its story", async () => {
     usePlayerName.setState({ name: "ANN" }); // case-insensitive profile match
     state.savesBody = {

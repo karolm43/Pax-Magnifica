@@ -549,6 +549,7 @@ async function openMenuPax(page: Page): Promise<void> {
   await expect(paxSwitch).toBeVisible();
   if (!(await paxSwitch.isChecked())) await paxSwitch.click();
   await expect(paxSwitch).toBeChecked();
+  await paxSwitch.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
 }
 
 async function openFactionPreview(page: Page): Promise<void> {

@@ -276,7 +276,8 @@ describe("Transmission", () => {
     // One light radial pool, shifted left (less haze on the right), reaching
     // alpha 0 before every box edge; the two 0.5 pools are gone.
     expect(overlay).toContain("ellipse 52% 60% at 42% 50%");
-    expect(overlay).toContain("rgb(5 4 3 / 0.34)");
+    expect(overlay).toContain("rgb(5 4 3 / 0.56)");
+    expect(block("\\.arrowButton")).toContain("background: var(--ds-ground)");
     expect(overlay).toContain("transparent 72%");
     expect(css).not.toContain("rgb(5 4 3 / 0.5)");
     expect(css).not.toContain("ellipse 78% 70%");

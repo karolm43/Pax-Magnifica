@@ -1,5 +1,6 @@
 import { IconArrowLeft, IconArrowRight, IconBulb, IconRoute } from "@tabler/icons-react";
-import { Button } from "@/ds";
+import { Button, MoreBelowAnchor } from "@/ds";
+import frame from "@/ds/MenuModal.module.css";
 import { AppModal } from "@/shared/ui/AppModal";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useTrainingGameStore } from "@/domains/setup/trainingGameStore";
@@ -40,7 +41,8 @@ export function HowToPlayModal() {
         opened={chapterId != null}
         onClose={closeGuide}
         title="How to play"
-        size={860}
+        size={960}
+        classNames={{ content: frame.content, header: frame.header, body: frame.body }}
         padding={0}
       >
         <div className={classes.layout}>
@@ -57,6 +59,7 @@ export function HowToPlayModal() {
                 {c.title}
               </button>
             ))}
+            <MoreBelowAnchor className={frame.cue} />
           </nav>
           {/* A new chapter starts at its top. */}
           <article key={chapter.id} className={classes.body} aria-labelledby="how-to-play-chapter">
@@ -70,7 +73,7 @@ export function HowToPlayModal() {
                   New to the game? Play a small table against bots, with the guide on and
                   nobody waiting.
                 </p>
-                <Button size="sm" onClick={startTraining}>
+                <Button variant="default" onClick={startTraining}>
                   Training game
                 </Button>
               </section>
@@ -88,9 +91,10 @@ export function HowToPlayModal() {
               </p>
             )}
             {chapter.tours && <TourLinks tours={chapter.tours} />}
+            <MoreBelowAnchor className={frame.cue} />
           </article>
         </div>
-        <footer className="overlay-modal-footer">
+        <footer className={`overlay-modal-footer ${classes.footer}`}>
           <p className="overlay-modal-note">Full rules: the Rules button (in game and in the main menu).</p>
           {/* Closes this window (via the store) and replays the whole tour and the first-time tips. */}
           {tourReady && (
@@ -114,14 +118,14 @@ export function HowToPlayModal() {
           </Button>
           {next ? (
             <Button
-              size="sm"
+              size="md"
               rightSection={<IconArrowRight size={14} aria-hidden="true" />}
               onClick={() => openGuide(next.id)}
             >
               Next: {next.title}
             </Button>
           ) : (
-            <Button size="sm" onClick={closeGuide}>
+            <Button size="md" onClick={closeGuide}>
               Start playing
             </Button>
           )}

@@ -45,8 +45,8 @@
   pointer-events: none;
   background: linear-gradient(
     270deg,
-    rgb(0 0 0 / 0.78) 0%,
-    rgb(0 0 0 / 0.6) 45%,
+    rgb(6 7 10 / 0.88) 0%,
+    rgb(6 7 10 / 0.74) 45%,
     rgb(0 0 0 / 0.22) 78%,
     transparent 100%
   );
@@ -121,9 +121,10 @@
 
 .tagline {
   margin: 4px 0 0;
+  text-align: right;
   font-family: var(--ds-font-display);
   font-size: clamp(0.8rem, 1vw, 0.95rem);
-  letter-spacing: 0.26em;
+  letter-spacing: min(0.26em, 0.78cqi);
   text-transform: uppercase;
   color: rgb(252 162 43 / 0.85);
   text-shadow: 0 2px 10px rgb(0 0 0 / 0.7);
@@ -171,14 +172,12 @@
   cursor: pointer;
   transition:
     background var(--ds-dur) var(--ds-ease-standard),
-    border-color var(--ds-dur) var(--ds-ease-standard),
-    transform var(--ds-dur) var(--ds-ease-standard);
+    border-color var(--ds-dur) var(--ds-ease-standard);
 }
 
 .navItem:hover:not(:disabled) {
   border-right-color: rgb(252 162 43);
   background: linear-gradient(270deg, rgb(252 162 43 / 0.16), rgb(252 162 43 / 0.04) 70%, transparent);
-  transform: translateX(-4px);
 }
 
 .navItem:focus-visible {
@@ -186,9 +185,6 @@
   outline-offset: 2px;
 }
 
-.navItem:active:not(:disabled) {
-  transform: translateX(-2px);
-}
 
 /* Niedostępna pozycja: szary KOLOR (nie opacity — animacja wejścia z `fill: both`
    trzyma opacity na 1 i nadpisałaby wyszarzenie). */
@@ -200,9 +196,6 @@
   color: var(--ds-ink-lo);
 }
 
-.navItem:disabled .navCaption {
-  color: rgb(134 142 150 / 0.7);
-}
 
 .navLabel {
   display: inline-flex;
@@ -231,13 +224,13 @@
 .navCaption {
   font-size: var(--ds-fz-xs);
   letter-spacing: 0.02em;
-  color: var(--ds-ink-lo);
+  color: var(--ds-ink);
   text-shadow: 0 1px 6px rgb(0 0 0 / 0.8);
   transition: color var(--ds-dur) var(--ds-ease-standard);
 }
 
 .navItem:hover:not(:disabled) .navCaption {
-  color: var(--ds-ink);
+  color: var(--ds-ink-hi);
 }
 
 .badge {
@@ -272,11 +265,11 @@
 .dlcTitle {
   margin: 0;
   font-family: var(--ds-font-display);
-  font-size: var(--text-data);
+  font-size: var(--ds-fz-sm);
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgb(252 162 43 / 0.9);
+  color: var(--ds-cta);
 }
 
 /* ── Pod bohaterem: Learn tiles + saga cover + DLC ─────────────────────── */
@@ -285,14 +278,10 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: clamp(28px, 5vh, 56px);
-  padding: clamp(36px, 7vh, 72px) clamp(28px, 4vw, 72px) clamp(32px, 6vh, 64px);
+  gap: var(--ds-space-lg);
+  padding: var(--ds-space-xl) max(24px, (100% - var(--pg-max)) / 2);
   border-top: 1px solid var(--ds-h14);
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--ds-page) 72%, transparent),
-    color-mix(in oklab, var(--ds-page) 94%, transparent) 30%
-  );
+  background: var(--pg-scrim);
 }
 
 .signIn {
@@ -339,8 +328,9 @@
   gap: 10px;
   padding: 6px 8px 6px 6px;
   border: 1px solid var(--ds-h14);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--ds-ground) 70%, transparent);
+  border-radius: var(--ds-radius-lg);
+  background: var(--pg-panel);
+  box-shadow: var(--ds-bevel);
   backdrop-filter: blur(8px);
   animation: fadeIn 0.6s var(--ds-ease-standard) 0.4s both;
 }
@@ -353,7 +343,7 @@
   border-radius: 50%;
   border: 1px solid rgb(252 162 43 / 0.6);
   background: radial-gradient(circle at 35% 30%, rgb(252 162 43 / 0.35), rgb(0 0 0 / 0.6));
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-display);
   font-weight: 700;
   color: rgb(255 211 74);
 }
@@ -375,9 +365,6 @@
   color: var(--ds-ink-lo);
 }
 
-.signIn {
-  border-radius: 999px;
-}
 
 /* ── Stopka ───────────────────────────────────────────────────────────── */
 
@@ -450,10 +437,6 @@
   .nav > * {
     animation-name: fadeIn;
   }
-  .navItem:hover:not(:disabled),
-  .navItem:active:not(:disabled) {
-    transform: none;
-  }
 }
 
 /* Niskie okno (laptopy 1280x720, 1366x768, 1920x900): menu z „Continue" jest o jedną
@@ -469,6 +452,13 @@
   }
   .navItem {
     padding-block: 5px;
+  }
+}
+
+@media (max-height: 740px) and (min-width: 1101px) {
+  .menuColumn {
+    gap: 18px;
+    padding-block: 18px;
   }
 }
 

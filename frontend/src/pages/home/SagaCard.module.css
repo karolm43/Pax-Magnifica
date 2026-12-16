@@ -3,8 +3,8 @@
  * ChronicleBook's, from the ONE shared source `domains/chronicle/chronicleTokens.css`
  * (`--chronicle-gold`, `--chronicle-ink`, `--chronicle-font`, …) that
  * `ChronicleBook.module.css` also consumes — palette/typography stay in sync
- * by construction. On top of the tokens: a book-cover frame (double gold
- * rule), gold-ruled standings and a real timeline (spine + gutter nodes,
+ * by construction. Inside the menu panel: gold-ruled standings
+ * and a real timeline (spine + gutter nodes,
  * as in the book) for the key-moment beats.
  * Text floor: nothing under 12 px (`--text-data` and up).
  */
@@ -12,30 +12,16 @@
 .cover {
   position: relative;
   display: grid;
-  /* Shared floor for every state (ready / invitation / loading placeholder):
-     the placeholder lands at the ready cover's height, so there is no jump. */
-  min-height: 600px;
+  /* Reserve the portrait slot, but only real chronicle beats add height. */
+  min-height: 290px;
   grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
   overflow: hidden;
-  border: 1px solid rgb(var(--chronicle-gold-rgb) / 0.35);
+  border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-lg);
-  background:
-    radial-gradient(ellipse at 50% 0%, rgb(var(--chronicle-gold-rgb) / 0.12), transparent 60%),
-    linear-gradient(180deg, rgb(20 16 10 / 0.72), rgb(10 10 14 / 0.55));
-  box-shadow: var(--ds-shadow-lg);
+  background: var(--pg-panel);
+  box-shadow: var(--ds-bevel);
   color: var(--chronicle-ink);
   animation: rise 0.6s var(--ds-ease) both;
-}
-
-/* The book's inner gilt frame. */
-.cover::before {
-  content: "";
-  position: absolute;
-  z-index: var(--z-anomaly-overlay);
-  inset: 8px;
-  border: 1px solid rgb(var(--chronicle-gold-rgb) / 0.22);
-  border-radius: var(--ds-radius-md);
-  pointer-events: none;
 }
 
 .coverSingle {
@@ -49,7 +35,6 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  min-height: 320px;
   overflow: hidden;
   border-right: 1px solid rgb(var(--chronicle-gold-rgb) / 0.25);
   background:
@@ -103,10 +88,12 @@
 .plateCaption {
   position: absolute;
   z-index: var(--z-anomaly-overlay);
-  inset-inline: 12px;
-  bottom: 14px;
+  inset-inline: 0;
+  bottom: 0;
+  padding: 36px 12px 14px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.88) 80%);
   text-align: center;
-  font-family: var(--chronicle-font);
+  font-family: var(--ds-font-display);
   font-size: 14px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -123,15 +110,16 @@
   flex-direction: column;
   gap: var(--ds-space-md);
   min-width: 0;
-  padding: clamp(22px, 3vw, 36px) clamp(22px, 3.4vw, 44px);
+  padding: var(--ds-space-lg);
+  justify-content: center;
 }
 
 .eyebrow {
   margin: 0;
   text-align: center;
-  font-family: var(--chronicle-font);
-  font-size: var(--text-data);
-  letter-spacing: 0.18em;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-fz-sm);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--chronicle-gold);
 }
@@ -139,8 +127,8 @@
 .chapterTitle {
   margin: 2px 0 0;
   text-align: center;
-  font-family: var(--chronicle-font);
-  font-size: clamp(22px, 2.6vw, 34px);
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-h3);
   font-weight: 400;
   line-height: 1.25;
   letter-spacing: 0.12em;
@@ -202,7 +190,7 @@
 }
 
 .standingVp {
-  font-family: var(--chronicle-font);
+  font-family: var(--ds-font-data);
   font-weight: 700;
   color: var(--chronicle-gold);
   white-space: nowrap;
@@ -325,17 +313,17 @@
   align-items: center;
   justify-content: center;
   gap: var(--ds-space-md);
-  margin-top: auto;
   padding-top: var(--ds-space-sm);
 }
 
 .continueButton {
-  padding: 13px 34px;
+  min-height: var(--ds-btn-h-lg);
+  padding: 0 24px;
   border: 1px solid rgb(var(--chronicle-gold-rgb) / 0.75);
   border-radius: var(--ds-radius-md);
-  background: linear-gradient(180deg, rgb(var(--ds-cta-rgb) / 0.95), rgb(var(--ds-cta-rgb) / 0.75));
+  background: var(--ds-cta);
   box-shadow: 0 4px 18px rgb(0 0 0 / 0.45);
-  color: var(--chronicle-node-bg);
+  color: var(--ds-cta-ink);
   font-family: var(--ds-font-display);
   font-size: var(--ds-fz-sm);
   font-weight: 700;
@@ -349,7 +337,6 @@
 
 .continueButton:hover:not(:disabled) {
   filter: brightness(1.12);
-  transform: translateY(-1px);
 }
 
 .continueButton:focus-visible,
@@ -486,9 +473,6 @@
 @media (max-width: 900px) {
   .cover {
     grid-template-columns: minmax(0, 1fr);
-    /* Lower floor on phones (the 600px desktop floor would leave half-empty
-       frames) — still shared by ready / invitation / loading, so no jump. */
-    min-height: 400px;
   }
   .plate {
     min-height: 190px;

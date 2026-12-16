@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
-import { NumberInput, Switch, SegmentedControl, Tabs } from "@/ds";
+import { MoreBelowAnchor, NumberInput, Switch, SegmentedControl, Tabs } from "@/ds";
+import frame from "@/ds/MenuModal.module.css";
 import { useSettingsStore } from "@/state/appStore";
 import { AppModal } from "@/shared/ui/AppModal";
 import type { ControlTokenDisplayMode } from "@/entities/game/controlTokenDisplay";
@@ -149,8 +150,9 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
   const setTipsEnabled = useTutorialStore((state) => state.setTipsEnabled);
 
   return (
-    <AppModal opened={opened} onClose={onClose} title="Settings" size={660} centered>
-      <Tabs defaultValue="game">
+    <AppModal opened={opened} onClose={onClose} title="Settings" size={700} padding={0}
+      classNames={{ content: styles.window, header: frame.header, body: frame.body }}>
+      <Tabs defaultValue="game" className={styles.tabs}>
         <Tabs.List className={styles.tabList}>
           <Tabs.Tab value="game" className={styles.tab}>
             Game
@@ -286,6 +288,7 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
               </SettingRow>
             )}
           </SettingGroup>
+          <MoreBelowAnchor className={frame.cue} />
         </Tabs.Panel>
 
         <Tabs.Panel value="display" className={styles.panel}>
@@ -415,12 +418,14 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
               onToggle={setTipsEnabled}
             />
           </SettingGroup>
+          <MoreBelowAnchor className={frame.cue} />
         </Tabs.Panel>
 
         <Tabs.Panel value="sound" className={styles.panel}>
           <SettingGroup label="Volume">
             <AudioSettingsPanel />
           </SettingGroup>
+          <MoreBelowAnchor className={frame.cue} />
         </Tabs.Panel>
 
         <Tabs.Panel value="testing" className={styles.panel}>
@@ -464,6 +469,7 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
               }
             />
           </SettingGroup>
+          <MoreBelowAnchor className={frame.cue} />
         </Tabs.Panel>
       </Tabs>
     </AppModal>

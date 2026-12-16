@@ -96,7 +96,7 @@ function NavItem({
 }
 
 /**
- * Profile in the top right corner: the name remembered on this computer. Accounts (sign in,
+ * Profile in the top left corner: the name remembered on this computer. Accounts (sign in,
  * game history, statistics) are the next stage, so the button is disabled with a reason.
  */
 function ProfileChip({ isGuest }: { isGuest: boolean }) {

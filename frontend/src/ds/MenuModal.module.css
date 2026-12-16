@@ -1,0 +1,39 @@
+/* AppModal slots for the menu. Reserve both the title and the scroll area
+   before the first query settles or the reader changes tabs. */
+.content {
+  height: min(760px, 100dvh - 96px);
+  max-height: calc(100dvh - max(48px, var(--ds-modal-top, 0px)) - 48px);
+}
+
+.header {
+  height: 56px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  font-family: var(--ds-font-text);
+  font-size: var(--ds-fz-sm);
+}
+
+.cue {
+  position: sticky;
+  bottom: calc(-1 * var(--scroll-inset, 20px));
+  flex: none;
+  height: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* Fade the last partial row under the cue, not through its label. */
+.cue > div {
+  flex: none;
+  width: calc(100% + 2 * var(--scroll-inline, 20px));
+  display: flex;
+  justify-content: center;
+  padding: 18px 0 8px;
+  background: linear-gradient(transparent, var(--ds-ground-2) 32%);
+}

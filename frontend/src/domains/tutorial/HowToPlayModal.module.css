@@ -1,18 +1,34 @@
 /* Okno How to play: spis rozdziałów po lewej, treść po prawej (jak okno skrótów: AppModal). */
 .layout {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 280px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  height: min(70vh, 640px);
+  flex: 1;
+  min-height: 0;
+}
+
+.footer {
+  flex: none;
+}
+
+.footer > button:last-child {
+  width: min(42%, 340px);
+}
+
+.footer > button {
+  min-height: var(--ds-btn-h-md);
 }
 
 .toc {
+  --scroll-inset: 12px;
+  --scroll-inline: 8px;
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 12px 8px;
   border-right: 1px solid var(--ds-h14);
   overflow-y: auto;
+  scroll-padding-bottom: 56px;
 }
 
 .tocItem {
@@ -20,6 +36,7 @@
   align-items: center;
   gap: 8px;
   flex: none;
+  min-height: 36px;
   padding: 5px 10px;
   border: 0;
   border-radius: 6px;
@@ -37,9 +54,9 @@
 }
 
 .tocItem[aria-current="page"] {
-  background: var(--ds-h14);
-  color: var(--ds-ink-hi);
-  box-shadow: inset 2px 0 0 var(--ds-accent);
+  background: rgb(var(--ds-select-rgb) / 0.18);
+  color: var(--ds-cta-hi);
+  box-shadow: inset 2px 0 0 var(--ds-select);
 }
 
 .tocItem:focus-visible {
@@ -55,14 +72,17 @@
 }
 
 .body {
+  --scroll-inline: 24px;
   padding: 18px 24px 20px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   color: var(--ds-ink-hi);
 }
 
 .heading {
   margin: 0 0 8px;
-  font-size: 20px;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-h3);
   font-weight: 600;
 }
 
@@ -80,7 +100,6 @@
   margin: 0 0 16px;
   padding: 12px 14px;
   border: 1px solid var(--ds-h22);
-  border-left: 3px solid var(--ds-accent);
   border-radius: 6px;
   background: rgb(0 0 0 / 0.25);
 }
@@ -105,7 +124,6 @@
   margin: 0;
   padding: 10px 12px;
   border: 1px solid var(--ds-h22);
-  border-left: 3px solid var(--ds-accent);
   border-radius: 6px;
   background: rgb(0 0 0 / 0.25);
   line-height: 1.5;
@@ -114,20 +132,25 @@
 .hint svg {
   flex: none;
   margin-top: 2px;
-  color: var(--ds-accent);
+  color: var(--ds-cta);
 }
 
 @media (max-width: 40em) {
   .layout {
     grid-template-columns: 1fr;
-    grid-template-rows: auto;
-    height: auto;
+    grid-template-rows: 28% minmax(0, 1fr);
   }
 
   .toc {
-    flex-direction: row;
-    flex-wrap: wrap;
     border-right: 0;
     border-bottom: 1px solid var(--ds-h14);
+  }
+
+  .footer {
+    flex-wrap: wrap;
+  }
+
+  .footer > button:last-child {
+    flex: 1;
   }
 }
