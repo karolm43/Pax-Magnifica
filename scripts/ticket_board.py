@@ -1,0 +1,596 @@
+"""Live Ticket & Queue Board server for Custodian Engine.
+
+Reads ``docs/tickets/QUEUE.md``, ``docs/tickets/T-*.md``, and
+``docs/handoff/ACTIVE.md`` on demand and serves an interactive web dashboard
+showing active queue order, ticket goals, statuses, dependencies, and
+remaining counts.
+
+Run:
+    uv run python -m scripts.ticket_board
+    # or via tickets.cmd on Windows
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import socket
+import threading
+import webbrowser
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+TICKETS_DIR = REPO_ROOT / "docs" / "tickets"
+QUEUE_FILE = TICKETS_DIR / "QUEUE.md"
+HANDOFF_FILE = REPO_ROOT / "docs" / "handoff" / "ACTIVE.md"
+UI_FILE = Path(__file__).resolve().with_name("ticket_board_ui.html")
+
+TICKET_ID_RE = re.compile(r"\b(T-\d{4})\b")
+TICKET_RANGE_RE = re.compile(r"\bT-(\d{4})\.\.T-(\d{4})\b")
+LEADING_TICKET_RE = re.compile(r"^(T-\d{4}(?:\.\.T-\d{4})?)\b(.*)$")
+BEFORE_CLAUSE_RE = re.compile(r"\bbefore\s+T-\d{4}(?:\.\.T-\d{4})?\b", re.IGNORECASE)
+STATUS_TOKEN_RE = re.compile(r"^(open|in-progress|review|blocked|done)\b(.*)$", re.IGNORECASE)
+BLOCK_HEADING_RE = re.compile(r"^(Block\s+\d+\s+notes.*)$")
+
+STATUS_PRIORITY: dict[str, int] = {
+    "in-progress": 0,
+    "blocked": 1,
+    "review": 2,
+    "open": 3,
+    "done": 4,
+}
+
+
+@dataclass(frozen=True)
+class QueueEntry:
+    """One parsed row from ``## Active Queue`` in ``QUEUE.md``."""
+
+    ticket_id: str
+    queue_index: int
+    queue_summary: str
+    queue_owner: str
+    depends_raw: str
+    depends_ids: tuple[str, ...]
+    owns_raw: str
+    queue_status: str
+    queue_note: str
+
+
+def _expand_ticket_ids(text: str, *, exclude: str | None = None) -> tuple[str, ...]:
+    """Extract ordered, unique ``T-xxxx`` IDs from prose, expanding ``T-a..T-b`` ranges."""
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def _add(tid: str) -> None:
+        if tid != exclude and tid not in seen:
+            seen.add(tid)
+            found.append(tid)
+
+    # First expand explicit ranges like T-0563..T-0573 so order stays intact.
+    range_spans: list[tuple[int, int]] = []
+    for match in TICKET_RANGE_RE.finditer(text):
+        range_spans.append((match.start(), match.end()))
+        start_num = int(match.group(1))
+        end_num = int(match.group(2))
+        if start_num <= end_num and (end_num - start_num) <= 200:
+            for num in range(start_num, end_num + 1):
+                _add(f"T-{num:04d}")
+
+    for match in TICKET_ID_RE.finditer(text):
+        inside_range = any(s <= match.start() and match.end() <= e for s, e in range_spans)
+        if not inside_range:
+            _add(match.group(1))
+
+    return tuple(found)
+
+
+def _split_table_cells(line: str) -> list[str]:
+    stripped = line.strip()
+    if stripped.startswith("|"):
+        stripped = stripped[1:]
+    if stripped.endswith("|"):
+        stripped = stripped[:-1]
+    return [cell.strip() for cell in stripped.split("|")]
+
+
+def _is_separator_row(cells: list[str]) -> bool:
+    return bool(cells) and all(re.fullmatch(r":?-{3,}:?", cell) is not None for cell in cells)
+
+
+def _parse_queue_status(raw: str) -> tuple[str, str]:
+    text = raw.strip()
+    match = STATUS_TOKEN_RE.match(text)
+    if not match:
+        return ("unknown", text)
+    status = match.group(1).lower()
+    note = match.group(2).strip()
+    if note.startswith("(") and note.endswith(")"):
+        note = note[1:-1].strip()
+    return (status, note)
+
+
+def _parse_depends_ids(depends_cell: str, *, exclude: str | None = None) -> tuple[str, ...]:
+    """Extract prerequisite ticket IDs from the ``Depends on`` column."""
+    stripped = depends_cell.strip()
+    if not stripped or stripped == "-" or re.match(r"^-\s*[;(]", stripped):
+        return ()
+    cleaned = BEFORE_CLAUSE_RE.sub("", stripped)
+    return _expand_ticket_ids(cleaned, exclude=exclude)
+
+
+def parse_queue_markdown(
+    text: str,
+) -> tuple[dict[str, QueueEntry], dict[str, str], list[dict[str, str]]]:
+    """Parse Active Queue entries, Parked reasons, and recent Block notes from ``QUEUE.md``."""
+    active_entries: dict[str, QueueEntry] = {}
+    parked: dict[str, str] = {}
+    block_notes: list[dict[str, str]] = []
+
+    section: str | None = None
+    in_active_table = False
+    in_parked_table = False
+    queue_idx = 0
+
+    current_note_title: str | None = None
+    current_note_lines: list[str] = []
+
+    def _flush_note() -> None:
+        nonlocal current_note_title, current_note_lines
+        if current_note_title is not None:
+            body = "\n".join(current_note_lines).strip()
+            if body:
+                block_notes.append({"title": current_note_title, "body": body})
+        current_note_title = None
+        current_note_lines = []
+
+    for raw_line in text.splitlines():
+        line = raw_line.rstrip()
+        stripped = line.strip()
+
+        if stripped.startswith("## "):
+            _flush_note()
+            heading = stripped[3:].strip()
+            in_active_table = False
+            in_parked_table = False
+            if heading.startswith("Active Queue"):
+                section = "active"
+            elif heading.startswith("Parked"):
+                section = "parked"
+            else:
+                section = "other"
+            continue
+
+        if stripped.startswith("# "):
+            _flush_note()
+            section = "other"
+            in_active_table = False
+            in_parked_table = False
+            continue
+
+        if section == "active":
+            if stripped.startswith("|"):
+                _flush_note()
+                cells = _split_table_cells(stripped)
+                if _is_separator_row(cells):
+                    continue
+                if cells and cells[0].lower() == "ticket":
+                    in_active_table = True
+                    continue
+                if in_active_table and len(cells) >= 5:
+                    ticket_cell = cells[0]
+                    owner_cell = cells[1]
+                    depends_cell = cells[2]
+                    owns_cell = cells[3]
+                    # Some rows in QUEUE.md accidentally include an empty extra cell before status.
+                    status_cell = cells[-1]
+                    q_status, q_note = _parse_queue_status(status_cell)
+                    lead_match = LEADING_TICKET_RE.match(ticket_cell.strip())
+                    if not lead_match:
+                        continue
+                    ids = _expand_ticket_ids(lead_match.group(1))
+                    if not ids:
+                        continue
+                    summary = lead_match.group(2).strip(" -:–—")
+                    for tid in ids:
+                        queue_idx += 1
+                        deps = _parse_depends_ids(depends_cell, exclude=tid)
+                        active_entries[tid] = QueueEntry(
+                            ticket_id=tid,
+                            queue_index=queue_idx,
+                            queue_summary=summary,
+                            queue_owner=owner_cell,
+                            depends_raw=depends_cell,
+                            depends_ids=deps,
+                            owns_raw=owns_cell,
+                            queue_status=q_status,
+                            queue_note=q_note,
+                        )
+                continue
+
+            in_active_table = False
+            note_match = BLOCK_HEADING_RE.match(stripped)
+            if note_match:
+                _flush_note()
+                current_note_title = note_match.group(1)
+                current_note_lines = []
+            elif current_note_title is not None:
+                current_note_lines.append(line)
+
+        elif section == "parked" and stripped.startswith("|"):
+            cells = _split_table_cells(stripped)
+            if _is_separator_row(cells):
+                continue
+            if cells and cells[0].lower() == "ticket":
+                in_parked_table = True
+                continue
+            if in_parked_table and len(cells) >= 2:
+                reason = cells[1]
+                for tid in _expand_ticket_ids(cells[0]):
+                    parked[tid] = reason
+
+    _flush_note()
+    return active_entries, parked, block_notes[:4]
+
+
+def _parse_ticket_file(path: Path) -> dict[str, Any]:
+    """Parse one ``T-xxxx-*.md`` ticket file into frontmatter fields and sections."""
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    fields: dict[str, str] = {}
+    body_lines = lines
+
+    if lines and lines[0].strip() == "---":
+        try:
+            end_idx = lines.index("---", 1)
+            for line in lines[1:end_idx]:
+                key, sep, value = line.partition(":")
+                if sep:
+                    fields[key.strip()] = value.strip()
+            body_lines = lines[end_idx + 1 :]
+        except ValueError:
+            pass
+
+    sections: dict[str, str] = {}
+    current_heading: str | None = None
+    buffer: list[str] = []
+
+    def _commit() -> None:
+        if current_heading is not None:
+            sections[current_heading] = "\n".join(buffer).strip()
+
+    for line in body_lines:
+        if line.startswith("## "):
+            _commit()
+            current_heading = line[3:].strip()
+            buffer = []
+        elif current_heading is not None:
+            buffer.append(line)
+    _commit()
+
+    file_id = fields.get("id", "")
+    if not file_id:
+        match = TICKET_ID_RE.search(path.name)
+        file_id = match.group(1) if match else path.stem
+
+    return {
+        "id": file_id,
+        "filename": path.name,
+        "path": f"docs/tickets/{path.name}",
+        "title": fields.get("title", path.stem),
+        "file_status": fields.get("status", "unknown").lower(),
+        "owner": fields.get("owner", "unknown"),
+        "scope": fields.get("scope", "unknown"),
+        "created": fields.get("created", ""),
+        "goal": sections.get("Goal", ""),
+        "context": sections.get("Context", ""),
+        "steps": sections.get("Steps", ""),
+        "done_when": sections.get("Done when", ""),
+        "qa": sections.get("QA", ""),
+        "out_of_scope": sections.get("Out of scope", ""),
+        "question": sections.get("Question", ""),
+        "result": sections.get("Result", ""),
+        "progress": sections.get("Progress", ""),
+    }
+
+
+def build_board_payload(
+    *,
+    tickets_dir: Path = TICKETS_DIR,
+    queue_file: Path = QUEUE_FILE,
+    handoff_file: Path = HANDOFF_FILE,
+) -> dict[str, Any]:
+    """Assemble the complete JSON payload for the Ticket & Queue Board."""
+    queue_text = queue_file.read_text(encoding="utf-8-sig") if queue_file.exists() else ""
+    active_entries, parked_map, block_notes = parse_queue_markdown(queue_text)
+
+    raw_tickets: dict[str, dict[str, Any]] = {}
+    for path in sorted(tickets_dir.glob("T-*.md")):
+        if path.is_file():
+            parsed = _parse_ticket_file(path)
+            raw_tickets[parsed["id"]] = parsed
+
+    # Merge queue metadata with ticket files.
+    all_ids = sorted(set(raw_tickets.keys()) | set(active_entries.keys()))
+    merged: list[dict[str, Any]] = []
+    effective_statuses: dict[str, str] = {}
+    titles_by_id: dict[str, str] = {}
+
+    for tid in all_ids:
+        file_data = raw_tickets.get(tid)
+        q_entry = active_entries.get(tid)
+        parked_reason = parked_map.get(tid, "")
+
+        if file_data is not None:
+            status = file_data["file_status"]
+            title = file_data["title"]
+            owner = file_data["owner"]
+        else:
+            status = q_entry.queue_status if q_entry else "unknown"
+            title = q_entry.queue_summary if q_entry else tid
+            owner = q_entry.queue_owner if q_entry else "unknown"
+
+        # If QUEUE.md already marks a ticket done/in-progress/review while the file lags
+        # (or vice versa), expose both and use the file status as primary unless missing.
+        q_status = q_entry.queue_status if q_entry else ""
+        status_mismatch = bool(
+            q_entry and file_data and q_status != "unknown" and q_status != status
+        )
+
+        effective_statuses[tid] = status
+        titles_by_id[tid] = title
+
+        merged.append(
+            {
+                "id": tid,
+                "filename": file_data["filename"] if file_data else "",
+                "path": file_data["path"] if file_data else "",
+                "title": title,
+                "status": status,
+                "queue_status": q_status,
+                "status_mismatch": status_mismatch,
+                "owner": owner,
+                "queue_owner": q_entry.queue_owner if q_entry else "",
+                "scope": file_data["scope"] if file_data else "unknown",
+                "created": file_data["created"] if file_data else "",
+                "in_active_queue": q_entry is not None,
+                "queue_index": q_entry.queue_index if q_entry else None,
+                "queue_summary": q_entry.queue_summary if q_entry else "",
+                "queue_note": q_entry.queue_note if q_entry else "",
+                "depends_raw": q_entry.depends_raw if q_entry else "",
+                "depends_ids": list(q_entry.depends_ids) if q_entry else [],
+                "owns_raw": q_entry.owns_raw if q_entry else "",
+                "parked": tid in parked_map,
+                "parked_reason": parked_reason,
+                "goal": file_data["goal"] if file_data else "",
+                "context": file_data["context"] if file_data else "",
+                "steps": file_data["steps"] if file_data else "",
+                "done_when": file_data["done_when"] if file_data else "",
+                "qa": file_data["qa"] if file_data else "",
+                "out_of_scope": file_data["out_of_scope"] if file_data else "",
+                "question": file_data["question"] if file_data else "",
+                "result": file_data["result"] if file_data else "",
+                "progress": file_data["progress"] if file_data else "",
+            }
+        )
+
+    # Resolve dependency statuses and runnable readiness.
+    for item in merged:
+        dep_details: list[dict[str, str]] = []
+        all_deps_done = True
+        for dep_id in item["depends_ids"]:
+            dep_status = effective_statuses.get(dep_id, "unknown")
+            if dep_status != "done":
+                all_deps_done = False
+            dep_details.append(
+                {
+                    "id": dep_id,
+                    "status": dep_status,
+                    "title": titles_by_id.get(dep_id, ""),
+                }
+            )
+        item["dependencies"] = dep_details
+        item["runnable"] = (
+            item["status"] == "open"
+            and not item["parked"]
+            and item["in_active_queue"]
+            and all_deps_done
+        )
+
+    # Compute summary statistics.
+    by_status: dict[str, int] = {
+        "open": 0,
+        "in-progress": 0,
+        "review": 0,
+        "blocked": 0,
+        "done": 0,
+    }
+    by_owner_remaining: dict[str, int] = {}
+    by_scope_remaining: dict[str, int] = {}
+    active_total = 0
+    active_done = 0
+    active_remaining = 0
+    active_open = 0
+    active_in_progress = 0
+    active_review = 0
+    active_blocked = 0
+    runnable_count = 0
+    waiting_deps_count = 0
+    parked_count = 0
+
+    for item in merged:
+        st = item["status"]
+        if st in by_status:
+            by_status[st] += 1
+        if item["parked"]:
+            parked_count += 1
+        if item["in_active_queue"] and not item["parked"]:
+            active_total += 1
+            if st == "done":
+                active_done += 1
+            else:
+                active_remaining += 1
+                owner = item["owner"]
+                scope = item["scope"]
+                by_owner_remaining[owner] = by_owner_remaining.get(owner, 0) + 1
+                by_scope_remaining[scope] = by_scope_remaining.get(scope, 0) + 1
+                if st == "open":
+                    active_open += 1
+                    if item["runnable"]:
+                        runnable_count += 1
+                    else:
+                        waiting_deps_count += 1
+                elif st == "in-progress":
+                    active_in_progress += 1
+                elif st == "review":
+                    active_review += 1
+                elif st == "blocked":
+                    active_blocked += 1
+
+    handoff_text = handoff_file.read_text(encoding="utf-8-sig") if handoff_file.exists() else ""
+
+    return {
+        "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "summary": {
+            "total_tickets": len(merged),
+            "done": by_status["done"],
+            "active_total": active_total,
+            "active_done": active_done,
+            "active_remaining": active_remaining,
+            "active_open": active_open,
+            "active_in_progress": active_in_progress,
+            "active_review": active_review,
+            "active_blocked": active_blocked,
+            "runnable": runnable_count,
+            "waiting_deps": waiting_deps_count,
+            "parked": parked_count,
+            "by_status": by_status,
+            "by_owner_remaining": dict(
+                sorted(by_owner_remaining.items(), key=lambda kv: (-kv[1], kv[0]))
+            ),
+            "by_scope_remaining": dict(
+                sorted(by_scope_remaining.items(), key=lambda kv: (-kv[1], kv[0]))
+            ),
+        },
+        "tickets": merged,
+        "handoff": {
+            "exists": bool(handoff_text.strip()),
+            "content": handoff_text,
+        },
+        "block_notes": block_notes,
+        "status_priority": STATUS_PRIORITY,
+    }
+
+
+def make_handler(
+    *,
+    tickets_dir: Path = TICKETS_DIR,
+    queue_file: Path = QUEUE_FILE,
+    handoff_file: Path = HANDOFF_FILE,
+    ui_file: Path = UI_FILE,
+) -> type[BaseHTTPRequestHandler]:
+    """Create an HTTP request handler bound to the given repository paths."""
+
+    class TicketBoardHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            # Silence default per-request stderr spam from BaseHTTPRequestHandler.
+            return
+
+        def _send_bytes(self, status: HTTPStatus, content_type: str, data: bytes) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self) -> None:
+            parsed = urlparse(self.path)
+            if parsed.path in ("/", "/index.html"):
+                if not ui_file.exists():
+                    self._send_bytes(
+                        HTTPStatus.NOT_FOUND,
+                        "text/plain; charset=utf-8",
+                        b"ticket_board_ui.html not found",
+                    )
+                    return
+                html = ui_file.read_bytes()
+                self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", html)
+                return
+
+            if parsed.path == "/api/board":
+                payload = build_board_payload(
+                    tickets_dir=tickets_dir,
+                    queue_file=queue_file,
+                    handoff_file=handoff_file,
+                )
+                body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                self._send_bytes(HTTPStatus.OK, "application/json; charset=utf-8", body)
+                return
+
+            if parsed.path == "/api/health":
+                body = json.dumps({"ok": True}).encode("utf-8")
+                self._send_bytes(HTTPStatus.OK, "application/json; charset=utf-8", body)
+                return
+
+            self._send_bytes(HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"Not found")
+
+    return TicketBoardHandler
+
+
+def _is_port_open(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.4)
+        return sock.connect_ex((host, port)) == 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Custodian Engine Ticket & Queue Board")
+    parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8765, help="Port to listen on (default: 8765)")
+    parser.add_argument(
+        "--no-open",
+        action="store_true",
+        help="Do not open the browser automatically",
+    )
+    args = parser.parse_args(argv)
+
+    url = f"http://{args.host}:{args.port}/"
+
+    if args.port != 0 and _is_port_open(args.host, args.port):
+        print(f"Ticket Board already running at {url}")
+        if not args.no_open:
+            webbrowser.open(url)
+        return 0
+
+    handler = make_handler()
+    server = ThreadingHTTPServer((args.host, args.port), handler)
+    actual_port = server.server_address[1]
+    actual_url = f"http://{args.host}:{actual_port}/"
+
+    print(f"Custodian Ticket Board running at {actual_url}")
+    print("Press Ctrl+C to stop.")
+
+    if not args.no_open:
+        threading.Timer(0.35, lambda: webbrowser.open(actual_url)).start()
+
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping Ticket Board.")
+    finally:
+        server.server_close()
+
+    return 0
+
+
+# Keep QueueEntry exported for type checking / tests.
+__all__ = ["QueueEntry", "asdict", "build_board_payload", "make_handler", "parse_queue_markdown"]
+
+if __name__ == "__main__":
+    raise SystemExit(main())

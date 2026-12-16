@@ -1,0 +1,1421 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Custodian Engine — Kolejka i Tickety</title>
+  <style>
+    :root {
+      --bg: #090e1a;
+      --bg-elev: #101829;
+      --bg-card: #131d31;
+      --bg-card-hover: #18253e;
+      --bg-inset: #0b1220;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.3);
+      --text: #e6edf7;
+      --text-muted: #93a4bf;
+      --text-dim: #64748b;
+      --accent: #60a5fa;
+      --gold: #e5b869;
+      --green: #34d399;
+      --green-bg: rgba(16, 185, 129, 0.14);
+      --amber: #fbbf24;
+      --amber-bg: rgba(245, 158, 11, 0.15);
+      --red: #fb7185;
+      --red-bg: rgba(244, 63, 94, 0.16);
+      --blue: #38bdf8;
+      --blue-bg: rgba(56, 189, 248, 0.15);
+      --purple: #c084fc;
+      --purple-bg: rgba(192, 132, 252, 0.15);
+      --slate: #94a3b8;
+      --slate-bg: rgba(148, 163, 184, 0.13);
+      --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at 15% 0%, #13203d 0%, var(--bg) 52%);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre { font-family: var(--mono); }
+
+    .app {
+      max-width: 1640px;
+      margin: 0 auto;
+      padding: 18px 22px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Top Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(229, 184, 105, 0.24), rgba(56, 189, 248, 0.18));
+      border: 1px solid rgba(229, 184, 105, 0.4);
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--gold);
+      font-size: 13px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--text-muted);
+      font-size: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .live-pill.on {
+      border-color: rgba(52, 211, 153, 0.4);
+      color: var(--green);
+      background: rgba(16, 185, 129, 0.08);
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+    }
+    .live-pill.on .live-dot {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .btn {
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .btn:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+    .btn-sm { padding: 4px 9px; font-size: 12px; }
+
+    .timestamp {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+
+    .kpi-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 13px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .kpi-card.alert {
+      border-color: rgba(244, 63, 94, 0.45);
+      background: linear-gradient(180deg, rgba(244, 63, 94, 0.09), var(--bg-elev));
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      font-family: var(--mono);
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .progress-bar {
+      height: 7px;
+      background: var(--bg-inset);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      margin-top: 2px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #34d399);
+      transition: width 0.25s ease;
+    }
+
+    .mini-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .mini-pill {
+      font-size: 11.5px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--slate-bg);
+      color: var(--text);
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .mini-pill:hover { border-color: var(--border-strong); }
+    .mini-pill.active {
+      border-color: var(--accent);
+      background: rgba(96, 165, 250, 0.18);
+    }
+
+    /* Tabs & Toolbar */
+    .toolbar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+
+    .tabs-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 550;
+      cursor: pointer;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tab:hover {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+    }
+    .tab.active {
+      background: rgba(96, 165, 250, 0.16);
+      border-color: rgba(96, 165, 250, 0.4);
+      color: #dbeafe;
+    }
+    .tab-count {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.65);
+      color: var(--text-muted);
+    }
+    .tab.active .tab-count { color: #bfdbfe; }
+
+    .filters-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .search-box {
+      flex: 1 1 260px;
+      min-width: 220px;
+      position: relative;
+    }
+    .search-box input {
+      width: 100%;
+      background: var(--bg-inset);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+    }
+    .search-box input:focus {
+      border-color: var(--accent);
+    }
+
+    select.select {
+      background: var(--bg-inset);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .chip-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .filter-chip {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .filter-chip:hover { color: var(--text); border-color: var(--border-strong); }
+    .filter-chip.active {
+      background: rgba(96, 165, 250, 0.18);
+      border-color: var(--accent);
+      color: #eff6ff;
+    }
+
+    /* Main Split Layout */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(360px, 0.95fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .workspace.no-detail {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    @media (max-width: 1080px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .list-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .list-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 2px;
+    }
+
+    .ticket-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, transform 0.08s;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .ticket-card:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+    .ticket-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.35);
+      background: #172540;
+    }
+    .ticket-card.blocked-card {
+      border-left: 3px solid var(--red);
+    }
+    .ticket-card.in-progress-card {
+      border-left: 3px solid var(--blue);
+    }
+    .ticket-card.runnable-card {
+      border-left: 3px solid var(--green);
+    }
+
+    .card-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tid {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--gold);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+    .badge-open { background: var(--slate-bg); color: #cbd5e1; }
+    .badge-in-progress { background: var(--blue-bg); color: var(--blue); }
+    .badge-review { background: var(--purple-bg); color: var(--purple); }
+    .badge-blocked { background: var(--red-bg); color: var(--red); }
+    .badge-done { background: var(--green-bg); color: var(--green); }
+    .badge-parked { background: var(--amber-bg); color: var(--amber); }
+    .badge-runnable {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+    .badge-waiting {
+      background: rgba(251, 191, 36, 0.1);
+      color: #fde68a;
+    }
+    .badge-owner {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+    .badge-mismatch {
+      background: var(--amber-bg);
+      color: var(--amber);
+    }
+
+    .card-title {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.35;
+    }
+
+    .card-goal {
+      font-size: 12.8px;
+      color: var(--text-muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-question-alert {
+      background: var(--red-bg);
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      color: #fecdd3;
+      border-radius: 7px;
+      padding: 6px 9px;
+      font-size: 12px;
+    }
+
+    .card-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .dep-chip {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg-inset);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .dep-chip:hover { border-color: var(--accent); color: var(--text); }
+    .dep-chip.dep-done {
+      border-color: rgba(52, 211, 153, 0.35);
+      color: var(--green);
+      background: rgba(16, 185, 129, 0.08);
+    }
+    .dep-chip.dep-blocked {
+      border-color: rgba(244, 63, 94, 0.4);
+      color: var(--red);
+    }
+
+    .file-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #a5b4fc;
+      background: rgba(99, 102, 241, 0.1);
+      padding: 1px 6px;
+      border-radius: 5px;
+      max-width: 340px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Detail Panel */
+    .detail-panel {
+      position: sticky;
+      top: 16px;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .detail-header {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+
+    .detail-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .detail-title {
+      margin: 0;
+      font-size: 16.5px;
+      font-weight: 650;
+      line-height: 1.3;
+    }
+
+    .detail-meta-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .detail-section {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .detail-section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .detail-section h3 {
+      margin: 0;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+    }
+
+    .md-body {
+      font-size: 13px;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .md-body p { margin: 0 0 7px; }
+    .md-body p:last-child { margin-bottom: 0; }
+    .md-body ul, .md-body ol {
+      margin: 4px 0 7px;
+      padding-left: 19px;
+    }
+    .md-body li { margin-bottom: 3px; }
+    .md-body code {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 4px;
+      font-size: 12px;
+      color: #bfdbfe;
+    }
+    .md-body pre {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      overflow-x: auto;
+      font-size: 12px;
+      margin: 5px 0;
+      color: #dbeafe;
+    }
+    .md-body pre code {
+      background: none;
+      border: none;
+      padding: 0;
+    }
+
+    .question-box {
+      background: var(--red-bg);
+      border: 1px solid rgba(244, 63, 94, 0.45);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .question-box h3 { color: var(--red); margin-bottom: 6px; }
+
+    .note-box {
+      background: rgba(229, 184, 105, 0.08);
+      border: 1px solid rgba(229, 184, 105, 0.3);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+    }
+
+    .handoff-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      gap: 14px;
+    }
+
+    .handoff-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+    }
+    .handoff-card h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      color: var(--gold);
+    }
+
+    .empty-state {
+      background: var(--bg-elev);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+      padding: 28px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">CE</div>
+        <div>
+          <h1>Custodian Engine — Kolejka i Tickety</h1>
+          <div class="brand-sub">Podgląd na żywo z <code>docs/tickets/QUEUE.md</code> i plików <code>T-*.md</code></div>
+        </div>
+      </div>
+      <div class="topbar-controls">
+        <button id="toggleAuto" class="live-pill on" type="button" title="Odświeżaj automatycznie co 3 sekundy">
+          <span class="live-dot"></span>
+          <span id="autoLabel">Live: 3s</span>
+        </button>
+        <button id="refreshBtn" class="btn" type="button">Odśwież teraz</button>
+        <span id="lastUpdated" class="timestamp">—</span>
+      </div>
+    </header>
+
+    <section id="kpiGrid" class="kpi-grid"></section>
+
+    <section class="toolbar">
+      <div class="tabs-row">
+        <div id="tabs" class="tabs"></div>
+        <div class="filters-row">
+          <select id="ownerSelect" class="select" aria-label="Filtr właściciela"></select>
+          <select id="sortSelect" class="select" aria-label="Sortowanie">
+            <option value="priority">Sortuj: Priorytet (aktywne → do wzięcia → done)</option>
+            <option value="queue">Sortuj: Kolejność w QUEUE.md</option>
+            <option value="id_desc">Sortuj: Numer ID (malejąco)</option>
+            <option value="id_asc">Sortuj: Numer ID (rosnąco)</option>
+          </select>
+        </div>
+      </div>
+      <div id="filtersRow" class="filters-row">
+        <div class="search-box">
+          <input id="searchInput" type="search" placeholder="Szukaj po ID (np. T-0566), tytule, opisie celu lub pliku... (skrót: /)" />
+        </div>
+        <div id="statusChips" class="chip-group"></div>
+      </div>
+    </section>
+
+    <main id="mainArea"></main>
+  </div>
+
+  <script>
+    (() => {
+      const state = {
+        board: null,
+        lastDigest: "",
+        tab: "remaining",
+        statusFilter: "all",
+        ownerFilter: "all",
+        scopeFilter: "all",
+        sortBy: "priority",
+        search: "",
+        selectedId: (location.hash || "").replace(/^#/, "") || null,
+        autoRefresh: true,
+        timerId: null,
+      };
+
+      const STATUS_LABELS = {
+        "open": "open",
+        "in-progress": "in-progress",
+        "review": "review",
+        "blocked": "blocked",
+        "done": "done",
+      };
+
+      function esc(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function formatInline(text) {
+        let out = esc(text);
+        out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+        out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+        return out;
+      }
+
+      function renderMarkdown(md) {
+        if (!md || !md.trim()) return '<span style="color:var(--text-dim)">Brak treści.</span>';
+        const lines = md.replace(/\r\n/g, "\n").split("\n");
+        let html = "";
+        let inCode = false;
+        let codeBuf = [];
+        let listTag = null;
+
+        const closeList = () => {
+          if (listTag) {
+            html += `</${listTag}>`;
+            listTag = null;
+          }
+        };
+
+        for (const raw of lines) {
+          const trimmed = raw.trim();
+          if (trimmed.startsWith("```")) {
+            closeList();
+            if (!inCode) {
+              inCode = true;
+              codeBuf = [];
+            } else {
+              html += `<pre><code>${esc(codeBuf.join("\n"))}</code></pre>`;
+              inCode = false;
+            }
+            continue;
+          }
+          if (inCode) {
+            codeBuf.push(raw);
+            continue;
+          }
+          if (!trimmed) {
+            closeList();
+            continue;
+          }
+          if (/^###\s+/.test(trimmed)) {
+            closeList();
+            html += `<p style="color:var(--gold);font-weight:600;margin-top:8px">${formatInline(trimmed.replace(/^###\s+/, ""))}</p>`;
+            continue;
+          }
+          const ulMatch = trimmed.match(/^[-*]\s+(.+)$/);
+          if (ulMatch) {
+            if (listTag !== "ul") {
+              closeList();
+              listTag = "ul";
+              html += "<ul>";
+            }
+            html += `<li>${formatInline(ulMatch[1])}</li>`;
+            continue;
+          }
+          const olMatch = trimmed.match(/^\d+\.\s+(.+)$/);
+          if (olMatch) {
+            if (listTag !== "ol") {
+              closeList();
+              listTag = "ol";
+              html += "<ol>";
+            }
+            html += `<li>${formatInline(olMatch[1])}</li>`;
+            continue;
+          }
+          closeList();
+          html += `<p>${formatInline(trimmed)}</p>`;
+        }
+        if (inCode) {
+          html += `<pre><code>${esc(codeBuf.join("\n"))}</code></pre>`;
+        }
+        closeList();
+        return html;
+      }
+
+      function renderKpis(summary) {
+        const pct = summary.active_total > 0
+          ? Math.round((summary.active_done / summary.active_total) * 100)
+          : 100;
+
+        const ownerPills = Object.entries(summary.by_owner_remaining || {})
+          .map(([owner, count]) => {
+            const active = state.ownerFilter === owner ? "active" : "";
+            return `<button type="button" class="mini-pill ${active}" data-owner-pill="${esc(owner)}">${esc(owner)}: <strong>${count}</strong></button>`;
+          })
+          .join("");
+
+        const scopePills = Object.entries(summary.by_scope_remaining || {})
+          .map(([scope, count]) => {
+            const active = state.scopeFilter === scope ? "active" : "";
+            return `<button type="button" class="mini-pill ${active}" data-scope-pill="${esc(scope)}">${esc(scope)}: <strong>${count}</strong></button>`;
+          })
+          .join("");
+
+        document.getElementById("kpiGrid").innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-label">
+              <span>Zostało w Active Queue</span>
+              <span style="font-family:var(--mono);color:var(--green)">${pct}% zrobione</span>
+            </div>
+            <div class="kpi-value">${summary.active_remaining}</div>
+            <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+            <div class="kpi-sub">
+              <span>Ukończone w kolejce: <strong>${summary.active_done}</strong> / ${summary.active_total}</span>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Kolejka startowa (Open)</span></div>
+            <div class="kpi-value" style="color:var(--green)">${summary.runnable}</div>
+            <div class="kpi-sub">
+              <span>Do wzięcia teraz: <strong>${summary.runnable}</strong></span>
+              <span>•</span>
+              <span>Czeka na zależności: <strong>${summary.waiting_deps}</strong></span>
+            </div>
+            <div class="kpi-sub">
+              <span>W trakcie: <strong>${summary.active_in_progress}</strong></span>
+              <span>•</span>
+              <span>Review: <strong>${summary.active_review}</strong></span>
+            </div>
+          </div>
+
+          <div class="kpi-card ${summary.active_blocked > 0 ? "alert" : ""}">
+            <div class="kpi-label"><span>Wymaga decyzji (Blocked)</span></div>
+            <div class="kpi-value" style="color:${summary.active_blocked > 0 ? "var(--red)" : "var(--text-muted)"}">${summary.active_blocked}</div>
+            <div class="kpi-sub">
+              <span>Zaparkowane (Parked): <strong>${summary.parked}</strong></span>
+              <span>•</span>
+              <span>Wszystkie tickety: <strong>${summary.total_tickets}</strong></span>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Pozostałe wg roli i obszaru</span></div>
+            <div class="mini-pills">${ownerPills || '<span style="color:var(--text-dim)">Brak pozostałych</span>'}</div>
+            <div class="mini-pills">${scopePills}</div>
+          </div>
+        `;
+
+        document.querySelectorAll("[data-owner-pill]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const val = btn.getAttribute("data-owner-pill");
+            state.ownerFilter = state.ownerFilter === val ? "all" : val;
+            renderAll();
+          });
+        });
+        document.querySelectorAll("[data-scope-pill]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const val = btn.getAttribute("data-scope-pill");
+            state.scopeFilter = state.scopeFilter === val ? "all" : val;
+            renderAll();
+          });
+        });
+      }
+
+      function renderToolbar(board) {
+        const s = board.summary;
+        const tabs = [
+          { id: "remaining", label: "Pozostałe w kolejce", count: s.active_remaining },
+          { id: "active", label: "Active Queue (cała)", count: s.active_total },
+          { id: "all", label: "Wszystkie tickety", count: s.total_tickets },
+          { id: "parked", label: "Zaparkowane", count: s.parked },
+          { id: "handoff", label: "Handoff & Notatki", count: (board.block_notes || []).length + (board.handoff?.exists ? 1 : 0) },
+        ];
+
+        document.getElementById("tabs").innerHTML = tabs
+          .map(
+            (t) => `
+            <button type="button" class="tab ${state.tab === t.id ? "active" : ""}" data-tab="${t.id}">
+              <span>${esc(t.label)}</span>
+              <span class="tab-count">${t.count}</span>
+            </button>`
+          )
+          .join("");
+
+        document.querySelectorAll("[data-tab]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.tab = btn.getAttribute("data-tab");
+            if (state.tab === "remaining" && state.statusFilter === "done") {
+              state.statusFilter = "all";
+            }
+            renderAll();
+          });
+        });
+
+        const owners = Array.from(new Set(board.tickets.map((t) => t.owner).filter(Boolean))).sort();
+        const ownerSelect = document.getElementById("ownerSelect");
+        ownerSelect.innerHTML =
+          `<option value="all">Właściciel: Wszyscy</option>` +
+          owners.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
+        ownerSelect.value = state.ownerFilter;
+
+        const chips = [
+          { id: "all", label: "Wszystkie" },
+          { id: "runnable", label: "Do wzięcia teraz" },
+          { id: "open", label: "open" },
+          { id: "in-progress", label: "in-progress" },
+          { id: "review", label: "review" },
+          { id: "blocked", label: "blocked" },
+          ...(state.tab === "remaining" || state.tab === "parked" ? [] : [{ id: "done", label: "done" }]),
+        ];
+        document.getElementById("statusChips").innerHTML = chips
+          .map(
+            (c) =>
+              `<button type="button" class="filter-chip ${state.statusFilter === c.id ? "active" : ""}" data-status-chip="${c.id}">${esc(c.label)}</button>`
+          )
+          .join("");
+
+        document.querySelectorAll("[data-status-chip]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.statusFilter = btn.getAttribute("data-status-chip");
+            renderAll();
+          });
+        });
+
+        document.getElementById("filtersRow").style.display = state.tab === "handoff" ? "none" : "flex";
+      }
+
+      function filterAndSortTickets(board) {
+        let list = board.tickets.slice();
+
+        if (state.tab === "remaining") {
+          list = list.filter((t) => t.in_active_queue && !t.parked && t.status !== "done");
+        } else if (state.tab === "active") {
+          list = list.filter((t) => t.in_active_queue && !t.parked);
+        } else if (state.tab === "parked") {
+          list = list.filter((t) => t.parked);
+        }
+
+        if (state.statusFilter === "runnable") {
+          list = list.filter((t) => t.runnable);
+        } else if (state.statusFilter !== "all") {
+          list = list.filter((t) => t.status === state.statusFilter);
+        }
+
+        if (state.ownerFilter !== "all") {
+          list = list.filter((t) => t.owner === state.ownerFilter);
+        }
+
+        if (state.scopeFilter !== "all") {
+          list = list.filter((t) => t.scope === state.scopeFilter);
+        }
+
+        const q = state.search.trim().toLowerCase();
+        if (q) {
+          list = list.filter((t) => {
+            const hay = [
+              t.id,
+              t.title,
+              t.goal,
+              t.queue_summary,
+              t.owns_raw,
+              t.owner,
+              t.scope,
+              t.depends_raw,
+            ]
+              .join(" ")
+              .toLowerCase();
+            return hay.includes(q);
+          });
+        }
+
+        const prio = board.status_priority || {};
+        list.sort((a, b) => {
+          if (state.sortBy === "id_desc") return b.id.localeCompare(a.id);
+          if (state.sortBy === "id_asc") return a.id.localeCompare(b.id);
+          if (state.sortBy === "queue") {
+            const aq = a.queue_index ?? 999999;
+            const bq = b.queue_index ?? 999999;
+            if (aq !== bq) return aq - bq;
+            return a.id.localeCompare(b.id);
+          }
+          // Default: priority (active/blocked/review/runnable first, then queue order)
+          const pa = prio[a.status] ?? 9;
+          const pb = prio[b.status] ?? 9;
+          if (pa !== pb) return pa - pb;
+          if (a.runnable !== b.runnable) return a.runnable ? -1 : 1;
+          const aq = a.queue_index ?? 999999;
+          const bq = b.queue_index ?? 999999;
+          if (aq !== bq) return aq - bq;
+          return b.id.localeCompare(a.id);
+        });
+
+        return list;
+      }
+
+      function renderOwnsPills(ownsRaw, limit) {
+        if (!ownsRaw || ownsRaw === "-") return "";
+        const parts = ownsRaw.split(",").map((s) => s.trim()).filter(Boolean);
+        const shown = limit ? parts.slice(0, limit) : parts;
+        const extra = limit && parts.length > limit ? parts.length - limit : 0;
+        return (
+          shown.map((p) => `<span class="file-pill" title="${esc(p)}">${esc(p)}</span>`).join("") +
+          (extra > 0 ? `<span class="file-pill">+${extra} więcej</span>` : "")
+        );
+      }
+
+      function renderDetailPanel(ticket) {
+        if (!ticket) return "";
+
+        const depsHtml = (ticket.dependencies || []).length
+          ? ticket.dependencies
+              .map((d) => {
+                const cls = d.status === "done" ? "dep-done" : d.status === "blocked" ? "dep-blocked" : "";
+                return `<button type="button" class="dep-chip ${cls}" data-jump-id="${esc(d.id)}" title="${esc(d.title)}">${esc(d.id)} (${esc(d.status)})</button>`;
+              })
+              .join(" ")
+          : `<span style="color:var(--text-dim)">Brak</span>`;
+
+        const questionHtml = ticket.question
+          ? `<div class="question-box">
+               <h3>Pytanie blokujące (wymaga decyzji)</h3>
+               <div class="md-body">${renderMarkdown(ticket.question)}</div>
+             </div>`
+          : "";
+
+        const queueNoteHtml =
+          ticket.queue_note || ticket.parked_reason
+            ? `<div class="note-box">
+                 <strong>Notatka z QUEUE.md:</strong>
+                 ${esc(ticket.parked_reason || ticket.queue_note)}
+               </div>`
+            : "";
+
+        const section = (title, content, extraBtn = "") => {
+          if (!content || !content.trim()) return "";
+          return `
+            <div class="detail-section">
+              <div class="detail-section-header">
+                <h3>${esc(title)}</h3>
+                ${extraBtn}
+              </div>
+              <div class="md-body">${renderMarkdown(content)}</div>
+            </div>`;
+        };
+
+        return `
+          <aside class="detail-panel" aria-label="Szczegóły ticketu">
+            <div class="detail-header">
+              <div class="detail-top-row">
+                <div class="card-badges">
+                  <span class="tid">${esc(ticket.id)}</span>
+                  <span class="badge badge-${esc(ticket.status)}">${esc(STATUS_LABELS[ticket.status] || ticket.status)}</span>
+                  ${ticket.runnable ? '<span class="badge badge-runnable">MOŻNA ZACZYNAĆ</span>' : ""}
+                  ${ticket.parked ? '<span class="badge badge-parked">PARKED</span>' : ""}
+                  ${ticket.status_mismatch ? `<span class="badge badge-mismatch">QUEUE: ${esc(ticket.queue_status)}</span>` : ""}
+                </div>
+                <button id="closeDetailBtn" class="btn btn-sm" type="button">Zamknij</button>
+              </div>
+              <h2 class="detail-title">${esc(ticket.title)}</h2>
+              <div class="detail-meta-grid">
+                <span>Właściciel: <strong>${esc(ticket.owner)}</strong></span>
+                <span>Obszar: <strong>${esc(ticket.scope)}</strong></span>
+                ${ticket.created ? `<span>Utworzono: <strong>${esc(ticket.created)}</strong></span>` : ""}
+                ${ticket.path ? `<span>Plik: <code>${esc(ticket.path)}</code></span>` : ""}
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px">
+                <span style="font-size:12px;color:var(--text-muted)">Zależności:</span>
+                ${depsHtml}
+              </div>
+              ${ticket.depends_raw && ticket.depends_raw !== "-" ? `<div style="font-size:12px;color:var(--text-dim)">Opis zależności w kolejce: ${esc(ticket.depends_raw)}</div>` : ""}
+              ${ticket.owns_raw ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:2px">${renderOwnsPills(ticket.owns_raw, 0)}</div>` : ""}
+            </div>
+
+            ${questionHtml}
+            ${queueNoteHtml}
+            ${section("Cel (Goal)", ticket.goal)}
+            ${section("Kroki (Steps)", ticket.steps)}
+            ${section("Kryteria ukończenia (Done when)", ticket.done_when)}
+            ${section("Kontekst (Context)", ticket.context)}
+            ${section("QA", ticket.qa, '<button id="copyQaBtn" class="btn btn-sm" type="button">Kopiuj QA</button>')}
+            ${section("Poza zakresem (Out of scope)", ticket.out_of_scope)}
+            ${section("Postęp (Progress)", ticket.progress)}
+            ${section("Wynik (Result)", ticket.result)}
+          </aside>
+        `;
+      }
+
+      function renderHandoffView(board) {
+        const handoffHtml = board.handoff?.exists
+          ? renderMarkdown(board.handoff.content)
+          : '<span style="color:var(--text-muted)">Brak aktywnego pliku handoff.</span>';
+
+        const notesHtml = (board.block_notes || [])
+          .map(
+            (n) => `
+            <div class="handoff-card">
+              <h2>${esc(n.title)}</h2>
+              <div class="md-body">${renderMarkdown(n.body)}</div>
+            </div>`
+          )
+          .join("");
+
+        document.getElementById("mainArea").innerHTML = `
+          <div class="handoff-grid">
+            <div class="handoff-card">
+              <h2>docs/handoff/ACTIVE.md</h2>
+              <div class="md-body">${handoffHtml}</div>
+            </div>
+            ${notesHtml}
+          </div>
+        `;
+      }
+
+      function renderMain(board) {
+        if (state.tab === "handoff") {
+          renderHandoffView(board);
+          return;
+        }
+
+        const list = filterAndSortTickets(board);
+        const byId = new Map(board.tickets.map((t) => [t.id, t]));
+        const selected = state.selectedId ? byId.get(state.selectedId) || null : null;
+
+        const cardsHtml = list.length
+          ? list
+              .map((t) => {
+                const isSelected = selected && selected.id === t.id;
+                const statusClass =
+                  t.status === "blocked"
+                    ? "blocked-card"
+                    : t.status === "in-progress"
+                    ? "in-progress-card"
+                    : t.runnable
+                    ? "runnable-card"
+                    : "";
+
+                const depsHtml = (t.dependencies || [])
+                  .slice(0, 6)
+                  .map((d) => {
+                    const cls = d.status === "done" ? "dep-done" : d.status === "blocked" ? "dep-blocked" : "";
+                    return `<button type="button" class="dep-chip ${cls}" data-jump-id="${esc(d.id)}" title="${esc(d.title)}">${esc(d.id)}</button>`;
+                  })
+                  .join("");
+                const extraDeps = (t.dependencies || []).length > 6 ? `<span class="dep-chip">+${t.dependencies.length - 6}</span>` : "";
+
+                const readyBadge = t.runnable
+                  ? `<span class="badge badge-runnable">do wzięcia</span>`
+                  : t.status === "open" && t.in_active_queue && !t.parked
+                  ? `<span class="badge badge-waiting">czeka na inne</span>`
+                  : "";
+
+                const goalPreview = t.goal || t.queue_summary || "Brak opisu celu.";
+                const questionBanner = t.question
+                  ? `<div class="card-question-alert"><strong>Pytanie:</strong> ${esc(t.question.slice(0, 180))}${t.question.length > 180 ? "…" : ""}</div>`
+                  : "";
+
+                return `
+                  <article class="ticket-card ${statusClass} ${isSelected ? "selected" : ""}" data-select-id="${esc(t.id)}">
+                    <div class="card-top">
+                      <div class="card-badges">
+                        <span class="tid">${esc(t.id)}</span>
+                        <span class="badge badge-${esc(t.status)}">${esc(STATUS_LABELS[t.status] || t.status)}</span>
+                        ${readyBadge}
+                        ${t.parked ? '<span class="badge badge-parked">parked</span>' : ""}
+                        ${t.status_mismatch ? `<span class="badge badge-mismatch">QUEUE: ${esc(t.queue_status)}</span>` : ""}
+                      </div>
+                      <div class="card-badges">
+                        <span class="badge badge-owner">${esc(t.owner)}</span>
+                        <span class="badge badge-owner">${esc(t.scope)}</span>
+                      </div>
+                    </div>
+                    <div class="card-title">${esc(t.title)}</div>
+                    <div class="card-goal">${esc(goalPreview)}</div>
+                    ${questionBanner}
+                    <div class="card-footer">
+                      ${depsHtml ? `<span>Zależy od:</span> ${depsHtml}${extraDeps}` : ""}
+                      ${renderOwnsPills(t.owns_raw, 2)}
+                    </div>
+                  </article>
+                `;
+              })
+              .join("")
+          : `<div class="empty-state">Brak ticketów pasujących do obecnych filtrów.</div>`;
+
+        const resetHint =
+          state.statusFilter !== "all" || state.ownerFilter !== "all" || state.scopeFilter !== "all" || state.search
+            ? `<button id="resetFiltersBtn" class="btn btn-sm" type="button">Wyczyść filtry</button>`
+            : "";
+
+        document.getElementById("mainArea").innerHTML = `
+          <div class="workspace ${selected ? "" : "no-detail"}">
+            <section class="list-panel">
+              <div class="list-meta">
+                <span>Wyświetlono <strong>${list.length}</strong> ticketów</span>
+                ${resetHint}
+              </div>
+              ${cardsHtml}
+            </section>
+            ${selected ? renderDetailPanel(selected) : ""}
+          </div>
+        `;
+
+        document.querySelectorAll("[data-select-id]").forEach((el) => {
+          el.addEventListener("click", (e) => {
+            if (e.target.closest("[data-jump-id]")) return;
+            const id = el.getAttribute("data-select-id");
+            state.selectedId = id;
+            history.replaceState(null, "", `#${id}`);
+            renderMain(state.board);
+          });
+        });
+
+        document.querySelectorAll("[data-jump-id]").forEach((el) => {
+          el.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const id = el.getAttribute("data-jump-id");
+            state.selectedId = id;
+            history.replaceState(null, "", `#${id}`);
+            renderMain(state.board);
+          });
+        });
+
+        const closeBtn = document.getElementById("closeDetailBtn");
+        if (closeBtn) {
+          closeBtn.addEventListener("click", () => {
+            state.selectedId = null;
+            history.replaceState(null, "", "#");
+            renderMain(state.board);
+          });
+        }
+
+        const copyQaBtn = document.getElementById("copyQaBtn");
+        if (copyQaBtn && selected) {
+          copyQaBtn.addEventListener("click", async () => {
+            const clean = (selected.qa || "").replace(/```[a-z]*\n?/gi, "").trim();
+            try {
+              await navigator.clipboard.writeText(clean);
+              copyQaBtn.textContent = "Skopiowano!";
+              setTimeout(() => { copyQaBtn.textContent = "Kopiuj QA"; }, 1200);
+            } catch {
+              copyQaBtn.textContent = "Błąd schowka";
+            }
+          });
+        }
+
+        const resetBtn = document.getElementById("resetFiltersBtn");
+        if (resetBtn) {
+          resetBtn.addEventListener("click", () => {
+            state.statusFilter = "all";
+            state.ownerFilter = "all";
+            state.scopeFilter = "all";
+            state.search = "";
+            document.getElementById("searchInput").value = "";
+            renderAll();
+          });
+        }
+      }
+
+      function renderAll() {
+        if (!state.board) return;
+        renderKpis(state.board.summary);
+        renderToolbar(state.board);
+        renderMain(state.board);
+      }
+
+      async function fetchBoard(forceRender = false) {
+        try {
+          const res = await fetch("/api/board", { cache: "no-store" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const digest = JSON.stringify({
+            summary: data.summary,
+            tickets: data.tickets,
+            handoff: data.handoff,
+            block_notes: data.block_notes,
+          });
+          document.getElementById("lastUpdated").textContent = `Aktualizacja: ${data.generated_at}`;
+          if (forceRender || digest !== state.lastDigest) {
+            state.lastDigest = digest;
+            state.board = data;
+            renderAll();
+          }
+        } catch (err) {
+          document.getElementById("lastUpdated").textContent = `Błąd połączenia: ${err.message}`;
+        }
+      }
+
+      function syncAutoRefresh() {
+        if (state.timerId) {
+          clearInterval(state.timerId);
+          state.timerId = null;
+        }
+        const pill = document.getElementById("toggleAuto");
+        const label = document.getElementById("autoLabel");
+        if (state.autoRefresh) {
+          pill.classList.add("on");
+          label.textContent = "Live: 3s";
+          state.timerId = setInterval(fetchBoard, 3000);
+        } else {
+          pill.classList.remove("on");
+          label.textContent = "Live: pauza";
+        }
+      }
+
+      document.getElementById("toggleAuto").addEventListener("click", () => {
+        state.autoRefresh = !state.autoRefresh;
+        syncAutoRefresh();
+      });
+      document.getElementById("refreshBtn").addEventListener("click", () => fetchBoard(true));
+      document.getElementById("ownerSelect").addEventListener("change", (e) => {
+        state.ownerFilter = e.target.value;
+        renderAll();
+      });
+      document.getElementById("sortSelect").addEventListener("change", (e) => {
+        state.sortBy = e.target.value;
+        renderMain(state.board);
+      });
+      document.getElementById("searchInput").addEventListener("input", (e) => {
+        state.search = e.target.value;
+        renderMain(state.board);
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+          e.preventDefault();
+          document.getElementById("searchInput").focus();
+        } else if (e.key === "Escape") {
+          if (document.activeElement === document.getElementById("searchInput")) {
+            document.getElementById("searchInput").blur();
+          } else if (state.selectedId) {
+            state.selectedId = null;
+            history.replaceState(null, "", "#");
+            renderMain(state.board);
+          }
+        }
+      });
+
+      syncAutoRefresh();
+      fetchBoard();
+    })();
+  </script>
+</body>
+</html>
