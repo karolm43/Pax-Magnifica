@@ -1,7 +1,7 @@
 ---
 id: T-0658
-title: Main menu transmission - frame the new Discordant Stars portraits and the redrawn Yin / Letnev / Hacan, quote a bit to the left, shorter fade on the portrait's right edge
-status: open
+title: Main menu transmission - frame Discordant Stars and redrawn portraits, centre quote under faction, shorten right fade
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-16
@@ -11,10 +11,15 @@ created: 2026-12-16
 
 In the main-menu transmission every faction portrait sits like the others (same figure size, left edge flush with
 the screen, bottom anchored, nothing cropped at the top): the Discordant Stars portraits added on 2026-12-15/16 and
-the three redrawn base portraits (Yin, Barony of Letnev, Emirates of Hacan). The quote block moves a little to the
-left, and the portrait's fade on its right edge is smaller so more of the art stays sharp.
+the three redrawn base portraits (Yin, Barony of Letnev, Emirates of Hacan). Centre the quote under the faction
+and shorten the portrait's right fade so more of the art stays sharp.
 
 ## Context
+
+- User decision 2026-12-16 (supersedes the left shift below): centre the quote under the faction, relative to
+  the visible portrait. If per-channel silhouette centres would jump during rotation, use the most stable
+  option (e.g. the shared portrait box) per UI principle (f) and explain in Result. Keep the edge padding,
+  menu clearance, centred <=1100px strip and shorter right fade.
 
 - User request 2026-12-16 (in chat): "adjust the faction art position in the menu for all the new ones, from DS, and
   the redrawn Yin, Barony and Hacan - you did this before; the quote a bit to the left; smaller blur on the right".
@@ -56,14 +61,14 @@ left, and the portrait's fade on its right edge is smaller so more of the art st
    `Transmission.test.tsx`); header comment gains a T-0658 paragraph.
 2. `frontend/src/pages/home/portraitFraming.test.ts` - the coverage test also covers DS lore channels (derive ids from
    `DS_FACTION_LORE` the same way base channels are derived from `FACTION_LORE`); the invariant still holds.
-3. `frontend/src/pages/home/Transmission.module.css` - quote block a bit to the left; shorter right-edge fade on the
+3. `frontend/src/pages/home/Transmission.module.css` - quote block centred under the faction; shorter right-edge fade on the
    portrait mask.
 
 ## Done when
 
 - Every listed channel has a framing row from the silhouette measurement (silhouette ~92% of hero height, left edge
   flush, top not cropped); the coverage test fails if a DS channel loses its row.
-- Quote block sits left of its current position, readable, no overlap with the menu column.
+- Quote block centred under the faction without horizontal jumps, readable, no overlap with the menu column.
 - The portrait's right fade starts later; no visible seam.
 - `npm run e2e:shell` 0 findings.
 
@@ -82,3 +87,25 @@ npm run e2e:shell
 - Before/after comparison sets for the user (user decision 2026-12-16); the designer's own check shots are fine.
 - The right-side menu haze in `frontend/src/pages/MainMenu.module.css`.
 - Portrait art itself, lore texts, the codex page, the lobby; the transmission animation (T-0601, T-0611).
+
+## Progress
+
+- Measured all 38 PNGs at alpha >128 against `Transmission.module.css:69-82` (94%, contain, left bottom). Yin and Letnev start at 166/864 and 126/864; Hacan needs 0.987 scale. Ghoti, Mortheus and Zelian have transparent bottom margins to compensate. Axis unchanged. Next: table, tests, mask and overlay, then isolated screenshots (:8165/:5365; :8100/:5273 occupied).
+- Table and tests implemented (`portraitFraming.ts:49`, `portraitFraming.test.ts:91`, `Transmission.test.tsx:651`); `Transmission.module.css:86,192` now fades from 72% and shifts by 4vw within the clamp. Next: QA and Playwright inspection.
+- TypeScript and ESLint clean. First Vitest run 225/226: old overlay position asserted at `Transmission.test.tsx:272`; updated it and added a fade check at :296. Next: rerun failed suite, inspect PAX sweep and run shell audit.
+- Vitest 226/226 green. `e2e/audit/shell.audit.ts:38` also hardcodes the busy frontend port; run an isolated temporary copy of the audit with both URLs redirected to :8166/:5366 and separate output.
+- Reviewed 76 PAX screenshots: top clear and no seam, overlay x=12/14.06px at 1366/1920. Muaat's core touches the first line at 1920, so added tight glyph shadow (`Transmission.module.css:345`). Next: verify contrast on targeted final shots and record shell audit.
+- Re-shot all 38 channels at both sizes with the final shadow and checked the Muaat crop. Shooter ports :8165/:5365 released; `git diff --check` clean. Shell audit result pending.
+- Revised decision: silhouette centres span x=253..511 at 1920 (Winnu..Zelian), so per-channel positioning would jump 258px. `Transmission.module.css:35,69,190,225` uses a shared centre bounded by the drift wrapper and subtracts half the actual responsive quote width. Next: repeat screenshots and QA.
+- Revised QA: tsc + ESLint green, Vitest 226 passed. Re-shot 40 PAX channels at both sizes; overlay centre stable at 269.41/378.86px, strip 550px at 1100. Initial isolated audit passed 22/22, zero findings; post-centring audit timed out at 600s. Resumed with :8100/:5273 free; next run with extended timeout. `BootOpening.tsx` is unrelated and untouched.
+- Final shell audit passed (22 screens, 66 shots, 0 findings). Reviewed the centred desktop shots and quote crops; ready for review.
+
+## Result
+
+- `frontend/src/pages/home/portraitFraming.ts` and `portraitFraming.test.ts`: measured 34 DS portraits plus Yin, Letnev, Hacan and Muaat. Axis still matches; Hacan now has an explicit row. Tests cover every quoted base/DS channel and check visible left insets.
+- `Transmission.module.css` and `Transmission.test.tsx` in the same folder: centre the lower caption on the shared portrait frame, with responsive width and edge/menu clamps. Per-channel silhouette centres would jump by up to 258px at 1080p (Winnu 253px, Zelian 511px), so principle (f) favours one stable centre. Across 40 channels the measured centre stayed at x=269.41 at 1366 and x=378.86 at 1920; right edges 491.41 and 638.86 remain clear of the menu. The 1100px strip centre is x=550. Right fade runs 72–97%, preserving the seam clip. Tight text shadow keeps quotes readable on highlights.
+- PAX-on inspection: `fuzz_reports/shell/shots/t0658/<id>__1366.png` (1366x768) and `<id>__1920.png` (1920x1080) for all 34 DS channels including axis, celdauri, ghoti and zelian, plus yin, letnev, hacan, muaat, sol and winnu. Selected crops: `fuzz_reports/shell/shots/t0658/centres.jpg`.
+- QA in `frontend/`: `npx tsc --noEmit -p tsconfig.app.json` and `npx eslint src/pages` clean; `npx vitest --run src/pages src/styles` 226/226 across 20 files; final `npm run e2e:shell` 22/22, 66 shots, 0 findings. `git diff --check` clean. No requested checks skipped; no production import, asset or Vite changes requiring a build.
+- No commit. Portrait files (including modified freesystems and untracked art) remain for the orchestrator. `BootOpening.tsx`, `GameIntro.tsx` and shared audio were not edited.
+
+Opus shot check: OK (fuzz_reports/shell/shots/t0658/centres.jpg, yin__1920.png, zelian__1366.png): quote under the shared portrait frame, clear of the menu column; Zelian/Mirveda quote over bright art stays readable via the text shadow.

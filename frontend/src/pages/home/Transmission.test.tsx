@@ -258,7 +258,7 @@ describe("Transmission", () => {
     expect(css).not.toContain("overflow-wrap: anywhere");
   });
 
-  it("polish T-0601: tight bottom, block left, light edge-safe scrim, centred ink, right-edge clip (CSS text)", () => {
+  it("centres the caption under the shared frame with a tight bottom and seam-safe fade", () => {
     const css = readFileSync(resolve(__dirname, "Transmission.module.css"), "utf-8");
     const block = (selector: string): string =>
       css.match(new RegExp(`${selector}\\s*\\{([^}]*)`))?.[1] ?? "";
@@ -268,9 +268,11 @@ describe("Transmission", () => {
     expect(overlay).toContain("bottom: calc(max(0px, 100% - 100svh) + clamp(12px, 1.5vh, 18px))");
     expect(overlay).toContain("padding: var(--ds-space-lg) var(--ds-space-xl) 0");
     expect(overlay).not.toContain("4.5vh");
-    // Block a little further left, 12px floor (was calc(35.08svh - 260px), min 0).
-    expect(overlay).toContain("left: clamp(12px, calc(35.08svh - 288px)");
-    expect(overlay).not.toContain("calc(35.08svh - 260px)");
+    // Both desktop widths use the same fixed centre throughout rotation.
+    expect(overlay).toContain("--frame-centre: min(35.08svh, 34vw, 520px)");
+    expect(overlay).toContain("calc(var(--frame-centre) - var(--caption-width) / 2)");
+    expect(overlay).toContain("width: var(--caption-width)");
+    expect(css).toContain("--caption-width: min(34vw, 444px)");
     // Speaker stays centred under title/quote/author (same flex centre line).
     expect(overlay).toContain("align-items: center");
     // One light radial pool, shifted left (less haze on the right), reaching
@@ -293,6 +295,7 @@ describe("Transmission", () => {
     expect(block("\\.quote")).toContain("text-wrap: balance");
     // Right-edge seam cut inside the mask's transparent last 3%.
     expect(block("\\.portrait")).toContain("clip-path: inset(0 3% 0 0)");
+    expect(block("\\.portrait")).toContain("linear-gradient(to right, #000 72%, transparent 97%)");
   });
 
   it("sequences the entrance: kicker, name, divider, whole quote fade, author, speaker (T-0611, CSS text)", () => {
@@ -648,13 +651,13 @@ describe("Transmission", () => {
     expect(screen.queryByRole("button", { name: /auto-advance/ })).toBeNull();
   });
 
-  it("puts the neutral framing variables on the portrait box by default", () => {
+  it("frames the redrawn Hacan portrait flush left and bottom anchored", () => {
     const { container } = render(<Transmission factions={FACTIONS} />);
     const framed = framedElement(container);
     expect(framed).toBeDefined();
-    expect(framed?.style.getPropertyValue("--portrait-scale")).toBe("1");
-    expect(framed?.style.getPropertyValue("--portrait-x")).toBe("0%");
-    expect(framed?.style.getPropertyValue("--portrait-y")).toBe("0%");
+    expect(framed?.style.getPropertyValue("--portrait-scale")).toBe("0.987");
+    expect(framed?.style.getPropertyValue("--portrait-x")).toBe("-0.65%");
+    expect(framed?.style.getPropertyValue("--portrait-y")).toBe("0.65%");
   });
 
   it("consumes the framing variables in the CSS module transform", () => {
@@ -667,6 +670,7 @@ describe("Transmission", () => {
   });
 
   it("puts a faction's framing entry on its portrait box as CSS variables", () => {
+    const original = PORTRAIT_FRAMING.hacan;
     PORTRAIT_FRAMING.hacan = { scale: 1.4, x: 5, y: -10 };
     try {
       const { container } = render(<Transmission factions={FACTIONS} />);
@@ -676,7 +680,7 @@ describe("Transmission", () => {
       expect(framed?.style.getPropertyValue("--portrait-x")).toBe("5%");
       expect(framed?.style.getPropertyValue("--portrait-y")).toBe("-10%");
     } finally {
-      delete PORTRAIT_FRAMING.hacan;
+      PORTRAIT_FRAMING.hacan = original;
     }
   });
 });

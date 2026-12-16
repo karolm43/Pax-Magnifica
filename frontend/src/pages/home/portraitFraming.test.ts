@@ -1,10 +1,11 @@
 /* T-0538/T-0539: the per-faction portrait framing table — neutral default for
  * unknown ids, the tuned entry for the worst offender (deepwrought), every
- * shipped entry inside the sane ranges, and a framing entry (or an explicit
- * neutral allowlist) for every lore-quote channel. Tests mutate the table,
+ * shipped entry inside the sane ranges, and a framing entry for every
+ * lore-quote channel. Tests mutate the table,
  * so the shipped entries are deep-cloned and restored around each test. */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FACTION_LORE, getFactionLore } from "@/entities/lore/factionLore";
+import { DS_FACTION_LORE } from "@/entities/lore/dsFactionLore";
 import {
   DEFAULT_PORTRAIT_FRAMING,
   PORTRAIT_FRAMING,
@@ -21,18 +22,10 @@ function restoreShipped() {
 beforeEach(restoreShipped);
 afterEach(restoreShipped);
 
-/** Channels deliberately framed by the neutral default, with the reason. */
-const NEUTRAL_ALLOWLIST: Record<string, string> = {
-  hacan:
-    "already at the target (computed scale 1.011); Transmission.test.tsx asserts hacan renders the neutral framing",
-};
-
 describe("portraitFraming", () => {
   it("returns the neutral default for unknown faction ids", () => {
     expect(framingFor("no-such-faction")).toEqual({ scale: 1, x: 0, y: 0 });
     expect(framingFor("")).toEqual(DEFAULT_PORTRAIT_FRAMING);
-    // hacan sits at the target already and deliberately has no entry.
-    expect(framingFor("hacan")).toEqual({ scale: 1, x: 0, y: 0 });
   });
 
   it("returns the tuned table entry for a known faction id (T-0539)", () => {
@@ -69,9 +62,6 @@ describe("portraitFraming", () => {
       const boxLeftPct = framing.x - 50 * (framing.scale - 1);
       expect(boxLeftPct, `${id} box left edge`).toBeLessThanOrEqual(0.01);
     }
-    // The neutral default (hacan) sits exactly on the edge.
-    const hacan = framingFor("hacan");
-    expect(hacan.x - 50 * (hacan.scale - 1)).toBeLessThanOrEqual(0.01);
     // Regression anchors from the 1920x1080 silhouette-gap measurement
     // (winnu's figure floated +126px from the edge, keleres +56px).
     expect(PORTRAIT_FRAMING.winnu?.x).toBe(-14.07);
@@ -80,7 +70,11 @@ describe("portraitFraming", () => {
     expect(PORTRAIT_FRAMING.nekro?.x).toBe(-4.92);
     // Channels already cropped by the edge keep their T-0539 centring.
     expect(PORTRAIT_FRAMING.deepwrought?.x).toBe(13);
-    expect(PORTRAIT_FRAMING.yin?.x).toBe(-1.3);
+    // Redrawn portraits: check the visible left edge, not just the box.
+    for (const [id, inset] of Object.entries({ yin: 166, letnev: 126, kollecc: 183 })) {
+      const { x, scale } = framingFor(id);
+      expect(x - 50 * (scale - 1) + (100 * scale * inset) / 864, id).toBeCloseTo(0, 2);
+    }
   });
 
   it("frames the Discordant Stars menu channels axis and celdauri (T-0610)", () => {
@@ -97,7 +91,7 @@ describe("portraitFraming", () => {
     expect(PORTRAIT_FRAMING.axis.x).toBeGreaterThan(-2);
   });
 
-  it("frames every lore-quote channel, derived from FACTION_LORE (T-0539 attempt 2)", () => {
+  it("frames every quoted base and Discordant Stars channel", () => {
     // Same derivation as Transmission.channelsFromLore: FACTION_LORE keys
     // carrying a quote. Derived rather than hardcoded, so a new faction
     // without framing fails here. Anti-vacuity: the count and membership
@@ -111,17 +105,12 @@ describe("portraitFraming", () => {
     expect(channelIds).toContain("obsidian");
     expect(channelIds).toContain("hacan");
 
-    for (const id of channelIds) {
-      if (id in NEUTRAL_ALLOWLIST) continue;
-      expect(
-        PORTRAIT_FRAMING[id],
-        `${id} has a framing entry (or allowlist it as deliberately neutral, with a reason)`,
-      ).toBeDefined();
-    }
-    for (const [id, reason] of Object.entries(NEUTRAL_ALLOWLIST)) {
-      expect(channelIds, `${id} allowlisted but not a lore-quote channel`).toContain(id);
-      expect(reason.length, `${id} allowlist needs a reason`).toBeGreaterThan(0);
-      expect(PORTRAIT_FRAMING[id], `${id} allowlisted as neutral but has an entry`).toBeUndefined();
+    const dsIds = Object.keys(DS_FACTION_LORE).filter((id) =>
+      Boolean(DS_FACTION_LORE[id].quote?.trim()),
+    );
+    expect(dsIds.length).toBeGreaterThanOrEqual(34);
+    for (const id of [...channelIds, ...dsIds]) {
+      expect(PORTRAIT_FRAMING[id], `${id} has a framing entry`).toBeDefined();
     }
   });
 });

@@ -83,9 +83,9 @@
   filter: drop-shadow(0 24px 48px rgb(0 0 0 / 0.65));
   /* Fade out towards the right/centre so the figure melts into the menu art,
      plus a soft bottom edge (same two-mask composite as FactionBackdrop). */
-  -webkit-mask-image: linear-gradient(to right, #000 52%, transparent 97%),
+  -webkit-mask-image: linear-gradient(to right, #000 72%, transparent 97%),
     linear-gradient(to bottom, transparent 0%, #000 6%, #000 97%, transparent 100%);
-  mask-image: linear-gradient(to right, #000 52%, transparent 97%),
+  mask-image: linear-gradient(to right, #000 72%, transparent 97%),
     linear-gradient(to bottom, transparent 0%, #000 6%, #000 97%, transparent 100%);
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
@@ -187,9 +187,15 @@
 .overlay {
   position: absolute;
   z-index: var(--z-ring-position);
-  /* T-0601: the whole block sits 28px further left than the T-0539 portrait
-     centre (35.08svh - 260px), never closer than 12px to the screen edge. */
-  left: clamp(12px, calc(35.08svh - 288px), calc(100vw - max(36vw, 440px) - 520px));
+  /* T-0658: centre under the shared frame, not the changing silhouette
+     (up to 258px of horizontal travel at 1080p). Respect .drift's width cap. */
+  --caption-width: 520px;
+  --frame-centre: min(35.08svh, 34vw, 520px);
+  left: clamp(
+    12px,
+    calc(var(--frame-centre) - var(--caption-width) / 2),
+    calc(100vw - max(36vw, 440px) - var(--caption-width) - 12px)
+  );
   right: auto;
   /* T-0601: the speaker slot ends ~16px above the SCREEN bottom (no bottom
      padding): was a 68px empty band at 1080p (48px offset + 20px padding).
@@ -201,7 +207,7 @@
   flex-direction: column;
   align-items: center;
   gap: var(--ds-space-xs);
-  width: min(520px, calc(100vw - 32px));
+  width: var(--caption-width);
   box-sizing: border-box;
   padding: var(--ds-space-lg) var(--ds-space-xl) 0;
   /* T-0601: ONE light radial pool (was two at 0.5), centred LEFT of the
@@ -223,7 +229,7 @@
 
 @media (1100px < width <= 1366px) {
   .overlay {
-    width: min(34vw, 444px);
+    --caption-width: min(34vw, 444px);
     padding-inline: var(--ds-space-md);
   }
 }
@@ -342,7 +348,9 @@
   /* T-0601: ink and shadow as variables; the shadow is lighter (no 24px
      smear) — the haze is the scrim's job. */
   --quote-ink: rgb(241 231 211);
-  --quote-shadow: 0 1px 2px rgb(0 0 0 / 0.95), 0 1px 10px rgb(0 0 0 / 0.7);
+  /* The shifted quote can cross Muaat's bright core. Keep contrast local
+     to the glyphs rather than darkening the whole portrait. */
+  --quote-shadow: 0 0 2px #000, 0 1px 2px rgb(0 0 0 / 0.95), 0 1px 10px rgb(0 0 0 / 0.7);
   color: var(--quote-ink);
   text-shadow: var(--quote-shadow);
   white-space: pre-wrap;
