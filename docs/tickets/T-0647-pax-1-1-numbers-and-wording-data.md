@@ -1,7 +1,7 @@
 ---
 id: T-0647
 title: PAX 1.1 data - Black Spectrum Beta 0.1 numbers-only and wording-only card texts
-status: open
+status: in-progress
 owner: builder
 scope: backend
 created: 2026-12-16

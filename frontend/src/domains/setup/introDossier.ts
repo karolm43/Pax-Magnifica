@@ -51,8 +51,7 @@ export function splitQuote(raw: string): IntroQuote {
 /** Normalised key used to recognise the lore quote inside `faction.quotes`. */
 function quoteKey(text: string): string {
   return text
-    .replace(/["“”„«»—–-]/g, "")
-    .replace(/\s+/g, "")
+    .replace(/[^\p{L}\p{N}]/gu, "")
     .toLowerCase()
     .slice(0, 40);
 }

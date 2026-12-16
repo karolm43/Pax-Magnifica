@@ -68,6 +68,17 @@ describe("introDossier secondQuote", () => {
     });
   });
 
+  it("skips the lore quote when it differs from the asset quote only by punctuation (Mahact)", () => {
+    const mahactQuotes = [
+      '"KNEEL." - Airo Shir Aur',
+      "To most other races, the Mahact are a dark fairy tale turned to life. While some panic at their resurrection, others are misguided enough to believe they can use the Mahact to their own advantage.",
+    ];
+    expect(secondQuote("KNEEL", mahactQuotes)).toEqual({
+      text: "To most other races, the Mahact are a dark fairy tale turned to life. While some panic at their resurrection, others are misguided enough to believe they can use the Mahact to their own advantage.",
+      author: null,
+    });
+  });
+
   it("returns the first quote when the lore quote differs", () => {
     const lore =
       "Every house on the Promenade sends us its spies and its castoffs.";

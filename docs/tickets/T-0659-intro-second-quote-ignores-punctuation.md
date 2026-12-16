@@ -1,7 +1,7 @@
 ---
 id: T-0659
 title: Game intro shows the faction's second quote, not the lore quote again (Mahact "KNEEL." vs "KNEEL")
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-16
@@ -59,3 +59,37 @@ npx vitest --run src/domains/setup
 
 - Quote texts in `factionLore.ts`, `dsFactionLore.ts` or `assets/` (no data edits).
 - The intro look (T-0614) and the main-menu transmission (T-0658).
+
+## Result
+
+Changed files:
+
+- `frontend/src/domains/setup/introDossier.ts` — `quoteKey` now keeps only letters/digits
+  (`/[^\p{L}\p{N}]/gu`), then lowercases and slices to 40 chars.
+- `frontend/src/domains/setup/introDossier.test.ts` — new Mahact case (`KNEEL` lore vs
+  `"KNEEL." - Airo Shir Aur` asset quote + second quote).
+- `docs/tickets/T-0659-intro-second-quote-ignores-punctuation.md` — status `review`, this section.
+
+QA (inside `frontend/`):
+
+- `npx tsc --noEmit -p tsconfig.app.json` — No errors found.
+- `npx eslint src/domains/setup` — No issues found.
+- `npx vitest --run src/domains/setup` — 27 files / 292 tests passed.
+
+Step 3 audit (throwaway vitest file, deleted after run; scanned all
+`assets/data/factions/*.json` factions with a lore quote and asset quotes — 32 entries):
+
+- No faction's `secondQuote` returns a quote whose new key equals the lore key (0 failures).
+- Factions whose lore-quote matching was previously broken and is fixed by this change:
+  - `mahact` (`pok.json`): lore `KNEEL` vs asset `"KNEEL." - Airo Shir Aur` (same quote, punctuation differed).
+  - `saar` (`base.json`): lore `"O, Lisis, you whose fate is forever carved. into the backs of the weary. Your spectre is all we see."` vs asset `"O, Lisis, ... carved into the backs ..."` (period vs no period inside the sentence; old key kept `.`).
+
+### Anti-vacuity
+
+- Reverted step 1 in `introDossier.ts` (restored old `quoteKey`), ran
+  `npx vitest --run src/domains/setup -t "Mahact"`: FAIL —
+  `AssertionError: expected { text: 'KNEEL.', author: 'Airo Shir Aur' } to deeply equal { text: 'To most other races, ...', author: null }`
+  at `introDossier.test.ts:76`.
+- Restored step 1, ran `npx vitest --run src/domains/setup/introDossier.test.ts` — 21 passed.
+
+Skipped checks: none (no backend/data/look changes).
