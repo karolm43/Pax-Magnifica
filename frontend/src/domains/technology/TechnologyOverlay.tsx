@@ -1,5 +1,5 @@
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   IconArrowLeft,
@@ -17,7 +17,14 @@ import {
 import { useBlockingSceneOpen } from "@/hooks/useBlockingScene";
 import { getTechData } from "@/entities/lookup/tech";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
-import { Tooltip, buttonClass } from "@/ds";
+import { MoreBelowAnchor, MoreBelowCue, Tooltip, buttonClass, useMoreBelow } from "@/ds";
+// T-0564: the shared scene shell's own classes (clearance, centring, one scroll, cue anchor).
+// Composed here instead of `<FullscreenWindow layout="scene">`, see the overlay JSX below.
+// HOOK-CANDIDATE: this reaches into a private ds CSS module (`.sceneShell` / `.sceneCue`). ds
+// should expose a public scene-shell composition (e.g. a non-modal `SceneShell` or exported
+// class names via `@/ds`) for windows that must stay mounted under a blocking scene (T-0521);
+// follow-up outside T-0564 (ds is out of scope there).
+import shellStyles from "@/ds/FullscreenWindow.module.css";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { TechCard } from "@/domains/cards/components/TechCard/TechCard";
 import { PlanetCard } from "@/domains/player/components/PlanetCard";
@@ -368,10 +375,20 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
 
   const selectedText = selected ? getTechData(selected.id)?.text : undefined;
 
+  // T-0564 (SHELL_REVIEW SC-02..04): the overlay sits on the shared scene shell - the shell's
+  // classes give it the banner / top-bar clearance, the hand-dock reserve, safe centring, the
+  // one outer scroll and its "More below" cue. It composes those classes rather than mounting
+  // `<FullscreenWindow layout="scene">` because FullscreenWindow is an always-open MODAL
+  // Dialog portaled to the ds root: it would escape the `hidden` wrapper above (T-0521 needs
+  // the window mounted but hidden under a blocking scene) and its focus trap / aria-hidden would
+  // fight that scene and the reaction banner. The window fills the free area so the header and
+  // the Research dock stay on screen; the tree and the detail pane scroll inside, each with a
+  // "More below" strip under it (`CuedScroll`). The top gap is the skin's own (`.overlay` in the
+  // module CSS, attempt 2).
   return createPortal(
     <div hidden={sceneBlocked || undefined}>
     <div
-      className={styles.overlay}
+      className={`${shellStyles.sceneShell} ${styles.overlay}`}
       // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
       data-fullscreen-overlay=""
       {...tutorialTarget("technology")}
@@ -379,13 +396,18 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
       role="dialog"
       aria-label="Technology research"
     >
-      <div className={styles.backdrop} aria-hidden="true" />
-
+      <div className={styles.window}>
+      {/* T-0564 attempt 2: one compact header row - the subtitle sits under the title, the
+          colour counters drop their word label below 1600 px (kept for assistive tech and as a
+          tooltip; the column heads below name the colours), and "Researched this action" is a
+          chip in the counters instead of a row of its own. */}
       <header className={styles.topBar}>
         <div className={styles.title}>
           <IconCpu size={20} aria-hidden="true" />
-          {props.title}
-          <small>{props.subtitle}</small>
+          <span className={styles.titleText}>
+            {props.title}
+            <small>{props.subtitle}</small>
+          </span>
         </div>
         <div className={styles.topStats}>
           {COLUMNS.map((c) => (
@@ -394,9 +416,14 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
               className={styles.stat}
               style={{ "--tc": c.hue } as CSSProperties}
               data-kind="color"
+              title={`${ownedCount(c.color)} ${c.label}`}
             >
-              <img src={c.icon} alt="" width={14} height={14} />{" "}
-              <b>{ownedCount(c.color)}</b> {c.label}
+              {/* The icon's alt names the colour; the word is a visual extra (hidden < 1600 px). */}
+              <img src={c.icon} alt={c.label} width={14} height={14} />{" "}
+              <b>{ownedCount(c.color)}</b>{" "}
+              <span className={styles.statLabel} aria-hidden="true">
+                {c.label}
+              </span>
             </span>
           ))}
           {gain ? (
@@ -418,15 +445,36 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
               <b>Free</b> research
             </span>
           )}
+          {options.researched.length > 0 ? (
+            <span className={styles.stat} data-kind="researched" title="Researched this action">
+              <IconCheck size={14} role="img" aria-label="Researched this action" />{" "}
+              <span className={styles.statLabel} aria-hidden="true">
+                Researched:
+              </span>{" "}
+              <b>
+                {options.researched
+                  .map((id) => getTechData(id)?.name ?? id)
+                  .join(", ")}
+              </b>
+            </span>
+          ) : null}
         </div>
-        {/* Psychoarchaeology, AI Development Algorithm - wpływają na badanie. */}
-        <ActiveTechs context="technology" faction={props.faction} />
         <div className={styles.topActions}>
-          <span className={styles.player}>
+          {/* Psychoarchaeology, AI Development Algorithm - wpływają na badanie. T-0564: inside
+              the actions cell, so the 3-column header never wraps the actions to a new row. */}
+          <ActiveTechs context="technology" faction={props.faction} />
+          {/* Below 1600 px only the faction icon shows (the top bar names the player); the
+              chip keeps the name as its accessible name and tooltip. */}
+          <span
+            className={styles.player}
+            role="img"
+            aria-label={props.playerName}
+            title={props.playerName}
+          >
             {props.faction ? (
               <CircularFactionIcon faction={props.faction} size={22} />
             ) : null}
-            {props.playerName}
+            <span className={styles.playerName}>{props.playerName}</span>
           </span>
           <button
             type="button"
@@ -444,22 +492,14 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           gain <b>3 command tokens</b> instead (no prerequisites are spent).
         </p>
       ) : null}
-      {options.researched.length > 0 ? (
-        <p className={styles.notice}>
-          <IconCheck size={14} aria-hidden="true" /> Researched this action:{" "}
-          <b>
-            {options.researched
-              .map((id) => getTechData(id)?.name ?? id)
-              .join(", ")}
-          </b>
-        </p>
-      ) : null}
 
-      <div className={styles.grid}>
+      {/* T-0564 (SC-04): nothing selected = the detail pane is a narrow hint strip and the
+          tree takes the width; a selection opens it to full width. */}
+      <div className={styles.grid} data-detail={selected ? "open" : "empty"}>
         <section className={styles.panel} aria-label="Technology tree" {...tutorialTarget("technology-tree")}>
           {/* T-0499 (PT-13): the cut-corner frame is this non-scrolling section; the inner
               box scrolls, padded clear of the cuts, so no row is sliced by a corner. */}
-          <div className={styles.panelScroll}>
+          <CuedScroll cue>
           <div className={styles.tree}>
             {COLUMNS.map((c) => (
               <div
@@ -561,11 +601,12 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
             <span data-status="skippable">needs a specialty planet</span>
             <span data-status="locked">locked</span>
           </div>
-          </div>
+          </CuedScroll>
         </section>
 
         <section className={styles.panel} aria-label="Selected technology">
-          <div className={styles.panelScroll}>
+          {/* The empty strip only holds a hint: no cue row under it. */}
+          <CuedScroll cue={selected != null}>
           {selected == null ? (
             <div className={styles.placeholder}>
               <IconCpu size={36} aria-hidden="true" />
@@ -952,7 +993,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
               )}
             </>
           )}
-          </div>
+          </CuedScroll>
         </section>
       </div>
 
@@ -1026,9 +1067,36 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           </button>
         </div>
       </footer>
+      </div>
+      <MoreBelowAnchor className={shellStyles.sceneCue} />
     </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * A pane's scrolling box plus its "More below" strip (T-0564 attempt 2). The strip is its own
+ * row UNDER the scroll box, never laid over it (the battle centre cue, T-0494): the ds cue
+ * button (`MoreBelowCue` + `useMoreBelow`, the parts `MoreBelowAnchor` is built from) shows while
+ * tiles sit below the fold, and the row keeps its height when the end is reached so nothing jumps.
+ * The shell's zero-tall `sceneCue` anchor would float the cue over the tiles instead.
+ * Mounted with its box, so the scroll listener follows the box across a hide / show of the window.
+ */
+function CuedScroll({ cue, children }: { cue: boolean; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, scrollOn] = useMoreBelow(box);
+  return (
+    <>
+      <div ref={box} className={styles.panelScroll} data-cued={cue || undefined}>
+        {children}
+      </div>
+      {cue ? (
+        <div className={styles.cueStrip}>
+          {more ? <MoreBelowCue onClick={scrollOn} /> : null}
+        </div>
+      ) : null}
+    </>
   );
 }
 

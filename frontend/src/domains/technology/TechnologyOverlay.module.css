@@ -3,33 +3,60 @@
  * produkcji: ciemne panele, cienkie ramki, kolor gracza w --att-rgb, kolor technologii w --tc
  * (składowe RGB oddzielone SPACJAMI - wymóg `rgb(var(--x) / a)`).
  */
+/*
+ * T-0564: layout (fixed overlay, top-bar / banner clearance, hand-dock reserve, centring, the one
+ * outer scroll + cue) comes from the shared scene shell class (`FullscreenWindow.module.css`
+ * `.sceneShell`, composed in TechnologyOverlay.tsx). This class is only the research skin of the
+ * shell: never set position / display / padding / overflow / z-index here (equal specificity,
+ * undefined order against the shell class).
+ */
 .overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-overlay-window, 2700);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 20px 18px;
+  --tech-backdrop-top: var(--map-viewport-top, 0px);
   color: var(--ds-ink);
-  background-color: #05070c;
-  overflow: hidden;
+  /* The research backdrop starts below the game's top bar (the shell keeps that band clear
+     anyway), so the top bar stays readable as context under a light dim instead of a dead band. */
+  background:
+    radial-gradient(ellipse 60% 50% at 30% 20%, rgba(56, 132, 255, 0.1), transparent 70%)
+      0 var(--tech-backdrop-top) / 100% 100% no-repeat,
+    radial-gradient(ellipse 50% 45% at 75% 70%, rgba(52, 199, 89, 0.08), transparent 70%)
+      0 var(--tech-backdrop-top) / 100% 100% no-repeat,
+    radial-gradient(ellipse 70% 60% at 50% 35%, rgb(var(--att-rgb) / 0.12), transparent 70%)
+      0 var(--tech-backdrop-top) / 100% 100% no-repeat,
+    linear-gradient(180deg, #070a13, #04060b) 0 var(--tech-backdrop-top) / 100% 100% no-repeat,
+    rgba(4, 6, 12, 0.45);
   animation: techIn 0.25s ease-out both;
 }
 
-.backdrop {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 60% 50% at 30% 20%, rgba(56, 132, 255, 0.1), transparent 70%),
-    radial-gradient(ellipse 50% 45% at 75% 70%, rgba(52, 199, 89, 0.08), transparent 70%),
-    radial-gradient(ellipse 70% 60% at 50% 35%, rgb(var(--att-rgb) / 0.12), transparent 70%),
-    linear-gradient(180deg, #070a13, #04060b);
+/*
+ * T-0564 attempt 2: the window starts right under the top bar plus a short gap, instead of the
+ * shell's full `--hand-dock-clear` over the free-area top (a dead ~60 px band). That gap is
+ * `--hand-dock-clear - 24px` (30 px at the standard dock), so against the shell's bottom reserve
+ * (`--hand-dock-clear + 12px`) the centred offset is dy = (gap - reserve) / 2 = -18 px for ANY
+ * dock height, inside the audit's 24 px tolerance (windowChecks `CENTRED_TOLERANCE_PX`).
+ * Under an open reaction banner the gap is 46 px: the collapsed Decisions bar sits at
+ * `--banner-slot-h + 8px` (offers/AbilityPrompts.module.css `.stack`) and is ~30 px tall, so the
+ * header starts 8 px under it (dy = -10 px at the standard dock).
+ * The attribute raises specificity over the shell class (same pattern as the global
+ * `[data-fullscreen-overlay]` reserve in styles/overlays.css).
+ */
+.overlay[data-fullscreen-overlay] {
+  padding-top: max(
+    20px,
+    calc(var(--map-viewport-top, 0px) + var(--hand-dock-clear, 54px) - 24px),
+    calc(var(--banner-slot-h, 0px) + 46px)
+  );
 }
 
-.overlay > :not(.backdrop) {
-  position: relative;
+/* The shell's one panel: fills the free area (basis 0, grow 1), so the header and the Research
+   dock stay on screen and the tree scrolls inside; below the min-height the shell itself scrolls
+   (its own "More below" cue). */
+.window {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  flex: 1 0 0;
+  min-height: 360px;
 }
 
 @keyframes techIn {
@@ -44,12 +71,14 @@
 }
 
 /* --- Pasek --- */
+/* T-0564 attempt 2: one compact row - title (subtitle under it) takes the slack, counters and
+   actions keep their natural width. */
 .topBar {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(180px, 1fr) auto auto;
   align-items: center;
-  gap: 16px;
-  padding: 8px 14px;
+  gap: 12px;
+  padding: 6px 12px;
   border: 1px solid rgba(110, 168, 255, 0.3);
   border-radius: 10px;
   background: linear-gradient(180deg, rgba(18, 22, 36, 0.92), rgba(9, 12, 20, 0.86));
@@ -65,6 +94,13 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: color-mix(in oklab, var(--ti-gold-hi) 14%, var(--ds-ink-hi));
+  min-width: 0;
+}
+
+.titleText {
+  display: grid;
+  min-width: 0;
+  line-height: 1.2;
 }
 
 .title small {
@@ -80,14 +116,14 @@
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .stat {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 12px;
+  padding: 3px 9px;
   font-size: 12px;
   color: var(--ds-ink-lo);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -115,6 +151,26 @@
 
 .stat[data-kind="free"] b {
   color: #86efac;
+}
+
+/* "Researched this action" as a counter chip (was a full-width notice row). */
+.stat[data-kind="researched"] {
+  color: #bbf7d0;
+  border-color: rgba(134, 239, 172, 0.4);
+  background: rgba(22, 101, 52, 0.35);
+}
+
+.stat[data-kind="researched"] b {
+  font-size: 12.5px;
+  color: #dcfce7;
+}
+
+/* Below 1600 px the colour counters are icon + number (the icon's alt names the colour). */
+@media (max-width: 1600px) {
+  .statLabel,
+  .playerName {
+    display: none;
+  }
 }
 
 .topActions {
@@ -160,19 +216,27 @@
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 2.2fr) minmax(330px, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
+}
+
+/* T-0564 (SC-04): no technology selected - the detail pane is a narrow hint strip and the tree
+   gets the width; it opens to the column above as soon as a tile is picked. */
+.grid[data-detail="empty"] {
+  grid-template-columns: minmax(0, 1fr) 200px;
 }
 
 /* T-0499 (PT-13): the panel is only the cut-corner frame and never scrolls itself; the
    inner `.panelScroll` scrolls with its content padded clear of the cuts (--ti-cut at the
    top-left and bottom-right), so breakthrough text and the UNIT UPGRADES row are never
-   sliced by a diagonal corner at any scroll position. */
+   sliced by a diagonal corner at any scroll position. T-0564: the frame no longer sets
+   `overflow: hidden` - the clip-path already draws the cuts, and a non-scrolling clipper on
+   the same edge as `.panelScroll` hid tiles that only the inner scroll can reveal. */
 .panel {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.12);
   /* Płyta TI: ścięte rogi + bursztynowa górna krawędź (styles/tiChrome.css). */
   border-radius: var(--ds-radius-xs);
@@ -198,6 +262,27 @@
      bottom-right diagonal when scrolled to the end. */
   padding: calc(12px + var(--ti-cut)) calc(14px + var(--ti-cut)) calc(16px + var(--ti-cut))
     calc(14px + var(--ti-cut));
+}
+
+/* T-0564 attempt 2: a pane with a cue strip under it - the strip row sits on the bottom-right
+   cut, so the scroll box itself only needs a plain bottom padding. The top needs no cut either:
+   the side padding already keeps every row right of the top-left diagonal (x >= cut). */
+.panelScroll[data-cued] {
+  padding-top: 10px;
+  padding-bottom: 8px;
+}
+
+/* The "More below" strip (`CuedScroll`): its own row under the scroll box, never over a tile
+   (the battle centre cue, T-0494). Reserved even when empty, so reaching the end never jumps. */
+.cueStrip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 2px calc(14px + var(--ti-cut));
+  border-top: 1px solid rgb(var(--ti-gold-rgb) / 0.14);
+  background: rgba(8, 10, 18, 0.92);
 }
 
 .panel h3 {
@@ -521,7 +606,7 @@
   display: grid;
   justify-items: center;
   gap: 8px;
-  margin-top: 30%;
+  margin-top: 8px;
   text-align: center;
   color: var(--ds-ink-lo);
 }
@@ -744,7 +829,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
-  padding: 10px 14px;
+  padding: 6px 12px;
   border: 1px solid rgba(110, 168, 255, 0.3);
   border-radius: 12px;
   background: linear-gradient(180deg, rgba(18, 22, 36, 0.92), rgba(9, 12, 20, 0.9));
@@ -782,14 +867,16 @@
 }
 
 @media (max-width: 1200px) {
-  .grid {
-    grid-template-columns: 1fr;
-    overflow-y: auto;
+  /* T-0564: one column - the window grows to its content and the scene shell scrolls it as one
+     page (with the shell's own cue); neither the grid nor the panes scroll. */
+  .window {
+    flex: none;
   }
 
-  /* The grid scrolls as one page here: neither the frame nor its inner box clips. */
-  .panel {
-    overflow: visible;
+  .grid,
+  .grid[data-detail="empty"] {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
   }
 
   .panelScroll {

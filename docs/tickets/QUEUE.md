@@ -364,7 +364,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0575 Space Cannon step panel hides fire / pass while the assignment is paused | builder | T-0558 | `frontend/src/domains/game-shell/components/{SpaceCannonStepPanel.tsx,SpaceCannonStepPanel.test.tsx}` (path fixed by director 2026-12-14) | done |
 | T-0562 card-source guard: drop the stale `silence` allowlist entry (guard red since T-0550) | builder | - (any time) | `src/audit/card_sources.py` | done |
 | T-0563 reaction/held-play banners: readable text column, one timer, Sabotage heading (SC-01, AG-16, AG-20) | designer | - (designers one at a time) | `frontend/src/domains/game-shell/components/BottomHandDock/{ReactionBannerShell,ReactionPauseBanner,HeldPlayBanner}.*` + their tests | done (3 attempts; follow-up: stacked banner 223 px on strategy-card pauses) |
-| T-0564 Technology research on the scene shell (SC-02..04, AG-08) | designer | T-0563 | `frontend/src/domains/technology/**` | open |
+| T-0564 Technology research on the scene shell (SC-02..04, AG-08) | designer | T-0563 | `frontend/src/domains/technology/**` | done |
 | T-0565 production on the scene shell (SC-12..16, AG-26) | designer | T-0564 | `frontend/src/domains/production/**` | open |
 | T-0566 invasion on the scene shell (SC-05, SC-06, AG-28) | designer | T-0565 | `frontend/src/domains/invasion/**` | open |
 | T-0567 battle window: banner clearance, summary, captions, assign hits (AG-17, AG-18, AG-27) | designer | T-0566 | `frontend/src/domains/battle/**` | open |

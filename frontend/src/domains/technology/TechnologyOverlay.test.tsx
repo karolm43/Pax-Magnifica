@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import shellStyles from "@/ds/FullscreenWindow.module.css";
 import { getTechData } from "@/entities/lookup/tech";
 import { TechnologyOverlay } from "./TechnologyOverlay";
 import techStyles from "./TechnologyOverlay.module.css";
@@ -125,6 +126,61 @@ describe("TechnologyOverlay under a blocking scene (T-0521)", () => {
     expect(screen.getByRole("button", { name: `${name} - Can research` })).toBe(tile);
     expect(document.activeElement).toBe(tile);
     expect(scroller.scrollTop).toBe(42);
+  });
+});
+
+describe("TechnologyOverlay on the scene shell (T-0564)", () => {
+  it("clears the top bar / reaction banner through its own padding-top on the shell (attempt 2)", () => {
+    renderTech();
+    const dialog = screen.getByRole("dialog", { name: "Technology research" });
+    expect(dialog.className.split(" ")).toContain(techStyles.overlay);
+    const rule = block(".overlay[data-fullscreen-overlay]");
+    expect(rule).toMatch(/padding-top:\s*max\(/);
+    expect(rule).toMatch(/var\(--map-viewport-top, 0px\) \+ var\(--hand-dock-clear, 54px\) - 24px/);
+    expect(rule).toMatch(/var\(--banner-slot-h, 0px\) \+ 46px/);
+  });
+
+  it("uses the shared shell class and keeps the shell's cue anchor as its last child", () => {
+    renderTech();
+    const dialog = screen.getByRole("dialog", { name: "Technology research" });
+    expect(dialog.className.split(" ")).toContain(shellStyles.sceneShell);
+    expect(dialog).toHaveAttribute("data-fullscreen-overlay");
+    // One panel child (the audit measures it) plus the zero-tall cue anchor.
+    expect(dialog.children).toHaveLength(2);
+    expect(dialog.lastElementChild?.className).toBe(shellStyles.sceneCue);
+    // The layer is the shell's default (--z-overlay-window): no literal z-index of our own.
+    expect(block(".overlay")).not.toMatch(/z-index|position|padding|overflow/);
+  });
+
+  it("shows the More below cue inside the tree when it is taller than its pane", async () => {
+    const proto = HTMLElement.prototype;
+    vi.spyOn(proto, "scrollHeight", "get").mockReturnValue(1000);
+    vi.spyOn(proto, "clientHeight", "get").mockReturnValue(200);
+    renderTech();
+    const tree = screen.getByRole("region", { name: "Technology tree" });
+    const cue = await within(tree).findByRole("button", { name: "More below" });
+    // Attempt 2: the cue is a row of its own UNDER the scroll box, never laid over the tiles.
+    const scroller = tree.querySelector(`.${techStyles.panelScroll}`) as HTMLElement;
+    expect(scroller.contains(cue)).toBe(false);
+    expect(cue.closest(`.${techStyles.cueStrip}`)?.previousElementSibling).toBe(scroller);
+    // The tree frame never clips on its own: only its inner box scrolls.
+    expect(block(".panel")).not.toMatch(/overflow/);
+  });
+
+  it("collapses the detail pane to a strip until a technology is picked", () => {
+    const { name } = renderTech();
+    const detail = screen.getByRole("region", { name: "Selected technology" });
+    const grid = detail.parentElement as HTMLElement;
+    expect(grid).toHaveAttribute("data-detail", "empty");
+    expect(within(detail).getByText("Pick a technology in the tree.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: `${name} - Can research` }));
+    expect(grid).toHaveAttribute("data-detail", "open");
+    expect(within(detail).getByRole("heading", { name })).toBeTruthy();
+    expect(css).toMatch(/\.grid\[data-detail="empty"\]\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 200px/);
+    // Selected state ("open"): no override, the base grid gives the full 2.2fr / 1fr detail column.
+    expect(css).not.toMatch(/\.grid\[data-detail="open"\]/);
+    expect(block(".grid")).toMatch(/grid-template-columns:\s*minmax\(0, 2\.2fr\) minmax\(330px, 1fr\)/);
   });
 });
 
