@@ -1,7 +1,7 @@
 ---
 description: Fast read-only codebase search — file patterns, keywords, endpoints, "where is X". Runs on a cheap model so broad greps do not burn a premium one.
 mode: subagent
-model: opencode-go/muse-ember-1.1-free#high
+model: opencode-go/deepseek-v4.1-flash#high
 color: "#a8b8c0"
 permissions:
   - action: edit
@@ -59,6 +59,8 @@ or refactor.
   `docs/OKNA_CZASOWE.md`, `docs/RULES.md` and `docs/rules_tirules/tirules.json`
   are grep-only.
 - Do not read `.kiro/` or `~/.kiro/`.
+- Put independent `graphify`, `glob`, `grep`, and `read` calls in the same turn; read targeted line ranges once without re-reading lines already in context.
+- Keep shell outputs compact (`Select-Object -First/-Last` or filtered matches) while preserving `path:line` anchors.
 - Answer with `path:line` and the shortest quote that proves the point.
 - If a search returns nothing, say where you looked. An empty result with a search
   description is a useful answer; a guess is not.

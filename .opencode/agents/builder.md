@@ -1,7 +1,7 @@
 ---
 description: "Executes exactly one ticket from docs/tickets end to end: code, tests, targeted QA, ticket update. Never invents tickets, never commits, never pushes."
 mode: subagent
-model: opencode-go/muse-ember-1.1-free#high
+model: opencode-go/deepseek-v4.1-flash#high
 color: "#8fb8f0"
 permissions:
   - action: edit
@@ -92,6 +92,14 @@ a source.
 - Every visible effect gets an Activity feed entry.
 - A new mechanic needs its `docs/rules/R<NN>.md` source before it enters code.
 - No `time.time()` in `core/`; inject `now`.
+
+# Tool batching & output hygiene
+
+- Put independent searches, reads, and edits to different files in the same turn.
+- Locate first (`graphify`, `rg`/`Select-String`), then read only needed line ranges once; never re-read ranges already in context.
+- Make all changes to a file in one edit call when possible, and reuse existing helpers/central points before writing new code.
+- Keep tool output compact (`-q`, `| Select-Object -Last 30`, failure grep) without cutting off the failing line.
+- Verify once after edits and do not re-run passing tests or revise passing code (beyond the mandatory anti-vacuity check below).
 
 # Tests and QA
 

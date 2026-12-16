@@ -83,6 +83,7 @@ the real source.
 Do not trust the author's QA claim. Run the ticket's `## QA` commands on the changed files
 and quote the last lines of each output. Never run `tests/engine/` or `pytest --testmon`.
 Never modify files, even through the shell. Any QA command that failed to run goes in "Not checked" with its error.
+Batch independent file reads in one turn and keep QA outputs compact (`-q`, tail/failure lines) without cutting off the failing line.
 
 ## Output
 

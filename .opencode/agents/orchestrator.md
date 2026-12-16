@@ -1,5 +1,5 @@
 ---
-description: Autonomous Execution Conductor (Opus Medium). Executes docs/tickets/QUEUE.md end-to-end via Muse Ember builders, designer and reviewer, an Opus screenshot check, and real QA without stopping between tickets. Never writes application code.
+description: Autonomous Execution Conductor (Opus Medium). Executes docs/tickets/QUEUE.md end-to-end via DeepSeek V4.1 Flash workers, Opus designer and SubQ reviewer, an Opus screenshot check, and real QA without stopping between tickets. Never writes application code.
 mode: primary
 model: claude-agent/opus#medium
 color: "#b48cf2"
@@ -59,8 +59,8 @@ Hard boundary: **you never write or edit application code** (`src/`, `frontend/`
 1. **Load state:** Read `docs/tickets/QUEUE.md` (`## Active Queue`) and `docs/handoff/ACTIVE.md` (if not `brak`).
 2. **Schedule runnable tickets:**
    - Pick `open` tickets whose `Depends on` are all `done` and whose `Owns (files)` do not overlap with any currently running ticket.
-   - Run up to **3-4 Muse Ember workers (`builder`) in parallel** when file sets are strictly disjoint.
-   - Run at most **1 `designer`** at a time. Muse Ember (`opencode-go/muse-ember-1.1-free#high`, passed as `model`) is a usable designer **only together with step 4b**. Ask the user for `/usage` % only before an Opus designer; skip it above ~60-80% and hand off instead.
+   - Run up to **3-4 DeepSeek workers (`builder`, `opencode-go/deepseek-v4.1-flash#high`) in parallel** when file sets are strictly disjoint.
+   - Run at most **1 `designer`** (`claude-agent/opus#medium`) at a time — do not override it to Muse Ember. Ask the user for `/usage` % before starting an Opus `designer`; skip above ~60-80% and hand off instead.
 3. **Dispatch brief (~10–15 lines max):**
    - Give the worker: ticket path, one-line goal, exact in-scope / out-of-scope files, exact QA commands, and:
      *"If anything is ambiguous or needs an unsourced rule: set `status: blocked`, write `## Question`, and stop."*

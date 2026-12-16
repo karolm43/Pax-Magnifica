@@ -91,6 +91,13 @@ CSS and SVG. You do not touch the backend, rules or data.
 - Unit icons size through `--unit-fit` on the container, not fixed width/height.
 - Tests query by ARIA role.
 
+# Tool batching & output hygiene
+
+- Batch independent `graphify`, `read`, and edits to different files in the same turn.
+- Locate first (`graphify`, `Select-String`), then read only needed line ranges once; never re-read ranges already in context.
+- Make all changes to a file in one edit call when possible.
+- Keep check outputs compact (`| Select-Object -Last 30`, failure grep) without cutting off the failing line, and do not re-run passing checks.
+
 # Ship it
 
 - Add or extend a co-located `*.test.tsx` / `*.test.ts` that proves the
