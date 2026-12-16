@@ -750,7 +750,7 @@ lore:[
   },
   ghost: {
     quote: "We do not mean to offend the honored ambassador. We mean only to imply that should his ship attempt to pass through the gate, it will not return.",
-    quoteAuthor: "Emissary Talvra",
+    quoteAuthor: "Emissary Taivra",
     lore: [{
     kind: "quote",
     text: "They’re ghosts. Frightful tales whispered to children by night cycle lamps. Dread accounts told to fellow sailors in the humming darkness of long-haul freighters.",

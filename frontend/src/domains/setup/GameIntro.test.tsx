@@ -115,13 +115,15 @@ describe("GameIntro spotlight schedule", () => {
     const first = screen.getByRole("region", {
       name: "The Ghosts of Creuss",
     });
+    // Only the second quote: the lore quote belongs to the roster card.
     expect(
-      within(first).getByText(/We do not mean to offend the honored ambassador/),
-    ).toBeInTheDocument();
+      within(first).queryByText(/We do not mean to offend the honored ambassador/),
+    ).not.toBeInTheDocument();
+    expect(within(first).queryByText(/Emissary Taivra/)).not.toBeInTheDocument();
     expect(
       within(first).getByText(/Historically, many renowned adventurers/),
     ).toBeInTheDocument();
-    expect(within(first).getByText(/Emissary Talvra/)).toBeInTheDocument();
+    expect(within(first).getAllByRole("blockquote")).toHaveLength(1);
     expect(within(first).getByText("Shaleri Passage")).toBeInTheDocument();
     const terms = within(first).getAllByRole("term");
     expect(terms.map((term) => term.textContent)).toContain("Population");
@@ -140,9 +142,15 @@ describe("GameIntro spotlight schedule", () => {
       top: "-150.5925925925926px",
     });
 
-    // 2 players -> 14 s each; after the first slot the second faction appears.
+    // 2 players -> 19 s each; the first faction is still on stage just before.
     act(() => {
-      vi.advanceTimersByTime(14_000);
+      vi.advanceTimersByTime(18_999);
+    });
+    expect(
+      screen.getByRole("region", { name: "The Ghosts of Creuss" }),
+    ).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1);
     });
     expect(
       screen.queryByRole("region", { name: "The Ghosts of Creuss" }),
@@ -156,7 +164,7 @@ describe("GameIntro spotlight schedule", () => {
 
     // After the last slot all cards settle into the roster row.
     act(() => {
-      vi.advanceTimersByTime(14_000);
+      vi.advanceTimersByTime(19_000);
     });
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
     const roster = screen.getByRole("list", {
@@ -166,9 +174,14 @@ describe("GameIntro spotlight schedule", () => {
     expect(cards).toHaveLength(2);
     expect(within(roster).getByText("The Ghosts of Creuss")).toBeInTheDocument();
     expect(within(roster).getByText("The Emirates of Hacan")).toBeInTheDocument();
+    // The roster card keeps the lore quote and its author.
+    expect(
+      within(roster).getByText(/We do not mean to offend the honored ambassador/),
+    ).toBeInTheDocument();
+    expect(within(roster).getByText(/Emissary Taivra/)).toBeInTheDocument();
   });
 
-  it("shows a DS faction's lore quote only (no second quote)", () => {
+  it("shows no quote in a DS faction's band (lore quote only, kept for the roster)", () => {
     const dsPlayer: IntroPlayer = {
       id: "p-ds",
       name: "Dana",
@@ -186,11 +199,10 @@ describe("GameIntro spotlight schedule", () => {
       vi.advanceTimersByTime(3000);
     });
     const region = screen.getByRole("region", { name: "Augurs of Ilyxum" });
+    expect(within(region).queryAllByRole("blockquote")).toHaveLength(0);
     expect(
-      within(region).getByText(/Bring no questions to the Cradle/),
+      within(region).getByRole("heading", { name: "Augurs of Ilyxum" }),
     ).toBeInTheDocument();
-    expect(within(region).getByText(/The Weaver/)).toBeInTheDocument();
-    expect(within(region).getAllByRole("blockquote")).toHaveLength(1);
   });
 
   it("resets the portrait fallback chain when the next faction takes the spotlight", () => {
@@ -216,7 +228,7 @@ describe("GameIntro spotlight schedule", () => {
     ).not.toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(14_000);
+      vi.advanceTimersByTime(19_000);
     });
     const second = screen.getByRole("region", {
       name: "The Emirates of Hacan",
@@ -244,6 +256,129 @@ describe("GameIntro spotlight schedule", () => {
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
   });
 
+  it("caps a globe after load so the tile art is never upscaled past 1.25x", () => {
+    render(<GameIntro players={PLAYERS} onFinish={() => undefined} />);
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    const region = screen.getByRole("region", { name: "The Ghosts of Creuss" });
+    const globe = within(region).getByRole("img", { name: "Creuss" });
+    const img = globe.querySelector("img")!;
+    expect(globe).toHaveStyle({ width: "152px" });
+    // A 345 px wide tile: 152 px would be a 1.41x upscale of Creuss
+    // (radius 60 * 0.9 fill) -> capped at floor(1.25 * 345 / (345 / 54)) = 67.
+    Object.defineProperty(img, "naturalWidth", {
+      value: 345,
+      configurable: true,
+    });
+    fireEvent.load(img);
+    expect(globe).toHaveStyle({ width: "134px", height: "134px" });
+    // A larger file (the real 416 px Creuss tile) keeps the full size.
+    Object.defineProperty(img, "naturalWidth", { value: 416 });
+    fireEvent.load(img);
+    expect(globe).toHaveStyle({ width: "152px" });
+  });
+
+  it("reopens a faction's band from its roster card and closes it on Esc", () => {
+    const onFinish = vi.fn();
+    render(<GameIntro players={PLAYERS} onFinish={onFinish} />);
+    act(() => {
+      vi.advanceTimersByTime(3000 + 2 * 19_000);
+    });
+    const roster = screen.getByRole("list", { name: "Factions in this game" });
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+
+    const hacanCard = within(roster).getByRole("button", {
+      name: "Show The Emirates of Hacan",
+    });
+    fireEvent.click(hacanCard);
+    expect(hacanCard).toHaveAttribute("aria-pressed", "true");
+    const band = screen.getByRole("region", { name: "The Emirates of Hacan" });
+    expect(within(band).getAllByRole("img")).toHaveLength(3);
+    // The roster stays on screen under the band (nothing is swapped out).
+    expect(
+      screen.getByRole("list", { name: "Factions in this game" }),
+    ).toBeInTheDocument();
+
+    // Another card switches the band.
+    fireEvent.click(
+      within(roster).getByRole("button", { name: "Show The Ghosts of Creuss" }),
+    );
+    expect(
+      screen.queryByRole("region", { name: "The Emirates of Hacan" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "The Ghosts of Creuss" }),
+    ).toBeInTheDocument();
+
+    // Esc closes the band, not the intro.
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(onFinish).not.toHaveBeenCalled();
+
+    // Enter on a focused card is the card's own click, not "end the intro".
+    fireEvent.keyDown(hacanCard, { key: "Enter" });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(onFinish).not.toHaveBeenCalled();
+
+    // Clicking the same card again closes it; Esc with nothing open ends the intro.
+    fireEvent.click(hacanCard);
+    fireEvent.click(hacanCard);
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    act(() => {
+      vi.advanceTimersByTime(700);
+    });
+    expect(onFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes a reopened band with its Close button (click, or Enter without ending the intro)", () => {
+    const onFinish = vi.fn();
+    motion.reduced = true;
+    render(<GameIntro players={PLAYERS} onFinish={onFinish} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show The Emirates of Hacan" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Close The Emirates of Hacan" }),
+    );
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show The Ghosts of Creuss" }),
+    );
+    const close = screen.getByRole("button", {
+      name: "Close The Ghosts of Creuss",
+    });
+    // Keyboard: Enter on the focused Close button is that button's click
+    // (simulated here), never the window "end the intro" shortcut.
+    fireEvent.keyDown(close, { key: "Enter" });
+    fireEvent.click(close);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    expect(onFinish).not.toHaveBeenCalled();
+  });
+
+  it("reopens a band instantly under reduced motion", () => {
+    motion.reduced = true;
+    render(<GameIntro players={PLAYERS} onFinish={() => undefined} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show The Ghosts of Creuss" }),
+    );
+    expect(
+      screen.getByRole("region", { name: "The Ghosts of Creuss" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+  });
+
   it("Skip calls onFinish at any time", () => {
     const onFinish = vi.fn();
     render(<GameIntro players={PLAYERS} onFinish={onFinish} />);
@@ -256,6 +391,11 @@ describe("GameIntro spotlight schedule", () => {
   });
 
   it("cleans up spotlight timers under StrictMode (no doubled schedule)", () => {
+    const add = vi.spyOn(window, "addEventListener");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const keydownNet = () =>
+      add.mock.calls.filter(([type]) => type === "keydown").length -
+      remove.mock.calls.filter(([type]) => type === "keydown").length;
     render(
       <StrictMode>
         <GameIntro players={PLAYERS} onFinish={() => undefined} />
@@ -263,6 +403,10 @@ describe("GameIntro spotlight schedule", () => {
     );
     // 1 narrator timeout + 2 spotlight starts + 1 settle timeout.
     expect(vi.getTimerCount()).toBe(4);
+    // Exactly one window keydown listener stays after the double mount.
+    expect(keydownNet()).toBe(1);
+    add.mockRestore();
+    remove.mockRestore();
 
     act(() => {
       vi.advanceTimersByTime(3000);
@@ -272,7 +416,7 @@ describe("GameIntro spotlight schedule", () => {
     ).toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(14_000);
+      vi.advanceTimersByTime(19_000);
     });
     expect(
       screen.getByRole("region", { name: "The Emirates of Hacan" }),

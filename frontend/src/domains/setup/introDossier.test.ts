@@ -92,7 +92,7 @@ describe("introDossier loreQuote", () => {
   it("resolves official lore quotes and authors", () => {
     expect(loreQuote("ghost")).toEqual({
       text: "We do not mean to offend the honored ambassador. We mean only to imply that should his ship attempt to pass through the gate, it will not return.",
-      author: "Emissary Talvra",
+      author: "Emissary Taivra",
     });
   });
 
@@ -150,12 +150,17 @@ describe("introDossier parseDossier", () => {
 });
 
 describe("introDossier spotlightSeconds", () => {
-  it("clamps (75 - 3) / n to 9..14 seconds", () => {
-    expect(spotlightSeconds(6)).toBe(12);
-    expect(spotlightSeconds(1)).toBe(14);
-    expect(spotlightSeconds(2)).toBe(14);
-    expect(spotlightSeconds(10)).toBe(9);
+  it("clamps (105 - 3) / n to 13..19 seconds", () => {
+    expect(spotlightSeconds(6)).toBe(17);
+    expect(spotlightSeconds(1)).toBe(19);
+    expect(spotlightSeconds(2)).toBe(19);
+    expect(spotlightSeconds(8)).toBe(13);
+    expect(spotlightSeconds(10)).toBe(13);
     expect(spotlightSeconds(0)).toBe(0);
+  });
+
+  it("ends the last slot of an 8-seat game before the 110 s music end", () => {
+    expect(3 + 8 * spotlightSeconds(8)).toBeLessThan(110);
   });
 });
 

@@ -3,7 +3,7 @@
 //
 // Layout (top to bottom): "Twilight Imperium" title -> slowly scrolling chronicle
 // crawl -> spotlight or faction roster -> "Begin". From ~3 s each seated faction
-// takes the spotlight in turn (portrait, home planet globe(s), quote pair, dossier,
+// takes the spotlight in turn (portrait, home planet globe(s), second quote, dossier,
 // player and human/bot); once the schedule settles the cards fill the roster row.
 //
 // Controls: Skip / Esc / Enter / Space end the intro at any time. The intro never
@@ -29,9 +29,9 @@ import {
   loreQuote,
   parseDossier,
   secondQuote,
+  spotlightSeconds,
   type IntroDossier,
   type IntroHomePlanet,
-  type IntroQuote,
 } from "./introDossier";
 import { useIntroSpotlight } from "./useIntroSpotlight";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
@@ -100,6 +100,15 @@ export default function GameIntro({ players, onFinish }: GameIntroProps) {
   );
   const spotlightPlayer =
     active >= 0 && active < players.length ? players[active] : null;
+  // Roster card reopened by the player (index), shown as the band above the roster.
+  const [shown, setShown] = useState<number | null>(null);
+  const shownPlayer =
+    settled && shown !== null && shown < players.length ? players[shown] : null;
+  // Read by the window keydown handler (Esc closes the band first).
+  const shownRef = useRef(false);
+  useEffect(() => {
+    shownRef.current = shownPlayer !== null;
+  }, [shownPlayer]);
 
   // Dźwięk: muzyka od razu, narrator razem z początkiem crawl. Brak pliku albo
   // zablokowany autoplay = cisza (intro działa dalej). Cleanup zatrzymuje oba tory.
@@ -207,6 +216,21 @@ export default function GameIntro({ players, onFinish }: GameIntroProps) {
   // Skróty: Esc / Enter / Spacja kończą intro (też w trakcie crawl).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A reopened band closes on Esc instead of ending the intro.
+      if (e.key === "Escape" && shownRef.current) {
+        e.preventDefault();
+        setShown(null);
+        return;
+      }
+      // Enter/Space on a roster card or the band's close button act on that
+      // button (native click), not "end the intro".
+      if (
+        (e.key === "Enter" || e.key === " ") &&
+        e.target instanceof Element &&
+        e.target.closest("[data-intro-local]")
+      ) {
+        return;
+      }
       if (e.key === "Escape" || e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         finish();
@@ -235,13 +259,50 @@ export default function GameIntro({ players, onFinish }: GameIntroProps) {
           onArrived={() => setArrived(true)}
         />
 
+        {/* Reopened band: floats over the crawl zone (the crawl rests on its
+            motto by then), so the roster below never moves (T-0614 #4/#5). */}
+        {shownPlayer && (
+          <div className={styles.reopenLayer}>
+            <Spotlight
+              key={shownPlayer.id}
+              player={shownPlayer}
+              index={shown ?? 0}
+              total={players.length}
+              reopened
+            />
+            {/* The whole layer closes the band: a real button over it (last
+                child, paints on top), reachable by keyboard. */}
+            <button
+              type="button"
+              className={styles.reopenClose}
+              data-intro-local=""
+              aria-label={`Close ${shownPlayer.faction.name}`}
+              onClick={() => setShown(null)}
+            />
+          </div>
+        )}
+
         <div className={styles.rosterSlot}>
           {spotlightPlayer ? (
-            <Spotlight key={spotlightPlayer.id} player={spotlightPlayer} />
+            <Spotlight
+              key={spotlightPlayer.id}
+              player={spotlightPlayer}
+              index={active}
+              total={players.length}
+              slotSeconds={spotlightSeconds(players.length)}
+            />
           ) : settled ? (
             <ul className={styles.roster} aria-label="Factions in this game">
               {players.map((player, index) => (
-                <RosterCard key={player.id} player={player} index={index} />
+                <RosterCard
+                  key={player.id}
+                  player={player}
+                  index={index}
+                  selected={shown === index}
+                  onToggle={() =>
+                    setShown((current) => (current === index ? null : index))
+                  }
+                />
               ))}
             </ul>
           ) : null}
@@ -283,6 +344,7 @@ function Crawl({
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
+  const outroRef = useRef<HTMLDivElement>(null);
   const [route, setRoute] = useState<{
     from: number;
     to: number;
@@ -297,7 +359,13 @@ function Crawl({
       if (!box || !text) return;
       const h = box.clientHeight;
       const from = h;
-      const to = h * CRAWL_REST_FRACTION - text.scrollHeight;
+      // Rest: text bottom at CRAWL_REST_FRACTION of the box, but never so high
+      // that the end card (mottos) starts above the box top - it would be cut
+      // right under the title (T-0614 attempt 3). With a short box the end card
+      // is centred in it instead (its size follows the box, see `.motto`).
+      const outroH = outroRef.current?.offsetHeight ?? 0;
+      const restBottom = Math.max(h * CRAWL_REST_FRACTION, (h + outroH) / 2);
+      const to = restBottom - text.scrollHeight;
       setRoute((prev) => {
         // Pomiar po załadowaniu fontów bywa o piksele inny — nie restartuj animacji.
         if (prev && Math.abs(prev.to - to) < 24 && Math.abs(prev.from - from) < 24) {
@@ -341,7 +409,7 @@ function Crawl({
         ))}
         <p className={styles.author}>— {CHRONICLE_AUTHOR}</p>
 
-        <div className={styles.outro}>
+        <div ref={outroRef} className={styles.outro}>
           <p className={styles.motto}>Pax Magnifica</p>
           <p className={styles.motto}>Bellum Gloriosum</p>
           <p className={styles.outroLine}>The Strategy Phase begins</p>
@@ -376,37 +444,87 @@ function PortraitImage({
   );
 }
 
-/** Home planet cropped from its tile as a round globe; hidden when its image fails. */
-function PlanetGlobe({ planet }: { planet: IntroHomePlanet }) {
+/**
+ * Scale of the smaller globes beside the first one (multi-planet homes such as
+ * Hacan or Jol-Nar): clearly secondary, still large enough to read as planets.
+ */
+const MOON_SCALE = 0.55;
+
+/**
+ * Largest upscale of the tile art inside a globe. Tile art is small (a planet
+ * is ~110 source px across) and visibly soft past this, so a globe whose
+ * planet is small on its tile is capped instead of blown up (T-0614 shots).
+ */
+const MAX_ART_UPSCALE = 1.25;
+
+/**
+ * Home planet cropped from its tile as a round globe with its name below. The
+ * whole figure disappears when the image fails (no empty frame). `secondary`
+ * renders the smaller size used beside the first planet. Once the image has
+ * loaded, the globe is capped so the art is never upscaled past
+ * `MAX_ART_UPSCALE` of its real pixels (tile files differ in size).
+ */
+function PlanetGlobe({
+  planet,
+  secondary = false,
+}: {
+  planet: IntroHomePlanet;
+  secondary?: boolean;
+}) {
   const [failed, setFailed] = useState(false);
+  const [maxR, setMaxR] = useState<number | null>(null);
   if (failed) return null;
-  const globeR = globeRadiusOf(planet.art);
+  const fullR = globeRadiusOf(planet.art);
+  const baseR = secondary ? Math.round(fullR * MOON_SCALE) : fullR;
+  const globeR = maxR === null ? baseR : Math.min(baseR, maxR);
   return (
-    <div
-      className={styles.globe}
-      role="img"
-      aria-label={planet.name}
-      style={{ width: globeR * 2, height: globeR * 2 }}
+    <figure
+      className={`${styles.planet} ${secondary ? styles.planetSecondary : ""}`}
     >
-      <img
-        src={planet.art.src}
-        alt=""
-        className={styles.globeImg}
-        style={artStyle(planet.art, globeR)}
-        onError={() => setFailed(true)}
-      />
-    </div>
+      <div
+        className={styles.globe}
+        role="img"
+        aria-label={planet.name}
+        style={{ width: globeR * 2, height: globeR * 2 }}
+      >
+        <img
+          src={planet.art.src}
+          alt=""
+          className={styles.globeImg}
+          style={artStyle(planet.art, globeR)}
+          onLoad={(e) => {
+            const natural = e.currentTarget.naturalWidth;
+            // Rendered image width per 1 px of globe radius.
+            const perRadius = parseFloat(String(artStyle(planet.art, 1).width));
+            if (natural > 0 && perRadius > 0) {
+              setMaxR(Math.floor((MAX_ART_UPSCALE * natural) / perRadius));
+            }
+          }}
+          onError={() => setFailed(true)}
+        />
+      </div>
+      <figcaption className={styles.planetName} aria-hidden>
+        {planet.name}
+      </figcaption>
+    </figure>
   );
 }
 
-/** Dossier: title plus label/value rows. */
+/** Dossier: an intelligence file card - location title plus label/value rows. */
 function DossierPanel({ dossier }: { dossier: IntroDossier }) {
   return (
     <div className={styles.spotlightDossier}>
-      <h2 className={styles.dossierTitle}>{dossier.title}</h2>
+      <p className={styles.dossierTab} aria-hidden>
+        Intelligence file
+      </p>
+      <h3 className={styles.dossierTitle}>{dossier.title}</h3>
       <dl className={styles.dossierList}>
         {dossier.rows.map((row, index) => (
-          <div key={`${row.label}-${index}`} className={styles.dossierRow}>
+          <div
+            key={`${row.label}-${index}`}
+            className={styles.dossierRow}
+            style={{ "--r": index } as CSSProperties}
+          >
             <dt>{row.label}</dt>
             <dd>{row.value}</dd>
           </div>
@@ -417,25 +535,52 @@ function DossierPanel({ dossier }: { dossier: IntroDossier }) {
 }
 
 /**
- * One faction on the centre stage: portrait, home planet globe(s), both quotes,
- * the dossier, player name and human/bot. The look is T-0614.
+ * One faction on the centre stage, laid out as one horizontal band under the
+ * crawl: portrait | home planet globe(s) | name, player and the second quote |
+ * dossier card. `slotSeconds` times the exit fade at the end of the slot.
+ * `reopened`: the same band shown again from a roster card - no exit fade,
+ * a short entrance, sized to the layer above the roster.
  */
-function Spotlight({ player }: { player: IntroPlayer }) {
+function Spotlight({
+  player,
+  index,
+  total,
+  slotSeconds,
+  reopened = false,
+}: {
+  player: IntroPlayer;
+  index: number;
+  total: number;
+  slotSeconds?: number;
+  reopened?: boolean;
+}) {
   const faction = player.faction;
+  const accent = useFactionAccent(faction.id);
   const planets = useMemo(() => homePlanetArt(faction), [faction]);
-  const firstQuote = loreQuote(faction.id);
-  const second = secondQuote(firstQuote?.text, faction.quotes);
-  const quotes = [firstQuote, second].filter(
-    (q): q is IntroQuote => q !== null,
-  );
+  const [mainPlanet, ...moons] = planets;
+  // Only the second quote here: the lore quote is the roster card's (user 2026-12-16).
+  const quote = secondQuote(loreQuote(faction.id)?.text, faction.quotes);
   const dossier = parseDossier(faction.information);
   const swatch = player.color ? COLOR_SWATCH[player.color] : undefined;
+  // No quote and no dossier (e.g. a DS faction): a compact emblem band
+  // centred on the name instead of a wide band with an empty right half.
+  const compact = !quote && !dossier;
 
   return (
     <section
-      className={styles.spotlight}
+      className={[
+        styles.spotlight,
+        compact ? styles.spotlightCompact : "",
+        reopened ? styles.spotlightReopen : "",
+      ].join(" ")}
       role="region"
       aria-label={faction.name}
+      style={
+        {
+          "--accent": accent,
+          ...(slotSeconds ? { "--slot": `${slotSeconds}s` } : {}),
+        } as CSSProperties
+      }
     >
       <div className={styles.spotlightPortrait} aria-hidden>
         <PortraitImage
@@ -444,57 +589,74 @@ function Spotlight({ player }: { player: IntroPlayer }) {
           iconClass={styles.spotlightPortraitIcon}
         />
       </div>
-      {planets.length > 0 && (
+      {mainPlanet && (
         <div className={styles.spotlightPlanets}>
-          {planets.map((planet) => (
-            <PlanetGlobe key={planet.id} planet={planet} />
-          ))}
+          <PlanetGlobe planet={mainPlanet} />
+          {moons.length > 0 && (
+            <div className={styles.planetMoons}>
+              {moons.map((planet) => (
+                <PlanetGlobe key={planet.id} planet={planet} secondary />
+              ))}
+            </div>
+          )}
         </div>
       )}
-      {quotes.length > 0 && (
-        <div className={styles.spotlightQuotes}>
-          {quotes.map((quote, index) => (
-            <blockquote
-              key={`${index}-${quote.text.slice(0, 24)}`}
-              className={styles.spotlightQuote}
-            >
-              {quoted(quote.text)}
-              {quote.author && (
-                <footer className={styles.spotlightAuthor}>
-                  {attribution(quote.author)}
-                </footer>
-              )}
-            </blockquote>
-          ))}
-        </div>
-      )}
+      <div className={styles.spotlightBody}>
+        <p className={styles.spotlightKicker}>
+          Delegation {index + 1} of {total}
+        </p>
+        <h2 className={styles.spotlightName}>{faction.name}</h2>
+        <p className={styles.spotlightPlayer}>
+          <span
+            className={styles.cardDot}
+            aria-hidden
+            style={
+              swatch ? ({ "--player": swatch } as CSSProperties) : undefined
+            }
+          />
+          <span className={styles.spotlightPlayerName}>{player.name}</span>
+          <span className={styles.spotlightControl}>
+            {player.isBot
+              ? `Bot${player.difficulty ? ` · ${player.difficulty}` : ""}`
+              : "Human"}
+          </span>
+        </p>
+        <span className={styles.spotlightRule} aria-hidden />
+        {quote && (
+          <blockquote className={styles.spotlightQuote}>
+            {quoted(quote.text)}
+            {quote.author && (
+              <footer className={styles.spotlightAuthor}>
+                {attribution(quote.author)}
+              </footer>
+            )}
+          </blockquote>
+        )}
+      </div>
       {dossier && <DossierPanel dossier={dossier} />}
-      <p className={styles.spotlightPlayer}>
-        <span
-          className={styles.cardDot}
-          aria-hidden
-          style={swatch ? ({ "--player": swatch } as CSSProperties) : undefined}
-        />
-        {player.name}
-      </p>
-      <p className={styles.spotlightControl}>
-        {player.isBot
-          ? `Bot${player.difficulty ? ` · ${player.difficulty}` : ""}`
-          : "Human"}
-      </p>
     </section>
   );
 }
 
 /** Karta jednej frakcji: portret (z łańcuchem zapasowym), nazwa, gracz, człowiek/bot. */
-function RosterCard({ player, index }: { player: IntroPlayer; index: number }) {
+function RosterCard({
+  player,
+  index,
+  selected,
+  onToggle,
+}: {
+  player: IntroPlayer;
+  index: number;
+  selected: boolean;
+  onToggle: () => void;
+}) {
   const accent = useFactionAccent(player.faction.id);
   const swatch = player.color ? COLOR_SWATCH[player.color] : undefined;
   const quote = loreQuote(player.faction.id);
 
   return (
     <li
-      className={styles.card}
+      className={`${styles.card} ${selected ? styles.cardSelected : ""}`}
       style={
         {
           "--accent": accent,
@@ -540,6 +702,16 @@ function RosterCard({ player, index }: { player: IntroPlayer; index: number }) {
             : "Human"}
         </p>
       </div>
+      {/* Whole-card hit area (last child, so it paints above the content):
+          a real button, toggles this faction's band above the roster. */}
+      <button
+        type="button"
+        className={styles.cardHit}
+        data-intro-local=""
+        aria-label={`Show ${player.faction.name}`}
+        aria-pressed={selected}
+        onClick={onToggle}
+      />
     </li>
   );
 }

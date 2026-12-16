@@ -115,10 +115,14 @@ export function parseDossier(
   return { title, rows };
 }
 
-/** Seconds one faction stays in the spotlight: `clamp((75 - 3) / n, 9, 14)`. */
+/**
+ * Seconds one faction stays in the spotlight: `clamp((105 - 3) / n, 13, 19)`.
+ * Up to 8 seats the last slot ends by ~107 s, before the 110 s music/crawl end
+ * (user 2026-12-16: each delegation stays ~5 s longer than the first 9..14 s).
+ */
 export function spotlightSeconds(n: number): number {
   if (n <= 0) return 0;
-  return Math.min(14, Math.max(9, (75 - 3) / n));
+  return Math.min(19, Math.max(13, (105 - 3) / n));
 }
 
 /**
