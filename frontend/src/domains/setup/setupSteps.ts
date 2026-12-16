@@ -16,47 +16,29 @@
 export type SetupStepId = "players" | "faction" | "seat-color";
 
 /**
- * Konfiguracja pojedynczego slotu gracza w setupie.
- *
- * To MINIMALNY, tymczasowy kształt wykorzystywany wyłącznie przez predykat
- * `isApplicable` poniżej. Pełny, autorytatywny model slotu powstanie w store setupu
- * (`useSetupStore.ts`, zadanie 11.3); gdy się pojawi, ten alias zostanie zastąpiony
- * importem z store'a. Dzięki temu moduł kroków kompiluje się już teraz, samodzielnie.
- */
-export interface SlotConfig {
-  /** Liczba technologii startowych, które frakcja każe wybrać (0 = brak wyboru). */
-  startingTechAmount: number;
-}
-
-/**
  * Definicja jednego kroku kreatora.
  *
  * - `id` — stabilny identyfikator kroku (klucz logiki i renderowania).
  * - `order` — jawny, unikalny indeks porządkowy (1-bazowy, rosnący).
  * - `label` — etykieta prezentowana użytkownikowi.
- * - `isApplicable` — opcjonalny predykat decydujący, czy krok dotyczy danego slotu
- *   (np. krok wyboru technologii startowych pojawia się tylko, gdy frakcja wymaga
- *   wyboru — `startingTechAmount > 0`). Brak predykatu oznacza "krok zawsze dotyczy".
  */
 export interface SetupStepDef {
   id: SetupStepId;
   order: number;
   label: string;
-  isApplicable?: (slot: SlotConfig) => boolean;
 }
 
 /**
  * Domyślna sekwencja kroków setupu, posortowana rosnąco po `order` (1..3).
  *
- * Kolejność: gracze (nazwa + człowiek/bot + trudność) i mapa → frakcja (wraz
- * z wyborem technologii startowej, wbudowanym w panel podglądu frakcji) → miejsce
- * przy stole i kolor (z podpowiedzią kolorów preferowanych przez wybraną frakcję).
- * Kolor jest ostatni, bo zależy od frakcji; między „graczami" a „frakcją" ma się
- * w przyszłości znaleźć lobby / moduł sieciowy.
+ * Kolejność: gracze (nazwa + człowiek/bot + trudność) i mapa → frakcja (panel
+ * podglądu frakcji) → miejsce przy stole i kolor (z podpowiedzią kolorów
+ * preferowanych przez wybraną frakcję). Kolor jest ostatni, bo zależy od frakcji;
+ * między „graczami" a „frakcją" ma się w przyszłości znaleźć lobby / moduł sieciowy.
  */
 export const SETUP_STEPS: SetupStepDef[] = [
   { id: "players", order: 1, label: "Players & map" },
-  { id: "faction", order: 2, label: "Faction & starting technologies" },
+  { id: "faction", order: 2, label: "Faction" },
   { id: "seat-color", order: 3, label: "Color" },
 ];
 
@@ -67,8 +49,8 @@ export const SETUP_STEPS: SetupStepDef[] = [
  *
  * Gwarancje (pod przyszły draft slice):
  * - Żaden istniejący krok nie jest usuwany ani modyfikowany — zachowane zostają jego
- *   `id`, `label` oraz `isApplicable`; zmienia się wyłącznie `order` tych wpisów, które
- *   znajdą się za nowym krokiem.
+ *   `id` oraz `label`; zmienia się wyłącznie `order` tych wpisów, które znajdą się
+ *   za nowym krokiem.
  * - Wynik jest ciągły i 1-bazowy: `order` równy jest pozycji kroku (indeks + 1), więc
  *   indeksy porządkowe pozostają unikalne i bez luk.
  *

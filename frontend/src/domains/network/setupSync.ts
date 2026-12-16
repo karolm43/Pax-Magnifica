@@ -83,7 +83,7 @@ export type LobbyDraft = {
 };
 
 /** Pola slotu, które gość może zmieniać (jak `GUEST_FIELDS` w backendzie). */
-const GUEST_FIELDS = new Set(["factionId", "startingTech", "color", "seat", "name"]);
+export const GUEST_FIELDS = new Set(["factionId", "color", "seat", "name"]);
 const DEBOUNCE_MS = 250;
 
 type LobbyRole = {

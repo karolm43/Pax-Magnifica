@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0624
 title: Remove the dead lobby starting-tech leftovers after T-0595
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-16
@@ -55,3 +55,30 @@ npx vitest --run src/domains/network src/domains/setup
 ## Out of scope
 
 - The legacy `/game/new` field, the in-game setup window, bots, god-mode.
+
+## Result
+
+Changed files:
+- `frontend/src/domains/network/setupSync.ts` â€” dropped `"startingTech"` from `GUEST_FIELDS`; exported the set for the test.
+- `frontend/src/domains/network/setupSync.test.ts` â€” added `GUEST_FIELDS` test (backend parity, no legacy `startingTech`).
+- `src/api/routers/network.py` â€” bot-seat deal patch writes only `factionId`; removed `"startingTech": []` and its justifying comment sentence.
+- `tests/test_network_game.py` â€” deal test now asserts a legacy `startingTech` on a bot slot is left untouched instead of reset to `[]`.
+- `frontend/src/domains/setup/setupSteps.ts` â€” removed `SlotConfig.startingTechAmount`, unused `isApplicable`, related doc mentions; faction label is `"Faction"`.
+- `frontend/src/domains/setup/setupSteps.test.ts` â€” did not exist; created with step-sequence/label and `insertStep` tests.
+
+Grep (`rg -n "startingTech" src/api/routers/network.py frontend/src/domains/network/setupSync.ts frontend/src/domains/setup/setupSteps.ts frontend/src/domains/setup/setupSteps.test.ts`): no matches in production code; only test files under `frontend/src/domains/setup/` (`useSetupStore.test.ts`, `room/useLobbyRoom.test.ts`, `room/LobbyRoom.test.tsx`) assert the legacy key is ignored, plus in-game `GameSetupOverlay.tsx` (kept, out of scope).
+
+QA:
+- `uv run pytest -q tests/test_network_game.py tests/test_lobby_draft_settings.py` â€” 120 passed.
+- `uv run ruff check src/api/routers/network.py` â€” clean.
+- `uv run mypy src/api/routers/network.py` â€” clean.
+- `cd frontend && npx tsc --noEmit -p tsconfig.app.json` â€” clean.
+- `cd frontend && npx eslint src/domains/network src/domains/setup` â€” clean.
+- `cd frontend && npx vitest --run src/domains/network src/domains/setup` â€” 371 passed, 0 failed.
+
+### Anti-vacuity
+- `setupSync.test.ts` "matches the backend guest fields and carries no legacy startingTech": re-adding `"startingTech"` to `GUEST_FIELDS` failed at `setupSync.test.ts:204:38` (`expected [ 'color', 'factionId', 'name', 'seat', 'startingTech' ] to deeply equal [ Array(4) ]`); restored â†’ green (20 passed).
+- `setupSteps.test.ts` "lists the three stepsâ€¦" and "insertStep insertsâ€¦": restoring label `"Faction & starting technologies"` failed at `setupSteps.test.ts:10:74` and `:22:69`; restored â†’ green.
+- `tests/test_network_game.py::test_draw_two_deal_guest_picks_only_from_own_offers`: restoring `"startingTech": []` to the bot patch failed at `tests/test_network_game.py:562` (`assert [] == ['zz_tech']`); restored â†’ green. Removed fields (`SlotConfig.startingTechAmount`, `isApplicable`) are type-only removals verified by `tsc`.
+
+Skipped: none. Open questions: none (ticket named `setupSteps.test.ts`, which was absent â€” created rather than updated).

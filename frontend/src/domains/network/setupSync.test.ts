@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  GUEST_FIELDS,
   canEditSlot,
   lobbySettingsPatch,
   lobbySettingsWire,
@@ -195,6 +196,13 @@ describe("miltySettings (T-0535)", () => {
       ...MILTY_DEFAULTS,
       sliceCount: 9,
     });
+  });
+});
+
+describe("GUEST_FIELDS (T-0595/T-0624)", () => {
+  it("matches the backend guest fields and carries no legacy startingTech", () => {
+    expect([...GUEST_FIELDS].sort()).toEqual(["color", "factionId", "name", "seat"]);
+    expect(GUEST_FIELDS.has("startingTech")).toBe(false);
   });
 });
 

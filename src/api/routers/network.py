@@ -514,11 +514,9 @@ async def post_lobby_deal_factions(
                 # Bots take their first offer (T-0473), now server-side: no
                 # client may read a bot seat's offers (T-0511), so the pick
                 # cannot happen in the room UI. The picked faction itself is
-                # public draft state. Starting tech resets with the faction
-                # (as the old room helper did).
+                # public draft state.
                 slots_patch[str(index)] = {
                     "factionId": offers_list[index][0],
-                    "startingTech": [],
                 }
         elif picked and picked != RANDOM_FACTION and picked not in offers_list[index]:
             slots_patch[str(index)] = {"factionId": ""}

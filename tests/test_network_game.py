@@ -556,10 +556,10 @@ def test_draw_two_deal_guest_picks_only_from_own_offers(
     # A pre-deal pick that is no longer offered is cleared by the deal.
     assert view["slots"][0]["factionId"] in ("", *offers["0"])
     # A bot seat takes its first offer at deal time (T-0473/T-0511: the pick is
-    # server-side now, since no client may read the bot seat's offers) and its
-    # starting tech resets with the faction, as the old room helper did.
+    # server-side now, since no client may read the bot seat's offers). An old
+    # draft's legacy startingTech key is ignored and left untouched (T-0624).
     assert view["slots"][2]["factionId"] == offers["2"][0]
-    assert view["slots"][2]["startingTech"] == []
+    assert view["slots"][2]["startingTech"] == ["zz_tech"]
 
     # The guest picks one of her own two (200) ...
     mine = offers["1"][0]
