@@ -223,6 +223,51 @@
   cursor: pointer;
 }
 
+/* Dock bar "Filter": which tabs the dock shows (ti4_hand_tabs). */
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--ds-radius-sm, 6px);
+  color: var(--ds-ink-lo);
+  font-size: var(--text-meta, 12px);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter:hover {
+  background: var(--ds-h10);
+  color: var(--ds-ink-hi);
+}
+
+.filterLabel {
+  white-space: nowrap;
+}
+
+.filterPanel {
+  min-width: 190px;
+}
+
+.filterChips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* Planets tab: the same planet cards as the player panel, in a horizontal strip. */
+.planetFan {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 10px 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
 .collapse:hover {
   background: var(--ds-h10);
   color: var(--ds-ink-hi);

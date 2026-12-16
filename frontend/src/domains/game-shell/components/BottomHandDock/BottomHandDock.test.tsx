@@ -1,9 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
  * T-0492: the hand dock clears its neighbours.
@@ -14,26 +14,42 @@ import { describe, expect, it, vi } from "vitest";
 
 const HAND = Array.from({ length: 10 }, (_, i) => `ac${i}`);
 
-vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
-  useDeskPlayer: () => ({
+const mockDesk = vi.hoisted(() => ({
+  player: {
     discordId: "p1",
     faction: "sol",
     flexibleDisplayName: "Player One",
-    techs: [],
-    relics: [],
-    exhaustedRelics: [],
-    frontierCards: [],
-  }),
+    techs: [] as string[],
+    relics: [] as string[],
+    exhaustedRelics: [] as string[],
+    frontierCards: [] as string[],
+    planets: [] as string[],
+    pseudoPlanets: [] as {
+      id: string;
+      relic: string;
+      name: string;
+      resources: number;
+      influence: number;
+      exhausted: boolean;
+      spendable: boolean;
+    }[],
+    exhaustedPlanets: [] as string[],
+    exhaustedPlanetAbilities: [] as string[],
+  },
+}));
+vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
+  useDeskPlayer: () => mockDesk.player,
 }));
 vi.mock("@/domains/game-shell/components/SecretHand/usePlayerHand", () => ({
   usePlayerHand: () => ({
     data: { actionCards: HAND, secretObjectives: [], promissoryNotes: [], claimableObjectives: [] },
   }),
 }));
+const mockHandLimit = vi.hoisted(() => ({ discard: 0, handLimit: 7 }));
 vi.mock("@/api/useActionCard", () => ({
   postDiscardExcess: vi.fn(),
   useActionCardPlayability: () => ({ data: {} }),
-  useHandLimit: () => ({ data: { discard: 3, handLimit: 7 } }),
+  useHandLimit: () => ({ data: mockHandLimit }),
 }));
 vi.mock("@/api/useRelics", () => ({ useRelicPlayability: () => ({ data: undefined }) }));
 vi.mock("@/api/useFactionComponents", () => ({
@@ -74,6 +90,28 @@ vi.mock("./HandCard", async (importActual) => ({
   ...(await importActual<typeof import("./HandCard")>()),
   HandCard: ({ id }: { id: string }) => <button type="button">{id}</button>,
 }));
+// The planet card itself has its own tests (`shared/ui/PlanetCard`); here it is a button named
+// after the planet, carrying the exhausted state the dock passed to it.
+vi.mock("@/domains/player/components/PlanetCard", async () => {
+  const { getPlanetData } = await import("@/entities/lookup/planets");
+  return {
+    PlanetCard: ({
+      planetId,
+      isExhausted,
+    }: {
+      planetId: string;
+      isExhausted?: boolean;
+    }) => (
+      <button
+        type="button"
+        aria-label={getPlanetData(planetId)?.name ?? planetId}
+        data-exhausted={isExhausted ? "true" : undefined}
+      >
+        {planetId}
+      </button>
+    ),
+  };
+});
 
 import { BottomHandDock, HandFan } from "./BottomHandDock";
 
@@ -200,15 +238,117 @@ describe("the dock header never overlaps when squeezed to ~290px (T-0520 attempt
   });
 });
 
+function renderDock() {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <BottomHandDock />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  mockHandLimit.discard = 0;
+  mockDesk.player.planets = [];
+  mockDesk.player.pseudoPlanets = [];
+  mockDesk.player.exhaustedPlanets = [];
+  mockDesk.player.exhaustedPlanetAbilities = [];
+});
+
+describe("BottomHandDock: Planets tab and tab filter (T-0588)", () => {
+  it("lists a button per controlled planet; an exhausted planet is marked exhausted", () => {
+    mockDesk.player.planets = ["jord", "darien"];
+    mockDesk.player.exhaustedPlanets = ["darien"];
+    renderDock();
+
+    fireEvent.click(screen.getByRole("tab", { name: /^Planets/ }));
+    const panel = screen.getByRole("tabpanel", { name: "Planets" });
+    expect(within(panel).getByRole("button", { name: "Jord" })).not.toHaveAttribute(
+      "data-exhausted",
+    );
+    expect(within(panel).getByRole("button", { name: "Darien" })).toHaveAttribute(
+      "data-exhausted",
+      "true",
+    );
+  });
+
+  it("shows 'No planets yet' when the viewer controls none", () => {
+    renderDock();
+    fireEvent.click(screen.getByRole("tab", { name: /^Planets/ }));
+    expect(screen.getByText("No planets yet")).toBeInTheDocument();
+  });
+
+  it("deals planets in a single nowrap row so many planets scroll instead of growing the dock", () => {
+    mockDesk.player.planets = ["jord", "darien"];
+    renderDock();
+    fireEvent.click(screen.getByRole("tab", { name: /^Planets/ }));
+    const panel = screen.getByRole("tabpanel", { name: "Planets" });
+    const row = panel.firstElementChild as HTMLElement;
+    expect(row.getAttribute("style") ?? "").toContain("--ds-wrap: nowrap");
+  });
+
+  it("restores all tabs when ti4_hand_tabs is corrupt or names only unknown tabs", () => {
+    for (const stored of [
+      "{not json",
+      JSON.stringify({ tabs: ["no-such-tab"] }),
+      JSON.stringify({ tabs: 42 }),
+    ]) {
+      localStorage.setItem("ti4_hand_tabs", stored);
+      renderDock();
+      expect(screen.getAllByRole("tab")).toHaveLength(6);
+      cleanup();
+    }
+  });
+
+  it("over the hand limit, an Action-cards tab hidden by the filter is made visible and selected", async () => {
+    localStorage.setItem("ti4_hand_tabs", JSON.stringify({ tabs: ["planets"] }));
+    mockHandLimit.discard = 3;
+    renderDock();
+
+    const actionsTab = await screen.findByRole("tab", { name: /^Action cards/ });
+    expect(actionsTab).toHaveAttribute("aria-selected", "true");
+    const fan = screen.getByRole("tabpanel");
+    expect(within(fan).getByRole("button", { name: "ac0" })).toBeInTheDocument();
+  });
+
+  it("Filter unticking Planets hides the tab, keeps at least one on, and persists on remount", () => {
+    renderDock();
+    expect(screen.getByRole("tab", { name: /^Planets/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const dialog = screen.getByRole("dialog", { name: "Filter tabs" });
+    const planetsChip = within(dialog).getByRole("button", { name: "Planets" });
+    expect(planetsChip).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(planetsChip);
+    expect(planetsChip).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("tab", { name: /^Planets/ })).toBeNull();
+
+    // Turn every other tab off: the last remaining chip is disabled and stays on.
+    for (const label of ["Action cards", "Objectives", "Notes", "Relics"]) {
+      fireEvent.click(within(dialog).getByRole("button", { name: label }));
+    }
+    const techsChip = within(dialog).getByRole("button", { name: "Techs" });
+    expect(techsChip).toHaveAttribute("aria-pressed", "true");
+    expect(techsChip).toBeDisabled();
+    fireEvent.click(techsChip);
+    expect(techsChip).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("tab", { name: /^Techs/ })).toBeInTheDocument();
+
+    // Re-render the dock from storage: the hidden Planets tab stays hidden.
+    cleanup();
+    renderDock();
+    expect(screen.queryByRole("tab", { name: /^Planets/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /^Action cards/ })).toBeNull();
+    expect(screen.getByRole("tab", { name: /^Techs/ })).toBeInTheDocument();
+  });
+});
+
 describe("BottomHandDock: the hand-limit hint sits in the dock header (PT-07)", () => {
   it("renders the hint as a header row of 'Your hand', above the card fan, not floating", () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <BottomHandDock />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    mockHandLimit.discard = 3;
+    renderDock();
     const dock = screen.getByRole("region", { name: "Your hand" });
     const hint = within(dock).getByRole("status");
     expect(hint).toHaveTextContent("Hand limit 7: drag 3 action cards onto the discard pile.");

@@ -13,11 +13,13 @@ import cx from "clsx";
 import {
   IconChevronRight,
   IconChevronUp,
+  IconFilter,
   IconLayoutGrid,
+  IconPlanet,
   IconPlayerPlayFilled,
   IconTrash,
 } from "@tabler/icons-react";
-import { UnstyledButton } from "@/ds";
+import { Popover, ToggleChip, UnstyledButton } from "@/ds";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useFactionColors } from "@/hooks/useFactionColors";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -26,9 +28,12 @@ import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { getRelicData } from "@/entities/lookup/relics";
 import { getExploration } from "@/entities/lookup/explorations";
 import { Tech } from "@/domains/player/components/Tech";
+import { PlayerCardPlanetsArea } from "@/domains/player/components/PlayerCardPlanetsArea";
 import { usePlayerHand } from "@/domains/game-shell/components/SecretHand/usePlayerHand";
 import {
   loadStoredChoice,
+  readStoredObject,
+  saveJsonSettings,
   saveStoredChoice,
 } from "@/utils/localStorageSettings";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
@@ -102,6 +107,7 @@ import styles from "./BottomHandDock.module.css";
  */
 
 const EMPTY_COPY: Record<HandTab, string> = {
+  planets: "No planets yet",
   actions: "No action cards in hand",
   secrets: "No objectives",
   notes: "No promissory notes in hand",
@@ -110,6 +116,48 @@ const EMPTY_COPY: Record<HandTab, string> = {
 };
 
 const DOCK_OPEN_KEY = "ti4_bottom_hand_dock_open";
+const HAND_TABS_KEY = "ti4_hand_tabs";
+const ALL_TAB_KEYS: HandTab[] = TABS.map((t) => t.key);
+
+/**
+ * Which tabs the dock shows, remembered per device (`ti4_hand_tabs`). At least one stays on.
+ * `show` turns a tab back on (used when the hand is over the limit, so the Action cards fan shows).
+ */
+function useVisibleHandTabs(): [
+  Set<HandTab>,
+  (key: HandTab) => void,
+  (key: HandTab) => void,
+] {
+  const [visible, setVisible] = useState<Set<HandTab>>(() => {
+    const stored = readStoredObject(HAND_TABS_KEY)?.tabs;
+    if (Array.isArray(stored)) {
+      const picked = stored.filter(
+        (key): key is HandTab => typeof key === "string" && ALL_TAB_KEYS.includes(key as HandTab),
+      );
+      if (picked.length > 0) return new Set(picked);
+    }
+    return new Set(ALL_TAB_KEYS);
+  });
+  const save = (next: Set<HandTab>) => {
+    setVisible(next);
+    saveJsonSettings(HAND_TABS_KEY, { tabs: [...next] });
+  };
+  const toggle = (key: HandTab) => {
+    const next = new Set(visible);
+    if (next.has(key)) {
+      if (next.size === 1) return;
+      next.delete(key);
+    } else {
+      next.add(key);
+    }
+    save(next);
+  };
+  const show = (key: HandTab) => {
+    if (visible.has(key)) return;
+    save(new Set(visible).add(key));
+  };
+  return [visible, toggle, show];
+}
 
 function useDockOpen(): [boolean, (next: boolean) => void] {
   const [open, setOpen] = useState(() => {
@@ -156,6 +204,35 @@ function TechFan({ player }: { player: PlayerData }) {
           ))}
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Planets tab: the viewer's own planet cards, the same `PlayerCardPlanetsArea` as the player
+ * panel (real planets, ocean planets, relic pseudo-planets with live values, exhausted state).
+ */
+function PlanetFan({ player }: { player: PlayerData }) {
+  const planets = player.planets ?? [];
+  const pseudoPlanets = player.pseudoPlanets ?? [];
+  if (planets.length === 0 && pseudoPlanets.length === 0) {
+    return (
+      <p className={styles.empty}>
+        <IconPlanet size={14} aria-hidden="true" />
+        {EMPTY_COPY.planets}
+      </p>
+    );
+  }
+  return (
+    <div className={styles.planetFan} role="tabpanel" aria-label="Planets">
+      <PlayerCardPlanetsArea
+        planets={planets}
+        pseudoPlanets={pseudoPlanets}
+        exhaustedPlanetAbilities={player.exhaustedPlanetAbilities}
+        exhaustedPlanets={player.exhaustedPlanets}
+        playerId={player.discordId ?? undefined}
+        wrap="nowrap"
+      />
     </div>
   );
 }
@@ -263,7 +340,20 @@ export function BottomHandDock() {
   // limit (the discard happens here, so it must stay open).
   const inAreas = useTableView() === "areas";
   const [peek, setPeek] = useState(false);
-  const [tab, setTab] = useState<HandTab>("actions");
+  const [rawTab, setTab] = useState<HandTab>("actions");
+  const [visibleTabs, toggleTab, showTab] = useVisibleHandTabs();
+  const [filterOpen, setFilterOpen] = useState(false);
+  // A hidden tab never stays active: fall back to the first tab still shown in the bar.
+  const tab: HandTab = visibleTabs.has(rawTab)
+    ? rawTab
+    : (TABS.find((t) => visibleTabs.has(t.key))?.key ?? "actions");
+  const onToggleTab = (key: HandTab) => {
+    if (visibleTabs.has(key) && visibleTabs.size > 1 && key === tab) {
+      const next = TABS.find((t) => t.key !== key && visibleTabs.has(t.key))?.key;
+      if (next) setTab(next);
+    }
+    toggleTab(key);
+  };
   // Przeciąganie karty akcji na strefę zagrania; po upuszczeniu otwiera formularz (RULES.md 53).
   const [dragCard, setDragCard] = useState<{
     id: string;
@@ -321,6 +411,8 @@ export function BottomHandDock() {
     if (surfaced.current) return;
     surfaced.current = true;
     leaveCleanView();
+    // The over-limit banner names Action cards: that tab (and its fan) must be the one shown.
+    showTab("actions");
     setTab("actions");
     if (overlayOpen) setPeek(true);
     else setStoredOpen(true);
@@ -444,16 +536,27 @@ export function BottomHandDock() {
 
   const counts = useMemo(
     () => ({
+      planets:
+        (active?.planets?.length ?? 0) + (active?.pseudoPlanets?.length ?? 0),
       actions: (hand?.actionCards.length ?? 0) + frontierIds.length,
       secrets: (hand?.secretObjectives.length ?? 0) + publicTiles.length,
       notes: hand?.promissoryNotes.length ?? 0,
       relics: relicIds.length,
       techs: active?.techs.length ?? 0,
     }),
-    [hand, relicIds, frontierIds, active?.techs.length, publicTiles.length],
+    [
+      hand,
+      relicIds,
+      frontierIds,
+      active?.techs.length,
+      active?.planets?.length,
+      active?.pseudoPlanets?.length,
+      publicTiles.length,
+    ],
   );
 
   const ids = useMemo(() => {
+    if (tab === "planets") return [] as string[];
     if (tab === "relics") return relicIds;
     if (tab === "techs") return [] as string[];
     if (!hand) return [] as string[];
@@ -471,6 +574,8 @@ export function BottomHandDock() {
 
   // Dock pojawia się tylko, gdy jest aktywny gracz (jego rękę pokazujemy).
   if (!active) return null;
+  const planetsCount =
+    (active.planets?.length ?? 0) + (active.pseudoPlanets?.length ?? 0);
 
   return (
     <>
@@ -495,7 +600,7 @@ export function BottomHandDock() {
 
         {/* Segmenty kategorii z licznikami (jak zakładki ręki). */}
         <div className={styles.tabs} role="tablist" aria-label="Hand category">
-          {TABS.map((t) => {
+          {TABS.filter((t) => visibleTabs.has(t.key)).map((t) => {
             const Icon = t.icon;
             return (
               <button
@@ -530,6 +635,41 @@ export function BottomHandDock() {
         <BoostsButton player={active} />
         {active.discordId && <SecondaryQueueChip playerId={active.discordId} />}
         <span className={styles.toolsSep} aria-hidden="true" />
+
+        <Popover
+          opened={filterOpen}
+          onChange={setFilterOpen}
+          position="top-end"
+          offset={8}
+        >
+          <Popover.Target>
+            <UnstyledButton
+              type="button"
+              className={styles.filter}
+              aria-haspopup="dialog"
+              aria-expanded={filterOpen}
+              aria-label="Filter"
+              title="Choose which tabs the dock shows"
+              onClick={() => setFilterOpen((o) => !o)}
+            >
+              <IconFilter size={14} aria-hidden="true" />
+              <span className={styles.filterLabel}>Filter</span>
+            </UnstyledButton>
+          </Popover.Target>
+          <Popover.Dropdown className={styles.filterPanel} p={8}>
+            <div role="dialog" aria-label="Filter tabs" className={styles.filterChips}>
+              {TABS.map((t) => (
+                <ToggleChip
+                  key={t.key}
+                  checked={visibleTabs.has(t.key)}
+                  disabled={visibleTabs.has(t.key) && visibleTabs.size === 1}
+                  label={t.label}
+                  onChange={() => onToggleTab(t.key)}
+                />
+              ))}
+            </div>
+          </Popover.Dropdown>
+        </Popover>
 
         <UnstyledButton
           className={styles.collapse}
@@ -568,7 +708,9 @@ export function BottomHandDock() {
         // Pusta zakładka (np. brak kart akcji na starcie) nie trzyma 176 px pustej tacy
         // nad planszą - ręka kurczy się do jednej linii komunikatu.
         data-empty={
-          (tab !== "techs" && tab !== "relics" && ids.length === 0 && shownPublics.length === 0) ||
+          (tab === "planets"
+            ? planetsCount === 0
+            : tab !== "techs" && tab !== "relics" && ids.length === 0 && shownPublics.length === 0) ||
           undefined
         }
       >
@@ -579,9 +721,10 @@ export function BottomHandDock() {
       )}
 
 
+      {tab === "planets" && <PlanetFan player={active} />}
       {tab === "techs" && <TechFan player={active} />}
 
-      {tab !== "techs" && (
+      {tab !== "techs" && tab !== "planets" && (
         <HandFan size={ids.length + shownPublics.length}>
           {ids.length === 0 && shownPublics.length === 0 ? (
             <p className={styles.empty}>

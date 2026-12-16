@@ -6,6 +6,7 @@ import {
   IconDiamond,
   IconHourglassHigh,
   IconLock,
+  IconPlanet,
   IconPlayerPlayFilled,
   IconTarget,
   IconTicket,
@@ -39,10 +40,19 @@ import styles from "./BottomHandDock.module.css";
  * (``PlayerTab``: tylko podgląd - bez ``onDragChange`` karty nie da się podnieść).
  */
 
-export type HandTab = "actions" | "secrets" | "notes" | "relics" | "techs";
+export type HandTab =
+  | "planets"
+  | "actions"
+  | "secrets"
+  | "notes"
+  | "relics"
+  | "techs";
 
-/** Zakładki z kartami w wachlarzu (technologie mają własny widok kafelków). */
-export type CardTab = Exclude<HandTab, "techs">;
+/**
+ * Tabs with HandCard tiles in the fan (planets live in their own list, technologies have
+ * their own tile view).
+ */
+export type CardTab = Exclude<HandTab, "planets" | "techs">;
 
 /**
  * Kind of a tile in the fan: a hand category or a revealed public objective (stage I / II),
@@ -59,6 +69,7 @@ export const TABS: {
   tone: string;
   icon: typeof IconCards;
 }[] = [
+  { key: "planets", label: "Planets", tone: "74, 222, 128", icon: IconPlanet },
   { key: "actions", label: "Action cards", tone: "239, 68, 68", icon: IconCards },
   { key: "secrets", label: "Objectives", tone: "239, 68, 68", icon: IconTarget },
   { key: "notes", label: "Notes", tone: "6, 182, 212", icon: IconTicket },
