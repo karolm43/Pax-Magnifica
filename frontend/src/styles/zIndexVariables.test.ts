@@ -34,6 +34,12 @@ function tokenIn(source: string, name: string): number {
 const token = (name: string) => tokenIn(css, name);
 
 describe("z-index layers", () => {
+  it("keeps open header disclosures above guides but below modals and reactions", () => {
+    expect(token("z-header-disclosure")).toBeGreaterThan(token("z-tutorial"));
+    expect(token("z-header-disclosure")).toBeLessThan(token("z-app-modal"));
+    expect(token("z-header-disclosure")).toBeLessThan(token("z-reaction-banner"));
+  });
+
   it("puts the granted production window above the battle and its dock", () => {
     expect(token("z-grant-window")).toBeGreaterThan(token("z-battle-overlay"));
     expect(token("z-grant-window")).toBeGreaterThan(token("z-bottom-dock"));

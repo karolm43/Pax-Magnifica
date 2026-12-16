@@ -155,7 +155,7 @@ function invasionSubs(phase: string | null | undefined): TrailSubStep[] {
   }));
 }
 
-export function buildTrail(gameState: TrailGameState): TurnTrail {
+export function buildTrail(gameState: TrailGameState, observed: readonly string[] = []): TurnTrail {
   const phases = buildPhases(gameState.phase);
   if (!gameState.activeSystem) return { phases, steps: null };
 
@@ -164,7 +164,7 @@ export function buildTrail(gameState: TrailGameState): TurnTrail {
   const current: TacticalStepId =
     TACTICAL_STEPS.find((s) => s.step === gameState.tacticalStep)?.step ??
     "MOVEMENT";
-  const statuses = stepStatuses(current, visitedSteps(gameState));
+  const statuses = stepStatuses(current, [...visitedSteps(gameState), ...observed]);
   const movementActive = current === "MOVEMENT" || current === "SPACE_CANNON";
   const movementStatus: StepStatus = movementActive
     ? "active"

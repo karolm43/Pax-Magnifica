@@ -1,143 +1,152 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck, IconChevronDown } from "@tabler/icons-react";
 import { useGameState } from "@/api/useGameState";
 import { DEFAULT_GAME_ID } from "@/config";
-import { Tooltip } from "@/ds";
-import { buildTrail, selectTrail, type TrailStep, type TrailSubStep } from "./trailSteps";
+import { Popover, Tooltip } from "@/ds";
+import { ESCAPE_PRIORITY, useEscapeLayer } from "@/ds/escapeLayer";
+import {
+  buildTrail,
+  type TrailGameState,
+  compactTrail,
+  type TrailPhase,
+  type TrailStep,
+} from "./trailSteps";
 import styles from "./TacticalTrail.module.css";
 
-/** Narrow top bar: collapse earlier steps so the current step stays visible. */
-const COMPACT_QUERY = "(max-width: 1200px)";
-
-function useCompactTrail(): boolean {
-  const [compact, setCompact] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia(COMPACT_QUERY).matches,
-  );
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia(COMPACT_QUERY);
-    const update = () => setCompact(query.matches);
-    update();
-    query.addEventListener?.("change", update);
-    return () => query.removeEventListener?.("change", update);
-  }, []);
-  return compact;
-}
-
-/** Check mark of a finished trail item. */
-function Check() {
-  return <IconCheck size={11} aria-hidden="true" className={styles.check} />;
-}
-
-function StepChip({
-  item,
-  current,
+function TrailList({
+  items,
+  name,
+  kind,
+  full = false,
 }: {
-  item: TrailStep | TrailSubStep;
-  current: boolean;
+  items: (TrailPhase | TrailStep)[];
+  name: string;
+  kind: "phase" | "step" | "substep";
+  full?: boolean;
 }) {
   return (
-    <Tooltip label={item.tip} openDelay={300}>
-      <span
-        className={styles.chip}
-        data-current={current || undefined}
-      >
-        {item.status === "done" && <Check />}
-        <span>{item.label}</span>
-      </span>
-    </Tooltip>
+    <ol aria-label={name} className={styles.list}>
+      {items.map((item) => {
+        const subs = "subs" in item ? item.subs : undefined;
+        const currentSubs = subs?.filter((sub) => sub.status === "active");
+        const children = full ? subs : currentSubs;
+        const current = item.status === "active" && !currentSubs?.length;
+        const chip = (
+          <span
+            className={styles.chip}
+            tabIndex={full && "tip" in item ? 0 : undefined}
+          >
+            {item.status === "done" && <IconCheck size={14} aria-hidden />}
+            {item.label}
+            {item.status === "skipped" && <small>Skipped</small>}
+          </span>
+        );
+        return (
+          <li
+            key={item.key}
+            data-kind={kind}
+            data-status={item.status}
+            aria-current={!full && current ? "step" : undefined}
+          >
+            {"tip" in item ? (
+              <Tooltip label={item.tip} openDelay={300} multiline maw={320}>
+                {chip}
+              </Tooltip>
+            ) : (
+              chip
+            )}
+            {!!children?.length && (
+              <TrailList
+                items={children}
+                name={`${item.label} steps`}
+                kind="substep"
+                full={full}
+              />
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
-/**
- * Turn trail in the top bar (T-0580): round phases for every viewer and, during
- * a tactical action, its steps and the sub-steps of the current one. All data
- * comes from web-data through `buildTrail`; the component only lays it out.
- */
 export function TacticalTrail() {
   const params = useParams<{ mapid: string }>();
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
-  const compact = useCompactTrail();
   if (!gameState || gameState.phase === "unknown") return null;
-
-  const trail = selectTrail(buildTrail(gameState), compact);
-  const activeStep = trail.steps?.find((step) => step.status === "active") ?? null;
-  const activeSub =
-    activeStep?.subs?.find((sub) => sub.status === "active") ?? null;
-  const activePhase = trail.phases.find((phase) => phase.status === "active");
-  // One `aria-current="step"` in the whole trail: the deepest current item
-  // (the current sub-step, else the current main step, else the current phase).
-  const currentPhaseKey = activeStep ? null : (activePhase?.key ?? null);
-  const currentStepKey = activeStep && !activeSub ? activeStep.key : null;
-
   return (
-    <nav
-      aria-label="Turn steps"
-      className={styles.trail}
-      data-compact={compact || undefined}
-    >
-      <ol className={styles.list} aria-label="Phases">
-        {trail.phases.map((phase) => (
-          <li
-            key={phase.key}
-            className={styles.item}
-            data-status={phase.status}
-            data-kind="phase"
-            aria-current={phase.key === currentPhaseKey ? "step" : undefined}
-          >
-            <span className={styles.chip} data-current={phase.key === currentPhaseKey || undefined}>
-              {phase.status === "done" && <Check />}
-              <span>{phase.label}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
-      {trail.steps && (
-        <ol
-          className={`${styles.list} ${styles.steps}`}
-          aria-label="Tactical action steps"
-        >
-          {trail.steps.map((step) => {
-            const isCurrent = step.key === currentStepKey;
-            return (
-              <li
-                key={step.key}
-                className={styles.item}
-                data-status={step.status}
-                data-kind="step"
-                aria-current={isCurrent ? "step" : undefined}
-              >
-                <StepChip item={step} current={isCurrent} />
-                {step.subs && (
-                  <ol
-                    className={`${styles.list} ${styles.subs}`}
-                    aria-label={`${step.label} steps`}
-                  >
-                    {step.subs.map((sub) => {
-                      const subCurrent = activeSub?.key === sub.key;
-                      return (
-                        <li
-                          key={sub.key}
-                          className={styles.item}
-                          data-status={sub.status}
-                          data-kind="substep"
-                          aria-current={subCurrent ? "step" : undefined}
-                        >
-                          <StepChip item={sub} current={subCurrent} />
-                        </li>
-                      );
-                    })}
-                  </ol>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+    <Position
+      key={`${params.mapid}:${gameState.turnStartedAt}:${gameState.activeSystem}`}
+      gameState={gameState}
+    />
+  );
+}
+
+function Position({ gameState }: { gameState: TrailGameState }) {
+  // The snapshot drops activeCombat after battle. Remember visited steps until
+  // this action ends so a resolved battle never becomes a skip on the next tick.
+  const [observed, setObserved] = useState<string[]>([]);
+  const step = gameState.tacticalStep;
+  if (step && !observed.includes(step)) setObserved([...observed, step]);
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEscapeLayer(
+    ESCAPE_PRIORITY.transient,
+    () => {
+      setOpen(false);
+      trigger.current?.focus();
+    },
+    open,
+  );
+  const trail = buildTrail(gameState, observed);
+  const { phases, steps } = compactTrail(trail);
+  const skipped = trail.steps?.filter(
+    (step) => step.status === "skipped",
+  ).length;
+  return (
+    <nav aria-label="Turn steps" className={styles.trail}>
+      {phases.some((phase) => phase.status === "active") ? (
+        <TrailList items={phases} name="Phases" kind="phase" full={!!steps} />
+      ) : (
+        <span>{gameState.phase.replace(".", " · ")}</span>
       )}
+      {steps && (
+        <TrailList items={steps} name="Tactical action steps" kind="step" />
+      )}
+      <Popover
+        opened={open}
+        onChange={setOpen}
+        position="bottom-end"
+        offset={16}
+        zIndex="var(--z-header-disclosure)"
+      >
+        <Popover.Target>
+          <button
+            type="button"
+            ref={trigger}
+            aria-label="All turn steps"
+            aria-expanded={open}
+            data-header-disclosure=""
+            className={styles.toggle}
+            onClick={() => setOpen(!open)}
+          >
+            {!!skipped && <span>{skipped} skipped</span>}
+            <IconChevronDown size={16} aria-hidden />
+          </button>
+        </Popover.Target>
+        <Popover.Dropdown className={styles.detail} p={12}>
+          <TrailList items={trail.phases} name="All phases" kind="phase" full />
+          {trail.steps && (
+            <TrailList
+              items={trail.steps}
+              name="All tactical steps"
+              kind="step"
+              full
+            />
+          )}
+        </Popover.Dropdown>
+      </Popover>
     </nav>
   );
 }

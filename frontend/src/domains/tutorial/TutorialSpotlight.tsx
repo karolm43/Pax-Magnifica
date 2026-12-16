@@ -30,6 +30,8 @@ const TAIL_MS = 160;
 
 /** What the player reads or presses while the callout is there: never covered. */
 const KEEP = [
+  // The full trail is already an open dialog. More stays mounted for its modal owners.
+  "#game-tools:not([hidden])",
   "[data-decision-zone]:not([data-collapsed])",
   '[role="dialog"][data-open]',
   '[role="alertdialog"][data-open]',
@@ -255,6 +257,7 @@ function useScreen(targets: HTMLElement[], callout: { current: HTMLElement | nul
       childList: true,
       subtree: true,
       characterData: true,
+      attributeFilter: ["hidden"],
     });
     // A parent or the target itself changes size without any DOM change seen above.
     const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(soon);

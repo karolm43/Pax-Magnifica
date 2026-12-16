@@ -73,6 +73,7 @@ test("Skróty: 1–8 skacze do pola gracza, ta sama cyfra wraca na planszę, ? p
 });
 
 test("Report bug: zrzut + opis trafia do hosta", async ({ page }) => {
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: "Report bug" }).click();
   const dialog = page.getByRole("dialog", { name: "Report a bug" });
   await expect(dialog).toBeVisible({ timeout: 30_000 });

@@ -127,6 +127,12 @@
   z-index: calc(var(--z-app-modal) + 10);
 }
 
+/* Drop the hover-card override while either header disclosure is open.
+   The callout and the menus share the DS portal, including during repositioning. */
+:global(body:has([data-header-disclosure][aria-expanded="true"])) .callout {
+  z-index: var(--z-tutorial);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ring,
   .callout {

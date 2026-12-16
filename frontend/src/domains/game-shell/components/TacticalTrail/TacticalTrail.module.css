@@ -1,77 +1,113 @@
-/* Plain layout on DS tokens (T-0582 polishes the look). Fits the fixed 60px header. */
-.trail {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  height: 100%;
-  max-height: 100%;
-  overflow: hidden;
+.trail, .detail {
+  font: var(--ds-fz-sm)/1.25 var(--ds-font-text);
   color: var(--ds-ink);
-  font-size: var(--ds-fz-xs);
-  line-height: 1.2;
+}
+
+.trail {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  width: 340px;
+  height: 44px;
+  padding-left: 16px;
+  border-left: 1px solid var(--ds-h14);
+}
+
+/* Without tactical steps, give the wait reason the unused middle track.
+   The disclosure chevron stays anchored at the same right edge. */
+.trail:not(:has(> .list:nth-child(2))) {
+  width: 168px;
+}
+
+.trail:not(:has(> .list:nth-child(2))) .toggle {
+  width: 40px;
 }
 
 .list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chip, .toggle {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.subs {
-  gap: 4px;
-  margin-left: 4px;
-}
-
-.item {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 6px;
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-r-plate);
-  color: var(--ds-ink-lo);
   white-space: nowrap;
 }
 
-.item[data-status="done"] > .chip {
-  color: var(--ds-ink);
+.trail > .list:first-child {
+  display: flex;
+  gap: 6px;
+  font-size: var(--text-label);
+  text-transform: uppercase;
+  letter-spacing: var(--track-label);
 }
 
-.item[data-status="skipped"] > .chip {
+.trail > .list:nth-child(2) {
+  border-left: 2px solid var(--ds-cta);
+  padding-left: 12px;
+}
+
+.trail [aria-current] > .chip, .detail [data-status="active"] > .chip {
+  color: var(--ds-cta);
+  font-weight: var(--weight-title);
+}
+
+.toggle {
+  grid-column: 3;
+  justify-content: flex-end;
+  width: 94px;
+  height: 36px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--ds-radius-md);
   color: var(--ds-ink-lo);
-  text-decoration: line-through;
+  background: transparent;
+  font-size: var(--text-micro);
+  cursor: pointer;
 }
 
-.chip[data-current] {
+.toggle:hover, .toggle[aria-expanded="true"] {
   color: var(--ds-ink-hi);
-  border-color: var(--ds-accent);
-  background: rgb(var(--ds-accent-rgb) / 0.14);
+  background: var(--ds-h10);
 }
 
-.steps {
-  counter-reset: trail-step;
+.toggle:focus-visible, .chip:focus-visible {
+  outline: var(--ds-focus-ring);
 }
 
-.steps > .item {
-  counter-increment: trail-step;
+.detail {
+  min-width: 290px;
+  max-height: calc(100dvh - var(--map-viewport-top) - 24px);
+  overflow-y: auto;
 }
 
-.steps > .item > .chip::before {
-  content: counter(trail-step) ".";
+.detail > .list:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--ds-h14);
 }
 
-.check {
-  flex: none;
+.detail .chip {
+  min-height: 28px;
+}
+
+.detail .list .list {
+  padding-left: 16px;
+  border-left: 1px solid var(--ds-h22);
+}
+
+.detail [data-status="upcoming"], .detail [data-status="skipped"] {
+  color: var(--ds-ink-lo);
+}
+
+.chip small {
+  margin-left: auto;
+  font-size: var(--text-micro);
 }

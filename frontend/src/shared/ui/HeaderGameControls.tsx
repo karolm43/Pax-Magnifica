@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
-import { Button, Group, Popover, Switch } from "@/ds";
+import { Button, getPortalRoot, Switch } from "@/ds";
+import { ESCAPE_PRIORITY, useEscapeLayer } from "@/ds/escapeLayer";
 import {
   IconArrowBackUp,
   IconArrowForwardUp,
   IconArrowsExchange,
-  IconBolt,
+  IconDots,
   IconBook2,
   IconUserEdit,
 } from "@tabler/icons-react";
@@ -17,6 +19,7 @@ import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { PlayerEditorModal } from "@/domains/player/components/PlayerEditorModal";
 import { BugReportButton } from "@/domains/bug-report/BugReportButton";
 import { InvitesButton } from "@/domains/network/NetworkPanel";
+import { HostSeatSwitch } from "@/domains/network/WhoAmIBadge";
 import hud from "./hudChrome.module.css";
 import styles from "./HeaderGameControls.module.css";
 
@@ -35,40 +38,107 @@ export function HeaderGameControls() {
   const isHost = !me?.network || me.host;
   // Gra, której dotyczy przeglądarka Zasad — ta sama, którą pokazuje widok planszy.
   const gameId = params.mapid ?? DEFAULT_GAME_ID;
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const moveMode = useAppStore((s) => s.moveMode);
+  const moveFrom = useAppStore((s) => s.moveFrom);
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  useEscapeLayer(ESCAPE_PRIORITY.transient, close, open);
+  useEffect(() => {
+    if (!open) return;
+    panel.current?.querySelector("button")?.focus();
+    const outside = (event: Event) => {
+      const target = event.target as Node;
+      if (
+        !panel.current?.contains(target) &&
+        !trigger.current?.contains(target)
+      )
+        setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [open]);
 
   return (
-    <Group gap={6} wrap="nowrap" visibleFrom="sm">
-      {isHost && <GodModeMenu />}
-      {/* Gra sieciowa: linki zaproszeń hosta (dawniej pływający przycisk na planszy). */}
-      <InvitesButton className={hud.hudButton} labelClassName={hud.hudLabel} />
-      {/* Przeglądarka Zasad TI4; `from=game` daje w niej powrót „Wróć do gry", a `game`
-          — zbiór treści gry (PAX 1.0 czyta własne rulingi; T-0188). */}
+    <>
       <Button
+        ref={trigger}
+        className={hud.hudButton}
         variant="default"
         size="xs"
-        className={hud.hudButton}
-        leftSection={<IconBook2 size={14} />}
-        onClick={() =>
-          navigate(`/rules?from=game&game=${encodeURIComponent(gameId)}`)
-        }
-        title="Open the Rules browser"
+        aria-expanded={open}
+        data-header-disclosure=""
+        aria-controls="game-tools"
+        onClick={() => setOpen(!open)}
+        leftSection={<IconDots size={16} aria-hidden />}
       >
-        <span className={hud.hudLabel}>Rules</span>
+        {isHost && moveMode
+          ? moveFrom
+            ? "Pick destination…"
+            : "Pick source…"
+          : "More"}
       </Button>
-      {/* Zgłoszenie błędu: zrzut widoku + opis → bug_reports/ na dysku hosta. */}
-      <BugReportButton />
-    </Group>
+      {/* Keep the modal owners mounted even when the tools panel closes. */}
+      {createPortal(
+        <div
+          id="game-tools"
+          ref={panel}
+          className={styles.menu}
+          hidden={!open}
+          role="group"
+          aria-label="Game tools"
+        >
+          <div
+            className={styles.tools}
+            onClick={(event) => {
+              if (
+                event.target instanceof Element &&
+                event.target.closest("button")
+              )
+                close();
+            }}
+          >
+            <InvitesButton className={hud.hudButton} />
+            {/* Przeglądarka Zasad TI4; `from=game` daje w niej powrót „Wróć do gry", a `game`
+          — zbiór treści gry (PAX 1.0 czyta własne rulingi; T-0188). */}
+            <Button
+              variant="default"
+              size="xs"
+              className={hud.hudButton}
+              leftSection={<IconBook2 size={14} />}
+              onClick={() =>
+                navigate(`/rules?from=game&game=${encodeURIComponent(gameId)}`)
+              }
+              title="Open the Rules browser"
+            >
+              Rules
+            </Button>
+            {/* Zgłoszenie błędu: zrzut widoku + opis → bug_reports/ na dysku hosta. */}
+            <BugReportButton />
+            {isHost && <HostSeatSwitch />}
+          </div>
+          {isHost && <GodModeMenu onClose={close} />}
+        </div>,
+        getPortalRoot() ?? document.body,
+      )}
+    </>
   );
 }
 
-function GodModeMenu() {
+function GodModeMenu({ onClose }: { onClose: () => void }) {
   const params = useParams<{ mapid: string }>();
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
   const { undo, redo, setActionCardLimitDisabled } = useBoardEditor();
   const moveMode = useAppStore((s) => s.moveMode);
   const toggleMoveMode = useAppStore((s) => s.toggleMoveMode);
-  const moveFrom = useAppStore((s) => s.moveFrom);
-  const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
   const [playerEditorOpen, setPlayerEditorOpen] = useState(false);
   const limitDisabled = gameState?.actionCardLimitDisabled === true;
@@ -89,95 +159,69 @@ function GodModeMenu() {
         opened={playerEditorOpen}
         onClose={() => setPlayerEditorOpen(false)}
       />
-      <Popover
-        opened={opened}
-        onChange={setOpened}
-        position="bottom-end"
-        offset={6}
-        zIndex="var(--z-header-menu)"
-      >
-        <Popover.Target>
-          <Button
-            variant={moveMode ? "filled" : "default"}
-            size="xs"
-            className={hud.hudButton}
-            leftSection={<IconBolt size={14} />}
-            aria-haspopup="menu"
-            aria-expanded={opened}
-            onClick={() => setOpened((o) => !o)}
-            title="God Mode tools (host only)"
+      <div role="menu" aria-label="God Mode">
+        <span className={styles.heading}>God Mode · host only</span>
+        <div className={styles.row}>
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.item}
+            disabled={busy}
+            onClick={() => void run(undo)}
+            title="Revert the most recent change in the game history"
           >
-            <span className={moveMode ? undefined : hud.hudLabel}>
-              {moveMode ? (moveFrom ? "Pick destination…" : "Pick source…") : "God Mode"}
-            </span>
-          </Button>
-        </Popover.Target>
-        <Popover.Dropdown className={styles.menu} p={6}>
-          <div role="menu" aria-label="God Mode">
-            <span className={styles.heading}>God Mode · host only</span>
-            <div className={styles.row}>
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.item}
-                disabled={busy}
-                onClick={() => void run(undo)}
-                title="Revert the most recent change in the game history"
-              >
-                <IconArrowBackUp size={14} aria-hidden="true" /> Undo
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.item}
-                disabled={busy}
-                onClick={() => void run(redo)}
-                title="Re-apply the change that was undone"
-              >
-                <IconArrowForwardUp size={14} aria-hidden="true" /> Redo
-              </button>
-            </div>
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.item}
-              data-active={moveMode || undefined}
-              onClick={() => {
-                toggleMoveMode();
-                setOpened(false);
-              }}
-              title="Move units freely: click the source system, then the destination"
-            >
-              <IconArrowsExchange size={14} aria-hidden="true" />
-              {moveMode ? "Stop moving units" : "Move units (no rules)"}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.item}
-              onClick={() => {
-                setPlayerEditorOpen(true);
-                setOpened(false);
-              }}
-              title="Edit player data"
-            >
-              <IconUserEdit size={14} aria-hidden="true" /> Edit players
-            </button>
-            <div className={styles.switchRow}>
-              <Switch
-                size="sm"
-                label="No action card hand limit"
-                checked={limitDisabled}
-                disabled={busy}
-                onChange={(event) => {
-                  const checked = event.currentTarget.checked;
-                  void run(() => setActionCardLimitDisabled(checked));
-                }}
-              />
-            </div>
-          </div>
-        </Popover.Dropdown>
-      </Popover>
+            <IconArrowBackUp size={14} aria-hidden="true" /> Undo
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.item}
+            disabled={busy}
+            onClick={() => void run(redo)}
+            title="Re-apply the change that was undone"
+          >
+            <IconArrowForwardUp size={14} aria-hidden="true" /> Redo
+          </button>
+        </div>
+        <button
+          type="button"
+          role="menuitem"
+          className={styles.item}
+          data-active={moveMode || undefined}
+          onClick={() => {
+            toggleMoveMode();
+            onClose();
+          }}
+          title="Move units freely: click the source system, then the destination"
+        >
+          <IconArrowsExchange size={14} aria-hidden="true" />
+          {moveMode ? "Stop moving units" : "Move units (no rules)"}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className={styles.item}
+          onClick={() => {
+            setPlayerEditorOpen(true);
+            onClose();
+          }}
+          title="Edit player data"
+        >
+          <IconUserEdit size={14} aria-hidden="true" /> Edit players
+        </button>
+        <div className={styles.switchRow}>
+          <Switch
+            size="sm"
+            label="No action card hand limit"
+            checked={limitDisabled}
+            disabled={busy}
+            onChange={(event) => {
+              const checked = event.currentTarget.checked;
+              void run(() => setActionCardLimitDisabled(checked));
+            }}
+          />
+        </div>
+      </div>
     </>
   );
 }

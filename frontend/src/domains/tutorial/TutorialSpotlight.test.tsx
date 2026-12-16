@@ -1,4 +1,4 @@
-import { render, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { overlap } from "./placement";
 import { TutorialSpotlight } from "./TutorialSpotlight";
@@ -127,6 +127,33 @@ describe("TutorialSpotlight keeps clear of the banner controls", () => {
       else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
     }
     extra.splice(0).forEach((node) => node.remove());
+  });
+
+  it("moves an existing guide when the mounted More panel becomes visible", async () => {
+    const target = document.createElement("div");
+    target.getBoundingClientRect = () => box(500, 300, 100, 160);
+    const menu = document.createElement("div");
+    menu.id = "game-tools";
+    menu.hidden = true;
+    extra.push(target, menu);
+    document.body.append(target, menu);
+    render(
+      <TutorialSpotlight target={target} variant="task" label="Guide">
+        Pick a Strategy Card
+      </TutorialSpotlight>,
+    );
+    const guide = screen.getByRole("dialog", { name: "Guide" });
+    const position = () => {
+      const [left, top] = [...guide.style.transform.matchAll(/(-?\d+(?:\.\d+)?)px/g)].map(
+        (match) => Number(match[1]),
+      );
+      return box(left, top, 340, 200);
+    };
+    await waitFor(() => expect(guide.style.transform).toMatch(/^translate\(/));
+    const occupied = position();
+    menu.getBoundingClientRect = () => occupied;
+    menu.hidden = false;
+    await waitFor(() => expect(overlap(position(), occupied)).toBe(0));
   });
 
   it("never covers the strategy-card collapse control", async () => {

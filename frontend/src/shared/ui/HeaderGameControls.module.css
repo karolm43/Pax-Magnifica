@@ -1,9 +1,38 @@
 /* Menu God-Mode w nagłówku: kolumna przycisków w tokenach DS (jak plakietki HUD). */
-.menu {
-  min-width: 230px;
+.menu:not([hidden]) {
+  position: fixed;
+  top: calc(var(--app-header-height) + 6px);
+  right: 14px;
+  z-index: var(--z-header-disclosure);
+  width: 272px;
+  max-height: calc(100dvh - var(--app-header-height) - 16px);
+  overflow: auto;
+  padding: 12px;
+  background: var(--ds-ground);
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-overlay);
+  box-shadow: var(--ds-shadow-lg);
+}
+
+.tools {
+  display: grid;
+  gap: 6px;
+}
+
+.tools button {
+  height: var(--ds-btn-h-md);
+}
+
+/* Restore the HUD's compact label inside the full-width tools panel. */
+.tools [aria-label="Report bug"] span span {
+  position: static;
+  width: auto;
+  height: auto;
+  clip: auto;
 }
 
 .menu [role="menu"] {
+  margin-top: 12px;
   display: flex;
   flex-direction: column;
   gap: 4px;

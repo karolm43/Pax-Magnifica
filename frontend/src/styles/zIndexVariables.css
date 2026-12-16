@@ -63,6 +63,8 @@
   --z-relic-reveal: 3300;
   /* Guided UI Tour spotlight, callout and offer card: above the hand dock and dice, below modals. */
   --z-tutorial: 3400;
+  /* Explicitly opened header disclosures take precedence over live guide callouts. */
+  --z-header-disclosure: 3450;
   /* The shared pill tray (shared/ui/PillTray.tsx, T-0457) and dragged-out pills: minimized
      AppModal and strategy PromptDock pills and "Open production". Above the board, hand dock,
      battle window and a granted production (its hidden grant's only way back), below every open

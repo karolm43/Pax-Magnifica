@@ -21,12 +21,12 @@ export function LiveBadge() {
         display: "inline-flex",
         alignItems: "center",
         gap: 6,
-        padding: "2px 8px",
-        borderRadius: 999,
+        width: 102,
+        flexShrink: 0,
+        justifyContent: "center",
         fontSize: 12,
         fontWeight: 600,
         color: live ? "#6ee7a0" : "#f5c06a",
-        border: `1px solid ${live ? "#2f8f57" : "#a8742a"}`,
       }}
     >
       <span
