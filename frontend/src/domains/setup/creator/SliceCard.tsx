@@ -5,9 +5,12 @@
  * The interactive system details are shared with the draft.
  */
 import { buttonClass, Tooltip } from "@/ds";
-import type { CSSProperties } from "react";
-import InfluenceIcon from "@/shared/ui/InfluenceIcon";
-import { IconRefresh, IconAlertTriangle, IconStarFilled } from "@tabler/icons-react";
+import type { CSSProperties, ReactNode } from "react";
+import { IconRefresh, IconInfoCircle } from "@tabler/icons-react";
+import { AnomalyIcon, anomalyLabel } from "@/shared/ui/AnomalyIcon";
+import { TECH_SKIP_IMAGES, TechSkipIcon, type TechType } from "@/shared/ui/TechSkipIcon";
+import { assetUrl } from "@/shared/assets/resolveAsset";
+import { CREUSS_WORMHOLE_TOKENS, wormholeTokenImage, wormholeTokenType } from "@/entities/lookup/wormholeTokens";
 import {
   BREAKDOWN_LABELS,
   formatMiltyValue,
@@ -18,31 +21,61 @@ import { prettifyId } from "@/domains/game-shell/components/GameEventPanel/event
 import { SliceMiniMap } from "./SliceMiniMap";
 import styles from "./MiltyPreview.module.css";
 
-/**
- * Anomaly display names for the Milty wire ids (`ASTEROID_FIELD`, …). There is
- * no exported anomaly-label helper keyed by these wire ids: the dossier's
- * `ANOMALY_RULES` (`domains/map/components/SystemDossier/featureRules.ts`) is
- * unexported and keyed by camelCase ids, and `ANOMALY_LABELS` in
- * `domains/search/searchCategories.ts` is unexported and keyed by search
- * types. The small map below is kept for sentence case on chips (the shared
- * `prettifyId` fallback would title-case every word, "Asteroid Field");
- * unknown ids fall back to `prettifyId`, which also labels tech specialties
- * (same reuse as `agenda/Outcomes`).
- */
-const ANOMALY_LABELS: Record<string, string> = {
-  ASTEROID_FIELD: "Asteroid field",
-  GRAVITY_RIFT: "Gravity rift",
-  ENTROPIC_SCAR: "Entropic scar",
-  SUPERNOVA: "Supernova",
-  NEBULA: "Nebula",
-};
-
-function anomalyLabel(id: string): string {
-  return ANOMALY_LABELS[id] ?? prettifyId(id.toLowerCase());
+function counts(ids: string[]) {
+  const result = new Map<string, number>();
+  for (const id of ids) {
+    const key = id.toLowerCase();
+    result.set(key, (result.get(key) ?? 0) + 1);
+  }
+  return [...result];
 }
 
-function specialtyLabel(id: string): string {
-  return prettifyId(id.toLowerCase());
+function Feature({ name, count, children }: { name: string; count: number; children: ReactNode }) {
+  const label = count > 1 ? `${name} ×${count}` : name;
+  return (
+    <Tooltip label={label} events={{ touch: true }}>
+      <span className={styles.featureChip} role="img" aria-label={label} tabIndex={0}>
+        {children}
+        {count > 1 && <b>{count}</b>}
+      </span>
+    </Tooltip>
+  );
+}
+
+function SliceFeatures({ features }: { features: MiltySliceView["features"] }) {
+  const { alpha, beta, otherWormholes, legendary, techSpecialties, anomalies } = features;
+  const holes: [string, number][] = [["alpha", alpha], ["beta", beta], ...counts(otherWormholes)];
+  return (
+    <div className={styles.featureRow}>
+      {counts(techSpecialties).map(([id, count]) => (
+        <Feature key={`tech-${id}`} name={prettifyId(id)} count={count}>
+          {Object.hasOwn(TECH_SKIP_IMAGES, id)
+            ? <TechSkipIcon techType={id as TechType} size={24} />
+            : id.slice(0, 2)}
+        </Feature>
+      ))}
+      {holes.map(([id, count]) => {
+        if (!count) return null;
+        const token = CREUSS_WORMHOLE_TOKENS.find(key => wormholeTokenType(key)?.toLowerCase() === id);
+        const path = token && wormholeTokenImage(token);
+        return (
+          <Feature key={`hole-${id}`} name={`${prettifyId(id)} wormhole`} count={count}>
+            {path ? <img src={assetUrl(path)} alt="" /> : id.slice(0, 2).toUpperCase()}
+          </Feature>
+        );
+      })}
+      {legendary.length > 0 && (
+        <Feature name={`Legendary: ${legendary.join(", ")}`} count={legendary.length}>
+          <img src={assetUrl("/planet_cards/pc_legendary_rdy.png")} alt="" />
+        </Feature>
+      )}
+      {counts(anomalies).map(([id, count]) => (
+        <Feature key={id} name={anomalyLabel(id) ?? prettifyId(id)} count={count}>
+          <AnomalyIcon id={id} />
+        </Feature>
+      ))}
+    </div>
+  );
 }
 
 export function valueRange(slices: readonly MiltySliceView[]) {
@@ -81,29 +114,8 @@ export function SliceCard({
   pickLabel?: string;
 }) {
   const letter = sliceLetter(index);
-  const { alpha, beta, otherWormholes, legendary, techSpecialties, anomalies } =
-    slice.features;
+  const { resources, influence, flex } = slice.optimal;
   const relative = range.max === range.min ? 0.5 : (slice.value - range.min) / (range.max - range.min);
-  const chips: { kind: string; text: string }[] = [];
-  if (alpha > 0) chips.push({ kind: "wormhole", text: `α wormhole ×${alpha}` });
-  if (beta > 0) chips.push({ kind: "wormhole", text: `β wormhole ×${beta}` });
-  for (const wormhole of otherWormholes) {
-    chips.push({ kind: "wormhole", text: `${wormhole} wormhole` });
-  }
-  for (const name of legendary) chips.push({ kind: "legendary", text: `Legendary: ${name}` });
-  // One chip per specialty kind, with a count when a slice holds several
-  // planets of the same specialty ("Cybernetic ×2", never "CYBERNETIC, CYBERNETIC").
-  const specialtyCounts = new Map<string, number>();
-  for (const specialty of techSpecialties) {
-    specialtyCounts.set(specialty, (specialtyCounts.get(specialty) ?? 0) + 1);
-  }
-  for (const [specialty, count] of specialtyCounts) {
-    const label = specialtyLabel(specialty);
-    chips.push({ kind: "tech", text: count > 1 ? `${label} ×${count}` : label });
-  }
-  for (const anomaly of anomalies) {
-    chips.push({ kind: "anomaly", text: anomalyLabel(anomaly) });
-  }
 
   return (
     <article
@@ -127,7 +139,7 @@ export function SliceCard({
         </table>
         }>
           <button type="button" className={styles.sliceValue}>
-            Value {slice.value.toFixed(1)}
+            Value <strong>{slice.value.toFixed(1)}</strong> <IconInfoCircle size={16} aria-hidden />
             <span className={styles.bar}><span style={{ width: `${relative * 100}%` }} /></span>
           </button>
         </Tooltip>
@@ -144,21 +156,17 @@ export function SliceCard({
         </button>
         )}
       </div>
-      <SliceMiniMap tiles={slice.tiles} />
-      <p className={styles.optimalLine} title="Optimal value: resources, influence and flexible points">
-        <img src="/pa_resources.png" alt="Resources" width={18} height={18} />{slice.optimal.resources}
-        <span role="img" aria-label="Influence"><InfluenceIcon size={18} /></span>{slice.optimal.influence}
-        <span className={styles.flexValue}>Flex {slice.optimal.flex}</span>
-      </p>
-      <div className={styles.featureRow}>
-        {chips.map(({ kind, text }, i) => (
-          <span key={`${text}-${i}`} className={styles.featureChip} title={text} role="img"
-            aria-label={text} data-tech={kind === "tech" ? text.split(" ")[0] : undefined}>
-            {kind === "tech" ? "●" : kind === "wormhole" ? text[0]
-              : kind === "legendary" ? <IconStarFilled size={13} /> : <IconAlertTriangle size={14} />}
-          </span>
+      <div className={styles.optimalLine} role="group" aria-label="Optimal">
+        Optimal
+        {Object.entries({ Resources: resources, Influence: influence, Flex: flex }).map(([name, value]) => (
+          <Tooltip key={name} label={name === "Flex" ? "Flex: resources or influence" : name} events={{ touch: true }}>
+            <span role="img" aria-label={`${name} ${value}`} data-stat={name} tabIndex={0}>{value}</span>
+          </Tooltip>
         ))}
+        <strong>({resources + influence + flex})</strong>
       </div>
+      <SliceMiniMap tiles={slice.tiles} />
+      <SliceFeatures features={slice.features} />
       {onPick && (takenBy ? <p className={styles.takenBadge} title={takenBy}>Taken by {takenBy}</p> :
         <button type="button" className={buttonClass(pickDisabled ? "default" : "primary", "sm", styles.take)}
           aria-label={pickLabel ?? `Take slice ${letter}`} disabled={disabled || pickDisabled}

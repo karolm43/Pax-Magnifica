@@ -4,7 +4,7 @@
  * replaces only that card, reroll-factions swaps the pool, accept fires once
  * and locks the rerolls, and a 422 message shows without changing anything.
  */
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { FactionInfo } from "@/api/useNewGame";
@@ -89,10 +89,13 @@ describe("MiltyPreview", () => {
     expect(screen.getByText("Slice A")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Value 11.0" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Value 12.0" })).toBeTruthy();
-    expect(screen.getAllByRole("img", { name: "Resources" })).toHaveLength(2);
-    expect(screen.getAllByRole("img", { name: "Influence" })).toHaveLength(2);
-    expect(screen.getByRole("article", { name: "Slice A" })).toHaveTextContent("Flex 2");
-    expect(screen.getAllByRole("img", { name: /α wormhole/ })).toHaveLength(2);
+    const card = within(screen.getByRole("article", { name: "Slice B" }));
+    const optimal = card.getByRole("group", { name: "Optimal" });
+    expect(optimal).toHaveTextContent("(11)");
+    for (const name of ["Resources 5", "Influence 4", "Flex 2"]) {
+      expect(within(optimal).getByRole("img", { name })).toHaveTextContent(name.slice(-1));
+    }
+    expect(screen.getAllByRole("img", { name: "Alpha wormhole" })).toHaveLength(2);
     expect(screen.getAllByRole("img", { name: /Legendary: Hope's End/ })).toHaveLength(2);
     // T-0537 attempt 2: wire ids render as readable labels, specialties deduped with a count.
     for (const name of ["Cybernetic ×2", "Propulsion", "Asteroid field", "Nebula"]) {
@@ -101,6 +104,21 @@ describe("MiltyPreview", () => {
     expect(screen.queryByText(/ASTEROID_FIELD|CYBERNETIC|PROPULSION/)).toBeNull();
     expect(screen.getByRole("button", { name: "The Federation of Sol" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Accept and open lobby" })).toBeTruthy();
+  });
+
+  it("shows distinct anomaly artwork and counts repeated features", async () => {
+    const changed = slice(["19", "20", "21", "22", "23"], 9);
+    changed.features.anomalies = ["GRAVITY_RIFT", "SUPERNOVA", "NEBULA", "ENTROPIC_SCAR", "ASTEROID_FIELD", "nebula"];
+    changed.features.beta = 2;
+    renderPreview(() => Promise.resolve(proposal({ slices: [changed] })));
+    await userEvent.click(screen.getByRole("button", { name: "Reroll all slices" }));
+    expect(await screen.findByRole("img", { name: "Beta wormhole ×2" })).toHaveTextContent("2");
+    const artwork = ["Gravity rift", "Supernova", "Nebula ×2", "Entropic scar", "Asteroid field"].map(name => {
+      const feature = screen.getByRole("img", { name });
+      return feature.querySelector("svg")?.innerHTML;
+    });
+    expect(artwork.every(Boolean)).toBe(true);
+    expect(new Set(artwork).size).toBe(5);
   });
 
   it("rerolling one slice sends reroll slice + index and replaces only that card", async () => {

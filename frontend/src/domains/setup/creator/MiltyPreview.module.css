@@ -50,6 +50,7 @@
   grid-column: 1 / -1;
   align-self: stretch;
   overflow: auto;
+  scrollbar-gutter: stable;
   display: flex;
   gap: 10px;
   padding: 3px;
@@ -65,7 +66,7 @@
   padding: 6px 10px;
   text-align: left;
   color: var(--ds-ink-hi);
-  background: var(--ds-ground-2);
+  background: linear-gradient(105deg, var(--ds-h10), transparent 60%), var(--ds-ground-2);
   border: 1px solid var(--ds-h10);
   border-radius: var(--ds-radius-md);
   font: 700 var(--ds-fz-sm)/1.25 var(--ds-font-display);
@@ -77,11 +78,15 @@
   flex-direction: column;
   min-width: 0;
   align-items: center;
-  gap: 6px;
-  padding: 10px;
-  background: radial-gradient(ellipse at 50% 40%, var(--ds-h10), transparent 68%), var(--ds-ground-2);
-  border: 1px solid var(--ds-h10);
+  gap: 8px;
+  padding-bottom: 8px;
+  background:
+    radial-gradient(ellipse at 50% 54%, #38576761, transparent 68%),
+    repeating-radial-gradient(circle at 50% 54%, transparent 0 39px, #b6dfff0b 40px, transparent 41px),
+    var(--ds-deck);
+  border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-bevel);
   color: var(--ds-ink);
 }
 .sliceHead, .optimalLine, .featureRow {
@@ -91,7 +96,15 @@
   justify-content: center;
   gap: 6px;
 }
-.sliceHead { min-height: 32px; }
+.sliceHead {
+  min-height: 46px;
+  padding: 4px 8px 4px 12px;
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  background: linear-gradient(105deg, #ba8f4126, transparent 48%), var(--ds-ground-2);
+  border-bottom: 1px solid var(--ds-h14);
+}
 .sliceName {
   margin: 0 auto 0 0;
   color: var(--ds-ink-hi);
@@ -101,10 +114,12 @@
   padding: 3px;
   background: transparent;
   border: 0;
-  font: 600 var(--ds-fz-xs)/1.4 var(--ds-font-data);
-  color: var(--ds-ink-hi);
+  font: 600 var(--text-meta)/1.2 var(--ds-font-text);
+  color: var(--ds-ink);
   cursor: help;
 }
+.sliceValue strong { font: 700 18px/1 var(--ds-font-data); color: var(--ds-cta-hi); }
+.sliceValue svg { vertical-align: text-bottom; }
 .bar, .bar span { display: block; height: 3px; border-radius: 2px; }
 .bar { margin-top: 3px; background: var(--ds-h14); }
 .bar span { background: var(--ds-select); }
@@ -114,7 +129,7 @@
 .rerollButton { width: 32px; padding: 0; }
 .miniMap {
   position: relative;
-  width: min(100%, 340px);
+  width: min(95%, 32vh, 340px);
   aspect-ratio: 5 / 5.19615;
 }
 .miniTile {
@@ -136,38 +151,80 @@ button.miniTile:is(:hover, :focus-visible) { background: var(--ds-select); }
 button.miniTile:is(:hover, :focus-visible) img { transform: scale(.94); clip-path: inherit; }
 .summaryLines { white-space: pre-line; }
 .details { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-.miniHome { background: var(--ds-h28); }
-.miniHome::after { content: ""; position: absolute; inset: 2px; clip-path: inherit; background: var(--ds-ground-2); }
-.miniFallback { font: var(--ds-fz-xs) var(--ds-font-data); }
-.optimalLine {
-  margin: 0;
-  font: 600 var(--ds-fz-sm)/1.4 var(--ds-font-data);
-  cursor: help;
-}
-.optimalLine span { display: flex; margin-left: 8px; }
-.optimalLine .flexValue { color: var(--ds-violet-2); }
-.featureRow { min-height: 24px; gap: 4px; }
-.featureChip {
+.miniHome { background: var(--ds-select); }
+.miniHome::after {
+  content: "Home";
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 24px;
+  position: absolute;
+  inset: 2px;
+  clip-path: inherit;
+  background: radial-gradient(#463622, var(--ds-deck));
+  color: var(--ds-cta-hi);
+  font: 600 var(--text-micro)/1 var(--ds-font-display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-label);
+}
+.miniFallback { font: var(--ds-fz-xs) var(--ds-font-data); }
+.optimalLine {
+  font: 600 var(--ds-fz-sm)/1 var(--ds-font-text);
+}
+.optimalLine strong { font: 600 var(--ds-fz-sm)/1 var(--ds-font-data); min-width: 4ch; }
+.optimalLine span {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 26px;
   border-radius: var(--ds-radius-sm);
-  background: var(--ds-h10);
+  color: #14131a;
+  font: 700 16px/1 var(--ds-font-data);
+  box-shadow: inset 0 1px 0 #ffffff60, inset 0 -2px 0 #0003;
+  cursor: help;
+}
+.optimalLine [data-stat="Resources"] { background: #ffce56; }
+.optimalLine [data-stat="Influence"] { background: #6bc5ff; }
+.optimalLine [data-stat="Flex"] { background: #c69aff; }
+.featureRow {
+  height: 38px;
+  padding: 6px 6px 0;
+  gap: 4px;
+  border-top: 1px solid var(--ds-h14);
+  background: var(--ds-deck);
+}
+.featureRow:empty::after { content: "No special features"; color: var(--ds-ink-lo); font-size: var(--text-meta); }
+.featureChip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  min-width: 0;
+  height: 30px;
   font: 600 var(--ds-fz-sm)/1 var(--ds-font-text);
   cursor: help;
 }
-.featureChip[data-tech="Cybernetic"] { color: #ffda60; }
-.featureChip[data-tech="Propulsion"] { color: #69bbff; }
-.featureChip[data-tech="Biotic"] { color: #73de8a; }
-.featureChip[data-tech="Warfare"] { color: #ff7979; }
-.take { min-width: 96px; }
+.featureChip > :is(img, svg) { max-width: 100%; object-fit: contain; }
+.featureChip > img { width: 28px; height: 28px; }
+.featureChip b {
+  position: absolute;
+  right: -3px;
+  bottom: -1px;
+  min-width: 16px;
+  text-align: center;
+  border-radius: 50%;
+  background: var(--ds-ink-hi);
+  color: var(--ds-deck);
+  font: 700 var(--text-micro)/16px var(--ds-font-data);
+}
+.take { width: calc(100% - 20px); }
 .take:disabled { opacity: 0.45; }
 .sliceCardTaken { box-shadow: inset 3px 0 var(--seat-color); }
 .sliceCardTaken > :not(.takenBadge) { opacity: 0.52; }
 .takenBadge {
   margin: 0;
-  width: 100%;
+  width: calc(100% - 20px);
+  height: var(--ds-btn-h-sm);
+  background: var(--ds-h10);
+  border-radius: var(--ds-btn-radius);
   line-height: var(--ds-btn-h-sm);
   font-size: var(--ds-fz-xs);
   text-align: center;
@@ -176,7 +233,8 @@ button.miniTile:is(:hover, :focus-visible) img { transform: scale(.94); clip-pat
   text-overflow: ellipsis;
 }
 @media (max-height: 800px) {
-  .sliceGrid .sliceCard { gap: 3px; padding-block: 6px; }
+  .sliceCard { gap: 4px; padding-bottom: 5px; }
+  .miniMap { width: min(95%, 29vh); }
 }
 @media (max-width: 960px) {
   .root { grid-template-columns: 1fr; height: auto; grid-template-rows: auto; }
