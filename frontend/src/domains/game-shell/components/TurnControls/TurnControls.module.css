@@ -362,7 +362,9 @@
   flex-direction: column;
   gap: 8px;
   /* STAŁA szerokość — panel NIE zmienia rozmiaru od długości podpowiedzi (hinty
-     zawijają się w tej szerokości, nie rozpychają boxa). */
+     zawijają się w tej szerokości, nie rozpychają boxa). W fazie akcji przyciski
+     i slot podpowiedzi są zawsze wyrenderowane (T-0634), a poza moją turą są tylko
+     wyłącznie — rozmiar boxa nie zależy od tego, czyj jest ruch. */
   width: 268px;
   max-width: calc(100vw - 16px);
   padding: 12px;
@@ -466,7 +468,9 @@
   }
 }
 
-/* Nothing to do in this phase: the header's own line is enough. */
+/* Nothing to do in this phase (strategy and the step-driven phases): the header's own line
+   is enough. In the action phase the buttons always render - off-turn they are disabled and
+   keep their space (T-0634), so `:empty` is never used to shrink the panel there. */
 .actionBtns:empty {
   display: none;
 }

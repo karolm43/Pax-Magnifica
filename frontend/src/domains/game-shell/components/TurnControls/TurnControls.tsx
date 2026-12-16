@@ -279,6 +279,11 @@ export function TurnControls() {
     gameState?.activeTurnPlayer != null &&
     active.color === gameState.activeTurnPlayer;
   const isAction = phase === "action" && (isTurnPlayer || active?.active === true);
+  // The action panel (buttons + hint slot) renders for every seated player during the action
+  // phase so its box keeps its size when the turn passes (T-0634). Outside my turn the buttons
+  // stay visible but disabled and the hint slot names the turn player; `isAction` stays the
+  // "it is my action turn" gate for every button's existing enablement condition.
+  const inAction = phase === "action";
   // While an OPEN timing window lasts (e.g. a strategy card's secondary), the
   // active player may NOT end the turn - everyone else decides first
   // (RULES.md 31.6). UI block (readable) + hard backend validation (end_turn -> 422).
@@ -339,6 +344,14 @@ export function TurnControls() {
   const played = myCards.some((c) => c.exhausted);
   const canPass = !hasCard || played;
   const activeName = getPlayerFactionDisplayName(active);
+  // Whose turn it is (off-turn line in the hint slot): the turn player's seat, named like the
+  // header names the desk player. Local/solo keeps the desk on the turn player, so it matches.
+  const turnPlayer = webData?.playerData?.find(
+    (p) => p.color === gameState?.activeTurnPlayer,
+  );
+  const turnPlayerName = turnPlayer
+    ? getPlayerFactionDisplayName(turnPlayer)
+    : activeName;
 
   // Jedna zwięzła podpowiedź (najważniejsza w danym stanie) zamiast stosu chipów.
   // ``ok`` = zielony wariant („zrób następny krok"), inaczej ostrzegawczy.
@@ -550,7 +563,7 @@ export function TurnControls() {
           {/* Faza AKCJI: Pass (po akcji strategicznej) + End turn. Pas otwiera MODAL
               potwierdzenia (bez przerzucania layoutu panelu — RULES.md 31.5). End turn
               możliwy dopiero po akcji lub pasie (RULES.md 31.7). */}
-          {isAction && (
+          {inAction && (
             <>
               {/* Akcja TAKTYCZNA — aktywacja systemu (główna akcja fazy akcji). Gdy akcja
                   już trwa, pokazujemy wskaźnik „w toku" (kroki w panelu taktycznym).
@@ -575,7 +588,7 @@ export function TurnControls() {
                   style={{ "--d": "0ms" } as CSSProperties}
                   {...tutorialTarget(TUTORIAL_TARGETS.activateSystem)}
                   data-on={activateMode || undefined}
-                  disabled={busy || !canActivate}
+                  disabled={busy || !isAction || !canActivate}
                   onClick={() => toggleActivateMode()}
                   title={
                     windowOpen
@@ -600,7 +613,7 @@ export function TurnControls() {
                 className={buttonClass("default", "md", styles.tile, styles.pass)}
                 {...tutorialTarget(TUTORIAL_TARGETS.pass)}
                 style={{ "--d": "60ms" } as CSSProperties}
-                disabled={busy || hasPassed || bonusAction || tookAction || !canPass}
+                disabled={busy || !isAction || hasPassed || bonusAction || tookAction || !canPass}
                 onClick={() => setConfirmingPass(true)}
                 title={
                   hasPassed || bonusAction
@@ -648,7 +661,7 @@ export function TurnControls() {
                 className={buttonClass("default", "md", styles.tile, styles.transaction)}
                 {...tutorialTarget(TUTORIAL_TARGETS.transaction)}
                 style={{ "--d": "150ms" } as CSSProperties}
-                disabled={busy}
+                disabled={busy || !isAction}
                 onClick={() => setTransactionOpen(true)}
                 title="Sit down at the trading table: a transaction with a neighbor or debt tokens with anyone"
               >
@@ -806,13 +819,20 @@ export function TurnControls() {
 
         {/* Slot podpowiedzi ma STAŁĄ wysokość w fazie akcji - pojawienie się/zniknięcie
             tekstu nie zmienia rozmiaru panelu (koniec z „skakaniem"). */}
-        {isAction && (
+        {inAction && (
           <div className={styles.hintSlot}>
-            {turnHint && (
-              <p className={turnHint.ok ? styles.hintPassed : styles.hint}>
+            {!isAction ? (
+              <p className={styles.hint}>
                 <IconInfoCircle size={13} aria-hidden="true" />
-                <span>{turnHint.text}</span>
+                <span>{`Turn - ${turnPlayerName}`}</span>
               </p>
+            ) : (
+              turnHint && (
+                <p className={turnHint.ok ? styles.hintPassed : styles.hint}>
+                  <IconInfoCircle size={13} aria-hidden="true" />
+                  <span>{turnHint.text}</span>
+                </p>
+              )
             )}
           </div>
         )}

@@ -1,0 +1,217 @@
+/*
+ * T-0634: the action-phase turn panel keeps its size off-turn. Every seated player
+ * gets the same buttons and hint slot during the action phase; off-turn the buttons
+ * are disabled and the hint slot names the turn player ("Turn - <player>").
+ */
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  gameState: {} as Record<string, unknown>,
+  players: [] as Record<string, unknown>[],
+}));
+
+vi.mock("@/api/useGameState", () => ({
+  useGameState: () => ({ data: mocks.gameState }),
+}));
+vi.mock("@/api/usePlayerData", () => ({
+  usePlayerData: () => ({
+    data: { playerData: mocks.players, expeditions: {} },
+  }),
+}));
+vi.mock("@/api/useBoardEditor", () => ({
+  useBoardEditor: () => ({
+    playStrategyCard: vi.fn(),
+    passTurn: vi.fn(() => Promise.resolve()),
+    endTurn: vi.fn(() => Promise.resolve()),
+    playComponentAction: vi.fn(),
+    forgeRelic: vi.fn(),
+    nextPlayer: vi.fn(),
+    phaseStep: vi.fn(),
+    skipPhase: vi.fn(),
+    skipPlayer: vi.fn(),
+  }),
+  useStrategyCards: () => ({ data: [] }),
+}));
+vi.mock("@/api/useTechnology", () => ({
+  useTechnologyAbilities: () => ({ data: [] }),
+}));
+vi.mock("@/api/useRelics", () => ({
+  useForgeOptions: () => ({ data: [] }),
+}));
+vi.mock("@/api/useFactionComponents", () => ({
+  useFactionComponentPlayability: () => ({ data: [] }),
+}));
+vi.mock("@/domains/network/useNetworkMe", () => ({
+  useNetworkMe: () => ({
+    data: { network: true, authenticated: true, player_id: "p1", host: false },
+  }),
+}));
+vi.mock("@/domains/network/useIsSpectator", () => ({
+  useIsSpectator: () => false,
+}));
+vi.mock("@/state/useGameContext", () => ({
+  useGameData: () => ({ playerData: mocks.players, tiles: {} }),
+}));
+vi.mock("@/state/appStore", () => ({
+  useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
+    selector({
+      activateMode: false,
+      toggleActivateMode: vi.fn(),
+      activateRequest: null,
+      clearActivateRequest: vi.fn(),
+      transactionOpen: false,
+      setTransactionOpen: vi.fn(),
+      setTransactionAvailable: vi.fn(),
+      setEndTurnHandler: vi.fn(),
+    }),
+  useSettingsStore: (selector: (state: Record<string, unknown>) => unknown) =>
+    selector({ settings: { skipPhases: false } }),
+}));
+vi.mock("@/hooks/useDraggablePanel", () => ({
+  useDraggablePanel: () => ({
+    style: {},
+    onHandlePointerDown: vi.fn(),
+    isDragging: false,
+    reset: vi.fn(),
+    ref: () => {},
+    el: null,
+    isMoved: false,
+  }),
+}));
+vi.mock("@/hooks/useHudMetric", () => ({ useHudMetric: () => {} }));
+vi.mock("@/hooks/useDecisionZone", () => ({ useDomPresence: () => false }));
+vi.mock("@/domains/map/useConfirmAndActivate", () => ({
+  useConfirmAndActivate: () => vi.fn(() => Promise.resolve(true)),
+}));
+vi.mock("@/domains/navigation/useTableView", () => ({
+  useStepAside: () => ({ aside: false, folded: false, toggle: vi.fn() }),
+}));
+vi.mock("@/domains/navigation/FoldTab", () => ({ FoldTab: () => null }));
+vi.mock("@/shared/ui/AppModal", () => ({ AppModal: () => null }));
+vi.mock("@/shared/ui/CircularFactionIcon", () => ({
+  CircularFactionIcon: () => null,
+}));
+vi.mock("@/domains/thunders-edge/ExpeditionModal", () => ({
+  ExpeditionModal: () => null,
+}));
+vi.mock("@/domains/cards/components/ComponentInfo", () => ({
+  ComponentInfoButton: () => null,
+}));
+vi.mock("./ReactionSettings", () => ({ ReactionSettings: () => null }));
+vi.mock("./TransactionModal", () => ({ TransactionModal: () => null }));
+vi.mock("./ActionCardPlayModal", () => ({ ActionCardPlayModal: () => null }));
+vi.mock("./TechnologyUseModal", () => ({ TechnologyUseModal: () => null }));
+vi.mock("./LegendaryUseModal", () => ({ LegendaryUseModal: () => null }));
+vi.mock("./FactionComponentUseModal", () => ({
+  FactionComponentUseModal: () => null,
+}));
+
+import { TurnControls } from "./TurnControls";
+
+type Seat = Record<string, unknown>;
+
+function seat(
+  color: string,
+  discordId: string,
+  faction: string,
+  displayName: string,
+  active: boolean,
+): Seat {
+  return {
+    discordId,
+    faction,
+    color,
+    displayName,
+    playerName: displayName,
+    active,
+    passed: false,
+    tookActionThisTurn: false,
+    actionsLeft: 1,
+  };
+}
+
+/** Network game: the desk player is always p1 (red); the active turn may be anyone. */
+function setTurn(
+  activeTurnPlayer: "red" | "blue",
+  over: { red?: Seat; blue?: Seat } = {},
+) {
+  mocks.gameState = {
+    phase: "action",
+    activeTurnPlayer,
+    pendingWindow: null,
+    activeSystem: null,
+    quickReactionWindows: undefined,
+    activeCombat: null,
+  };
+  mocks.players = [
+    {
+      ...seat("red", "p1", "sol", "Red", activeTurnPlayer === "red"),
+      ...over.red,
+    },
+    {
+      ...seat("blue", "p2", "hacan", "Blue", activeTurnPlayer === "blue"),
+      ...over.blue,
+    },
+  ];
+}
+
+const renderPanel = () =>
+  render(
+    <MemoryRouter>
+      <TurnControls />
+    </MemoryRouter>,
+  );
+
+const passButton = () => screen.getByRole("button", { name: /^pass$/i });
+const endTurnButton = () => screen.getByRole("button", { name: /^end turn$/i });
+
+beforeEach(() => {
+  setTurn("red");
+});
+
+describe("TurnControls action panel stays the same size off-turn (T-0634)", () => {
+  it("on another player's turn: the same buttons exist, all disabled, and the line names the turn player", () => {
+    setTurn("blue");
+    renderPanel();
+
+    expect(passButton()).toBeDisabled();
+    expect(endTurnButton()).toBeDisabled();
+    // Every action-phase button is visible but greyed off-turn.
+    for (const name of [/activate system/i, /^component$/i, /^transaction$/i]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+    expect(screen.getByText("Turn - Blue")).toBeInTheDocument();
+  });
+
+  it("on my turn: buttons follow their existing conditions and no Turn - line is shown", () => {
+    setTurn("red");
+    renderPanel();
+
+    // Pass is available at the start of my turn; End turn still waits for an action or a pass.
+    expect(passButton()).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^transaction$/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /activate system/i })).toBeEnabled();
+    expect(endTurnButton()).toBeDisabled();
+    expect(screen.queryByText(/^Turn - /)).not.toBeInTheDocument();
+  });
+
+  it("after I pass on my turn: Pass is disabled and End turn hands over", () => {
+    setTurn("red", { red: { passed: true } });
+    renderPanel();
+
+    expect(passButton()).toBeDisabled();
+    expect(endTurnButton()).toBeEnabled();
+    expect(screen.getByText("You passed. Press End turn.")).toBeInTheDocument();
+  });
+
+  it("after I passed while others play: the same buttons stay visible and disabled", () => {
+    setTurn("blue", { red: { passed: true }, blue: { passed: false } });
+    renderPanel();
+
+    expect(passButton()).toBeDisabled();
+    expect(endTurnButton()).toBeDisabled();
+    expect(screen.getByText("Turn - Blue")).toBeInTheDocument();
+  });
+});
