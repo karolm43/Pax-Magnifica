@@ -1,7 +1,7 @@
 ---
 id: T-0633
 title: In-game style spec written by the designer - her own visual language for the game table and its windows
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-16
@@ -64,3 +64,18 @@ npx vitest --run src/ds src/styles
 
 - Restyling individual windows (their own tickets apply the spec).
 - Backend, rules, data; `docs/` files (the orchestrator adds the pointers).
+
+## Progress
+
+- Reviewed all 9 cited playtest frames and 20 overlays as contact sheets. The contested corners and scaled text in `INGAME_REVIEW.md:65-80` call for measured lanes and screen-space type. `FullscreenWindow.module.css:9-20` already accounts for the banner and dock; `tokens.css:101-108` already supplies selection gold. Next: specify the lanes and add only missing primitives.
+- Wrote `ds/STYLE.md:1` and added selection/focus and spacing/frame primitives in `ds/tokens.css:109,165-179`. Existing roles in `styles/typography.css:31-68` suffice. Next: validate references, additive-only diff and run the three frontend checks.
+- QA complete. All 54 CSS references resolve (excluded the Markdown table separator from the reference scan). Ready for review.
+
+## Result
+
+- `frontend/src/ds/STYLE.md` defines the table, windows, controls and responsive HUD. `frontend/src/ds/tokens.css` adds eight declarations; no existing values changed.
+- Reviewed the supplied 1366×768 and 1920×1080 shots for rail/dock collisions, status balance, scene clearance and clipping. These are baseline observations, not fixes to individual screens.
+- App TypeScript and `eslint src/ds` clean; `vitest --run src/ds src/styles` passed 56 tests in 12 files including the font floor. Token diff check clean.
+- No preview or runtime behaviour change; no new render test. Full suite, build and backend checks skipped (additive unused tokens only). Orchestrator to add the two documentation pointers.
+
+Orchestrator: reviewer (Muse Ember) APPROVE - all 54 named tokens resolve, 8 tokens added, none changed; NIT: `MenuModal` is a CSS module, not a component. QA green (vitest src/ds src/styles 56). Pointers added in `docs/UI_DECISIONS.md` and `docs/README.md`. Every later in-game designer brief cites `frontend/src/ds/STYLE.md`.

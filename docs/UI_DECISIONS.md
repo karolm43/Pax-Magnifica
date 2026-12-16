@@ -2,6 +2,8 @@
 
 Player-facing UI decisions the code must follow; agents read this before touching the named areas.
 
+Visual style (designer's own, GPT-6.3 Astra, user decision 2026-12-16): [frontend/src/ds/STYLE.md](../frontend/src/ds/STYLE.md) - surfaces, controls, type roles, HUD edge ownership and the 1280/1366/1920 rules; the decisions below are hard constraints it obeys.
+
 ## (a) Tactical action: step trail
 
 No wizard window with a stepper. A step trail in the top bar (Activation -> Movement [Move ships, Space cannon

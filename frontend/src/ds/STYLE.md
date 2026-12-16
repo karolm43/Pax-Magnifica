@@ -1,0 +1,69 @@
+# The table · charcoal, brass and player colour
+
+The map is the brightest, most colourful object in the room. Frame it like the menu artwork:
+quiet dark edges, a white title, a fine rule, one solid gold action. **Read the gold from a
+distance:** a line marks where you are, a wash marks what you chose, a plate advances play.
+This applies from `PageFrame` through Council. Player and component colours identify objects,
+not window backgrounds. Blue in the controls means keyboard focus, not selection.
+
+## Frame and voice
+
+- Keep `--pg-panel` over `--pg-scrim` before play. Over a moving map use opaque `--ds-rail`
+  for docked furniture, `--ds-ground` for windows, `--ds-ground-2` for inset rows and cards.
+  Separate groups with space and a `--ds-rule` line in `--ds-h14`, not boxes inside boxes.
+  Give the outer window `--ds-h22`, `--ds-radius-overlay`, `--ds-bevel` and `--ds-shadow-lg`.
+  Only a blocking window gets `--ds-backdrop`; map picks leave the board clear.
+- Use `AppModal` for a dialogue, `FullscreenWindow` in scene layout for a stage. Follow
+  `MenuModal`: `--ds-deck` title strip, `--ds-window-head` minimum, title left, close right,
+  pinned actions below the scrolling body. Pad with `--ds-space-lg`, separate sections by
+  `--ds-space-md`, rows by `--ds-space-sm`, related controls by `--ds-space-tight`.
+  Centre lone cards, headings and action rows. Align columns on a baseline, stretch peers
+  equally and centre incomplete rows. Size for the longest step before loading; never move
+  a target on hover, tick or step change.
+- Slider (`--ds-font-display`): window title `--ds-h3` in `--ds-ink-hi`, card title `--ds-h5`,
+  short section heading `--text-title` in `--ds-cta`. Plex Sans (`--ds-font-text`): names
+  and verbs `--text-title` / `--weight-title`, instructions and rules `--ds-fz-sm` /
+  `--lh-body` in `--ds-ink`. Sentence case even while waiting. Reserve tracked capitals
+  (`--text-label`, `--track-label`) for short field labels. Captions `--text-meta` in
+  `--ds-ink-lo`; values `--text-data` in tabular `--ds-font-data` with reserved digit slots.
+  **Rendered floor: `--text-micro` (12 px).** Scale art, never reading text. At low zoom use
+  upright screen-space labels and a full-size inspector, not miniature rules on tilted cards.
+
+## Controls and interruptions
+
+- `Button`: primary `--ds-btn-h-lg`, `--ds-btn-radius`, `--ds-cta-ink` on `--ds-cta`
+  → `--ds-cta-hi` on hover. Secondary `--ds-btn-h-md`, `--ds-ink-hi` on `--ds-ground`,
+  `--ds-h22` edge → `--ds-h35`. Back is plain text. Press darkens the edge to `--ds-socket`;
+  transition colour only (`--ds-dur-fast`). Focus-visible adds `--ds-focus-ring` offset
+  `--ds-focus-gap`. Disabled: `--ds-ink-lo` on `--ds-field`, no hover, visible reason.
+- `ToggleChip` filters use `--ds-btn-h-sm` and `--ds-radius-md`. Player, unit and card
+  choices use equal whole-row targets at least `--ds-btn-h-xl` high, with the canonical
+  component inside. Hover like secondary; selected adds `--ds-select-wash`, `--ds-select`
+  edge and a check; active tabs underline instead. Expose pressed/selected state by role.
+- One scroll owner per pane. Reserve its gutter; show `MoreBelowCue` only while more remains,
+  clear of the last row and footer. Horizontal strips get labelled paging arrows and a count.
+  Wrap names first; compact summaries may ellipsize with full text on focus and hover.
+- When another decision opens, collapse Decisions to its pill. A covered scene leaves a
+  `DraggablePill` in the shared tray: secondary colours, `--ds-radius-pill`, gold marker,
+  “Battle waiting”. Keep the tray in its own row clear of actions. Restoring swaps windows;
+  it never resolves one.
+
+## Edge ownership
+
+Use measured tracks separated by `--ds-hud-gap`. Layers come only from `zIndexVariables.css`.
+
+| Zone | Contract |
+|---|---|
+| Top | Keep phase, tactical trail and current substep visible above labelled resources. Reserve the right end for utilities. Nothing covers the bar or the fixed reaction/held-play slot immediately below it. Use the shell’s lower clearance boundary, even in Council. |
+| Left | Turn order above guidance; chat takes the guidance slot, never the player rows. Put the latest notification in a reserved line here; history lives in Activity. |
+| Far right | Foldable Activity rail: searchable, exportable Round → Phase → player turn → step, timed headers and player-coloured names. Opening it takes width from the board. |
+| Inside right | Map tools at the top with counts inside their targets. Turn controls at the foot, phase above the full-width name. Own strategy cards directly above controls, status beside title, not stamped over text. |
+| Bottom centre | One hand between side tracks, counts on tabs, planets first. Keep payment exhaustion reachable; retract for map picks. No second hand summary. |
+| Centre | Fit all systems in the remainder. One small tactical step box; confirm every activation at its hex. Choose planets and systems on-map, technologies only in `TechnologyOverlay`. Keep shared VP badges in a row beside their mark; put objectives, laws and effects in readable panels, not map scenery. |
+
+**1280 × 720:** fold optional rails by default, page the hand, group utilities under More
+and show strategy summaries with full cards on demand. **1366 × 768:** retain those escape
+routes; spend extra width on names and labelled counts first. **1920 × 1080:** expose
+utilities and card faces where they fit; give remaining space to the map, not wider prose.
+At every size, honour an explicitly opened rail, scroll crowded tracks independently and
+keep every action reachable. Never shrink type or silently drop a resource.
