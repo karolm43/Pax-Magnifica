@@ -10,8 +10,10 @@ import type {
   StatusPhaseData,
 } from "@/entities/data/types";
 import { setVariantData } from "@/entities/lookup/variantData";
+import type { NetworkMe } from "@/domains/network/useNetworkMe";
 import { MORE_BELOW_SLACK } from "@/shared/ui/MoreBelow";
 import { ObjectiveRow, ScoreStep, StatusPhasePanel, StepTip } from "./StatusPhasePanel";
+import styles from "./StatusPhasePanel.module.css";
 
 vi.mock("@/shared/ui/CircularFactionIcon", () => ({ CircularFactionIcon: () => null }));
 
@@ -19,6 +21,7 @@ vi.mock("@/shared/ui/CircularFactionIcon", () => ({ CircularFactionIcon: () => n
 const mocks = vi.hoisted(() => ({
   gameState: null as unknown,
   webData: null as unknown,
+  me: { network: false, host: true, authenticated: true, player_id: null } as NetworkMe,
 }));
 
 vi.mock("@/api/useGameState", () => ({
@@ -40,10 +43,14 @@ vi.mock("@/api/useBoardEditor", () => ({
   useFleetPool: () => ({ data: undefined }),
 }));
 
-vi.mock("@/domains/network/useNetworkMe", () => ({
-  useCanActAs: () => () => true,
-  useNetworkMe: () => ({ data: undefined }),
-}));
+vi.mock("@/domains/network/useNetworkMe", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/domains/network/useNetworkMe")>();
+  return {
+    ...actual,
+    useCanActAs: () => (id: string) => actual.canActAs(mocks.me, id),
+    useNetworkMe: () => ({ data: mocks.me }),
+  };
+});
 
 /**
  * An objective not coded for the content set (a PAX card with no logic) is inert: the backend
@@ -320,6 +327,63 @@ function renderPanel() {
 }
 
 afterEach(cleanup);
+
+describe("Status token layout", () => {
+  it("bounds the frame by both HUD slots and live upper controls, including after drag", () => {
+    const panel = rule(".panel");
+    expect(panel).toMatch(/--side: max\(312px, var\(--hud-left-w, 0px\) \+ 12px, var\(--hud-right-w, 0px\) \+ 12px\)/);
+    expect(panel).toMatch(/--frame-w:.*var\(--side\).*var\(--upper-clear\)/);
+    expect(panel).toMatch(/left: clamp\(var\(--upper-clear\).*var\(--upper-clear\)/);
+  });
+
+  afterEach(() => {
+    mocks.me = { network: false, host: true, authenticated: true, player_id: null };
+  });
+
+  it.each(["p2", null])("only offers the network viewer's allocation (seat %s)", (seat) => {
+    mocks.me = { network: true, host: false, authenticated: true, player_id: seat, spectator: !seat };
+    mocks.webData = {
+      ...panelWebData(),
+      playerData: [panelPlayer(), { ...panelPlayer(), discordId: "p2", faction: "sol", color: "blue" }],
+    };
+    const game = panelGameState({});
+    mocks.gameState = { ...game, status: { ...game.status, unassignedCc: { p1: 2, p2: 0 } } };
+    renderPanel();
+    const allocations = screen.queryByRole("group", { name: "Command token allocations" });
+    if (seat) {
+      expect(allocations).toHaveClass(styles.solo);
+      expect(screen.getByRole("button", { name: "Confirm" })).toBeEnabled();
+      expect(screen.getByRole("group", { name: "Command token pools" })).toBeVisible();
+    } else {
+      expect(allocations).toBeNull();
+      expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
+      expect(screen.getByRole("status")).toHaveTextContent("Waiting for");
+    }
+  });
+
+  it.each([
+    [1, styles.solo],
+    [2, styles.pairs],
+    [3, styles.trios],
+    [4, styles.pairs],
+    [5, styles.trios],
+    [6, styles.trios],
+  ] as const)("centres %i pending allocations, excluding finished seats", (count, layout) => {
+    mocks.webData = {
+      ...panelWebData(),
+      playerData: Array.from({ length: count + 1 }, (_, i) => ({
+        ...panelPlayer(), discordId: `p${i}`,
+      })),
+    };
+    const game = panelGameState({});
+    mocks.gameState = { ...game, status: { ...game.status, done: ["p0"] } };
+    renderPanel();
+    const allocations = screen.getByRole("group", { name: "Command token allocations" });
+    expect(allocations).toHaveClass(layout);
+    expect(within(allocations).getAllByRole("group", { name: "Command token pools" })).toHaveLength(count);
+    expect(within(allocations).getAllByRole("button", { name: "Confirm" })).toHaveLength(count);
+  });
+});
 
 describe("StatusPhasePanel - fleet meter system name and game-over reason (PT-11, PT-19)", () => {
   it("names the system in the fleet-pool meter instead of the raw position", () => {

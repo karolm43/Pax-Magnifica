@@ -7,22 +7,33 @@
 .panel {
   --ph: var(--ds-hair-rgb);
   position: fixed;
-  left: calc(50% - 340px);
-  /* Slot „dół środek" zajmuje ręka - panel statusu stoi NAD nią (--hand-dock-clear). */
-  bottom: calc(var(--hand-dock-clear, 6px) + 14px);
-  z-index: 190;
+  /* Reserve the same work surface across steps. Clamp even a saved drag after
+     a resize, banner opening or hand expansion. */
+  --start: calc(max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) + 12px);
+  --end: calc(min(100dvh - var(--hand-dock-clear, 54px), var(--hud-card-top, 100dvh)) - 12px);
+  --frame-h: min(600px, var(--end) - var(--start));
+  /* Mirror the hand's HUD tracks. A wide strategy fan is below --end, so
+     keep room for three seats where the measured upper edges allow it. */
+  --side: max(312px, var(--hud-left-w, 0px) + 12px, var(--hud-right-w, 0px) + 12px);
+  --upper-clear: clamp(16px, max(var(--upper-edge, 0px), var(--hud-left-w, 0px)) + 12px, 50vw - 280px);
+  --frame-w: min(1100px, max(720px, 100vw - 2 * var(--side)), 100vw - 2 * var(--upper-clear));
+  --centre-x: calc((100vw - var(--frame-w)) / 2);
+  --centre-y: calc((var(--start) + var(--end) - var(--frame-h)) / 2);
+  top: clamp(var(--start), var(--drag-y, var(--centre-y)), var(--end) - var(--frame-h));
+  left: clamp(var(--upper-clear), var(--drag-x, var(--centre-x)), 100vw - var(--frame-w) - var(--upper-clear));
+  z-index: calc(var(--z-phase-banner) - 1);
+  container: status / size;
   display: flex;
   flex-direction: column;
-  width: 680px;
-  max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 110px - var(--hand-dock-clear, 0px));
+  width: var(--frame-w);
+  height: var(--frame-h);
+  box-sizing: border-box;
   overflow: hidden;
   color: var(--ds-ink);
-  background: color-mix(in oklab, var(--ds-ground) 94%, transparent);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-md);
-  box-shadow: var(--ds-shadow-lg, var(--ds-shadow-md));
+  background: var(--ds-ground);
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-overlay);
+  box-shadow: var(--ds-bevel), var(--ds-shadow-lg);
 }
 .panel[data-dragging] {
   user-select: none;
@@ -34,9 +45,7 @@
   align-items: baseline;
   gap: 14px;
   padding: 12px 18px;
-  background:
-    linear-gradient(180deg, rgb(var(--ph) / 0.035), transparent),
-    var(--ds-tex-rail);
+  background: var(--ds-deck);
   box-shadow: inset 0 1px 0 rgb(var(--ph) / 0.385);
   border-bottom: 1px solid var(--ds-h14);
 }
@@ -55,7 +64,7 @@
   flex: 1 1 auto;
   min-width: 0;
   font-family: var(--font-display);
-  font-size: var(--text-title, 16px);
+  font-size: var(--ds-h3);
   font-weight: var(--weight-title);
   color: var(--ds-ink-hi);
 }
@@ -98,7 +107,6 @@
 }
 .stepNo {
   position: relative;
-  z-index: 1;
   display: grid;
   place-items: center;
   width: 21px;
@@ -132,9 +140,8 @@
   font-weight: 700;
 }
 .step[data-state="now"] .stepNo {
-  background: rgb(var(--ds-sig-stage2) / 0.25);
-  box-shadow: inset 0 0 0 1.5px rgb(var(--ds-sig-stage2));
-  color: var(--ds-ink-hi);
+  background: var(--ds-cta);
+  color: var(--ds-cta-ink);
 }
 
 /* The work area, sunk below the steps. */
@@ -142,6 +149,8 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+  scroll-padding-bottom: 68px;
   background: var(--seat-well, rgba(0, 0, 0, 0.18));
   box-shadow: inset 0 1px 0 var(--ds-h22);
 }
@@ -164,6 +173,39 @@
   flex-direction: column;
   gap: 16px;
   padding: 16px var(--section-pad-x) var(--section-pad-bottom);
+  box-sizing: border-box;
+  min-height: 100%;
+  justify-content: safe center;
+}
+.scoring {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 1fr;
+  align-content: start;
+}
+.scoring > :not(.group),
+.scoring > .group:nth-of-type(4) {
+  grid-column: 1 / -1;
+}
+.scoring .row {
+  grid-template-columns: minmax(0, 1fr) 64px 116px;
+  gap: 8px;
+  min-height: 64px;
+  box-sizing: border-box;
+  background-color: var(--ds-ground-2);
+}
+.scoring .score {
+  white-space: normal;
+  height: auto;
+  min-height: var(--ds-btn-h-sm);
+}
+.scoring .group h4,
+.waiting,
+.winner {
+  justify-content: center;
+}
+.note {
+  text-align: center;
 }
 .note,
 .hint {
@@ -337,18 +379,110 @@
 
 /* Command token step */
 .cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  --seat-gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--seat-gap);
+}
+.solo {
+  --seat-width: 520px;
+}
+.pairs {
+  --seat-width: calc((100% - var(--seat-gap)) / 2);
+}
+.trios {
+  --seat-width: calc((100% - 2 * var(--seat-gap)) / 3);
 }
 .card {
+  box-sizing: border-box;
+  flex: 0 0 clamp(min(216px, 100%), var(--seat-width), 100%);
+  container: seat / inline-size;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px 14px;
-  background: rgba(255, 255, 255, 0.025);
-  border-radius: 4px;
+  gap: 10px;
+  padding: 12px;
+  background: var(--ds-ground-2);
+  border-radius: var(--ds-radius-md);
   box-shadow: inset 0 0 0 1px var(--ds-h10);
+}
+.card .finish {
+  margin-top: auto;
+  order: 2;
+}
+.techs {
+  /* Keep the pools on one baseline even when only one seat has active tech. */
+  order: 1;
+}
+/* CommandPools normally lays out three horizontal steppers. On a narrow
+   seat keep the same controls, one pool per line with labels on the left. */
+@container seat (width < 302px) {
+  .poolLayout > div > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .poolLayout > div > div > div {
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .cardHead {
+    gap: 5px;
+    min-height: 34px;
+    line-height: 1.15;
+  }
+  .cardHead b {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .finish {
+    min-height: var(--ds-btn-h-md);
+    height: var(--ds-btn-h-md);
+  }
+}
+@container status (width < 980px) {
+  .section {
+    --section-pad-x: 8px;
+  }
+  .steps {
+    padding-inline: 6px;
+  }
+  .stepLabel {
+    font-size: var(--text-micro);
+    letter-spacing: normal;
+  }
+  .cards {
+    --seat-gap: 6px;
+  }
+  .card {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  .scoring {
+    column-gap: 8px;
+  }
+  .scoring .row {
+    grid-template-columns: minmax(0, 1fr) 88px;
+    gap: 3px 6px;
+    padding-inline: 9px;
+  }
+  .scoring .meter {
+    grid-column: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .scoring .score {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
+@container status (width < 640px) {
+  .scoring {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
 }
 .warn {
   display: flex;
@@ -433,9 +567,8 @@
 .finishBar {
   position: sticky;
   bottom: 0;
-  z-index: 1;
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
   margin: -6px calc(-1 * var(--section-pad-x)) calc(-1 * var(--section-pad-bottom));
   padding: 10px var(--section-pad-x) 14px;
   background: var(--ds-ground);
@@ -443,4 +576,52 @@
 }
 .finish {
   min-width: 170px;
+}
+
+/* The open hand can leave only 416px at laptop height. Keep the step
+   numbers and labels on one line before asking the player to scroll. */
+@container status (height < 540px) {
+  .header {
+    padding-block: 6px;
+    align-items: center;
+  }
+  .title {
+    font-size: var(--text-title);
+  }
+  .steps {
+    padding-block: 6px;
+  }
+  .step {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .stepLabel {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.1;
+  }
+  .step::before {
+    display: none;
+  }
+  .stepNo {
+    flex: none;
+  }
+  .section {
+    --section-pad-bottom: 6px;
+    gap: 6px;
+    padding-top: 6px;
+  }
+  .card {
+    gap: 4px;
+    padding-block: 4px;
+  }
+  .finishBar {
+    margin-top: 0;
+    padding-block: 6px;
+  }
+  .scoring .row {
+    min-height: 56px;
+    padding-block: 6px;
+  }
 }
