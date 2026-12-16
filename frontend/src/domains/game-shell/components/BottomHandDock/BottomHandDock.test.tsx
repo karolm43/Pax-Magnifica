@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
@@ -98,14 +99,20 @@ vi.mock("@/domains/player/components/PlanetCard", async () => {
     PlanetCard: ({
       planetId,
       isExhausted,
+      picked,
+      onPick,
     }: {
       planetId: string;
       isExhausted?: boolean;
+      picked?: boolean;
+      onPick?: () => void;
     }) => (
       <button
         type="button"
         aria-label={getPlanetData(planetId)?.name ?? planetId}
         data-exhausted={isExhausted ? "true" : undefined}
+        aria-pressed={onPick ? picked === true : undefined}
+        onClick={onPick}
       >
         {planetId}
       </button>
@@ -114,6 +121,8 @@ vi.mock("@/domains/player/components/PlanetCard", async () => {
 });
 
 import { BottomHandDock, HandFan } from "./BottomHandDock";
+import { PaymentTiles, type PaymentPlanet } from "@/domains/offers/PaymentTiles";
+import { usePaymentBridgeStore } from "@/state/paymentBridge";
 
 const dockCss = readFileSync(resolve(__dirname, "BottomHandDock.module.css"), "utf-8");
 const block = (selector: string) =>
@@ -250,6 +259,7 @@ function renderDock() {
 
 beforeEach(() => {
   localStorage.clear();
+  usePaymentBridgeStore.setState({ stack: [] });
   mockHandLimit.discard = 0;
   mockDesk.player.planets = [];
   mockDesk.player.pseudoPlanets = [];
@@ -342,6 +352,263 @@ describe("BottomHandDock: Planets tab and tab filter (T-0588)", () => {
     expect(screen.queryByRole("tab", { name: /^Planets/ })).toBeNull();
     expect(screen.queryByRole("tab", { name: /^Action cards/ })).toBeNull();
     expect(screen.getByRole("tab", { name: /^Techs/ })).toBeInTheDocument();
+  });
+});
+
+const JORD_OPTION: PaymentPlanet = {
+  id: "jord",
+  value: "jord",
+  label: "Jord (4)",
+  meta: { planet: "jord", value: 4, valueKind: "resources" },
+};
+
+function PaymentHarness({
+  open,
+  planets = [JORD_OPTION],
+  initialPicked = [],
+  onToggle,
+  autoPicked,
+}: {
+  open: boolean;
+  planets?: PaymentPlanet[];
+  initialPicked?: string[];
+  onToggle?: (id: string) => void;
+  /** The window's Auto button picks these planets (like the real cheapest-payment Auto). */
+  autoPicked?: string[];
+}) {
+  const [picked, setPicked] = useState(initialPicked);
+  if (!open) return null;
+  return (
+    <div data-testid="payment-window">
+      <PaymentTiles
+        unit="resources"
+        planets={planets}
+        picked={picked}
+        onTogglePlanet={(id) => {
+          onToggle?.(id);
+          setPicked((current) =>
+            current.includes(id) ? current.filter((p) => p !== id) : [...current, id],
+          );
+        }}
+        onAuto={autoPicked ? () => setPicked(autoPicked) : undefined}
+        tradeGoods={0}
+        tradeGoodsMax={0}
+        onTradeGoods={() => {}}
+      />
+    </div>
+  );
+}
+
+function renderScene(initial: {
+  open: boolean;
+  planets?: PaymentPlanet[];
+  initialPicked?: string[];
+  onToggle?: (id: string) => void;
+  autoPicked?: string[];
+}) {
+  const client = new QueryClient();
+  const tree = (props: typeof initial) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <BottomHandDock />
+        <PaymentHarness {...props} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  const view = render(tree(initial));
+  return {
+    ...view,
+    rerenderPayment: (props: typeof initial) => view.rerender(tree(props)),
+  };
+}
+
+describe("BottomHandDock: paying with planets from the hand (T-0589)", () => {
+  it("switches to Planets on open, toggles pickable cards both ways, and restores the previous tab on close", async () => {
+    mockDesk.player.planets = ["jord", "darien"];
+    mockDesk.player.exhaustedPlanets = ["darien"];
+    const onToggle = vi.fn();
+    const { rerenderPayment } = renderScene({ open: false, onToggle });
+
+    // The dock starts on Action cards; remember that tab before the payment opens.
+    expect(screen.getByRole("tab", { name: /^Action cards/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    rerenderPayment({ open: true, onToggle });
+
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /^Planets/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    const panel = screen.getByRole("tabpanel", { name: "Planets" });
+    const jord = within(panel).getByRole("button", { name: "Jord" });
+    const darien = within(panel).getByRole("button", { name: "Darien" });
+    expect(jord.closest("[data-pickable]")).not.toBeNull();
+    expect(darien.closest("[data-pickable]")).toBeNull();
+
+    // Clicking a pickable planet toggles it in the open payment; the window and the hand stay in sync.
+    fireEvent.click(jord);
+    expect(onToggle).toHaveBeenCalledWith("jord");
+    const window = screen.getByTestId("payment-window");
+    const tile = within(window).getByRole("button", { name: /Jord/ });
+    await waitFor(() => expect(tile).toHaveAttribute("aria-pressed", "true"));
+    expect(
+      within(screen.getByRole("tabpanel", { name: "Planets" }))
+        .getByRole("button", { name: "Jord" })
+        .closest("[data-picked]"),
+    ).not.toBeNull();
+
+    // Clicking the window tile toggles it back; the hand card follows.
+    fireEvent.click(tile);
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("tabpanel", { name: "Planets" }))
+          .getByRole("button", { name: "Jord" })
+          .closest("[data-picked]"),
+      ).toBeNull(),
+    );
+    expect(tile).toHaveAttribute("aria-pressed", "false");
+    expect(onToggle).toHaveBeenCalledTimes(2);
+
+    // An exhausted planet is not pickable and its click does not toggle the payment.
+    fireEvent.click(darien);
+    expect(onToggle).toHaveBeenCalledTimes(2);
+
+    // A pickable planet card is draggable with the planet drag type.
+    const setData = vi.fn();
+    fireEvent.dragStart(
+      within(screen.getByRole("tabpanel", { name: "Planets" }))
+        .getByRole("button", { name: "Jord" })
+        .closest("[data-pickable]")!,
+      { dataTransfer: { setData, effectAllowed: "" } },
+    );
+    expect(setData).toHaveBeenCalledWith("text/x-planet", "jord");
+
+    // Closing the payment window restores the tab the dock showed before.
+    rerenderPayment({ open: false, onToggle });
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /^Action cards/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+  });
+
+  it("marks hand cards picked when Auto in the payment window picks planets", async () => {
+    mockDesk.player.planets = ["jord"];
+    const { rerenderPayment } = renderScene({ open: false, autoPicked: ["jord"] });
+    rerenderPayment({ open: true, autoPicked: ["jord"] });
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /^Planets/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    const panel = screen.getByRole("tabpanel", { name: "Planets" });
+    expect(
+      within(panel).getByRole("button", { name: "Jord" }).closest("[data-picked]"),
+    ).toBeNull();
+
+    const window = screen.getByTestId("payment-window");
+    fireEvent.click(within(window).getByRole("button", { name: /Auto/ }));
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("tabpanel", { name: "Planets" }))
+          .getByRole("button", { name: "Jord" })
+          .closest("[data-picked]"),
+      ).not.toBeNull(),
+    );
+    expect(within(window).getByRole("button", { name: /Jord/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("returns to a non-default previous tab on close, unless the player picked another tab while paying", async () => {
+    mockDesk.player.planets = ["jord"];
+    const first = renderScene({ open: false });
+    fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /^Notes/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    first.rerenderPayment({ open: true });
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /^Planets/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    first.rerenderPayment({ open: false });
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /^Notes/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    cleanup();
+
+    const second = renderScene({ open: true });
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /^Planets/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: /^Objectives/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /^Objectives/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    second.rerenderPayment({ open: false });
+    await waitFor(() => expect(screen.queryByTestId("payment-window")).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole("tab", { name: /^Objectives/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("counts a tab switch made through the filter popover as a player change while paying", async () => {
+    mockDesk.player.planets = ["jord"];
+    const view = renderScene({ open: false });
+    fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /^Notes/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    view.rerenderPayment({ open: true });
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /^Planets/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const dialog = screen.getByRole("dialog", { name: "Filter tabs" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Planets" }));
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /^Action cards/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    view.rerenderPayment({ open: false });
+    await waitFor(() => expect(screen.queryByTestId("payment-window")).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole("tab", { name: /^Action cards/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 });
 

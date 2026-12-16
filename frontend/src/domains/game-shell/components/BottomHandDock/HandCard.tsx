@@ -32,6 +32,7 @@ import { SecretObjectiveCard } from "@/domains/cards/components/SecretObjectiveC
 import { ObjectiveDetailsCard } from "@/domains/cards/components/ObjectiveDetailsCard/ObjectiveDetailsCard";
 import { PromissoryNoteCard } from "@/domains/cards/components/PromissoryNoteCard";
 import { getOwnerRgb } from "@/domains/player/components/PromissoryNote";
+import { PLANET_DRAG_TYPE } from "@/state/paymentBridge";
 import styles from "./BottomHandDock.module.css";
 
 /*
@@ -107,6 +108,7 @@ export const PLAYABLE_TABS: ReadonlySet<TileKind> = new Set<TileKind>(["actions"
 
 /** Typ przeciąganego elementu w `dataTransfer` (strefa zagrania rozróżnia kartę i relikt). */
 export const DRAG_TYPE: Partial<Record<HandTab | TileKind, string>> = {
+  planets: PLANET_DRAG_TYPE,
   actions: "text/x-actioncard",
   relics: "text/x-relic",
   notes: "text/x-promissory",

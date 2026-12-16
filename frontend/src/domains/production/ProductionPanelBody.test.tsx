@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductionPanelBody, TacticalProductionStep } from "./ProductionPanelBody";
 import type { ProductionBody, ProductionUnit } from "./useProduction";
+import { selectTopPayment, usePaymentBridgeStore } from "@/state/paymentBridge";
 
 const mocks = vi.hoisted(() => ({
   view: null as unknown as ProductionBody,
@@ -163,6 +164,7 @@ const finishButtons = () =>
   });
 
 beforeEach(() => {
+  usePaymentBridgeStore.setState({ stack: [] });
   mocks.view = makeView();
   mocks.state = { tacticalStep: "PRODUCTION", activeSystem: "101" };
   mocks.canAct = () => true;
@@ -390,6 +392,112 @@ describe("ProductionPanelBody - payment selection in one place", () => {
     render(<ProductionPanelBody view={mocks.view} />);
     expect(screen.getByRole("button", { name: "Planet jord" })).toBeDisabled();
   });
+
+  it("registers its ready planets, picks and toggle with the hand-dock payment bridge (T-0589)", async () => {
+    mocks.view = makeView({
+      planets: [
+        {
+          planet: "jord",
+          name: "Jord",
+          position: "101",
+          resources: 4,
+          influence: 2,
+          payValue: 4,
+          planetType: "cultural",
+          exhausted: false,
+          inActiveSystem: true,
+        },
+        {
+          planet: "darien",
+          name: "Darien",
+          position: "101",
+          resources: 4,
+          influence: 1,
+          payValue: 4,
+          planetType: "hazardous",
+          exhausted: true,
+          inActiveSystem: true,
+        },
+      ],
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+
+    const top = selectTopPayment(usePaymentBridgeStore.getState());
+    expect(top?.pickable).toEqual(["jord"]);
+    expect(top?.picked).toEqual([]);
+
+    // The hand dock calls this toggle: the production payment and its planet card follow.
+    act(() => top?.toggle("jord"));
+    expect(screen.getByRole("button", { name: "Planet jord" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await waitFor(() =>
+      expect(selectTopPayment(usePaymentBridgeStore.getState())?.picked).toEqual(["jord"]),
+    );
+
+    act(() => selectTopPayment(usePaymentBridgeStore.getState())?.toggle("jord"));
+    await waitFor(() =>
+      expect(selectTopPayment(usePaymentBridgeStore.getState())?.picked).toEqual([]),
+    );
+    expect(screen.getByRole("button", { name: "Planet jord" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("toggles a ready planet dropped from the hand on the Funds area (T-0589)", async () => {
+    mocks.view = makeView({
+      planets: [
+        {
+          planet: "jord",
+          name: "Jord",
+          position: "101",
+          resources: 4,
+          influence: 2,
+          payValue: 4,
+          planetType: "cultural",
+          exhausted: false,
+          inActiveSystem: true,
+        },
+        {
+          planet: "darien",
+          name: "Darien",
+          position: "101",
+          resources: 4,
+          influence: 1,
+          payValue: 4,
+          planetType: "hazardous",
+          exhausted: true,
+          inActiveSystem: true,
+        },
+      ],
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+    const funds = screen.getByRole("region", { name: "Funds" });
+    const transfer = (id: string) => ({
+      getData: (type: string) => (type === "text/x-planet" ? id : ""),
+      dropEffect: "",
+      effectAllowed: "",
+    });
+    const jord = () => screen.getByRole("button", { name: "Planet jord" });
+    expect(jord()).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.dragOver(funds, { dataTransfer: transfer("jord") });
+    fireEvent.drop(funds, { dataTransfer: transfer("jord") });
+    expect(jord()).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() =>
+      expect(selectTopPayment(usePaymentBridgeStore.getState())?.picked).toEqual(["jord"]),
+    );
+
+    // An exhausted planet is not pickable, so dropping it changes nothing.
+    fireEvent.drop(funds, { dataTransfer: transfer("darien") });
+    expect(jord()).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Planet darien" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
 });
 
 describe("TacticalProductionStep - seat gate", () => {
@@ -397,11 +505,13 @@ describe("TacticalProductionStep - seat gate", () => {
     mocks.canAct = (id) => id === "p1";
     const { rerender } = render(<TacticalProductionStep />);
     expect(screen.getByRole("button", { name: "End action" })).toBeInTheDocument();
+    expect(selectTopPayment(usePaymentBridgeStore.getState())).not.toBeNull();
 
     mocks.canAct = () => false;
     rerender(<TacticalProductionStep />);
     expect(screen.getByText("Waiting for the producing player…")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "End action" })).toBeNull();
+    expect(selectTopPayment(usePaymentBridgeStore.getState())).toBeNull();
   });
 
   it("shows a loading note until the production view is active", () => {

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/state/appStore";
+import { selectTopPayment, usePaymentBridgeStore } from "@/state/paymentBridge";
 import { AppModal, useFloatingStack } from "@/shared/ui/AppModal";
 import frameStyles from "@/domains/game-shell/components/TacticalActionWindow/TacticalActionWindow.module.css";
 import type { ProductionBody } from "./useProduction";
@@ -127,6 +128,7 @@ const productionFrame = () =>
   screen.queryByRole("complementary", { name: /Production in/ });
 
 beforeEach(() => {
+  usePaymentBridgeStore.setState({ stack: [] });
   mocks.state = baseState();
   mocks.view = makeView();
   mocks.me = { network: true, player_id: "p1", host: false, spectator: false };
@@ -229,6 +231,15 @@ describe("granted production in the action panel frame (T-0641)", () => {
     render(<ProductionOverlay />);
     await waitFor(() => expect(productionFrame()).toBeNull());
     expect(screen.queryByRole("button", { name: "Open production" })).toBeNull();
+    expect(selectTopPayment(usePaymentBridgeStore.getState())).toBeNull();
+  });
+
+  it("registers the grant payment for the grant owner seat and clears it on unmount", async () => {
+    const { unmount } = render(<ProductionOverlay />);
+    await screen.findByRole("complementary", { name: /Production in/ });
+    expect(selectTopPayment(usePaymentBridgeStore.getState())).not.toBeNull();
+    unmount();
+    expect(selectTopPayment(usePaymentBridgeStore.getState())).toBeNull();
   });
 });
 

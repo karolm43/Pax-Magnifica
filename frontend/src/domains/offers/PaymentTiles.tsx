@@ -1,5 +1,7 @@
+import type { DragEvent } from "react";
 import { IconCoins } from "@tabler/icons-react";
 import type { ActionCardOption } from "@/api/useActionCard";
+import { PLANET_DRAG_TYPE, usePaymentBridge } from "@/state/paymentBridge";
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
 import { Stepper } from "@/shared/ui/Stepper/Stepper";
 import { Tile } from "./DecisionTiles";
@@ -54,6 +56,16 @@ export function PaymentTiles({
   disabled?: boolean;
 }) {
   const bar = cost !== undefined && cost > 0 && paid !== undefined;
+  const readyPlanets = planets.filter((option) => option.meta?.exhausted !== true);
+  const pickable = disabled ? [] : readyPlanets.map((option) => option.id);
+  usePaymentBridge(pickable.length > 0 ? { pickable, picked, toggle: onTogglePlanet } : null);
+  const dropPlanet = (event: DragEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    const planetId = event.dataTransfer.getData(PLANET_DRAG_TYPE);
+    if (!planetId || !readyPlanets.some((option) => option.id === planetId)) return;
+    event.preventDefault();
+    onTogglePlanet(planetId);
+  };
   return (
     <div className={styles.payment}>
       <div className={styles.head}>
@@ -73,7 +85,16 @@ export function PaymentTiles({
         </div>
       )}
       {planets.length > 0 ? (
-        <div className={tileStyles.tiles}>
+        <div
+          className={tileStyles.tiles}
+          data-planet-drop
+          onDragOver={(event) => {
+            if (disabled) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+          }}
+          onDrop={dropPlanet}
+        >
           {planets.map((option) => (
             <Tile
               key={option.id}

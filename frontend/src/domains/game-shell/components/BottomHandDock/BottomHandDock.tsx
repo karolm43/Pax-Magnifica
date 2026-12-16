@@ -19,7 +19,7 @@ import {
   IconPlayerPlayFilled,
   IconTrash,
 } from "@tabler/icons-react";
-import { Popover, ToggleChip, UnstyledButton } from "@/ds";
+import { Box, Group, Popover, ToggleChip, UnstyledButton } from "@/ds";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useFactionColors } from "@/hooks/useFactionColors";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -27,8 +27,15 @@ import { getActionCard } from "@/entities/lookup/actionCards";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { getRelicData } from "@/entities/lookup/relics";
 import { getExploration } from "@/entities/lookup/explorations";
+import { filterPlanetsByOcean } from "@/entities/game/planets";
 import { Tech } from "@/domains/player/components/Tech";
-import { PlayerCardPlanetsArea } from "@/domains/player/components/PlayerCardPlanetsArea";
+import { PlanetCard } from "@/domains/player/components/PlanetCard";
+import type { PseudoPlanetValues } from "@/shared/ui/PlanetCard";
+import {
+  PLANET_DRAG_TYPE,
+  useTopPayment,
+  type PaymentBridgeEntry,
+} from "@/state/paymentBridge";
 import { usePlayerHand } from "@/domains/game-shell/components/SecretHand/usePlayerHand";
 import {
   loadStoredChoice,
@@ -212,7 +219,13 @@ function TechFan({ player }: { player: PlayerData }) {
  * Planets tab: the viewer's own planet cards, the same `PlayerCardPlanetsArea` as the player
  * panel (real planets, ocean planets, relic pseudo-planets with live values, exhausted state).
  */
-function PlanetFan({ player }: { player: PlayerData }) {
+function PlanetFan({
+  player,
+  payment,
+}: {
+  player: PlayerData;
+  payment: PaymentBridgeEntry | null;
+}) {
   const planets = player.planets ?? [];
   const pseudoPlanets = player.pseudoPlanets ?? [];
   if (planets.length === 0 && pseudoPlanets.length === 0) {
@@ -223,16 +236,67 @@ function PlanetFan({ player }: { player: PlayerData }) {
       </p>
     );
   }
+  const { regularPlanets, oceanPlanets } = filterPlanetsByOcean(planets);
+  const pickable = new Set(payment?.pickable ?? []);
+  const pickedIds = new Set(payment?.picked ?? []);
+  const exhaustedPlanets = new Set(player.exhaustedPlanets ?? []);
+  const exhaustedAbilities = new Set(player.exhaustedPlanetAbilities ?? []);
+
+  const card = (
+    id: string,
+    options: { isExhausted?: boolean; values?: PseudoPlanetValues } = {},
+  ) => {
+    const canPick = payment !== null && pickable.has(id);
+    const picked = pickedIds.has(id);
+    return (
+      <div
+        key={id}
+        data-pickable={canPick || undefined}
+        data-picked={payment && picked ? true : undefined}
+        draggable={payment !== null ? canPick : undefined}
+        onDragStart={(event) => {
+          if (!payment || !canPick) {
+            event.preventDefault();
+            return;
+          }
+          event.dataTransfer.setData(PLANET_DRAG_TYPE, id);
+          event.dataTransfer.effectAllowed = "move";
+        }}
+      >
+        <PlanetCard
+          planetId={id}
+          legendaryAbilityExhausted={exhaustedAbilities.has(id)}
+          isExhausted={options.isExhausted ?? exhaustedPlanets.has(id)}
+          picked={picked}
+          onPick={canPick && payment ? () => payment.toggle(id) : undefined}
+          values={options.values}
+          playerId={player.discordId ?? undefined}
+        />
+      </div>
+    );
+  };
+
   return (
     <div className={styles.planetFan} role="tabpanel" aria-label="Planets">
-      <PlayerCardPlanetsArea
-        planets={planets}
-        pseudoPlanets={pseudoPlanets}
-        exhaustedPlanetAbilities={player.exhaustedPlanetAbilities}
-        exhaustedPlanets={player.exhaustedPlanets}
-        playerId={player.discordId ?? undefined}
-        wrap="nowrap"
-      />
+      <Group gap={4} wrap="nowrap" align="flex-start">
+        {regularPlanets.map((planetId) => card(planetId))}
+        {pseudoPlanets.map((pseudo) =>
+          card(pseudo.id, {
+            isExhausted: pseudo.exhausted,
+            values: pseudo.spendable
+              ? { resources: pseudo.resources, influence: pseudo.influence }
+              : { influence: pseudo.influence },
+          }),
+        )}
+      </Group>
+      {oceanPlanets.length > 0 && (
+        <>
+          <Box style={{ marginLeft: "2px" }} />
+          <Group gap={1} wrap="nowrap" align="flex-start">
+            {oceanPlanets.map((planetId) => card(planetId))}
+          </Group>
+        </>
+      )}
     </div>
   );
 }
@@ -347,10 +411,41 @@ export function BottomHandDock() {
   const tab: HandTab = visibleTabs.has(rawTab)
     ? rawTab
     : (TABS.find((t) => visibleTabs.has(t.key))?.key ?? "actions");
+  // While a payment window is open (T-0589) the dock shows Planets by itself, then restores
+  // the tab the player had before - unless they picked another tab while paying.
+  const payment = useTopPayment();
+  const paymentOpen = payment !== null;
+  const rawTabRef = useRef(rawTab);
+  rawTabRef.current = rawTab;
+  const paymentWasOpen = useRef(false);
+  const paymentReturnTab = useRef<HandTab | null>(null);
+  const tabChangedInPayment = useRef(false);
+  useEffect(() => {
+    if (paymentOpen && !paymentWasOpen.current) {
+      paymentWasOpen.current = true;
+      paymentReturnTab.current = rawTabRef.current;
+      tabChangedInPayment.current = false;
+      showTab("planets");
+      setTab("planets");
+      return;
+    }
+    if (!paymentOpen && paymentWasOpen.current) {
+      paymentWasOpen.current = false;
+      const previous = paymentReturnTab.current;
+      paymentReturnTab.current = null;
+      if (!tabChangedInPayment.current && previous) setTab(previous);
+      tabChangedInPayment.current = false;
+    }
+  }, [paymentOpen, showTab]);
+  const selectTab = (key: HandTab) => {
+    if (key === tab) return;
+    setTab(key);
+    if (paymentOpen) tabChangedInPayment.current = true;
+  };
   const onToggleTab = (key: HandTab) => {
     if (visibleTabs.has(key) && visibleTabs.size > 1 && key === tab) {
       const next = TABS.find((t) => t.key !== key && visibleTabs.has(t.key))?.key;
-      if (next) setTab(next);
+      if (next) selectTab(next);
     }
     toggleTab(key);
   };
@@ -618,7 +713,7 @@ export function BottomHandDock() {
                     ? "A reaction card here can be played right now"
                     : undefined
                 }
-                onClick={() => setTab(t.key)}
+                onClick={() => selectTab(t.key)}
               >
                 <Icon size={14} aria-hidden="true" />
                 <span className={styles.tabLabel}>{t.label}</span>
@@ -721,7 +816,7 @@ export function BottomHandDock() {
       )}
 
 
-      {tab === "planets" && <PlanetFan player={active} />}
+      {tab === "planets" && <PlanetFan player={active} payment={payment} />}
       {tab === "techs" && <TechFan player={active} />}
 
       {tab !== "techs" && tab !== "planets" && (
@@ -823,7 +918,7 @@ export function BottomHandDock() {
         playing={dragCard !== null || playingCard !== null}
         onNeedHand={() => {
           setOpen(true);
-          setTab("actions");
+          selectTab("actions");
         }}
       />
       <ReactionPauseBanner
@@ -831,7 +926,7 @@ export function BottomHandDock() {
         playables={bannerPlayables}
         onNeedHand={() => {
           setOpen(true);
-          setTab("actions");
+          selectTab("actions");
         }}
       />
     </ReactionBannerStack>

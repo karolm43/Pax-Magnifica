@@ -1,6 +1,14 @@
 import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type ReactNode,
+} from "react";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -22,6 +30,7 @@ import { buttonClass, ToggleChip } from "@/ds";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import { useBoardEditor } from "@/api/useBoardEditor";
 import { useAppStore } from "@/state/appStore";
+import { PLANET_DRAG_TYPE, usePaymentBridge } from "@/state/paymentBridge";
 import { getTileById } from "@/entities/lookup/systems";
 import { useGameData } from "@/state/useGameContext";
 import { useCanActAs } from "@/domains/network/useNetworkMe";
@@ -74,8 +83,8 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
  * control. The tactical PRODUCTION step and a granted production host share this body.
  *
  * The selection state (`manual` / `setManual`, the effective `payment` and `togglePlanet`) lives
- * in one place, prepared for the hand-dock payment bridge (T-0589) - the bridge itself is not
- * wired yet.
+ * in one place and is registered with the hand-dock payment bridge (T-0589), so planet cards
+ * spent from the hand toggle the same payment as the planet cards here.
  */
 export function ProductionPanelBody({ view }: { view: ProductionBody }) {
   const gameData = useGameData();
@@ -220,6 +229,23 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
   const setTradeGoods = (delta: number) => {
     const next = Math.min(tradeGoods, Math.max(0, payment.tradeGoods + delta));
     setManual({ planets: payment.planets, tradeGoods: next });
+  };
+  // Paying with planets from the hand dock (T-0589): the same pickable planets and toggle the
+  // cards in the Funds section use.
+  const pickablePlanetIds = view.planets
+    .filter((p) => !p.exhausted && !busy)
+    .map((p) => p.planet);
+  usePaymentBridge({
+    pickable: pickablePlanetIds,
+    picked: payment.planets,
+    toggle: togglePlanet,
+  });
+  const dropPlanet = (event: DragEvent<HTMLElement>) => {
+    if (busy) return;
+    const planetId = event.dataTransfer.getData(PLANET_DRAG_TYPE);
+    if (!planetId || !pickablePlanetIds.includes(planetId)) return;
+    event.preventDefault();
+    togglePlanet(planetId);
   };
 
   const resetOrder = () => {
@@ -664,7 +690,18 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
       </section>
 
       {/* --- Funds --- */}
-      <section className={styles.panel} aria-label="Funds" {...tutorialTarget("production-funds")}>
+      <section
+        className={styles.panel}
+        aria-label="Funds"
+        data-planet-drop
+        onDragOver={(event) => {
+          if (busy) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+        }}
+        onDrop={dropPlanet}
+        {...tutorialTarget("production-funds")}
+      >
         <div className={styles.panelScroll}>
           <h3>Funds</h3>
           <div className={styles.fundsHead}>
