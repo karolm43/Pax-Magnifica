@@ -1,0 +1,201 @@
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-intro-overlay);
+  overflow: hidden;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 43%, #100f12, #040508 52%, #010103);
+  color: #ffeac0;
+  font: 16px/1.5 system-ui, sans-serif;
+  transition: opacity var(--fade) ease-in-out;
+  --serif: Georgia, serif;
+  --display: Arial, sans-serif;
+}
+
+.stage[data-face="brand"] {
+  --serif: "Ambroise Firmin", Georgia, serif;
+  --display: "Handel Gothic", Arial, sans-serif;
+}
+
+.stage[data-face="pending"] section {
+  visibility: hidden;
+}
+
+.stage[data-leaving="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.card,
+.loader {
+  position: absolute;
+  inset: 0;
+  animation: screening var(--shot) linear both;
+}
+
+.card img {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  translate: -50% -50%;
+  max-width: 90vw;
+  object-fit: contain;
+  animation: push var(--shot) linear both;
+}
+
+.adeptus {
+  height: 49vh;
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 47%, black 57%, transparent);
+}
+
+.jugo {
+  height: min(31vh, 330px);
+  filter: drop-shadow(0 0 32px rgb(255 184 77 / 24%));
+}
+
+.credit {
+  position: absolute;
+  inset: 65% 0 auto;
+  font: 700 clamp(16px, 3vh, 36px)/1.4 var(--serif);
+  letter-spacing: 0.06em;
+  animation: appear 360ms 230ms both;
+}
+
+.credit h1,
+.loader h1 {
+  margin: 0.16em 0 0;
+  font: 700 clamp(16px, min(3.65vw, 6.6vh), 96px)/1.2 var(--display);
+  letter-spacing: 0.045em;
+  background: linear-gradient(#fff6d8 10%, #f5d490 48%, #b47830 92%);
+  background-clip: text;
+  color: transparent;
+}
+
+.loader {
+  padding-top: 50vh;
+  background:
+    radial-gradient(ellipse at center, #170d04a6, #020307ed 85%),
+    url("/static/extra/main_menu.jpg") center / cover;
+  animation: appear 300ms both;
+}
+
+.loader h1 {
+  position: absolute;
+  inset: auto 0 54%;
+  font-family: var(--serif);
+  font-size: clamp(20px, min(6vw, 10vh), 120px);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.rule {
+  display: grid;
+  place-items: center;
+  height: 1px;
+  width: min(78vw, 850px);
+  margin: 0 auto 4vh;
+  background: linear-gradient(90deg, transparent, #ffcb74, transparent);
+}
+
+.rule i {
+  width: 12px;
+  height: 12px;
+  rotate: 45deg;
+  translate: 0 -50%;
+  background: #ffe5aa;
+  box-shadow: 0 0 16px #ffae46, 0 0 42px #ff8415;
+  animation: kindle 1s ease-in-out infinite alternate;
+}
+
+.loader [role="progressbar"] {
+  font-size: clamp(12px, 1.65vh, 20px);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.loader [role="alert"] {
+  width: min(90vw, 44ch);
+  margin: auto;
+  text-wrap: balance;
+}
+
+.retry {
+  margin-top: 20px;
+}
+
+.skip {
+  position: absolute;
+  bottom: 5vh;
+  right: 4vw;
+  padding: 12px 20px;
+  border: 1px solid #e6ca8b52;
+  border-radius: 4px;
+  background: #07080bb3;
+  color: #ebdabc;
+  font: 500 13px/1.5 system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.skip::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-top: 1px solid;
+  border-right: 1px solid;
+  rotate: 45deg;
+  margin-left: 12px;
+}
+
+.skip:hover,
+.skip:focus-visible {
+  background: #362715;
+  border-color: #ffda92;
+}
+
+@keyframes screening {
+  0%, 100% { opacity: 0; }
+  18%, 83% { opacity: 1; }
+}
+
+@keyframes push {
+  to { scale: 1.03; }
+}
+
+@keyframes appear {
+  from { opacity: 0; }
+}
+
+@keyframes kindle {
+  from { opacity: 0.45; }
+}
+
+.stage[data-reduced="true"] .card {
+  animation-name: brief;
+}
+
+@keyframes brief {
+  0%, 100% { opacity: 0; }
+  7%, 93% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card img,
+  .credit,
+  .rule i {
+    animation: none;
+  }
+
+  .loader {
+    animation-duration: 120ms;
+  }
+}
+
+.stage[data-face="pending"] .card,
+.stage[data-face="pending"] .card img,
+.stage[data-face="pending"] .credit,
+.stage[data-face="pending"] .loader {
+  animation-play-state: paused;
+}

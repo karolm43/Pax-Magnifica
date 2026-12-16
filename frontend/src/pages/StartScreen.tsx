@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Box, Button } from "@/ds";
+import { Box } from "@/ds";
+import BootOpening from "./home/BootOpening";
 import { useFactions } from "@/api/useNewGame";
 import SetupWizard from "@/domains/setup/SetupWizard";
 import { SettingsModal } from "@/domains/settings/components/SettingsModal";
@@ -36,67 +37,6 @@ import { MenuMusic } from "@/shared/audio/MenuMusic";
 import { HowToPlayModal, useTutorialStore } from "@/domains/tutorial";
 import { useTrainingGameStore } from "@/domains/setup/trainingGameStore";
 
-/**
- * Pełnoekranowy ekran rozruchu — pokazywany, dopóki ładujemy dane gry (frakcje)
- * z backendu, oraz gdy ładowanie się nie powiedzie. Trzyma ten sam ciemny klimat
- * co menu (to samo tło, mocno przyciemnione), logo i animowany pasek postępu —
- * żeby start aplikacji wyglądał jak rozruch prawdziwej gry, nie jak pusty ekran
- * z kręciołkiem.
- */
-function BootScreen({
-  state,
-  onRetry,
-  leaving = false,
-}: {
-  state: "loading" | "error";
-  onRetry?: () => void;
-  /** Faza wyjścia: ekran płynnie się wygasza (nad gotowym już menu). */
-  leaving?: boolean;
-}) {
-  const themeClassName = usePageThemeClass();
-  return (
-    <div
-      className={`${themeClassName} ${styles.boot} ${
-        leaving ? styles.bootLeaving : ""
-      }`}
-    >
-      <div className={styles.bootInner}>
-        <div className={styles.menuTitleWrap}>
-          <h1 className={`${styles.menuTitle} ${styles.bootTitle}`}>
-            Custodian Engine
-          </h1>
-          <span className={styles.titleRule} aria-hidden />
-        </div>
-
-        {state === "loading" ? (
-          <div className={styles.bootStatus}>
-            <div
-              className={styles.progressTrack}
-              role="progressbar"
-              aria-label="Loading game assets"
-            >
-              <span className={styles.progressBar} />
-            </div>
-            <p className={styles.bootLabel}>Loading game assets…</p>
-          </div>
-        ) : (
-          <div className={styles.bootStatus}>
-            <p className={styles.bootError}>
-              Failed to load game data. Check that the backend is running
-              (port 8000) and try again.
-            </p>
-            {onRetry && (
-              <Button variant="default" onClick={onRetry}>
-                Try again
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 /** Start screens from the title to the table; a later one waits "ahead" of the camera. */
 const VIEWS = ["menu", "lobbies", "creator", "setup"] as const;
 type View = (typeof VIEWS)[number];
@@ -118,31 +58,7 @@ export default function StartScreen() {
   // Ładowanie frakcji trzymamy TUTAJ, by pokazać ekran rozruchu, zanim wejdziemy
   // w menu/kreator. `SetupWizard` korzysta z tego samego zapytania (react-query
   // cache), więc nie ma podwójnego pobrania.
-  const { data: factionList, isLoading, isError, refetch } = useFactions();
-
-  // Minimalny czas pokazania ekranu rozruchu. Lokalny backend odpowiada niemal
-  // natychmiast, więc bez tego BootScreen tylko by „mignął". Dzięki temu rozruch
-  // jest widoczny i płynnie znika, zamiast przeskakiwać od razu do menu.
-  const MIN_BOOT_MS = 1100;
-  // Czas wygaszania rozruchu — musi odpowiadać `--ds-dur-slow` z transition w CSS
-  // (fallback 0.45s), żeby odmontować dopiero po zakończeniu fade-outu.
-  const BOOT_FADE_MS = 450;
-  const [bootMinElapsed, setBootMinElapsed] = useState(false);
-  useEffect(() => {
-    const t = window.setTimeout(() => setBootMinElapsed(true), MIN_BOOT_MS);
-    return () => window.clearTimeout(t);
-  }, []);
-
-  // Rozruch znika PŁYNNIE, nie przeskokiem: gdy dane są gotowe i minął minimalny
-  // czas, renderujemy menu, a BootScreen trzymamy jeszcze jako wygaszaną nakładkę
-  // na wierzchu, po czym go odmontowujemy.
-  const bootDataReady = !isLoading && !isError && bootMinElapsed;
-  const [bootGone, setBootGone] = useState(false);
-  useEffect(() => {
-    if (!bootDataReady || bootGone) return;
-    const t = window.setTimeout(() => setBootGone(true), BOOT_FADE_MS);
-    return () => window.clearTimeout(t);
-  }, [bootDataReady, bootGone]);
+  const { data: factionList, isError, refetch } = useFactions();
 
   // All views stay mounted on top of each other; moving forward plays the "warp jump".
   const [entry] = useState(() => readStartEntry(window.location.search));
@@ -379,12 +295,6 @@ export default function StartScreen() {
     return () => window.clearTimeout(timer);
   }, [view]);
 
-  // Dopóki ładujemy frakcje (lub gdy się nie powiodło) — pełnoekranowy rozruch,
-  // zamiast migać pustym menu bez danych. Boot utrzymujemy też przez minimalne
-  // okno czasu, żeby przy błyskawicznym backendzie nie „mignął".
-  if (isError) return <BootScreen state="error" onRetry={() => void refetch()} />;
-  if (!bootDataReady) return <BootScreen state="loading" />;
-
   const screenClass = (screen: View) => {
     if (screen === view) return styles.screenActive;
     return VIEWS.indexOf(screen) < VIEWS.indexOf(view) ? styles.screenPassed : styles.screenAhead;
@@ -392,18 +302,9 @@ export default function StartScreen() {
 
   return (
     <Box className={`${themeClassName} ${styles.root}`}>
+      <BootOpening ready={!!factionList} error={isError} onRetry={() => void refetch()}>
       {/* Motyw menu (`assets/music/main theme.*`) — menu, lobby i kreator (frakcje, kolory). */}
       <MenuMusic />
-      {/*
-       * Nakładka wygaszanego rozruchu NAD menu: menu jest już w pełni zmontowane,
-       * a boot płynnie znika (opacity), więc przejście jest smooth — bez przeskoku.
-       * Po zakończeniu fade-outu (`bootGone`) nakładka znika z drzewa.
-       */}
-      {!bootGone && (
-        <div className={styles.bootOverlay}>
-          <BootScreen state="loading" leaving />
-        </div>
-      )}
       <div className={styles.deck}>
         {/* ── Title screen (main menu) ───────────────────────────────────── */}
         <div
@@ -505,6 +406,7 @@ export default function StartScreen() {
         opened={settingsOpen}
         onClose={() => setSettingsOpen(false)}
       />
+      </BootOpening>
     </Box>
   );
 }
