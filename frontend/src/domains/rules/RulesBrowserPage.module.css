@@ -1,0 +1,25 @@
+.panels > * {
+  min-width: 0;
+  background: var(--pg-panel);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-bevel);
+}
+
+/* TopicIndexPanel supplies its row padding and ink inline through DS tokens. */
+.index li a {
+  --ds-space-xs: 5px;
+  --ds-ink-lo: var(--ds-ink);
+  font-size: var(--ds-fz-sm);
+  line-height: 22px;
+}
+
+/* Only active entries consume the inset edge and socket. On the index URL
+   the default entry is active even though NavLink has no matching slug. */
+.index li a {
+  --ds-h28: var(--ds-select);
+  --ds-socket: rgb(var(--ds-select-rgb) / 0.12);
+  --ds-ink-hi: var(--ds-cta-hi);
+}
+
+.index li a:hover { outline: 1px solid var(--ds-h22); }

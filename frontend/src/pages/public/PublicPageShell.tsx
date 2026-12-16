@@ -9,6 +9,7 @@
  * fill the codex, round and news pages) lands in `children` under the title.
  */
 import type { ReactNode } from "react";
+import { PageFrame } from "@/ds";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ReturnControl } from "@/domains/rules/components/ReturnControl";
 import { withReturnContext } from "@/domains/rules/topicHref";
@@ -35,9 +36,11 @@ export function PublicPageShell({
   const { pathname } = useLocation();
 
   return (
-    <div className={`${themeClassName} ${styles.root}`}>
-      <header className={styles.topBar}>
-        <ReturnControl />
+    <PageFrame
+      title={title}
+      className={themeClassName}
+      back={<ReturnControl />}
+      actions={
         <nav className={styles.nav} aria-label="Public pages">
           {PAGE_LINKS.map((link) => {
             const active =
@@ -54,11 +57,9 @@ export function PublicPageShell({
             );
           })}
         </nav>
-      </header>
-      <main className={styles.main}>
-        <h1 className={styles.title}>{title}</h1>
-        {children}
-      </main>
-    </div>
+      }
+    >
+      {children}
+    </PageFrame>
   );
 }

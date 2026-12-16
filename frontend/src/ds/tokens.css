@@ -104,6 +104,12 @@
   --ds-cta-edge: #e8c97a;
   --ds-cta-ink: #1c1405;         /* on --ds-cta: 9:1 */
   --ds-cta-rgb: 214 178 94;
+  --ds-select: var(--ds-cta);
+  --ds-select-rgb: var(--ds-cta-rgb);
+  --pg-max: 1240px;
+  --pg-header-h: 64px;
+  --pg-scrim: linear-gradient(rgb(11 11 12 / 0.83), rgb(11 11 12 / 0.94));
+  --pg-panel: color-mix(in srgb, var(--ds-ground) 92%, transparent);
   --ds-discord: #5865f2;
   --ds-sig-prop: 59 130 246;
   --ds-sig-bio: 34 197 94;

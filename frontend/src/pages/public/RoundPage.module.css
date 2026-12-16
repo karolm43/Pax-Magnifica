@@ -1,6 +1,27 @@
 /* Framing line between the timeline and the full chapters (T-0482). */
 .chaptersIntro {
-  margin: var(--ds-space-lg) 0 0;
-  color: var(--ds-ink-lo);
+  margin: 0;
+  text-align: center;
   font-size: var(--ds-fz-sm);
 }
+
+.chapter {
+  padding: var(--ds-space-lg) max(var(--ds-space-lg), (100% - 78ch) / 2);
+  background: var(--pg-panel);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-bevel);
+}
+
+.chapter h2 {
+  margin: 0;
+  font: 700 var(--ds-fz-md) / 1.4 var(--ds-font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ds-select);
+}
+
+.chapter p, .chapter ol { margin: 10px 0 0; padding: 0; }
+.chapter ol { list-style: none; }
+.chapter li + li { margin-top: 6px; }
+.chapter:last-child { margin-bottom: var(--ds-space-lg); }

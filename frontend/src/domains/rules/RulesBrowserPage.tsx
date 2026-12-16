@@ -31,7 +31,7 @@
 
 import { useMemo, useRef } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { Box, Group, Loader, Paper, Text, Title, useMediaQuery } from "@/ds";
+import { Box, Group, Loader, Paper, Text, useMediaQuery } from "@/ds";
 import { FetchJsonError } from "@/api/fetchJson";
 import { useGameDocument } from "@/api/usePlayerData";
 import { useContentSetVariantData } from "@/api/useContentSetVariantData";
@@ -39,7 +39,8 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { isPaxGame } from "@/entities/data/officialSources";
 import { useSettingsStore } from "@/state/appStore";
 import { AttributionNotice } from "@/domains/rules/components/AttributionNotice";
-import { ReturnControl } from "@/domains/rules/components/ReturnControl";
+import { PublicPageShell } from "@/pages/public/PublicPageShell";
+import styles from "./RulesBrowserPage.module.css";
 import { TopicContentPanel } from "@/domains/rules/components/TopicContentPanel";
 import { TopicIndexPanel } from "@/domains/rules/components/TopicIndexPanel";
 import { useRulesIndex } from "@/domains/rules/hooks/useRulesIndex";
@@ -74,16 +75,15 @@ type RulesScreenProps = {
 
 function RulesScreen({ pax }: RulesScreenProps) {
   const { slug } = useParams<{ slug: string }>();
-  const activeSlug = slug ?? null;
   const isNarrow = useMediaQuery(NARROW_QUERY);
 
   // Ref viewportu przewijanego obszaru treści — do resetu scrolla przy zmianie tematu.
   const scrollViewportRef = useRef<HTMLDivElement>(null);
 
   const indexQuery = useRulesIndex(pax);
-  const topicQuery = useTopicContent(slug, pax);
-
   const groups = useMemo(() => indexQuery.data?.groups ?? [], [indexQuery.data]);
+  const activeSlug = slug ?? groups.find(group => group.entries.length)?.entries[0]?.slug;
+  const topicQuery = useTopicContent(activeSlug, pax);
 
   // Zbiór wszystkich znanych slugów (z indeksu) — Link_Mapper na froncie (Req 4.1/4.3).
   const knownSlugs = useMemo(
@@ -99,13 +99,13 @@ function RulesScreen({ pax }: RulesScreenProps) {
       </Text>
     </Group>
   ) : (
-    <TopicIndexPanel groups={groups} activeSlug={activeSlug} />
+    <TopicIndexPanel groups={groups} activeSlug={activeSlug ?? null} />
   );
 
   const contentPanel = (
     <TopicContentPanel
       topic={topicQuery.data}
-      isLoading={topicQuery.isLoading && Boolean(slug)}
+      isLoading={indexQuery.isLoading && !slug || (topicQuery.isLoading && Boolean(activeSlug))}
       isError={topicQuery.isError}
       isNotFound={isNotFoundError(topicQuery.error)}
       knownSlugs={knownSlugs}
@@ -117,48 +117,24 @@ function RulesScreen({ pax }: RulesScreenProps) {
   const hasPaxContent = (topicQuery.data?.paxHeadings.length ?? 0) > 0;
 
   return (
-    <Box style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
-      {/* Nagłówek: kontrolka powrotu + tytuł ekranu (bez osobnej zakładki PAX). */}
-      <Group
-        justify="space-between"
-        style={{
-          padding: "var(--ds-space-sm) var(--ds-space-md)",
-          // Ciepła linia oprawy TI (styles/tiChrome.css), jak w nagłówkach okien gry.
-          borderBottom: "1px solid rgb(var(--ti-gold-rgb) / 0.32)",
-        }}
-      >
-        <ReturnControl />
-        <Title
-          order={1}
-          size="h3"
-          style={{
-            fontFamily: "var(--ti-font-title)",
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            color: "color-mix(in oklab, var(--ti-gold-hi) 18%, var(--ds-ink-hi))",
-          }}
-        >
-          Rules
-        </Title>
-      </Group>
-
-      {/* Obszar główny: dwa panele (kolumny na szerokich, stack na wąskich ≤768px). */}
+    <PublicPageShell title="Rules">
       <Box
+        className={styles.panels}
         style={{
           flex: 1,
           minHeight: 0,
           display: "flex",
           flexDirection: isNarrow ? "column" : "row",
           gap: "var(--ds-space-md)",
-          padding: "var(--ds-space-md)",
         }}
       >
         <Paper
+          className={styles.index}
           withBorder
           style={{
             // Na wąskich ekranach indeks dostaje ograniczoną, przewijalną wysokość;
             // na szerokich — stała szerokość kolumny i pełna wysokość (Req 9.5).
-            flex: isNarrow ? "0 0 auto" : "0 0 320px",
+            flex: isNarrow ? "0 0 32vh" : "0 0 320px",
             maxHeight: isNarrow ? "40vh" : undefined,
             minHeight: 0,
             overflow: "hidden",
@@ -185,7 +161,7 @@ function RulesScreen({ pax }: RulesScreenProps) {
           {contentPanel}
         </Paper>
       </Box>
-    </Box>
+    </PublicPageShell>
   );
 }
 

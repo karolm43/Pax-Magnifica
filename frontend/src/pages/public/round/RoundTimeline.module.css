@@ -84,7 +84,7 @@
   border: 2px solid rgb(var(--chronicle-gold-rgb) / 0.6);
   background: var(--ds-ground-2);
   color: var(--chronicle-gold);
-  font-family: var(--chronicle-font);
+  font-family: var(--ds-font-data);
   font-size: var(--ds-fz-md);
   font-weight: 700;
   transition:
@@ -111,7 +111,8 @@
   display: grid;
   grid-template-columns: minmax(260px, 380px) 1fr;
   gap: var(--ds-space-lg);
-  align-items: start;
+  align-items: stretch;
+  min-height: 280px;
   padding: var(--ds-space-md);
 }
 

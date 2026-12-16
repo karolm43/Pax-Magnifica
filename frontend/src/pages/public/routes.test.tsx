@@ -234,7 +234,8 @@ describe("public page routes", () => {
     );
     expect(screen.getByTestId("current-path")).not.toHaveTextContent("fs1");
     const sol = await screen.findByRole("option", { name: /Federation of Sol/ });
-    expect(sol).toHaveAttribute("aria-selected", "false");
+    // The first faction opens by default, without inheriting the deck id.
+    expect(sol).toHaveAttribute("aria-selected", "true");
   });
 
   it("keeps the :id when re-clicking the section already open", async () => {

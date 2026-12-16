@@ -7,6 +7,7 @@
  * vocabulary (see styleProps.ts).
  */
 export { Box, type BoxProps } from "./Box";
+export { PageFrame } from "./PageFrame";
 export {
   Group,
   Stack,

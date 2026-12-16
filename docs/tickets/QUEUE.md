@@ -381,7 +381,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0579 activation asks for confirmation (map click, token drag, tile menu) | builder | T-0575 (same tactical area; one FE builder at a time is fine) | `frontend/src/state/appStore.ts`, `frontend/src/domains/game-shell/components/TurnControls/TurnControls.tsx`, `frontend/src/domains/map/components/{MapTile.tsx,hooks/useTokenDrag.ts,hooks/useTokenDrag.test.tsx,+ActivationConfirm.tsx,+ActivationConfirm.module.css,+ActivationConfirm.test.tsx}`, `frontend/src/domains/game-shell/components/layouts/PannableMapView.tsx` | done |
 | T-0580 step trail in the top bar (phases + tactical steps and sub-steps) | builder | T-0579 | `+frontend/src/domains/game-shell/components/TacticalTrail/**`, `frontend/src/layout/SiteHeader.tsx`, `frontend/src/domains/game-shell/components/GameStatePanel.tsx` (exports only) | done |
 | T-0581 tactical wizard becomes a small step box (no stepper) | builder | T-0580, T-0575 | `frontend/src/domains/game-shell/components/TacticalActionWindow/{TacticalActionWindow.tsx,TacticalActionPanel.tsx,tacticalSteps.ts,TacticalActionWindow.module.css,TacticalActionWindow.test.tsx}` | done |
-| T-0582 look: trail, step box, activation bubble | designer | T-0579, T-0580, T-0581; designer lane after T-0608 (was T-0573, superseded) | `TacticalTrail.module.css`, `TacticalActionWindow.module.css`, `ActivationConfirm.module.css` (+ class hooks) | open |
+| T-0582 look: step box, activation bubble (trail moved to T-0635) | designer | T-0579, T-0580, T-0581, T-0635; designer lane after T-0635 | `TacticalActionWindow.module.css`, `ActivationConfirm.module.css` (+ class hooks) | open |
 | T-0583 Activity entries carry `turn_player` and `step` | builder | T-0577 (pytest lane) | `src/core/activity.py`, `frontend/src/api/boardQueries.ts` (`Activity` type), `tests/test_activity.py` | done (restart) |
 | T-0584 feed as a turn log: chronological, Round > Phase > Turn > Step, fold, search, export | builder | T-0583 | `frontend/src/domains/game-shell/components/ActivityPanel/{ActivityPanel.tsx,+activityTree.ts,+activityTree.test.ts,+activitySearchText.ts,+activitySearchText.test.ts,+ActivityPanel.test.tsx}` | done |
 | T-0585 feed lines: no avatar column, kind icon, unit names with hint | builder | T-0584 | `ActivityPanel/{ActivityPanel.tsx,Named.tsx,describeActivity.tsx}` + their tests | done |
@@ -402,7 +402,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0604 menu transmission block narrower at 1101-1366 px | designer | - | `frontend/src/pages/home/Transmission.module.css` | done (superseded by T-0608, user 2026-12-15; not executed) |
 | T-0605 shell audit shoots every pre-game screen at 1280/1366/1920 | builder | - (FIRST of the pre-game pass; e2e ports :8100/:5273 - not during a designer shot run) | `frontend/e2e/audit/shell.audit.ts` | done |
 | T-0606 pre-game style review: style spec + PG findings per screen (Opus verdicts) | orchestrator | T-0605 | `+docs/audit/2026-12-15/PREGAME_REVIEW.md`, `docs/tickets/QUEUE.md` (notes line) | done |
-| T-0607 shared `PageFrame` in ds; Rules, Components, Codex, Round, News on it | designer (Opus Medium) | T-0606; designer lane | `+frontend/src/ds/PageFrame.*`, `frontend/src/ds/{index.ts,tokens.css}`, `frontend/src/domains/rules/RulesBrowserPage.*`, `frontend/src/pages/public/**`, `frontend/src/domains/library/**` (layout CSS) | open |
+| T-0607 shared `PageFrame` in ds; Rules, Components, Codex, Round, News on it | designer (Opus Medium) | T-0606; designer lane | `+frontend/src/ds/PageFrame.*`, `frontend/src/ds/{index.ts,tokens.css}`, `frontend/src/domains/rules/RulesBrowserPage.*`, `frontend/src/pages/public/**`, `frontend/src/domains/library/**` (layout CSS) | done |
 | T-0608 main menu + Settings / How to play / Load game modals on the style (incl. ex-T-0604) | designer (Opus Medium) | T-0607 (uses `PageFrame`, tokens), T-0610 (same menu, DS channels in the shots), T-0611 (keeps its arrows + quote fade; "no arrows" superseded); designer lane | `frontend/src/pages/{MainMenu,StartScreen}.*`, `frontend/src/pages/home/**` (CSS + presentation markup), `frontend/src/shared/ui/PaxDlcTile*`, `frontend/src/domains/settings/components/SettingsModal*`, `frontend/src/domains/tutorial/HowToPlayModal*`, `frontend/src/domains/network/LobbyScreens*` | open |
 | T-0609 lobby browser, creator, lobby room / Milty on the style | designer (Opus Medium) | T-0607, T-0595 (same `setup/room`, `setup/preview`); designer lane | `frontend/src/domains/network/LobbyBrowser.*`, `frontend/src/domains/setup/{creator,room}/**` (CSS + presentation markup), `frontend/e2e/audit/shell.audit.ts` (two Milty tab shots) | open |
 | T-0610 PAX on: DS factions (portrait + user quote) in the menu rotation | builder | - (needs the user's quotes for content; mechanism lands without them); before T-0608 | `frontend/src/pages/home/{Transmission.tsx,Transmission.test.tsx,portraitFraming.ts,portraitFraming.test.ts}`, `frontend/src/pages/MainMenu.tsx` (prop wiring), `+frontend/src/entities/lore/dsFactionLore.ts`, `+frontend/src/entities/lore/dsFactionLore.test.ts`, `src/audit/card_sources.py` (allowlist only if flagged) | done |
@@ -414,8 +414,8 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0616 briefing pilot: Creuss, Hacan, Nekro (STOP after: user approves) | scribe | T-0615 | `+docs/briefing/{ghost,hacan,nekro}.md` | done |
 | T-0617 briefing window: auto-open after the intro for the viewer's faction, "Briefing" on the faction sheet | builder | T-0615; user's uncommitted `LoreButton.*` committed first | `+frontend/src/api/useFactionBriefing.ts`, `+frontend/src/domains/briefing/**`, `frontend/src/pages/GameMapPage.tsx` (one mount line), `frontend/src/domains/player/components/PlayerTab/board/FactionSheet.tsx` | done |
 | T-0618 briefing window look (dossier) | designer (Opus Medium) | T-0617, T-0616 (content for shots), T-0614 (same family), T-0628 (same `FactionBriefing.tsx`); designer lane | `frontend/src/domains/briefing/{FactionBriefing.tsx,FactionBriefing.module.css}`, `+fuzz_reports/briefing/**` | open |
-| T-0619 briefings: 14 base-game factions | scribe | T-0616 + user approval of the pilot | `+docs/briefing/*.md` (14 base aliases) | blocked |
-| T-0620 briefings: PoK, Keleres, Thunder's Edge (13) | scribe | T-0616 + user approval; parallel with T-0619 (disjoint files) | `+docs/briefing/*.md` (13 aliases) | blocked |
+| T-0619 briefings: 14 base-game factions | scribe | T-0616 + user approval of the pilot | `+docs/briefing/*.md` (14 base aliases) | done (superseded: the user writes the briefings) |
+| T-0620 briefings: PoK, Keleres, Thunder's Edge (13) | scribe | T-0616 + user approval; parallel with T-0619 (disjoint files) | `+docs/briefing/*.md` (13 aliases) | done (superseded: the user writes the briefings) |
 | T-0621 12 px font floor back to green: lore button, faction backdrop, tactical trail | builder | - | `frontend/src/domains/player/components/PlayerTab/board/LoreButton.module.css`, `frontend/src/domains/setup/FactionBackdrop.module.css`, `frontend/src/domains/game-shell/components/TacticalTrail/TacticalTrail.module.css` | done |
 | T-0622 UI principle (f) "balanced layout, no jumping" + criterion in every open designer ticket and T-0574 | scribe | - (FIRST) | `docs/UI_DECISIONS.md`, `docs/tickets/T-{0566,0567,0568,0570,0571,0572,0574,0582,0586,0587,0590,0596,0607,0608,0609,0618,0631}-*.md` | done |
 | T-0623 planet globes from oversized tile art (Creuss) | builder | - | `frontend/src/entities/lookup/planetTileArt.ts`, `+frontend/src/entities/lookup/planetTileArt.test.ts`, `frontend/src/domains/setup/{introDossier.test.ts,GameIntro.test.tsx}` (expectations only) | done |
@@ -427,6 +427,43 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0629 pre-existing red backend tests (presence lobby join, emelpar literal guard, others found) | builder | T-0624, T-0625, T-0626 (full backend run; serial pytest) | `tests/test_presence.py`, `tests/test_pax_literal_guard.py`, + files of other failures listed in its Result | done |
 | T-0630 PROGRESS.md under 40 KB | scribe | - | `docs/PROGRESS.md`, `docs/archive/PROGRESS_ARCHIWUM.md` | done |
 | T-0631 ds public `SceneShell`; technology + production off the private ds module | designer (Opus Medium) | T-0622, T-0569, T-0589 (`ProductionOverlay.tsx`); designer lane last | `frontend/src/ds/{FullscreenWindow.*,+SceneShell.*,index.ts}`, `frontend/src/domains/technology/TechnologyOverlay.tsx`, `frontend/src/domains/production/ProductionOverlay.tsx` | open |
+| T-0632 in-game UI review: game table outside decision windows (top bar, boards, tech, objectives, SC table, map chrome) | orchestrator (Opus verdicts) | - ; shot runs (:8100/:5273) BEFORE T-0607 or between two designer tickets, never during one | runs only; `+docs/audit/2026-12-16/INGAME_REVIEW.md`, `+fuzz_reports/ingame_review/**` (git-ignored) | open |
+| T-0633 designer's own in-game style spec `frontend/src/ds/STYLE.md` + its tokens | designer (Astra) | T-0632; designer lane after T-0608, before T-0568 | `+frontend/src/ds/STYLE.md`, `frontend/src/ds/tokens.css`, `frontend/src/styles/typography.css`; orchestrator at commit: one pointer line in `docs/UI_DECISIONS.md` + `docs/README.md` | open |
+| T-0634 turn panel keeps its size off-turn (buttons greyed, "Turn - <player>") | builder | - | `frontend/src/domains/game-shell/components/TurnControls/{TurnControls.tsx,TurnControls.module.css,+TurnControls.test.tsx}` | open |
+| T-0635 top bar declutter: short step trail, fewer chips (takes the trail look from T-0582) | designer (Astra) | T-0633; designer lane after T-0572 | `frontend/src/layout/{SiteHeader.tsx,GamesBar.tsx}`, `frontend/src/shared/ui/{AppHeader.tsx,HeaderGameControls.tsx}`, `frontend/src/domains/network/{WhoAmIBadge,TurnStatusChip,LiveBadge}.*`, `frontend/src/domains/game-shell/components/TacticalTrail/**`, `frontend/src/pages/GameMapPage.tsx` (header children) | open |
+| T-0636 bottom HUD zone: hand dock, follow prompt, own strategy card, turn panel never overlap | designer (Astra) | T-0572, T-0588, T-0634; designer lane after T-0582, before T-0590 | `BottomHandDock/{BottomHandDock.module.css,HoldControls.module.css,useHandDockClear.ts}` (+ class hooks in `BottomHandDock.tsx`, `SecondaryQueueChip.tsx`, `HoldControls.tsx`), `TurnControls/TurnControls.module.css` (+ class hooks in `TurnControls.tsx`) | open |
+
+Block 88 notes (director, 2026-12-16; user report: activation panel, hand dock overlap with the strategy follow
+prompt, cluttered top bar, turn panel shrinking off-turn):
+- Activation panel: T-0579/T-0580/T-0581 done (bubble, trail, step box); look stays T-0582, now without the trail.
+- T-0634 (builder) can run at once, parallel to any builder on disjoint files (not with T-0588/T-0589 only if they
+  touch `TurnControls/` - they do not).
+- Designer lane becomes: ... T-0571 -> T-0572 -> **T-0635** -> T-0582 -> **T-0636** (needs T-0588 + T-0634 done) ->
+  T-0586 -> T-0587 -> T-0590 -> T-0618 -> T-0631. T-0632 lists these three as "covered".
+
+Block 87 notes (director, 2026-12-16; user: designer is now GPT-6.3 Astra; fix the ugly UI - lobby settings, draft,
+agendas - and review the UI; DeepSeek briefly unavailable, so no `explore` in this session):
+- Designer = `openai/gpt-6.3-astra#medium` for every `designer` row; the "(Opus Medium)" labels on older rows are stale.
+- **Astra has full authority over the look (user decision 2026-12-16).** Every designer dispatch brief says so:
+  the ticket's problem list and hard constraints are binding; every visual solution in tickets and reviews
+  (PREGAME_REVIEW style spec, SHELL_REVIEW / INGAME_REVIEW suggested fixes, "fix" wording in T-0566..T-0631) is a
+  suggestion she may overrule. Hard constraints = `docs/UI_DECISIONS.md` (a)-(f), the AGENTS.md frontend
+  conventions (12 px floor, top bar never covered, map picks, techs in `TechnologyOverlay`, same object = same
+  component, z-index file, ARIA tests, no new assets), and the ticket's functional "Done when".
+  The Opus shot check after an Astra ticket judges only breakage against those constraints (text covered or cut,
+  overlap, jumping, unreadable at 1366, a listed problem still there) - never taste. A rejected attempt names the
+  broken constraint, not a preferred look.
+- Claude (Opus) is spent on judgement: T-0632 review (problems only) and the shot check after every Astra ticket.
+  Astra writes the in-game style herself (T-0633) after the pre-game tickets, so she may revise their look too.
+- **New designer lane order (user decision 2026-12-16: lobby / draft / settings first):** T-0607 -> T-0609 -> T-0608
+  (T-0609 needs T-0607's `PageFrame`, so T-0607 stays first) -> T-0633 (her in-game style spec, after T-0632) ->
+  T-0568 (agendas / Galactic Council) -> T-0566 ->
+  T-0567 -> T-0570 -> T-0571 -> T-0572 -> T-0582 -> T-0586 -> T-0587 -> T-0590 -> T-0618 -> T-0631.
+  Builders unchanged: T-0569 (after T-0567 + T-0568), T-0588 (after T-0572) -> T-0589 (after T-0569).
+- T-0632 shot runs go first (before T-0607 starts); its reading/writing overlaps the pre-game designer tickets
+  (docs only). T-0633 must be done before T-0568, the first in-game designer ticket. The director tickets the
+  T-0632 `NEW` findings and inserts them into the lane before T-0574.
+- T-0574 (re-sweep) and T-0257 nights as before, never together; T-0619/T-0620 stay `blocked`.
 
 Block 86 notes (director, 2026-12-16; user review of blocks 84-85):
 - User principle 2026-12-16: balanced layout where it makes sense (equal-height boxes side by side, centred single

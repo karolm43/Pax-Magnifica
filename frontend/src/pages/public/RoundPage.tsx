@@ -35,14 +35,14 @@ export function RoundPage() {
       {ROUND_CHAPTER_IDS.map((id) => {
         const chapter = chapterById(id);
         return (
-          <section key={chapter.id} aria-labelledby={`round-chapter-${chapter.id}`}>
+          <section className={styles.chapter} key={chapter.id} aria-labelledby={`round-chapter-${chapter.id}`}>
             <h2 id={`round-chapter-${chapter.id}`}>{chapter.title}</h2>
             <p>{chapter.intro}</p>
-            <ul>
+            <ol>
               {chapter.points.map((point) => (
                 <li key={point}>{point}</li>
               ))}
-            </ul>
+            </ol>
             {chapter.hint && <p>{chapter.hint}</p>}
           </section>
         );

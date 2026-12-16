@@ -106,6 +106,9 @@ function mockFetch() {
       return json({ cardPool: { variants: [PAX_CONTENT_SET] } });
     }
     if (url.includes("/variant-data")) return json(PAX_PAYLOAD);
+    if (url.includes("/bot/rules/R_movement")) {
+      return json({ ...OFFICIAL_TOPIC, slug: "R_movement", title: "Movement" });
+    }
     if (url.includes("/bot/rules/C_relics")) {
       return json(url.includes(`content_set=${PAX_CONTENT_SET}`) ? PAX_TOPIC : OFFICIAL_TOPIC);
     }
@@ -185,8 +188,10 @@ describe("RulesBrowserPage content set", () => {
 
   it("has no PAX tab and marks a PAX-only topic inside its group", async () => {
     useSettingsStore.getState().updateSettings({ paxDefault: true });
-    mockFetch();
+    const fetchMock = mockFetch();
     renderRules("/rules");
+    expect(await screen.findByRole("link", { name: "Rules" })).toHaveAttribute("aria-current", "page");
+    await waitFor(() => expect(requested(fetchMock).some(url => url.includes("/bot/rules/R_movement"))).toBe(true));
 
     const leaders = await screen.findByRole("link", { name: /Leaders/ });
     expect(leaders).toBeVisible();

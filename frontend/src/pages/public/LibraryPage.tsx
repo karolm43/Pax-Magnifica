@@ -9,6 +9,9 @@
  * `ComponentsLibraryBody` the modal renders; "Try it" goes straight to the game.
  */
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useFactions } from "@/api/useNewGame";
+import { firstVariant, groupByExpansion } from "@/domains/setup/factionVariants";
+import styles from "@/domains/library/ComponentsLibrary.module.css";
 import {
   ComponentsLibraryBody,
   normalizeLibrarySection,
@@ -23,7 +26,12 @@ export function LibraryPage() {
   const navigate = useNavigate();
 
   const section: SectionId = normalizeLibrarySection(sectionParam) ?? "factions";
-  const selectedFactionId = section === "factions" ? (id ?? null) : undefined;
+  const { data: factions } = useFactions();
+  const first = !id && section === "factions" && factions
+    ? groupByExpansion([...factions].sort((a, b) => a.name.localeCompare(b.name)))[0]?.entries[0]
+    : undefined;
+  const defaultId = first?.kind === "family" ? firstVariant(first.family) : first?.faction.id;
+  const selectedFactionId = section === "factions" ? (id ?? defaultId ?? null) : undefined;
 
   const goToSection = (next: SectionId) => {
     // The `:id` belongs to the current section only: keep it when the user
@@ -52,15 +60,17 @@ export function LibraryPage() {
 
   return (
     <PublicPageShell title="Components library">
-      <ComponentsLibraryBody
-        variant="page"
-        section={section}
-        onSectionChange={goToSection}
-        initialId={id ?? null}
-        selectedFactionId={selectedFactionId}
-        onSelectedFactionIdChange={goToFaction}
-        onDeckQueryEdit={clearDeckId}
-      />
+      <div className={styles.page}>
+        <ComponentsLibraryBody
+          variant="page"
+          section={section}
+          onSectionChange={goToSection}
+          initialId={id ?? null}
+          selectedFactionId={selectedFactionId}
+          onSelectedFactionIdChange={goToFaction}
+          onDeckQueryEdit={clearDeckId}
+        />
+      </div>
     </PublicPageShell>
   );
 }

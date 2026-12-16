@@ -11,6 +11,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { WHATS_NEW_ENTRIES, formatWhatsNewDate, markWhatsNewSeen } from "@/content/whatsNew";
 import { withReturnContext } from "@/domains/rules/topicHref";
 import { PublicPageShell } from "./PublicPageShell";
+import styles from "./NewsPage.module.css";
 
 export function NewsPage() {
   const [searchParams] = useSearchParams();
@@ -21,8 +22,8 @@ export function NewsPage() {
 
   return (
     <PublicPageShell title="What's new">
-      <p>What changed for players, newest first.</p>
-      <ol>
+      <p className={styles.intro}>What changed for players, newest first.</p>
+      <ol className={styles.entries}>
         {WHATS_NEW_ENTRIES.map((entry) => (
           <li key={entry.id}>
             <article>
@@ -33,9 +34,7 @@ export function NewsPage() {
                   entry.title
                 )}
               </h2>
-              <p>
-                <time dateTime={entry.date}>{formatWhatsNewDate(entry.date)}</time>
-              </p>
+              <time dateTime={entry.date}>{formatWhatsNewDate(entry.date)}</time>
               <p>{entry.body}</p>
             </article>
           </li>

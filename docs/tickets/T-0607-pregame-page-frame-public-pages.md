@@ -1,7 +1,7 @@
 ---
 id: T-0607
 title: Shared pre-game page frame in the design system, applied to Rules, Components, Codex, Round and News
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-15
@@ -52,3 +52,37 @@ npm run e2e:shell
 ## Out of scope
 
 - Main menu and its modals (T-0608); lobby browser, creator, lobby room (T-0609); in-game windows; page content.
+
+## Progress
+
+- Mapped PG-01..11. `PublicPageShell.tsx:26` already owns route-aware navigation; keep it as the PageFrame adapter. `ComponentsLibraryBody.tsx:675` puts PAX before layout; use a page-only grid. `FactionPreview.tsx:254` exposes a labelled section for scoped Codex styling without editing setup. Next: frame, readers and split views.
+- `ds/PageFrame.tsx:12` and shared navigation wired, News/Round panel treatments added, `RulesBrowserPage.tsx:85` resolves the default topic. Next: library, gallery and scene sizing, then QA.
+- Library page grid/default (`LibraryPage.tsx:28`), gallery and full-height preview (`FactionCodexPage.module.css:8`) done. Scoped the shared preview treatment to the public page per ownership. Next: run TS, ESLint, Vitest, build and shell sweep; verify shots.
+- TS, lint, Vitest (148), build and full shell (60 shots / zero findings) green. Eye check caught a nested wrapper (`FactionSummary.tsx:494`) hiding the name override and the default Rules edge not matching NavLink on bare `/rules`. Adjusted selectors and neutralized resting input borders. Next: refresh the six affected shell views only and check final colors.
+- Final public sweep passed. Verified gold default Rules edge and white faction names at all three widths (`RulesBrowserPage.module.css:19`, `FactionCodexPage.module.css:29`). Ready for screenshot review.
+
+## Result
+
+`frontend/src/ds/{PageFrame.*,index.ts,tokens.css}` supplies the frame and selection tokens. `pages/public/PublicPageShell.*` owns routing and return context. Updated `domains/rules/RulesBrowserPage.*`, `domains/library/ComponentsLibrary.module.css`, `pages/public/{LibraryPage.tsx,NewsPage.*,RoundPage.*,routes.test.tsx}`, `round/RoundTimeline.module.css` and `codex/{CodexGallery,FactionCodexPage}.module.css`. Rules and Components open populated, while explicit URLs take priority.
+
+Shots relative to `fuzz_reports/shell/shots/` (gallery: `index.html`):
+
+| Finding | 1280 | 1366 | 1920 |
+|---|---|---|---|
+| PG-01 | `codex__1280.png` | `codex__1366.png` | `codex__1920.png` |
+| PG-02 | `library__1280.png` | `library__1366.png` | `library__1920.png` |
+| PG-03 | `rules__1280.png` | `rules__1366.png` | `rules__1920.png` |
+| PG-04 | `rules__1280.png` | `rules__1366.png` | `rules__1920.png` |
+| PG-05 | `library__1280.png` | `library__1366.png` | `library__1920.png` |
+| PG-06 | `round__1280.png` | `round__1366.png` | `round__1920.png` |
+| PG-07 | `news__1280.png` | `news__1366.png` | `news__1920.png` |
+| PG-08 | `codex__1280.png` | `codex__1366.png` | `codex__1920.png` |
+| PG-09 | `codex__1280.png` | `codex__1366.png` | `codex__1920.png` |
+| PG-10 | `codex-sol__1280.png` | `codex-sol__1366.png` | `codex-sol__1920.png` |
+| PG-11 | `news__1280.png` | `news__1366.png` | `news__1920.png` |
+
+(f) Compared all six views by eye at 1366x768 and 1920x1080, also checked 1280. Header/title/nav positions stay consistent; rail and reader bottoms align; gallery portraits, name slots and filters share baselines; portrait and summary fill the scene together; dates and text align across news cards; phase stations and chapter margins are balanced. Reviewed reserved lab row, fixed portrait ratios and constant chip weights for layout stability; static shots do not test transitions.
+
+QA: app tsc and scoped ESLint clean, Vitest 23 files / 148 passed, build passed (large chunk warning), `npm run e2e:shell` 20 passed / 60 shots / 0 findings. After CSS-only corrections, refreshed all six public views via the same Playwright shell config, 6 passed and gallery still 0 findings. `git diff --check` clean apart from line-ending warnings. Backend QA skipped (frontend only).
+
+Orchestrator: reviewer APPROVE (NITs only), targeted QA green; Opus shot check OK (`fuzz_reports/shell/shots/{codex,codex-sol,rules,library,round,news}__{1366,1920}.png`); user accepted 2026-12-16 (round chapter left gutter and library "Try it" offset noted, not reworked). PG-10 styles are scoped to public pages; T-0609 must apply matching heading/name treatment in the lobby modal because shared setup files and lobby are outside this ticket.
