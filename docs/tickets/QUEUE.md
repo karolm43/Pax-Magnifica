@@ -416,6 +416,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0618 briefing window look (dossier) | designer (Opus Medium) | T-0617, T-0616 (content for shots), T-0614 (same family); designer lane | `frontend/src/domains/briefing/{FactionBriefing.tsx,FactionBriefing.module.css}`, `+fuzz_reports/briefing/**` | open |
 | T-0619 briefings: 14 base-game factions | scribe | T-0616 + user approval of the pilot | `+docs/briefing/*.md` (14 base aliases) | blocked |
 | T-0620 briefings: PoK, Keleres, Thunder's Edge (13) | scribe | T-0616 + user approval; parallel with T-0619 (disjoint files) | `+docs/briefing/*.md` (13 aliases) | blocked |
+| T-0621 12 px font floor back to green: lore button, faction backdrop, tactical trail | builder | - | `frontend/src/domains/player/components/PlayerTab/board/LoreButton.module.css`, `frontend/src/domains/setup/FactionBackdrop.module.css`, `frontend/src/domains/game-shell/components/TacticalTrail/TacticalTrail.module.css` | done |
 
 Block 85 notes (director, 2026-12-15; user: "factions in the intro should appear earlier and feel alive - home system
 art, the second quote, the `information` dossier; after setup a briefing per player about their faction"):

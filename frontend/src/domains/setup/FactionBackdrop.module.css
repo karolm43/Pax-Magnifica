@@ -795,7 +795,7 @@
 .paywallBadge {
   display: block;
   font-family: "Handel Gothic", var(--ds-font-display), sans-serif;
-  font-size: 0.72em;
+  font-size: var(--ds-fz-xs);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #c4b5fd;
