@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   heldPlay: null as { label: string } | null,
   pendingOffers: [] as { id: string; playerId: string; mandatory: boolean; label: string }[],
   pendingWindow: null as { windowType: string } | null,
+  activeInvasion: null as { phase: string } | null,
+  invasionResolved: false,
   rangeSources: { "102": ["carrier"] } as Record<string, string[]>,
   rangeFetching: false,
   undoMove: vi.fn(async () => {}),
@@ -38,6 +40,8 @@ vi.mock("@/api/useGameState", () => ({
       heldPlay: mocks.heldPlay,
       pendingOffers: mocks.pendingOffers,
       pendingWindow: mocks.pendingWindow,
+      activeInvasion: mocks.activeInvasion,
+      invasionResolved: mocks.invasionResolved,
     },
   }),
 }));
@@ -99,8 +103,8 @@ vi.mock("../MovementStepPanel", () => ({
 vi.mock("../SpaceCannonStepPanel", () => ({
   SpaceCannonStepPanel: () => <div>Space Cannon controls</div>,
 }));
-vi.mock("@/domains/invasion/InvasionStepPanel", () => ({
-  InvasionStepPanel: () => <div>Invasion controls</div>,
+vi.mock("@/domains/invasion/InvasionPanelBody", () => ({
+  InvasionPanelBody: () => <div>Invasion controls</div>,
 }));
 vi.mock("@/domains/tutorial/HelpPopover", () => ({ HelpPopover: () => null }));
 
@@ -126,6 +130,8 @@ describe("TacticalActionWindow over the player areas", () => {
     mocks.heldPlay = null;
     mocks.pendingOffers = [];
     mocks.pendingWindow = null;
+    mocks.activeInvasion = null;
+    mocks.invasionResolved = false;
     mocks.rangeSources = { "102": ["carrier"] };
     mocks.rangeFetching = false;
     vi.clearAllMocks();
@@ -192,6 +198,36 @@ describe("TacticalActionWindow over the player areas", () => {
     expect(
       within(win).queryByRole("button", { name: /Return to production|Production window is open/ }),
     ).toBeNull();
+  });
+
+  it("lets the invasion body own its step: no competing Next step, Return to battle stays in ground combat", () => {
+    mocks.step = "INVASION";
+    mocks.activeInvasion = { phase: "COMMIT" };
+    const { rerender } = render(<TacticalActionWindow />);
+    expect(
+      within(tacticalWindow()!).getByText("Invasion controls"),
+    ).toBeInTheDocument();
+    expect(
+      within(tacticalWindow()!).queryByRole("button", { name: "Next step" }),
+    ).toBeNull();
+
+    mocks.activeInvasion = { phase: "GROUND_COMBAT" };
+    mocks.combat = true;
+    rerender(<TacticalActionWindow />);
+    expect(
+      within(tacticalWindow()!).getByRole("button", { name: "Return to battle" }),
+    ).toBeInTheDocument();
+    expect(
+      within(tacticalWindow()!).queryByRole("button", { name: "Next step" }),
+    ).toBeNull();
+
+    mocks.activeInvasion = null;
+    mocks.combat = false;
+    mocks.invasionResolved = true;
+    rerender(<TacticalActionWindow />);
+    expect(
+      within(tacticalWindow()!).getByRole("button", { name: "Next step" }),
+    ).toBeInTheDocument();
   });
 
   it("follows the step in the title, and falls back to the system before a step is known", () => {

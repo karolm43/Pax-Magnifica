@@ -39,7 +39,13 @@ import { countDice, volleyStartMs } from "@/domains/battle/diceRoll";
 import { useDiceHold } from "@/domains/dice/useDiceHold";
 import { CustodiansClaim } from "./CustodiansClaim";
 import { InvasionPlanetCard } from "./InvasionPlanetCard";
-import { usePlayerLook } from "./invasionUi";
+import {
+  freezeInvasionForces,
+  invasionHoldMs,
+  invasionInvolved,
+  usePlayerLook,
+  useSpeakerKey,
+} from "./invasionUi";
 import { useHeroFx } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { useCanActAsFaction } from "@/domains/network/useNetworkMe";
@@ -614,37 +620,12 @@ function InvasionWindow({ view }: { view: InvasionView }) {
   );
 }
 
-/** Czas trzymania sił sprzed rzutu: kości na stole + salwa efektów (jak `rollBatch`). */
-function invasionHoldMs(view: InvasionView, fromLen: number): number {
-  const fresh = view.log.slice(fromLen).filter((e) => !e.passed);
-  const dice = (kind: "BOMBARDMENT" | "DEFENSE") =>
-    fresh
-      .filter((e) => e.phase === kind)
-      .flatMap((e) => e.rolls)
-      .reduce((n, r) => n + r.dice.length, 0);
-  const bomb = dice("BOMBARDMENT");
-  const def = dice("DEFENSE");
-  return bomb + def > 0 ? volleyStartMs(bomb, def) + 1800 : 0;
-}
-
-/** Widok z siłami naziemnymi sprzed rzutu; reszta (dziennik, panele) żywa. */
-function freezeInvasionForces(
-  live: InvasionView,
-  before: InvasionView,
-): InvasionView {
-  return {
-    ...live,
-    planets: live.planets.map((p) => {
-      const old = before.planets.find((o) => o.planet === p.planet);
-      return old ? { ...p, forces: old.forces } : p;
-    }),
-  };
-}
-
 /**
- * Okno INWAZJI (RULES.md 40) — pełnoekranowe, pojawia się samo, gdy trwa inwazja
- * (``gameState.activeInvasion``). Pięć podkroków: Bombardment → Commit → Space Cannon Defense →
- * Walka naziemna → Establish Control. Walka naziemna otwiera okno pola bitwy (nad tym oknem).
+ * Invasion window (RULES.md 40) for component invasions outside a tactical INVASION step
+ * (Quantum Dissemination, Lazax Gate Folding PAX): fullscreen when `activeInvasion` runs
+ * without the action panel (T-0640 moved the tactical-action invasion into
+ * `InvasionPanelBody`; this window is kept for the component callers only).
+ * Ground combat opens the battle window above it.
  */
 export function InvasionOverlay() {
   const params = useParams<{ mapid: string }>();
@@ -682,18 +663,8 @@ export function InvasionOverlay() {
   const mine = !!desk && !!view?.attacker && desk.faction === view.attacker;
   // Network game: only the attacker and the invaded players see the window, not bystanders.
   const canActAsFaction = useCanActAsFaction();
-  const involved =
-    !!view?.active &&
-    [
-      view.attacker,
-      ...view.planets.flatMap((p) => [
-        p.owner,
-        ...Object.keys(p.forces),
-        ...Object.keys(p.structures),
-      ]),
-      ...view.defense.flatMap((d) => d.shooters.map((s) => s.owner)),
-      ...view.bombard.pending.map((b) => b.defender),
-    ].some((faction) => canActAsFaction(faction));
+  const speaker = useSpeakerKey();
+  const involved = invasionInvolved(view, speaker, canActAsFaction);
   const skipSent = useRef<string | null>(null);
   useEffect(() => {
     if (!trivial || stageBusy || !mine || skipFailed === skipKey) return;
@@ -702,7 +673,10 @@ export function InvasionOverlay() {
     actions.next().catch(() => setSkipFailed(skipKey));
   }, [trivial, stageBusy, mine, skipKey, skipFailed]);
 
-  if (!active || !view?.active || view.simple || stageBusy || !involved) return null;
+  // A tactical-action invasion lives in the action panel (InvasionPanelBody) - this
+  // fullscreen window only serves component invasions (step is not INVASION).
+  const inTacticalStep = gameState?.tacticalStep === "INVASION";
+  if (!active || !view?.active || inTacticalStep || stageBusy || !involved) return null;
   if (trivial && skipFailed !== skipKey && mine) return null;
   return <InvasionWindow key={view.position} view={view} />;
 }

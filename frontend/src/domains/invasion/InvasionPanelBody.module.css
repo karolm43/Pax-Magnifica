@@ -1,0 +1,118 @@
+/* Invasion body inside the tactical action panel (T-0640): the simple-path landing chips
+   and the unified body layout. Planet cards keep their own `InvasionOverlay.module.css`
+   look until T-0642 styles the panel. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.note {
+  font-size: var(--text-data);
+  color: var(--ds-ink-lo, #94a3b8);
+}
+
+.armedRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.armed {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ds-ink, #e2e8f0);
+  border-radius: 10px;
+  cursor: pointer;
+  border: 1px solid var(--ds-h14, rgba(255, 255, 255, 0.14));
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.armed[aria-pressed="true"] {
+  color: var(--ds-ink-hi, #fff);
+  background: rgb(var(--ds-sig-bio, 110 231 183) / 0.18);
+  border-color: rgb(var(--ds-sig-bio, 110 231 183) / 0.6);
+}
+
+.armed:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.armed:focus-visible {
+  outline: 2px solid #fcd34d;
+  outline-offset: 2px;
+}
+
+/* Planet cards inside the narrow panel: one target per row, full width (T-0642 restyles). */
+.targets {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.targets > article {
+  flex: none;
+  width: 100%;
+  max-width: none;
+}
+
+.landingBar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Defender-side mount in a networked tactical invasion (same anchor as the action panel). */
+.defenderWindow {
+  position: fixed;
+  left: 20px;
+  --invasion-top: max(
+    calc(var(--map-viewport-top, 0px) + 12px),
+    calc(var(--hud-gsp-bottom, 0px) + 12px)
+  );
+  top: var(--invasion-top);
+  z-index: calc(var(--z-game-state-overlay) + 1);
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - var(--invasion-top) - 68px);
+  overflow: hidden;
+}
+
+.defenderHead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.defenderHead > svg {
+  flex: none;
+  color: var(--ds-accent);
+}
+
+.defenderBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px 12px;
+}
+
+:global(.mobile) .defenderWindow {
+  left: 10px;
+  top: auto;
+  bottom: 10px;
+  max-height: 52vh;
+}

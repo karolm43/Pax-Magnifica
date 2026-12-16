@@ -16,7 +16,8 @@ import {
 } from "@/domains/battle/battleAssign";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
-import type { InvasionRoll, InvasionUnit } from "./useInvasion";
+import { volleyStartMs } from "@/domains/battle/diceRoll";
+import type { InvasionRoll, InvasionUnit, InvasionView } from "./useInvasion";
 import { NEUTRAL_COLOR, NEUTRAL_KEY, NEUTRAL_LABEL, hitDecider } from "./hitDecider";
 import styles from "./InvasionOverlay.module.css";
 
@@ -175,6 +176,70 @@ export function GroundToken({
       {body}
     </span>
   );
+}
+
+/**
+ * Whether the current client sits at an involved seat of the invasion: the attacker, a planet
+ * owner, anyone with forces/structures on an invaded planet, a Space Cannon Defense shooter, a
+ * bombard pending defender, or the Speaker answering for neutral units (R_neutral_units 10.1).
+ * Shared by the tactical defender panel and the component-invasion window (`involved` gate).
+ */
+export function invasionInvolved(
+  view: InvasionView | undefined,
+  speaker: string | null,
+  canActAsFaction: (faction: string | null | undefined) => boolean,
+): boolean {
+  if (!view?.active) return false;
+  const hasNeutral =
+    view.planets.some(
+      (p) =>
+        Object.keys(p.forces).includes(NEUTRAL_KEY) ||
+        Object.keys(p.structures).includes(NEUTRAL_KEY),
+    ) ||
+    view.defense.some((d) => d.shooters.some((s) => s.owner === NEUTRAL_KEY)) ||
+    view.bombard.pending.some((b) => b.defender === NEUTRAL_KEY);
+  const factions: (string | null | undefined)[] = [
+    view.attacker,
+    ...view.planets.flatMap((p) => [
+      p.owner,
+      ...Object.keys(p.forces),
+      ...Object.keys(p.structures),
+    ]),
+    ...view.defense.flatMap((d) => d.shooters.map((s) => s.owner)),
+    ...view.bombard.pending.map((b) => b.defender),
+    ...(hasNeutral && speaker ? [speaker] : []),
+  ];
+  return factions.some((faction) => !!faction && canActAsFaction(faction));
+}
+
+/**
+ * How long the view holds forces from before a roll so the physical dice and effect volley
+ * finish first (shared by the tactical panel body and the component-invasion window).
+ */
+export function invasionHoldMs(view: InvasionView, fromLen: number): number {
+  const fresh = view.log.slice(fromLen).filter((e) => !e.passed);
+  const dice = (kind: "BOMBARDMENT" | "DEFENSE") =>
+    fresh
+      .filter((e) => e.phase === kind)
+      .flatMap((e) => e.rolls)
+      .reduce((n, r) => n + r.dice.length, 0);
+  const bomb = dice("BOMBARDMENT");
+  const def = dice("DEFENSE");
+  return bomb + def > 0 ? volleyStartMs(bomb, def) + 1800 : 0;
+}
+
+/** Held view with the forces from before the roll; everything else (log, panels) stays live. */
+export function freezeInvasionForces(
+  live: InvasionView,
+  before: InvasionView,
+): InvasionView {
+  return {
+    ...live,
+    planets: live.planets.map((p) => {
+      const old = before.planets.find((o) => o.planet === p.planet);
+      return old ? { ...p, forces: old.forces } : p;
+    }),
+  };
 }
 
 /**

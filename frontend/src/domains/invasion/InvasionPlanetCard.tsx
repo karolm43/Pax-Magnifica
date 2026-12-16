@@ -187,10 +187,13 @@ export function InvasionPlanetCard({
   view,
   info,
   actions,
+  canAct = true,
 }: {
   view: InvasionView;
   info: InvasionPlanet;
   actions: PlanetActions;
+  /** Attacker seat only: landing steppers, bombardment target picks and fight buttons. */
+  canAct?: boolean;
 }) {
   const look = usePlayerLook();
   const decideHits = useHitDecider();
@@ -375,9 +378,12 @@ export function InvasionPlanetCard({
   // Żeton Custodians blokuje lądowanie na Mecatol Rex, dopóki nie zostanie zdjęty.
   const sealed = view.custodians?.blockedPlanets.includes(info.planet) ?? false;
 
-  const landingDrop = phase === "COMMIT" && !sealed;
+  const landingDrop = canAct && phase === "COMMIT" && !sealed;
   const bombardDrop =
-    phase === "BOMBARDMENT" && actions.bombardEditable && info.bombardable;
+    canAct &&
+    phase === "BOMBARDMENT" &&
+    actions.bombardEditable &&
+    info.bombardable;
   const droppable = landingDrop || bombardDrop;
   const onDragEnter = (e: DragEvent<HTMLElement>) => {
     if (!droppable) return;
@@ -542,7 +548,8 @@ export function InvasionPlanetCard({
                 : "No ship assigned"}
             </span>
           )}
-          {!view.bombard.done &&
+          {canAct &&
+            !view.bombard.done &&
             Object.entries(actions.bombardPlan).flatMap(([bt, row]) => {
               const players = view.bombard.defenders?.[info.planet] ?? [];
               const group = view.bombard.groups.find((g) => g.baseType === bt);
@@ -644,6 +651,10 @@ export function InvasionPlanetCard({
           ) : sealed ? (
             <span className={styles.note}>
               <IconLock size={13} /> Sealed by the Custodians token - remove it to land here.
+            </span>
+          ) : !canAct ? (
+            <span className={styles.note}>
+              Waiting for the attacker to land ground forces.
             </span>
           ) : (
             <>
@@ -805,7 +816,7 @@ export function InvasionPlanetCard({
 
       {phase === "GROUND_COMBAT" && (
         <div className={styles.foot}>
-          {info.contested && !view.inCombat && (
+          {canAct && info.contested && !view.inCombat && (
             <button
               type="button"
               className={buttonClass("primary", "md")}
@@ -816,7 +827,8 @@ export function InvasionPlanetCard({
               <IconSwords size={14} /> Fight for {data?.name ?? info.planet}
             </button>
           )}
-          {!view.inCombat &&
+          {canAct &&
+            !view.inCombat &&
             (view.optionalCombats?.[info.planet] ?? []).map((faction) => (
               <button
                 key={faction}
@@ -829,7 +841,7 @@ export function InvasionPlanetCard({
                 {look(faction).name}
               </button>
             ))}
-          {(view.optionalCombats?.[info.planet] ?? []).length > 0 && (
+          {canAct && (view.optionalCombats?.[info.planet] ?? []).length > 0 && (
             <span className={styles.note}>
               Optional: you may stay in coexistence and continue.
             </span>

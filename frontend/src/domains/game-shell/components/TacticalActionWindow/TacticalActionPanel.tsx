@@ -17,7 +17,7 @@ import { useGameData } from "@/state/useGameContext";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { getTileById } from "@/entities/lookup/systems";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
-import { InvasionStepPanel } from "@/domains/invasion/InvasionStepPanel";
+import { InvasionPanelBody } from "@/domains/invasion/InvasionPanelBody";
 import { useFlightPlan } from "@/domains/movement/useFlightPlan";
 import { MovementStepPanel } from "../MovementStepPanel";
 import { SpaceCannonStepPanel } from "../SpaceCannonStepPanel";
@@ -221,6 +221,11 @@ export function TacticalActionPanel({
   }
 
   const primary = primaryAction(tacticalStep, ctx);
+  // While the invasion body owns the step it carries its own confirm ("Land N units" /
+  // "Finish invasion"); the footer "Next step" must not compete with it. "Return to battle"
+  // stays available in ground combat.
+  const invasionOwns = tacticalStep === "INVASION" && gameState?.activeInvasion != null;
+  const hidePrimary = invasionOwns && primary.kind === "next";
   // Ending the action early: legal unless something is unresolved (backend: tactical.end_action).
   const endLock =
     lockReason(ctx, null) ??
@@ -267,7 +272,7 @@ export function TacticalActionPanel({
           <MovementStepPanel activeSystem={activeSystem} activePlayerColor={activePlayerColor} />
         )}
         {tacticalStep === "SPACE_CANNON" && <SpaceCannonStepPanel />}
-        {tacticalStep === "INVASION" && <InvasionStepPanel />}
+        {tacticalStep === "INVASION" && <InvasionPanelBody />}
       </div>
 
       </div>
@@ -326,7 +331,7 @@ export function TacticalActionPanel({
             End action now
           </button>
         </div>
-        {showPrimary && (
+        {showPrimary && !hidePrimary && (
           <button
             type="button"
             className={buttonClass(primary.emphasis === "secondary" ? "default" : "primary", "lg", styles.next)}

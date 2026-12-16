@@ -6,8 +6,13 @@
 .window {
   position: fixed;
   left: 20px;
-  /* Above the chat icon (bottom-left corner, ChatPanel: bottom 16 + 40 px). */
-  bottom: 68px;
+  /* Anchored at the top-left corner under the phase plate (T-0640, T-0638 position rule):
+     the panel may grow down/right between steps, never move its anchor corner. */
+  --tactical-top: max(
+    calc(var(--map-viewport-top, 0px) + 12px),
+    calc(var(--hud-gsp-bottom, 0px) + 12px)
+  );
+  top: var(--tactical-top);
   /* On a low screen the window overlaps the phase plate: the step to take stays on top. */
   z-index: calc(var(--z-game-state-overlay) + 1);
   display: flex;
@@ -15,14 +20,15 @@
   width: 420px;
   height: auto;
   max-width: calc(100vw - 40px);
-  max-height: calc(100vh - 88px);
+  /* Leave the bottom strip above the chat icon (ChatPanel: bottom 16 + 40 px). */
+  max-height: calc(100vh - var(--tactical-top) - 68px);
   animation: windowRise 0.42s var(--ds-ease) both;
 }
 
 /* HUD slot "bottom left" (hooks/useHudMetric.ts): ends BELOW the game state plate. On a low
    screen with a long plate there is no room left: then it overlaps the plate, but stays usable. */
 .window[data-slotted] {
-  max-height: max(380px, calc(100vh - var(--hud-gsp-bottom, 0px) - 80px));
+  max-height: max(380px, calc(100vh - var(--tactical-top) - 68px));
 }
 
 /* Laptop: clear of the hand, which stands in the middle and is never narrower than 560 px. */
@@ -34,7 +40,10 @@
 
 /* Opened from its tab in the areas view: over the two tabs (navigation/FoldTab). */
 .window[data-aside] {
-  bottom: 76px;
+  --tactical-top: max(
+    calc(var(--map-viewport-top, 0px) + 12px),
+    calc(var(--hud-gsp-bottom, 0px) + 12px)
+  );
 }
 
 /* Minimized: a slim bar - the board is free to inspect, the panel stays mounted. */
@@ -286,6 +295,7 @@
 /* Phone: the window drops lower and spans the screen width. */
 :global(.mobile) .window {
   left: 10px;
+  top: auto;
   bottom: 10px;
   width: calc(100vw - 20px);
   height: auto;

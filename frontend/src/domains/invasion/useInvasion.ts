@@ -228,17 +228,16 @@ async function post(path: string, body: unknown): Promise<void> {
 /** Akcje podkroków inwazji; po sukcesie oznaczają zapytania jako nieświeże. */
 export function useInvasionActions() {
   const queryClient = useQueryClient();
-  const refresh = useCallback(() => {
-    for (const key of [
-      "invasion",
-      "battle",
-      "playerData",
-      "history",
-      "moveRange",
-      "production",
-    ]) {
+  const refresh = useCallback(async () => {
+    for (const key of ["battle", "history", "moveRange", "production"]) {
       void queryClient.invalidateQueries({ queryKey: [key] });
     }
+    // Wait for the new game state and invasion view before resolving the action: the
+    // panel's auto-advance checks the new phase right after the call returns.
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["playerData"] }),
+      queryClient.invalidateQueries({ queryKey: ["invasion"] }),
+    ]);
   }, [queryClient]);
 
   const bombard = useCallback(
@@ -250,7 +249,7 @@ export function useInvasionActions() {
         assignments: assignments.filter((a) => a.count > 0),
         extraDice,
       });
-      refresh();
+      await refresh();
     },
     [refresh],
   );
@@ -258,7 +257,7 @@ export function useInvasionActions() {
   const declareCombat = useCallback(
     async (planet: string, target: string) => {
       await post("/tactical/invasion/declare", { planet, target });
-      refresh();
+      await refresh();
     },
     [refresh],
   );
@@ -272,7 +271,7 @@ export function useInvasionActions() {
         destroy: planItems(plan, "destroy"),
         destroyDamaged: planItems(plan, "destroyDamaged"),
       });
-      refresh();
+      await refresh();
     },
     [refresh],
   );
@@ -289,7 +288,7 @@ export function useInvasionActions() {
           ).map((item) => ({ planet, ...item })),
         ),
       });
-      refresh();
+      await refresh();
     },
     [refresh],
   );
@@ -297,7 +296,7 @@ export function useInvasionActions() {
   const defenseFire = useCallback(
     async (planet: string, extraDice: Record<string, string> | null = null) => {
       await post("/tactical/invasion/defense/fire", { planet, extraDice });
-      refresh();
+      await refresh();
     },
     [refresh],
   );
@@ -305,7 +304,7 @@ export function useInvasionActions() {
   const defensePass = useCallback(
     async (planet: string) => {
       await post("/tactical/invasion/defense/pass", { planet });
-      refresh();
+      await refresh();
     },
     [refresh],
   );
@@ -319,7 +318,7 @@ export function useInvasionActions() {
         destroy: planItems(plan, "destroy"),
         destroyDamaged: planItems(plan, "destroyDamaged"),
       });
-      refresh();
+      await refresh();
     },
     [refresh],
   );
@@ -331,30 +330,30 @@ export function useInvasionActions() {
         tradeGoods,
         commoditiesAsTradeGoods: commodities,
       });
-      refresh();
+      await refresh();
     },
     [refresh],
   );
 
   const returnCustodians = useCallback(async () => {
     await post("/tactical/invasion/custodians/cancel", {});
-    refresh();
+    await refresh();
   }, [refresh]);
 
   const begin = useCallback(async () => {
     await post("/tactical/invasion/begin", {});
-    refresh();
+    await refresh();
   }, [refresh]);
 
   const next = useCallback(async () => {
     await post("/tactical/invasion/next", {});
-    refresh();
+    await refresh();
   }, [refresh]);
 
   /** "Skip invasion" (RULES.md 19.1): bombard nothing, land nothing - closes the invasion. */
   const skip = useCallback(async () => {
     await post("/tactical/invasion/skip", {});
-    refresh();
+    await refresh();
   }, [refresh]);
 
   return {
