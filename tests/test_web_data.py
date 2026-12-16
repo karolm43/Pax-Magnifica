@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
+from src.api.seats import SEAT_TOKEN_HEADER
 from src.core.event_store import EventStore
 from src.core.map_string import mecatol_system_id
 from src.core.registry import StaticDataRegistry
@@ -1194,6 +1195,118 @@ def test_set_player_hand_partial_keeps_other_lists(client: TestClient) -> None:
     hand = client.get("/api/game/g/hand", params={"player": "p1"}).json()
     assert hand["actionCards"] == ["blitz"]  # nienaruszone przez drugą edycję
     assert hand["secretObjectives"] == ["btv"]
+
+
+# --- Setup HOME web-data (T-0593): home block, tech options, ready list ---------------------
+
+
+def test_setup_home_payload_shows_viewer_home_and_drops_legacy_fields(client: TestClient) -> None:
+    client.post("/game/new", json={"players": [{"faction_id": "winnu"}, {"faction_id": "sol"}]})
+    setup = _web_data(client, viewer="p1")["gameState"]["setup"]
+    assert setup["stage"] == "HOME"
+    assert "custodiansPlaced" not in setup
+    assert "stage1Hidden" not in setup and "stage2Hidden" not in setup
+    assert setup["ready"] == []
+    # Single-screen / host mode shows the current player's home block (here p1 = Winnu).
+    home = setup["home"]
+    assert [p["id"] for p in home["planets"]] == ["winnu"]
+    assert home["planets"][0]["name"] == "Winnu"
+    assert len(home["techOptions"]) == 8
+    assert home["techAmount"] == 1
+    assert home["techChosen"] == []
+    assert home["ready"] is False
+    assert set(home["placement"]) == {"winnu"}
+    assert set(home["placement"]["winnu"]) == {"infantry", "mech", "pds", "spacedock"}
+    assert "carrier" in home["spaceOnly"]
+    assert "infantry" not in home["spaceOnly"]
+
+
+def test_setup_home_puts_saar_floating_factory_in_space_only(client: TestClient) -> None:
+    client.post("/game/new", json={"players": [{"faction_id": "saar"}]})
+    home = _web_data(client, viewer="p1")["gameState"]["setup"]["home"]
+    assert "spacedock" in home["spaceOnly"]
+    assert home["placement"]["ragh"]["spacedock"] == 0
+
+
+def test_setup_home_payload_hides_other_players_home_in_network_projection(
+    registry: StaticDataRegistry, api_client: ApiClientFactory
+) -> None:
+    host = "host-token-for-tests"
+    client = api_client(
+        create_app(
+            registry=registry,
+            store=EventStore(":memory:"),
+            network=True,
+            host_token=host,
+        )
+    )
+    assert client.post(
+        "/game/new", json={"players": [{"faction_id": "winnu"}, {"faction_id": "sol"}]}
+    ).status_code == 200
+    full = client.get("/state").json()["state"]
+    seats = client.post("/network/seats", headers={SEAT_TOKEN_HEADER: host}).json()["seats"]
+    tokens = {seat["player_id"]: seat["token"] for seat in seats}
+    url = "/api/public/game/g/web-data"
+
+    p2_setup = client.get(url, headers={SEAT_TOKEN_HEADER: tokens["p2"]}).json()[
+        "gameState"
+    ]["setup"]
+    p2_home = p2_setup["home"]
+    assert p2_home is not None
+    assert [p["id"] for p in p2_home["planets"]] == ["jord"]
+    assert p2_home["planets"][0]["name"] == "Jord"
+    assert set(p2_home["placement"]) == {"jord"}
+    assert p2_home["placement"]["jord"]["infantry"] == 5
+    assert p2_home["placement"]["jord"]["spacedock"] == 1
+    assert p2_home["techOptions"] == [] and p2_home["techAmount"] == 0
+    assert p2_home["ready"] is False
+    assert p2_setup["ready"] == []
+
+    p1_setup = client.get(url, headers={SEAT_TOKEN_HEADER: tokens["p1"]}).json()[
+        "gameState"
+    ]["setup"]
+    p1_home = p1_setup["home"]
+    assert [p["id"] for p in p1_home["planets"]] == ["winnu"]
+    assert "jord" not in p1_home["placement"]
+    assert len(p1_home["techOptions"]) == 8 and p1_home["techAmount"] == 1
+
+    # p1 chooses the secret, places Winnu's starting forces and picks a starting tech.
+    candidate = full["players"]["p1"]["private"]["secret_candidates"][0]
+    p1 = {SEAT_TOKEN_HEADER: tokens["p1"]}
+    assert client.post(
+        "/setup/secret",
+        json={"player_id": "p1", "objective_id": candidate},
+        headers=p1,
+    ).status_code == 200
+    assert client.post(
+        "/setup/home",
+        json={
+            "player_id": "p1",
+            "placement": {"winnu": {"infantry": 2, "pds": 1, "spacedock": 1}},
+            "starting_tech": ["nm"],
+        },
+        headers=p1,
+    ).status_code == 200
+
+    p1_setup = client.get(url, headers=p1).json()["gameState"]["setup"]
+    assert p1_setup["ready"] == ["p1"]
+    assert p1_setup["home"]["ready"] is True
+    assert p1_setup["home"]["techChosen"] == ["nm"]
+    # techAmount is the remaining choice count from setup.tech_pending (now consumed).
+    assert p1_setup["home"]["techAmount"] == 0
+    assert p1_setup["home"]["placement"]["winnu"] == {
+        "infantry": 2,
+        "mech": 0,
+        "pds": 1,
+        "spacedock": 1,
+    }
+    # The other player still sees the public ready list, but only their own home block.
+    p2_setup = client.get(url, headers={SEAT_TOKEN_HEADER: tokens["p2"]}).json()[
+        "gameState"
+    ]["setup"]
+    assert p2_setup["ready"] == ["p1"]
+    assert p2_setup["home"]["ready"] is False
+    assert p2_setup["home"]["techChosen"] == []
 
 
 def test_mentak_starts_without_corsair(client: TestClient) -> None:

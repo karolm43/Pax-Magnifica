@@ -80,6 +80,8 @@ class ActivityFact(BaseModel):
     # (Politics: value = "top"/"bottom", delta = how many viewed cards went there; no ids -
     # R_politics notes/2.1), "custodians_removed",
     # "custodians_returned" (landing abandoned),
+    # "custodians_placed" (setup: the token lands on Mecatol Rex automatically),
+    # "setup_placement" (value = planet id, units = starting ground forces/structures placed there),
     # "deck_reshuffled" (value = deck name),
     # "fracture_entered" (player_id = kto wprowadził The Fracture),
     # "eliminated" (player_id = wyeliminowany, value = frakcja, detail = nazwa gracza),
@@ -291,9 +293,7 @@ _QUIET_PREFIXES = (
     "fleet-pool:",
     "production:skip-grant",
     "setup:secret",
-    "setup:custodians",
     "setup:skip",
-    "setup:reveal-objectives",
     "epilogue:",
     "exploration:finish",
 )
@@ -378,6 +378,9 @@ def _parse_flow(
         return "turn", "speaker.set", None, parts[1], None, None
     if parts[0] == "setup" and len(parts) == 2 and parts[1] not in ("custodians", "skip"):
         return "turn", "setup.faction", None, None, parts[1], None
+    if parts[0] == "setup" and len(parts) >= 3 and parts[1] == "home":
+        # ``setup:home:<gracz>`` (R45 §45.4): placement + starting technologies commit.
+        return "turn", "setup.home", parts[2], None, None, None
     return None
 
 
@@ -1758,6 +1761,12 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
         facts.append(ActivityFact(type="custodians_removed"))
     if before.custodians_removed and not after.custodians_removed:
         facts.append(ActivityFact(type="custodians_returned"))
+    placed_before = (
+        before.setup.custodians_placed if before.setup is not None else True
+    )
+    placed_after = after.setup.custodians_placed if after.setup is not None else True
+    if not placed_before and placed_after:
+        facts.append(ActivityFact(type="custodians_placed"))
     if after.fracture.in_play and not before.fracture.in_play:
         # The Fracture weszła do gry (rzut po przełomie, efekt karty, God-Mode) — RULES.md 64.
         facts.append(ActivityFact(type="fracture_entered", player_id=after.fracture.entered_by))
@@ -2224,6 +2233,43 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
 _RESEARCH_LABELS: tuple[str, ...] = ("strategy:primary-step",)
 
 
+def _setup_home_placement_facts(player_id: str, state: GameState) -> list[ActivityFact]:
+    """One ``setup_placement`` fact per home planet with its placed ground forces/structures.
+
+    Read from the committed state (after ``set_home_setup``): the player's controlled home
+    planets hold the chosen placement; an emptied planet is skipped.
+    """
+    player = state.players.get(player_id)
+    if player is None:
+        return []
+    by_planet: dict[str, dict[str, int]] = {}
+    for system in state.systems.values():
+        for planet, owners in system.planet_units.items():
+            units = owners.get(player_id) or {}
+            clean = {
+                base: int(count)
+                for base, count in sorted(units.items())
+                if int(count) > 0
+            }
+            if clean:
+                by_planet[planet] = clean
+    facts: list[ActivityFact] = []
+    ordered = [
+        planet for planet in player.controlled_planets if planet in by_planet
+    ]
+    ordered.extend(planet for planet in sorted(by_planet) if planet not in ordered)
+    for planet in ordered:
+        facts.append(
+            ActivityFact(
+                type="setup_placement",
+                player_id=player_id,
+                value=planet,
+                units=by_planet[planet],
+            )
+        )
+    return facts
+
+
 def _gained_tech(facts: list[ActivityFact]) -> ActivityFact | None:
     """The single technology this commit added, or ``None`` (T-0274).
 
@@ -2365,6 +2411,10 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
     if parsed is None:
         return _unlabelled_entry(facts, _active(before, after), base, label)
     kind, action, actor, target, subject, detail = parsed
+    if action == "setup.home" and actor is not None:
+        # The home setup commit always reports the placement per planet, even when the
+        # totals and placement are unchanged from the default (no units diff).
+        facts = [*_setup_home_placement_facts(actor, after), *facts]
     facts = [*facts, *_movement_facts(action, subject, actor, before, after)]
     if action == "tech.ability":
         # Whoever exhausted the technology used it (a non-active player may have an ability too),

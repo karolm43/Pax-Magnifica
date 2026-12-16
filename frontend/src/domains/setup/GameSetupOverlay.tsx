@@ -45,6 +45,7 @@ const COLOR_SWATCH: Record<string, string> = {
 };
 
 const STAGE_TITLES: Record<GameSetup["stage"], string> = {
+  HOME: "Home setup",
   SECRETS: "Secret objectives",
   CUSTODIANS: "Custodians token",
   OBJECTIVES: "Public objectives",

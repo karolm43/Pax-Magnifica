@@ -1414,8 +1414,8 @@ export type Planet = {
   searchTags?: string[];
 };
 
-/** Etapy setupu startowego gry (backend: ``SetupStage``, RULES.md 45). */
-export type GameSetupStage = "SECRETS" | "CUSTODIANS" | "OBJECTIVES";
+/** Starting game setup stages (backend: ``SetupStage``, RULES.md 45). */
+export type GameSetupStage = "HOME" | "SECRETS" | "CUSTODIANS" | "OBJECTIVES";
 
 export type GameSetupPlayer = {
   id: string;
@@ -1425,6 +1425,38 @@ export type GameSetupPlayer = {
   isBot: boolean;
   /** Czy gracz już zatrzymał swój tajny cel. */
   chosen: boolean;
+};
+
+/** A player's home planet in the setup window (backend: `setup.home.planets`). */
+export type GameSetupPlanet = {
+  id: string;
+  name: string;
+};
+
+/** Starting ground forces and structures placement on one home planet. */
+export type GameSetupPlacement = {
+  infantry: number;
+  mech: number;
+  pds: number;
+  spacedock: number;
+};
+
+/** One player's private setup block (backend: `home` in `gameState.setup`). */
+export type GameSetupHome = {
+  /** Player's home planets with registry names. */
+  planets: GameSetupPlanet[];
+  /** Current placement on home planets: planet -> unit counts. */
+  placement: Record<string, GameSetupPlacement>;
+  /** Starting unit types staying in space (ships, floating structures). */
+  spaceOnly: string[];
+  /** Starting technology options (empty when the faction does not choose). */
+  techOptions: string[];
+  /** How many starting technologies the player still has to choose (0 = no choice left). */
+  techAmount: number;
+  /** Starting technologies already chosen (from the options list). */
+  techChosen: string[];
+  /** Whether this player is ready (placement + secret objective). */
+  ready: boolean;
 };
 
 export type GameSetup = {
@@ -1441,8 +1473,12 @@ export type GameSetup = {
   players: GameSetupPlayer[];
   /** Dwa dobrane tajne cele gracza `candidatesFor` (puste dla pozostałych etapów). */
   candidates: string[];
+  /** Player's private block (T-0593; visible only to the viewer, `null` for a network observer). */
+  home?: GameSetupHome | null;
+  /** Players who clicked Ready (public; complement = waiting list). */
+  ready?: string[];
+  /** Legacy stages only (backend no longer sends these fields, T-0593). */
   custodiansPlaced: boolean;
-  /** Zakryte cele publiczne w taliach I i II etapu. */
   stage1Hidden: number;
   stage2Hidden: number;
 };

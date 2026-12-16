@@ -3606,3 +3606,94 @@ def test_old_activity_entry_without_turn_or_step_loads_from_save(tmp_path: Any) 
     finally:
         reopened.close()
 
+
+# --- T-0593: setup HOME commit and automatic Custodians / Stage I reveal in the feed ---------
+
+
+def _setup_game(api_client: ApiClientFactory, registry: StaticDataRegistry) -> TestClient:
+    client = api_client(create_app(registry=registry, store=EventStore(":memory:")))
+    assert client.post(
+        "/game/new", json={"players": [{"faction_id": "winnu"}, {"faction_id": "sol"}]}
+    ).status_code == 200
+    return client
+
+
+def _choose_secret(client: TestClient, player_id: str) -> None:
+    state = client.get("/state").json()["state"]
+    candidate = state["players"][player_id]["private"]["secret_candidates"][0]
+    resp = client.post(
+        "/setup/secret", json={"player_id": player_id, "objective_id": candidate}
+    )
+    assert resp.status_code == 200, resp.text
+
+
+def test_setup_home_commit_reports_placement_and_starting_tech(
+    api_client: ApiClientFactory, registry: StaticDataRegistry
+) -> None:
+    client = _setup_game(api_client, registry)
+    _choose_secret(client, "p1")
+    resp = client.post(
+        "/setup/home",
+        json={
+            "player_id": "p1",
+            "placement": {"winnu": {"infantry": 2, "pds": 1, "spacedock": 1}},
+            "starting_tech": ["nm"],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    entries = [e["activity"] for e in client.get("/history/activity").json()["entries"]]
+    entry = next(a for a in entries if a["action"] == "setup.home")
+    assert entry["actor_id"] == "p1"
+    placement = [
+        (f["player_id"], f["value"], f["units"])
+        for f in entry["facts"]
+        if f["type"] == "setup_placement"
+    ]
+    assert placement == [("p1", "winnu", {"infantry": 2, "pds": 1, "spacedock": 1})]
+    techs = [
+        (f["player_id"], f["value"])
+        for f in entry["facts"]
+        if f["type"] == "tech"
+    ]
+    assert techs == [("p1", "nm")]
+    # Setup is still in progress: no automatic Custodians / reveal yet.
+    assert not any(f["type"] == "custodians_placed" for f in entry["facts"])
+    assert not any(f["type"] == "objective_revealed" for f in entry["facts"])
+
+
+def test_last_setup_commit_reports_custodians_and_revealed_objectives(
+    api_client: ApiClientFactory, registry: StaticDataRegistry
+) -> None:
+    client = _setup_game(api_client, registry)
+    _choose_secret(client, "p1")
+    assert client.post(
+        "/setup/home",
+        json={
+            "player_id": "p1",
+            "placement": {"winnu": {"infantry": 2, "pds": 1, "spacedock": 1}},
+            "starting_tech": ["nm"],
+        },
+    ).status_code == 200
+    _choose_secret(client, "p2")
+    resp = client.post(
+        "/setup/home",
+        json={"player_id": "p2", "placement": {"jord": {"infantry": 5, "spacedock": 1}}},
+    )
+    assert resp.status_code == 200, resp.text
+    state = client.get("/state").json()["state"]
+    assert state["setup"] is None
+    entries = [e["activity"] for e in client.get("/history/activity").json()["entries"]]
+    entry = next(
+        a
+        for a in entries
+        if a["action"] == "setup.home" and a["actor_id"] == "p2"
+    )
+    facts = entry["facts"]
+    assert [
+        (f["value"], f["units"]) for f in facts if f["type"] == "setup_placement"
+    ] == [("jord", {"infantry": 5, "spacedock": 1})]
+    assert any(f["type"] == "custodians_placed" for f in facts)
+    revealed = [f["value"] for f in facts if f["type"] == "objective_revealed"]
+    assert len(revealed) == 2
+    assert set(revealed) == set(state["objectives"]["revealed"])
+

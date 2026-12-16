@@ -198,7 +198,7 @@ def _home_system_position(
     return player.home_position if player is not None else None
 
 
-def _expected_home_plan(
+def expected_home_plan(
     state: GameState, player_id: str, faction: FactionDef
 ) -> tuple[dict[str, dict[str, int]], dict[str, int]]:
     """``(planet placement, space units)`` expected from the faction-data starting fleet.
@@ -225,7 +225,7 @@ def default_home_placement(
 ) -> dict[str, dict[str, int]]:
     """Default placement of the player's starting ground forces and structures."""
     faction = _player_faction(state, registry, player_id)
-    planet_plan, _space_plan = _expected_home_plan(state, player_id, faction)
+    planet_plan, _space_plan = expected_home_plan(state, player_id, faction)
     return {planet: dict(units) for planet, units in planet_plan.items() if units}
 
 
@@ -255,7 +255,7 @@ def _validate_placement(
 
     if not isinstance(placement, dict):
         raise ValueError("Placement must map home planets to unit counts.")
-    planet_plan, _space_plan = _expected_home_plan(state, player_id, faction)
+    planet_plan, _space_plan = expected_home_plan(state, player_id, faction)
     expected_totals: dict[str, int] = {}
     for units in planet_plan.values():
         for base_type, count in units.items():
@@ -363,7 +363,7 @@ def _apply_home_setup(
     system = state.systems.get(home_pos) if home_pos is not None else None
     if system is None:
         raise ValueError(f"Home system of {player_id} is not on the map.")
-    _planet_plan, space_plan = _expected_home_plan(state, player_id, faction)
+    _planet_plan, space_plan = expected_home_plan(state, player_id, faction)
     # Central unit point: replace the starting zones (floating structures stay in space).
     unit_ops.replace_zone_units(state, system, "space", player_id, dict(space_plan))
     for planet in faction.home_planets:

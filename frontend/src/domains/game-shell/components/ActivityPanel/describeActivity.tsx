@@ -122,6 +122,7 @@ const ACTION_GLYPH: Record<string, Glyph> = {
   "invasion.declare": IconSwords,
   "combat.end": IconFlag,
   "setup.faction": IconUser,
+  "setup.home": IconUser,
 };
 
 export function playerName(ctx: ActivityContext, id: string | null): string {
@@ -329,6 +330,17 @@ function unitCount(delta: number, value: string): ReactNode {
   );
 }
 
+/** "2 infantry, 1 space dock" - the starting placement of one home planet (T-0593). */
+function placementUnits(units: Record<string, number> | null | undefined): ReactNode {
+  const entries = Object.entries(units ?? {}).filter(([, n]) => n > 0);
+  return entries.map(([type, n], index) => (
+    <span key={type}>
+      {index > 0 ? ", " : ""}
+      {unitCount(n, type)}
+    </span>
+  ));
+}
+
 /**
  * Priority tier of a fact when a generic ``update`` entry is headed by its main fact
  * (T-0404). Lower wins; within a tier the engine's own fact order decides, so the
@@ -347,6 +359,7 @@ function factTier(type: string): number {
     case "eliminated":
     case "custodians_removed":
     case "custodians_returned":
+    case "custodians_placed":
     case "deck_reshuffled":
     case "battle_result":
     case "planet_destroyed":
@@ -398,6 +411,7 @@ function factTier(type: string): number {
     case "landed":
     case "repaired":
     case "system_token":
+    case "setup_placement":
       return 2;
     case "vp":
     case "tg":
@@ -509,6 +523,17 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
       return <>The Custodians token was removed from Mecatol Rex</>;
     case "custodians_returned":
       return <>The Custodians token returned to Mecatol Rex - the landing was abandoned and the influence refunded</>;
+    case "custodians_placed":
+      return <>The Custodians token is placed on Mecatol Rex</>;
+    case "setup_placement":
+      return fact.value
+        ? withWho(
+            <>
+              placed {placementUnits(fact.units)} on{" "}
+              <Named kind="planet" id={fact.value} name={resolvePlanetName(fact.value)} />
+            </>,
+          )
+        : null;
     case "deck_reshuffled":
       return fact.value ? <>The {fact.value} discard pile was shuffled into a new deck</> : null;
     case "battle_result":
@@ -869,6 +894,8 @@ function headlineFor(
     }
     case "setup.faction":
       return <>{prettifyId(a.subject ?? "")} joined the table</>;
+    case "setup.home":
+      return <>{actor} set up their home</>;
     case "strategy.pick":
       return (
         <>
@@ -1399,6 +1426,17 @@ function describeFact(
         ),
       };
     case "tech":
+      if (a.action === "setup.home" && fact.value) {
+        return {
+          key,
+          tone: "info",
+          text: (
+            <>
+              {prefix}starts with <Named kind="tech" id={fact.value} name={resolveTechName(fact.value)} />
+            </>
+          ),
+        };
+      }
       if (
         (a.action === "tech.research" || a.action === "tech.gained") &&
         fact.value === a.subject
@@ -2299,6 +2337,21 @@ function describeFact(
       return { key, tone: "info", text: <>{who ?? <b>{playerName(ctx, fact.player_id)}</b>} became Speaker</> };
     case "custodians_removed":
       return { key, tone: "good", text: <>The Custodians token was removed from Mecatol Rex</> };
+    case "custodians_placed":
+      return { key, tone: "good", text: <>The Custodians token is placed on Mecatol Rex</> };
+    case "setup_placement": {
+      const planet = fact.value ?? "";
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}placed {placementUnits(fact.units)} on{" "}
+            <Named kind="planet" id={planet} name={resolvePlanetName(planet)} />
+          </>
+        ),
+      };
+    }
     case "deck_reshuffled":
       return { key, tone: "info", text: <>The {fact.value} discard pile was shuffled into a new deck</> };
     case "custodians_returned":
