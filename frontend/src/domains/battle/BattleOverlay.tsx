@@ -504,6 +504,8 @@ function Battlefield({
 
   return (
     <FullscreenWindow
+      layout="scene"
+      sceneZ="var(--z-battle-overlay)"
       className={styles.overlay}
       {...tutorialTarget("battle")}
       // Okno pełnoekranowe, ale ręka zostaje jak w reszcie gry (decyzja użytkownika 2026-12-09):
@@ -516,6 +518,7 @@ function Battlefield({
       label={`${view.kind === "ground" ? "Ground" : "Space"} combat: ${a.name} vs ${d.name}`}
       style={{ "--left-rgb": a.rgb, "--right-rgb": d.rgb } as CSSProperties}
     >
+      <div className={styles.stage}>
       {/* Miejsce na grafikę tła (assets/extra/battle_background.jpg / battle_ground.jpg)
           + przyciemnienie dla czytelności. Bez pliku zostaje ciemne tło z gwiazdami. */}
       <div
@@ -777,6 +780,7 @@ function Battlefield({
           attackerFaction={attacker.faction}
           defenderFaction={defender.faction}
         />
+      </div>
       </div>
     </FullscreenWindow>
   );

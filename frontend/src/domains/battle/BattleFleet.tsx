@@ -733,7 +733,7 @@ function ShipToken({
  */
 export function WipedCaption({ text }: { text: string }) {
   return (
-    <span className={styles.wiped} title={text}>
+    <span role="status" className={styles.wiped} title={text}>
       {text}
     </span>
   );

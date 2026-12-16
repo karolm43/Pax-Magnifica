@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { BattleLogEntry, BattleRoll, BattleView } from "@/api/useBoardEditor";
 import { BattleCenter } from "./BattleCenter";
 import { WipedCaption } from "./BattleFleet";
+import styles from "./BattleOverlay.module.css";
 
 /**
  * T-0436 (docs/audit/2026-12-09/WINDOWS_REVIEW.md items 4, 5, 6, N1): the battle window keeps every
@@ -172,6 +173,15 @@ function scrollGeometry(el: HTMLElement, { height, view, top }: { height: number
 }
 
 describe("assign hits with Munitions Reserves and a reroll block (review N1)", () => {
+  it("keeps both roll columns before the pinned assignment controls and their cue", () => {
+    renderCenter(assignView());
+    const rolls = screen.getByRole("region", { name: "Last volley" });
+    const box = screen.getByRole("group", { name: "Assign hits" });
+    expect(rolls.nextElementSibling).toBe(box);
+    expect(rule(".track li")).toMatch(/white-space:\s*nowrap/);
+    expect(rule(".assignBtns")).toMatch(/white-space:\s*nowrap/);
+  });
+
   it("shows the dice tools and the whole assign-hits box with its buttons", () => {
     renderCenter(assignView());
     expect(screen.getByRole("region", { name: "Munitions Reserves: reroll dice" })).toBeTruthy();
@@ -194,6 +204,21 @@ describe("assign hits with Munitions Reserves and a reroll block (review N1)", (
 });
 
 describe("Close battle under the summary (review item 4)", () => {
+  it("pages a tall round-two summary from the close footer without closing combat", () => {
+    renderCenter({ ...doneView(), round: 2 });
+    const summary = screen.getByRole("region", { name: "Battle summary" });
+    const close = screen.getByRole("button", { name: "Close battle" });
+    const footer = close.parentElement!;
+    const column = footer.parentElement!;
+    expect(summary.parentElement?.nextElementSibling).toBe(footer);
+    scrollGeometry(column, { height: 900, view: 520, top: 0 });
+    fireEvent.click(within(footer).getByRole("button", { name: "More below" }));
+    expect(column.scrollTop).toBeGreaterThan(0);
+    scrollGeometry(column, { height: 900, view: 520, top: 380 });
+    expect(screen.queryByRole("button", { name: "More below" })).toBeNull();
+    expect(close).toBeEnabled();
+  });
+
   it("renders Close battle after the summary, in its own footer, not hidden", () => {
     renderCenter(doneView(), "After a space combat is won");
     const close = screen.getByRole("button", { name: "Close battle" });
@@ -285,54 +310,13 @@ describe("the 'More below' strip never lies over content (T-0494, WINDOWS_VERIFY
   });
 });
 
-describe("the Round header clears the reaction banner (T-0494, WINDOWS_VERIFY A)", () => {
-  const root = document.documentElement;
-  afterEach(() => {
-    root.style.removeProperty("--banner-slot-h");
-    vi.restoreAllMocks();
-  });
-
-  it("drops the column below the banner's bottom edge and gives up that height", async () => {
-    // The field starts at y 100; the banner (fixed on the title bar) ends at y 200.
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: 100 } as DOMRect);
-    renderCenter(assignView());
-    const center = screen.getByRole("region", { name: "Last volley" }).parentElement!;
-    expect(center.style.getPropertyValue("--banner-clear")).toBe("0px");
-
-    root.style.setProperty("--banner-slot-h", "200px");
-    // 200 - 100 + 8 px of air.
-    await waitFor(() => expect(center.style.getPropertyValue("--banner-clear")).toBe("108px"));
-
-    root.style.removeProperty("--banner-slot-h");
-    await waitFor(() => expect(center.style.getPropertyValue("--banner-clear")).toBe("0px"));
-
-    const col = rule(".center");
-    expect(col).toMatch(/margin-top:\s*var\(--banner-clear, 0px\)/);
-    expect(col).toMatch(/max-height:\s*calc\(100% - var\(--banner-clear, 0px\)\)/);
-    // Reduced motion: the column jumps below the banner instead of sliding.
-    expect(css).toMatch(/prefers-reduced-motion: reduce\)[^@]*\n {2}\.center \{\s*transition: none;/);
-  });
-
-  it("stops watching the banner and the window when the column unmounts", () => {
-    const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
-    const remove = vi.spyOn(window, "removeEventListener");
-    const { unmount } = renderCenter(assignView());
-    expect(disconnect).not.toHaveBeenCalled();
-    unmount();
-    expect(disconnect).toHaveBeenCalled();
-    expect(remove.mock.calls.filter(([type]) => type === "resize").length).toBeGreaterThan(0);
-    // After unmount a banner change writes nothing (no live observer left on <html>).
-    root.style.setProperty("--banner-slot-h", "300px");
-    expect(document.querySelector("[style*='--banner-clear']")).toBeNull();
-  });
-
-  it("never pushes the column when the banner ends above the field", () => {
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: 300 } as DOMRect);
-    root.style.setProperty("--banner-slot-h", "200px");
-    renderCenter(assignView());
-    const center = screen.getByRole("region", { name: "Last volley" }).parentElement!;
-    expect(center.style.getPropertyValue("--banner-clear")).toBe("0px");
-  });
+it("clears the entire battle scene once, including its header, not just the Round column", () => {
+  const overlay = readFileSync(resolve(__dirname, "BattleOverlay.tsx"), "utf8");
+  expect(overlay).toMatch(/<FullscreenWindow\s+layout="scene"/);
+  expect(rule(".overlay[data-fullscreen-overlay]")).toMatch(
+    /max\(var\(--map-viewport-top, 0px\), var\(--banner-slot-h, 0px\)\)/,
+  );
+  expect(rule(".center")).not.toContain("--banner-clear");
 });
 
 describe("battle unit tags show the whole name (T-0494, WINDOWS_VERIFY G)", () => {
@@ -378,8 +362,13 @@ describe("fleet captions do not overlap (review item 5)", () => {
   it("cuts the caption to one line and keeps the full text on hover", () => {
     const text = "Fleet withdrew to Egress Left (FRAC8) - Archon Vail (203)";
     render(<WipedCaption text={text} />);
-    expect(screen.getByText(text).getAttribute("title")).toBe(text);
+    const caption = screen.getByRole("status");
+    expect(caption).toHaveAttribute("title", text);
+    expect(caption).toHaveTextContent(text);
+    expect(caption).toHaveClass(styles.wiped);
     const wiped = rule(".wiped");
+    expect(wiped).toContain("background: var(--ds-ground)");
+    expect(wiped).toContain("color: var(--ds-ink-hi)");
     expect(wiped).toMatch(/white-space:\s*nowrap/);
     expect(wiped).toMatch(/overflow:\s*hidden/);
     expect(wiped).toMatch(/text-overflow:\s*ellipsis/);
