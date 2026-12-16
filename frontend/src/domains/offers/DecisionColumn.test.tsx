@@ -49,8 +49,7 @@ vi.mock("@/api/useBoardEditor", async (importOriginal) => ({
     skipPhase: vi.fn(),
     setSpeaker: vi.fn(),
     setupSecret: vi.fn(),
-    setupCustodians: vi.fn(),
-    setupRevealObjectives: vi.fn(),
+    setupHome: vi.fn(),
     setupSkip: vi.fn(),
   }),
 }));

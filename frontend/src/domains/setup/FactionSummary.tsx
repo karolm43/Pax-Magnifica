@@ -29,7 +29,6 @@ import { PromissoryNote } from "@/domains/player/components/PromissoryNote";
 import { Breakthrough } from "@/domains/player/components/Breakthrough/Breakthrough";
 import { UnitDetailsCard } from "@/domains/cards/components/UnitDetailsCard/UnitDetailsCard";
 import { PlanetDetailsCard } from "@/domains/cards/components/PlanetDetailsCard";
-import { TechCard } from "@/domains/cards/components/TechCard/TechCard";
 import { Unit } from "@/shared/ui/Unit";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { getLeaderById } from "@/entities/lookup/leaders";
@@ -46,6 +45,7 @@ import {
 import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { deferredStartingTechNotice, hasDeferredStartingTech } from "./deferredTech";
+import { StartingTechChoice } from "./StartingTechChoice";
 import { breakthroughComponents } from "./breakthroughComponents";
 import {
   type FactionComponent,
@@ -303,62 +303,6 @@ function FactionComponentChip({ component }: { component: FactionComponent }) {
         </DetailsCard>
       </SmoothPopover.Dropdown>
     </SmoothPopover>
-  );
-}
-
-/**
- * Wbudowany wybór technologii startowych (zastępuje osobny krok kreatora). Każda opcja to
- * pełna karta technologii (`TechCard` — ta sama co po kliknięciu chipa `Tech` w grze), więc
- * gracz od razu widzi, co technologia robi; klik karty zaznacza/odznacza wybór. Po
- * przekroczeniu limitu wypada najstarszy wybór.
- */
-function StartingTechChoice({
-  faction,
-  value,
-  onChange,
-}: {
-  faction: FactionInfo;
-  value: string[];
-  onChange: (techs: string[]) => void;
-}) {
-  const amount = faction.starting_tech_amount;
-  const toggle = (alias: string) => {
-    if (value.includes(alias)) {
-      onChange(value.filter((t) => t !== alias));
-      return;
-    }
-    const next = [...value, alias];
-    onChange(next.length > amount ? next.slice(next.length - amount) : next);
-  };
-  return (
-    <Stack gap={6}>
-      <Text size="xs" c={value.length === amount ? "dimmed" : "red"}>
-        Choose {amount} — chosen {value.length} of {amount}. Click a card to pick it.
-      </Text>
-      <div className={styles.techOptions}>
-        {faction.starting_tech_options.map((alias) => {
-          const chosen = value.includes(alias);
-          const name = getTechData(alias)?.name ?? alias;
-          return (
-            <button
-              key={alias}
-              type="button"
-              aria-pressed={chosen}
-              aria-label={`${chosen ? "Unpick" : "Pick"} ${name}`}
-              className={`${styles.techOption} ${chosen ? styles.techOptionChosen : ""}`}
-              onClick={() => toggle(alias)}
-            >
-              <TechCard techId={alias} fluid />
-              {chosen && (
-                <span className={styles.techOptionMark} aria-hidden>
-                  ✓
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </Stack>
   );
 }
 
@@ -919,7 +863,8 @@ function SummaryBody({
                 <dd>
                   {startingTech ? (
                     <StartingTechChoice
-                      faction={faction}
+                      options={faction.starting_tech_options}
+                      amount={faction.starting_tech_amount}
                       value={startingTech.value}
                       onChange={startingTech.onChange}
                     />

@@ -1,19 +1,21 @@
-// Okno setupu startowego gry (RULES.md 45): pojawia się po „Start gry" / odświeżeniu strony,
-// dopóki backend trzyma `gameState.setup`. Trzy etapy:
+// Game setup window (RULES.md 45, §45.4; user decision 2026-12-14): one screen until setup ends.
 //
-//  1. SECRETS    — każdy gracz dobiera 2 tajne cele i zatrzymuje 1 (drugi wraca do talii).
-//                  Jeden ekran / tryb testowy hosta: po kolei, za bramką „przekaż ekran".
-//                  Gra sieciowa (RULES.md 45.3): wszyscy naraz, backend wysyła każdemu tylko
-//                  jego kandydatów (`candidatesFor`), reszta widzi, na kogo czekamy;
-//  2. CUSTODIANS — mówca kładzie żeton Custodians na Mecatol Rex;
-//  3. OBJECTIVES — 5+5 zakrytych celów publicznych; mówca klika i odsłania dwa cele I etapu.
+//  1. HOME + SECRETS together — left: starting technologies (when the faction chooses) and
+//     the home planets as planet cards with infantry / mech / PDS / space dock steppers;
+//     right: the player's two secret objective candidates (keep one). The player clicks
+//     Ready, which sends `/setup/home` then `/setup/secret`. In a single-screen game the
+//     screen is passed from player to player behind a gate; in a network game everyone
+//     sees only their own block and the owner's Ready is simultaneous.
+//  2. Waiting — after Ready the window shows the player chips of everyone not yet ready.
+//  3. Reveal — when the last player is ready the engine has already placed the Custodians
+//     token on Mecatol Rex and revealed two Stage I objectives in the same commit; the
+//     window shows that reveal (`setup` turns null after this client saw it non-null) with
+//     a Begin button that closes it. No speaker clicks for Custodians or the reveal.
 //
-// Okno jest NIEODRZUCALNE (setup trzeba domknąć, zanim ruszy faza strategii). Po odkryciu
-// celów zostaje jeszcze na chwilę, by pokazać odwrócone karty, i zamyka się przyciskiem.
-// W sieci etapy mówcy (Custodians, odkrycie) klika tylko mówca; pozostali czekają, a „Skip
-// setup" ma tylko host (trasa `HostOnly`).
+// The window cannot be dismissed: setup must finish before the strategy phase starts.
+// "Skip setup (random)" is a host shortcut only with the "Skip buttons" testing setting.
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { FullscreenWindow, buttonClass } from "@/ds";
 import { useLocation, useParams } from "react-router-dom";
@@ -23,15 +25,17 @@ import { useBoardEditor } from "@/api/useBoardEditor";
 import { useGameData } from "@/state/useGameContext";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import { getPublicObjective } from "@/entities/lookup/publicObjectives";
+import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { SecretObjectiveCard } from "@/domains/cards/components/SecretObjectiveCard";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import type { GameSetup, GameSetupPlayer } from "@/entities/data/types";
 import { getTableName } from "@/entities/game/playerUtils";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useSettingsStore } from "@/state/appStore";
+import { HomeSetupPanel, homeDraftFrom, validateHomeDraft, type HomeDraft } from "./HomeSetupPanel";
 import styles from "./GameSetupOverlay.module.css";
 
-/** Ile celów I etapu odkrywa mówca (zgodne z backendem: `REVEALED_AT_SETUP`). */
+/** How many Stage I objectives the engine reveals at the end of setup (`REVEALED_AT_SETUP`). */
 const REVEAL_COUNT = 2;
 const STAGE_SLOTS = 5;
 
@@ -44,12 +48,7 @@ const COLOR_SWATCH: Record<string, string> = {
   yellow: "#e0c23a",
 };
 
-const STAGE_TITLES: Record<GameSetup["stage"], string> = {
-  HOME: "Home setup",
-  SECRETS: "Secret objectives",
-  CUSTODIANS: "Custodians token",
-  OBJECTIVES: "Public objectives",
-};
+type SetupPlayerView = GameSetupPlayer;
 
 function playerSwatch(player?: GameSetupPlayer): CSSProperties {
   const color = player?.color ? COLOR_SWATCH[player.color] : undefined;
@@ -63,38 +62,95 @@ export function GameSetupOverlay() {
   // Arriving from the wizard: setup is certain, so cover the board before the data lands.
   const newGame = (useLocation().state as { newGame?: boolean } | null)?.newGame === true;
   const gameData = useGameData();
-  const { setupSecret, setupCustodians, setupRevealObjectives, setupSkip } = useBoardEditor();
+  const { setupHome, setupSecret, setupSkip } = useBoardEditor();
+  const { data: me } = useNetworkMe();
+  const skipEnabled = useSettingsStore((s) => s.settings.skipPhases);
 
   const setup = gameState?.setup ?? null;
   const [busy, setBusy] = useState(false);
-  // Gracz, któremu przekazano ekran (bramka przed pokazaniem jego tajnych celów).
-  const [readyFor, setReadyFor] = useState<string | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
-  // Po kliknięciu „odkryj" setup znika z backendu, a okno zostaje na pokaz odwróconych kart.
-  // (Także u innych graczy w sieci: kto widział etap odkrycia, zobaczy też odwrócone karty.)
-  const [revealedByUs, setRevealedByUs] = useState(false);
+  // Single-screen gate: the player who confirmed they are the only one looking at the screen.
+  const [gatedFor, setGatedFor] = useState<string | null>(null);
+  // Local secret pick, keyed by player so a screen hand-off never carries it over.
+  const [pickedState, setPickedState] = useState<{
+    for: string;
+    id: string | null;
+  } | null>(null);
+  // Show the reveal once this client has seen setup active and it turns null.
+  const [sawSetup, setSawSetup] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const setupStage = gameState?.setup?.stage ?? null;
+  const [draft, setDraft] = useState<{ for: string | null } & HomeDraft>({
+    for: null,
+    placement: {},
+    tech: [],
+  });
+  const prevSetupRef = useRef<GameSetup | null>(null);
+  // A different game in the same mount starts from a clean local state.
   useEffect(() => {
-    if (setupStage === "OBJECTIVES") setRevealedByUs(true);
-  }, [setupStage]);
+    setSawSetup(false);
+    setDismissed(false);
+    setGatedFor(null);
+    setPickedState(null);
+    setDraft({ for: null, placement: {}, tech: [] });
+    prevSetupRef.current = null;
+  }, [gameId]);
+  // Show the reveal once this client has seen setup active and it turns null; a new setup
+  // starting after a finished one resets the previous reveal dismissal.
+  useEffect(() => {
+    const hadSetup = prevSetupRef.current !== null;
+    prevSetupRef.current = setup;
+    if (!setup) return;
+    setSawSetup(true);
+    if (!hadSetup) setDismissed(false);
+  }, [setup]);
 
-  // Gra sieciowa: moje miejsce (null = jeden ekran albo host w trybie testowym — wtedy
-  // klikam za każdego jak dotąd).
-  const { data: me } = useNetworkMe();
-  const mySeat = me?.network ? (me.player_id ?? null) : null;
-  // „Skip setup (random)” to skrót testowy: widoczny TYLKO z włączoną opcją
-  // „Skip buttons” (Settings → Testing) w Settings (decyzja użytkownika) — domyślnie ekran
-  // tajnych celów nie kusi losowaniem.
-  const skipEnabled = useSettingsStore((s) => s.settings.skipPhases);
-  const canSkip = skipEnabled && (!me?.network || me.host);
+  // Seats nobody named ("Player p2") are called by their faction, like everywhere else.
+  const players: SetupPlayerView[] = (setup?.players ?? []).map((p) => {
+    const seat = gameData?.playerData?.find((d) => d.discordId === p.id);
+    return seat ? { ...p, name: getTableName(seat) } : p;
+  });
+  const readyIds = setup?.ready ?? [];
+  const readySet = new Set(readyIds);
 
-  // Po zakończeniu setupu okno żyje jeszcze tylko jako pokaz odkrytych celów (`finished`).
-  const finished = !setup && revealedByUs;
-  if (newGame && isPending) {
-    return createPortal(<div className={styles.overlay} aria-busy="true" />, document.body);
+  // Network games (simultaneous, strict projection) show only the viewer's own home block;
+  // a single screen / host operator sees the current player's block behind the pass-screen gate.
+  const isNetwork = setup?.simultaneous === true;
+  const mySeat = isNetwork ? (me?.player_id ?? null) : null;
+  const singleScreenSubjectId = setup?.chooserId
+    ? setup.chooserId
+    : (players.find((p) => !readySet.has(p.id))?.id ?? null);
+  const subjectId = isNetwork ? mySeat : singleScreenSubjectId;
+  const subject = players.find((p) => p.id === subjectId);
+  const home = setup?.home ?? null;
+  const picked = pickedState?.for === subjectId ? pickedState.id : null;
+
+  if (home && subjectId && draft.for !== subjectId) {
+    setDraft({ for: subjectId, ...homeDraftFrom(home) });
   }
-  if (!setup && (dismissed || !revealedByUs)) return null;
+  const currentDraft: HomeDraft | null =
+    home && subjectId
+      ? draft.for === subjectId
+        ? draft
+        : homeDraftFrom(home)
+      : null;
+  const draftErrors =
+    home && currentDraft ? validateHomeDraft(home, currentDraft) : [];
+  const secretOk =
+    setup === null ||
+    setup.candidates.length === 0 ||
+    (picked !== null && setup.candidates.includes(picked));
+  const alreadyReady =
+    !!home && (home.ready || (subjectId !== null && readySet.has(subjectId)));
+  const canReady =
+    !!home &&
+    !!subjectId &&
+    !!currentDraft &&
+    !alreadyReady &&
+    !busy &&
+    draftErrors.length === 0 &&
+    secretOk;
+
+  const isHost = !me?.network || me?.host === true;
+  const canSkip = skipEnabled && isHost;
 
   const run = (action: () => Promise<void>, after?: () => void) => {
     if (busy) return;
@@ -105,194 +161,87 @@ export function GameSetupOverlay() {
       .finally(() => setBusy(false));
   };
 
-  // Seats nobody named ("Player p2") are called by their faction, like everywhere else.
-  const players = (setup?.players ?? []).map((p) => {
-    const seat = gameData?.playerData?.find((d) => d.discordId === p.id);
-    return seat ? { ...p, name: getTableName(seat) } : p;
-  });
-  const speaker = players.find((p) => p.id === setup?.speakerId);
-
-  // Odkryte cele I etapu (po kliknięciu mówcy) — z dokumentu web-data.
-  const revealedKeys = (gameData?.objectives?.stage1Objectives ?? [])
-    .filter((o) => o.revealed)
-    .map((o) => o.key);
-
-  const stage = setup?.stage ?? "OBJECTIVES";
-  const content = (() => {
-    if (!setup) {
-      return (
-        <ObjectivesStage
-          stage1Hidden={Math.max(STAGE_SLOTS - REVEAL_COUNT, 0)}
-          stage2Hidden={STAGE_SLOTS}
-          revealedKeys={revealedKeys}
-          speakerName={speaker?.name ?? ""}
-          done
-          busy={busy}
-          onReveal={() => undefined}
-        />
-      );
-    }
-    if (setup.stage === "SECRETS" && setup.simultaneous) {
-      // Sieć: wybieram tylko swój cel, od razu (bez bramki — ekran jest mój).
-      const mine = players.find((p) => p.id === setup.candidatesFor);
-      if (!mine || setup.candidates.length === 0) {
-        const waiting = players
-          .filter((p) => setup.pending.includes(p.id))
-          .map((p) => p.name)
-          .join(", ");
-        return (
-          <p className={styles.lead}>
-            {mySeat && !setup.pending.includes(mySeat)
-              ? "You kept your secret objective. "
-              : ""}
-            Waiting for {waiting || "the other players"}…
-          </p>
-        );
-      }
-      return (
-        <SecretsStage
-          setup={setup}
-          chooser={mine}
-          ready
-          picked={picked}
-          busy={busy}
-          onReady={() => undefined}
-          onPick={setPicked}
-          onConfirm={() => {
-            if (!picked) return;
-            run(
-              () => setupSecret(mine.id, picked),
-              () => setPicked(null),
-            );
-          }}
-        />
-      );
-    }
-    if (setup.stage === "SECRETS") {
-      const chooser = players.find((p) => p.id === setup.chooserId);
-      return (
-        <SecretsStage
-          setup={setup}
-          chooser={chooser}
-          ready={readyFor === setup.chooserId}
-          picked={picked}
-          busy={busy}
-          onReady={() => setReadyFor(setup.chooserId)}
-          onPick={setPicked}
-          onConfirm={() => {
-            if (!chooser || !picked) return;
-            run(
-              () => setupSecret(chooser.id, picked),
-              () => {
-                setPicked(null);
-                setReadyFor(null);
-              },
-            );
-          }}
-        />
-      );
-    }
-    if (setup.stage === "CUSTODIANS") {
-      return (
-        <CustodiansStage
-          speakerName={speaker?.name ?? "The speaker"}
-          canAct={!mySeat || mySeat === speaker?.id}
-          busy={busy}
-          onPlace={() => speaker && run(() => setupCustodians(speaker.id))}
-        />
-      );
-    }
-    return (
-      <ObjectivesStage
-        stage1Hidden={setup.stage1Hidden}
-        stage2Hidden={setup.stage2Hidden}
-        revealedKeys={[]}
-        speakerName={speaker?.name ?? "The speaker"}
-        done={false}
-        canAct={!mySeat || mySeat === speaker?.id}
-        busy={busy}
-        onReveal={() =>
-          speaker &&
-          run(
-            () => setupRevealObjectives(speaker.id),
-            () => {
-              setDismissed(false);
-              setRevealedByUs(true);
-            },
-          )
-        }
-      />
+  const onReady = () => {
+    if (!subjectId || !home || !currentDraft || !canReady) return;
+    const placement = currentDraft.placement;
+    const startingTech = home.techAmount > 0 ? currentDraft.tech : null;
+    const objective = setup && setup.candidates.length > 0 ? picked : null;
+    run(
+      async () => {
+        await setupHome(subjectId, placement, startingTech);
+        if (objective) await setupSecret(subjectId, objective);
+      },
+      () => setPickedState(null),
     );
-  })();
+  };
 
-  return (
-    // A full-screen window like the others (T-0496, finding I): the Decisions column yields to it.
-    <FullscreenWindow className={styles.overlay} label="Game setup" data-fullscreen-overlay="">
-      <div className={styles.panel}>
-        <header className={styles.header}>
-          <p className={styles.kicker}>Game setup</p>
-          <h1 className={styles.title}>
-            {finished || !setup ? STAGE_TITLES.OBJECTIVES : STAGE_TITLES[stage]}
-          </h1>
-          <SetupProgress stage={finished || !setup ? "DONE" : stage} />
-        </header>
+  if (newGame && isPending) {
+    return createPortal(<div className={styles.overlay} aria-busy="true" />, document.body);
+  }
+  if (!setup && (!sawSetup || dismissed)) return null;
 
-        {setup && setup.stage === "SECRETS" && (
-          <ul className={styles.roster} aria-label="Players">
-            {players.map((p) => (
-              <li
-                key={p.id}
-                className={`${styles.rosterItem} ${
-                  (setup.simultaneous ? setup.pending.includes(p.id) : p.id === setup.chooserId)
-                    ? styles.rosterActive
-                    : ""
-                }`}
-                style={playerSwatch(p)}
+  // Legacy saves keep their old setup stages; only the host shortcut can finish them now.
+  if (setup && setup.stage !== "HOME") {
+    return (
+      <FullscreenWindow
+        className={styles.overlay}
+        label="Game setup"
+        data-fullscreen-overlay=""
+      >
+        <div className={styles.panel}>
+          <header className={styles.header}>
+            <p className={styles.kicker}>Game setup</p>
+            <h1 className={styles.title}>Game setup</h1>
+          </header>
+          <div className={styles.body}>
+            <p className={styles.lead}>
+              This saved game uses an older setup flow.{" "}
+              {isHost
+                ? "Use Skip setup (random) to finish it."
+                : "Waiting for the host to finish setup…"}
+            </p>
+          </div>
+          {isHost && (
+            <footer className={styles.footer}>
+              <button
+                type="button"
+                className={buttonClass("default", "lg")}
+                disabled={busy}
+                onClick={() =>
+                  run(
+                    () => setupSkip(),
+                    () => setDismissed(true),
+                  )
+                }
               >
-                {p.faction ? <CircularFactionIcon faction={p.faction} size={26} /> : null}
-                <span>{p.name}</span>
-                <span className={styles.rosterState}>
-                  {p.chosen
-                    ? "✓ chosen"
-                    : setup.simultaneous
-                      ? p.id === mySeat
-                        ? "your pick"
-                        : "choosing…"
-                      : p.id === setup.chooserId
-                        ? "choosing…"
-                        : "waiting"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+                Skip setup (random)
+              </button>
+            </footer>
+          )}
+        </div>
+      </FullscreenWindow>
+    );
+  }
 
-        <div className={styles.body}>{content}</div>
-
-        {setup && canSkip && (
-          <footer className={styles.footer}>
-            <button
-              type="button"
-              className={buttonClass("default", "lg")}
-              disabled={busy}
-              title="Random secret objectives, Custodians token placed, two Stage I objectives revealed"
-              onClick={() =>
-                run(
-                  () => setupSkip(),
-                  () => {
-                    setPicked(null);
-                    setReadyFor(null);
-                    setDismissed(true);
-                  },
-                )
-              }
-            >
-              Skip setup (random)
-            </button>
-          </footer>
-        )}
-
-        {finished && (
+  // Setup is over: show the Custodians landing + the two revealed Stage I objectives.
+  if (!setup) {
+    const revealedKeys = (gameData?.objectives?.stage1Objectives ?? [])
+      .filter((o) => o.revealed)
+      .map((o) => o.key);
+    return (
+      <FullscreenWindow
+        className={styles.overlay}
+        label="Game setup"
+        data-fullscreen-overlay=""
+      >
+        <div className={styles.panel}>
+          <header className={styles.header}>
+            <p className={styles.kicker}>Game setup</p>
+            <h1 className={styles.title}>Public objectives</h1>
+          </header>
+          <div className={styles.body}>
+            <RevealStage revealedKeys={revealedKeys} />
+          </div>
           <footer className={styles.footer}>
             <button
               type="button"
@@ -303,214 +252,229 @@ export function GameSetupOverlay() {
               Begin the Strategy Phase
             </button>
           </footer>
+        </div>
+      </FullscreenWindow>
+    );
+  }
+
+  const showGate =
+    !isNetwork && subjectId !== null && gatedFor !== subjectId;
+
+  return (
+    <FullscreenWindow
+      className={styles.overlay}
+      label="Game setup"
+      data-fullscreen-overlay=""
+    >
+      <div className={styles.panel}>
+        <header className={styles.header}>
+          <p className={styles.kicker}>Game setup</p>
+          <h1 className={styles.title}>Home setup</h1>
+        </header>
+
+        <div className={styles.body}>
+          {showGate ? (
+            <PassScreenGate
+              player={subject}
+              onContinue={() => setGatedFor(subjectId)}
+            />
+          ) : home && currentDraft && subjectId ? (
+            <div className={styles.split}>
+              <HomeSetupPanel
+                home={home}
+                draft={currentDraft}
+                onChange={(next) => setDraft({ for: subjectId, ...next })}
+                faction={subject?.faction ?? null}
+                color={subject?.color ?? null}
+                disabled={alreadyReady || busy}
+              />
+              <section className={styles.secretPanel} aria-label="Secret objective">
+                <h2 className={styles.panelHeading}>Secret objective</h2>
+                {setup.candidates.length > 0 ? (
+                  <>
+                    <p className={styles.lead}>
+                      Choose the objective you keep. The other one is shuffled back into
+                      the secret objective deck.
+                    </p>
+                    <div className={styles.choices}>
+                      {setup.candidates.map((id) => {
+                        const name = getSecretObjectiveData(id)?.name ?? id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            className={`${styles.choice} ${
+                              picked === id ? styles.choicePicked : ""
+                            }`}
+                            aria-pressed={picked === id}
+                            aria-label={`Secret objective: ${name}`}
+                            disabled={alreadyReady || busy}
+                            onClick={() => setPickedState({ for: subjectId, id })}
+                          >
+                            <SecretObjectiveCard secretId={id} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <p className={styles.lead}>
+                    You have already kept your secret objective.
+                  </p>
+                )}
+              </section>
+            </div>
+          ) : (
+            <WaitingList players={players} ready={readyIds} selfReady={false} />
+          )}
+        </div>
+
+        {alreadyReady && (
+          <footer className={styles.footer}>
+            <WaitingList players={players} ready={readyIds} selfReady />
+          </footer>
+        )}
+
+        {!alreadyReady && home && currentDraft && subjectId && !showGate && (
+          <footer className={styles.footer}>
+            <button
+              type="button"
+              className={buttonClass("primary", "lg")}
+              disabled={!canReady}
+              onClick={onReady}
+            >
+              Ready
+            </button>
+          </footer>
+        )}
+
+        {canSkip && (
+          <footer className={styles.footer}>
+            <button
+              type="button"
+              className={buttonClass("default", "lg")}
+              disabled={busy}
+              title="Random secret objectives, default home placement, Custodians token placed, two Stage I objectives revealed"
+              onClick={() =>
+                run(
+                  () => setupSkip(),
+                  () => {
+                    setPickedState(null);
+                    setDismissed(true);
+                  },
+                )
+              }
+            >
+              Skip setup (random)
+            </button>
+          </footer>
         )}
       </div>
     </FullscreenWindow>
   );
 }
 
-const PROGRESS_STEPS: { id: GameSetup["stage"]; label: string }[] = [
-  { id: "SECRETS", label: "Secrets" },
-  { id: "CUSTODIANS", label: "Custodians" },
-  { id: "OBJECTIVES", label: "Objectives" },
-];
-
-function SetupProgress({ stage }: { stage: GameSetup["stage"] | "DONE" }) {
-  const current = stage === "DONE" ? PROGRESS_STEPS.length : PROGRESS_STEPS.findIndex((s) => s.id === stage);
-  return (
-    <ol className={styles.progress} aria-label="Setup progress">
-      {PROGRESS_STEPS.map((step, index) => (
-        <li
-          key={step.id}
-          className={`${styles.progressItem} ${
-            index < current ? styles.progressDone : index === current ? styles.progressNow : ""
-          }`}
-          aria-current={index === current ? "step" : undefined}
-        >
-          {step.label}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/* ── Etap 1: tajne cele ──────────────────────────────────────────────────── */
-
-type SecretsStageProps = {
-  setup: GameSetup;
-  chooser?: GameSetupPlayer;
-  ready: boolean;
-  picked: string | null;
-  busy: boolean;
-  onReady: () => void;
-  onPick: (id: string) => void;
-  onConfirm: () => void;
+type WaitingListProps = {
+  players: SetupPlayerView[];
+  /** Player ids that already clicked Ready (public `setup.ready`). */
+  ready: string[];
+  /** Whether this viewer is one of the ready players. */
+  selfReady: boolean;
 };
 
-function SecretsStage({
-  setup,
-  chooser,
-  ready,
-  picked,
-  busy,
-  onReady,
-  onPick,
-  onConfirm,
-}: SecretsStageProps) {
-  const name = chooser?.name ?? "Player";
-  if (!chooser) {
-    return <p className={styles.lead}>Waiting for the next player…</p>;
-  }
-  // Bramka hot-seat: dopóki wybierający nie potwierdzi, że to on patrzy, karty są zakryte.
-  if (!ready) {
+function WaitingList({ players, ready, selfReady }: WaitingListProps) {
+  const readySet = new Set(ready);
+  const waiting = players.filter((p) => !readySet.has(p.id));
+  if (waiting.length === 0) {
     return (
-      <div className={styles.gate} style={playerSwatch(chooser)}>
-        {chooser.faction ? <CircularFactionIcon faction={chooser.faction} size={72} /> : null}
-        <p className={styles.lead}>
-          <b>{name}</b>, you draw two secret objectives and keep one.
-        </p>
-        <p className={styles.hint}>Make sure only you can see the screen.</p>
-        <button type="button" className={buttonClass("primary", "lg")} onClick={onReady} autoFocus>
-          I'm {name} — show my objectives
-        </button>
-      </div>
+      <p className={styles.lead}>
+        {selfReady ? "You are ready. " : ""}Everyone is ready — revealing objectives…
+      </p>
     );
   }
   return (
-    <div className={styles.secrets} style={playerSwatch(chooser)}>
+    <div className={styles.waiting} role="status">
       <p className={styles.lead}>
-        <b>{name}</b>, choose the objective you keep. The other one is shuffled back into the
-        secret objective deck.
+        {selfReady ? "You are ready. Waiting for:" : "Waiting for:"}
       </p>
-      <div className={styles.choices}>
-        {setup.candidates.map((id) => (
-          <button
-            key={id}
-            type="button"
-            className={`${styles.choice} ${picked === id ? styles.choicePicked : ""}`}
-            aria-pressed={picked === id}
-            onClick={() => onPick(id)}
-          >
-            <SecretObjectiveCard secretId={id} />
-          </button>
+      <ul className={styles.playerChips} aria-label="Waiting for players">
+        {waiting.map((p) => (
+          <li key={p.id} className={styles.playerChip} style={playerSwatch(p)}>
+            {p.faction ? <CircularFactionIcon faction={p.faction} size={24} /> : null}
+            <span>{p.name}</span>
+          </li>
         ))}
-      </div>
+      </ul>
+    </div>
+  );
+}
+
+function PassScreenGate({
+  player,
+  onContinue,
+}: {
+  player?: SetupPlayerView;
+  onContinue: () => void;
+}) {
+  const name = player?.name ?? "Player";
+  return (
+    <div className={styles.gate} style={playerSwatch(player)}>
+      {player?.faction ? <CircularFactionIcon faction={player.faction} size={72} /> : null}
+      <p className={styles.lead}>
+        <b>{name}</b>, set up your home planets and keep one secret objective.
+      </p>
+      <p className={styles.hint}>Make sure only you can see the screen.</p>
       <button
         type="button"
         className={buttonClass("primary", "lg")}
-        disabled={!picked || busy}
-        onClick={onConfirm}
+        onClick={onContinue}
+        autoFocus
       >
-        Keep this objective
+        I'm {name} — show my setup
       </button>
     </div>
   );
 }
 
-/* ── Etap 2: żeton Custodians ───────────────────────────────────────────── */
+/* ── Reveal: Custodians token + the two revealed Stage I objectives ───────── */
 
-function CustodiansStage({
-  speakerName,
-  canAct,
-  busy,
-  onPlace,
-}: {
-  speakerName: string;
-  /** Czy ten ekran może kliknąć (w sieci tylko mówca). */
-  canAct: boolean;
-  busy: boolean;
-  onPlace: () => void;
-}) {
-  return (
-    <div className={styles.custodians}>
-      <img
-        className={styles.custodianToken}
-        src={assetUrl("/tokens/token_custodian.png")}
-        alt="Custodians token"
-      />
-      <p className={styles.lead}>
-        <b>{speakerName}</b> (speaker) places the Custodians token on Mecatol Rex.
-      </p>
-      <p className={styles.hint}>
-        Landing ground forces on Mecatol Rex requires spending 6 influence and removes the token.
-      </p>
-      {canAct ? (
-        <button type="button" className={buttonClass("primary", "lg")} disabled={busy} onClick={onPlace}>
-          Place on Mecatol Rex
-        </button>
-      ) : (
-        <p className={styles.hint}>Waiting for {speakerName}…</p>
-      )}
-    </div>
-  );
-}
-
-/* ── Etap 3: cele publiczne ─────────────────────────────────────────────── */
-
-type ObjectivesStageProps = {
-  stage1Hidden: number;
-  stage2Hidden: number;
-  /** Klucze odkrytych celów I etapu (po odkryciu — odwracają pierwsze karty). */
-  revealedKeys: string[];
-  speakerName: string;
-  done: boolean;
-  /** Czy ten ekran może odkryć cele (w sieci tylko mówca); domyślnie tak. */
-  canAct?: boolean;
-  busy: boolean;
-  onReveal: () => void;
-};
-
-function ObjectivesStage({
-  stage1Hidden,
-  stage2Hidden,
-  revealedKeys,
-  speakerName,
-  done,
-  canAct = true,
-  busy,
-  onReveal,
-}: ObjectivesStageProps) {
-  const revealed = revealedKeys.slice(0, REVEAL_COUNT);
+function RevealStage({ revealedKeys }: { revealedKeys: string[] }) {
   return (
     <div className={styles.objectives}>
+      <div className={styles.custodians}>
+        <img
+          className={styles.custodianToken}
+          src={assetUrl("/tokens/token_custodian.png")}
+          alt="Custodians token"
+        />
+        <p className={styles.lead}>
+          <b>The Custodians token</b> lands on Mecatol Rex.
+        </p>
+        <p className={styles.hint}>
+          Landing ground forces on Mecatol Rex requires spending 6 influence and removes
+          the token.
+        </p>
+      </div>
       <ObjectiveRow
         label="Stage I"
         back="/player_area/cardback_public1.png"
-        revealed={revealed}
-        hidden={stage1Hidden}
-        openSlots={done ? REVEAL_COUNT : 0}
-        flip={done}
+        revealed={revealedKeys.slice(0, REVEAL_COUNT)}
+        hidden={Math.max(STAGE_SLOTS - REVEAL_COUNT, 0)}
+        openSlots={REVEAL_COUNT}
+        flip
       />
       <ObjectiveRow
         label="Stage II"
         back="/player_area/cardback_public2.png"
         revealed={[]}
-        hidden={stage2Hidden}
+        hidden={STAGE_SLOTS}
         openSlots={0}
         flip={false}
       />
-      {done ? (
-        <p className={styles.lead}>
-          The first two Stage I objectives are open. The remaining eight stay hidden until the
-          Status Phase.
-        </p>
-      ) : !canAct ? (
-        <p className={styles.lead}>
-          Waiting for <b>{speakerName}</b> (speaker) to reveal two Stage I objectives…
-        </p>
-      ) : (
-        <button
-          type="button"
-          className={styles.revealBox}
-          disabled={busy}
-          onClick={onReveal}
-        >
-          <span className={styles.revealTitle}>Reveal two Stage I objectives</span>
-          <span className={styles.revealHint}>
-            <b>{speakerName}</b> (speaker) clicks to turn the first two cards face up
-          </span>
-        </button>
-      )}
+      <p className={styles.lead}>
+        The first two Stage I objectives are open. The remaining eight stay hidden until
+        the Status Phase.
+      </p>
     </div>
   );
 }
@@ -525,16 +489,16 @@ function ObjectiveRow({
 }: {
   label: string;
   back: string;
-  /** Klucze kart, które będą odwrócone (zajmują pierwsze miejsca w rzędzie). */
+  /** Keys of the cards that turn face up (they take the first slots of the row). */
   revealed: string[];
-  /** Karty nadal zakryte po odkryciu. */
+  /** Cards still face down after the reveal. */
   hidden: number;
-  /** Miejsca na odkryte karty (0 przed odkryciem — wtedy `hidden` obejmuje wszystkie). */
+  /** Room for the revealed cards (0 before the reveal, when `hidden` covers all). */
   openSlots: number;
   flip: boolean;
 }) {
-  // `flip` = setup domknięty; odwracamy karty odkryte (jeśli dane jeszcze nie dotarły,
-  // karta zostaje rewersem do czasu odświeżenia web-data).
+  // `flip` = setup done; cards whose data has not arrived yet stay face down until the
+  // web-data refresh lands.
   const total = hidden + openSlots;
   const slots = Array.from({ length: Math.max(total, 0) }, (_, i) => i);
   return (
@@ -550,7 +514,11 @@ function ObjectiveRow({
               className={`${styles.card} ${data ? styles.cardFlipped : ""}`}
               style={{ "--i": i } as CSSProperties}
             >
-              <img className={styles.cardBack} src={assetUrl(back)} alt="Hidden objective" />
+              <img
+                className={styles.cardBack}
+                src={assetUrl(back)}
+                alt="Hidden objective"
+              />
               {data && (
                 <div className={styles.cardFront}>
                   <b className={styles.cardName}>{data.name}</b>

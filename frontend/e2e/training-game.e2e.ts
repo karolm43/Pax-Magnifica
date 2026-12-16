@@ -33,16 +33,16 @@ test("the training game starts from the menu and the guide leads to the first ca
   await page.screenshot({ path: `${SHOTS}/confirmation-1366.png` });
   await page.getByRole("button", { name: "Start training game" }).click();
 
-  // The same in-game setup window as any solo game; the human is the speaker (p1).
+  // The same in-game setup window as any solo game: keep a secret objective and click
+  // Ready; the engine then places Custodians and reveals the two Stage I objectives itself.
   await expect(page).toHaveURL(/\/game$/);
   const setup = page.getByRole("dialog", { name: "Game setup" });
-  await expect(setup.getByRole("heading", { name: "Secret objectives" })).toBeVisible();
-  await setup.getByRole("button", { name: /Secret objective/ }).first().click();
-  await setup.getByRole("button", { name: "Keep this objective" }).click();
-  await expect(setup.getByRole("heading", { name: "Custodians token" })).toBeVisible();
-  await setup.getByRole("button", { name: "Place on Mecatol Rex" }).click();
+  await expect(setup.getByRole("heading", { name: "Home setup" })).toBeVisible();
+  await expect(setup.getByRole("region", { name: "Secret objective" })).toBeVisible();
+  await setup.getByRole("button", { name: /^Secret objective: / }).first().click();
+  await setup.getByRole("button", { name: "Ready" }).click();
   await expect(setup.getByRole("heading", { name: "Public objectives" })).toBeVisible();
-  await setup.getByRole("button", { name: /Reveal two Stage I objectives/ }).click();
+  await expect(setup.getByRole("img", { name: "Custodians token" })).toBeVisible();
   await setup.getByRole("button", { name: "Begin the Strategy Phase" }).click();
   await expect(setup).toBeHidden();
 

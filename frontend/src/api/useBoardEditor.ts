@@ -1175,7 +1175,23 @@ export function useBoardEditor() {
     [refresh],
   );
 
-  // --- Setup startowy (tajne cele, żeton Custodians, odkrycie celów; RULES.md 45) ---
+  // --- Setup window (home placement + starting tech, secret objective; RULES.md 45.4) ---
+
+  const setupHome = useCallback(
+    async (
+      playerId: string,
+      placement: Record<string, Record<string, number>>,
+      startingTech: string[] | null = null,
+    ) => {
+      await post("/setup/home", {
+        player_id: playerId,
+        placement,
+        starting_tech: startingTech,
+      });
+      await refresh();
+    },
+    [refresh],
+  );
 
   const setupSecret = useCallback(
     async (playerId: string, objectiveId: string) => {
@@ -1183,22 +1199,6 @@ export function useBoardEditor() {
         player_id: playerId,
         objective_id: objectiveId,
       });
-      await refresh();
-    },
-    [refresh],
-  );
-
-  const setupCustodians = useCallback(
-    async (playerId: string) => {
-      await post("/setup/custodians", { player_id: playerId });
-      await refresh();
-    },
-    [refresh],
-  );
-
-  const setupRevealObjectives = useCallback(
-    async (playerId: string) => {
-      await post("/setup/reveal-objectives", { player_id: playerId });
       await refresh();
     },
     [refresh],
@@ -1294,9 +1294,8 @@ export function useBoardEditor() {
     setPlayerHand,
     strategySecondary,
     strategyPrimaryStep,
+    setupHome,
     setupSecret,
-    setupCustodians,
-    setupRevealObjectives,
     setupSkip,
     closeWindow,
   };

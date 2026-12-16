@@ -1478,9 +1478,9 @@ export type GameSetup = {
   /** Players who clicked Ready (public; complement = waiting list). */
   ready?: string[];
   /** Legacy stages only (backend no longer sends these fields, T-0593). */
-  custodiansPlaced: boolean;
-  stage1Hidden: number;
-  stage2Hidden: number;
+  custodiansPlaced?: boolean;
+  stage1Hidden?: number;
+  stage2Hidden?: number;
 };
 
 export type Objective = {

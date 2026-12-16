@@ -33,8 +33,9 @@ async function hostLobbyFor2(page: Page): Promise<string | null> {
 
 /*
  * Wspólny początek gry na dwóch ludzkich miejscach: gość wchodzi linkiem, każdy wybiera
- * swoją frakcję, host startuje, obaj pomijają intro i biorą po tajnym celu. Kończy na
- * kroku Custodians, wspólnym dla obu okien.
+ * swoją frakcję, host startuje, obaj pomijają intro i wybierają swój tajny cel oraz dom.
+ * Ostatni Ready automatycznie kładzie Custodians i odkrywa dwa cele I etapu — okno stoi
+ * na ekranie odkrycia u obu graczy (Begin zamyka je po stronie każdego klienta).
  */
 async function joinTwoPlayerGame(host: Page, guest: Page, link: string): Promise<void> {
   // Gość dołącza; host widzi go w lobby na żywo (push przez WebSocket).
@@ -69,19 +70,24 @@ async function joinTwoPlayerGame(host: Page, guest: Page, link: string): Promise
   await Promise.all([waitForTableCode(host), waitForTableCode(guest)]);
   await host.getByRole("button", { name: "Start game" }).click();
 
-  // Obaj dostają intro i trafiają do wyboru tajnych celów — równocześnie, każdy swoje karty.
+  // Network game: each browser shows only its own home + secret block (no pass-screen gate).
   for (const page of [host, guest]) {
     await page.getByRole("button", { name: "Skip" }).click();
     await expect(page).toHaveURL(/\/game$/);
     const setup = page.getByRole("dialog", { name: "Game setup" });
-    await expect(setup.getByRole("heading", { name: "Secret objectives" })).toBeVisible();
-    await setup.getByRole("button", { name: /Secret objective ·/ }).first().click();
-    await setup.getByRole("button", { name: "Keep this objective" }).click();
+    await expect(setup.getByRole("heading", { name: "Home setup" })).toBeVisible();
+    await expect(setup.getByRole("region", { name: "Your home" })).toBeVisible();
+    await expect(setup.getByRole("region", { name: "Secret objective" })).toBeVisible();
+    await expect(setup.getByRole("button", { name: /— show my setup$/ })).toHaveCount(0);
+    await setup.getByRole("button", { name: /^Secret objective: / }).first().click();
+    await setup.getByRole("button", { name: "Ready" }).click();
   }
 
-  // Obaj wybrali → setup idzie dalej u obu (krok Custodians).
+  // Both ready → the engine reveals Custodians + the two Stage I objectives in both windows.
   for (const page of [host, guest]) {
-    await expect(page.getByRole("heading", { name: "Custodians token" })).toBeVisible();
+    await expect(
+      page.getByRole("dialog", { name: "Game setup" }).getByRole("heading", { name: "Public objectives" }),
+    ).toBeVisible();
   }
 }
 
@@ -167,10 +173,11 @@ test("host + gość: ręka gospodarza nad tym samym kaflem, choć gość ma inny
   await guestLooksFromTheirSeat(guest);
 
   await joinTwoPlayerGame(host, guest, link!);
-  // The host skips the rest of the setup; the guest's wizard closes on the push.
-  await host.getByRole("button", { name: "Skip setup (random)" }).click();
-  await expect(host.getByRole("dialog", { name: "Game setup" })).toBeHidden();
-  await expect(guest.getByRole("dialog", { name: "Game setup" })).toBeHidden();
+  // Both players see the auto reveal; Begin closes the setup window on each client.
+  for (const page of [host, guest]) {
+    await page.getByRole("button", { name: "Begin the Strategy Phase" }).click();
+    await expect(page.getByRole("dialog", { name: "Game setup" })).toBeHidden();
+  }
 
   // The tour is offered only once the host has their Strategy Cards (T-0044/T-0048). Two players
   // pick two cards each; the Speaker is drawn at setup, so drive whichever page has the turn.

@@ -12,7 +12,7 @@ test("menu startowe ładuje się bez błędów", async ({ page }) => {
   }
 });
 
-test("setup przeklikany ręcznie: tajny cel → Custodians → cele publiczne → faza strategii", async ({
+test("setup przeklikany ręcznie: brama → dom + tajny cel → Ready → cele publiczne → faza strategii", async ({
   page,
 }) => {
   // Manual setup flow on top of startSoloGame measured ~57 s warm (cold Vite
@@ -21,21 +21,21 @@ test("setup przeklikany ręcznie: tajny cel → Custodians → cele publiczne �
   await startSoloGame(page);
   const setup = page.getByRole("dialog", { name: "Game setup" });
 
-  // 1. Tajne cele: boty wybrały od razu, człowiek wybiera jeden z dwóch.
-  await expect(setup.getByRole("heading", { name: "Secret objectives" })).toBeVisible();
-  const keep = setup.getByRole("button", { name: "Keep this objective" });
-  await expect(keep).toBeDisabled();
-  await setup.getByRole("button", { name: /Secret objective ·/ }).first().click();
-  await expect(keep).toBeEnabled();
-  await keep.click();
+  // 1. Solo game: the dialog shows Tester's own home + secret objective on one screen.
+  await expect(setup.getByRole("heading", { name: "Home setup" })).toBeVisible();
+  await expect(setup.getByRole("region", { name: "Your home" })).toBeVisible();
+  await expect(setup.getByRole("region", { name: "Secret objective" })).toBeVisible();
 
-  // 2. Wszyscy wybrali → mówca (tu: człowiek) kładzie żeton Custodians na Mecatol Rex.
-  await expect(setup.getByRole("heading", { name: "Custodians token" })).toBeVisible();
-  await setup.getByRole("button", { name: "Place on Mecatol Rex" }).click();
+  // 2. Bots are ready at creation; the human keeps one secret objective and clicks Ready.
+  const ready = setup.getByRole("button", { name: "Ready" });
+  await expect(ready).toBeDisabled();
+  await setup.getByRole("button", { name: /^Secret objective: / }).first().click();
+  await expect(ready).toBeEnabled();
+  await ready.click();
 
-  // 3. Cele publiczne: mówca odkrywa dwa pierwsze cele Etapu I.
+  // 3. Last Ready: Custodians token + two Stage I objectives are revealed automatically.
   await expect(setup.getByRole("heading", { name: "Public objectives" })).toBeVisible();
-  await setup.getByRole("button", { name: /Reveal two Stage I objectives/ }).click();
+  await expect(setup.getByRole("img", { name: "Custodians token" })).toBeVisible();
   await expect(setup.getByRole("region", { name: "Stage I objectives" })).toContainText("1 VP");
   await setup.getByRole("button", { name: "Begin the Strategy Phase" }).click();
 
@@ -43,10 +43,10 @@ test("setup przeklikany ręcznie: tajny cel → Custodians → cele publiczne �
   await expect(page.getByRole("heading", { name: "Strategy Phase" })).toBeVisible();
 });
 
-test("bez opcji w Settings ekran tajnych celów nie ma „Skip setup (random)”", async ({ page }) => {
+test("bez opcji w Settings ekran setupu nie ma „Skip setup (random)”", async ({ page }) => {
   await startSoloGame(page);
   const setup = page.getByRole("dialog", { name: "Game setup" });
-  await expect(setup.getByRole("heading", { name: "Secret objectives" })).toBeVisible();
+  await expect(setup.getByRole("heading", { name: "Home setup" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Skip setup (random)" })).toHaveCount(0);
 });
 
