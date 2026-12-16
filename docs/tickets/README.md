@@ -2,10 +2,9 @@
 
 One ticket = one work block = one commit-sized change. `director` (Opus High)
 writes tickets and queues them in `docs/tickets/QUEUE.md`; `orchestrator` (Opus
-Medium) drives them through `builder` (`opencode-go/deepseek-v4.1-flash#high`) or `designer` (Opus
-Medium), verifies via `reviewer` (SubQ Savant `#high`) and targeted QA, and closes them.
+Medium) drives them through `builder` (`opencode-go/deepseek-v4.1-flash#high`) or `designer` (`openai/gpt-6.3-astra#medium`), verifies via `reviewer` (Muse Ember 1.1 `#high`) and targeted QA, and closes them.
 Code review never runs on Opus (user decision 2026-12-12): no `model` override to `claude-agent/opus*`
-for `reviewer`; if SubQ Savant is unavailable, use a fresh `deepseek-v4.1-flash#high` `reviewer`. Exception: screenshot
+for `reviewer`; if Muse Ember 1.1 is unavailable, use a fresh `deepseek-v4.1-flash#high` `reviewer`. Exception: screenshot
 eye review (T-0294, T-0345) may use non-Opus workers and Opus.
 
 ## Files
@@ -76,7 +75,7 @@ T-0294, the user's game). Row F follows `docs/audit/PLAYTEST_CHECKLIST.md`.
 2. `orchestrator` gives `builder` (or `designer`) the ticket path plus a short brief.
 3. Worker sets `in-progress`, implements, runs QA, sets `review`, writes
    `## Result` (with `### Anti-vacuity` when behavior changed).
-4. `orchestrator` runs `reviewer` (`subq-savant-1.4-free`) and re-runs the targeted QA.
+4. `orchestrator` runs `reviewer` (`opencode-go/muse-ember-1.1#high`) and re-runs the targeted QA.
    Clean (`APPROVE`) → `done`; not clean → back to the same worker with the exact
    failure (max 2 rework rounds). Ambiguity → `blocked` with `## Question`, never
    `review` with the question in prose.
@@ -88,7 +87,7 @@ T-0294, the user's game). Row F follows `docs/audit/PLAYTEST_CHECKLIST.md`.
 
 - One block per ticket. If it needs two, write two tickets.
 - Parallel tickets are allowed only when their file sets do not overlap.
-- At most one Claude worker (`designer`) at a time: they share the user's usage limit.
+- At most one `designer` at a time: avoid overlapping edits in `frontend/src/**` and concurrent browser/test runs.
 - A ticket names its tests. A player-usable component names its flow scenario
   in `tests/factions/test_flows_<faction>.py`.
 - A ticket that can still be picked up names only files that exist, except the

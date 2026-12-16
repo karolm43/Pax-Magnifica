@@ -1,7 +1,7 @@
 ---
 id: T-0632
 title: In-game UI review - findings per surface for the game table outside the decision windows (top bar, player boards, tech, objectives, strategy cards, map chrome)
-status: open
+status: done
 owner: orchestrator
 scope: docs
 created: 2026-12-16
@@ -84,3 +84,10 @@ uv run pytest -q tests/test_tickets.py
 - Code changes of any kind; new e2e specs in the repo.
 - Decision windows and scenes (SHELL_REVIEW), pre-game screens (PREGAME_REVIEW), the 3D dice stage, trailer.
 - Writing the style spec (T-0633) or new fix tickets (director).
+
+## Result
+
+- `docs/audit/2026-12-16/INGAME_REVIEW.md`: run facts, 22 findings (17 game-table from 529 playtest shots, 5 overlays from 20 shots), patterns for T-0633.
+- 13 `NEW` (IG-01, 02, 03, 10, 11, 12, 13, 15, 18, 19, 20, 21, 22) for the director to ticket; 9 covered by open tickets (T-0568, T-0570, T-0572, T-0586, T-0590, T-0634, T-0635, T-0636).
+- Shots: `fuzz_reports/playtest/{official-4p,pax-3p}/`, `fuzz_reports/ingame_review/` (git-ignored). Verdicts by Opus (orchestrator); overlay shots taken by a builder on isolated ports :8200/:5473.
+- Incident: the overlay worker briefly killed the designer's :8100 e2e backend during T-0608's shell audit; T-0608 re-runs its audit on clean ports.
