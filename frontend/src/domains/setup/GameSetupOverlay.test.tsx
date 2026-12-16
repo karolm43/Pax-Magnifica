@@ -73,6 +73,8 @@ function home(over: Partial<GameSetupHome> = {}): GameSetupHome {
       tequran: { infantry: 1, mech: 1, pds: 0, spacedock: 0 },
     },
     spaceOnly: ["carrier"],
+    placementKeys: ["infantry", "mech", "pds", "spacedock"],
+    structureLimits: { pds: 2, spacedock: 1 },
     techOptions: ["amd", "gd"],
     techAmount: 1,
     techChosen: [],

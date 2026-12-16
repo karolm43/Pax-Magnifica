@@ -15,6 +15,7 @@ from src.core import board_graph, custodians, faction_setup, game_setup, rules_h
 from src.core.game_state import ControlType, GameState
 from src.core.models import FactionDef
 from src.core.registry import StaticDataRegistry
+from src.core.strategy_cards.common import STRUCTURE_LIMIT_PER_PLANET
 from src.core.unit_catalog import FLEET_CODE_TO_BASE_TYPE, Placement, placement_of
 
 # Unit types a player may place on their home planets (R45 §45.4): starting-fleet codes
@@ -158,6 +159,8 @@ def _home_payload(
         "placement": _placement(
             state, registry, player_id, home_planets, system_position
         ),
+        "placementKeys": list(_HOME_PLACEMENT_KEYS),
+        "structureLimits": dict(STRUCTURE_LIMIT_PER_PLANET),
         "spaceOnly": _space_only_units(
             state, player_id, faction, system_position
         ),

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { GameSetupHome } from "@/entities/data/types";
 import {
@@ -28,6 +28,8 @@ const HOME: GameSetupHome = {
     tequran: { infantry: 1, mech: 1, pds: 0, spacedock: 0 },
   },
   spaceOnly: ["carrier", "fighter"],
+  placementKeys: ["infantry", "mech", "pds", "spacedock"],
+  structureLimits: { pds: 2, spacedock: 1 },
   techOptions: ["amd", "gd"],
   techAmount: 1,
   techChosen: [],
@@ -117,6 +119,32 @@ describe("HomeSetupPanel", () => {
     expect(screen.getByLabelText("Infantry on Jord")).toHaveTextContent("2");
     expect(pick).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByText(/still to place/)).toBeNull();
+  });
+
+  it("uses the unit keys and structure limits from web-data", () => {
+    const custom: GameSetupHome = {
+      ...HOME,
+      placement: {
+        jord: { infantry: 2, mech: 0, pds: 3, spacedock: 1 },
+        tequran: { infantry: 1, mech: 1, pds: 0, spacedock: 0 },
+      },
+      placementKeys: ["infantry", "pds", "spacedock"],
+      structureLimits: { pds: 3, spacedock: 1 },
+      techAmount: 0,
+    };
+    render(<Harness home={custom} />);
+
+    // Unit keys come from the payload: mech is not rendered.
+    expect(screen.getByLabelText("PDS on Jord")).toHaveTextContent("3");
+    expect(screen.queryByLabelText("Mech on Jord")).toBeNull();
+    const jordGroup = screen.getByRole("group", { name: "Home planet Jord" });
+    expect(within(jordGroup).getByText(/max 3/)).toBeInTheDocument();
+    expect(validateHomeDraft(custom, homeDraftFrom(custom))).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add PDS to Jord" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Jord can hold at most 3 PDS.",
+    );
   });
 
   it("validates structure limits and starting technologies in the pure draft check", () => {

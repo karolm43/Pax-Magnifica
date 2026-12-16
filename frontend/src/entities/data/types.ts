@@ -1447,6 +1447,10 @@ export type GameSetupHome = {
   planets: GameSetupPlanet[];
   /** Current placement on home planets: planet -> unit counts. */
   placement: Record<string, GameSetupPlacement>;
+  /** Unit base types placed on home planets, in display order (backend `_HOME_PLACEMENT_KEYS`). */
+  placementKeys: string[];
+  /** Per-planet structure limits keyed by unit base type (backend `STRUCTURE_LIMIT_PER_PLANET`). */
+  structureLimits: Record<string, number>;
   /** Starting unit types staying in space (ships, floating structures). */
   spaceOnly: string[];
   /** Starting technology options (empty when the faction does not choose). */

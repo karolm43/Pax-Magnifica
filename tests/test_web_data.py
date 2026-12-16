@@ -1215,8 +1215,10 @@ def test_setup_home_payload_shows_viewer_home_and_drops_legacy_fields(client: Te
     assert home["techAmount"] == 1
     assert home["techChosen"] == []
     assert home["ready"] is False
+    assert home["placementKeys"] == ["infantry", "mech", "pds", "spacedock"]
+    assert home["structureLimits"] == {"spacedock": 1, "pds": 2}
     assert set(home["placement"]) == {"winnu"}
-    assert set(home["placement"]["winnu"]) == {"infantry", "mech", "pds", "spacedock"}
+    assert set(home["placement"]["winnu"]) == set(home["placementKeys"])
     assert "carrier" in home["spaceOnly"]
     assert "infantry" not in home["spaceOnly"]
 

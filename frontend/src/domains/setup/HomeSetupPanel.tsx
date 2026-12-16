@@ -3,11 +3,12 @@
  * user decision 2026-12-14).
  *
  * Left side of the one-screen setup: the faction's starting-technologies picker (when it
- * chooses), then the player's home planets as planet cards with an infantry / mech / PDS /
- * space dock stepper each. Ships never move (they stay in space and are listed). Limits are
- * the backend's (T-0592): 1 space dock and 2 PDS per planet, ground forces unlimited, and
- * the exact starting totals must be placed before Ready — validation lives here in one
- * exported pure function so the overlay's Ready button reads the same rules.
+ * chooses), then the player's home planets as planet cards with a stepper for each unit
+ * type from web-data `setup.home.placementKeys`. Ships never move (they stay in space and
+ * are listed). Structure limits come from web-data `setup.home.structureLimits` (backend
+ * `STRUCTURE_LIMIT_PER_PLANET`), ground forces are unlimited, and the exact starting totals
+ * must be placed before Ready — validation lives here in one exported pure function so the
+ * overlay's Ready button reads the same rules.
  */
 import { useState, type CSSProperties } from "react";
 import { buttonClass } from "@/ds";
@@ -16,35 +17,23 @@ import { PlanetCard } from "@/domains/player/components/PlanetCard";
 import { getColorAlias } from "@/entities/lookup/colors";
 import { getUnitData } from "@/entities/lookup/units";
 import { units } from "@/entities/data/units";
-import type { GameSetupHome, GameSetupPlacement } from "@/entities/data/types";
+import type { GameSetupHome } from "@/entities/data/types";
 import { StartingTechChoice } from "./StartingTechChoice";
 import styles from "./GameSetupOverlay.module.css";
 
-/**
- * Starting ground forces and structures placed on home planets (backend base types).
- * Mirrors `_HOME_PLACEMENT_KEYS` in `src/api/web_setup.py` (derived from Placement.PLANET
- * in `src/core/unit_catalog.py`); web-data `setup.home` does not carry the key list yet.
- */
-export const HOME_UNIT_TYPES = ["infantry", "mech", "pds", "spacedock"] as const;
-export type HomeUnitType = (typeof HOME_UNIT_TYPES)[number];
-
-export const HOME_UNIT_LABEL: Record<HomeUnitType, string> = {
+/** Display labels for the home unit types (presentation only; keys come from web-data). */
+export const HOME_UNIT_LABEL: Record<string, string> = {
   infantry: "Infantry",
   mech: "Mech",
   pds: "PDS",
   spacedock: "Space dock",
 };
 
-/**
- * Per-planet structure limits — mirror of `STRUCTURE_LIMIT_PER_PLANET` in
- * `src/core/strategy_cards/common.py` (web-data `setup.home` does not carry them yet).
- */
-export const HOME_STRUCTURE_LIMIT: Partial<Record<HomeUnitType, number>> = {
-  pds: 2,
-  spacedock: 1,
-};
+function unitLabel(type: string): string {
+  return HOME_UNIT_LABEL[type] ?? type;
+}
 
-export type HomePlacement = Record<string, GameSetupPlacement>;
+export type HomePlacement = Record<string, Record<string, number>>;
 
 /** The editable draft: placement per home planet + chosen starting technologies. */
 export type HomeDraft = {
@@ -52,23 +41,18 @@ export type HomeDraft = {
   tech: string[];
 };
 
-const EMPTY_PLACEMENT: GameSetupPlacement = {
-  infantry: 0,
-  mech: 0,
-  pds: 0,
-  spacedock: 0,
-};
+function countOf(
+  counts: Record<string, number> | undefined,
+  type: string,
+): number {
+  return counts?.[type] ?? 0;
+}
 
-/** Deep copy with every unit type present (defensive against partial payloads). */
+/** Deep copy of every planet's unit counts. */
 export function clonePlacement(placement: HomePlacement): HomePlacement {
   const next: HomePlacement = {};
   for (const [planet, counts] of Object.entries(placement)) {
-    next[planet] = {
-      infantry: counts?.infantry ?? 0,
-      mech: counts?.mech ?? 0,
-      pds: counts?.pds ?? 0,
-      spacedock: counts?.spacedock ?? 0,
-    };
+    next[planet] = { ...counts };
   }
   return next;
 }
@@ -84,16 +68,15 @@ export function homeDraftFrom(home: GameSetupHome): HomeDraft {
 /** Total number of each unit type present in a placement. */
 export function placementTotals(
   placement: HomePlacement,
-): Record<HomeUnitType, number> {
-  const totals: Record<HomeUnitType, number> = {
-    infantry: 0,
-    mech: 0,
-    pds: 0,
-    spacedock: 0,
-  };
+  placementKeys: readonly string[],
+): Record<string, number> {
+  const totals: Record<string, number> = {};
+  for (const type of placementKeys) {
+    totals[type] = 0;
+  }
   for (const counts of Object.values(placement)) {
-    for (const type of HOME_UNIT_TYPES) {
-      totals[type] += counts?.[type] ?? 0;
+    for (const type of placementKeys) {
+      totals[type] = (totals[type] ?? 0) + countOf(counts, type);
     }
   }
   return totals;
@@ -108,12 +91,16 @@ function plural(count: number, singular: string, pluralForm: string): string {
   return count === 1 ? singular : pluralForm;
 }
 
-const UNIT_PLURAL: Record<HomeUnitType, string> = {
+const UNIT_PLURAL: Record<string, string> = {
   infantry: "infantry",
   mech: "mechs",
   pds: "PDS",
   spacedock: "space docks",
 };
+
+function unitPlural(type: string): string {
+  return UNIT_PLURAL[type] ?? `${unitLabel(type).toLowerCase()}s`;
+}
 
 /**
  * Client-side mirror of the backend validation (T-0592): returns human-readable problems;
@@ -124,18 +111,20 @@ export function validateHomeDraft(
   draft: HomeDraft,
 ): string[] {
   const errors: string[] = [];
+  const placementKeys = home.placementKeys;
+  const structureLimits = home.structureLimits;
   const planetNames = new Map(home.planets.map((p) => [p.id, p.name]));
-  const expected = placementTotals(home.placement);
-  const actual = placementTotals(draft.placement);
+  const expected = placementTotals(home.placement, placementKeys);
+  const actual = placementTotals(draft.placement, placementKeys);
 
   for (const planet of home.planets) {
-    const counts = draft.placement[planet.id] ?? EMPTY_PLACEMENT;
-    for (const type of HOME_UNIT_TYPES) {
-      const count = counts[type] ?? 0;
-      const limit = HOME_STRUCTURE_LIMIT[type];
+    const counts = draft.placement[planet.id];
+    for (const type of placementKeys) {
+      const count = countOf(counts, type);
+      const limit = structureLimits[type];
       if (limit !== undefined && count > limit) {
         errors.push(
-          `${planet.name} can hold at most ${limit} ${plural(limit, HOME_UNIT_LABEL[type].toLowerCase(), UNIT_PLURAL[type])}.`,
+          `${planet.name} can hold at most ${limit} ${plural(limit, unitLabel(type).toLowerCase(), unitPlural(type))}.`,
         );
       }
     }
@@ -145,13 +134,13 @@ export function validateHomeDraft(
       errors.push(`${planet} is not one of your home planets.`);
     }
   }
-  for (const type of HOME_UNIT_TYPES) {
-    const diff = actual[type] - expected[type];
+  for (const type of placementKeys) {
+    const diff = (actual[type] ?? 0) - (expected[type] ?? 0);
     if (diff > 0) {
-      errors.push(`${diff} extra ${plural(diff, HOME_UNIT_LABEL[type].toLowerCase(), UNIT_PLURAL[type])}.`);
+      errors.push(`${diff} extra ${plural(diff, unitLabel(type).toLowerCase(), unitPlural(type))}.`);
     } else if (diff < 0) {
       errors.push(
-        `${-diff} ${plural(-diff, HOME_UNIT_LABEL[type].toLowerCase(), UNIT_PLURAL[type])} still to place.`,
+        `${-diff} ${plural(-diff, unitLabel(type).toLowerCase(), unitPlural(type))} still to place.`,
       );
     }
   }
@@ -201,23 +190,26 @@ export function HomeSetupPanel({
 }: HomeSetupPanelProps) {
   const [message, setMessage] = useState<string | null>(null);
   const errors = validateHomeDraft(home, draft);
-  const expected = placementTotals(home.placement);
+  const placementKeys = home.placementKeys;
+  const structureLimits = home.structureLimits;
+  const expected = placementTotals(home.placement, placementKeys);
   const colorAlias = getColorAlias(color ?? undefined);
 
-  const adjust = (planetId: string, planetName: string, type: HomeUnitType, delta: 1 | -1) => {
+  const adjust = (planetId: string, planetName: string, type: string, delta: 1 | -1) => {
     if (disabled) return;
-    const current = (draft.placement[planetId] ?? EMPTY_PLACEMENT)[type] ?? 0;
+    const current = countOf(draft.placement[planetId], type);
     if (delta > 0) {
-      const limit = HOME_STRUCTURE_LIMIT[type];
+      const limit = structureLimits[type];
       if (limit !== undefined && current >= limit) {
         setMessage(
-          `${planetName} can hold at most ${limit} ${plural(limit, HOME_UNIT_LABEL[type].toLowerCase(), UNIT_PLURAL[type])}.`,
+          `${planetName} can hold at most ${limit} ${plural(limit, unitLabel(type).toLowerCase(), unitPlural(type))}.`,
         );
         return;
       }
-      if (placementTotals(draft.placement)[type] >= expected[type]) {
+      const totals = placementTotals(draft.placement, placementKeys);
+      if ((totals[type] ?? 0) >= (expected[type] ?? 0)) {
         setMessage(
-          `All your ${UNIT_PLURAL[type]} are already placed — take one from another planet first.`,
+          `All your ${unitPlural(type)} are already placed — take one from another planet first.`,
         );
         return;
       }
@@ -226,7 +218,7 @@ export function HomeSetupPanel({
     }
     setMessage(null);
     const placement = clonePlacement(draft.placement);
-    const planet = placement[planetId] ?? { ...EMPTY_PLACEMENT };
+    const planet = placement[planetId] ?? {};
     placement[planetId] = { ...planet, [type]: current + delta };
     onChange({ ...draft, placement });
   };
@@ -256,7 +248,7 @@ export function HomeSetupPanel({
 
       <div className={styles.homePlanets}>
         {home.planets.map((planet) => {
-          const counts = draft.placement[planet.id] ?? EMPTY_PLACEMENT;
+          const counts = draft.placement[planet.id];
           return (
             <div
               key={planet.id}
@@ -269,10 +261,10 @@ export function HomeSetupPanel({
                 className={styles.unitRows}
                 aria-label={`Units on ${planet.name}`}
               >
-                {HOME_UNIT_TYPES.map((type) => {
-                  const count = counts[type] ?? 0;
-                  const limit = HOME_STRUCTURE_LIMIT[type];
-                  const label = HOME_UNIT_LABEL[type];
+                {placementKeys.map((type) => {
+                  const count = countOf(counts, type);
+                  const limit = structureLimits[type];
+                  const label = unitLabel(type);
                   return (
                     <li key={type} className={styles.unitRow}>
                       <span
