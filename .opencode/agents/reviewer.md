@@ -1,7 +1,7 @@
 ---
 description: Reviews a diff against this repo's own rules (AGENTS.md) — central points, actor guard, hardcoded card data, HOOK-CANDIDATE asymmetry, missing tests. Reports findings, does not fix them.
 mode: subagent
-model: opencode/subq-savant-1.4-free#high
+model: opencode-go/muse-ember-1.1#high
 color: "#8fd6a0"
 permissions:
   - action: edit
