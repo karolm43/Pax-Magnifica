@@ -1,7 +1,7 @@
 ---
 id: T-0622
 title: UI principle "balanced layout, no jumping" written down and carried into every open designer ticket
-status: open
+status: done
 owner: scribe
 scope: docs
 created: 2026-12-16
@@ -72,3 +72,17 @@ uv run pytest -q tests/test_tickets.py
 ## Out of scope
 
 - Any change under `src/`, `frontend/`, `tests/`; changing ticket statuses or dependencies.
+
+## Result
+
+- `docs/UI_DECISIONS.md` - appended section (f) "Balanced layout, no jumping" verbatim from the ticket.
+- Added the (f) bullet to `## Context` and `## Done when` on the 16 designer tickets: T-0566, T-0567, T-0568,
+  T-0570, T-0571, T-0572, T-0582, T-0586, T-0587, T-0590, T-0596, T-0607, T-0608, T-0609, T-0618, T-0631
+  (T-0631 already carried the Context bullet; the Done when bullet was added).
+- T-0568 `## Done when`: added public agenda / objective card texts centred and equal-height agenda boxes in one row.
+- T-0596 `## Done when`: added home and secret objective columns ending on the same line and the centred reveal
+  ceremony.
+- T-0574 `## Steps` 2: eye review reports every (f) violation as a finding with its shot path; no selected-technology
+  shot in `TechnologyOverlay` is noted as "not covered" (no new scenario).
+- QA: `uv run pytest -q tests/test_tickets.py` - 6 passed.
+- Changes limited to `docs/UI_DECISIONS.md` and the listed ticket files; no code touched.

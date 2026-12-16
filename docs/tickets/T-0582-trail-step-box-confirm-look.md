@@ -29,6 +29,7 @@ and the Activate button as the obvious primary action.
 - Layout rules (AGENTS.md): nothing covers the top bar; header height (`--map-viewport-top`) must not change; the
   trail must fit next to `GamesBar` / `TurnStatusChip` at 1280, 1366 and 1920 px wide (collapse to "current step +
   sub-step" when there is no room).
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -41,6 +42,7 @@ and the Activate button as the obvious primary action.
 ## Done when
 
 - The three pieces look finished at the three widths; existing tests stay green; no text under 12 px.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 

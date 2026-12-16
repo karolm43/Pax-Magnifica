@@ -29,6 +29,7 @@ starts folded.
 - Window layout rules (AGENTS.md): reaction banner keeps its fixed top slot; nothing covers `--map-viewport-top`;
   z-index only from `frontend/src/styles/zIndexVariables.css`.
 - Runs after T-0579 (same `PannableMapView.tsx`) and T-0584/T-0585 (feed content).
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -43,6 +44,7 @@ starts folded.
 ## Done when
 
 - Rail docked and foldable; no overlap with windows or the top bar at the three widths; tests green.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 

@@ -28,6 +28,7 @@ to T-0609 is fixed. The user called the creator out by name (2026-12-15).
   chooser) - this ticket runs after it so the shots show the final lobby.
 - Tests query by ARIA roles; the e2e (`frontend/e2e/{network-game,milty-draft}.e2e.ts`) and `e2e:shell` selectors
   must keep working.
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -42,6 +43,7 @@ to T-0609 is fixed. The user called the creator out by name (2026-12-15).
 
 - Every `T-0609` finding fixed on the shots at 1280, 1366, 1920; `e2e:shell` 0 automated findings; `npm run e2e`
   green; vitest green. Opus screenshot check closes the ticket.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 

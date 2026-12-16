@@ -25,6 +25,7 @@ cover the sidebar text, and steps aside while the player has to click a map targ
 - Cards are played by dragging from the hand (AGENTS.md) - drag must keep working while the dock is collapsed
   (expanding on hover/focus is fine).
 - Opus screenshot check closes the ticket (T-0542).
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -39,6 +40,7 @@ cover the sidebar text, and steps aside while the player has to click a map targ
 ## Done when
 
 - AG-19, AG-29, AG-30 gone on the shots; drag-to-play still works (existing dock tests green).
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 

@@ -27,6 +27,7 @@ backs in two short stacks), then **Begin**. The user called the current public o
   `assetUrl("/player_area/cardback_public1.png")` / `public2` (`BottomHandDock/HandCard.tsx:69-76`).
 - Animations: no invented dice; card flips and the token drop are allowed; respect `prefers-reduced-motion`.
 - 12 px text floor; z-index only from `frontend/src/styles/zIndexVariables.css`; nothing covers the top bar.
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -39,6 +40,9 @@ backs in two short stacks), then **Begin**. The user called the current public o
 ## Done when
 
 - Setup screen and reveal look finished at both sizes; tests green; no text under 12 px.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
+- The home column and the secret objective column end on the same line (no long bar left / short bar right); the
+  reveal ceremony is centred.
 
 ## QA
 

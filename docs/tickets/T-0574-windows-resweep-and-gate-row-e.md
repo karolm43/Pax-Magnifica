@@ -28,6 +28,10 @@ reviewed by eye, and writes the new open-findings count into the gate, so row E 
 1. Rebuild the flows index if the sweep needs it (as in `WINDOWS_VERIFY.md` run facts), then `npm run e2e:windows`.
 2. `uv run python scripts/window_sheets.py`; eye review: Muse Ember workers on all sheets, one Opus worker verifies
    every finding row, the 13 open items of 2026-12-13 and every SHELL_REVIEW item the designer batch claimed fixed.
+   The eye review also reports every (f) violation (`docs/UI_DECISIONS.md` (f)) - unequal boxes side by side,
+   off-centre single content, a window that resizes or shifts between two shots of one flow - as a finding with its
+   shot path. The sweep has no shot of a selected technology in `TechnologyOverlay`; note it in the report as
+   "not covered" (no new scenario in this ticket).
 3. `+docs/audit/2026-12-15/WINDOWS_VERIFY.md` - same structure as the 2026-12-13 report; open findings with shot paths.
 4. `docs/audit/gate_manual.json` - `windows` points to the new report with its `open_findings`; regenerate the gate.
 5. Commit the report, `gate_manual.json`, `docs/audit/GATE.md`, this ticket and its QUEUE row.

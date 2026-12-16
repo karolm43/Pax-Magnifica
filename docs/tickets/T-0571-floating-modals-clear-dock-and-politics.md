@@ -30,6 +30,7 @@ and Politics shows whole card names.
 - Unavoidable lists (cards) are large clickable chips (AGENTS.md) - widen the chips, never shrink the text below 12 px
   (`frontend/src/styles/minFontSize.test.ts`).
 - Opus screenshot check closes the ticket (T-0542).
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -47,6 +48,7 @@ and Politics shows whole card names.
 
 - SC-11, AG-06, AG-07, AG-10, AG-11, AG-12, AG-14, AG-15 gone on the shots; `not-covered` and `in-viewport` 0 on
   those keys.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 

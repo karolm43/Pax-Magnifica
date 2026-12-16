@@ -25,6 +25,7 @@ faction's components below. It is readable in under two minutes and fits in one 
 - "Rules to remember" source labels must be visible but quiet (small caps / muted), so the rule text leads.
 - Shots: open a new game with Creuss, Hacan, Nekro (T-0616 content) and shoot the window at 1280/1366/1920 plus one
   with the briefing reopened from the faction sheet; save under `fuzz_reports/briefing/`.
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -37,6 +38,7 @@ faction's components below. It is readable in under two minutes and fits in one 
 
 - The window reads as a dossier, fits at 1280 without covering the top bar, the four sections are distinct, and
   T-0617 tests stay green.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 

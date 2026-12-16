@@ -27,6 +27,7 @@ are readable, no cue covers text, and the setup window is centred.
 - Shared shell `frontend/src/ds/FullscreenWindow.tsx:19-26` is optional here; the council must respect the same
   clearance tokens and leave the hand dock (`--hand-dock-clear`) visible.
 - Opus screenshot check closes the ticket (T-0542).
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -41,6 +42,8 @@ are readable, no cue covers text, and the setup window is centred.
 ## Done when
 
 - AG-02, AG-03, AG-21..AG-25 (and AG-05, SC-19 if still present) gone on the shots; `centred` ok on setup OBJECTIVES.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
+- Public agenda and objective card texts are centred; the agenda boxes in one row have the same height.
 
 ## QA
 

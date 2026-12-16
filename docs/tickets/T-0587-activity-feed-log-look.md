@@ -24,6 +24,7 @@ Long logs stay readable at a glance: who (player colour), what (sentence), when 
 - Files: `frontend/src/domains/game-shell/components/ActivityPanel/ActivityPanel.module.css` (+ class hooks in
   `ActivityPanel.tsx` only), `Named.tsx` styles if refs need the hover underline; tokens from `frontend/src/ds/`;
   12 px floor (`frontend/src/styles/minFontSize.test.ts`).
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -35,6 +36,7 @@ Long logs stay readable at a glance: who (player colour), what (sentence), when 
 ## Done when
 
 - The log reads as described; tests green; no text under 12 px.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 

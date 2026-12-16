@@ -29,3 +29,19 @@ Tickets: T-0588..T-0590 (planned) (user decision 2026-12-14).
 ## (e) Window layout
 
 See `AGENTS.md` Frontend conventions (user decision 2026-12-09); the rule is not repeated here.
+
+## (f) Balanced layout, no jumping
+
+Windows stay good-looking, and are balanced where balance makes sense. This is **not** "mirror everything":
+- Boxes that sit side by side in one row have the same height, and columns in one window share a baseline;
+  a long bar on the left next to a short one on the right is a defect.
+- Single centred content is centred: a public agenda / objective card text, a lone heading, a lone button row,
+  a ceremony card.
+- Repeated items of the same kind (cards, chips, player rows) have one size; a grid does not end in a ragged
+  half-row when a centred row reads better.
+- Nothing jumps: a window does not resize, reflow or shift when content loads, a step changes, a timer ticks
+  or a hover appears; reserve the space (fixed slots, `min-height`, tabular numbers) instead.
+- Asymmetry stays where it carries meaning (a main column next to a side panel, attacker vs defender sides).
+
+Every designer ticket checks this by eye at 1366x768 and 1920x1080 and names what it checked in `## Result`;
+window re-sweeps (T-0574) report violations as findings (user decision 2026-12-16).

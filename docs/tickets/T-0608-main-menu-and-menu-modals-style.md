@@ -27,6 +27,7 @@ old T-0573 menu items and the T-0604 narrower transmission block at 1101-1366 px
   factions in the rotation (T-0610) must look the same as the official ones.
 - T-0604 detail: `frontend/src/pages/home/Transmission.module.css:204` block width `min(520px, calc(100vw - 32px))`;
   at 1280 the block runs past narrow portraits (winnu ends at 460 px).
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -40,6 +41,7 @@ old T-0573 menu items and the T-0604 narrower transmission block at 1101-1366 px
 
 - Every `T-0608` finding fixed on the shots at 1280, 1366, 1920; T-0601 guarantees still hold; `e2e:shell` 0 automated
   findings; vitest green. Opus screenshot check closes the ticket.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 

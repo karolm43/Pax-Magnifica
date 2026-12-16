@@ -24,6 +24,7 @@ at the edges instead of shrinking the cards.
   dock / `HandCard.tsx` only), planet card wrapper styles in
   `frontend/src/domains/player/components/PlanetCard/` only if the hand variant needs a modifier class; tokens from
   `frontend/src/ds/`; 12 px floor; `prefers-reduced-motion` respected.
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -35,6 +36,7 @@ at the edges instead of shrinking the cards.
 ## Done when
 
 - Planets read as a hand of cards in all states; tests green; no text under 12 px.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 

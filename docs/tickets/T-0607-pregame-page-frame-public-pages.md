@@ -22,6 +22,7 @@ style spec of `docs/audit/2026-12-15/PREGAME_REVIEW.md`. Every finding the revie
   (layout CSS only), each with its own `*.module.css` today.
 - Design system: `frontend/src/ds/` (`index.ts`, `tokens.css`); 12 px floor guard `frontend/src/styles/minFontSize.test.ts`.
   Tests query by ARIA roles.
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -36,6 +37,7 @@ style spec of `docs/audit/2026-12-15/PREGAME_REVIEW.md`. Every finding the revie
 
 - The five pages share `PageFrame` (same header, width, background) and every `T-0607` finding is fixed on the shots
   at 1280, 1366 and 1920; `e2e:shell` 0 automated findings; vitest green. Opus screenshot check closes the ticket.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 

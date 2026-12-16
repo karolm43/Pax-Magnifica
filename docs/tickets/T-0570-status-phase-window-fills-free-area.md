@@ -25,6 +25,7 @@ this ticket the window is centred in the free area and as tall as its content al
   or the hand dock.
 - WINDOWS_VERIFY K (status REDISTRIBUTE `no-clipped-button`) is the same problem.
 - Opus screenshot check closes the ticket (T-0542).
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -38,6 +39,7 @@ this ticket the window is centred in the free area and as tall as its content al
 ## Done when
 
 - SC-07..SC-10 gone on the shots; status windows centred (`centred` ok) and not over the hand dock.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 

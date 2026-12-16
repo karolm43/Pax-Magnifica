@@ -33,6 +33,7 @@ module.
 ## Done when
 
 - No `@/ds/*.module.css` import outside `frontend/src/ds/`; both windows unchanged at 1366x768 and 1920x1080.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 

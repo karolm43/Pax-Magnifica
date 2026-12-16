@@ -27,6 +27,7 @@ banner slot, the summary is reachable with a visible cue, captions have a backin
 - T-0521: the battle return pill lives in `PillTray` - keep it. T-0561 added the withdrawal wording - text unchanged.
 - Every roll is a physical d10 on the 3D stage (AGENTS.md) - do not touch dice.
 - Opus screenshot check closes the ticket (T-0542).
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -41,6 +42,7 @@ banner slot, the summary is reachable with a visible cue, captions have a backin
 ## Done when
 
 - AG-17, AG-18, AG-27 gone on the shots; no `no-clipped-button` on combat keys.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 

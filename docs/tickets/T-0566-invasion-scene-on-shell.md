@@ -24,6 +24,7 @@ their content.
   `RelicRevealScene.tsx:50`; hand-dock reserve note in T-0529 `## Progress`.
 - Simple invasions without a window are by design (`WINDOWS_VERIFY.md`, `window-present` noise) - leave them.
 - Opus screenshot check closes the ticket (T-0542).
+- Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
 
@@ -37,6 +38,7 @@ their content.
 ## Done when
 
 - SC-05, SC-06, AG-28 gone on the shots; `centred` ok on invasion keys; the step chip visible under a banner.
+- (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
 
