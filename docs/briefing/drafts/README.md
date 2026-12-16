@@ -3,6 +3,8 @@
 Skeletons for every official faction. The top-level files in `docs/briefing/` are lorem placeholders for the
 briefing window; overwrite them from your draft.
 
+Neutral is excluded (not a player faction); Obsidian has its own draft.
+
 ## Filling a draft
 
 1. Copy `docs/briefing/drafts/<faction_id>.md` to `docs/briefing/<faction_id>.md`.

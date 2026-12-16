@@ -104,4 +104,6 @@ were trivia). The user writes all briefings himself.
 
 No compiled code or test changes.
 
+2026-12-16: Obsidian (flip side of the Firmament) gets its own draft and placeholder; its candidates use all `x` Obsidian headings in F_firmament.md, and neutral stays excluded as not a player faction.
+
 Reviewer APPROVE on attempt 2 (12 factions sampled for verbatim components, all 30 drafts checked for rulings). Follow-ups for the director: drafts README should name the neutral/obsidian exclusions; no briefing fallback for obsidian after the Firmament flip (button hides).
