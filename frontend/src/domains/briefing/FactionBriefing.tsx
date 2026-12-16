@@ -1,5 +1,4 @@
 import { Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Dialog } from "@base-ui/react/dialog";
 import { Modal, Button } from "@/ds";
 import { IconFileText } from "@tabler/icons-react";
 import { QueryClientContext } from "@tanstack/react-query";
@@ -73,9 +72,9 @@ export function FactionBriefing({ factionId, onClose, opened = true }: FactionBr
         body: styles.body,
       }}
       footer={
-        <Dialog.Close render={<Button variant="primary" size="md" />}>
+        <Button variant="primary" size="md" onClick={onClose}>
           Close
-        </Dialog.Close>
+        </Button>
       }
     >
       <div className={styles.content}>

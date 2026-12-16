@@ -428,6 +428,20 @@ describe("FactionBriefingAutoOpen", () => {
     expect(briefingCalls).toEqual(["hacan"]);
   });
 
+  it("closes the window from the footer Close button under StrictMode", async () => {
+    installFetch({
+      briefings: { sol: SOL_BRIEFING },
+      factions: { sol: SOL_FACTION },
+    });
+    const user = userEvent.setup();
+    renderAutoOpen({ strict: true });
+    const dialog = await screen.findByRole("dialog", { name: "Federation of Sol" });
+
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(useBriefingStore.getState().openFactionId).toBeNull();
+  });
+
   it("opens once and makes a single request under React StrictMode", async () => {
     installFetch({
       briefings: { sol: SOL_BRIEFING },

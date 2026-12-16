@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0628
 title: Briefing window closes through the ds Modal, no direct @base-ui import
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-16
@@ -45,3 +45,20 @@ npx vitest --run src/domains/briefing
 ## Out of scope
 
 - Look of the window (T-0618), `frontend/src/ds/**`.
+
+## Result
+
+Changed files:
+- `frontend/src/domains/briefing/FactionBriefing.tsx` â€” removed `@base-ui/react/dialog` import; footer Close is now a plain ds `Button` with `onClick={onClose}` (the `Modal`'s close path via its `onClose` prop).
+- `frontend/src/domains/briefing/FactionBriefing.test.tsx` â€” added "closes the window from the footer Close button under StrictMode".
+
+QA:
+- `npx tsc --noEmit -p tsconfig.app.json` â€” No errors found.
+- `npx eslint src/domains/briefing` â€” No issues found.
+- `npx vitest --run src/domains/briefing` â€” PASS (17) FAIL (0).
+- `grep "@base-ui"` in `frontend/src/domains` â€” no matches.
+
+### Anti-vacuity
+
+- Temporarily changed footer `onClick={onClose}` to `onClick={() => {}}` and ran `npx vitest --run src/domains/briefing -t "footer Close button under StrictMode"` â€” failed at `FactionBriefing.test.tsx:441` (`expected ... to be null`) because the dialog stayed open.
+- Restored `onClick={onClose}` and reran full briefing suite â€” PASS (17) FAIL (0).
