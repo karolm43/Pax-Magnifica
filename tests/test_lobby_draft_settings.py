@@ -456,6 +456,34 @@ def test_random_faction_mode_forces_random_and_refuses_picks(
     assert ok.status_code == 200, ok.text
 
 
+def test_old_draft_with_starting_tech_loads_and_guest_cannot_patch_it(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0595: starting technology left the lobby — an old draft carrying the
+    key still loads (ignored), but the key is no longer a guest-editable field."""
+    client = _client(registry)
+    draft = {
+        "slots": [
+            {**_slot("Host"), "factionId": "sol", "startingTech": ["amd"]},
+            _slot(""),
+            _slot("", "BOT"),
+        ],
+        "mapString": "",
+        "step": 0,
+    }
+    res = client.put("/lobby/draft", json={"draft": draft})
+    assert res.status_code == 200, res.text
+    assert res.json()["draft"]["slots"][0]["factionId"] == "sol"
+
+    guest = _guest_headers(client)
+    refused = client.patch(
+        "/lobby/draft",
+        json={"slots": {"1": {"startingTech": ["amd"]}}},
+        headers=guest,
+    )
+    assert refused.status_code == 403, refused.text
+
+
 def test_choose_mode_still_allows_guest_pick(registry: StaticDataRegistry) -> None:
     client = _client(registry)
     _put_draft(client)

@@ -7,20 +7,16 @@
  * seat from the board, or the seat whose plate was clicked. When the
  * viewer cannot edit that seat the preview is preview-only — as it also is
  * when a draw-two deal is live but this seat's offers are not projected
- * here (`board.previewOnly`). For the preview seat's own picked faction
- * the preview carries the starting-technology chooser (the old picker's
- * `FactionSummary` chooser, never for deferred factions); picking a
- * tech-choosing faction keeps the preview open so the choice is right
- * there, and reopening the seat's plate shows it again.
+ * here (`board.previewOnly`). Starting technologies are only shown there as
+ * information; they are chosen in the in-game setup window (T-0595).
  *
  * Tile data comes from the pure `buildFactionBoard`; the preview state is
  * owned by LobbyRoom so a seat plate can open the same preview.
  */
-import { Fragment, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useState, type CSSProperties } from "react";
 import { TextInput } from "@/ds";
 import { IconDice5 } from "@tabler/icons-react";
 import type { FactionInfo } from "@/api/useNewGame";
-import { hasDeferredStartingTech } from "../deferredTech";
 import { colorAccent } from "../playerColors";
 import { EXPANSION_LABEL, EXPANSION_ORDER, familyOfVariant } from "../factionVariants";
 import { RANDOM_FACTION } from "../useSetupStore";
@@ -38,7 +34,6 @@ export function FactionBoard({
   drawTwo,
   pax,
   onPick,
-  onStartingTech,
   previewFactionId,
   previewSeatIndex,
   onTileOpen,
@@ -47,7 +42,6 @@ export function FactionBoard({
   bannedFactions,
   pickLabel,
   hideRandom = false,
-  stayOpenForStartingTech = true,
 }: {
   factions: readonly FactionInfo[];
   factionById: ReadonlyMap<string, FactionInfo>;
@@ -56,8 +50,6 @@ export function FactionBoard({
   drawTwo: boolean;
   pax: boolean;
   onPick: (seatIndex: number, factionId: string) => boolean;
-  /** Writes the seat's starting-technology choice (the old picker's path). */
-  onStartingTech: (seatIndex: number, techs: string[]) => void;
   /** Faction shown in the preview modal, or null when it is closed. */
   previewFactionId: string | null;
   /** Seat the preview was opened for (its pick target), or null. */
@@ -75,14 +67,6 @@ export function FactionBoard({
   pickLabel?: string;
   /** Milty: there is no Random sentinel in the draft pool. */
   hideRandom?: boolean;
-  /**
-   * Keep the preview open after picking a tech-choosing faction so its
-   * starting-tech chooser is right there (Random parity, the default).
-   * Milty passes false: starting technology is chosen in-game, not in the
-   * lobby draft (user decision 2026-12-14), so a Milty faction pick closes
-   * the preview like any other pick and no chooser ever shows.
-   */
-  stayOpenForStartingTech?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [expansion, setExpansion] = useState<string>("all");
@@ -105,45 +89,6 @@ export function FactionBoard({
   const previewSeatData = seats.find((s) => s.index === previewSeat) ?? null;
   const canPickPreview =
     previewFactionId !== null && previewSeatData?.canEdit === true && !board.previewOnly;
-
-  // Starting-tech chooser (old picker parity): only for the preview seat's
-  // own picked faction, only when the viewer may edit that seat, and never
-  // for factions whose choice is deferred into the game.
-  const showStartingTech =
-    canPickPreview &&
-    previewFactionId !== null &&
-    previewSeatData !== null &&
-    previewSeatData.factionId === previewFactionId &&
-    !hasDeferredStartingTech(previewFactionId);
-  const modalStartingTech =
-    showStartingTech && previewSeatData
-      ? {
-          value: previewSeatData.slot.startingTech,
-          onChange: (techs: string[]) => onStartingTech(previewSeat, techs),
-        }
-      : undefined;
-
-  // After a successful pick of a tech-choosing faction, absorb the modal's
-  // auto-close once so the chooser is right there in the still-open preview.
-  const keepOpenAfterPickRef = useRef(false);
-  const handlePreviewPick = (id: string): boolean => {
-    const ok = onPick(previewSeat, id);
-    const picked = factionById.get(id);
-    keepOpenAfterPickRef.current =
-      stayOpenForStartingTech &&
-      ok &&
-      picked !== undefined &&
-      picked.starting_tech_amount > 0 &&
-      !hasDeferredStartingTech(id);
-    return ok;
-  };
-  const handlePreviewClose = () => {
-    if (keepOpenAfterPickRef.current) {
-      keepOpenAfterPickRef.current = false;
-      return;
-    }
-    onPreviewClose();
-  };
 
   // Same-family holder other than the preview seat (the modal's taken wording).
   // A banned faction (Milty) reads as taken by its banner, with the ban said.
@@ -324,10 +269,9 @@ export function FactionBoard({
         seatLabel={canPickPreview ? `seat ${previewSeat + 1}` : undefined}
         takenBy={canPickPreview ? takenBy : undefined}
         pickLabel={pickLabel}
-        onPick={canPickPreview ? handlePreviewPick : undefined}
+        onPick={canPickPreview ? (id) => onPick(previewSeat, id) : undefined}
         onNavigate={onPreviewNavigate}
-        startingTech={modalStartingTech}
-        onClose={handlePreviewClose}
+        onClose={onPreviewClose}
       />
       )}
     </div>

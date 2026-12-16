@@ -40,7 +40,7 @@ SERVER_MILTY_KEY = "__serverMilty"
 """Internal marker on the Milty endpoints' patch (``True``): the only patch allowed
 to carry ``milty`` (T-0534). Never sent by clients — the router rejects the key
 and a client PUT/PATCH cannot set or change the accepted Milty draft."""
-GUEST_FIELDS = frozenset({"factionId", "startingTech", "color", "seat", "name"})
+GUEST_FIELDS = frozenset({"factionId", "color", "seat", "name"})
 """Pola slotu, które gość może zmieniać (tylko w swoim slocie)."""
 
 # Host-only lobby house settings (T-0467/T-0468/T-0473): validated here, carried in the
@@ -427,11 +427,10 @@ def new_draft(raw: Draft, previous_version: int, previous: Draft | None = None) 
         _check_fixed_unchanged(previous, draft)
     if draft["lobbyType"] == "random" and draft["factionMode"] == "random":
         # Random faction mode (R44.5c): every seat is dealt at random at start;
-        # no seat carries a concrete pick or tech choice.
+        # no seat carries a concrete pick. An old stored ``startingTech`` key is
+        # left untouched (tolerated, ignored by the lobby; T-0595).
         for slot in draft["slots"]:
             slot["factionId"] = RANDOM_FACTION
-            if "startingTech" in slot:
-                slot["startingTech"] = []
     check_unique(draft)
     return draft
 

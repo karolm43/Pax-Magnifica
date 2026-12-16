@@ -70,13 +70,6 @@ export interface FactionPreviewModalProps {
   onPick?: (factionId: string) => boolean;
   /** Shows another faction (previous/next buttons, arrow keys, variant switch). */
   onNavigate: (factionId: string) => void;
-  /**
-   * Starting-technology choice for the shown faction, passed through to the
-   * preview's summary (the lobby restores the old picker's chooser this way).
-   * The caller gates it — e.g. only for the picking seat's own picked
-   * faction, never for deferred factions.
-   */
-  startingTech?: { value: string[]; onChange: (techs: string[]) => void };
   onClose: () => void;
 }
 
@@ -109,7 +102,6 @@ export function FactionPreviewModal({
   pickLabel,
   onPick,
   onNavigate,
-  startingTech,
   onClose,
 }: FactionPreviewModalProps) {
   const factionVariants = variantData().entries.factions;
@@ -195,7 +187,6 @@ export function FactionPreviewModal({
             factions={factions}
             pax={pax}
             onVariantSelect={onNavigate}
-            startingTech={startingTech}
             layout="scene"
           />
         </div>

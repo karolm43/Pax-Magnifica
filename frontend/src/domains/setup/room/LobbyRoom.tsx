@@ -545,9 +545,6 @@ export function LobbyRoom({
                         drawTwo={false}
                         pax={paxShown}
                         onPick={miltyPickFaction}
-                        onStartingTech={(index, techs) =>
-                          room.updateSeat(index, { startingTech: techs })
-                        }
                         previewFactionId={preview?.factionId ?? null}
                         previewSeatIndex={preview?.seatIndex ?? null}
                         onTileOpen={openTilePreview}
@@ -558,7 +555,6 @@ export function LobbyRoom({
                         }
                         onPreviewClose={() => setPreview(null)}
                         bannedFactions={miltyBannedLabels}
-                        stayOpenForStartingTech={false}
                         pickLabel={miltyModel?.phase === "banning" ? "Ban faction" : undefined}
                         hideRandom
                       />
@@ -601,9 +597,6 @@ export function LobbyRoom({
                         drawTwo={room.settings.drawTwo}
                         pax={paxShown}
                         onPick={(index, factionId) => room.pickFaction(index, factionId)}
-                        onStartingTech={(index, techs) =>
-                          room.updateSeat(index, { startingTech: techs })
-                        }
                         previewFactionId={preview?.factionId ?? null}
                         previewSeatIndex={preview?.seatIndex ?? null}
                         onTileOpen={openTilePreview}

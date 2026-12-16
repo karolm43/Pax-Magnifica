@@ -45,7 +45,6 @@ import {
 import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { deferredStartingTechNotice, hasDeferredStartingTech } from "./deferredTech";
-import { StartingTechChoice } from "./StartingTechChoice";
 import { breakthroughComponents } from "./breakthroughComponents";
 import {
   type FactionComponent,
@@ -376,14 +375,6 @@ export interface FactionSummaryProps {
   /** Przełącznik wariantu frakcji (Keleres) — pokazywany w nagłówku, gdy podany. */
   variantSwitch?: VariantSwitch;
   /**
-   * Wybór technologii startowych — pokazywany TYLKO gdy frakcja wymaga wyboru
-   * i podana jest para value/onChange (frakcja przypisana aktywnemu graczowi).
-   */
-  startingTech?: {
-    value: string[];
-    onChange: (techs: string[]) => void;
-  };
-  /**
    * Zgłasza, KTÓRĄ frakcję pokazywać na scenie (portret + lore) — zmienia się przy
    * wejściu/wyjściu w podgląd pochodnej (Obsidian). `Step_Faction` renderuje warstwy.
    */
@@ -415,7 +406,6 @@ export interface FactionSummaryProps {
 export function FactionSummary({
   faction,
   footer,
-  startingTech,
   variantSwitch,
   onActiveFactionChange,
   pax = false,
@@ -504,7 +494,6 @@ export function FactionSummary({
     <div className={styles.summary}>
       <SummaryBody
         faction={shownFaction ?? faction}
-        startingTech={startingTech}
         variantSwitch={variantSwitch}
         derivedFactionId={derivedFactionId}
         onViewDerived={() => setDerivedId(derivedFactionId)}
@@ -521,7 +510,6 @@ export function FactionSummary({
 /** Treść podglądu jednej frakcji (bez zarządzania stanem pochodnej). */
 function SummaryBody({
   faction,
-  startingTech,
   variantSwitch,
   derivedFactionId,
   onViewDerived,
@@ -531,7 +519,6 @@ function SummaryBody({
   hideLeaders = false,
 }: {
   faction: FactionInfo;
-  startingTech?: FactionSummaryProps["startingTech"];
   variantSwitch?: VariantSwitch;
   derivedFactionId?: string | null;
   onViewDerived?: () => void;
@@ -861,19 +848,17 @@ function SummaryBody({
               <div className={styles.startRowFull}>
                 <dt>Starting technologies</dt>
                 <dd>
-                  {startingTech ? (
-                    <StartingTechChoice
-                      options={faction.starting_tech_options}
-                      amount={faction.starting_tech_amount}
-                      value={startingTech.value}
-                      onChange={startingTech.onChange}
-                    />
-                  ) : (
+                  <Stack gap={6}>
                     <Text size="sm" c="dimmed">
-                      This faction chooses {faction.starting_tech_amount} technologies.
-                      Assign it to a player (button below) to choose.
+                      Chooses {faction.starting_tech_amount} of these technologies at the start
+                      of the game.
                     </Text>
-                  )}
+                    <div className={styles.startChips}>
+                      {faction.starting_tech_options.map((id) => (
+                        <Tech key={id} techId={id} />
+                      ))}
+                    </div>
+                  </Stack>
                 </dd>
               </div>
             ) : (

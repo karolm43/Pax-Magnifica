@@ -31,7 +31,6 @@ function slot(factionId: string, color: PlayerColor): SetupSlot {
     color,
     seat: AVAILABLE_COLORS.indexOf(color),
     factionId,
-    startingTech: [],
     controlType: "HUMAN",
     difficulty: null,
     personality: null,
@@ -165,10 +164,10 @@ describe("resolveRandomFactions", () => {
     expect(new Set(ids).size).toBe(3);
   });
 
-  it("losuje technologie startowe frakcji z wyborem", () => {
+  it("nie ustawia już wyboru technologii startowych w slocie (T-0595)", () => {
     const out = resolveRandomFactions([slot(RANDOM_FACTION, "red")], [pool[2]], () => 0);
     expect(out[0].factionId).toBe("winnu");
-    expect(out[0].startingTech).toEqual(["a"]);
+    expect(out[0]).not.toHaveProperty("startingTech");
   });
 
   it("nie bierze dwóch wariantów Keleres", () => {
@@ -184,6 +183,26 @@ describe("resolveRandomFactions", () => {
     const out = resolveRandomFactions(slots, factions, () => 0);
     expect(out[0].factionId).toBe("hacan");
     expect(out[1].factionId).toBe("sol");
+  });
+});
+
+describe("starting technologies moved to the game setup (T-0595)", () => {
+  const winnu = {
+    id: "winnu",
+    name: "The House Winnu",
+    starting_tech_amount: 1,
+    starting_tech_options: ["amd", "gd"],
+  } as unknown as FactionInfo;
+  const factionById = new Map([["winnu", winnu]]);
+
+  it("validateSetup no longer blocks on an unchosen starting technology", () => {
+    expect(validateSetup([slot("winnu", "red")], factionById)).toBeNull();
+  });
+
+  it("toNewGameRequest no longer sends starting_tech (legacy slot included)", () => {
+    const legacy = { ...slot("winnu", "red"), startingTech: ["amd"] } as unknown as SetupSlot;
+    const request = toNewGameRequest([legacy], "", factionById);
+    expect(request.players[0]).not.toHaveProperty("starting_tech");
   });
 });
 

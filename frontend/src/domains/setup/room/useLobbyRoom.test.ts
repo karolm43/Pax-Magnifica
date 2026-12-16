@@ -39,7 +39,6 @@ function makeSlot(index: number, patch: Partial<SetupSlot> = {}): SetupSlot {
     color: AVAILABLE_COLORS[index % AVAILABLE_COLORS.length],
     seat: index,
     factionId: RANDOM_FACTION,
-    startingTech: [],
     controlType: "HUMAN",
     difficulty: null,
     personality: null,
@@ -166,6 +165,23 @@ describe("computeStartBlockers", () => {
     ).toEqual(["Two seats use the same colour"]);
   });
 
+  it("a tech-choosing faction never blocks the start (T-0595)", () => {
+    const winnu = {
+      ...faction("winnu"),
+      starting_tech_amount: 1,
+      starting_tech_options: ["amd", "gd"],
+    } as FactionInfo;
+    const slots = [makeSlot(0, { factionId: "winnu" })];
+    expect(
+      computeStartBlockers(slots, {
+        active: false,
+        owners: [],
+        drawTwo: false,
+        factionById: new Map([["winnu", winnu]]),
+      }),
+    ).toEqual([]);
+  });
+
   it("a fixed speaker outside the seats blocks the start", () => {
     const blockers = computeStartBlockers([makeSlot(0)], {
       active: false,
@@ -252,6 +268,22 @@ describe("useLobbyRoom — guest editing", () => {
     expect(state.speakerIndex).toBeNull();
     expect(state.drawTwo).toBe(false);
     expect(result.current.canEditSettings).toBe(false);
+  });
+
+  it("guest seat edits ignore a legacy startingTech field (T-0595)", () => {
+    seedRoom([makeSlot(0, { name: "Hosty" }), makeSlot(1, { name: "Anna" })]);
+    seedGuest(1);
+    const { result } = renderHook(() => useLobbyRoom({ factions: FACTIONS }));
+
+    let updated = true;
+    act(() => {
+      updated = result.current.updateSeat(
+        1,
+        { startingTech: ["amd"] } as unknown as Partial<SetupSlot>,
+      );
+    });
+    expect(updated).toBe(false);
+    expect(useSetupStore.getState().slots[1]).not.toHaveProperty("startingTech");
   });
 
   it("draw two: a guest pick is limited to the offers dealt to their seat", () => {

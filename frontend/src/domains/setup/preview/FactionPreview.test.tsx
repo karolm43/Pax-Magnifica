@@ -163,7 +163,7 @@ describe("FactionPreview", () => {
 
     // Lore (real long-form text under its own heading).
     expect(screen.getByRole("heading", { name: "Lore" })).toBeVisible();
-    expect(await screen.findByText(/trade embargoes as punishment/)).toBeVisible();
+    expect(await screen.findByText(/Soon the Hacan became masters of trade/)).toBeVisible();
 
     // Voices strip (the mocked manifest has battle + joke clips for hacan).
     expect(await screen.findByRole("button", { name: /battle voice clip/i })).toBeVisible();

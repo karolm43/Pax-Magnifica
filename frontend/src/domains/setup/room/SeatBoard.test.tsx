@@ -14,7 +14,6 @@ function slot(seat: number, name: string): SetupSlot {
     color: "red",
     seat,
     factionId: "",
-    startingTech: [],
     controlType: "HUMAN",
     difficulty: null,
     personality: null,

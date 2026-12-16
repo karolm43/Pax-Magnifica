@@ -71,13 +71,6 @@ export interface FactionPreviewProps {
    */
   onVariantSelect?: (factionId: string) => void;
   /**
-   * Starting-technology choice for the shown faction (lobby picker only):
-   * passed through to `FactionSummary`, which renders its chooser only when
-   * the faction needs one. The caller gates it (own picked faction, not
-   * deferred) — the preview itself stays policy-free.
-   */
-  startingTech?: { value: string[]; onChange: (techs: string[]) => void };
-  /**
    * `"page"` (default): stage, then summary, leaders, lore and voices stacked
    * in the page scroll. `"scene"`: the near-fullscreen composition (T-0526) —
    * the quote plate centred above the portrait in its starfield column
@@ -148,7 +141,6 @@ export function FactionPreview({
   headerSlot,
   footerSlot,
   onVariantSelect,
-  startingTech,
   layout = "page",
 }: FactionPreviewProps) {
   // The scene's ONE scroll container (T-0526 attempt 3): the content column
@@ -266,7 +258,6 @@ export function FactionPreview({
         pax={pax}
         variantSwitch={variantSwitch}
         onActiveFactionChange={handleActiveFactionChange}
-        startingTech={startingTech}
         hideLeaders
       />
     </section>

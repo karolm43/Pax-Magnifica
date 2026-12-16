@@ -195,3 +195,30 @@ describe("FactionSummary without a component action", () => {
     expect(screen.queryByRole("button", { name: /try it/i })).toBeNull();
   });
 });
+
+describe("FactionSummary starting technologies (T-0595)", () => {
+  it("shows a tech-choosing faction's options read-only for the start of the game", () => {
+    const WINNU: FactionInfo = {
+      ...SOL,
+      id: "winnu",
+      name: "The House Winnu",
+      starting_tech_amount: 1,
+      starting_tech_options: ["amd", "gd"],
+    };
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <FactionSummary faction={WINNU} />
+      </QueryClientProvider>,
+    );
+
+    expect(
+      screen.getByText(/chooses 1 of these technologies at the start of the game/i),
+    ).toBeVisible();
+    expect(screen.getByText("Antimass Deflectors")).toBeVisible();
+    expect(screen.getByText("Gravity Drive")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Pick / })).toBeNull();
+  });
+});

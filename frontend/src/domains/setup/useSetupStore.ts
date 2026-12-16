@@ -12,7 +12,6 @@
 
 import { create } from "zustand";
 import { SETUP_STEPS } from "./setupSteps";
-import { hasDeferredStartingTech } from "./deferredTech";
 import { familyOfVariant, variantMentor, VARIANT_FAMILIES } from "./factionVariants";
 import type { FactionInfo, NewGamePlayer } from "@/api/useNewGame";
 import {
@@ -94,7 +93,6 @@ export const MAX_NAME_LENGTH = 50;
  * - `seat` — miejsce przy stole (0..SEAT_COUNT-1); backend dostaje je jako
  *   `home_position` (pozycje miejsc pochodzą z `/engine/config`).
  * - `factionId` — `RANDOM_FACTION` oznacza „losowa"; inaczej id grywalnej frakcji.
- * - `startingTech` — wybrane technologie startowe (tylko dla frakcji z wyborem).
  * - `controlType` — HUMAN/BOT (R10.1).
  * - `difficulty` — poziom trudności bota; `null` = losowa (BOT) lub brak (HUMAN, R10.4).
  * - `personality` — osobowość bota; `null` = losowa (BOT) lub brak (HUMAN).
@@ -104,7 +102,6 @@ export interface SetupSlot {
   color: PlayerColor;
   seat: number;
   factionId: string;
-  startingTech: string[];
   controlType: ControlType;
   difficulty: string | null;
   personality: string | null;
@@ -129,7 +126,6 @@ function makeDefaultSlot(index: number, existing: readonly SetupSlot[] = []): Se
     color,
     seat: seat ?? index % SEAT_COUNT,
     factionId: RANDOM_FACTION,
-    startingTech: [],
     controlType: "HUMAN",
     difficulty: null,
     personality: null,
@@ -188,9 +184,7 @@ export function assignPreferredColors(
  *
  * Pula = frakcje nie zajęte jawnie przez innych (rodzina wariantów, np. Keleres, liczy
  * się jako jedna frakcja — losujemy z niej jeden wariant); najpierw frakcje zrobione w
- * silniku (`implemented`), dopiero gdy ich zabraknie — pozostałe. Wylosowanej frakcji z wyborem
- * technologii startowych losujemy też technologie (frakcje z odroczonym wyborem
- * pomijamy), żeby slot był od razu kompletny i przechodził walidację. Gdy pula jest
+ * silniku (`implemented`), dopiero gdy ich zabraknie — pozostałe. Gdy pula jest
  * pusta, slot zostaje losowy. Czysta funkcja — `rng` wstrzykiwany dla testów.
  *
  * The Tribunii (RULES.md 62.25): a variant's hero must belong to a faction that is not in
@@ -271,14 +265,7 @@ export function resolveRandomFactions(
     seatedIds.add(faction.id);
     const mentor = mentorOf(faction.id);
     if (mentor !== null) seatedMentors.add(mentor);
-    const startingTech: string[] = [];
-    if (!hasDeferredStartingTech(faction.id) && faction.starting_tech_amount > 0) {
-      const options = [...faction.starting_tech_options];
-      while (startingTech.length < faction.starting_tech_amount && options.length > 0) {
-        startingTech.push(...options.splice(pickIndex(options.length), 1));
-      }
-    }
-    return { ...slot, factionId: faction.id, startingTech };
+    return { ...slot, factionId: faction.id };
   });
 }
 
@@ -301,7 +288,7 @@ export function applySeatFactions(
     const followsSeat = slot.factionId === RANDOM_FACTION || mapFactions.has(slot.factionId);
     if (!followsSeat) return slot;
     const next = target ?? RANDOM_FACTION;
-    return next === slot.factionId ? slot : { ...slot, factionId: next, startingTech: [] };
+    return next === slot.factionId ? slot : { ...slot, factionId: next };
   });
 }
 
@@ -344,11 +331,7 @@ export interface SetupStore {
   setPlayerCount: (count: number) => void;
   /** Aktualizuje wybrane pola jednego slotu (reszta bez zmian). */
   updateSlot: (index: number, patch: Partial<SetupSlot>) => void;
-  /**
-   * Ustawia frakcję slotu i CZYŚCI jego technologie startowe (R9.4 — zmiana frakcji
-   * kasuje poprzedni wybór). Wspólna akcja, bo ta inwariantna reguła dotyczy każdego
-   * miejsca, w którym zmienia się frakcja.
-   */
+  /** Ustawia frakcję slotu (technologie startowe wybiera się dopiero w grze). */
   setFaction: (index: number, factionId: string) => void;
   /**
    * Ustawia typ sterowania; przełączenie na HUMAN czyści `difficulty` (R10.4), a na BOT
@@ -456,7 +439,7 @@ export const useSetupStore = create<SetupStore>((set) => ({
       if (state.factionMode === "random" && factionId !== RANDOM_FACTION) return state;
       return {
         slots: state.slots.map((slot, i) =>
-          i === index ? { ...slot, factionId, startingTech: [] } : slot,
+          i === index ? { ...slot, factionId } : slot,
         ),
       };
     }),
@@ -607,9 +590,9 @@ export const useSetupStore = create<SetupStore>((set) => ({
             factionMode: value,
             drawTwo: false,
             slots: state.slots.map((slot) =>
-              slot.factionId === RANDOM_FACTION && slot.startingTech.length === 0
+              slot.factionId === RANDOM_FACTION
                 ? slot
-                : { ...slot, factionId: RANDOM_FACTION, startingTech: [] },
+                : { ...slot, factionId: RANDOM_FACTION },
             ),
           }
         : { factionMode: value };
@@ -747,26 +730,6 @@ function validateFactions(slots: SetupSlot[]): string | null {
   return null;
 }
 
-/** Technologie startowe: liczba zaznaczeń == wymagana przez frakcję — R9.2/R9.5. */
-function validateStartingTech(
-  slots: SetupSlot[],
-  factionById: Map<string, FactionInfo>,
-): string | null {
-  for (let i = 0; i < slots.length; i++) {
-    const slot = slots[i];
-    if (slot.factionId === RANDOM_FACTION) continue;
-    // Frakcje z ODROCZONYM wyborem (Keleres, Deepwrought) wybierają technologie w grze,
-    // nie w setupie — nie wymagamy od nich zaznaczenia (i tak nie mają panelu wyboru).
-    if (hasDeferredStartingTech(slot.factionId)) continue;
-    const faction = factionById.get(slot.factionId);
-    const amount = faction?.starting_tech_amount ?? 0;
-    if (amount > 0 && slot.startingTech.length !== amount) {
-      return `Player ${i + 1}: choose exactly ${amount} starting technologies.`;
-    }
-  }
-  return null;
-}
-
 /** Sterowanie: trudność i osobowość bota są opcjonalne (brak = losowo), więc bez błędów. */
 function validateControl(_slots: SetupSlot[]): string | null {
   return null;
@@ -797,7 +760,7 @@ export function validateMapString(mapString: string): string | null {
  */
 export function validateSetup(
   slots: SetupSlot[],
-  factionById: Map<string, FactionInfo>,
+  _factionById: Map<string, FactionInfo>,
   mapString = "",
 ): string | null {
   return (
@@ -806,7 +769,6 @@ export function validateSetup(
     validateSeats(slots) ??
     validateColors(slots) ??
     validateFactions(slots) ??
-    validateStartingTech(slots, factionById) ??
     validateControl(slots)
   );
 }
@@ -816,7 +778,8 @@ export function validateSetup(
  *
  * - Puste nazwy → `undefined` (backend nada automatyczną, R7.3).
  * - `RANDOM_FACTION` → `faction_id: undefined` (backend losuje bez powtórzeń, R8.5).
- * - Technologie startowe dołączamy tylko gdy frakcja wymaga wyboru i gracz coś zaznaczył.
+ * - Starting technologies are not chosen in the lobby any more (T-0595): the
+ *   game's setup window picks them (R45 §45.4), so the request omits `starting_tech`.
  * - HUMAN nie wysyła `difficulty` (R10.4).
  */
 /** Lobby house settings carried by the new-game request (T-0467/T-0468/T-0473). */
@@ -831,7 +794,7 @@ export interface NewGameLobbySettings {
 export function toNewGameRequest(
   slots: SetupSlot[],
   mapString: string,
-  factionById: Map<string, FactionInfo>,
+  _factionById: Map<string, FactionInfo>,
   seatPositions?: readonly string[],
   pax = false,
   paxShardCopies = 3,
@@ -864,13 +827,7 @@ export function toNewGameRequest(
   const players: NewGamePlayer[] = slots.map((slot) => {
     const name = slot.name.trim();
     const isRandom = slot.factionId === RANDOM_FACTION;
-    const faction = isRandom ? undefined : factionById.get(slot.factionId);
-    // Frakcje z odroczonym wyborem (Keleres, Deepwrought) NIE wysyłają technologii —
-    // backend startuje je bez technologii, a wybór następuje w grze.
-    const deferred = !isRandom && hasDeferredStartingTech(slot.factionId);
-    const needsTechChoice = !deferred && (faction?.starting_tech_amount ?? 0) > 0;
-
-    const player: NewGamePlayer = {
+    return {
       faction_id: isRandom ? undefined : slot.factionId,
       name: name.length > 0 ? name : undefined,
       color: slot.color,
@@ -881,10 +838,6 @@ export function toNewGameRequest(
       difficulty: slot.controlType === "BOT" ? slot.difficulty ?? undefined : undefined,
       personality: slot.controlType === "BOT" ? slot.personality ?? undefined : undefined,
     };
-    if (needsTechChoice && slot.startingTech.length > 0) {
-      player.starting_tech = slot.startingTech;
-    }
-    return player;
   });
 
   if (mapString.trim() === RANDOM_MAP) {

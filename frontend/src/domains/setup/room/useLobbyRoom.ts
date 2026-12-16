@@ -54,7 +54,6 @@ export interface LobbySeat {
 
 const GUEST_SEAT_FIELDS = new Set<keyof SetupSlot>([
   "factionId",
-  "startingTech",
   "color",
   "seat",
   "name",
@@ -91,7 +90,7 @@ export function applyBotOfferPicks(
       return slot;
     }
     changed = true;
-    return { ...slot, factionId: offer[0], startingTech: [] };
+    return { ...slot, factionId: offer[0] };
   });
   return changed ? next : (slots as SetupSlot[]);
 }
@@ -121,7 +120,7 @@ export interface StartBlockerOptions {
  * Why the host cannot start yet, in plain sentences for the Start button:
  * seats with neither player nor bot, humans who have not picked from their draw-two
  * offers, duplicated colours/factions, a first speaker outside the seats, and any
- * remaining wizard validation (starting tech, names, …).
+ * remaining wizard validation (names, seats, colours, map string).
  */
 export function computeStartBlockers(
   slots: readonly SetupSlot[],
@@ -392,12 +391,11 @@ export function useLobbyRoom(opts?: UseLobbyRoomOptions): UseLobbyRoomResult {
     }
 
     const store = useSetupStore.getState();
-    const { factionId, color, seat, startingTech, ...rest } = effective;
+    const { factionId, color, seat, ...rest } = effective;
     if (Object.keys(rest).length > 0) store.updateSlot(index, rest);
     if (seat !== undefined && seat !== slot.seat) store.swapSeat(index, seat);
     if (color !== undefined && color !== slot.color) store.swapColor(index, color);
     if (factionId !== undefined) store.setFaction(index, factionId);
-    if (startingTech !== undefined) store.updateSlot(index, { startingTech });
     return true;
   };
 

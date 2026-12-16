@@ -82,7 +82,6 @@ function makeSlot(index: number, patch: Partial<SetupSlot> = {}): SetupSlot {
     color: AVAILABLE_COLORS[index % AVAILABLE_COLORS.length],
     seat: index,
     factionId: RANDOM_FACTION,
-    startingTech: [],
     controlType: "HUMAN",
     difficulty: null,
     personality: null,
@@ -373,7 +372,7 @@ describe("LobbyRoom", () => {
     expect(useSetupStore.getState().slots[0].factionId).toBe("hacan");
   });
 
-  it("picking Winnu keeps the preview open for its starting tech, and choosing 1 clears the blocker", async () => {
+  it("a Winnu seat shows its options read-only, no chooser, and Start stays enabled (T-0595)", async () => {
     useSetupStore.setState({
       slots: [makeSlot(0), makeSlot(1, { factionId: "hacan" })],
       playerCount: 2,
@@ -384,23 +383,22 @@ describe("LobbyRoom", () => {
 
     await user.click(screen.getByRole("button", { name: "The House Winnu" }));
     const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
+    expect(
+      within(dialog).getByText(/chooses 1 of these technologies at the start of the game/i),
+    ).toBeVisible();
+    expect(within(dialog).getByText("Antimass Deflectors")).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: /^Pick / })).toBeNull();
+
     await user.click(within(dialog).getByRole("button", { name: "Choose for seat 1" }));
-
-    // The preview stays open with the starting-tech chooser (old picker parity).
     expect(useSetupStore.getState().slots[0].factionId).toBe("winnu");
-    expect(useSetupStore.getState().slots[0].startingTech).toEqual([]);
-    const pick = within(dialog).getByRole("button", { name: "Pick Antimass Deflectors" });
-    await user.click(pick);
-    expect(useSetupStore.getState().slots[0].startingTech).toEqual(["amd"]);
-    expect(pick).toHaveAttribute("aria-pressed", "true");
-
-    await user.keyboard("{Escape}");
+    // The pick closes the preview like any other; no tech is chosen in the lobby.
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(useSetupStore.getState().slots[0]).not.toHaveProperty("startingTech");
     expect(screen.getByRole("status")).not.toHaveTextContent("starting technologies");
     expect(screen.getByRole("button", { name: /Start game/ })).not.toBeDisabled();
   });
 
-  it("Argent needs 2 starting techs: one still blocks, the second clears it", async () => {
+  it("Argent needs 2 starting techs in-game: closing the preview never blocks Start (T-0595)", async () => {
     useSetupStore.setState({
       slots: [makeSlot(0), makeSlot(1, { factionId: "hacan" })],
       playerCount: 2,
@@ -411,32 +409,19 @@ describe("LobbyRoom", () => {
 
     await user.click(screen.getByRole("button", { name: "The Argent Flight" }));
     const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
+    expect(
+      within(dialog).getByText(/chooses 2 of these technologies at the start of the game/i),
+    ).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Choose for seat 1" }));
-    await user.click(within(dialog).getByRole("button", { name: "Pick Antimass Deflectors" }));
-    expect(useSetupStore.getState().slots[0].startingTech).toEqual(["amd"]);
 
-    await user.keyboard("{Escape}");
+    expect(useSetupStore.getState().slots[0].factionId).toBe("argent");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "choose exactly 2 starting technologies",
-    );
-    expect(screen.getByRole("button", { name: /Start game/ })).toBeDisabled();
-
-    // Reopening the seat's plate brings the chooser back for the second pick.
-    await user.click(
-      screen.getByRole("button", { name: /Faction for seat 1: The Argent Flight/ }),
-    );
-    const reopened = screen.getByRole("dialog", { name: /Faction for seat 1/ });
-    await user.click(within(reopened).getByRole("button", { name: "Pick Gravity Drive" }));
-    expect(useSetupStore.getState().slots[0].startingTech).toEqual(["amd", "gd"]);
-
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(useSetupStore.getState().slots[0]).not.toHaveProperty("startingTech");
     expect(screen.getByRole("status")).not.toHaveTextContent("starting technologies");
     expect(screen.getByRole("button", { name: /Start game/ })).not.toBeDisabled();
   });
 
-  it("a deferred faction (Keleres) shows no starting-tech chooser and no blocker", async () => {
+  it("a deferred faction (Keleres) keeps its deferred notice and no chooser (T-0595)", async () => {
     useSetupStore.setState({
       slots: [makeSlot(0), makeSlot(1, { factionId: "hacan" })],
       playerCount: 2,
@@ -448,9 +433,8 @@ describe("LobbyRoom", () => {
     await user.click(screen.getByRole("button", { name: "The Council Keleres" }));
     const dialog = screen.getByRole("dialog", { name: /Faction for seat 1/ });
     await user.click(within(dialog).getByRole("button", { name: "Choose for seat 1" }));
-    // Deferred: the preview closes on pick (no stay-open chooser).
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(useSetupStore.getState().slots[0].startingTech).toEqual([]);
+    expect(useSetupStore.getState().slots[0]).not.toHaveProperty("startingTech");
 
     await user.click(
       screen.getByRole("button", { name: /Faction for seat 1: The Council Keleres/ }),
@@ -1147,11 +1131,9 @@ describe("LobbyRoom", () => {
     expect(boardEl.textContent).not.toContain("click to swap");
   });
 
-  it("milty: picking a tech-choosing faction closes the preview with NO starting-tech chooser (attempt 3)", async () => {
-    // User decision 2026-12-14: starting technology is chosen in-game, not
-    // in the lobby draft — a Milty faction pick never opens the chooser and
-    // never holds the preview open (Random keeps its chooser; see the
-    // Winnu/Argent tests above).
+  it("milty: picking a tech-choosing faction closes the preview with NO starting-tech chooser (T-0595)", async () => {
+    // Starting technology is chosen in-game, not in the lobby draft — a Milty
+    // faction pick never opens a chooser and never holds the preview open.
     const posts: MiltyPost[] = [];
     stubMiltyFetch(
       miltyPublic({
@@ -1181,7 +1163,7 @@ describe("LobbyRoom", () => {
     expect(posts).toEqual([
       { url: "/bot/lobby/milty/pick", body: { kind: "faction", value: "winnu", seat: 1 } },
     ]);
-    expect(useSetupStore.getState().slots[1].startingTech).toEqual([]);
+    expect(useSetupStore.getState().slots[1]).not.toHaveProperty("startingTech");
   });
 
   it("milty: a drafted tech-choosing faction's plate shows NO starting-tech chooser (attempt 3)", async () => {
@@ -1213,7 +1195,7 @@ describe("LobbyRoom", () => {
     const dialog = await screen.findByRole("dialog", { name: "The House Winnu" });
     expect(within(dialog).queryByRole("button", { name: /^Pick / })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: /Choose/ })).toBeNull();
-    expect(useSetupStore.getState().slots[1].startingTech).toEqual([]);
+    expect(useSetupStore.getState().slots[1]).not.toHaveProperty("startingTech");
   });
 
   it("milty: Start draft enablement follows the SERVER draft, not the local store (attempt 2)", async () => {
