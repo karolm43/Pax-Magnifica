@@ -1,7 +1,7 @@
 ---
 id: T-0656
 title: Docs for PAX 1.1 - plan chapter, decisions D9-D11, card texts side by side (Black Spectrum 1.0 and 1.1)
-status: open
+status: in-progress
 owner: scribe
 scope: docs
 created: 2026-12-16
@@ -72,3 +72,59 @@ uv run python -m src.audit.pax_coverage --write
 
 - Code, `assets/`, `docs/rules/` and `docs/rules_pax/` (T-0646..T-0655, T-0648).
 - Archived docs and old tickets.
+
+## Result
+
+### Part 1 (steps 1-2)
+
+Status: in-progress. Steps 3-4 (scan and update other current-version "PAX 1.0" docs, `docs/PROGRESS.md`) stay
+for later.
+
+- `docs/plans/pax-dodatek-plan.md`:
+  - D9 row: `PAX 1.0 -> 1.1 (rozdz. 14)`; added D10 (Black Spectrum Beta 0.1 taken whole without agendas and
+    relics, plus new cards) and D11 (PAX 1.0 saves rejected), both dated 2026-12-16.
+  - `### Zakres`: public 27 -> 31, secret 18 -> 21, technologies 46 -> 47, action cards 9 -> 11 (14 deck cards),
+    promissory notes 25 -> 15 (the 10 Alliance reminder texts are not cards, R67 67.2), total stays 224 (10 new
+    cards offset the 10 reminders), 217 replace an official card, 7 new Absol agendas; P3/P4 headings 52/47; the
+    scale table and "95 z 224" recomputed for 1.1.
+  - New `## 14. PAX 1.1 - Black Spectrum Beta 0.1 (2026-12-16)`: change table (47 rows: 37 changed cards + 10
+    new cards) `karta | BS 1.0 | BS 1.1 | co się zmienia | ticket`, U1-U6, P1-P24 (P13 as changed by the user,
+    P1 note about one copy in the deck), the 2026-12-16 Raise a Fleet decision, the out-of-scope list (agendas,
+    relics, Discordant Stars, 4 monuments, BSP Political Secret, Special Session), the "a test" note for
+    Intimidate Council 3 and Lead from the Front 5, and QUEUE step 9a.
+  - TOC between `<!-- spis-kart -->` markers: added the 10 new cards; renamed the Super-Dreadnought II link.
+- `docs/plans/pax-karty.md`:
+  - 37 changed cards now show `**Official**` / `**Black Spectrum 1.0**` (text from `50f20a0d`) /
+    `**Black Spectrum 1.1**` and `**Wybór:** B 1.1`. Tech entries keep the `(requirements: ...)` suffix.
+  - 10 new cards (Lucky Shot, Ancient Burial Sites, Light/Wave Deflector, Build Defenses, Construct Massive
+    Cities, Improve Infrastructure, Protect the Border, Produce en Masse, Destroy Heretical Works, Form a Spy
+    Network) show `**Official**` and `**Black Spectrum 1.1 (nowe w 1.1)**`, placed in chapters 4, 5 and 7.
+  - Chapter count table at the top: 45 -> 52, 46 -> 47, 37 -> 39; one intro line explains the 1.0/1.1 blocks.
+  - `Super Dreadnought II (l1z1x)` heading renamed to `Super-Dreadnought II (l1z1x)` (T-0647 name change).
+
+### QA
+
+- `uv run pytest -q tests/test_tickets.py` -> 6 passed; with `tests/test_docs_numbering.py
+  tests/test_rules_links.py tests/test_rules_links_props.py` -> 20 passed.
+- Obsidian links: all 353 `[[pax-karty#...]]` links in `pax-dodatek-plan.md` (267 unique targets) resolve to
+  headings in `pax-karty.md`; 0 broken.
+- `uv run python -m src.audit.pax_coverage --write` skipped: Steps 3-4 are not part of this pass and no card
+  data changed here.
+
+### Part 1 - Attempt 2
+
+Reviewer CHANGES_REQUESTED fixes (status stays in-progress; Steps 3-4 still deferred):
+
+- Counts aligned with `docs/rules/R67.md` §67.2 (authority counts unique cards; Alliance reminder texts are not
+  cards): `docs/plans/pax-dodatek-plan.md` Notki 25 -> 15 with a separate note about the 10 Alliance reminders,
+  total 234 -> 224, `Z 234 pozycji 227 podmienia...` -> `Z 224 pozycji 217 podmienia...`.
+- Scale table recomputed for 1.1 on the 166 Black Spectrum cards of chapters 4-7 (excluding the 10 Alliance
+  reminders) by comparing official and BS 1.1 texts; method stated in one line under the table: numbers-only
+  12, official text nearly all kept + condition/effect 69, part changed 37, mostly new 48, no official
+  counterpart 0 (Absol rows unchanged). `86 z 234` -> `95 z 224` (12 + 69 + 0 + 14). Ticket Result corrected
+  from the stale 234/227/86 claims.
+- P13 in chapter 14: removed delta/epsilon from the choosable-type parenthetical; only present alpha/beta/gamma
+  types are offered, at least 1 type required (delta and epsilon are never offered). Emissary Taivra table row
+  aligned.
+- QA re-run: `uv run pytest -q tests/test_tickets.py tests/test_docs_numbering.py tests/test_rules_links.py`
+  -> 17 passed. Obsidian links still resolve: 353 links (267 unique targets), 0 broken.

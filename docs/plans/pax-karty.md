@@ -2,6 +2,7 @@
 
 Ten plik należy do planu [[pax-dodatek-plan]]. Numery rozdziałów 3-8 są takie same jak w odwołaniach w planie.
 Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncTI4, zgodne z ich repo na 2026-12-02).
+Karty zmienione przez Black Spectrum Beta 0.1 (PAX 1.1, 2026-12-16) mają obok siebie tekst oficjalny, Black Spectrum 1.0 i Black Spectrum 1.1; karty nowe w 1.1 są oznaczone „(nowe w 1.1)”.
 
 **Jak wybierać:** w linii „Wybór” jest już propozycja. Zmień ją tylko tam, gdzie chcesz inaczej.
 **O** = oficjalna, **A** = Absol, **B** = Black Spectrum, **-** = karta nie wchodzi do gry.
@@ -9,10 +10,10 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 | Rozdział | Zawartość | Pozycje |
 |---|---|---|
 | 3 | Relikty | 27 |
-| 4 | Cele publiczne i sekretne | 45 |
-| 5 | Technologie | 46 |
+| 4 | Cele publiczne i sekretne | 52 |
+| 5 | Technologie | 47 |
 | 6 | Liderzy, mechy, przełomy, Plot | 38 |
-| 7 | Notki, karty akcji, eksploracja | 37 |
+| 7 | Notki, karty akcji, eksploracja | 39 |
 | 8 | Political Secret i agendy Absol | 58 |
 
 ## 3. Relikty
@@ -409,11 +410,30 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Spend 3 influence, 3 resources, and 3 trade goods.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Spend 4 influence, 4 resources, and 4 trade goods.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Spend 5 influence, 5 resources, and 5 trade goods.  
+
+**Wybór:** B 1.1
+
+[[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
+
+#### Build Defenses
+*Status phase*
+
+**Official**
+
+> Have 4 or more structures.  
+
+**Black Spectrum 1.1 (nowe w 1.1)**
+
+> Have more structures outside of your home system than each of 2 of your neighbors.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -454,11 +474,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Have your flagship or a war sun on the game board.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Have your flagship or a war sun adjacent to Mecatol Rex or another player's home system.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Have more flagships and war suns in systems that are adjacent to Mecatol Rex or to other players' home systems than each of 2 of your neighbors.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -469,11 +493,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Spend 8 resources.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Spend 10 resources.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Spend 12 resources.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -507,6 +535,21 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
+#### Improve Infrastructure
+*Status phase*
+
+**Official**
+
+> Have structures on 3 planets outside of your home system.  
+
+**Black Spectrum 1.1 (nowe w 1.1)**
+
+> Have structures in 3 systems other than your home system.  
+
+**Wybór:** B 1.1
+
+[[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
+
 #### Intimidate Council
 *Status phase*
 
@@ -514,11 +557,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Have 1 or more ships in 2 systems that are adjacent to Mecatol Rex's system.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Have ships in 2 non-Fracture systems that are adjacent to Mecatol Rex.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Have ships in 3 non-Fracture systems that are adjacent to Mecatol Rex.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -529,11 +576,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Spend a total of 3 tokens from your tactic and/or strategy pools.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Spend a total of 4 tokens from your tactic and/or strategy pools.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Spend a total of 5 tokens from your tactic and/or strategy pools.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -544,11 +595,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Have units in 2 systems that contain legendary planets, Mecatol Rex, or anomalies.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Have units in 3 non-home systems that contain legendary planets or anomalies.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Have units in 3 non-home systems that contain legendary planets or anomalies and that do not contain other players' units.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -559,11 +614,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Spend 5 trade goods.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Spend 7 trade goods.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Spend 8 trade goods.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -574,11 +633,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Have units in 3 systems on the edge of the game board other than your home system.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Have units in 3 non-Fracture systems, other than your home system, that are on the edge of the game board and do not contain other players' units.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Have units in 4 non-Fracture systems that are on the edge of the game board and that do not contain other players' units.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -589,11 +652,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Have 5 or more non-fighter ships in 1 system.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Have 2 or more non-fighter ships in 2 non-home systems and 5 or more non-fighter ships in 1 other system that is not your home system.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Have non-fighter ships in 3 systems other than your home system, with 5 or more in 1 of them and 2 or more in each of the other 2.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -604,11 +671,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Spend 8 influence.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Spend 10 influence.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Spend 12 influence.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -621,11 +692,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Have units in 4 systems that contain legendary planets, Mecatol Rex, or anomalies.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Have units in 5 non-home systems that contain legendary planets or anomalies.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Have units in 5 non-home systems that contain legendary planets or anomalies and that do not contain other players' units.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -636,11 +711,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Spend 10 trade goods.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Spend 14 trade goods.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Spend 15 trade goods.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -659,6 +738,21 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
+#### Construct Massive Cities
+*Status phase*
+
+**Official**
+
+> Have 7 or more structures.  
+
+**Black Spectrum 1.1 (nowe w 1.1)**
+
+> Have more structures outside of your home system than the combined total of 2 of your neighbors.  
+
+**Wybór:** B 1.1
+
+[[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
+
 #### Control the Borderlands
 *Status phase*
 
@@ -666,11 +760,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Have units in 5 systems on the edge of the game board other than your home system.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Have units in 5 non-Fracture systems on the edge of the game board other than your home system.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Have units in 6 non-Fracture systems that are on the edge of the game board and that do not contain other players' units.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -681,11 +779,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Spend 16 resources.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Spend 20 resources.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Spend 24 resources.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -696,11 +798,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Spend a total of 6 tokens from your tactic and/or strategy pools.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Spend a total of 8 tokens from your tactic and/or strategy pools.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Spend a total of 9 tokens from your tactic and/or strategy pools.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -711,11 +817,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Spend 6 influence, 6 resources, and 6 trade goods.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Spend 9 influence, 9 resources, and 9 trade goods.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Spend 10 influence, 10 resources, and 10 trade goods.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -726,11 +836,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Spend 16 influence.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Spend 20 influence.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Spend 24 influence.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -764,6 +878,21 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
+#### Protect the Border
+*Status phase*
+
+**Official**
+
+> Have structures on 5 planets outside of your home system.  
+
+**Black Spectrum 1.1 (nowe w 1.1)**
+
+> Have structures in 5 systems other than your home system.  
+
+**Wybór:** B 1.1
+
+[[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
+
 #### Reclaim Ancient Monuments
 *Status phase*
 
@@ -786,11 +915,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > Own 3 unit upgrade technologies.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Have more neighbors than each 2 of your neighbors.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Have more neighbors than each of 2 of your neighbors.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -871,6 +1004,21 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
+#### Destroy Heretical Works
+*Status phase*
+
+**Official**
+
+> Purge 2 of your relic fragments of any type.  
+
+**Black Spectrum 1.1 (nowe w 1.1)**
+
+> Purge 2 of your relic fragments of any type and exhaust 1 planet you control that has a trait matching 1 of those relic fragments.  
+
+**Wybór:** B 1.1
+
+[[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
+
 #### Dictate Policy
 *Agenda phase*
 
@@ -898,6 +1046,21 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > Control planets outside of your home system that have a combined influence value of at least 12.  
 
 **Wybór:** B
+
+[[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
+
+#### Form a Spy Network
+*Status phase*
+
+**Official**
+
+> Discard 5 action cards.  
+
+**Black Spectrum 1.1 (nowe w 1.1)**
+
+> Discard 5 action cards and have 1 or more ships in a system adjacent to Mecatol Rex or another player's home planet.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -1006,6 +1169,21 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
+#### Produce en Masse
+*Status phase*
+
+**Official**
+
+> Have units with a combined PRODUCTION value of at least 8 in a single system.  
+
+**Black Spectrum 1.1 (nowe w 1.1)**
+
+> Have units with a combined PRODUCTION value of at least 9 in a single non-home system.  
+
+**Wybór:** B 1.1
+
+[[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
+
 #### Seize an Icon
 *Status phase*
 
@@ -1093,13 +1271,19 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > Your ships can move into and through asteroid fields.  
 > When other players' units use SPACE CANNON against your units, apply -1 to the result of each die roll.  
 
-**Black Spectrum (requirements: none)**
+**Black Spectrum 1.0 (requirements: none)**
 
 > Your ships can move into and through asteroid fields.  
 > When other players’ units use SPACE CANNON against your units, apply -1 to the result of each die roll.  
 > If you announce a retreat, your opponent applies -2 to the result of each of their combat rolls during this combat round.  
 
-**Wybór:** B
+**Black Spectrum 1.1 (requirements: none)**
+
+> Your ships can move into and through asteroid fields.  
+> After you announce a retreat, apply -1 to the result of each of your opponent's combat rolls during this combat round.  
+> After the attacker makes combat rolls against your ships in an anomaly or a system that contains a wormhole, you may exhaust this card to reroll up to 2 of their dice.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -1126,11 +1310,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > After you win a ground combat, you may place 1 infantry from your reinforcements on that planet.  
 
-**Black Spectrum (requirements: G)**
+**Black Spectrum 1.0 (requirements: G)**
 
 > When your infantry on a planet is destroyed or after you win a ground combat, you may place 1 infantry on that planet. This effect can be resolved only once per planet in an action.  
 
-**Wybór:** B
+**Black Spectrum 1.1 (requirements: G)**
+
+> Once per action, after 1 of your infantry on a planet is destroyed, or after you win a ground combat, you may place 1 infantry from your reinforcements on that planet.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -1237,12 +1425,32 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > After you gain control of a planet, you may produce any number of units on that planet that have a combined cost equal to or less than that planet's resource value.  
 
-**Black Spectrum (requirements: YYY)**
+**Black Spectrum 1.0 (requirements: YYY)**
 
 > When you use the PRODUCTION abilities in your home system, for every 2 of your structures on the game board, you may place 1 of the produced units in adjacent systems that contain your units.  
 > ACTION: Exhaust this card and spend 1 command token from your strategy pool to use the PRODUCTION abilities of your units in 1 system. If that system is your home system, gain 1 command token.  
 
-**Wybór:** B
+**Black Spectrum 1.1 (requirements: YYY)**
+
+> During your turn, when you use PRODUCTION abilities in your home system, for every 2 of your structures on the game board, you may place 1 of the produced units in any adjacent systems that contain your units.  
+> ACTION: Exhaust this card and spend 2 resources to use the PRODUCTION ability of 1 of your units.  
+
+**Wybór:** B 1.1
+
+[[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
+
+#### Light/Wave Deflector
+*propulsion*
+
+**Official (requirements: BBB)**
+
+> Your ships can move through systems that contain other players' ships.  
+
+**Black Spectrum 1.1 (requirements: BBB) (nowe w 1.1)**
+
+> When your ships move, you may exhaust this card; during that movement, your ships can move through systems that contain other players' ships. After that movement, you may spend 1 resource for each of those systems your ships moved through to ready this card.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -1319,12 +1527,17 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > You can use technology specialties on planets you control without exhausting them, even if those planets are exhausted.  
 > During the action phase, you can exhaust planets you control that have technology specialties to gain 1 trade good.  
 
-**Black Spectrum (requirements: none)**
+**Black Spectrum 1.0 (requirements: none)**
 
 > When researching technology, you may use technology specialties without exhausting planets, even if they are exhausted.  
 > During your turn, you may exhaust this card and a planet with a technology specialty to ready 1 technology you own of a matching color. That technology cannot have more prerequisites than the number of matching specialties on planets you control. This counts as using specialties for SYNERGY and other game effects.  
 
-**Wybór:** B
+**Black Spectrum 1.1 (requirements: none)**
+
+> When researching technology, you may use technology specialties without exhausting planets, even if they are exhausted.  
+> During your turn, you may exhaust this card and 1 planet to ready 1 of your technologies. Planets you control must have 1 technology specialty of that technology's color for each of its prerequisites, minimum 1. This counts as using those specialties for SYNERGY and other game effects.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -1617,7 +1830,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
-#### Super Dreadnought II (l1z1x)
+#### Super-Dreadnought II (l1z1x)
 *unitupgrade*
 
 **Official (requirements: BBY)**
@@ -1626,14 +1839,21 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > SUSTAIN DAMAGE, BOMBARDMENT 4  
 > This unit cannot be destroyed by "Direct Hit" action cards.  
 
-**Black Spectrum (requirements: BBY)**
+**Black Spectrum 1.0 (requirements: BBY)**
 
 > Cost 4, Combat 4, Move 2, Capacity 2  
 > SUSTAIN DAMAGE, BOMBARDMENT 4  
 > This unit cannot be destroyed by "Direct Hit" action cards.  
 > After an invasion in this system, if the number of planets you gained is equal to or greater than the number of your dreadnoughts in this system, you may spend 1 token from your strategy pool to ready 1 of your technologies.  
 
-**Wybór:** B
+**Black Spectrum 1.1 (requirements: BBY)**
+
+> Cost 4, Combat 4, Move 2, Capacity 2  
+> SUSTAIN DAMAGE, BOMBARDMENT 4  
+> This unit cannot be destroyed by "Direct Hit" action cards.  
+> After an invasion in this system, if the number of planets you gained is equal to or greater than the number of your dreadnoughts in this system, you may spend 1 token from your strategy pool to ready 1 of your technologies.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -1736,12 +1956,17 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > After making combat rolls during a round of ground combat, if your opponent produced 1 or more hits, you produce 1 additional hit.  
 
-**Black Spectrum (requirements: RR)**
+**Black Spectrum 1.0 (requirements: RR)**
 
 > After you committed at least 1 ground force to a planet, you may commit 1 ground force from each planet in the active system and each planet in adjacent systems that do not contain 1 of your command tokens.  
 > After making combat rolls during a round of ground combat, if your opponent produced 1 or more hits, you produce 1 additional hit.  
 
-**Wybór:** B
+**Black Spectrum 1.1 (requirements: RR)**
+
+> When you commit 1 or more ground forces to a planet, you can commit up to 1 ground force from each planet in the active system and in adjacent systems that do not contain 1 of your command tokens.  
+> After making combat rolls during a round of ground combat, if your opponent produced 1 or more hits, you produce 1 additional hit.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -1804,12 +2029,17 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > During your tactical actions, if you do not control Mecatol Rex, treat its system as if it has both an α and β wormhole.  
 > ACTION: If you control Mecatol Rex, exhaust this card to place 1 infantry from your reinforcements on Mecatol Rex.  
 
-**Black Spectrum (requirements: BBB)**
+**Black Spectrum 1.0 (requirements: BBB)**
 
 > After you activate a system, you may exhaust this card; you treat the Mecatol Rex system as if it is adjacent to each system that contains your structures.  
 > ACTION: Exhaust this card to place and commit 2 infantry to Mecatol Rex, place 1 more if you don't have custodians token; resolve an invasion on that planet.  
 
-**Wybór:** B
+**Black Spectrum 1.1 (requirements: BBB)**
+
+> After you activate a system, you may exhaust this card; during this tactical action, the Mecatol Rex system is adjacent to each system that contains your structures.  
+> ACTION: Exhaust this card to commit 1 infantry from your reinforcements to Mecatol Rex, or 2 if you don't own the custodians token. Place those units into coexistence, if able; otherwise, resolve an invasion.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -1835,11 +2065,15 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > At the start of a space combat, you may destroy 1 of your cruisers or destroyers in the active system to produce 1 hit against your opponent's ships; that hit must be assigned by your opponent to 1 of their non-fighter ships if able.  
 
-**Black Spectrum (requirements: YY)**
+**Black Spectrum 1.0 (requirements: YY)**
 
 > ACTION: Exhaust this card to choose a system. Destroy up to 3 of your cruisers or destroyers in that system. For each ship destroyed, produce 1 hit against another player's units in 1 adjacent system. That player must assign these hits to non-fighter ships, if able. Then, you may produce a number of infantry in your home system, up to the number of your ships destroyed.  
 
-**Wybór:** B
+**Black Spectrum 1.1 (requirements: YY)**
+
+> ACTION: Exhaust this card to destroy 1, 2, or 3 of your cruisers or destroyers in 1 system; for each ship destroyed, produce 1 hit against another player's units in 1 adjacent system. That player must assign those hits to their non-fighter ships, if able. Then, you may produce 1 infantry in your home system for each of your ships destroyed.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -1909,13 +2143,17 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > After a player activates a system that contains a non-delta wormhole:  
 > You may exhaust this card; if you do, that system is adjacent to all other systems that contain a wormhole during this tactical action.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
-> After a player activates a system that contains a non-delta wormhole:  
 > After a player activates a system that contains a non-delta wormhole:  
 > You may exhaust this card. If you do, during this tactical action, for each type of wormhole present on the game board, you make players treat the active system as either containing that specific wormhole or as if it does not contain that wormhole.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> After a player activates a system that contains a non-delta, non-epsilon wormhole:  
+> You may exhaust this card; if you do, choose any number of wormhole types on the game board. During this tactical action, players ignore all wormholes in the active system and treat that system as containing 1 wormhole of each chosen type.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -2116,13 +2354,17 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > At the end of a player's tactical action:  
 > You may exhaust this card; if you do, that player may place 2 infantry from their reinforcements on a planet they control in the active system.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
-> At the end of a player's tactical action:  
 > At the end of a player's tactical action:  
 > You may exhaust this card. If you do, that player may place 2 infantry on a planet they control in the active system. If they don't, they may instead remove a number of infantry from the active system, equal to the number of tokens in their fleet pool, to remove their command token from that system.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> At the end of a player's tactical action:  
+> You may exhaust this card to allow that player to place 2 infantry on 1 planet they control in the active system. If they do not, they may remove 1 of their infantry in the active system for each command token in their fleet pool to remove their command token from that system.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -2211,15 +2453,21 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > ACTION:  
 > Perform the primary ability of any strategy card. Then, choose any number of other players. Those players may perform the secondary ability of that strategy card. Then, purge this card.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > UNLOCK: Have 3 scored objectives.  
 > Imperial Seal: Sins of the Father  
-> ACTION:  
 > After you perform the secondary ability of a strategy card:  
 > You may purge this card to perform the primary ability of that strategy card.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> UNLOCK: Have 3 scored objectives.  
+> Imperial Seal: Sins of the Father  
+> After you perform the secondary ability of another player's strategy card during their strategic action:  
+> You may purge this card to perform the primary ability of that strategy card.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -2390,12 +2638,17 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > Cost 2, Combat 6, SUSTAIN DAMAGE  
 > After you resolve a tactical action during which you gained control of this planet, you may place 1 PDS or 1 space dock from your reinforcements on this planet.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Cost 2, Combat 6, SUSTAIN DAMAGE  
 > After you resolve a tactical action during which you gained control of this planet, you may place 1 PDS or 1 space dock on this planet. If the planet is legendary or Mecatol Rex, you may instead place 1 infantry.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Cost 2, Combat 6, SUSTAIN DAMAGE  
+> After you resolve a tactical action during which you gained control of this planet, you may place 1 PDS or 1 space dock on this planet; if it is a legendary planet, you may place 1 infantry instead.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -2460,12 +2713,17 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > You can spend influence as if it were resources.  
 > You can spend resources as if it were influence.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > When you exhaust a planet, you may swap its resource and influence values for that exhaustion.  
 > While your units are coexisting on a planet another player controls, you may resolve the secondary ability of that player's strategy card without spending a command token.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> When you exhaust a planet, you may swap its resource and influence values for that exhaustion.  
+> While you have units coexisting on a planet another player controls, you can perform the secondary abilities of that player's strategy cards without spending command tokens.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -2625,13 +2883,19 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > At the end of one of your tactical actions: Spend 1 influence to give this card to one of your neighbors; you can use this ability even if you are the Obsidian player.  
 > At the end of the status phase, if you are not the Obsidian player, remove 1 command token from your fleet pool and return it to your reinforcements.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > At the end of a tactical action:  
 > Spend 1 influence to give this card to your neighbor; you can use this ability even if you are the Obsidian player.  
 > At the end of the status phase, if this card is in your hand and you are not the Obsidian player, you must reveal it and remove 1 command token from your fleet pool. Then, take it back to your hand.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> At the end of your tactical action:  
+> Spend 1 influence to give this card to your neighbor; you can use this ability even if you are the Obsidian player.  
+> At the end of the status phase, if this card is in your hand and you are not the Obsidian player, you must reveal it and remove 1 command token from your fleet pool. Then, take it back to your hand.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -2736,13 +3000,20 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > When you receive this card, if you are not the [color] player, you must place it faceup in your play area and gain 1 victory point. When you activate a system that contains 1 or more of the [color] player's units, or if the [color] player is eliminated, lose 1 victory point and return this card to the [color] player.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > When you receive this card and you are not the [color] player, place it in your play area.  
 > After the Score Objectives step, if this card has no tokens and your Support for the Throne is not in the [color] player's play area, place your control token on this card. Then, if no other player has a token on any Support for the Throne, place an additional token; gain 1 VP for each token on this card.  
 > If the [color] player is eliminated, or if you activate a system containing their units, lose VPs equal to the number of tokens on this card, discard them, and return this card to the [color] player.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> When you receive this card from the [color] player, place it faceup in your play area.  
+> After the "Score Objectives" step, if this card has no tokens and your own "Support for the Throne" is not in the [color] player's play area, place 1 of your control tokens on it, or 2 if no other "Support for the Throne" has a token.  
+> This card gives you 1 victory point for each token.  
+> If the [color] player is eliminated, or if you activate a system that contains any of their units, discard the tokens and return this card to that player.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -2919,6 +3190,23 @@ Pozostałe frakcje używają oficjalnej notki.
 
 ### Karty akcji Black Spectrum
 
+#### Ancient Burial Sites
+*Agenda phase*
+
+**Official**
+
+> At the start of the agenda phase:  
+> Choose 1 player. Exhaust each cultural planet owned by that player.  
+
+**Black Spectrum 1.1 (nowe w 1.1)**
+
+> At the start of the agenda phase:  
+> Choose a planet trait. Each player exhausts each planet of that trait they control.  
+
+**Wybór:** B 1.1
+
+[[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
+
 #### Bribery
 *Agenda phase*
 
@@ -3012,12 +3300,34 @@ Pozostałe frakcje używają oficjalnej notki.
 > After an agenda is revealed:  
 > During this agenda, you vote last.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > When an agenda outcome would be resolved:  
 > Switch the number of votes cast between 2 other players that cast at least 1 vote.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> After another player casts votes:  
+> All votes that player has cast on this agenda are cast for another outcome of your choice instead.  
+
+**Wybór:** B 1.1
+
+[[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
+
+#### Lucky Shot
+*Action phase*
+
+**Official**
+
+> Action:  
+> Destroy 1 dreadnought, cruiser, or destroyer in a system that contains a planet you control.  
+
+**Black Spectrum 1.1 (nowe w 1.1)**
+
+> After you make a space cannon roll during Space Cannon Defense:  
+> For each die rolled, destroy 1 of any other player's units that is in or adjacent to the active system and has a cost lower than that die's result.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -3029,12 +3339,17 @@ Pozostałe frakcje używają oficjalnej notki.
 > Action:  
 > Perform the primary ability of a readied or unchosen strategy card.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Action:  
 > If you have at least 2 victory points more than every other player in the game, perform the primary ability of any strategy card.  
 
-**Wybór:** B (tekst potwierdzony, celowe osłabienie)
+**Black Spectrum 1.1**
+
+> After you gain control of a planet that was controlled by another player:  
+> Choose 1 of that player's strategy cards, even if it is exhausted. Perform its secondary ability without spending a command token, or its primary ability if that planet is in that player's home system.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -3046,12 +3361,17 @@ Pozostałe frakcje używają oficjalnej notki.
 > After you win a space combat:  
 > Your opponent gives you all of their commodities.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > At the start of the "Assign Hits" step of space combat:  
 > Capture each of your opponent's ship destroyed during this step. Then, gain 1 trade good for each non-fighter ships captured in this way.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> At the start of the "Assign Hits" step of a space combat:  
+> Capture each of your opponent's ships that is destroyed during this step. Then, gain 1 trade good for each non-fighter ship you captured in this way.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -3063,12 +3383,17 @@ Pozostałe frakcje używają oficjalnej notki.
 > Action:  
 > Choose 1 system that contains 1 or more of your units that have BOMBARDMENT. Exhaust each planet controlled by other players in that system.  
 
-**Black Spectrum**
+**Black Spectrum 1.0**
 
 > Action:  
 > Choose a system that contains another player's ready planet and is adjacent to or contains 1 or more of your units that have BOMBARDMENT. Roll for each BOMBARDMENT ability of these units. For each hit, exhaust 1 planet controlled by another player in that system.  
 
-**Wybór:** B
+**Black Spectrum 1.1**
+
+> Action:  
+> Choose 1 system that contains another player's ready planet and is adjacent to or contains 1 or more of your units that have BOMBARDMENT. Roll for each BOMBARDMENT ability of these units. For each hit, exhaust 1 planet controlled by another player in that system.  
+
+**Wybór:** B 1.1
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 

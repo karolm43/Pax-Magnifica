@@ -25,19 +25,21 @@ Wyłączenie PAX przywraca oficjalną grę bez żadnych śladów.
 
 | Pakiet | Źródło | Unikalne pozycje |
 |---|---|---|
-| Cele publiczne (27) i sekretne (18) | Black Spectrum | 45 |
-| Technologie, w tym 11 ulepszeń jednostek | Black Spectrum | 46 |
+| Cele publiczne (31) i sekretne (21) | Black Spectrum | 52 |
+| Technologie, w tym 11 ulepszeń jednostek | Black Spectrum | 47 |
 | Mechy | Black Spectrum | 8 |
 | Liderzy | Black Spectrum | 22 |
 | Przełomy | Black Spectrum | 3 |
-| Notki, w tym 10 osobnych Alliance | Black Spectrum | 25 |
-| Karty akcji | Black Spectrum | 9 (12 kart w talii) |
+| Notki | Black Spectrum | 15 |
+| Karty akcji | Black Spectrum | 11 (14 kart w talii) |
 | Eksploracja | Black Spectrum | 3 (8 kart w talii) |
 | Plot (Firmament / Obsidian) | Black Spectrum | 5 |
 | Agendy | Absol | 57 (60 kart w talii) |
 | [[pax-karty#Political Secret\|Political Secret]] | Absol | 1 |
 | Relikty | Mieszane | według rozdziału 3 |
 | **Razem** | | **224 + relikty** |
+
+10 osobnych tekstów Alliance to przypomnienia zdolności dowódców, a nie karty - nie liczą się do pozycji (R67 §67.2).
 
 **Poza zakresem:** agendy Black Spectrum, technologie i mechy Absol, Discordant Stars (4 technologie i 4 jednostki BSP dotyczą tylko tych frakcji), 4 monumenty BSP.
 
@@ -49,12 +51,12 @@ Z 224 pozycji **217 podmienia kartę oficjalną**. Bez oficjalnego odpowiednika 
 | Skala zmiany względem karty oficjalnej | Black Spectrum | Absol (agendy + [[pax-karty#Political Secret\|Political Secret]]) |
 |---|---|---|
 | Tylko liczby | 12 | 0 |
-| Tekst oficjalny prawie cały zostaje, dochodzi warunek lub efekt | 60 | 14 |
-| Część tekstu zmieniona | 49 | 28 |
-| Tekst w większości nowy | 45 | 9 |
+| Tekst oficjalny prawie cały zostaje, dochodzi warunek lub efekt | 69 | 14 |
+| Część tekstu zmieniona | 37 | 28 |
+| Tekst w większości nowy | 48 | 9 |
 | Bez oficjalnego odpowiednika | 0 | 7 |
 
-Podział powstał z automatycznego porównania tekstów, więc jest przybliżony. Mała zmiana tekstu może nadal wymagać nowej mechaniki.
+Podział 1.1 policzono z porównania tekstów oficjalnych z tekstami Black Spectrum 1.1 na 166 kartach BS z rozdziałów 4-7 (bez 10 przypomnień Alliance): „tylko liczby” = ten sam tekst po zamianie liczb na `#`, „prawie cały tekst” = co najmniej 80% słów wersji oficjalnej zostaje w kolejności, „część zmieniona” = dopasowanie słów co najmniej 45%, reszta = „w większości nowy”. Absol bez zmian względem 1.0. Podział jest przybliżony: mała zmiana tekstu może nadal wymagać nowej mechaniki.
 
 **Zasada kodowania:** nie piszemy kart od zera. Bierzemy działanie oficjalnej karty, wydzielamy wspólną część i zmieniamy tylko różnicę.
 
@@ -74,7 +76,9 @@ W kolumnie „Wybór” jest moja propozycja. Zmień ją, jeśli chcesz inaczej.
 | D6  | **Karta Special Session (B)**                                    | Nie ma jej w zwykłej talii BSP (140 kart), jest tylko w wersji z Discordant Stars                                                                                                                  | to nie dajmy     |
 | D7  | **[[pax-karty#Confusing Legal Text\|Confusing Legal Text]] (B)** | Karta używa pojęć „dissenter” i „proponent” z agend BSP, a my gramy agendami Absol. Propozycja: proponent = najwięcej głosów na wynik, który przeszedł, dissenter = najwięcej głosów na inny wynik | jak w propozycji |
 | D8  | **Wygląd kart**                                                  | Czytelny tekst na karcie od razu, grafiki dodatków później                                                                                                                                         | tekst            |
-| D9  | **Nazwa i wersja**                                               | „PAX 1.0”. Późniejsze zmiany idą do PAX 1.1 albo 2.0, żeby stare zapisy działały                                                                                                                   | PAX 1.0          |
+| D9  | **Nazwa i wersja**                                               | „PAX 1.0”. Późniejsze zmiany idą do PAX 1.1 albo 2.0, żeby stare zapisy działały                                                                                                                   | PAX 1.0 → 1.1 (rozdz. 14) |
+| D10 | **Black Spectrum Beta 0.1**                                      | Całość oprócz agend i reliktów, plus nowe karty; albo tylko wybrane karty; albo zostać przy 1.0                                                                                                    | całość bez agend i reliktów, plus nowe karty (2026-12-16) |
+| D11 | **Zapisy PAX 1.0**                                               | Wczytywać dalej albo odrzucać z czytelnym błędem                                                                                                                                                    | odrzucamy (2026-12-16) |
 
 ### Potwierdzone
 - **Decyzje 2026-12-05 (użytkownik):**
@@ -138,14 +142,14 @@ Uwagi:
 
 **[[pax-karty#4. Cele Black Spectrum|4. Cele Black Spectrum]]**
 
-- **Publiczne, I stopień:** [[pax-karty#Amass Wealth|Amass Wealth]] · [[pax-karty#Develop Weaponry|Develop Weaponry]] · [[pax-karty#Diversify Research|Diversify Research]] · [[pax-karty#Engineer a Marvel|Engineer a Marvel]] · [[pax-karty#Erect a Monument|Erect a Monument]] · [[pax-karty#Expand Borders|Expand Borders]] · [[pax-karty#Explore Deep Space|Explore Deep Space]] · [[pax-karty#Intimidate Council|Intimidate Council]] · [[pax-karty#Lead from the Front|Lead from the Front]] · [[pax-karty#Make History|Make History]] · [[pax-karty#Negotiate Trade Routes|Negotiate Trade Routes]] · [[pax-karty#Populate the Outer Rim|Populate the Outer Rim]] · [[pax-karty#Raise a Fleet|Raise a Fleet]] · [[pax-karty#Sway the Council|Sway the Council]]
-- **Publiczne, II stopień:** [[pax-karty#Become a Legend|Become a Legend]] · [[pax-karty#Centralize Galactic Trade|Centralize Galactic Trade]] · [[pax-karty#Command an Armada|Command an Armada]] · [[pax-karty#Control the Borderlands|Control the Borderlands]] · [[pax-karty#Found a Golden Age|Found a Golden Age]] · [[pax-karty#Galvanize the People|Galvanize the People]] · [[pax-karty#Hold Vast Reserves|Hold Vast Reserves]] · [[pax-karty#Manipulate Galactic Law|Manipulate Galactic Law]] · [[pax-karty#Master the Sciences|Master the Sciences]] · [[pax-karty#Patrol Vast Territories|Patrol Vast Territories]] · [[pax-karty#Reclaim Ancient Monuments|Reclaim Ancient Monuments]] · [[pax-karty#Revolutionize Warfare|Revolutionize Warfare]] · [[pax-karty#Subdue the Galaxy|Subdue the Galaxy]]
-- **Sekretne:** [[pax-karty#Adapt New Strategies|Adapt New Strategies]] · [[pax-karty#Become the Gatekeeper|Become the Gatekeeper]] · [[pax-karty#Brave the Void|Brave the Void]] · [[pax-karty#Demonstrate Your Power|Demonstrate Your Power]] · [[pax-karty#Dictate Policy|Dictate Policy]] · [[pax-karty#Establish Hegemony|Establish Hegemony]] · [[pax-karty#Foster Cohesion|Foster Cohesion]] · [[pax-karty#Fuel the War Machine|Fuel the War Machine]] · [[pax-karty#Gather a Mighty Fleet|Gather a Mighty Fleet]] · [[pax-karty#Hoard Raw Materials|Hoard Raw Materials]] · [[pax-karty#Learn the Secrets of the Cosmos|Learn the Secrets of the Cosmos]] · [[pax-karty#Master the Laws of Physics|Master the Laws of Physics]] · [[pax-karty#Mechanize The Military|Mechanize The Military]] · [[pax-karty#Seize an Icon|Seize an Icon]] · [[pax-karty#Spark a Rebellion|Spark a Rebellion]] · [[pax-karty#Strengthen Bonds|Strengthen Bonds]] · [[pax-karty#Threaten Enemies|Threaten Enemies]] · [[pax-karty#Unveil Flagship|Unveil Flagship]]
+- **Publiczne, I stopień:** [[pax-karty#Amass Wealth|Amass Wealth]] · [[pax-karty#Build Defenses|Build Defenses]] · [[pax-karty#Develop Weaponry|Develop Weaponry]] · [[pax-karty#Diversify Research|Diversify Research]] · [[pax-karty#Engineer a Marvel|Engineer a Marvel]] · [[pax-karty#Erect a Monument|Erect a Monument]] · [[pax-karty#Expand Borders|Expand Borders]] · [[pax-karty#Explore Deep Space|Explore Deep Space]] · [[pax-karty#Improve Infrastructure|Improve Infrastructure]] · [[pax-karty#Intimidate Council|Intimidate Council]] · [[pax-karty#Lead from the Front|Lead from the Front]] · [[pax-karty#Make History|Make History]] · [[pax-karty#Negotiate Trade Routes|Negotiate Trade Routes]] · [[pax-karty#Populate the Outer Rim|Populate the Outer Rim]] · [[pax-karty#Raise a Fleet|Raise a Fleet]] · [[pax-karty#Sway the Council|Sway the Council]]
+- **Publiczne, II stopień:** [[pax-karty#Become a Legend|Become a Legend]] · [[pax-karty#Centralize Galactic Trade|Centralize Galactic Trade]] · [[pax-karty#Command an Armada|Command an Armada]] · [[pax-karty#Construct Massive Cities|Construct Massive Cities]] · [[pax-karty#Control the Borderlands|Control the Borderlands]] · [[pax-karty#Found a Golden Age|Found a Golden Age]] · [[pax-karty#Galvanize the People|Galvanize the People]] · [[pax-karty#Hold Vast Reserves|Hold Vast Reserves]] · [[pax-karty#Manipulate Galactic Law|Manipulate Galactic Law]] · [[pax-karty#Master the Sciences|Master the Sciences]] · [[pax-karty#Patrol Vast Territories|Patrol Vast Territories]] · [[pax-karty#Protect the Border|Protect the Border]] · [[pax-karty#Reclaim Ancient Monuments|Reclaim Ancient Monuments]] · [[pax-karty#Revolutionize Warfare|Revolutionize Warfare]] · [[pax-karty#Subdue the Galaxy|Subdue the Galaxy]]
+- **Sekretne:** [[pax-karty#Adapt New Strategies|Adapt New Strategies]] · [[pax-karty#Become the Gatekeeper|Become the Gatekeeper]] · [[pax-karty#Brave the Void|Brave the Void]] · [[pax-karty#Demonstrate Your Power|Demonstrate Your Power]] · [[pax-karty#Destroy Heretical Works|Destroy Heretical Works]] · [[pax-karty#Dictate Policy|Dictate Policy]] · [[pax-karty#Establish Hegemony|Establish Hegemony]] · [[pax-karty#Form a Spy Network|Form a Spy Network]] · [[pax-karty#Foster Cohesion|Foster Cohesion]] · [[pax-karty#Fuel the War Machine|Fuel the War Machine]] · [[pax-karty#Gather a Mighty Fleet|Gather a Mighty Fleet]] · [[pax-karty#Hoard Raw Materials|Hoard Raw Materials]] · [[pax-karty#Learn the Secrets of the Cosmos|Learn the Secrets of the Cosmos]] · [[pax-karty#Master the Laws of Physics|Master the Laws of Physics]] · [[pax-karty#Mechanize The Military|Mechanize The Military]] · [[pax-karty#Produce en Masse|Produce en Masse]] · [[pax-karty#Seize an Icon|Seize an Icon]] · [[pax-karty#Spark a Rebellion|Spark a Rebellion]] · [[pax-karty#Strengthen Bonds|Strengthen Bonds]] · [[pax-karty#Threaten Enemies|Threaten Enemies]] · [[pax-karty#Unveil Flagship|Unveil Flagship]]
 
 **[[pax-karty#5. Technologie Black Spectrum|5. Technologie Black Spectrum]]**
 
-- **Ogólne:** [[pax-karty#Antimass Deflectors|Antimass Deflectors]] · [[pax-karty#Assault Cannon|Assault Cannon]] · [[pax-karty#Dacxive Animators|Dacxive Animators]] · [[pax-karty#Duranium Armor|Duranium Armor]] · [[pax-karty#Fleet Logistics|Fleet Logistics]] · [[pax-karty#Graviton Laser System|Graviton Laser System]] · [[pax-karty#Gravity Drive|Gravity Drive]] · [[pax-karty#Hyper Metabolism|Hyper Metabolism]] · [[pax-karty#Infantry II|Infantry II]] · [[pax-karty#Integrated Economy|Integrated Economy]] · [[pax-karty#Magen Defense Grid|Magen Defense Grid]] · [[pax-karty#Neural Motivator|Neural Motivator]] · [[pax-karty#Plasma Scoring|Plasma Scoring]] · [[pax-karty#Predictive Intelligence|Predictive Intelligence]] · [[pax-karty#Psychoarchaeology|Psychoarchaeology]] · [[pax-karty#Sarween Tools|Sarween Tools]] · [[pax-karty#Scanlink Drone Network|Scanlink Drone Network]] · [[pax-karty#Self-Assembly Routines|Self-Assembly Routines]] · [[pax-karty#Sling Relay|Sling Relay]] · [[pax-karty#Space Dock II|Space Dock II]] · [[pax-karty#Transit Diodes|Transit Diodes]] · [[pax-karty#X-89 Bacterial Weapon|X-89 Bacterial Weapon]]
-- **Frakcyjne:** [[pax-karty#Bioplasmosis (arborec)|Bioplasmosis (arborec)]] · [[pax-karty#Letani Warrior II (arborec)|Letani Warrior II (arborec)]] · [[pax-karty#Aerie Hololattice (argent)|Aerie Hololattice (argent)]] · [[pax-karty#4X41C "Helios" V2 (bastion)|4X41C "Helios" V2 (bastion)]] · [[pax-karty#Dimensional Tear II (cabal)|Dimensional Tear II (cabal)]] · [[pax-karty#Dimensional Splicer (ghost)|Dimensional Splicer (ghost)]] · [[pax-karty#Production Biomes (hacan)|Production Biomes (hacan)]] · [[pax-karty#E-Res Siphons (jolnar)|E-Res Siphons (jolnar)]] · [[pax-karty#Spatial Conduit Cylinders (jolnar)|Spatial Conduit Cylinders (jolnar)]] · [[pax-karty#Inheritance Systems (l1z1x)|Inheritance Systems (l1z1x)]] · [[pax-karty#Super Dreadnought II (l1z1x)|Super Dreadnought II (l1z1x)]] · [[pax-karty#L4 Disruptors (letnev)|L4 Disruptors (letnev)]] · [[pax-karty#Crimson Legionnaire II (mahact)|Crimson Legionnaire II (mahact)]] · [[pax-karty#Magmus Reactor (muaat)|Magmus Reactor (muaat)]] · [[pax-karty#Prototype War Sun II (muaat)|Prototype War Sun II (muaat)]] · [[pax-karty#Floating Factory II (saar)|Floating Factory II (saar)]] · [[pax-karty#Valkyrie Particle Weave (sardakk)|Valkyrie Particle Weave (sardakk)]] · [[pax-karty#Advanced Carrier II (sol)|Advanced Carrier II (sol)]] · [[pax-karty#Spec Ops II (sol)|Spec Ops II (sol)]] · [[pax-karty#Hegemonic Trade Policy (winnu)|Hegemonic Trade Policy (winnu)]] · [[pax-karty#Lazax Gate Folding (winnu)|Lazax Gate Folding (winnu)]] · [[pax-karty#Instinct Training (xxcha)|Instinct Training (xxcha)]] · [[pax-karty#Impulse Core (yin)|Impulse Core (yin)]] · [[pax-karty#Yin Spinner (yin)|Yin Spinner (yin)]]
+- **Ogólne:** [[pax-karty#Antimass Deflectors|Antimass Deflectors]] · [[pax-karty#Assault Cannon|Assault Cannon]] · [[pax-karty#Dacxive Animators|Dacxive Animators]] · [[pax-karty#Duranium Armor|Duranium Armor]] · [[pax-karty#Fleet Logistics|Fleet Logistics]] · [[pax-karty#Graviton Laser System|Graviton Laser System]] · [[pax-karty#Gravity Drive|Gravity Drive]] · [[pax-karty#Hyper Metabolism|Hyper Metabolism]] · [[pax-karty#Infantry II|Infantry II]] · [[pax-karty#Integrated Economy|Integrated Economy]] · [[pax-karty#Light/Wave Deflector|Light/Wave Deflector]] · [[pax-karty#Magen Defense Grid|Magen Defense Grid]] · [[pax-karty#Neural Motivator|Neural Motivator]] · [[pax-karty#Plasma Scoring|Plasma Scoring]] · [[pax-karty#Predictive Intelligence|Predictive Intelligence]] · [[pax-karty#Psychoarchaeology|Psychoarchaeology]] · [[pax-karty#Sarween Tools|Sarween Tools]] · [[pax-karty#Scanlink Drone Network|Scanlink Drone Network]] · [[pax-karty#Self-Assembly Routines|Self-Assembly Routines]] · [[pax-karty#Sling Relay|Sling Relay]] · [[pax-karty#Space Dock II|Space Dock II]] · [[pax-karty#Transit Diodes|Transit Diodes]] · [[pax-karty#X-89 Bacterial Weapon|X-89 Bacterial Weapon]]
+- **Frakcyjne:** [[pax-karty#Bioplasmosis (arborec)|Bioplasmosis (arborec)]] · [[pax-karty#Letani Warrior II (arborec)|Letani Warrior II (arborec)]] · [[pax-karty#Aerie Hololattice (argent)|Aerie Hololattice (argent)]] · [[pax-karty#4X41C "Helios" V2 (bastion)|4X41C "Helios" V2 (bastion)]] · [[pax-karty#Dimensional Tear II (cabal)|Dimensional Tear II (cabal)]] · [[pax-karty#Dimensional Splicer (ghost)|Dimensional Splicer (ghost)]] · [[pax-karty#Production Biomes (hacan)|Production Biomes (hacan)]] · [[pax-karty#E-Res Siphons (jolnar)|E-Res Siphons (jolnar)]] · [[pax-karty#Spatial Conduit Cylinders (jolnar)|Spatial Conduit Cylinders (jolnar)]] · [[pax-karty#Inheritance Systems (l1z1x)|Inheritance Systems (l1z1x)]] · [[pax-karty#Super-Dreadnought II (l1z1x)|Super-Dreadnought II (l1z1x)]] · [[pax-karty#L4 Disruptors (letnev)|L4 Disruptors (letnev)]] · [[pax-karty#Crimson Legionnaire II (mahact)|Crimson Legionnaire II (mahact)]] · [[pax-karty#Magmus Reactor (muaat)|Magmus Reactor (muaat)]] · [[pax-karty#Prototype War Sun II (muaat)|Prototype War Sun II (muaat)]] · [[pax-karty#Floating Factory II (saar)|Floating Factory II (saar)]] · [[pax-karty#Valkyrie Particle Weave (sardakk)|Valkyrie Particle Weave (sardakk)]] · [[pax-karty#Advanced Carrier II (sol)|Advanced Carrier II (sol)]] · [[pax-karty#Spec Ops II (sol)|Spec Ops II (sol)]] · [[pax-karty#Hegemonic Trade Policy (winnu)|Hegemonic Trade Policy (winnu)]] · [[pax-karty#Lazax Gate Folding (winnu)|Lazax Gate Folding (winnu)]] · [[pax-karty#Instinct Training (xxcha)|Instinct Training (xxcha)]] · [[pax-karty#Impulse Core (yin)|Impulse Core (yin)]] · [[pax-karty#Yin Spinner (yin)|Yin Spinner (yin)]]
 
 **[[pax-karty#6. Liderzy, mechy, przełomy i karty Plot (Black Spectrum)|6. Liderzy, mechy, przełomy i karty Plot (Black Spectrum)]]**
 
@@ -158,7 +162,7 @@ Uwagi:
 
 - **Notki Black Spectrum:** [[pax-karty#Antivirus (nekro)|Antivirus (nekro)]] · [[pax-karty#Creuss Iff (ghost)|Creuss Iff (ghost)]] · [[pax-karty#Fires of the Gashlai (muaat)|Fires of the Gashlai (muaat)]] · [[pax-karty#Gift of Prescience (naalu)|Gift of Prescience (naalu)]] · [[pax-karty#Malevolency (obsidian)|Malevolency (obsidian)]] · [[pax-karty#Military Support (sol)|Military Support (sol)]] · [[pax-karty#Political Favor (xxcha)|Political Favor (xxcha)]] · [[pax-karty#Promise of Protection (mentak)|Promise of Protection (mentak)]] · [[pax-karty#Ragh's Call (saar)|Ragh's Call (saar)]] · [[pax-karty#Spy Net (yssaril)|Spy Net (yssaril)]] · [[pax-karty#Strike Wing Ambuscade (argent)|Strike Wing Ambuscade (argent)]] · [[pax-karty#Support for the Throne|Support for the Throne]] · [[pax-karty#Tekklar Legion (sardakk)|Tekklar Legion (sardakk)]] · [[pax-karty#Trade Convoys (hacan)|Trade Convoys (hacan)]] · [[pax-karty#War Funding (letnev)|War Funding (letnev)]]
 - **Alliance: osobna wersja dla 10 frakcji:** [[pax-karty#Arborec Alliance|Arborec Alliance]] · [[pax-karty#Argent Alliance|Argent Alliance]] · [[pax-karty#Creuss Alliance|Creuss Alliance]] · [[pax-karty#L1Z1X Alliance|L1Z1X Alliance]] · [[pax-karty#Letnev Alliance|Letnev Alliance]] · [[pax-karty#Mentak Alliance|Mentak Alliance]] · [[pax-karty#Muaat Alliance|Muaat Alliance]] · [[pax-karty#Sol Alliance|Sol Alliance]] · [[pax-karty#Winnu Alliance|Winnu Alliance]] · [[pax-karty#Xxcha Alliance|Xxcha Alliance]]
-- **Karty akcji Black Spectrum:** [[pax-karty#Bribery|Bribery]] · [[pax-karty#Confusing Legal Text|Confusing Legal Text]] · [[pax-karty#Construction Rider|Construction Rider]] · [[pax-karty#Direct Hit (x4)|Direct Hit (x4)]] · [[pax-karty#Ghost Squad|Ghost Squad]] · [[pax-karty#Hack Election|Hack Election]] · [[pax-karty#Overrule|Overrule]] · [[pax-karty#Salvage|Salvage]] · [[pax-karty#Tactical Bombardment|Tactical Bombardment]]
+- **Karty akcji Black Spectrum:** [[pax-karty#Ancient Burial Sites|Ancient Burial Sites]] · [[pax-karty#Bribery|Bribery]] · [[pax-karty#Confusing Legal Text|Confusing Legal Text]] · [[pax-karty#Construction Rider|Construction Rider]] · [[pax-karty#Direct Hit (x4)|Direct Hit (x4)]] · [[pax-karty#Ghost Squad|Ghost Squad]] · [[pax-karty#Hack Election|Hack Election]] · [[pax-karty#Lucky Shot|Lucky Shot]] · [[pax-karty#Overrule|Overrule]] · [[pax-karty#Salvage|Salvage]] · [[pax-karty#Tactical Bombardment|Tactical Bombardment]]
 - **Eksploracja Black Spectrum:** [[pax-karty#Abandoned Warehouses (x4)|Abandoned Warehouses (x4)]] · [[pax-karty#Demilitarized Zone|Demilitarized Zone]] · [[pax-karty#Freelancers (x3)|Freelancers (x3)]]
 
 **[[pax-karty#8. Agendy Absol i Political Secret|8. Agendy Absol i Political Secret]]**
@@ -214,11 +218,11 @@ Budujemy je raz, bo używa ich wiele kart:
 
 - **Warunek:** każda mechanika ma własne testy, a karty jej tylko używają.
 
-### P3. Cele (45)
+### P3. Cele (52)
 - Nowe progi, warunki i płatności, podgląd postępu celu.
 - **Warunek:** każdy cel ma test „spełniony”, „prawie spełniony” i „niespełniony”.
 
-### P4. Technologie (46) i mechy (8)
+### P4. Technologie (47) i mechy (8)
 - Najpierw ogólne, potem frakcyjne.
 - **Warunek:** działają w ruchu, walce, inwazji i produkcji.
 
@@ -275,7 +279,7 @@ Budujemy je raz, bo używa ich wiele kart:
 | Za dużo VP z reliktów i agend | Pomiar w P9, w pierwszej kolejności D2 |
 | Zmiana karty w trakcie zapisanej gry | Wersje zestawu: 1.0, 1.1, 2.0 |
 
-**Rozmiar prac:** nie podaję liczby dni, bo trzeba najpierw zamknąć P0 i potwierdzić podział na karty proste i nowe mechaniki. To nadal duży projekt, ale 86 z 224 pozycji to same liczby albo dodatek do prawie niezmienionego tekstu oficjalnego, więc wykorzystamy dużo istniejącego kodu.
+**Rozmiar prac:** nie podaję liczby dni, bo trzeba najpierw zamknąć P0 i potwierdzić podział na karty proste i nowe mechaniki. To nadal duży projekt, ale 95 z 224 pozycji to same liczby albo dodatek do prawie niezmienionego tekstu oficjalnego, więc wykorzystamy dużo istniejącego kodu.
 
 ---
 
@@ -286,3 +290,178 @@ Budujemy je raz, bo używa ich wiele kart:
 3. W pozostałych rozdziałach tego pliku zmień tylko wyjątki.
 4. Przy okazji rozmowy z autorami Black Spectrum zapytaj o pytania z rozdziału 4 planu [[pax-balans-plan]].
 5. Przełącz agenta na `orchestrator` i wskaż ten plik.
+
+---
+
+## 14. PAX 1.1 - Black Spectrum Beta 0.1 (2026-12-16)
+
+Decyzja użytkownika 2026-12-16 (U1): PAX bierze całą aktualizację Black Spectrum Beta 0.1 (arkusz z 10.12.2026)
+poza agendami i reliktami, razem z nowymi kartami. Wersja zestawu to `pax-1.1`; zapisy `pax-1.0` są odrzucane
+(D9-D11). Pełne teksty obok siebie (Official / Black Spectrum 1.0 / Black Spectrum 1.1) są w [[pax-karty]].
+Kolejność: blok PAX 1.1 idzie przed testami całej gry (`docs/tickets/QUEUE.md` krok 9a).
+
+### Zmienione karty
+
+| Karta | BS 1.0 | BS 1.1 | Co się zmienia | Ticket |
+|---|---|---|---|---|
+| [[pax-karty#Amass Wealth\|Amass Wealth]] | Spend 4 influence, 4 resources, and 4 trade goods. | Spend 5 influence, 5 resources, and 5 trade goods. | liczby: 4 -> 5 | T-0647 |
+| [[pax-karty#Build Defenses\|Build Defenses]] | (nie ma w 1.0) | more structures outside of your home system than each of 2 of your neighbors | nowa karta; nowy warunek (U4, P22) | T-0650 |
+| [[pax-karty#Engineer a Marvel\|Engineer a Marvel]] | flagship or a war sun adjacent to Mecatol Rex or another player's home system | more flagships and war suns near Mecatol Rex / other players' homes than each of 2 of your neighbors | nowy warunek: porównanie z 2 sąsiadami (U4, P21) | T-0649 |
+| [[pax-karty#Erect a Monument\|Erect a Monument]] | Spend 10 resources. | Spend 12 resources. | liczby: 10 -> 12 | T-0647 |
+| [[pax-karty#Improve Infrastructure\|Improve Infrastructure]] | (nie ma w 1.0) | structures in 3 systems other than your home system | nowa karta; liczy systemy, nie planety (U5, P23) | T-0650 |
+| [[pax-karty#Intimidate Council\|Intimidate Council]] | ships in 2 non-Fracture systems adjacent to Mecatol Rex | ships in 3 non-Fracture systems adjacent to Mecatol Rex | liczba 2 -> 3 (autor nazywa to „a test”) | T-0647 |
+| [[pax-karty#Lead from the Front\|Lead from the Front]] | spend a total of 4 tokens | spend a total of 5 tokens | liczba 4 -> 5 (autor nazywa to „a test”) | T-0647 |
+| [[pax-karty#Make History\|Make History]] | 3 non-home systems with legendary planets or anomalies | dodatkowo: systemy bez jednostek innych graczy | nowy warunek (P20) | T-0649 |
+| [[pax-karty#Negotiate Trade Routes\|Negotiate Trade Routes]] | Spend 7 trade goods. | Spend 8 trade goods. | liczby: 7 -> 8 | T-0647 |
+| [[pax-karty#Populate the Outer Rim\|Populate the Outer Rim]] | 3 non-Fracture edge systems other than your home system, no other players' units | 4 non-Fracture edge systems, no other players' units, own home system counts | liczba 3 -> 4; własny system domowy się liczy (P20) | T-0649 |
+| [[pax-karty#Raise a Fleet\|Raise a Fleet]] | 2+ non-fighter ships in 2 non-home systems and 5+ in 1 other non-home system | non-fighter ships in 3 systems other than your home system: 5+ in one, 2+ in each of the other two | nowa treść; decyzja 2026-12-16: wykluczony tylko własny system domowy | T-0647 |
+| [[pax-karty#Sway the Council\|Sway the Council]] | Spend 10 influence. | Spend 12 influence. | liczby: 10 -> 12 | T-0647 |
+| [[pax-karty#Become a Legend\|Become a Legend]] | 5 non-home systems with legendary planets or anomalies | dodatkowo: systemy bez jednostek innych graczy | nowy warunek (P20) | T-0649 |
+| [[pax-karty#Centralize Galactic Trade\|Centralize Galactic Trade]] | Spend 14 trade goods. | Spend 15 trade goods. | liczby: 14 -> 15 | T-0647 |
+| [[pax-karty#Construct Massive Cities\|Construct Massive Cities]] | (nie ma w 1.0) | more structures outside of your home system than the combined total of 2 of your neighbors | nowa karta; 2 sąsiadów z najniższymi wynikami (U4, P22) | T-0650 |
+| [[pax-karty#Control the Borderlands\|Control the Borderlands]] | 5 non-Fracture edge systems other than your home system | 6 non-Fracture edge systems with no other players' units; own home system counts | liczba 5 -> 6; własny system domowy; brak jednostek innych graczy (P20) | T-0649 |
+| [[pax-karty#Found a Golden Age\|Found a Golden Age]] | Spend 20 resources. | Spend 24 resources. | liczby: 20 -> 24 | T-0647 |
+| [[pax-karty#Galvanize the People\|Galvanize the People]] | spend a total of 8 tokens | spend a total of 9 tokens | liczba 8 -> 9 | T-0647 |
+| [[pax-karty#Hold Vast Reserves\|Hold Vast Reserves]] | Spend 9 influence, 9 resources, and 9 trade goods. | Spend 10 influence, 10 resources, and 10 trade goods. | liczby: 9 -> 10 | T-0647 |
+| [[pax-karty#Manipulate Galactic Law\|Manipulate Galactic Law]] | Spend 20 influence. | Spend 24 influence. | liczby: 20 -> 24 | T-0647 |
+| [[pax-karty#Protect the Border\|Protect the Border]] | (nie ma w 1.0) | structures in 5 systems other than your home system | nowa karta; liczy systemy, nie planety (U5, P23) | T-0650 |
+| [[pax-karty#Revolutionize Warfare\|Revolutionize Warfare]] | Have more neighbors than each 2 of your neighbors. | Have more neighbors than each of 2 of your neighbors. | treść („each of 2”) | T-0647 |
+| [[pax-karty#Destroy Heretical Works\|Destroy Heretical Works]] | (nie ma w 1.0) | purge 2 fragments and exhaust 1 planet with a matching trait | nowa karta; nowy warunek i płatność (P24) | T-0650 |
+| [[pax-karty#Form a Spy Network\|Form a Spy Network]] | (nie ma w 1.0) | discard 5 action cards and have ships near Mecatol Rex / another home planet | nowa karta; nowy warunek (P24) | T-0650 |
+| [[pax-karty#Produce en Masse\|Produce en Masse]] | (nie ma w 1.0) | PRODUCTION 9 in a single non-home system | nowa karta; liczba 9, system nie-domowy (P24) | T-0650 |
+| [[pax-karty#Ancient Burial Sites\|Ancient Burial Sites]] | (nie ma w 1.0) | choose a planet trait; each player exhausts planets of that trait | nowa karta; nowy efekt (P4) | T-0652 |
+| [[pax-karty#Hack Election\|Hack Election]] | switch votes between 2 other players | after another player casts votes, all their votes move to another outcome | nowa mechanika (P1) | T-0651 |
+| [[pax-karty#Lucky Shot\|Lucky Shot]] | (nie ma w 1.0) | after Space Cannon Defense, each die destroys a unit with lower cost in or adjacent to the active system | nowa karta; nowa mechanika (U6, P3) | T-0652 |
+| [[pax-karty#Overrule\|Overrule]] | Action: 2 VP lead, primary ability of any strategy card | after gaining a planet from another player, their strategy card: secondary (primary if home system) | nowa mechanika; zniesiony warunek 2 VP (U2, P2) | T-0651 |
+| [[pax-karty#Salvage\|Salvage]] | Assign Hits step of space combat; capture ships destroyed during this step | Assign Hits step of a space combat; ships that are destroyed; 1 TG per captured non-fighter ship | treść | T-0647 |
+| [[pax-karty#Tactical Bombardment\|Tactical Bombardment]] | Choose a system... | Choose 1 system... | treść („1 system”) | T-0647 |
+| [[pax-karty#Antimass Deflectors\|Antimass Deflectors]] | asteroid fields; Space Cannon -1; retreat -2 | asteroid fields; retreat -1; reroll up to 2 attacker dice in an anomaly or wormhole | nowa mechanika (przerzut), usunięte Space Cannon -1, -2 -> -1 (P9) | T-0653 |
+| [[pax-karty#Dacxive Animators\|Dacxive Animators]] | once per planet in an action | once per action; infantry from reinforcements | nowa treść (P8) | T-0653 |
+| [[pax-karty#Integrated Economy\|Integrated Economy]] | 2 structures rule; ACTION: 1 strategy token | during your turn; ACTION: spend 2 resources to use PRODUCTION of 1 unit | nowa mechanika ACTION (P6) | T-0653 |
+| [[pax-karty#Light/Wave Deflector\|Light/Wave Deflector]] | (nie ma w 1.0) | exhaust to pass through enemy ships; pay 1 resource per passed system to ready | nowa karta; nowa mechanika (P5) | T-0653 |
+| [[pax-karty#Psychoarchaeology\|Psychoarchaeology]] | exhaust card + planet with a specialty; matching color; prerequisite limit | exhaust card and 1 planet; any technology; 1 matching specialty per prerequisite, minimum 1 | nowa treść (P7) | T-0653 |
+| [[pax-karty#Super-Dreadnought II (l1z1x)\|Super-Dreadnought II (l1z1x)]] | name Super Dreadnought II | name Super-Dreadnought II | nazwa | T-0647 |
+| [[pax-karty#Impulse Core (yin)\|Impulse Core (yin)]] | destroy up to 3 ships; infantry up to ships destroyed | destroy 1, 2, or 3 ships; 1 infantry for each ship destroyed | minimum 1 statek; 1 piechota za każdy zniszczony statek (P10) | T-0654 |
+| [[pax-karty#Lazax Gate Folding (winnu)\|Lazax Gate Folding (winnu)]] | commit 2 (+1 without token), resolve an invasion | commit 1 (+1 without the custodians token); coexistence if able, otherwise invasion | nowa treść; koegzystencja (P11) | T-0654 |
+| [[pax-karty#Valkyrie Particle Weave (sardakk)\|Valkyrie Particle Weave (sardakk)]] | After you committed at least 1 ground force... | When you commit 1 or more ground forces... up to 1 from each planet | treść; commit w tym samym kroku (P12) | T-0654 |
+| [[pax-karty#Emissary Taivra (ghost agent)\|Emissary Taivra (ghost agent)]] | non-delta wormhole; choose per type present whether the active system has it | non-delta, non-epsilon; choose present alpha/beta/gamma types; ignore the active system's wormholes | nowa mechanika (P13) | T-0655 |
+| [[pax-karty#Mathis Mathinus (winnu hero)\|Mathis Mathinus (winnu hero)]] | after you perform the secondary ability of a strategy card | after you perform the secondary of another player's strategy card during their strategic action | zawężony wyzwalacz (P15) | T-0655 |
+| [[pax-karty#T'ro (sardakk agent)\|T'ro (sardakk agent)]] | place 2 infantry on a planet they control; if not, remove infantry equal to fleet pool tokens | exhaust to allow placing 2 infantry on 1 planet; if not, remove 1 infantry per fleet pool token | treść | T-0647 |
+| [[pax-karty#Reclaimer (winnu)\|Reclaimer (winnu)]] | infantry instead if legendary or Mecatol Rex | infantry instead only if a legendary planet | usunięty Mecatol Rex (P16) | T-0654 |
+| [[pax-karty#Archon's Gift (xxcha)\|Archon's Gift (xxcha)]] | secondary of that player's strategy card without a token | secondary abilities of that player's strategy cards without command tokens | liczba mnoga; każda karta strategii (P17) | T-0654 |
+| [[pax-karty#Malevolency (obsidian)\|Malevolency (obsidian)]] | at the end of a tactical action | at the end of your tactical action | tylko własna akcja taktyczna (P19) | T-0655 |
+| [[pax-karty#Support for the Throne\|Support for the Throne]] | token/VP clause; lose VPs equal to tokens | 1 token (2 if no other Support for the Throne has one); 1 VP per token; discard tokens on return | nowa treść (P18) | T-0655 |
+
+### Decyzje (2026-12-16)
+
+- **U1.** PAX bierze całą aktualizację Black Spectrum Beta 0.1 poza agendami i reliktami; zestaw `pax-1.1`;
+  zapisy `pax-1.0` są odrzucane (T-0646). D9 jest zastąpione.
+- **U2.** Nowy tekst Overrule wchodzi; decyzja z 2026-12-02 o warunku „2 VP przewagi” jest zastąpiona.
+- **U3.** Confusing Legal Text zostaje z naszym tekstem D7 (Black Spectrum go nie zmieniło).
+- **U4.** Cel, który porównuje cię z „each of 2 of your neighbors” albo z „the combined total of 2 of your
+  neighbors”, nie może być spełniony przy mniej niż 2 sąsiadach. To potwierdza, jako decyzję użytkownika,
+  dotychczasowe odczyty `[C]` dla Develop Weaponry, Revolutionize Warfare, Master the Sciences
+  (`docs/rules_pax/C_objectives.md:118,277,326`; źródło `docs/tickets/T-0108-pax-public-objectives.md:53-54,116-117`).
+- **U5.** Floating Factory (Saar) liczy się jako struktura w swoim systemie dla PAX Protect the Border i Improve
+  Infrastructure (od teraz liczą systemy); oficjalny ruling `C_objectives/protect-the-border/3`,
+  `improve-infrastructure/3` jest wycofany tylko w PAX.
+- **U6.** Lucky Shot (PAX): porównaj wydrukowany koszt jednostki (fighter / infantry 0.5) z OSTATECZNYM wynikiem
+  kości po modyfikatorach; struktury (bez kosztu) nie są celem; neutralne jednostki nie są „another player's units”.
+- **P1** Hack Election: grywalna po tym, jak inny gracz odda głosy na agendzie (jedno okno na głosującego,
+  istniejąca pauza `AGENDA_VOTES_CAST`); WSZYSTKIE głosy tego gracza na tej agendzie (w tym dodatkowe głosy)
+  przechodzą na inny wynik do wyboru; dowolny wynik inny niż ten, na który głosował; kilka kopii może trafić
+  tego samego gracza, ale talia ma jedną kopię, więc powtarzanie jest bezprzedmiotowe.
+- **P2** Overrule: „that player” = poprzedni właściciel planety; jedna karta na zdobytą planetę, w dowolnym
+  momencie, gdy planeta innego gracza staje się twoja; jeśli ten gracz ma 2 karty strategii, wybierz 1;
+  wyczerpana karta działa i jej stan wyczerpania/gotowości się nie zmienia; drugorzędna: bez żetonu dowodzenia,
+  wszystkie inne koszty i warunki nadal obowiązują; pierwszorzędna (planeta w systemie domowym tego gracza):
+  sama pierwszorzędna, bez okna drugorzędnej dla innych (zachowuje dawne `/3`); niegrywalna, jeśli ten gracz
+  nie ma karty strategii.
+- **P3** Lucky Shot: jedna karta na każdy twój rzut obrony Space Cannon; każda kość tego rzutu wybiera najwyżej
+  jeden cel (dowolną jednostkę innego gracza, nie-strukturę, w aktywnym systemie lub przylegającym, w tym siły
+  lądowe) o koszcie niższym niż kość; jednostka jest niszczona bezpośrednio (SUSTAIN DAMAGE nie zapobiega;
+  oficjalne `/2` rozszerzone na wszystkie jednostki); nigdy twoje własne jednostki (oficjalne `/1`).
+- **P4** Ancient Burial Sites: cechy cultural, hazardous, industrial, łącznie z cechami z attachments; cecha,
+  której nikt nie ma, może być wybrana (bez efektu); tylko kontrolowane planety; już wyczerpane planety zostają
+  wyczerpane; to zwykłe wyczerpanie (bez efektów „when you exhaust to spend”).
+- **P5** Light/Wave Deflector: „that movement” = jeden ruch twoich statków (krok Move Ships akcji taktycznej albo
+  jeden ruch z karty lub zdolności); „those systems” = różne systemy ze statkami innych graczy, przez które twoje
+  statki się poruszyły; przygotowanie kosztuje 1 zasób za taki system płacony normalną płatnością (planety i żetony
+  handlowe), opcjonalne; przy 0 takich systemów przygotowuje się za darmo; oficjalne
+  `C_technology/light-wave-deflector/1,2` i rulingi Argent / Yssaril nadal obowiązują.
+- **P6** Integrated Economy: klauzula 1 tylko podczas twojej tury, „adjacent” = przylegające do twojego systemu
+  domowego; ACTION wybiera dowolną twoją jednostkę mającą PRODUCTION (także PRODUCTION z hooka) i kosztuje
+  2 zasoby normalną płatnością; ACTION w systemie domowym też dostaje klauzulę 1; to normalne użycie PRODUCTION
+  (Sarween Tools działa).
+- **P7** Psychoarchaeology: „1 planet” = dowolna gotowa planeta, którą kontrolujesz (bez specjalności);
+  „minimum 1”: technologia bez prerekwizytów potrzebuje 1 pasującej specjalności; wyczerpane planety i planeta
+  wyczerpana na tę zdolność nadal liczą swoje specjalności; wybrać można tylko wyczerpaną technologię.
+- **P8** Dacxive Animators: raz na akcję łącznie (nie na planetę), jedno wyzwolenie na zdarzenie zniszczenia;
+  piechota pochodzi z posiłków (brak, jeśli puste); można położyć na planecie, której nie kontrolujesz
+  (zachowuje `/3`).
+- **P9** Antimass Deflectors: klauzula odwrotu: tylko walka kosmiczna, -1; klauzula przerzutu: walka kosmiczna,
+  ty jesteś obrońcą, po rzucie walki atakującego przeciw twoim statkom, system jest anomalią (według bieżącego
+  stanu gry) albo zawiera dowolny wormhole (drukowany lub token, dowolny typ); wybierasz do 2 kości atakującego
+  po ich zobaczeniu; tylko rzuty walki (nie ANTI-FIGHTER BARRAGE, `R_rerolls.md:16`); raz na wyczerpanie.
+  PAX-owy Space Cannon -1 znika (oficjalne `/1` wycofane w PAX).
+- **P10** Impulse Core: zniszcz co najmniej 1 i najwyżej 3 swoich krążowników/niszczycieli w jednym systemie;
+  wszystkie trafienia idą do jednego przyległego systemu i jednego wybranego tam innego gracza; możesz
+  wyprodukować 0..N piechoty za darmo z posiłków na planetach swojego systemu domowego (zachowuje odczyt `/4`,
+  teraz „for each”); stare rulingi startu walki `/1,/2` wycofane.
+- **P11** Lazax Gate Folding: koegzystencja jest „możliwa”, gdy Mecatol Rex kontroluje inny gracz (zasady
+  koegzystencji TE); w przeciwnym razie piechota ląduje i rozstrzyga się inwazja; token Custodians nadal trzeba
+  zdjąć (6 wpływu), zanim zatwierdzisz, gdy jest na Mecatol Rex; „own the custodians token” = trzymasz go;
+  przy braku piechoty w posiłkach ACTION kładzie ile może.
+- **P12** Valkyrie Particle Weave: dodatkowe siły lądowe są committowane w tym samym kroku Commit Ground Forces,
+  opcjonalnie, do 1 z planety źródłowej.
+- **P13** Emissary Taivra (decyzja użytkownika 2026-12-16): wyzwala się, gdy aktywny system ma co najmniej jeden
+  wormhole, który nie jest ani delta, ani epsilon; wybieralne typy = obecne na planszy typy alpha, beta i gamma
+  (delta i epsilon nie są nigdy oferowane); trzeba wybrać co najmniej 1 typ (0 jest niedozwolone); dla tej akcji
+  taktycznej i dla każdego gracza własne wormhole aktywnego systemu są ignorowane dla wszystkich celów i system ma
+  dokładnie po 1 wormhole każdego wybranego typu.
+- **P14** T'ro: 2 piechoty pochodzą z posiłków i trafiają na JEDNĄ planetę; piechota nie ma limitu komponentów
+  (zachowuje decyzję użytkownika 2026-12-12).
+- **P15** Imperial Seal: tylko po wykonaniu drugorzędnej zdolności karty strategii INNEGO gracza podczas JEGO
+  akcji strategicznej; sama pierwszorzędna, bez okna drugorzędnej; karta nie jest ponownie przygotowywana ani
+  wyczerpywana.
+- **P16** Reclaimer: „legendary planet” obejmuje planety uczynione legendarnymi (Nano-Forge, agenda); Mecatol Rex
+  tylko wtedy, gdy jest legendarny.
+- **P17** Archon's Gift: dotyczy każdej karty strategii tego gracza, za każdym razem, gdy jej akcja strategiczna
+  jest rozstrzygana.
+- **P18** Support for the Throne: „no other Support for the Throne has a token” liczy każdą kopię, także inne
+  kopie w twoim własnym obszarze gry; punkty zwycięstwa są ciągłe (1 za żeton), więc odrzucenie żetonów je usuwa.
+- **P19** Malevolency: tylko na końcu TWOJEJ akcji taktycznej (dawne `/4` wycofane).
+- **P20** „do not contain other players' units” (Make History, Become a Legend, Control the Borderlands, Populate
+  the Outer Rim) — dowolna jednostka innego gracza w systemie dyskwalifikuje system (statki, siły lądowe,
+  struktury, jednostki koegzystujące); neutralne jednostki zgodnie z istniejącym
+  `C_objectives/populate-the-outer-rim/3`. Control the Borderlands i Populate the Outer Rim: własny system domowy
+  teraz się liczy.
+- **P21** Engineer a Marvel: dla każdego gracza licz jego flagowce + war suny w systemach przylegających do
+  Mecatol Rex albo do systemu domowego innego gracza (systemy domowe wyeliminowanych graczy się liczą); musisz
+  mieć ściśle więcej niż każdy z 2 sąsiadów (U4).
+- **P22** Build Defenses / Construct Massive Cities: struktury poza WŁASNYM systemem domowym liczonego gracza,
+  zarówno dla ciebie, jak i dla każdego sąsiada; Build Defenses: ściśle więcej niż każdy z 2 sąsiadów;
+  Construct Massive Cities: ściśle więcej niż suma 2 sąsiadów z najniższymi wynikami (U4).
+- **P23** Protect the Border / Improve Infrastructure: licz systemy inne niż twój system domowy z co najmniej
+  1 twoją strukturą (system domowy innego gracza się liczy; jeden system liczy się raz; Floating Factory się
+  liczy - U5).
+- **P24** Nowe sekretne cele - Produce en Masse: połączone PRODUCTION twoich jednostek w jednym systemie, który
+  nie jest systemem domowym żadnego gracza (PRODUCTION planety z Aerie Hololattice nie jest jednostką i się nie
+  liczy); Destroy Heretical Works: purge 2 fragmenty i wyczerpaj 1 gotową planetę, którą kontrolujesz, z cechą
+  pasującą do typu jednego z purgowanych fragmentów, fragment Unknown pasuje do dowolnej cechy, nie zdobywasz
+  reliktu (oficjalne `/1`); Form a Spy Network: odrzuć 5 kart akcji w fazie statusu i miej 1+ statków w systemie
+  przylegającym do Mecatol Rex albo do systemu domowego innego gracza.
+- **Raise a Fleet (decyzja użytkownika 2026-12-16):** w PAX 1.1 obowiązuje dosłowny odczyt tekstu beta 0.1 -
+  wszystkie trzy systemy tylko nie mogą być własnym systemem domowym gracza punktującego; statki w systemie
+  domowym innego gracza się liczą. Oficjalny Raise a Fleet bez zmian.
+
+### Poza zakresem PAX 1.1
+
+- Agendy i relikty Black Spectrum (zostają wyłączone z PAX, jak wcześniej).
+- Discordant Stars (4 technologie i 4 jednostki BSP dotyczą tylko tych frakcji).
+- 4 monumenty BSP.
+- Political Secret Black Spectrum (w PAX wygrywa wersja Absol, rozdz. 8).
+- Special Session (D6).
+
+Teksty Beta 0.1 mogą się jeszcze zmienić: autor nazywa Intimidate Council 3 i Lead from the Front 5 „a test”
+(sprawdzenie balansu).
