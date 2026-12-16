@@ -222,6 +222,10 @@ def load_briefing(
     Returns:
         The parsed briefing, or ``None`` when neither ``<faction_id>.md`` nor
         ``<short_name lower>.md`` exists.
+
+    Raises:
+        ValueError: On a parser error, or when the frontmatter faction does not
+            resolve to the requested faction (id or short name).
     """
     candidates = [directory / f"{faction_id}.md"]
     if short_name:
@@ -230,7 +234,17 @@ def load_briefing(
             candidates.append(fallback)
     for path in candidates:
         if path.is_file():
-            return parse_briefing(path.read_text(encoding="utf-8"))
+            briefing = parse_briefing(path.read_text(encoding="utf-8"))
+            matches = briefing.faction == faction_id or (
+                short_name is not None
+                and briefing.faction.casefold() == short_name.casefold()
+            )
+            if not matches:
+                raise ValueError(
+                    f"{path.name}: frontmatter faction {briefing.faction} "
+                    f"does not match {faction_id}"
+                )
+            return briefing
     return None
 
 

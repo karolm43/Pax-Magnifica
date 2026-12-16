@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -55,17 +56,33 @@ def client(api_client: ApiClientFactory, registry: StaticDataRegistry) -> TestCl
     return api_client(app)
 
 
-def _assert_valid_briefing_text(text: str, registry: StaticDataRegistry) -> FactionBriefing:
+def _resolve_faction_token(token: str, registry: StaticDataRegistry) -> set[str]:
+    """Resolves an id or short name (case-insensitive) to the matching faction ids."""
+    if token in registry.factions:
+        return {token}
+    folded = token.casefold()
+    return {
+        faction_id
+        for faction_id, faction_def in registry.factions.items()
+        if faction_def.short_name and faction_def.short_name.casefold() == folded
+    }
+
+
+def _assert_valid_briefing_text(
+    text: str, registry: StaticDataRegistry, file_stem: str | None = None
+) -> FactionBriefing:
     """Runs the source guard over one briefing document (parse + tags resolve)."""
     briefing = parse_briefing(text)
-    known_ids = set(registry.factions)
-    short_names = {
-        f.short_name.casefold()
-        for f in registry.factions.values()
-        if f.short_name
-    }
-    if briefing.faction not in known_ids and briefing.faction.casefold() not in short_names:
+    resolved = _resolve_faction_token(briefing.faction, registry)
+    if not resolved:
         raise ValueError(f"unknown faction in briefing frontmatter: {briefing.faction!r}")
+    if file_stem is not None:
+        stem_resolved = _resolve_faction_token(file_stem, registry)
+        if stem_resolved != resolved:
+            raise ValueError(
+                f"briefing file name {file_stem!r} does not match "
+                f"frontmatter faction {briefing.faction!r}"
+            )
     rules_dirs = (config.RULES_DIR, config.RULES_PAX_DIR)
     for section in briefing.sections:
         for item in section.items:
@@ -183,6 +200,16 @@ def test_load_briefing_fallback_and_missing(tmp_path: Path) -> None:
     assert fallback.faction == "keleres"
 
 
+def test_load_briefing_rejects_mismatched_file_name(tmp_path: Path) -> None:
+    # ghost frontmatter saved as hacan.md must fail the guard.
+    (tmp_path / "hacan.md").write_text(SAMPLE, encoding="utf-8")
+    with pytest.raises(
+        ValueError,
+        match=r"hacan\.md: frontmatter faction ghost does not match hacan",
+    ):
+        load_briefing(tmp_path, "hacan", "Hacan")
+
+
 # --- Endpoint -------------------------------------------------------------
 
 
@@ -233,6 +260,29 @@ def test_get_faction_briefing_keleres_variant_falls_back(
     assert resp.json()["faction"] == "keleres"
 
 
+def test_get_faction_briefing_malformed_file_returns_422(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config, "BRIEFING_DIR", tmp_path)
+    malformed = SAMPLE.split("## Watch out")[0]
+    (tmp_path / "ghost.md").write_text(malformed, encoding="utf-8")
+    resp = client.get("/factions/ghost/briefing")
+    assert resp.status_code == 422, resp.text
+    assert re.search(
+        r"line \d+: missing section '## Watch out'", resp.json()["detail"]
+    )
+
+
+def test_get_faction_briefing_mismatched_file_returns_422(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config, "BRIEFING_DIR", tmp_path)
+    (tmp_path / "hacan.md").write_text(SAMPLE, encoding="utf-8")
+    resp = client.get("/factions/hacan/briefing")
+    assert resp.status_code == 422, resp.text
+    assert "hacan.md: frontmatter faction ghost does not match hacan" in resp.json()["detail"]
+
+
 # --- Source guard (runs over the real docs/briefing folder) ---------------
 
 
@@ -244,7 +294,14 @@ def test_guard_every_real_briefing_parses_and_resolves(
         path for path in sorted(directory.glob("*.md")) if path.name != "README.md"
     ]
     for path in paths:
-        _assert_valid_briefing_text(path.read_text(encoding="utf-8"), registry)
+        _assert_valid_briefing_text(
+            path.read_text(encoding="utf-8"), registry, file_stem=path.stem
+        )
+
+
+def test_guard_rejects_wrong_file_name(registry: StaticDataRegistry) -> None:
+    with pytest.raises(ValueError, match=r"file name .* does not match frontmatter"):
+        _assert_valid_briefing_text(SAMPLE, registry, file_stem="hacan")
 
 
 def test_guard_rejects_wrong_heading_tag(registry: StaticDataRegistry) -> None:
