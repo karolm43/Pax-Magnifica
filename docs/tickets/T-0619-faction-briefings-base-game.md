@@ -1,7 +1,7 @@
 ---
 id: T-0619
 title: Faction briefings - the other 14 base-game factions
-status: blocked
+status: done
 owner: scribe
 scope: docs
 created: 2026-12-15
@@ -38,11 +38,11 @@ uv run pytest -q tests -k test_faction_briefing
 
 - Code, PoK / Keleres / Thunder's Edge factions (T-0620), DS factions.
 
-## Question
-
-Does the user approve the pilot briefings (T-0616: `docs/briefing/ghost.md`, `hacan.md`, `nekro.md`) - format,
-length and tone? Options: approve as-is / approve with changes (list them) / rework the format first.
-
 ## Decision
 
-2026-12-16: the user writes the briefings himself from docs/briefing/drafts/; no scribe work.
+2026-12-16: the user writes the briefings themselves from `docs/briefing/drafts/`; no scribe work.
+
+## Result
+
+Superseded, not executed: the user writes the base-game briefings from `docs/briefing/drafts/` (decision
+2026-12-16). No files changed, no QA run.

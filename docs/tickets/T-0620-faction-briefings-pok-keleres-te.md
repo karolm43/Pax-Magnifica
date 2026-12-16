@@ -1,7 +1,7 @@
 ---
 id: T-0620
 title: Faction briefings - Prophecy of Kings, Keleres and Thunder's Edge factions
-status: blocked
+status: done
 owner: scribe
 scope: docs
 created: 2026-12-15
@@ -41,11 +41,11 @@ uv run pytest -q tests -k test_faction_briefing
 
 - Code, base factions (T-0619), DS factions (no `F_*.md` rulings yet - a later ticket).
 
-## Question
-
-Same gate as T-0619: does the user approve the pilot briefings (T-0616)? Options: approve as-is / approve with
-changes (list them) / rework the format first.
-
 ## Decision
 
-2026-12-16: the user writes the briefings himself from docs/briefing/drafts/; no scribe work.
+2026-12-16: the user writes the briefings themselves from `docs/briefing/drafts/`; no scribe work.
+
+## Result
+
+Superseded, not executed: the user writes the PoK / Keleres / Thunder's Edge briefings from `docs/briefing/drafts/`
+(decision 2026-12-16). No files changed, no QA run.

@@ -1,7 +1,7 @@
 ---
 id: T-0587
 title: Look of the turn log - headers, step headings, dense lines, search and export bar
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-14
@@ -50,3 +50,7 @@ npx vitest --run src/domains/game-shell/components/ActivityPanel src/styles
 ## Out of scope
 
 - Grouping logic, sentences, rail placement, backend.
+
+## Result
+
+Not executed. Superseded by T-0586 (director 2026-12-16, user: "no work twice"): the turn log look is designed together with the right rail. No code changed.

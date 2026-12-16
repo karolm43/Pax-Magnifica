@@ -33,6 +33,9 @@ keeps working.
 - Registering in `PaymentTiles` covers every `PaymentPicker` caller and `DecisionFields` at once; production registers
   separately. If two payments are mounted, the most recently mounted one owns the hand (stack).
 - Runs after T-0588, T-0565 and T-0569 (they own `ProductionOverlay.tsx`).
+- Director 2026-12-16: T-0641 splits production into `frontend/src/domains/production/ProductionPanelBody.tsx`
+  inside the action panel; run after T-0641 and register the production selection where T-0641 left it (the
+  `ProductionOverlay.tsx` lines above are pre-T-0641).
 
 ## Steps
 

@@ -1,7 +1,7 @@
 ---
 id: T-0566
 title: Invasion on the shared scene shell - banner never covers the step header, planet card centred, compact boxes
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-14
@@ -52,3 +52,7 @@ npx vitest --run src/domains/invasion
 ## Out of scope
 
 - Invasion rules and steps, the banner component (T-0563), `frontend/src/ds/**`.
+
+## Result
+
+Not executed. Superseded by T-0640 + T-0642 (director 2026-12-16, user decision "one panel that changes"): invasion leaves its fullscreen window and lives in the action panel, so SC-05, SC-06, AG-28 are solved there. No code changed.

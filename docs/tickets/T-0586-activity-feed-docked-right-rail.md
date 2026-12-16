@@ -1,6 +1,6 @@
 ---
 id: T-0586
-title: Activity feed docked as the right rail (foldable), map and windows lay out beside it
+title: Activity feed docked as the right rail (foldable) and styled as the turn log, in one pass (absorbs T-0587)
 status: open
 owner: designer
 scope: frontend
@@ -29,6 +29,15 @@ starts folded.
 - Window layout rules (AGENTS.md): reaction banner keeps its fixed top slot; nothing covers `--map-viewport-top`;
   z-index only from `frontend/src/styles/zIndexVariables.css`.
 - Runs after T-0579 (same `PannableMapView.tsx`) and T-0584/T-0585 (feed content).
+- Merged in (director 2026-12-16, user: "no work twice"): the look of the turn log from T-0587. The rail width and
+  the log's density are designed together. Reference (user decision 2026-12-14): flat list, round / phase / turn
+  foldable headers with an arrow and a right-aligned time, small-caps step headings (MOVEMENT, INVASION), each line a
+  kind icon + text in one compact size, player names bold in their colour with the faction symbol, typed refs
+  (planet, system, unit, tech, card) underlined on hover with a preview, a slim search field with the export icon on
+  top. Files: `ActivityPanel/ActivityPanel.module.css` (+ class hooks in `ActivityPanel.tsx` only), `Named.tsx`
+  styles for the ref hover; 12 px floor.
+- Skipped tactical steps (T-0639) produce one feed line each - make them visibly quieter than real events.
+- Style: `frontend/src/ds/STYLE.md` (designer's own, T-0633).
 - Balanced layout, no jumping: `docs/UI_DECISIONS.md` (f) (user decision 2026-12-16).
 
 ## Steps
@@ -37,13 +46,17 @@ starts folded.
    fold state in `localStorage`), `L` toggles; "Your cards" floating panel unchanged.
 2. `PannableMapView.tsx` - reserve the rail width (CSS variable) so the map viewport and right-anchored HUD pieces sit
    left of it.
-3. Check by eye at 1280x720, 1366x768, 1920x1080 with a battle window, the production window and a reaction banner
-   open; list what you saw in `## Result`.
-4. Tests: existing `FloatingMapToolbar` / layout tests updated; one case - `L` toggles the rail and the state persists.
+3. `ActivityPanel.module.css` (+ class hooks) - header levels, step headings, line rows, fold arrows, search/export
+   bar, "since your last action" note; ref hover style consistent across the feed.
+4. Check by eye at 1280x720, 1366x768, 1920x1080 with a battle window, the action panel and a reaction banner open,
+   and with a real save of 2+ rounds; list what you saw in `## Result`.
+5. Tests: existing `FloatingMapToolbar` / layout / `ActivityPanel` tests updated; one case - `L` toggles the rail and
+   the state persists.
 
 ## Done when
 
 - Rail docked and foldable; no overlap with windows or the top bar at the three widths; tests green.
+- The log reads as a calm, dense turn log (who / what / when at a glance); no text under 12 px.
 - (f) checked by eye at 1366x768 and 1920x1080; what was checked is listed in `## Result`.
 
 ## QA
@@ -51,8 +64,8 @@ starts folded.
 ```bash
 cd frontend
 npx tsc --noEmit -p tsconfig.app.json
-npx eslint src/domains/game-shell/components/FloatingMapToolbar src/domains/game-shell/components/layouts
-npx vitest --run src/domains/game-shell/components/FloatingMapToolbar src/domains/game-shell/components/layouts
+npx eslint src/domains/game-shell/components/FloatingMapToolbar src/domains/game-shell/components/layouts src/domains/game-shell/components/ActivityPanel
+npx vitest --run src/domains/game-shell/components/FloatingMapToolbar src/domains/game-shell/components/layouts src/domains/game-shell/components/ActivityPanel src/styles
 npm run build
 ```
 

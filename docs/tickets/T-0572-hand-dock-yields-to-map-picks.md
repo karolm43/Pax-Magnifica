@@ -1,7 +1,7 @@
 ---
 id: T-0572
 title: Hand dock yields to map picks and never covers the sidebar or cuts card labels
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-14
@@ -54,3 +54,7 @@ npx vitest --run src/domains/game-shell/components/BottomHandDock
 ## Out of scope
 
 - `ReactionBannerShell.tsx`, `ReactionPauseBanner.tsx`, `HeldPlayBanner.tsx` (T-0563), map rendering, card playability.
+
+## Result
+
+Not executed. Superseded by T-0636 (director 2026-12-16, user: "no work twice"): its problems (AG-19, AG-29, AG-30, dock size, map-pick yield) are designed in the one bottom-zone pass. No code changed.

@@ -31,6 +31,10 @@ automatically.
   the game shell; production publishes it only while its window is visible (not while hidden to the pill).
 - Layers only from `frontend/src/styles/zIndexVariables.css`. Tests query by role.
 - Runs after the designer tickets that own these files: T-0565 (production), T-0567 (battle), T-0568 (agenda).
+- Director 2026-12-16: T-0641 moves production out of its fullscreen window into the action panel. Run this
+  ticket after T-0641 and start with a re-check: if the production panel no longer covers a pending battle or
+  council at 1366 and 1920, close the ticket as superseded (shots in `## Result`); otherwise apply the steps with
+  "production panel" in place of "production window".
 
 ## Steps
 

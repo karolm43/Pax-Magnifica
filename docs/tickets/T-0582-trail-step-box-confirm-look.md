@@ -1,7 +1,7 @@
 ---
 id: T-0582
 title: Look of the step trail, the tactical step box and the activation confirm bubble
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-14
@@ -33,7 +33,8 @@ and the Activate button as the obvious primary action.
 
 ## Steps
 
-1. `TacticalTrail.module.css` (+ class hooks in `TacticalTrail.tsx` only if needed) - strip look, narrow-width collapse.
+1. Trail look moved to T-0635 (top bar declutter, director 2026-12-16) - do not touch `TacticalTrail/**` here; the
+   step box and the bubble only need to read as one family with the trail T-0635 delivers.
 2. `TacticalActionWindow.module.css` - compact step box, title line, footer buttons.
 3. `ActivationConfirm.module.css` (+ class hooks in `ActivationConfirm.tsx` only if needed) - bubble with pointer,
    flips side near viewport edges.
@@ -57,3 +58,7 @@ npx vitest --run src/domains/game-shell/components/TacticalTrail src/domains/gam
 
 - Behaviour, step bodies (movement, space cannon, invasion, production, battle windows), the header layout outside
   the trail.
+
+## Result
+
+Not executed. Superseded by T-0642 (director 2026-12-16, user decision "one panel that changes"): the step box becomes the action panel; its look and the activation bubble are designed in T-0642. No code changed.

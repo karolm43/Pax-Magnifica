@@ -1,7 +1,7 @@
 ---
 id: T-0590
 title: Look of planet cards in the hand dock - fan, exhausted, pickable glow, lifted when picked
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-14
@@ -50,3 +50,7 @@ npx vitest --run src/domains/game-shell/components/BottomHandDock src/domains/pl
 ## Out of scope
 
 - Behaviour, other tabs' cards, the player panel rack.
+
+## Result
+
+Not executed. Superseded by T-0636 (director 2026-12-16, user: "no work twice"): the planet card look in the hand dock is part of the one bottom-zone pass. No code changed.
