@@ -2909,14 +2909,24 @@ def test_tyrant_is_an_untyped_ship_never_a_flagship(
     unit = pax_registry.units[_TYRANT]
     assert unit.base_type == _TYRANT and unit.base_type != "flagship"
     assert unit.is_ship is True
-    state = _obj_state([_obj_system("101", "19", {"p1": {_TYRANT: 1}}), _obj_system("000", "18")])
+    neighbours = [
+        _obj_system("102", "19", {"p2": {"cruiser": 1}}),
+        _obj_system("106", "19", {"p3": {"cruiser": 1}}),
+    ]
+    state = _obj_state(
+        [_obj_system("101", "19", {"p1": {_TYRANT: 1}}), _obj_system("000", "18"), *neighbours]
+    )
     with bound_registry(pax_registry):
         assert _obj_progress(state, pax_registry, "engineer_marvel") == 0
         assert ship_roles.space_ships(state, pax_registry, "p1", "101").get(_TYRANT) == 1
         flagship_state = _obj_state(
-            [_obj_system("101", "19", {"p1": {"flagship": 1}}), _obj_system("000", "18")]
+            [
+                _obj_system("101", "19", {"p1": {"flagship": 1}}),
+                _obj_system("000", "18"),
+                *neighbours,
+            ]
         )
-        assert _obj_progress(flagship_state, pax_registry, "engineer_marvel") == 1
+        assert _obj_progress(flagship_state, pax_registry, "engineer_marvel") == 2
 
 
 @pax_ruling("C_relics/tyrant-s-lament/8")

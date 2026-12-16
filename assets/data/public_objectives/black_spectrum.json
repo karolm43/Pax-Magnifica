@@ -3,7 +3,7 @@
         "alias": "bsp_become_legend",
         "name": "Become a Legend",
         "phase": "Status",
-        "text": "Have units in 5 non-home systems that contain legendary planets or anomalies.",
+        "text": "Have units in 5 non-home systems that contain legendary planets or anomalies and that do not contain other players' units.",
         "points": 2,
         "homebrewReplacesID": "become_legend",
         "source": "black_spectrum"
@@ -30,7 +30,7 @@
         "alias": "bsp_control_borderlands",
         "name": "Control the Borderlands",
         "phase": "Status",
-        "text": "Have units in 5 non-Fracture systems on the edge of the game board other than your home system.",
+        "text": "Have units in 6 non-Fracture systems that are on the edge of the game board and that do not contain other players' units.",
         "points": 2,
         "homebrewReplacesID": "control_borderlands",
         "source": "black_spectrum"
@@ -147,7 +147,7 @@
         "alias": "bsp_engineer_marvel",
         "name": "Engineer a Marvel",
         "phase": "Status",
-        "text": "Have your flagship or a war sun adjacent to Mecatol Rex or another player's home system.",
+        "text": "Have more flagships and war suns in systems that are adjacent to Mecatol Rex or to other players' home systems than each of 2 of your neighbors.",
         "points": 1,
         "homebrewReplacesID": "engineer_marvel",
         "source": "black_spectrum"
@@ -201,7 +201,7 @@
         "alias": "bsp_make_history",
         "name": "Make History",
         "phase": "Status",
-        "text": "Have units in 3 non-home systems that contain legendary planets or anomalies.",
+        "text": "Have units in 3 non-home systems that contain legendary planets or anomalies and that do not contain other players' units.",
         "points": 1,
         "homebrewReplacesID": "make_history",
         "source": "black_spectrum"
@@ -219,7 +219,7 @@
         "alias": "bsp_outer_rim",
         "name": "Populate the Outer Rim",
         "phase": "Status",
-        "text": "Have units in 3 non-Fracture systems, other than your home system, that are on the edge of the game board and do not contain other players' units.",
+        "text": "Have units in 4 non-Fracture systems that are on the edge of the game board and that do not contain other players' units.",
         "points": 1,
         "homebrewReplacesID": "outer_rim",
         "source": "black_spectrum"

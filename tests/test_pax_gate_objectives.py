@@ -604,7 +604,7 @@ def test_patrol_vast_territories_fracture_system_does_not_count(
     assert _ob_progress(state, pax, "vast_territories") == 2  # not 3: frac1 is excluded
 
 
-@pax_ruling("C_objectives/populate-the-outer-rim/1")
+@pax_ruling("C_objectives/populate-the-outer-rim/1", "C_objectives/populate-the-outer-rim/6")
 def test_populate_the_outer_rim_edge_homes_and_creuss_gate(
     pax: StaticDataRegistry,
 ) -> None:
@@ -627,8 +627,8 @@ def test_populate_the_outer_rim_edge_homes_and_creuss_gate(
     grid.build_edges()
     assert grid.is_edge("tl") and grid.is_edge("tr")  # both lie on the board edge
     assert (
-        objective_progress.progress(state, pax, grid, "p1", "outer_rim") == 3
-    )  # 101, 102, tl - not p1's own Creuss home
+        objective_progress.progress(state, pax, grid, "p1", "outer_rim") == 4
+    )  # 101, 102, tl, tr - PAX 1.1 also counts p1's own Creuss home
     # The Creuss home counts when it is ANOTHER player's home (p2 is the Creuss here).
     other = _ob_state([_ob_system("tr", "51", units), _ob_system("tl", "82b", units)])
     other.players["p2"].faction = "ghost"
@@ -697,7 +697,7 @@ def test_populate_the_outer_rim_neutral_and_other_units_block_the_system(
     assert _ob_progress(state, pax, "outer_rim") == 2  # only the two clean systems count
 
 
-@pax_ruling("C_objectives/populate-the-outer-rim/4")
+@pax_ruling("C_objectives/populate-the-outer-rim/4", "C_objectives/populate-the-outer-rim/5")
 def test_populate_the_outer_rim_fracture_system_does_not_count(
     pax: StaticDataRegistry,
 ) -> None:
@@ -710,7 +710,8 @@ def test_populate_the_outer_rim_fracture_system_does_not_count(
         fracture=True,
     )
     assert _ob_progress(state, pax, "outer_rim") == 2  # not 3: the Fracture system is out
-    assert not _ob_ready(state, pax, "outer_rim")  # threshold is 3
+    assert objective_progress.threshold("outer_rim", state, pax) == 4
+    assert not _ob_ready(state, pax, "outer_rim")  # threshold is 4
 
 
 @pax_ruling("C_objectives/raise-a-fleet/1")

@@ -365,53 +365,9 @@
     "status": "todo",
     "reason": "T-0647: P14: the 2 infantry come from reinforcements and go on one planet"
   },
-  "C_objectives/objectives/6": {
-    "status": "todo",
-    "reason": "T-0648: U4: neighbour comparisons need at least 2 neighbors"
-  },
-  "C_objectives/objectives/7": {
-    "status": "todo",
-    "reason": "T-0649: P20: any unit of another player disqualifies a system"
-  },
-  "C_objectives/become-a-legend/7": {
-    "status": "todo",
-    "reason": "T-0649: P20: no other players' units, 5 non-home systems"
-  },
-  "C_objectives/control-the-borderlands/5": {
-    "status": "todo",
-    "reason": "T-0649: 6 non-Fracture systems"
-  },
-  "C_objectives/control-the-borderlands/6": {
-    "status": "todo",
-    "reason": "T-0649: P20: no other players' units"
-  },
-  "C_objectives/control-the-borderlands/7": {
-    "status": "todo",
-    "reason": "T-0649: P20: own home system counts"
-  },
-  "C_objectives/engineer-a-marvel/2": {
-    "status": "todo",
-    "reason": "T-0649: U4/P21: strictly more than each of 2 neighbors, fewer than 2 not scorable"
-  },
   "C_objectives/intimidate-council/3": {
     "status": "todo",
     "reason": "T-0647: ships in 3 non-Fracture systems"
-  },
-  "C_objectives/make-history/6": {
-    "status": "todo",
-    "reason": "T-0649: P20: no other players' units"
-  },
-  "C_objectives/populate-the-outer-rim/5": {
-    "status": "todo",
-    "reason": "T-0649: 4 non-Fracture systems"
-  },
-  "C_objectives/populate-the-outer-rim/6": {
-    "status": "todo",
-    "reason": "T-0649: P20: own home system counts"
-  },
-  "C_objectives/populate-the-outer-rim/7": {
-    "status": "todo",
-    "reason": "T-0649: P20: no other players' units"
   },
   "C_objectives/build-defenses/1": {
     "status": "todo",

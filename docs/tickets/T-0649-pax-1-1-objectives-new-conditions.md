@@ -1,7 +1,7 @@
 ---
 id: T-0649
 title: PAX 1.1 objectives with new conditions - Make History, Become a Legend, Control the Borderlands, Populate the Outer Rim, Engineer a Marvel
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-16
@@ -72,3 +72,34 @@ uv run mypy src/core/objective_progress.py
 
 - New PAX objectives (T-0650); number-only objectives (T-0647).
 - Frontend objective rack look.
+
+## Result
+
+Changed files:
+
+- `assets/data/public_objectives/black_spectrum.json` - the five Black Spectrum Beta 0.1 objective texts set verbatim.
+- `src/core/objective_progress.py` - `_pax_legendary_or_anomaly` adds `_no_other_players_units`; `_pax_edge` drops `_not_my_home` and adds `_no_other_players_units` (so Borderlands/Outer Rim count own home and reject other units); `_pax_outer_rim` delegates; `_pax_engineer_marvel` uses per-player `_pax_marvel_count` through `_beats_n_neighbours(..., 2)` with `_fixed_threshold(2)`.
+- `tests/test_pax_objectives_public.py`, `tests/test_pax_objectives_secret.py`, `tests/test_pax_gate_objectives.py`, `tests/test_objective_progress.py` - updated thresholds/cases, blocker matrix (ship, ground, structure, coexisting), own-home edge cases, Engineer a Marvel 1-neighbour/tie/target cases, card-text constants and web-data progress test; rewritten the dropped `C_objectives/become-a-legend/2` citation and removed it.
+- `tests/pax_rulings_status.json` - moved the T-0648/T-0649 ruling ids for these cards from `todo` to their `@pax_ruling` tests; `C_objectives/become-a-legend/2` remains `not-engine`.
+- `tests/test_relics.py` - immediate neighbour: the Tyrant's Lament test imported the PAX helper board and expected the old Engineer a Marvel progress; updated to the two-neighbour board (0 for Tyrant, 2 for flagship).
+- `docs/PAX_COVERAGE.md` - regenerated with `uv run python -m src.audit.pax_coverage --write`.
+
+QA (all in this session):
+
+- `uv run pytest -q tests/test_pax_objectives_public.py tests/test_pax_gate_objectives.py tests/test_objective_progress.py tests/test_objective_conditions.py tests/test_pax_objectives_secret.py tests/rulings_general/test_rulings_objectives.py tests/test_pax_ruling_coverage.py tests/test_ruling_coverage.py tests/test_pax_literal_guard.py tests/test_pax_coverage.py` - **458 passed**.
+- `uv run ruff check src/core/objective_progress.py tests` - no issues.
+- `uv run mypy src/core/objective_progress.py` - no issues.
+- `uv run pytest -q` on the four immediate-neighbour tests (`test_relics.py::test_tyrant_is_an_untyped_ship_never_a_flagship`, `test_pax_tech_faction.py::test_pax_dimensional_tear_is_an_anomaly`, `test_pax_unit_upgrades.py::test_pax_dimensional_tear_system_is_an_anomaly_for_make_history`, `test_pax_relics_a.py::test_nano_planet_is_legendary_for_objectives_shard_and_winnu`) - **4 passed**.
+- `uv run python -m src.audit.pax_coverage --write` - regenerated `docs/PAX_COVERAGE.md`.
+
+Skipped: full suite (per instruction - another builder shares the CPU); frontend QA (backend-only ticket).
+
+### Anti-vacuity
+
+- Legendary/anomaly P20: reverted `_pax_legendary_or_anomaly` to omit `_no_other_players_units`; `test_become_legend_other_players_units_disqualify_the_system` failed at `tests/test_pax_objectives_public.py:1159` (`assert 1 == 0`), `test_make_history_any_unit_kind_and_shared_system` failed at `tests/test_pax_objectives_secret.py:1567` (`assert 1 == 0`). Restored and green (full run above).
+- Edge P20/own home: reverted `_pax_edge`/`_pax_outer_rim` to the old bodies; `test_control_borderlands_homes_gate_and_nexus_on_the_edge` failed at `tests/test_pax_objectives_public.py:1377` (`assert 3 == 4`), `test_populate_the_outer_rim_edge_homes_and_creuss_gate` failed at `tests/test_pax_gate_objectives.py:629` (`assert 3 == 4`), three `test_other_players_units_disqualify_a_counted_system[*-control_borderlands]` cases failed at `tests/test_pax_objectives_public.py:1778` (`assert 1 == 0`). Restored and green.
+- Engineer a Marvel condition: reverted `_pax_engineer_marvel` to the old single-found-boolean body (threshold left at 2); `test_engineer_marvel_needs_two_neighbours_strictly_beaten` failed at `tests/test_pax_objectives_public.py:1726` (`assert 1 == 2`), `test_engineer_marvel_adjacent_to_mecatol_or_another_home` failed at `tests/test_pax_objectives_public.py:1673` (`assert 1 == 2`), `test_engineer_marvel_counts_an_eliminated_players_home` failed at `tests/test_pax_objectives_public.py:721` (`assert 1 == 2`). Restored and green.
+- Engineer a Marvel threshold: reverted `_fixed_threshold(2)` to `_fixed_threshold(1)`; `test_engineer_marvel_needs_two_neighbours_strictly_beaten` failed at `tests/test_pax_objectives_public.py:1713` (`assert (1 == 1 and 1 == 2)`). Restored and green.
+- Card-text data: reverted all five texts in `assets/data/public_objectives/black_spectrum.json`; `test_pax_1_1_card_texts_for_the_five_changed_objectives` failed at `tests/test_pax_objectives_public.py:780` (`make_history` mismatch), `test_thresholds_read_from_the_pax_card_text` failed at `tests/test_pax_objectives_public.py:746` (`assert 5 == 6`), `test_pax_web_data_shows_the_new_objective_counts` failed at `tests/test_objective_progress.py:179` (`assert 3 == 4`), `test_populate_the_outer_rim_fracture_system_does_not_count` failed at `tests/test_pax_gate_objectives.py:713` (`assert 3 == 4`). Restored and green.
+
+Open questions: none.

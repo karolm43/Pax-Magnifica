@@ -1035,7 +1035,10 @@ def _no_other_players_units(v: View, position: str) -> bool:
 
 
 def _pax_legendary_or_anomaly(v: View) -> int:
-    """Legendary planet or anomaly, never Mecatol Rex, outside every home system."""
+    """Legendary planet or anomaly, never Mecatol Rex, outside every home system.
+
+    PAX 1.1 (P20): the system must contain no other player's units.
+    """
 
     def counts(pos: str) -> bool:
         legendary = any(
@@ -1045,7 +1048,10 @@ def _pax_legendary_or_anomaly(v: View) -> int:
         return legendary or v.is_anomaly(pos)
 
     return _systems_with_units(
-        v, lambda pos: _not_any_home(v, pos) and counts(pos)
+        v,
+        lambda pos: _not_any_home(v, pos)
+        and counts(pos)
+        and _no_other_players_units(v, pos),
     )
 
 
@@ -1061,22 +1067,17 @@ def _pax_max_fleet_non_home(v: View) -> int:
 
 
 def _pax_edge(v: View) -> int:
+    """Edge, non-Fracture systems without other players' units (PAX 1.1: own home counts)."""
     return _systems_with_units(
         v,
         lambda pos: v.grid.is_edge(pos)
-        and _not_my_home(v, pos)
-        and _not_fracture(pos),
+        and _not_fracture(pos)
+        and _no_other_players_units(v, pos),
     )
 
 
 def _pax_outer_rim(v: View) -> int:
-    return _systems_with_units(
-        v,
-        lambda pos: v.grid.is_edge(pos)
-        and _not_my_home(v, pos)
-        and _not_fracture(pos)
-        and _no_other_players_units(v, pos),
-    )
+    return _pax_edge(v)
 
 
 def _pax_no_planet_systems(v: View) -> int:
@@ -1112,20 +1113,27 @@ def _pax_non_home_planets(v: View) -> int:
     return v.planets_with(counts)
 
 
-def _pax_engineer_marvel(v: View) -> int:
-    # ``View.homes`` already keeps an eliminated player's home (R_elimination notes/35-36: it
-    # remains a home system, including for "another player's home system").
+def _pax_marvel_count(v: View) -> int:
+    """This player's flagships and war suns adjacent to Mecatol Rex or another player's home.
+
+    ``View.homes`` already keeps an eliminated player's home (R_elimination notes/35-36: it
+    remains a home system, including for "another player's home system").
+    """
     targets: set[str] = set()
     mecatol = v.mecatol()
     if mecatol is not None:
         targets.add(mecatol)
     targets.update(pos for pid, pos in v.homes.items() if pid != v.pid)
-    for target in targets:
-        for pos in v.grid.neighbors(target):
-            ships = v.ships(pos)
-            if ships.get("flagship", 0) > 0 or ships.get("warsun", 0) > 0:
-                return 1
-    return 0
+    adjacent = {pos for target in targets for pos in v.grid.neighbors(target)}
+    return sum(
+        v.ships(pos).get("flagship", 0) + v.ships(pos).get("warsun", 0)
+        for pos in adjacent
+    )
+
+
+def _pax_engineer_marvel(v: View) -> int:
+    """PAX 1.1 (P21/U4): strictly more than each of 2 neighbors; fewer than 2 is not scorable."""
+    return _beats_n_neighbours(v, _pax_marvel_count, 2)
 
 
 def _total_non_fighter_ships(v: View) -> int:
@@ -1551,7 +1559,7 @@ _PAX_OBJECTIVES: dict[str, ObjectiveLogic] = {
         spend_kind="planet_traits",
     ),
     "engineer_marvel": ObjectiveLogic(
-        progress=_pax_engineer_marvel, threshold=_fixed_threshold(1)
+        progress=_pax_engineer_marvel, threshold=_fixed_threshold(2)
     ),
     "expand_borders": ObjectiveLogic(
         progress=_pax_non_home_planets, threshold=_TEXT_AMOUNT_THRESHOLD

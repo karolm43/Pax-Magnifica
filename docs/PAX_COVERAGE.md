@@ -39,8 +39,8 @@ Unique cards: **242** (copies of one card share a row; `Copies` column).
 | Change class | Cards |
 |---|---:|
 | numbers only | 12 |
-| official text + addition | 85 |
-| partly changed | 89 |
+| official text + addition | 83 |
+| partly changed | 91 |
 | mostly new | 39 |
 | no official counterpart | 12 |
 | identical reprint | 1 |
@@ -77,7 +77,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_become_legend` | Become a Legend | black_spectrum | `become_legend` | partly changed | `coded` | 1 |
 | `bsp_centralize_trade` | Centralize Galactic Trade | black_spectrum | `centralize_trade` | numbers only | `coded` | 1 |
 | `bsp_command_armada` | Command an Armada | black_spectrum | `command_armada` | official text + addition | `coded` | 1 |
-| `bsp_control_borderlands` | Control the Borderlands | black_spectrum | `control_borderlands` | official text + addition | `coded` | 1 |
+| `bsp_control_borderlands` | Control the Borderlands | black_spectrum | `control_borderlands` | partly changed | `coded` | 1 |
 | `bsp_develop` | Develop Weaponry | black_spectrum | `develop` | mostly new | `coded` | 1 |
 | `bsp_diversify` | Diversify Research | black_spectrum | `diversify` | mostly new | `coded` | 1 |
 | `bsp_engineer_marvel` | Engineer a Marvel | black_spectrum | `engineer_marvel` | partly changed | `coded` | 1 |
@@ -94,7 +94,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_master_science` | Master the Sciences | black_spectrum | `master_science` | mostly new | `coded` | 1 |
 | `bsp_trade_routes` | Negotiate Trade Routes | black_spectrum | `trade_routes` | numbers only | `coded` | 1 |
 | `bsp_vast_territories` | Patrol Vast Territories | black_spectrum | `vast_territories` | official text + addition | `coded` | 1 |
-| `bsp_outer_rim` | Populate the Outer Rim | black_spectrum | `outer_rim` | official text + addition | `coded` | 1 |
+| `bsp_outer_rim` | Populate the Outer Rim | black_spectrum | `outer_rim` | partly changed | `coded` | 1 |
 | `bsp_raise_fleet` | Raise a Fleet | black_spectrum | `raise_fleet` | official text + addition | `coded` | 1 |
 | `bsp_ancient_monuments` | Reclaim Ancient Monuments | black_spectrum | `ancient_monuments` | numbers only | `coded` | 1 |
 | `bsp_revolutionize` | Revolutionize Warfare | black_spectrum | `revolutionize` | mostly new | `coded` | 1 |

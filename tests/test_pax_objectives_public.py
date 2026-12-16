@@ -14,6 +14,8 @@ Card texts: ``assets/data/public_objectives/black_spectrum.json``. Rule: ``docs/
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from src.core import (
@@ -133,7 +135,7 @@ def _kit_command_armada() -> GameState:
 
 
 def _kit_control_borderlands() -> GameState:
-    systems = [_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:5]]
+    systems = [_system(pos, "43", _units("cruiser", 1)) for pos in [*_EDGE, "102"]]
     systems.append(_system("frac1", "43", _units("cruiser", 1)))
     return _state(systems, fracture=True)
 
@@ -175,6 +177,8 @@ def _kit_engineer_marvel() -> GameState:
         [
             _system("101", "19", {"p1": {"flagship": 1, "warsun": 1}}),
             _system("000", "18"),
+            _system("102", "19", {"p2": {"cruiser": 1}}),
+            _system("106", "19", {"p3": {"cruiser": 1}}),
         ]
     )
 
@@ -234,10 +238,8 @@ def _kit_vast_territories() -> GameState:
 
 def _kit_outer_rim() -> GameState:
     systems = [_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:3]]
-    systems.append(
-        _system("401", "43", {"p1": {"cruiser": 1}, "p2": {"cruiser": 1}})
-    )
-    return _state(systems)
+    systems.append(_system("401", "43", _units("cruiser", 1)))  # p1's own home: counts in PAX
+    return _state(systems, homes={"p1": "401"})
 
 
 def _kit_raise_fleet() -> GameState:
@@ -361,16 +363,16 @@ def test_card_through_the_pax_kit(
 _THRESHOLDS = {
     "become_legend": 5,
     "command_armada": 9,
-    "control_borderlands": 5,
+    "control_borderlands": 6,
     "deep_space": 3,
     "develop": 2,
     "diversify": 4,
-    "engineer_marvel": 1,
+    "engineer_marvel": 2,
     "expand_borders": 7,
     "intimidate": 3,
     "make_history": 3,
     "master_science": 1,
-    "outer_rim": 3,
+    "outer_rim": 4,
     "raise_fleet": 3,
     "revolutionize": 2,
     "subdue": 11,
@@ -385,7 +387,9 @@ def _met(objective_id: str) -> GameState:
     if objective_id == "command_armada":
         return _state([_system("102", "19", _units("cruiser", 9))])
     if objective_id == "control_borderlands":
-        return _state([_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:5]])
+        return _state(
+            [_system(pos, "43", _units("cruiser", 1)) for pos in [*_EDGE, "102"]]
+        )
     if objective_id in ("deep_space", "vast_territories"):
         count = _THRESHOLDS[objective_id]
         return _state([_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:count]])
@@ -411,7 +415,14 @@ def _met(objective_id: str) -> GameState:
             ]
         )
     if objective_id == "engineer_marvel":
-        return _state([_system("101", "19", {"p1": {"flagship": 1}}), _system("000", "18")])
+        return _state(
+            [
+                _system("101", "19", {"p1": {"flagship": 1}}),
+                _system("000", "18"),
+                _system("102", "19", {"p2": {"cruiser": 1}}),
+                _system("106", "19", {"p3": {"cruiser": 1}}),
+            ]
+        )
     if objective_id == "expand_borders":
         return _state(
             [_system("101", "115", planets={planet: "p1" for planet in _PLANETS[:7]})]
@@ -439,7 +450,7 @@ def _met(objective_id: str) -> GameState:
             ]
         )
     if objective_id == "outer_rim":
-        return _state([_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:3]])
+        return _state([_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:4]])
     if objective_id == "raise_fleet":
         return _state(
             [
@@ -470,7 +481,7 @@ def _almost(objective_id: str) -> GameState:
     if objective_id == "command_armada":
         return _state([_system("102", "19", _units("cruiser", 8))])
     if objective_id == "control_borderlands":
-        return _state([_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:4]])
+        return _state([_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:5]])
     if objective_id in ("deep_space", "vast_territories"):
         count = _THRESHOLDS[objective_id] - 1
         return _state([_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:count]])
@@ -493,8 +504,15 @@ def _almost(objective_id: str) -> GameState:
             ]
         )
     if objective_id == "engineer_marvel":
-        # Flagship sits IN Mecatol Rex: not adjacent to it, and no other home is around.
-        return _state([_system("000", "18", {"p1": {"flagship": 1}})])
+        # A tie with p3: p1 beats only p2, so one neighbor short of the two required.
+        return _state(
+            [
+                _system("101", "19", {"p1": {"flagship": 1}}),
+                _system("000", "18"),
+                _system("102", "19", {"p2": {"cruiser": 1}}),
+                _system("106", "19", {"p3": {"flagship": 1}}),
+            ]
+        )
     if objective_id == "expand_borders":
         return _state(
             [_system("101", "115", planets={planet: "p1" for planet in _PLANETS[:6]})]
@@ -520,7 +538,7 @@ def _almost(objective_id: str) -> GameState:
             ]
         )
     if objective_id == "outer_rim":
-        return _state([_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:2]])
+        return _state([_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:3]])
     if objective_id == "raise_fleet":
         return _state(
             [
@@ -552,7 +570,7 @@ def _not_met(objective_id: str) -> GameState:
     if objective_id == "command_armada":
         return _state([_system("102", "19", _units("cruiser", 5))])
     if objective_id == "control_borderlands":
-        return _state([_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:3]])
+        return _state([_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:4]])
     if objective_id in ("deep_space", "vast_territories"):
         return _state([_system("101", "43", _units("cruiser", 1))])
     if objective_id == "develop":
@@ -568,7 +586,14 @@ def _not_met(objective_id: str) -> GameState:
             [_system("102", "115", planets={"centauri": "p1", "abyz": "p1"})]
         )
     if objective_id == "engineer_marvel":
-        return _state([_system("000", "18")])
+        return _state(
+            [
+                _system("101", "19", {"p1": {"cruiser": 1}}),
+                _system("000", "18"),
+                _system("102", "19", {"p2": {"cruiser": 1}}),
+                _system("106", "19", {"p3": {"cruiser": 1}}),
+            ]
+        )
     if objective_id == "expand_borders":
         return _state(
             [_system("101", "115", planets={planet: "p1" for planet in _PLANETS[:5]})]
@@ -648,13 +673,15 @@ def test_become_legend_ignores_mecatol_and_any_home(
     assert _progress(state, pax_registry, "become_legend") == 1
 
 
+@pax_ruling("C_objectives/control-the-borderlands/5")
 def test_control_borderlands_excludes_fracture_systems(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    systems = [_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:5]]
+    systems = [_system(pos, "43", _units("cruiser", 1)) for pos in [*_EDGE, "102"]]
     systems.append(_system("frac1", "43", _units("cruiser", 1)))
     state = _state(systems, fracture=True)
-    assert _progress(state, pax_registry, "control_borderlands") == 5
+    assert _progress(state, pax_registry, "control_borderlands") == 6
+    assert objective_progress.threshold("control_borderlands", state, pax_registry) == 6
 
 
 def test_expand_borders_counts_other_players_home_planets_but_not_fracture(
@@ -677,14 +704,21 @@ def test_engineer_marvel_counts_an_eliminated_players_home(
     pax_registry: StaticDataRegistry,
 ) -> None:
     """R_elimination notes/35-36: an eliminated player's home stays a home for game effects."""
-    state = _state([_system("103", "19", {"p1": {"flagship": 1}}), _system("104", "19")])
+    state = _state(
+        [
+            _system("103", "19", {"p1": {"flagship": 1}}),
+            _system("104", "19"),
+            _system("102", "19", {"p2": {"cruiser": 1}}),
+        ]
+    )
+    state.systems["104"].space_units = {"p3": {"cruiser": 1}}
     state.eliminated_players = [EliminatedPlayer(player_id="p9", home_position="104")]
     grid = grid_from_state(state, pax_registry)
     assert grid.are_adjacent("103", "104")
     value = objective_progress.progress(
         state, pax_registry, grid, "p1", "engineer_marvel"
     )
-    assert value == 1
+    assert value == 2
 
 
 _TEXT_THRESHOLD_IDS = frozenset(
@@ -713,6 +747,37 @@ def test_thresholds_read_from_the_pax_card_text(pax_registry: StaticDataRegistry
         assert (
             objective_progress.threshold(objective_id, state, pax_registry) == from_text
         ), objective_id
+
+
+def test_pax_1_1_card_texts_for_the_five_changed_objectives(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    expected = {
+        "make_history": (
+            "Have units in 3 non-home systems that contain legendary planets or anomalies "
+            "and that do not contain other players' units."
+        ),
+        "become_legend": (
+            "Have units in 5 non-home systems that contain legendary planets or anomalies "
+            "and that do not contain other players' units."
+        ),
+        "control_borderlands": (
+            "Have units in 6 non-Fracture systems that are on the edge of the game board "
+            "and that do not contain other players' units."
+        ),
+        "outer_rim": (
+            "Have units in 4 non-Fracture systems that are on the edge of the game board "
+            "and that do not contain other players' units."
+        ),
+        "engineer_marvel": (
+            "Have more flagships and war suns in systems that are adjacent to Mecatol Rex "
+            "or to other players' home systems than each of 2 of your neighbors."
+        ),
+    }
+    for objective_id, text in expected.items():
+        definition = objectives.objective_def(pax_registry, objective_id)
+        assert definition is not None
+        assert definition.texts["text"] == text, objective_id
 
 
 def test_master_science_ignores_ocean_cards(pax_registry: StaticDataRegistry) -> None:
@@ -913,7 +978,7 @@ def test_non_home_means_every_home_your_home_means_only_yours(
     eliminated = _state([_system("102", "19", _units("cruiser", 9))])
     eliminated.eliminated_players = [EliminatedPlayer(player_id="p9", home_position="102")]
     assert _progress(eliminated, pax_registry, "command_armada") == 0
-    # "Other than your home system": another player's home counts, your own does not.
+    # PAX 1.1: Control the Borderlands no longer excludes any home, your own included.
     assert _progress(
         _state([_system("101", "43", _units("cruiser", 1))], homes={"p2": "101"}),
         pax_registry, "control_borderlands",
@@ -921,7 +986,23 @@ def test_non_home_means_every_home_your_home_means_only_yours(
     assert _progress(
         _state([_system("101", "43", _units("cruiser", 1))], homes={"p1": "101"}),
         pax_registry, "control_borderlands",
+    ) == 1
+    # Expand Borders ("outside of ... your home system"): only the scorer's own home is out.
+    planets = {"centauri": "p1"}
+    assert _progress(
+        _state(
+            [_system("102", "115", planets=planets)],
+            homes={"p1": "102"},
+        ),
+        pax_registry, "expand_borders",
     ) == 0
+    assert _progress(
+        _state(
+            [_system("102", "115", planets=planets)],
+            homes={"p2": "102"},
+        ),
+        pax_registry, "expand_borders",
+    ) == 1
 
 
 @pax_ruling("C_objectives/objectives/3")
@@ -958,15 +1039,19 @@ def test_tyrants_lament_is_a_ship_but_never_a_flagship(
     bound_pax: StaticDataRegistry,
 ) -> None:
     """Flagship-naming objectives ignore the Tyrant; ship-naming ones count it."""
-    tyrant = _state(
-        [_system("101", "19", {"p1": {"tyrantslament": 1}}), _system("000", "18")]
-    )
-    assert _progress(tyrant, bound_pax, "engineer_marvel") == 0
-    for flagship_like in ("flagship", "warsun"):
-        state = _state(
-            [_system("101", "19", {"p1": {flagship_like: 1}}), _system("000", "18")]
+    def board(unit: str) -> GameState:
+        return _state(
+            [
+                _system("101", "19", {"p1": {unit: 1}}),
+                _system("000", "18"),
+                _system("102", "19", {"p2": {"cruiser": 1}}),
+                _system("106", "19", {"p3": {"cruiser": 1}}),
+            ]
         )
-        assert _progress(state, bound_pax, "engineer_marvel") == 1, flagship_like
+
+    assert _progress(board("tyrantslament"), bound_pax, "engineer_marvel") == 0
+    for flagship_like in ("flagship", "warsun"):
+        assert _progress(board(flagship_like), bound_pax, "engineer_marvel") == 2, flagship_like
     # Unveil Flagship (event secret): the relic plus 3 fighters is not a flagship offer.
     state = _secret_state([_secret_system("000")], phase=Phase.ACTION, secret="uf")
     state.systems["000"].space_units["p1"] = {"tyrantslament": 1, "fighter": 3}
@@ -1056,11 +1141,11 @@ def test_become_legend_one_unit_of_any_kind_is_enough(
         assert _progress(state, pax_registry, "become_legend") == 1, unit
 
 
-@pax_ruling("C_objectives/become-a-legend/2")
-def test_become_legend_two_players_may_count_the_same_system(
+@pax_ruling("C_objectives/become-a-legend/7")
+def test_become_legend_other_players_units_disqualify_the_system(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """p1 with a ship and p2 with a ground force both count the legendary system, uncontrolled."""
+    """PAX 1.1 (P20): a system holding another player's unit counts for neither player."""
     state = _state(
         [
             _system(
@@ -1071,8 +1156,8 @@ def test_become_legend_two_players_may_count_the_same_system(
         ]
     )
     grid = grid_from_state(state, pax_registry)
-    assert objective_progress.progress(state, pax_registry, grid, "p1", "become_legend") == 1
-    assert objective_progress.progress(state, pax_registry, grid, "p2", "become_legend") == 1
+    assert objective_progress.progress(state, pax_registry, grid, "p1", "become_legend") == 0
+    assert objective_progress.progress(state, pax_registry, grid, "p2", "become_legend") == 0
 
 
 @pax_ruling("C_objectives/become-a-legend/3")
@@ -1093,12 +1178,18 @@ def test_become_legend_legendary_and_anomaly_count_the_system_once(
 @pax_ruling("C_objectives/become-a-legend/4", "C_objectives/brave-the-void/1")
 def test_a_dimensional_tear_system_is_an_anomaly(bound_pax: StaticDataRegistry) -> None:
     """A Vuil'raith Dimensional Tear (its dock) makes the system a gravity rift anomaly."""
-    state = _state([_system("101", "19", {"p1": {"cruiser": 1}, "p2": {"spacedock": 1}})])
-    state.players["p2"].faction = "cabal"
+    state = _state(
+        [_system("101", "19", {"p1": {"cruiser": 1, "spacedock": 1}})],
+        homes={"p1": "000"},
+    )
+    state.players["p1"].faction = "cabal"
     grid = grid_from_state(state, bound_pax)
     assert grid.anomalies_at("101")  # the tear is an anomaly on the map layer
     assert _progress(state, bound_pax, "become_legend") == 1
-    bare = _state([_system("101", "19", {"p1": {"cruiser": 1}, "p2": {"spacedock": 1}})])
+    bare = _state(
+        [_system("101", "19", {"p1": {"cruiser": 1, "spacedock": 1}})],
+        homes={"p1": "000"},
+    )
     assert _progress(bare, bound_pax, "become_legend") == 0
     # Brave the Void scores in that same tear system (space combat, 3 ground forces in space).
     event = _secret_state([_secret_system("000")], phase=Phase.ACTION, secret="btv")
@@ -1256,11 +1347,12 @@ def test_control_borderlands_one_unit_of_any_kind_and_shared_systems(
         ]
     )
     grid = grid_from_state(state, pax_registry)
-    assert objective_progress.progress(state, pax_registry, grid, "p1", "control_borderlands") == 4
-    assert objective_progress.progress(state, pax_registry, grid, "p2", "control_borderlands") == 1
+    # PAX 1.1: the shared system 401 counts for neither player (P20).
+    assert objective_progress.progress(state, pax_registry, grid, "p1", "control_borderlands") == 3
+    assert objective_progress.progress(state, pax_registry, grid, "p2", "control_borderlands") == 0
 
 
-@pax_ruling("C_objectives/control-the-borderlands/2")
+@pax_ruling("C_objectives/control-the-borderlands/2", "C_objectives/control-the-borderlands/7")
 def test_control_borderlands_homes_gate_and_nexus_on_the_edge(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1281,9 +1373,9 @@ def test_control_borderlands_homes_gate_and_nexus_on_the_edge(
     grid.place_system("tr", "51", hex_override=OFF_BOARD_HEX["tr"])
     grid.build_edges()
     assert grid.is_edge("tl") and grid.is_edge("tr")  # both lie on the board edge
-    # Gate and Nexus count; the other home counts; p1's own Creuss home ("tr") does not.
+    # Gate, Nexus, another home and p1's own Creuss home ("tr") all count (PAX 1.1 own home).
     assert (
-        objective_progress.progress(state, pax_registry, grid, "p1", "control_borderlands") == 3
+        objective_progress.progress(state, pax_registry, grid, "p1", "control_borderlands") == 4
     )
 
 
@@ -1322,10 +1414,10 @@ def test_control_borderlands_hyperlane_edges_and_designated_ring_three(
 def test_control_borderlands_ruling_excludes_fracture_systems(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    systems = [_system(pos, "43", _units("cruiser", 1)) for pos in _EDGE[:5]]
+    systems = [_system(pos, "43", _units("cruiser", 1)) for pos in [*_EDGE, "102"]]
     systems.append(_system("frac1", "43", _units("cruiser", 1)))
     state = _state(systems, fracture=True)
-    assert _progress(state, pax_registry, "control_borderlands") == 5  # not 6
+    assert _progress(state, pax_registry, "control_borderlands") == 6  # not 7
 
 
 @pax_ruling("C_objectives/demonstrate-your-power/1")
@@ -1571,23 +1663,125 @@ def test_engineer_marvel_adjacent_to_mecatol_or_another_home(
 ) -> None:
     """Flagship/war sun next to Mecatol or another (even eliminated) player's home counts."""
     mecatol = _state(
-        [_system("101", "19", {"p1": {"flagship": 1}}), _system("000", "18")]
+        [
+            _system("101", "19", {"p1": {"flagship": 1}}),
+            _system("000", "18"),
+            _system("102", "19", {"p2": {"cruiser": 1}}),
+            _system("106", "19", {"p3": {"cruiser": 1}}),
+        ]
     )
-    assert _progress(mecatol, pax_registry, "engineer_marvel") == 1
+    assert _progress(mecatol, pax_registry, "engineer_marvel") == 2
     warsun_home = _state(
-        [_system("101", "19", {"p1": {"warsun": 1}}), _system("102", "19")],
+        [
+            _system("101", "19", {"p1": {"warsun": 1}}),
+            _system("102", "19", {"p2": {"cruiser": 1}}),
+            _system("106", "19", {"p3": {"cruiser": 1}}),
+        ],
         homes={"p2": "102"},
     )
-    assert _progress(warsun_home, pax_registry, "engineer_marvel") == 1
-    eliminated_home = _state(
-        [_system("101", "19", {"p1": {"flagship": 1}}), _system("102", "19")]
+    assert _progress(warsun_home, pax_registry, "engineer_marvel") == 2
+    own_home = _state(
+        [
+            _system("101", "19", {"p1": {"flagship": 1}}),
+            _system("102", "19", {"p2": {"cruiser": 1}}),
+            _system("106", "19", {"p3": {"cruiser": 1}}),
+        ],
+        homes={"p1": "102"},
     )
-    eliminated_home.eliminated_players = [
-        EliminatedPlayer(player_id="p9", home_position="102")
-    ]
-    assert _progress(eliminated_home, pax_registry, "engineer_marvel") == 1
-    assert _progress(_almost("engineer_marvel"), pax_registry, "engineer_marvel") == 0
+    assert _progress(own_home, pax_registry, "engineer_marvel") == 0
     far = _state(
-        [_system("401", "19", {"p1": {"flagship": 1}}), _system("000", "18")]
+        [
+            _system("301", "19", {"p1": {"flagship": 1}}),
+            _system("201", "19", {"p2": {"cruiser": 1}}),
+            _system("302", "19", {"p3": {"cruiser": 1}}),
+            _system("000", "18"),
+        ]
     )
     assert _progress(far, pax_registry, "engineer_marvel") == 0
+
+
+@pax_ruling("C_objectives/engineer-a-marvel/2", "C_objectives/objectives/6")
+def test_engineer_marvel_needs_two_neighbours_strictly_beaten(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX 1.1 (P21/U4): strictly above each of 2 neighbors; fewer than 2 is not scorable."""
+    one_neighbour = _state(
+        [
+            _system("101", "19", {"p1": {"flagship": 1}}),
+            _system("000", "18"),
+            _system("102", "19", {"p2": {"cruiser": 1}}),
+        ]
+    )
+    value, threshold, scoreable = objective_progress.evaluate(
+        one_neighbour,
+        pax_registry,
+        grid_from_state(one_neighbour, pax_registry),
+        "p1",
+        "engineer_marvel",
+    )
+    assert value == 1 and threshold == 2
+    assert scoreable is False  # fewer than 2 neighbors is not scorable (U4)
+    tie = _almost("engineer_marvel")
+    value, threshold, scoreable = objective_progress.evaluate(
+        tie,
+        pax_registry,
+        grid_from_state(tie, pax_registry),
+        "p1",
+        "engineer_marvel",
+    )
+    assert value == 1 and threshold == 2
+    assert scoreable is False  # a tie with a neighbor is not a win
+    met = _met("engineer_marvel")
+    assert _progress(met, pax_registry, "engineer_marvel") == 2
+    assert objective_progress.evaluate(
+        met, pax_registry, grid_from_state(met, pax_registry), "p1", "engineer_marvel"
+    )[2]
+
+
+@pax_ruling(
+    "C_objectives/objectives/7",
+    "C_objectives/make-history/6",
+    "C_objectives/control-the-borderlands/6",
+    "C_objectives/populate-the-outer-rim/7",
+)
+@pytest.mark.parametrize(
+    "objective_id", ["become_legend", "make_history", "control_borderlands", "outer_rim"]
+)
+@pytest.mark.parametrize(
+    "blocker",
+    [
+        {"space_units": {"p2": {"cruiser": 1}}},
+        {
+            "planet_owners": {"centauri": "p1"},
+            "planet_units": {"centauri": {"p2": {"infantry": 1}}},
+        },
+        {
+            "planet_owners": {"centauri": "p1"},
+            "planet_units": {"centauri": {"p2": {"pds": 1}}},
+        },
+        {
+            "planet_owners": {"centauri": "p1"},
+            "planet_units": {
+                "centauri": {"p1": {"infantry": 1}, "p2": {"infantry": 1}}
+            },
+        },
+    ],
+    ids=["ship", "ground", "structure", "coexisting"],
+)
+def test_other_players_units_disqualify_a_counted_system(
+    objective_id: str, blocker: dict[str, Any], pax_registry: StaticDataRegistry
+) -> None:
+    clean = _state([_system("101", "43", _units("cruiser", 1))])
+    assert _progress(clean, pax_registry, objective_id) == 1, objective_id
+    state = _state(
+        [
+            SystemState(
+                position="101",
+                system_id="43",
+                space_units=dict(blocker.get("space_units", {"p1": {"cruiser": 1}})),
+                planet_owners=dict(blocker.get("planet_owners", {})),
+                planet_units=dict(blocker.get("planet_units", {})),
+            )
+        ]
+    )
+    assert _progress(state, pax_registry, objective_id) == 0, (objective_id, blocker)

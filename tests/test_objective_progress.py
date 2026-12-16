@@ -10,6 +10,7 @@ from src.core.components import ComponentCategory
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.hex_grid import Hex, HexGrid
 from src.core.registry import StaticDataRegistry
+from src.core.state_grid import grid_from_state
 from tests.rulings import ruling
 
 
@@ -144,6 +145,51 @@ def test_pax_web_data_progress_uses_the_pax_threshold(
         state, registry, HexGrid(), "centralize_trade", {}
     )
     assert official["progressThreshold"] == 10
+
+
+def test_pax_web_data_shows_the_new_objective_counts(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX 1.1 edges count the own home (4/6) and an enemy unit blocks the count."""
+    home = SystemState(
+        position="101", system_id="43", space_units={"p1": {"cruiser": 1}}
+    )
+    blocked = SystemState(
+        position="201",
+        system_id="43",
+        space_units={"p1": {"cruiser": 1}, "p2": {"cruiser": 1}},
+    )
+    clean = SystemState(
+        position="301", system_id="43", space_units={"p1": {"cruiser": 1}}
+    )
+    state = GameState(
+        phase=Phase.STATUS,
+        players={
+            "p1": PlayerState(player_id="p1", color="red", home_position="101"),
+            "p2": PlayerState(player_id="p2", color="blue"),
+        },
+        systems={"101": home, "201": blocked, "301": clean},
+    )
+    # Three edge systems: "101" is p1's own home, "201" holds another player's unit,
+    # "301" is a clean non-home anomaly.
+    grid = grid_from_state(state, pax_registry)
+    assert all(grid.is_edge(pos) for pos in ("101", "201", "301"))
+    for objective_id, threshold in (("outer_rim", 4), ("control_borderlands", 6)):
+        entry = web_objectives._objective_entry(state, pax_registry, grid, objective_id, {})
+        assert entry["progressThreshold"] == threshold, objective_id
+        assert entry["factionProgress"] == {"p1": 2, "p2": 0}, objective_id
+    # A legendary/anomaly system with another player's unit or in a home system is excluded.
+    make_history = web_objectives._objective_entry(
+        state, pax_registry, grid, "make_history", {}
+    )
+    assert make_history["progressThreshold"] == 3
+    assert make_history["factionProgress"] == {"p1": 1, "p2": 0}
+    # Engineer a Marvel needs two neighbors each beaten: p1 has none here.
+    engineer = web_objectives._objective_entry(
+        state, pax_registry, grid, "engineer_marvel", {}
+    )
+    assert engineer["progressThreshold"] == 2
+    assert engineer["factionProgress"]["p1"] == 0
 
 
 @pytest.mark.parametrize(

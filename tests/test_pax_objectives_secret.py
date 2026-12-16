@@ -1552,19 +1552,22 @@ def test_intimidate_council_fracture_system_does_not_count(
     assert objective_progress.progress(state, pax_registry, grid, "p1", "intimidate") == 1
 
 
-@pax_ruling("C_objectives/make-history/1")
+@pax_ruling("C_objectives/make-history/1", "C_objectives/make-history/6")
 def test_make_history_any_unit_kind_and_shared_system(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """One unit suffices -- ship, ground force or structure; two players may share a system."""
+    """One unit suffices (ship, ground force, structure); PAX 1.1 (P20): another player's unit
+    in the system disqualifies it for both players."""
     shared = _system(
         "101", {"p1": {"cruiser": 1}, "p2": {"infantry": 1}},
         system_id="97", planets={"faunus": "p3"},
     )
     grid_state = _state([shared])
     grid = grid_from_state(grid_state, pax_registry)
-    assert objective_progress.progress(grid_state, pax_registry, grid, "p1", "make_history") == 1
-    assert objective_progress.progress(grid_state, pax_registry, grid, "p2", "make_history") == 1
+    assert objective_progress.progress(grid_state, pax_registry, grid, "p1", "make_history") == 0
+    assert objective_progress.progress(grid_state, pax_registry, grid, "p2", "make_history") == 0
+    ship = _state([_system("101", _units("cruiser", 1), system_id="43")])
+    assert _progress(ship, pax_registry, "make_history") == 1
     structure = _state(
         [_system("101", system_id="97", planets={"faunus": "p1"})]
     )
@@ -1595,15 +1598,17 @@ def test_make_history_dimensional_tear_is_an_anomaly(
 ) -> None:
     """A Vuil'raith Dimensional Tear (its dock) makes the system an anomaly for the card."""
     state = _state(
-        [_system("101", {"p1": {"cruiser": 1}, "p2": {"spacedock": 1}})],
+        [_system("101", {"p1": {"cruiser": 1, "spacedock": 1}})],
         homes={"p1": "000"},
     )
-    state.players["p2"].faction = "cabal"
+    state.players["p1"].faction = "cabal"
     grid = grid_from_state(state, bound_pax)
     assert grid.anomalies_at("101")
     assert _progress(state, bound_pax, "make_history") == 1
-    bare = _state([_system("101", {"p1": {"cruiser": 1}, "p2": {"spacedock": 1}})],
-                  homes={"p1": "000"})
+    bare = _state(
+        [_system("101", {"p1": {"cruiser": 1, "spacedock": 1}})],
+        homes={"p1": "000"},
+    )
     assert _progress(bare, bound_pax, "make_history") == 0
 
 
